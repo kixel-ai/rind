@@ -11,7 +11,7 @@ compares with what rind.drop's theorems are about:
                                       glue!, which the object must export exactly, the size of
                                       its type and what of it the drop must wipe: a `Boxed`
                                       wrapper's block, or the whole value
-  drop box_<type> 8 box               each `ZeroableBox::free` in a static key table (see boxes)
+  drop box_<type> 8 box               each `ZeroableBox::free` (see boxes)
   variant <enum> <name> <size> <whole|block>    each variant! accessor's payload
 
 Then every function they reach by relocation, each read from the one unit that
@@ -154,50 +154,23 @@ def resolve(obj, target):
     return found[0], target
 
 
-ZEROABLE_FREE = re.compile(r"<rind::low::generic::zeroise::ZeroableBox<(.+)>>::free")
-# The sections a static table of function pointers lives in, and a pointer's relocation there.
-TABLE_SECTIONS = (".rodata", ".data.rel.ro")
-POINTER = {"x86_64": "R_X86_64_64", "aarch64": "R_AARCH64_ABS64"}
+ZEROABLE_FREE = re.compile(r"<rind::low::generic::zeroable_box::ZeroableBox<(.+)>>::free")
 
 
 def boxes():
-    """Every `ZeroableBox::free` whose address the release rlib takes, as {name: (object, symbol)}.
+    """Every `ZeroableBox::free` the release rlib defines, as {name: (object, symbol)}.
 
-    A static's relocation is the only way to take it, so these include every
-    key table's `free`: rind::hpke's `Key<T, F>` holds a `&'static KeyOps<T, F>`,
-    whose first word is that pointer (see key_ops). Each must be the whole first
-    word of a table's own section, where rind.drop's theorems read it."""
-    key_ops((Path(__file__).resolve().parent.parent / "rind/src/high/hpke.rs").read_text())
+    An HPKE key's drop calls each by its symbol, as `#[inline(never)]` keeps them
+    out of line, so `code` prints them under these names."""
     found = {}
-    for unit in sorted({o for refs in by_symbol.values() for o, _ in refs}):
-        for section, relocs in section_relocs(unit).items():
-            if not section.startswith(TABLE_SECTIONS):
-                continue
-            for off, kind, target in relocs:
-                name, addend = split_addend(target)
-                if not any(ZEROABLE_FREE.fullmatch(path) for _, path in by_symbol.get(name.removeprefix(".text."), [])):
-                    continue
-                require((off, kind, addend) == (0, POINTER[arch], 0),
-                        f"ZeroableBox::free reference {kind} {target} at {off} in {section} of {Path(unit).name}")
-                obj, sym = resolve(unit, name)
-                ty = ZEROABLE_FREE.fullmatch(demangled[(obj, sym)])[1]
-                short = re.sub(r"\W+", "_", re.sub(r"\b\w+::", "", ty)).strip("_")
-                box = "box_" + re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", short).lower()
-                require(found.get(box, (obj, sym)) == (obj, sym), f"two boxes named {box}")
-                found[box] = obj, sym
-    require(found, "no ZeroableBox::free in a static table")
+    for sym, refs in sorted(by_symbol.items()):
+        for free in {m for _, path in refs if (m := ZEROABLE_FREE.fullmatch(path))}:
+            short = re.sub(r"\W+", "_", re.sub(r"\b\w+::", "", free[1])).strip("_")
+            box = "box_" + re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", short).lower()
+            require(box not in found, f"two boxes named {box}")
+            found[box] = resolve(refs[0][0], sym)
+    require(found, "no ZeroableBox::free")
     return found
-
-
-def key_ops(source):
-    """Require that only KeyOps::new builds a key table, setting `free` to ZeroableBox::free."""
-    source = re.sub(r"//[^\n]*", "", source)
-    new = ("#[repr(C)]\nstruct KeyOps<T, F> {\n    free: fn(&mut low::ZeroableBox<T>),\n    functions: F,\n}\n\n"
-           "impl<T, F> KeyOps<T, F> {\n    const fn new(functions: F) -> Self {\n        Self {\n"
-           "            free: low::ZeroableBox::free,\n            functions,\n        }\n    }\n}\n")
-    require(source.count(new) == 1 and len(re.findall(r"\bfree\s*:", source)) == 2
-            and not re.search(r"\bKeyOps\s*\{", source.replace(new, "")),
-            "rind/src/high/hpke.rs builds a KeyOps other than through KeyOps::new")
 
 
 def message_refs(obj, sym):
@@ -238,7 +211,7 @@ def mask_offset(elf, section):
         r = item["Relocation"]
         require(r["Addend"] == 2**64 - 4, "message addend")
         targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
-    require([(off, kind) for off, kind, _ in targets] == [(4, "R_X86_64_PC32")],
+    require([(off, kind) for off, kind, _ in targets] == [(6, "R_X86_64_PC32")],
             "message relocations")
     (_, _, load), = targets
     pool = sections[load["Section"]["Value"]]
@@ -284,8 +257,9 @@ def code(entries, boxes):
 
     proofs/DropCheck.lean requires the code rind.drop's Lean modules prove to be
     among these, once each. A relocation is its offset, its kind, its addend and
-    the name of what it reaches, or the raw symbol where the rlib does not
-    define it once."""
+    the name of what it reaches, a box's as `boxes` has it, or the raw symbol
+    where the rlib does not define it once."""
+    named = {found: name for name, found in boxes.items()}
     pending = [(name, glue, sym, False) for name, sym in sorted(entries.items())]
     pending += [(name, *found, False) for name, found in sorted(boxes.items())]
     seen = {(obj, sym) for _, obj, sym, _ in pending}
@@ -303,7 +277,7 @@ def code(entries, boxes):
             except Refusal:
                 print(f"reloc {off} {kind} {addend} {plain(target)}")
                 continue
-            path = plain(demangled.get(found, found[1]))
+            path = named.get(found) or plain(demangled.get(found, found[1]))
             if data != target:
                 path = f".rodata.{path}"
                 if (obj, target) not in tables:

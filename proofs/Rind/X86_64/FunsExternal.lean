@@ -279,15 +279,15 @@ def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zerois
     (v : Slice T) : Result (Slice T) :=
   ok (low.generic.zeroise.wiped v)
 
-/-- `ZeroableRef::new`, as `Rind.X86_64.Dispatch` models a `ZeroableRef`: its
-value. -/
+/-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
+it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
-value itself, as `core.hint.black_box` is. -/
+value itself. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
@@ -349,14 +349,6 @@ opaque low.x86_64.sha1.sha1_compress_blocks_shaext
 
 opaque low.x86_64.sha1.sha1_compress_blocks_avx2
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 →
-    Result (Array Std.U32 5#usize)
-
-opaque low.x86_64.sha1.sha1_compress_blocks_avx
-  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx →
-    Result (Array Std.U32 5#usize)
-
-opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
-  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
     Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha1.compress_nohw

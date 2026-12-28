@@ -7,15 +7,10 @@ use std::collections::HashSet;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::{RngSeed, TestRunner, contextualize_config};
-
-mod common;
-use common::der;
+use rind_test_support::vectors::der;
 
 #[path = "oracle/reference.rs"]
 mod reference;
-
-#[path = "../../rind/src/test/shard.rs"]
-mod shard;
 
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
 /// share.
@@ -130,7 +125,7 @@ macro_rules! ec_crosschecks {
             const EC_ORACLE_CASES: u32 = 32;
 
             mod ec_oracle {
-                crate::shard::sharded! {
+                rind_test_support::sharded! {
                     super::EC_ORACLE_CASES as usize, super::ec_oracle;
                     #[test] fn shard_0(0);
                     #[test] fn shard_1(1);
@@ -598,10 +593,13 @@ ec_crosschecks!(
 mod ed25519 {
     use aws_lc_rs::encoding::{AsBigEndian, AsDer};
     use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
+    use num_bigint::BigUint;
     use proptest::collection::vec;
     use proptest::prelude::*;
     use proptest::sample::Index;
     use rind::ed25519 as ours;
+
+    use crate::reference::{Edwards, edwards25519, sha512};
 
     proptest! {
         #[test]
@@ -750,6 +748,143 @@ mod ed25519 {
                 (0x01 | 0xec, 0x80..) | (0xed | 0xee, _)
             );
             assert_eq!(forged, canonical, "{public:x?}");
+        }
+    }
+
+    /// The low 256 bits of `x`, little-endian.
+    fn le_bytes(x: &BigUint) -> [u8; 32] {
+        let mut bytes = x.to_bytes_le();
+        bytes.resize(32, 0);
+        bytes.try_into().unwrap()
+    }
+
+    /// RFC 8032's `SHA-512(R || A || M)`, reduced modulo `L`.
+    fn challenge(curve: &Edwards, r: &[u8], public: &[u8; 32], message: &[u8]) -> BigUint {
+        BigUint::from_bytes_le(&sha512(&[r, public, message].concat())) % &curve.l
+    }
+
+    /// RFC 8032's check as written, `[S]B - [k]A` encoding as `R`, over the
+    /// textbook group law rather than rind's half-size check. Comparing the
+    /// canonical encoding with `R`'s bytes refuses any non-canonical `R`.
+    fn plain_check(curve: &Edwards, public: &[u8; 32], message: &[u8], sig: &[u8; 64]) -> bool {
+        let (r, s) = sig.split_at(32);
+        let s = BigUint::from_bytes_le(s);
+        if s >= curve.l {
+            return false;
+        }
+        let (x, y) = curve.decode(public).unwrap();
+        let minus_a = (curve.field.neg(&x), y);
+        let k = challenge(curve, r, public, message);
+        let sum = curve.add(&curve.mul(&s, &curve.base()), &curve.mul(&k, &minus_a));
+        curve.encode(&sum) == r
+    }
+
+    /// Keys and commitments with every torsion component, whose signatures
+    /// the plain check accepts exactly when the torsion of `R` cancels
+    /// `[k]`'s of `A`, as `half_size`'s argument says rind's half-size check
+    /// must too, and as aws-lc does.
+    #[test]
+    fn half_size_check_matches_the_plain_one_with_torsion() {
+        let curve = edwards25519();
+        // A point of order 8, and its multiples: the torsion subgroup.
+        let t8 = curve.decode(&small_order().nth(4).unwrap()).unwrap();
+        let mut torsion = vec![Edwards::identity()];
+        for i in 1..8 {
+            torsion.push(curve.add(&torsion[i - 1], &t8));
+        }
+        assert_eq!(curve.add(&torsion[7], &t8), Edwards::identity());
+
+        let (mut accepted, mut torsion_accepted) = (0, 0);
+        for round in 0..128usize {
+            let (i, j) = (round % 8, round / 8 % 8);
+            let scalar = |name: &str| {
+                BigUint::from_bytes_le(&sha512(format!("{name} {round}").as_bytes())) % &curve.l
+            };
+            let (a, r) = (scalar("a"), scalar("r"));
+            let point = |k: &BigUint, t| curve.encode(&curve.add(&curve.mul(k, &curve.base()), t));
+            let public = point(&a, &torsion[i]);
+            let commitment = point(&r, &torsion[j]);
+            let message = round.to_le_bytes();
+
+            // S = r + k a makes the prime-order parts agree; the torsion
+            // parts agree only when [j]T8 = -[k i]T8.
+            let k = challenge(&curve, &commitment, &public, &message);
+            let s = le_bytes(&((r + k * a) % &curve.l));
+            let mut sig = [0u8; 64];
+            sig[..32].copy_from_slice(&commitment);
+            sig[32..].copy_from_slice(&s);
+            // Any one bit flipped, in R or S.
+            let mut flipped = sig;
+            let bit = round * 37 % 512;
+            flipped[bit / 8] ^= 1 << (bit % 8);
+
+            let ours = ours::PublicKey::new(&public).unwrap();
+            let theirs = UnparsedPublicKey::new(&ED25519, &public);
+            for sig in [sig, flipped] {
+                let want = plain_check(&curve, &public, &message, &sig);
+                assert_eq!(
+                    ours.verify(&message, &sig).is_ok(),
+                    want,
+                    "{i} {j} {sig:x?}"
+                );
+                assert_eq!(
+                    theirs.verify(&message, &sig).is_ok(),
+                    want,
+                    "{i} {j} {sig:x?}"
+                );
+                accepted += u32::from(want);
+                torsion_accepted += u32::from(want && (i, j) != (0, 0));
+            }
+        }
+        assert!(
+            accepted > 8 && torsion_accepted > 0,
+            "{accepted} {torsion_accepted}"
+        );
+    }
+
+    /// An `R` that is no point's canonical encoding: `y` of `p` or above,
+    /// no point with that `y`, and `x = 0` with the sign bit set.
+    #[test]
+    fn non_canonical_commitments_are_refused() {
+        let curve = edwards25519();
+        let key = ours::KeyPair::from_seed(&[3; 32]).unwrap();
+        let message = b"message";
+        let sig: [u8; 64] = key.sign(message).as_ref().try_into().unwrap();
+        let public = key.public_key();
+        let public_bytes: [u8; 32] = public.as_ref().try_into().unwrap();
+        public.verify(message, &sig).unwrap();
+
+        let mut encodings = vec![];
+        for y in 0..19u8 {
+            // p + y, below 2^255.
+            let mut e = [0xff; 32];
+            e[0] = 0xed + y;
+            e[31] = 0x7f;
+            encodings.push(e);
+        }
+        // y = 1 has x = 0, so its sign bit must be clear.
+        let mut negative_zero = [0; 32];
+        negative_zero[0] = 1;
+        negative_zero[31] = 0x80;
+        encodings.push(negative_zero);
+        // y = 2 is no point's: (y^2 - 1) / (d y^2 + 1) is not a square.
+        let mut off_curve = [0; 32];
+        off_curve[0] = 2;
+        encodings.push(off_curve);
+
+        for e in encodings {
+            assert!(curve.decode(&e).is_none(), "{e:x?}");
+            let mut forged = sig;
+            forged[..32].copy_from_slice(&e);
+            assert!(
+                !plain_check(&curve, &public_bytes, message, &forged),
+                "{e:x?}"
+            );
+            assert_eq!(
+                public.verify(message, &forged).unwrap_err().to_string(),
+                "a signature did not verify",
+                "{e:x?}"
+            );
         }
     }
 }

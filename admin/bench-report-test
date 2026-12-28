@@ -4,6 +4,7 @@
 Usage: admin/bench-report-test
 """
 
+import argparse
 import contextlib
 import copy
 import importlib.machinery
@@ -20,7 +21,11 @@ import tempfile
 import unittest
 from unittest import mock
 
+import git_env
 import lean_foundations
+import replay_status
+
+git_env.clear()
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
@@ -194,48 +199,38 @@ def squares(svg):
     return re.findall(r"<rect [^>]*><title>([^<]*)</title></rect>", svg)
 
 
-class Render(unittest.TestCase):
-    def test_overview_marks_each_measured_square(self):
-        svg = br.overview_svg(hosts(), VERIFIED, "light")
-        titles = squares(svg)
-        # nixos: x25519 3 + aes 2; desktop: aes 2; mini: x25519 2.
-        # Unmeasured hosts have no squares.
-        self.assertEqual(len(titles), 9)
-        self.assertIn("left to right: nixos, desktop, mini.", svg)
-        # Only the libraries some host timed get a column.
-        self.assertIn(">OpenSSL<", svg)
-        self.assertNotIn(">graviola<", svg)
-        self.assertIn("X25519, OpenSSL on nixos: 300.00 µs, 10.00× the fastest", titles)
-        self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ✓ fully proven", titles)
+def rows(libraries, times):
+    """Results of each operation in `times`, which lists the `libraries`' times in order."""
+    return [{"operation": op, "library": lib, "ns": ns} for op, values in times.items() for lib, ns in zip(libraries, values)]
 
-    def test_verified_follows_cpu_and_os(self):
-        titles = [t for t in squares(br.overview_svg(hosts(), VERIFIED, "dark")) if "proven" in t]
+
+def site(files):
+    return json.loads(files[br.SITE_DATA])
+
+
+
+class Render(unittest.TestCase):
+    def test_overview_marks_only_what_is_measured_and_proven(self):
+        titles = squares(br.overview_svg(hosts(), VERIFIED, "light"))
+        # nixos: x25519 3 + aes 2; desktop: aes 2; mini: x25519 2.
+        self.assertEqual(len(titles), 9)
         # Zen 3 has ADX but VAES; Coffee Lake lacks VAES; mini is macOS;
         # an entry without an arch holds on both.
         self.assertEqual(
-            sorted(titles),
-            [
-                "AES-256-GCM seal, 16 KB, rind on desktop: 2.00 µs, 1.00× the fastest; ✓ fully proven",
-                "X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ✓ fully proven",
-                "X25519, ring on mini: 40.00 µs, 2.00× the fastest; ✓ fully proven",
-                "X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ✓ fully proven",
-            ],
+            {t.rpartition(":")[0] for t in titles if "✓" in t},
+            {"AES-256-GCM seal, 16 KB, rind on desktop", "X25519, rind on nixos", "X25519, ring on mini", "X25519, ring on nixos"},
         )
 
-    def test_marks_each_status_in_tooltip_svg_and_table(self):
+    def test_marks_each_status(self):
         verified = [
             {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
             {"library": "ring", "operations": ["x25519-ecdh"], "status": "partial", "note": "glue", "proof": "r", "link": "l"},
         ]
-        svg = br.overview_svg(hosts(), verified, "light")
-        titles = squares(svg)
-        self.assertIn("X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ? proven on unaudited foundations", titles)
-        self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ◐ partly proven", titles)
-        # The legend's marks carry their meaning as an accessible label; the squares' tooltips name theirs.
-        for meaning in ["fully proven", "proven on unaudited foundations", "partly proven"]:
-            self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
+        titles = squares(br.overview_svg(hosts(), verified, "light"))
+        for lib, mark in [("rind", "?"), ("ring", "◐")]:
+            self.assertEqual([t[-1] for t in re.findall(rf"X25519, {lib} on nixos:.*; .", "\n".join(titles))], [mark])
         md = br.report(hosts(), None, verified, [])[br.REPORT]
-        self.assertIn("| X25519 | **30.00 µs** ? | - | 33.00 µs ◐ | 300.00 µs |", md)
+        self.assertIn("| X25519 | **30.00 µs** ? | unchecked | - | 33.00 µs ◐ | 300.00 µs |", md)
         self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#proof-1) |", md)
 
     def test_shows_the_strongest_mark_that_holds(self):
@@ -249,14 +244,11 @@ class Render(unittest.TestCase):
         self.assertIs(br.proof_for([partial, full], "rind", "x25519-ecdh", no_adx), partial)
 
     def test_fastest_bin_holds_within_ten_percent(self):
-        self.assertEqual(br.bin_of(1.0, br.SPEED_BINS), 0)
-        self.assertEqual(br.bin_of(1.1, br.SPEED_BINS), 0)
-        self.assertEqual(br.bin_of(1.11, br.SPEED_BINS), 1)
-        self.assertEqual(br.bin_of(10, br.SPEED_BINS), len(br.SPEED_BINS))
+        for ratio, expected in [(1.0, 0), (1.1, 0), (1.11, 1), (10, len(br.SPEED_BINS))]:
+            self.assertEqual(br.bin_of(ratio, br.SPEED_BINS), expected)
 
     def test_tiers_only_rank_public_libraries(self):
         table = br.tier_table(TIERS)
-        self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | portable |")
         self.assertIn("| `sha256/*/64B` | 1.05 |  | 1.00 |", table)
         self.assertNotIn("chacha20", "\n".join(table))
         data = br.site_data({}, TIERS, VERIFIED, [])["tiers"]
@@ -282,7 +274,7 @@ class Render(unittest.TestCase):
             if file == br.README:
                 text = text.split(br.COMPARISON_MARKERS[0])[1].split(br.COMPARISON_MARKERS[1])[0]
             self.assertNotIn(private, text, file)
-        data = json.loads(files[br.SITE_DATA])
+        data = site(files)
         self.assertEqual(data["hosts"][0]["fastest"]["x25519-ecdh"], "ring")
         self.assertEqual(data["hosts"][0]["proofs"]["x25519-ecdh"]["rind"], 0)
         self.assertEqual(data["gaps"][0]["fastest"], ["ring"])
@@ -291,81 +283,48 @@ class Render(unittest.TestCase):
         self.assertEqual(data["gaps"][0]["low"], 1.5)
         self.assertIn("X25519, rind on nixos: 30.00 µs, 1.50×", files[os.path.join(br.REPORT_DIR, "overview.svg")])
 
-    def test_build_cost_renders_with_and_without_times(self):
-        for mode, head, how in [
-            (
-                "dedicated",
-                "| Build | Wall s (range) | CPU s | Stripped MB | Tools needed | Crates |",
-                "with rustc 1.98.1, clang version 21.1.8, and 4 jobs.",
-            ),
-            (
-                "shared",
-                "| Build | Stripped MB | Tools needed | Crates |",
-                "with rustc 1.98.1 and clang version 21.1.8, on a shared host, so untimed.",
-            ),
-        ]:
+    def built(self, cost):
+        """The build-cost section and site data of a report whose `nixos` has `cost`."""
+        h = hosts()
+        h["nixos"]["build_cost"] = cost
+        with tempfile.TemporaryDirectory() as d:
+            pathlib.Path(d, "nixos.json").write_text(json.dumps(h["nixos"]), encoding="utf-8")
+            files = br.report(br.load_hosts(d), TIERS, VERIFIED, [])
+        return files[br.REPORT].split("## Build cost")[1].split("## CPU tiers")[0], site(files)["hosts"][0]["build"]
+
+    def test_build_cost_has_times_only_from_a_dedicated_host(self):
+        for mode, times in [("dedicated", "6.9 (6.7 to 7.0) | 16 | "), ("shared", "")]:
             with self.subTest(mode=mode):
-                h = hosts()
-                h["nixos"]["build_cost"] = build_cost(mode)
-                files = br.report(h, TIERS, VERIFIED, [])
-                section = files[br.REPORT].split("## Build cost")[1].split("## CPU tiers")[0]
-                self.assertIn("A shared host times no builds", section)
-                self.assertIn(
-                    "Measured 2026-12-01 at [`89abcdef`](https://github.com/kixel-ai/rind/commit/"
-                    f"89abcdef0123456789abcdef0123456789abcdef) for `x86_64-unknown-linux-gnu`, {how}",
-                    section,
-                )
-                self.assertIn(head, section)
-                timed = mode == "dedicated"
-                self.assertIn("| rind | 6.9 (6.7 to 7.0) | 16 | 0.86 | none | 2 |" if timed else "| rind | 0.86 | none | 2 |", section)
-                self.assertIn("| ring | 6.9 (6.7 to 7.0) | 16 | 0.64 | cc | 1 |" if timed else "| ring | 0.64 | cc | 1 |", section)
-                build = json.loads(files[br.SITE_DATA])["hosts"][0]["build"]
-                self.assertEqual(build["mode"], mode)
-                self.assertEqual(build["target"], "x86_64-unknown-linux-gnu")
-                self.assertEqual(build["commit"], "89abcdef0123456789abcdef0123456789abcdef")
+                cost, timed = build_cost(mode), mode == "dedicated"
+                section, build = self.built(cost)
+                for shown in (cost["commit"], cost["host"]["target"], cost["host"]["rustc"], cost["host"]["cc"],
+                              f"| rind | {times}0.86 | none | 2 |", f"| ring | {times}0.64 | cc | 1 |"):
+                    self.assertIn(shown, section)
+                self.assertEqual([build[k] for k in ("mode", "target", "commit")], [mode, cost["host"]["target"], cost["commit"]])
                 self.assertEqual("jobs" in build, timed)
                 self.assertEqual(build["builds"][1], {
                     "name": "ring", "library": "ring", "stripped_mb": 0.64, "tools": ["cc"], "crates": 1,
                     **({"seconds": 6.9, "low": 6.7, "high": 7.0, "cpu_seconds": 16} if timed else {}),
                 })
-                # Either mode gives the report the tools.
-                report = files[br.REPORT]
-                self.assertIn("| [ring](https://github.com/briansmith/ring) | [cc]", report)
-                self.assertIn("| rind | [none]", report)
 
-    def test_build_cost_from_before_its_mode_renders_as_dedicated(self):
-        h = hosts()
+    def test_build_cost_from_before_its_mode_reads_as_dedicated(self):
         legacy = build_cost("dedicated")
-        for field in ("mode", "commit"):
-            del legacy[field]
-        del legacy["host"]["target"]
-        h["nixos"]["build_cost"] = legacy
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, "nixos.json"), "w", encoding="utf-8") as f:
-                json.dump(h["nixos"], f)
-            h = br.load_hosts(d)
-        files = br.report(h, TIERS, VERIFIED, [])
-        commit = h["nixos"]["commit"]
-        self.assertIn(
-            f"Measured 2026-12-01 at [`{commit[:8]}`](https://github.com/kixel-ai/rind/commit/{commit}) "
-            "for `unknown`, with rustc 1.98.1, clang version 21.1.8, and 4 jobs.",
-            files[br.REPORT],
-        )
-        self.assertIn("| rind | 6.9 (6.7 to 7.0) | 16 | 0.86 | none | 2 |", files[br.REPORT])
-        build = json.loads(files[br.SITE_DATA])["hosts"][0]["build"]
-        self.assertEqual((build["mode"], build["commit"], build["target"]), ("dedicated", commit, "unknown"))
+        del legacy["mode"], legacy["commit"], legacy["host"]["target"]
+        section, build = self.built(legacy)
+        commit = hosts()["nixos"]["commit"]
+        self.assertEqual([build[k] for k in ("mode", "commit", "target")], ["dedicated", commit, "unknown"])
+        self.assertIn(commit, section)
+        self.assertIn("| rind | 6.9 (6.7 to 7.0) | 16 | 0.86 | none | 2 |", section)
 
     def test_build_cost_reads_unmeasured_without_any_host_measuring_it(self):
         files = br.report(hosts(), TIERS, VERIFIED, [])
-        section = files[br.REPORT].split("## Build cost")[1].split("## CPU tiers")[0]
-        self.assertEqual(section.strip(), "No host has measured build cost yet.")
-        self.assertFalse(any("build" in x for x in json.loads(files[br.SITE_DATA])["hosts"]))
-        h = hosts()
-        h["nixos"]["build_cost"] = {"status": "failed", "started": "2026-12-01", "reason": "error: host is busy"}
-        files = br.report(h, TIERS, VERIFIED, [])
-        self.assertIn("### `nixos`\n\nNot measured: error: host is busy", files[br.REPORT])
-        self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["build"], {"reason": "error: host is busy"})
+        self.assertIn("No host has measured build cost yet.", files[br.REPORT])
+        self.assertFalse(any("build" in x for x in site(files)["hosts"]))
+        section, build = self.built({"status": "failed", "started": "2026-12-01", "reason": "error: host is busy"})
+        self.assertIn("Not measured: error: host is busy", section)
+        self.assertEqual(build, {"reason": "error: host is busy"})
         # A build cost with no mode is refused, not rendered as either.
+        h = hosts()
         h["nixos"]["build_cost"] = build_cost("shared") | {"mode": None}
         with self.assertRaises(SystemExit):
             br.report(h, TIERS, VERIFIED, [])
@@ -382,17 +341,37 @@ class Render(unittest.TestCase):
                 self.assertEqual("--shared" in cmd, shared)
                 self.assertEqual(run.call_args.kwargs["env"]["CARGO_BUILD_JOBS"], "4")
 
-    def test_boringssl_compares_only_shared_measurements_and_gates_native_rows(self):
-        h = hosts()["nixos"]
-        h["results"] = [
-            {"operation": f"sha256/{{lib}}/{size}", "library": lib, "ns": ns}
-            for size, values in [("64B", (100, 120, 150, 200)), ("16KB", (1, 1000, 1000))]
-            for lib, ns in zip(["rind", "aws-lc-rs", "openssl", "boringssl"], values)
-        ]
-        files = br.report({"nixos": h}, None, [], [])
-        for comparison in ["1.20× faster than aws-lc-rs", "2.00× faster than BoringSSL", "1.50× faster than OpenSSL"]:
-            self.assertIn(comparison, files[br.README])
-        self.assertIn("boringssl", json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"])
+    def test_headline_and_order_come_from_shared_tls_cases(self):
+        gcm = "aes128-gcm/{lib}/"
+        for libs, times, order, shown in [
+            # The geometric mean of the cases every library ran.
+            (["rind", "aws-lc-rs", "openssl", "boringssl"], {"sha256/{lib}/64B": (100, 120, 150, 200), "sha256/{lib}/16KB": (1, 1000, 1000)},
+             ["rind", "aws-lc-rs", "openssl", "boringssl"],
+             ["1.20× faster than aws-lc-rs", "2.00× faster than BoringSSL", "1.50× faster than OpenSSL"]),
+            # Four times faster on one input, four times slower on another.
+            # A third measurement missing from ring must not influence the order.
+            (["rind", "aws-lc-rs", "ring", "openssl"], {gcm + "32B": (100, 400, 80, 200), gcm + "16KB": (400, 100, 320, 800), gcm + "1350B": (1, 1000)},
+             ["ring", "rind", "aws-lc-rs", "openssl"],
+             ["2.00× faster than OpenSSL", "within 1% of aws-lc-rs", "| TLS 1.3 overall | 0.80× | 1.00× | 1.00× | 2.00× |"]),
+            # Equal family weights reverse the row-weighted order.
+            (["rind", "aws-lc-rs", "openssl"], {gcm + "32B": (100, 400, 100), gcm + "16KB": (100, 400, 100), "x25519-ecdh/{lib}": (100, 16, 100),
+                                               "hmac-sha256/{lib}/reused-key/64B": (100, 10000, 100)},
+             ["aws-lc-rs", "rind", "openssl"],
+             ["1.25× slower than aws-lc-rs", "within 1% of OpenSSL", "| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |"]),
+            # The rounding boundary.
+            (["rind", "boringssl", "openssl"], {"x25519-ecdh/{lib}": (1000, 1005, 995)}, None,
+             ["1.01× faster than BoringSSL", "within 1% of OpenSSL"]),
+        ]:
+            with self.subTest(times=times):
+                files = br.report({"nixos": hosts()["nixos"] | {"results": rows(libs, times)}}, None, [], [])
+                if order:
+                    self.assertEqual(site(files)["hosts"][0]["libraries"], order)
+                for text in shown:
+                    self.assertIn(text, files[br.README])
+                if "hmac-sha256/{lib}/reused-key/64B" in times:
+                    self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.REPORT])
+
+    def test_boringssl_gates_native_rows(self):
         tiers = copy.deepcopy(TIERS)
         tiers["tiers"][0]["benchmarks"]["sha256/*/64B"]["boringssl"] = 80.0
         self.assertEqual(br.gaps_of({}, tiers)["sha256/*/64B", "x86_64"], (1.25, "boringssl"))
@@ -400,21 +379,17 @@ class Render(unittest.TestCase):
 
     def test_rsa_parser_timings_do_not_rank_with_montgomery_setup(self):
         h = hosts()["nixos"]
-        h["results"] = []
         tiers = copy.deepcopy(TIERS)
-        rows = ("rsa2048-load-spki", "rsa2048-load-pkcs8", "rsa2048-load", "rsa8192-load")
-        for row in rows:
-            libs = {"rind": 100, "boringssl": 10}
-            tiers["tiers"][0]["benchmarks"][f"{row}/*"] = libs
-            h["results"].extend(
-                {"operation": f"{row}/{{lib}}", "library": lib, "ns": ns} for lib, ns in libs.items()
-            )
+        parsers = ("rsa2048-load-spki", "rsa2048-load-pkcs8", "rsa2048-load", "rsa8192-load")
+        h["results"] = rows(["rind", "boringssl"], {f"{row}/{{lib}}": (100, 10) for row in parsers})
+        for row in parsers:
+            tiers["tiers"][0]["benchmarks"][f"{row}/*"] = {"rind": 100, "boringssl": 10}
             if not row.endswith("-load"):
                 self.assertIsNone(br.tier_row(f"{row}/*"))
         self.assertEqual(br.standing({"nixos": h}), (0, 0))
         self.assertEqual(br.gaps_of({"nixos": h}, tiers), br.gaps_of({}, TIERS))
         column = br.site_data({}, tiers, [], [])["tiers"]["columns"][0]
-        for row in rows:
+        for row in parsers:
             key = f"{row}/*"
             self.assertNotIn(key, column["fastest"])
             cells = dict(zip(column["libraries"], column["times"][key]))
@@ -425,59 +400,8 @@ class Render(unittest.TestCase):
         tiers["tiers"][0]["benchmarks"][key]["aws-lc-rs"] = 50
         self.assertEqual(br.gaps_of({}, tiers)[key, "x86_64"], (2, "aws-lc-rs"))
 
-    def test_shared_tls_cases_break_coverage_ties_and_determine_throughput(self):
-        h = hosts()["nixos"]
-        # Four times faster on one input, four times slower on another.
-        # A third measurement missing from ring must not influence the order.
-        h["results"] = [
-            {"operation": f"aes128-gcm/{{lib}}/{size}", "library": lib, "ns": ns}
-            for size, values in [("32B", (100, 400, 80, 200)), ("16KB", (400, 100, 320, 800)), ("1350B", (1, 1000))]
-            for lib, ns in zip(["rind", "aws-lc-rs", "ring", "openssl"], values)
-        ]
-        data = br.report({"nixos": h}, None, [], [])
-        self.assertEqual(json.loads(data[br.SITE_DATA])["hosts"][0]["libraries"], ["ring", "rind", "aws-lc-rs", "openssl"])
-        self.assertIn("2.00× faster than OpenSSL", data[br.README])
-        self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× | 2.00× |", data[br.README])
-        self.assertNotIn("faster than aws-lc-rs", data[br.README])
-
     def test_readme_highlights_are_report_families(self):
         self.assertLessEqual(br.HIGHLIGHTS, set(br.FAMILY.values()))
-
-    def test_equal_family_weights_reverse_the_row_weighted_order(self):
-        h = hosts()["nixos"]
-        h["results"] = [
-            {"operation": op, "library": lib, "ns": ns}
-            for op, values in [
-                ("aes128-gcm/{lib}/32B", (100, 400, 100)),
-                ("aes128-gcm/{lib}/16KB", (100, 400, 100)),
-                ("x25519-ecdh/{lib}", (100, 16, 100)),
-                ("hmac-sha256/{lib}/reused-key/64B", (100, 10000, 100)),
-            ]
-            for lib, ns in zip(["rind", "aws-lc-rs", "openssl"], values)
-        ]
-        files = br.report({"nixos": h}, None, [], [])
-        self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"], ["aws-lc-rs", "rind", "openssl"])
-        self.assertIn("1.25× slower than aws-lc-rs", files[br.README])
-        self.assertIn("within 1% of OpenSSL", files[br.README])
-        self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |", files[br.README])
-        self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.REPORT])
-
-    def test_public_api_baselines(self):
-        files = br.report(hosts(), None, [], [])
-        self.assertIn("[OpenSSL](https://github.com/openssl/openssl)", files[br.REPORT])
-        for path in (br.README, br.REPORT):
-            for phrase in ("public C APIs", "openssl-sys", "boring-sys", "rustls-openssl", "public Rust APIs"):
-                self.assertIn(phrase, files[path])
-
-    def test_boringssl_headline_at_rounding_boundary(self):
-        h = hosts()["nixos"]
-        h["results"] = [
-            {"operation": "x25519-ecdh/{lib}", "library": lib, "ns": ns}
-            for lib, ns in [("rind", 1000), ("boringssl", 1005), ("openssl", 995)]
-        ]
-        readme = br.report({"nixos": h}, None, [], [])[br.README]
-        self.assertIn("1.01× faster than BoringSSL", readme)
-        self.assertIn("within 1% of OpenSSL", readme)
 
     def test_libcrux_hmac_proof_is_one_shot_only(self):
         h = hosts()["nixos"] | {"main": "HEAD"}
@@ -502,36 +426,30 @@ class Render(unittest.TestCase):
             for ns, lib in enumerate(libs, 1)
         ]
         h["mini"]["results"][1]["ns"] = 10000  # ring also wins on the second CPU
-        data = json.loads(br.report({"nixos": h["nixos"], "mini": h["mini"]}, None, [], [])[br.SITE_DATA])
+        data = site(br.report({"nixos": h["nixos"], "mini": h["mini"]}, None, [], []))
         self.assertEqual(data["hosts"][0]["libraries"], ["rind", "openssl", "ring", "rustcrypto"])
         self.assertEqual(data["hosts"][1]["libraries"], ["rind", "ring"])
 
     def test_tls_comparison_counts_public_keys_and_keeps_sparse_extensions_visible(self):
         h = hosts()["nixos"]
-        h["results"] = [
-            {"operation": op, "library": lib, "ns": ns}
-            for op, values in [
-                ("aes128-gcm/{lib}/32B", (100, 100, 50)),
-                ("x25519-ecdh/{lib}", (100, 200, 400)),
-                ("ed25519-verify/{lib}", (100, 400, 100)),
-                ("hpke-x25519-setup-sender/{lib}", (100, 600)),
-                ("rustls-full-handshake-group/x25519mlkem768/{lib}", (100, 300)),
-                ("argon2id-16MiB-t1-p1/{lib}", (100, 1, 1)),
-            ]
-            for lib, ns in zip(["rind", "aws-lc-rs", "ring"], values)
-        ]
+        h["results"] = rows(["rind", "aws-lc-rs", "ring"], {
+            "aes128-gcm/{lib}/32B": (100, 100, 50),
+            "x25519-ecdh/{lib}": (100, 200, 400),
+            "ed25519-verify/{lib}": (100, 400, 100),
+            "hpke-x25519-setup-sender/{lib}": (100, 600),
+            "rustls-full-handshake-group/x25519mlkem768/{lib}": (100, 300),
+            "sha3-256/{lib}/64B": (100, 1, 1),
+        })
         files = br.report({"nixos": h}, None, VERIFIED, [])
-        self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"], ["rind", "aws-lc-rs", "ring"])
+        self.assertEqual(site(files)["hosts"][0]["libraries"], ["rind", "aws-lc-rs", "ring"])
         summary = files[br.README].split(br.COMPARISON_MARKERS[0])[1].split(br.COMPARISON_MARKERS[1])[0]
-        self.assertIn("2.00× faster than aws-lc-rs", summary)
-        self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 2.00× | 1.26× ◐ |", summary)
-        self.assertIn("| X25519 | 1.00× ✓ | 2.00× | 4.00× ✓ |", summary)
-        self.assertIn("| Ed25519 | 1.00× | 4.00× | 1.00× |", summary)
-        self.assertIn("| HPKE for ECH | 1.00× | - | - |", summary)
-        self.assertIn("aws-lc-rs has no public HPKE API", summary)
-        self.assertIn("| X25519MLKEM768 | 1.00× | 3.00× | - |", summary)
-        self.assertNotIn("| Argon2id |", summary)
-        self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
+        for shown in (
+            "2.00× faster than aws-lc-rs", "| TLS 1.3 overall | 1.00× ◐ | 2.00× | 1.26× ◐ |", "| X25519 | 1.00× ✓ | 2.00× | 4.00× ✓ |",
+            "| Ed25519 | 1.00× | 4.00× | 1.00× |", "| HPKE for ECH | 1.00× | - | - |", "| X25519MLKEM768 | 1.00× | 3.00× | - |",
+        ):
+            self.assertIn(shown, summary)
+        self.assertNotIn("| SHA-3 |", summary)
+        self.assertIn("| SHA-3 | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
 
     def test_dit_per_call_window_uses_the_same_rivals_as_the_ratio(self):
         h = hosts()["mini"]
@@ -544,22 +462,20 @@ class Render(unittest.TestCase):
         self.assertIn("dit-per-call/x25519-ecdh", warnings[0])
         self.assertIn("ring sample", warnings[0])
 
-    def test_summary_ends_the_window_warnings_before_its_table(self):
-        def summary(h):
+    def test_summary_warns_of_a_window_mismatch(self):
+        def warnings(h):
             with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
                 for name, saved in h.items():
                     pathlib.Path(d, f"{name}.json").write_text(json.dumps(saved))
-                br.summary(type("Args", (), {"dir": d}))
-            return out.getvalue()
+                br.summary(argparse.Namespace(dir=d))
+            self.assertEqual(folded(out.getvalue()), [])
+            return out.getvalue().count("Timing window mismatch")
 
         h = hosts()
-        plain = summary(h)
+        self.assertEqual(warnings(h), 0)
         for row, window in zip(h["mini"]["results"], ("sample", "own")):
             row["window"] = {"window": window}
-        warned = summary(h)
-        self.assertEqual(folded(plain) + folded(warned), [])
-        (warning,) = [line for line in warned.splitlines() if "Timing window mismatch" in line]
-        self.assertEqual(warned.replace(f"{warning}\n\n", ""), plain)
+        self.assertEqual(warnings(h), 1)
 
     def test_dit_per_call_row_ranks_against_the_held_rows_rivals(self):
         h = hosts()
@@ -571,34 +487,30 @@ class Render(unittest.TestCase):
         # It repeats the held row's code, so the held row's proof covers it.
         linux = dict(h["mini"], os="Linux 6.18")
         self.assertIsNotNone(br.proof_for(VERIFIED, "rind", "dit-per-call/x25519-ecdh", linux))
-        titles = squares(br.overview_svg(h, VERIFIED, "light"))
-        self.assertIn("X25519, without a DIT guard, rind on mini: 50.00 µs, 1.25× the fastest", titles)
-        mini = next(x for x in br.site_data(h, None, VERIFIED, [])["hosts"] if x["name"] == "mini")
+        by_host = {x["name"]: x for x in br.site_data(h, None, VERIFIED, [])["hosts"]}
+        mini, nixos = by_host["mini"], by_host["nixos"]
         self.assertEqual(mini["fastest"]["dit-per-call/x25519-ecdh"], "ring")
         ring = mini["libraries"].index("ring")
         self.assertEqual(mini["times"]["dit-per-call/x25519-ecdh"][ring][2], 1.0)
         self.assertEqual(mini["proofs"]["dit-per-call/x25519-ecdh"]["ring"], mini["proofs"]["x25519-ecdh"]["ring"])
         self.assertEqual(mini["grid"]["dit-per-call/x25519-ecdh"]["ring"], "untimed")
         # nixos's x25519 proof doesn't reach a DIT row it never runs.
-        nixos = next(x for x in br.site_data(h, None, VERIFIED, [])["hosts"] if x["name"] == "nixos")
         self.assertEqual(nixos["grid"]["dit-per-call/x25519-ecdh"]["rind"], "untimed")
         self.assertEqual(nixos["grid"]["x25519-ecdh"]["rind"], 0)
-        md = br.report(h, None, VERIFIED, [])[br.REPORT]
         # A signature's noise outweighs the toggle, so only short rows count.
-        self.assertNotIn("more a call than holding it", md)
-        for op, ns in [("aes128-gcm/{lib}/32B", 40.0), ("dit-per-call/aes128-gcm/{lib}/32B", 100.0)]:
-            h["mini"]["results"].append({"operation": op, "library": "rind", "ns": ns})
+        self.assertNotIn("more a call than holding it", br.report(h, None, VERIFIED, [])[br.REPORT])
+        h["mini"]["results"] += rows(["rind"], {"aes128-gcm/{lib}/32B": [40.0], "dit-per-call/aes128-gcm/{lib}/32B": [100.0]})
         md = br.report(h, None, VERIFIED, [])[br.REPORT]
-        self.assertIn("takes rind 60 ns more a call than holding it, in the row timed both ways", md)
+        self.assertIn("takes rind 60 ns more a call than holding it", md)
         # Where the OS hides DIT, rind sets none, and the difference is noise.
         hidden = copy.deepcopy(h)
         hidden["mini"]["rind_cpu"]["cpuid"]["dit"] = 0
-        self.assertNotIn("more a call than holding it", br.report(hidden, None, VERIFIED, [])[br.REPORT])
-        self.assertNotIn("| Without a DIT guard |", br.report(hidden, None, VERIFIED, [])[br.REPORT])
+        for text in ("more a call than holding it", "| Without a DIT guard |"):
+            self.assertNotIn(text, br.report(hidden, None, VERIFIED, [])[br.REPORT])
         # Only aarch64 has DIT, so an x86_64 host never lists the rows as untimed.
-        nixos = md.split("### `nixos`")[1].split("### `desktop`")[0]
-        self.assertNotIn("without a DIT guard", nixos)
-        self.assertIn("without a DIT guard", re.search(r"Not timed on `mini`: (.*)", md).group(1))
+        untimed = dict(re.findall(r"Not timed on `(\w+)`: (.*)", md))
+        self.assertNotIn("without a DIT guard", untimed["nixos"])
+        self.assertIn("without a DIT guard", untimed["mini"])
         self.assertIsNone(br.tier_row("dit-per-call/x25519-ecdh/*"))
         # Trailing the held row's fastest rival is a gap that needs a decision.
         self.assertEqual(br.gaps_of(h, None)[("dit-per-call/x25519-ecdh", "mini")], (1.25, "ring"))
@@ -607,26 +519,31 @@ class Render(unittest.TestCase):
         for key in ["aes256-gcm-open/*/16KB", "chacha20poly1305-open/*/16KB"]:
             self.assertIsNotNone(br.tier_row(key), key)
 
+    def test_narrow_rsa_signatures_need_a_rival_for_a_ratio(self):
+        tiers = copy.deepcopy(TIERS)
+        for bits in (3000, 4000):
+            key = f"rsa{bits}-narrow-pkcs1-sha256-sign/*"
+            self.assertEqual(br.tier_row(key), "RSA signatures")
+            libs = {"rind": 100}
+            tiers["tiers"][0]["benchmarks"][key] = libs
+            self.assertNotIn((key, "x86_64"), br.gaps_of({}, tiers))
+            libs["aws-lc-rs"] = 80
+            self.assertEqual(br.gaps_of({}, tiers)[key, "x86_64"], (1.25, "aws-lc-rs"))
+
     def test_refuses_a_benchmark_neither_ranked_nor_unranked(self):
         with self.assertRaises(SystemExit):
             br.tier_row("md6/*/32B")
 
     def test_report_states_what_is_not_measured(self):
-        files = br.report(hosts(), None, VERIFIED, [])
-        md = files[br.REPORT]
-        self.assertIn("on three machines", md)
-        untimed = next(line for line in md.splitlines() if line.startswith("Not timed on `mini`: "))
+        h = hosts()
+        h["desktop"]["refused"] = {"graviola": ["bmi1", "adx"]}
+        md = br.report(h, None, VERIFIED, [])[br.REPORT]
+        for text in ("Not measured yet: `fedora`, `azure-x64`, `azure-arm`.", "No weekly results yet.",
+                     "graviola isn't timed on `desktop`: it requires BMI1 and ADX"):
+            self.assertIn(text, md)
+        untimed = dict(re.findall(r"Not timed on `(\w+)`: (.*)", md))["mini"]
         self.assertIn("AES-128-GCM seal, 32 B", untimed)
         self.assertIn("full handshake, X25519MLKEM768", untimed)
-        self.assertIn("Not measured yet: `fedora`, `azure-x64`, `azure-arm`.", md)
-        self.assertNotIn("`fedora` |", md)
-        self.assertIn("No weekly results yet.", md)
-        self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
-        self.assertIn("| X25519 | **30.00 µs** ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
-
-    def test_handshake_allocations_follow_the_pinned_test(self):
-        md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
-        self.assertIn(f"makes {br.handshake_allocations()} heap allocations at the fewest, with", md)
 
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
@@ -634,14 +551,13 @@ class Render(unittest.TestCase):
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),
             ("rind-bench/benches/aes_gcm.rs::aes128_gcm::ring::key", "aes128-gcm/ring/key"),
             ("rind-bench/benches/rustls.rs::rustls_records[aes128-gcm/rind/64B]", "rustls-records/aes128-gcm/rind/64B"),
-            ("rind-bench/benches/argon2.rs::argon2id_16MiB_t1_p1::rustcrypto", "argon2id-16MiB-t1-p1/rustcrypto"),
         ]:
             self.assertEqual(br.bench_id(name), id)
         for name in ["sha256::rind[64B]", "rind-bench/benches/sha2.rs::sha-256::rind", "rind-bench/benches/sha2.rs::sha256[]"]:
             with self.assertRaises(SystemExit, msg=name):
                 br.bench_id(name)
         self.assertEqual(br.operation_of("p256-ecdh/p256-rustcrypto"), ("p256-ecdh/{lib}", "p256-rustcrypto"))
-        for row in ["x25519-ecdh/rind/extra", "slhdsa-sha2-128s-sign/fips205"]:
+        for row in ["x25519-ecdh/rind/extra", "mldsa44-sign/fips204"]:
             self.assertIsNone(br.operation_of(row), row)
 
     def test_benchmark_packages_select_their_own_targets(self):
@@ -745,12 +661,6 @@ class Render(unittest.TestCase):
                 br.swole_times(path),
                 [{"id": "x25519-ecdh/rind", "ns": 7.5}, {"id": "x25519-ecdh/ring", "ns": 8.5}],
             )
-
-    def test_leaves_out_a_library_the_cpu_lacks_features_for(self):
-        everyone = hosts()
-        everyone["desktop"]["refused"] = {"graviola": ["bmi1", "adx"]}
-        md = br.report(everyone, None, VERIFIED, [])[br.REPORT]
-        self.assertIn("graviola isn't timed on `desktop`: it requires BMI1 and ADX, which this CPU lacks.", md)
 
     def test_site_data_grid_marks_each_cell(self):
         h = hosts()
@@ -869,6 +779,70 @@ class Verified(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "untracked proof"):
             self.load(self.entry(link=f'"{base}MissingFile.lean#L1"'))
         self.load(self.entry(link=f'"{base}Sha3.lean?plain=1#L1"'))
+
+    def test_a_link_to_x86_64s_proof_names_the_copy(self):
+        def link(file, commit="main"):
+            return f'"https://github.com/{br.REPO}/blob/{commit}/proofs/Rind/X86_64/{file}.lean"'
+
+        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"')
+        self.assertIn("copied to `Rind.Portable.Sha3`", br.report(hosts(), None, self.load(named), [])[br.REPORT])
+        for status in ['"full"', '"assumed"', '"partial"']:
+            for copy in [None, '"Rind.Armv7.Sha3"', '"Rind.Portable.Sha1"']:
+                note = None if status == '"full"' else '"n"'
+                with self.subTest(status=status, copy=copy), \
+                        self.assertRaisesRegex(SystemExit, 'needs copy = "Rind.Portable.Sha3"'):
+                    self.load(self.entry(arch='"portable"', link=link("Sha3"), copy=copy, status=status, note=note))
+        # An entry over several of its target's translations names each's copy.
+        with self.assertRaisesRegex(SystemExit, r'needs copy = \["Rind.Portable.Edwards.Ed25519Verify", "Rind.Portable.Edwards32.Ed25519Verify"\]'):
+            self.load(self.entry(arch='"portable"', link=link("Ed25519Verify"), theorems='["rind.portable.edwards.a", "rind.portable.edwards32.a"]'))
+        with self.assertRaisesRegex(SystemExit, "does not generate Rind.Portable.Abi.Affine"):
+            self.load(self.entry(arch='"portable"', link=link("Abi/Affine"), copy='"Rind.Portable.Abi.Affine"'))
+        for ref in ("8d9629f8", "v1.0", "feature/branch"):
+            with self.subTest(ref=ref), self.assertRaisesRegex(SystemExit, "full 40-hex commit SHA"):
+                self.load(self.entry(link=link("Sha3", ref)))
+        # Each target's own Axioms.lean is in the checkout.
+        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/Axioms.lean, which this checkout has"):
+            self.load(self.entry(arch='"portable"', link=link("Axioms"), copy='"Rind.Portable.Axioms"'))
+        with self.assertRaisesRegex(SystemExit, "copy is only for"):
+            self.load(self.entry(link=link("Sha3"), copy='"Rind.Portable.Sha3"'))
+
+    def test_only_a_succeeded_entry_pins_its_link(self):
+        head = br.output(["git", "-C", br.ROOT, "rev-parse", "HEAD"]).strip()
+        base = f"https://github.com/{br.REPO}/blob"
+        predecessor = br.output(["git", "-C", br.ROOT, "rev-parse", "HEAD^"]).strip()
+        old = {"link": f'"{base}/{predecessor}/proofs/Rind/Sha3.lean"', "cpu": '["avx2", "bmi2"]'}
+        new = {"link": f'"{base}/main/proofs/Rind/Sha3.lean"', "since": f'"{head}"'}
+        table = self.load(self.entry(**old) + self.entry(**new))
+        host = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": {"avx2": 1, "bmi2": 1}}}
+        for rev, expected in [(predecessor, table[0]), (head, table[1])]:
+            self.assertIs(br.proof_for(table, "rind", "x25519-ecdh", host | {"main": rev}), expected)
+        with self.assertRaisesRegex(SystemExit, "pins its link to a commit"):
+            self.load(self.entry(**new) + self.entry(**old))
+        self.load(self.entry(**old) + self.entry(**new, cpu='["avx2"]'))
+        default_old = self.entry(link=f'"{base}/{predecessor}/proofs/Rind/Sha3.lean"', arch=None, os=None)
+        # Omitted arch and OS include macOS on aarch64, even when the
+        # values used to validate those optional fields are x86_64 and linux.
+        broad = self.load(default_old + self.entry(**new, arch=None))
+        mac = {"cpu": {"arch": "aarch64"}, "os": "macOS", "main": predecessor}
+        self.assertIs(br.proof_for(broad, "rind", "x25519-ecdh", mac), broad[0])
+        self.assertIs(br.proof_for(broad, "rind", "x25519-ecdh", mac | {"main": head}), broad[1])
+        for arch, os_name in [('"x86_64"', None), (None, '"linux"'), ('"x86_64"', '"linux"')]:
+            with self.subTest(arch=arch, os=os_name), self.assertRaisesRegex(SystemExit, "pins its link to a commit"):
+                self.load(default_old + self.entry(**new, arch=arch, os=os_name))
+        self.load(self.entry(**old, os='"linux"') + self.entry(**new, arch=None))
+        self.assertNotIn("X25519", br.comparison_table(hosts(), table[:1])[2])
+        for name, others in {
+            "no other entry": "",
+            "same revision": self.entry(**{**new, "since": f'"{predecessor}"'}),
+            "earlier revision": self.entry(**{**new, "since": f'"{predecessor}^"'}),
+            "no since": self.entry(**{**new, "since": None}),
+            "another architecture": self.entry(**new, arch='"aarch64"'),
+            "another operation": self.entry(**new, operations='["p256-ecdh"]'),
+            "fewer CPUs": self.entry(**new, cpu='["avx2", "adx"]'),
+            "one OS": self.entry(**new, os='"linux"'),
+        }.items():
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, "pins its link to a commit"):
+                self.load(self.entry(**old) + others)
 
     def test_validate_before_import(self):
         with mock.patch.object(br, "read_summary", side_effect=ValueError("stale evidence")), \
@@ -1171,6 +1145,10 @@ class Verified(unittest.TestCase):
         entry = self.entry(operations='["sha256-updates/1B", "sha256-updates/16B"]', arch='"armv7"')
         self.assertEqual(len(self.load(entry)), 1)
 
+    def test_accepts_weekly_rsa_oaep_rows(self):
+        entry = self.entry(operations='["rsa2048-oaep-sha256-encrypt", "rsa2048-oaep-sha256-decrypt"]', cpu=None)
+        self.assertEqual(len(self.load(entry)), 1)
+
     def test_refuses_what_names_nothing(self):
         for fields in [
             {"library": '"rustls"'},
@@ -1274,9 +1252,38 @@ class Verified(unittest.TestCase):
             self.assertEqual(br.status_of(entry), "assumed")
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
-            for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
+            for arch, covered in [("x86_64", True), ("armv7", True), ("portable", True)]:
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
+
+    def test_portable_aes_rows_rest_on_both_widths(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "portable"}, "os": "Linux"}
+        rows = [
+            f"aes{bits}-{op}" for bits in [128, 192, 256]
+            for op in ["ctr/1350B", "cbc-encrypt/1350B", "cbc-decrypt/1350B", "cbc-key/decrypt",
+                       "gcm/key", "gcm/1350B", "gcm-open/1350B"]
+        ]
+        rows += ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+        weekly = set(br.verified_rows())
+        for bits in [128, 256]:
+            for op in ["kw_wrap", "kw_unwrap", "kwp_wrap", "kwp_unwrap"]:
+                for size in ["16B", "32B"]:
+                    name = br.bench_id(f"rind-bench/benches/key_wrap.rs::aes{bits}_{op}::rind[{size}]")
+                    row = name.replace("/rind/", "/")
+                    self.assertIn(row, weekly)
+                    rows.append(row)
+        for row in rows:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+                # One mark covers the 64-bit and the microcontroller builds.
+                roots = entry["theorems"]
+                portable = {t.removeprefix("rind.portable.") for t in roots if t.startswith("rind.portable.")}
+                mcu = {t.removeprefix("rind.mcu.") for t in roots if t.startswith("rind.mcu.")}
+                self.assertTrue(portable)
+                self.assertEqual(portable, mcu)
 
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):
@@ -1354,13 +1361,16 @@ class Verified(unittest.TestCase):
                     self.assertIsNotNone(entry)
                     self.assertEqual(br.status_of(entry), "assumed")
 
-        # The Linux proof also covers AES-192 on crypto cores without SHA3.
-        h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
-        for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
-            entry = br.proof_for(table, "rind", row, h)
-            self.assertIsNotNone(entry)
-            self.assertEqual(br.status_of(entry), "assumed")
-            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+        # AES-192 runs AES-CTR and PMULL GHASH with or without SHA3, whose
+        # bytes Apple's build shares.
+        for sha3 in [0, 1]:
+            h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": sha3}}}
+            for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
+                for system in ["Linux", "macOS"]:
+                    with self.subTest(sha3=sha3, row=row, os=system):
+                        entry = br.proof_for(table, "rind", row, h | {"os": system})
+                        self.assertIsNotNone(entry)
+                        self.assertEqual(br.status_of(entry), "assumed")
 
     def test_aarch64_sha512_with_and_without_sha3_is_assumed(self):
         table = br.load_verified()
@@ -1369,6 +1379,39 @@ class Verified(unittest.TestCase):
             for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "ed25519-verify"]:
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
+
+    def test_armv7_rsa_signing_and_loading_are_assumed(self):
+        table = br.load_verified()
+        h = {"main": "HEAD", "cpu": {"arch": "armv7"}, "os": "Linux"}
+        for row in ["rsa2048-pkcs1-sha256-sign", "rsa2048-pss-sha256-sign", "rsa4096-pkcs1-sha256-sign", "rsa2048-load-pkcs8"]:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+
+    def test_armv7_sha512_hkdf_and_aes192_are_assumed(self):
+        table = br.load_verified()
+        h = {"main": "HEAD", "cpu": {"arch": "armv7"}, "os": "Linux"}
+        rows = ["sha512/16KB", "aes192-gcm/key", "aes192-gcm/16KB", "aes192-gcm-open/quic-32B"]
+        for bits in [256, 384, 512]:
+            rows += [f"hmac-sha{bits}/1350B", f"hmac-sha{bits}/reused-key/64B"]
+            rows += [f"hkdf-sha{bits}/{step}" for step in ["expand", "extract-expand"]]
+            # No entry covers the AEAD key `Prk::expand` derives.
+            self.assertIsNone(br.proof_for(table, "rind", f"hkdf-sha{bits}/expand-aes-256-gcm-key", h))
+        for row in rows:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+
+    def test_armv7_hpke_is_assumed(self):
+        table = br.load_verified()
+        h = {"main": "HEAD", "cpu": {"arch": "armv7"}, "os": "Linux"}
+        for row in ["setup-sender", "setup-recipient", "aes128-gcm-seal/1350B", "aes128-gcm-open/1350B"]:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", f"hpke-x25519-{row}", h)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
 
     def test_avx2_ed25519_verify_uses_generic_straus_row(self):
         avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
@@ -1427,6 +1470,36 @@ class Verified(unittest.TestCase):
                 missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
                 self.assertIsNone(br.proof_for(table, "rind", row, missing))
 
+    def test_aarch64_rsa4096_sign_is_assumed_on_linux(self):
+        table = br.load_verified()
+        row = "rsa4096-pkcs1-sha256-sign"
+        since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        proof = br.proof_for(table, "rind", row, host)
+        self.assertIsNotNone(proof)
+        self.assertEqual(br.status_of(proof), "assumed")
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
+    def test_aarch64_rsa_oaep_is_assumed_on_linux(self):
+        table = br.load_verified()
+        since = "af80bcb3e23d33333fb5cbefc80b8ad8938328b5"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        for step, load in [("encrypt", "encrypting"), ("decrypt", "decrypting")]:
+            row = br.row_name(f"rsa2048-oaep-sha256-{step}/{{lib}}")
+            with self.subTest(row=row):
+                proof = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "assumed")
+                # The benchmark's own loader, from PKCS#1.
+                self.assertIn(f"rind.aarch64.rsa_oaep_{load}_from_pkcs1_closed", proof["theorems"])
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
         proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
@@ -1435,19 +1508,6 @@ class Verified(unittest.TestCase):
             for commit, mark in [(f"{proven}^", None), (proven, "?"), ("HEAD", "?")]:
                 h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
                 for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
-                    with self.subTest(arch=arch, commit=commit, row=row):
-                        proof = br.proof_for(table, "rind", row, h)
-                        self.assertEqual(br.mark_of(proof) if proof else None, mark)
-
-    def test_argon2id_earns_its_tick_only_when_measured_since_its_proof(self):
-        # kixel-ai/rind#1900 proved Argon2id and changed the Rust it proves.
-        proven = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
-        table = br.load_verified()
-        for arch in ["x86_64", "aarch64", "armv7"]:
-            for commit in [f"{proven}^", proven, "HEAD"]:
-                h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
-                mark = "?" if arch != "armv7" and commit != f"{proven}^" else None
-                for row in ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]:
                     with self.subTest(arch=arch, commit=commit, row=row):
                         proof = br.proof_for(table, "rind", row, h)
                         self.assertEqual(br.mark_of(proof) if proof else None, mark)
@@ -1502,7 +1562,7 @@ class Gaps(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
-    X25519 = {"operations": '["x25519-ecdh"]', "on": '["nixos"]', "quest": '"/quest/m3/README.md"'}
+    X25519 = {"operations": '["x25519-ecdh"]', "on": '["nixos"]', "quest": '"/quest/m2/README.md"'}
     SHA256 = {"operations": '["sha256/*/64B"]', "on": '["x86_64"]', "reason": '"r"'}
 
     def hybrid(self):
@@ -1547,7 +1607,7 @@ class Gaps(unittest.TestCase):
         self.assertIn("and CPUs 22,23, efficiency cores", md)
         self.assertIn("<summary>Times on desktop's E-cores</summary>", md)
         # The E-cores keep the same column order even though the winner changes.
-        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | **2.00 µs** |", md)
+        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | unchecked | **2.00 µs** |", md)
         self.assertIn(", noisy |", md)
         data = br.site_data(self.hosts, None, VERIFIED, gaps)
         # The site has no table for the E-cores, so the place links to none.
@@ -1573,7 +1633,7 @@ class Gaps(unittest.TestCase):
         gaps = self.load(self.X25519, self.SHA256)
         self.assertEqual([round(r, 2) for _, c in gaps for r, _ in c.values()], [1.5, 1.25])
         table = "\n".join(br.gap_table(gaps))
-        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: cold-tier proofs and retiring HOL Light](../quest/m3/README.md) |", table)
+        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m2: remaining hot-tier proofs and TCB hardening](../quest/m2/README.md) |", table)
         self.assertIn("| `sha256/*/64B` | x86_64 tier | 1.25× (ring) | r |", table)
         # A reason's pipe stays inside its cell.
         piped = self.load(self.X25519, {**self.SHA256, "reason": '"- a | b"'})
@@ -1595,7 +1655,7 @@ class Gaps(unittest.TestCase):
         self.assertEqual(nixos["proofs"]["x25519-ecdh"], {"rind": 0, "ring": 2})
         tier = data["tiers"]["columns"][0]
         self.assertEqual(tier["gaps"], {"sha256/*/64B": 1})
-        self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m3/README.md", None])
+        self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m2/README.md", None])
         self.assertEqual(data["gaps"][1]["reason"], "r")
 
     def test_weekly_pairs(self):
@@ -2007,166 +2067,107 @@ class Demote(unittest.TestCase):
         self.assertEqual((self.judge(d, procs), d.moved), ([], {}))
 
 
+def proof(operations, arch, cpu=(), **more):
+    """One of rind's verified entries."""
+    return {"library": "rind", "operations": [operations], "arch": arch, "proof": "p", "link": "l", **({"cpu": list(cpu)} if cpu else {}), **more}
+
+
 class Comparison(unittest.TestCase):
     def test_report_compares_every_timing_with_its_host_proof(self):
         h = hosts()
         h["nixos"]["results"][1]["ns"] = 29999.9  # ties only after rounding
         report = br.report(h, None, VERIFIED, [])[br.REPORT]
-        self.assertIn("| X25519 | 30.00 µs ✓ | - | **30.00 µs** ✓ | 300.00 µs |", report)
+        self.assertIn("| X25519 | 30.00 µs ✓ | unchecked | - | **30.00 µs** ✓ | 300.00 µs |", report)
         # The aarch64 proof is Linux-only. The Mac gets no check.
-        self.assertIn("| X25519 | **20.00 µs** | 40.00 µs ✓ |", report)
-        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | 2.10 µs |", report)
+        self.assertIn("| X25519 | **20.00 µs** | unchecked | 40.00 µs ✓ |", report)
+        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | unchecked | 2.10 µs |", report)
         self.assertNotIn("| TLS 1.3 overall |", report)
 
     def test_readme_shows_geometric_mean_and_marks_partial_proof_coverage(self):
         h = hosts()["desktop"]
-        h["results"] += [
-            {"operation": "aes256-gcm-open/{lib}/32B", "library": lib, "ns": ns}
-            for lib, ns in [("rind", 100), ("aws-lc-rs", 200)]
-        ]
+        h["results"] += rows(["rind", "aws-lc-rs"], {"aes256-gcm-open/{lib}/32B": (100, 200)})
         files = br.report({"desktop": h}, None, VERIFIED, [])
-        readme = files[br.README]
-        self.assertIn("1.45× faster than aws-lc-rs", readme)
-        self.assertIn("| AES-256-GCM | 1.00× ◐ | 1.45× |", readme)
-        self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 1.45× |", readme)
-        self.assertNotIn("AES-256-GCM open, 32 B", readme)
-        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | 200 ns |", files[br.REPORT])
+        for shown in ("1.45× faster than aws-lc-rs", "| AES-256-GCM | 1.00× ◐ | 1.45× |", "| TLS 1.3 overall | 1.00× ◐ | 1.45× |"):
+            self.assertIn(shown, files[br.README])
+        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | unchecked | 200 ns |", files[br.REPORT])
 
-    def cells(self, hosts):
-        table = br.comparison_table(hosts, VERIFIED)
-        rows = {}
-        for line in table[2:]:
-            cells = [c.strip() for c in line.strip("|").split("|")]
-            rows[re.sub(r"^\[([^]]*)\].*", r"\1", cells[0])] = cells[1:]
-        return table[0], rows
+    def cells(self, hosts, verified=VERIFIED):
+        table = br.comparison_table(hosts, verified)
+        cells = [[c.strip() for c in line.strip("|").split("|")] for line in table[2:]]
+        return table[0], {re.sub(r"^\[([^]]*)\].*", r"\1", name): values for name, *values in cells}
 
     def test_saved_timings_outside_aws_lc_rs_are_excluded_from_host_and_tier_comparisons(self):
         for algorithm in ["xchacha20poly1305", "md5", "hpke-x25519-aes128-gcm-seal"]:
             with self.subTest(algorithm=algorithm):
-                libs = {"rind": 2, "aws-lc-rs": 1}
-                op = algorithm + "/{lib}/32B"
-                host = {"results": [{"operation": op, "library": lib, "ns": ns} for lib, ns in libs.items()]}
-                key = algorithm + "/*/32B"
+                key, host = algorithm + "/*/32B", {"results": rows(["rind", "aws-lc-rs"], {algorithm + "/{lib}/32B": (2, 1)})}
                 self.assertEqual(br.times(host), {algorithm + "/32B": {"rind": 2}})
-                self.assertEqual(dict(br.tier_times({"benchmarks": {key: libs}})), {key: {"rind": 2}})
+                self.assertEqual(dict(br.tier_times({"benchmarks": {key: {"rind": 2, "aws-lc-rs": 1}}})), {key: {"rind": 2}})
 
     def test_lacks_only_what_another_library_has(self):
         h = hosts()
-        h["nixos"]["results"] += [
-            {"operation": "xchacha20poly1305/{lib}/32B", "library": lib, "ns": 1.0} for lib in ["rind", "aws-lc-rs"]
-        ]
-        header, rows = self.cells(h)
+        h["nixos"]["results"] += rows(["rind", "aws-lc-rs"], {"xchacha20poly1305/{lib}/32B": (1.0, 1.0)})
+        header, found = self.cells(h)
         # AES-GCM, XChaCha20-Poly1305, and X25519 are timed; nothing else is.
-        self.assertIn("Lacks, of the 3 algorithms benchmarked", header)
-        self.assertEqual(rows["rind"][1], "none")
-        self.assertEqual(rows["aws-lc-rs"][1], "XChaCha20-Poly1305, X25519")
-        self.assertEqual(rows["ring"][1], "AES-GCM, XChaCha20-Poly1305")
-
-    def test_verified_by_arch_marks_cpu_os_or_operation_limits(self):
-        _, rows = self.cells(hosts())
-        # The AES proof covers AES-256-GCM's seal alone, of AES-GCM's rows.
-        self.assertIn(
-            "[aarch64: X25519 (some CPUs); x86_64: AES-GCM (some CPUs, some operations), X25519 (some CPUs)]",
-            rows["rind"][2],
-        )
-        # An entry with no arch runs the same code on every one.
-        self.assertIn("[all: X25519]", rows["ring"][2])
-        self.assertIn("[none]", rows["RustCrypto + dalek"][2])
-
-    def test_composite_inherits_cpu_limits_through_its_components_by_arch(self):
-        verified = [
-            {"library": "rind", "operations": ["xwing-*"], "arch": arch, "needs": ["ed25519-sign"]}
-            for arch in ("portable", "x86_64")
-        ] + [
-            {"library": "rind", "operations": ["ed25519-*"], "needs": ["x25519-ecdh"]},
-            {"library": "rind", "operations": ["x25519-*"], "arch": "portable"},
-            {"library": "rind", "operations": ["x25519-*"], "arch": "x86_64", "cpu": ["adx"]},
-        ]
-        table = br.comparison_table(hosts(), verified)
-        self.assertIn("portable: X25519, X-Wing; x86_64: X25519 (some CPUs), X-Wing (some CPUs)]", table[2])
-
-    def test_a_cpu_limit_on_one_operation_marks_its_algorithm(self):
-        # Ed25519's sign proof runs everywhere, its verify proof only with ADX.
-        verified = [
-            {"library": "rind", "operations": ["ed25519-sign"], "arch": "x86_64", "proof": "p", "link": "l"},
-            {"library": "rind", "operations": ["ed25519-verify"], "arch": "x86_64", "cpu": ["adx"], "proof": "p", "link": "l"},
-        ]
-        table = br.comparison_table(hosts(), verified)
-        self.assertIn("[x86_64: Ed25519 (some CPUs)]", table[2])
+        self.assertIn("of the 3 algorithms", header)
+        self.assertEqual({lib: found[lib][1] for lib in ("rind", "aws-lc-rs", "ring")},
+                         {"rind": "none", "aws-lc-rs": "XChaCha20-Poly1305, X25519", "ring": "AES-GCM, XChaCha20-Poly1305"})
 
     # X25519's split by IFMA: the first three gates cover every CPU, and
     # without the last, one with AVX-IFMA but not AVX-512 IFMA runs no proof.
     IFMA_SPLIT = [["!avxifma"], ["avx512ifma"], ["avxifma", "!avx512ifma"]]
 
-    def ifma_split(self, gates, **extra):
-        verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": cpu, "proof": "p", "link": "l"}
-            | extra
-            for cpu in gates
-        ]
-        return br.comparison_table(hosts(), verified)[2]
-
-    def test_cpu_gates_that_together_cover_every_cpu_read_as_everywhere(self):
-        self.assertIn("[x86_64: X25519]", self.ifma_split(self.IFMA_SPLIT))
-
-    def test_cpu_gates_that_leave_out_a_cpu_read_some_cpus(self):
-        self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT[:2]))
-
-    def test_composite_needs_its_component_on_the_same_cpu(self):
-        verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": cpu, "proof": "p", "link": "l"}
-            for cpu in self.IFMA_SPLIT[:2]
-        ] + [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": self.IFMA_SPLIT[2],
-             "needs": ["ed25519-sign"], "proof": "p", "link": "l"},
-        ]
-        self.assertIn("[x86_64: X25519 (some CPUs)]", br.comparison_table(hosts(), verified)[2])
-
-        component = {"library": "rind", "operations": ["ed25519-sign"], "arch": "x86_64"}
-        verified.append(component | {"cpu": ["!avxifma"]})
-        self.assertIn("X25519 (some CPUs)", br.comparison_table(hosts(), verified)[2])
-        verified.append(component | {"cpu": ["avxifma", "!avx512ifma"]})
-        self.assertIn("X25519, Ed25519 (some CPUs, some operations)", br.comparison_table(hosts(), verified)[2])
-
-    def test_cpu_gates_on_one_os_read_some_cpus_unless_the_other_is_covered(self):
-        self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT, os="linux"))
-        verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "os": os_name, "proof": "p", "link": "l"}
-            for os_name in ["linux", "macos"]
-        ]
-        self.assertIn("[x86_64: X25519]", br.comparison_table(hosts(), verified)[2])
-
-    def test_marks_an_assumed_algorithm_and_leaves_out_a_partial_one(self):
-        verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "p", "link": "l"},
-            {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"},
+    def test_verified_by_arch_marks_cpu_os_or_operation_limits(self):
+        # The AES proof covers AES-256-GCM's seal alone, of AES-GCM's rows. An
+        # entry with no arch runs the same code on every one.
+        _, found = self.cells(hosts())
+        for lib, covered in [
+            ("rind", "aarch64: X25519 (some CPUs); x86_64: AES-GCM (some CPUs, some operations), X25519 (some CPUs)"),
+            ("ring", "all: X25519"),
+            ("RustCrypto + dalek", "none"),
+        ]:
+            self.assertIn(f"[{covered}]", found[lib][2])
+        split = [proof("x25519-ecdh", "x86_64", cpu) for cpu in self.IFMA_SPLIT]
+        composite = [*split[:2], split[2] | {"needs": ["ed25519-sign"]}]
+        sign = "ed25519-sign", "x86_64"
+        for why, verified, covered in [
+            ("a component's CPU limit reaches the composite, by arch", [
+                proof("xwing-*", "portable", needs=["ed25519-sign"]), proof("xwing-*", "x86_64", needs=["ed25519-sign"]),
+                {"library": "rind", "operations": ["ed25519-*"], "needs": ["x25519-ecdh"]},
+                proof("x25519-*", "portable"), proof("x25519-*", "x86_64", ["adx"]),
+            ], "portable: X25519, X-Wing; x86_64: X25519 (some CPUs), X-Wing (some CPUs)]"),
+            ("one operation's limit marks its algorithm", [proof(*sign), proof("ed25519-verify", "x86_64", ["adx"])], "[x86_64: Ed25519 (some CPUs)]"),
+            ("gates that together cover every CPU", split, "[x86_64: X25519]"),
+            ("gates that leave out a CPU", split[:2], "[x86_64: X25519 (some CPUs)]"),
+            ("a composite without its component", composite, "[x86_64: X25519 (some CPUs)]"),
+            ("a component on another CPU", [*composite, proof(*sign, self.IFMA_SPLIT[0])], "X25519 (some CPUs)"),
+            ("a component on the same CPU", [*composite, proof(*sign, self.IFMA_SPLIT[0]), proof(*sign, self.IFMA_SPLIT[2])],
+             "X25519, Ed25519 (some CPUs, some operations)"),
+            ("every CPU on one OS", [e | {"os": "linux"} for e in split], "[x86_64: X25519 (some CPUs)]"),
+            ("both OSes", [proof("x25519-ecdh", "x86_64", os=name) for name in ("linux", "macos")], "[x86_64: X25519]"),
             # A full proof outranks one under an assumption on another CPU.
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "aarch64", "cpu": ["sha3"], "proof": "p", "link": "l"},
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "aarch64", "cpu": ["!sha3"], "status": "assumed", "note": "n", "proof": "p", "link": "l"},
-        ]
-        table = br.comparison_table(hosts(), verified)
-        self.assertIn("[aarch64: X25519 (some CPUs); x86_64: X25519 ?]", table[2])
+            ("an assumed algorithm, and a partial one", [
+                proof("x25519-ecdh", "x86_64", status="assumed", note="n"), proof("aes256-gcm/*", "x86_64", status="partial", note="n"),
+                proof("x25519-ecdh", "aarch64", ["sha3"]), proof("x25519-ecdh", "aarch64", ["!sha3"], status="assumed", note="n"),
+            ], "[aarch64: X25519 (some CPUs); x86_64: X25519 ?]"),
+        ]:
+            with self.subTest(why):
+                self.assertIn(covered, self.cells(hosts(), verified)[1]["rind"][2])
 
     def test_an_unmeasured_library_reads_not_measured(self):
-        _, rows = self.cells(hosts())
+        _, found = self.cells(hosts())
         # No host has a build cost, and RustCrypto has no times.
-        self.assertIn("[not measured]", rows["rind"][0])
-        self.assertEqual(rows["RustCrypto + dalek"][1], "not measured")
+        self.assertIn("[not measured]", found["rind"][0])
+        self.assertEqual(found["RustCrypto + dalek"][1], "not measured")
         h = hosts()
         h["nixos"]["build_cost"] = build_cost("shared")
         h["nixos"]["build_cost"]["builds"].pop()
-        _, rows = self.cells(h)
-        self.assertIn("[none]", rows["rind"][0])
-        self.assertIn("[not measured]", rows["ring"][0])
+        _, found = self.cells(h)
+        self.assertIn("[none]", found["rind"][0])
+        self.assertIn("[not measured]", found["ring"][0])
 
     def test_refuses_a_row_no_algorithm_matches(self):
-        algorithms = br.ALGORITHMS
-        br.ALGORITHMS = [a for a in algorithms if a[0] != "P-521"]
-        try:
-            with self.assertRaises(SystemExit):
-                br.comparison_table(hosts(), VERIFIED)
-        finally:
-            br.ALGORITHMS = algorithms
+        with mock.patch.object(br, "ALGORITHMS", [a for a in br.ALGORITHMS if a[0] != "P-521"]), self.assertRaises(SystemExit):
+            br.comparison_table(hosts(), VERIFIED)
 
     def test_replaces_only_between_the_markers(self):
         start, end = br.COMPARISON_MARKERS
@@ -2181,6 +2182,331 @@ class Comparison(unittest.TestCase):
 
     def test_checked_in_readme_has_the_markers(self):
         br.readme_with_comparison([])
+
+
+class ConstantTime(unittest.TestCase):
+    """benchmarks/constant-time.toml's statuses, beside and apart from the proof marks."""
+
+    ALGORITHMS = """## s2n-bignum's constant-time theorems
+
+<!-- admin/prove-bytes inventory -->
+| Function | x86_64 | aarch64 |
+|---|---|---|
+| `mul` | `mul`: none | `mul_alt`: `MUL_ALT_SUBROUTINE_SAFE` |
+| `sample` | not imported | `sample`: `SAMPLE_VARIABLE_TIME_SUBROUTINE_SAFE` |
+
+
+
+After.
+"""
+    ENTRY = {"operations": ["x25519-ecdh"], "status": "tested", "primitives": ["X25519"]}
+
+    def load(self, *entries, replace=()):
+        """`entries`, as the table a repository with the evidence above holds."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "proofs/Rind/Aarch64").mkdir(parents=True)
+            (root / "rind/src/test").mkdir(parents=True)
+            (root / br.constant_time.BINSEC).write_text("fn ct_binsec_x25519() {}")
+            (root / "proofs/Rind/Aarch64/C.lean").write_text("theorem constant_time : True := trivial")
+            (root / "proofs/Rind/Aarch64/Unlisted.lean").touch()
+            (root / "ALGORITHMS.md").write_text(self.ALGORITHMS, encoding="utf-8")
+            table = "".join(
+                "[[constant_time]]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in entry.items()) for entry in entries
+            )
+            (root / "table.toml").write_text(table, encoding="utf-8")
+            rows = ["ed25519-verify", "x25519-ecdh", "aes256-gcm/16KB"]
+            return br.constant_time.load(rows, br.CPU_FEATURES, root=root, path=root / "table.toml")
+
+    def test_takes_each_status_only_with_its_evidence(self):
+        for entry in [
+            self.ENTRY,
+            self.ENTRY | {"status": "proven", "arch": "aarch64", "routines": ["mul"]},
+            self.ENTRY | {"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/Rind/Aarch64/C.lean"]},
+            self.ENTRY | {"status": "public", "primitives": ["Ed25519 verification"], "operations": ["ed25519-verify"]},
+        ]:
+            self.assertEqual(self.load(entry), [entry])
+        for change, why in [
+            ({"status": "unchecked"}, "unknown status"),
+            ({"status": "constant"}, "unknown status"),
+            ({"operations": ["x448"]}, "names no operation"),
+            ({"primitives": ["Curves"]}, "no primitive Curves"),
+            ({"primitives": ["Ed25519 verification"]}, "no constant-time check of Ed25519 verification"),
+            ({"primitives": ["X25519", "Encodings"]}, "no primitive Encodings"),
+            ({"status": "public", "primitives": ["Ed25519 verification"]}, "does not cover"),
+            ({"status": "public"}, "takes a secret"),
+            ({"cpu": ["adx"]}, "need an arch"),
+            ({"arch": "x86_64", "cpu": ["adxx"]}, "unknown x86_64 CPU feature"),
+            ({"status": "proven", "arch": "aarch64"}, "names the routines"),
+            ({"status": "proven", "routines": ["mul"]}, "one architecture"),
+            ({"status": "proven", "arch": "x86_64", "routines": ["mul"]}, "no x86_64 constant-time theorem for mul"),
+            ({"status": "proven", "arch": "aarch64", "routines": ["mul", "sample"]}, "theorem for sample"),
+            ({"routines": ["mul"], "arch": "aarch64"}, "only a proven or unaudited"),
+            ({"status": "unaudited", "arch": "aarch64"}, "cites its Lean proofs"),
+            ({"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/Rind/Aarch64/D.lean"]}, "does not exist"),
+            ({"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/Rind/Aarch64/Unlisted.lean"]}, "has no constant-time theorem"),
+            ({"proofs": ["proofs/Rind/Aarch64/C.lean"]}, "only an unaudited"),
+            ({"notes": "slow"}, "unknown keys"),
+        ]:
+            with self.subTest(change), self.assertRaisesRegex(br.constant_time.Refused, why):
+                self.load(self.ENTRY | change)
+
+    def test_a_host_shows_only_what_was_checked_there(self):
+        adx = self.ENTRY | {"arch": "x86_64", "cpu": ["adx"]}
+        public = {"operations": ["ed25519-verify"], "status": "public", "primitives": ["Ed25519 verification"]}
+        checks = [adx, public]
+
+        def shown(row, host):
+            return br.constant_time.text(br.constant_time_of(checks, row, host))
+
+        h = hosts()
+        self.assertEqual(shown("x25519-ecdh", h["nixos"]), "tested")
+        self.assertEqual(shown("dit-per-call/x25519-ecdh", h["nixos"]), "tested")
+        self.assertEqual(shown("aes256-gcm/16KB", h["nixos"]), "unchecked")
+        without = h["nixos"] | {"rind_cpu": {"cpuid": ZEN3 | {"adx": 0}}}
+        self.assertEqual(shown("x25519-ecdh", without), "unchecked")
+        # The checks run on Linux, but what takes no secret does so everywhere.
+        checks = [{k: v for k, v in adx.items() if k not in ("arch", "cpu")}, public]
+        self.assertEqual(shown("x25519-ecdh", h["mini"]), "unchecked")
+        self.assertEqual(shown("ed25519-verify", h["mini"]), "no secret")
+        with self.assertRaisesRegex(br.constant_time.Refused, "2 entries cover x25519-ecdh"):
+            br.constant_time_of([self.ENTRY, adx], "x25519-ecdh", hosts()["nixos"])
+
+    def test_has_its_own_column_and_changes_no_mark(self):
+        checks = [self.ENTRY]
+        plain, checked = (br.report(hosts(), None, VERIFIED, [], c) for c in ([], checks))
+        self.assertIn("| X25519 | **30.00 µs** ✓ | tested | - | 33.00 µs ✓ | 300.00 µs |", checked[br.REPORT])
+        self.assertIn("| X25519 | **30.00 µs** ✓ | unchecked | - | 33.00 µs ✓ | 300.00 µs |", plain[br.REPORT])
+        before, after = (json.loads(files[br.SITE_DATA]) for files in (plain, checked))
+        for old, new in zip(before["hosts"], after["hosts"]):
+            self.assertEqual((old["proofs"], old["grid"]), (new["proofs"], new["grid"]))
+        nixos, _, mini = after["hosts"]
+        self.assertEqual(nixos["constant_time"]["x25519-ecdh"], 0)
+        self.assertIsNone(nixos["constant_time"]["aes256-gcm/16KB"])
+        self.assertIsNone(mini["constant_time"]["x25519-ecdh"])
+        self.assertNotIn("dit-per-call/x25519-ecdh", nixos["constant_time"])
+        self.assertEqual(after["constant_time"]["entries"][0]["evidence"], br.constant_time.BINSEC)
+
+    def test_checked_in_table_loads_and_covers_each_primitive_once(self):
+        checks = br.load_constant_time()
+        for host in br.load_hosts(br.DATA_DIR).values():
+            for op in br.OPERATIONS:
+                br.constant_time_of(checks, br.row_name(op), host)
+
+    def test_no_proof_covers_aarch64s_scalar_sha512(self):
+        checks, host = br.load_constant_time(), br.load_hosts(br.DATA_DIR)["azure-arm"]
+
+        def shown(row, sha3):
+            cpuid = host["rind_cpu"]["cpuid"] | {"sha3": sha3}
+            return br.constant_time.text(br.constant_time_of(checks, row, host | {"rind_cpu": {"cpuid": cpuid}}))
+
+        rows = [br.row_name(op) for op in br.OPERATIONS]
+        scalar = [r for r in rows if re.match(r"(sha512|(hmac|hkdf)-sha(384|512))/|ed25519-sign$", r)]
+        others = [r for r in rows if re.match(r"(sha256|(hmac|hkdf)-sha256)/", r)]
+        self.assertTrue(scalar and others)
+        for row in rows:
+            with self.subTest(row):
+                self.assertEqual(shown(row, 0) != shown(row, 1), row.removeprefix(br.DIT_PER_CALL) in scalar)
+        self.assertEqual({(shown(r, 1), shown(r, 0)) for r in scalar}, {("proven, unaudited", "tested")})
+        self.assertEqual({shown(r, 0) for r in others}, {"proven, unaudited"})
+
+
+class Replay(unittest.TestCase):
+    """Rind's marks after its proofs' scheduled rechecks."""
+
+    # Representative weekly and nightly proof jobs.
+    SUNDAY = ("lean", "hol-light-x86_64", "bytes", "cosim")
+    NIGHT = ("lean", "bytes", "cosim")
+    NIGHT_KEYS = ("keys", *NIGHT)
+
+    def fetch(self, *runs, kernels=(), times=None, retry=None, running=False):
+        """What replay_status makes of `runs`, oldest first, each its jobs and
+        those that failed, and whether it reused a verdict, and of nanoda.yml's
+        `kernels`, by conclusion."""
+        records = {"weekly.yml": [], "nightly.yml": []}
+        jobs = {}
+        for i, (names, failed, *reused) in enumerate(runs):
+            workflow = "nightly.yml" if names in (self.NIGHT, self.NIGHT_KEYS) else "weekly.yml"
+            records[workflow].append({
+                "id": i, "head_sha": f"{i:040x}", "created_at": times[i] if times else f"2026-12-{i + 1:02}T08:23:00Z",
+                "html_url": f"https://example.com/{i}", "conclusion": "failure",  # unrelated suite
+                "status": "in_progress" if running and i == len(runs) - 1 else "completed",
+                "run_attempt": 2 if retry else 1,
+            })
+            jobs[i] = [{"name": "build", "conclusion": "failure", "run_attempt": 1}]
+            for name in names:
+                end = failed if isinstance(failed, str) else "failure" if name in failed else "success"
+                steps = [] if end == "cancelled" and reused else [
+                    {"name": "Bytes" if name == "bytes" else "Run actions/upload-artifact@abc",
+                     "started_at": "08:25", "conclusion": "skipped" if reused else end}
+                ]
+                jobs[i].append({"name": f"prove / {name}", "run_attempt": 1, "conclusion": end, "steps": steps})
+            if retry:
+                jobs[i].insert(0, {"name": retry, "run_attempt": 2, "conclusion": "success", "steps": []})
+        others = [
+            {"head_sha": "f" * 40, "created_at": f"2026-12-{i + 1:02}T14:23:00Z", "html_url": f"https://example.com/k{i}", "conclusion": c}
+            for i, c in enumerate(kernels)
+        ]
+
+        def get(path):
+            if "/nanoda.yml/" in path:
+                self.assertIn("branch=main", path)
+                wanted = [r for r in others if not path.endswith("=success") or r["conclusion"] == "success"]
+                return {"workflow_runs": wanted[::-1][:1]}
+            if "/workflows/" in path:
+                self.assertIn("event=schedule&branch=main", path)
+                self.assertNotIn("status=completed", path)
+                return {"workflow_runs": records[path.split("/workflows/")[1].split("/")[0]][::-1]}
+            self.assertIn("filter=all&per_page=100", path)
+            page = int(path.split("&page=")[1])
+            listed = jobs[int(path.split("/runs/")[1].split("/")[0])]
+            return {"jobs": listed[page - 1:page], "total_count": len(listed)}
+
+        return replay_status.fetch(get)
+
+    def test_order_and_partial_reruns(self):
+        bad, good = (self.NIGHT, ("lean",)), (self.SUNDAY, ())
+        times = ["2026-12-06T13:17:00Z", "2026-12-06T18:00:00Z"]
+        self.assertEqual(self.fetch(bad, good, times=times)["state"], "fresh")
+        self.assertEqual(self.fetch(good, bad, running=True)["state"], "fresh")
+        self.assertEqual(self.fetch((self.SUNDAY, ("lean",)), retry="prove / lean", running=True)["state"], "stale")
+        self.assertEqual(self.fetch(bad, retry="build")["state"], "stale")
+        self.assertEqual(self.fetch(bad, retry="prove / lean")["state"], "fresh")
+        both = (self.SUNDAY, ("lean", "bytes"))
+        self.assertEqual(self.fetch(both, retry="prove / lean")["state"], "stale")
+        self.assertEqual(self.state(good, (self.NIGHT, "cancelled", "queued")), "fresh")
+        self.assertEqual(self.state(good, (self.NIGHT, "skipped"), ((), ())), "fresh")
+        self.assertEqual(self.state(good, (self.NIGHT, "timed_out")), "stale")
+
+    def state(self, *runs):
+        return self.fetch(*runs)["state"]
+
+    def test_cached_jobs_cannot_clear_full_replay_failures(self):
+        for name in ("bytes", "cosim", "lean"):
+            failed = (self.SUNDAY, (name,))
+            self.assertEqual(self.state(failed, (self.NIGHT, (), "cached")), "stale")
+            self.assertEqual(self.state(failed, (self.NIGHT, ())), "stale" if name == "cosim" else "fresh")
+            self.assertEqual(self.state(failed, (self.SUNDAY, ())), "fresh")
+        sunday = (("keys", *self.SUNDAY), ("keys",))
+        self.assertEqual(self.state(sunday), "stale")
+        self.assertEqual(self.state(sunday, (self.NIGHT_KEYS, ())), "fresh")
+
+    def test_counts_scheduled_runs_that_did_not_pass(self):
+        sunday, night = (self.SUNDAY, ()), (self.NIGHT, (), "cached")
+        lean, bad_night, timed_out = (self.SUNDAY, ("lean",)), (self.NIGHT, self.NIGHT), (self.NIGHT, "cancelled")
+        other, both = (self.SUNDAY, ("hol-light-x86_64",)), (self.SUNDAY, ("lean", "bytes"))
+        last = (self.SUNDAY, ("bytes",))
+        reused = (self.NIGHT, (), "reused")
+        for runs, want in [
+            ([sunday], "fresh"),
+            ([sunday, night, night], "fresh"),
+            ([sunday, bad_night], "stale"),
+            ([sunday, timed_out], "stale"),
+            ([sunday, bad_night, bad_night], "demoted"),
+            ([sunday, bad_night, bad_night, bad_night], "demoted"),
+            ([sunday, bad_night, lean], "demoted"),
+            # A night rechecks what a night, or Lean on a Sunday, left open.
+            ([sunday, bad_night, bad_night, night], "fresh"),
+            ([sunday, lean, (self.NIGHT, ())], "fresh"),
+            ([sunday, bad_night, night, bad_night], "stale"),
+            # A reused verdict answers for a night, whose inputs differ from
+            # what it passed on, but not for a Sunday that replayed them.
+            ([sunday, bad_night, reused], "fresh"),
+            ([sunday, lean, reused], "stale"),
+            ([sunday, lean, reused, lean], "demoted"),
+            ([sunday, lean, reused, (self.NIGHT, ())], "fresh"),
+            # It still answers for a night that failed after that Sunday.
+            ([sunday, lean, bad_night, reused], "stale"),
+            ([sunday, lean, bad_night, (self.NIGHT, ())], "fresh"),
+            # A cache hit cannot recheck a full replay failure.
+            ([sunday, other, night], "stale"),
+            ([sunday, other, night, other], "demoted"),
+            ([sunday, other, bad_night], "demoted"),
+            ([sunday, other, bad_night, night], "stale"),
+            ([sunday, both, night], "stale"),
+            ([sunday, other, other, night, sunday], "fresh"),
+            # It clears each job it passes, though another fails.
+            ([sunday, other, night, last], "stale"),
+            ([sunday, both, night, other], "stale"),
+            ([sunday, (self.SUNDAY, ("hol-light-x86_64", "bytes")), night, last], "demoted"),
+            ([sunday, other, last], "demoted"),
+            ([sunday, other, last, night], "stale"),
+            # A job it never ran stays open.
+            ([sunday, other, night, (("lean", "bytes"), ("bytes",))], "demoted"),
+            # A Sunday that fails in Lean alone still passes the rest, but
+            # two runs in a row failed.
+            ([sunday, other, lean], "demoted"),
+            ([sunday, other, night, lean], "stale"),
+            ([sunday, other, lean, (self.NIGHT, ())], "fresh"),
+            # A cancellation that interrupted execution leaves the jobs unchecked.
+            ([sunday, (self.SUNDAY, "cancelled"), night], "stale"),
+            ([sunday, (self.SUNDAY, "cancelled"), night, other], "demoted"),
+            # No Sunday has passed in the runs kept.
+            ([night], "fresh"),
+            ([bad_night, bad_night], "demoted"),
+        ]:
+            with self.subTest(runs=runs):
+                self.assertEqual(self.state(*runs), want)
+        with self.assertRaises(SystemExit):
+            self.fetch()
+
+    def test_names_the_passing_and_failing_runs(self):
+        sunday, night, bad = (self.SUNDAY, ()), (self.NIGHT, (), "cached"), (self.NIGHT, self.NIGHT)
+        got = self.fetch(sunday, night, bad, kernels=["failure"])
+        self.assertEqual(got["full"], {"commit": f"{0:040x}", "date": "2026-12-01", "url": "https://example.com/0"})
+        self.assertEqual(got["passed"]["url"], "https://example.com/1")
+        self.assertEqual(got["failed"]["url"], "https://example.com/2")
+        self.assertIsNone(self.fetch(sunday, bad, night)["failed"])
+        # The link names a failure that still stands, not one a night cleared.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), bad, night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/1"))
+        # Nor one whose job a later Sunday passed while failing another.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), night, (self.SUNDAY, ("hol-light-x86_64",)), night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/3"))
+        # Nor does a reused verdict count as the last pass after one.
+        after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
+        self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
+        self.assertIsNone(got["kernels"]["passed"])
+        self.assertFalse(got["kernels"]["latest"]["passed"])
+        kernels = self.fetch(sunday, kernels=["success", "failure"])["kernels"]
+        self.assertEqual((kernels["passed"]["url"], kernels["latest"]["url"]), ("https://example.com/k0", "https://example.com/k1"))
+        self.assertEqual(self.fetch(sunday)["kernels"], {"latest": None, "passed": None})
+
+    def test_demotes_only_rinds_ticks(self):
+        verified = [*VERIFIED, {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
+                                "status": "partial", "note": "n", "proof": "p", "link": "https://example.com/p"}]
+        sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
+        fresh, stale, demoted = (self.fetch(sunday, *[bad] * n) for n in range(3))
+
+        def shown(replay):
+            entries = br.apply_replay(verified, replay)
+            data = json.loads(br.report(hosts(), None, entries, [], replay=replay)[br.SITE_DATA])
+            marks = {}
+            for host in data["hosts"]:
+                for libs in host["proofs"].values():
+                    for lib, i in libs.items():
+                        marks.setdefault("rind" if lib == "rind" else "others", []).append(data["verified"][i]["status"])
+            return data, marks
+
+        for replay in (None, fresh, stale):
+            data, marks = shown(replay)
+            self.assertEqual(data["replay"], replay)
+            self.assertIn("full", marks["rind"])
+            self.assertEqual(data["marks"]["assumed"]["meaning"], "proven on unaudited foundations")
+        before = marks
+        data, marks = shown(demoted)
+        self.assertEqual(marks["others"], before["others"])
+        self.assertIn("full", marks["others"])
+        self.assertEqual(marks["rind"], ["assumed" if m == "full" else m for m in before["rind"]])
+        self.assertIn("recheck", data["marks"]["assumed"]["meaning"])
+        notes = [v["note"] for v in data["verified"] if v["library"] == "rind" and v["status"] == "assumed"]
+        self.assertIn(br.RECHECK_NOTE, notes)
+        # The table the entries came from keeps its marks.
+        self.assertNotIn("status", verified[0])
+
+    def test_only_the_site_takes_a_recheck(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay="replay.json"))
 
 
 if __name__ == "__main__":

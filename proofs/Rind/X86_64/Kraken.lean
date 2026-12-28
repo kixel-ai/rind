@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Kraken.Oblivious
 public import Rind.X86_64.Kraken.Routines
 public import Rind.X86_64.Kraken.Sample
-public import RindIsa.Proven
+public import RindIsa.Proven.X86_64
 public meta import Rind.CallBoundary
 
 @[expose] public section
@@ -46,10 +46,6 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
     exact ⟨_, _, _, returns.toGrounded, oblivious.run⟩
   simp only [blocks, List.forall_mem_cons]
   exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
-    ⟨_, _, _, keccak4x_permute, keccak4x_permute_oblivious⟩,
-    ⟨_, _, _, keccak_digests4, keccak_digests4_oblivious⟩,
-    ⟨_, _, _, keccak_digests8, keccak_digests8_oblivious⟩,
-    ⟨_, _, _, sha256x8_compress, sha256x8_compress_oblivious⟩,
     by simp⟩
 
 /-! The `bv_decide` certificates are the vpaes proofs', as `Kraken/Vpaes.lean`
@@ -77,12 +73,8 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 #check_spec_boundary bn_mul_mont_nohw
 #check_spec_boundary rsaz_1024_norm2red_avx2
 #check_spec_boundary rsaz_1024_red2norm_avx2
-#check_spec_boundary keccak4x_permute
-#check_spec_boundary keccak_digests4
-#check_spec_boundary keccak_digests8
 #check_spec_boundary sha1_block_data_order_nohw
 #check_spec_boundary sha256_block_data_order_nohw
-#check_spec_boundary sha256x8_compress
 #check_spec_boundary sha512_block_data_order_nohw
 #check_spec_boundary vpaes_preheat
 #check_spec_boundary vpaes_schedule_transform

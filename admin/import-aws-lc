@@ -372,8 +372,6 @@ IMPORTS_64 = [
         "tables": ["K_XX_XX"],
         "routines": [
             "sha1_block_data_order_avx2",
-            "sha1_block_data_order_avx",
-            "sha1_block_data_order_ssse3",
             "sha1_block_data_order_nohw",
         ],
     },

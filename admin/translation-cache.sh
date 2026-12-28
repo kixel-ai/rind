@@ -36,7 +36,7 @@ artifact_cache() {
     fi
     # Nor through a proxy, which would carry it off this host.
     [[ $store == https://* ]] || store_curl=(--noproxy '*')
-    if [[ $from != ARTIFACT_CACHE_URL && -z ${RIND_WINDOWS_SHELL:-} && -s $dir/token ]]; then
+    if [[ $from != ARTIFACT_CACHE_URL && -s $dir/token ]]; then
         store_token=$(<"$dir/token")
     fi
     [[ -n $store_token ]] || echo "admin/prove: reading translations from $store without writing to it" >&2
@@ -148,7 +148,6 @@ start_translations() {
 # writes the same Lean for some 15 times the CPU, so four at once contend: on
 # a 64-core host all of them took 637 seconds, and 259 in one domain each.
 # Alone, the pool is faster on a third of them, by at most 12 seconds.
-# `dalek_translate`, which runs alone, keeps it.
 aeneas_cached() {
     local aeneas=$1 llbc=$2 dest=$3 key
     shift 3
@@ -171,7 +170,7 @@ prepare_charon_target() {
     fi
     mkdir -p target
     for dir in target/prove-*; do
-        [[ -d $dir && ! -L $dir && $dir =~ ^target/prove-([0-9a-f]{16})(-portable|-mcu)?$ ]] || continue
+        [[ -d $dir && ! -L $dir && $dir =~ ^target/prove-([0-9a-f]{16})(-portable|-mcu)?(/.*)?$ ]] || continue
         [[ ${BASH_REMATCH[1]} == "$key" ]] || rm -rf "$dir"
     done
 }

@@ -9,27 +9,33 @@ mod hybrid;
 mod mlkem;
 
 /// Key exchange with X25519.
-pub static X25519: &dyn SupportedKxGroup = &KxGroup {
+pub static X25519: &dyn SupportedKxGroup = &X25519_GROUP;
+
+static X25519_GROUP: KxGroup = KxGroup {
     name: rustls::NamedGroup::X25519,
     algorithm: &agreement::X25519,
 };
 
 /// Key exchange with ECDH on P-256, also known as secp256r1.
-pub static SECP256R1: &dyn SupportedKxGroup = &KxGroup {
+pub static SECP256R1: &dyn SupportedKxGroup = &SECP256R1_GROUP;
+
+static SECP256R1_GROUP: KxGroup = KxGroup {
     name: rustls::NamedGroup::secp256r1,
     algorithm: &agreement::ECDH_P256,
 };
 
 /// Key exchange with ECDH on P-384, also known as secp384r1.
-pub static SECP384R1: &dyn SupportedKxGroup = &KxGroup {
+pub static SECP384R1: &dyn SupportedKxGroup = &SECP384R1_GROUP;
+
+static SECP384R1_GROUP: KxGroup = KxGroup {
     name: rustls::NamedGroup::secp384r1,
     algorithm: &agreement::ECDH_P384,
 };
 
 /// Hybrid key exchange with X25519 and ML-KEM-768, for TLS 1.3 only.
 pub static X25519MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
-    classical: X25519,
-    post_quantum: MLKEM768,
+    classical: &X25519_GROUP,
+    post_quantum: &MLKEM768_GROUP,
     layout: hybrid::Layout {
         classical_share_len: 32,
         post_quantum_client_share_len: mlkem::MlKem768::ENCAPS_LEN,
@@ -41,8 +47,8 @@ pub static X25519MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
 
 /// Hybrid key exchange with ECDH on P-256 and ML-KEM-768, for TLS 1.3 only.
 pub static SECP256R1MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
-    classical: SECP256R1,
-    post_quantum: MLKEM768,
+    classical: &SECP256R1_GROUP,
+    post_quantum: &MLKEM768_GROUP,
     layout: hybrid::Layout {
         classical_share_len: 65,
         post_quantum_client_share_len: mlkem::MlKem768::ENCAPS_LEN,
@@ -52,11 +58,28 @@ pub static SECP256R1MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
     name: rustls::NamedGroup::secp256r1MLKEM768,
 };
 
+/// Hybrid key exchange with ECDH on P-384 and ML-KEM-1024, for TLS 1.3 only.
+pub static SECP384R1MLKEM1024: &dyn SupportedKxGroup = &hybrid::Hybrid {
+    classical: &SECP384R1_GROUP,
+    post_quantum: &MLKEM1024_GROUP,
+    layout: hybrid::Layout {
+        classical_share_len: 97,
+        post_quantum_client_share_len: mlkem::MlKem1024::ENCAPS_LEN,
+        post_quantum_server_share_len: mlkem::MlKem1024::CIPHERTEXT_LEN,
+        post_quantum_first: false,
+    },
+    name: rustls::NamedGroup::secp384r1MLKEM1024,
+};
+
 /// Key exchange with ML-KEM-768 alone, for TLS 1.3 only.
-pub static MLKEM768: &dyn SupportedKxGroup = &mlkem::MlKem768::new(rustls::NamedGroup::MLKEM768);
+pub static MLKEM768: &dyn SupportedKxGroup = &MLKEM768_GROUP;
+
+static MLKEM768_GROUP: mlkem::MlKem768 = mlkem::MlKem768::new(rustls::NamedGroup::MLKEM768);
 
 /// Key exchange with ML-KEM-1024 alone, for TLS 1.3 only.
-pub static MLKEM1024: &dyn SupportedKxGroup = &mlkem::MlKem1024::new(rustls::NamedGroup::MLKEM1024);
+pub static MLKEM1024: &dyn SupportedKxGroup = &MLKEM1024_GROUP;
+
+static MLKEM1024_GROUP: mlkem::MlKem1024 = mlkem::MlKem1024::new(rustls::NamedGroup::MLKEM1024);
 
 /// An elliptic-curve key exchange group.
 #[derive(Debug)]
@@ -65,14 +88,33 @@ struct KxGroup {
     algorithm: &'static agreement::Algorithm,
 }
 
-impl SupportedKxGroup for KxGroup {
-    fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
+impl KxGroup {
+    fn generate(&self) -> Result<Active, rustls::Error> {
         let priv_key = agreement::PrivateKey::generate(self.algorithm)
             .or(Err(rustls::Error::from(crypto::GetRandomFailed)))?;
-        Ok(Box::new(Active {
+        Ok(Active {
             group: self.name,
             priv_key,
-        }))
+        })
+    }
+}
+
+impl SupportedKxGroup for KxGroup {
+    fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
+        Ok(Box::new(self.generate()?))
+    }
+
+    /// As the default, but with the private key on the stack, not in a box.
+    fn start_and_complete(
+        &self,
+        peer: &[u8],
+    ) -> Result<crypto::CompletedKeyExchange, rustls::Error> {
+        let active = self.generate()?;
+        Ok(crypto::CompletedKeyExchange {
+            group: self.name,
+            pub_key: active.share().to_vec(),
+            secret: crypto::SharedSecret::from(active.agree(peer)?.as_ref()),
+        })
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -89,17 +131,27 @@ struct Active {
     priv_key: agreement::PrivateKey,
 }
 
+impl Active {
+    /// The shared secret, by reference, so that a hybrid's key is wiped where
+    /// it lies.
+    fn agree(&self, peer: &[u8]) -> Result<agreement::SharedSecret, rustls::Error> {
+        self.priv_key
+            .agree(peer)
+            .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))
+    }
+
+    fn share(&self) -> &[u8] {
+        self.priv_key.public_key().as_ref()
+    }
+}
+
 impl crypto::ActiveKeyExchange for Active {
     fn complete(self: Box<Self>, peer: &[u8]) -> Result<crypto::SharedSecret, rustls::Error> {
-        let shared_secret = self
-            .priv_key
-            .agree(peer)
-            .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
-        Ok(crypto::SharedSecret::from(shared_secret.as_ref()))
+        Ok(crypto::SharedSecret::from(self.agree(peer)?.as_ref()))
     }
 
     fn pub_key(&self) -> &[u8] {
-        self.priv_key.public_key().as_ref()
+        self.share()
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -149,9 +201,23 @@ mod tests {
 
     #[test]
     fn hybrid_refuses_shares_of_the_wrong_length() {
-        for (group, classical_len) in [(X25519MLKEM768, 32), (SECP256R1MLKEM768, 65)] {
-            let client_len = mlkem::MlKem768::ENCAPS_LEN + classical_len;
-            let server_len = mlkem::MlKem768::CIPHERTEXT_LEN + classical_len;
+        for (group, classical_len, client_pq_len, server_pq_len) in [
+            (
+                X25519MLKEM768,
+                32,
+                mlkem::MlKem768::ENCAPS_LEN,
+                mlkem::MlKem768::CIPHERTEXT_LEN,
+            ),
+            (
+                SECP256R1MLKEM768,
+                65,
+                mlkem::MlKem768::ENCAPS_LEN,
+                mlkem::MlKem768::CIPHERTEXT_LEN,
+            ),
+            (SECP384R1MLKEM1024, 97, 1568, 1568),
+        ] {
+            let client_len = client_pq_len + classical_len;
+            let server_len = server_pq_len + classical_len;
             assert_eq!(group.ffdhe_group(), None);
             let active = group.start().unwrap();
             assert_eq!(active.pub_key().len(), client_len);
@@ -167,14 +233,14 @@ mod tests {
         }
     }
 
-    // X25519MLKEM768 puts ML-KEM first in its shares and secret, and
-    // SECP256R1MLKEM768 puts ECDH first, so each hybrid's classical part sits
-    // where its own layout says.
+    // X25519MLKEM768 puts ML-KEM first in its shares and secret. The other
+    // hybrids put ECDH first, so each classical part sits where its layout says.
     #[test]
     fn hybrid_layouts() {
         for (group, classical, classical_len, post_quantum_first) in [
             (X25519MLKEM768, X25519, 32, true),
             (SECP256R1MLKEM768, SECP256R1, 65, false),
+            (SECP384R1MLKEM1024, SECP384R1, 97, false),
         ] {
             let client = group.start().unwrap();
             let (classical_group, classical_share) = client.hybrid_component().unwrap();

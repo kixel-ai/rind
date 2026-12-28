@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgP256
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgP256
 public import Rind.VgP256
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass

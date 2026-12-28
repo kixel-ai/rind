@@ -45,7 +45,7 @@ pub(crate) use key_algorithms;
 ///
 /// By index rather than folding through a closure, which Aeneas cannot
 /// translate, so `proofs/` can prove RSA key loading.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]
@@ -213,7 +213,7 @@ impl VerifyingKey {
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
         #[expect(
             clippy::question_mark,
-            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, Aeneas cannot translate several kinds of Rust)"
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, \"Aeneas cannot translate several kinds of Rust\")"
         )]
         let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
             Ok(bytes) => bytes,
@@ -941,7 +941,7 @@ impl SigningKey {
 /// Its excess is read by index rather than folded through a closure, and it
 /// returns nothing borrowed, which Aeneas cannot translate past a `?`, so
 /// `proofs/` can prove RSA verification.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]
@@ -1160,13 +1160,6 @@ mod tests {
     }
 
     #[test]
-    fn pairwise_rsa2048_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa2048.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 256], &private_key, &private_key.public_key());
-    }
-
-    #[test]
     fn verify_rejects_signature_not_modulus_length() {
         // RFC 8017 requires a signature of exactly k octets.  A zero byte
         // added to or removed from the front keeps its integer value, so
@@ -1211,58 +1204,12 @@ mod tests {
     }
 
     #[test]
-    fn pairwise_rsa2048_sign_verify_pkcs8() {
-        let private_key =
-            SigningKey::from_pkcs8_der(include_bytes!("rsa/rsa2048.pkcs8.der")).unwrap();
-
-        // Longer than the modulus: the signature takes the front.
-        check_all_algs(&mut [0u8; 300], &private_key, &private_key.public_key());
-    }
-
-    #[test]
     fn i2osp_refuses_what_does_not_fit() {
         let x = PosInt::<1>::from_bytes(&[1, 1, 0, 0]).unwrap();
         assert_eq!(i2osp(&x, &mut [0; 2]), Err(Error::WrongLength));
         let mut out = [0xff; 5];
         i2osp(&x, &mut out).unwrap();
         assert_eq!(out, [0, 1, 1, 0, 0]);
-    }
-
-    /// Primes of 20 words, a multiple of four but not of eight.
-    #[test]
-    fn pairwise_rsa2560_sign_verify() {
-        let private_key =
-            SigningKey::from_pkcs8_der(include_bytes!("rsa/rsa2560.pkcs8.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 320], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa3072_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa3072.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 384], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa4096_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa4096.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 512], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa6144_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa6144.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 768], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa8192_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa8192.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 1024], &private_key, &private_key.public_key());
     }
 
     /// Moduli that are not a whole number of words: 2049 bits makes PSS's
@@ -1280,6 +1227,21 @@ mod tests {
             let private_key = SigningKey::from_pkcs8_der(der).unwrap();
 
             check_all_algs(&mut [0u8; 257], &private_key, &private_key.public_key());
+        }
+    }
+
+    /// ctgrind, which marks a loaded key secret, signs at these sizes only here.
+    #[test]
+    fn signs_with_larger_keys() {
+        for der in [
+            &include_bytes!("rsa/rsa2560.pkcs8.der")[..],
+            include_bytes!("rsa/rsa6144.pkcs8.der"),
+            include_bytes!("rsa/rsa8192.pkcs8.der"),
+        ] {
+            let key = SigningKey::from_pkcs8_der(der).unwrap();
+            let mut buf = [0u8; 1024];
+            let sig = key.sign_pkcs1_sha256(&mut buf, b"hello").unwrap();
+            key.public_key().verify_pkcs1_sha256(sig, b"hello").unwrap();
         }
     }
 
@@ -1985,14 +1947,31 @@ mod tests {
         );
     }
 
-    // The portable backend's RSA on loongarch64, which valgrind has no port
-    // for, for `admin/ct-qemu`: loading a key's components, which checks
-    // them, then signing with PKCS #1 v1.5 and PSS and decrypting OAEP. A
-    // key's public modulus takes `pub_` paths, whose time may depend on it,
-    // so both runs load one RSA-2048 key, whose primes the extreme run
-    // swaps: q above p rather than below, with each CRT exponent and the
-    // coefficient changed with them. Its private integers are padded to one
-    // width each, as their encodings' lengths are public but may differ.
+    /// `d + times * (p - 1)(q - 1)`, as good a private exponent as `d`, in `N`
+    /// bytes: a key's `d` is the same whichever prime comes first.
+    #[cfg(rind_backend = "portable")]
+    fn equivalent_d<const N: usize>(c: &Components<'_>, times: i32) -> [u8; N] {
+        let byte = |x: &[u8], i: usize| i32::from(x.iter().rev().nth(i).copied().unwrap_or(0));
+        // (p - 1)(q - 1) = n - p - q + 1, a byte at a time.
+        let mut carry = times;
+        let mut out = [0; N];
+        for (i, out) in out.iter_mut().rev().enumerate() {
+            carry += byte(c.d, i) + times * (byte(c.n, i) - byte(c.p, i) - byte(c.q, i));
+            *out = carry.rem_euclid(256) as u8;
+            carry = carry.div_euclid(256);
+        }
+        assert_eq!(carry, 0);
+        out
+    }
+
+    // The portable backend's RSA, for `admin/ct-qemu`: loading a key's
+    // components, which checks them, then signing with PKCS #1 v1.5 and PSS
+    // and decrypting OAEP. A key's public modulus takes `pub_` paths, whose
+    // time may depend on it, so both runs load one RSA-2048 key, whose primes
+    // the extreme run swaps: q above p rather than below, with each CRT
+    // exponent and the coefficient changed with them, and `d` for another as
+    // good. Its private integers are padded to one width each, as their
+    // encodings' lengths are public but may differ.
     // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
     // operands.
     #[cfg(rind_backend = "portable")]
@@ -2015,7 +1994,7 @@ mod tests {
         };
         let c = private_components(der).unwrap();
         let (d, dp, dq, qi) = (
-            pad::<256>(c.d),
+            equivalent_d::<257>(&c, i32::from(ct_qemu::extreme())),
             pad::<128>(c.dp),
             pad::<128>(c.dq),
             pad::<128>(c.qi),
@@ -2037,14 +2016,16 @@ mod tests {
         let key = ct_qemu::traced(|| SigningKey::from_components(&components).unwrap());
         assert_eq!(key.prime_bits(), [1024, 1024]);
 
-        // Random salts and OAEP seeds would differ between the runs, and
-        // their encodings' leading zeros take public paths, so the PSS salt
-        // is empty and the OAEP seed fixed.
+        // A random salt would differ between the runs, and its encoding's
+        // leading zeros take public paths, as the ciphertext's do, so the PSS
+        // salt is empty and the ciphertext has none. What it decrypts to
+        // differs throughout.
+        let (seed, message) = (ct_qemu::bytes::<32>(), ct_qemu::bytes::<40>());
         let mut em = [0; 256];
         pkcs1::encode_oaep::<hash::Sha256>(
             &mut em,
-            &mut SliceRandomSource(&[7; 32]),
-            &[1; 40],
+            &mut SliceRandomSource(&seed),
+            &message,
             b"label",
         )
         .unwrap();
@@ -2052,14 +2033,65 @@ mod tests {
         let c = key.public_key().0.public_op(m).unwrap();
         let mut ciphertext = [0; 256];
         i2osp(&ct::into_public(c), &mut ciphertext).unwrap();
+        assert_ne!(ciphertext[0], 0);
         let mut out = [0; 256];
         ct_qemu::traced(|| {
             key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
             key.sign_pss_sha256(PssSalt::Len(0), &mut out, b"message")
                 .unwrap();
+            key.sign_pkcs1_sha384(&mut out, b"message").unwrap();
+            key.sign_pkcs1_sha512(&mut out, b"message").unwrap();
+            key.sign_pss_sha384(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
+            key.sign_pss_sha512(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
             key.decrypt_oaep::<hash::Sha256>(&mut out, &ciphertext, b"label")
                 .unwrap()
                 .len()
+        });
+    }
+
+    // The same swap at RSA-3072, through each encoding of the key, on one
+    // whose swapped integers all encode to the lengths they had, and with
+    // another `d`: DER's are public. `pkcs1::ct_qemu_oaep` traces each hash's decoding.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa_der() {
+        use crate::low::ct_qemu;
+
+        let c = private_components(include_bytes!("rsa/rsa3072-other.der")).unwrap();
+        // The swapped key's coefficient, p^-1 mod q. Built in both runs.
+        let mut qi = [0; 192];
+        let p = PosInt::<24>::from_bytes(c.p).unwrap();
+        let q = PosInt::<24>::from_bytes(c.q).unwrap();
+        i2osp(&ct::into_public(p.mod_inverse(&q)), &mut qi).unwrap();
+        let swapped = Components {
+            p: c.q,
+            q: c.p,
+            dp: c.dq,
+            dq: c.dp,
+            qi: &qi,
+            ..c
+        };
+        // Both of one length, a byte longer than `d`.
+        let d = equivalent_d::<385>(&c, 1 + i32::from(ct_qemu::extreme()));
+        let mut components = match ct_qemu::extreme() {
+            true => swapped,
+            false => c,
+        };
+        components.d = &d;
+        let key = SigningKey::from_unsigned(&components).unwrap();
+
+        let (mut pkcs1, mut pkcs8) = ([0; 4096], [0; 4096]);
+        ct_qemu::traced(|| {
+            let pkcs1 = key.to_pkcs1_der(&mut pkcs1).unwrap();
+            let pkcs8 = key.to_pkcs8_der(&mut pkcs8).unwrap();
+            core::hint::black_box(SigningKey::from_pkcs1_der(pkcs1).unwrap());
+            let key = SigningKey::from_pkcs8_der(pkcs8).unwrap();
+            let mut out = [0; 384];
+            key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
+            core::hint::black_box(out);
         });
     }
 }

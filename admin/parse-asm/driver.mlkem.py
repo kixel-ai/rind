@@ -89,7 +89,10 @@ if __name__ == "__main__":
                 ("inout", "r.as_mut_ptr() => _"),
                 ("inout", "a.0.as_ptr() => _"),
             ],
-            rust_decl="fn mlkem_tobytes(r: &mut [u8; 384], a: &%s)" % POLY,
+            # Upstream's theorem keeps the return address out of 512 bytes at
+            # `r`, though the code writes 384
+            # (https://github.com/awslabs/s2n-bignum/issues/531).
+            rust_decl="fn mlkem_tobytes(r: &mut [u8; 512], a: &%s)" % POLY,
             abi_args=[None, POLY_REF],
         )
         parse_file(input, d)

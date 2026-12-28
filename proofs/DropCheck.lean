@@ -56,8 +56,8 @@ def mismatches (proven release : List (String × List String)) : List String :=
 -- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
 #guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
 #guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
-#guard [aarch64, x86_64].all fun gs => gs.length = 75 ∧ (gs.map (·.name)).Nodup
-#guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 20)]
+#guard [aarch64, x86_64].all fun gs => gs.length = 68 ∧ (gs.map (·.name)).Nodup
+#guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 8)]
 #guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 
 /-! ## Samples
@@ -69,16 +69,19 @@ don't: they are about `explore` and its steps, and no theorem uses them. -/
 /-- The sizes and blocks of the samples' values, where `gcm` are an AES-GCM key's. An HPKE private key has a shape per tags
 and a `rind::KeyPair` one per tag. -/
 def sampleShapes (gcm : Block) (aes aead quic rsa : Nat) : List (String × Shape) :=
-  [("kem_message", { size := 32 }), ("slh_dsa_sha2_128f", { size := 96 }), ("ed25519", { size := 304 }), ("aes", { size := aes }),
+  [("kem_message", { size := 32 }), ("two_wipes", { size := 96 }), ("ed25519", { size := 304 }), ("aes", { size := aes }),
    ("pbkdf2_secret", { size := 168 }), ("quic_header_protection_key", { size := quic }), ("rsa_key_pair", { size := rsa }),
    ("aead_key", { size := aead, blocks := [gcm] }), ("ml_dsa_key_pair_44", { size := 4016, blocks := mlDsa 1376 3960 [] }),
    ("box_decapsulation_key_xwing", { size := 8, blocks := boxed 5000 (copies 2504 4984 6144) })]
 
-/-- An HPKE private key whose tables point to a function per box that wipes another number of its bytes. -/
+/-- An HPKE private key, where the `free` of each box wipes another number of its bytes. -/
 def hpkeSample (d e : Nat) : Shape where
-  size := 432
-  tags := [(0, .ofNat 8 d), (256, .ofNat 8 e)]
-  tables := (if d = 0 then [] else [([8], s!"box_{d}")]) ++ if e = 0 then [] else [([264], s!"box_{4 + e}")]
+  size := 424
+  tags := [(0, .ofNat 8 d), (248, .ofNat 8 e)]
+
+/-- The `free`s of its boxes, in the order of the tags. -/
+def sampleBoxes : List (String × Nat) :=
+  ["decap_512", "decap_768", "decap_1024", "decap_xwing", "encap_512", "encap_768", "encap_1024", "encap_xwing"].zipIdx 1
 
 def pairSample (rsa t : Nat) : Shape where
   size := 2872
@@ -92,14 +95,12 @@ def same (sample changed : Option (List End)) : Bool := sample.any fun ends => c
 namespace Rind.Drop.AArch64
 
 def wiper (name : String) (n : Nat) : Fun := { name, words := [0x52800001 + 0x20 * n, 0x14000000], relocs := [tail 4 zeroName] }
-/-- The `free` of an HPKE key's half, which jumps to the one in its table. -/
-def half (name : String) : Fun := { name, words := [0xf8408408, 0xf9400101, 0xd61f0020] }
 
 def samples : List Fun :=
   [{ name := "kem_message",
      words := [0x14000000],
      relocs := [tail 0 "message"] },
-   { name := "slh_dsa_sha2_128f",
+   { name := "two_wipes",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x91010000, 0x52800401, 0x94000000, 0xaa1303e0, 0x52800801,
        0xf9400bf3, 0xa8c27bfd, 0x14000000],
      relocs := [call 24 zeroName, tail 44 zeroName] },
@@ -178,19 +179,27 @@ def samples : List Fun :=
        call 204 zeroName, call 220 deallocName, call 232 zeroName, tail 260 deallocName] },
    { name := "hpke_private_key",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0xaa1303e0, 0x38408408, 0x7100051f, 0x5400012c,
-       0x340002c8, 0x7100051f, 0x540001e1, 0x94000000, 0x39440268, 0x7100051f, 0x5400028c, 0x1400001f, 0x7100091f,
-       0x54000320, 0x71000d1f, 0x540000c1, 0x94000000, 0x39440268, 0x7100051f, 0x5400016c, 0x14000016, 0x94000000,
-       0x39440268, 0x7100051f, 0x540000cc, 0x14000011, 0x94000000, 0x39440268, 0x7100051f, 0x540001ad, 0x7100091f,
-       0x540002c0, 0x71000d1f, 0x54000201, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0x39440268,
-       0x7100051f, 0x54fffeac, 0x340001e8, 0x7100051f, 0x540000a1, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
-       0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3,
+       0x340002c8, 0x7100051f, 0x540001e1, 0x94000000, 0x3943e268, 0x7100051f, 0x5400028c, 0x1400001f, 0x7100091f,
+       0x54000320, 0x71000d1f, 0x540000c1, 0x94000000, 0x3943e268, 0x7100051f, 0x5400016c, 0x14000016, 0x94000000,
+       0x3943e268, 0x7100051f, 0x540000cc, 0x14000011, 0x94000000, 0x3943e268, 0x7100051f, 0x540001ad, 0x7100091f,
+       0x540002c0, 0x71000d1f, 0x54000201, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0x3943e268,
+       0x7100051f, 0x54fffeac, 0x340001e8, 0x7100051f, 0x540000a1, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3,
        0xa8c27bfd, 0xd65f03c0],
-     relocs := [call 16 "hpke_outer", call 48 "decap_512", call 84 "decap_1024", call 104 "decap_xwing", call 124 "agreement",
-       tail 168 "encap_1024", call 172 "decap_768", tail 212 "encap_512", tail 228 "encap_xwing", tail 244 "encap_768"] },
+     relocs := [call 16 "hpke_outer", call 48 "decap_512", call 84 "decap_1024", call 104 "decap_xwing",
+       call 124 "agreement", tail 168 "encap_1024", call 172 "decap_768", tail 212 "encap_512", tail 228 "encap_xwing",
+       tail 244 "encap_768"] },
    { name := "hpke_outer",
-     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x34000068, 0x91002260, 0x94000000, 0x39440268,
-       0x34000068, 0x91042260, 0x94000000, 0xaa1303e0, 0x52803601, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
-     relocs := [call 28 "decap_xwing", call 44 "decap_xwing", tail 64 zeroName] },
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x7100051f, 0x5400016d, 0x91002260, 0x7100091f,
+       0x540001e0, 0x71000d1f, 0x54000441, 0x94000000, 0x3943e268, 0x7100051f, 0x540001ac, 0x14000021, 0x34000108,
+       0x91002260, 0x94000000, 0x3943e268, 0x7100051f, 0x540000cc, 0x1400001a, 0x94000000, 0x3943e268, 0x7100051f,
+       0x540002cd, 0x91040260, 0x7100091f, 0x54000120, 0x71000d1f, 0x54000321, 0x94000000, 0xaa1303e0, 0x52803501,
+       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52803501, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x94000000, 0x3943e268, 0x7100051f, 0x54fffd8c, 0x34fffe28, 0x91040260, 0x94000000, 0xaa1303e0, 0x52803501,
+       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52803501, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
+     relocs := [call 48 "decap_1024", call 76 "decap_512", call 96 "decap_768", call 132 "encap_1024", tail 152 zeroName,
+       call 156 "encap_768", tail 176 zeroName, call 180 "decap_xwing", call 204 "encap_512", tail 224 zeroName,
+       call 228 "encap_xwing", tail 248 zeroName] },
    { name := "key_pair",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0x7100491f, 0x54000328, 0x90000009, 0x91000129, 0x1000008a,
        0x3868692b, 0x8b0b094a, 0xd61f0140, 0xaa0003f3, 0x91010400, 0x52800401, 0x94000000, 0x91000660, 0x52800801,
@@ -235,9 +244,8 @@ def samples : List Fun :=
        0x52800402, 0x94000000, 0xf905327f, 0xb90a727f, 0xf9400bf3, 0xa8c27bfd, 0xd65f03c0],
      relocs := [call 40 deallocName] }] ++
   [("message", 32), ("ed25519_inner", 200), ("aes_key", 272), ("vpaes_key", 256), ("pbkdf2_outer", 168),
-   ("hmac_keyed", 160), ("quic_outer", 304), ("chacha20", 32), ("agreement", 240), ("ecdsa", 2864)].map (fun (name, n) => wiper name n) ++
-  ["decap_512", "decap_1024", "decap_xwing", "encap_1024", "decap_768", "encap_512", "encap_xwing", "encap_768"].map half ++
-  (List.range 8).map fun k => wiper s!"box_{k + 1}" (k + 1)
+   ("hmac_keyed", 160), ("quic_outer", 304), ("chacha20", 32), ("agreement", 232), ("ecdsa", 2864)].map (fun (name, n) => wiper name n) ++
+  sampleBoxes.map fun (name, n) => wiper name n
 
 end Rind.Drop.AArch64
 
@@ -247,13 +255,11 @@ def wiper (name : String) (n : Nat) : Fun where
   name := name
   body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi (.ofNat 32 n), .mask 0x1003d0, .jne (.sym sse2),
     .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)]
-/-- The `free` of an HPKE key's half, which jumps to the one in its table. -/
-def half (name : String) : Fun := { name, body := [.get .rax .rdi 0, .add .rdi 8, .jmpMem .rax] }
 
 def samples : List Fun :=
   [{ name := "kem_message",
      body := [.jmpGot "message"] },
-   { name := "slh_dsa_sha2_128f",
+   { name := "two_wipes",
      body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .add .rdi 64, .loadGot .r14 "zero_bytes", .imm .rsi 32,
        .callReg .r14, .imm .rsi 64, .mov .rdi .rbx, .mov .rax .r14, .free, .pop .rbx, .pop .r14, .jmpReg .rax] },
    { name := "ed25519",
@@ -361,26 +367,28 @@ def samples : List Fun :=
        .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 9, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .jmp (.here 7),
        .label 10, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.far 0), .label 11, .call detect, .jmp (.far 3)] },
    { name := "hpke_private_key",
-     body := [.push .rbx, .mov .rbx .rdi, .callGot "hpke_outer", .tag 0, .lea .rdi .rbx 8, .cmpq 3, .ja (.far 9), .table 0,
-       .entry, .based, .jmpReg .rax, .label 0, .callGot "agreement", .tag 256, .cmpq 3, .jbe (.here 4),
-       .jmp (.far 10), .label 1, .callGot "decap_768", .tag 256, .cmpq 3, .jbe (.here 4), .jmp (.far 10), .label 2,
-       .callGot "decap_1024", .tag 256, .cmpq 3, .jbe (.here 4), .jmp (.here 10), .label 3, .callGot "decap_512",
-       .tag 256, .cmpq 3, .ja (.here 10), .label 4, .table 16, .entry, .based, .jmpReg .rax, .label 5, .pop .rbx,
-       .ret, .label 6, .add .rbx 264, .mov .rdi .rbx, .pop .rbx, .jmpGot "encap_768", .label 7, .add .rbx 264,
-       .mov .rdi .rbx, .pop .rbx, .jmpGot "encap_1024", .label 8, .add .rbx 264, .mov .rdi .rbx, .pop .rbx,
-       .jmpGot "encap_512", .label 9, .callGot "decap_xwing", .tag 256, .cmpq 3, .jbe (.here 4), .label 10,
-       .add .rbx 264, .mov .rdi .rbx, .pop .rbx, .jmpGot "encap_xwing"],
+     body := [.push .rbx, .mov .rbx .rdi, .callGot "hpke_outer", .tag 0, .lea .rdi .rbx 8, .cmpq 3, .ja (.far 9),
+       .table 0, .entry, .based, .jmpReg .rax, .label 0, .callGot "agreement", .tag 248, .cmpq 3, .jbe (.here 4),
+       .jmp (.far 10), .label 1, .callGot "decap_768", .tag 248, .cmpq 3, .jbe (.here 4), .jmp (.far 10), .label 2,
+       .callGot "decap_1024", .tag 248, .cmpq 3, .jbe (.here 4), .jmp (.here 10), .label 3, .callGot "decap_512",
+       .tag 248, .cmpq 3, .ja (.here 10), .label 4, .table 16, .entry, .based, .jmpReg .rax, .label 5, .pop .rbx, .ret,
+       .label 6, .add .rbx 256, .mov .rdi .rbx, .pop .rbx, .jmpGot "encap_768", .label 7, .add .rbx 256, .mov .rdi .rbx,
+       .pop .rbx, .jmpGot "encap_1024", .label 8, .add .rbx 256, .mov .rdi .rbx, .pop .rbx, .jmpGot "encap_512", .label 9,
+       .callGot "decap_xwing", .tag 248, .cmpq 3, .jbe (.here 4), .label 10, .add .rbx 256, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot "encap_xwing"],
      tables := [(0, [0, 3, 1, 2]), (16, [5, 8, 6, 7])] },
    { name := "hpke_outer",
      body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
-       .callGot "decap_xwing", .tag 256, .table 20, .entry, .based, .jmpReg .rax, .label 1, .lea .rdi .rbx 8,
-       .callGot "decap_xwing", .label 2, .tag 256, .table 20, .entry, .based, .jmpReg .rax, .label 3,
-       .lea .rdi .rbx 264, .callGot "decap_xwing", .label 4, .load features, .test, .je (.here 9), .label 5, .not,
-       .imm .rsi 432, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 6), .pop .rbx, .jmp (.sym avx2), .label 6,
-       .pop .rbx, .jmp (.sym sse2), .label 7, .lea .rdi .rbx 8, .callGot "decap_xwing", .tag 256, .table 20, .entry,
-       .based, .jmpReg .rax, .label 8, .lea .rdi .rbx 8, .callGot "decap_xwing", .tag 256, .table 20, .entry, .based,
-       .jmpReg .rax, .label 9, .call detect, .jmp (.here 5)],
-     tables := [(0, [2, 0, 7, 8, 1]), (20, [4, 3, 3, 3, 3])] },
+       .callGot "decap_512", .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 1, .lea .rdi .rbx 8,
+       .callGot "decap_xwing", .label 2, .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 3, .lea .rdi .rbx 8,
+       .callGot "decap_768", .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 4, .lea .rdi .rbx 8,
+       .callGot "decap_1024", .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 5, .lea .rdi .rbx 256,
+       .callGot "encap_512", .jmp (.here 9), .label 6, .lea .rdi .rbx 256, .callGot "encap_xwing", .jmp (.here 9),
+       .label 7, .lea .rdi .rbx 256, .callGot "encap_768", .jmp (.here 9), .label 8, .lea .rdi .rbx 256,
+       .callGot "encap_1024", .label 9, .load features, .test, .je (.here 12), .label 10, .not, .imm .rsi 424,
+       .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11, .pop .rbx,
+       .jmp (.sym sse2), .label 12, .call detect, .jmp (.here 10)],
+     tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] },
    { name := "key_pair",
      body := [.push .r15, .push .r14, .push .rbx, .tag 0 .rdi, .cmpq 18, .ja (.here 2), .table 0, .entry, .based,
        .jmpReg .rax, .label 0, .lea .rbx .rdi 1, .add .rdi 65, .loadGot .r14 "zero_bytes", .imm .rsi 32, .callReg .r14,
@@ -419,9 +427,8 @@ def samples : List Fun :=
        .mov .rsi .rbx, .free, .pop .rbx, .pop .r14, .jmp (.here 0)] }] ++
   [("message", 32), ("ed25519_inner", 200), ("aes_key", 288), ("vpaes_key", 256), ("nohw_key", 248),
    ("pbkdf2_outer", 168), ("hmac_keyed", 160), ("quic_outer", 320), ("chacha20", 32), ("rsa_ifma", 2056),
-   ("agreement", 240), ("ecdsa", 2864)].map (fun (name, n) => wiper name n) ++
-  ["decap_768", "decap_1024", "decap_512", "encap_768", "encap_1024", "encap_512", "decap_xwing", "encap_xwing"].map half ++
-  (List.range 8).map fun k => { name := s!"box_{k + 1}", body := [.imm .rsi (.ofNat 32 (k + 1)), .jmpGot "zero_bytes"] }
+   ("agreement", 232), ("ecdsa", 2864)].map (fun (name, n) => wiper name n) ++
+  sampleBoxes.map fun (name, n) => { name, body := [.imm .rsi (.ofNat 32 n), .jmpGot "zero_bytes"] }
 
 end Rind.Drop.X86_64
 
@@ -494,39 +501,39 @@ def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.
 
 #guard armShapes.all fun (e, _) => armSet e []
 -- Less stack than the frame, and none.
-#guard armAgrees AArch64.samples (e := "slh_dsa_sha2_128f") (room := 32)
-#guard !armAgrees AArch64.samples (e := "slh_dsa_sha2_128f") (room := 24)
-#guard !armAgrees AArch64.samples (e := "slh_dsa_sha2_128f") (room := 0)
+#guard armAgrees AArch64.samples (e := "two_wipes") (room := 32)
+#guard !armAgrees AArch64.samples (e := "two_wipes") (room := 24)
+#guard !armAgrees AArch64.samples (e := "two_wipes") (room := 0)
 -- stp x29, x30, [sp, #-16]!; stp without writeback, and of w29 and w30; x30 not saved.
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9bf7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa93e7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0x29be7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9be77fd)]
+#guard !armSet "two_wipes" [(0, 0xa9bf7bfd)]
+#guard !armSet "two_wipes" [(0, 0xa93e7bfd)]
+#guard !armSet "two_wipes" [(0, 0x29be7bfd)]
+#guard !armSet "two_wipes" [(0, 0xa9be77fd)]
 -- str x19 over x30's slot, over the caller's stack, and nowhere.
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90007f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90013f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0x910003fd)]
+#guard !armSet "two_wipes" [(1, 0xf90007f3)]
+#guard !armSet "two_wipes" [(1, 0xf90013f3)]
+#guard !armSet "two_wipes" [(1, 0x910003fd)]
 -- The value's address in x8 across the call, and from x20.
-#guard !armSet "slh_dsa_sha2_128f" [(3, 0xaa0003e8), (7, 0xaa0803e0)]
-#guard !armSet "slh_dsa_sha2_128f" [(7, 0xaa1403e0)]
+#guard !armSet "two_wipes" [(3, 0xaa0003e8), (7, 0xaa0803e0)]
+#guard !armSet "two_wipes" [(7, 0xaa1403e0)]
 -- add x0, x0, #63; mov w1, #33, which leaves a gap or passes the value; add x0, x0, #64, lsl #12.
-#guard !armSet "slh_dsa_sha2_128f" [(4, 0x9100fc00)]
-#guard !armSet "slh_dsa_sha2_128f" [(5, 0x52800421)]
-#guard !armSet "slh_dsa_sha2_128f" [(4, 0x91410000)]
+#guard !armSet "two_wipes" [(4, 0x9100fc00)]
+#guard !armSet "two_wipes" [(5, 0x52800421)]
+#guard !armSet "two_wipes" [(4, 0x91410000)]
 -- The second wipe short, and gone.
-#guard !armSet "slh_dsa_sha2_128f" [(8, 0x528007e1)]
-#guard !armSet "slh_dsa_sha2_128f" [(11, 0xd65f03c0)] (·.take 1)
+#guard !armSet "two_wipes" [(8, 0x528007e1)]
+#guard !armSet "two_wipes" [(11, 0xd65f03c0)] (·.take 1)
 -- The first call as a branch, with a branch's relocation, to another symbol, and gone.
-#guard !armSet "slh_dsa_sha2_128f" [(6, 0x14000000)]
-#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.tail 24 AArch64.zeroName :: rs.drop 1
-#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.call 24 "rind::low::aarch64::cpu::other" :: rs.drop 1
-#guard !armSet "slh_dsa_sha2_128f" [(6, 0x910003fd)] (·.drop 1)
+#guard !armSet "two_wipes" [(6, 0x14000000)]
+#guard !armSet "two_wipes" [] fun rs => AArch64.tail 24 AArch64.zeroName :: rs.drop 1
+#guard !armSet "two_wipes" [] fun rs => AArch64.call 24 "rind::low::aarch64::cpu::other" :: rs.drop 1
+#guard !armSet "two_wipes" [(6, 0x910003fd)] (·.drop 1)
 -- ldr x20, and x19 from a slot never written and from x30's; ldp of 16, and with x29 and x30 swapped.
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400bf4)]
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400ff3)]
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf94007f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c17bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c277fe)]
+#guard !armSet "two_wipes" [(9, 0xf9400bf4)]
+#guard !armSet "two_wipes" [(9, 0xf9400ff3)]
+#guard !armSet "two_wipes" [(9, 0xf94007f3)]
+#guard !armSet "two_wipes" [(10, 0xa8c17bfd)]
+#guard !armSet "two_wipes" [(10, 0xa8c277fe)]
 -- The outer drop, which wipes the end of the key pair, called twice, or not at all.
 #guard !armSet "ed25519" [] fun rs => rs.map ({ · with sym := (rs.headD (AArch64.tail 0 "")).sym })
 #guard !armSet "ed25519" [(4, 0x910003fd)] (·.drop 1)
@@ -699,26 +706,26 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op)
   x86Edit e (fn := fn) fun body => body.flatMap fun op => if op = a then b else [op]
 
 #guard x86Shapes.all fun (e, _) => x86Edit e id
-#guard !x86Agrees X86_64.samples (e := "slh_dsa_sha2_128f") (fuel := 20)
+#guard !x86Agrees X86_64.samples (e := "two_wipes") (fuel := 20)
 -- The first wipe a byte early, short, and past the value.
-#guard !x86Set "slh_dsa_sha2_128f" (.add .rdi 64) [.add .rdi 63]
-#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 32) [.imm .rsi 31]
-#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 32) [.imm .rsi 33]
+#guard !x86Set "two_wipes" (.add .rdi 64) [.add .rdi 63]
+#guard !x86Set "two_wipes" (.imm .rsi 32) [.imm .rsi 31]
+#guard !x86Set "two_wipes" (.imm .rsi 32) [.imm .rsi 33]
 -- The second wipe short, and gone.
-#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 64) [.imm .rsi 63]
-#guard !x86Set "slh_dsa_sha2_128f" (.jmpReg .rax) [.ret]
+#guard !x86Set "two_wipes" (.imm .rsi 64) [.imm .rsi 63]
+#guard !x86Set "two_wipes" (.jmpReg .rax) [.ret]
 -- A call through another symbol's entry, through a register without one, and gone.
-#guard !x86Set "slh_dsa_sha2_128f" (.loadGot .r14 "zero_bytes") [.loadGot .r14 "rind::other"]
-#guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) [.callReg .r15]
-#guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) []
+#guard !x86Set "two_wipes" (.loadGot .r14 "zero_bytes") [.loadGot .r14 "rind::other"]
+#guard !x86Set "two_wipes" (.callReg .r14) [.callReg .r15]
+#guard !x86Set "two_wipes" (.callReg .r14) []
 -- The value's address in `rcx` across the call, and lost.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .mov .rbx .rdi => .mov .rcx .rdi | .mov .rdi .rbx => .mov .rdi .rcx | op => op)
-#guard !x86Set "slh_dsa_sha2_128f" (.mov .rdi .rbx) []
+#guard !x86Edit "two_wipes" (·.map fun | .mov .rbx .rdi => .mov .rcx .rdi | .mov .rdi .rbx => .mov .rdi .rcx | op => op)
+#guard !x86Set "two_wipes" (.mov .rdi .rbx) []
 -- `detect_once` called off the ABI's stack alignment, and with more stack than `Env.stack` allows.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
-#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
+#guard !x86Edit "two_wipes" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
+#guard !x86Edit "two_wipes" (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
 -- The caller's registers restored in the wrong order, and one not.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
+#guard !x86Edit "two_wipes" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
 #guard !x86Set "ed25519" (.pop .rbx) [.free]
 -- A return address popped as the caller's register, and a quadword left above one.
 #guard !x86Set "ed25519" (.pop .rbx) []
@@ -834,12 +841,14 @@ def x86Aead (a : X86_64.Op) (b : List X86_64.Op) : Bool := x86Set "aead_key" a b
 
 /-- An enum of 2,872 bytes with an Ed25519 key 8 bytes in under the tag 3 of its first byte. -/
 def pairEnum : Enum := ⟨"key_pair", 2872, 0, 1, [], []⟩
+/-- The same with a quadword for a tag. -/
+def wideEnum : Enum := { pairEnum with tagWidth := 8 }
 def pairEd25519 : Variant := ⟨"ed25519", 3, 3, 8, 304, .whole⟩
 
 /-- Whether the paths of the accessor's code find the variant, or as `f` changes them. -/
 def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
   let (e, v) := f pairEnum pairEd25519
-  (explore (AArch64.step [] (owns e.size) 0) 8 { fn := { name := "", words } }).any (v.found e)
+  (explore (AArch64.step [] e.any 0) 8 { fn := { name := "", words } }).any (v.found e)
 
 #guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
 -- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
@@ -864,17 +873,45 @@ def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk
 #guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => (e, { v with hi := 4 })
 #guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => (e, { v with off := 16 })
 #guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagOff := 1 }, v)
-#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagWidth := 2 }, v)
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagWidth := 0 }, v)
+-- A quadword tag, whose first byte alone says as much where the others are zero.
+#guard armFinds [0xf8408408, 0xf1000d1f, 0x9a9f0000, 0xd65f03c0] fun _ v => (wideEnum, v)
+#guard armFinds [0x38408408, 0xf1000d1f, 0x9a9f0000, 0xd65f03c0] fun _ v => (wideEnum, v)
+-- cmp x8, #4, and cmp x8, #259, whose low byte is 3.
+#guard !armFinds [0xf8408408, 0xf100111f, 0x9a9f0000, 0xd65f03c0] fun _ v => (wideEnum, v)
+#guard !armFinds [0xf8408408, 0xf1040d1f, 0x9a9f0000, 0xd65f03c0] fun _ v => (wideEnum, v)
+-- ldr x8 of [x0], #1, [x0], #-248, [x1], #8 and [x0, #8]!, and of a tag of one or four bytes.
+#guard [0xf8401408, 0xf8508408, 0xf8408428, 0xf8408c08].all fun w =>
+  !armFinds [w, 0xf1000d1f, 0x9a9f0000, 0xd65f03c0] fun _ v => (wideEnum, v)
+#guard [1, 4].all fun n => !armFinds [0xf8408408, 0xf1000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagWidth := n }, v)
 
-def x86Finds (body : List X86_64.Op) (size : Nat := pairEnum.size) : Bool :=
-  (explore (X86_64.step [] (owns size)) 10 { loc := .fn { name := "", body } 0 }).any (pairEd25519.found pairEnum)
+/-- What the code returns where the quadword tag is known to be `t`. -/
+def armReturns (t : VG.Byte) (words : List Nat) : Option (List Ret) :=
+  (explore (AArch64.step [] { wideEnum.any with tags := (0, t) :: wideEnum.high } 0) 8 { fn := { name := "", words } }).map (·.map (·.ret))
+
+-- cbnz x8 past the return to a zeroed x0: not taken under the tag 0, taken under 3, and before the function.
+#guard armReturns 0 [0xf8408408, 0xb5000048, 0xd65f03c0, 0x52800000, 0xd65f03c0] = some [.field 8]
+#guard armReturns 3 [0xf8408408, 0xb5000048, 0xd65f03c0, 0x52800000, 0xd65f03c0] = some [.null]
+#guard armReturns 3 [0xf8408408, 0xb5ffffc8, 0xd65f03c0, 0x52800000, 0xd65f03c0] = none
+-- An accessor does not know its tag, so must compare it.
+#guard !armFinds [0xf8408408, 0xb5000048, 0xd65f03c0, 0x52800000, 0xd65f03c0] fun _ v => (wideEnum, { v with lo := 0, hi := 0 })
+
+def x86Finds (body : List X86_64.Op) (e : Enum := pairEnum) : Bool :=
+  (explore (X86_64.step [] e.any) 10 { loc := .fn { name := "", body } 0 }).any (pairEd25519.found e)
 
 #guard x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 -- Another tag, another payload, one not of the value, and a tag past the value.
 #guard !x86Finds [.zero, .cmp .rdi 0 4, .lea .rcx .rdi 8, .cmove, .ret]
 #guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 1, .cmove, .ret]
 #guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rsi 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret] 0
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret] { pairEnum with size := 0 }
+-- A quadword tag: its first byte, its first four and the whole, but not a tag of one or four bytes' eight, nor eight from its fifth.
+#guard x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret] wideEnum
+#guard [false, true].all fun wide => x86Finds [.zero, .cmpd .rdi 0 3 wide, .lea .rcx .rdi 8, .cmove, .ret] wideEnum
+#guard [false, true].all fun wide => !x86Finds [.zero, .cmpd .rdi 0 4 wide, .lea .rcx .rdi 8, .cmove, .ret] wideEnum
+#guard [1, 4].all fun n => !x86Finds [.zero, .cmpd .rdi 0 3 true, .lea .rcx .rdi 8, .cmove, .ret] { pairEnum with tagWidth := n }
+#guard !x86Finds [.zero, .cmpd .rdi 4 3 true, .lea .rcx .rdi 8, .cmove, .ret] wideEnum
+#guard !x86Finds [.zero, .cmpd .rdi 0 3 true, .lea .rcx .rdi 8, .cmove, .ret] { wideEnum with size := 0 }
 -- No null, flags lost to `xor`, no payload, and each other instruction gone.
 #guard !x86Finds [.cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 #guard !x86Finds [.cmp .rdi 0 3, .zero, .lea .rcx .rdi 8, .cmove, .ret]
@@ -887,40 +924,30 @@ def x86Finds (body : List X86_64.Op) (size : Nat := pairEnum.size) : Bool :=
 #guard !x86Finds [.imm .rbx 0, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 #guard !x86Finds [.push .rbx, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 
-/-! ### Tags, static tables and jump tables -/
+/-! ### Tags and jump tables -/
 
 /-- Whether an HPKE private key's paths under two tags are still its own, in the
-code changed by `f` where its name is `fn`, with other static tables or less stack. -/
-def armHpke (fn : String := "") (f : AArch64.Fun → AArch64.Fun := id) (d := 1) (e := 4)
-    (tables : List (Base × String) → List (Base × String) := id) (room := 128) : Bool :=
-  let ends code sh room := (code.find? (·.name == "hpke_private_key")).bind fun g => explore (AArch64.step code sh room) 4000 { fn := g }
-  let sh := hpkeSample d e
-  same (ends AArch64.samples sh 128) (ends (AArch64.samples.map fun g => if g.name = fn then f g else g) { sh with tables := tables sh.tables } room)
+code changed by `f` where its name is `fn`, or with less stack. -/
+def armHpke (fn : String := "") (f : AArch64.Fun → AArch64.Fun := id) (d := 1) (e := 4) (room := 128) : Bool :=
+  let ends code room := (code.find? (·.name == "hpke_private_key")).bind fun g => explore (AArch64.step code (hpkeSample d e) room) 4000 { fn := g }
+  same (ends AArch64.samples 128) (ends (AArch64.samples.map fun g => if g.name = fn then f g else g) room)
 
 /-- The same with the words at some places replaced. -/
 def armWords (words : List (Nat × Nat)) (f : AArch64.Fun) : AArch64.Fun := { f with words := words.foldl (fun ws (i, w) => ws.set i w) f.words }
 
 #guard (List.range 5).all fun d => (List.range 5).all fun e => armHpke (d := d) (e := e)
 #guard armHpke (room := 64) ∧ !armHpke (room := 48)
--- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
-#guard !armHpke (tables := (·.modify 0 fun (b, _) => (b, "box_2")))
-#guard !armHpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
-#guard !armHpke (tables := fun _ => [])
-#guard !armHpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
--- In the `free` of a half: the table's second word, the box 16 bytes on, br x8 and x0, blr x1, ret and ret x1.
--- The key's own drop calls X-Wing's for every KEM, as LLVM merged them.
-#guard !armHpke "decap_xwing" (armWords [(1, 0xf9400501)])
-#guard !armHpke "decap_xwing" (armWords [(0, 0xf8410408)])
-#guard !armHpke "decap_xwing" (armWords [(2, 0xd61f0100)])
-#guard !armHpke "decap_xwing" (armWords [(2, 0xd61f0000)])
-#guard !armHpke "decap_xwing" (armWords [(2, 0xd63f0020)])
-#guard !armHpke "decap_xwing" (armWords [(2, 0xd65f03c0)])
-#guard !armHpke "decap_xwing" (armWords [(2, 0xd65f0020)])
--- In the key's own drop: each tag's next byte and cbnz for cbz, a branch that skips the other tag, each box a byte
--- or 8 off, and a wipe that is short.
-#guard [(3, 0x39400408), (5, 0x35000068), (6, 0x91002660), (8, 0x39440668), (9, 0x35000068), (10, 0x91040260), (13, 0x528035e1)].all
-  fun w => !armHpke "hpke_outer" (armWords [w])
-#guard !armHpke "hpke_outer" (armWords [(5, 0x34000088)]) (d := 0)
+-- The `free` of the next KEM's box, of the other half's, and no call of one.
+#guard [("decap_512", "decap_768"), ("decap_512", "encap_512"), ("encap_xwing", "decap_xwing")].all fun (a, b) =>
+  !armHpke "hpke_outer" fun f => { f with relocs := f.relocs.map fun r => if r.sym = a then { r with sym := b } else r }
+#guard [19, 57].all fun i => !armHpke "hpke_outer" fun f =>
+  { armWords [(i, 0xd503201f)] f with relocs := f.relocs.filter (·.off ≠ 4 * i) }
+-- In the key's own drop: each tag's next byte, another tag compared, b.gt for b.le, cbnz for cbz, each box a byte on, b.le for
+-- b.gt, b.eq for b.ne, and a wipe that is short.
+#guard [(3, 0x39400408), (5, 0x7100011f), (6, 0x5400016c), (17, 0x35000108), (18, 0x91002660), (20, 0x3943e668), (22, 0x540000cd),
+  (28, 0x91040660), (29, 0x7100111f), (32, 0x54000320), (59, 0x528034e1)].all fun w => !armHpke "hpke_outer" (armWords [w])
+-- A branch past the load of the other tag.
+#guard !armHpke "hpke_outer" (armWords [(17, 0x34000128)]) (d := 0)
 -- In the glue, which finds both tags wiped: the first half a byte on, b.le for b.gt, cbnz for cbz, and no call of the key's own drop.
 #guard [(6, 0x38409408), (8, 0x5400012d), (9, 0x350002c8)].all fun w => !armHpke "hpke_private_key" (armWords [w])
 #guard !armHpke "hpke_private_key" fun f => { armWords [(4, 0xd503201f)] f with relocs := f.relocs.drop 1 }
@@ -951,34 +978,24 @@ def armPair (t : Nat) (f : AArch64.Fun → AArch64.Fun := id) (room := 80) : Boo
 #guard !armPair 0 fun f => { f with relocs := f.relocs.map fun r => if r.sym = f.data then { r with addend := 1 } else r }
 #guard !armPair 0 fun f => { f with relocs := f.relocs.filter (·.sym ≠ f.data) }
 
-def x86Hpke (fn : String := "") (f : X86_64.Fun → X86_64.Fun := id) (d := 1) (e := 4)
-    (tables : List (Base × String) → List (Base × String) := id) : Bool :=
-  let ends code sh := (code.find? (·.name == "hpke_private_key")).bind fun g => explore (X86_64.step code sh) 20000 { loc := .fn g 0 }
-  let sh := hpkeSample d e
-  same (ends X86_64.samples sh) (ends (X86_64.samples.map fun g => if g.name = fn then f g else g) { sh with tables := tables sh.tables })
+def x86Hpke (fn : String := "") (f : X86_64.Fun → X86_64.Fun := id) (d := 1) (e := 4) : Bool :=
+  let ends code := (code.find? (·.name == "hpke_private_key")).bind fun g => explore (X86_64.step code (hpkeSample d e)) 20000 { loc := .fn g 0 }
+  same (ends X86_64.samples) (ends (X86_64.samples.map fun g => if g.name = fn then f g else g))
 
 /-- The same with every `a` replaced by `b`. -/
 def x86Ops (a : X86_64.Op) (b : List X86_64.Op) (f : X86_64.Fun) : X86_64.Fun :=
   { f with body := f.body.flatMap fun op => if op = a then b else [op] }
 
 #guard (List.range 5).all fun d => (List.range 5).all fun e => x86Hpke (d := d) (e := e)
--- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
-#guard !x86Hpke (tables := (·.modify 0 fun (b, _) => (b, "box_2")))
-#guard !x86Hpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
-#guard !x86Hpke (tables := fun _ => [])
-#guard !x86Hpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
--- In the `free` of a half: the box itself and one 16 bytes on, a jump to the table, a call, and no jump.
-#guard !x86Hpke "decap_xwing" (x86Ops (.add .rdi 8) [])
-#guard !x86Hpke "decap_xwing" (x86Ops (.add .rdi 8) [.add .rdi 16])
-#guard !x86Hpke "decap_xwing" (x86Ops (.get .rax .rdi 0) [.get .rax .rdi 8])
-#guard !x86Hpke "decap_xwing" (x86Ops (.jmpMem .rax) [.jmpReg .rax])
-#guard !x86Hpke "decap_xwing" (x86Ops (.jmpMem .rax) [.jmpMem .rdi])
-#guard !x86Hpke "decap_xwing" (x86Ops (.jmpMem .rax) [.ret])
+-- The `free` of the next KEM's box, of the other half's, and no call of one.
+#guard [("decap_512", "decap_768"), ("decap_512", "encap_512"), ("encap_xwing", "decap_xwing")].all fun (a, b) =>
+  !x86Hpke "hpke_outer" (x86Ops (.callGot a) [.callGot b])
+#guard ["decap_512", "encap_xwing"].all fun a => !x86Hpke "hpke_outer" (x86Ops (.callGot a) [])
 -- In the key's own drop: each tag's next byte, each box 8 bytes off, a wipe that is short, and an entry of either
 -- table for a half with no box.
-#guard [(.tag 0 .rdi, .tag 1 .rdi), (.tag 256, .tag 257), (.lea .rdi .rbx 8, .lea .rdi .rbx 0), (.lea .rdi .rbx 264, .lea .rdi .rbx 256),
-  (.imm .rsi 432, .imm .rsi 431)].all fun (a, b) => !x86Hpke "hpke_outer" (x86Ops a [b])
-#guard [(0, 2), (3, 4)].all fun (a, b) => !x86Hpke "hpke_outer" fun f =>
+#guard [(.tag 0 .rdi, .tag 1 .rdi), (.tag 248, .tag 249), (.lea .rdi .rbx 8, .lea .rdi .rbx 0), (.lea .rdi .rbx 256, .lea .rdi .rbx 248),
+  (.imm .rsi 424, .imm .rsi 423)].all fun (a, b) => !x86Hpke "hpke_outer" (x86Ops a [b])
+#guard [(0, 2), (6, 9)].all fun (a, b) => !x86Hpke "hpke_outer" fun f =>
   { f with tables := f.tables.map fun (off, ls) => (off, ls.map fun l => if l = a then b else l) }
 -- In the glue, which finds both tags wiped: no comparison, the branches backwards, and no call of the key's own drop.
 #guard !x86Hpke "hpke_private_key" (x86Ops (.cmpq 3) [])

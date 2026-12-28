@@ -212,6 +212,9 @@ impl Key {
     /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag or
     /// does not verify, clearing the ciphertext in the latter case, and with
     /// [`Error::WrongLength`] past the sealing limits.
+    ///
+    /// A `Vec` given as `in_out` keeps its length, tag included. Use the slice
+    /// this returns, or truncate the `Vec` to that slice's length.
     pub fn open_in_place<'a>(
         &self,
         nonce: Nonce,
@@ -276,6 +279,7 @@ pub struct Sealer<'a>(SealerState<'a>);
 // All-zero is the `AesGcm` variant of an all-zero `GcmSealer`, which
 // `Zeroable` requires to be valid.
 #[allow(
+    clippy::allow_attributes,
     clippy::large_enum_variant,
     reason = "fires only where Poly1305's state is large, and the sealer lives once per message"
 )]
@@ -354,7 +358,7 @@ impl fmt::Debug for Sealer<'_> {
 // Boxing the AES-GCM table would allocate for every key to save space only on
 // ChaCha20-Poly1305 keys; the 32-bit arm table is small, so the lint is allowed
 // rather than expected.
-#[allow(
+#[expect(
     clippy::large_enum_variant,
     reason = "fires only where the AES-GCM table is large, and boxing it would allocate per key"
 )]
@@ -698,7 +702,7 @@ impl RandomizedNonceKey {
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,
     /// sealed under `nonce`, and returns the plaintext at its front.
     ///
-    /// Fails as [`Key::open_in_place`] does.
+    /// Fails as [`Key::open_in_place`] does, and leaves a `Vec`'s length as it does.
     pub fn open_in_place<'a>(
         &self,
         nonce: RandomNonce,
@@ -763,11 +767,7 @@ mod tests {
             nonce: Vec<u8>,
         }
 
-        let path = format!(
-            "{}/../thirdparty/vectors/rfc9180/test-vectors.json.zst",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let file = crate::test::open_zst(&path);
+        let file = crate::test::open_zst("vectors/rfc9180/test-vectors.json");
         let mut count = 0;
         for suite in serde_json::Deserializer::from_reader(file).into_iter::<Suite>() {
             let suite = suite.unwrap();

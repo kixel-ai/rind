@@ -12,10 +12,7 @@
     # whose shells also set the RUSTUP_TOOLCHAIN mbx-shim does.
     nixpkgs.follows = "quest/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    rust-overlay.follows = "quest/rust-overlay";
     quest = {
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
@@ -26,6 +23,12 @@
     # every count and start new series. Cargo.toml pins its
     # `swole` harness: move both together.
     swole.url = "github:kixel-ai/swole/f71ab4f5698518430d13efc46183c6b5597a4a29";
+    swole.inputs = {
+      quest.follows = "quest";
+      nixpkgs.follows = "nixpkgs";
+      flake-utils.follows = "flake-utils";
+      rust-overlay.follows = "rust-overlay";
+    };
   };
 
   outputs =
@@ -126,9 +129,8 @@
             };
           };
 
-          # A shell that builds `target`, a target with no rind assembly, and
-          # runs its tests under qemu-user, as `just qemu` does, or natively
-          # where the host can, as an aarch64 host runs the aarch64 shell's.
+          # A shell that builds `target`, including the C toolchain needed by
+          # cross-target checks and the qemu runner used by trace tests.
           # `cross` is the nixpkgs cross set whose C toolchain the tests'
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
           qemu-shell = args: mkDevShell (qemu-shell-attrs args);
@@ -155,7 +157,6 @@
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 
               env = {
-                RIND_QEMU_TARGET = target;
                 "CC_${lower}" = "${prefix}cc";
                 "CXX_${lower}" = "${prefix}c++";
                 "AR_${lower}" = "${prefix}ar";
@@ -168,32 +169,14 @@
               };
             };
 
-          # Toolchains shared by the portable tests and ctgrind.
-          portable = {
-            s390x = {
-              target = "s390x-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.s390x;
-            };
-            i686 = {
-              target = "i686-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.gnu32;
-            };
-            riscv64 = {
-              target = "riscv64gc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.riscv64;
-            };
-          };
-
           # `qemu-shell`'s, with the valgrind `admin/ctgrind` runs the
           # target's tests under: the target's own, run through qemu-user
           # when the host cannot run it, which valgrind's JIT survives.
           # nixpkgs caches no valgrind for these targets, and its own pulls
           # in gdb and perl built for the target, so this one leaves them,
-          # and its self-tests, out. s390x's needs z196 instructions, which
-          # the cross compiler's default CPU lacks (see UPSTREAM.md, "nixpkgs'
-          # valgrind cannot be cross-built for s390x"). Valgrind's header is
-          # the same on every architecture, so crabgrind takes the host's
-          # rather than its own stub, whose requests do nothing.
+          # and its self-tests, out. Valgrind's header is the same on every
+          # architecture, so crabgrind takes the host's rather than its own
+          # stub, whose requests do nothing.
           ctgrind-shell =
             {
               target,
@@ -223,7 +206,8 @@
                   hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
 
                   # Rust's ARMv6 compare_exchange emits a predicated DMB.
-                  # Keep its predicate visible to memcheck, as for a load.
+                  # Keep its predicate visible to memcheck, as for a load. See
+                  # UPSTREAM.md, "Valgrind rejects conditional ARMv6 memory barriers".
                   postPatch = ''
                     substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
                       'if (0xEE070FBA == (insn & 0xFFFF0FFF)) {' \
@@ -244,9 +228,6 @@
                              mkU32(0), call->Iex.CCall.args[2]);
                        return call;'
                   '';
-                }
-                // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
-                  env.NIX_CFLAGS_COMPILE = "-march=z196";
                 }
               );
               # qemu-user cannot follow the launcher's exec of the tool, so
@@ -284,8 +265,8 @@
               }
             );
 
-          # The tracer `admin/ct-qemu` loads into qemu-arm, qemu-aarch64, or
-          # qemu-loongarch64, built against the plugin API of the qemu-user its shells run.
+          # The tracer `admin/ct-qemu` loads into qemu-user, built against the
+          # plugin API of the qemu-user its shells run.
           ct-qemu-plugin = pkgs.stdenv.mkDerivation {
             name = "ct-qemu-plugin";
             src = ./admin/ct-qemu-plugin.c;
@@ -417,15 +398,11 @@
           # develop` keeps the caller's SSL_CERT_FILE over `env`.
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
-          # built together. Bump the tag, all three hashes, `rust-charon`, and
-          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision.
+          # built together. Bump the tag, all three hashes, and `rust-charon`
+          # with `proofs/lakefile.toml`'s Aeneas revision, and update the
+          # bundled Charon pair in `admin/lean_foundations.py` from the
+          # release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
-          # On Windows, where nix does not run, `admin/windows-shell` takes the
-          # pair from kixel-ai/aeneas's release `rind-<tag>` instead: upstream's
-          # tag with rind's Windows patches, built by that fork's `rind-windows`
-          # workflow, as UPSTREAM.md's "Charon and Aeneas" describes. This is its
-          # `aeneas-windows-x86_64.tar.gz`'s hash.
-          aeneas-windows-hash = "sha256-IGXpf/A/CErFTVMkibvo13hcUa5YvRSy31eYLqsW490=";
           # `target` is the release asset's `aeneas-<target>.tar.gz`.
           aeneas-tarball = {
             x86_64-linux = {
@@ -881,52 +858,53 @@
           devShells = {
             inherit hol-light;
 
+            artifact-cache = mkDevShell {
+              packages = [
+                pkgs.nodejs
+                pkgs.python3
+              ];
+            };
+
             default = mkDevShell {
-              packages =
-                with pkgs;
-                [
-                  rust-toolchain
-                  just
-                  git
-                  jq
-                  zstd
-                  python3
-                  # aws-lc-rs (dev-dependency, the differential-test oracle),
-                  # libfuzzer-sys and both SSL benchmarks build C/C++.
-                  rustPlatform.bindgenHook
-                  cmake
-                  pkg-config
-                  openssl
-                  # admin/build-cost's vendored OpenSSL configures with it. A
-                  # host's own can lack core modules, as Fedora's lacks FindBin;
-                  # git already brings this one.
-                  perl
-                  cargo-deny
-                  # Audits of rind's own dependencies (supply-chain/).
-                  cargo-vet
-                  # `just powerset` and the quality lints workflow.
-                  cargo-hack
-                  cargo-nextest
-                  cargo-semver-checks
-                  # Linters used by `just check` and `just fix`, which skip a
-                  # module whose tools aren't on $PATH; `just ci`'s tasks fail
-                  # instead (see sh/dispatch.sh).
-                  shellcheck
-                  actionlint
-                  # sh/alert.sh reads the workflows.
-                  yq-go
-                  nixfmt
-                  cargo-modules
-                  rustfmt-unstable
-                  release-plz
-                  # admin/translation-cache-test, which the ledger module runs,
-                  # locks as admin/prove does.
-                  flock
-                ]
-                ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
-                  # admin/ctgrind's constant-time checks.
-                  valgrind
-                ];
+              packages = with pkgs; [
+                rust-toolchain
+                just
+                git
+                jq
+                zstd
+                python3
+                # aws-lc-rs (dev-dependency, the differential-test oracle),
+                # libfuzzer-sys and both SSL benchmarks build C/C++.
+                rustPlatform.bindgenHook
+                cmake
+                pkg-config
+                openssl
+                # admin/build-cost's vendored OpenSSL configures with it. A
+                # host's own can lack core modules, as Fedora's lacks FindBin;
+                # git already brings this one.
+                perl
+                cargo-deny
+                # Audits of rind's own dependencies (supply-chain/).
+                cargo-vet
+                # `just powerset` and the quality lints workflow.
+                cargo-hack
+                cargo-nextest
+                cargo-semver-checks
+                # Linters used by `just check` and `just fix`, which skip a
+                # module whose tools aren't on $PATH; `just ci`'s tasks fail
+                # instead (see sh/dispatch.sh).
+                shellcheck
+                actionlint
+                # sh/alert.sh reads the workflows.
+                yq-go
+                nixfmt
+                cargo-modules
+                rustfmt-unstable
+                release-plz
+                # admin/translation-cache-test, which the ledger module runs,
+                # locks as admin/prove does.
+                flock
+              ];
 
               env = {
                 # What sh/dispatch.sh checks before a scoped `just check` or
@@ -1015,6 +993,16 @@
                     "armv7-unknown-linux-gnueabihf"
                     "i686-unknown-linux-gnu"
                   ];
+                })
+              ];
+            };
+
+            # rind-object-store follows object_store's Rust 1.95 MSRV.
+            msrv-1_95 = mkDevShell {
+              packages = [
+                (pkgs.rust-bin.fromRustupToolchain {
+                  channel = "1.95";
+                  profile = "minimal";
                 })
               ];
             };
@@ -1194,18 +1182,12 @@
             # other CI job would download.
             armv7 = mkDevShell armv7-shell;
 
-            # `just qemu aarch64` tests the aarch64 build under qemu in it, and
             # `just ci`'s cross module lints rind's tests for aarch64 in it,
             # where the aws-lc-rs dev-dependency needs an aarch64 C compiler.
             aarch64 = qemu-shell {
               target = "aarch64-unknown-linux-gnu";
               cross = pkgs.pkgsCross.aarch64-multiplatform;
             };
-
-            # `just qemu s390x` tests the portable backend on big-endian
-            # s390x in it.
-            s390x = qemu-shell portable.s390x;
-            ctgrind-s390x = ctgrind-shell portable.s390x;
 
             ctgrind-armv6 = ctgrind-shell {
               target = "arm-unknown-linux-gnueabihf";
@@ -1217,12 +1199,6 @@
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
               static = true;
             };
-            ctgrind-i686 = ctgrind-shell portable.i686;
-
-            # `just qemu riscv64` tests the portable backend on riscv64gc
-            # Linux in it.
-            riscv64 = qemu-shell portable.riscv64;
-            ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
@@ -1259,21 +1235,21 @@
               env.RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
             };
 
-            # `admin/ct-qemu --target loongarch64-unknown-linux-gnu` traces
-            # the portable backend's tests in it, under qemu-loongarch64:
-            # valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no
-            # LoongArch port").
-            ct-qemu-loongarch64 =
+            # `admin/ct-qemu --target i686-unknown-linux-gnu` traces the portable
+            # backend's tests in it, under qemu-i386.
+            ct-qemu-i686 =
               let
                 base = qemu-shell-attrs {
-                  target = "loongarch64-unknown-linux-gnu";
-                  cross = pkgs.pkgsCross.loongarch64-linux;
+                  target = "i686-unknown-linux-gnu";
+                  cross = pkgs.pkgsCross.gnu32;
                 };
               in
               mkDevShell (
                 base
                 // {
                   packages = base.packages ++ [
+                    # x86_64 runs i686's tests itself, but the plugin needs
+                    # qemu to.
                     pkgs.qemu-user
                     pkgs.python3
                     # admin/ct-qemu runs qemu under setarch.
@@ -1337,6 +1313,13 @@
           };
 
           packages = {
+            # Keep the executable a Python script for both direct SIGTERM
+            # delivery and callers that run python3 <path> --prepare-scratch.
+            lake-cache-sync = pkgs.runCommand "lake-cache-sync" { meta.mainProgram = "lake-cache-sync"; } ''
+              install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
+              sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
+            '';
+
             # Built on demand for the weekly check and published in the Linux cache.
             inherit nanoda con-leche;
 

@@ -1,7 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::aes::{HwKey, RoundKey};
+use super::aes::HwKey;
 use super::aes_gcm_short::{
     aes128_open, aes128_seal, aes192_open, aes192_seal, aes256_open, aes256_seal,
 };
@@ -208,12 +208,11 @@ fn cipher<const ENC: bool>(
     let mut counter = *initial_counter;
     inc32(&mut counter);
 
-    // s2n-bignum's stitched kernels take AES-128 and AES-256 keys, and
-    // aws-lc's AES-192 one needs SHA3.
+    // s2n-bignum's stitched kernels take AES-128 and AES-256 keys only.
     let (AesKey::Hw(hw_key), GhashTable::Pmull(table)) = (key, ghash.table) else {
         return composed::<ENC>(key, ghash, &counter, cipher_inout);
     };
-    if let (HwKey::Aes192(_), None) = (hw_key, table.eight_way) {
+    if let HwKey::Aes192(_) = hw_key {
         return composed::<ENC>(key, ghash, &counter, cipher_inout);
     }
 
@@ -283,8 +282,6 @@ fn stitched<const ENC: bool>(
     // theorems (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input
     // and output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `fits` meets the `_alt` ones' address bound.
-    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
-    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if fits => {
@@ -311,13 +308,7 @@ fn stitched<const ENC: bool>(
             (HwKey::Aes256(k), false, _) => {
                 aes256_gcm_dec(blocks, tag, counter, k.round_keys(), htable)
             }
-            (HwKey::Aes192(k), true, Some(_)) => {
-                aes192_gcm_enc(blocks, tag, counter, k.round_keys(), htable)
-            }
-            (HwKey::Aes192(k), false, Some(_)) => {
-                aes192_gcm_dec(blocks, tag, counter, k.round_keys(), htable)
-            }
-            (HwKey::Aes192(_), _, None) => unreachable!("composed above"),
+            (HwKey::Aes192(_), _, _) => unreachable!("composed above"),
         }
     }
 }
@@ -339,87 +330,9 @@ fn in_low_half(blocks: &[[u8; 16]]) -> bool {
     blocks.as_ptr().addr() < (1 << 63) - size_of_val(blocks)
 }
 
-/// Defines a naked function running rind's structured copy of aws-lc's
-/// stitched AES-192-GCM. From the counter block `ivec`, it encrypts or
-/// decrypts the `bits / 8` bytes at `input` into `output`, hashes the
-/// ciphertext into `xi`, the running GHASH in `Ghash::current`'s byte order,
-/// and advances `ivec` past them. `bits` is a whole number of blocks.
-///
-/// The copies use unsigned pointer comparisons, duplicate the tail for
-/// each length and share one return so Lean's structured programs lay out
-/// the same bytes. Give each Apple function its own section so its initial
-/// `.align 4` cannot insert padding between the symbol and the first word.
-macro_rules! gcm_8x {
-    ($asm:ident, $name:ident, $file:literal, $section:literal) => {
-        #[unsafe(naked)]
-        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
-        unsafe extern "C" fn $asm(
-            input: *const [u8; 16],
-            bits: usize,
-            output: *mut [u8; 16],
-            xi: &mut [u8; 16],
-            ivec: &mut [u8; 16],
-            round_keys: &[RoundKey; 13],
-            htable: &[[u64; 2]; 12],
-        ) -> usize {
-            // A naked function can't enable a target feature, so the
-            // assembler is told of `aes` here. The extension stays on for
-            // the assembly after it, which it only lets assemble more.
-            #[cfg(not(target_vendor = "apple"))]
-            core::arch::naked_asm!(
-                ".arch_extension aes",
-                include_str!(concat!("aes_gcm/", $file, ".linux.s"))
-            );
-            #[cfg(target_vendor = "apple")]
-            core::arch::naked_asm!(
-                ".arch_extension aes",
-                include_str!(concat!("aes_gcm/", $file, ".apple.s"))
-            );
-        }
-
-        /// Runs the kernel over `blocks`, at least one, in place.
-        ///
-        /// # Safety
-        ///
-        /// The CPU must have the AES and SHA3 instructions.
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "callers cap the message at 2^36 - 32 bytes, so len * 128 bits fits in usize"
-        )]
-        #[inline(always)]
-        unsafe fn $name(
-            blocks: &mut [[u8; 16]],
-            tag: &mut [u8; 16],
-            ivec: &mut [u8; 16],
-            keys: &[RoundKey; 13],
-            htable: &[[u64; 2]; 12],
-        ) {
-            let (inout, len) = (blocks.as_mut_ptr(), blocks.len());
-            // SAFETY: `inout` is `len` blocks to read and write in place, and
-            // the others are separate borrows.
-            unsafe {
-                asm_call!(unsafe extern "C" $asm(inout, len * 128, inout, tag, ivec, keys, htable));
-            }
-        }
-    };
-}
-
-gcm_8x!(
-    aesv8_gcm_8x_enc_192,
-    aes192_gcm_enc,
-    "enc192",
-    "__TEXT,__text_192_enc"
-);
-gcm_8x!(
-    aesv8_gcm_8x_dec_192,
-    aes192_gcm_dec,
-    "dec192",
-    "__TEXT,__text_192_dec"
-);
-
 /// AES-CTR and GHASH in separate passes over each eight blocks, for keys
 /// without the stitched kernels, as aws-lc composes vpaes and NEON GHASH.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas translates no loop that writes through an iterator"
 )]
@@ -581,12 +494,12 @@ mod tests {
     }
 
     // Valgrind hides SHA3, so `admin/ctgrind` never reaches the eight-way
-    // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
-    // `max` CPU: key and GHASH table setup, then each key size both ways with
-    // a secret key, nonce or IV, AAD, and message, at lengths that take the
-    // one-pass short path, and the kernels' eight-block loop with a tail of
-    // seven blocks and a partial one, and with each whole tail of one to
-    // eight blocks, long enough that `open` runs the kernels too.
+    // kernels. Under qemu-aarch64, `admin/ct-qemu` traces key and GHASH
+    // table setup, then both directions for each key size with a secret
+    // key, nonce or IV, AAD, and message. The lengths exercise the one-pass
+    // short path and the eight-block loop with a tail of seven blocks and
+    // a partial one, and with each whole tail of one to eight blocks, long
+    // enough that `open` runs the kernels too.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {

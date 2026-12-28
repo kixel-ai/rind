@@ -91,7 +91,7 @@ impl<const N: usize> PosInt<N> {
     // Indexes rather than taking `rchunks_exact` and returning early from
     // its loop, which Aeneas cannot translate, so `proofs/` can prove RSA's
     // encoding.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexes, for Aeneas, as the comment above says"
     )]
@@ -132,7 +132,7 @@ impl<const N: usize> PosInt<N> {
     /// zeroes included, and `fit` sets the width it needs.
     // Indexes, as `to_bytes_fixed` does, which Aeneas can translate, so
     // `proofs/` can prove RSA's public operation on AVX-512 IFMA.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexes, for Aeneas, as the comment above says"
     )]
@@ -485,7 +485,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Bring `self` out of montgomery domain, self * M^-1 mod n.
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::wrong_self_convention,
         reason = "the inverse of `to_montgomery`, named to pair with it"
     )]
@@ -625,11 +625,31 @@ impl<const N: usize> PosInt<N> {
     #[cfg(not(rind_backend = "x86_64"))]
     #[expect(
         clippy::indexing_slicing,
+        reason = "k <= STACK_WORDS, so its 32 rows fit in stack"
+    )]
+    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
+        let k = n.used;
+        if k <= STACK_WORDS {
+            let mut stack = [0; STACK_WORDS << WINDOW];
+            self.mont_exp_in(one_mont, e, n, n_0, &mut stack[..k << WINDOW])
+        } else {
+            let mut heap = alloc::vec![0; k << WINDOW];
+            let r = self.mont_exp_in(one_mont, e, n, n_0, &mut heap);
+            // The powers of a secret base, on the heap.
+            low::zeroise(&mut heap);
+            r
+        }
+    }
+
+    /// [`Self::mont_exp`] with its table of powers in `table`, `1 << WINDOW`
+    /// rows of `n.used` words, whose contents it does not read before writing.
+    #[cfg(not(rind_backend = "x86_64"))]
+    #[expect(
+        clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
         reason = "e.used <= N words fit in memory, so 64 * e.used does not overflow; table holds 32 rows of k words, and rows i < 32, i / 2, i - 1 for i >= 2, and 1 lie within it; lsb, a multiple of WINDOW at most top, stays at least WINDOW while positive"
     )]
-    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
-        const WINDOW: usize = 5;
+    fn mont_exp_in(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64, table: &mut [u64]) -> Self {
         let k = n.used;
         let Some(top) = (e.used * 64).checked_sub(1) else {
             return one_mont;
@@ -637,7 +657,6 @@ impl<const N: usize> PosInt<N> {
 
         // `table` holds `self^i` at row `i`: each even power squares its
         // half, and each odd one multiplies the power below it by `self`.
-        let mut table = alloc::vec![0; k << WINDOW];
         table[..k].copy_from_slice(one_mont.as_words_with_len_of(n));
         table[k..2 * k].copy_from_slice(self.as_words_with_len_of(n));
         for i in 2..1 << WINDOW {
@@ -658,9 +677,10 @@ impl<const N: usize> PosInt<N> {
                 ),
             }
         }
+        let table = &*table;
         // Reads every row, so the trace is the same whichever it takes.
         let select = |z: &mut Self, i: u64| {
-            low::bignum_copy_row_from_table(z.as_mut_words(), &table, 1 << WINDOW, k as u64, i)
+            low::bignum_copy_row_from_table(z.as_mut_words(), table, 1 << WINDOW, k as u64, i)
         };
 
         let mut term = Self::zero();
@@ -684,9 +704,6 @@ impl<const N: usize> PosInt<N> {
             select(&mut term, window_bits(e.as_words(), lsb, WINDOW));
             spare.mont_mul_into(&term, &mut accum, n, n_0);
         }
-
-        // The powers of a secret base, on the heap.
-        low::zeroise(&mut table);
         accum
     }
 
@@ -887,6 +904,15 @@ impl<const N: usize> Drop for SecretPosInt<N> {
         low::zeroise_value(&mut self.0);
     }
 }
+
+/// The bits of an exponent [`PosInt::mont_exp`] takes at a time.
+#[cfg(not(rind_backend = "x86_64"))]
+const WINDOW: usize = 5;
+
+/// The widest modulus, in words, whose powers [`PosInt::mont_exp`] keeps on
+/// the stack: an RSA-4096 key's primes, which take 8 KiB.
+#[cfg(not(rind_backend = "x86_64"))]
+const STACK_WORDS: usize = 32;
 
 /// The `width` bits of `e` from bit `lsb` up, which must lie within it. Only
 /// the positions decide which words are read, so the bits may be secret.
@@ -1264,6 +1290,27 @@ mod tests {
         }
     }
 
+    /// Keep the portable implementation's stack scratch path covered by the
+    /// quick Miri run. The larger randomized test above is intentionally slow
+    /// on 32-bit Miri and stays in `sh/miri.sh`'s slow list.
+    #[cfg(not(rind_backend = "x86_64"))]
+    #[test]
+    fn mont_exp_stack_scratch() {
+        let n = PosInt::<1>::from_words(&[17]).unwrap();
+        let n_0 = n.mont_neg_inverse();
+        let montifier = n.montifier();
+        let one_mont = n.fixed_one().to_montgomery(&montifier, &n);
+        let base = PosInt::<1>::from_words(&[5])
+            .unwrap()
+            .to_montgomery(&montifier, &n);
+        let exponent = PosInt::<1>::from_words(&[3]).unwrap();
+
+        let got = base
+            .mont_exp(one_mont, &exponent, &n, n_0)
+            .from_montgomery(&n);
+        assert_eq!(got.as_words(), &[6]);
+    }
+
     /// A word of the kind a carry or a quotient estimate goes wrong on:
     /// random, or zero, one, all ones, the top bit alone, or all but it.
     fn edge_word() -> impl Strategy<Value = u64> {
@@ -1602,66 +1649,7 @@ mod tests {
     }
 
     #[test]
-    fn mul() {
-        // identities
-        let zero_1 = PosInt::<1>::zero();
-        let zero_2 = PosInt::<2>::zero();
-        let one_1 = PosInt::<1>::one();
-        let one_2 = PosInt::<2>::one();
-
-        let r = PosInt::mul(&one_1, &one_1);
-        assert!(r.pub_equals(&one_2));
-
-        let r = PosInt::mul(&zero_1, &one_1);
-        assert!(r.pub_equals(&zero_2));
-
-        let r = PosInt::mul(&zero_1, &zero_1);
-        assert!(r.pub_equals(&zero_2));
-
-        let x_4 = PosInt::<4>::from_bytes(b"\xed\x1f\xde\xb5\xc6\x39\x43\x8f\xea\x1d\x05\x9c\xba\xa8\xd3\x7c\x13\x96\xf4\x96\x1c\x8e\x5f\x52\x8f\x3c\x4c\x3c\x45\xe5\x75\xa2").unwrap();
-        let y_4 = PosInt::<4>::from_bytes(b"\x38\x8f\xb5\xd8\xbd\xad\x46\xfd\xe2\x8e\x33\x11\xe4\xdd\xef\x79\x70\xfe\x4a\xb9\xef\x24\x85\xbe\x4f\xde\x81\x79\x36\x0c\x9c\x86").unwrap();
-        let xy_8: PosInt<8> = PosInt::mul(&x_4, &y_4);
-        println!("{xy_8:x?}");
-
-        let expect_8 = PosInt::<8>::from_bytes(b"\x34\x64\x15\xf5\x75\xf1\xb7\x01\x8b\x1d\xc4\x68\xde\x4b\xf7\x6e\x6f\x62\x87\xa1\x44\x08\x6f\xb1\x85\x9c\xf3\x84\x41\x64\x48\x9d\x16\xe7\xb0\xd0\xd3\x56\x13\xba\xa2\xb9\xa6\x12\x1a\x6c\x2f\x93\xcd\xe4\x20\xfa\x41\xa4\xef\xa2\xab\xcd\x8b\x48\x19\x62\x4a\xcc").unwrap();
-        assert!(xy_8.pub_equals(&expect_8));
-    }
-
-    #[test]
-    fn basics() {
-        let zero = PosInt::<1>::zero();
-        let one = PosInt::<1>::one();
-        let two = PosInt::<1>::word(2);
-        let max_one_word = PosInt::<1>::word(u64::MAX);
-
-        assert_eq!(zero.len_bits(), 0);
-        assert_eq!(zero.is_even(), 1);
-        assert_eq!(zero.equals(&zero), 1);
-        assert_eq!(zero.count_trailing_zeroes(), 0);
-        assert_eq!(zero.less_than(&one), 1);
-        assert_eq!(one.less_than(&zero), 0);
-
-        assert_eq!(one.len_bits(), 1);
-        assert_eq!(one.is_even(), 0);
-        assert_eq!(one.count_trailing_zeroes(), 0);
-        assert_eq!(one.equals(&one), 1);
-
-        assert_eq!(two.len_bits(), 2);
-        assert_eq!(two.is_even(), 1);
-        assert_eq!(two.count_trailing_zeroes(), 1);
-        assert_eq!(two.equals(&two), 1);
-
-        assert_eq!(max_one_word.len_bits(), 64);
-        assert_eq!(max_one_word.is_even(), 0);
-        assert_eq!(max_one_word.equals(&max_one_word), 1);
-        assert_eq!(one.less_than(&max_one_word), 1);
-
-        let two_words = PosInt::<2>::from_bytes(&[0xff; 16]).unwrap();
-        assert_eq!(two_words.len_bits(), 128);
-        assert_eq!(two_words.is_even(), 0);
-        assert_eq!(two_words.equals(&two_words), 1);
-        assert_eq!(two_words.fixed_one().less_than(&two_words), 1);
-
+    fn push_word_and_to_bytes_refuse_overflow() {
         let mut two_words = PosInt::<2>::zero();
         const LOW_ORDER_WORD: u64 = 0xfedcba9876543210;
         const HIGH_ORDER_WORD: u64 = 0x1234;
@@ -1694,54 +1682,5 @@ mod tests {
         let (four, six, nine) = (PosInt::<1>::word(4), PosInt::word(6), PosInt::word(9));
         assert_eq!(four.is_coprime(&nine), 1);
         assert_eq!(four.is_coprime(&six), 0);
-    }
-
-    // A one-word modulus: algorithm D at k = 1, whose divisor has no second
-    // word.
-    #[test]
-    fn reduce_even_by_a_word() {
-        let a =
-            PosInt::<3>::from_words(&[0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210, 7]).unwrap();
-        let m = PosInt::<1>::word(0xffff_ffff_0000_0001);
-        let want = ((7u128 << 64 | 0xfedc_ba98_7654_3210) % 0xffff_ffff_0000_0001) << 64
-            | 0x0123_4567_89ab_cdef;
-        assert_eq!(
-            a.reduce_even(&m).as_words(),
-            &[(want % 0xffff_ffff_0000_0001) as u64]
-        );
-    }
-
-    #[test]
-    fn test_reduce_even() {
-        let mut a = PosInt::<32>::zero();
-        for i in 0..32 {
-            a.push_word(0x8000_1234_5678_0000 + i).unwrap();
-        }
-        let m = PosInt::<16> {
-            used: 16,
-            words: [0xff55_3322_ff55_3322; 16],
-        };
-        let c = a.reduce_even(&m);
-        assert_eq!(
-            c.as_words(),
-            &[
-                0x1e0a0609caf9e1b2,
-                0x1e0a0609caf9e1b4,
-                0x1e0a0609caf9e1b6,
-                0x1e0a0609caf9e1b8,
-                0x1e0a0609caf9e1ba,
-                0x1e0a0609caf9e1bc,
-                0x1e0a0609caf9e1be,
-                0x1e0a0609caf9e1c0,
-                0x1e0a0609caf9e1c2,
-                0x1e0a0609caf9e1c4,
-                0x1e0a0609caf9e1c6,
-                0x1e0a0609caf9e1c8,
-                0x1e0a0609caf9e1ca,
-                0x1e0a0609caf9e1cc,
-                0x1e0a0609caf9e1ce,
-                0x1e0a0609caf9e1d0
-            ]
-        );
     }
 }

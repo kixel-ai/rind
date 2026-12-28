@@ -85,6 +85,10 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
+[policy.rind-test-support]
+criteria = []
+dev-criteria = []
+
 [policy.rind-tests]
 criteria = []
 dev-criteria = []
@@ -139,10 +143,6 @@ criteria = "safe-to-deploy"
 version = "2.13.2"
 criteria = "safe-to-deploy"
 
-[[exemptions.block-buffer]]
-version = "0.12.1"
-criteria = "safe-to-deploy"
-
 [[exemptions.cc]]
 version = "1.11.1"
 criteria = "safe-to-deploy"
@@ -151,36 +151,8 @@ criteria = "safe-to-deploy"
 version = "1.9.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.cmov]]
-version = "0.5.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.const-oid]]
-version = "0.10.2"
-criteria = "safe-to-deploy"
-
 [[exemptions.crabgrind]]
 version = "0.4.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.crypto-common]]
-version = "0.2.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.ctutils]]
-version = "0.4.8"
-criteria = "safe-to-deploy"
-
-[[exemptions.curve25519-dalek]]
-version = "5.0.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.curve25519-dalek-derive]]
-version = "0.1.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.digest]]
-version = "0.11.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.find-msvc-tools]]
@@ -197,10 +169,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
 version = "0.4.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.hybrid-array]]
-version = "0.4.15"
 criteria = "safe-to-deploy"
 
 [[exemptions.js-sys]]
@@ -245,10 +213,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.slab]]
 version = "0.4.12"
-criteria = "safe-to-deploy"
-
-[[exemptions.typenum]]
-version = "1.20.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.wasm-bindgen]]

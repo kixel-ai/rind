@@ -56,6 +56,7 @@ implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Ta
 
 # Elaboration metadata for witness checks.
 init proofs/Rind/HypothesisWitness.lean rind.witness.checked
+init proofs/Rind/HypothesisWitness.lean rind.witness.witnessMarks
 init proofs/Rind/HypothesisWitness.lean rind.witness.rind.requireWitness
 
 # Proof helpers.

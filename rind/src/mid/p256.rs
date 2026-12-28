@@ -762,7 +762,7 @@ impl JacobianMontPoint {
             &[0; 4],
         );
 
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "the rows are indexed rather than zipped, which Aeneas cannot translate"
         )]
@@ -1232,15 +1232,6 @@ impl Scalar {
         r
     }
 
-    /// Return 2^512 mod n, ie MM mod n
-    #[cfg(test)]
-    fn montifier() -> Self {
-        let mut r = Self::default();
-        let mut tmp = Self::default();
-        low::bignum_montifier(&mut r.0, &CURVE_ORDER, &mut tmp.0);
-        r
-    }
-
     /// Montgomery multiplication mod n
     ///
     /// Assumes `self` and `other` are in montgomery domain.
@@ -1283,7 +1274,7 @@ impl Scalar {
     fn booth_w7(&self) -> [(u8, u8); 37] {
         let mut windows = [(0, 0); 37];
         windows[0] = booth_recode_w7(((self.0[0] << 1) & 0xff) as u8);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
         )]
@@ -1312,7 +1303,9 @@ impl Scalar {
 /// BoringSSL's `ec_GFp_nistp_recode_scalar_bits` describes.
 #[cfg(rind_backend = "x86_64")]
 fn booth_recode_w7(v: u8) -> (u8, u8) {
-    let sign = !((v >> 7).wrapping_sub(1));
+    // Hidden, so the compiler cannot turn the select below into a branch on
+    // the window.
+    let sign = low::ct::opaque(!((v >> 7).wrapping_sub(1)));
 
     let d = (1u16 << 8).wrapping_sub(v as u16).wrapping_sub(1) as u8;
     let d = (d & sign) | (v & !sign);

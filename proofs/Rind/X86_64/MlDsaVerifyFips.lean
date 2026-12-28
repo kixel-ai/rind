@@ -506,11 +506,6 @@ theorem verify_mu_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
 
 /-! ## ML-DSA-44, -65, and -87 -/
 
-theorem eq_ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) : ∃ v, m = ok v ∧ p v := by
-  cases m with
-  | ret v => exact ⟨v, rfl, by simpa using h⟩
-  | _ => simp at h
-
 /-- `GAMMA1`'s default, `1 << GAMMA1_BITS`, for ML-DSA-44's 17 bits. -/
 theorem gamma1_default_17 {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (h : P.GAMMA1_BITS = ok 17#u32) : mid.mldsa.Params.GAMMA1.default P = ok 131072#i32 := by

@@ -7,4 +7,30 @@ if [[ -n ${QUEST_GATE_ADMITTED:-} ]]; then
     echo "just prove: run this outside \`quest gate\`: it starts its own, and an outer one's deadline would also count the wait for a Lean slot" >&2
     exit 2
 fi
-exec quest gate --timeout 12h sh/subshell.sh prove -- admin/prove "$@"
+# The admin/prove subcommand after its global options, or nothing for a full run.
+subcommand() {
+    case ${1:-} in
+        --no-verdict-cache|--verdict-dir=?*) shift ;;
+        --verdict-dir) [[ -z ${2:-} ]] || shift 2 ;;
+    esac
+    if [[ ${1:-} == --fast ]]; then shift; fi
+    printf '%s\n' "${1:-}"
+}
+mode=$(subcommand "$@")
+preflight() (
+    [[ $mode == lean || -z $mode ]] || return 0
+
+    # Only check sources here. A Lean run can repair a stale proof ledger.
+    python3 admin/lean-modules
+    out=$(mktemp -d "${TMPDIR:-/tmp}/rind-quotes.XXXXXXXX")
+    trap 'rm -rf "$out"' EXIT
+    admin/check-hand-model-quotes "$out"
+    admin/proof-quotes check
+)
+if [[ ${RIND_PROVE_NO_PREFLIGHT:-} != 1 ]]; then
+    preflight
+fi
+# Only the `vg` shell has the tools `admin/prove vg` needs, such as llvm-mc.
+shell=prove
+if [[ $mode == vg ]]; then shell=vg; fi
+exec quest gate --timeout 12h sh/subshell.sh "$shell" -- admin/prove "$@"

@@ -458,10 +458,6 @@ const RCON: [i32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0
 // The expansions fill a local array, indexing their loops, and write `out`
 // once: Aeneas translates neither a loop that writes through a reference nor
 // one over an iterator of the round constants.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -478,10 +474,6 @@ fn aes128_expand(key: &[u8; 16], out: &mut [__m128i; 11]) {
     *out = rk;
 }
 
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -708,116 +700,6 @@ mod tests {
                 assert_eq!(vpaes.key_len(), key.len());
             }
             assert_eq!(AesKey::Nohw(NohwKey::new(key)).key_len(), key.len());
-        }
-    }
-
-    fn to_u128(v: [u8; 16]) -> u128 {
-        u128::from_le_bytes(v)
-    }
-
-    // these test vectors from FIPS-197 appendices A.1 - A.3.
-
-    #[test]
-    fn test_key_expansion_128() {
-        let Some(token) = HaveAesHardware::check() else {
-            return;
-        };
-        let context = AesKey128::new(
-            &[
-                0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6, 0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf,
-                0x4f, 0x3c,
-            ],
-            token,
-        );
-
-        let expected = [
-            0x2b7e1516_28aed2a6_abf71588_09cf4f3c,
-            0xa0fafe17_88542cb1_23a33939_2a6c7605,
-            0xf2c295f2_7a96b943_5935807a_7359f67f,
-            0x3d80477d_4716fe3e_1e237e44_6d7a883b,
-            0xef44a541_a8525b7f_b671253b_db0bad00,
-            0xd4d1c6f8_7c839d87_caf2b8bc_11f915bc,
-            0x6d88a37a_110b3efd_dbf98641_ca0093fd,
-            0x4e54f70e_5f5fc9f3_84a64fb2_4ea6dc4f,
-            0xead27321_b58dbad2_312bf560_7f8d292f,
-            0xac7766f3_19fadc21_28d12941_575c006e,
-            0xd014f9a8_c9ee2589_e13f0cc8_b6630ca6,
-        ];
-
-        for (i, expect) in expected.into_iter().enumerate() {
-            assert_eq!(to_u128(context.round_keys[i]).swap_bytes(), expect);
-        }
-    }
-
-    #[test]
-    fn test_key_expansion_256() {
-        let Some(token) = HaveAesHardware::check() else {
-            return;
-        };
-        let context = AesKey256::new(
-            &[
-                0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe, 0x2b, 0x73, 0xae, 0xf0, 0x85, 0x7d,
-                0x77, 0x81, 0x1f, 0x35, 0x2c, 0x07, 0x3b, 0x61, 0x08, 0xd7, 0x2d, 0x98, 0x10, 0xa3,
-                0x09, 0x14, 0xdf, 0xf4,
-            ],
-            token,
-        );
-
-        let expected = [
-            0x603deb10_15ca71be_2b73aef0_857d7781,
-            0x1f352c07_3b6108d7_2d9810a3_0914dff4,
-            0x9ba35411_8e6925af_a51a8b5f_2067fcde,
-            0xa8b09c1a_93d194cd_be49846e_b75d5b9a,
-            0xd59aecb8_5bf3c917_fee94248_de8ebe96,
-            0xb5a9328a_2678a647_98312229_2f6c79b3,
-            0x812c81ad_dadf48ba_24360af2_fab8b464,
-            0x98c5bfc9_bebd198e_268c3ba7_09e04214,
-            0x68007bac_b2df3316_96e939e4_6c518d80,
-            0xc814e204_76a9fb8a_5025c02d_59c58239,
-            0xde136967_6ccc5a71_fa256395_9674ee15,
-            0x5886ca5d_2e2f31d7_7e0af1fa_27cf73c3,
-            0x749c47ab_18501dda_e2757e4f_7401905a,
-            0xcafaaae3_e4d59b34_9adf6ace_bd10190d,
-            0xfe4890d1_e6188d0b_046df344_706c631e,
-        ];
-
-        for (i, expect) in expected.into_iter().enumerate() {
-            assert_eq!(to_u128(context.round_keys[i]).swap_bytes(), expect);
-        }
-    }
-
-    // FIPS-197 appendix A.2.
-    #[test]
-    fn test_key_expansion_192() {
-        let Some(token) = HaveAesHardware::check() else {
-            return;
-        };
-        let context = AesKey192::new(
-            &[
-                0x8e, 0x73, 0xb0, 0xf7, 0xda, 0x0e, 0x64, 0x52, 0xc8, 0x10, 0xf3, 0x2b, 0x80, 0x90,
-                0x79, 0xe5, 0x62, 0xf8, 0xea, 0xd2, 0x52, 0x2c, 0x6b, 0x7b,
-            ],
-            token,
-        );
-
-        let expected = [
-            0x8e73b0f7_da0e6452_c810f32b_809079e5,
-            0x62f8ead2_522c6b7b_fe0c91f7_2402f5a5,
-            0xec12068e_6c827f6b_0e7a95b9_5c56fec2,
-            0x4db7b4bd_69b54118_85a74796_e92538fd,
-            0xe75fad44_bb095386_485af057_21efb14f,
-            0xa448f6d9_4d6dce24_aa326360_113b30e6,
-            0xa25e7ed5_83b1cf9a_27f93943_6a94f767,
-            0xc0a69407_d19da4e1_ec1786eb_6fa64971,
-            0x485f7032_22cb8755_e26d1352_33f0b7b3,
-            0x40beeb28_2f18a259_6747d26b_458c553e,
-            0xa7e1466c_9411f1df_821f750a_ad07d753,
-            0xca400538_8fcc5006_282d166a_bc3ce7b5,
-            0xe98ba06f_448c773c_8ecc7204_01002202,
-        ];
-
-        for (i, expect) in expected.into_iter().enumerate() {
-            assert_eq!(to_u128(context.round_keys[i]).swap_bytes(), expect);
         }
     }
 

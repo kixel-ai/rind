@@ -198,6 +198,9 @@ impl Key {
     /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag
     /// or does not verify, clearing the ciphertext in the latter case, and
     /// with [`Error::WrongLength`] past the sealing limits.
+    ///
+    /// A `Vec` given as `in_out` keeps its length, tag included. Use the slice
+    /// this returns, or truncate the `Vec` to that slice's length.
     pub fn open_in_place<'a>(
         &self,
         iv: Iv<'_>,

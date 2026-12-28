@@ -1,11 +1,11 @@
 # Platforms
 
-rind has assembly for `aarch64`, `x86_64`, and 32-bit `arm` from ARMv7 on, and
-a portable Rust backend for every other architecture. CI tests Linux (glibc
+rind has assembly for `aarch64`, `x86_64`, and little-endian 32-bit
+`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+Linux on `armv7`, partly under qemu. CI builds for
 iOS devices and the `x86_64` iOS simulator without running them. Builds for
 `x86_64` macOS are untested.
 
@@ -25,7 +25,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
-  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). It
+  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
+  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
+  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
   runs without DIT wherever the OS doesn't report it: Rust's detection finds
   it only on Linux, Android, and Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
@@ -37,10 +39,11 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   (see [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
   and rind-dimpl prefers ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
-  ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
-  ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
-  assembly on Intel's cores,
-  SHA-512 its scalar assembly on other vendors' cores,
+  ChaCha20-Poly1305 runs [aws-lc]'s SSE4.1 assembly and ChaCha20 its
+  SSSE3 assembly. Without SHA-NI too, SHA-1 runs aws-lc's scalar routine
+  and SHA-256 its AVX routine on Intel cores with AVX and SSSE3 or its
+  SSSE3 routine on other cores with SSSE3. SHA-512 uses its AVX routine
+  on Intel cores with AVX and SSSE3 and its scalar routine elsewhere.
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs
   [verified-garbage]'s assembly, and
@@ -58,10 +61,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
-  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avx2` but without `sha`, as on
-  Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
-  parameter sets hash eight SHA-256 inputs at once with a port of the
-  SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
+  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
   Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
   its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
@@ -83,8 +83,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured
   whether that slows other work sharing the core.
-- 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
-  `armv7-linux-androideabi`) runs portable Rust instead, mostly from
+- 32-bit `arm` on little-endian A/R-profile ARMv7+ ELF targets (tested on
+  `armv7-unknown-linux-gnueabihf` and `armv7-linux-androideabi`) runs portable
+  Rust instead, mostly from
   [libcrux] (see [ALGORITHMS.md](../ALGORITHMS.md)), and needs no CPU features. RSA's
   Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
   has it. Where
@@ -110,30 +111,34 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
   it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
-  unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
+  unstable, are unsupported: rind calls imported naked/assembly routines
+  (`aws-lc`, `verified-garbage`, `BoringSSL`, `OpenSSL`, `HACL*`/Vale,
+  `s2n-bignum` where `bti c` is stripped, and rind's own naked routines)
   through function pointers, and their text, as rind imports it, holds no
-  `endbr64` or `bti` landing pad. `admin/import-aws-lc` should keep aws-lc's
-  markers once either flag stabilizes.
+  `endbr64` or `bti` landing pad. `admin/import-aws-lc` and the other importers
+  should keep landing-pad markers once either flag stabilizes.
 
 - Every other architecture, big-endian `aarch64` and `arm`, whose assembly
-  assumes little-endian, and `arm` before ARMv7, which rind's ARMv7 assembly
-  does not run on, run the portable backend: what 32-bit `arm` runs without
+  assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
+  `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
+  (`thumbv7a-pc-windows-msvc`), which rind's A32 ELF ARMv7 assembly does not
+  run on, run the portable backend: what 32-bit `arm` runs without
   NEON and the crypto extension, with portable Rust in place of the assembly
   `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
   features, `rind::cpu::has_aes_hardware()` is false, and
   rind-dimpl prefers ChaCha20-Poly1305. Stable Rust shows a build script an
   ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
   runs the portable backend even when built for a newer core. CI tests it on
-  32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
-  `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
-  scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
-  ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
-  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
-  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
-  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
-  32-bit and 64-bit PowerPC are built and scanned for variable-time
-  instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
-  there.
+  32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,
+  which Rust builds for ARMv5TE, and on `x86_64`, where `--cfg rind_portable`
+  forces it. Weekly Miri runs the portable backend's unit tests on `s390x`.
+  ctgrind checks the release builds for `x86_64` and hard-float ARMv6, and
+  `admin/ct-qemu` compares two secrets' traces of the release build for
+  `i686` ([ctgrind.yml](../.github/workflows/ctgrind.yml)).
+  For `riscv64gc` and `loongarch64`, CI only builds and scans for variable-time
+  instructions with `admin/ct-vartime`; the `cross` task does not build them.
+  It scans `s390x` and 32-bit and 64-bit PowerPC too. None of these scans
+  checks for secret-dependent branches.
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
@@ -210,12 +215,6 @@ for `x86_64-unknown-none`. Without an OS:
   the SVE2 ChaCha20-Poly1305. 32-bit `arm` asks only Linux and Android, so
   elsewhere it runs the code for a core with neither NEON nor the crypto
   extension, whatever the target enables.
-- curve25519-dalek, which the portable backend runs X25519 and Ed25519 on,
-  compiles its AVX2 backend on every x86_64 target, which LLVM fails to do
-  where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`
-  ([curve25519-dalek#601]): build with
-  `--cfg curve25519_dalek_backend="serial"` there, as UPSTREAM.md's
-  "curve25519-dalek cannot compile without SSE" says.
 - The aarch64 and `arm` assembly makes unaligned loads and stores and runs
   vector instructions, so it needs what an OS sets up for its code: the MMU
   on, buffers in Normal memory, alignment checking off (SCTLR.A clear), and
@@ -231,13 +230,15 @@ arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
-the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
+the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
+`aead::Sealer` or with `--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
-plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, and the same `mul`s
+plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
+either have no `umull` or end it early, and the same `mul`s
 with bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
 early-out row of [XScale] Table 10-6 and the ARM7TDMI's. `admin/ct-vartime`
-scans that code, but those cores run HACL*'s Poly1305 until a board times
-this one faster there, so the cores below keep their exposure:
+scans these half products only on ARMv5TE and `thumbv6m`. On these ARM cores
+one-shot calls still use HACL*'s Poly1305 by default.
 
 - `aarch64`: Arm's Cortex-A53 (Raspberry Pi 3 and Zero 2 W), whose 64-bit
   multiply takes a cycle longer when both operands exceed 32 bits, as measured
@@ -273,6 +274,17 @@ this one faster there, so the cores below keep their exposure:
   HACL*'s Poly1305 all multiply secrets. A core with Zmmul but not M is
   refused too, since stable `cfg(target_feature)` cannot see Zmmul
   (UPSTREAM.md, "Build scripts cannot see Zmmul or ARMv4T and ARMv5TE").
+- On `thumbv7m` (Cortex-M3), the time for `umull`, `smull`, `umlal`, and
+  `smlal` depends on the operands (Arm DDI 0337, “Cortex-M3 instructions”).
+  Operations that multiply secrets this way include AES-GCM's GHASH, ML-DSA,
+  Ed25519, X25519, the NIST curves, RSA, and one-shot HACL* Poly1305.
+  Only the 26-bit Poly1305 uses `rind_mul16` to avoid those long multiplies.
+- On `thumbv8m.base` (Cortex-M23), the same operations rely on compiler
+  routines such as `__aeabi_lmul` because the core lacks `umull`. Their
+  timing is unverified. The 26-bit Poly1305 uses `rind_mul16` here too.
+  As on `thumbv6m`, LLVM may turn a select into a branch. Neither the
+  `thumbv6m` branch checks below nor the `admin/ct-vartime` multiply scans
+  cover Cortex-M3 or Cortex-M23.
 - `thumbv6m`: Arm's Cortex-M0, M0+, and M1 take the same time for every `muls`,
   however many cycles the chip's multiplier was built with, and
   `__aeabi_lmul`, which multiplies to 64 bits with them, holds no branch, as
@@ -300,17 +312,19 @@ this one faster there, so the cores below keep their exposure:
     but for the lengths, counts, and other public values
     `admin/ct-vartime.toml` lists. They are AES with its key expansion and key
     wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and SHA-3; the arithmetic
-    of RSA and the NIST curves, with their scalar multiplications and table
-    lookups; curve25519-dalek, for X25519 and Ed25519; and ML-KEM's and
+    of RSA, the NIST curves, and Curve25519, with their scalar multiplications
+    and table lookups; and ML-KEM's and
     ML-DSA's polynomial arithmetic, with ML-KEM's re-encryption, comparison,
-    and implicit rejection. It takes that list on trust, and reads no address.
+    and implicit rejection. It takes that list on trust, reads no address, and
+    matches branches on loaded values by count only (`N loaded`, as
+    `admin/ct-vartime` notes), so a secret branch replacing a public loaded-value
+    branch would pass that check alone.
   - Once, on this target's first build in December 2026, [an
     emulator](https://github.com/kixel-ai/rind/issues/2647) that tracks which
     bits derive from a secret ran rind's ciphers, AEADs, digests, MACs, key
     derivations, key agreements, KEMs, HPKE, and signing, with the keys they
     load or generate, on a few inputs each, watching every branch, jump, and
-    address. It left out nine of SLH-DSA's twelve parameter sets, HKDF with
-    SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
+    address. It left out HKDF with SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
     bits. Each branch it found to depend on a secret was on a value rind
     declassifies for ctgrind too, such as which candidates ML-DSA rejects, but
     for one: RSA key generation branches, on every target, on the leading zero
@@ -318,9 +332,9 @@ this one faster there, so the cores below keep their exposure:
 
   Weekly, `admin/ctgrind thumbv6m` repeats most of the second under memcheck:
   RSA's CRT and padding checks, ML-DSA's signing loop, ML-KEM's noise sampling,
-  Argon2id, and other operations through rind's public API. It leaves out RSA
-  key generation and eleven of SLH-DSA's parameter sets, sees only the paths its
-  cases take, and runs a build with ctgrind's marks, not the one that ships.
+  and other operations through rind's public API. It leaves out RSA
+  key generation, sees only the paths its cases take, and runs a build with
+  ctgrind's marks, not the one that ships.
   Neither covers another compiler, `opt-level`,
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305
@@ -339,25 +353,12 @@ this one faster there, so the cores below keep their exposure:
 - `x86_64` and 32-bit `x86`: VIA's Nano 2000 series ([BearSSL ctmul]). Intel
   lists `mul` and `imul` as data-independent-time ([Intel DOIT]).
 
-On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
-core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
-5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
-2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
-target has no conditional move. That lookup runs in every Edwards multiplication,
-fixed-base and variable-base: Ed25519 key derivation and signing and X25519
-public-key derivation.
-Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
-runs it, also branch in X25519's ladder, on each scalar bit's test against
-`Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
-that itself: see [Debug builds](#debug-builds).
-rind's own portable code compiles without a secret branch on `riscv64gc` and
-`s390x`, as ctgrind checked under qemu in release and debug builds, and
-`ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
-builds. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
-rind no longer runs it there, so a newer rind or compiler may add one. That
-check held only from Rust 1.95 on PowerPC, whose inline assembly
-rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
-which LLVM honors only as a hint.
+Earlier release and debug ctgrind runs under qemu found no secret branch in
+rind's portable code on `riscv64gc`, `s390x`, or 32-bit `powerpc`. Rind no
+longer runs those qemu suites, so a newer rind or compiler may add one, and
+its Curve25519 code is newer than that check. The check held only from Rust
+1.95 on PowerPC, whose inline assembly rind's value barrier needs. Before it,
+the barrier is `core::hint::black_box`, which LLVM honors only as a hint.
 
 Intel guarantees the timing of the instructions it lists as data-independent
 ([Intel DOIT]) only on two conditions:
@@ -398,40 +399,25 @@ family since 2004, and of some AMD cores.
 
 ## Debug builds
 
-Debug builds of three dependencies branch on secrets:
-
-- curve25519-dalek and subtle, which X25519 and Ed25519 run on `armv7` and the
-  portable backend;
-- base64ct, which adapters such as rind-rcgen and rind-object-store decode PEM
-  private keys with, on every target.
+Debug builds of base64ct, which adapters such as rind-rcgen and
+rind-object-store decode PEM private keys with, branch on secrets on every
+target.
 
 Cargo reads profiles only from the workspace being built, so rind's own
-overrides do not reach yours. If a debug build handles real keys, add these to
-your workspace's root `Cargo.toml`, leaving out any Cargo warns that your
-build does not use:
+override does not reach yours. If a debug build handles real keys, add this to
+your workspace's root `Cargo.toml`, unless Cargo warns that your build does not
+use it:
 
 ```toml
-[profile.dev.package.curve25519-dalek]
-debug-assertions = false
-overflow-checks = false
-opt-level = 3
-
-[profile.dev.package.subtle]
-debug-assertions = false
-
 [profile.dev.package.base64ct]
 overflow-checks = false
 ```
 
-A custom profile that lowers `opt-level` or turns on either check needs the
-same. The default release profile needs none of them. They do not fix 32-bit
-`powerpc`, where curve25519-dalek branches on secrets in every build, as
-described above.
+A custom profile that turns on overflow checks needs the same. The default
+release profile does not.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [getrandom]: https://docs.rs/getrandom
-[curve25519-dalek#601]: https://github.com/dalek-cryptography/curve25519-dalek/issues/601
-[curve25519-dalek]: https://github.com/dalek-cryptography/curve25519-dalek
 [HACL\*]: https://github.com/hacl-star/hacl-star
 [mlkem-native]: https://github.com/pq-code-package/mlkem-native
 [verified-garbage]: https://github.com/pyca/verified-garbage

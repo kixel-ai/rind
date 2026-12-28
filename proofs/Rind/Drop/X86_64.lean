@@ -157,13 +157,9 @@ structure Ready (env : Env) (code : List Fun) (a : MachineData) (ra : Int64) (m 
     m.readW q.toBitVec 64 = pc.toBitVec
 
 /-- The static data that a drop reads is mapped, and neither the drop nor the
-allocator writes it: the tables of functions that `sh` lists, as the loader
-resolved them, and the jump tables of `code`, whose entries are each how far
+allocator writes it: the jump tables of `code`, whose entries are each how far
 its label is from its table. -/
 structure Statics (env : Env) (code : List Fun) (a : MachineData) (m : VG.Mem) (sh : Shape) (rest : Cell → Prop) : Prop where
-  tables : ∀ b name, (b, name) ∈ sh.tables → Backed a.dmem (start m (gpr a .rdi) b) 8 ∧
-    (∃ pc, At p name pc ∧ m.read (start m (gpr a .rdi) b) 8 = pc.toBitVec) ∧
-    ∀ i < 8, env.Other a m sh rest (start m (gpr a .rdi) b + BitVec.ofNat 64 i)
   jumps : ∀ f ∈ code, ∀ off labels, (off, labels) ∈ f.tables → ∀ (i l : Nat), labels[i]? = some l →
     ∃ q pc, At p (data f.name) q ∧ At p (place f.name l) pc ∧
       let table := q.toBitVec + BitVec.ofNat 64 off
@@ -173,8 +169,7 @@ structure Statics (env : Env) (code : List Fun) (a : MachineData) (m : VG.Mem) (
 
 /-- Most drops read none. -/
 theorem Statics.none {env : Env} {code : List Fun} {a : MachineData} {m : VG.Mem} {sh : Shape} {rest : Cell → Prop}
-    (tables : sh.tables = []) (jumps : ∀ f ∈ code, f.tables = []) : Statics p env code a m sh rest where
-  tables _ _ h := by rw [tables] at h; cases h
+    (jumps : ∀ f ∈ code, f.tables = []) : Statics p env code a m sh rest where
   jumps f hf _ _ h := by rw [jumps f hf] at h; cases h
 
 /-! ## Symbolic execution -/
@@ -329,17 +324,24 @@ def Sym.free (sh : Shape) (s : Sym) : Option Sym := do
   let align ← (s.regs .rdx).num
   if off = 0 ∧ s.stack.length % 2 = 0 then return s.called (← sh.free s.toTrace b len align) else none
 
-/-- The quadword `off` past where `v` points: a static table's first, zero, or what it was on entry. -/
+/-- The quadword `off` past where `v` points: zero, or what it was on entry. -/
 def Sym.quad (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option Val := do
   let (b, o) ← v.place
-  match sh.tables.lookup b with
-  | some name => if o + off = 0 then some (.sym name) else none
-  | none => (sh.read s.toTrace b (o + off) 8).map fun z => if z then .const 0 else .ptr (b ++ [o + off]) 0
+  (sh.read s.toTrace b (o + off) 8).map fun z =>
+    if z then .const 0
+    else match if b = [] ∧ sh.low (o + off) then sh.tags.lookup (o + off) else none with
+      | some k => .const (k.setWidth 32)
+      | none => .ptr (b ++ [o + off]) 0
 
 /-- The byte of the value `off` past where `v` points: where it is, and whether it was wiped. -/
 def Sym.byte (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option (Nat × Bool) := do
   let (b, o) ← v.place
   if b = [] then return (o + off, ← sh.read s.toTrace [] (o + off) 1) else none
+
+/-- Where the `n` bytes of the value `off` past where `v` points are, if no wipe reached them and they are their first. -/
+def Sym.low (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Nat := do
+  let (b, o) ← v.place
+  if b = [] ∧ sh.low (o + off) ∧ sh.read s.toTrace [] (o + off) n = some false then return o + off else none
 
 /-- A store of `n` zero bytes `off` past where `v` points. -/
 def Sym.clean (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Sym := do
@@ -438,6 +440,10 @@ def step (code : List Fun) (sh : Shape) (s : Sym) : Option (Next Sym) :=
           if r = .rsp then none
           else on { s with flags := some (.zero (.on (if z then .known (0 == k) else .fact { off := o, k, is := true }))) }
         | none => none
+      | .cmpd r off k wide =>
+        match s.low sh (s.regs r) off (if wide then 8 else 4) with
+        | some o => if r = .rsp then none else on { s with flags := some (.zero (.on (.fact { off := o, k, is := true }))) }
+        | none => none
       | .tag off r =>
         match s.byte sh (s.regs r) off with
         | some (o, z) =>
@@ -460,10 +466,6 @@ def step (code : List Fun) (sh : Shape) (s : Sym) : Option (Next Sym) :=
           else none
         | _ => none
       | .entry | .based => none
-      | .jmpMem r =>
-        match s.quad sh (s.regs r) 0 with
-        | some (.sym name) => if r = .rsp then none else jump name
-        | _ => none
       | .lea d r n =>
         match (s.regs r).place with
         | some (b, off) => if d = .rsp ∨ r = .rsp then none else on (s.set d (.ptr b (off + n)))
@@ -996,26 +998,49 @@ theorem Core.back (ready : Ready p env code a ra m₀ sh rest) {z : MachineState
   · contradiction
 
 /-- A quadword of the value or a block of it. -/
-theorem Rel.quad (ready : Ready p env code a ra m₀ sh rest) (statics : Statics p env code a m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
+theorem Rel.quad (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
     (nq : q ≠ .rsp) {n : Nat} {v : Val} (h : s.quad sh (s.regs q) n = some v) :
     Backed b.dmem (gpr b q + BitVec.ofNat 64 n) 8 ∧
       v.Holds p code a m₀ w (m.read (gpr b q + BitVec.ofNat 64 n) 8) := by
   simp only [Sym.quad, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists] at h
   obtain ⟨c, o, place, h⟩ := h
   rw [(r.regs q nq).place place, BitVec.add_assoc, ← BitVec.ofNat_add]
-  split at h
-  · next name table =>
-    split at h <;> cases h
-    next zero =>
-    obtain ⟨mapped, ⟨pc', at', entry⟩, fixed⟩ := statics.tables _ _ (lookup_mem table)
-    rw [zero, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
-    exact ⟨mapped.mono r.mapped, pc', at', (Mem.read_congr fun i hi => r.outside (fixed i hi)).trans entry⟩
   obtain ⟨z, read, rfl⟩ := Option.map_eq_some_iff.mp h
   refine ⟨r.reach ready (Shape.read_reaches read), ?_⟩
   rw [r.trace.quad ready.owns read]
   cases z with
-  | false => exact (BitVec.add_zero _).symm
   | true => rfl
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split
+    · next k tag =>
+      split at tag <;> try contradiction
+      next is =>
+      obtain ⟨rfl, low⟩ := is
+      refine BitVec.eq_of_toNat_eq ?_
+      rw [show start m₀ (gpr a .rdi) ([] ++ [o + n]) = m₀.read (gpr a .rdi + BitVec.ofNat 64 (o + n)) 8 from rfl]
+      refine (ready.owns.low low (by decide) (by decide)).trans ?_
+      rw [ready.owns.tags _ _ (lookup_mem tag)]
+      have := k.isLt
+      simp only [BitVec.toNat_setWidth]
+      omega
+    · exact (BitVec.add_zero _).symm
+
+/-- Bytes of the value that are their first. -/
+theorem Rel.low (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
+    (nq : q ≠ .rsp) {n off len : Nat} (pos : 0 < len) (le : len ≤ 8) (h : s.low sh (s.regs q) n len = some off) :
+    Backed b.dmem (gpr b q + BitVec.ofNat 64 n) len ∧
+      (m.read (gpr b q + BitVec.ofNat 64 n) len).toNat = (m₀ (gpr a .rdi + BitVec.ofNat 64 off)).toNat := by
+  simp only [Sym.low, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists] at h
+  obtain ⟨c, o, place, h⟩ := h
+  split at h <;> try contradiction
+  next is =>
+  obtain ⟨rfl, low, read⟩ := is
+  cases h
+  rw [(r.regs q nq).place place, BitVec.add_assoc, ← BitVec.ofNat_add]
+  refine ⟨r.reach ready (Shape.read_reaches read), ?_⟩
+  rw [Mem.read_congr fun i hi => (r.trace.read ready.owns read (i := i) hi).2]
+  exact ready.owns.low low pos le
 
 /-- A byte of the value. -/
 theorem Rel.byte (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
@@ -1285,7 +1310,7 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
     split at e <;> cases e
     next ne =>
     rw [not_or] at ne
-    obtain ⟨mapped, holds⟩ := r.quad ready statics ne.2 held
+    obtain ⟨mapped, holds⟩ := r.quad ready ne.2 held
     exact run_get hd r.bytes mapped ⟨_, .head _, _, _, r.set next ne.1 holds⟩
   · -- clear
     split at e <;> try contradiction
@@ -1509,6 +1534,15 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
     cases z
     · exact (Fact.on_byte ..).trans (beq_true _)
     · rfl
+  · -- cmpd
+    split at e <;> try contradiction
+    next q n k' wide _ off held =>
+    split at e <;> cases e
+    next ne =>
+    obtain ⟨mapped, bytes⟩ := r.low ready ne (by cases wide <;> decide) (by cases wide <;> decide) held
+    refine run_cmpd hd r.bytes mapped fun st hz => ⟨_, .head _, _, _, r.tested next ?_⟩
+    rw [hz, bytes]
+    exact (Fact.on_byte ..).trans ((beq_true _).trans (Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq, BitVec.toNat_inj])))
   · -- tag
     split at e <;> try contradiction
     next off' q _ off z held =>
@@ -1579,15 +1613,6 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
         exact r.regs q' hq
   · contradiction
   · contradiction
-  · -- jmpMem
-    split at e <;> try contradiction
-    next q name held =>
-    split at e <;> try contradiction
-    next ne =>
-    obtain ⟨loc', to, e⟩ := Option.map_eq_some_iff.mp e
-    cases e
-    obtain ⟨mapped, pc', there, slot⟩ := r.quad ready statics ne held
-    exact run_jmpMem hd r.bytes mapped slot ⟨_, .head _, _, _, r.move (enter load here to there)⟩
   · -- lea
     split at e <;> try contradiction
     split at e <;> cases e
@@ -1664,14 +1689,14 @@ the variant `v` returns to its caller with the address of `v`'s payload if the
 value is of that variant, or null if not, and every byte outside its scratch
 unchanged. -/
 theorem finds_at (load : Loaded p env code) (plain : ∀ f ∈ code, f.tables = []) {e : Enum} {v : Variant}
-    (ready : Ready p env code a ra m₀ { size := e.size } rest) {f : Fun} (hf : f ∈ code) {fuel : Nat}
-    (found : (explore (step code { size := e.size }) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
+    (ready : Ready p env code a ra m₀ e.any rest) {f : Fun} (hf : f ∈ code) {fuel : Nat}
+    (found : (explore (step code e.any) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m₀ (gpr a .rdi) ∧
       ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → env.heap.Spares rest x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
-  refine eventually_weaken _ _ _ _ ?_ ((sound load ready (.none p rfl plain)).finds found (ready.start load hf at'))
+  refine eventually_weaken _ _ _ _ ?_ ((sound load ready (.none p plain)).finds found (ready.start load hf at'))
   rintro z ⟨all, ok, d, mem, ends⟩
   obtain ⟨m, bytes, trace⟩ := ends.mem
-  obtain ⟨none, is⟩ := Variant.found_payload ok mem trace.facts ends.ret
+  obtain ⟨none, is⟩ := Variant.found_payload ok mem ready.owns.tags trace.facts ends.ret
   refine ⟨ends.back, is, fun x u hu out spared => ?_⟩
   obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.mp (Std.ExtHashMap.isSome_getElem?_iff_mem.mpr
     (ends.mapped x (Std.ExtHashMap.mem_iff_isSome_getElem?.mpr (by rw [hu]; rfl))))

@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "jsonwebtoken CryptoProvider backed by rind"
+description = "jsonwebtoken CryptoProvider backed by rind, fast cryptography with proofs in Lean"
+keywords = ["jsonwebtoken", "jwt", "jws", "crypto", "verified"]
 categories = ["authentication", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -30,4 +31,5 @@ aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+rind-test-support = { path = "../rind-test-support" }
 serde_json = "1"

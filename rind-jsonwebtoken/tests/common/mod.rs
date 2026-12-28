@@ -177,3 +177,62 @@ pub fn rsa_key() -> (&'static [u8], &'static [u8]) {
     });
     (PRIVATE, public)
 }
+
+/// Run the same public API checks with each process's installed provider.
+pub fn public_api() {
+    use jsonwebtoken::errors::ErrorKind;
+    use jsonwebtoken::jwk::Jwk;
+    use jsonwebtoken::{Header, Validation, decode, encode};
+    use serde_json::{Value, json};
+
+    let (_, public) = rsa_key();
+    let spki = rsa::PublicKey::from_pkcs1(public).unwrap().to_spki();
+    let alg = Some(Algorithm::RS256);
+    let (n, e) = (aws_lc::DEFAULT_PROVIDER
+        .key_utils
+        .rsa_pub_components_from_public_key)(public)
+    .unwrap();
+    let expected =
+        Jwk::from_decoding_key(&DecodingKey::from_rsa_raw_components(&n, &e), alg).unwrap();
+    for der in [public, spki.as_ref()] {
+        let key = DecodingKey::from_rsa_der(der);
+        assert_eq!(Jwk::from_decoding_key(&key, alg).unwrap(), expected);
+    }
+
+    let keys = all();
+    let key = |alg| keys.iter().find(|k| k.algorithm == alg).unwrap();
+    let claims = json!({ "exp": jsonwebtoken::get_current_timestamp() + 60 });
+    let token = |alg| encode(&Header::new(alg), &claims, &key(alg).encoding).unwrap();
+    let mut validation = Validation::new(Algorithm::ES256);
+    validation.algorithms.push(Algorithm::ES384);
+    let es384 = token(Algorithm::ES384);
+    decode::<Value>(&es384, &key(Algorithm::ES384).decoding, &validation).unwrap();
+    let error = decode::<Value>(&es384, &key(Algorithm::ES256).decoding, &validation).unwrap_err();
+    assert_eq!(error.into_kind(), ErrorKind::InvalidSignature);
+
+    let invalid = &[0x30, 0x00];
+    for (alg, decoding) in [
+        (Algorithm::ES256, DecodingKey::from_ec_der(invalid)),
+        (Algorithm::EdDSA, DecodingKey::from_ed_der(invalid)),
+        (Algorithm::RS256, DecodingKey::from_rsa_der(invalid)),
+        (
+            Algorithm::PS256,
+            DecodingKey::from_rsa_raw_components(&[], &[1, 0, 1]),
+        ),
+    ] {
+        let error = decode::<Value>(token(alg), &decoding, &Validation::new(alg)).unwrap_err();
+        assert_eq!(error.into_kind(), ErrorKind::InvalidSignature, "{alg:?}");
+    }
+    for alg in RSA {
+        let error = encode(
+            &Header::new(alg),
+            &claims,
+            &EncodingKey::from_rsa_der(invalid),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::Signing(_)),
+            "{alg:?}: {error}"
+        );
+    }
+}

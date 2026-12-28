@@ -18,7 +18,7 @@ open VG
 `__rust_dealloc`. -/
 def code : List Fun := plainCode ++ hpkeShared ++ boxCode
 
-/-- What an HPKE private key's glue reaches, and what its static tables point to. -/
+/-- What an HPKE private key's glue reaches. -/
 def hpkeCode : List Fun := hpkeKeyDrop :: hpkeOnly ++ hpkeShared ++ boxCode
 
 /-- The enum's glue, and `code` for what it calls. -/
@@ -37,8 +37,6 @@ that HPKE's key tables point to, of an 8-byte box of a key. -/
 def entries : List Entry :=
   (["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
     "pbkdf2_secret", "quic_header_protection_key", "rsa_decrypting_key", "rsa_key_pair",
-    "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
-    "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f",
     "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
     "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
     "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
@@ -46,7 +44,7 @@ def entries : List Entry :=
     "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
     "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
     "private", "sec1", "secret",
-    "aead_key", "gcm_key", "hpke_recipient", "hpke_sender", "argon2_secret", "pkcs8",
+    "aead_key", "gcm_key", "hpke_recipient", "hpke_sender", "pkcs8",
     "ml_dsa_key_pair_44", "ml_dsa_key_pair_65", "ml_dsa_key_pair_87",
     "boxed_ml_dsa_44", "boxed_ml_dsa_65", "boxed_ml_dsa_87", "boxed_rsa_key_pair",
     "kem_encapsulation_key_512", "kem_encapsulation_key_768", "kem_encapsulation_key_1024", "kem_encapsulation_key_xwing",
@@ -62,7 +60,7 @@ def shape (e : String) (size : Nat) : Shape :=
   { size
     blocks := blocks [{ base := [392], size := .const 1088, align := 64
                         tags := [{ off := 0, k := 0, is := true }, { off := 448, k := 5, is := true },
-                          { off := 384, k := 0, is := false }] }] 12528 e }
+                          { off := 384, k := 0, is := false }] }] 13040 e }
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do
@@ -71,13 +69,13 @@ def certified (e : Entry) : Option (Fun × Glue) := do
 /-- The blocks of a certificate's value. -/
 def table (e : String) : List Block := (shape e 0).blocks
 
-/-- An HPKE private key, whose `tables` point to the certified `free`s. -/
-def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table id
+/-- An HPKE private key. -/
+def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 432 ·.reverse) &&
+  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 424 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e)) 20000 { loc := .fn hpkeKeyDrop 0 }).any (found (hpkePaths Rind.Drop.x86_64 d e))
 
 end Rind.Drop.X86_64

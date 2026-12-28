@@ -1,5 +1,3 @@
-#![no_main]
-
 //! AES-CBC with PKCS#7 padding against aws-lc-rs and RustCrypto, encrypting
 //! and decrypting the ciphertext tampered with.
 
@@ -9,15 +7,13 @@ use aws_lc_rs::cipher::{
     DecryptionContext, EncryptionContext, PaddedBlockDecryptingKey, PaddedBlockEncryptingKey,
     UnboundCipherKey,
 };
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::cipher::{AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv};
 
-mod aes_oracle;
-mod edit;
+use crate::aes_oracle::rustcrypto_aes;
+use crate::edit;
 
-use aes_oracle::rustcrypto_aes;
-
-fuzz_target!(|input: (Operation, [u8; 16], Vec<u8>, edit::Edit)| {
+pub(super) fn check(input: (Operation, [u8; 16], Vec<u8>, edit::Edit)) {
     let (op, iv, msg, edit) = input;
     let (ours, theirs, key) = match &op {
         Operation::Aes128 { key } => (&AES_128, &aws_lc_rs::cipher::AES_128, &key[..]),
@@ -61,10 +57,10 @@ fuzz_target!(|input: (Operation, [u8; 16], Vec<u8>, edit::Edit)| {
     assert_eq!(ours_result.as_ref().ok(), theirs_result.as_ref().ok());
     assert_eq!(ours_result.is_err(), theirs_result.is_err());
     assert_eq!(ours_result.ok(), independent.ok());
-});
+}
 
 #[derive(Arbitrary, Debug)]
-enum Operation {
+pub(super) enum Operation {
     Aes128 { key: [u8; 16] },
     Aes256 { key: [u8; 32] },
     Aes192 { key: [u8; 24] },

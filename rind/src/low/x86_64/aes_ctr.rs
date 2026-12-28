@@ -21,10 +21,11 @@ pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u
 }
 
 /// The fewest blocks VG's VAES routine takes: below them aws-lc's AES-NI
-/// routine, with less to set up, is faster. On Arrow Lake, AES-128 over two
-/// blocks took 7.7 ns by aws-lc's and 10.8 ns by VG's, and over four 15.5 ns
-/// and 12.5 ns.
-const VG_MIN_BLOCKS: usize = 4;
+/// routine, with less to set up, is faster. On a Zen 3+ CPU and an Arrow Lake
+/// P-core, AES-128 took aws-lc's 17-18% less time than VG's over 12 blocks and
+/// 9-16% more over 16. An Arrow Lake E-core ran aws-lc's faster at every count
+/// timed, up to 63.
+const VG_MIN_BLOCKS: usize = 16;
 
 impl Ctr32 for HwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {

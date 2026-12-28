@@ -10,16 +10,17 @@ open Aeneas Aeneas.Std Result rind.spec
 On aarch64 `Secret::new` keys a `Secret` for VG's routine, `mid::pbkdf2_vg`,
 when the CPU has the instructions it runs, and for rind's loop otherwise.
 This proves `Key::new` keeps the HMAC key, `Key::derive` writes RFC 8018's
-PBKDF2 and `Key::verify` accepts exactly it, from `Rind.Aarch64.VgPbkdf2`'s
+PBKDF2 and `Key::verify` accepts exactly it, up to the 256 bytes it checks, from `Rind.Aarch64.VgPbkdf2`'s
 contracts of VG's routines, and `Secret` meets `Rind.Aarch64.Pbkdf2`'s
-theorems on either branch: `secret_derive_spec` and `secret_verify_spec`.
+theorems on either branch: `secret_derive_spec_of_runs` and
+`secret_verify_spec_of_runs`, given `RunsPbkdf2`. `Rind.Aarch64.Pbkdf2Audit`
+supplies the runs.
 The other targets translate no `mid::pbkdf2_vg`, so this file is aarch64's
 own, not one `admin/prove` writes from x86_64's.
 
 Beyond `Rind.Aarch64.Pbkdf2`'s premises, the theorems on VG's branch take the
 iteration count to be positive, which its `NonZeroU32` holds and the
-translation's `U32` forgets; `verify` takes that `zeroise`, which only wipes
-its slice, returns. `secret_new_spec` also takes that the opaque CPU check
+translation's `U32` forgets. `secret_new_spec` also takes that the opaque CPU check
 returns, whatever it finds, and proves the key `Secret::new` returns on
 either branch, not which branch it picks.
 -/
@@ -189,71 +190,61 @@ theorem vg_key_derive_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
     simp
 
 /-- `Key::verify` accepts exactly PBKDF2's output, of at least the tag's
-length and at most `u32::MAX` blocks, as `Rind::verify` does. -/
+length, as `Rind::verify` does, and leaves one past `MAX_VERIFY` to it. -/
 theorem vg_key_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (P : List Byte) (key : mid.pbkdf2_vg.Key) (hk : VgKeyOf a P key)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8) (hsalt : salt.length < 2 ^ 63) :
     mid.pbkdf2_vg.Key.verify key iterations salt prev ⦃ r =>
-      r = if prev.length < tagLen a ∨ ¬ (prev.length + tagLen a - 1) / tagLen a ≤ U32.max then
-        .Err .WrongLength
+      r = if prev.length < tagLen a then some (.Err .WrongLength)
+      else if 256 < prev.length then none
       else if bv prev.val = pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val
-          prev.length then .Ok ()
-      else .Err .BadSignature ⦄ := by
+          prev.length then some (.Ok ())
+      else some (.Err .BadSignature) ⦄ := by
   have hpos := tagLen_pos a
   obtain ⟨e, he⟩ := hr.1
   unfold mid.pbkdf2_vg.Key.verify
   rw [he, bind_ok]
   have hlv : (Slice.len prev).val = prev.length := Slice.len_val prev
+  have hmax : mid.pbkdf2_vg.MAX_VERIFY.val = 256 := by simp [mid.pbkdf2_vg.MAX_VERIFY]
   by_cases hs : prev.length < tagLen a
   · have : Slice.len prev < key.tag_len := by
       rw [UScalar.lt_equiv, hlv, hk.2.1]; exact hs
-    simp only [this, ↓reduceIte, hs, true_or, WP.spec_ok]
+    simp only [this, ↓reduceIte, hs, WP.spec_ok]
   have hs' : ¬ Slice.len prev < key.tag_len := by
     rw [UScalar.lt_equiv, hlv, hk.2.1]; exact hs
-  simp only [hs', ↓reduceIte, hs, false_or]
-  apply WP.spec_bind (vg_check_len_spec a P key hk (Slice.len prev))
-  rintro c rfl
-  rw [hlv]
-  by_cases hc : (prev.length + tagLen a - 1) / tagLen a ≤ U32.max
-  · have hc' : 0 < prev.length ∧ (prev.length + tagLen a - 1) / tagLen a ≤ U32.max :=
-      ⟨by omega, hc⟩
-    simp only [hc', and_self, not_true_eq_false, ↓reduceIte,
-      core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.generic.zeroise.ZeroableRef.get]
-    apply WP.spec_bind (alloc.vec.from_elem_global_spec core.clone.CloneU8 0#u8 (Slice.len prev) rfl)
-    rintro v ⟨-, hvl⟩
-    apply WP.spec_bind (key_bytes_spec a P key hk)
-    rintro s ⟨hks, hp⟩
-    rw [hk.1]
-    simp only [lift, bind_ok, alloc.vec.Vec.deref_mut]
-    have hol : v.slice.length = prev.length := by
-      rw [← hlv, ← hvl]; rfl
-    apply WP.spec_bind (run a s salt iterations v.slice hp hsalt hi
-      (by rw [hol]; exact (ceilDiv_le_iff _ _ hpos).mp hc))
-    rintro r ⟨hrl, hrb⟩
-    apply WP.spec_bind (ct_equal_spec hr.held _ prev)
-    rintro eq rfl
-    simp only [bind_ok, low.ct.into_public, low.generic.zeroise.zeroise]
-    have hd : (alloc.vec.Vec.deref ({ slice := r } : alloc.vec.Vec U8)).val = r.val := by
-      simp [alloc.vec.Vec.deref, alloc.vec.Vec.val]
-    rw [hd]
-    have hp : bv r.val =
-        pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val prev.length := by
-      rw [hrb, hks, hol]
-      exact pbkdf2_congr _ _ _ _ (hmacOf_vgKeyBytes a hr P) _ _ _
-    have hiff : r.val = prev.val ↔ bv prev.val =
-        pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val prev.length := by
-      rw [← hp, bv_inj, eq_comm]
-    by_cases hb : r.val = prev.val
-    · simp only [hb, decide_true, ↓reduceIte, hiff.mp hb]
-      exact (WP.spec_ok _).2 rfl
-    · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, mt hiff.mpr hb]
-      exact (WP.spec_ok _).2 rfl
-  · simp only [hc, not_false_eq_true, ↓reduceIte,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
-    simp
+  simp only [hs', ↓reduceIte, hs]
+  by_cases hm : 256 < prev.length
+  · have : Slice.len prev > mid.pbkdf2_vg.MAX_VERIFY := by
+      rw [gt_iff_lt, UScalar.lt_equiv, hlv, hmax]; exact hm
+    simp only [this, ↓reduceIte, hm, WP.spec_ok]
+  have hm' : ¬ Slice.len prev > mid.pbkdf2_vg.MAX_VERIFY := by
+    rw [gt_iff_lt, UScalar.lt_equiv, hlv, hmax]; exact hm
+  simp only [hm', ↓reduceIte, hm]
+  step with Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 256#usize 0#u8)
+    { «end» := Slice.len prev } (by scalar_tac) as ⟨d, back, hd1, hd2, hd3⟩
+  simp only [low.generic.zeroise.ZeroableRef.get, bind_ok]
+  apply WP.spec_bind (key_bytes_spec a P key hk)
+  rintro s ⟨hks, hp⟩
+  rw [hk.1]
+  have hol : d.length = prev.length := by rw [hd2, hlv]
+  apply WP.spec_bind (run a s salt iterations d hp hsalt hi (by rw [hol]; omega))
+  rintro r ⟨hrl, hrb⟩
+  apply WP.spec_bind (ct_equal_spec hr.held _ prev)
+  rintro eq rfl
+  simp only [bind_ok, low.ct.into_public]
+  have hp : bv r.val =
+      pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val prev.length := by
+    rw [hrb, hks, hol]
+    exact pbkdf2_congr _ _ _ _ (hmacOf_vgKeyBytes a hr P) _ _ _
+  have hiff : r.val = prev.val ↔ bv prev.val =
+      pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val prev.length := by
+    rw [← hp, bv_inj, eq_comm]
+  by_cases hb : r.val = prev.val
+  · simp only [hb, decide_true, ↓reduceIte, hiff.mp hb]
+    exact (WP.spec_ok _).2 rfl
+  · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, mt hiff.mpr hb]
+    exact (WP.spec_ok _).2 rfl
 
 /-! ## `Key::new` -/
 
@@ -479,7 +470,7 @@ private theorem saltBound (a : high.hmac.Algorithm) (salt : Slice U8)
 
 /-- `Secret::derive` writes PBKDF2's output, for an output of at least one
 and at most `u32::MAX` blocks, and refuses any other, on either branch. -/
-theorem secret_derive_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
+theorem secret_derive_spec_of_runs (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
     (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt out : Slice U8)
@@ -497,7 +488,7 @@ theorem secret_derive_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
 
 /-- `Secret::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, on either branch. -/
-theorem secret_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem secret_verify_spec_of_runs (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (P : List Byte) (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8)
@@ -511,7 +502,36 @@ theorem secret_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
   cases s with
   | Rind k => exact verify_spec a hr P k hs iterations salt prev hm
   | Vg alg key =>
+    obtain ⟨rfl, hk⟩ := hs
     unfold high.pbkdf2.Secret.verify
-    exact vg_key_verify_spec run a hr P key hs.2 iterations hi salt prev (saltBound a salt hm)
+    apply WP.spec_bind
+      (vg_key_verify_spec run alg hr P key hk iterations hi salt prev (saltBound alg salt hm))
+    rintro o rfl
+    by_cases hlo : prev.length < tagLen alg
+    · simp only [hlo, ↓reduceIte, true_or, WP.spec_ok]
+    by_cases hhi : 256 < prev.length
+    · -- Past VG's buffer: rind's loop, keyed by the HMAC key VG's `Key` keeps.
+      simp only [hlo, hhi, ↓reduceIte, low.generic.zeroise.ZeroableRef.get, bind_ok,
+        mid.pbkdf2_vg.Key.key_bytes]
+      apply WP.spec_bind (key_bytes_spec alg P key hk)
+      rintro kb ⟨hkb, hkl⟩
+      apply WP.spec_bind (rind.aarch64.key_new_spec alg hr kb
+        (by have : 128 ≤ maxInput := by simp [maxInput, U64.max_eq]
+            omega))
+      intro k hk'
+      rw [hkb] at hk'
+      apply WP.spec_mono (rind_verify_spec alg hr (vgKeyBytes alg P) k hk' iterations salt prev hm)
+      rintro r rfl
+      rw [pbkdf2_congr _ _ _ _ (hmacOf_vgKeyBytes alg hr P)]
+      simp only [hlo, false_or]
+    · have hc : (prev.length + tagLen alg - 1) / tagLen alg ≤ U32.max := by
+        rw [ceilDiv_le_iff _ _ (tagLen_pos alg)]
+        have := tagLen_pos alg
+        omega
+      simp only [hlo, hhi, hc, ↓reduceIte, not_true_eq_false, or_self]
+      by_cases hb : bv prev.val =
+          pbkdf2 (hmacOf alg) (tagLen alg) P (bv salt.val) iterations.val prev.length
+      · simp only [hb, ↓reduceIte, WP.spec_ok]
+      · simp only [hb, ↓reduceIte, WP.spec_ok]
 
 end rind.aarch64.kdf

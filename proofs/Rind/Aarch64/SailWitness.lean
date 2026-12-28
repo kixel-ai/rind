@@ -39,38 +39,6 @@ end ArmPilot.Routine
 
 namespace rind.aarch64
 
-/-- An image holding `c` at address 0, linked to `symbols`. -/
-def imageOf (symbols : String → Addr) (c : Object) : Image where
-  symbols := symbols
-  fetch p := (site c (p.toNat / 4)).map (resolve symbols p)
-  veneerAt _ := none
-  ip0 _ := 0
-  ip1 _ := 0
-  nzcv _ := 0
-
-theorem imageOf_loaded {symbols : String → Addr} {c : Object} {ws rs} (code : c.emitted = some (ws, rs))
-    (fit : ws.length < 2 ^ 28) (near : ∀ r ∈ rs, r.addend < 2 ^ 28 ∧ (symbols r.sym).toNat ≤ 2 ^ 31) :
-    LoadedCode (imageOf symbols c) c 0 := by
-  have inside {i x} (h : site c i = some x) : i < 2 ^ 28 ∧ x.2 = rs.find? (·.off == 4 * i) := by
-    simp only [site, code, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff] at h
-    obtain ⟨_, at', eq⟩ := h
-    obtain rfl := Option.some.inj eq
-    exact ⟨Nat.lt_trans (List.getElem?_eq_some_iff.mp at').1 fit, rfl⟩
-  have pc {i} (h : i < 2 ^ 28) : (wordPc 0 i).toNat = 4 * i := by
-    rw [pc_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
-    change (0 + 4 * i % 2 ^ 64) % 2 ^ 64 = 4 * i
-    omega
-  have fetch {i x} (h : site c i = some x) :
-      (imageOf symbols c).fetch (wordPc 0 i) = some (resolve symbols (wordPc 0 i) x) := by
-    change (site c ((wordPc 0 i).toNat / 4)).map _ = _
-    rw [pc (inside h).1, Nat.mul_div_cancel_left _ (by decide), h]; rfl
-  refine ⟨fun i w h => fetch h, fun i d f off h => ⟨_, _, .relocated ?_, fetch h.1, fetch h.2⟩⟩
-  have := pc (inside h.1).1
-  have := (inside h.1).1
-  obtain ⟨small, low⟩ := near _ (List.mem_of_find?_eq_some (inside h.1).2.symm)
-  dsimp only at small low
-  exact delta_reach (by omega) (by change (symbols f + _).toNat < _; bv_omega)
-
 /-- A machine at address 0 in the state `s`. -/
 def machineOf (s : S) : Machine where
   x i := if i = 29 then s.x29 else

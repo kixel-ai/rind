@@ -30,7 +30,7 @@ opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
-value itself, as `core.hint.black_box` is. -/
+value itself. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
@@ -263,8 +263,8 @@ opaque low.generic.zeroise.zeroise
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-- `ZeroableRef::new`, as `Rind.Aarch64.Dispatch` models a `ZeroableRef`: its
-value. -/
+/-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
+it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
@@ -313,11 +313,6 @@ opaque low.aarch64.sha1.compress_nohw
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
 proves both contracts from the wrapper axioms that `admin/prove lean`
 generates from rind's assembly proofs. -/
-
-opaque low.aarch64.sha256x8.compress_x4 :
-  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
-    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (Array (Array Std.U32 8#usize) 4#usize)
 
 opaque low.aarch64.sha256.compress_hw
   :
@@ -453,23 +448,6 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
-
-/-! Argon2's compression on each kernel and in each output mode, which
-`Rind.Aarch64.Argon2Bridge` proves. -/
-
-opaque low.aarch64.argon2.sha3_set
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.sha3_xor
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
-    Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.neon_set
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.neon_xor
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
-    Result (Array Std.U64 128#usize)
 
 /-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
 inline assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/

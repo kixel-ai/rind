@@ -1,9 +1,21 @@
 module
-public import Rind.Aarch64.Generated.VgLinked
-public import Rind.Aarch64.VgCall
+public import Rind.Aarch64.Release.VgRsa
+public import Rind.Aarch64.VgRelease
+public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
+import VerifiedGarbage.Proof.Framework.KernelRfl
+-- The kernel evaluates these definitions, whose bodies are private.
+import all ArmPilot.Scope
+import all Init.Data.Repr
+import all Init.Util
 @[expose] public section
 
 namespace rind.aarch64
+
+/-- The release words are those of the program that VG proved. -/
+theorem rsa_released : aapcs64.Released release.vg.vg_rsa_public_precompute
+    VG.Impl.Rsa.AArch64.Fn.publicPrecompute :=
+  .of (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold ArmPilot.Routine.OneBody; kernel_rfl)
 
 def rsaPrecomputeSig : VG.Sig where
   params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),
@@ -35,6 +47,6 @@ def rsaPrecomputePost (s u : VG.AArch64.isa.State) : Prop :=
   | none => v = 0 ∧ out = List.replicate (s.gpr .x1).toNat 0
 
 def RsaPrecomputeExec : Prop :=
-  ArmPilot.Routine.VgRuns rsaPrecomputeCode 0 rsaPrecomputeInputs.pre rsaPrecomputePost
+  ArmPilot.Routine.VgRuns VG.Impl.Rsa.AArch64.Fn.publicPrecompute 0 rsaPrecomputeInputs.pre rsaPrecomputePost
 
 end rind.aarch64

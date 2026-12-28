@@ -1,7 +1,7 @@
 module
 public import Rind.Mcu.Hmac
 public import Rind.Mcu.DigestApi
-import Rind.HypothesisWitness
+import Rind.Mcu.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Mcu.FunsExternal
 import Rind.Mcu.HashWitnesses

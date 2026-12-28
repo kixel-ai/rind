@@ -11,6 +11,7 @@ mislead a reviewer but never sign for them.
 """
 
 from collections import defaultdict
+from contextlib import contextmanager
 import hashlib
 import inspect
 import json
@@ -253,13 +254,13 @@ def reading(blocks, chosen, read):
 
 def signing_order(blocks, entries):
     """Every block once, with the entries it completes: first all of the entry
-    with the fewest lines left to read, then of the one that leaves next. In an
+    with the fewest signatures left, breaking ties by unread lines. In an
     entry, a declaration follows all it rests on, whose closures are shorter. No
     digest decides a place, so a list read before one changed still reads alike."""
     left = {entry: set(needed) for entry, needed in entries.items() if needed}
     read = set()
     while left:
-        entry = min(left, key=lambda e: (reading(blocks, left[e], read), e))
+        entry = min(left, key=lambda e: (len(left[e]), reading(blocks, left[e], read), e))
         for at in sorted(left[entry], key=lambda at: (blocks[at].record["lines"], at[0], blocks[at].targets)):
             done = []
             for other in sorted(left):
@@ -375,24 +376,38 @@ def ledger():
     return runpy.run_path(str(ROOT / "admin/ledger"))
 
 
+@contextmanager
+def lake_lock():
+    """Serialize graph readers and writers with this checkout's Lake build."""
+    import fcntl  # Windows has none, and runs only the ledger's check.
+
+    PROVE.mkdir(parents=True, exist_ok=True)
+    with (PROVE / "lake.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def fresh(theorems):
+    kept = GRAPHS / "state"
+    return kept.is_file() and kept.read_text() == state(theorems)
+
+
 def graphs(theorems, before):
     """Write what each declaration under `theorems` rests on, as a full
     `admin/prove lean` does, from the modules it built when their `state` was
     `before`. Nothing is replayed: the run that keeps a ✓ checks the proofs and
     these digests again."""
-    import fcntl  # Windows has none, and runs the ledger's check.
 
     def lean(*command, **kw):
         return subprocess.run([*map(str, command)], cwd=ROOT / "proofs", check=True, text=True, **kw)
 
-    shutil.rmtree(GRAPHS, ignore_errors=True)
-    (GRAPHS / "dependencies").mkdir(parents=True)
-    named, manifest = GRAPHS / "theorems", GRAPHS / "modules"
-    roots = modules(theorems, ledger()["declarations"])
-    named.write_text("\n".join(sorted(theorems)) + "\n")
-    with (PROVE / "lake.lock").open("a") as lock:
-        # The lock `admin/prove` holds while it uses this checkout's Lake build.
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with lake_lock():
+        if GRAPHS.exists():
+            shutil.rmtree(GRAPHS)
+        (GRAPHS / "dependencies").mkdir(parents=True)
+        named, manifest = GRAPHS / "theorems", GRAPHS / "modules"
+        roots = modules(theorems, ledger()["declarations"])
+        named.write_text("\n".join(sorted(theorems)) + "\n")
         imports = lean("lake", "query", "--json", *(f"+{m}:transImports" for m in roots), stdout=subprocess.PIPE).stdout
         under = set(roots).union(*map(json.loads, imports.splitlines()))
         manifest.write_text("\n".join(sorted(m for m in under if (ROOT / "proofs" / source_file(m.split("."))).is_file())) + "\n")
@@ -401,9 +416,9 @@ def graphs(theorems, before):
              f"--dependencies={GRAPHS / 'dependencies'}", f"--roots={named}", f"--describe={named}", f"@{manifest}")
         # Which stand-ins have the type Aeneas gives them, and so need no signature.
         lean("lake", "env", "python3", ROOT / "admin/lean_dependencies.py", "--templates", GRAPHS / "dependencies")
-    if state(theorems) != before:
-        sys.exit("a proof, the Rust or a tool changed since the build began, so run it again")
-    (GRAPHS / "state").write_text(before)
+        if state(theorems) != before:
+            sys.exit("a proof, the Rust or a tool changed since the build began, so run it again")
+        (GRAPHS / "state").write_text(before)
 
 
 def main(argv):
@@ -412,22 +427,30 @@ def main(argv):
     theorems = full_theorems(entries.values())
     match argv:
         case ["modules"]:
-            kept = GRAPHS / "state"
-            if not kept.is_file() or kept.read_text() != state(theorems):
-                print(*modules(theorems, ledger()["declarations"]), sep="\n")
+            with lake_lock():
+                if fresh(theorems):
+                    return
+            print(*modules(theorems, ledger()["declarations"]), sep="\n")
         case ["state"]:
             print(state(theorems))
         case ["graphs", before]:
             graphs(theorems, before)
         case ["list"]:
-            found = json.loads(subprocess.check_output(
-                [sys.executable, ROOT / "admin/lean_dependencies.py", "--foundations", GRAPHS / "dependencies", "--json"], text=True))
-            records = {key: r for key, r in found.items() if not r["signed"]}
-            sources = load()
-            commit = subprocess.check_output(["git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"], cwd=ROOT, text=True).strip()
-            LIST.write_text("\n".join(listing(records, {key: r["theorems"] for key, r in records.items()}, entries, sources, commit)) + "\n")
+            with lake_lock():
+                if not fresh(theorems):
+                    sys.exit("stale foundation graphs, run just foundations again")
+                found = json.loads(subprocess.check_output(
+                    [sys.executable, ROOT / "admin/lean_dependencies.py", "--foundations", GRAPHS / "dependencies", "--json"], text=True))
+                records = {key: r for key, r in found.items() if not r["signed"]}
+                sources = load()
+                commit = subprocess.check_output(["git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"], cwd=ROOT, text=True).strip()
+                report = "\n".join(listing(records, {key: r["theorems"] for key, r in records.items()}, entries, sources, commit)) + "\n"
+                if not fresh(theorems):
+                    sys.exit("stale foundation graphs, run just foundations again")
+                LIST.write_text(report)
             print(LIST)
-            if missing := sorted({name_of(key, r) for key, r in records.items()} - sources.keys()):
+            documented = {key for key, (_, listed) in sources.items() if listed}
+            if missing := sorted({name_of(key, r) for key, r in records.items()} - documented):
                 sys.exit("\n".join(["admin/foundation-sources.toml lists no source for:", *missing]))
         case _:
             sys.exit("usage: admin/foundation_sources.py modules | state | graphs <state> | list")

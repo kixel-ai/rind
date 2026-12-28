@@ -1,4 +1,5 @@
 module
+import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
 import Rind.BvAxioms
@@ -25,7 +26,6 @@ public import Rind.Portable.KdfWitnesses
 public import Rind.Portable.MlDsaApiWitnesses
 public import Rind.Portable.MlKemApiWitnesses
 public import Rind.Portable.Sha3Witnesses
-public import Rind.Portable.SlhDsaWitnesses
 public import Rind.Portable.X25519Witnesses
 public import Rind.Portable.Md5
 public import Rind.Portable.Sha512
@@ -43,8 +43,8 @@ set_option rind.requireWitness true
 open rind.portable
 
 /-!
-The axioms each theorem rests on: Lean's own, plus BAIF's
-RustAx.subtle and RustAx.zeroize for X25519 and its use in X-Wing. The SHA-2
+The axioms each theorem rests on: Lean's own, plus fiat-crypto's quoted
+contracts for X25519, its use in X-Wing, and Ed25519. The SHA-2
 block functions are proven here; `RunsSha512` and `Sha256Blocks`, hypotheses
 of the SHA-512 family's theorems and of HMAC's, HKDF's, and PBKDF2's, state
 only their entry checks, as `Runs` does for RSA verification's. The compares
@@ -55,13 +55,11 @@ SHA-3 sponge down to its Keccak-f. ML-KEM uses that sponge and the same
 compares. Its two VG probes return no token on every input, including for
 ML-KEM-768. ML-DSA uses portable Keccak, the translated polynomial
 routines and the same parameter and expansion cache models as x86_64.
-SLH-DSA uses the proven SHA-2 and SHA-3 functions, with
-quote-checked models of the multilane glue and parameter constants.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
-Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
-all six signature API theorems for each limb width this target runs.
+Ed25519's six signature API theorems are pinned here on 64-bit and on 32-bit
+limbs, and in `Rind.Mcu.Axioms` on 32-bit ones over the rolled SHA-512.
 The bitsliced AES's keys, both block directions, counter mode, and CBC rest
 on Lean's own and `bv_decide`'s, as do `cipher::Aes`'s keys, block, CTR, and
 CBC APIs above it, key wrap, AES's QUIC header protection, and one-shot
@@ -1309,98 +1307,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms mldsa87_from_pkcs8_panic_free
 
-/-- info: rind.portable.witness.slh.verify witnesses rind.portable.SlhDsaApi.api_verify_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs in
-#check_witness SlhDsaApi.api_verify_spec using witness.slh.verify
-
-/-- info: 'rind.portable.SlhDsaApi.api_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms SlhDsaApi.api_verify_spec
-
-/-- info: rind.portable.witness.slh.sign witnesses rind.portable.SlhDsaSign.api_sign_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness SlhDsaSign.api_sign_spec using witness.slh.sign
-
-/-- info: 'rind.portable.SlhDsaSign.api_sign_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms SlhDsaSign.api_sign_spec
-
-/-- info: rind.portable.witness.slh.generate witnesses rind.portable.SlhDsaSign.api_generate_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness SlhDsaSign.api_generate_spec using witness.slh.generate
-
-/-- info: 'rind.portable.SlhDsaSign.api_generate_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms SlhDsaSign.api_generate_spec
-
-/-- info: rind.portable.witness.slh.load witnesses rind.portable.SlhDsaSign.from_secret_key_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness SlhDsaSign.from_secret_key_spec using witness.slh.load
-
-/-- info: 'rind.portable.SlhDsaSign.from_secret_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms SlhDsaSign.from_secret_key_spec
-
-/-- info: rind.portable.witness.slh.pkcs8 witnesses rind.portable.SlhDsaSign.pkcs8_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs (whitespace := lax) in
-#check_witness SlhDsaSign.pkcs8_panic_free using witness.slh.pkcs8
-
-/-- info: 'rind.portable.SlhDsaSign.pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms SlhDsaSign.pkcs8_panic_free
-
-/-- info: rind.portable.witness.slh.spki witnesses rind.portable.SlhDsaSign.spki_panic_free; outside facts: [] -/
-#guard_msgs in
-#check_witness SlhDsaSign.spki_panic_free using witness.slh.spki
-
-/-- info: 'rind.portable.SlhDsaSign.spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms SlhDsaSign.spki_panic_free
-
-/-- info: rind.portable.witness.slh.newKey witnesses rind.portable.SlhDsaSign.new_panic_free; outside facts: [] -/
-#guard_msgs (whitespace := lax) in
-#check_witness SlhDsaSign.new_panic_free using witness.slh.newKey
-
-/-- info: 'rind.portable.SlhDsaSign.new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms SlhDsaSign.new_panic_free
-
-/-- info: rind.portable.witness.slh.verify witnesses rind.portable.slhdsa_verify_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs in
-#check_witness slhdsa_verify_panic_free using witness.slh.verify
-
-/-- info: 'rind.portable.slhdsa_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms slhdsa_verify_panic_free
-
 /-- info: rind.portable.witness.digest witnesses rind.portable.sha512_family_digest; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
@@ -1823,7 +1729,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.fromSeed witnesses rind.portable.MlKemApi.from_seed_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.from_seed_fips using witness.kem.fromSeed
 
@@ -1835,6 +1742,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness MlKemApi.generate_fips using witness.kem.generate
@@ -1846,7 +1754,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.new_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.new_fips using witness.kem.newKey
 
@@ -1857,7 +1766,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.decapsulate witnesses rind.portable.MlKemApi.decapsulate_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.decapsulate_fips using witness.kem.decapsulate
 
@@ -1868,7 +1778,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newKey
 
@@ -1880,6 +1791,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness MlKemApi.encapsulate_fips using witness.kem.encapsulate
@@ -1891,7 +1803,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.message witnesses rind.portable.MlKemApi.message_encapsulate_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.message_encapsulate_fips using witness.kem.message
 
@@ -2059,7 +1972,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_encapsulation_key_new_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_encapsulation_key_new_panic_free using witness.kem.loadSafe
 
@@ -2070,7 +1984,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_decapsulation_key_new_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_decapsulation_key_new_panic_free using witness.kem.loadSafe
 
@@ -2081,7 +1996,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.decapsulateSafe witnesses rind.portable.mlkem_decapsulate_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_decapsulate_panic_free using witness.kem.decapsulateSafe
 
@@ -2116,7 +2032,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness x25519_generate using witness.x25519Generate
 
-/-- info: 'rind.portable.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.x25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_generate
 
@@ -2126,7 +2051,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness x25519_from_scalar using witness.x25519FromScalar
 
-/-- info: 'rind.portable.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.x25519_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -2136,7 +2070,16 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness x25519_from_scalar_panic_free using witness.x25519FromScalar
 
-/-- info: 'rind.portable.x25519_from_scalar_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.x25519_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_from_scalar_panic_free
 
@@ -2146,7 +2089,16 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness x25519_pkcs8_panic_free using witness.x25519FromScalar
 
-/-- info: 'rind.portable.x25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.x25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_pkcs8_panic_free
 
@@ -2164,7 +2116,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness x25519_agree using witness.x25519Agree
 
-/-- info: 'rind.portable.x25519_agree' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
+/-- info: 'rind.portable.x25519_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -2174,7 +2135,16 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness x25519_agree_panic_free using witness.x25519Agree
 
-/-- info: 'rind.portable.x25519_agree_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
+/-- info: 'rind.portable.x25519_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_agree_panic_free
 
@@ -2190,29 +2160,50 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness XWingApi.keygen using witness.xwingApi.generate
 
-/-- info: 'rind.portable.XWingApi.keygen' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.XWingApi.keygen' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.keygen
 
 /-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed using witness.xwingApi.fromSeed
 
-/-- info: 'rind.portable.XWingApi.from_seed' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.XWingApi.from_seed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed
 
 /-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.parse_encapsulation_key; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.parse_encapsulation_key using witness.xwingApi.parse
 
@@ -2224,6 +2215,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness XWingApi.encapsulate using witness.xwingApi.encapsulate
@@ -2231,41 +2223,69 @@ A change here is a change to the trust base.
 /-- info: 'rind.portable.XWingApi.encapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
- RustAx.zeroize] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulate
 
 /-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g,
+   low.mcdt.Mcdt.enter =
+     Aeneas.Std.Result.ok
+       g]; additional axioms: [rind.portable.fiat_25519_carry_spec, rind.portable.fiat_25519_opp_spec] -/
 #guard_msgs in
 #check_witness XWingApi.decapsulate using witness.xwingApi.decapsulate
+  with [fiat_25519_carry_spec, fiat_25519_opp_spec]
 
 /-- info: 'rind.portable.XWingApi.decapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
- RustAx.zeroize] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate
 
 /-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed_panic_free using witness.xwingApi.fromSeed
 
-/-- info: 'rind.portable.XWingApi.from_seed_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.XWingApi.from_seed_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed_panic_free
 
 /-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.encapsulation_key_new_panic_free using witness.xwingApi.parse
 
@@ -2276,15 +2296,25 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g,
+   low.mcdt.Mcdt.enter =
+     Aeneas.Std.Result.ok
+       g]; additional axioms: [rind.portable.fiat_25519_carry_spec, rind.portable.fiat_25519_opp_spec] -/
 #guard_msgs in
 #check_witness XWingApi.decapsulate_panic_free using witness.xwingApi.decapsulate
+  with [fiat_25519_carry_spec, fiat_25519_opp_spec]
 
 /-- info: 'rind.portable.XWingApi.decapsulate_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
- RustAx.zeroize] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate_panic_free
 
@@ -2315,7 +2345,16 @@ open rind.portable.edwards
 #guard_msgs in
 #check_witness ed25519_generate using edwards.witness.ed25519Generate
 
-/-- info: 'rind.portable.edwards.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -2329,41 +2368,66 @@ open rind.portable.edwards
 /-- info: 'rind.portable.edwards.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
-/-- info: rind.portable.edwards.witness.ed25519Sign witnesses rind.portable.edwards.ed25519_sign; outside facts: [(∃ e,
+/-- info: rind.portable.edwards.witness.edSign witnesses rind.portable.edwards.ed25519_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_sign using edwards.witness.ed25519Sign
+#check_witness ed25519_sign using edwards.witness.edSign
 
-/-- info: 'rind.portable.edwards.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
-/-- info: rind.portable.edwards.witness.ed25519Public witnesses rind.portable.edwards.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+/-- info: rind.portable.edwards.witness.edPublic witnesses rind.portable.edwards.ed25519_key_pair_public_key; outside facts: [] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_public_key using edwards.witness.ed25519Public
-  with [RustAx.subtle]
+#check_witness ed25519_key_pair_public_key using edwards.witness.edPublic
 
 /-- info: 'rind.portable.edwards.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
-/-- info: rind.portable.edwards.witness.ed25519Verify witnesses rind.portable.edwards.ed25519_key_pair_verify; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.edwards.witness.edVerify witnesses rind.portable.edwards.ed25519_key_pair_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_verify using edwards.witness.ed25519Verify
+#check_witness ed25519_key_pair_verify using edwards.witness.edVerify
 
 /-- info: 'rind.portable.edwards.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -2374,40 +2438,85 @@ open rind.portable.edwards
 #guard_msgs in
 #check_witness ed25519_public_key_new using edwards.witness.ed25519Parse
 
-/-- info: 'rind.portable.edwards.ed25519_public_key_new' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
-/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_pkcs8_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_pkcs8_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_pkcs8_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.portable.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_pkcs8_panic_free
 
-/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_spki_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_spki_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_spki_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.portable.edwards.ed25519_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_spki_panic_free
 
-/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_verify_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.edwards.witness.ed25519Parse witnesses rind.portable.edwards.ed25519_verify_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_verify_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.portable.edwards.ed25519_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards.ed25519_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_verify_panic_free
 
@@ -2424,7 +2533,16 @@ open rind.portable.edwards32
 #guard_msgs in
 #check_witness ed25519_generate using edwards32.witness.ed25519Generate
 
-/-- info: 'rind.portable.edwards32.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards32.ed25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_opp_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -2438,41 +2556,66 @@ open rind.portable.edwards32
 /-- info: 'rind.portable.edwards32.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_opp_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
-/-- info: rind.portable.edwards32.witness.ed25519Sign witnesses rind.portable.edwards32.ed25519_sign; outside facts: [(∃ e,
+/-- info: rind.portable.edwards32.witness.edSign witnesses rind.portable.edwards32.ed25519_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_sign using edwards32.witness.ed25519Sign
+#check_witness ed25519_sign using edwards32.witness.edSign
 
-/-- info: 'rind.portable.edwards32.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.portable.edwards32.ed25519_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
-/-- info: rind.portable.edwards32.witness.ed25519Public witnesses rind.portable.edwards32.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+/-- info: rind.portable.edwards32.witness.edPublic witnesses rind.portable.edwards32.ed25519_key_pair_public_key; outside facts: [] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_public_key using edwards32.witness.ed25519Public
-  with [RustAx.subtle]
+#check_witness ed25519_key_pair_public_key using edwards32.witness.edPublic
 
 /-- info: 'rind.portable.edwards32.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
-/-- info: rind.portable.edwards32.witness.ed25519Verify witnesses rind.portable.edwards32.ed25519_key_pair_verify; outside facts: [(∃
+/-- info: rind.portable.edwards32.witness.edVerify witnesses rind.portable.edwards32.ed25519_key_pair_verify; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_verify using edwards32.witness.ed25519Verify
+#check_witness ed25519_key_pair_verify using edwards32.witness.edVerify
 
 /-- info: 'rind.portable.edwards32.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_from_bytes_spec,
+ edwards32.fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -2486,7 +2629,16 @@ open rind.portable.edwards32
 /-- info: 'rind.portable.edwards32.ed25519_public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_from_bytes_spec,
+ edwards32.fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -2500,7 +2652,13 @@ open rind.portable.edwards32
 /-- info: 'rind.portable.edwards32.ed25519_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_opp_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_pkcs8_panic_free
 
@@ -2514,7 +2672,16 @@ open rind.portable.edwards32
 /-- info: 'rind.portable.edwards32.ed25519_spki_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_from_bytes_spec,
+ edwards32.fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_spki_panic_free
 
@@ -2528,7 +2695,16 @@ open rind.portable.edwards32
 /-- info: 'rind.portable.edwards32.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ edwards32.fiat_25519_add_spec,
+ edwards32.fiat_25519_carry_mul_spec,
+ edwards32.fiat_25519_carry_spec,
+ edwards32.fiat_25519_carry_square_spec,
+ edwards32.fiat_25519_from_bytes_spec,
+ edwards32.fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ edwards32.fiat_25519_sub_spec,
+ edwards32.fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_verify_panic_free
 

@@ -1,7 +1,8 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import RindIsa.X86_64.KeccakLanes
-public import Rind.X86_64.InlineBlock
+public import Rind.X86_64.Asm
+public import VerifiedGarbage.Proof.Framework.Mem
 public import VerifiedGarbage.Proof.Bignum.X86_64.Ifma.ZSym
 public import VerifiedGarbage.Proof.Ed25519.X86_64.Zmm.Select
 public import VerifiedGarbage.Proof.Framework.X86_64.StraightY
@@ -18,11 +19,30 @@ on any other instruction, and on an address outside the source or destination.
 those words, so the kernel can check a transpose by evaluating `run`.
 -/
 
-open VG VG.X86_64 rind.x86_64.asm rind.x86_64.block
-open VG.Proof.Bignum.X86_64.Ifma (qz qz_setVz qz_setVy vi vi_inj vreg_vi qz_lo qv qword256_cat2 lane_app0 lane_app1)
+open VG VG.X86_64 rind.x86_64.asm
+open VG.Proof.Bignum.X86_64.Ifma (qz qz_setVz vi vi_inj vreg_vi)
 open VG.Impl.Rsa.X86_64.CrtIfma (vreg)
 
 namespace rind.x86_64.keccakWords
+
+theorem add_ofNat (a : Addr) (x y : Nat) :
+    a + BitVec.ofNat 64 x + BitVec.ofNat 64 y = a + BitVec.ofNat 64 (x + y) := by
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+
+theorem contains_offset {base : Addr} {o n len : Nat} (h : o + n ≤ len) :
+    Region.Contains ⟨base, len⟩ (base + BitVec.ofNat 64 o) n := by
+  simp only [Region.Contains, rind.asm.add_sub_left, BitVec.toNat_ofNat]
+  omega
+
+theorem inRegions_left {rs ws : List Region} {a : Addr} {n : Nat} (h : InRegions rs a n) :
+    InRegions (rs ++ ws) a n :=
+  let ⟨r, hr, hc⟩ := h; ⟨r, List.mem_append_left _ hr, hc⟩
+
+theorem inRegions_right {rs ws : List Region} {a : Addr} {n : Nat} (h : InRegions ws a n) :
+    InRegions (rs ++ ws) a n :=
+  let ⟨r, hr, hc⟩ := h; ⟨r, List.mem_append_right _ hr, hc⟩
+
+theorem eval_ne (s : S) : Rind.X86_64.isa.eval (.vg .ne) s = s.vg.zf.map (!·) := rfl
 
 /-- Where a word came from. -/
 inductive W
@@ -32,7 +52,6 @@ inductive W
   | reg (r k : Nat)
   /-- RAX, when the block began. -/
   | rax
-  | zero
   deriving DecidableEq, Repr
 
 /-- The source and destination: the registers that point at them, and their lengths in words. -/
@@ -65,9 +84,6 @@ def slot (base : Reg) (len c : Nat) (m : MemOp) : Option Nat :=
   | ⟨b, none, _, .ofNat d⟩ => if b = base ∧ d % 8 = 0 ∧ d / 8 + c ≤ len then some (d / 8) else none
   | _ => none
 
-/-- `f` in a register's low half, zero in its high half. -/
-def half (f : Nat → W) (k : Nat) : W := if k < 4 then f k else .zero
-
 /-- Quadword `k` of a shuffle that takes 128-bit lane `sel j` of `a` for `j < c`, and of `b` after. -/
 def lanes (a b : Nat → W) (c : Nat) (sel : Nat → Nat) (k : Nat) : W :=
   if k / 2 < c then a (2 * sel (k / 2) + k % 2) else b (2 * sel (k / 2) + k % 2)
@@ -78,25 +94,9 @@ def unpck (h : Nat) (a b : Nat → W) (k : Nat) : W :=
 
 def step (B : Bufs) (σ : Sym) : Rind.X86_64.Instr → Option Sym
   | .vg (.e5Load d m) => (slot B.sb B.n 8 m).map fun o => σ.set d fun k => .src (o + k)
-  | .vg (.evLoad d m) => (slot B.sb B.n 4 m).map fun o => σ.set d (half fun k => .src (o + k))
-  | .vg (.vmovdquLoad .l256 d m) => (slot B.sb B.n 4 m).map fun o => σ.set (.lo d) (half fun k => .src (o + k))
   | .vg (.mov .rax (.mem m)) => (slot B.sb B.n 1 m).map fun o => { σ with rax := .src o }
   | .vg (.store m .rax) => (slot B.db B.m 1 m).map fun o => σ.store o 1 fun _ => σ.rax
   | .vg (.e5Store m r) => (slot B.db B.m 8 m).map fun o => σ.store o 8 (σ.reg (vi r))
-  | .vg (.evStore m r) => (slot B.db B.m 4 m).map fun o => σ.store o 4 (σ.reg (vi r))
-  | .vg (.vmovdquStore .l256 m r) => (slot B.db B.m 4 m).map fun o => σ.store o 4 (σ.reg (vi (.lo r)))
-  | .vg (.e5op (.bin .vpxorq d a b)) => if a = b then some (σ.set d fun _ => .zero) else none
-  | .vg (.eop (.bin .vpxorq d a b)) => if a = b then some (σ.set d fun _ => .zero) else none
-  | .vg (.vop (.vbin .vpunpcklqdq .l256 d a b)) =>
-    some (σ.set (.lo d) (half (unpck 0 (σ.reg (vi (.lo a))) (σ.reg (vi (.lo b))))))
-  | .vg (.vop (.vbin .vpunpckhqdq .l256 d a b)) =>
-    some (σ.set (.lo d) (half (unpck 1 (σ.reg (vi (.lo a))) (σ.reg (vi (.lo b))))))
-  | .vg (.vop (.vperm2i128 d a b n)) =>
-    if n = 0x20 then
-      some (σ.set (.lo d) (half (lanes (σ.reg (vi (.lo a))) (σ.reg (vi (.lo b))) 1 fun _ => 0)))
-    else if n = 0x31 then
-      some (σ.set (.lo d) (half (lanes (σ.reg (vi (.lo a))) (σ.reg (vi (.lo b))) 1 fun _ => 1)))
-    else none
   | .zv (.bin .vpunpcklqdq d a b) => some (σ.set d (unpck 0 (σ.reg (vi a)) (σ.reg (vi b))))
   | .zv (.bin .vpunpckhqdq d a b) => some (σ.set d (unpck 1 (σ.reg (vi a)) (σ.reg (vi b))))
   | .vshufi64x2 d a b n =>
@@ -114,7 +114,6 @@ def W.eval (B : Bufs) (s₀ : VG.X86_64.State) : W → BitVec 64
   | .src n => s₀.mem.readW (s₀.gpr B.sb + BitVec.ofNat 64 (8 * n)) 64
   | .reg r k => qz s₀ (vreg r) k
   | .rax => s₀.gpr .rax
-  | .zero => 0
 
 def Bufs.src (B : Bufs) (s : S) : Region := ⟨s.vg.gpr B.sb, 8 * B.n⟩
 def Bufs.dst (B : Bufs) (s : S) : Region := ⟨s.vg.gpr B.db, 8 * B.m⟩
@@ -164,10 +163,6 @@ theorem keep_setVz {s₀ s : S} (h : keep s₀ s = s) (d : VReg) (a b c e : BitV
     keep s₀ { s with vg := s.vg.setVz d a b c e } = { s with vg := s.vg.setVz d a b c e } := by
   rw [← h]; cases d <;> rfl
 
-theorem keep_setVy {s₀ s : S} (h : keep s₀ s = s) (d : VReg) (v : BitVec 256) :
-    keep s₀ { s with vg := s.vg.setVy d v } = { s with vg := s.vg.setVy d v } := by
-  rw [← h]; cases d <;> rfl
-
 variable {B : Bufs} {s₀ s : S} {σ : Sym}
 
 theorem Rel.set (h : Rel B s₀ σ s) (d : VReg) (f : Nat → W) {g : VG.X86_64.State}
@@ -205,31 +200,10 @@ theorem Rel.setZ (h : Rel B s₀ σ s) (d : VReg) (f : Nat → W) (L : Nat → B
   · exact hv k hk
   · rfl
 
-/-- A 256-bit write, which zeroes the high half. -/
-theorem Rel.setY (h : Rel B s₀ σ s) (d : VReg) (f : Nat → W) (v : BitVec 256)
-    (hv : ∀ k, k < 4 → qword256 v k = (f k).eval B s₀.vg) :
-    Rel B s₀ (σ.set d (half f)) { s with vg := s.vg.setVy d v } := by
-  refine h.set d (half f) (fun r k hk => ?_) (keep_setVy h.eq ..) (by cases d <;> rfl) (by cases d <;> rfl)
-    (by rintro r rfl; exact ⟨rfl, rfl⟩)
-  rw [qz_setVy s.vg d r v hk]
-  unfold half
-  split
-  · split
-    · exact hv k (by assumption)
-    · rfl
-  · rfl
-
-theorem setV_eq (g : VG.X86_64.State) (d : XReg) (lo hi : BitVec 128) :
-    g.setV .l256 d lo hi = g.setVy (.lo d) (hi ++ lo) := by
-  simp only [State.setVy, lane_app0, lane_app1]
-
 /-- Quadword `2j + q` is quadword `q` of lane `j`. -/
 theorem qz_at (g : VG.X86_64.State) (r : VReg) (j : Nat) {q : Nat} (hq : q < 2) :
     qz g r (2 * j + q) = qword (g.vz r j) q := by
   rw [qz, show (2 * j + q) / 2 = j by omega, show (2 * j + q) % 2 = q by omega]
-
-theorem lane_eq (g : VG.X86_64.State) (a : XReg) {j : Nat} (hj : j < 2) : g.lane a j = g.vz (.lo a) j := by
-  simp only [State.vz, State.zlane, hj, ↓reduceIte]
 
 theorem slot_spec {b : Reg} {len c : Nat} {m : MemOp} {o : Nat} (h : slot b len c m = some o)
     (g : VG.X86_64.State) : o + c ≤ len ∧ g.ea m = g.gpr b + BitVec.ofNat 64 (8 * o) := by
@@ -297,18 +271,10 @@ theorem Rel.stored (ctx : Ctx B s₀) (h : Rel B s₀ σ s) {m : MemOp} {c o w :
 
 /-! ### Each instruction -/
 
-theorem qword256_readW (mem : Mem) (a : Addr) {k : Nat} (hk : k < 4) :
-    qword256 (mem.readW a 256) k = mem.readW (a + BitVec.ofNat 64 (8 * k)) 64 := by
-  rw [qword256, show 64 * k = 8 * (8 * k) by omega]
-  exact readW_extract _ _ (k := 8 * k) (n := 8) (by omega)
-
 theorem qword_readW512 (mem : Mem) (a : Addr) {k : Nat} (hk : k < 8) :
     qword ((mem.readW a 512).extractLsb' (128 * (k / 2)) 128) (k % 2) = mem.readW (a + BitVec.ofNat 64 (8 * k)) 64 := by
   rw [VG.Proof.Ed25519.X86_64.Zmm.qword_load512 mem a (by omega) (by omega)]
   congr 3; omega
-
-theorem halves (v : BitVec 256) : v.extractLsb' 128 128 ++ v.extractLsb' 0 128 = v :=
-  VG.Proof.Bignum.X86_64.Ifma.extract_cat v
 
 theorem word_vz (g : VG.X86_64.State) (r : VReg) {k : Nat} (hk : k < 8) :
     (g.vz r 3 ++ g.vz r 2 ++ g.vz r 1 ++ g.vz r 0).extractLsb' (64 * k) 64 = qz g r k := by
@@ -349,9 +315,6 @@ theorem lanes_ok (h : Rel B s₀ σ s) (a b : VReg) (c : Nat) (sel : Nat → Nat
   · rw [← h.reg a _ (by omega), qz_at _ _ _ (by omega)]
   · rw [← h.reg b _ (by omega), qz_at _ _ _ (by omega)]
 
-theorem xor_self (x : BitVec 128) (q : Nat) : qword (XBinOp.eval .pxor x x) q = 0 := by
-  simp [XBinOp.eval, qword]
-
 theorem step_sound (ctx : Ctx B s₀) (h : Rel B s₀ σ s) {i : Rind.X86_64.Instr} {σ' : Sym}
     (e : step B σ i = some σ') : ∃ s', Rind.X86_64.exec i s = some s' ∧ Rel B s₀ σ' s' := by
   unfold step at e
@@ -365,22 +328,6 @@ theorem step_sound (ctx : Ctx B s₀) (h : Rel B s₀ σ s) {i : Rind.X86_64.Ins
       rfl, ?_⟩
     exact h.setZ d _ (fun j => (s.vg.mem.readW (s.vg.ea m) 512).extractLsb' (128 * j) 128) fun k hk => by
       rw [qword_readW512 _ _ hk]; exact hr k hk
-  · rename_i d m
-    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp e
-    obtain ⟨hin, hr⟩ := h.load ctx (by decide) ho
-    refine ⟨_, by
-      change (((s.vg.load256 (s.vg.ea m)).map _).map _) = _
-      simp only [State.load256, hin, ↓reduceIte, Option.map_some]
-      rfl, ?_⟩
-    exact h.setY d _ _ fun k hk => by rw [qword256_readW _ _ hk]; exact hr k hk
-  · rename_i d m
-    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp e
-    obtain ⟨hin, hr⟩ := h.load ctx (by decide) ho
-    refine ⟨_, by
-      change (((s.vg.load256 (s.vg.ea m)).map _).map _) = _
-      simp only [State.load256, hin, ↓reduceIte, Option.map_some, setV_eq, halves]
-      rfl, ?_⟩
-    exact h.setY (.lo d) _ _ fun k hk => by rw [qword256_readW _ _ hk]; exact hr k hk
   · rename_i m
     obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp e
     obtain ⟨hin, hr⟩ := h.load ctx (by decide) ho
@@ -409,80 +356,6 @@ theorem step_sound (ctx : Ctx B s₀) (h : Rel B s₀ σ s) {i : Rind.X86_64.Ins
     exact ⟨_, by
       change ((s.vg.store512 (s.vg.ea m) _).map _) = _
       simp only [State.store512, hin, ↓reduceIte, Option.map_some], hr⟩
-  · rename_i m r
-    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp e
-    obtain ⟨hin, hr⟩ := h.stored ctx (by decide) ho (s.vg.vy r) rfl (σ.reg (vi r)) fun k hk => by
-      rw [← h.reg r k (by omega), qz_lo _ _ hk]; rfl
-    exact ⟨_, by
-      change ((s.vg.store256 (s.vg.ea m) _).map _) = _
-      simp only [State.store256, hin, ↓reduceIte, Option.map_some], hr⟩
-  · rename_i m r
-    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp e
-    obtain ⟨hin, hr⟩ := h.stored ctx (by decide) ho (s.vg.vy (.lo r)) rfl (σ.reg (vi (.lo r))) fun k hk => by
-      rw [← h.reg (.lo r) k (by omega), qz_lo _ _ hk]; rfl
-    exact ⟨_, by
-      change ((s.vg.store256 (s.vg.ea m) (s.vg.vy (.lo r))).map _) = _
-      simp only [State.store256, hin, ↓reduceIte, Option.map_some], hr⟩
-  · rename_i d a b
-    split at e
-    · rename_i hab
-      cases e; subst hab
-      exact ⟨_, rfl, h.setZ d _ (fun j => XBinOp.eval .pxor (s.vg.vz a j) (s.vg.vz a j)) fun k _ => xor_self _ _⟩
-    · cases e
-  · rename_i d a b
-    split at e
-    · rename_i hab
-      cases e; subst hab
-      refine ⟨{ s with vg := s.vg.setVy d (XBinOp.eval .pxor (lane256 (s.vg.vy a) 1) (lane256 (s.vg.vy a) 1) ++
-        XBinOp.eval .pxor (lane256 (s.vg.vy a) 0) (lane256 (s.vg.vy a) 0)) }, rfl, ?_⟩
-      have := h.setY d (fun _ => .zero) (XBinOp.eval .pxor (lane256 (s.vg.vy a) 1) (lane256 (s.vg.vy a) 1) ++
-        XBinOp.eval .pxor (lane256 (s.vg.vy a) 0) (lane256 (s.vg.vy a) 0)) fun k hk => by
-          rw [qword256_cat2 _ _ hk]; split <;> exact xor_self _ _
-      rw [show half (fun _ => W.zero) = fun _ => W.zero from funext fun k => by unfold half; split <;> rfl] at this
-      exact this
-    · cases e
-  · rename_i d a b
-    cases e
-    refine ⟨{ s with vg := (s.vg.setV .l256 d (XBinOp.eval .punpcklqdq (s.vg.lane a 0) (s.vg.lane b 0))
-      (XBinOp.eval .punpcklqdq (s.vg.lane a 1) (s.vg.lane b 1))) }, rfl, ?_⟩
-    rw [setV_eq]
-    refine h.setY (.lo d) _ _ fun k hk => ?_
-    rw [qword256_cat2 _ _ hk, ← unpckl_ok h (.lo a) (.lo b) (by omega), ← lane_eq _ a (by omega), ← lane_eq _ b (by omega)]
-    split
-    · rw [show k / 2 = 0 by omega]
-    · rw [show k / 2 = 1 by omega]
-  · rename_i d a b
-    cases e
-    refine ⟨{ s with vg := (s.vg.setV .l256 d (XBinOp.eval .punpckhqdq (s.vg.lane a 0) (s.vg.lane b 0))
-      (XBinOp.eval .punpckhqdq (s.vg.lane a 1) (s.vg.lane b 1))) }, rfl, ?_⟩
-    rw [setV_eq]
-    refine h.setY (.lo d) _ _ fun k hk => ?_
-    rw [qword256_cat2 _ _ hk, ← unpckh_ok h (.lo a) (.lo b) (by omega), ← lane_eq _ a (by omega), ← lane_eq _ b (by omega)]
-    split
-    · rw [show k / 2 = 0 by omega]
-    · rw [show k / 2 = 1 by omega]
-  · rename_i d a b n
-    split at e
-    · rename_i hn
-      cases e; subst hn
-      refine ⟨{ s with vg := s.vg.setV .l256 d (s.vg.lane a 0) (s.vg.lane b 0) }, rfl, ?_⟩
-      rw [setV_eq]
-      refine h.setY (.lo d) _ _ fun k hk => ?_
-      rw [qword256_cat2 _ _ hk, ← lanes_ok h (.lo a) (.lo b) 1 _ (fun _ => by decide), ← lane_eq _ a (by decide),
-        ← lane_eq _ b (by decide)]
-      congr 1
-      split <;> split <;> first | rfl | omega
-    · split at e
-      · rename_i hn
-        cases e; subst hn
-        refine ⟨{ s with vg := s.vg.setV .l256 d (s.vg.lane a 1) (s.vg.lane b 1) }, rfl, ?_⟩
-        rw [setV_eq]
-        refine h.setY (.lo d) _ _ fun k hk => ?_
-        rw [qword256_cat2 _ _ hk, ← lanes_ok h (.lo a) (.lo b) 1 _ (fun _ => by decide), ← lane_eq _ a (by decide),
-          ← lane_eq _ b (by decide)]
-        congr 1
-        split <;> split <;> first | rfl | omega
-      · cases e
   · rename_i d a b
     cases e
     exact ⟨_, rfl, h.setZ d _ (fun j => XBinOp.eval .punpcklqdq (s.vg.vz a j) (s.vg.vz b j)) fun k hk =>

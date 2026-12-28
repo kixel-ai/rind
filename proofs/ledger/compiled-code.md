@@ -53,4 +53,4 @@
   - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/AArch64/Forward/Snapshot.lean`: `elab.forward_state`
   - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean`: `VG.Proof.Weierstrass.X86_64.elab.def_literal`
 - proof metadata registered at elaboration:
-  - `Rind/HypothesisWitness.lean`: `rind.witness.checked`, `rind.witness.rind.requireWitness`
+  - `Rind/HypothesisWitness.lean`: `rind.witness.checked`, `rind.witness.witnessMarks`, `rind.witness.rind.requireWitness`

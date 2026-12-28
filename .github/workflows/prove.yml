@@ -28,7 +28,7 @@ name: prove
 # A dispatch runs in `full` mode. A push to main that lands a release PR runs
 # in `push` mode. Any other push runs only `select`: checking each one queued
 # the async runners for hours, so the nightly batch checks main instead, after
-# PRs checked only what they affect (TESTING.md, "Strict Lean"). No run waits
+# PRs checked only what they affect (CONTRIBUTING.md, "Scheduled workflows"). No run waits
 # for or replaces another. A release publishes only once a push or a
 # dispatched run on its inputs, Lean included, passed (sh/release-proved.sh).
 on:
@@ -48,13 +48,17 @@ on:
         default: ""
   # A dispatch runs every job, unless `jobs` names some, such as
   # `-f jobs='hol-light-armv7 cosim'`, on a branch other than main: see
-  # sh/select-jobs.sh.
+  # sh/select-jobs.sh. There it has to name some or pass `-f all=true`.
   workflow_dispatch:
     inputs:
       jobs:
         description: Job IDs to run, space-separated; empty runs all
         type: string
         default: ""
+      all:
+        description: Run everything on a ref other than main, where a dispatch otherwise has to name jobs
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -66,25 +70,28 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/x86-inventory
       - admin/lean-modules
+      - admin/test-scope.toml
+      - admin/lean-heartbeats-allowlist
       - admin/lean-copies
       - admin/lean-translations
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
       - admin/lean_source.py
+      - admin/lean_registry.py
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
       - admin/lean_foundations.py
       - admin/lean-reviewed
       - admin/test-lean-dependencies
+      - admin/git_env.py
       - admin/lean_cache.py
       - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
       - benchmarks/lean-proofs.json
-      - admin/import-dalek
-      - admin/dalek-closure
       - admin/spec-tests/check-core-models
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
@@ -96,6 +103,8 @@ on:
       - rind-tests/tests/zeroing.rs
       - admin/drop-cosim
       - admin/drop-cosim.rs
+      - admin/aarch64-words
+      - admin/kraken-objects
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean
@@ -105,7 +114,6 @@ on:
       - admin/limb32-proof
       - admin/check-quote.sh
       - admin/check-hand-model-quotes
-      - admin/lean_kem_params.py
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
@@ -157,14 +165,15 @@ permissions:
   contents: read
 
 jobs:
-  # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
-  # and its matrix's `exclude` read; every other job needs it, so a run without
-  # `jobs` skips it and runs them all. A release takes any passing run on main
-  # (sh/release-proved.sh), so `jobs` there fails the run. On a push event it
-  # tells the other jobs whether the push landed a release PR, and they skip
-  # one that did not. They skip too if it fails, which fails the run.
+  # Checks a dispatch's `jobs`, which each job's `if:` reads; every other job
+  # needs it, so a run without `jobs` skips it and runs them all. A release
+  # takes any passing run on main (sh/release-proved.sh), so `jobs` there fails
+  # the run. On a push event it tells the other jobs whether the push landed a
+  # release PR, and they skip one that did not. It fails a dispatch off main
+  # that names no `jobs` and does not ask for `all`. A call supplies `mode`. If
+  # selection fails, the jobs skip.
   select:
-    if: inputs.jobs || (!inputs.mode && github.event_name == 'push')
+    if: ${{ inputs.jobs || (!inputs.mode && github.event_name == 'push') || (!inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -173,12 +182,17 @@ jobs:
       pull-requests: read
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
-      exclude: ${{ steps.select.outputs.exclude }}
       release: ${{ steps.release.outputs.release }}
     steps:
       - if: inputs.jobs && github.ref == 'refs/heads/main'
         run: |
           echo "::error::prove on main checks every job, since a release takes any passing run there; dispatch it without jobs"
+          exit 1
+
+      - name: Refuse a bare dispatch off main
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
+        run: |
+          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-armv7 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a
@@ -235,10 +249,10 @@ jobs:
   # needs this one, so it delays none of the proofs.
   # Twice the uncached ubuntu-24.04 dispatch (50m25s), rounded up to 5 min.
   # Even before the printer speedup, the Dec 17 public-async nightly took
-  # 34m38s excluding queue time. See TESTING.md for both runs.
+  # 34m38s excluding queue time.
   bytes:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 105
     steps:
@@ -333,7 +347,7 @@ jobs:
   # architecture, so this runs on the same runners as the HOL Light jobs.
   keys:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
@@ -399,7 +413,7 @@ jobs:
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed, but not when it was cancelled, as at its time limit.
   #
-  # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
+  # The Dec 15 public-async runs took up to 13m55s, 47m01s
   # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
   # below, which also cover twice those times under concurrent proof load.
   #
@@ -409,7 +423,7 @@ jobs:
   # slower one.
   hol-light-aarch64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -433,7 +447,7 @@ jobs:
   # them. At up to 1.8 times as long, a slow runner takes about 80.
   hol-light-x86_64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
@@ -456,7 +470,7 @@ jobs:
   # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
@@ -483,7 +497,7 @@ jobs:
   # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
   cosim:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
@@ -511,7 +525,7 @@ jobs:
   # Each run takes its run ID as the seed, so each tries new cases.
   vg:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && (inputs.mode || github.event_name) != 'push' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && (inputs.mode || github.event_name) != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -526,15 +540,10 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
-      # The dev shell's `sde` runs Intel's binaries in a bubblewrap sandbox,
-      # which needs the unprivileged user namespaces Ubuntu's AppArmor denies
-      # an unprofiled program.
-      # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
-      - name: Allow user namespaces
-        if: matrix.os == 'ubuntu-24.04' && runner.environment != 'self-hosted'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
       - uses: ./.github/actions/nix
+
+      - uses: ./.github/actions/userns
+        if: matrix.os == 'ubuntu-24.04'
 
       - name: Cosimulate
         run: |
@@ -551,13 +560,14 @@ jobs:
   # reuses main's verdict or checks the miss, on those translations. `full`
   # always checks the proofs and replays the kernel.
   # On public-async a miss took 3h49m–4h18m with a
-  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
-  # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
+  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS.
+  # A hosted branch dispatch ran over 4h30m,
   # so allow the full six hours on both runner classes.
   lean:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
+    # desktop's public-async runner caps a job at 16 GiB, so name the host.
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async","azure-x64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     env:
       # Only `push` mode and branch dispatches read public translations.
@@ -611,12 +621,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Link the toolchain-only server once for both spec groups. The model
+  # Link the toolchain-only server once for the spec tests. The model
   # job builds the Aeneas and SymCrypt dependencies and checks core coverage.
   spec-server-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -639,27 +649,13 @@ jobs:
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
-  # Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/lib.rs`) on its own runner, over its four cores. In
-  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
-  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
-  # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
-  # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
-  # the driver's build add 5 to 6, so the slowest row should take at most about
-  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
-  # both would take 37 to 51 minutes of tests, too close to the limit. The
-  # driver prints each section's time.
-  # The two Dec 16 public-async samples in TESTING.md took up to
-  # 15m52s for slhdsa and 7m35s for rest.
+  # The sections run over the runner's four cores. In six nightlies, 2026-12-05
+  # to 2026-12-10, they took 14 to 19 minutes, and setup and the driver's build
+  # add 5 to 6. The driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [slhdsa, rest]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -682,14 +678,13 @@ jobs:
         env:
           SPEC_TESTS_SERVER: ${{ runner.temp }}/spec-server/spec-server
           SPEC_TESTS_FULL: 1
-          SPEC_TESTS_GROUP: ${{ matrix.group }}
           SPEC_TESTS_SEED: ${{ github.run_id }}
           SPEC_TESTS_RANDOM: 64
 
   model-check:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

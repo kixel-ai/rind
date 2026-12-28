@@ -1,4 +1,5 @@
 module
+import Rind.Mcu.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Mcu.FunsExternal
 import Rind.BvAxioms
@@ -46,8 +47,7 @@ RSA verification on 32-bit limbs rests on Lean's own, with its word routines,
 Montgomery products and eager PKCS#1 DER encoder proven here, the last
 Montgomery product in `rsa2048_mont_products`. Its key loading theorems and
 the panic freedom of verifying from DER are pinned with compiled witnesses.
-Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
-all six signature API theorems for each limb width this target runs.
+Ed25519 also rests on fiat-crypto's quoted contracts, on 32-bit limbs.
 The bitsliced AES's keys, both block directions, counter mode, and CBC rest
 on Lean's own and `bv_decide`'s, as do `cipher::Aes`'s keys, block, CTR, and
 CBC APIs above it, key wrap, AES's QUIC header protection, and one-shot
@@ -694,7 +694,16 @@ open rind.mcu.edwards
 #guard_msgs in
 #check_witness ed25519_generate using edwards.witness.ed25519Generate
 
-/-- info: 'rind.mcu.edwards.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -708,38 +717,66 @@ open rind.mcu.edwards
 /-- info: 'rind.mcu.edwards.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle] -/
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
-/-- info: rind.mcu.edwards.witness.ed25519Sign witnesses rind.mcu.edwards.ed25519_sign; outside facts: [(∃ e,
+/-- info: rind.mcu.edwards.witness.edSign witnesses rind.mcu.edwards.ed25519_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_sign using edwards.witness.ed25519Sign
+#check_witness ed25519_sign using edwards.witness.edSign
 
-/-- info: 'rind.mcu.edwards.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
-/-- info: rind.mcu.edwards.witness.ed25519Public witnesses rind.mcu.edwards.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+/-- info: rind.mcu.edwards.witness.edPublic witnesses rind.mcu.edwards.ed25519_key_pair_public_key; outside facts: [] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_public_key using edwards.witness.ed25519Public
-  with [RustAx.subtle]
+#check_witness ed25519_key_pair_public_key using edwards.witness.edPublic
 
 /-- info: 'rind.mcu.edwards.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
-/-- info: rind.mcu.edwards.witness.ed25519Verify witnesses rind.mcu.edwards.ed25519_key_pair_verify; outside facts: [(∃ e,
+/-- info: rind.mcu.edwards.witness.edVerify witnesses rind.mcu.edwards.ed25519_key_pair_verify; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_verify using edwards.witness.ed25519Verify
+#check_witness ed25519_key_pair_verify using edwards.witness.edVerify
 
-/-- info: 'rind.mcu.edwards.ed25519_key_pair_verify' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -750,7 +787,19 @@ open rind.mcu.edwards
 #guard_msgs in
 #check_witness ed25519_public_key_new using edwards.witness.ed25519Parse
 
-/-- info: 'rind.mcu.edwards.ed25519_public_key_new' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -761,7 +810,16 @@ open rind.mcu.edwards
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_pkcs8_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.mcu.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_pkcs8_panic_free
 
@@ -772,7 +830,19 @@ open rind.mcu.edwards
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_spki_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.mcu.edwards.ed25519_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_spki_panic_free
 
@@ -783,7 +853,19 @@ open rind.mcu.edwards
 #guard_msgs (whitespace := lax) in
 #check_witness ed25519_verify_panic_free using edwards.witness.ed25519Parse
 
-/-- info: 'rind.mcu.edwards.ed25519_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.mcu.edwards.ed25519_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_verify_panic_free
 

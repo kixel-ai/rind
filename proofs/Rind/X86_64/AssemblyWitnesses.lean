@@ -5,7 +5,6 @@ public import Rind.X86_64.MlDsaCt
 public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.S2nMlKemCt
 public import Rind.X86_64.S2nKeccakCt
-public import Rind.X86_64.MulP521
 public import Rind.X86_64.P256Table
 public section
 
@@ -18,8 +17,6 @@ private def start : Rind.X86_64.State where
   vg := { gpr := fun r => if r == .rsp then 131072 else 16384
           cf := none, zf := none, sf := none, of := none, mem := fun _ => 0,
           rd := [], wr := [⟨131072, 0⟩, ⟨0, 65536⟩] }
-
-theorem bisim : hypotheses_of% bignum_mul_p521_bisim := ⟨start, [], start, trivial⟩
 
 theorem tabulated : hypotheses_of% P256Base.tabulated :=
   ⟨0, by decide, 1, by decide, by decide, trivial⟩

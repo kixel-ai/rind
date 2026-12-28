@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Exercise the trace pipes and child diagnostics without a QEMU installation."""
+
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+compare = runpy.run_path(str(Path(__file__).with_name("ct-qemu")))["compare"]
+
+# Write to the same inherited descriptor that the QEMU plugin opens.
+CHILD = """
+import os, sys
+first = os.environ["RIND_CT_QEMU_SEED"] == sys.argv[1]
+fd = int(sys.argv[5].split("/")[-1])
+os.write(fd, bytes.fromhex(sys.argv[2 if first else 3]))
+print("guest failed", file=sys.stderr)
+sys.exit(int(sys.argv[6]) if first else 0)
+"""
+
+
+class TraceTest(unittest.TestCase):
+    def compare(self, a, b, status=0):
+        def command(target):
+            return [sys.executable, "-c", CHILD, compare.__globals__["SEEDS"][0], a.hex(), b.hex()]
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(compare.__globals__, qemu=command, CHUNK=2):
+            return compare("guest", str(status), "case", tmp, "plugin")
+
+    def test_partial(self):
+        record = compare.__globals__["RECORD"].pack(b"I", 4, 1)
+        for other in (record, record + b"I", record * 3):
+            with self.subTest(other=other), self.assertRaisesRegex(SystemExit, "partial trace record, exit 7\\nguest failed"):
+                self.compare(record + b"I", other, 7)
+        with self.assertRaisesRegex(SystemExit, "partial trace record, exit 0"):
+            self.compare(b"I", b"I")
+
+    def test_complete(self):
+        record = compare.__globals__["RECORD"].pack(b"I", 4, 1)
+        self.assertEqual(self.compare(record * 3, record * 3), (None, 3))
+        diff, count = self.compare(record, record * 3)
+        self.assertEqual((count, diff[1]), (1, "(end)"))
+        with self.assertRaisesRegex(SystemExit, "exit 7\\nguest failed"):
+            self.compare(record, record * 3, 7)
+
+
+if __name__ == "__main__":
+    unittest.main()

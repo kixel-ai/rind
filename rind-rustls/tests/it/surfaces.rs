@@ -1,5 +1,5 @@
-//! Lengths, limits, and `Debug` that no handshake notices changing, checked
-//! against rustls's aws-lc-rs provider.
+//! Lengths and limits that no handshake notices changing, checked against
+//! rustls's aws-lc-rs provider.
 
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
@@ -31,7 +31,7 @@ fn tls12(suite: SupportedCipherSuite) -> &'static rustls::Tls12CipherSuite {
 }
 
 #[test]
-fn hpke_debug_names_the_suite() {
+fn hpke_suites_match_aws_lc() {
     assert_eq!(
         rind_rustls::hpke::ALL_SUPPORTED_SUITES.len(),
         aws_lc_rs::hpke::ALL_SUPPORTED_SUITES.len()
@@ -40,9 +40,7 @@ fn hpke_debug_names_the_suite() {
         .iter()
         .zip(aws_lc_rs::hpke::ALL_SUPPORTED_SUITES)
     {
-        let rendered = format!("{ours:?}");
-        assert_eq!(rendered, format!("{theirs:?}"));
-        assert!(!rendered.is_empty(), "{rendered}");
+        assert_eq!(ours.suite(), theirs.suite());
     }
 }
 
@@ -227,6 +225,10 @@ fn hybrid_groups_match_aws_lc_versions() {
         (
             rind_rustls::kx_group::SECP256R1MLKEM768,
             aws_lc_rs::kx_group::SECP256R1MLKEM768,
+        ),
+        (
+            rind_rustls::kx_group::SECP384R1MLKEM1024,
+            aws_lc_rs::kx_group::SECP384R1MLKEM1024,
         ),
     ];
     for version in [ProtocolVersion::TLSv1_2, ProtocolVersion::TLSv1_3] {

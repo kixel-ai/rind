@@ -14,6 +14,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import git_env
 import lean_dependencies
 import lean_foundations
 from lean_dependencies import (
@@ -48,11 +49,23 @@ from lean_foundations import (
     copied,
     inventory,
     lineages,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     unaudited_reason,
     unsigned,
 )
+
+git_env.clear()
+
+
+def refused(call, message):
+    try:
+        call()
+    except ValueError as error:
+        assert message in str(error), error
+    else:
+        raise AssertionError(f"accepted what {message!r} refuses")
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
@@ -61,8 +74,23 @@ validate_reviewed_sources()
 
 
 # A hand model blocks in every target it is copied to, and nowhere else.
-assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
+assert unaudited_reason("proofs/Rind/X86_64/GhashModel.lean") and unaudited_reason("proofs/Rind/Portable/GhashModel.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/GhashModel.lean") and not unaudited_reason("proofs/Rind/Der/GhashModel.lean")
+
+
+# Kraken's definitions count as audited at the approved commit and no other.
+assert lean_dependencies.trusted_declaration(("Kraken", "X64", "Semantics"), "step", "definition", set(), set())
+with tempfile.TemporaryDirectory() as directory:
+    manifest = Path(directory) / "proofs/lake-manifest.json"
+    manifest.parent.mkdir()
+    approved = lean_foundations.PINNED_UPSTREAM["Kraken"]
+    for package in ({"name": "Kraken", "rev": approved}, {"name": "Kraken", "rev": "0" * 40}, {"name": "Kraken"}, {"name": "aeneas"}):
+        manifest.write_text(json.dumps({"packages": [package]}))
+        pinned_upstream.cache_clear()
+        try:
+            assert pinned_upstream(Path(directory)) == {"Kraken"} and package.get("rev") == approved
+        except ValueError as error:
+            assert package.get("rev") != approved and f"approved only {approved}" in str(error)
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -75,13 +103,8 @@ with tempfile.TemporaryDirectory() as directory:
     (root / "proofs/Rind/Armv7/ChaCha20/TypesExternal.lean").write_text(
         "module\npublic import Rind.Armv7.Types\n@[expose] public section\n"
     )
-    try:
-        validate_reviewed_sources(root)
-    except ValueError as error:
-        assert "Rind/Armv7/ChaCha20/TypesExternal.lean" in str(error)
-        assert "defines nothing" in str(error)
-    else:
-        raise AssertionError("empty Aeneas stub was accepted")
+    for message in ("Rind/Armv7/ChaCha20/TypesExternal.lean", "defines nothing"):
+        refused(lambda: validate_reviewed_sources(root), message)
     (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
     (root / "proofs/Rind/Armv7/Types.lean").write_text(
         "module\ndef key : Nat := 0\n"
@@ -89,7 +112,28 @@ with tempfile.TemporaryDirectory() as directory:
     validate_reviewed_sources(root)
 
 replay = Path(__file__).resolve().with_name("kernel-replay.lean")
-toolchain = replay.parent.parent / "proofs/lean-toolchain"
+toolchain = (replay.parent.parent / "proofs/lean-toolchain").read_text().strip()
+
+
+def lean(cwd, libraries, *args):
+    """Run Lean in `cwd` over the modules built in `libraries`."""
+    path = {"LEAN_PATH": ":".join(map(str, libraries))} if libraries else {}
+    subprocess.run(["lean", *args], cwd=cwd, env={**os.environ, "ELAN_TOOLCHAIN": toolchain, **path}, check=True)
+
+
+def kernel_replay(cwd, libraries, modules, *, graphs=".", unused=False, skipped=None, describe=None):
+    lean(cwd, libraries, "--run", replay, *([f"--skip-replay={skipped}"] if skipped else []), "--allowed-axioms=allowed",
+         *(["--check-unused"] if unused else []), f"--dependencies={graphs}", "--roots=roots", *([f"--describe={describe}"] if describe else []), *modules)
+
+
+def write_lines(path, lines):
+    path.write_text("".join(f"{line}\n" for line in sorted(lines)))
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=cwd, check=True)
+
+
 # Compiled in order. Names decide provenance: `VerifiedGarbage.*` and the like
 # are unaudited trees, `Unknown` is in no list, and the rest count as reviewed.
 fixtures = {
@@ -104,8 +148,6 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
     "VgOwned.Artifacts.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
     "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
-    "ForHumans.Curve": "theorem baif : True := trivial\ndef baifPoint : Nat := 0",
-    "EllipticCurve.Point": "def curvePoint : Nat := 0",
     "Foundations.Isa.Observer": "def observer : Nat := 3",
     "Unknown": """
 import Std.Tactic.BVDecide
@@ -143,8 +185,6 @@ private def wrapper := spec
 theorem vg : wrapper = wrapper := rfl
 theorem owned : registration = registration := rfl
 theorem model : simd = simd := rfl
-theorem dalek : baifPoint = baifPoint := rfl
-theorem curve : curvePoint = curvePoint := rfl
 theorem unknown : mystery = mystery := rfl
 theorem leakage : observer = observer := rfl
 theorem ungrounded : rind.spec.rsa.emsaPkcs1v15Encode = 5 := rfl
@@ -157,7 +197,6 @@ theorem several : spec = spec ∧ mystery = mystery ∧ (True → simd = simd) :
 -- What only a checked proof uses need not be.
 theorem clean : True := trivial
 theorem unknownLemma : True := deep
-theorem baifLemma : True := baif
 theorem vgHelpers : (0 : Nat) = 0 := lemma.symm.trans lemma
 theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.emsaPkcs1v15Encode = 5 => trivial) rfl
 theorem unlisted : rind.spec.rsa.other = 5 := rfl
@@ -317,8 +356,6 @@ expected = {
     "vg": ["VerifiedGarbage.Spec"],
     "owned": ["VgOwned.Artifacts.Rsa.AArch64"],
     "model": ["Rind.X86_64.Simd"],
-    "dalek": ["ForHumans.Curve"],
-    "curve": ["EllipticCurve.Point"],
     "unknown": ["Unknown"],
     "leakage": ["Foundations.Isa.Observer"],
     "ungrounded": ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"],
@@ -328,7 +365,6 @@ expected = {
     "several": ["Rind.X86_64.Simd", "Unknown", "VerifiedGarbage.Spec"],
     "clean": [],
     "unknownLemma": [],
-    "baifLemma": [],
     "vgHelpers": [],
     "ungroundedLemma": [],
     "unlisted": [],
@@ -445,25 +481,20 @@ def qualified(name):
 # As in the real replay, Aeneas is imported from another tree, unaudited.
 with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as library:
     root = Path(directory)
-    env = dict(os.environ, LEAN_PATH=f"{directory}:{library}", ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "allowed").write_text(
         '["hol"]\n["opaqueRoutine"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'
         '["rind","x86_64","bignum_cmp_lt_spec_generated"]\n'
         '["rind","x86_64","sha256_block_data_order_avx2_generated"]\n'
     )
     roots = {qualified(n) for n in [*expected, *(t for theorems, _ in entries for t in theorems)]}
-    (root / "roots").write_text("\n".join(sorted(roots)) + "\n")
+    write_lines(root / "roots", roots)
     for module, body in fixtures.items():
         tree = Path(library if module == "Aeneas.Std" else directory)
         path = tree.joinpath(*module.split("."))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.with_suffix(".lean").write_text(body + "\n")
-        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", path.with_suffix(".olean"), path.with_suffix(".lean")], cwd=tree, env=env, check=True)
-    subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--check-unused", "--dependencies=.", "--roots=roots",
-         *(m for m in fixtures if m != "Aeneas.Std")],
-        cwd=root, env=env, check=True,
-    )
+        lean(tree, (directory, library), "-Dlinter.unusedVariables=false", "-o", path.with_suffix(".olean"), path.with_suffix(".lean"))
+    kernel_replay(root, (directory, library), [m for m in fixtures if m != "Aeneas.Std"], unused=True)
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
     evidence, stated = evidence_of(root, roots, reviewed, audited_axioms())
     # What a replay writes, the offline checks must read back.
@@ -527,21 +558,7 @@ for bad, message in [
     ((["Rind", "Api"], ["x"], "theorem", [["gone"]], []), "missing dependency"),
     ((["Rind", "Api"], ["x"], "mystery", [], []), "unknown declaration kind"),
 ]:
-    try:
-        rows_graph([bad])
-    except ValueError as error:
-        assert message in str(error)
-    else:
-        raise AssertionError(f"accepted {bad}")
-
-
-def refused(call, message):
-    try:
-        call()
-    except ValueError as error:
-        assert message in str(error), error
-    else:
-        raise AssertionError(f"accepted what {message!r} refuses")
+    refused(lambda: rows_graph([bad]), message)
 
 
 def stated(*definitions):
@@ -639,7 +656,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -693,7 +710,7 @@ with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
         module = f"Rind.{target}.AeadDispatch:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
-xor, count = (f"Rind.Argon2.FunsExternal:rind.argon2.low.{name}" for name in ("argon2Xor", "generic.argon2.Argon2Memory.count"))
+count, xor = (f"Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.{name}" for name in ("fixtureCount", "fixtureXor"))
 # The path to each blocker goes by the blocker's name, so entries that share a
 # module each get one, and a copy's goes by its source's.
 rows = [(["Rind", "Api"], ["claim"], "theorem", [["xor"], ["points"]], [])]
@@ -703,13 +720,15 @@ rows += [(module.split("."), alias.split("."), "definition", [], uses) for modul
     ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Hybrid", []),
     *((*key.split(":"), []) for key in (xor, count)),
 ]]
-listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "Argon2", "FunsExternal")}, set())
-assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [xor, count, points]
-assert listed.paths(("claim",))[points] == {
-    "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
-    "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
-}
-assert stated([xor]) == [xor] and stated(["Rind.Argon2.FunsExternal:rind.argon2.low.argon2G"]) == []
+with lists(COMPUTING_HAND_MODELS={count: "a count", xor: "an XOR"}):
+    listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "X86_64", "AeadDispatch")}, set())
+    assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [count, xor, points]
+    assert listed.paths(("claim",))[points] == {
+        "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
+        "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
+    }
+real, module = "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg"
+assert stated([real]) == [real] and stated([f"{module}.VgKey.other"]) == []
 
 
 def signs(key, category):
@@ -717,7 +736,7 @@ def signs(key, category):
     return Review(module, declaration, category, "@kixelated", "2026-12-23", "0" * 64, "a fixture", "a source")
 
 
-refused(lambda: check_reviews([signs(xor, "core-or-shim")]), "a hand model that computes on data")
+refused(lambda: check_reviews([signs(real, "core-or-shim")]), "a hand model that computes on data")
 # A policy is signed as one, and nothing else is.
 check_reviews([signs("Rind.Armv7.RsaKey:rind.armv7.KeyOk", "api-policy")])
 for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "api-policy")):
@@ -845,7 +864,7 @@ def rind.core.restated : Fin 9 := ⟨2, (by decide : 1 + 1 < 9)⟩""",
         "/-- ```saw\nlet blocks = 1;\n``` -/\naxiom rind.x86_64.compress_avx_spec (s : rind.x86_64.State) :\n"
         "    (rind.x86_64.permute s).words = s.words",
     "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
-    "Rind.X86_64.Abi": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
+    "Rind.X86_64.Abi.Select": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
         "inductive SelectLinked : CallDesc → Prop where\n  | select (n : Nat) : SelectLinked ⟨n, n⟩\n"
         "axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes\nend rind.x86_64",
     "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
@@ -878,7 +897,7 @@ end rind.x86_64""",
     "Rind.X86_64.Api": """import Rind.X86_64.RsaKey
 import Rind.X86_64.Contract
 import Rind.X86_64.Generated.S2nSha3
-import Rind.X86_64.Abi
+import Rind.X86_64.Abi.Select
 import Rind.X86_64.Machine
 import Rind.Core
 import Rind.Exec.Rsa
@@ -916,7 +935,7 @@ signed_changes = {
     # A helper's body, a constructor's type, one structure's fields in another
     # order, and an inductive type's constructors in another.
     "Rind.Exec.Keccak": [("n + 1", "n + 2")],
-    "Rind.X86_64.Abi": [("⟨n, n⟩", "⟨n + 0, n⟩")],
+    "Rind.X86_64.Abi.Select": [("⟨n, n⟩", "⟨n + 0, n⟩")],
     "Rind.CallDesc": [("  reads : Nat\n  writes : Nat", "  writes : Nat\n  reads : Nat")],
     "Rind.X86_64.RsaKey": [("| sha256\n  | sha384\n", "| sha384\n  | sha256\n")],
     # The theorem a quoted axiom's docstring states.
@@ -962,8 +981,8 @@ signed_expected = {
     "Rind.Core:rind.core.restated": ("core-or-shim", True),
     "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode": ("tiny-spec", False),
     "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.SelectLinked": ("core-or-shim", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
     "Rind.X86_64.AwsLc:rind.x86_64.compress_avx_spec": ("quoted-upstream-axiom", True),
     "Rind.Der.FunsExternal:rind.der.low.ct.into_public": ("core-or-shim", False),
     "Rind.Der.FunsExternal:rind.der.low.ct.is_zero": ("core-or-shim", False),
@@ -998,9 +1017,8 @@ def ladder(digest="0" * 64):
 
 def signed_tree(root, changes):
     """Build and replay one version of the fixtures."""
-    env = dict(os.environ, LEAN_PATH=str(root), ELAN_TOOLCHAIN=toolchain.read_text().strip())
-    (root / "roots").write_text("\n".join(sorted(signed_roots)) + "\n")
-    (root / "described").write_text("\n".join(sorted(signed_roots | described((), [*map(early, signed_early), ladder()]))) + "\n")
+    write_lines(root / "roots", signed_roots)
+    write_lines(root / "described", signed_roots | described((), [*map(early, signed_early), ladder()]))
     (root / "allowed").write_text(
         '["Aeneas","Std","upstream"]\n["rind","x86_64","sha3_keccak_f1600_spec_generated"]\n["rind","x86_64","sysv_x86_64_call","select"]\n'
         '["rind","x86_64","compress_avx_spec"]\n["rind","der","high","asn1","Context","Insts","RindHighAsn1Type","encoded_len"]\n'
@@ -1014,11 +1032,8 @@ def signed_tree(root, changes):
         for file in (path, built):
             file.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body + "\n")
-        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", built, path], cwd=root, env=env, check=True)
-    subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=described",
-         *signed_fixtures], cwd=root, env=env, check=True,
-    )
+        lean(root, [root], "-Dlinter.unusedVariables=false", "-o", built, path)
+    kernel_replay(root, [root], signed_fixtures, describe="described")
 
 
 def signed_evidence(root, reviews):
@@ -1119,7 +1134,7 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
 
     # A signature stands in for an audited source only where the category says.
     blockers = {t.rpartition(".")[2]: e["blockers"] for t, e in evidence.items() if "x86_64" in t}
-    assert blockers["called"] == ["Rind.X86_64.Abi"]
+    assert blockers["called"] == ["Rind.X86_64.Abi.Select"]
     assert blockers["encoded"] == ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"]
     signed = signed_evidence(before, tuple(reviews.values()))
     assert foundations_in(signed) == records
@@ -1134,10 +1149,10 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     assert {k for k in signed_expected if changed[k]["sha256"] != records[k]["sha256"]} == {
         k for k, (_, voided) in signed_expected.items() if voided}
     void = unsigned(changed, reviews.values())
-    assert void["Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
+    assert void["Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
     assert void["Rind.Der.Oid:rind.der.oid"].startswith("rests on Rind.Der.Oid: DER specs")
     # So the blockers a review cleared are back.
-    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi"]
+    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi.Select"]
 
     # The digest of an upstream theorem's axiom also covers the Rust it speaks for.
     axioms = {k for k, (category, _) in signed_expected.items() if category in ("generated-hol-axiom", "quoted-upstream-axiom")}
@@ -1298,7 +1313,7 @@ axiom low.unread : State → Result low.Undeclared
 }
 with tempfile.TemporaryDirectory() as tree:
     tree = Path(tree)
-    env = dict(os.environ, LEAN_PATH=str(tree), ELAN_TOOLCHAIN=toolchain.read_text().strip())
+    env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
     roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in stand_ins | claims | {"contract"}}
     files = {f"{m.replace('.', '/')}.lean": body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
     for name, text in files.items():
@@ -1306,11 +1321,10 @@ with tempfile.TemporaryDirectory() as tree:
         (tree / name).write_text(text + "\n")
     for module in stand_in_tree:
         path = Path(f"{module.replace('.', '/')}.lean")
-        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path], cwd=tree, env=env, check=True)
-    (tree / "roots").write_text("\n".join(sorted(roots)) + "\n")
+        lean(tree, [tree], "-o", path.with_suffix(".olean"), path)
+    write_lines(tree / "roots", roots)
     (tree / "allowed").write_text('["rind","x86_64","low","assumed"]\n')
-    subprocess.run(["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=roots", *stand_in_tree],
-                   cwd=tree, env=env, check=True)
+    kernel_replay(tree, [tree], stand_in_tree, describe="roots")
 
     def standing():
         """What each theorem rests on, and which of it needs no signature."""
@@ -1335,7 +1349,9 @@ with tempfile.TemporaryDirectory() as tree:
               for t in graph.templates["rind", "x86_64", "low", "same"]]
     assert len(named) == 3 and all(len(n) == 1 for n in named) and len(set.union(*named)) == 3, named
     # The family's template alone had held these two back.
-    declare_templates(tree, aeneas[:1], sources=tree, env=env)
+    # The other translation is present but its Types module was never built.
+    (tree / "Rind/X86_64/Family/Types.olean").unlink()
+    declare_templates(tree, aeneas, sources=tree, env=env, allowed={"Rind.X86_64.Types"})
     assert standing()[1] == stand_ins | {"low.disputed", "low.unread"}
     # No declaration of rind's can pass for one of Aeneas's.
     rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
@@ -1403,8 +1419,6 @@ def lean_module(path):
 
 def scoped_build(tree, built, modules):
     """Compile those modules of a tree beside what is built, imports first."""
-    env = dict(os.environ, LEAN_PATH=f"{built}:{scoped_library}", ELAN_TOOLCHAIN=toolchain.read_text().strip())
-
     def build(module):
         if module in pending:
             pending.discard(module)
@@ -1414,27 +1428,25 @@ def scoped_build(tree, built, modules):
                     build(line.split()[1])
             olean = built.joinpath(*module.split(".")).with_suffix(".olean")
             olean.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["lean", "-o", olean, path], cwd=tree, env=env, check=True)
+            lean(tree, (built, scoped_library), "-o", olean, path)
 
     pending = set(modules)
     for module in modules:
         build(module)
-    return env
 
 
 def scoped_evidence(tree, out, replayed, built):
     """What the classifier says of a tree whose modules are built, replaying some."""
     out.mkdir()
     modules = sorted(lean_module(p.relative_to(tree)) for p in (tree / "proofs").rglob("*.lean"))
-    env = scoped_build(tree, built, [m for m in modules if m in replayed])
+    scoped_build(tree, built, [m for m in modules if m in replayed])
     entries = lean_dependencies.tomllib.loads((tree / "benchmarks/verified.toml").read_text())["verified"]
     roots = lean_dependencies.theorem_roots(entries)
     (out / "allowed").write_text("")
-    (out / "roots").write_text("\n".join(sorted(roots)) + "\n")
-    (out / "skipped").write_text("".join(f"{m}\n" for m in modules if m not in replayed))
+    write_lines(out / "roots", roots)
+    write_lines(out / "skipped", {*modules} - {*replayed})
     (out / "graphs").mkdir()
-    subprocess.run(["lean", "--run", replay, "--skip-replay=skipped", "--allowed-axioms=allowed", "--check-unused", "--dependencies=graphs",
-                    "--roots=roots", *modules], cwd=out, env=env, check=True)
+    kernel_replay(out, (built, scoped_library), modules, graphs="graphs", unused=True, skipped="skipped")
     listed = [line.split() for line in (tree / "admin/lean-reviewed").read_text().splitlines()]
     reviewed = {(*prefix.split("."), leaf) for prefix, *leaves in listed for leaf in leaves}
     owners = {}
@@ -1457,8 +1469,7 @@ def scoped_change(case):
     everything = {lean_module(p.relative_to(tree)) for p in (tree / "proofs").rglob("*.lean")}
     full, _, _ = scoped_evidence(tree, tree / ".full", everything, tree / ".full-build")
     # As with Lake's cache, what the diff leaves alone is what the base built.
-    selected = subprocess.run([sys.executable, "-c", scoped_selection, tree], capture_output=True, text=True, check=True, cwd=replay.parent)
-    affected, policy = json.loads(selected.stdout)
+    affected, policy = selection(tree)
     shutil.copytree(scoped_root / "base-build", tree / ".build")
     evidence, owners, entries = scoped_evidence(tree, tree / ".scoped", set(affected), tree / ".build")
     return full, evidence, owners, entries, None if policy else set(affected)
@@ -1473,9 +1484,16 @@ sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
 affected, checks, _, policy, _ = modules.affected("HEAD", [])
-assert checks == ["verdicts"], checks
+assert checks in json.loads(sys.argv[2]), checks
 print(json.dumps([affected, policy]))
 """
+
+
+def selection(tree, *checks):
+    """What a diff affects, whose verdicts must need one of `checks`, or either."""
+    allowed = json.dumps([[check] for check in checks or ("verdicts-delta", "verdicts-full")])
+    return json.loads(subprocess.check_output([sys.executable, "-c", scoped_selection, tree, allowed], text=True, cwd=replay.parent))
+
 
 with tempfile.TemporaryDirectory() as directory:
     scoped_root = Path(directory).resolve()
@@ -1485,11 +1503,10 @@ with tempfile.TemporaryDirectory() as directory:
         (base / name).write_text(text + "\n")
     (base / ".gitignore").write_text(".*\n")
     for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
-        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=base, check=True)
+        git(base, *args)
     (scoped_library / "Aeneas").mkdir(parents=True)
     (scoped_library / "Aeneas/Std.lean").write_text(fixtures["Aeneas.Std"])
-    subprocess.run(["lean", "-o", "Aeneas/Std.olean", "Aeneas/Std.lean"], cwd=scoped_library, check=True,
-                   env=dict(os.environ, ELAN_TOOLCHAIN=toolchain.read_text().strip()))
+    lean(scoped_library, (), "-o", "Aeneas/Std.olean", "Aeneas/Std.lean")
     everything = {lean_module(name) for name in scoped_tree if name.startswith("proofs/")}
     committed, _, _ = scoped_evidence(base, scoped_root / "base-out", everything, scoped_root / "base-build")
     assert [r["by"] for r in committed["rind.x86_64.useKey"]["assumes"]] == [["rind.x86_64.newKey"]], committed
@@ -1511,6 +1528,34 @@ with tempfile.TemporaryDirectory() as directory:
             assert written.read_text() == summary_text("0" * 64, full), case
             assert f"{len(differing)} of {len(full)} theorem verdicts change here, and 0 were stale before" in said.getvalue(), (case, said.getvalue())
 
+    # A restatement must select the full graph in either direction, including
+    # gaining a dependent when the previous by list held no such edge.
+    case = "restated prover"
+    full, evidence, owners, entries, affected = ran[case]
+    prover, user = qualified("newKey"), qualified("useKey")
+    tree = scoped_root / case
+    partial = tree / ".partial"
+    partial.mkdir()
+    (partial / "allowed").write_text("")
+    write_lines(partial / "roots", full)
+    (partial / "graphs").mkdir()
+    kernel_replay(partial, (tree / ".build", scoped_library), ["Rind.X86_64.Key", "Rind.X86_64.NewKey"], graphs="graphs")
+    compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
+    assert compare == replayed == {prover}, (compare, replayed)
+    assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
+    lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
+    with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
+        assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
+                                                     {prover: affected}, affected, delta=True)
+    assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+    path = "proofs/Rind/X86_64/NewKey.lean"
+    for before, after in [(committed, full), (full, committed)]:
+        (tree / "benchmarks/lean-proofs.json").write_text(summary_text("0" * 64, before))
+        selection(tree, "verdicts-full")
+        git(tree, "commit", "-qm", "restated", path)
+        (tree / path).write_text(scoped_tree[path] + "\n")
+        assert before[user] != after[user] and before[prover] == after[prover]
+
 # Every generated axiom's binding names the wrapper its manifest does.
 for name, entry in hol_axioms().items():
     assert entry["wrapper"].rpartition("::")[2] in next(iter(rust_binding(name)[1].values())), name
@@ -1522,5 +1567,5 @@ for _, name in quoted_axioms():
 # admin/ledger-test covers each reason alone.
 trusted = {name for _, name in audited_axioms()}
 assert ("rind", "x86_64", "sha3_keccak_f1600_spec_generated") in trusted
-assert trusted.isdisjoint({("rind", "x86_64", n) for n in (
+assert trusted.issuperset({("rind", "x86_64", n) for n in (
     "mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated")})

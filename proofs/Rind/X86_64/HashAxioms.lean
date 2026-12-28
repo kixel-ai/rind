@@ -1,11 +1,12 @@
 module
+import Rind.X86_64.Abi.Sha1
 import Rind.X86_64.Generated.Sha256Avx
 import Rind.X86_64.Generated.Sha256Nohw
 import Rind.X86_64.Generated.Sha256Ssse3
 import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.DigestApi
-import Rind.HypothesisWitness
+import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import Rind.X86_64.HashWitnesses
@@ -46,9 +47,7 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
      (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
        low.x86_64.sha1.sha1_compress_blocks_shaext = witness.sha1Model ∧
          low.x86_64.sha1.sha1_compress_blocks_avx2 = witness.sha1Model ∧
-           low.x86_64.sha1.sha1_compress_blocks_avx = witness.sha1Model ∧
-             low.x86_64.sha1.sha1_compress_blocks_ssse3 = witness.sha1Model ∧
-               low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
+           low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
 #guard_msgs in
 #check_witness sha1_hash using witness.sha1Hash
 
@@ -80,9 +79,7 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
      (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
        low.x86_64.sha1.sha1_compress_blocks_shaext = witness.sha1Model ∧
          low.x86_64.sha1.sha1_compress_blocks_avx2 = witness.sha1Model ∧
-           low.x86_64.sha1.sha1_compress_blocks_avx = witness.sha1Model ∧
-             low.x86_64.sha1.sha1_compress_blocks_ssse3 = witness.sha1Model ∧
-               low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
+           low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
 #guard_msgs in
 #check_witness hmac_sha1_sign using witness.sha1Sign
 

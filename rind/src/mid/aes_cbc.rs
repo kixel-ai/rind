@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::fmt;
-use core::hint::black_box;
 
 use super::aes::{expand_dec_key, expand_key};
 use crate::Error;
@@ -164,7 +163,7 @@ impl AesCbcDecryptingKey {
 
         let last = blocks.last().unwrap();
         // Hidden once, so no mask below folds into a branch on it.
-        let pad = black_box(last[15]);
+        let pad = low::ct::opaque(last[15]);
         // Bad if `pad` is 0 or over 16, or any of the last `pad` bytes is not
         // `pad`, computed without a branch on them.
         let mut bad = ct_mask_lt(16, pad) | ct_mask_lt(pad, 1);
@@ -172,7 +171,7 @@ impl AesCbcDecryptingKey {
             bad |= ct_mask_lt(i as u8, pad) & (last[15 - i] ^ pad);
         }
 
-        if low::ct::into_public(black_box(bad)) != 0 {
+        if low::ct::into_public(low::ct::opaque(bad)) != 0 {
             in_out.fill(0);
             return Err(Error::DecryptFailed);
         }
@@ -234,10 +233,10 @@ impl fmt::Debug for AesCbcDecryptingKey {
     }
 }
 
-/// All ones if `a < b`, else zero, without a branch where neither is known.
+/// All ones if `a < b`, else zero, hidden so that no mask becomes a branch.
 #[inline]
 fn ct_mask_lt(a: u8, b: u8) -> u8 {
-    (u32::from(a).wrapping_sub(u32::from(b)) >> 8) as u8
+    low::ct::opaque((u32::from(a).wrapping_sub(u32::from(b)) >> 8) as u8)
 }
 
 #[cfg(test)]

@@ -71,6 +71,10 @@ def Op.encode (f : String) (at' : Nat) (jump : Nat → Nat → Option Int) : Op 
   | .loadGot d name => linked [0x48 + 4 * (num d / 8), 0x8b, 0x05 + 8 * (num d % 8)] "R_X86_64_GOTPCREL" name
   | .zero => some ([0x31, 0xc0], [])
   | .cmp r off k => do return (low r ++ [0x80] ++ (← mem 7 r off) ++ [k.toNat], [])
+  | .cmpd r off k wide =>
+    if k.toNat < 128 then do
+      return ((if wide then [0x48 + num r / 8] else low r) ++ [0x83] ++ (← mem 7 r off) ++ [k.toNat], [])
+    else none
   | .tag off r => if num r < 8 then do return ([0x0f, 0xb6] ++ (← mem 0 r off), []) else none
   | .cmpTag k => if k.toNat < 128 then some ([0x83, 0xf8, k.toNat], []) else none
   | .cmpq k => if k < 128 then some ([0x48, 0x83, 0xf8, k], []) else none
@@ -82,7 +86,6 @@ def Op.encode (f : String) (at' : Nat) (jump : Nat → Nat → Option Int) : Op 
   | .table off => some ([0x48, 0x8d, 0x0d, 0, 0, 0, 0], [⟨at' + 3, "R_X86_64_PC32", data f, off - 4⟩])
   | .entry => some ([0x48, 0x63, 0x04, 0x81], [])
   | .based => some ([0x48, 0x01, 0xc8], [])
-  | .jmpMem r => if num r < 8 then do return (0xff :: (← mem 4 r 0), []) else none
   | .lea d r off => do return ([0x48 + 4 * (num d / 8) + num r / 8, 0x8d] ++ (← mem (num d % 8) r off), [])
   | .cmove => some ([0x48, 0x0f, 0x44, 0xc1], [])
   | .ret => some ([0xc3], [])
@@ -139,7 +142,7 @@ theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
 /-- Every variant of every enum certified has an accessor whose paths find it. -/
 theorem variants_agree : x86_64Enums.all (fun e => e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code { size := e.size }) 8 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.any) 8 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
 
 /-- No function of `code` has a jump table. -/
 theorem code_plain : ∀ f ∈ code, f.tables = [] := by decide +kernel
@@ -184,15 +187,15 @@ theorem drops {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Hol
     refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a ra m rest pc ready at' => ?_⟩
     exact X86_64.wipes image.loaded (List.mem_of_find?_eq_some hf)
       (fun _ mem => Glue.covers (List.all_eq_true.mp x86_64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 mem ..)
-      ok.2 ready (.none p rfl code_plain) (name ▸ at')
+      ok.2 ready (.none p code_plain) (name ▸ at')
 
 /-- Called at its symbol in any program that holds the release code, the
 accessor of a variant returns the address of the variant's payload if the
-value is of that variant, or null if not, and every byte outside its scratch
-stays as it was. -/
+value, whose tag fits a byte, is of that variant, or null if not, and every
+byte outside its scratch stays as it was. -/
 theorem finds {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Holds p env code) {e : Enum}
     (he : e ∈ x86_64Enums) {v : Variant} (hv : v ∈ e.variants) {a : MachineData} {ra : Int64} {m : VG.Mem} {pc : Int64}
-    {rest : Cell → Prop} (ready : Ready p env code a ra m { size := e.size } rest) (at' : At p (e.accessor v) pc) :
+    {rest : Cell → Prop} (ready : Ready p env code a ra m e.any rest) (at' : At p (e.accessor v) pc) :
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m (gpr a .rdi) ∧
       ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → env.heap.Spares rest x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp

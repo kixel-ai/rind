@@ -1,4 +1,5 @@
 module
+import Rind.WitnessMarks
 public import Rind.BvAxioms
 public meta section
 

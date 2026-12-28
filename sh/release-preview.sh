@@ -21,6 +21,10 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# A Git hook's GIT_DIR would send the checkout below to this repository.
+git_env=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086
+unset $git_env
 git clone --quiet --no-checkout . "$tmp/rind"
 cd "$tmp/rind"
 git checkout --quiet "$main"

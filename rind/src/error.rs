@@ -16,7 +16,7 @@ pub enum Error {
     /// its length; its `Display` says why.
     KeyRejected(KeyRejected),
 
-    /// A signature, MAC tag, or PBKDF2 or Argon2 output did not verify.
+    /// A signature, MAC tag, or PBKDF2 output did not verify.
     BadSignature,
 
     /// An AEAD ciphertext, its tag, or its associated data did not
@@ -40,9 +40,6 @@ pub enum Error {
     /// A call was given an algorithm it does not take, such as a SHA-1
     /// digest to sign, or a digest for a key that verifies only messages.
     Unsupported,
-
-    /// The memory an Argon2 cost asks for could not be allocated.
-    OutOfMemory,
 }
 
 /// Why a key was refused, which its `Display` describes.
@@ -81,7 +78,7 @@ pub(crate) enum KeyFormatError {
     UnsupportedCurve,
     X25519CannotSign,
     /// A key of an algorithm that the Cargo feature it names builds in.
-    #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+    #[cfg(not(feature = "ml-dsa"))]
     FeatureDisabled(&'static str),
 }
 
@@ -151,7 +148,7 @@ impl core::fmt::Display for KeyRejected {
                 write!(f, "an EC key on a curve rind does not support")
             }
             KeyFormatError::X25519CannotSign => write!(f, "an X25519 key, which cannot sign"),
-            #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+            #[cfg(not(feature = "ml-dsa"))]
             KeyFormatError::FeatureDisabled(feature) => {
                 write!(
                     f,
@@ -174,7 +171,6 @@ impl core::fmt::Display for Error {
             Self::Fault => write!(f, "an internal consistency check failed"),
             Self::MessageLimitReached => write!(f, "a context reached its message limit"),
             Self::Unsupported => write!(f, "an algorithm the call does not take"),
-            Self::OutOfMemory => write!(f, "the memory asked for could not be allocated"),
         }
     }
 }

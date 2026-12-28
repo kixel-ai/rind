@@ -3,11 +3,11 @@
 ## Goal
 
 Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)),
-weekly Azure and Raspberry Pi benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md), [armv7-bench-pi](/quest/m5/armv7-bench-pi.md)), and the [pre-0.7.0 benchmark refresh](/quest/m5/bench-report-refresh.md).
+weekly Azure benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)), and the [pre-0.6.0 benchmark refresh](/quest/m5/bench-report-refresh.md).
 
 ## Plan
 
-Performance work is deprioritized behind all formal verification (`m1` through
-`m3`) and adoption/external waits (`m4`). Fork-offer drafts remain tracked in
-[admin/upstream-report-drafts.md](/admin/upstream-report-drafts.md) and
-[UPSTREAM.md](/UPSTREAM.md) at the maintainer's call.
+Performance work is deprioritized behind hot-tier formal verification (`m1` through
+`m2`) and adoption/external waits (`m4`). Fork offers remain tracked in
+[UPSTREAM.md](/UPSTREAM.md) at the maintainer's call. Their November 2026
+drafts are in git history, as `admin/upstream-report-drafts.md`. (`armv7-bench-pi` was retired on 2026-12-27 alongside the `armv7` assembly backend cut in [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md).)

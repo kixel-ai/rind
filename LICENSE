@@ -34,25 +34,6 @@ Graviola <https://github.com/ctz/graviola>
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
 
-Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
-
-  What: rind/src/low/x86_64/argon2.rs, argon2_avx512.rs, and
-  argon2_ssse3.rs, Rust ports of its AVX2, AVX-512F, and SSSE3 BlaMka
-  rounds, blamka-round-opt.h.
-  Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
-  Aumasson, and Samuel Neves
-  License: CC0-1.0 OR Apache-2.0, taken under CC0-1.0, so the port
-  carries rind's own license.
-
-libsodium <https://github.com/jedisct1/libsodium>
-
-  What: rind/src/low/aarch64/argon2.rs, an AArch64 assembly port of its NEON
-  Argon2 fill, blamka-round-neon.h and argon2-fill-block-neon.c, which
-  port the reference implementation's SSSE3 rounds.
-  Copyright (c) 2013-2026 Frank Denis
-  License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
-  code is. libsodium has no NOTICE file.
-
 s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   What: the files under rind/src/low/x86_64 and rind/src/low/aarch64
@@ -116,7 +97,6 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   associated spec, and proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst,
   Spec.Agile.Cipher and Spec.Agile.CTR, with the lib/ and Spec.GaloisField
   parts they use,
-  proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst, and
   proofs/Rind/HaclEd25519.lean HACL*'s specs/Spec.Ed25519.fst,
   proofs/Rind/HaclHpke.lean HACL*'s specs/Spec.Agile.HPKE.fst and .fsti, and
   part of specs/Spec.Agile.DH.fst,
@@ -174,8 +154,8 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
-    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx2, _avx,
-    _ssse3, and _nohw routines and the K_XX_XX table of sha1-x86_64
+    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx2 and _nohw
+    routines and the K_XX_XX table of sha1-x86_64
     (SHA1), and the
     ChaCha20_ctr32_nohw and _ssse3_4x routines and tables of chacha-x86_64
     (ChaCha20); the bn_mul_mont_nohw, bn_mul4x_mont, bn_mulx4x_mont, and
@@ -336,22 +316,13 @@ OpenSSL <https://github.com/openssl/openssl>
   Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
 
-curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
-
-  What: the curve25519-dalek 5.1 dependency used by armv7 and the portable
-  backend. Its license adds the Beneficial AI Foundation's line below.
-  Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
-  Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
-  Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
-  License: BSD-3-Clause.
-
 fiat-crypto <https://github.com/mit-plv/fiat-crypto>
 
   What: the files under rind/src/low/generic/fiat, which admin/import-fiat
   takes from fiat-crypto's generated Rust at commit
   67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
-  release: field arithmetic for P-256, P-384 and P-521, and
-  P-256 and P-384 scalar arithmetic, on 64-bit and 32-bit words.
+  release: field arithmetic for P-256, P-384, P-521 and Curve25519, and
+  P-256, P-384 and Curve25519 scalar arithmetic, on 64-bit and 32-bit words.
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.
@@ -445,18 +416,6 @@ sail-arm <https://github.com/rems-project/sail-arm>
   Brian Campbell, Alasdair Armstrong, Alastair Reid, Peter Sewell
   License: BSD-3-Clause-Clear.
 
-Beneficial AI Foundation's elliptic-curve
-<https://github.com/Beneficial-AI-Foundation/elliptic-curve>
-
-  What: proofs/elliptic-curve, rind's fork of its Lean library of
-  elliptic curves, which the curve25519-dalek specs in
-  proofs/curve25519-dalek state X25519 and edwards25519 over, at the
-  commit its RIND.md names. Its files carry upstream's own copyright
-  headers but no SPDX comment; this entry names their license. The files
-  RIND.md lists as changed say so in their headers.
-  Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
-  License: Apache-2.0. elliptic-curve has no NOTICE file.
-
 libsecp256k1 <https://github.com/bitcoin-core/secp256k1>
 
   What: rind/src/low/generic/safegcd.rs, a Rust port of its
@@ -485,26 +444,6 @@ cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
   Copyright (c) 2010-2018, Galois Inc.
   Copyright (c) 2020, Galois Inc.
   License: BSD-3-Clause.
-
-SPHINCS+ <https://github.com/sphincs/sphincsplus>
-
-  What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
-  code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and the lane layout of
-  rind/src/low/x86_64/sha256x8.rs's assembly, from its sha2-avx2
-  sha256avx.c.
-  License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  port and the assembly are under rind's own license.
-
-XKCP <https://github.com/XKCP/XKCP>
-
-  What: rind/src/low/x86_64/sha3_keccak4x_avx2.rs, a port of the Keccak
-  team's four-way Keccak-f[1600] for AVX2,
-  KeccakP1600times4_PermuteAll_24rounds in KeccakP-1600-times4-SIMD256.c, to
-  inline assembly.
-  Copyright (c) The Keccak team (Guido Bertoni, Joan Daemen, Michael
-  Peeters, Gilles Van Assche, and Ronny Van Keer).
-  License: CC0-1.0. The port is under rind's own license.
 
 --
 
@@ -707,7 +646,6 @@ Copyright (c) 2014, Google Inc.
 Copyright (c) 2015, CloudFlare Ltd.
 Copyright (c) 2019, Google Inc.
 Copyright (c) 2020, CloudFlare Ltd.
-Copyright (c) 2013-2026 Frank Denis
 Copyright (c) The mlkem-native project authors
 Copyright (c) The mldsa-native project authors
 
@@ -788,9 +726,6 @@ BSD 3-Clause license
 Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson. All rights reserved.
 Copyright (c) 2004, contributing authors of the Archive of Formal Proofs. All rights reserved.
 Copyright (c) 2013-2019 Galois Inc. All rights reserved.
-Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
-Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
-Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 Copyright (c) Individual contributors. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without

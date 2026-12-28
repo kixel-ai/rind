@@ -102,8 +102,12 @@ theorem extended_spec (h : Runs) (p : Std.Array U64 8#usize) (P : EdPoint) (hP :
       ← List.append_assoc, Std.Array.val_to_slice,
       setSlice!_at _ _ _ 12 (by simp [hp8]) (by simp [ht4])]
     simp [ht4]
-  have key : ∃ a b : Std.Array U64 4#usize, wordsNat t1.val = wordsNat a.val * wordsNat b.val % p25519 ∧
-      a.val = s.val ∧ b.val = s1.val := ⟨_, _, t1_post, by simp_all, by simp_all⟩
+  -- fiat-crypto's product is of the operands' low 255 bits.
+  have key : ∃ a b : Std.Array U64 4#usize,
+      (wordsNat a.val < 2 ^ 255 → wordsNat b.val < 2 ^ 255 →
+        wordsNat t1.val = wordsNat a.val * wordsNat b.val % p25519) ∧
+      a.val = s.val ∧ b.val = s1.val :=
+    ⟨_, _, by first | exact t1_post | exact fun _ _ => t1_post, by simp_all, by simp_all⟩
   obtain ⟨a0, b0, ht, ha, hb⟩ := key
   have hx : wordsNat a0.val = edModEncode P.1 := by
     rw [ha, s_post, Std.Array.val_to_slice]
@@ -113,6 +117,7 @@ theorem extended_spec (h : Runs) (p : Std.Array U64 8#usize) (P : EdPoint) (hP :
     have := congrArg Prod.snd hp
     have hd : (p.val.drop 4).take 4 = p.val.drop 4 := List.take_of_length_le (by simp [hp8])
     simpa [pairNat, edModEncodePair, hd] using this
+  replace ht := ht (hx ▸ edModEncode_lt_pow _) (hy ▸ edModEncode_lt_pow _)
   have hX1 : wordsNat (p.val.take 4) = edModEncode P.1 := congrArg Prod.fst hp
   have hY1 : wordsNat ((p.val.drop 4).take 4) = edModEncode P.2 := congrArg Prod.snd hp
   obtain ⟨hx0, hx1, hy0, hy1, -⟩ := hP
@@ -246,7 +251,7 @@ bytes `vk.bytes`: `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L. -/
 theorem verify_rind_spec (h : Runs) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey)
     (pt : mid.ed25519.EdwardsPoint) (A : EdPoint) (hA : edOnCurve A) (hp : pairNat pt.val = edModEncodePair A)
-    (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length < 2 ^ 63) :
     mid.ed25519.VerifyingKey.verify_rind vk pt sig msg ⦃ b =>
       b = decide (ed25519Verifies A vk.bytes.val msg.val sig.val) ⦄ := by
   unfold mid.ed25519.VerifyingKey.verify_rind
@@ -287,7 +292,7 @@ point of the group, and whose bytes are `vk.bytes`: `ed25519Verifies`, rind's co
 with the challenge reduced mod L. -/
 theorem mid_verify_spec (h : Runs) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey) (A : EdPoint)
     (hA : edOnCurve A) (hp : HoldsPoint vk A)
-    (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length < 2 ^ 63) :
     mid.ed25519.VerifyingKey.verify vk sig msg ⦃ r =>
       r = if ed25519Verifies A vk.bytes.val msg.val sig.val then
         (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄ := by
@@ -300,7 +305,7 @@ theorem mid_verify_spec (h : Runs) (hs : RunsSha512) (vk : mid.ed25519.Verifying
 open Classical in
 theorem high_verify_spec (h : Runs) (hs : RunsSha512) (vk : high.ed25519.Ed25519VerifyingKey) (A : EdPoint)
     (hA : edOnCurve A) (hp : HoldsPoint vk A) (sig msg : Slice U8)
-    (hm : msg.length + 64 < 2 ^ 64) :
+    (hm : msg.length < 2 ^ 63) :
     high.ed25519.Ed25519VerifyingKey.verify vk sig msg ⦃ r =>
       r = if ed25519Verifies A (mid.ed25519.VerifyingKey.bytes vk).val msg.val sig.val then
         (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄ := by
@@ -326,7 +331,7 @@ open Classical in
 cofactorless check with the challenge reduced mod L, with its seed's public
 key, whose point is the base point times its secret scalar. -/
 theorem ed25519_key_pair_verify (h : Runs) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair)
-    (seed : List U8) (hkp : KeyPairOf kp seed) (msg sig : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (seed : List U8) (hkp : KeyPairOf kp seed) (msg sig : Slice U8) (hm : msg.length < 2 ^ 63) :
     (do
       let pk ← high.signature.ed25519.KeyPair.public_key kp
       high.signature.ed25519.PublicKey.verify pk msg sig) ⦃ r =>
@@ -344,13 +349,13 @@ open Classical in
 bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
 verification is `ed25519Verifies`, rind's cofactorless check with the
-challenge reduced mod L, with that point, for messages under 2⁶⁴ - 64 bytes. -/
+challenge reduced mod L, with that point, for messages under 2⁶³ bytes. -/
 theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
       else if edValidEncode (leNat key.val) then
-        ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
+        ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
           high.signature.ed25519.PublicKey.verify pk msg sig ⦃ v =>
             v = if ed25519Verifies (edDecode (leNat key.val)) key.val msg.val sig.val then
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄

@@ -155,15 +155,24 @@ theorem recode_ok : ∀ x : BitVec 8,
     (recodeD x).toNat = boothD x.toNat ∧ (recodeS x).toNat = boothS x.toNat := by
   decide
 
+/-- The value barrier `low::ct::opaque` on a `u8` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
 theorem booth_recode_w7_spec (v : U8) :
     mid.p256.booth_recode_w7 v ⦃ d s => d.val = boothD v.val ∧ s.val = boothS v.val ⦄ := by
   unfold mid.p256.booth_recode_w7
+  simp only [opaque_u8]
   step*
   have hd : d2.bv = recodeD v.bv := by
-    simp [d2_post, i9_post1, i10_post1, d1_post1, i6_post1, i8_post1, i7_post, d_post, i5_post, i4_post,
-      i3_post, i2_post1, sign_post, i1_post, i_post1, recodeD, UScalar.cast_bv_eq]
-  have hs : i11.bv = recodeS v.bv := by
-    simp [i11_post1, sign_post, i1_post, i_post1, recodeS]
+    simp [d2_post, i10_post1, i11_post1, d1_post1, i7_post1, i9_post1, i8_post, d_post, i6_post, i5_post,
+      i4_post, i3_post1, sign_post, i1_post, i_post1, recodeD, UScalar.cast_bv_eq]
+  have hs : i12.bv = recodeS v.bv := by
+    simp [i12_post1, sign_post, i1_post, i_post1, recodeS]
   have h := recode_ok v.bv
   simp only [UScalar.val, hd, hs]
   exact h

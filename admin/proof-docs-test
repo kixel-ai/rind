@@ -74,8 +74,8 @@ class ProofDocsTest(unittest.TestCase):
                 reads.add(path)
                 hit = {doc for doc in left_out if doc == path or doc.startswith(f"{path}/")}
                 self.assertFalse(hit, f"{name} reads {path}, which Lean's key and fingerprint leave out")
-        # A Markdown file admin/prove does read, so the scan finds such reads.
-        self.assertIn("proofs/elliptic-curve/RIND.md", reads)
+        # A file admin/prove does read, so the scan finds such reads.
+        self.assertIn("proofs/lakefile.toml", reads)
 
 
 if __name__ == "__main__":

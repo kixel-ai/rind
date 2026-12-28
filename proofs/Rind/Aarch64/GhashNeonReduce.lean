@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 @[expose] public section
 
 open VG.AArch64 rind.simd rind.vale rind.s2n
@@ -119,7 +119,7 @@ private theorem shr3 (x y : BitVec 64) :
 theorem finish_eq (l m h : BitVec 128) : finish l m h = reduceModel l m h := by
   rw [← reduce_eq]
   apply halves <;>
-    simp only [finish, ext8, insert1, insert0, shl, shr, VArr.map2, ofVDwords, gcm8x192.vdword_zero,
-      gcm8x192.vdword_one, lo_append, hi_append, mid_lo, mid_hi, lo_xor, hi_xor, shl3, shr3, reduce]
+    simp only [finish, ext8, insert1, insert0, shl, shr, VArr.map2, ofVDwords, aesGcm.vdword_zero,
+      aesGcm.vdword_one, lo_append, hi_append, mid_lo, mid_hi, lo_xor, hi_xor, shl3, shr3, reduce]
 
 end rind.aarch64.ghashNeon

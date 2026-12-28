@@ -2,7 +2,7 @@
 
 ## Goal
 
-Retire the 19 monolithic `*Axioms*.lean` files (40,163 lines and 3,987 `#guard_msgs` blocks across `X86_64`, `Aarch64`, `Armv7`, `Portable`, `Mcu`, and `Argon2`) by recording reached HOL Light axioms in `benchmarks/lean-proofs*` from kernel replay, switching `admin/hol_replays.py` and `admin/ledger` off regex-scraping `Axioms.lean`, moving `#check_witness` into per-family `*Witnesses.lean` modules with a replacement completeness + `checkSpecBoundary` check, and then removing the `#print axioms` command-elaborator override in the same PR, so harmless refactors stop breaking brittle docstring snapshots and `--changed` stops re-elaborating 171-import sinks.
+Retire the 19 monolithic `*Axioms*.lean` files (40,163 lines and 3,987 `#guard_msgs` blocks across `X86_64`, `Aarch64`, `Armv7`, `Portable`, and `Mcu`) by recording reached HOL Light axioms in `benchmarks/lean-proofs*` from kernel replay, switching `admin/hol_replays.py` and `admin/ledger` off regex-scraping `Axioms.lean`, moving `#check_witness` into per-family `*Witnesses.lean` modules with a replacement completeness + `checkSpecBoundary` check, and then removing the `#print axioms` command-elaborator override in the same PR, so harmless refactors stop breaking brittle docstring snapshots and `--changed` stops re-elaborating 171-import sinks.
 
 Non-goals: weakening kernel-replay axiom auditing (`proofs/allowed-axioms.jsonl`), weakening hypothesis-witness or `checkSpecBoundary` soundness (`Rind.HypothesisWitness`, `Rind.SpecBoundary`), changing `admin/external-kernels` (`nanoda`/`con-leche`, which already read kernel-replay export groups rather than `Axioms.lean`), or altering `ArmPilot.Axioms` / VG audit modules outside `proofs/Rind/`.
 
@@ -38,5 +38,4 @@ Implementation guidance:
 ## Related
 
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - complementary sharding of `benchmarks/lean-proofs*` (independent; can land in either order)
-- [Replace hardcoded HypothesisWitness allowlists and add Rust-side Aeneas-compat lint](/quest/m0/proof-ergonomics/explicit-witness-command-and-aeneas-lint.md) - cleans up `#check_witness` diagnostics and allowlists without renaming the command or prematurely removing the `printAxioms` handler
-- [Fix weekly nanoda build and refresh stale ECDSA lean-proofs.json verdicts](/quest/m0/fix-nanoda-and-stale-verdicts.md) - touches `Rind.Armv7.Rsa.Axioms` in `nanoda.yml`
+- [kixel-ai/rind#2488](https://github.com/kixel-ai/rind/pull/2488) - rechecks the build that failed on `Rind.Armv7.Rsa.Axioms`

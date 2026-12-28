@@ -4,7 +4,7 @@
 /// Computes Keccak-f1600 on all four states in `a`: four at once with AVX2,
 /// or one at a time without it.
 // Indexed rather than iterated, which `proofs/` reasons about more simply.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexed rather than iterated, which proofs/ reasons about more simply"
 )]

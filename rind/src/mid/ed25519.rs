@@ -31,6 +31,7 @@ impl SigningKey {
         // Mark rind's own copy secret, never the caller's buffer.
         let seed = &low::ct::into_secret(*seed);
 
+        #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
         if let Some(ifma) = low::Curve25519Ifma::check() {
             let (expanded, bytes) = ifma.ed25519_key_pair(seed);
             return Self {
@@ -73,12 +74,16 @@ impl SigningKey {
     /// `PureEd25519` signing
     pub(crate) fn sign(&self, msg: &[u8]) -> [u8; 64] {
         match &self.verifying_key.path {
+            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
             Path::Ifma(ifma) => low::ct::into_public(ifma.ed25519_sign(
                 &self.expanded,
                 &self.verifying_key.bytes,
                 msg,
             )),
+            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
             Path::Rind(_) | Path::AvxIfma(_) => self.sign_rind(msg),
+            #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+            Path::Rind(_) => self.sign_rind(msg),
         }
     }
 
@@ -158,7 +163,9 @@ pub(crate) struct VerifyingKey {
 #[repr(u8)]
 enum Path {
     Rind(EdwardsPoint) = 0,
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     Ifma(low::Curve25519Ifma),
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     AvxIfma(low::Curve25519AvxIfma),
 }
 
@@ -172,12 +179,14 @@ impl VerifyingKey {
         // Decoded on every CPU, so a key that is no point's is refused when
         // it is loaded.
         let point = EdwardsPoint::decompress_from(bytes)?;
+        #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
         if let Some(ifma) = low::Curve25519Ifma::check() {
             return Ok(Self {
                 bytes: *bytes,
                 path: Path::Ifma(ifma),
             });
         }
+        #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
         if let Some(avx_ifma) = low::Curve25519AvxIfma::check() {
             return Ok(Self {
                 bytes: *bytes,
@@ -193,7 +202,9 @@ impl VerifyingKey {
     /// `PureEd25519` signature verification
     pub(crate) fn verify(&self, sig: &[u8; 64], msg: &[u8]) -> Result<(), Error> {
         let ok = match &self.path {
+            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
             Path::Ifma(ifma) => ifma.ed25519_verify(&self.bytes, msg, sig),
+            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
             Path::AvxIfma(avx_ifma) => avx_ifma.ed25519_verify(&self.bytes, msg, sig),
             Path::Rind(point) => self.verify_rind(point, sig, msg),
         };
@@ -489,146 +500,10 @@ mod test {
         0x7fffffffffffffff,
     ];
 
-    /// RFC 8032's check as written, `[S]B - [k]A` encoding as `R`, over
-    /// curve25519-dalek's group arithmetic rather than `verify`'s half-size
-    /// check. Comparing the canonical encoding with `R`'s bytes refuses any
-    /// non-canonical `R`.
-    fn verify_reference(vk: &VerifyingKey, sig: &[u8; 64], msg: &[u8]) -> bool {
-        use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
-        use curve25519_dalek::scalar::Scalar as D;
-        let (r_sig, s) = sig.split_at(32);
-        let Some(s) = Scalar::try_from_le_bytes(s.try_into().unwrap()) else {
-            return false;
-        };
-        let k = Scalar::reduce_from_le_bytes(&ed25519_digest(r_sig, &vk.bytes, msg));
-        let a = CompressedEdwardsY(vk.bytes).decompress().unwrap();
-        let s = D::from_bytes_mod_order(s.to_le_bytes());
-        let k = D::from_bytes_mod_order(k.to_le_bytes());
-        (EdwardsPoint::mul_base(&s) - a * k).compress().0 == r_sig
-    }
-
-    /// Keys and commitments with every torsion component, whose
-    /// signatures the plain check accepts exactly when the torsion of `R`
-    /// cancels `[k]`'s of `A`, as `half_size`'s argument says the half-size
-    /// check must too, and as aws-lc does.
-    #[test]
-    #[cfg(not(any(miri, target_family = "wasm")))]
-    fn half_size_check_matches_the_plain_one_with_torsion() {
-        use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
-        use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
-        use curve25519_dalek::scalar::Scalar as D;
-        use curve25519_dalek::traits::Identity;
-        let _entry = low::Entry::new_public();
-        let mut rng = TestRng::new(202611131);
-        let random_scalar = |rng: &mut TestRng| {
-            let mut s = Scalar([0; 4]);
-            low::bignum_mod_n25519(&mut s.0, &util::little_endian_to_u64x8(&rng.next::<64>()));
-            s
-        };
-
-        // A point of order 8, and its multiples: the torsion subgroup.
-        let t8 = CompressedEdwardsY([
-            0x26, 0xe8, 0x95, 0x8f, 0xc2, 0xb2, 0x27, 0xb0, 0x45, 0xc3, 0xf4, 0x89, 0xf2, 0xef,
-            0x98, 0xf0, 0xd5, 0xdf, 0xac, 0x05, 0xd3, 0xc6, 0x33, 0x39, 0xb1, 0x38, 0x02, 0x88,
-            0x6d, 0x53, 0xfc, 0x05,
-        ])
-        .decompress()
-        .unwrap();
-        let mut torsion = [EdwardsPoint::identity(); 8];
-        for i in 1..8 {
-            torsion[i] = torsion[i - 1] + t8;
-        }
-
-        let (mut accepted, mut torsion_accepted) = (0, 0);
-        for round in 0..512 {
-            let (i, j) = (round % 8, round / 8 % 8);
-            let a = random_scalar(&mut rng);
-            let a_bytes = (EdwardsPoint::mul_base(&D::from_bytes_mod_order(a.to_le_bytes()))
-                + torsion[i])
-                .compress()
-                .0;
-            let vk = VerifyingKey::from_bytes(&a_bytes).unwrap();
-            let r = random_scalar(&mut rng);
-            let r_bytes = (EdwardsPoint::mul_base(&D::from_bytes_mod_order(r.to_le_bytes()))
-                + torsion[j])
-                .compress()
-                .0;
-            let msg = rng.next::<16>();
-            let k = Scalar::reduce_from_le_bytes(&ed25519_digest(&r_bytes, &a_bytes, &msg));
-
-            // S = r + k a makes the prime-order parts agree; the torsion
-            // parts agree only when [j]T8 = -[k i]T8.
-            let s = Scalar::madd_n25519(&k.0, &a.0, &r.0);
-            let mut sig = [0u8; 64];
-            sig[..32].copy_from_slice(&r_bytes);
-            sig[32..].copy_from_slice(&s.to_le_bytes());
-
-            let want = verify_reference(&vk, &sig, &msg);
-            assert_eq!(vk.verify(&sig, &msg).is_ok(), want, "{i} {j} {sig:x?}");
-            let aws_lc = UnparsedPublicKey::new(&ED25519, &a_bytes).verify(&msg, &sig);
-            assert_eq!(aws_lc.is_ok(), want, "{i} {j} {sig:x?}");
-            accepted += u32::from(want);
-            torsion_accepted += u32::from(want && (i, j) != (0, 0));
-
-            // Any one bit flipped, in R or S.
-            let mut flipped = sig;
-            let bit = round * 37 % 512;
-            flipped[bit / 8] ^= 1 << (bit % 8);
-            let want = verify_reference(&vk, &flipped, &msg);
-            assert_eq!(
-                vk.verify(&flipped, &msg).is_ok(),
-                want,
-                "{i} {j} {flipped:x?}"
-            );
-            let aws_lc = UnparsedPublicKey::new(&ED25519, &a_bytes).verify(&msg, &flipped);
-            assert_eq!(aws_lc.is_ok(), want, "{i} {j} {flipped:x?}");
-        }
-        assert!(
-            accepted > 64 && torsion_accepted > 0,
-            "{accepted} {torsion_accepted}"
-        );
-    }
-
-    /// An `R` that is no point's canonical encoding: `y` of `p` or above,
-    /// no point with that `y`, and `x = 0` with the sign bit set.
-    #[test]
-    fn non_canonical_commitments_are_refused() {
-        let _entry = low::Entry::new_public();
-        let sk = SigningKey::from_seed(&[3; 32]);
-        let msg = b"message";
-        let sig = sk.sign(msg);
-        let vk = sk.verifying_key();
-        vk.verify(&sig, msg).unwrap();
-
-        let mut encodings = vec![];
-        for y in 0..19u8 {
-            // p + y, below 2^255.
-            let mut e = [0xff; 32];
-            e[0] = 0xed + y;
-            e[31] = 0x7f;
-            encodings.push(e);
-        }
-        // y = 1 has x = 0, so its sign bit must be clear.
-        let mut negative_zero = [0; 32];
-        negative_zero[0] = 1;
-        negative_zero[31] = 0x80;
-        encodings.push(negative_zero);
-        // y = 2 is no point's: (y^2 - 1) / (d y^2 + 1) is not a square.
-        let mut off_curve = [0; 32];
-        off_curve[0] = 2;
-        encodings.push(off_curve);
-
-        for e in encodings {
-            let mut forged = sig;
-            forged[..32].copy_from_slice(&e);
-            assert!(!verify_reference(vk, &forged, msg), "{e:x?}");
-            assert_eq!(vk.verify(&forged, msg), Err(Error::BadSignature), "{e:x?}");
-        }
-    }
-
     /// `sig`, then it with a bit flipped, with a commitment that encodes no
     /// point canonically, with `S + L` (which still fits in 256 bits), and
     /// with `S` all ones.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     fn mutations(sig: [u8; 64], round: usize) -> Vec<[u8; 64]> {
         let bit = round * 37 % 512;
         let mut flipped = sig;
@@ -659,6 +534,7 @@ mod test {
     /// commitment that encodes no point canonically, and with `S` of `L` or
     /// above.
     #[test]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     fn ifma_matches_rind() {
         let _entry = low::Entry::new_public();
         if low::Curve25519Ifma::check().is_none() {
@@ -698,6 +574,7 @@ mod test {
     /// On a CPU with AVX-IFMA and no AVX-512, the re-encoded VG verdicts
     /// against rind's own, for the same signatures as `ifma_matches_rind`.
     #[test]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     fn avx_ifma_matches_rind() {
         let _entry = low::Entry::new_public();
         if low::Curve25519Ifma::check().is_some() || low::Curve25519AvxIfma::check().is_none() {

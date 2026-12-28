@@ -1,11 +1,9 @@
 module
 public import Rind.Aarch64.AsmLayout
 public import Rind.Vale
-public import RindIsa.AArch64.GhashNeon
 @[expose] public section
 
-/-! Entry conditions of the NEON GHASH calls, which the ABI's closed call
-table imports without the execution proofs. -/
+/-! Entry conditions and input bytes for both GHASH proofs. -/
 
 open VG VG.AArch64 rind.aarch64.asm rind.vale
 

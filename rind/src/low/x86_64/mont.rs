@@ -93,16 +93,15 @@ fn redc_8n(z: &mut [u64], product: &mut [u64], m: &[u64], n0: u64) {
 fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
     let k = m.len();
     assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
-    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
     // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
-    // reads and writes for such a `k`, and each reads `n0` as one word. The
-    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    // reads and writes for such a `k`. The token proves the CPU can run
+    // `mulx4x_call`.
     unsafe {
         match adx {
-            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
-            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+            Some(token) => mulx4x_call(z, x, y, m, n0, token),
+            None => mul4x_call(z, x, y, m, n0),
         }
-    };
+    }
 }
 
 /// `mont_sqr` for a multiple of eight words, by `mulx`, `adcx`, and `adox`
@@ -110,31 +109,79 @@ fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<Ha
 fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
     let k = m.len();
     assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
-    match adx {
-        // SAFETY: `z`, `x`, and `m` are each `k` words, as
-        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
-        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
-        // token proves the CPU has.
-        Some(_) => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
-        // `adcx`, or `adox`.
-        None => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-    };
+    // SAFETY: `z`, `x`, and `m` are each `k` words, as each routine reads and
+    // writes for such a `k`. The token proves the CPU can run `sqrx8x_call`.
+    unsafe {
+        match adx {
+            Some(token) => sqrx8x_call(z, x, m, n0, token),
+            None => sqr8x_call(z, x, m, n0),
+        }
+    }
 }
 
 /// `mont_mul` for any width from two words.
 fn nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
-    // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as
-    // `bn_mul_mont_nohw` reads and writes for such a `k`, and it reads `n0`
-    // as one word.
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as
+    // `bn_mul_mont_nohw` reads and writes for such a `k`.
+    unsafe { nohw_call(z, x, y, m, n0) }
+}
+
+// Each call takes buffers of one length, which its caller checked with the
+// width, and a pointer to `n0`, which its routine reads as one word. `proofs/`
+// describes each to its proof.
+
+unsafe fn nohw_call(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+    // SAFETY: the caller checked the lengths and the width.
     unsafe {
-        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k))
+        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(
+            z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len(),
+        ))
+    };
+}
+
+unsafe fn mul4x_call(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+    // SAFETY: as `nohw_call`.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" bn_mul4x_mont(
+            z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len(),
+        ))
+    };
+}
+
+unsafe fn mulx4x_call(
+    z: &mut [u64],
+    x: &[u64],
+    y: &[u64],
+    m: &[u64],
+    n0: u64,
+    _token: HaveBmi2Adx,
+) {
+    // SAFETY: as `nohw_call`, and the token proves the CPU has the BMI2 and
+    // ADX that the routine runs.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(
+            z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len(),
+        ))
+    };
+}
+
+unsafe fn sqr8x_call(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
+    // SAFETY: as `nohw_call`. The routine ignores its third argument.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(
+            z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, m.len(),
+        ))
+    };
+}
+
+unsafe fn sqrx8x_call(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, _token: HaveBmi2Adx) {
+    // SAFETY: as `mulx4x_call`. The routine ignores its third argument.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(
+            z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, m.len(),
+        ))
     };
 }
 

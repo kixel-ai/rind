@@ -193,7 +193,8 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
             core::cmp::Ordering::Equal => {}
         }
         let key = for_set!(alg, Set => {
-            rind::kem::DecapsulationKey::<Set>::new(bytes).map_err(KeyRejected::rind)?
+            rind::kem::DecapsulationKey::<Set>::new(bytes)
+                .map_err(|error| KeyRejected::unexpected_error().because(error))?
         });
         Ok(Self {
             algorithm: alg,
@@ -224,7 +225,7 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
     /// Decapsulates `ciphertext`, which fails only if it is the wrong
     /// length: a ciphertext altered or made for another key yields an
     /// unrelated secret (FIPS 203's implicit rejection).
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "aws-lc-rs takes the ciphertext by value, so a drop-in does too"
     )]
@@ -293,7 +294,8 @@ impl<Id: AlgorithmIdentifier> EncapsulationKey<Id> {
             core::cmp::Ordering::Equal => {}
         }
         let key = for_set!(alg, Set => {
-            rind::kem::EncapsulationKey::<Set>::new(bytes).map_err(KeyRejected::rind)?
+            rind::kem::EncapsulationKey::<Set>::new(bytes)
+                .map_err(|error| KeyRejected::unexpected_error().because(error))?
         });
         Ok(Self {
             algorithm: alg,

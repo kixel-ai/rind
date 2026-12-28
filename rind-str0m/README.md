@@ -1,10 +1,9 @@
 <h1 align="center">rind-str0m</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-str0m)](https://crates.io/crates/rind-str0m)
 [![Documentation](https://img.shields.io/docsrs/rind-str0m)](https://docs.rs/rind-str0m/)
 
-This crate provides a `CryptoProvider` for [str0m](https://github.com/algesten/str0m), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate provides a `CryptoProvider` for [str0m](https://github.com/algesten/str0m), backed by [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
 
 Build str0m with `default-features = false`, since its default features compile aws-lc-rs:
 

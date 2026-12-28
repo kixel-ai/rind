@@ -2,7 +2,7 @@
 
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
-`Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
+`QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
 `HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
 and `EcdsaDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
@@ -31,13 +31,14 @@ models `VgState::uninit` as returning bytes no proof can read, since Rust does n
 say what they are. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
-`PrivateKey` reaches each curve's `Agree` impl through function pointers
-(`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
-cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas
-cannot translate. `Rind/X86_64/Dispatch.lean` models the agreement dispatch
-and the AES header-protection statics, and `Rind/X86_64/QuicDispatch.lean` the
-rest of the header-protection dispatch, by hand, in Lean definitions beside
-the Rust they model, with an agreement `Algorithm` as which static it is.
+`HeaderProtectionKey` reaches each cipher's `Mask` impl through function
+pointers (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas cannot
+translate. `Rind/X86_64/AesQuicDispatch.lean` models the AES header-protection
+statics, and `Rind/X86_64/QuicDispatch.lean` the rest of that dispatch, by
+hand, in Lean definitions beside the Rust they model. Key agreement and HPKE
+`match` on enums instead, so Aeneas translates their dispatch.
+`Rind/X86_64/HpkeSetup.lean` models only `agreement::PublicKey::from_spki`,
+over DER's own translation.
 The signature API's `ecdsa::KeyPair` reaches each curve's code, and
 `ecdsa::PublicKey` each ECDSA key's parser and verifier, through function
 pointers; `Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also
@@ -68,17 +69,22 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
 | `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
-| `argon2-model` | `Argon2/FunsExternal`'s memory |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
 | `rsa-model` | `RsaDispatch`'s loading and verification, its DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
-| `argon-block` | the Argon2 kernels |
 
-`digest-model` to `argon2-model` run Portable's translation and `aead-model`
-to `rsa-model` MCU's. `admin/prove` generates every target's copy of those
-models from x86_64's file, over that target's own kernels.
+`digest-model` to `hp-model` run Portable's translation and `aead-model` to
+`rsa-model` MCU's. `admin/prove` generates every target's copy of those models
+from x86_64's file, over that target's own kernels.
+
+On x86_64 and aarch64, `admin/prove` also copies `AeadDispatch` and
+`QuicDispatch` into `ChaChaApi`. Its `TypesExternal` and `FunsExternal`
+leave AES opaque so the ChaCha20-Poly1305 and QUIC header protection proofs
+can use these dispatch models without depending on the AES models.
+[Monomorphic AEAD](/quest/m1/foundations/monomorphic-aead.md) can retire
+the second translation once the proofs stay independent without it.
 
 A model that proofs must not see through, such as the entry guard, is an
 `opaque` with a value: compiled code runs the value and no proof can use it.
@@ -88,9 +94,8 @@ rest of it, and `Rind/ReuseCache/TypesExternal.lean` states what the proofs
 assume of the type and of its six methods over those two. A use calls each of
 the six at most once, so no proof can rest on two calls agreeing, which other
 threads could make untrue. `cargo test -p rind-loom` checks the assumptions
-against the Rust, over every interleaving of two threads. No human has signed
-them yet, so `admin/lean-reviewed` leaves that file out and every theorem
-resting on it stays blocked.
+against the Rust, over every interleaving of two threads. No theorem resting
+on them earns a ✓ until the maintainer signs them.
 
 The contract holds for any invariant of a cache, but only if all its uses take
 the same one, which it cannot say. So it is private, and each key type has one
@@ -101,19 +106,16 @@ invariant.
 
 Nothing runs these, for the reason given:
 
-- **They call assembly, which Lean only declares**: the agreement `Dispatch`,
-  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
+- **They call assembly, which Lean only declares**: `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
   `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
   PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `RandomizedNonceKey`'s seal.
 - **They have no value to compare**: `VgState::uninit`.
-- **They need a fault**: Argon2's refused allocation.
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
-  replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
-  ones: `AesGcmModel` and `GhashModel`.
+  replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
+  `GhashModel`.

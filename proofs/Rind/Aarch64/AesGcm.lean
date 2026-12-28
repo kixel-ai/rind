@@ -16,9 +16,7 @@ the message's blocks, each rounded up, number at most 15 sealing or 31
 opening, is Vale's GCTR and `gcm_hash` from the counter block it is given,
 so `tagged` with a 96-bit nonce is `gcm_encrypt_LE` and `gcm_decrypt_LE`.
 `Rind.Aarch64.AesGcmLong` covers longer messages, which run `cipher`'s
-stitched kernels, s2n-bignum's or for AES-192 on cores with SHA3 rind's
-copies of aws-lc's eight-way ones, or for AES-192 on cores without SHA3,
-`composed`.
+stitched kernels from s2n-bignum, or for AES-192 `composed`.
 -/
 
 namespace rind.aarch64

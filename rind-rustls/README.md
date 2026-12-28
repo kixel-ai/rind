@@ -1,10 +1,22 @@
 <h1 align="center">rind-rustls</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-rustls)](https://crates.io/crates/rind-rustls)
 [![Documentation](https://img.shields.io/docsrs/rind-rustls)](https://docs.rs/rind-rustls/)
 
-This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
+
+Its API is rustls's `crypto::aws_lc_rs` provider's, item for item, so
+replacing `rustls::crypto::aws_lc_rs` with `rind_rustls` changes no other code.
+
+Pick the change that fits:
+
+- **A binary that uses rustls**, directly or through a crate such as reqwest:
+  [install the provider](#install-it) once at startup.
+- **A library**: [pass the provider](#pass-it-to-one-config) to each config, and leave the process default to the binary.
+- **A binary whose dependencies hard-wire ring or aws-lc-rs**, such as sqlx:
+  patch them with [rind-ring](https://github.com/kixel-ai/rind/blob/main/rind-ring/README.md#patch-a-whole-tree) or [rind-aws-lc-rs](https://github.com/kixel-ai/rind/blob/main/rind-aws-lc-rs/README.md#patch-a-whole-tree) instead.
+
+## Install it
 
 Turn off rustls's default features, which compile aws-lc-rs, and add this crate:
 
@@ -14,7 +26,7 @@ rustls = { version = "0.23", default-features = false, features = ["std", "tls12
 rind-rustls = "0.23"
 ```
 
-Use it like:
+Install it before anything builds a TLS config:
 
 ```rust
 rind_rustls::default_provider().install_default().unwrap();
@@ -22,11 +34,79 @@ rind_rustls::default_provider().install_default().unwrap();
 
 And then use rustls as normal.
 
-Its API is rustls's `crypto::aws_lc_rs` provider's, item for item, so
-replacing `rustls::crypto::aws_lc_rs` with `rind_rustls` changes no other code.
+A second `install_default` in one process fails, so that `unwrap` panics in the
+second test of a test binary. Tests can install it through a helper that
+ignores the error:
+
+```rust
+fn install_rind() {
+    let _ = rind_rustls::default_provider().install_default();
+}
+```
+
+## Pass it to one config
+
+A library should not install a process default. It can pass the provider to
+each config it builds:
+
+```rust
+use std::sync::Arc;
+
+let config = rustls::ClientConfig::builder_with_provider(Arc::new(rind_rustls::default_provider()))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(rustls::RootCertStore::empty())
+    .with_no_client_auth();
+```
+
+## Crates above rustls
+
+Each turns on a crypto library by default. These lines leave it off. For
+reqwest, install the provider as above:
+
+```toml
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rind-rustls = "0.23"
+```
+
+For hyper-rustls, pass it to a `with_provider_and_*` method of
+`HttpsConnectorBuilder`, such as `with_provider_and_webpki_roots`:
+
+```toml
+[dependencies]
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12", "webpki-tokio"] }
+rind-rustls = "0.23"
+```
+
+For tokio-rustls, give its `TlsConnector` or `TlsAcceptor` a config built on
+the provider:
+
+```toml
+[dependencies]
+tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12"] }
+rind-rustls = "0.23"
+```
+
+For TLS 1.3 alone, turn off this crate's `tls12` feature too:
+
+```toml
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+rind-rustls = { version = "0.23", default-features = false, features = ["std"] }
+```
+
+[docs/migrating/guide.md](https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md#crates-with-their-own-crypto-backend)
+lists more crates and the features of each that avoid ring and aws-lc-rs.
+Neither command should then print a tree:
+
+```sh
+cargo tree --target all -e normal,build -i ring
+cargo tree --target all -e normal,build -i aws-lc-rs
+```
+
 A dependency that turns on rustls's `aws_lc_rs` or `ring` feature still
-compiles that library; [docs/migrating/guide.md](https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md#crates-with-their-own-crypto-backend)
-says which features of each such crate avoid it.
+compiles that library.
 
 ## Small records on Apple silicon
 

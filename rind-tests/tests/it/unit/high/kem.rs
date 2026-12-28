@@ -6,11 +6,11 @@ use alloc::vec::Vec;
 use rind::Error;
 use rind::kem::*;
 #[cfg(not(target_os = "none"))]
+use rind_test_support::vectors::{Acvp, ExpectedResult, acvp, cctv, wycheproof};
+#[cfg(not(target_os = "none"))]
 use serde::Deserialize;
 
 use crate::unit::ct;
-#[cfg(not(target_os = "none"))]
-use crate::vectors::{Acvp, Expected, acvp, cctv, wycheproof};
 
 /// Runs the generic test `f` for every parameter set.
 macro_rules! each_set {
@@ -38,7 +38,7 @@ struct KemTest {
     c: Vec<u8>,
     #[serde(default, rename = "K", with = "hex::serde")]
     k: Vec<u8>,
-    result: Expected,
+    result: ExpectedResult,
 }
 
 fn name<A: MlKem>() -> &'static str {
@@ -124,7 +124,7 @@ fn wycheproof_keygen() {
     fn check<A: MlKem>() {
         let file = format!("mlkem_{}_keygen_seed_test.json", size::<A>());
         for test in wycheproof::<KemTest>(&file) {
-            assert_eq!(test.result, Expected::Valid, "{}", test.id);
+            assert_eq!(test.result, ExpectedResult::Valid, "{}", test.id);
             let key = DecapsulationKey::<A>::from_seed(&test.seed).unwrap();
             assert_eq!(ct::into_public(key.to_bytes()).as_ref(), &test.dk);
             assert_eq!(key.public_key().as_ref(), &test.ek);
@@ -147,11 +147,11 @@ fn wycheproof_encaps() {
         for test in wycheproof::<KemTest>(&file) {
             let result = EncapsulationKey::<A>::new(&test.ek).map(|key| encaps(&key, &test.m));
             match (test.result, &result) {
-                (Expected::Valid, Ok((secret, ciphertext))) => {
+                (ExpectedResult::Valid, Ok((secret, ciphertext))) => {
                     assert_eq!(secret, &test.k, "{}", test.id);
                     assert_eq!(ciphertext.as_ref(), &test.c, "{}", test.id);
                 }
-                (Expected::Invalid, Err(Error::KeyRejected(_))) => {}
+                (ExpectedResult::Invalid, Err(Error::KeyRejected(_))) => {}
                 _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
             }
         }
@@ -220,11 +220,11 @@ fn a_message_takes_the_callers_bytes() {
     assert_eq!(bytes, [0; 32]);
 }
 
-// Debug names the type and prints none of the secret.
+// Debug prints none of the secret, so two messages print alike.
 #[test]
 fn a_message_does_not_debug_print_its_bytes() {
-    let message = Message::from_random_bytes(&mut [0x5a; 32]);
-    assert_eq!(format!("{message:?}"), "Message(..)");
+    let shown = |byte| format!("{:?}", Message::from_random_bytes(&mut [byte; 32]));
+    assert_eq!(shown(0x5a), shown(0xa5));
 }
 
 // Decapsulation from the expanded key, which `DecapsulationKey::new`
@@ -235,14 +235,14 @@ fn wycheproof_semi_expanded_decaps() {
         let file = format!("mlkem_{}_semi_expanded_decaps_test.json", size::<A>());
         for test in wycheproof::<KemTest>(&file) {
             let Some(key) = expanded::<A>(&test.dk) else {
-                assert_eq!(test.result, Expected::Invalid, "{}", test.id);
+                assert_eq!(test.result, ExpectedResult::Invalid, "{}", test.id);
                 continue;
             };
             assert_eq!(key.public_key().as_ref(), &test.ek, "{}", test.id);
             let result = decapsulate(&key, &test.c);
             match (test.result, &result) {
-                (Expected::Valid, Ok(secret)) => assert_eq!(secret, &test.k, "{}", test.id),
-                (Expected::Invalid, Err(Error::WrongLength)) => {}
+                (ExpectedResult::Valid, Ok(secret)) => assert_eq!(secret, &test.k, "{}", test.id),
+                (ExpectedResult::Invalid, Err(Error::WrongLength)) => {}
                 _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
             }
         }
@@ -306,7 +306,7 @@ fn cctv_strcmp() {
 // PKCS#8 ones, so of the keys it takes the seeds.
 #[test]
 fn boringssl_evp() {
-    use crate::file_test::tests;
+    use rind_test_support::vectors::file_test::tests;
 
     fn check<A: MlKem>() {
         let mut keys = std::collections::HashMap::new();
@@ -825,8 +825,7 @@ mod crosscheck {
 /// as its values in order.
 #[cfg(not(target_os = "none"))]
 fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
-    let path = format!("{}.zst", cctv(name));
-    let text = std::io::read_to_string(crate::vectors::open_zst(&path)).unwrap();
+    let text = std::io::read_to_string(cctv(name)).unwrap();
     let records: Vec<_> = text
         .split("\n\n")
         .map(|record| {
@@ -840,7 +839,7 @@ fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
         })
         .filter(|record| !record.is_empty())
         .collect();
-    assert!(!records.is_empty(), "{path} has no records");
+    assert!(!records.is_empty(), "{name} has no records");
     records
 }
 
@@ -852,4 +851,30 @@ fn cctv_value<'a>(record: &'a [(String, Vec<u8>)], name: &str) -> &'a [u8] {
         .find(|(n, _)| n == name)
         .unwrap_or_else(|| panic!("record lacks {name}"))
         .1
+}
+
+// A caller generic over the algorithm may rely on the auto traits of every key,
+// ciphertext, and secret. Compiling it is the test.
+#[test]
+fn generic_auto_traits() {
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+
+    fn all<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static>() {}
+    fn every<A: Algorithm>() {
+        all::<DecapsulationKey<A>>();
+        all::<EncapsulationKey<A>>();
+        all::<Seed<A>>();
+        all::<Ciphertext<A>>();
+        all::<SharedSecret<A>>();
+    }
+    fn expanded<A: MlKem>() {
+        every::<A>();
+        all::<DecapsulationKeyBytes<A>>();
+    }
+    // The concrete markers are unwind-safe too, independently of the
+    // explicit wrapper impls checked by `every` for generic callers.
+    all::<XWing>();
+    each_set!(all);
+    every::<XWing>();
+    each_set!(expanded);
 }

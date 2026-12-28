@@ -5,9 +5,9 @@ use rind::{
     aead::{AES_128_GCM, Nonce, gcm::*},
     cipher::AES_128,
 };
+use rind_test_support::vectors::*;
 
 use crate::aws_lc::aes_algorithm;
-use crate::vectors::*;
 
 fn iv(iv: &[u8]) -> Iv<'_> {
     Iv::assume_unique_for_key(iv).unwrap()
@@ -16,7 +16,7 @@ fn iv(iv: &[u8]) -> Iv<'_> {
 #[test]
 fn acvp() {
     for name in ["ACVP-AES-GCM-1.0", "ACVP-AES-GMAC-1.0"] {
-        for group in crate::vectors::acvp(name) {
+        for group in rind_test_support::vectors::acvp(name) {
             assert_eq!(group.str("ivGen"), "external");
             let tag_len = match group.int("tagLen") {
                 128 => TagLength::Full,
@@ -131,7 +131,7 @@ fn cavp() {
 
     for file in ["gcmDecrypt128", "gcmDecrypt192", "gcmDecrypt256"] {
         process_cavp(
-            format!("../thirdparty/vectors/cavp/gcm/{file}.rsp"),
+            &format!("vectors/cavp/gcm/{file}.rsp"),
             &mut State::default(),
         );
     }
@@ -144,10 +144,7 @@ fn cavp() {
             encrypt: true,
             ..Default::default()
         };
-        process_cavp(
-            format!("../thirdparty/vectors/cavp/gcm/{file}.rsp"),
-            &mut state,
-        );
+        process_cavp(&format!("vectors/cavp/gcm/{file}.rsp"), &mut state);
     }
 }
 

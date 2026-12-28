@@ -45,30 +45,19 @@ impl Sha256State {
         crate::low::sha256_finish(&self.h, message, length)
     }
 
-    /// The hashes of the input so far followed by each of `messages`, one to
-    /// eight of equal length, as [`Self::finish_with`] gives them; those past
-    /// `messages` are unspecified. AVX2 runs eight at once, and aarch64's
-    /// SHA-256 instructions four.
-    #[cfg(feature = "slh-dsa")]
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "callers pass one to eight messages"
-    )]
-    pub(crate) fn finish_x8(&self, messages: &[&[u8]]) -> [[u8; Sha256Context::OUTPUT_SZ]; 8] {
-        let length = self.length(messages[0].len());
-        Entry::assert_held();
-        crate::low::sha256_finish_x8(&self.h, messages, length)
-    }
-
     /// The padding's length field for the input so far followed by `more` bytes.
     fn length(&self, more: usize) -> [u8; 8] {
         const BLOCK_SZ: usize = Sha256Context::BLOCK_SZ;
-        let bits = self
-            .nblocks
-            .checked_mul(BLOCK_SZ as u64)
-            .and_then(|bytes| bytes.checked_add(more as u64))
-            .and_then(|bytes| bytes.checked_mul(8))
-            .expect("excess data processed by hash function");
+        // Matches rather than calling `and_then`, which `proofs/` would have
+        // to model by hand.
+        let bits = match self.nblocks.checked_mul(BLOCK_SZ as u64) {
+            Some(bytes) => match bytes.checked_add(more as u64) {
+                Some(bytes) => bytes.checked_mul(8),
+                None => None,
+            },
+            None => None,
+        };
+        let bits = bits.expect("excess data processed by hash function");
         bits.to_be_bytes()
     }
 }

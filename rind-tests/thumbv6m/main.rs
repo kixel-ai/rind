@@ -31,7 +31,6 @@ mod runtime;
 mod unit {
     mod ct;
     pub(crate) mod high {
-        pub(crate) mod argon2;
         pub(crate) mod constant_time;
         pub(crate) mod hkdf;
         pub(crate) mod hpke;
@@ -87,13 +86,14 @@ mod unit {
 
 // What `rind/src/test/qemu.rs` names in rind.
 #[cfg(target_os = "none")]
-use rind::{aead, agreement, cipher, digest, ecdsa, ed25519, hkdf, hmac, key_wrap, pbkdf2};
+use rind::{
+    KeyPair, aead, agreement, cipher, digest, ecdsa, ed25519, hkdf, hmac, hpke, key_wrap, pbkdf2,
+};
 #[cfg(target_os = "none")]
 mod low {
     pub(crate) use crate::unit::ct_qemu;
 }
 #[cfg(target_os = "none")]
-#[allow(dead_code, reason = "admin/ct-qemu alone runs the rest")]
 #[path = "../../rind/src/test/qemu.rs"]
 mod qemu;
 
@@ -112,7 +112,6 @@ tests![
     unit::planted::planted_leak_branch,
     unit::planted::planted_leak_index,
     unit::planted::planted_leak_memcmp,
-    unit::high::argon2::secret_password,
     unit::high::constant_time::contents_stay_secret,
     unit::high::hkdf::secret_ikm,
     unit::high::hpke::secret_decapsulation,
@@ -126,16 +125,23 @@ tests![
     unit::high::signature::ed25519_seed_round_trips,
     unit::high::signature::ml_dsa_streams,
     unit::high::signature::rsa_signs_as_long_as_the_modulus,
-    unit::high::signature::slh_dsa_context,
+    qemu::ct_qemu_aead_pieces,
     qemu::ct_qemu_aes,
     qemu::ct_qemu_aes_gcm,
+    qemu::ct_qemu_agreement_keys,
     qemu::ct_qemu_chacha20_poly1305,
     qemu::ct_qemu_digest,
     qemu::ct_qemu_ecdh,
     qemu::ct_qemu_ecdsa,
+    qemu::ct_qemu_ecdsa_keys,
     qemu::ct_qemu_ed25519,
+    qemu::ct_qemu_ed25519_keys,
+    qemu::ct_qemu_failures,
     qemu::ct_qemu_hkdf,
+    qemu::ct_qemu_hkdf_keys,
     qemu::ct_qemu_hmac,
+    qemu::ct_qemu_hpke,
     qemu::ct_qemu_pbkdf2,
+    qemu::ct_qemu_streaming,
     qemu::ct_qemu_x25519,
 ];

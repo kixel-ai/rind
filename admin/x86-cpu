@@ -28,22 +28,8 @@ ARCHIVE = "target/x86-cpu-tests.tar"
 TESTS = "target/x86-cpu-tests.tsv"
 
 # Bound each invocation separately. On an EPYC 7763, which lacks AVX-512, SDE
-# took 39 minutes over the library binary on the slowest models, 29 of them
-# signing with SLH-DSA's SHAKE sets, whose eight-way Keccak it emulates. So
-# those run in an invocation of their own.
+# took about 10 minutes over the library binary on the slowest models.
 BINARY_TIMEOUT = 45 * 60
-SHAKE_SIGNING = "mid::slhdsa::tests::acvp_sig_gen::shake_"
-
-# Every model skips the differential tests of SLH-DSA's small-signature sets,
-# which took 1186 of the differential tests' 1413 seconds under Diamond Rapids on a Zen 3
-# host, mostly RustCrypto and fips205 signing as oracles. The fast sets run
-# the same hash kernels, `mid::slhdsa`'s ACVP tests check every set's
-# signatures byte for byte on each model, and these run natively in every
-# merge queue build.
-SKIP = []
-for _hash in ["sha2", "shake"]:
-    for _bits in [128, 192, 256]:
-        SKIP += ["--skip", f"slh_dsa_{_hash}_{_bits}s::sign_verify"]
 
 # The dispatch paths `rind/src/low/x86_64/cpu.rs` and `rind/src/low/mcdt.rs`
 # pick from cpuid. Each model's run asserts which it takes through
@@ -83,7 +69,7 @@ MODELS = [
     # and aws-lc's Montgomery multiplication.
     ("Prescott", "p4p", 353, ["MCDT"]),
     # Merom, the first Core 2, adds SSSE3 but not SSE4.1 or AES-NI, so it runs
-    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, SHA-1, and SHA-256, beside
+    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, and SHA-256, beside
     # Prescott's other paths. Saltwell selects the same paths.
     ("Merom", "mrm", 502, ["SSSE3", "MCDT"]),
     # Nehalem adds SSE4.1, so ChaCha20-Poly1305 runs in one pass, but still
@@ -150,23 +136,16 @@ MODELS = [
     ("Nova Lake", "nvl", 312, _AVX512 + ["FP16_VG_HMAC"]),
 ]
 
-# The AVX-512 VL models, on which SLH-DSA uses eight-way Keccak. One shard runs
-# SHAKE_SIGNING for all of them.
-SHAKE_MODELS = ("skx", "cnl", "icx", "gnr", "nvl")
 MODEL_SHARDS = 4
 
 
 def shards():
-    """x86-cpu.yml's `check` jobs, each a title and its (model, test args) runs."""
-    shake = [(m, [SHAKE_SIGNING]) for m in MODELS if m[1] in SHAKE_MODELS]
+    """The models each of x86-cpu.yml's `check` jobs runs."""
     # Longest first, each onto the shard with the least to do.
     packed = [[] for _ in range(MODEL_SHARDS)]
     for model in sorted(MODELS, key=lambda m: -m[2]):
-        args = ["--skip", SHAKE_SIGNING] if model[1] in SHAKE_MODELS else []
-        min(packed, key=lambda runs: sum(m[2] for m, _ in runs)).append((model, args))
-    return [("SLH-DSA SHAKE signing", shake)] + [
-        (", ".join(m[0] for m, _ in runs), runs) for runs in packed
-    ]
+        min(packed, key=lambda models: sum(m[2] for m in models)).append(model)
+    return packed
 
 
 # excludes 32-bit only parts
@@ -255,7 +234,7 @@ def run(model, exe, package, args, out):
     print(f"Running {exe} in {package} on {name}", file=out, flush=True)
     # In a session of its own, so a timeout kills SDE's instrumented child too.
     proc = subprocess.Popen(
-        ["sde", "-" + sde, "--", os.path.abspath(exe)] + SKIP + args,
+        ["sde", "-" + sde, "--", os.path.abspath(exe)] + args,
         cwd=package,
         env=env,
         stdout=out,
@@ -274,19 +253,17 @@ def run(model, exe, package, args, out):
             proc.wait()
 
 
-def run_archive(runs):
-    """Runs ARCHIVE's tests for each (model, test args), and exits 1 if any failed."""
+def run_archive(models, args=()):
+    """Runs ARCHIVE's tests on each model, passing each binary `args`, and exits 1 if any failed."""
     with tarfile.open(ARCHIVE) as tar:
         tar.extractall(filter="tar")
     # The binaries hold their CARGO_MANIFEST_DIR as an absolute path, which
     # holds because x86-cpu.yml's jobs check out to the same path.
     failed = []
-    for model, args in runs:
+    for model in models:
         for exe, package in tests():
-            split = package == "rind" and not args
-            for run_args in [["--skip", SHAKE_SIGNING], [SHAKE_SIGNING]] if split else [args]:
-                if not run(model, exe, package, run_args, sys.stdout):
-                    failed.append(f"{exe} on {model[0]}")
+            if not run(model, exe, package, list(args), sys.stdout):
+                failed.append(f"{exe} on {model[0]}")
     if failed:
         sys.exit("Failed:\n" + "\n".join(failed))
 
@@ -350,7 +327,7 @@ elif mode == "markdown-table":
 elif mode == "matrix":
     if sys.argv[2:]:
         sys.exit("usage: admin/x86-cpu matrix")
-    print(json.dumps([dict(shard=i, title=title) for i, (title, _) in enumerate(shards())]))
+    print(json.dumps([dict(shard=i, title=", ".join(m[0] for m in models)) for i, models in enumerate(shards())]))
 elif mode == "archive":
     tests = build()
     with tarfile.open(ARCHIVE, "w") as tar:
@@ -362,12 +339,12 @@ elif mode == "shard":
     indices = [str(i) for i in range(len(shards()))]
     if len(sys.argv) != 3 or sys.argv[2] not in indices:
         sys.exit("usage: admin/x86-cpu shard " + "|".join(indices))
-    run_archive(shards()[int(sys.argv[2])][1])
+    run_archive(shards()[int(sys.argv[2])])
 elif mode == "test":
     flag, *args = sys.argv[2:]
     model = next((m for m in MODELS if "-" + m[1] == flag), None)
     if model is None:
         sys.exit(f"{flag} is no model of MODELS: " + ", ".join("-" + m[1] for m in MODELS))
-    run_archive([(model, args)])
+    run_archive([model], args)
 else:
     sys.exit(f"unknown mode {mode}")

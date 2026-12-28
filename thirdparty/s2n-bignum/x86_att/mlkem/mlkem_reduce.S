@@ -42,12 +42,12 @@ S2N_BN_SYMBOL(mlkem_reduce):
 
         // Load 3329 (0x0D01) into all elements of %ymm0:
         movl $0x0D010D01, %eax
-        vmovd %eax, %xmm0
+        movd %eax, %xmm0
         vpbroadcastd %xmm0, %ymm0
 
         // Load 20159 (0x4EBF) into all elements of %ymm1:
         movl $0x4EBF4EBF, %eax
-        vmovd %eax, %xmm1
+        movd %eax, %xmm1
         vpbroadcastd %xmm1, %ymm1
 
         // We process 128 coefficients (8 %ymm regs) at once.

@@ -4,13 +4,10 @@
 //! public key, signature, and message.
 //!
 //! The first byte picks the algorithm, and the rest is the key and the
-//! signature, each after a big-endian 16-bit length, then the message. For
-//! SLH-DSA with the selector's high bit set, a length-prefixed context
-//! follows the signature.
+//! signature, each after a big-endian 16-bit length, then the message.
 //! rind must never accept a signature aws-lc-rs refuses, and refuses one it
 //! accepts only for a key it refuses by design. RSA-PSS with any salt length,
-//! which aws-lc-rs does not expose, is checked against aws-lc's, and SLH-DSA,
-//! which aws-lc lacks, against RustCrypto's.
+//! which aws-lc-rs does not expose, is checked against aws-lc's.
 //!
 //! An independent oracle must accept every signature rind accepts: this
 //! tier's for Ed25519 and the NIST curves, and RustCrypto's `rsa` and
@@ -19,7 +16,6 @@
 
 use aws_lc_rs::digest;
 use aws_lc_rs::signature::{self as theirs, UnparsedPublicKey};
-use curve25519_dalek::edwards::CompressedEdwardsY;
 use der::{spki, spki_parameters, trailing};
 use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
@@ -40,22 +36,8 @@ fuzz_target!(|data: &[u8]| {
     let Some((signature, message)) = split(rest) else {
         return;
     };
-    let with_context = (160..=171).contains(&selector);
-    let selector = if with_context {
-        selector & 0x7f
-    } else {
-        selector
-    };
     let Some((ours, theirs)) = algorithm(selector) else {
         return;
-    };
-    let (context, message) = if with_context {
-        let Some(parts) = split(message) else {
-            return;
-        };
-        parts
-    } else {
-        (&[][..], message)
     };
 
     let accepted = match theirs {
@@ -63,9 +45,8 @@ fuzz_target!(|data: &[u8]| {
             .verify(message, signature)
             .is_ok(),
         Theirs::PssAnySalt(hash, md) => pss_any_salt(hash, md, key, message, signature),
-        Theirs::SlhDsa(verify) => verify(key, context, message, signature),
     };
-    match ours.verify(key, context, message, signature) {
+    match ours.verify(key, message, signature) {
         Ok(verified) => {
             assert_eq!(verified, accepted);
             if let Some(independent) = independent(selector).filter(|_| verified) {
@@ -91,23 +72,13 @@ enum Ours {
     MlDsa44,
     MlDsa65,
     MlDsa87,
-    SlhDsa(SlhDsaVerify<Result<bool, Error>>),
 }
-
-/// SLH-DSA verification of `(key, context, message, signature)`.
-type SlhDsaVerify<T> = fn(&[u8], &[u8], &[u8], &[u8]) -> T;
 
 impl Ours {
     /// Whether `signature` verifies over `message`, or an error if rind
     /// refuses `key`: as it loads it, or for RSA as it verifies, with a
     /// modulus below the algorithm's floor.
-    fn verify(
-        self,
-        key: &[u8],
-        context: &[u8],
-        message: &[u8],
-        signature: &[u8],
-    ) -> Result<bool, Error> {
+    fn verify(self, key: &[u8], message: &[u8], signature: &[u8]) -> Result<bool, Error> {
         let verified = match self {
             Self::Ecdsa(algorithm) => {
                 ecdsa::PublicKey::new(algorithm, key)?.verify(message, signature)
@@ -131,7 +102,6 @@ impl Ours {
             Self::MlDsa87 => {
                 ml_dsa::PublicKey::<MlDsa87>::new(key)?.verify(&[], message, signature)
             }
-            Self::SlhDsa(verify) => return verify(key, context, message, signature),
         };
         Ok(verified.is_ok())
     }
@@ -152,36 +122,6 @@ enum Theirs {
         &'static digest::Algorithm,
         unsafe extern "C" fn() -> *const aws_lc_sys::EVP_MD,
     ),
-    /// RustCrypto's pure SLH-DSA.
-    SlhDsa(SlhDsaVerify<bool>),
-}
-
-/// Whether rind verifies `signature` with SLH-DSA parameter set `P`, or an
-/// error if it refuses `key`.
-fn our_slh_dsa<P: rind::slh_dsa::ParameterSet>(
-    key: &[u8],
-    context: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> Result<bool, Error> {
-    let key = rind::slh_dsa::PublicKey::<P>::new(key)?;
-    Ok(key.verify(context, message, signature).is_ok())
-}
-
-/// Whether RustCrypto verifies `signature` with SLH-DSA parameter set `P`.
-fn slh_dsa<P: slh_dsa::ParameterSet>(
-    key: &[u8],
-    context: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> bool {
-    let key = slh_dsa::VerifyingKey::<P>::try_from(key);
-    let signature = slh_dsa::Signature::<P>::try_from(signature);
-    let (Ok(key), Ok(signature)) = (key, signature) else {
-        return false;
-    };
-    key.try_verify_with_context(message, context, &signature)
-        .is_ok()
 }
 
 /// Whether aws-lc verifies `signature` with RSA-PSS and any salt length,
@@ -366,54 +306,6 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
         29 => (Ours::MlDsa44, Theirs::Rs(&theirs::ML_DSA_44)),
         30 => (Ours::MlDsa65, Theirs::Rs(&theirs::ML_DSA_65)),
         31 => (Ours::MlDsa87, Theirs::Rs(&theirs::ML_DSA_87)),
-        32 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_128s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_128s>),
-        ),
-        33 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_128f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_128f>),
-        ),
-        34 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_192s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_192s>),
-        ),
-        35 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_192f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_192f>),
-        ),
-        36 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_256s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_256s>),
-        ),
-        37 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaSha2_256f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Sha2_256f>),
-        ),
-        38 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake128s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake128s>),
-        ),
-        39 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake128f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake128f>),
-        ),
-        40 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake192s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake192s>),
-        ),
-        41 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake192f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake192f>),
-        ),
-        42 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake256s>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake256s>),
-        ),
-        43 => (
-            Ours::SlhDsa(our_slh_dsa::<rind::slh_dsa::SlhDsaShake256f>),
-            Theirs::SlhDsa(slh_dsa::<slh_dsa::Shake256f>),
-        ),
         _ => return None,
     })
 }
@@ -422,8 +314,8 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
 /// signature)`.
 type Independent = fn(&[u8], &[u8], &[u8]) -> bool;
 
-/// The independent oracle for the algorithm `selector` picks, or `None` for
-/// SLH-DSA, which `algorithm` already checks against RustCrypto's alone.
+/// The independent oracle for the algorithm `selector` picks, or `None`
+/// where there is none.
 fn independent(selector: u8) -> Option<Independent> {
     use sha2::{Sha256, Sha384, Sha512};
     Some(match selector {
@@ -564,9 +456,12 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
         // and rind refuses a key of small order, under which signatures
         // nobody made verify.
         Ours::Ed25519 => match <[u8; 32]>::try_from(key) {
-            Ok(key) => CompressedEdwardsY(key)
-                .decompress()
-                .is_some_and(|point| point.is_small_order()),
+            Ok(key) => {
+                let curve = oracle::reference::edwards25519();
+                curve.decode(&key).is_some_and(|point| {
+                    curve.mul(&8u32.into(), &point) == oracle::reference::Edwards::identity()
+                })
+            }
             Err(_) => true,
         },
         // aws-lc-rs also takes a `SubjectPublicKeyInfo`; rind takes only the
@@ -574,7 +469,5 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
         Ours::MlDsa44 => key.len() != 1312,
         Ours::MlDsa65 => key.len() != 1952,
         Ours::MlDsa87 => key.len() != 2592,
-        // Any bytes of the key's length are one, on both sides.
-        Ours::SlhDsa(_) => false,
     }
 }

@@ -343,6 +343,47 @@ theorem store_unscaled (t : Reg) (n : Reg) (back : Fin 257) :
     simp [p, haddr, VG.Mem.write]
     all_goals simp [p, haddr]
 
+theorem strhW_refines (t n : Reg) (off : Fin 4096) : RindRefines execute (.strhW t n off) := by
+  apply (half_words t n off 0).1.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  let p := s.vg.gpr n + BitVec.ofNat 64 (2 * off.val)
+  have imm : extend (BitVec.ofNat 12 off.val) 64 <<< 1 = BitVec.ofNat 64 (2 * off.val) := by
+    apply BitVec.eq_of_toNat_eq
+    simp [extend, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+    omega
+  refine ⟨_, ?_, liftResult h (save h.toRelated p 2 ((s.vg.read .w t).setWidth 16))⟩
+  simp (disch := decide) only [execute, run,
+    decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
+    show (1 : BitVec 2).toNat = 1 by rfl, imm, p, State.read, ← h.gpr, ← h.mem,
+    BitVec.setWidth_setWidth_of_le]
+  rfl
+
+theorem sturhW_refines (t n : Reg) (back : Fin 257) : RindRefines execute (.sturhW t n back) := by
+  apply (half_words t n 0 back).2.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  let p := s.vg.gpr n - BitVec.ofNat 64 back.val
+  refine ⟨_, ?_, liftResult h (save h.toRelated p 2 ((s.vg.read .w t).setWidth 16))⟩
+  have hn := reg_lt n
+  have ht := reg_lt t
+  have hn31 : (n.index == 31) = false := by simp [Nat.ne_of_lt hn]
+  simp only [execute, run,
+    decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read,
+    p, hn31, ← h.gpr, ← h.mem, unscaled_offset back]
+  simp only [StateT.run_bind, Nat.ne_of_lt ht, beq_iff_eq, ↓reduceIte]
+  simp only [StateT.run, Option.bind_some, Option.bind_eq_bind, Function.comp_apply,
+    ← BitVec.sub_eq_add_neg]
+  rw [State.read, ← h.gpr, BitVec.setWidth_setWidth_of_le _ (by decide)]
+  rfl
+
 theorem store_unscaled_zero (n : Reg) (back : Fin 257) :
     RindRefines execute (.stur none n back) := by
   apply (sturZero_word n back).refines rfl

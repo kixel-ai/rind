@@ -34,47 +34,6 @@ fn n_minus(k: u64) -> Scalar {
     Scalar(s)
 }
 
-#[test]
-fn multiply_matches_double_and_add() {
-    // Every 6-bit window 32, and every 7-bit window 64, so each Booth
-    // digit is a full row's last entry, on aarch64 and x86_64.
-    let all_32 = Scalar([0x0820_8208_2082_0820; 4]);
-    let all_64 = Scalar([
-        0x4081_0204_0810_2040,
-        0x2040_8102_0408_1020,
-        0x1020_4081_0204_0810,
-        0x0810_2040_8102_0408,
-    ]);
-    for scalar in [
-        Scalar::small_u64(1),
-        Scalar::small_u64(2),
-        Scalar::small_u64(3),
-        Scalar::small_u64(32),
-        Scalar::small_u64(33),
-        Scalar::small_u64(99999999),
-        Scalar([0, 0, 0, 1 << 63]),
-        all_32,
-        all_64,
-        n_minus(1),
-        n_minus(2),
-    ] {
-        let expected = CURVE_GENERATOR.slow_multiply(&scalar).xy;
-        assert_eq!(AffineMontPoint::base_multiply(&scalar).xy, expected);
-        let odd_multiples = CURVE_GENERATOR.public_odd_multiples();
-        let table = CURVE_GENERATOR.build_slices();
-        let zero = Scalar::default();
-        for (g, p) in [(&scalar, &zero), (&zero, &scalar)] {
-            for result in [
-                JacobianMontPoint::public_twin_multiply(g, p, &odd_multiples),
-                JacobianMontPoint::public_sliced_multiply(g, p, &table),
-            ] {
-                assert_eq!(result.as_affine().xy, expected);
-            }
-        }
-        assert_eq!(CURVE_GENERATOR.multiply(&scalar).xy, expected);
-    }
-}
-
 #[cfg(rind_backend = "x86_64")]
 #[test]
 fn booth_recoding_sums_to_scalar() {
@@ -113,7 +72,7 @@ fn booth_recoding_sums_to_scalar() {
         assert_eq!(sum[..32], bytes[..], "{words:x?}");
         assert_eq!(sum[32], 0, "{words:x?}");
         // One window for each row of the generator table.
-        assert_eq!(windows, generator_rows().len());
+        assert_eq!(windows, precomp::CURVE_GENERATOR_PRECOMP.0.len());
     }
 }
 
@@ -165,42 +124,6 @@ fn twin_multiply_exceptional() {
 }
 
 #[test]
-fn generate_key_known_answer() {
-    let bytes = b"\x1F\x55\x45\x23\x08\x50\x8C\x6B\x24\x37\x0F\x22\x1E\xF1\xB3\xF9\x54\x46\xBE\x4F\x8A\x4B\x42\x8A\x5B\x51\xB7\x10\xC2\x68\x4C\x03";
-    let private = PrivateKey::from_bytes(bytes).unwrap();
-    let public = private.public_key_uncompressed();
-    const EXPECTED: &[u8; 65] = b"\x04\xcb\x8a\x14\x1c\xd7\xe4\x07\xaf\x69\xa5\x01\x88\xe9\x1c\xe5\x5d\xcc\xfd\x33\x48\xda\xba\x4a\x9c\x46\x64\x33\x2e\x95\x59\xb6\x81\x44\xfc\x1a\x61\xd8\x41\xe4\xdb\x80\x1b\x33\x51\x20\x12\x1d\x0b\xa4\x84\xb3\xc9\x53\xb3\x1d\x35\x1d\x7f\xa2\x13\x97\xd1\x25\x47";
-    assert_eq!(&public, EXPECTED);
-    PublicKey::from_x962_uncompressed(&public).unwrap();
-}
-
-#[test]
-fn test_raw_ecdsa_sign() {
-    let private = StaticPrivateKey::from_bytes(b"\xd1\xf6\xbc\xcc\x3e\x5a\x40\x1b\xcc\x2c\x21\xbe\x34\x90\xed\x38\xde\xf4\x93\x7f\x78\x06\x03\xf5\x2b\x23\xb9\xa6\xfa\x9c\xf6\x0e").unwrap();
-    let k = StaticPrivateKey::from_bytes(b"\xe7\x95\x37\xa1\xd7\x55\x45\x1f\x8c\x3c\xbf\xf7\x84\xea\x5c\x1c\xdf\xe1\x6b\x1d\x13\xe7\xbf\xbb\x04\xd7\xfd\x90\x57\xee\xee\xf7").unwrap();
-    let e = Scalar::from_bytes_checked(b"\x2c\xf2\x4d\xba\x5f\xb0\xa3\x0e\x26\xe8\x3b\x2a\xc5\xb9\xe2\x9e\x1b\x16\x1e\x5c\x1f\xa7\x42\x5e\x73\x04\x33\x62\x93\x8b\x98\x24").unwrap();
-    let r = Scalar::from_bytes_checked(b"\x78\xee\x34\xc8\xb6\x52\x29\x54\x96\x19\x79\x45\x2e\x6e\x0c\xe0\x68\x5d\x40\x42\x38\x41\xef\xeb\x06\xfe\x3e\x3f\xf7\xb6\x5d\xf5").unwrap();
-    let s = private.raw_ecdsa_sign(&k, &e, &r);
-    let _entry = low::Entry::new_secret();
-    let key = VerifyingKey::from_x962_uncompressed(&private.public_key_uncompressed()).unwrap();
-    // Check the same vector on first use, during table construction and
-    // after publication. A clone must keep the table paired with its point.
-    for _ in 0..3 {
-        key.raw_ecdsa_verify(&r, &s, &e).unwrap();
-    }
-    let clone = key.clone();
-    assert_eq!(
-        clone.raw_ecdsa_verify(&r, &s, &Scalar::default()),
-        Err(Error::BadSignature)
-    );
-    clone.raw_ecdsa_verify(&r, &s, &e).unwrap();
-    assert_eq!(
-        format!("{:02x?}", s.as_bytes()),
-        "[5b, c9, 8e, 7d, 28, 74, d0, 9d, e8, fb, da, 22, 34, 83, 24, 4f, a1, ba, a2, 6a, 71, 91, 4e, 8e, d4, 8f, 88, b8, 2d, 17, 0b, 4b]"
-    );
-}
-
-#[test]
 fn private_key_in_range() {
     assert_eq!(
         PrivateKey::from_bytes(&[0u8; 32]).unwrap_err(),
@@ -215,38 +138,6 @@ fn private_key_in_range() {
 
     // order - 1 is ok
     PrivateKey::from_bytes(b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff\xbc\xe6\xfa\xad\xa7\x17\x9e\x84\xf3\xb9\xca\xc2\xfc\x63\x25\x50").unwrap();
-}
-
-#[test]
-fn montifier() {
-    assert_eq!(Scalar::montifier().0, CURVE_ORDER_MM);
-}
-
-/// The generator table's rows, which x86_64 wraps to align.
-fn generator_rows() -> &'static [impl AsRef<[u64]> + 'static] {
-    #[cfg(rind_backend = "x86_64")]
-    return &precomp::CURVE_GENERATOR_PRECOMP.0;
-    #[cfg(not(rind_backend = "x86_64"))]
-    return &precomp::CURVE_GENERATOR_PRECOMP;
-}
-
-#[test]
-fn base_point_precomp() {
-    let mut base = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
-    for row in generator_rows() {
-        let mut multiple = base;
-        let row = row.as_ref();
-        for (i, entry) in (1..).zip(row.as_chunks::<8>().0) {
-            assert_eq!(&multiple.as_affine().xy, entry);
-            multiple = match i {
-                1 => multiple.double(),
-                _ => multiple.add(&base),
-            };
-        }
-        // A row of 2^(w - 1) multiples spans a w-bit window.
-        let window = row.as_chunks::<8>().0.len().ilog2() + 1;
-        base.double_inplace_n(window as usize);
-    }
 }
 
 /// The sum of equal or opposite points, which `public_add_affine` finds

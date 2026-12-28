@@ -1,25 +1,13 @@
-//! <h1 align="center">rind-jsonwebtoken</h1>
-//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
-//!
-//! This crate provides an integration between [jsonwebtoken](https://github.com/Keats/jsonwebtoken) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
-//!
-//! Use it like:
-//!
-//! ```rust
-//! rind_jsonwebtoken::DEFAULT_PROVIDER
-//!     .install_default()
-//!     .unwrap();
-//! ```
-//!
-//! And then use jsonwebtoken as normal.
-
+#![doc = include_str!("../README.md")]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
-    clippy::unwrap_used
+    clippy::unwrap_used,
+    missing_docs
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 use jsonwebtoken::crypto::{CryptoProvider, JwtSigner, JwtVerifier, KeyUtils};
@@ -72,8 +60,39 @@ fn signer<K: Sign + 'static>(algorithm: Algorithm, key: K) -> Box<dyn JwtSigner>
     Box::new(Keyed { algorithm, key })
 }
 
-fn verifier<K: Verify + 'static>(algorithm: Algorithm, key: K) -> Box<dyn JwtVerifier> {
-    Box::new(Keyed { algorithm, key })
+// Parse once, but report rejected keys at verify or try_sign, as aws_lc does.
+// Keep only the error on failure, never a copy of the supplied DER.
+fn verifier<K: Verify + 'static>(algorithm: Algorithm, key: RindResult<K>) -> Box<dyn JwtVerifier> {
+    match key {
+        Ok(key) => Box::new(Keyed { algorithm, key }),
+        Err(error) => Box::new(Keyed {
+            algorithm,
+            key: error,
+        }),
+    }
+}
+
+impl Verify for rind::Error {
+    fn verify_message(&self, _message: &[u8], _signature: &[u8]) -> RindResult<()> {
+        Err(*self)
+    }
+}
+
+struct RejectedRsaSigner {
+    algorithm: Algorithm,
+    error: Error,
+}
+
+impl Signer<Vec<u8>> for RejectedRsaSigner {
+    fn try_sign(&self, _message: &[u8]) -> std::result::Result<Vec<u8>, signature::Error> {
+        Err(signature::Error::from_source(self.error.clone()))
+    }
+}
+
+impl JwtSigner for RejectedRsaSigner {
+    fn algorithm(&self) -> Algorithm {
+        self.algorithm
+    }
 }
 
 fn new_signer(algorithm: &Algorithm, key: &EncodingKey) -> Result<Box<dyn JwtSigner>> {
@@ -87,9 +106,11 @@ fn new_signer(algorithm: &Algorithm, key: &EncodingKey) -> Result<Box<dyn JwtSig
         let key = EcdsaKeyPair::from_pkcs8(signing, der).map_err(|_| ErrorKind::InvalidEcdsaKey)?;
         Ok(signer(algorithm, key))
     };
-    let rsa = |padding: &'static RsaSigningAlgorithm| -> Result<Box<dyn JwtSigner>> {
-        let key = rsa_private_key(der)?;
-        Ok(signer(algorithm, (key, padding)))
+    let rsa = |padding: &'static RsaSigningAlgorithm| -> Box<dyn JwtSigner> {
+        match rsa_private_key(der) {
+            Ok(key) => signer(algorithm, (key, padding)),
+            Err(error) => Box::new(RejectedRsaSigner { algorithm, error }),
+        }
     };
 
     Ok(match algorithm {
@@ -103,12 +124,12 @@ fn new_signer(algorithm: &Algorithm, key: &EncodingKey) -> Result<Box<dyn JwtSig
             algorithm,
             Ed25519KeyPair::from_pkcs8(der).map_err(|_| ErrorKind::InvalidEddsaKey)?,
         ),
-        Algorithm::RS256 => rsa(&rsa::sign::PKCS1_SHA256)?,
-        Algorithm::RS384 => rsa(&rsa::sign::PKCS1_SHA384)?,
-        Algorithm::RS512 => rsa(&rsa::sign::PKCS1_SHA512)?,
-        Algorithm::PS256 => rsa(&rsa::sign::PSS_SHA256)?,
-        Algorithm::PS384 => rsa(&rsa::sign::PSS_SHA384)?,
-        Algorithm::PS512 => rsa(&rsa::sign::PSS_SHA512)?,
+        Algorithm::RS256 => rsa(&rsa::sign::PKCS1_SHA256),
+        Algorithm::RS384 => rsa(&rsa::sign::PKCS1_SHA384),
+        Algorithm::RS512 => rsa(&rsa::sign::PKCS1_SHA512),
+        Algorithm::PS256 => rsa(&rsa::sign::PSS_SHA256),
+        Algorithm::PS384 => rsa(&rsa::sign::PSS_SHA384),
+        Algorithm::PS512 => rsa(&rsa::sign::PSS_SHA512),
         _ => return Err(ErrorKind::InvalidAlgorithm.into()),
     })
 }
@@ -118,35 +139,28 @@ fn new_verifier(algorithm: &Algorithm, key: &DecodingKey) -> Result<Box<dyn JwtV
         return Err(ErrorKind::InvalidKeyFormat.into());
     }
 
-    // Parsing here refuses a malformed key before any token arrives.
     let algorithm = *algorithm;
     let ecdsa = |verification: &'static ecdsa::VerificationAlgorithm| {
         let der = key.try_get_as_bytes()?;
         // The point or SPKI, as aws-lc-rs's verifier takes either.
         let key = ecdsa::PublicKey::new(verification, der)
-            .or_else(|_| ecdsa::PublicKey::from_spki(verification, der))
-            .map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+            .or_else(|_| ecdsa::PublicKey::from_spki(verification, der));
         Ok::<_, Error>(verifier(algorithm, key))
     };
-    let rsa = |verification: &'static RsaVerificationAlgorithm| -> Result<Box<dyn JwtVerifier>> {
+    let rsa = |verification: &'static RsaVerificationAlgorithm| {
         let key = match key.kind() {
             // PKCS#1 or SPKI, as aws-lc-rs's verifier takes either.
-            DecodingKeyKind::SecretOrDer(der) => {
-                rsa::PublicKey::from_pkcs1(der).or_else(|_| rsa::PublicKey::from_spki(der))
-            }
+            DecodingKeyKind::SecretOrDer(der) => rsa_public_key(der),
             DecodingKeyKind::RsaModulusExponent { n, e } => {
                 rsa::PublicKey::from_components(&PublicKeyComponents { n, e })
             }
         };
-        Ok(verifier(
-            algorithm,
-            (key.map_err(invalid_rsa)?, verification),
-        ))
+        verifier(algorithm, key.map(|key| (key, verification)))
     };
 
     let hmac = |hmac_algorithm| -> Result<Box<dyn JwtVerifier>> {
         let key = hmac::Key::new(hmac_algorithm, key.try_get_as_bytes()?);
-        Ok(verifier(algorithm, key))
+        Ok(verifier(algorithm, Ok(key)))
     };
 
     Ok(match algorithm {
@@ -158,17 +172,15 @@ fn new_verifier(algorithm: &Algorithm, key: &DecodingKey) -> Result<Box<dyn JwtV
         Algorithm::EdDSA => {
             // The raw key or SPKI, as aws-lc-rs's verifier takes either.
             let der = key.try_get_as_bytes()?;
-            let key = ed25519::PublicKey::new(der)
-                .or_else(|_| ed25519::PublicKey::from_spki(der))
-                .map_err(|_| ErrorKind::InvalidEddsaKey)?;
+            let key = ed25519::PublicKey::new(der).or_else(|_| ed25519::PublicKey::from_spki(der));
             verifier(algorithm, key)
         }
-        Algorithm::RS256 => rsa(&rsa::verify::PKCS1_SHA256)?,
-        Algorithm::RS384 => rsa(&rsa::verify::PKCS1_SHA384)?,
-        Algorithm::RS512 => rsa(&rsa::verify::PKCS1_SHA512)?,
-        Algorithm::PS256 => rsa(&rsa::verify::PSS_SHA256)?,
-        Algorithm::PS384 => rsa(&rsa::verify::PSS_SHA384)?,
-        Algorithm::PS512 => rsa(&rsa::verify::PSS_SHA512)?,
+        Algorithm::RS256 => rsa(&rsa::verify::PKCS1_SHA256),
+        Algorithm::RS384 => rsa(&rsa::verify::PKCS1_SHA384),
+        Algorithm::RS512 => rsa(&rsa::verify::PKCS1_SHA512),
+        Algorithm::PS256 => rsa(&rsa::verify::PSS_SHA256),
+        Algorithm::PS384 => rsa(&rsa::verify::PSS_SHA384),
+        Algorithm::PS512 => rsa(&rsa::verify::PSS_SHA512),
         _ => return Err(ErrorKind::InvalidAlgorithm.into()),
     })
 }
@@ -276,10 +288,15 @@ fn rsa_pub_components_from_private_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)>
     rsa_pub_components_from_public_key(key.public_key().as_ref())
 }
 
+fn rsa_public_key(der: &[u8]) -> RindResult<rsa::PublicKey> {
+    rsa::PublicKey::from_pkcs1(der).or_else(|_| rsa::PublicKey::from_spki(der))
+}
+
 fn rsa_pub_components_from_public_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
-    // Refuses the keys rind cannot parse.
-    rsa::PublicKey::from_pkcs1(der).map_err(invalid_rsa)?;
-    let key = pkcs1::RsaPublicKeyRef::from_der(der).map_err(invalid_rsa)?;
+    // Normalize PKCS#1 and X.509 SPKI through rind, whose public key is
+    // always retained in PKCS#1 form for component extraction.
+    let public = rsa_public_key(der).map_err(invalid_rsa)?;
+    let key = pkcs1::RsaPublicKeyRef::from_der(public.as_ref()).map_err(invalid_rsa)?;
     Ok((
         key.modulus.as_bytes().to_vec(),
         key.public_exponent.as_bytes().to_vec(),

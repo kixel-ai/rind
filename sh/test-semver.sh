@@ -6,7 +6,7 @@ set -euo pipefail
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/sh" "$fixture/bin"
-cp sh/{adapter-versions,changed,semver}.sh "$fixture/sh/"
+cp sh/{adapter-versions,semver}.sh "$fixture/sh/"
 cargo=$(command -v cargo)
 # sh/semver.sh caches baselines, which the fixture keeps to itself.
 export REAL_CARGO=$cargo OUTER_PATH=$PATH CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} XDG_CACHE_HOME=$fixture/cache

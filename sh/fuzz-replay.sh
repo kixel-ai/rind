@@ -2,18 +2,12 @@
 # Replay a fuzz target's corpus once on each CPU tier of an architecture, so
 # the inputs the fuzzer found on the runner's own paths also check the others.
 # Each tier denies what the one before it denied and more, walking down the
-# tiers TESTING.md lists, since a faster path that needs only some of a tier's
+# tiers each architecture ships, since a faster path that needs only some of a tier's
 # denied features would otherwise still run. The target must take
 # `RIND_CPU_DISABLE_*`, as a build with `--cfg rind_cpu_disable` does. Extra
 # arguments go to libFuzzer.
 #
 # Usage: sh/fuzz-replay.sh ARCH TARGET CORPUS [ARGS...]
-#
-# Every replay has `keys` sign once per SLH-DSA set and kind of input (ML-DSA's
-# cheap arms sign every input), since an SLH-DSA signature costs seconds
-# natively and most of a minute under SDE or qemu, while the corpus holds
-# hundreds of keys and messages that sign; a tier's code runs with the first,
-# and the fuzzing runs sign every one.
 #
 # ARCH is the target's: x86_64, aarch64, or armv7, whose tiers a 32-bit ARM
 # host or an aarch64 host whose CPU has AArch32 runs natively where its CPU
@@ -117,5 +111,5 @@ for i in "${!tiers[@]}"; do
         via=" under qemu-arm"
     fi
     echo "==> replaying $corpus on $arch$via denying: ${deny[*]:-nothing}" >&2
-    env RIND_FUZZ_SIGN_ONCE=1 "${deny[@]}" "${tier_runner[@]}" "$target" -runs=0 "$@" "$corpus"
+    env "${deny[@]}" "${tier_runner[@]}" "$target" -runs=0 "$@" "$corpus"
 done

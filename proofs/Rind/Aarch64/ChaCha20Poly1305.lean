@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.ChaCha20Poly1305Open
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.ChaCha20Poly1305
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Poly1305Core
 public import Rind.Aarch64.CtEqual

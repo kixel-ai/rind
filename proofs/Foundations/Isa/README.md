@@ -97,24 +97,48 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Kraken has every form of 24 of the 101 x86_64 functions and blocks rind proves
-over RindIsa. All 24 are bound, 6,015 instructions: both constant-time
-comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
-radix conversions, the four-way Keccak permutation, the transposes that read
-four and eight SHA3 digests, the integer SHA-1 blocks, the scalar SHA-256 and
-SHA-512 blocks, the eight-way SHA-256 block and ten vpaes routines. Those are
+Every x86_64 function and block rind proves over RindIsa whose forms Kraken all
+has is bound: the 16-byte constant-time comparison, both zeroing loops, the
+scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
+blocks, the scalar SHA-256 and SHA-512 blocks and ten vpaes routines. The ten are
 the table preheat, the schedule's transform and mangle, the three round cores,
 and the one-block, CTR and CBC entries, which call the others. Every proof goes
-through the routine's return but those of the six `asm!` blocks, which have
-none: the comparisons, the Keccak permutation, the transposes and the
-eight-way SHA-256 block. `Enters` at each
+through the routine's return but that of the comparison, an `asm!` block, which
+has none. `Enters` at each
 caller, the wrapper and the specification each contract states are separate
 obligations. The vpaes specifications also rest on the `bv_decide` certificates
 `admin/check-bv-lrat` rechecks
 ([ledger](../../docs/ledger.md#bv_decide-certificates)), and the other
-fourteen routines on none.
+routines on none.
 [Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
 part of the contract and shows broken texts and calls the checker refuses.
+
+## Calls from Rust
+
+[Call](../../Rind/X86_64/Kraken/Call.lean) is the trusted rule for a Rust
+function that calls a routine. A `Call` names the Rust computation, the routine's
+code in rind's release build and a generated `CallDesc`. `Sound` lets Rust
+conclude what every Kraken run of that code reaches at the return address, in
+any program that holds it, at any address and from any state the `CallDesc`
+allows. It names no RindIsa program, VG semantics or encoder. Kraken has neither
+MXCSR nor opmask registers, which a call must keep, so the rule takes only
+instructions listed as changing neither.
+
+[Release](../../Rind/X86_64/Release/) holds that code, each instruction beside its
+bytes, and the statics it loads. Kraken runs assembly and has no decoder, so Lean
+does not prove that the bytes are the instructions. `admin/kraken-objects` takes
+the release build's bytes, relocations and statics, has GNU objdump read the
+bytes, and writes the file, whose text Kraken's own parser reads when Lean builds
+it. On Linux x86_64 `admin/prove lean` writes it again and fails on any
+difference. That script, objdump and the parser are trusted for this step.
+
+[Calls](../../Rind/X86_64/Kraken/Calls.lean) is the kernel-checked side.
+`sound` turns a routine's `Returns` into the premise of `Sound`, given
+`binds`, a kernel-evaluated match of the release's code with the routine's linked
+text, and that the call's entry state meets the contract's precondition.
+`possible` proves that every call with a `CallDesc` has a program that holds the
+code, an entry state and a result, without which the rule would prove `False`.
+[Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
 
 ## Instruction families
 
@@ -217,12 +241,11 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 893,359 of 986,130 instructions through 24,610 distinct
-encodings, leaving 92,771 unproved. Of the covered instructions, 1,063 have a
-RIP-relative operand that requires a linked displacement, 386 of them symbol
-LEAs the assembler encodes, and 5,342 are table-image reads. Including the
-operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-175,096 rows.
+The corpus run prints how many instructions have a witness, through how many
+distinct encodings, and how many have none. Of the covered ones, it counts
+those with a RIP-relative operand that requires a linked displacement, the
+symbol LEAs the assembler encodes, and the table-image reads. Objdump and Kraken's AT&T parser
+check each distinct encoding, the operand matrix and the RIP-relative forms.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed

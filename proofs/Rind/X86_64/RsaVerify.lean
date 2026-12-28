@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.RsaIfma
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
+/- armv7: public import Rind.Armv7.Mont -/
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 

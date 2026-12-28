@@ -1,5 +1,6 @@
 module
 public import VerifiedGarbage.Spec.Gcm
+public import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 public import Rind.BvAxioms
 public import Rind.Core
@@ -67,6 +68,56 @@ theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s 
 /-- error: expected closed inputs at getrandom.fillBorrowed s -/
 #guard_msgs in
 #check_witness noArguments using existentialInput
+
+opaque unmarked : Nat → Result Unit
+
+theorem unmarkedFact (_ : unmarked 0 = ok ()) : hypotheses_of% noArguments := trivial
+
+/--
+error: rind.witness.test.unmarked is not marked by a witness command, so no witness may assume what it returns
+-/
+#guard_msgs in
+#check_witness noArguments using unmarkedFact
+
+theorem unopened (_ : portable.low.entry.Entry.assert_held = ok ()) : hypotheses_of% noArguments := trivial
+
+/-- error: import all Rind.Portable.FunsExternal so rind.portable.low.entry.Entry.assert_held retains its opaque definition -/
+#guard_msgs in
+#check_witness noArguments using unopened
+
+opaque dispatched : Nat → Nat
+def model : Nat → Nat := id
+def other : Nat → Nat := id
+
+/-- error: a witness marker requires an external declaration, but rind.witness.test.dispatched is declared in Rind.HypothesisWitnessTest -/
+#guard_msgs in
+rind_dispatch_model dispatched := model
+
+-- A witnessed theorem of its own, as later tests need `noArguments` unwitnessed.
+theorem dispatches : True := trivial
+
+theorem dispatchedModel (_ : dispatched = model) : hypotheses_of% dispatches := trivial
+
+/-- error: rind.witness.test.dispatched is not marked by a witness command, so no witness may assume what it returns -/
+#guard_msgs in
+#check_witness dispatches using dispatchedModel
+
+theorem dispatchedOther (_ : dispatched = other) : hypotheses_of% noArguments := trivial
+
+/-- error: rind.witness.test.dispatched is not marked by a witness command, so no witness may assume what it returns -/
+#guard_msgs in
+#check_witness noArguments using dispatchedOther
+
+theorem dispatchedValue (_ : dispatched 0 = 0) : hypotheses_of% noArguments := trivial
+
+/-- error: rind.witness.test.dispatched is not marked by a witness command, so no witness may assume what it returns -/
+#guard_msgs in
+#check_witness noArguments using dispatchedValue
+
+def defined : Nat := 0
+/-- error: a witness marker requires an opaque declaration, but rind.witness.test.defined is not -/
+#guard_msgs in
+rind_external defined
 
 /-- error: witness has no additional dependency on propext -/
 #guard_msgs in

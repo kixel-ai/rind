@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Render checked VG contracts at their Rust call boundaries."""
 
+from collections import defaultdict
 import difflib
+from functools import cache
 import json
 import pathlib
 import re
 import runpy
 import subprocess
 import sys
+from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOW = ROOT / "rind/src/low"
@@ -36,6 +39,23 @@ def signature(text):
     return "".join(out) + text[at:]
 
 
+def declaration(arch, symbol, directory="vg"):
+    """What follows the name of a routine in its Rust declaration."""
+    abi = "sysv64" if arch == "x86_64" else "C"
+    decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{',
+                     (LOW / arch / directory / f"{symbol}.rs").read_text())
+    require(decl, f"no Rust declaration of {symbol}")
+    return signature(decl[1])
+
+
+def returned(arch, symbol):
+    """The type of integer that Rust declares a routine returns. A call's
+    `value` takes it, so it names every bit that AAPCS64 specifies and no other."""
+    result = declaration(arch, symbol).rpartition(")")[2].removeprefix("->")
+    require(result in ("u32", "u64", "usize"), f"{symbol} returns {result or 'nothing'}, which no `value` reads")
+    return result
+
+
 def contracts(lines):
     """Check the printer index and every typed Rust declaration, including VEX."""
     roots = runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"]
@@ -52,10 +72,7 @@ def contracts(lines):
         _, _, arch, short = name.split(".")
         if "rust" in row:
             directory = "avx_ifma" if short.startswith("vex") else "vg"
-            file = LOW / arch / directory / f"{symbol}.rs"
-            abi = "sysv64" if arch == "x86_64" else "C"
-            decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
-            require(decl and signature(decl[1]) == signature(row["rust"]), f"ABI mismatch for {name}")
+            require(declaration(arch, symbol, directory) == signature(row["rust"]), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
     return result
@@ -109,7 +126,7 @@ def pbkdf2Digest : Hash → Nat{sizes}
 
 def pbkdf2Stack : Hash → Nat{stacks}
 
-open abi aapcs64
+open abi model
 
 def pbkdf2Operands (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8) (hp : password.length ≤ 128)
     (hs : salt.length < 2 ^ 63) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
@@ -143,7 +160,7 @@ def pbkdf2():
     sources = "\n".join(f"-- rind.vg.aarch64.vg_pbkdf2_hmac_{v.lower()}{suffix}" for v, _, suffix, *_ in PBKDF2)
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgPbkdf2Linked
 public import Rind.Aarch64.VgCall
 public import VerifiedGarbage.Spec.Pbkdf2.Generic
 @[expose] public section
@@ -265,26 +282,20 @@ end rind.aarch64
 """
 
 
-def linked_modules(arch):
-    """The closed table imports program definitions, never their proofs."""
+@cache
+def descriptors(arch):
+    return {path.stem: runpy.run_path(str(path))
+            for path in sorted((ROOT / "admin/wrapper-abi/families" / ARCH[arch]).glob("Vg*.py"))}
+
+
+def linked_modules(arch, family):
+    """Only this closed table's program definitions, never their proofs."""
     isa = "X86_64" if arch == "x86_64" else "AArch64"
-    aead = "Fn" if arch == "x86_64" else "SealGather"
-    stream = "Fn" if arch == "x86_64" else "Stream"
-    # An x86_64 call's entry states are still those its VG contract admits.
-    leakage = ("Rind.Leakage",) if arch == "x86_64" else ()
-    modules = ("Rind.Abi", *leakage, f"VerifiedGarbage.TCB.{isa}.Target",
-               f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
-               f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
-    if arch == "aarch64":
-        modules += ("Rind.Aarch64.VgCallLayout", "Rind.Aarch64.Aapcs64", "Rind.CallLayout",
-                    "VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
-                    "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
-                    "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
-                    "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
-    else:
-        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
-                    "Cosim.ProgsX86_64Roots")
-    return modules
+    if arch == "aarch64" and family != "VgPbkdf2":
+        return ("Rind.Abi", "Rind.CallLayout", *descriptors(arch)[family]["imports"])
+    layout = ("Rind.Leakage",) if arch == "x86_64" else (
+        "Rind.Aarch64.VgCallLayout", "Rind.CallLayout")
+    return ("Rind.Abi", f"VerifiedGarbage.TCB.{isa}.Target", *layout, *descriptors(arch)[family]["imports"])
 
 
 # The AArch64 P-256 and P-384 calls: Rust receiver, VG program, the constant
@@ -352,13 +363,6 @@ def curve_call(c):
             "self pub e sig", f"{ty}.{method}", "Bool")
 
 
-def curve_inputs(c):
-    """The binders and names of the arguments the routine reads."""
-    binders, names, *_ = curve_call(c)
-    receiver = re.match(r"\(self : [\w.]+\)\s*", binders)
-    return binders[receiver.end():], names.removeprefix("self ")
-
-
 def curve_programs():
     """Evaluate VG's specifications out of the programs and tables the closed table names.
     `whnf` exposes the curve records nested in the public-key and verification
@@ -399,38 +403,36 @@ end rind.aarch64
 
 
 def curve_linkage(rows, bits):
-    """Close each AArch64 call on one curve through its ABI family."""
+    """Describe each AArch64 call on one curve, over the release build's words."""
     text = "\nsection\nopen abi aapcs64\n"
     for c in (c for c in CURVE_CALLS if c["bits"] == bits):
         require(("aarch64", c["sym"]) in rows, f"missing curve contract {c['sym']}")
         n = c["bits"] // 8
         width = 2 * n + 1
         binders, args, method, result = curve_call(c)
-        inputs, names = curve_inputs(c)
         # `scratch` is `[u64; 1024]`. Rust reads neither its contents nor `out` after a failure.
         if c["op"] == "verify":
-            regs = f""".ref (bytes pub)), (.x1, .ref (bytes e)), (.x2, .imm {n}), (.x3, .ref (bytes sig)),
-    (.x4, .out 8192)]
-  stack := {c['stack']}"""
-            view, value = "Vector (BitVec 8) 8192", "fun _ x0 => decide (x0.setWidth 32 = 1#32)"
+            regs = f"""(0, .ref (bytes pub)), (1, .ref (bytes e)), (2, .imm {n}), (3, .ref (bytes sig)),
+        (4, .out 8192)"""
+            view, value = "Vector (BitVec 8) 8192", "fun _ (r : U32) => decide (r = 1#u32)"
         else:
             size = n if c["op"] == "ecdh" else width
-            regs = f""".out {size}), (.x1, .ref (bytes d)), {
-                "(.x2, .ref (bytes peer)), (.x3, .out 8192)" if c["op"] == "ecdh" else "(.x2, .out 8192)"}]"""
+            regs = f"""(0, .out {size}), (1, .ref (bytes d)), {
+                "(2, .ref (bytes peer)), (3, .out 8192)" if c["op"] == "ecdh" else "(2, .out 8192)"}"""
             view = f"Std.Array U8 {size}#usize × Vector (BitVec 8) 8192"
-            value = "fun out x0 => if x0.setWidth 32 = 1#32 then some out.1 else none"
+            value = "fun out (r : U32) => if r = 1#u32 then some out.1 else none"
         # The bridge records the Source, which `check_sources` matches to the
         # Rust calls `Rind/Aarch64/VgP256.lean` and `VgP384.lean` quote.
-        text += f"""def {c['name']}_operands {inputs} :
-    Operands VG.AArch64.Reg ({view}) where
-  args := [(.x0, {regs}
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-noncomputable def {c['name']}_call {binders} :
-    VgCall {result} :=
-  vgCall ({method} {args}) {c['name']}_code ({c['name']}_operands {names})
-    ({value}){f" {c['name']}_consts" if c["consts"] else ""}
+        stack = f"\n      stack := {c['stack']}" if c["stack"] else ""
+        statics = f"""
+      statics := release.vg.{c['sym']}.statics
+      near := by exact table_near rfl (by decide +kernel)""" if c["consts"] else ""
+        text += f"""def {c['name']}_call {binders} :
+    aapcs64.Call {result} :=
+  CallDesc.callWith (β := {view}) ({method} {args}) release.vg.{c['sym']} {{
+      args := [{regs}]{stack}{statics}
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }}
+    {value}
 
 """
     return text + "end\n"
@@ -524,18 +526,17 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
 
 section
 open abi aapcs64
-def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
-  args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
-    (.x2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (.x3, .out 640)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
+/-- Rust enters the routine through one branch to it. Its contract lends it scratch that it never touches. -/
 def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
     (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    VgCall (Std.Array U64 8#usize) :=
-  vgCall (low.aarch64.sha512.compress_hw c state blocks) sha512_compress_code
-    (sha512_compress_operands state blocks hb) fun out _ => out.1
+    aapcs64.Call (Std.Array U64 8#usize) :=
+  CallDesc.callWith (β := Std.Array U64 8#usize × Vector (BitVec 8) 640)
+    (low.aarch64.sha512.compress_hw c state blocks) release.vg.vg_sha512_compress_sha512 {{
+      args := [(0, .refMut (bytes state)), (1, .ref (bytes blocks)),
+        (2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (3, .out 640)]
+      statics := release.vg.vg_sha512_compress_sha512.statics
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }}
+    fun out (_ : Unit) => out.1
 end
 """
 
@@ -622,8 +623,8 @@ def sha512(rows):
     require("VG.AArch64" not in post and "VG.Proof" not in post, "unknown SHA-512 register")
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
-public import Rind.Aarch64.VgCall
+public import Rind.Aarch64.Generated.VgSha512Linked
+public import Rind.Aarch64.VgReleased
 public import VerifiedGarbage.Spec.Sha512
 @[expose] public section
 
@@ -659,16 +660,16 @@ theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
         VG.Spec.Sha512.bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
         (VG.Spec.Sha512.stateAt m' statePtr).toList = r.val.map (·.bv) ∧
         sha512_compress_post statePtr input count m m' 0 ⦄ := by
-  let d := sha512_compress_operands state blocks hb
-  have count (a) (h : Entered [] d a) : (a.gpr .x2).toNat = blocks.length / 128 := by
-    rw [h.value (r := .x2) (.tail _ (.tail _ (.head _)))]
-    exact Nat.mod_eq_of_lt (by omega)
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
+  have count {{x : BitVec 64}} (h : x = BitVec.ofNat 64 (blocks.length / 128)) : x.toNat = blocks.length / 128 :=
+    h ▸ Nat.mod_eq_of_lt (by omega)
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run sha512_released sha512_tables rfl
+    fun a h _ => ?_) ?_
   · have rd : a.rd = [⟨a.gpr .x1, 128 * (a.gpr .x2).toNat⟩] := by
-      rw [count a h, Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hm)]
-      simpa [d, sha512_compress_operands, abi.refs, VG.Abi.constRegions] using h.rd
+      rw [count (h.value (r := .x2) (.tail _ (.tail _ (.head _)))),
+        Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hm)]
+      simpa [aapcs64.CallDesc.model, taint.regOf, abi.refs, VG.Abi.constRegions] using h.rd
     have wr : a.wr = [⟨a.gpr .x0, 64⟩, ⟨a.gpr .x3, 640⟩] := by
-      simpa [d, sha512_compress_operands, abi.refMuts] using h.wr
+      simpa [aapcs64.CallDesc.model, taint.regOf, abi.refMuts] using h.wr
     have own := h.apart
     have shared := h.reads
     simp only [rd, wr, List.pairwise_cons, List.forall_mem_cons] at own shared
@@ -681,9 +682,10 @@ theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
         exact abi.read_words h i (by simpa using hi)
     have input := h.ref (r := .x1) (.tail _ (.head _))
     have final := (abi.contents_pair ret (.inl (by simp))).1
-    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem, count a h,
+    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem,
+      count (h.value (r := .x2) (.tail _ (.tail _ (.head _)))),
       words _ _ _ (by simpa using h.refMut (r := .x0) (.head _)),
-      by simpa [bytes_slice, memoryBytes, VG.Spec.Sha512.bytesAt] using input, words _ _ _ (by simpa using final.symm), post⟩
+      by simpa [bytes_slice, memoryBytes, VG.Spec.Sha512.bytesAt] using input, words _ _ _ (by simpa [taint.regOf] using final.symm), post⟩
 
 end rind.aarch64
 """
@@ -722,31 +724,57 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
     return text + f"\nend rind.{arch}\n"
 
 
-def linked(arch, families):
-    imports = "\n".join(f"public import {module}" for module in linked_modules(arch))
-    definitions = "".join(layout for _, layout, _ in families)
-    tables = []
-    for family, _, constructors in families:
-        call = "VgCall" if arch == "aarch64" else "abi.Call VG.X86_64.isa"
-        tables.append(f"inductive {family}Linked : {{α : Type}} → {call} α → Prop where")
-        tables.extend(constructors)
-        tables.append("")
+def linked(arch, family, layout, constructors):
+    modules = linked_modules(arch, family)
+    imports = "\n".join(f"public import {module}" for module in modules)
+    call = "abi.Call VG.X86_64.isa" if arch == "x86_64" else "VgCall" if family == "VgPbkdf2" else "aapcs64.Call"
+    chacha = f"open rind.{arch}.chacha20\n" if f"Rind.{ARCH[arch]}.ChaCha20.FunsExternal" in modules else ""
     return f"""module
 {HEADER}
-public import Rind.{ARCH[arch]}.ChaCha20.FunsExternal
 {imports}
 @[expose] public section
 
-open Aeneas Aeneas.Std Result{chr(10) + "open ArmPilot.Routine (VgCall vgCall)" if arch == "aarch64" else ""}
+open Aeneas Aeneas.Std Result{chr(10) + "open ArmPilot.Routine (VgCall vgCall)" if call == "VgCall" else ""}
 namespace rind.{arch}
-open rind.{arch}.chacha20
-{definitions}
-""" + "\n".join(tables) + f"\nend rind.{arch}\n"
+{chacha}{layout}
+inductive {family}Linked : {{α : Type}} → {call} α → Prop where
+{chr(10).join(constructors)}
+
+end rind.{arch}
+"""
+
+
+def check_program_imports(users):
+    """An Arm program may reach only its own family ABI and no x86 proof."""
+    for program in users:
+        if not program.startswith("RindIsa.AArch64."):
+            continue
+        seen, pending = set(), [program]
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            pending.extend(users.get(name, ()))
+        families = {name.removeprefix("RindIsa.Proven.AArch64.") for name in seen
+                    if name.startswith("RindIsa.Proven.AArch64.")}
+        require(len(families) <= 1, f"{program} reaches multiple registries: {sorted(families)}")
+        for name in seen:
+            if name.startswith("Rind.Aarch64.Abi."):
+                require(name.removeprefix("Rind.Aarch64.Abi.") in families, f"{program} reaches {name}")
+            require(not name.startswith("Rind.X86_64."), f"{program} reaches {name}")
+
+
+# How a proof reads the aarch64 calling rule, whichever routine it calls.
+RULE_PROOFS = {f"Rind.Aarch64.{name}" for name in ("Asm", "ModelCallProof", "Aapcs64Proof", "Aapcs64ResultProof")}
 
 
 def check_interface_imports(root, imports):
     """Keep the closed tables independent of execution proofs and audit roots."""
     for name in imports:
+        # A bridge reads its call through the rule. An ABI table states the rule.
+        if ".Abi." not in root and name in RULE_PROOFS:
+            continue
         require(not re.fullmatch(r"Rind\.(?:Aarch64|X86_64)\..*(?:Proof|Correct|Asm|Bridge|Audit)", name),
                 f"proof import via {root}: {name}")
         # `VgOwned.Impl` holds programs, as `VerifiedGarbage.Impl` does; its
@@ -754,7 +782,7 @@ def check_interface_imports(root, imports):
         if name.startswith("VgOwned.Impl."):
             continue
         # A bridge reads the call's buffers with VG's memory lemmas. An ABI table reads none.
-        if not root.endswith(".Abi") and name.startswith("VerifiedGarbage.Proof.Framework."):
+        if ".Abi." not in root and name.startswith("VerifiedGarbage.Proof.Framework."):
             continue
         for prefix in ("Rind.VgAudit", "VgOwned", "VerifiedGarbage.Proof"):
             require(name != prefix and not name.startswith(prefix + "."), f"proof import via {root}: {name}")
@@ -762,15 +790,26 @@ def check_interface_imports(root, imports):
 
 def check_recheck_imports(root, imports):
     """Keep a boundary in the weekly independent-kernel check, which skips what reaches the audits (admin/prove)."""
+    # The release-word timing theorems use VG's audited registrations.
+    # Other boundaries must remain independent of the audit registry.
+    timing_bridge = root == "Rind.Aarch64.Boundary.VgReleased" and "Rind.Aarch64.VgRoutines" in imports
     for name in imports:
-        require(name.split(".")[:2] != ["Rind", "VgAudit"], f"{root} reaches {name}, so no independent kernel checks it")
+        if name.split(".")[:2] == ["Rind", "VgAudit"]:
+            require(timing_bridge, f"{root} reaches {name}, so no independent kernel checks it")
+        if name.split(".")[:2] == ["VgOwned", "Artifacts"]:
+            require(timing_bridge, f"{root} reaches {name}, so no independent kernel checks it")
+
+
+def boundary_roots():
+    return [f"Rind.{target}.Boundary.{path.stem}" for target in ARCH.values()
+            for path in sorted((ROOT / "proofs/Rind" / target / "Boundary").glob("*.lean"))]
 
 
 def interface_roots():
-    roots = [f"Rind.{target}.{module}" for target in ARCH.values()
-             for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
-    return [*roots, "Rind.Aarch64.Generated.VgRsa", "Rind.Aarch64.Generated.VgPbkdf2",
-            "Rind.X86_64.Generated.VgPoly1305", "Rind.X86_64.Generated.VgHmac"]
+    roots = [f"Rind.{target}.Abi.{path.stem}" for target in ARCH.values()
+             for path in sorted((ROOT / "proofs/Rind" / target / "Abi").glob("*.lean"))]
+    return roots + [f"Rind.{target}.Generated.{family}" for arch, target in ARCH.items()
+                    for family in descriptors(arch)]
 
 
 def source_imports(root, proofs=ROOT / "proofs"):
@@ -779,7 +818,7 @@ def source_imports(root, proofs=ROOT / "proofs"):
     misses only their imports beyond the external models named here, which
     `--check` reads from the build."""
     header = runpy.run_path(str(ROOT / "admin/lean-modules"))["imports"]
-    trees = [proofs, *(proofs / name for name in ("verified-garbage", "elliptic-curve", "curve25519-dalek"))]
+    trees = [proofs, proofs / "verified-garbage"]
     seen, pending, absent = {root}, [root], []
     while pending:
         name = pending.pop()
@@ -809,39 +848,30 @@ def source_imports(root, proofs=ROOT / "proofs"):
     return sorted(seen - {root})
 
 
-def aead_aarch64(row, sym, method, op, variant, program, binders, rust_args, result_ty, stack, layout, spec):
+def aead_aarch64(row, sym, method, op, program, binders, rust_args, result_ty, stack, layout, spec):
     """An AArch64 AEAD call, run on Arm's Sail model, and its bridge."""
     opening = op == "open"
-    names = "key nonce aad inout" + (" tag" if opening else "")
-    tag_arg = " (tag : Std.Array U8 16#usize)" if opening else ""
-    linkage = ""
-    if variant == "sve2":
-        view = "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize"
-        onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
-        linkage += f"""
-section
-open abi aapcs64
-def {op}_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8){tag_arg}
-    (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    Operands VG.AArch64.Reg ({view}) where
-  args := [(.x0, .ref (bytes key)), (.x1, .ref (bytes nonce)), (.x2, .ref (bytes aad)),
-    (.x3, .imm (BitVec.ofNat 64 aad.length)), (.x4, .refMut (bytes inout)),
-    (.x5, .imm (BitVec.ofNat 64 inout.length)), (.x6, {".ref (bytes tag)" if opening else ".out 16"})]
-  stack := {stack}
-  clobbers := volatile
-  onto _ _ := {onto} _ (by simp [contents_length, refMuts])
-end
-"""
-    value = "fun out x0 => (decide (x0.setWidth 32 = 1#32), out)" if opening else "fun out _ => (out.2, out.1)"
-    linkage += f"""
+    view = "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize"
+    onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
+    value = "fun out (r : U32) => (decide (r = 1#u32), out)" if opening else "fun out (_ : Unit) => (out.2, out.1)"
+    linkage = f"""
 -- {row['source']}
 def {method}_code : VG.Prog VG.AArch64.isa := {program}
 
+section
+open abi aapcs64
 def {method}_call{binders}
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall ({result_ty} × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.{method}{rust_args}) {method}_code ({op}_operands {names} ha hm)
-    ({value})
+    aapcs64.Call ({result_ty} × Slice U8) :=
+  CallDesc.callWith (β := {view})
+    (low.aarch64.chacha20poly1305.{method}{rust_args}) release.vg.{sym} {{
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, {".ref (bytes tag)" if opening else ".out 16"})]
+      stack := {stack}
+      onto := by exact fun _ _ => {onto} _ (by simp [held, writable, memoryBytes]) }}
+    {value}
+end
 """
     result = "m t 16 = tag.val.map (·.bv)" if opening else "m' t 16 = r.1.val.map (·.bv)"
     ret = "∃ v : BitVec 32, r.1 = decide (v = 1) ∧\n        " if opening else ""
@@ -879,19 +909,19 @@ theorem {sym}_ffi (run : {method}_exec){binders}
         bytesAt m a aad.length = aad.val.map (·.bv) ∧ bytesAt m d inout.length = inout.val.map (·.bv) ∧
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt {result} ∧
         {ret}{row['post']} k iv a an d n t m m' {'v' if opening else '0'} ⦄ := by
-  let d := {op}_operands {names} ha hm
-  have lens (a) (h : Entered [] d a) : (a.gpr .x3).toNat = aad.length ∧ (a.gpr .x5).toNat = inout.length := by
-    rw [h.value (r := .x3) ({at(3)}), h.value (r := .x5) ({at(5)})]
-    simp only [BitVec.toNat_ofNat]
-    omega
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · obtain ⟨h3, h5⟩ := lens a h
+  have len {{x : BitVec 64}} {{n : Nat}} (h : x = BitVec.ofNat 64 n) (lt : n < 2 ^ 64) : x.toNat = n :=
+    h ▸ Nat.mod_eq_of_lt lt
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run {method}_released {method}_tables rfl fun a h _ => ?_) ?_
+  · have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
     refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    change [(_, false), (_, false), (_, false), (_, true), (_, {'false' if opening else 'true'})] =
-      buffers ({op}_operands {names} ha hm).args a.gpr
-    simp [buffers, {op}_operands, h3, h5, VG.Elem.size]
+    change [((⟨a.gpr .x0, _⟩ : VG.Region), false), (⟨a.gpr .x1, _⟩, false), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true),
+      (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})] = [(⟨a.gpr .x0, _⟩, false), (⟨a.gpr .x1, _⟩, false),
+      (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true), (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})]
+    simp [h3, h5, VG.Elem.size]
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    obtain ⟨h3, h5⟩ := lens a h
+    have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
     have hk := h.ref (r := .x0) ({at(0)})
     have hiv := h.ref (r := .x1) ({at(1)})
     have had := h.ref (r := .x2) ({at(2)})
@@ -899,7 +929,7 @@ theorem {sym}_ffi (run : {method}_exec){binders}
     rw [abi.bytes_length, bytes_array] at hk hiv
     simp only [bytes_slice, List.length_map] at had hd hout
     exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.gpr .x4, a.gpr .x6, a.mem, b.mem, a.gpr .x3, a.gpr .x5, h3, h5,
-      hk, hiv, had, hd, hout, ht, {"_, rfl, " if opening else ""}post⟩
+      hk, hiv, had, hd, hout, ht, {"_, decide_eq_decide.mpr aapcs64.returned_u32, " if opening else ""}post⟩
 """
     return linkage, bridge
 
@@ -916,7 +946,7 @@ def poly1305(rows, arch):
     constructors = []
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgChaCha20Poly1305Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 @[expose] public section
 
@@ -971,7 +1001,7 @@ open rind.{arch}.chacha20
       VgChaCha20Poly1305Linked ({method}_call{rust_args}{"" if x86 else " ha hm"})""")
             if not x86:
                 spec = f"(VG.Spec.ChaCha20Poly1305.{post}Contract VG.AArch64.abi {stack})"
-                aead_linkage, aead_bridge = aead_aarch64(row, sym, method, op, variant, program, binders, rust_args,
+                aead_linkage, aead_bridge = aead_aarch64(row, sym, method, op, program, binders, rust_args,
                                                          result_ty, stack, f"({layout})", spec)
                 linkage += aead_linkage
                 text += aead_bridge
@@ -1033,39 +1063,32 @@ theorem {sym}_ffi (run : {method}_exec){binders}
 
 def stream_call(row, prefix, method, program, binders, rust_args, result_ty):
     """An AArch64 stream-cipher call, run on Arm's Sail model."""
-    initial, linkage = method == "init", ""
-    if initial:
-        linkage = """
-section
-open abi aapcs64
-def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-    Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
-  args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-def chacha20_apply_operands (st : low.aarch64.chacha20.VgState) (data : Slice U8) (hd : data.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (low.aarch64.chacha20.VgState × Slice U8) where
-  args := [(.x0, .refMut (bytes st)), (.x1, .refMut (bytes data)), (.x2, .imm (BitVec.ofNat 64 data.length))]
-  clobbers := volatile
-  onto _ _ := fixed_slice_onto data _ (by simp [contents_length, refMuts])
-end
-"""
-    operands = "chacha20_init_operands key nonce" if initial else "chacha20_apply_operands st data hd"
-    value = "fun out _ => out" if initial else "fun out x0 => (⟨x0.setWidth 32⟩, out)"
-    return linkage + f"""
+    initial = method == "init"
+    args = ("[(0, .out 768), (1, .ref (bytes key)), (2, .ref (bytes nonce))]" if initial else
+            "[(0, .refMut (bytes st)), (1, .refMut (bytes data)), (2, .imm (BitVec.ofNat 64 data.length))]")
+    onto = "Fixed.onto _" if initial else "fixed_slice_onto data _"
+    value = "fun out (_ : Unit) => out" if initial else "fun out (r : U32) => (r, out)"
+    view = "low.aarch64.chacha20.VgState" + ("" if initial else " × Slice U8")
+    return f"""
 -- {row['source']}
 def {prefix}_code : VG.Prog VG.AArch64.isa := {program}
 
+section
+open abi aapcs64
 def {prefix}_call{binders}{"" if initial else " (hd : data.length < 2 ^ 63)"} :
-    VgCall {result_ty} :=
-  vgCall (low.aarch64.chacha20.VgState.{method}{rust_args}) {prefix}_code ({operands}) ({value})
+    aapcs64.Call {result_ty} :=
+  CallDesc.callWith (β := {view})
+    (low.aarch64.chacha20.VgState.{method}{rust_args}) release.vg.vg_{prefix} {{
+      args := {args}
+      onto := by exact fun _ _ => {onto} (by simp [held, writable, memoryBytes]) }}
+    {value}
+end
 """
 
 
-STREAM_INIT = """  refine WP.spec_mono (VgRuns.spec (d := chacha20_init_operands key nonce) run call fun a h => ?_) ?_
+STREAM_INIT = """  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run PREFIX_released PREFIX_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, chacha20_init_operands]
+    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hk := h.ref (r := .x1) (.tail _ (.head _))
@@ -1075,14 +1098,13 @@ STREAM_INIT = """  refine WP.spec_mono (VgRuns.spec (d := chacha20_init_operands
     rw [bytes_array] at ho
     exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem, hk.trans (abi.flatMap_le _ _), hiv.trans (abi.flatMap_le _ _), ho, post⟩
 """
-STREAM_APPLY = """  let d := chacha20_apply_operands st data hd
-  have len (a) (h : Entered [] d a) : (a.gpr .x2).toNat = data.length := by
-    rw [h.value (r := .x2) (.tail _ (.tail _ (.head _)))]
-    exact Nat.mod_eq_of_lt (by omega)
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
+STREAM_APPLY = """  have len {x : BitVec 64} (h : x = BitVec.ofNat 64 data.length) : x.toNat = data.length :=
+    h ▸ Nat.mod_eq_of_lt (by omega)
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run PREFIX_released PREFIX_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    change [(⟨_, 96 * 8⟩, true), (⟨_, (a.gpr .x2).toNat * 1⟩, true)] = buffers (chacha20_apply_operands st data hd).args a.gpr
-    simp [buffers, chacha20_apply_operands, len a h]
+    change [((⟨a.gpr .x0, 96 * 8⟩ : VG.Region), true), (⟨a.gpr .x1, (a.gpr .x2).toNat * 1⟩, true)] =
+      [(⟨a.gpr .x0, _⟩, true), (⟨a.gpr .x1, _⟩, true)]
+    simp [len (h.value (r := .x2) (.tail _ (.tail _ (.head _))))]
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hst := h.refMut (r := .x0) (.head _)
     have hdata := h.refMut (r := .x1) (.tail _ (.head _))
@@ -1091,9 +1113,11 @@ STREAM_APPLY = """  let d := chacha20_apply_operands st data hd
     replace hdata' := (abi.contents_one hdata').symm
     have size := congrArg List.length hdata'
     rw [abi.memoryBytes_length] at size
-    rw [abi.bytes_length, bytes_array] at hst hst'
+    rw [abi.bytes_length] at hst hst'
     simp only [bytes_slice, List.length_map] at hdata hdata' size
-    exact ⟨size.symm, a.gpr .x0, a.gpr .x1, a.mem, b.mem, a.gpr .x2, len a h, hst, hst', hdata, hdata', post⟩
+    exact ⟨size.symm, a.gpr .x0, a.gpr .x1, a.mem, b.mem, a.gpr .x2, len (h.value (r := .x2) (.tail _ (.tail _ (.head _)))), hst.trans (bytes_array _),
+      hst'.trans (bytes_array _), hdata, hdata',
+      aapcs64.returned_u32.mp rfl ▸ post⟩
 """
 
 
@@ -1104,7 +1128,7 @@ def stream(rows, arch):
     state, ptr, size = [f"(s.gpr .{r})" for r in (("rdi", "rsi", "rdx") if x86 else ("x0", "x1", "x2"))]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgChaCha20Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
@@ -1205,7 +1229,7 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState) (key : Std.Array U32 8#us
         bytesAt m iv 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ {sym}_post p k iv m m' 0 ⦄ := by
 """
-            text += STREAM_INIT if not x86 else f"""  refine call _ ?_
+            text += STREAM_INIT.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
   rintro s ⟨hp, hk, hiv⟩
   obtain ⟨tr, u, e, frame, post⟩ := run s hp
   refine ⟨tr, u, e, frame, ?_⟩
@@ -1223,7 +1247,7 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8){""
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ bytesAt m d data.length = data.val.map (·.bv) ∧
         bytesAt m' d data.length = data'.val.map (·.bv) ∧ {sym}_post p d n m m' r.bv ⦄ := by
 """
-            text += STREAM_APPLY if not x86 else f"""  refine call _ ?_
+            text += STREAM_APPLY.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
   rintro s ⟨hp, hn, hst, hd⟩
   obtain ⟨tr, u, e, frame, post⟩ := run s hp
   refine ⟨tr, u, e, frame, ?_⟩
@@ -1246,7 +1270,7 @@ def poly1305_update(rows):
     contract = "leakage.poly1305UpdateContract VG.X86_64.abi 160"
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Generated.VgLinked
+public import Rind.X86_64.Generated.VgPoly1305Linked
 public import VerifiedGarbage.Spec.Poly1305.Contract
 @[expose] public section
 
@@ -1380,9 +1404,9 @@ def curves(rows, arch, bits):
     ec = f"VG.Spec.EcKey.P{bits}.inst.curve.len"
     ds = f"VG.Spec.Ecdsa.P{bits}.inst.curve.len"
     extra = "public import VerifiedGarbage.Spec.Ecdh.Generic\n" if small else ""
-    base = "Rind.X86_64.Funs" if x86 else "Rind.Aarch64.Generated.VgLinked"
+    base = "Rind.X86_64.Funs" if x86 else f"Rind.Aarch64.Generated.VgP{bits}Linked"
     if not x86:
-        base += "\npublic import Rind.Aarch64.VgCall"
+        base += "\npublic import Rind.Aarch64.VgReleased"
     text = f"""module
 {HEADER}
 public import {base}
@@ -1459,7 +1483,6 @@ def curve_bridge(c, ds, ec):
     name, n = c["name"], c["bits"] // 8
     width = 2 * n + 1
     binders, args, method, _ = curve_call(c)
-    _, names = curve_inputs(c)
     rind, vg, _ = curve_contracts(c)
     statics = f"{name}_consts" if c["consts"] else "[]"
     lemma = "consts" if c["consts"] else "plain"
@@ -1478,22 +1501,25 @@ theorem {name}_ffi (run : {name}_exec) {binders}
         VG.Spec.Ecdsa.bytesAt m digest {n} = e.val.map (·.bv) ∧
         VG.Spec.Ecdsa.bytesAt m s (2 * {ds}) = sig.val.map (·.bv) ∧
         b = decide (v = 1) ∧ {name}_post pk digest {n} s tmp m m' v ⦄ := by
-  let d := {name}_operands {names}
-  have len (a) (h : Entered {statics} d a) : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
-    change [(_, false), (⟨_, (a.gpr .x2).toNat * 1⟩, false), (_, false), (_, true)] =
-      buffers ({name}_operands {names}).args a.gpr
-    simp [buffers, {name}_operands, len a h, VG.Elem.size]
+  refine WP.spec_mono (aapcs64.Released.spec (statics := {statics}) call run {name}_released {name}_tables rfl
+    fun a h _ => ?_) ?_
+  · have len : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
+    refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
+    change [((⟨a.gpr .x0, _⟩ : VG.Region), false), (⟨a.gpr .x1, (a.gpr .x2).toNat * 1⟩, false), (⟨a.gpr .x3, _⟩, false),
+      (⟨a.gpr .x4, _⟩, true)] = [(⟨a.gpr .x0, _⟩, false), (⟨a.gpr .x1, _⟩, false), (⟨a.gpr .x3, _⟩, false),
+      (⟨a.gpr .x4, _⟩, true)]
+    simp [len, VG.Elem.size]
   · rintro r ⟨a, b, out, h, post, _, rfl⟩
+    have len : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
     have hpk := h.ref (r := .x0) (.head _)
     have he := h.ref (r := .x1) (.tail _ (.head _))
     have hs := h.ref (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))
     rw [abi.bytes_length, bytes_array] at hpk he hs
     change {name}_post (a.gpr .x0) (a.gpr .x1) (a.gpr .x2) (a.gpr .x3) (a.gpr .x4) a.mem b.mem
       ((b.gpr .x0).setWidth 32) at post
-    rw [len a h] at post
-    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x3, a.gpr .x4, a.mem, b.mem, _, hpk, he, hs, rfl, post⟩
+    rw [len] at post
+    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x3, a.gpr .x4, a.mem, b.mem, _, hpk, he, hs,
+      decide_eq_decide.mpr aapcs64.returned_u32, post⟩
 """
     dh = c["op"] == "ecdh"
     size = n if dh else width
@@ -1508,9 +1534,10 @@ theorem {name}_ffi (run : {name}_exec) {binders}
         VG.Spec.EcKey.bytesAt m k {ec} = d.val.map (·.bv) ∧
         {peer_read}VG.Spec.EcKey.bytesAt m' o {ec if dh else f"(2 * {ec} + 1)"} = out.val.map (·.bv) ∧
         r = (if v = 1 then some out else none) ∧ {name}_post o k{peer} tmp m m' v ⦄ := by
-  refine WP.spec_mono (VgRuns.spec (d := {name}_operands {names}) run call fun a h => ?_) ?_
+  refine WP.spec_mono (aapcs64.Released.spec (statics := {statics}) call run {name}_released {name}_tables rfl
+    fun a h _ => ?_) ?_
   · refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, {name}_operands]
+    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hd := h.ref (r := .x1) (.tail _ (.head _)){q}
@@ -1519,7 +1546,8 @@ theorem {name}_ffi (run : {name}_exec) {binders}
     rw [bytes_array] at ho
     change {name}_post (a.gpr .x0) (a.gpr .x1) (a.gpr .x2){regs} a.mem b.mem
       ((b.gpr .x0).setWidth 32) at post
-    exact ⟨out.1, a.gpr .x0, a.gpr .x1, a.gpr .x2{', a.gpr .x3' if dh else ''}, a.mem, b.mem, _, hd{', hq' if dh else ''}, ho, rfl, post⟩
+    exact ⟨out.1, a.gpr .x0, a.gpr .x1, a.gpr .x2{', a.gpr .x3' if dh else ''}, a.mem, b.mem, _, hd{', hq' if dh else ''}, ho,
+      if_congr aapcs64.returned_u32 rfl rfl, post⟩
 """
 
 
@@ -1665,7 +1693,7 @@ noncomputable def {name}_call (t : low.x86_64.cpu.HaveFp16ForVgHmac)
 def hmac(rows):
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Generated.VgLinked
+public import Rind.X86_64.Generated.VgHmacLinked
 public import VerifiedGarbage.Spec.Hmac.Generic
 @[expose] public section
 
@@ -2013,17 +2041,15 @@ def rsaCrtPre (olen k xlen pl ql dl rl il sl wl : Nat) (np pp qp pr : VG.Addr) (
 
 def vgWordValue (words : List U64) : Nat := Nat.ofDigits (2 ^ 64) (words.map (·.val))
 
-def crtBytes (words : List U64) (n : Nat) := i2osp (vgWordValue words) n
-
 axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice U8)
     (t : low.x86_64.cpu.HaveAvx512ForRsa) (hcpu : low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t))
     (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
     (hk : out.length = ((vgWordValue (self.pre.val.take (2 * self.w.val))).size + 7) / 8)
     (guard : ∀ np pp qp pr m,
       let w := self.w.val
-      bytesAt m np out.length = crtBytes (self.pre.val.take (2 * w)) out.length →
-      bytesAt m pp (8 * w) = crtBytes (self.p.val.take w) (8 * w) →
-      bytesAt m qp (8 * w) = crtBytes (self.q.val.take w) (8 * w) →
+      bytesAt m np out.length = (self.n.val.take out.length).map (·.bv) →
+      bytesAt m pp (8 * w) = (self.p.val.take (8 * w)).map (·.bv) →
+      bytesAt m qp (8 * w) = (self.q.val.take (8 * w)).map (·.bv) →
       wordsAt m pr (6 * w) = (self.pre.val.take (6 * w)).map (·.bv) →
       rsaCrtPre out.length out.length x.length (8 * w) (8 * w) d.length e.length qinv.length
         (16 * out.length + 32) (6 * w) np pp qp pr m) :
@@ -2033,10 +2059,10 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         let k := out.length
         let pl := 8 * w
         let ql := 8 * w
-        bytesAt m np k = crtBytes (self.pre.val.take (2 * w)) k ∧
+        bytesAt m np k = (self.n.val.take k).map (·.bv) ∧
         bytesAt m inp k = x.val.map (·.bv) ∧
-        bytesAt m pp pl = crtBytes (self.p.val.take w) pl ∧
-        bytesAt m qp ql = crtBytes (self.q.val.take w) ql ∧
+        bytesAt m pp pl = (self.p.val.take pl).map (·.bv) ∧
+        bytesAt m qp ql = (self.q.val.take ql).map (·.bv) ∧
         bytesAt m dp pl = d.val.map (·.bv) ∧ bytesAt m dq ql = e.val.map (·.bv) ∧
         bytesAt m qi pl = qinv.val.map (·.bv) ∧ bytesAt m' dst k = r.2.val.map (·.bv) ∧
         r.1 = decide (v = 1) ∧
@@ -2061,28 +2087,23 @@ axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U
 
 
 def rsa_linkage():
-    return """
+    result = returned("aarch64", "vg_rsa_public_precompute")
+    return f"""
 open rind.aarch64.rsa
-
-def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
 
 section
 open abi aapcs64
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
-def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
-    (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    Operands VG.AArch64.Reg (Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48))) where
-  args := [(.x0, .refMut (bytes pre)), (.x1, .imm (BitVec.ofNat 64 pre.length)), (.x2, .ref (bytes n)),
-    (.x3, .imm (BitVec.ofNat 64 n.length)), (.x4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
-    (.x5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
-  clobbers := volatile
-  onto _ _ := slice_fixed_onto pre _ (by simp [contents_length, refMuts])
-
 def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    VgCall (Bool × Slice U64) :=
-  vgCall (low.aarch64.rsa_vg.Precompute.call self pre n) rsaPrecomputeCode (rsaPrecomputeOperands pre n hk hp)
-    fun out x0 => (decide (x0.setWidth 32 = 1#32), out.1)
+    aapcs64.Call (Bool × Slice U64) :=
+  CallDesc.callWith (β := Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48)))
+    (low.aarch64.rsa_vg.Precompute.call self pre n) release.vg.vg_rsa_public_precompute {{
+      args := [(0, .refMut (bytes pre)), (1, .imm (BitVec.ofNat 64 pre.length)), (2, .ref (bytes n)),
+        (3, .imm (BitVec.ofNat 64 n.length)), (4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
+        (5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
+      onto := by exact fun _ _ => slice_fixed_onto pre _ (by simp [held, writable, memoryBytes]) }}
+    fun out (r : {result.capitalize()}) => (decide (r = 1#{result}), out.1)
 end
 """, ["""  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
       (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
@@ -2094,7 +2115,7 @@ def rsa_aarch64(rows):
     require(row["sig"] == "VG.Spec.Rsa.publicPrecomputeSig", "unexpected RSA precompute signature")
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgRsaLinked
 public import Rind.Aarch64.Rsa.Funs
 public import Rind.Aarch64.RsaPrecompute
 public import VerifiedGarbage.Spec.Rsa.Contract
@@ -2116,26 +2137,30 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
       match rsaPrecompute (n.val.map (·.bv)) with
       | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
       | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
-  let d := rsaPrecomputeOperands pre n hk hp
-  have lens (a) (h : Entered [] d a) : (a.gpr .x1).toNat = pre.length ∧ (a.gpr .x3).toNat = n.length ∧
-      (a.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 := by
-    rw [h.value (r := .x1) (.tail _ (.head _)), h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))),
-      h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))]
-    simp only [BitVec.toNat_ofNat]
-    omega
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · obtain ⟨h1, h3, h5⟩ := lens a h
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run rsa_released nofun rfl fun a h _ => ?_) ?_
+  · have h1 := h.value (r := .x1) (.tail _ (.head _))
+    have h3 := h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))
+    have h5 := h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
     refine h.plain (sig := rsaPrecomputeSig) ⟨by decide, rfl, ?_, ?_⟩
-    · change [(_, true), (_, false), (_, true)] = buffers (rsaPrecomputeOperands pre n hk hp).args a.gpr
-      simp [buffers, rsaPrecomputeOperands, h1, h3, h5, VG.Elem.size, Nat.mul_comm]
+    · change [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)] =
+        [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)]
+      simp [h1, h3, h5, VG.Elem.size]
+      simp only [Slice.length] at hk hp
+      omega
     · have raw (x : BitVec 64) : x.setWidth 64 = x := BitVec.setWidth_eq x
       change (64 ≤ ((a.gpr .x3).setWidth 64).toNat ∧ ((a.gpr .x3).setWidth 64).toNat ≤ 1024) ∧
         ((a.gpr .x1).setWidth 64).toNat = 2 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) ∧
         8 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) + 48 ≤ ((a.gpr .x5).setWidth 64).toNat
-      rw [raw, raw, raw]
+      rw [raw, raw, raw, h1, h3, h5]
+      simp only [BitVec.toNat_ofNat]
       omega
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    obtain ⟨h1, h3, _⟩ := lens a h
+    have h1 : (a.gpr .x1).toNat = pre.length := by
+      rw [h.value (r := .x1) (.tail _ (.head _)), BitVec.toNat_ofNat]
+      omega
+    have h3 : (a.gpr .x3).toNat = n.length := by
+      rw [h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))), BitVec.toNat_ofNat]
+      omega
     have input : memoryBytes a.mem (a.gpr .x2) n.length = n.val.map (·.bv) := by
       simpa [bytes_slice] using h.ref (r := .x2) (.tail _ (.tail _ (.head _)))
     have final := (abi.contents_pair ret (.inr (by simp))).1
@@ -2149,8 +2174,8 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
     rw [h1, h3, input, words] at post
     refine ⟨len, ?_⟩
     split at post <;> rename_i h <;> rw [h] <;> simp only
-    · exact ⟨decide_eq_true post.1, post.2⟩
-    · exact ⟨decide_eq_false (post.1 ▸ by decide), post.2⟩
+    · exact ⟨decide_eq_true (aapcs64.returned_u32.mpr post.1), post.2⟩
+    · exact ⟨decide_eq_false (aapcs64.returned_u32.not.mpr (post.1 ▸ by decide)), post.2⟩
 
 end rind.aarch64
 """
@@ -2165,8 +2190,7 @@ def check_arguments(model, arch, rust, calls):
 
     x86 = arch == "x86_64"
     if model == "VgMlKem":
-        scratch = "scratch" if x86 else "scratch.0"
-        pointers = text.count(signature(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());"))
+        pointers = text.count(signature("let(k,c,s)=(&mut key,&mut ct,scratch.as_mut_ptr().cast());"))
         require(pointers == (1 if x86 else 2), f"{model}: changed binding of the encapsulation outputs")
         if x86:
             once("check_ek(HaveAvx2::check(),ek)")
@@ -2177,7 +2201,7 @@ def check_arguments(model, arch, rust, calls):
             if "encaps" in sym:
                 cached = "encaps_h" in sym
                 args = "ek,h,m," if cached else "ek,m,"
-                args += "&mut key,&mut ct,scratch.as_mut_ptr()" if x86 and cached else "k,c,s"
+                args += "&mut key,&mut ct,scratch.as_mut_ptr().cast()" if x86 and cached else "k,c,s"
                 if x86 and not cached:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
@@ -2191,9 +2215,9 @@ def check_arguments(model, arch, rust, calls):
             elif "check_ek" in sym:
                 args = "ek"
             elif "keygen" in sym:
-                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr()"
+                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr().cast()"
             else:
-                args = "dk,ct,&mut key,scratch.as_mut_ptr()"
+                args = "dk,ct,&mut key,scratch.as_mut_ptr().cast()"
             once(f"{sym}::{sym}({args})")
         if x86:
             once("(ok==1).then_some(dk)")
@@ -2258,6 +2282,31 @@ def check_arguments(model, arch, rust, calls):
         once("public_vg(out.as_mut_ptr(),k,pre.as_ptr(),pre.len(),e.as_ptr(),e.len(),x.as_ptr(),k,"
              "scratch.as_mut_ptr(),scratch.len())")
         once("let f=match self.takes_512(token){true=>crt_vg512,false=>crt_vg,};")
+        # Every helper between that choice and the call forwards alike-typed
+        # slices by position, so pin each one's whole signature and body.
+        args = "out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f"
+        params = """out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8], pre: &[u64], k: usize, p_len: usize,
+            n_bytes: &[u8], p: &[u8], q: &[u8], f: CrtRoutine"""
+        once("let (n, pre) = (&self.pre[..2 * w], &self.pre[..6 * w]);")
+        once("let (n_bytes, p, q) = (&self.n[..k], &self.p[..p_len], &self.q[..p_len]);")
+        once(f"if k > STACK_BYTES {{ crt_heap({args}) }} else {{ crt_stack({args}) }}")
+        once(f"""fn crt_stack({params},) -> bool {{
+            let mut stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
+            crt_lines({args}, &mut stack,)
+        }}""")
+        once(f"""fn crt_heap({params},) -> bool {{
+            let mut heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
+            let scratch = &mut Line::words(&mut heap)[..16 * k + 32];
+            let result = crt_call({args}, scratch,);
+            low::zeroise(scratch);
+            result
+        }}""")
+        once(f"""fn crt_lines({params}, lines: &mut [Line],) -> bool {{
+            let scratch = &mut Line::words(lines)[..16 * k + 32];
+            crt_call({args}, scratch,)
+        }}""")
+        once(f"fn crt_call({params}, scratch: &mut [u64],) -> bool {{ let r = unsafe {{")
+        once("low::ct::into_public(r) == 1}")
         once("f(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
              "dp.as_ptr(),p_len,dq.as_ptr(),p_len,qinv.as_ptr(),p_len,scratch.as_mut_ptr(),scratch.len(),"
              "pre.as_ptr(),pre.len())")
@@ -2270,23 +2319,21 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
-        if path.stem in ("VgSha512", "VgP256", "VgP384", "VgRsa", "VgPbkdf2") and module == "Rind.Aarch64.Generated.VgLinked":
+        if path.stem in descriptors(arch) and module == f"Rind.{ARCH[arch]}.Generated.{path.stem}Linked":
             continue
-        if arch == "aarch64" and module == "Rind.Aarch64.VgCall":
+        if arch == "aarch64" and module in ("Rind.Aarch64.VgCall", "Rind.Aarch64.VgReleased"):
             continue
         if path.stem == "VgRsa" and arch == "aarch64" and module == "Rind.Aarch64.RsaPrecompute":
             continue
         if path.stem == "VgCurvePrograms" and module in ("Rind.Program", *CURVE_PROGRAM_MODULES):
             continue
-        if path.stem == "VgLinked" and module in linked_modules(arch):
-            continue
-        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305", "VgHmac") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem.endswith("Linked") and module in linked_modules(arch, path.stem.removesuffix("Linked")):
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
                 f"proof import in {path}: {module}")
     # These callers are compared to their complete Rust bodies during rendering.
-    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512", "VgPoly1305"):
+    if path.stem.endswith("Linked") or path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgPbkdf2", "VgSha512", "VgPoly1305"):
         return
     models = [path.stem]
     if path.stem == "VgCurve25519":
@@ -2327,10 +2374,15 @@ def check_output(committed, generated):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--imports"]:
+        modules = runpy.run_path(str(ROOT / "admin/lean-modules"))
+        users = defaultdict(set)
+        for path in modules["paths"]("ls-files", "-z", "proofs/*.lean"):
+            for dep in modules["imports"]((ROOT / path).read_text()):
+                users[dep].add(modules["module"](path))
+        check_program_imports(users)
         for root in interface_roots():
             check_interface_imports(root, source_imports(root))
-        for target in ARCH.values():
-            root = f"Rind.{target}.AssemblyBoundary"
+        for root in boundary_roots():
             check_recheck_imports(root, source_imports(root))
         sys.exit()
     if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--check"]):
@@ -2340,52 +2392,30 @@ if __name__ == "__main__":
     for arch, target in ARCH.items():
         out = dest / target / "Generated"
         out.mkdir(parents=True, exist_ok=True)
-        for bits in (256, 384):
-            (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
         (out / "VgMlKem.lean").write_text(mlkem(rows, arch))
-        aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
-        cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
-        families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
-                    ("VgChaCha20", cipher_linkage, cipher_constructors)]
-        audits = [("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)]
-        if arch == "x86_64":
-            (out / "VgAesGcm.lean").write_text(gcm(rows))
-            mac, mac_audit, extra_linkage, extra_constructors = poly1305_update(rows)
-            (out / "VgPoly1305.lean").write_text(mac)
-            audits.append(("VgPoly1305Audit", mac_audit))
-            audits.append(("VgHmacAudit", hmac_audit()))
-            families.append(("VgPoly1305", extra_linkage, extra_constructors))
-            families.append(("VgHmac", *hmac_linkage(rows)))
+        audits = []
         if arch == "aarch64":
-            families.append(("VgRsa", *rsa_linkage()))
-            families.append(("VgPbkdf2", *pbkdf2_linkage(rows)))
-            families.append(("VgSha512", sha512_linkage(rows), sha512_constructor()))
-            families += [(f"VgP{bits}", curve_linkage(rows, bits), curve_constructors(bits)) for bits in (256, 384)]
-        (out / "VgLinked.lean").write_text(linked(arch, families))
-        (out / "VgChaCha20Poly1305.lean").write_text(aead)
-        (out / "VgChaCha20.lean").write_text(cipher)
+            (out / "VgCurvePrograms.lean").write_text(curve_programs())
+            audits.append(("VgCurveAudit", curve_audit()))
+        else:
+            for bits in (256, 384):
+                (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
+            (out / "VgAesGcm.lean").write_text(gcm(rows))
+            (out / "VgCurve25519.lean").write_text(curve25519(rows))
+            (out / "VgAesCtr.lean").write_text(ctr(rows))
+            (out / "VgRsa.lean").write_text(rsa(rows))
+        for family, spec in descriptors(arch).items():
+            bridge, audit, layout, constructors = spec["build"](SimpleNamespace(**globals()), rows, arch)
+            (out / f"{family}.lean").write_text(bridge)
+            (out / f"{family}Linked.lean").write_text(linked(arch, family, layout, constructors))
+            if audit is not None:
+                audits.append((spec["audit"], audit))
         for name, audit in audits:
             (dest / target / f"{name}.lean").write_text(audit)
             if sys.argv[2:] == ["--check"]:
                 committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
                 require(committed.exists() and committed.read_text() == audit,
                         f"stale generated VG audit: {committed}")
-        if arch == "aarch64":
-            (out / "VgPbkdf2.lean").write_text(pbkdf2())
-            (out / "VgSha512.lean").write_text(sha512(rows))
-            (out / "VgCurvePrograms.lean").write_text(curve_programs())
-            for name, audit in (("VgSha512Audit", sha512_audit()), ("VgCurveAudit", curve_audit()), ("VgPbkdf2Audit", pbkdf2_audit())):
-                (dest / target / f"{name}.lean").write_text(audit)
-                if sys.argv[2:] == ["--check"]:
-                    committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
-                    require(committed.exists() and committed.read_text() == audit,
-                            f"stale generated VG audit: {committed}")
-            (out / "VgRsa.lean").write_text(rsa_aarch64(rows))
-        else:
-            (out / "VgCurve25519.lean").write_text(curve25519(rows))
-            (out / "VgHmac.lean").write_text(hmac(rows))
-            (out / "VgAesCtr.lean").write_text(ctr(rows))
-            (out / "VgRsa.lean").write_text(rsa(rows))
         for path in out.glob("Vg*.lean"):
             check_sources(path, arch, rows)
         if sys.argv[2:] == ["--check"]:

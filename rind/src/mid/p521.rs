@@ -180,10 +180,6 @@ impl PrivateKey {
     fn from_draw(r: &[u8; Scalar::BYTES]) -> Result<Self, Error> {
         let words = util::big_endian_slice_any_size_to_u64x9(r).unwrap();
         let mut shifted = [0u64; 9];
-        #[allow(
-            clippy::needless_range_loop,
-            reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
-        )]
         for i in 0..8 {
             shifted[i] =
                 (words[i] >> Scalar::EXCESS_BITS) | (words[i + 1] << (64 - Scalar::EXCESS_BITS));
@@ -1146,15 +1142,6 @@ impl Scalar {
         r
     }
 
-    /// Return 2^1152 mod n, ie MM mod n
-    #[cfg(test)]
-    fn montifier() -> Self {
-        let mut r = Self::default();
-        let mut tmp = Self::default();
-        low::bignum_montifier(&mut r.0, &CURVE_ORDER, &mut tmp.0);
-        r
-    }
-
     /// Montgomery multiplication mod n
     ///
     /// Assumes `self` and `other` are in montgomery domain.
@@ -1197,7 +1184,7 @@ impl Scalar {
     fn booth_w5(&self) -> [(u8, u8); 105] {
         let mut windows = [(0, 0); 105];
         windows[0] = booth_recode_w5(((self.0[0] << 1) & 0x3f) as u8);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
         )]

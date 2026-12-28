@@ -78,6 +78,93 @@ fn no_debug_assert_beside_unsafe() {
     );
 }
 
+// In rustfmt output only the top-level module's closing brace is flush
+// left. Keep scanning after it, since production items can follow tests.
+fn uses_black_box(text: &str) -> bool {
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line == "#[cfg(test)]"
+            && matches!(
+                lines.peek().copied(),
+                Some("mod test {" | "mod tests {" | "pub(super) mod tests {")
+            )
+        {
+            assert!(lines.any(|line| line == "}"), "unterminated test module");
+        } else if line.contains("black_box") {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn black_box_scanner_keeps_code_after_test_modules() {
+    let pkix = include_str!("../high/asn1/pkix.rs");
+    let ed25519 = include_str!("../mid/ed25519.rs");
+    assert!(pkix.contains("#[cfg(test)]\nmod tests {"));
+    assert!(ed25519.contains("#[cfg(test)]\nmod test {"));
+    assert!(!uses_black_box(pkix));
+    assert!(!uses_black_box(ed25519));
+
+    for header in ["mod test", "mod tests", "pub(super) mod tests"] {
+        let module = format!("{header} {{\n    fn check() {{\n        black_box(0);\n    }}\n}}");
+        assert!(uses_black_box(&module));
+        let tests = format!("#[cfg(test)]\n{module}");
+        assert!(!uses_black_box(&tests));
+        assert!(uses_black_box(&format!(
+            "{tests}\nfn shipped() {{\n    black_box(1);\n}}"
+        )));
+    }
+}
+
+// `ct::opaque` hides a value in its register. The standard library's hint is
+// best-effort and works through memory, so no shipped code may rely on it.
+#[test]
+fn no_black_box_outside_the_barrier() {
+    fn visit(dir: &std::path::Path, files: &mut usize, found: &mut Vec<String>) {
+        // The barriers' own fallbacks, and the harnesses of the constant-time
+        // checks, which only test builds compile.
+        const ALLOWED: [&str; 6] = [
+            "low/ct.rs",
+            "low/ct_binsec.rs",
+            "low/ct_qemu.rs",
+            "low/generic/hide.rs",
+            "low/vartime_planted.rs",
+            "low/x86_64/ct_sde.rs",
+        ];
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if path.is_dir() {
+                if name != "test" {
+                    visit(&path, files, found);
+                }
+            } else if name.ends_with(".rs")
+                && !matches!(name, "test.rs" | "tests.rs" | "poly1305_test.rs")
+                && !ALLOWED.iter().any(|allowed| path.ends_with(allowed))
+            {
+                let text = std::fs::read_to_string(&path).unwrap();
+                *files += 1;
+                if uses_black_box(&text) {
+                    found.push(path.display().to_string());
+                }
+            }
+        }
+    }
+
+    let (mut files, mut found) = (0, Vec::new());
+    visit(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/src").as_ref(),
+        &mut files,
+        &mut found,
+    );
+    assert_ne!(files, 0);
+    assert!(
+        found.is_empty(),
+        "`black_box` in shipped code, for `low::ct::opaque`: {found:?}"
+    );
+}
+
 /// Each wrapper that takes slices refuses mismatched ones, by panicking
 /// before its assembly runs. CI runs this in release builds too, where a
 /// debug assertion would not fire.

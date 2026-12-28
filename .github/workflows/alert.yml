@@ -35,6 +35,7 @@ jobs:
     if: >-
       contains(fromJSON('["failure", "timed_out", "startup_failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
       (contains(fromJSON('["schedule", "push"]'), github.event.workflow_run.event) ||
+      (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.name == 'Site deploy') ||
       (github.event.workflow_run.event == 'workflow_dispatch' &&
       contains(fromJSON('["Release", "Site deploy"]'), github.event.workflow_run.name))) &&
       github.event.workflow_run.head_repository.full_name == github.repository

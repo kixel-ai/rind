@@ -100,7 +100,7 @@ private theorem base (s : Nat) :
   rw [encode (mul s represents_base), ← edPow_ofPoint, ofPoint_toPoint]
 
 private theorem clamp (k : Nat) : ((k &&& (2 ^ 254 - 8)) ||| 2 ^ 254) = edClamp k := by
-  rw [show edClamp k = curve25519.clamp k by unfold edClamp curve25519.clamp; omega]
+  rw [show edClamp k = montgomery.clamp k by unfold edClamp montgomery.clamp; omega]
   apply Nat.eq_of_testBit_eq
   intro i
   rw [vgX25519Bridge.clamp_bits, Nat.or_comm, Nat.testBit_or, Nat.testBit_two_pow, Nat.testBit_and,

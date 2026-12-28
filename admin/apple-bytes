@@ -20,8 +20,13 @@ alignment of each static it reaches, and trailing alignment padding left out. Li
 bytes are the ones the proofs assert, so equal bytes mean the proof covers the
 Apple build too.
 
+rind picks some s2n-bignum routines by target, such as SHA-3's, and LLVM may
+drop the ones a build never calls. One only Apple's build holds is compared
+with the bytes its proof asserts, as `admin/prove-bytes` compares Linux's. One
+only Linux's holds runs nowhere on Apple, since LLVM never inlines it.
+
 The routines are `admin/prove-bytes list`'s, the `proof` lines of
-`proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven.lean`
+`proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven/`
 proves in `proven` and `provenBlocks`, every pyca/verified-garbage `vg_*`
 function rind defines, and the statics their proofs read through a register.
 A row covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
@@ -45,7 +50,10 @@ in any layout is listed, since it could drop the mark.
 """
 
 import argparse
+from pathlib import Path
 import functools
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -54,6 +62,8 @@ import subprocess
 import sys
 import tomllib
 
+# admin/prove-bytes has no .py name to cache bytecode under.
+sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, ".tmp", "prove")
 ARCHES = ("x86_64", "aarch64")
@@ -110,6 +120,22 @@ HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([A
 HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.ml( [A-Za-z0-9_]+\.(bin|o|offset|symbols))+")
 
 
+@functools.cache
+def prove_bytes():
+    """`admin/prove-bytes` as a module."""
+    loader = importlib.machinery.SourceFileLoader("prove_bytes", os.path.join(ROOT, "admin", "prove-bytes"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("prove_bytes", loader))
+    loader.exec_module(module)
+    return module
+
+
+@functools.cache
+def outlined():
+    """The source of each s2n-bignum block LLVM never inlines, by
+    architecture and Rust path: a build without its symbol never runs it."""
+    return {(arch, path): source for arch, path, source, inline in prove_bytes().routines() if not inline}
+
+
 def routines():
     """Collect imported routines and HOL Light and Lean programs by Rust path."""
     found = {}
@@ -120,7 +146,7 @@ def routines():
         found[(arch, path)] = (arch, "block" if kind == "block" else "naked", path, name)
     # The statics proofs read through a register, which no relocation in the
     # routine names: `objects.txt`'s `data` lines, a `listed` routine's table,
-    # and the ones `Proven.lean` lists.
+    # and the ones `Proven/` lists.
     statics = []
     with open(os.path.join(ROOT, "proofs", "hol-light", "objects.txt"), newline="") as f:
         lines = f.read().split("\n")
@@ -141,27 +167,23 @@ def routines():
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
     # The whole functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
-    with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
-        proven = f.read()
+    shards = Path(ROOT, "proofs/verified-garbage/RindIsa/Proven")
+    proven = "\n".join(p.read_text() for p in sorted(shards.glob("*/*.lean")))
     paths = re.findall(r'\bpath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if not paths:
-        sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
+        sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven/ names no function")
     for path, arch in paths:
         # The wipes are ordinary Rust functions. Darwin can add a frame
         # outside their asm! blocks. Linux still checks through RET.
         kind = "block" if "::cpu::zero_bytes" in path else "naked"
         found.setdefault((arch, path), (arch, kind, path, path.rsplit("::", 1)[1]))
-    # Inline rewrites must already be in prove-bytes' s2n block inventory.
-    for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
-        if (arch, path) not in found or found[arch, path][1] != "block":
-            sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
     # Lean's inline block proofs can also be the only registration of a block.
     for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
     inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if len(inline) != proven.count("staticPath :="):
-        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven.lean")
+        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven/")
     statics += [(arch, path) for path, arch in inline]
     for arch, path in statics:
         if arch in ARCHES:
@@ -690,7 +712,10 @@ def compare(arch, kind, path, linux_idx, apple_idx):
     if not any(here):
         return "absent", "in neither build"
     if not all(here):
-        return "differs", f"only in the {'Linux' if here[0] else 'Apple'} build"
+        build = f"only in the {'Linux' if here[0] else 'Apple'} build"
+        if (arch, path) not in outlined():
+            return "differs", build
+        return ("unused", build) if here[0] else proven(arch, path, extract(arch, APPLE[arch], kind, path, apple_idx))
     lin = extract(arch, LINUX[arch], kind, path, linux_idx)
     app = extract(arch, APPLE[arch], kind, path, apple_idx)
     if not lin or not app:
@@ -714,6 +739,22 @@ def compare(arch, kind, path, linux_idx, apple_idx):
     return "same", f"{len(lin['data'])} B"
 
 
+def proven(arch, path, app):
+    """Compares a routine only Apple's build holds with its proof's bytes."""
+    if not app:
+        sys.exit(f"admin/apple-bytes: the Apple build defines {path}, but its instructions could not be read")
+    if app["relocs"]:
+        return "differs", "only in the Apple build, and it has relocations, which this compares only with Linux's"
+    pb = prove_bytes()
+    try:
+        pb.compare(arch, pb.proven(arch, outlined()[arch, path]), [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
+    except pb.Check as e:
+        return "differs", f"only in the Apple build, and not its proof's bytes: {e}"
+    if app["fragile"]:
+        return "fragile", f"only in the Apple build, and it aligns to {app['fragile']} B inside, more than Apple's layout promises it"
+    return "same", f"{len(app['data'])} B, only in the Apple build, as its proof asserts"
+
+
 def check(args):
     require_tools(building=not args.no_build)
     todo = routines()
@@ -731,7 +772,7 @@ def check(args):
     failures, report, counts = judge(results)
     for line in report:
         print(line)
-    print(f"{counts['same']} routines match, {counts['fragile']} match only in this layout, {counts['differs']} differ, {counts['absent']} in neither build")
+    print(f"{counts['same']} routines match, {counts['unused']} are not in the Apple build, {counts['fragile']} match only in this layout, {counts['differs']} differ, {counts['absent']} in neither build")
     if failures:
         print(f"admin/apple-bytes: {len(failures)} routine(s) fail: mark the rows that run them os = \"linux\" and add them to UNCHECKED, or drop a stale entry", file=sys.stderr)
         sys.exit(1)
@@ -775,12 +816,13 @@ def judge(results):
     """Applies the policy to `{(arch, name, path): (state, detail)}`: the
     failures, the report's lines, and the count of each state."""
     failures, report = [], []
-    counts = {"same": 0, "fragile": 0, "differs": 0, "absent": 0}
+    counts = {"same": 0, "fragile": 0, "differs": 0, "absent": 0, "unused": 0}
     for (arch, name, path), (state, detail) in sorted(results.items()):
         counts[state] += 1
         unmarked = [r for r in covering(arch, name, path) if r.get("os") != "linux"]
-        if state in ("same", "absent"):
+        if state in ("same", "absent", "unused"):
             # admin/prove marks a routine no build keeps absent, and checks nothing of it.
+            # Apple runs no copy of an unused one.
             if (arch, name) in UNCHECKED:
                 failures.append((arch, name))
                 report.append(f"FAIL     {arch} {name}: {'matches in any layout' if state == 'same' else detail}, so UNCHECKED should drop it")

@@ -182,6 +182,15 @@ pub struct PublicKey {
     e: Box<[u8]>,
 }
 
+impl Drop for PublicKey {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.der.zeroize();
+        self.n.zeroize();
+        self.e.zeroize();
+    }
+}
+
 impl PublicKey {
     fn new(der: &[u8]) -> Result<Self, error::Unspecified> {
         let (n, e) = der::rsa_public_key(der)?;

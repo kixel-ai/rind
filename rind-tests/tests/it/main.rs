@@ -7,17 +7,9 @@
 
 mod aws_lc;
 mod cctv;
-#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
-#[path = "../common/mod.rs"]
-mod common;
 mod cpu;
-#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 mod debug;
-#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
-mod wycheproof;
-
-#[path = "../../../rind/src/test/file_test.rs"]
-mod file_test;
 mod unit;
-#[path = "../../../rind/src/test/vectors.rs"]
-mod vectors;
+#[cfg(feature = "ml-dsa")]
+mod wycheproof;

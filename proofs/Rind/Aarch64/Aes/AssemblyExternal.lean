@@ -6,11 +6,8 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- `Generated.AssemblyLinked` describes the calls of the AES instructions'
-routines below, the AAPCS64 bindings in `VpaesBinding`, `GhashPmullBinding`,
-`AesGcmShortBinding` and `AesGcm192Binding` quote the other raw-pointer calls,
-and `Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
-kernels.
+/- The generated bindings describe the calls below, but for the AES-GCM
+kernels whose s2n-bignum theorems `Generated.S2nAesGcm` states.
 Aeneas translates the key constructors, block operations, CTR and CBC
 wrappers, the GHASH table and fold, and AES-GCM around them. -/
 
@@ -71,8 +68,10 @@ opaque encrypt_asm : VpaesKey → Std.Array U8 16#usize → Std.Array U8 16#usiz
 opaque decrypt_asm : VpaesDecKey → Std.Array U8 16#usize → Result (Std.Array U8 16#usize)
 opaque ctr32_asm : VpaesKey → Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) →
   Result (Slice (Std.Array U8 16#usize))
-opaque cbc_asm {K : Type} : Slice (Std.Array U8 16#usize) → Usize → K → Std.Array U8 16#usize →
-  Std.I32 → Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_encrypt_asm : Slice (Std.Array U8 16#usize) → VpaesKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_decrypt_asm : Slice (Std.Array U8 16#usize) → VpaesDecKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
 
 end low.aarch64.vpaes_armv8
 
@@ -131,8 +130,6 @@ opaque low.aarch64.aes256_gcm_enc.aes256_gcm_enc : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_dec.aes256_gcm_dec : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Kernel 15#usize
-opaque low.aarch64.aes_gcm.aes192_gcm_enc : Kernel 13#usize
-opaque low.aarch64.aes_gcm.aes192_gcm_dec : Kernel 13#usize
 
 /-- Whether the blocks' address plus their length in bytes is below 2^63, as
 s2n-bignum's `_alt` kernels' theorems require. Lean's slices have no addresses,

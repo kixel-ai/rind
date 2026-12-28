@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.ChaCha20Poly1305Core
+public import Rind.X86_64.AeadDispatch
 public import Rind.X86_64.AeadVec
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -215,6 +216,7 @@ theorem chacha20_poly1305_open (key : List (BitVec 8)) (k : aead.Key)
       obtain ⟨h1, h2⟩ := hr
       exact ⟨h1, by rw [h2, Slice.from_val]⟩
 
+-- BEGIN xchacha
 /-! ## `RandomizedNonceKey`, XChaCha20-Poly1305 under a random nonce -/
 
 /-- `RandomizedNonceKey::new` holds the key's bytes. -/
@@ -324,5 +326,6 @@ theorem randomized_nonce_key_open (k : aead.RandomizedNonceKey)
       refine (WP.spec_ok _).2 ?_
       rw [ite_eq_right hs, ite_eq_right (by assumption)]
       exact ⟨rfl, by rw [Slice.from_val]⟩
+-- END xchacha
 
 end rind.x86_64

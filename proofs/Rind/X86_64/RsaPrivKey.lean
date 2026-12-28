@@ -3,6 +3,8 @@ public import Rind.RsaCrt
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaKey
 public import Rind.X86_64.CtEqual
+-- armv7: public import Rind.Armv7.RsaLoadWords
+-- armv7: public import Rind.Armv7.WordRecip
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -64,7 +66,7 @@ theorem clean_drop {N : Usize} {p : low.posint.PosInt N} (hc : Clean p) (hu : p.
       omega) with h | h
     · omega
     · exact h
-  apply wordsNat_inj
+  apply rind.spec.rsa.wordsNat_inj
   · simp
   · rw [h0, wordsNat_replicate_zero]
 
@@ -302,6 +304,7 @@ borrow, 0 or 1. -/
 theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.posint.sub_borrow x y b ⦃ d o => o.val ≤ 1 ∧
       (x.val : Int) - y.val - b.val = d.val - 2 ^ 64 * o.val ⦄ := by
+-- BEGIN 64-bit
   unfold low.posint.sub_borrow
   step with lift_spec as ⟨diff, b1, h1⟩
   step with lift_spec as ⟨diff1, b2, h2⟩
@@ -315,11 +318,14 @@ theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
   simp only [UScalar.size, UScalarTy.numBits] at ho1 ho2
   have hword := sub_word x.val y.val b.val diff.val diff1.val b1 b2 (by scalar_tac) (by scalar_tac) hb ho1 ho2
   exact ⟨by cases (b1 || b2) <;> simp, hword⟩
+-- END 64-bit
+-- armv7:   exact bignum_sub_borrow_spec x y b hb
 
 /-- `add_carry`: `x + y + c` as its sum word plus `2^64` times its carry, 0
 or 1. -/
 theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
     low.posint.add_carry x y c ⦃ s o => o.val ≤ 1 ∧ x.val + y.val + c.val = s.val + 2 ^ 64 * o.val ⦄ := by
+-- BEGIN 64-bit
   unfold low.posint.add_carry
   step with lift_spec as ⟨sum0, c1, h1⟩
   step with lift_spec as ⟨sum1, c2, h2⟩
@@ -333,6 +339,8 @@ theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
   simp only [UScalar.size, UScalar.max, UScalarTy.numBits] at ho1 ho2
   have hword := add_word x.val y.val c.val sum0.val sum1.val c1 c2 (by scalar_tac) (by scalar_tac) hc ho1 ho2
   exact ⟨by cases (c1 || c2) <;> simp, hword⟩
+-- END 64-bit
+-- armv7:   exact bignum_add_carry_spec x y c hc
 
 /-- `borrow_u128`: 1 if `x < y`, else 0, from the two words' borrows. -/
 theorem posint_borrow_u128_spec (x y : U128) :
@@ -1439,6 +1447,7 @@ theorem word_spec (N : Usize) (w : U64) (hN : 1 ≤ N.val) :
   simp [ha, Array.repeat_val, hj, List.replicate_succ]
 
 theorem montifier_spec {N : Usize} (self : low.posint.PosInt N) (hu : self.used.val ≤ N.val)
+-- armv7:     (hk : self.used.val ≤ 128) (h1 : 1 < wordsNat (lowWords self self.used))
     (hodd : wordsNat (lowWords self self.used) % 2 = 1) :
     low.posint.PosInt.montifier self ⦃ r => r.used = self.used ∧
       wordsNat (lowWords r self.used) = 2 ^ (128 * self.used.val) % wordsNat (lowWords self self.used) ⦄ := by
@@ -1452,9 +1461,14 @@ theorem montifier_spec {N : Usize} (self : low.posint.PosInt N) (hu : self.used.
   obtain ⟨t, back1⟩ := y
   dsimp only at *
   have hs1v : s1.val = lowWords self self.used := by simp [lowWords, hs1]
+-- BEGIN 64-bit
   step with bignum_montifier_spec s s1 t (by rw [hs1l, x_post1]) (by rw [hyl, x_post1])
     as ⟨s3, t3, hs3l, hs3v⟩
   have hv := hs3v (by rw [hs1v]; exact hodd)
+-- END 64-bit
+-- armv7:   step with bignum_montifier_spec s s1 t (by rw [hs1l, x_post1]) (by rw [hs1l]; exact hk)
+-- armv7:     (by rw [hs1v]; exact hodd) (by rw [hs1v]; exact h1) as ⟨s3, t3, hs3l, hs3v⟩
+-- armv7:   have hv := hs3v
   rw [hs1v, x_post1] at hv
   have hlw := (mont_into_post { self with words := Array.repeat N 0#u64 } self back x_post2 hu s3
     (by rw [hs3l, x_post1])).1
@@ -1517,7 +1531,7 @@ theorem exponents_agree_spec (p dp e : low.posint.PosInt 64#usize) (d : low.posi
     as ⟨dpp, hdppu, hdppv⟩
   rw [hp1v'] at hdppv
   have hdppu' : dpp.used.val = p.used.val := by rw [hdppu, hp1u]
-  step with posint_mul_spec 128#usize dpp e (by rw [h64, h128]) (by rw [hdppu', h64]; exact hpu)
+  step with posint_mul_spec 128#usize dpp e (by rw [h64, h128] /- armv7: ; decide -/) (by rw [hdppu', h64]; exact hpu)
     (by rw [h64]; exact heu) as ⟨dpe, hdpeu, hdpev⟩
   step with equals_spec dpp dp (by rw [hdppu', h64]; exact hpu) (by rw [h64]; exact hdpu) as ⟨b, hb⟩
   step with reduce_even_spec dpe p1 (by rw [h64, h128]; omega) (by rw [h128]; scalar_tac) (by rw [hp1u]; exact hpu1)
@@ -1540,21 +1554,24 @@ theorem lowWords_size_lt {N : Usize} (p : low.posint.PosInt N) (k : Nat) (hk : k
   omega
 
 theorem len_bits_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
-    (hs : (wordsNat (lowWords p p.used)).size < 2 ^ 64) :
+    (hs : (wordsNat (lowWords p p.used)).size < 2 ^ 64) /- armv7: (hN : N.val ≤ 2 ^ 25 := by simp) -/ :
     low.posint.PosInt.len_bits p ⦃ r => r.val = (wordsNat (lowWords p p.used)).size ⦄ := by
   unfold low.posint.PosInt.len_bits low.posint.PosInt.as_words
   step*
   rw [r_post, s_post]
   simp only [lowWords] at hs
   simp only [lowWords, List.slice, Array.val_to_slice, List.drop_zero]
+-- BEGIN 64-bit
   exact Nat.mod_eq_of_lt hs
+-- END 64-bit
+-- armv7:   rfl
 
 /-- `len_bytes` is RFC 8017's `k` of the value. -/
 theorem len_bytes_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
-    (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) :
+    (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) /- armv7: (hN : N.val ≤ 2 ^ 25 := by simp) -/ :
     low.posint.PosInt.len_bytes p ⦃ r => r.val = octetLen (wordsNat (lowWords p p.used)) ⦄ := by
   unfold low.posint.PosInt.len_bytes
-  step with len_bits_spec p hu (by omega) as ⟨b, hb⟩
+  step with len_bits_spec p hu (by omega) /- armv7: hN -/ as ⟨b, hb⟩
   step as ⟨x, x_post⟩
   step as ⟨k, k_post⟩
   rw [k_post, x_post, core.num.Usize.wrapping_add_val_eq, hb, octetLen]
@@ -1601,6 +1618,13 @@ theorem from_words_spec (N : Usize) (words : Slice U64) (hl : words.length ≤ N
   simp only
   rw [hv, wordsNat_append, wordsNat_replicate_zero, mul_zero, add_zero]
 
+/-- Bytes stored at the front of an array hold the value they were written with. -/
+theorem stored_bytes (a : List U8) (s : Slice U8) (N k : Nat) (hl : s.val.length = k) (hk : k ≤ a.length)
+    (hv : beNat s.val = N) :
+    beNat ((a.setSlice! 0 s.val).take k) = N := by
+  subst hl hv
+  rw [take_setSlice_zero _ _ hk]
+
 set_option maxHeartbeats 1000000 in
 /-- `IfmaCrt::precompute` lays out pyca/verified-garbage's CRT values for an
 odd modulus `n` of `2w` words, its top word nonzero, `R² mod n`'s words
@@ -1611,7 +1635,9 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     (hNo : wordsNat n.val % 2 = 1) (htop : 2 ^ (64 * (2 * w - 1)) ≤ wordsNat n.val)
     (hb1t : wordsNat p.val * wordsNat q.val = wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.precompute n nm p q ⦃ r => ∃ c, r = some c ∧
-      c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧ c.p.val.take w = p.val ∧ c.q.val.take w = q.val ∧
+      c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧
+      beNat (c.n.val.take (octetLen (wordsNat n.val))) = wordsNat n.val ∧
+      beNat (c.p.val.take (8 * w)) = wordsNat p.val ∧ beNat (c.q.val.take (8 * w)) = wordsNat q.val ∧
       CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) w (c.pre.val.take (6 * w)) ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.precompute
   have h64 : (64#usize : Usize).val = 64 := rfl
@@ -1659,23 +1685,43 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   have hodd2 : Odd (wordsNat p.val * wordsNat q.val) := by rw [hb1t]; exact Nat.odd_iff.mpr hNo
   obtain ⟨hPo, hQo⟩ := Nat.odd_mul.mp hodd2
   rw [Nat.odd_iff] at hPo hQo
+  -- The big-endian copies of the modulus and the primes.
+  have hP : wordsNat p.val < 2 ^ (64 * w) := by have := wordsNat_lt' p.val; rwa [show p.val.length = w from hpw] at this
+  have hQ : wordsNat q.val < 2 ^ (64 * w) := by have := wordsNat_lt' q.val; rwa [show q.val.length = w from hqw] at this
+  have hNs : (wordsNat n.val).size ≤ 64 * (2 * w) := by
+    have := wordsNat_lt' n.val
+    rw [show n.val.length = 2 * w from hn] at this
+    exact Nat.size_le.mpr this
+  have h256 : (256 : Nat) ^ (8 * w) = 2 ^ (64 * w) := by
+    rw [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul]; ring_nf
+  step with len_bytes_spec x (by rw [h64]; omega) (by rw [hxv]; omega) as ⟨k, hkb⟩
+  have hkb' : k.val = octetLen (wordsNat n.val) := by rw [hkb, hxv]
+  have hk512 : octetLen (wordsNat n.val) ≤ 512 := by unfold octetLen; omega
+  step as ⟨s1, index_mut_back, _, hnb1, hnb2⟩
+  step with to_bytes_fixed_spec x s1 (by rw [hnb1, h64]; omega) as ⟨s2, hs2l, hs2v⟩
+  step as ⟨i6, hi6⟩
+  have hi6v : i6.val = 8 * w := by rw [hi6, hpl]
+  step as ⟨s3, index_mut_back1, _, hpb1, hpb2⟩
+  step with to_bytes_fixed_spec y s3 (by rw [hpb1, h32]; omega) as ⟨s4, hs4l, hs4v⟩
+  step as ⟨s5, index_mut_back2, _, hqb1, hqb2⟩
+  step with to_bytes_fixed_spec z s5 (by rw [hqb1, h32]; omega) as ⟨s6, hs6l, hs6v⟩
   step*
   case h =>
-    show i1.val ≤ (index_mut_back3 s9).val.length
+    show i1.val ≤ (index_mut_back4 s9).val.length
     rw [s8_post2, List.length_setSlice!]
-    have h1 : pre_n.val.length = i7.val := pre_n_post
+    have h1 : pre_n.val.length = i8.val := pre_n_post
     omega
   case h =>
     rw [s10_post1]
-    show (index_mut_back3 s9).val.length - i1.val = nm.val.length
+    show (index_mut_back4 s9).val.length - i1.val = nm.val.length
     rw [s8_post2, List.length_setSlice!]
-    have h1 : pre_n.val.length = i7.val := pre_n_post
+    have h1 : pre_n.val.length = i8.val := pre_n_post
     have h2 : nm.val.length = 2 * w := hnm
     omega
   case h =>
     show p.len.val ≤ pre_p.val.length
-    have h1 : pre_p.val.length = s7.val.length - i7.val := pre_n_post1
-    have h2 : s7.val.length = i6.val := s7_post1
+    have h1 : pre_p.val.length = s7.val.length - i8.val := pre_n_post1
+    have h2 : s7.val.length = i7.val := s7_post1
     omega
   step with montifier_spec y (by rw [h32]; omega) (by rw [hyv]; exact hPo) as ⟨pi, hpiu, hpiv⟩
   step*
@@ -1685,10 +1731,10 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     rw [hpiu, h1]
     omega
   case h =>
-    show p.len.val ≤ (index_mut_back5 s14).val.length
+    show p.len.val ≤ (index_mut_back6 s14).val.length
     rw [s12_post2, List.length_setSlice!]
-    have h1 : pre_p.val.length = s7.val.length - i7.val := pre_n_post1
-    have h2 : s7.val.length = i6.val := s7_post1
+    have h1 : pre_p.val.length = s7.val.length - i8.val := pre_n_post1
+    have h2 : s7.val.length = i7.val := s7_post1
     omega
   step with montifier_spec z (by rw [h32]; omega) (by rw [hzv]; exact hQo) as ⟨pi1, hpi1u, hpi1v⟩
   step*
@@ -1700,8 +1746,8 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   case h =>
     show s15.val.length = s16.val.length
     rw [s15_post, List.length_drop, s12_post2, List.length_setSlice!]
-    have h1 : pre_p.val.length = s7.val.length - i7.val := pre_n_post1
-    have h2 : s7.val.length = i6.val := s7_post1
+    have h1 : pre_p.val.length = s7.val.length - i8.val := pre_n_post1
+    have h2 : s7.val.length = i7.val := s7_post1
     have h3 : s16.val.length = pi1.used.val := s16_post1
     rw [h3, hpi1u]
     omega
@@ -1709,19 +1755,19 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   -- The values each write leaves, from zeros.
   have hs7v : s7.val = List.replicate (6 * w) 0#u64 := by
     have h192 : (192#usize : Usize).val = 192 := rfl
-    rw [s7_post, i6_post, hpl, List.slice, Array.repeat_val, List.drop_zero, List.take_replicate, h192]
+    rw [s7_post, i7_post, hpl, List.slice, Array.repeat_val, List.drop_zero, List.take_replicate, h192]
     congr 1
     omega
   have hpn : pre_n.val = List.replicate (2 * w) 0#u64 ++ List.replicate (2 * w) 0#u64 := by
-    rw [pre_n_post2, hs7v, i7_post, hpl, List.take_replicate, ← List.replicate_add]; congr 1; omega
+    rw [pre_n_post2, hs7v, i8_post, hpl, List.take_replicate, ← List.replicate_add]; congr 1; omega
   have hpp : pre_p.val = List.replicate w 0#u64 ++ List.replicate w 0#u64 := by
-    rw [pre_n_post3, hs7v, i7_post, hpl, List.drop_replicate, ← List.replicate_add]; congr 1; omega
-  have hb3 : (index_mut_back3 s9).val = n.val ++ List.replicate (2 * w) 0#u64 := by
+    rw [pre_n_post3, hs7v, i8_post, hpl, List.drop_replicate, ← List.replicate_add]; congr 1; omega
+  have hb3 : (index_mut_back4 s9).val = n.val ++ List.replicate (2 * w) 0#u64 := by
     have := setSlice!_append [] (List.replicate (2 * w) 0#u64) (List.replicate (2 * w) 0#u64) n.val
       (by simp only [List.length_replicate]; exact hn)
     rw [s8_post2, s9_post, hs, hpn]
     simpa using this
-  have hb4 : (index_mut_back4 s11).val = n.val ++ nm.val := by
+  have hb4 : (index_mut_back5 s11).val = n.val ++ nm.val := by
     rw [s10_post2, hb3, s11_post, i1_post, hpl,
       setSlice!_end _ _ _ (by simp only [List.length_append, List.length_replicate]; rw [show nm.val.length = 2 * w from hnm, show n.val.length = 2 * w from hn]),
       List.take_left' hn]
@@ -1733,62 +1779,68 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   have hs16l : s16.val.length = w := by
     have : s16.length = pi1.used.val := s16_post1
     rw [hpi1u, hzu, hqw] at this; exact this
-  have hb5 : (index_mut_back5 s14).val = s13.val ++ List.replicate w 0#u64 := by
+  have hb5 : (index_mut_back6 s14).val = s13.val ++ List.replicate w 0#u64 := by
     have := setSlice!_append [] (List.replicate w 0#u64) (List.replicate w 0#u64) s13.val
       (by simp only [List.length_replicate]; exact hs13l)
     rw [s12_post2, s14_post, hpp]
     simpa using this
-  have hb6 : (index_mut_back6 s17).val = s13.val ++ s16.val := by
+  have hb6 : (index_mut_back7 s17).val = s13.val ++ s16.val := by
     rw [s15_post2, hb5, s17_post, hpl,
       setSlice!_end _ _ _ (by simp only [List.length_append, List.length_replicate]; rw [hs13l, hs16l]),
       List.take_left' hs13l]
-  obtain ⟨hsplit, -⟩ := pre_n_post4 (index_mut_back4 s11) (index_mut_back6 s17)
+  obtain ⟨hsplit, -⟩ := pre_n_post4 (index_mut_back5 s11) (index_mut_back7 s17)
     (by
-      show (index_mut_back4 s11).val.length = _
-      rw [hb4, i7_post, hpl, List.length_append, show n.val.length = 2 * w from hn,
+      show (index_mut_back5 s11).val.length = _
+      rw [hb4, i8_post, hpl, List.length_append, show n.val.length = 2 * w from hn,
         show nm.val.length = 2 * w from hnm]
       omega)
     (by
-      show (index_mut_back6 s17).val.length = _
+      show (index_mut_back7 s17).val.length = _
       rw [hb6, List.length_append, hs13l, hs16l]
-      have h1 : s7.val.length = i6.val := s7_post1
+      have h1 : s7.val.length = i7.val := s7_post1
       omega)
-  have hpre : (index_mut_back2 (split_at_mut_back (index_mut_back4 s11, index_mut_back6 s17))).val.take (6 * w) =
+  have hpre : (index_mut_back3 (split_at_mut_back (index_mut_back5 s11, index_mut_back7 s17))).val.take (6 * w) =
       n.val ++ nm.val ++ s13.val ++ s16.val := by
-    have hl : (split_at_mut_back (index_mut_back4 s11, index_mut_back6 s17)).val.length = 6 * w := by
+    have hl : (split_at_mut_back (index_mut_back5 s11, index_mut_back7 s17)).val.length = 6 * w := by
       rw [hsplit, List.length_append, hb4, hb6, List.length_append, List.length_append, hs13l, hs16l,
         show n.val.length = 2 * w from hn, show nm.val.length = 2 * w from hnm]
       omega
     have h192 : (Array.repeat 192#usize 0#u64).val.length = 192 := (Array.repeat 192#usize 0#u64).property
     have := take_setSlice! (Array.repeat 192#usize 0#u64).val
-      (split_at_mut_back (index_mut_back4 s11, index_mut_back6 s17)).val 0 (by rw [h192, hl]; omega)
+      (split_at_mut_back (index_mut_back5 s11, index_mut_back7 s17)).val 0 (by rw [h192, hl]; omega)
     rw [List.take_zero, List.nil_append, zero_add, hl] at this
     rw [s7_post2, this, hsplit, hb4, hb6]
     simp only [List.append_assoc]
-  have hzero : ∀ (l : List U64) (k : Nat), l.length = k → k ≤ 32 →
-      ((Array.repeat 32#usize 0#u64).val.setSlice! 0 l).take k = l := fun l k hl hk => by
-    have := take_setSlice! (Array.repeat 32#usize 0#u64).val l 0 (by simp; omega)
-    rwa [List.take_zero, List.nil_append, zero_add, hl] at this
-  have hs2v : s2.val = p.val := by rw [← hyv]; simp [lowWords, s2_post]
-  have hs5v : s5.val = q.val := by rw [← hzv]; simp [lowWords, s5_post]
-  have hP : wordsNat p.val < 2 ^ (64 * w) := by have := wordsNat_lt' p.val; rwa [show p.val.length = w from hpw] at this
-  have hQ : wordsNat q.val < 2 ^ (64 * w) := by have := wordsNat_lt' q.val; rwa [show q.val.length = w from hqw] at this
-  refine ⟨hpl, ?_, ?_, ?_, ?_⟩
+  have hrep : ∀ k : Usize, (Array.repeat k 0#u8).val.length = k.val := fun k => by
+    rw [Array.repeat_val, List.length_replicate]
+  have hk256 : 8 * w ≤ 256 := by omega
+  refine ⟨hpl, ?_, ?_, ?_, ?_, ?_⟩
   · rw [show 2 * w = min (2 * w) (6 * w) by omega, ← List.take_take, hpre, List.append_assoc,
       List.append_assoc, List.take_left' hn]
-  · rw [s1_post2, s3_post, hs2v]; exact hzero _ _ hpw (by omega)
-  · rw [s4_post2, s6_post, hs5v]; exact hzero _ _ hqw (by omega)
+  · rw [hnb2]
+    exact stored_bytes _ s2 _ _ (hs2l.trans (hnb1.trans hkb')) (hk512.trans_eq (hrep 512#usize).symm)
+      (by rw [hs2v, hxc, hxv, hnb1, hkb', Nat.mod_eq_of_lt (lt_256_octetLen _)])
+  · rw [hpb2]
+    exact stored_bytes _ s4 _ _ (hs4l.trans (hpb1.trans hi6v)) (hk256.trans_eq (hrep 256#usize).symm)
+      (by rw [hs4v, hyc, hyv, hpb1, hi6v, h256, Nat.mod_eq_of_lt hP])
+  · rw [hqb2]
+    exact stored_bytes _ s6 _ _ (hs6l.trans (hqb1.trans hi6v)) (hk256.trans_eq (hrep 256#usize).symm)
+      (by rw [hs6v, hzc, hzv, hqb1, hi6v, h256, Nat.mod_eq_of_lt hQ])
   · exact ⟨n.val, nm.val, s13.val, s16.val, hpre, rfl, hn, hnm, hs13l, hs16l, hNo, htop,
       hb1t, hP, hQ, hnmv, by rw [hs13v, hpiv, hyv, hyu, hpw], by rw [hs16v, hpi1v, hzv, hzu, hqw]⟩
 
 /-- What `IfmaCrt::new` holds when it sets pyca/verified-garbage's CRT up
 for a modulus `n` and primes `p` and `q`: a CPU whose AVX-512 check passes;
 the primes' width `w`, 16, 24, or 32 words and half the modulus's; the
-modulus's and primes' words; and the Montgomery table. -/
+modulus's words; its and the primes' big-endian bytes; and the Montgomery
+table. -/
 def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
   (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
     (c.w.val = 16 ∨ c.w.val = 24 ∨ c.w.val = 32) ∧ c.w.val = p.length ∧ n.length = 2 * c.w.val ∧
-    c.pre.val.take (2 * c.w.val) = n.val ∧ c.p.val.take c.w.val = p.val ∧ c.q.val.take c.w.val = q.val ∧
+    c.pre.val.take (2 * c.w.val) = n.val ∧
+    beNat (c.n.val.take (octetLen (wordsNat n.val))) = wordsNat n.val ∧
+    beNat (c.p.val.take (8 * c.w.val)) = wordsNat p.val ∧
+    beNat (c.q.val.take (8 * c.w.val)) = wordsNat q.val ∧
     CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) c.w.val (c.pre.val.take (6 * c.w.val))
 
 /-- The constructor can skip a supported width only when IFMA is unavailable. -/
@@ -1840,13 +1892,13 @@ theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
   have hnl' : n.length = 2 * p.length := by rw [← Slice.len_val n, hnl, hv]
   simp only [hnm, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   step with precompute_spec n nm p q p.length (by omega) (by omega) rfl hq hnl' (hm.trans hnl')
-    (by rw [hnmv, hnl']) hNo (by rwa [hnl'] at htop) hpq as ⟨r, c, hr, hcw, hpre, hp, hq', hvg⟩
+    (by rw [hnmv, hnl']) hNo (by rwa [hnl'] at htop) hpq as ⟨r, c, hr, hcw, hpre, hnb, hp, hq', hvg⟩
   subst hr
   simp only [core.option.Option.unwrap_or]
   right
   unfold IfmaCrtSet
   rw [hcw]
-  exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hp, hq', hvg⟩
+  exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hnb, hp, hq', hvg⟩
 
 -- END x86_64
 /-! ## The rest of `RsaPrivateKey::new` -/
@@ -1960,6 +2012,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 -- BEGIN x86_64
     (hifma : IfmaCheckReturns)
 -- END x86_64
+-- armv7:     (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t)
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
@@ -2120,7 +2173,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, secret_from, secret_deref]
   have hP2 : 2 ≤ P := Nat.lt_size.mp (show 1 < P.size by omega)
   have hQ2 : 2 ≤ Q := Nat.lt_size.mp (show 1 < Q.size by omega)
-  step with word_spec 64#usize e (by rw [h64]; omega) as ⟨e1, he1u, he1w⟩
+  step with PrivKey.word_spec 64#usize e (by rw [h64]; omega) as ⟨e1, he1u, he1w⟩
   have he1v : wordsNat (lowWords e1 e1.used) = e.val := by
     rw [he1u]; exact wordsNat_first e1 e 1 le_rfl he1w
   step with exponents_agree_spec p1 dp1 e1 d (by rw [hp1u]; omega) (by rw [hp1u]; omega)
@@ -2169,8 +2222,8 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hP' : MontProducts p3.used.val := by rw [hp3u]; exact hP
 -- END x86_64
 -- aarch64:   have hP' := mont_products p3.used.val
-  step with montifier_spec p3 hk64 (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
-  step with montifier_spec q3 hq3k (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
+  step with montifier_spec p3 hk64 /- armv7: (by rw [hp3u]; omega) (by rw [hp3v]; omega) -/ (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
+  step with montifier_spec q3 hq3k /- armv7: (by rw [hq3u', hp3u]; omega) (by rw [hq3u, hq3v]; omega) -/ (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
   rw [hq3u, hq3v] at hqmv
   step with widen_spec 128#usize iqmp1 (by rw [h64, h128]; omega) (by rw [hi1u, h64]; omega)
     as ⟨iw, hiwu, hiww⟩
@@ -2199,7 +2252,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   step with mont_neg_inverse_spec q3 (by rw [hq3u']; rw [hp3u]; omega) hq3k (by rw [hq3u, hq3v]; exact hQo)
     as ⟨q0, hq0⟩
   rw [hq3u, hq3v] at hq0
-  step with posint_mul_spec 128#usize p3 q3 (by rw [h64, h128]) hk64 hq3k as ⟨pq, hpqu, hpqv⟩
+  step with posint_mul_spec 128#usize p3 q3 (by rw [h64, h128] /- armv7: ; decide -/) hk64 hq3k as ⟨pq, hpqu, hpqv⟩
   rw [hp3v, hq3u, hq3v] at hpqv
   step with widen_spec 128#usize q3 (by rw [h64, h128]; omega) hq3k as ⟨qwide, hqwu, hqww⟩
   have hqwidev : wordsNat (lowWords qwide qwide.used) = Q := by
@@ -2316,11 +2369,12 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 -- BEGIN x86_64
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
-  rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩
+  rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hnb, hpp, hqq, hvg⟩
   · exact Or.inl ⟨hw0.1, by rw [hs2l, hsl] at hw0; exact hw0.2⟩
   rw [hsv, hs2v, hs3v] at hvg
+  rw [hsv] at hnb
   refine Or.inr ⟨UScalar.eq_of_val_eq (by rw [hwp, hs2l]), hck, hw3, by rw [← hsl, hnw], by rw [hpre, hsv],
-    by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
+    hnb, by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
 
 -- END x86_64
 

@@ -23,10 +23,6 @@ Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs.json` 
 
 - linux - `admin/prove lean` runs on Linux (`azure-x64` or `azure-arm`)
 
-## Waiting
-
-- rind: https://github.com/kixel-ai/rind/pull/2620 lands. It rewrites the GHASH under these theorems.
-
 ## Related
 
 - [Replace x86_64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - owns these proofs' code and also isolates `LazyVgKey`

@@ -92,18 +92,23 @@ theorem skBV_halves (x : BitVec 128) :
   simp only [skBV]
   bv_decide
 
+/-- The value barrier `low::ct::opaque` on a `u64` is the identity. -/
+private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 /-- `NohwTable::new` shifts the key, as POLYVAL's `mulX_POLYVAL` does, which
 is `skBV`. -/
 theorem table_new_spec (h : Std.Array U8 16#usize) :
     NohwTable.new h ⦃ t => TableFor (toPoly (blockBE h.val)) t ⦄ := by
   unfold NohwTable.new
+  simp only [opaque_u64]
   step*
   have hh : blockBE h.val = h1.bv := by rw [h1_post, fromBE_blockBE]
   have c0 : (0#u64).bv = 0#64 := rfl
   have c1 : (1#u64).bv = 1#64 := rfl
   have c2 : (13979173243358019584#u64).bv = 0xc200000000000000#64 := rfl
   have hb : hi2.bv ++ lo2.bv = skBV h1.bv := by
-    simp only [hi2_post1, hi1_post1, i2_post1, i3_post1, i5_post1, lo2_post1, lo1_post1, i4_post1,
+    simp only [hi2_post1, hi1_post1, i3_post1, i4_post1, i6_post1, lo2_post1, lo1_post1, i5_post1,
       i_post1, i1_post1, carry_post, hi_post, lo_post, UScalar.cast_bv_eq,
       core.num.U64.wrapping_sub_bv_eq, c0, c1, c2, UScalarTy.U64_numBits_eq]
     exact skBV_halves h1.bv

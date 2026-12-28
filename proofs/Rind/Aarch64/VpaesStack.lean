@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.StackPair
 public import Rind.Aarch64.VpaesKeyInit
 @[expose] public section
 
@@ -13,23 +14,8 @@ namespace rind.aarch64.vpaes
 set_option maxRecDepth 10000
 set_option maxHeartbeats 1000000
 
-def putPair (m : Mem) (p : Addr) (x y : BitVec 64) :=
-  (m.write p 8 x).write (p+8) 8 y
-
-def hasPair (m : Mem) (p : Addr) (x y : BitVec 64) :=
-  m.read p 8 = x ∧ m.read (p+8) 8 = y
-
-theorem getPair (m : Mem) (p : Addr) (x y : BitVec 64) : hasPair (putPair m p x y) p x y := by
-  have h : Mem.Sep p 8 (p+8) 8 := by intro i hi; bv_omega
-  rw [hasPair, putPair, Mem.read_write_sep h (by decide), rind.asm.read_write8, rind.asm.read_write8]
-  exact ⟨rfl,rfl⟩
-
 theorem getFrame (s : S) : hasPair (save s) (frame s) s.x29 (s.vg.gpr .x30) :=
   getPair _ _ _ _
-
-theorem putPair_other (m : Mem) (p : Addr) (x y : BitVec 64) (i : Addr) (hi : ¬(i-p).toNat < 16) :
-    putPair m p x y i = m i := by
-  rw [putPair, Mem.write_apply (by bv_omega), Mem.write_apply (by bv_omega)]
 
 theorem read_away {m m' : Mem} {a p : Addr} {n len : Nat}
     (h : ∀ i, ¬(i-p).toNat < len → m' i = m i) (sep : Mem.Sep a n p len) (hn : n < 2^64) :
@@ -37,15 +23,6 @@ theorem read_away {m m' : Mem} {a p : Addr} {n len : Nat}
   apply Mem.read_congr
   intro j hj
   exact h _ (sep _ (by rw [Mem.sub_ofNat_toNat _ (by omega)]; exact hj))
-
-theorem hasPair.keep {m m' : Mem} {p : Addr} {x y : BitVec 64}
-    (h : hasPair m p x y) (e : ∀ i, (i-p).toNat < 16 → m' i = m i) : hasPair m' p x y := by
-  have eq (q : Addr) (hq : q = p ∨ q = p+8) : m'.read q 8 = m.read q 8 := by
-    apply Mem.read_congr
-    intro j hj
-    apply e
-    rcases hq with rfl | rfl <;> bv_omega
-  exact ⟨(eq _ (.inl rfl)).trans h.1, (eq _ (.inr rfl)).trans h.2⟩
 
 def pushD (s : S) (a b : VReg) : S :=
   {s with vg := {s.vg with sp := frame s, mem := putPair s.vg.mem (frame s) (dreg s.vg a) (dreg s.vg b)}}
@@ -70,11 +47,6 @@ theorem pop_d (s : S) (a b : VReg) (ne : a ≠ b) (al : s.vg.sp.toNat % 16 = 0)
   rw [execBlock_acc]
   a64_run [al, ne, r0, r8, Rind.AArch64.ldD, VG.AArch64.State.load, m.1, m.2, popD]
   rfl
-
-theorem readable_of_write {rs ws : List Region} {p : Addr} {n : Nat} (h : InRegions ws p n) :
-    InRegions (rs ++ ws) p n := by
-  obtain ⟨t, ht, he⟩ := h
-  exact ⟨t, List.mem_append_right _ ht, he⟩
 
 theorem lowered {rs : List Region} {sp : Addr} {n : Nat}
     (h : InRegions rs (sp - BitVec.ofNat 64 n) n) (i : Nat) (hi : 16 ≤ i) (hn : i ≤ n) :

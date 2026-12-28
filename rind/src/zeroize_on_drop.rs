@@ -4,8 +4,8 @@
 //!
 //! `tests/zeroing.rs` checks each of these, and with the `zeroize` feature
 //! requires the trait of every type it checks, so a key type it gains must
-//! gain its line here too, and an inventory entry in
-//! `admin/drop-glue.rs`, which `admin/drop-manifest` checks against this list.
+//! gain its line here too. Run `admin/drop-manifest --fix` to regenerate the
+//! downstream drop-glue inventory from this list and the zeroing tests.
 
 use zeroize::ZeroizeOnDrop;
 
@@ -27,7 +27,6 @@ wipes!(
     crate::agreement::PrivateKey,
     crate::agreement::Scalar,
     crate::agreement::SharedSecret,
-    crate::argon2::Secret,
     crate::cipher::Aes,
     crate::cipher::AesCbcDecryptingKey,
     crate::cipher::AesCbcEncryptingKey,
@@ -67,5 +66,3 @@ impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::SharedSecret<A> {}
 impl ZeroizeOnDrop for crate::ml_dsa::Seed {}
 #[cfg(feature = "ml-dsa")]
 impl<P: crate::ml_dsa::ParameterSet> ZeroizeOnDrop for crate::ml_dsa::KeyPair<P> {}
-#[cfg(feature = "slh-dsa")]
-impl<P: crate::slh_dsa::ParameterSet> ZeroizeOnDrop for crate::slh_dsa::KeyPair<P> {}

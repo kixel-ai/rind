@@ -1,11 +1,6 @@
 //! RSA public keys for RSASSA-PSS alone, whose `SubjectPublicKeyInfo` names
 //! them `id-RSASSA-PSS` (RFC 4055): rind-aws-lc-rs gives each key, and each
 //! signature under it, the verdict aws-lc-rs does.
-//!
-//! Three verdicts are aws-lc-rs 1.20's alone, so the tests check only
-//! rind-aws-lc-rs for them. aws-lc-rs 1.19 lets such a key verify a PSS
-//! signature for a PKCS#1 v1.5 algorithm, takes the MGF1 hash from the key
-//! whatever the algorithm's is, and reads a salt length's low 32 bits alone.
 
 use aws_lc_rs as theirs;
 use ours::encoding::{AsDer as _, PublicKeyX509Der};
@@ -14,6 +9,8 @@ use rind_aws_lc_rs as ours;
 use theirs::encoding::AsDer as _;
 use theirs::rsa::RsaPssSaltLength as TheirSalt;
 use theirs::signature::KeyPair as _;
+
+use super::der;
 
 const MESSAGE: &[u8] = b"message";
 
@@ -119,8 +116,22 @@ impl Signer {
 
     /// Asserts that `spki` loads if `verifies` is some, then verifies only
     /// those algorithms' signatures, each for its own algorithm, however it
-    /// is loaded, and that aws-lc-rs agrees if `compare`.
+    /// is loaded, and that aws-lc-rs agrees if `compare`. The key loads the
+    /// same way where only its numbers are kept, or only encrypt.
     fn check(&self, name: &str, spki: &[u8], verifies: Option<&[usize]>, compare: bool) {
+        self.check_unrestricted(name, spki, verifies.is_some());
+        if compare {
+            assert_eq!(
+                theirs::rsa::PublicKey::from_der(spki).is_ok(),
+                verifies.is_some(),
+                "{name}"
+            );
+            assert_eq!(
+                theirs::rsa::PublicEncryptingKey::from_der(spki).is_ok(),
+                verifies.is_some(),
+                "{name}"
+            );
+        }
         for (index, &(our_algorithm, their_algorithm)) in ALGORITHMS.iter().enumerate() {
             let ours = ours::signature::ParsedPublicKey::new(our_algorithm, spki);
             let theirs = theirs::signature::ParsedPublicKey::new(their_algorithm, spki);
@@ -144,8 +155,7 @@ impl Signer {
                         "{what}"
                     );
                 }
-                // The first of the module's exceptions.
-                if compare && (index != PKCS1_256 || signed == PKCS1_256) {
+                if compare {
                     let unparsed = theirs::signature::UnparsedPublicKey::new(their_algorithm, spki);
                     assert_eq!(
                         unparsed.verify(MESSAGE, signature).is_ok(),
@@ -156,18 +166,18 @@ impl Signer {
             }
         }
     }
-}
 
-/// A DER element tagged `tag` holding `parts` in turn.
-fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
-    let contents = parts.concat();
-    let len = contents.len();
-    let header = match len {
-        0..=0x7f => vec![tag, len as u8],
-        0x80..=0xff => vec![tag, 0x81, len as u8],
-        _ => vec![tag, 0x82, (len >> 8) as u8, len as u8],
-    };
-    [header, contents].concat()
+    /// Asserts that `rsa::PublicKey` and `rsa::PublicEncryptingKey` load
+    /// `spki` if `loads`, the first as any other key.
+    fn check_unrestricted(&self, name: &str, spki: &[u8], loads: bool) {
+        let key = ours::rsa::PublicKey::from_der(spki);
+        assert_eq!(key.is_ok(), loads, "{name}");
+        if let Ok(key) = key {
+            assert_eq!(key.as_ref(), self.pkcs1, "{name}");
+        }
+        let key = ours::rsa::PublicEncryptingKey::from_der(spki);
+        assert_eq!(key.is_ok(), loads, "{name}");
+    }
 }
 
 fn spki(oid: &[u8], params: &[u8], bits: &[u8]) -> Vec<u8> {
@@ -241,13 +251,12 @@ fn parameters() {
         &params(&[h256, m256]),
         Some(&[PSS_256, PSS_256_MAX, PSS_256_20]),
     );
-    // The third of the module's exceptions.
     for len in [
         &[0x01, 0, 0, 0, 0x20][..],
         &[0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
     ] {
-        let key = signer.spki(&params(&[h256, m256, &salt(len)]));
-        signer.check(&format!("salt length {len:?}"), &key, Some(&[]), false);
+        let name = format!("salt length {len:?}");
+        check(&name, &params(&[h256, m256, &salt(len)]), Some(&[]));
     }
 
     // A hash or MGF1 hash that is not the algorithm's.
@@ -493,16 +502,67 @@ fn openssl() {
         assert!(encoded.is_err());
         let encoded: Result<theirs::encoding::PublicKeyX509Der<'static>, _> = theirs.as_der();
         assert!(encoded.is_err());
-
-        // Nor does rind load it as a key that forgets, which aws-lc-rs does.
-        assert!(ours::rsa::PublicKey::from_der(spki).is_err());
-        assert!(theirs::rsa::PublicKey::from_der(spki).is_ok());
-        assert!(ours::rsa::PublicEncryptingKey::from_der(spki).is_err());
-        assert!(theirs::rsa::PublicEncryptingKey::from_der(spki).is_ok());
     }
 
-    // The second of the module's exceptions.
+    // Its MGF1 hash is not the algorithm's.
     let (spki, signature) = fixture!("sha256-mgf1-sha384");
     let key = ours::signature::ParsedPublicKey::new(our_algorithm, spki).unwrap();
     assert!(key.verify_sig(MESSAGE, signature).is_err());
+    let key = theirs::signature::ParsedPublicKey::new(their_algorithm, spki).unwrap();
+    assert!(key.verify_sig(MESSAGE, signature).is_err());
+}
+
+/// What each crate does with a key for PSS alone that it has loaded as an
+/// `rsa::PublicKey`, which forgets the restriction, or as an
+/// `rsa::PublicEncryptingKey`, which can then do nothing.
+macro_rules! loaded_without_parameters {
+    ($c:ident, $spki:expr, $signature:expr) => {{
+        use $c::encoding::{AsDer as _, PublicKeyX509Der};
+        use $c::rsa::{
+            OAEP_SHA256_MGF1SHA256, OaepPublicEncryptingKey, PublicEncryptingKey, PublicKey,
+        };
+
+        let key = PublicKey::from_der($spki).unwrap();
+        let encoded: PublicKeyX509Der<'static> = key.as_der().unwrap();
+        let verified = [key.as_ref(), encoded.as_ref()].map(|key| {
+            $c::signature::UnparsedPublicKey::new(&$c::signature::RSA_PKCS1_2048_8192_SHA256, key)
+                .verify(MESSAGE, $signature)
+                .is_ok()
+        });
+
+        let encrypting = PublicEncryptingKey::from_der($spki).unwrap();
+        let der: Result<PublicKeyX509Der<'static>, _> = encrypting.as_der();
+        let sizes = (encrypting.key_size_bytes(), encrypting.key_size_bits());
+        let oaep = OaepPublicEncryptingKey::new(encrypting.clone()).unwrap();
+        let encrypted = oaep
+            .encrypt(&OAEP_SHA256_MGF1SHA256, b"secret", &mut [0; 256], None)
+            .is_ok();
+        (
+            key.as_ref().to_vec(),
+            encoded.as_ref().to_vec(),
+            verified,
+            der.is_ok(),
+            sizes,
+            encrypted,
+        )
+    }};
+}
+
+#[test]
+fn loaded_without_the_restriction() {
+    let signer = Signer::new();
+    let whole = params(&[&hash(SHA256), &mgf1(SHA256), &salt(&[32])]);
+    for params in [&[][..], &whole] {
+        let spki = signer.spki(params);
+        let signature = &signer.signatures[PKCS1_256];
+        let ours = loaded_without_parameters!(ours, &spki, signature);
+        let theirs = loaded_without_parameters!(theirs, &spki, signature);
+        assert_eq!(ours, theirs);
+        assert_eq!(ours.0, signer.pkcs1);
+        assert_eq!(ours.2, [true; 2]);
+        assert_eq!((ours.3, ours.4, ours.5), (false, (256, 2048), false));
+        // Only a PKCS#1 `RSAPublicKey` has its length read.
+        assert!(ours::signature::RsaParameters::public_modulus_len(&spki).is_err());
+        assert!(theirs::signature::RsaParameters::public_modulus_len(&spki).is_err());
+    }
 }

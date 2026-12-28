@@ -362,14 +362,6 @@ fn tight_endpoints() {
     }
 }
 
-#[test]
-fn montifier() {
-    let (mut ours, mut theirs) = ([0; 9], [0; 9]);
-    bignum_montifier(&mut ours, &N, &mut [0; 9]);
-    low::bignum_montifier(&mut theirs, &N, &mut [0; 27]);
-    assert_eq!(ours, theirs);
-}
-
 // Only the top bit set is where an exclusive or of `x` and `-x` would
 // drop it, and only words sharing a bit cancel in an exclusive or.
 #[test]

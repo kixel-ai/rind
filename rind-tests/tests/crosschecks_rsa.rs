@@ -2,8 +2,7 @@
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
-mod common;
-use common::der;
+use rind_test_support::vectors::der;
 
 mod rsa {
     use std::sync::LazyLock;
@@ -23,6 +22,7 @@ mod rsa {
         SigningAlgorithm as RsaSigningAlgorithm, VerificationAlgorithm as RsaVerificationAlgorithm,
         sign, verify,
     };
+    use rind_test_support::vectors::wycheproof_groups;
 
     /// One padding and hash: each side's signing and verification constants.
     struct Scheme {
@@ -143,9 +143,10 @@ mod rsa {
     // that are not a whole number of words, and a 33-bit public exponent,
     // 2^32 + 1. At 2049 bits PSS's encoded message is a byte shorter than the
     // modulus, at 2050 bits it masks seven top bits, and 2056 bits is a whole
-    // number of bytes. Key generation is slow under emulation, so there is
+    // number of bytes. 2560 bits gives primes of 20 words, a multiple of four
+    // but not of eight. Key generation is slow under emulation, so there is
     // one of each.
-    static THEIRS: LazyLock<[KeyPair; 5]> = LazyLock::new(|| {
+    static THEIRS: LazyLock<[KeyPair; 6]> = LazyLock::new(|| {
         [
             KeyPair::generate(KeySize::Rsa2048).unwrap(),
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der"))
@@ -153,6 +154,8 @@ mod rsa {
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2050.pkcs8.der"))
                 .unwrap(),
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2056.pkcs8.der"))
+                .unwrap(),
+            KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2560.pkcs8.der"))
                 .unwrap(),
             KeyPair::from_pkcs8(include_bytes!(
                 "../../rind/src/high/rsa/rsa2048-e33.pkcs8.der"
@@ -670,16 +673,7 @@ mod rsa {
             "rsa_pkcs1_1024_sig_gen_test.json",
             "rsa_pkcs1_2048_sig_gen_test.json",
         ] {
-            let path = format!(
-                "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}.zst",
-                env!("CARGO_MANIFEST_DIR")
-            );
-            let f = std::fs::File::open(&path).unwrap();
-            let decoder =
-                ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
-            let tests: serde_json::Value =
-                serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
-            for group in tests["testGroups"].as_array().unwrap() {
+            for group in wycheproof_groups::<serde_json::Value>(file) {
                 let hex = |value: &serde_json::Value| hex::decode(value.as_str().unwrap()).unwrap();
                 let der = hex(&group["keyAsn"]);
                 let modulus = hex(&group["privateKey"]["modulus"]);

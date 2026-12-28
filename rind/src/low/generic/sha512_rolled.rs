@@ -79,7 +79,7 @@ fn schedule(w: &mut [u64; 16], words: &[[u8; 8]], t: usize) -> u64 {
 
 // The round index also picks the schedule word, so the loop is over it
 // rather than over `K`.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "the round index also picks the schedule word, as the comment above says"
 )]
@@ -235,5 +235,18 @@ mod tests {
             b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
             "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909",
         );
+    }
+
+    // Which few targets ship, but every one's tests build.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_sha512_rolled() {
+        use crate::low::ct_qemu;
+
+        let blocks: [u8; 256] = ct_qemu::bytes();
+        let mut state = [ct_qemu::seed(); 8];
+        ct_qemu::traced(|| sha512_compress_blocks(&mut state, &blocks));
+        core::hint::black_box(state);
     }
 }

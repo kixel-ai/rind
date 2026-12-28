@@ -135,10 +135,9 @@ theorem frees : Frees image env := by
   obtain ⟨pcs, z, path, rfl⟩ := runs (.step a (· = { a with pc := a.x 30 }) ⟨_, _, fetch, step_ret rfl a, rfl⟩ fun _ h => .done _ h)
   exact ⟨pcs, _, path, ⟨rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩, trivial, fun _ _ _ => rfl⟩
 
-/-- A value of that shape above the first megabyte, which has the jump tables and the shape's own. -/
+/-- A value of that shape above the first megabyte, which has the jump tables. -/
 def memory (sh : Shape) : VG.Mem := fun x =>
-  if x.toNat < 0xf0000 then ((all[x.toNat / 4096]?).bind fun f => f.table[x.toNat % 4096 - 2048]?).elim 0 (.ofNat 8)
-  else if x.toNat < 0x100000 then sh.statics symbol x
+  if x.toNat < 0x100000 then ((all[x.toNat / 4096]?).bind fun f => f.table[x.toNat % 4096 - 2048]?).elim 0 (.ofNat 8)
   else owned sh x
 
 /-- A megabyte of stack below 0x300000, and the value at 0x100000. -/
@@ -163,7 +162,7 @@ theorem ready {sh : Shape} {pc : Addr} {room : Nat} (ok : sh.placed = true) (sma
     Ready (machine sh pc) sh env (fun _ => False) room ∧ Statics image all (machine sh pc) sh env (fun _ => False) room ∧
       ∀ b ∈ sh.blocks, sh.Has (memory sh) valueAt b := by
   have same (x : Addr) (h : 0x100000 ≤ x.toNat) : memory sh x = owned sh x := by
-    rw [memory, ite_eq_right (by omega), ite_eq_right (by omega)]
+    rw [memory, ite_eq_right (by omega)]
   have own := Shape.owned_ready (scratch := Below 0x300000 (room + 0)) same ok rfl fun x hx => by
     unfold Below at hx
     unfold valueAt
@@ -183,15 +182,8 @@ theorem ready {sh : Shape} {pc : Addr} {room : Nat} (ok : sh.placed = true) (sma
       replace hx := Nat.lt_of_lt_of_le hx le
       unfold blockAt at hx
       bv_omega
-  refine ⟨⟨fun _ => (by decide : (0x300000 : BitVec 64).toNat % 16 = 0), own.1⟩, ⟨fun b name h => ?_, fun f hf i k h => ?_⟩,
+  refine ⟨⟨fun _ => (by decide : (0x300000 : BitVec 64).toNat % 16 = 0), own.1⟩, ⟨fun f hf i k h => ?_⟩,
     fun b hb => (own.2 b hb).1⟩
-  · obtain ⟨k, hk, at', is⟩ := Shape.owned_table same ok rfl h
-    change Mem.read (memory sh) (start (memory sh) valueAt b) 8 = _ ∧ ∀ i < 8, sh.Fixed _ _ _ _ _ (start (memory sh) valueAt b + _)
-    rw [is]
-    refine ⟨Shape.statics_read (fun x lo hi => ?_) hk at', fun i hi => low ?_⟩
-    · exact (ite_eq_right (by omega)).trans (ite_eq_left hi)
-    · rw [table_byte hk hi]
-      omega
   · obtain ⟨j, hj⟩ := List.getElem?_of_mem hf
     have placed := List.all_eq_true.mp tables_placed (f, j) (List.mk_mem_zipIdx_iff_getElem?.mpr hj)
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true, List.isEmpty_iff, beq_iff_eq] at placed
@@ -210,7 +202,7 @@ theorem ready {sh : Shape} {pc : Addr} {room : Nat} (ok : sh.placed = true) (sma
 
 theorem statics {part : List Fun} (sub : ∀ f ∈ part, f ∈ all) {a : Machine} {sh : Shape} {room : Nat}
     (h : Statics image all a sh env (fun _ => False) room) : Statics image part a sh env (fun _ => False) room :=
-  ⟨h.tables, fun f hf => h.jumps f (sub f hf)⟩
+  ⟨fun f hf => h.jumps f (sub f hf)⟩
 
 /-- Each entry's blocks can all be there. -/
 theorem fits : entries.all (fun e => e.room ≤ 4096 && Rind.Drop.aarch64.all fun g =>
@@ -234,7 +226,7 @@ theorem dropped_hpke {d e : Nat} (hd : d < 5) (he : e < 5) :
     let sh := hpkeKeyShape d e
     let a := machine sh (symbol "drop_hpke_private_key")
     (∀ b ∈ sh.blocks, sh.Has (memory sh) valueAt b) ∧
-      ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 432 z := by
+      ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 424 z := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp hpke_fits d (List.mem_range.mpr hd)) e (List.mem_range.mpr he)
   have := ready (pc := symbol "drop_hpke_private_key") (room := 128) ok (by decide)
   exact ⟨this.2.2, drops_hpke (loaded hpke_all) frees (by decide) hd he this.1 (statics hpke_all this.2.1) rfl⟩

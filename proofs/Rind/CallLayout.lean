@@ -36,6 +36,13 @@ instance : Fixed I32 :=
 instance {n} : Fixed (Vector (BitVec 8) n) :=
   ⟨n, fun x => x.length_toList, fun bs h => ⟨⟨bs.toArray, by simpa using h⟩, rfl⟩⟩
 
+/-- A struct whose bytes are those of its fields. -/
+abbrev Fixed.fields {σ τ : Type} [Layout σ] [Layout τ] [Fixed τ] (fields : σ → τ) (make : τ → σ)
+    (inverse : ∀ x, fields (make x) = x) (same : ∀ x, bytes x = bytes (fields x)) : Fixed σ where
+  size := Fixed.size τ
+  length x := (congrArg List.length (same x)).trans (Fixed.length _)
+  onto bs h := (Fixed.onto (β := τ) bs h).imp' make fun x hx => by rw [same, inverse, hx]
+
 section
 variable {β : Type} [Layout β] [Fixed β] {n : Usize}
 

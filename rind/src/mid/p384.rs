@@ -1243,15 +1243,6 @@ impl Scalar {
         r
     }
 
-    /// Return 2^768 mod n, ie MM mod n
-    #[cfg(test)]
-    fn montifier() -> Self {
-        let mut r = Self::default();
-        let mut tmp = Self::default();
-        low::bignum_montifier(&mut r.0, &CURVE_ORDER, &mut tmp.0);
-        r
-    }
-
     /// Montgomery multiplication mod n
     ///
     /// Assumes `self` and `other` are in montgomery domain.
@@ -1298,7 +1289,7 @@ impl Scalar {
     fn booth_w5(&self) -> [(u8, u8); 77] {
         let mut windows = [(0, 0); 77];
         windows[0] = booth_recode_w5(((self.0[0] << 1) & 0x3f) as u8);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
         )]
@@ -1328,7 +1319,7 @@ impl Scalar {
 fn booth_recode_w5(v: u8) -> (u8, u8) {
     // Hidden, so the compiler cannot turn the select below into a branch on
     // the window, as it does where the CPU has no conditional move.
-    let sign = core::hint::black_box(!((v >> 5).wrapping_sub(1)));
+    let sign = low::ct::opaque(!((v >> 5).wrapping_sub(1)));
 
     let d = (1u16 << 6).wrapping_sub(v as u16).wrapping_sub(1) as u8;
     let d = (d & sign) | (v & !sign);

@@ -13,16 +13,12 @@ use crate::low;
 use crate::mid::{p256, p384, p521, x25519};
 
 /// A key agreement algorithm: a curve and its public key encoding.
+#[derive(PartialEq, Eq)]
 pub struct Algorithm {
     id: AlgorithmId,
-    // The only paths to the curve's code, so a binary links only the curves
-    // whose algorithms it names.
-    generate: fn(&'static Self) -> Result<PrivateKey, Error>,
-    load: fn(&'static Self, Source<'_>) -> Result<PrivateKey, Error>,
-    parse_public: fn(&'static Self, &[u8]) -> Result<PublicKey, Error>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AlgorithmId {
     X25519,
     EcdhP256,
@@ -30,13 +26,32 @@ enum AlgorithmId {
     EcdhP521,
 }
 
-impl PartialEq for Algorithm {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
+/// Runs `$body` with `$C` naming the curve type of `$algorithm`.
+///
+/// Its callers are `#[inline]` and the algorithms `const`, so a binary links
+/// only the curves whose algorithms it names.
+macro_rules! with_curve {
+    ($algorithm:expr, |$C:ident| $body:expr) => {
+        match $algorithm.id {
+            AlgorithmId::X25519 => {
+                type $C = X25519Curve;
+                $body
+            }
+            AlgorithmId::EcdhP256 => {
+                type $C = curve::P256;
+                $body
+            }
+            AlgorithmId::EcdhP384 => {
+                type $C = curve::P384;
+                $body
+            }
+            AlgorithmId::EcdhP521 => {
+                type $C = curve::P521;
+                $body
+            }
+        }
+    };
 }
-
-impl Eq for Algorithm {}
 
 impl fmt::Debug for Algorithm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -44,14 +59,26 @@ impl fmt::Debug for Algorithm {
     }
 }
 
+impl Algorithm {
+    /// Decodes a `SubjectPublicKeyInfo` that names this algorithm to the
+    /// public key it holds, still to be parsed.
+    fn decode_spki<'a>(&self, der: &'a [u8]) -> Result<&'a [u8], Error> {
+        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
+        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
+        match self.id {
+            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
+            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
+            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
+            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
+        }
+    }
+}
+
 /// X25519, with 32-byte public keys.
 ///
 /// See [RFC7748](https://datatracker.ietf.org/doc/html/rfc7748).
-pub static X25519: Algorithm = Algorithm {
+pub const X25519: Algorithm = Algorithm {
     id: AlgorithmId::X25519,
-    generate: Keyed::<X25519Curve>::generate,
-    load: Keyed::<X25519Curve>::load,
-    parse_public: x25519_public_key,
 };
 
 /// ECDH on P-256, with X9.62 uncompressed public keys.
@@ -59,11 +86,8 @@ pub static X25519: Algorithm = Algorithm {
 /// [`PublicKey::new`] also takes compressed and hybrid ones.
 ///
 /// P-256 is also known as "NISTP256", "prime256v1", or "secp256r1".
-pub static ECDH_P256: Algorithm = Algorithm {
+pub const ECDH_P256: Algorithm = Algorithm {
     id: AlgorithmId::EcdhP256,
-    generate: Keyed::<curve::P256>::generate,
-    load: Keyed::<curve::P256>::load,
-    parse_public: p256_public_key,
 };
 
 /// ECDH on P-384, with X9.62 uncompressed public keys.
@@ -71,11 +95,8 @@ pub static ECDH_P256: Algorithm = Algorithm {
 /// [`PublicKey::new`] also takes compressed and hybrid ones.
 ///
 /// P-384 is also known as "NISTP384", or "secp384r1".
-pub static ECDH_P384: Algorithm = Algorithm {
+pub const ECDH_P384: Algorithm = Algorithm {
     id: AlgorithmId::EcdhP384,
-    generate: Keyed::<curve::P384>::generate,
-    load: Keyed::<curve::P384>::load,
-    parse_public: p384_public_key,
 };
 
 /// ECDH on P-521, with X9.62 uncompressed public keys.
@@ -83,11 +104,8 @@ pub static ECDH_P384: Algorithm = Algorithm {
 /// [`PublicKey::new`] also takes compressed and hybrid ones.
 ///
 /// P-521 is also known as "NISTP521", or "secp521r1".
-pub static ECDH_P521: Algorithm = Algorithm {
+pub const ECDH_P521: Algorithm = Algorithm {
     id: AlgorithmId::EcdhP521,
-    generate: Keyed::<curve::P521>::generate,
-    load: Keyed::<curve::P521>::load,
-    parse_public: p521_public_key,
 };
 
 /// A private key, which agrees with any number of peers, wiped on drop.
@@ -99,14 +117,39 @@ pub struct PrivateKey {
 }
 
 // `repr(u8)` puts `X25519` at tag zero, and every variant's key is plain
-// words beside a `ZeroableRef`, so all-bits-zero is a valid value and `Drop`
-// can wipe the tag and any unused tail along with the key.
+// words, so all-bits-zero is a valid value and `Drop` can wipe the tag and any
+// unused tail along with the key.
 #[repr(u8)]
 enum Private {
-    X25519(Keyed<X25519Curve>),
-    P256(Keyed<curve::P256>),
-    P384(Keyed<curve::P384>),
-    P521(Keyed<curve::P521>),
+    X25519(x25519::PrivateKey),
+    P256(p256::PrivateKey),
+    P384(p384::PrivateKey),
+    P521(p521::PrivateKey),
+}
+
+/// Runs `$body` with `$key` bound to the curve's key that `$private` holds,
+/// and `$C` naming the curve type.
+macro_rules! on_private {
+    ($private:expr, |$C:ident, $key:ident| $body:expr) => {
+        match &$private {
+            Private::X25519($key) => {
+                type $C = X25519Curve;
+                $body
+            }
+            Private::P256($key) => {
+                type $C = curve::P256;
+                $body
+            }
+            Private::P384($key) => {
+                type $C = curve::P384;
+                $body
+            }
+            Private::P521($key) => {
+                type $C = curve::P521;
+                $body
+            }
+        }
+    };
 }
 
 // SAFETY: all-zero is the `X25519` variant, as `Private` says.
@@ -124,8 +167,9 @@ enum Source<'a> {
 
 impl PrivateKey {
     /// Generates a private key for `algorithm` from the system random source.
+    #[inline]
     pub fn generate(algorithm: &'static Algorithm) -> Result<Self, Error> {
-        (algorithm.generate)(algorithm)
+        with_curve!(algorithm, |C| Self::generate_on::<C>(algorithm))
     }
 
     /// Loads a private key for `algorithm` from its scalar: any 32 bytes
@@ -133,8 +177,9 @@ impl PrivateKey {
     /// length and refused unless it is from 1 to n - 1.
     ///
     /// This suits a JWK's `d`; prefer [`Self::from_pkcs8`] for stored keys.
+    #[inline]
     pub fn from_scalar(algorithm: &'static Algorithm, scalar: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm, Source::Scalar(scalar))
+        Self::load(algorithm, Source::Scalar(scalar))
     }
 
     /// Loads a PKCS#8 private key for `algorithm`.
@@ -143,8 +188,9 @@ impl PrivateKey {
     /// the private key. A NIST curve takes v1 `ECPrivateKey` on its curve, as
     /// [`ecdsa::KeyPair::from_pkcs8`](crate::ecdsa::KeyPair::from_pkcs8)
     /// does.
+    #[inline]
     pub fn from_pkcs8(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm, Source::Pkcs8(der))
+        Self::load(algorithm, Source::Pkcs8(der))
     }
 
     /// Loads a SEC1 (RFC 5915) `ECPrivateKey` on `algorithm`'s curve, as
@@ -152,8 +198,31 @@ impl PrivateKey {
     /// does.
     ///
     /// X25519 has no SEC1 encoding and refuses every key.
+    #[inline]
     pub fn from_sec1(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm, Source::Sec1(der))
+        Self::load(algorithm, Source::Sec1(der))
+    }
+
+    #[inline]
+    fn load(algorithm: &'static Algorithm, source: Source<'_>) -> Result<Self, Error> {
+        with_curve!(algorithm, |C| Self::load_on::<C>(algorithm, source))
+    }
+
+    fn generate_on<C: Agree>(algorithm: &'static Algorithm) -> Result<Self, Error> {
+        let key = C::random()?;
+        let public = C::encode_public(&key, algorithm);
+        Ok(Self {
+            private: C::wrap(key),
+            public,
+        })
+    }
+
+    fn load_on<C: Agree>(algorithm: &'static Algorithm, source: Source<'_>) -> Result<Self, Error> {
+        let (key, public) = C::load(algorithm, source)?;
+        Ok(Self {
+            private: C::wrap(key),
+            public,
+        })
     }
 
     /// Returns the public key to send to the peer.
@@ -173,13 +242,10 @@ impl PrivateKey {
     /// output from small-order points ([RFC 7748 section 6](https://datatracker.ietf.org/doc/html/rfc7748#section-6)).
     /// A NIST curve's key is an uncompressed point, as TLS sends it;
     /// [`PublicKey::new`] decompresses a compressed or hybrid one.
+    #[inline]
     pub fn agree(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
-        Ok(SharedSecret(match &self.private {
-            Private::X25519(key) => key.agree(peer),
-            Private::P256(key) => key.agree(peer),
-            Private::P384(key) => key.agree(peer),
-            Private::P521(key) => key.agree(peer),
-        }?))
+        let secret = on_private!(self.private, |C, key| C::agree(key, peer))?;
+        Ok(SharedSecret(secret))
     }
 
     /// Encodes the private key as PKCS#8: v1 for X25519, and for a NIST
@@ -188,24 +254,21 @@ impl PrivateKey {
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
-        Pkcs8::encoded(match &self.private {
-            Private::X25519(key) => key.to_pkcs8(public, &mut output),
-            Private::P256(key) => key.to_pkcs8(public, &mut output),
-            Private::P384(key) => key.to_pkcs8(public, &mut output),
-            Private::P521(key) => key.to_pkcs8(public, &mut output),
-        })
+        Pkcs8::encoded(on_private!(self.private, |C, key| C::encode_pkcs8(
+            key,
+            public,
+            &mut output
+        )))
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
+        low::Entry::assert_secret_held();
         let mut output = [0; MAX_SCALAR_LEN];
-        Scalar(Buffer::encoded(match &self.private {
-            Private::X25519(key) => key.to_scalar(&mut output),
-            Private::P256(key) => key.to_scalar(&mut output),
-            Private::P384(key) => key.to_scalar(&mut output),
-            Private::P521(key) => key.to_scalar(&mut output),
-        }))
+        Scalar(Buffer::encoded(on_private!(self.private, |C, key| {
+            C::encode_scalar(key, &mut output)
+        })))
     }
 }
 
@@ -246,12 +309,6 @@ impl Drop for Scalar {
     }
 }
 
-/// Writes to the start of an output and returns the written span.
-type Write<K> = for<'a> fn(&K, &'a mut [u8]) -> Result<&'a [u8], Error>;
-
-/// As [`Write`], given the key's public key.
-type WritePkcs8<K> = for<'a> fn(&K, &[u8], &'a mut [u8]) -> Result<&'a [u8], Error>;
-
 /// A curve's key agreement operations and private key type.
 trait Agree: Sized + 'static {
     type Key: 'static;
@@ -265,7 +322,7 @@ trait Agree: Sized + 'static {
         source: Source<'_>,
     ) -> Result<(Self::Key, PublicKey), Error>;
 
-    fn wrap(key: Keyed<Self>) -> Private;
+    fn wrap(key: Self::Key) -> Private;
 
     fn encode_public(key: &Self::Key, algorithm: &'static Algorithm) -> PublicKey;
 
@@ -278,70 +335,15 @@ trait Agree: Sized + 'static {
     ) -> Result<&'a [u8], Error>;
 
     fn encode_scalar<'a>(key: &Self::Key, output: &'a mut [u8]) -> Result<&'a [u8], Error>;
-}
 
-/// A private key with its curve's code, which it reaches only through
-/// `ops`: matching on [`Private`] then names no curve's code.
-struct Keyed<K: Agree> {
-    key: K::Key,
-    ops: low::ZeroableRef<Ops<K::Key>>,
-}
-
-struct Ops<K> {
-    agree: fn(&K, &[u8]) -> Result<Secret, Error>,
-    to_pkcs8: WritePkcs8<K>,
-    to_scalar: Write<K>,
-}
-
-impl<K: Agree> Keyed<K> {
-    fn generate(algorithm: &'static Algorithm) -> Result<PrivateKey, Error> {
-        let key = K::random()?;
-        let public = K::encode_public(&key, algorithm);
-        Ok(Self::private_key(key, public))
-    }
-
-    fn load(algorithm: &'static Algorithm, source: Source<'_>) -> Result<PrivateKey, Error> {
-        let (key, public) = K::load(algorithm, source)?;
-        Ok(Self::private_key(key, public))
-    }
-
-    fn private_key(key: K::Key, public: PublicKey) -> PrivateKey {
-        let keyed = Self {
-            key,
-            ops: low::ZeroableRef::new(
-                const {
-                    &Ops {
-                        agree: K::agree,
-                        to_pkcs8: K::encode_pkcs8,
-                        to_scalar: K::encode_scalar,
-                    }
-                },
-            ),
-        };
-        PrivateKey {
-            private: K::wrap(keyed),
-            public,
-        }
-    }
-
-    fn agree(&self, peer: &[u8]) -> Result<Secret, Error> {
-        (self.ops.get().agree)(&self.key, peer)
-    }
-
-    fn to_pkcs8<'a>(&self, public: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-        (self.ops.get().to_pkcs8)(&self.key, public, output)
-    }
-
-    fn to_scalar<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-        low::Entry::assert_secret_held();
-        (self.ops.get().to_scalar)(&self.key, output)
-    }
+    /// Parses a peer's public key as [`PublicKey::new`] does.
+    fn parse_public(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error>;
 }
 
 /// RFC 7748 key agreement with RFC 8410 key encodings.
 macro_rules! montgomery_curve {
     ($curve:ident, $variant:ident, $curve_type:ident, $len:literal, $oid:ident,
-     $parse:ident, $load:ident, $encode:ident) => {
+     $load:ident, $encode:ident) => {
         enum $curve_type {}
 
         impl Agree for $curve_type {
@@ -364,7 +366,7 @@ macro_rules! montgomery_curve {
                 Ok((key, public))
             }
 
-            fn wrap(key: Keyed<Self>) -> Private {
+            fn wrap(key: Self::Key) -> Private {
                 Private::$variant(key)
             }
 
@@ -392,11 +394,14 @@ macro_rules! montgomery_curve {
                 output.copy_from_slice(&key.secret_bytes());
                 Ok(output)
             }
-        }
 
-        fn $parse(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
-            $curve::PublicKey::try_from_slice(bytes)?;
-            Ok(PublicKey::from_encoding(algorithm, bytes))
+            fn parse_public(
+                algorithm: &'static Algorithm,
+                bytes: &[u8],
+            ) -> Result<PublicKey, Error> {
+                $curve::PublicKey::try_from_slice(bytes)?;
+                Ok(PublicKey::from_encoding(algorithm, bytes))
+            }
         }
 
         // RFC 8410 wraps the scalar in a second OCTET STRING.
@@ -447,24 +452,14 @@ montgomery_curve!(
     X25519Curve,
     32,
     id_X25519,
-    x25519_public_key,
     x25519_from_pkcs8,
     x25519_to_pkcs8
 );
 
-/// Implements [`Agree`] for a NIST curve, and defines
-/// `$public_key`, which parses a peer's X9.62 point, uncompressed,
-/// compressed, or hybrid, as its uncompressed encoding.
+/// Implements [`Agree`] for a NIST curve, whose `parse_public` takes an X9.62
+/// point, uncompressed, compressed, or hybrid, as its uncompressed encoding.
 macro_rules! nist_curve {
-    ($curve:ident, $variant:ident, $curve_type:ty, $public_key:ident) => {
-        fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
-            let mut decompressed = [0; $curve::PublicKey::BYTES];
-            let point =
-                sec1::uncompressed(bytes, $curve::PublicKey::decompress, &mut decompressed)?;
-            $curve::PublicKey::from_x962_uncompressed(point)?;
-            Ok(PublicKey::from_encoding(algorithm, point))
-        }
-
+    ($curve:ident, $variant:ident, $curve_type:ty) => {
         impl Agree for $curve_type {
             type Key = $curve::PrivateKey;
 
@@ -497,7 +492,7 @@ macro_rules! nist_curve {
                 }
             }
 
-            fn wrap(key: Keyed<Self>) -> Private {
+            fn wrap(key: Self::Key) -> Private {
                 Private::$variant(key)
             }
 
@@ -526,13 +521,29 @@ macro_rules! nist_curve {
                 output.copy_from_slice(&key.secret_bytes());
                 Ok(output)
             }
+
+            fn parse_public(
+                algorithm: &'static Algorithm,
+                bytes: &[u8],
+            ) -> Result<PublicKey, Error> {
+                let mut decompressed = [0; $curve::PublicKey::BYTES];
+                let point = match bytes.first() {
+                    Some(0x04) => bytes,
+                    Some(0x02 | 0x03) => $curve::PublicKey::decompress(bytes, &mut decompressed)?,
+                    Some(0x06 | 0x07) => sec1::hybrid(bytes, &mut decompressed)?,
+                    Some(_) => return Err(KeyFormatError::PointEncoding.into()),
+                    None => return Err(KeyFormatError::WrongLength.into()),
+                };
+                $curve::PublicKey::from_x962_uncompressed(point)?;
+                Ok(PublicKey::from_encoding(algorithm, point))
+            }
         }
     };
 }
 
-nist_curve!(p256, P256, curve::P256, p256_public_key);
-nist_curve!(p384, P384, curve::P384, p384_public_key);
-nist_curve!(p521, P521, curve::P521, p521_public_key);
+nist_curve!(p256, P256, curve::P256);
+nist_curve!(p384, P384, curve::P384);
+nist_curve!(p521, P521, curve::P521);
 
 /// A public key: 32 bytes for X25519, or an X9.62 uncompressed point.
 #[derive(Clone)]
@@ -553,8 +564,9 @@ impl PublicKey {
     ///
     /// Its bytes are then what [`PrivateKey::agree`] takes, a NIST curve's
     /// point uncompressed.
+    #[inline]
     pub fn new(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<Self, Error> {
-        (algorithm.parse_public)(algorithm, bytes)
+        with_curve!(algorithm, |C| C::parse_public(algorithm, bytes))
     }
 
     /// Parses a public key for `algorithm` from its `SubjectPublicKeyInfo`
@@ -562,16 +574,9 @@ impl PublicKey {
     ///
     /// A NIST curve's key names `id-ecPublicKey` and the curve, or, as
     /// WebCrypto also takes for ECDH, `id-ecDH`.
+    #[inline]
     pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
-        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
-        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
-        let key = match algorithm.id {
-            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
-            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
-            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
-            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
-        }?;
-        Self::new(algorithm, key)
+        Self::new(algorithm, algorithm.decode_spki(der)?)
     }
 
     /// Returns the key's algorithm.
@@ -677,7 +682,7 @@ mod tests {
 
     use super::*;
     use crate::ecdsa::{KeyPair as EcdsaKeyPair, sign};
-    use crate::test::{Expected, sharded, wycheproof};
+    use crate::test::{ExpectedResult, sharded, wycheproof};
 
     /// CAVP's ECC CDH primitive vectors, as no ACVP sample set holds a curve
     /// rind offers.
@@ -741,7 +746,7 @@ mod tests {
 
         let mut state = State::default();
         process_cavp(
-            "../thirdparty/vectors/cavp/ecdh/KAS_ECC_CDH_PrimitiveTest.txt",
+            "vectors/cavp/ecdh/KAS_ECC_CDH_PrimitiveTest.txt",
             &mut state,
         );
         assert_eq!(state.tests, 75);
@@ -827,7 +832,7 @@ mod tests {
             }
             // Reject keys for a different curve or algorithm.
             for other in [&ECDH_P256, &ECDH_P384, &ECDH_P521] {
-                if !core::ptr::eq(other, algorithm) {
+                if other != algorithm {
                     assert_eq!(
                         PrivateKey::from_pkcs8(other, pkcs8).err(),
                         Some(KeyFormatError::MismatchedPkcs8Parameters.into())
@@ -947,7 +952,7 @@ mod tests {
         private: Vec<u8>,
         #[serde(with = "hex::serde")]
         shared: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     impl EcdhTest {
@@ -996,20 +1001,22 @@ mod tests {
             }
 
             match (test.result, &result) {
-                (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
-                (Expected::Acceptable, Ok(shared)) if compressed => {
+                (ExpectedResult::Valid, Ok(shared)) => {
                     assert_eq!(shared, &test.shared, "{}", test.id)
                 }
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Acceptable, Ok(shared)) if compressed => {
+                    assert_eq!(shared, &test.shared, "{}", test.id)
+                }
+                (ExpectedResult::Invalid, Err(e))
                     if (test.has_flag("InvalidCurveAttack")
                         || test.has_flag("InvalidCompressedPublic"))
                         && *e == KeyFormatError::NotOnCurve.into() => {}
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Invalid, Err(e))
                     if test.has_flag("InvalidEncoding")
                         && *e == KeyFormatError::WrongLength.into() => {}
                 // A point on the twist, compressed, names no point on the
                 // curve; another curve's is the wrong length.
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Invalid, Err(e))
                     if test.has_flag("WrongCurve")
                         && [KeyFormatError::NotOnCurve, KeyFormatError::WrongLength]
                             .map(Error::from)
@@ -1039,11 +1046,13 @@ mod tests {
                 .and_then(|peer| private.agree(peer.as_ref()))
                 .map(|shared| public(&shared));
             match (test.result, &result) {
-                (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
-                (Expected::Acceptable, Ok(shared)) => {
+                (ExpectedResult::Valid, Ok(shared)) => {
                     assert_eq!(shared, &test.shared, "{}", test.id)
                 }
-                (Expected::Invalid | Expected::Acceptable, Err(_)) => {}
+                (ExpectedResult::Acceptable, Ok(shared)) => {
+                    assert_eq!(shared, &test.shared, "{}", test.id)
+                }
+                (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(_)) => {}
                 _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
             }
             // A key that parsed encodes back to Wycheproof's SPKI, but for
@@ -1113,16 +1122,16 @@ mod tests {
 
     fn check_montgomery(test: &EcdhTest, result: Result<Vec<u8>, Error>) {
         match (test.result, &result) {
-            (Expected::Invalid, Err(e))
+            (ExpectedResult::Invalid, Err(e))
                 if test.has_flag("PublicKeyTooLong")
                     && *e == KeyFormatError::WrongLength.into() => {}
-            (Expected::Acceptable, Err(e))
+            (ExpectedResult::Acceptable, Err(e))
                 if test.has_flag("ZeroSharedSecret") && *e == KeyFormatError::SmallOrder.into() => {
             }
-            (Expected::Invalid, Err(_))
+            (ExpectedResult::Invalid, Err(_))
                 if test.has_flag("InvalidPublic") || test.has_flag("MissingOctetString") => {}
             // A zero shared secret must be refused, never returned.
-            (Expected::Valid | Expected::Acceptable, Ok(shared))
+            (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(shared))
                 if !test.has_flag("ZeroSharedSecret") =>
             {
                 assert_eq!(shared, &test.shared, "{}", test.id)

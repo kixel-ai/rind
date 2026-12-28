@@ -1,6 +1,69 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-#![doc = include_str!("../README.md")]
+//! Fast cryptography for Rust, with proofs in [Lean](https://lean-lang.org/)
+//! from the API down to the assembly. The
+//! [README](https://github.com/kixel-ai/rind#readme) says what is proven and
+//! what is not yet, for each operation and CPU.
+//!
+//! To move a program from ring, aws-lc-rs, or a library above them, see the
+//! [adapters](https://rind.kixel.me/from), which need few or no code changes.
+//!
+//! # Quickstart
+//!
+//! ```
+//! use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+//!
+//! # fn main() -> Result<(), rind::Error> {
+//! let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1)?;
+//! let signature = key_pair.sign(b"hello")?;
+//!
+//! // The peer parses the public key for the algorithm it accepts.
+//! let encoded = key_pair.public_key().as_ref();
+//! let public_key = PublicKey::new(&verify::P256_SHA256_ASN1, encoded)?;
+//! public_key.verify(b"hello", signature.as_ref())?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Modules
+//!
+//! | To | Use |
+//! |---|---|
+//! | Encrypt and authenticate messages | [`aead`], or [`hpke`] to a public key |
+//! | Agree on a secret with a peer | [`agreement`] (X25519, ECDH), [`kem`] (ML-KEM, X-Wing) |
+//! | Sign and verify | [`ed25519`], [`ecdsa`], [`rsa`], [`ml_dsa`](ml_dsa/index.html), or [`KeyPair`] for any supported PKCS#8 signing key |
+//! | Hash, and authenticate with a shared key | [`digest`], [`hmac`] |
+//! | Derive keys | [`hkdf`] from a secret, [`pbkdf2`] from a password |
+//! | Wrap a key with another | [`key_wrap`] |
+//! | Meet a protocol that needs a bare cipher | [`cipher`] |
+//! | Compare secrets, and encode keys as DER | [`constant_time`], [`encoding`] |
+//! | Query the CPU, or hold its timing mode | [`cpu`] |
+//!
+//! # Features
+//!
+//! - `ml-dsa`, on by default: the ML-DSA module and its [`KeyPair`] variants.
+//!   Turn it off where [`KeyPair::from_pkcs8`] would link an algorithm the
+//!   program never uses.
+//! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
+//!
+//! Every other algorithm is linked only if the program names it.
+//!
+//! # What to expect
+//!
+//! - **`no_std`:** rind needs `alloc`, and `std` only where the target has an
+//!   operating system and a build needs one, which it detects itself.
+//! - **Randomness:** every random byte comes from getrandom 0.4, and no call
+//!   takes a source. A target that getrandom does not support needs
+//!   [a source of its own](https://github.com/kixel-ai/rind/blob/main/docs/randomness.md).
+//! - **Errors:** what caller input can make fail returns an [`Error`], or a
+//!   [`KeyRejected`] for a key, rather than panicking.
+//! - **Wiping:** keys and keyed state are wiped on drop. Messages, digest
+//!   contexts, and copies on the stack or in registers generally are not.
+//! - **Timing on Arm:** where [`cpu::Dit`] says the CPU and target support it,
+//!   rind turns data-independent timing on and off around each call that
+//!   handles a secret. Hold [`cpu::Dit::hold`]'s guard around a
+//!   batch of calls to pay that once. It is not `Send`, so never hold it across
+//!   an `.await` on a multi-threaded runtime.
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
@@ -23,12 +86,14 @@
     unused_extern_crates,
     unused_qualifications
 )]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
@@ -81,9 +146,24 @@ mod zeroize_on_drop;
 #[cfg(test)]
 mod test;
 
+/// Unit tests for `build.rs`'s target-capability table.
+#[cfg(test)]
+#[expect(
+    dead_code,
+    unreachable_pub,
+    reason = "compiles build.rs to run its target-capability unit tests"
+)]
+#[path = "../build.rs"]
+mod build_rs;
+
 // vvv Public API
 pub use error::{Error, KeyRejected};
 pub use high::signature::any::{Boxed, KeyPair};
+
+/// Runs the examples in the README, which crates.io shows.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 /// Non-API documentation
 #[cfg(doc)]
@@ -419,38 +499,6 @@ pub mod ml_dsa {
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }
 
-/// Pure SLH-DSA signatures (FIPS 205) with a context string of up to 255
-/// bytes, for all twelve parameter sets. X.509 signs with the empty context
-/// (RFC 9909).
-///
-/// The parameter set is a type, so a key of one set fails to compile where
-/// another's is expected. A signature, up to 49,856 bytes, lives on the
-/// heap.
-///
-/// The `slh-dsa` Cargo feature, on by default, builds this module.
-///
-/// ```
-/// # fn main() -> Result<(), rind::Error> {
-/// use rind::slh_dsa::{KeyPair, PublicKey, SlhDsaSha2_128f};
-///
-/// let key_pair = KeyPair::<SlhDsaSha2_128f>::generate()?;
-/// let signature = key_pair.sign(b"example", b"hello")?;
-///
-/// let public_key = PublicKey::<SlhDsaSha2_128f>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"example", b"hello", signature.as_ref())?;
-/// # Ok(())
-/// # }
-/// ```
-#[cfg(feature = "slh-dsa")]
-pub mod slh_dsa {
-    pub use crate::high::signature::slh_dsa::{KeyPair, ParameterSet, PublicKey, Signature};
-    pub use crate::mid::slhdsa::{
-        SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_192s, SlhDsaSha2_256f,
-        SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f, SlhDsaShake192s,
-        SlhDsaShake256f, SlhDsaShake256s,
-    };
-}
-
 /// Cryptographic hash functions.
 ///
 /// ```
@@ -602,39 +650,6 @@ pub mod pbkdf2 {
     }
 }
 
-/// Password hashing and key derivation with Argon2id.
-///
-/// An [`argon2::Secret`] holds a password, whose
-/// [`derive`](argon2::Secret::derive) derives a key from a salt at the memory
-/// and time [`argon2::Params`] sets, and whose
-/// [`verify`](argon2::Secret::verify) checks one derived before, as
-/// [`pbkdf2::Secret`]'s do. Use [`argon2::Config`] with
-/// [`argon2::Params::new`] to set a custom cost. This example takes RFC
-/// 9106's second recommendation, 64 MiB over three passes, so it is not run
-/// as a test.
-///
-/// ```no_run
-/// use rind::argon2;
-///
-/// let params = argon2::Params::SECOND_RECOMMENDED;
-/// let secret = argon2::Secret::new(b"password");
-/// let mut stored = [0u8; 32];
-/// // Each account's salt is its own, stored beside its key.
-/// secret
-///     .derive(params, b"per-user salt", &mut stored)
-///     .unwrap();
-///
-/// secret.verify(params, b"per-user salt", &stored).unwrap();
-/// ```
-///
-/// After the first half of its first pass, Argon2id reads memory at offsets
-/// that depend on the password, so an attacker who can watch the cache learns
-/// something about the password. That is the price of its resistance to
-/// trading memory for time, which RFC 9106 accepts.
-pub mod argon2 {
-    pub use super::high::argon2::{Config, Params, Secret};
-}
-
 /// Authenticated encryption.
 ///
 /// An [`aead::Key`] is built from an algorithm constant and key bytes, and
@@ -648,11 +663,15 @@ pub mod argon2 {
 /// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
 ///
 /// let mut in_out = b"hello".to_vec();
-/// let nonce = || Nonce::assume_unique_for_key([0; 12]);
-/// key.seal_in_place_append_tag(nonce(), b"header", &mut in_out)
+/// // The IV comes from the key exchange, and each message takes the next number.
+/// let iv = [0x24; 12];
+/// let sequence = 0;
+/// key.seal_in_place_append_tag(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
 ///     .unwrap();
 ///
-/// let plaintext = key.open_in_place(nonce(), b"header", &mut in_out).unwrap();
+/// let plaintext = key
+///     .open_in_place(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
+///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
 pub mod aead;
@@ -715,7 +734,7 @@ pub mod cpu {
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
 /// needs. It and every draw rind makes itself go through `getrandom::fill`,
 /// so an application supplies rind's randomness through getrandom's backends,
-/// as [Supplying randomness](crate#supplying-randomness) shows.
+/// as [Supplying randomness](https://github.com/kixel-ai/rind#supplying-randomness) shows.
 ///
 /// ```
 /// let mut nonce = [0u8; 16];

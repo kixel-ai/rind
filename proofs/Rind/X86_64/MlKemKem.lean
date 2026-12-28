@@ -104,10 +104,23 @@ theorem ct_copy_loop_spec {N : Usize} (output if_false : Std.Array U8 N) (mask :
       rw [this] at hinv
       exact hinv
 
+/-- The value barrier `low::ct::opaque` on a `u8` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
+/-- The value barrier `low::ct::opaque` on a `u64` is the identity. -/
+private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 /-- `ct_copy` keeps `output` if `cond` is 1, and takes `if_false` if it is 0. -/
 theorem ct_copy_spec {N : Usize} (cond : U64) (hc : cond.val ≤ 1) (output if_false : Std.Array U8 N) :
     low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond.val = 1 then output else if_false ⦄ := by
-  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.U64.wrapping_neg
+  unfold low.generic.ct_copy.ct_copy core.num.U64.wrapping_neg
+  simp only [opaque_u8, opaque_u64]
   have hcases : cond = 0#u64 ∨ cond = 1#u64 := by
     rcases (show cond.val = 0 ∨ cond.val = 1 by omega) with h | h
     · exact Or.inl (UScalar.eq_of_val_eq (by simp [h]))
@@ -137,10 +150,10 @@ theorem bv_append32 (m h : Std.Array U8 32#usize) :
 `H(E)` and a decoded form whose `t̂` and transposed matrix are those `E`
 encodes. -/
 theorem encaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X) (E : 𝔹 (384 * k ps + 32))
-    (hh : toVec 32 ek.h_ek.val ek.h_ek.property = H E) (D : Decoded ps X) (hD : EkDecoded ps D E)
+    (P : Params ps X) (hP : IsSet ps P) (hek : Std.Array U8 32#usize) (E : 𝔹 (384 * k ps + 32))
+    (hh : toVec 32 hek.val hek.property = H E) (D : Decoded ps X) (hD : EkDecoded ps D E)
     (m : mid.mlkem.Message) :
-    mid.mlkem.EncapKey.encaps_rind P ek D m ⦃ r =>
+    mid.mlkem.EncapKey.encaps_rind P hek D m ⦃ r =>
       toVec 32 r.1.val r.1.property = (Encaps_internal ps E (toVec 32 m.val m.property)).1 ∧
         toVec _ r.2.val (ct_length ps r.2) = (Encaps_internal ps E (toVec 32 m.val m.property)).2 ⦄ := by
   unfold mid.mlkem.EncapKey.encaps_rind
@@ -159,7 +172,7 @@ theorem encaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   simp only [core.result.Result.unwrap, low.ct.into_public, bind_ok]
   have hM : bv ([] ++ s.val ++ s1.val) = (toVec 32 m.val m.property ‖ H E).toList := by
     rw [List.nil_append, hs, hs1, Std.Array.val_to_slice, Std.Array.val_to_slice, ← hh]
-    exact bv_append32 m ek.h_ek
+    exact bv_append32 m hek
   rw [hM] at hkr
   obtain ⟨hK, hR⟩ := g_eq kr.val hkrl _ hkr
   have hr : toVec 32 (Std.Array.from (n := 32#usize) r1.val hrl').val (Std.Array.property _) =
@@ -537,9 +550,11 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
 probe its dispatch reads (`NoEncaps`). -/
 def NoVgEncaps (ps : ParameterSet) : Prop := NoEncaps (k ps)
 
+-- BEGIN x86_64
 /-- VG's encapsulation checks, which read only the CPU, return, where they run
-at all: for ML-KEM-768. -/
+at all: for ML-KEM-768. No other target asks its CPU anything `RunsSha3` does not. -/
 def VgEncapsChecks (ps : ParameterSet) : Prop := EncapsProbe (k ps)
+-- END x86_64
 
 theorem vg_encaps_none_iff (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P) :
     mid.mlkem.vg_encaps P = ok none ↔ NoVgEncaps ps := by
@@ -550,22 +565,22 @@ theorem vg_encaps_none_iff (ps : ParameterSet) {X : Type} (P : Params ps X) (hP 
   · exact noEncaps_iff.symm
   · exact ⟨fun _ => noEncaps_of_ne (by decide), fun _ => rfl⟩
 
-theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem vg_encaps_checks (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) : ∃ o, mid.mlkem.vg_encaps P = ok o := by
   unfold mid.mlkem.vg_encaps
   simp only [hP.K, bind_ok]
   rcases ps
   · exact ⟨none, rfl⟩
-  · exact encaps_check hv
+  · exact encaps_check hvgProbe
   · exact ⟨none, rfl⟩
 
-theorem vg_encaps_hashed_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem vg_encaps_hashed_checks (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) : ∃ o, mid.mlkem.vg_encaps_hashed P = ok o := by
   unfold mid.mlkem.vg_encaps_hashed
   simp only [hP.K, bind_ok]
   rcases ps
   · exact ⟨none, rfl⟩
-  · exact encapsHashed_check hv
+  · exact encapsHashed_check hvgProbe
   · exact ⟨none, rfl⟩
 
 -- BEGIN vg_encaps
@@ -650,12 +665,12 @@ def VgEncapsulated {ps : ParameterSet} {X : Type} (ek : EncapKey ps X) (m : Std.
 
 /-- `encaps_vg` returns what VG's specification gives, from whichever routine
 runs, or `None`. -/
-theorem encaps_vg_spec (ps : ParameterSet) (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem encaps_vg_spec (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) (ek : EncapKey ps X) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
     (m : Std.Array U8 32#usize) :
     mid.mlkem.EncapKey.encaps_vg P ek m ⦃ r => ∀ kc, r = some kc → VgEncapsulated ek m kc ⦄ := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
-  obtain ⟨oh, hvh⟩ := vg_encaps_hashed_checks ps hvc P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvgProbe P hP
+  obtain ⟨oh, hvh⟩ := vg_encaps_hashed_checks ps hvgProbe P hP
   unfold mid.mlkem.EncapKey.encaps_vg
   simp only [hvg, hvh, bind_ok]
   split
@@ -711,7 +726,7 @@ arithmetic where VG's `SampleNTT` reaches its bound. With no decoded form,
 encapsulation returns exactly when `SampleNTT` finishes on each matrix input
 and diverges otherwise without failing or panicking. -/
 theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
-    (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X)
+    (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E) (m : mid.mlkem.Message) :
     ((ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice E (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
@@ -730,19 +745,17 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     cases hd : ek.decoded with
     | some D =>
       obtain ⟨hD, hs⟩ := he.decoded D hd
-      exact encaps_rind_fips hv h ps P hP ek E (he.h_ek hs) D hD m
+      exact encaps_rind_fips hv h ps P hP ek.h_ek E (he.h_ek hs) D hD m
     | none =>
       have hE := he.bytes
-      step with encaps_vg_spec ps hvc P hP ek E he m as ⟨o, ho⟩
+      step with encaps_vg_spec ps hvgProbe P hP ek E he m as ⟨o, ho⟩
       simp only [mid.mlkem.vg_ran, bind_ok]
       cases o with
       | none =>
-        simp only [hP.ek.clone, bind_ok]
         subst hE
         step with (decoded_new_spec hv h ps P hP ek.bytes).1 (hH hd) as ⟨D, hD⟩
-        simp only [decoded_clone ps P hP, bind_ok]
-        step with encap_key_new_spec h ps P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
-        exact encaps_rind_fips hv h ps P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
+        step with encap_key_hash_spec h ps P hP ek.bytes as ⟨a, hh'⟩
+        exact encaps_rind_fips hv h ps P hP a _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
       | some kc =>
         -- portable: exact (ho kc rfl).elim
         -- BEGIN vg_encaps
@@ -767,7 +780,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     have hE := he.bytes
     subst hE
     have hdiv := (decoded_new_spec hv h ps P hP ek.bytes).2 hn
-    step with encaps_vg_spec ps hvc P hP ek _ he m as ⟨o, ho⟩
+    step with encaps_vg_spec ps hvgProbe P hP ek _ he m as ⟨o, ho⟩
     simp only [mid.mlkem.vg_ran, bind_ok]
     cases o with
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
@@ -787,7 +800,7 @@ key `Encaps.KeyCheck` accepts with its hash and decoded form (`EkHolds`) when
 `SampleNTT` finishes on each matrix input, and diverges without failing or
 panicking otherwise. -/
 theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
-    (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (input : EkBytes ps) :
+    (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (input : EkBytes ps) :
     ((mid.mlkem.vg_encaps P = ok none → Encaps.KeyCheck ps (toVec _ input.val (ek_length ps input)) = true →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
           Halts (slice (toVec _ input.val (ek_length ps input)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
@@ -801,7 +814,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
           Halts (slice (toVec _ input.val (ek_length ps input)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
             #v[(j : Byte)]).toList) →
       mid.mlkem.EncapKey.parse_mitigated P input ⦃ _ => False ⦄div) := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvgProbe P hP
   cases o with
   | none =>
     constructor

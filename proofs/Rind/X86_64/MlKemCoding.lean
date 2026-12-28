@@ -263,6 +263,23 @@ theorem decompress_spec (D : Usize) {L : Usize} (hD : 1 ≤ D.val ∧ D.val ≤ 
   have h8 : i1.val = 32 := by rw [hi1]; simp [mid.mlkem.N]
   exact decompress_loop_spec D hD bytes _ _ out h8 rfl
 
+/-- The value barrier `low::ct::opaque` on a `u16` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u16 (x : U16) : low.ct.opaque U16.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U16.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
+/-- The value barrier on an `i32` is the identity. -/
+private theorem opaque_i32 (x : I32) : low.ct.opaque I32.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, I32.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [IScalar.eq_equiv_bv_eq, UScalar.hcast_bv_eq, IScalar.hcast_bv_eq]
+  ext i hi
+  simp only [BitVec.getElem_setWidth, BitVec.getLsbD_signExtend]
+  simp [show i < 32 by simpa using hi, BitVec.getLsbD_eq_getElem]
+
 /-- `ct_select_i16` on a bit: the half modulus if it is set, and zero if not,
 as `Decompress_1` takes it. -/
 theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
@@ -271,7 +288,8 @@ theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with h | h
     · left; exact UScalar.eq_of_val_eq h
     · right; exact UScalar.eq_of_val_eq h
-  unfold low.generic.ct_copy.ct_select_i16 core.hint.black_box core.num.I32.wrapping_neg
+  unfold low.generic.ct_copy.ct_select_i16 core.num.I32.wrapping_neg
+  simp only [opaque_u16, opaque_i32]
   rcases hb' with rfl | rfl
   · simp [decompVal, lift]
     step as ⟨i3, hv, hbv⟩
@@ -1014,5 +1032,47 @@ theorem sample_cbd3_spec {η : Η} (hη : η.val = 3) (buf : Array U8 192#usize)
   exact cbd_holds hη buf.val _ r.val hr
 
 end MlKemCoding
+
+/-! ## `high::kem`'s `?` -/
+
+theorem high.kem.from_same (e : error.Error) : core.convert.From.from (core.convert.FromSame error.Error) e = ok e := rfl
+theorem high.kem.from_key_format (e : error.KeyFormatError) :
+    core.convert.From.from error.Error.Insts.CoreConvertFromKeyFormatError e = ok (.KeyRejected e) := rfl
+
+/-- Runs `?`, `ok_or`, and `map` on an outcome whose constructor is known, as
+the translation spells them out. `-proj` keeps an impl, which theorems name,
+from unfolding to its fields. -/
+macro "run_try" : tactic => `(tactic| simp -proj only [core.option.Option.ok_or, core.option.Option.map,
+  core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
+  core.result.Result.map, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, high.kem.from_same,
+  high.kem.from_key_format, error.Error.Insts.CoreConvertFromKeyFormatError.from, uncurry_apply_pair, bind_ok,
+  bind_tc_ok])
+
+/-- `<[T; L]>::from_slice` takes exactly `L` elements. -/
+theorem mid.mlkem.array_from_slice {T : Type} (L : Usize) (c : core.marker.Copy T) (d : core.fmt.Debug T)
+    (s : Slice T) :
+    (Array.Insts.RindMidMlkemFixedArray L c d).from_slice s =
+      if h : s.length = L.val then ok (some (Std.Array.make L s.val h)) else ok none := by
+  show (do
+    let r ← core.array.TryFromArrayCopySlice.try_from L c s
+    core.result.Result.ok r) = _
+  unfold core.array.TryFromArrayCopySlice.try_from
+  split <;> rw [bind_tc_ok] <;> rfl
+
+/-- A specification's program returns. -/
+theorem MlKemCoding.returned {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) : ∃ x, m = ok x ∧ p x := by
+  cases m with
+  | ret x => exact ⟨x, rfl, (WP.spec_ok x).mp h⟩
+  | vis e k => exact absurd h (by simp [WP.spec_vis])
+  | div => exact absurd h (by simp [WP.spec_div])
+
+/-- `<[T; L]>::clone` copies elements that clone to themselves. -/
+theorem mid.mlkem.array_clone {T : Type} (L : Usize) (c : core.marker.Copy T) (d : core.fmt.Debug T)
+    (hc : ∀ x, c.cloneInst.clone x = ok x) (a : Std.Array T L) :
+    (Array.Insts.RindMidMlkemFixedArray L c d).corecloneCloneInst.clone a = ok a := by
+  obtain ⟨r, hr, rfl⟩ := MlKemCoding.returned (core.array.CloneArray.clone_spec c.cloneInst a fun x _ => hc x)
+  exact hr
 
 end rind.x86_64

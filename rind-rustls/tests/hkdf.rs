@@ -10,9 +10,7 @@
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
+use rind_test_support::freed;
 use rustls::SupportedCipherSuite;
 use rustls::crypto::tls13::{Hkdf, HkdfUsingHmac, OkmBlock};
 use rustls::crypto::{aws_lc_rs, hmac};

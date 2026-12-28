@@ -7,11 +7,18 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "admin"))
+
+import git_env
+
+# Also for sh/test_nightly.py, which imports this.
+git_env.clear()
 WORKFLOW = ".github/workflows/prove.yml"
 
 
@@ -40,6 +47,7 @@ def evaluate(expression, context):
         "fromJSON": json.loads,
         "contains": lambda items, item: item in items,
         "startsWith": str.startswith,
+        "format": str.format,
         "hashFiles": lambda path: context.get(f"hashFiles {path}", ""),
     }
     text = "".join(
@@ -53,7 +61,7 @@ def evaluate(expression, context):
 def context(event, ref="refs/heads/main", jobs="", release=False, mode="", runner=""):
     selected = jobs.split()
     return {
-        "github.event_name": event, "github.ref": ref, "github.ref_type": "branch",
+        "github.workflow": "caller" if mode else "prove", "github.event_name": event, "github.ref": ref, "github.ref_type": "branch",
         "github.repository": "kixel-ai/rind", "github.run_id": 1,
         "inputs.jobs": jobs, "inputs.mode": mode, "inputs.runner": runner,
         "needs.select.outputs.jobs": json.dumps(selected) if selected else "",
@@ -63,6 +71,9 @@ def context(event, ref="refs/heads/main", jobs="", release=False, mode="", runne
 
 
 def ran(ctx):
+    """The jobs that run, if none fails but what `ctx` says of `select`."""
+    selects = bool(evaluate(JOBS["select"]["if"], ctx))
+    ctx = {"needs.select.result": "success" if selects else "skipped", **ctx}
     return {job for job, spec in JOBS.items() if "if" not in spec or evaluate(spec["if"], ctx)}
 
 
@@ -93,7 +104,7 @@ class Jobs(unittest.TestCase):
             self.assertEqual(ran(ctx), everything)
         self.assertEqual(ran(self.push), {"select"})
         # `select` failed.
-        self.assertEqual(ran({**self.push, "needs.select.outputs.release": ""}), {"select"})
+        self.assertEqual(ran({**self.release, "needs.select.outputs.release": "", "needs.select.result": "failure"}), {"select"})
         self.assertEqual(ran(self.release), cached | {"select", "lean"})
         self.assertEqual(ran(context("workflow_dispatch", "refs/heads/x", "lean cosim")), {"select", "lean", "cosim"})
 
@@ -122,7 +133,7 @@ class Jobs(unittest.TestCase):
             ({**self.strict, "inputs.runner": "async"}, ["self-hosted", "public-async-arm64"]),
             ({**self.week, "inputs.runner": "hosted"}, "ubuntu-24.04"),
         ]:
-            for job in {"keys", "bytes"} | hol:
+            for job in {"keys", "bytes", "spec-server-build", "spec-tests"} | hol:
                 self.assertEqual(evaluate(JOBS[job]["runs-on"], ctx), runner, job)
 
     def test_release_output(self):

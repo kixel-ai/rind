@@ -1,14 +1,12 @@
-#![no_main]
-
 //! SHA-2 and HMAC over it against aws-lc-rs's and RustCrypto's, in updates
 //! of any length with clones between.
 
 use ::hmac::{KeyInit, Mac};
 use aws_lc_rs::{digest, hmac};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use sha2::Digest;
 
-fuzz_target!(|op: Operation| {
+pub(super) fn check(op: Operation) {
     use rind::digest as ours;
     use rind::hmac as ours_hmac;
     match op {
@@ -34,7 +32,7 @@ fuzz_target!(|op: Operation| {
             mac::<sha2::Sha512>(hmac::HMAC_SHA512, &ours_hmac::HMAC_SHA512, &key, steps);
         }
     }
-});
+}
 
 fn hash<D: Digest>(
     theirs: &'static digest::Algorithm,
@@ -94,7 +92,7 @@ fn mac<D: ::hmac::EagerHash>(
 }
 
 #[derive(Arbitrary, Debug)]
-enum Operation {
+pub(super) enum Operation {
     Sha256(Vec<Step>),
     Sha384(Vec<Step>),
     Sha512(Vec<Step>),
@@ -105,7 +103,7 @@ enum Operation {
 }
 
 #[derive(Arbitrary, Debug)]
-enum Step {
+pub(super) enum Step {
     Clone,
     Input(Vec<u8>),
 }

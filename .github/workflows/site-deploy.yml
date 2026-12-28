@@ -17,27 +17,38 @@ on:
   # for the next of these.
   schedule:
     - cron: "17 */6 * * *"
+  # Runs main's copy of this file. The job skips every run but a schedule's,
+  # and takes nothing from the one that finished: see admin/replay_status.py.
+  workflow_run:
+    workflows: [weekly, nightly, nanoda]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  # Reads how the scheduled rechecks of the proofs ended.
+  actions: read
 
 # One deploy at a time, and none cancelled midway. Each builds main as it
 # stands when it starts, not the commit that triggered it, so whichever runs
 # last deploys the newest site, even a late or rerun job for an old commit.
+# A run that will skip its job waits in a group of its own, or it would replace
+# a deploy that is waiting.
 concurrency:
-  group: site-deploy
+  group: site-deploy${{ github.event_name == 'workflow_run' && github.event.workflow_run.event != 'schedule' && format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: Deploy
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'schedule'
     runs-on: ubuntu-24.04
     # A job that runs past this ends `cancelled`, as does a deploy waiting
     # behind another that a newer one replaces. Each step therefore has a
     # shorter timeout, which fails the step and so the run, and together they
     # stay under this one.
-    timeout-minutes: 10
+    timeout-minutes: 12
     # The environment holds the Cloudflare token, and its deployment branch
     # rule admits main alone, so a job naming it from any other branch,
     # including one a pull request adds, gets no secret. This is the only job
@@ -62,11 +73,23 @@ jobs:
         with:
           bun-version-file: site/package.json
 
+      # Which of Rind's proof marks to show as stale or demoted. A build that
+      # can't tell fails rather than show them as fresh.
+      - name: Read the proofs' last rechecks
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 admin/replay_status.py > "$RUNNER_TEMP/replay.json"
+          cat "$RUNNER_TEMP/replay.json"
+
       # CI ran the unit tests. Recheck every page and link because a
       # release can change an adapter's published README.
       - name: Build
         timeout-minutes: 3
         working-directory: site
+        env:
+          RIND_REPLAY: ${{ runner.temp }}/replay.json
         run: |
           bun install --frozen-lockfile
           bun run build

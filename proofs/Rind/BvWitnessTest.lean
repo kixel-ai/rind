@@ -1,4 +1,5 @@
 module
+import Rind.WitnessMarks
 public import Rind.BvWitness
 public import Aeneas.Std.Core.Atomic
 meta import Rind.BvWitness

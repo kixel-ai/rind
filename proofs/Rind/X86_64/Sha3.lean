@@ -1877,8 +1877,8 @@ theorem shake256_batch_spec (h : RunsSha3) {P : Usize}
 /-! ## ML-DSA's SHAKE
 
 ML-DSA reads SHAKE256 incrementally through `Shake`, and samples its matrix,
-secret vectors, and masks from up to four SHAKE instances at once through
-`Shake4x`. -/
+secret vectors, and masks from up to eight SHAKE instances at once through
+`Shake8x`. -/
 
 /-- The first `m` bytes squeezed are the same however many follow. -/
 theorem squeeze_take (R m n : Nat) (S : List Byte) (h : m ≤ n) :
@@ -2191,6 +2191,10 @@ theorem shake8x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ 
       intro j hj
       exact hst j (by omega)
   · exact ⟨hs, he, hz, ha⟩
+
+/-- `Shake8x::eight_together` finishes. -/
+theorem shake8x_eight_together_spec (h : RunsSha3) (R : Usize) :
+    ∃ b, mid.sha3.Shake8x.eight_together R = ok b := keccak8_together_spec h
 
 /-- `Shake8x::new` absorbs each input into its own lane. -/
 theorem shake8x_new_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)

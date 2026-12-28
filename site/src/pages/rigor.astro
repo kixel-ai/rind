@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import { cell } from "../lib/markdown";
-import { assumed, assumedTitle, certification, certificationTitle, intro, parts, rigor, sources } from "../lib/rigor";
+import { assumed, assumedTitle, auditLinks, certification, certificationTitle, intro, parts, rigor, sources } from "../lib/rigor";
 ---
 
 <Base page={rigor} title={`rind · ${rigor.title}`}>
@@ -18,13 +18,13 @@ import { assumed, assumedTitle, certification, certificationTitle, intro, parts,
 					<section>
 						<div>
 							<h3>{name}</h3>
-							<p>{lead}</p>
+							<p set:html={cell(lead)} />
 						</div>
 						<ul>
 							{tools.map((t) => (
 								<li>
 									<a href={t.href}>{t.name}</a>
-									<span>{t.role}</span>
+									<span set:html={cell(t.role)} />
 								</li>
 							))}
 						</ul>
@@ -36,6 +36,12 @@ import { assumed, assumedTitle, certification, certificationTitle, intro, parts,
 						<ul class="assumed">
 							{assumed.map((a) => <li set:html={cell(a)} />)}
 						</ul>
+					</section>
+				)}
+				{part.id === "foundations" && auditLinks.length > 0 && (
+					<section>
+						<div><h3>Per-proof audits</h3></div>
+						<ul class="assumed">{auditLinks.map((audit) => <li><a href={audit.href}>{audit.label}</a></li>)}</ul>
 					</section>
 				)}
 			</div>

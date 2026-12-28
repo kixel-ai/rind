@@ -123,6 +123,9 @@ impl Key {
     /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag or
     /// does not verify, clearing the ciphertext in the latter case, and with
     /// [`Error::WrongLength`] past the sealing limits.
+    ///
+    /// A `Vec` given as `in_out` keeps its length, tag included. Use the slice
+    /// this returns, or truncate the `Vec` to that slice's length.
     pub fn open_in_place<'a>(
         &self,
         nonce: Nonce,
@@ -264,7 +267,7 @@ impl RandomizedNonceKey {
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,
     /// sealed under `nonce`, and returns the plaintext at its front.
     ///
-    /// Fails as [`Key::open_in_place`] does.
+    /// Fails as [`Key::open_in_place`] does, and leaves a `Vec`'s length as it does.
     pub fn open_in_place<'a>(
         &self,
         nonce: RandomNonce,

@@ -203,32 +203,9 @@ fn ml_dsa() {
 }
 
 #[test]
-fn slh_dsa() {
-    use rind::slh_dsa::{
-        KeyPair, ParameterSet, SlhDsaSha2_128f, SlhDsaSha2_192f, SlhDsaSha2_256f, SlhDsaShake128f,
-        SlhDsaShake192f, SlhDsaShake256f,
-    };
-    // The f sets, whose keys are quick to make, cover each key size.
-    fn check<P: ParameterSet>() {
-        let key = KeyPair::<P>::generate().unwrap();
-        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
-        let pkcs8 = key.to_pkcs8();
-        check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_pkcs8(pkcs8.as_ref()).unwrap()));
-        check_zeroed_on_drop(Box::pin(key));
-    }
-    check::<SlhDsaSha2_128f>();
-    check::<SlhDsaSha2_192f>();
-    check::<SlhDsaSha2_256f>();
-    check::<SlhDsaShake128f>();
-    check::<SlhDsaShake192f>();
-    check::<SlhDsaShake256f>();
-}
-
-#[test]
 fn key_pair() {
     use rind::KeyPair;
     use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
-    use rind::slh_dsa::{self, SlhDsaShake128f};
     // The enum has no drop of its own, so a caller can move its key out:
     // each inline variant's key pair wipes its whole value in place, leaving
     // only the tag that names the algorithm, and each boxed one wipes its
@@ -254,11 +231,6 @@ fn key_pair() {
             .to_pkcs8()
             .as_ref()
             .to_vec(),
-        slh_dsa::KeyPair::<SlhDsaShake128f>::generate()
-            .unwrap()
-            .to_pkcs8()
-            .as_ref()
-            .to_vec(),
     ];
     for der in keys {
         check_heap_wiped(|| {
@@ -273,7 +245,6 @@ fn key_pair() {
                 KeyPair::MlDsa44(k) => boxed(k),
                 KeyPair::MlDsa65(k) => boxed(k),
                 KeyPair::MlDsa87(k) => boxed(k),
-                KeyPair::SlhDsaShake128f(k) => span(k),
                 other => panic!("no span for {other:?}"),
             };
             let at = at - key.deref() as *const KeyPair as usize;
@@ -457,11 +428,6 @@ fn pbkdf2() {
     ] {
         check_zeroed_on_drop(Box::pin(Secret::new(algorithm, b"password")));
     }
-}
-
-#[test]
-fn argon2() {
-    check_zeroed_on_drop(Box::pin(rind::argon2::Secret::new(b"password")));
 }
 
 #[test]

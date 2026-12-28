@@ -5,17 +5,17 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "object_store CryptoProvider backed by rind"
+description = "object_store CryptoProvider backed by rind, fast cryptography with proofs in Lean"
+keywords = ["object-store", "s3", "cloud", "crypto", "verified"]
 categories = ["cryptography"]
-rust-version.workspace = true
+rust-version = "1.95"
 readme = "README.md"
 
 [package.metadata.rind]
 role = "adapter"
 
 [dependencies]
-# object_store exposes its CryptoProvider only with a cloud backend enabled;
-# gcp-base is the one that adds no dependencies beyond the shared cloud-base.
+# object_store exposes its CryptoProvider only with a cloud backend enabled.
 object_store = { version = "0.14", default-features = false, features = ["gcp-base"] }
 # Constant-time base64, for the PEM keys object_store hands over.
 base64ct = "1.8"
@@ -30,6 +30,7 @@ async-trait = "0.1"
 crabgrind = { version = "0.4", default-features = false }
 http = "1"
 object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base"] }
+rind-test-support = { path = "../rind-test-support" }
 # object_store's own providers read PEM keys with it: the differential reference.
 rustls-pki-types = { version = "1.9", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["macros", "rt"] }

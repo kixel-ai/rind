@@ -1,3 +1,5 @@
+use rind_test_support::vectors::read_vector_string;
+
 #[test]
 fn panic_replies_require_a_registered_core_model() {
     let model = "core.num.Usize.div_ceil";
@@ -12,15 +14,14 @@ fn panic_replies_require_a_registered_core_model() {
 fn workflow_runs_every_group() {
     // Cargo and admin/x86-cpu both run tests from the package directory.
     let workflow = std::fs::read_to_string("../../.github/workflows/prove.yml").unwrap();
-    let line = workflow
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("group: ["))
-        .expect("prove.yml's spec-tests job has no `group: [...]` matrix axis");
-    let mut groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
-    assert!(workflow.contains("  model-check:\n"));
-    assert!(workflow.contains("admin/prove model-check"));
-    groups.push("models");
-    assert_eq!(groups, super::GROUPS);
+    let jobs = [
+        ("specs", "admin/prove spec-tests"),
+        ("models", "admin/prove model-check"),
+    ];
+    assert_eq!(jobs.map(|(group, _)| group), super::GROUPS);
+    for (group, command) in jobs {
+        assert!(workflow.contains(command), "no job runs {group}");
+    }
 }
 
 #[test]
@@ -40,10 +41,10 @@ fn vector_loader_reads_compressed_and_plain_files() {
         "cctv/RFC6979/README.md",
         "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt",
     ] {
-        let text = super::cases::read_vector_string(&vectors.join(rel));
+        let text = read_vector_string(&vectors.join(rel));
         assert!(!text.is_empty(), "{rel} decoded empty");
     }
     // Preserve NIST's CRLF line endings inside compressed CAVP SHA-1 vectors.
-    let sha1 = super::cases::read_vector_string(&vectors.join("../cavp-sha1/SHA1ShortMsg.rsp"));
+    let sha1 = read_vector_string(&vectors.join("../cavp-sha1/SHA1ShortMsg.rsp"));
     assert!(sha1.contains("\r\n"), "CAVP SHA-1 lost CRLF line endings");
 }

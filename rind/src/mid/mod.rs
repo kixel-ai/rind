@@ -11,24 +11,14 @@ pub(super) mod aes_gcm;
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[path = "portable/aes_gcm.rs"]
 pub(super) mod aes_gcm;
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
-pub(super) mod ed25519;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-#[path = "portable/ed25519.rs"]
 pub(super) mod ed25519;
 
 pub(super) mod aes;
 pub(super) mod aes_cbc;
 pub(super) mod aes_kw;
-pub(super) mod argon2;
-pub(super) mod blake2b;
 pub(super) mod chacha20;
 pub(super) mod chacha20poly1305;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-#[path = "portable/edwards25519.rs"]
-pub(super) mod edwards25519;
 pub(super) mod gcm_sealer;
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) mod half_size;
 pub(super) mod md5;
 #[cfg(feature = "ml-dsa")]
@@ -45,8 +35,6 @@ pub(super) mod rsa_pub;
 pub(super) mod sha1;
 pub(super) mod sha2;
 pub(super) mod sha3;
-#[cfg(feature = "slh-dsa")]
-pub(super) mod slhdsa;
 pub(super) mod util;
 pub(super) mod x25519;
 pub(super) mod xchacha20poly1305;

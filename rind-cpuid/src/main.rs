@@ -24,7 +24,7 @@ fn main() {
     let zen5 = has(cpuid::FAMILY_1AH);
     // Family 1Ah model 44h, Zen 5's Granite Ridge die, where RSA-2048's CRT
     // takes verified-garbage's form for two 512-bit multipliers.
-    let desktop_zen5 = regs.amd && regs.eax1 & 0x0fff_0ff0 == 0x00b4_0f40;
+    let desktop_zen5 = cpuid::desktop_zen5(regs);
 
     // Every feature `rind/src/low/x86_64/cpu.rs` reads, via the shared decoder,
     // plus `sha512`, which rind records and does not dispatch on.
@@ -38,12 +38,7 @@ fn main() {
     cpuid.extend(cpuid::NAMED.iter().map(|&(bit, name)| (name, has(bit))));
     cpuid.push(("sha512", is_x86_feature_detected!("sha512")));
 
-    let avx512_aes_gcm = has(cpuid::AVX512F
-        | cpuid::AVX512BW
-        | cpuid::AVX512VL
-        | cpuid::VAES
-        | cpuid::VPCLMULQDQ
-        | cpuid::BMI2);
+    let avx512_aes_gcm = has(cpuid::AVX512_AES_GCM);
 
     let cpuid = cpuid
         .iter()

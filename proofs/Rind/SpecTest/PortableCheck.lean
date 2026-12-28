@@ -4,7 +4,6 @@ public import Rind.Portable.HmacDispatch
 public import Rind.Portable.DigestDispatch
 public import Rind.Portable.AesQuicDispatch
 public import Rind.Portable.Kdf.Funs
-public import Rind.Argon2.Block
 @[expose] public section
 
 /-!
@@ -100,10 +99,6 @@ end
 section
 open rind.portable rind.portable.kdf
 
-deriving instance Repr for kdf.high.asn1.Error
-deriving instance Repr for kdf.error.KeyFormatError
-deriving instance Repr for kdf.error.Error
-
 /-- HKDF into `out`, then into a QUIC header key, which masks `sample`. -/
 def hkdf (a : high.hmac.Algorithm) (salt ikm : Slice U8) (info : Slice (Slice U8)) (out : Slice U8)
     (sample : Std.Array U8 16#usize) : Result String := do
@@ -124,34 +119,6 @@ def pbkdf2 (a : high.hmac.Algorithm) (iterations : U32) (password salt out tag :
   let (r, out) ← high.pbkdf2.Secret.derive key iterations salt out
   let checked ← high.pbkdf2.Secret.verify key iterations salt tag
   ok s!"{verdict r} {hexOf out} {verdict checked}"
-
-end
-
-/-! ## Argon2 -/
-
-section
-open rind.argon2
-
-deriving instance Repr for high.asn1.Error
-deriving instance Repr for error.KeyFormatError
-deriving instance Repr for error.Error
-
-/-- The portable backend's kernel and 16-byte compare. Its wipe writes bytes. -/
-instance : Backend .x86_64 where
-  new := ok Rind.Argon2.portableKernel
-  compare16 := rind.portable.low.portable.cpu.ct_compare_16
-  width := .narrow
-
-/-- Argon2id into `out`, then checked against `tag`. -/
-def argon2 (memory passes lanes : U32) (password salt out tag : Slice U8) : Result String := do
-  let params ← high.argon2.Params.new { memory_kib := memory, passes, lanes }
-  match params with
-  | .Err e => ok s!"0 {errorWord e}"
-  | .Ok params =>
-    let secret : high.argon2.Secret := some password
-    let (r, out) ← high.argon2.Secret.derive secret params salt out
-    let checked ← high.argon2.Secret.verify secret params salt tag
-    ok s!"{verdict r} {hexOf out} {verdict checked}"
 
 end
 
@@ -183,9 +150,6 @@ def answer (args : List Arg) (_ : Bool) : Except String String := do
   | [.text "hp-model", algorithm, key, sample] =>
     let some algorithm := quicAlgorithms[← nat algorithm]? | throw "no such algorithm"
     modelOutput id (quicMask algorithm (← slice key) (← arrayN 16#usize sample))
-  | [.text "argon2-model", memory, passes, lanes, password, salt, len, tag] =>
-    modelOutput id (argon2 (← u32 memory) (← u32 passes) (← u32 lanes) (← slice password)
-      (← slice salt) (← buffer len) (← slice tag))
   | _ => throw s!"no request {args.map Arg.asText}"
 
 end rind.spec.portableModel

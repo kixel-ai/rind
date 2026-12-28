@@ -6,7 +6,7 @@ public import Rind.Aarch64.VpaesMode
 the public count, in blocks for CTR and bytes for CBC. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale
-open rind.aarch64.gcm8x192 (storeBlocks)
+open rind.aarch64.aesGcm (storeBlocks)
 
 namespace rind.aarch64.vpaes
 

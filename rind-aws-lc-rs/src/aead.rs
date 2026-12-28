@@ -8,6 +8,9 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
+#[cfg(feature = "alloc")]
+use zeroize::Zeroize;
+
 use crate::{error, hkdf};
 
 pub mod nonce_sequence;
@@ -32,7 +35,7 @@ pub struct Algorithm {
     id: AlgorithmId,
 }
 
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]
@@ -170,7 +173,7 @@ impl From<&[u8; NONCE_LEN]> for Nonce {
 }
 
 /// Encodes each word little-endian.
-#[allow(
+#[expect(
     useless_deprecated,
     reason = "aws-lc-rs deprecates this, so a caller sees the same warning"
 )]
@@ -208,10 +211,6 @@ pub struct Aad<A: AsRef<[u8]>>(A);
 
 impl<A: AsRef<[u8]>> Aad<A> {
     /// Wraps `aad`.
-    #[allow(
-        clippy::should_implement_trait,
-        reason = "aws-lc-rs's inherent `Aad::from`, which a drop-in keeps"
-    )]
     pub fn from(aad: A) -> Self {
         Self(aad)
     }
@@ -298,7 +297,7 @@ impl LessSafeKey {
 
     /// Opens the ciphertext `in_out` against the separate `tag`, and returns
     /// the plaintext, written over it.
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "aws-lc-rs takes `aad` by value, so a drop-in does too"
     )]
@@ -326,11 +325,12 @@ impl LessSafeKey {
         let start = ciphertext.start;
         let opened = in_out.get_mut(ciphertext).ok_or(error::Unspecified)?;
         let len = opened.len();
-        let tag = rind::aead::Tag::try_from(tag).map_err(error::unspecified)?;
-        // rind clears `opened` when the tag does not match.
-        self.key
-            .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
-            .map_err(error::unspecified)?;
+        let result = rind::aead::Tag::try_from(tag).and_then(|tag| {
+            self.key
+                .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
+                .map(|_| ())
+        });
+        zero_on_error(result.map_err(error::unspecified), [opened])?;
         in_out.copy_within(start.., 0);
         in_out.get_mut(..len).ok_or(error::Unspecified)
     }
@@ -415,9 +415,7 @@ impl LessSafeKey {
         InOut: AsMut<[u8]> + for<'in_out> Extend<&'in_out u8>,
     {
         let (plaintext, tag_out) = append_tag_room(in_out)?;
-        let tag = self.seal_in_place_separate_tag(nonce, aad, plaintext)?;
-        tag_out.copy_from_slice(tag.as_ref());
-        Ok(())
+        self.seal_in_place_scatter(nonce, aad, plaintext, &[], tag_out)
     }
 
     /// Seals `in_out` in place and returns the tag.
@@ -430,11 +428,12 @@ impl LessSafeKey {
     where
         A: AsRef<[u8]>,
     {
-        let tag = self
+        let result = self
             .key
             .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
-            .map_err(error::unspecified)?;
-        Ok(Tag(tag.as_ref().try_into()?))
+            .map_err(error::unspecified)
+            .and_then(|tag| Ok(Tag(tag.as_ref().try_into()?)));
+        zero_on_error(result, [in_out])
     }
 
     /// Seals `in_plaintext` into `out_ciphertext`, its length, then
@@ -459,6 +458,24 @@ impl LessSafeKey {
         self.seal_in_place_scatter(nonce, aad, out_ciphertext, extra_in, extra_out_and_tag)
     }
 
+    /// Seals `in_plaintext` and then `extra_in`, appending the ciphertext and
+    /// the tag to `out`, which a failure leaves as it was.
+    #[cfg(feature = "alloc")]
+    pub fn seal_out_of_place_append<A>(
+        &self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_plaintext: &[u8],
+        extra_in: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), error::Unspecified>
+    where
+        A: AsRef<[u8]>,
+    {
+        let aad = Aad::from(aad.as_ref());
+        append_sealed(in_plaintext, extra_in, out, aad, || Ok((self, nonce)))
+    }
+
     /// Seals `in_out` in place, then `extra_in` into the front of
     /// `extra_out_and_tag`, followed by the tag.
     ///
@@ -477,25 +494,42 @@ impl LessSafeKey {
         if extra_out_and_tag.len().checked_sub(extra_in.len()) != Some(TAG_LEN) {
             return Err(error::Unspecified);
         }
+        if extra_in.is_empty() {
+            let result = self.seal_in_place_separate_tag(nonce, aad, in_out);
+            let tag = zero_on_error(result, [extra_out_and_tag])?;
+            extra_out_and_tag.copy_from_slice(&tag.0);
+            return Ok(());
+        }
+        let result = self.seal_joined(nonce, aad, in_out, extra_in, extra_out_and_tag);
+        zero_on_error(result, [in_out, extra_out_and_tag])
+    }
+
+    fn seal_joined<A: AsRef<[u8]>>(
+        &self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_out: &mut [u8],
+        extra_in: &[u8],
+        extra_out_and_tag: &mut [u8],
+    ) -> Result<(), error::Unspecified> {
+        // Refused before the copy, so what the heap gets back is only ever
+        // ciphertext.
+        if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
+            return Err(error::Unspecified);
+        }
+        // Joined, since rind seals one buffer faster than `Sealer` seals two.
+        let mut joined = Vec::new();
+        let len = in_out.len().checked_add(extra_in.len());
+        joined
+            .try_reserve_exact(len.ok_or(error::Unspecified)?)
+            .map_err(|_| error::Unspecified)?;
+        joined.extend_from_slice(in_out);
+        joined.extend_from_slice(extra_in);
+        let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
+        let (sealed, extra_sealed) = joined.split_at(in_out.len());
         let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
-        let tag = match extra_in.is_empty() {
-            true => self.seal_in_place_separate_tag(nonce, aad, in_out)?,
-            // rind seals one contiguous buffer, so join the two plaintexts.
-            false => {
-                let mut joined = Vec::new();
-                let len = in_out.len().checked_add(extra_in.len());
-                joined
-                    .try_reserve_exact(len.ok_or(error::Unspecified)?)
-                    .map_err(|_| error::Unspecified)?;
-                joined.extend_from_slice(in_out);
-                joined.extend_from_slice(extra_in);
-                let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
-                let (sealed, extra_sealed) = joined.split_at(in_out.len());
-                in_out.copy_from_slice(sealed);
-                extra_out.copy_from_slice(extra_sealed);
-                tag
-            }
-        };
+        in_out.copy_from_slice(sealed);
+        extra_out.copy_from_slice(extra_sealed);
         tag_out.copy_from_slice(&tag.0);
         Ok(())
     }
@@ -795,10 +829,6 @@ impl RandomizedNonceKey {
 
     /// Seals `in_out` in place under a random nonce, appends the tag, and returns the nonce.
     // aws-lc-rs names the lifetime, so this does too.
-    #[allow(
-        clippy::needless_lifetimes,
-        reason = "aws-lc-rs names the lifetime, as the comment above says"
-    )]
     pub fn seal_in_place_append_tag<'a, A, InOut>(
         &self,
         aad: Aad<A>,
@@ -844,6 +874,19 @@ impl fmt::Debug for RandomizedNonceKey {
     }
 }
 
+// Like AWS-LC's open_gather and seal_scatter, clear every output on
+// failure once the caller's buffer lengths have been checked.
+fn zero_on_error<T, const N: usize>(
+    result: Result<T, error::Unspecified>,
+    outputs: [&mut [u8]; N],
+) -> Result<T, error::Unspecified> {
+    result.inspect_err(|_| {
+        for output in outputs {
+            output.fill(0);
+        }
+    })
+}
+
 fn random_nonce() -> Result<[u8; NONCE_LEN], error::Unspecified> {
     let mut nonce = [0; NONCE_LEN];
     crate::rand::fill(&mut nonce)?;
@@ -867,6 +910,40 @@ where
     Ok(in_out.split_at_mut(plaintext_len))
 }
 
+/// Reserve before taking the TLS nonce, then check it before copying any
+/// plaintext. A seal failure wipes the appended bytes and restores the length.
+#[cfg(feature = "alloc")]
+fn append_sealed<'a>(
+    in_plaintext: &[u8],
+    extra_in: &[u8],
+    out: &mut Vec<u8>,
+    aad: Aad<&[u8]>,
+    prepare: impl FnOnce() -> Result<(&'a LessSafeKey, Nonce), error::Unspecified>,
+) -> Result<(), error::Unspecified> {
+    let len = out.len();
+    let added = in_plaintext
+        .len()
+        .checked_add(extra_in.len())
+        .and_then(|sealed| sealed.checked_add(TAG_LEN))
+        .ok_or(error::Unspecified)?;
+    out.try_reserve(added).map_err(|_| error::Unspecified)?;
+    let (key, nonce) = prepare()?;
+    out.extend_from_slice(in_plaintext);
+    out.extend_from_slice(extra_in);
+    let (_, in_out) = out.split_at_mut(len);
+    match key.seal_in_place_separate_tag(nonce, aad, in_out) {
+        Ok(tag) => {
+            out.extend_from_slice(tag.as_ref());
+            Ok(())
+        }
+        Err(refused) => {
+            in_out.zeroize();
+            out.truncate(len);
+            Err(refused)
+        }
+    }
+}
+
 /// Refuses scatter buffers whose lengths do not match, before a sealing key
 /// takes the nonce: `out_ciphertext` as long as `in_plaintext`, and
 /// `extra_out_and_tag` as `extra_in` and the tag.
@@ -884,5 +961,5 @@ pub(crate) fn check_scatter(
     }
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
+#[cfg(test)]
 mod test;

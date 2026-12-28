@@ -248,7 +248,7 @@ private theorem encMix (t : S) (k : VReg) :
   apply runOf
   · rw [execBlock_acc]; a64_run [ne_eq]; rfl
   · unfold Keeps; a64_out
-    simp [step, last, gcm8x192.aese_eq, gcm8x192.aesMixColumns_eq]
+    simp [step, last, aesGcm.aese_eq, aesGcm.aesMixColumns_eq]
 
 private theorem encBody (h : CbcPre p count s) (c : Cursor p false s i t) (hi : i < count) :
     ∃ w, Runs (cbcEncBody p.n) t w ∧ Cursor p false s (i+1) w ∧
@@ -294,7 +294,7 @@ private theorem encBody (h : CbcPre p count s) (c : Cursor p false s i t) (hi : 
       w.vg.mem = u₂.vg.mem.write (u₂.vg.gpr .x2) 16 (y ^^^ u₂.vg.v .v16) ∧ w.vg.v .v31 = y := by
     apply runOf
     · rw [execBlock_acc]; a64_run [VG.AArch64.addr, BitVec.add_zero]; rfl
-    · unfold vs; a64_out <;> simp [y, v₂, last, gcm8x192.aese_eq]
+    · unfold vs; a64_out <;> simp [y, v₂, last, aesGcm.aese_eq]
   have out : y ^^^ u₂.vg.v .v16 = p.chain (i+1) := by
     unfold y
     rw [v₂, keep₂.frame.v _ (outside _ (by omega) (by omega)), keys _ (by omega) (by omega),

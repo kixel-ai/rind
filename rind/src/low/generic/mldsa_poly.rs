@@ -202,10 +202,6 @@ pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[Mldsa
 /// Reduces each coefficient to `[-6283009, 6283008]`, for coefficients at most
 /// `2^31 - 2^22 - 1`.
 // By index, as aarch64's proof of it, about Aeneas's translation, needs.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no iterator adapter"
-)]
 #[expect(clippy::indexing_slicing, reason = "j < 256, the length of a")]
 pub(crate) fn mldsa_reduce(a: &mut MldsaPoly) {
     for j in 0..a.0.len() {
@@ -467,6 +463,7 @@ pub(crate) fn mldsa_rej_uniform_eta4_vartime(
 // `mldsa_reduce` are, the path is redundant.
 #[cfg(test)]
 #[allow(
+    clippy::allow_attributes,
     unused_qualifications,
     reason = "calls each routine through `low::`, even where that is this module's own"
 )]

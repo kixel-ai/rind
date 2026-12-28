@@ -286,7 +286,7 @@ mod tests {
         }
 
         let mut state = State::default();
-        process_cavp("../thirdparty/vectors/cavp/drbg/HMAC_DRBG.rsp", &mut state);
+        process_cavp("vectors/cavp/drbg/HMAC_DRBG.rsp", &mut state);
         // Sixteen groups of 15 per hash.
         assert_eq!(state.tests, 3 * 16 * 15);
     }
@@ -348,6 +348,28 @@ mod tests {
             (
                 draw::<Sha384>(entropy, reseed),
                 draw::<Sha512>(entropy, reseed),
+                nonces::<Sha384>(entropy),
+                nonces::<Sha512>(entropy),
+            )
+        });
+    }
+
+    // The generator signing draws nonces from, and the tests' DRBG, for each
+    // hash.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hmac_drbg() {
+        use crate::low::ct_qemu;
+
+        let s = ct_qemu::bytes::<64>();
+        let (entropy, reseed) = s.split_at(32);
+        ct_qemu::traced(|| {
+            (
+                draw::<Sha256>(entropy, reseed),
+                draw::<Sha384>(entropy, reseed),
+                draw::<Sha512>(entropy, reseed),
+                nonces::<Sha256>(entropy),
                 nonces::<Sha384>(entropy),
                 nonces::<Sha512>(entropy),
             )

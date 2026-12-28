@@ -25,10 +25,6 @@ pub struct Algorithm {
     pub(crate) id: AlgorithmId,
 }
 
-#[allow(
-    non_camel_case_types,
-    reason = "named as aws-lc-rs names its algorithms"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AlgorithmId {
     SHA1,
@@ -53,7 +49,7 @@ impl Algorithm {
         note = "Unused by aws-lc-rs; retained for ring compatibility. Use `output_len()` to size an HMAC key."
     )]
     pub fn chaining_len(&self) -> usize {
-        #[allow(
+        #[expect(
             deprecated,
             reason = "the deprecated getter reads its own deprecated field"
         )]
@@ -96,7 +92,7 @@ impl Eq for Algorithm {}
 macro_rules! algorithm {
     ($name:ident, $id:ident, $output_len:expr, $chaining_len:expr, $block_len:expr, $doc:expr) => {
         #[doc = $doc]
-        #[allow(
+        #[expect(
             deprecated,
             reason = "sets the deprecated field aws-lc-rs still carries"
         )]

@@ -6,7 +6,7 @@ name: ESP32-S3 Poly1305
 # (esp rustc 1.97.0.0), which flake.nix pins in its `esp32s3` dev shell. A
 # change to the Poly1305 or its scan runs the scan in the merge queue too, as
 # quest.toml's `esp32s3-poly1305`.
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
   workflow_dispatch:

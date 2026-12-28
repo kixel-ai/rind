@@ -13,6 +13,8 @@ fn tokens_round_trip_through_jwks() {
         .install_default()
         .unwrap();
 
+    common::public_api();
+
     let claims = json!({ "sub": "rind", "exp": jsonwebtoken::get_current_timestamp() + 60 });
 
     for key in common::all() {

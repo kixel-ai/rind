@@ -4,7 +4,7 @@
 
 Every pinned theorem behind a TLS 1.3 primitive row in `benchmarks/verified.toml` (AES-GCM, ChaCha20-Poly1305, SHA-256/384/512 + HMAC/HKDF, X25519, P-256/P-384, Ed25519, RSA-2048 verify/sign/load, and ML-KEM-768) leaves no open assumption under the checker introduced by [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494), without loosening that checker.
 
-Non-goals: non-TLS-1.3 entries (such as ML-DSA, SLH-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
+Non-goals: non-TLS-1.3 entries (such as ML-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
 
 ## Plan
 
@@ -40,5 +40,5 @@ Once every child quest merges, this final PR:
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - replaces VG specifications rather than duplicating VG contract work
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - replaces per-routine VG contracts under shared ABI rules
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 ISA foundations separately
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models such as `KemModel`
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retires `Held` and `Entry.new_secret` assumptions (`aeneas-fn-pointers.md:37`)

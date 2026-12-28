@@ -1,15 +1,13 @@
-#![no_main]
-
 //! Each AEAD sealing one message through `aead::Sealer`, in pieces the
 //! fuzzer cuts it into, against aws-lc-rs's and RustCrypto's one-shot seals
 //! of the whole message, and opened by rind's one-shot open.
 
 use aes_gcm::aead::consts::U12;
 use aes_gcm::aead::{AeadInOut, KeyInit};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::aead::{Key, Nonce, Sealer};
 
-fuzz_target!(|input: Input| {
+pub(super) fn check(input: Input) {
     let (ours, theirs, independent): (_, _, Independent) = match input.algorithm {
         Algorithm::Aes128Gcm => (
             &rind::aead::AES_128_GCM,
@@ -60,7 +58,7 @@ fuzz_target!(|input: Input| {
         .open_in_place(nonce(), &input.aad, &mut sealed)
         .unwrap();
     assert_eq!(opened, plain);
-});
+}
 
 /// RustCrypto's one-shot seal: the ciphertext, then the tag.
 type Independent = fn(&[u8], &[u8; 12], &[u8], &[u8]) -> Vec<u8>;
@@ -85,7 +83,7 @@ fn rustcrypto<A: AeadInOut + KeyInit>(
 }
 
 #[derive(Arbitrary, Debug)]
-struct Input {
+pub(super) struct Input {
     algorithm: Algorithm,
     key: [u8; 32],
     nonce: [u8; 12],

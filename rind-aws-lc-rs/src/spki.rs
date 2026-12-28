@@ -37,7 +37,7 @@ impl Spki {
 /// leading zeros.
 #[derive(Debug)]
 pub(crate) struct Curve {
-    oid: &'static [u8],
+    pub(crate) oid: &'static [u8],
     p: &'static [u8],
     a: &'static [u8],
     b: &'static [u8],
@@ -47,9 +47,9 @@ pub(crate) struct Curve {
 }
 
 /// 1.3.101.110, `id-X25519`.
-const ID_X25519: &[u8] = &[0x2b, 0x65, 0x6e];
+pub(crate) const ID_X25519: &[u8] = &[0x2b, 0x65, 0x6e];
 /// 1.2.840.10045.2.1, `id-ecPublicKey`.
-const ID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+pub(crate) const ID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 /// 1.2.840.10045.1.1, `prime-field`.
 const PRIME_FIELD: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x01, 0x01];
 
@@ -57,7 +57,7 @@ impl Curve {
     /// Whether `parameters` name this curve, as aws-lc's
     /// `EC_KEY_parse_parameters` reads them: by its OID, or as a
     /// `SpecifiedECDomain` (RFC 3279 section 2.3.5) of exactly its values.
-    fn named_by(&self, parameters: &[u8]) -> bool {
+    pub(crate) fn named_by(&self, parameters: &[u8]) -> bool {
         match der(0x06, parameters) {
             Some((oid, rest)) => oid == self.oid && rest.is_empty(),
             None => self.specified_by(parameters).is_some(),

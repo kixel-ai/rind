@@ -345,7 +345,7 @@ trait Parts {
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place under `iv`, of any
     /// length, and returns its tag.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexed, since Aeneas translates no loop that writes through an iterator's references"
     )]

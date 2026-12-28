@@ -3,12 +3,13 @@
 // Modifications copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0 OR ISC
 
-use aws_lc_rs::{hmac, rand};
+use aws_lc_rs::{digest, hkdf, hmac, rand};
 
 // rind-aws-lc-rs: HMAC-SHA224 is not offered, and
 // `hmac_internal_sign_too_small_buffer` is left out, as it calls aws-lc-rs's
 // private `internal_sign`; `hmac_sign_to_buffer_too_small_test` covers it through
-// `sign_to_buffer`.
+// `sign_to_buffer`. `hmac_ctx_initial_state_is_zeroed`, a test of AWS-LC's own
+// `HMAC_CTX`, is left out too.
 
 #[test]
 fn hmac_algorithm_properties() {
@@ -116,4 +117,61 @@ fn hmac_sign_to_buffer_too_small_test() {
     // Empty buffer should fail
     let mut empty_buffer = vec![];
     assert!(hmac::sign_to_buffer(&key, data, &mut empty_buffer).is_err());
+}
+
+// `verify` must compare the whole tag.
+#[test]
+fn hmac_verify_rejects_modified_tags() {
+    for &algorithm in &[
+        hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+        hmac::HMAC_SHA256,
+        hmac::HMAC_SHA384,
+        hmac::HMAC_SHA512,
+    ] {
+        let key = hmac::Key::new(algorithm, b"key");
+        let data = b"hello, world";
+        let tag = hmac::sign(&key, data);
+        let tag = tag.as_ref();
+        assert!(hmac::verify(&key, data, tag).is_ok());
+
+        for i in 0..tag.len() {
+            let mut modified = tag.to_vec();
+            modified[i] ^= 1;
+            assert!(hmac::verify(&key, data, &modified).is_err());
+        }
+
+        assert!(hmac::verify(&key, data, &tag[..tag.len() - 1]).is_err());
+        assert!(hmac::verify(&key, data, &[]).is_err());
+        let mut extended = tag.to_vec();
+        extended.push(0);
+        assert!(hmac::verify(&key, data, &extended).is_err());
+    }
+}
+
+// `Key::from(Okm)` must be keyed with exactly the derived bytes.
+#[test]
+fn hmac_key_from_okm_matches_key_new() {
+    for &alg in &[
+        hkdf::HKDF_SHA1_FOR_LEGACY_USE_ONLY,
+        hkdf::HKDF_SHA256,
+        hkdf::HKDF_SHA384,
+        hkdf::HKDF_SHA512,
+    ] {
+        let hmac_alg = alg.hmac_algorithm();
+        let prk = hkdf::Salt::new(alg, b"salt").extract(b"input keying material");
+        let info: &[&[u8]] = &[b"hmac key"];
+
+        let derived = hmac::Key::from(prk.expand(info, hmac_alg).unwrap());
+
+        let mut key_bytes = [0u8; digest::MAX_OUTPUT_LEN];
+        let key_bytes = &mut key_bytes[..hmac_alg.tag_len()];
+        prk.expand(info, hmac_alg).unwrap().fill(key_bytes).unwrap();
+        let explicit = hmac::Key::new(hmac_alg, key_bytes);
+
+        let msg = b"hello, world";
+        assert_eq!(
+            hmac::sign(&derived, msg).as_ref(),
+            hmac::sign(&explicit, msg).as_ref()
+        );
+    }
 }

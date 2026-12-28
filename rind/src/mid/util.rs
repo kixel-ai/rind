@@ -21,7 +21,11 @@ macro_rules! little_endian {
             r
         }
 
-        #[allow(dead_code, reason = "not every width's slice conversion has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's slice conversion has a caller"
+        )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
             let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
             Some($fn_array_to(&as_array))
@@ -29,7 +33,11 @@ macro_rules! little_endian {
 
         // Indexes rather than zipping `chunks_exact_mut`, which Aeneas cannot
         // translate, so `proofs/` can prove X25519's encoding.
-        #[allow(dead_code, reason = "not every width's encoding has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's encoding has a caller"
+        )]
         #[expect(
             clippy::arithmetic_side_effects,
             clippy::indexing_slicing,
@@ -73,7 +81,11 @@ macro_rules! big_endian {
             r
         }
 
-        #[allow(dead_code, reason = "not every width's slice conversion has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's slice conversion has a caller"
+        )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
             let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
             Some($fn_array_to(&as_array))
@@ -147,10 +159,11 @@ big_endian!(
     u64x9_to_big_endian
 );
 
-/// A byte array of an ML-DSA or SLH-DSA parameter set's length. Not `Array`,
+/// A byte array of an ML-DSA parameter set's length. Not `Array`,
 /// which Aeneas's Lean would resolve to the trait inside `mid::util`: see
 /// UPSTREAM.md, "Aeneas's Lean resolves a Rust item named `Array` to itself".
-#[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
+// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait ByteArray:
     Clone
     + core::fmt::Debug
@@ -168,7 +181,7 @@ pub trait ByteArray:
     fn zeroed() -> Self;
 }
 
-#[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 impl<const LEN: usize> ByteArray for [u8; LEN] {
     fn zeroed() -> Self {
         [0; LEN]

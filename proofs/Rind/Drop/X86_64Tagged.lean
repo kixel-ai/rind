@@ -5,8 +5,8 @@ public import Rind.Drop.X86_64Code
 /-!
 # The x86_64 release drops of an HPKE private key and a `rind::KeyPair`
 
-They branch on the value's tags, call through its static tables and jump
-through their own, so each is proven once for every value of the tags.
+They branch on the value's tags and jump through tables of their own, so each
+is proven once for every value of the tags.
 -/
 
 namespace Rind.Drop.X86_64
@@ -27,19 +27,18 @@ theorem hpke_agrees : ∀ d < 5, hpkeAgrees d = true
   | 4, _ => hpke_xwing
 
 /-- And so are those under every tag of every variant of an enum. -/
-theorem enums_agree : x86_64Enums.all (fun e => e.tagWidth == 1 && keyPairDrop.name == "drop_" ++ e.name &&
-    e.variants.all fun v => (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
+theorem enums_agree : x86_64Enums.all (fun e => decide (0 < e.tagWidth) && keyPairDrop.name == "drop_" ++ e.name &&
+    e.variants.all fun v => decide (v.hi < 256) && (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
       (explore (step enumCode (e.shape table v t)) 4000 { loc := .fn keyPairDrop 0 }).any (found (e.on t))) = true := by decide +kernel
 
 /-- Called at its symbol in any program that holds `hpkeCode`, on a key whose
-two halves have the tags `d` and `e` and whose static tables point to the
-certified `free`s, the drop returns to its caller with the key wiped, its boxed
+two halves have the tags `d` and `e`, the drop returns to its caller with the key wiped, its boxed
 halves freed, wiped first unless public, and all other memory but its stack unchanged. -/
 theorem drops_hpke {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Holds p env hpkeCode)
     {d e : Nat} (hd : d < 5) (he : e < 5) {a : MachineData} {ra : Int64} {m : VG.Mem} {rest : Cell → Prop} {pc : Int64}
     (ready : Ready p env hpkeCode a ra m (hpkeKeyShape d e) rest) (statics : Statics p env hpkeCode a m (hpkeKeyShape d e) rest)
     (at' : At p "drop_hpke_private_key" pc) :
-    Eventually (step1 p.toExecutable) (Dropped env a ra m (hpkeKeyShape d e) rest (gpr a .rdi) 432) ⟨a, pc⟩ := by
+    Eventually (step1 p.toExecutable) (Dropped env a ra m (hpkeKeyShape d e) rest (gpr a .rdi) 424) ⟨a, pc⟩ := by
   have ok := List.all_eq_true.mp (hpke_agrees d hd) e (List.mem_range.mpr he)
   rw [Bool.and_eq_true, List.all_eq_true] at ok
   exact X86_64.wipes image.loaded (.head _) (fun es mem => wipesLast_run (by decide) (ok.1 es mem)) ok.2 ready statics at'
@@ -55,10 +54,12 @@ theorem drops_enum {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image 
     (at' : At p ("drop_" ++ e.name) pc) :
     Eventually (step1 p.toExecutable) (Dropped env a ra m (e.shape table v t) rest (v.payload e m (gpr a .rdi)) v.span) ⟨a, pc⟩ := by
   have ok := List.all_eq_true.mp enums_agree e he
-  simp only [Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨width, name⟩, all⟩ := ok
-  have does := List.all_eq_true.mp (List.all_eq_true.mp all v hv) t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨wide, name⟩, all⟩ := ok
+  have fits := List.all_eq_true.mp all v hv
+  rw [Bool.and_eq_true, decide_eq_true_eq] at fits
+  have does := List.all_eq_true.mp fits.2 t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
   exact X86_64.wipes image.loaded (.head _)
-    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) width hv ht ready.owns mem) does ready statics (name ▸ at')
+    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) wide hv fits.1 ht ready.owns mem) does ready statics (name ▸ at')
 
 end Rind.Drop.X86_64

@@ -45,11 +45,14 @@ pub(crate) struct IfmaCrt {
     /// `n` and `2^(128 * 2w) mod n`, at `2w` words each, then `2^(128w)`
     /// modulo `p` and modulo `q`, at `w` words each.
     pre: [u64; 6 * MAX_PRIME_WORDS],
-    p: [u64; MAX_PRIME_WORDS],
-    q: [u64; MAX_PRIME_WORDS],
+    /// `n`, big-endian, in as many bytes as it takes.
+    n: [u8; 16 * MAX_PRIME_WORDS],
+    /// Each prime, big-endian, in `8w` bytes.
+    p: [u8; 8 * MAX_PRIME_WORDS],
+    q: [u8; 8 * MAX_PRIME_WORDS],
 }
 
-// SAFETY: every field is words or a length, valid at zero.
+// SAFETY: every field is words, bytes, or a length, valid at zero.
 unsafe impl low::Zeroable for IfmaCrt {}
 
 impl Drop for IfmaCrt {
@@ -149,6 +152,9 @@ const MAX_WORDS: usize = 128;
 /// The widest prime VG's IFMA CRT takes, in 64-bit words.
 const MAX_PRIME_WORDS: usize = 32;
 
+/// The widest modulus, in bytes, whose CRT scratch goes on the stack.
+const STACK_BYTES: usize = 256;
+
 impl RsaIfma {
     /// For a key of a `k`-byte modulus and exponent `e`, where VG's routine
     /// takes its IFMA path: a 2048-, 3072-, or 4096-bit modulus and
@@ -222,8 +228,9 @@ impl IfmaCrt {
         Self::try_new(n, n_montifier, p, q).unwrap_or(Self {
             w: 0,
             pre: [0; 6 * MAX_PRIME_WORDS],
-            p: [0; MAX_PRIME_WORDS],
-            q: [0; MAX_PRIME_WORDS],
+            n: [0; 16 * MAX_PRIME_WORDS],
+            p: [0; 8 * MAX_PRIME_WORDS],
+            q: [0; 8 * MAX_PRIME_WORDS],
         })
     }
 
@@ -249,7 +256,7 @@ impl IfmaCrt {
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
         reason = "callers pass p and q of w = 16, 24, or 32 words and n and n_montifier of 2 * w, \
-                  so 6 * w <= pre.len() and every slice fits"
+                  so 6 * w <= pre.len(), n's k <= 16 * w bytes, and every slice fits"
     )]
     fn precompute(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Option<Self> {
         let w = p.len();
@@ -271,11 +278,14 @@ impl IfmaCrt {
         let mut ifma = Self {
             w,
             pre: [0; 6 * MAX_PRIME_WORDS],
-            p: [0; MAX_PRIME_WORDS],
-            q: [0; MAX_PRIME_WORDS],
+            n: [0; 16 * MAX_PRIME_WORDS],
+            p: [0; 8 * MAX_PRIME_WORDS],
+            q: [0; 8 * MAX_PRIME_WORDS],
         };
-        ifma.p[..w].copy_from_slice(p.as_words());
-        ifma.q[..w].copy_from_slice(q.as_words());
+        let k = n.len_bytes();
+        n.to_bytes_fixed(&mut ifma.n[..k]);
+        p.to_bytes_fixed(&mut ifma.p[..8 * w]);
+        q.to_bytes_fixed(&mut ifma.q[..8 * w]);
         let (pre_n, pre_p) = ifma.pre[..6 * w].split_at_mut(4 * w);
         pre_n[..2 * w].copy_from_slice(n.as_words());
         pre_n[2 * w..].copy_from_slice(n_montifier);
@@ -326,57 +336,159 @@ impl IfmaCrt {
         let p_len = 8 * w;
         assert!(out.len() == k && x.len() == k);
         assert!([dp.len(), dq.len(), qinv.len()] == [p_len; 3]);
-        let mut n_bytes = [0u8; 16 * MAX_PRIME_WORDS];
-        let mut p = [0u8; 8 * MAX_PRIME_WORDS];
-        let mut q = [0u8; 8 * MAX_PRIME_WORDS];
-        let (n_bytes, p, q) = (&mut n_bytes[..k], &mut p[..p_len], &mut q[..p_len]);
-        be_bytes(n, n_bytes);
-        be_bytes(&self.p[..w], p);
-        be_bytes(&self.q[..w], q);
-        // On the heap, at up to 64 KiB, and wiped, as it holds values of the
-        // private key.
-        let mut lines = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
-        let scratch = &mut Line::words(&mut lines)[..16 * k + 32];
+        let (n_bytes, p, q) = (&self.n[..k], &self.p[..p_len], &self.q[..p_len]);
         let f = match self.takes_512(token) {
             true => crt_vg512,
             false => crt_vg,
         };
-        // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
-        // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
-        // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
-        // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
-        // distinct objects, so none overlaps another, the return address, or
-        // the stack below it, or wraps the address space. `new` computed
-        // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
-        // `q`, having checked `n` valid and `p q = n`. The token proves the
-        // CPU features.
-        let r = unsafe {
-            asm_call!(unsafe extern "sysv64" (f)(
-                out.as_mut_ptr(),
-                k,
-                n_bytes.as_ptr(),
-                k,
-                x.as_ptr(),
-                k,
-                p.as_ptr(),
-                p_len,
-                q.as_ptr(),
-                p_len,
-                dp.as_ptr(),
-                p_len,
-                dq.as_ptr(),
-                p_len,
-                qinv.as_ptr(),
-                p_len,
-                scratch.as_mut_ptr(),
-                scratch.len(),
-                pre.as_ptr(),
-                pre.len(),
-            ))
-        };
-        low::zeroise(scratch);
-        low::ct::into_public(r) == 1
+        if k > STACK_BYTES {
+            crt_heap(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
+        } else {
+            crt_stack(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
+        }
     }
+}
+
+/// [`IfmaCrt::crt`]'s call on stack scratch, for `k <= STACK_BYTES`. A frame of
+/// its own, so that a wider key's call does not reserve its 33 KiB.
+#[inline(never)]
+fn crt_stack(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
+    crt_lines(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, &mut stack,
+    )
+}
+
+/// [`IfmaCrt::crt`]'s call on heap scratch, up to 64 KiB, which it wipes, as it
+/// holds values of the private key.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "k <= 16 * MAX_PRIME_WORDS bytes, and heap has the lines 16 * k + 32 words take"
+)]
+#[inline(never)]
+fn crt_heap(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
+    let scratch = &mut Line::words(&mut heap)[..16 * k + 32];
+    let result = crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    );
+    low::zeroise(scratch);
+    result
+}
+
+/// [`crt_call`] on the first `16 * k + 32` words of `lines`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "k <= STACK_BYTES, so 16 * k + 32 words fit in lines"
+)]
+#[inline(never)]
+fn crt_lines(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    lines: &mut [Line],
+) -> bool {
+    let scratch = &mut Line::words(lines)[..16 * k + 32];
+    crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    )
+}
+
+type CrtRoutine = unsafe extern "sysv64" fn(
+    *mut u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *mut u64,
+    usize,
+    *const u64,
+    usize,
+) -> u32;
+
+/// The call to `f`, whose contract `crt` met for all but `scratch`.
+#[inline(never)]
+fn crt_call(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    scratch: &mut [u64],
+) -> bool {
+    // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
+    // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
+    // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
+    // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
+    // distinct objects, so none overlaps another, the return address, or
+    // the stack below it, or wraps the address space. `new` computed
+    // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
+    // `q`, having checked `n` valid and `p q = n`. The token proves the
+    // CPU features.
+    let r = unsafe {
+        asm_call!(unsafe extern "sysv64" (f)(
+            out.as_mut_ptr(), k, n_bytes.as_ptr(), k, x.as_ptr(), k,
+            p.as_ptr(), p_len, q.as_ptr(), p_len, dp.as_ptr(), p_len,
+            dq.as_ptr(), p_len, qinv.as_ptr(), p_len,
+            scratch.as_mut_ptr(), scratch.len(), pre.as_ptr(), pre.len(),
+        ))
+    };
+    low::ct::into_public(r) == 1
 }
 
 /// A cache line of VG's scratch, which starts on one: VG measured its IFMA
@@ -395,17 +507,6 @@ impl Line {
         // is `8 * lines.len()` contiguous initialized words, which this
         // borrows exclusively for as long as `lines`.
         unsafe { core::slice::from_raw_parts_mut(lines.as_mut_ptr().cast(), 8 * lines.len()) }
-    }
-}
-
-/// Writes little-endian `words` to `out`, big-endian, as long as `out`.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "i % 8 < 8, so 8 * (i % 8) is a shift under 64"
-)]
-fn be_bytes(words: &[u64], out: &mut [u8]) {
-    for (i, byte) in out.iter_mut().rev().enumerate() {
-        *byte = (words.get(i / 8).copied().unwrap_or(0) >> (8 * (i % 8))) as u8;
     }
 }
 
@@ -445,6 +546,12 @@ mod tests {
                 &pre[4 * w..5 * w],
                 low::ct::into_public(pi.montifier()).as_words()
             );
+            assert_eq!(ifma.n[..16 * w], be(n.as_words(), 16 * w));
+            let held = [ifma.p, ifma.q].map(low::ct::into_public);
+            for (held, prime) in held.iter().zip([&pi, &qi]) {
+                let prime = low::ct::into_public((*prime).clone());
+                assert_eq!(held[..8 * w], be(prime.as_words(), 8 * w));
+            }
         }
     }
 
@@ -470,8 +577,9 @@ mod tests {
                 let mut ifma = IfmaCrt {
                     w,
                     pre: [!0; 6 * MAX_PRIME_WORDS],
-                    p: [!0; MAX_PRIME_WORDS],
-                    q: [!0; MAX_PRIME_WORDS],
+                    n: [!0; 16 * MAX_PRIME_WORDS],
+                    p: [!0; 8 * MAX_PRIME_WORDS],
+                    q: [!0; 8 * MAX_PRIME_WORDS],
                 };
                 secret_slice(&mut ifma.pre[4 * w..]);
                 secret_slice(&mut ifma.p);
@@ -522,7 +630,8 @@ mod tests {
     /// `words` as `bytes` big-endian bytes.
     fn be(words: &[u64], bytes: usize) -> Vec<u8> {
         let mut out = vec![0; bytes];
-        be_bytes(words, &mut out);
+        let words = low::PosInt::<MAX_WORDS>::from_words(words).unwrap();
+        words.to_bytes_fixed(&mut out);
         out
     }
 

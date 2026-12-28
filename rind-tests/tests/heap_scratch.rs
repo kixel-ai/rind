@@ -13,11 +13,9 @@
 //! The allocator covers the whole binary, so this is a test binary of its
 //! own. RSA key generation is slow, so it runs only under `SLOW_TESTS`.
 
-mod freed;
-
 use std::hint::black_box;
 
-use freed::freed;
+use rind_test_support::freed::{self, freed};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
@@ -325,6 +323,14 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     // block it frees must be wiped.
     for key in &keys {
         assert_zeroed("ML-DSA signing", || key.sign(b"", b"message").unwrap());
+
+        // A fresh verifier streams the matrix. A second use can cache it,
+        // so measure only the first verification on this key.
+        let signature = key.sign(b"", b"message").unwrap();
+        let public = rind::ml_dsa::PublicKey::<P>::new(key.public_key().as_ref()).unwrap();
+        let (result, blocks) = freed(|| public.verify(b"", b"message", signature.as_ref()));
+        result.unwrap();
+        assert!(blocks.is_empty(), "uncached ML-DSA freed heap scratch");
     }
 }
 
@@ -352,66 +358,10 @@ fn ml_dsa_expanded_set<P: rind::ml_dsa::ParameterSet>(set: &str) {
     });
 }
 
-#[test]
-fn slh_dsa() {
-    use rind::slh_dsa::{SlhDsaSha2_128f, SlhDsaShake128f};
-    slh_dsa_set::<SlhDsaSha2_128f>();
-    slh_dsa_set::<SlhDsaShake128f>();
-}
-
-fn slh_dsa_set<P: rind::slh_dsa::ParameterSet>() {
-    use rind::slh_dsa::KeyPair;
-    assert_zeroed("SLH-DSA key generation", || {
-        KeyPair::<P>::generate().unwrap()
-    });
-    let keys = [(); 2].map(|()| KeyPair::<P>::generate().unwrap());
-    assert_independent("SLH-DSA export", keys.each_ref(), |key| key.to_pkcs8());
-    let pkcs8 = keys.each_ref().map(|key| key.to_pkcs8().as_ref().to_vec());
-    // Loading checks the key by making it again.
-    assert_independent("SLH-DSA load", pkcs8, |der| {
-        KeyPair::<P>::from_pkcs8(der).unwrap()
-    });
-    // Signing is randomized, so even under one key it varies: every block
-    // it frees must be wiped.
-    for key in &keys {
-        assert_zeroed("SLH-DSA signing", || {
-            key.sign(b"context", b"message").unwrap()
-        });
-    }
-}
-
-/// Argon2id's memory is as good as the password to an attacker, who could
-/// finish the hash from it without paying for the memory.
-#[test]
-fn argon2() {
-    let params = rind::argon2::Params::new(rind::argon2::Config {
-        memory_kib: 32,
-        passes: 2,
-        lanes: 2,
-    })
-    .unwrap();
-    assert_independent(
-        "Argon2id",
-        [*b"password one", *b"password two"],
-        |password| {
-            // The secret keeps its password on the heap.
-            let secret = rind::argon2::Secret::new(password);
-            let mut out = [0u8; 32];
-            secret.derive(params, b"saltsalt", &mut out).unwrap();
-            // Verifying derives its key on the heap.
-            black_box(secret.verify(params, b"saltsalt", &out).is_ok())
-        },
-    );
-
-    // Reject a short stored hash before allocating the key or the matrix.
-    let secret = rind::argon2::Secret::new(b"password");
-    let (result, blocks) = freed(|| secret.verify(params, b"saltsalt", &[0; 15]));
-    assert_eq!(result, Err(rind::Error::WrongLength));
-    assert!(blocks.is_empty());
-}
-
-/// PBKDF2's verification derives its key on the heap where it runs
-/// pyca/verified-garbage's routine, which derives no block alone.
+/// PBKDF2's verification takes no heap, whatever the length of the key it is
+/// given, so a long one cannot exhaust it: at most 256 bytes
+/// pyca/verified-garbage's routine derives at once, where it runs, and a
+/// longer key is checked block by block.
 #[test]
 fn pbkdf2() {
     use rind::pbkdf2::{
@@ -425,19 +375,14 @@ fn pbkdf2() {
         &PBKDF2_HMAC_SHA384,
         &PBKDF2_HMAC_SHA512,
     ] {
-        // Longer than one hash, so verification derives more than a block.
-        let mut stored = [0u8; 133];
-        Secret::new(algorithm, b"password one")
-            .derive(iterations, b"saltsalt", &mut stored)
-            .unwrap();
-        assert_independent(
-            &format!("{algorithm:?}"),
-            [*b"password one", *b"password two"],
-            |password| {
-                let secret = Secret::new(algorithm, password);
-                black_box(secret.verify(iterations, b"saltsalt", &stored).is_ok())
-            },
-        );
+        let secret = Secret::new(algorithm, b"password");
+        for len in [133, 256, 257, 1000] {
+            let mut stored = vec![0u8; len];
+            secret.derive(iterations, b"saltsalt", &mut stored).unwrap();
+            let (result, blocks) = freed(|| secret.verify(iterations, b"saltsalt", &stored));
+            assert_eq!(result, Ok(()));
+            assert!(blocks.is_empty(), "{algorithm:?}: {len} bytes");
+        }
     }
 }
 

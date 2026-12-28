@@ -3,6 +3,7 @@
 permissions it needs, which verdicts a batch records, the version preview, and
 where the fuzzers find their last corpus."""
 
+import itertools
 import json
 import os
 import re
@@ -76,6 +77,42 @@ class Callers(unittest.TestCase):
             self.assertEqual(job["uses"], f"{LOCAL}{id}.yml")
             self.assertEqual([i for i, j in jobs.items() if evaluate(j["if"], {"inputs.suite": id})], [id])
         self.assertEqual((jobs["prove"]["with"]["mode"], NIGHTLY["jobs"]["prove"]["with"]["mode"]), ("full", "push"))
+
+    def test_the_two_schedules_split_every_leg(self):
+        def legs(name, tier):
+            """Each step a tier runs, by job and matrix row, but for those that only realize the dev shell."""
+            ctx, found = {"inputs.tier": tier}, set()
+            value = lambda v: evaluate(v, ctx) if isinstance(v, str) and v.startswith("${{") else v
+            for id, job in suite(name)["jobs"].items():
+                if "if" in job and not evaluate(job["if"], ctx):
+                    continue
+                matrix = {k: value(v) for k, v in job.get("strategy", {}).get("matrix", {}).items()}
+                include, axes = matrix.pop("include", []), {k: [value(v) for v in vs] for k, vs in matrix.items()}
+                rows = [dict(zip(axes, row)) for row in itertools.product(*axes.values())] if axes or not include else []
+                for extra in include:
+                    # As GitHub does: it extends the rows whose axes it agrees with, or is a row itself.
+                    same = [r for r in rows if axes and all(r[k] == extra.get(k, r[k]) for k in axes)]
+                    for row in same:
+                        row.update(extra)
+                    rows += [] if same else [dict(extra)]
+                for row in rows:
+                    at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
+                    ran = [s["name"] for s in job["steps"] if s.get("run", "true") != "true" and ("if" not in s or evaluate(s["if"], at))]
+                    self.assertTrue(ran, (name, id, row))
+                    found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
+            return found
+
+        for name in ("build", "sanitizers"):
+            on = suite(name)["on"]
+            for trigger in ("workflow_call", "workflow_dispatch"):
+                self.assertEqual(on[trigger]["inputs"]["tier"]["default"], "full", name)
+            nightly_tier = NIGHTLY["jobs"][name]["with"]["tier"]
+            self.assertEqual(evaluate(nightly_tier, {"github.event_name": "schedule"}), "nightly")
+            self.assertEqual(evaluate(nightly_tier, {"github.event_name": "workflow_dispatch"}), "full")
+            self.assertEqual(WEEKLY["jobs"][name]["with"]["tier"], "weekly")
+            full, nightly, weekly = (legs(name, tier) for tier in ("full", "nightly", "weekly"))
+            self.assertEqual(nightly | weekly, full, name)
+            self.assertEqual(nightly & weekly, set(), name)
 
     def test_suites_run_only_when_called_or_dispatched(self):
         for name in GATING | WEEKLY["jobs"].keys():
@@ -151,7 +188,7 @@ class Verdicts(unittest.TestCase):
         script = (ROOT / "sh/nightly-verdicts.sh").read_text()
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
-        commands = {"Allow user namespaces", "Boot a simulator", "Cargo shim", "Dev shell",
+        commands = {"Boot a simulator", "Cargo shim", "Dev shell",
                     "Drop another mbx version's private state", "Install cross", "Install musl-gcc",
                     "Install qemu-user's binfmt handlers", "Let i686 run natively"}
         found = set()
@@ -214,7 +251,7 @@ api\ repos/o/r\ *) body='{"id": 1}' ;;
 */artifacts*) run=${2%/artifacts*}
     body=$(jq -n --argjson expired "$([[ ${run##*/} == 5 ]] && echo true || echo false)" \
         --argjson has "$([[ ${run##*/} == [1-5] ]] && echo true || echo false)" \
-        '{artifacts: (if $has then [{expired: $expired}] else [] end)}') ;;
+        '{artifacts: (if $has then [{name: "corpus-x", expired: $expired}] else [] end)}') ;;
 run\ download\ *) echo "$3" >"${*: -1}/corpus"; exit ;;
 *) echo "unexpected $*" >&2; exit 96 ;;
 esac
@@ -228,8 +265,8 @@ jq -r "${*: -1}" <<<"$body"
             for id, day, event, repo in runs]})
         with tempfile.TemporaryDirectory() as directory:
             env = {"GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x", "WEEKLY": listed(weekly), "FUZZ": listed(fuzz), **env}
-            result = run(["sh/fuzz-corpus.sh", "corpus-x", directory], {"gh": self.gh}, env)
-            corpus = Path(directory) / "corpus"
+            result = run(["sh/fuzz-corpus.sh", "corpus", directory, "x"], {"gh": self.gh}, env)
+            corpus = Path(directory) / "x/corpus"
             return result.returncode, corpus.read_text().strip() if corpus.exists() else None
 
     def test_newest_trusted_run(self):
@@ -240,6 +277,62 @@ jq -r "${*: -1}" <<<"$body"
         self.assertEqual(self.restored(weekly, [(3, 6, "workflow_dispatch", 1), (1, 4, *schedule)]), (0, "3"))
         self.assertEqual(self.restored(weekly, [(3, 6, "push", 1)]), (0, "2"))
         self.assertEqual(self.restored([], []), (0, None))
+
+    def test_filtered_portable_batches_and_old_corpora(self):
+        gh = r"""
+case "$*" in
+api\ repos/o/r\ *) echo 1 ;;
+*/workflows/weekly.yml/runs*) jq -nc 'range(1;4) | {id: ., created_at: .}' ;;
+*/workflows/fuzz.yml/runs*) ;;
+*/runs/3/artifacts*) echo fuzz-portable-corpus-batch ;;
+*/runs/2/artifacts*) echo fuzz-portable-corpus-batch ;;
+*/runs/1/artifacts*) printf 'fuzz-portable-corpus-%s\n' sha2 xwing sign ;;
+run\ download\ *)
+    dir=${*: -1}
+    case "$3" in
+    3) mkdir -p "$dir/kx"; echo new >"$dir/kx/input" ;;
+    2) mkdir -p "$dir/kx" "$dir/keys"; echo old >"$dir/kx/input"; echo saved >"$dir/keys/input" ;;
+    1) mkdir -p "$dir"; echo "$7" >"$dir/input" ;;
+    esac ;;
+*) exit 96 ;;
+esac
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            result = run(["sh/fuzz-corpus.sh", "fuzz-portable-corpus", directory, "keys", "kx", "symmetric_kdf"],
+                         {"gh": gh}, {"GITHUB_REPOSITORY": "o/r"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            root = Path(directory)
+            self.assertEqual({str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}, {
+                "kx/input": b"new\n", "keys/input": b"saved\n",
+                "symmetric_kdf/sha2-input": b"\x00fuzz-portable-corpus-sha2\n",
+                "symmetric_kdf/xwing-input": b"\x0bfuzz-portable-corpus-xwing\n",
+            })
+
+    def test_portable_replay_and_mutation(self):
+        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m", "symmetric_kdf"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binaries = root / "inputs/fuzz-targets-portable"
+            binaries.mkdir(parents=True)
+            for target in targets:
+                (root / "inputs" / f"fuzz-corpus-{target}").mkdir()
+                (root / "fuzz/corpus-portable" / target).mkdir(parents=True)
+                binary = binaries / target
+                binary.write_text("""#!/usr/bin/env bash
+echo "${0##*/} $1 ${*: -2}" >>calls
+[[ ${0##*/} != hpke ]]
+""")
+            # One failure must fail the batch without skipping later targets.
+            result = run([ROOT / "sh/fuzz-batch.sh", "portable", *targets], {}, {}, directory)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            calls = (root / "calls").read_text().splitlines()
+            self.assertEqual([c for c in calls if "-runs=0" in c], [
+                f"{t} -runs=0 fuzz/corpus-portable/{t} inputs/fuzz-corpus-{t}" for t in targets])
+            arithmetic = ["verify", "sign", "kem", "kx", "symmetric_kdf"]
+            self.assertEqual([c for c in calls if "-max_total_time" in c], [
+                f"{t} -max_total_time=180 fuzz/corpus-portable/{t} inputs/fuzz-corpus-{t}" for t in arithmetic])
+            self.assertEqual([c for c in calls if "-merge=1" in c], [
+                f"{t} -merge=1 minimized fuzz/corpus-portable/{t}" for t in arithmetic])
 
     def test_unreadable_history_fails(self):
         status, corpus = self.restored([], [(1, 4, "schedule", 1)], FAIL="1")

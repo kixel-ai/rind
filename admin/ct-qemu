@@ -7,11 +7,10 @@
 # crypto extension, by default, which valgrind hides; with `--target
 # aarch64-unknown-linux-gnu` the code aarch64 runs only with SHA3, such as
 # the eight-way AES-GCM kernels; and with `--target
-# loongarch64-unknown-linux-gnu` the portable backend, on an architecture
-# valgrind has no port for. Each rind test named `ct_qemu...` derives its
-# secrets from a seed and marks the calls it checks. This runs each one
-# whose name contains `filter` twice under qemu-user's `max` CPU, which has
-# those features, with different seeds, and fails unless
+# i686-unknown-linux-gnu` the portable backend on 32-bit x86. Each rind test
+# named `ct_qemu...` derives its secrets from a seed and marks the calls it
+# checks. This runs each one whose name contains `filter` twice under
+# qemu-user with different seeds, and fails unless
 # `admin/ct-qemu-plugin.c` traces the same instruction and memory addresses
 # in the same order between the marks. The traces stream through pipes and
 # are compared as they arrive, so no run stores one. It cannot see
@@ -23,11 +22,10 @@
 #
 # Run it as `sh/subshell.sh ct-qemu -- admin/ct-qemu`, whose shell builds the
 # plugin; the aarch64 check runs on an aarch64 host, in the `ct-qemu-aarch64`
-# shell, and the loongarch64 one in the `ct-qemu-loongarch64` shell. qemu
-# runs with address randomization off, so ASLR moves nothing the trace
-# records.
+# shell, and the i686 one in the `ct-qemu-i686` shell. qemu runs with address
+# randomization off, so ASLR moves nothing the trace records.
 
-import collections, json, os, platform, struct, subprocess, sys, tempfile
+import json, os, platform, signal, struct, subprocess, sys, tempfile
 
 # Their low bits differ, which `ct_qemu::extreme` reads to give one run the
 # extreme secrets.
@@ -35,8 +33,10 @@ SEEDS = ["0123456789abcdef", "fedcba9876543210"]
 QEMU = {
     "armv7-unknown-linux-gnueabihf": "qemu-arm",
     "aarch64-unknown-linux-gnu": "qemu-aarch64",
-    "loongarch64-unknown-linux-gnu": "qemu-loongarch64",
+    "i686-unknown-linux-gnu": "qemu-i386",
 }
+# The guests with a 32-bit address space.
+GUEST32 = ("armv7-unknown-linux-gnueabihf", "i686-unknown-linux-gnu")
 # The plugin's records: a kind, a size, padding, and a 64-bit address.
 RECORD = struct.Struct("<cBxxQ")
 # Records compared at a time.
@@ -44,13 +44,16 @@ CHUNK = 1 << 16
 
 
 def qemu(target):
-    """qemu-user for `target`'s `max` CPU, without address randomization."""
-    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
+    """qemu-user for `target`, without address randomization."""
+    # Keep SHA3 and SVE2, but avoid the MOPS memcpy whose accesses the
+    # plugin misses. See UPSTREAM.md, "QEMU misses MOPS memory accesses".
+    cpu = "neoverse-n2" if target == "aarch64-unknown-linux-gnu" else "max"
+    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", cpu]
     # A 64-bit guest maps among qemu's own host mappings, such as its
     # threads' malloc arenas, whose order varies from run to run and moves
     # the guest's. Reserving the guest's space first keeps them apart, as
     # qemu does unasked for a 32-bit guest.
-    if not target.startswith("armv7"):
+    if target not in GUEST32:
         cmd += ["-R", "0x10000000000"]
     return cmd
 
@@ -89,6 +92,8 @@ def is_planted(name):
 
 
 def describe(record):
+    if len(record) < RECORD.size:
+        return "(partial record: {} bytes)".format(len(record))
     kind, size, addr = RECORD.unpack_from(record)
     return "{} {} {:#014x}".format(kind.decode(), size, addr)
 
@@ -109,7 +114,7 @@ def compare(target, exe, name, tmp, plugin):
         # The seeds have the same length, so the environment, and so
         # everything above it on the stack, lies at the same addresses.
         env = dict(os.environ, RIND_CT_QEMU_SEED=seed)
-        log = open(os.path.join(tmp, "log{}".format(i)), "w+")
+        log = open(os.path.join(tmp, "log{}".format(i)), "w+", errors="replace")
         proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=log, pass_fds=[w])
         os.close(w)
         procs.append((proc, log))
@@ -121,6 +126,10 @@ def compare(target, exe, name, tmp, plugin):
     diff = None
     while True:
         a, b = (f.read(CHUNK * size) for f in files)
+        # Buffered reads return a short chunk only at EOF. Never count a
+        # truncated trace as a difference, even for a planted leak.
+        if len(a) % size or len(b) % size:
+            break
         if a != b:
             n = min(len(a), len(b))
             i = next(i for i in range(n + 1) if i == n or a[i] != b[i]) // size
@@ -135,16 +144,22 @@ def compare(target, exe, name, tmp, plugin):
         records += len(a) // size
         prev = a
 
-    for proc, log in procs:
-        if diff:
+    errors = []
+    for (proc, log), f, chunk in zip(procs, files, (a, b), strict=True):
+        # Only a full chunk can have a writer still blocked on its pipe.
+        # Let a child at EOF report its own status, even on a mismatch.
+        stopped = len(chunk) == CHUNK * size and proc.poll() is None
+        if stopped:
             proc.kill()
-        elif proc.wait() != 0:
-            log.seek(0)
-            sys.exit("ct-qemu: {} failed under qemu:\n{}".format(name, log.read()))
-    for f in files:
+        status = proc.wait()
         f.close()
-    for proc, _ in procs:
-        proc.wait()
+        if len(chunk) % size or (status and not (stopped and status == -signal.SIGKILL)):
+            log.seek(0)
+            why = "partial trace record, " if len(chunk) % size else ""
+            errors.append(f"{why}exit {status}\n{log.read()}")
+        log.close()
+    if errors:
+        sys.exit(f"ct-qemu: {name} failed under qemu: " + "\n".join(errors))
     return diff, records
 
 
@@ -190,4 +205,5 @@ def main():
     sys.exit(failed)
 
 
-main()
+if __name__ == "__main__":
+    main()

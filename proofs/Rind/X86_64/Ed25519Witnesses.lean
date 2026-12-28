@@ -1,19 +1,18 @@
 module
 public import Aeneas
-public import Rind.Vale
 public import Rind.HypothesisWitness
+public import Rind.BytesWitness
 public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.X25519Bytes
-public import Rind.VgCurve25519
 -- BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
 -- END x86_64
 @[expose] public section
 
-open Aeneas Aeneas.Std Result rind.spec rind.vale
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
+
 namespace rind.x86_64.witness
-open rind.x86_64.curve25519
 
 private abbrev seed := Array.repeat 32#usize 0#u8
 private abbrev message := (Array.repeat 0#usize 0#u8).to_slice
@@ -24,14 +23,9 @@ private theorem shaLength : (sha512 seed.val).length = 64 :=
 private def expanded : Std.Array U8 64#usize := Array.from (sha512 seed.val) shaLength
 
 private theorem coordinate (x : Int) : ∃ w : Std.Array U64 4#usize, wordsNat w.val = edModEncode x := by
-  let b := VG.Spec.Ed25519.encodeLE 32 (edModEncode x)
-  let a : Std.Array U8 32#usize := Array.from (b.map (fun t => (⟨t⟩ : U8))) (by simp [b, VG.Spec.Ed25519.encodeLE])
-  obtain ⟨w, hw⟩ := WP.spec_exists (le_to_u64x4_spec a)
-  refine ⟨w, ?_⟩
-  rw [hw, ← decodeLE_bvs]
-  have ha : bvs a.val = b := by simp [a, Array.from_val, bvs, List.map_map, Function.comp_def]
-  rw [ha, decodeLE_encodeLE, Nat.mod_eq_of_lt]
-  exact lt_trans (edModEncode_lt_pow x) (by decide)
+  obtain ⟨b, hb⟩ := exists_bytes ((edModEncode_lt_pow x).trans (by decide))
+  obtain ⟨w, hw⟩ := WP.spec_exists (le_to_u64x4_spec b)
+  exact ⟨w, hw.trans hb⟩
 
 private theorem pair : ∃ kp, KeyPairOf kp seed.val := by
   let P := edPow edB (ed25519Scalar seed.val)
@@ -116,5 +110,26 @@ theorem edVerify (h : Runs) (hs : RunsSha512) :
   obtain ⟨kp, hk⟩ := pair
   exact ⟨h, hs, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
 END aarch64 -/
+
+/- BEGIN fiat
+private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
+
+theorem ed25519Generate (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% ed25519_generate := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact ⟨h, hs, r, out, hr, trivial⟩
+
+theorem ed25519Load (h : Runs) (hs : RunsSha512) :
+    hypotheses_of% ed25519_from_seed_and_public_key :=
+  ⟨h, hs, bytes 32#usize, bytes 32#usize, trivial⟩
+
+theorem ed25519Parse (h : Runs) (hs : RunsSha512) : hypotheses_of% ed25519_public_key_new :=
+  ⟨h, hs, bytes 32#usize, trivial⟩
+
+theorem edVerify (h : Runs) (hs : RunsSha512) :
+    hypotheses_of% ed25519_key_pair_verify := by
+  obtain ⟨kp, hk⟩ := pair
+  exact ⟨h, hs, kp, seed.val, hk, message, bytes 64#usize, by decide, trivial⟩
+END fiat -/
 
 end rind.x86_64.witness

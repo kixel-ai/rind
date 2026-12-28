@@ -108,8 +108,9 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
-from lean_foundations import AWAITING_HUMAN_REVIEW, signature, unsigned
-
+from lean_foundations import AUDITED_FOUNDATIONS, AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
+from lean_source import strip
+import constant_time
 import hol_replays
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
@@ -233,11 +234,6 @@ TLS = {
             f"mldsa{level}-{step}/{{lib}}" for level in [44, 65, 87] for step in ["keygen", "sign"]
         ],
         "ML-DSA load + verify": [f"mldsa{level}-load-verify/{{lib}}" for level in [44, 65, 87]],
-        "SLH-DSA (draft)": [
-            f"slhdsa-{variant}-{step}/{{lib}}"
-            for variant in ["sha2-128s", "sha2-128f", "shake-128f"]
-            for step in ["keygen", "sign", "verify"]
-        ],
     },
     # SHA-512 also occurs in TLS signatures and the P-521 HPKE suite for ECH.
     "Hashes and key derivation": {
@@ -282,7 +278,6 @@ OTHER = {
     "XChaCha20-Poly1305": [f"xchacha20poly1305/{{lib}}/{size}" for size in ["32B", "1350B", "16KB"]],
     "SHA-3": [f"sha3-{bits}/{{lib}}/{size}" for bits in [256, 512] for size in ["64B", "1350B", "16KB"]],
     "X-Wing": [f"xwing-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]],
-    "Argon2id": ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"],
     # On aarch64, repeat these calls without holding Dit::hold() across calls.
     "Without a DIT guard": [
         *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
@@ -360,8 +355,6 @@ CRATES = {
         "x25519-dalek",
         # HPKE, on RustCrypto's primitives.
         "hpke",
-        "argon2",
-        "slh-dsa",
     ],
     "graviola": ["graviola", "rustls-graviola"],
     "libcrux": [
@@ -1535,13 +1528,6 @@ NAMES = {
     "hpke-x25519-setup-recipient": "HPKE X25519 recipient setup",
     "hpke-x25519-aes128-gcm-seal": "HPKE AES-128-GCM seal",
     "hpke-x25519-aes128-gcm-open": "HPKE AES-128-GCM open",
-    "argon2id-16MiB-t1-p1": "Argon2id 16 MiB t=1 p=1",
-    "argon2id-64MiB-t3-p4": "Argon2id 64 MiB t=3 p=4",
-    **{
-        f"slhdsa-{set}-{step}": f"SLH-DSA-{set.replace('sha2', 'SHA2').replace('shake', 'SHAKE')} {name}"
-        for set in ["sha2-128s", "sha2-128f", "shake-128f"]
-        for step, name in [("keygen", "key generation"), ("sign", "sign"), ("verify", "verify")]
-    },
 }
 
 # Each build of admin/build-cost, as the report names it.
@@ -1599,8 +1585,6 @@ ALGORITHMS = [
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa\d+-"),
     ("HPKE", r"hpke-"),
-    ("Argon2id", r"argon2id-"),
-    ("SLH-DSA", r"slhdsa-"),
 ]
 
 # Rows that time an integration rather than an algorithm, which the
@@ -1696,15 +1680,13 @@ TIER_ROWS = [
     ("ML-KEM", r"mlkem\d+-"),
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa(44|65|87)-"),
-    ("RSA signatures", r"rsa\d+-(pkcs1|pss|load/)"),
+    ("RSA signatures", r"rsa\d+-((narrow-)?pkcs1|pss|load/)"),
     ("RSA-OAEP", r"rsa\d+-oaep-"),
     ("HPKE", r"hpke-"),
     ("JSON Web Tokens", r"jwt-[^/]+/\*/token$"),
     ("rind-rustls handshakes", r"rustls-(full|resumed)-"),
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
     ("rind-rustls small records", r"rustls-records/"),
-    ("Argon2id", r"argon2id-"),
-    ("SLH-DSA", r"slhdsa-"),
 ]
 
 RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
@@ -1828,6 +1810,8 @@ def verified_rows():
     rows = [row_name(op) for op in OPERATIONS]
     # The larger RSA signing sizes in rind-bench/benches/rsa_priv.rs run weekly.
     rows.append("rsa4096-pkcs1-sha256-sign")
+    # So do the RSA-OAEP rows in rsa_pub.rs and rsa_priv.rs there.
+    rows.extend(["rsa2048-oaep-sha256-encrypt", "rsa2048-oaep-sha256-decrypt"])
     # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
     # the SHA-1 and MD5 rows HASH_SIZES in rind-bench/benches/sha1.rs and
     # md5.rs, and the HMAC-SHA1 rows HASH_SIZES in rind-bench/benches/hmac.rs.
@@ -1851,6 +1835,14 @@ def verified_rows():
         for size in ["32B", "1200B", "1350B", "16KB"]
     )
     rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
+    # The weekly-only key wrap rows use KEYS in rind-bench/benches/key_wrap.rs.
+    rows.extend(
+        f"aes{bits}-{mode}-{step}/{size}"
+        for bits in [128, 256]
+        for mode in ["kw", "kwp"]
+        for step in ["wrap", "unwrap"]
+        for size in ["16B", "32B"]
+    )
     # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
     rows.extend(
         f"{aead}-sealer/{size}"
@@ -1867,7 +1859,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         entries = tomllib.load(f).get("verified", [])
     rows = verified_rows()
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1942,6 +1934,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
             if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
                 fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        check_link(e, entries, i, tracked, f"{shown_path(path)}: entry {i}")
         if "theorems" not in e:
             continue
         # Everything between this entry and a ✓, each named with its first theorem.
@@ -1965,6 +1958,87 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         if "note" not in e and status_of(e) != "full":
             fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
+
+
+PROOF_DIRS = {"x86_64": "X86_64", "aarch64": "Aarch64", "armv7": "Armv7", "mcu": "Mcu", "portable": "Portable"}
+
+
+def historical_link(link):
+    return re.match(rf"https://github\.com/{REPO}/blob/(?!main/)([^/]+)/", link)
+
+
+@functools.cache
+def generated(module):
+    # Like admin/lean-modules, restrict wildcard copies to ignored outputs.
+    result = subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", lean_path(module)])
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    return result.returncode == 0
+
+
+def check_link(e, entries, index, tracked, where):
+    """Validate target-copy provenance and historical repository revisions."""
+    pin = historical_link(e["link"])
+    if pin:
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", pin[1]):
+            fail(f"{where}: non-main repository links must use a full 40-hex commit SHA")
+        # index is one-based. Only later entries can replace this one.
+        e["until"] = successor_dates(e, entries[index:], pin[1].lower(), where)
+
+    proof = re.fullmatch(rf"https://github\.com/{REPO}/blob/[^/]+/proofs/Rind/([^/]+)/([^?#]+)\.lean(?:[?#].*)?", e["link"])
+    targets = []
+    if e["library"] == "rind" and proof and proof[1] in PROOF_DIRS.values():
+        source = f"Rind.{proof[1]}.{proof[2].replace('/', '.')}"
+        roots = e.get("theorems", [])
+        # A shared entry like MD5 names the targets in its theorem roots.
+        arches = {e["arch"]} if "arch" in e else {root.split(".")[1] for root in roots if root.startswith("rind.")}
+        families = {"chachaapi": ".ChaChaApi", "edwards": ".Edwards", "edwards32": ".Edwards32"}
+        for arch in sorted(arches & PROOF_DIRS.keys()):
+            if PROOF_DIRS[arch] == proof[1]:
+                continue
+            # Some of a target's theorems are over translations of their own.
+            own = {f for name, f in families.items() if any(root.startswith(f"rind.{arch}.{name}.") for root in roots)}
+            for family in sorted(own) or [""]:
+                target = f"Rind.{PROOF_DIRS[arch]}{family}.{proof[2].replace('/', '.')}"
+                # A historical copy may have since acquired its own source.
+                if not pin:
+                    if lean_path(target) in tracked:
+                        fail(f"{where}: links {source}, not {lean_path(target)}, which this checkout has")
+                    if not any(chain[0] == source and all(map(generated, chain[1:])) for chain in lineages(target, tracked)):
+                        fail(f"{where}: admin/lean-copies does not generate {target} from {source}")
+                targets.append(target)
+    if targets:
+        expected = targets[0] if len(targets) == 1 else targets
+        if e.get("copy") != expected:
+            fail(f"{where}: links {source}, so it needs copy = {json.dumps(expected)}")
+    elif "copy" in e:
+        fail(f"{where}: copy is only for a proof generated for another target")
+
+
+def successor_dates(old, later, pinned, where):
+    """Find the cutoffs after which a historical link no longer applies."""
+    def rows(entry):
+        return {row for row in verified_rows() if any(fnmatch.fnmatchcase(row, p) for p in entry["operations"])}
+
+    covered = rows(old)
+    cutoffs = {}
+    for e in later:
+        if e["library"] != old["library"] or "since" not in e:
+            continue
+        # As in candidates(), omission matches every host. A replacement
+        # may drop a restriction but must cover every host the old proof did.
+        if any(k in e and e[k] != old.get(k) for k in ("arch", "os", "revision")):
+            continue
+        if not set(e.get("cpu", [])) <= set(old.get("cpu", [])):
+            continue
+        common = covered & rows(e)
+        if common and _is_ancestor(pinned, e["since"]) and not _is_ancestor(e["since"], pinned):
+            for row in common:
+                cutoffs.setdefault(row, []).append(e["since"])
+    if not cutoffs or covered - cutoffs.keys():
+        fail(f"{where}: pins its link to a commit without a later entry covering each operation "
+             "on the same hosts with a newer since commit")
+    return cutoffs
 
 
 def signed_foundations(theorems, evidence, where):
@@ -2055,6 +2129,9 @@ def candidates(verified, library, row, host):
             continue
         # A result measured before the code the proof covers ran other code.
         if "since" in e and not measured_since(e["since"], host):
+            continue
+        # The first entry wins ties. A historical source stops applying at its successor.
+        if "until" in e and any(measured_since(date, host) for date in e["until"].get(row.removeprefix(DIT_PER_CALL), [])):
             continue
         # A proof audited at one revision says nothing of another a host times.
         versions = host.get("libraries", {}).get(library, {}).values()
@@ -2700,6 +2777,7 @@ def measured(host):
 
 # What each mark means, which the report and the site's verified page both state.
 VERIFIED_RULE = (
+    "The marks cover functional correctness, for every library alike. "
     "A ✓ means a published, machine-checked proof shows that all the code computing the operation, as "
     "that library runs it on that host, gives the specified result for every input: the cipher and its "
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
@@ -2714,6 +2792,13 @@ VERIFIED_RULE = (
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
     "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
     "page explains each ? and ◐."
+)
+
+
+# What a ✓ of rind's own covers beyond the rule every library shares.
+RIND_RULE = (
+    "Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither "
+    "constant time nor that keys are wiped."
 )
 
 
@@ -2748,12 +2833,28 @@ def scaling(host):
     return [f"rind-rustls on all {host['cpu']['logical_cpus']} logical CPUs runs {and_list(parts)} its one-thread rate.", ""]
 
 
-def host_table(host, verified, order):
+def load_constant_time():
+    """What checks each operation's constant time, from benchmarks/constant-time.toml."""
+    try:
+        return constant_time.load([row_name(op).removeprefix(DIT_PER_CALL) for op in OPERATIONS], CPU_FEATURES)
+    except (ValueError, OSError) as error:
+        fail(str(error))
+
+
+def constant_time_of(checks, row, host):
+    """The `load_constant_time` entry covering rind's code for `row` on a host, if one does."""
+    cpuid = host.get("rind_cpu", {}).get("cpuid", {})
+    return constant_time.entry_for(checks, row.removeprefix(DIT_PER_CALL), host_arch(host), host_os(host), cpuid)
+
+
+def host_table(host, verified, order, checks=()):
     host_times = times(host)
     libs_shown = host_columns(host, order)
+    # rind's constant time sits beside its proof marks, a column of its own.
+    heads = [head for lib in libs_shown for head in [COLUMNS[lib], *(["rind constant time"] if lib == "rind" else [])]]
     lines = [
-        "| Operation | " + " | ".join(COLUMNS[lib] for lib in libs_shown) + " |",
-        "|---|" + "---|" * len(libs_shown),
+        "| Operation | " + " | ".join(heads) + " |",
+        "|---|" + "---|" * len(heads),
     ]
     for op in filter(lambda op: applies(host, op), OPERATIONS):
         row = row_name(op)
@@ -2763,13 +2864,15 @@ def host_table(host, verified, order):
         cells = []
         for lib in libs_shown:
             if lib not in libs:
-                cells.append("-")
+                cells += ["-", "-"] if lib == "rind" else ["-"]
                 continue
             proof = proof_for(verified, lib, row, host)
             time = human(libs[lib])
             if lib == winner:
                 time = f"**{time}**"
             cells.append(f"{time}{f' {mark_of(proof)}' if proof else ''}")
+            if lib == "rind":
+                cells.append(constant_time.text(constant_time_of(checks, row, host)))
         lines.append(f"| {label(row)} | " + " | ".join(cells) + " |")
     return lines
 
@@ -2938,6 +3041,7 @@ def comparison_table(hosts, verified):
     """The report's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
     code."""
+    verified = [e for e in verified if "until" not in e]
     rows = [row_name(op) for op in OPERATIONS]
     algorithm = {}
     for row in rows:
@@ -3122,7 +3226,7 @@ def family_comparison(data, hosts, *, highlights=False):
                 lines.append(f"| **{section}** |" + " |" * len(libs))
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
-    lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
+    lines.append("Functional correctness: ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
     if highlights and cases and "aws-lc-rs" in libs and "HPKE for ECH" in by_family:
         lines.extend(["", UNTIMED["aws-lc-rs", "HPKE"] + "."])
     return lines
@@ -3143,7 +3247,149 @@ def tier_table(tiers):
     return lines
 
 
-def site_data(hosts, tiers, verified, gaps):
+# The summary records blockers and signed declarations, but not which upstream
+# specs a theorem states. Declare those by root group here. Never infer them
+# from the inventory's English prose or silently give a new ✓ a partial list.
+# Only the modules below have target copies with unchanged declaration headers
+# (apart from architecture names). admin/lean-copies supplies their provenance.
+AUDIT_SPECS = {
+    "X25519Agreement": (
+        {"aarch64"}, {"x25519_generate", "x25519_from_scalar", "x25519_public_key", "x25519_agree", "x25519_shared_secret"},
+        "X25519", "RFC 7748", set(),
+    ),
+    "Md5": (
+        set(PROOF_DIRS), {"md5_digest_api_spec", "md5_context_spec"},
+        "MD5", "RFC 1321", set(),
+    ),
+    "Sha3": (
+        {"aarch64", "x86_64", "portable"},
+        {"sha3_family_digest", "sha3_family_context", "sha3_family_finish_reset", "sha3Family_fips202"},
+        "SHA-3", "FIPS 202", {"SymCrypt"},
+    ),
+}
+
+
+def audit_spec(theorems):
+    for module, (arches, names, title, standard, upstream) in AUDIT_SPECS.items():
+        targets = {name.split(".")[1] for name in theorems}
+        if targets and targets <= arches and set(theorems) == {f"rind.{a}.{n}" for a in targets for n in names}:
+            return module, title, standard, upstream
+    fail(f"declare the target modules and upstream foundations for this ✓ in AUDIT_SPECS: {theorems}")
+
+
+@functools.cache
+def audit_source(path):
+    text = pathlib.Path(ROOT, path).read_text(encoding="utf-8")
+    return text, strip(text, keep_lines=True).splitlines()
+
+
+def declaration(text, masked, name):
+    """Locate a qualified declaration, retaining comments and named arguments.
+    Accept a proof beginning with 'by' or a term on the next line. Refuse an
+    unfamiliar boundary rather than continuing into the following command."""
+    scope, matches = [], []
+    for i, line in enumerate(masked):
+        if m := re.match(r"^(namespace|section)\b\s*([\w.']*)", line):
+            scope.append(m[2] if m[1] == "namespace" else "")
+        elif re.match(r"^end\b", line) and scope:
+            scope.pop()
+        elif m := re.match(r"^theorem\s+([\w.']+)\s", line):
+            if ".".join([*filter(None, scope), m[1]]) == name:
+                matches.append(i)
+    if len(matches) != 1:
+        fail(f"expected one declaration of {name}, found {len(matches)}")
+    first, = matches
+    lines = text.splitlines()
+    for i in range(first, len(masked)):
+        line = masked[i]
+        if i != first and line and not line[0].isspace() and not line.startswith(":="):
+            break
+        if re.search(r":=\s*(?:by\b.*)?$", line):
+            # Use the same occurrence even when masking changed columns.
+            if lines[i].count(":=") != line.count(":="):
+                break
+            return first + 1, "\n".join([*lines[first:i], lines[i].rsplit(":=", 1)[0]]).rstrip()
+    fail(f"cannot delimit the statement of {name}")
+
+
+def audit_theorem(name, module, tracked):
+    _, arch, short = name.split(".", 2)
+    target = f"Rind.{PROOF_DIRS[arch]}.{module}"
+    chains = lineages(target, tracked)
+    if len(chains) != 1:
+        fail(f"expected one tracked source for {target}")
+    source = chains[0][0]
+    origin = source.split(".")[1]
+    path = lean_path(source)
+    text, masked = audit_source(path)
+    line, statement = declaration(text, masked, f"rind.{origin.lower()}.{short}")
+    if module == "X25519Agreement":
+        # The implicit parameter is bound outside the theorem.
+        variable, = re.findall(r"^variable \{o : .*\}$", text, re.M)
+        statement = variable + "\n\n" + statement
+    statement = statement.replace(origin, PROOF_DIRS[arch]).replace(origin.lower(), arch)
+    guard = lean_path(f"Rind.{PROOF_DIRS[arch]}.Axioms")
+    guards, _ = audit_source(guard)
+    match, = [m for m in hol_replays.GUARD.finditer(guards) if m[1] == name]
+    guard_line = guards.count("\n", 0, match.start()) + 1
+    base = f"https://github.com/{REPO}/blob/main/"
+    return {
+        "name": name, "module": target, "statement": statement,
+        "link": f"{base}{guard}#L{guard_line}",
+        "source": f"{base}{path}#L{line}",
+        "template": source != target,
+    }
+
+
+@functools.cache
+def audit_pins():
+    # admin/ledger generates and checks this table, including bundled pins.
+    trust = pathlib.Path(ROOT, "proofs/docs/trust-base.md").read_text(encoding="utf-8")
+    pins = {}
+    for f in AUDITED_FOUNDATIONS:
+        row, = [line for line in trust.splitlines() if line.replace("\\*", "*").startswith(f"| {f.name} |")]
+        link, pin = re.findall(r"\]\((https://[^)]+)\) \| `([^`]+)`", row)[0]
+        if not link.startswith(f.repo + "/tree/"):
+            fail(f"unexpected upstream pin for {f.name}: {link}")
+        pins[f.name] = {"name": f.name, "owner": f.owner, "link": link, "pin": pin,
+                        "revision": link.removeprefix(f.repo + "/tree/").split("/")[0]}
+    return pins
+
+
+def proof_audit(entry, tracked, replay):
+    roots = entry["theorems"]
+    module, title, standard, specs = audit_spec(roots)
+    upstream = {"Lean", "Mathlib", "Aeneas", "Charon"} | specs
+    # check_replays has verified the committed evidence for every such axiom.
+    hol = set().union(*(hol_replays.reached(name) for name in roots))
+    if hol:
+        upstream.update({"HOL Light", "s2n-bignum"})
+    reviews = list(entry["reviews"].values())
+    for review in reviews:
+        for f in AUDITED_FOUNDATIONS:
+            if f.repo + "/" in review.get("upstream", ""):
+                upstream.add(f.name)
+    platform = platform_of(entry)
+    return {
+        "title": f"{title} on {platform}",
+        "slug": re.sub("[^a-z0-9]+", "-", f"{title}-{platform}".lower()).strip("-"),
+        "claim": (f"Functional correctness and Rust panic-freedom for {title} under {standard}. "
+                  "Rind’s entry checks must pass on this CPU. They do not inspect the input. "
+                  "This claim excludes randomness, constant-time behavior and key wiping."),
+        "scope": entry["proof"],
+        "theorems": [audit_theorem(name, module, tracked) for name in roots],
+        "foundations": reviews,
+        # Each review's lines already includes its dependencies. Count only
+        # the code in each distinct declaration in the union of roots here.
+        "reviewed_loc": sum(bool(line.strip()) for r in reviews for line in strip(r["source"]).splitlines()),
+        "awaiting": entry["awaiting"],
+        "upstream": [audit_pins()[name] for name in sorted(upstream)],
+        "replay": replay["full"] if replay else None,
+        "hol_light": "used" if hol else "not used",
+    }
+
+
+def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
     """The report as data for the site's benchmarks page, which reads nothing
     else, so it never decides for itself what counts as the fastest, a proof,
     or a gap. A row's times are one cell per library of its host or tier, in
@@ -3161,6 +3407,7 @@ def site_data(hosts, tiers, verified, gaps):
 
     gap_of = {place: i for i, (_, covered) in enumerate(gaps) for place in covered}
     proof_index = {id(e): i for i, e in enumerate(verified)}
+    check_index = {id(e): i for i, e in enumerate(checks)}
     rows = {row_name(op) for op in OPERATIONS}
     # The libraries the verified page has a column for.
     proven = columns(*hosts.values())
@@ -3212,6 +3459,13 @@ def site_data(hosts, tiers, verified, gaps):
             "grid": {
                 row_name(op): {lib: grid_cell(h, host_times, lib, row_name(op)) for lib in proven}
                 for op in OPERATIONS
+            },
+            # The index in `constant_time.entries` of what checks rind's code
+            # for each operation it runs here, or null where nothing does.
+            "constant_time": {
+                row_name(op): check_index.get(id(constant_time_of(checks, row_name(op), h)))
+                for op in OPERATIONS
+                if applies(h, row_name(op)) and "rind" not in h.get("refused", {})
             },
             "gaps": {},
         }
@@ -3351,14 +3605,21 @@ def site_data(hosts, tiers, verified, gaps):
                 **({"note": e["note"]} if "note" in e else {}),
                 "proof": e["proof"],
                 "link": e["link"],
+                **({"copy": e["copy"]} if "copy" in e else {}),
                 **({"foundations": list(e["reviews"])} if "reviews" in e else {}),
                 **({"awaiting_review": True} if e.get("awaiting") else {}),
             }
             for e in verified
         ],
+        "audits": [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e],
         # What the maintainer signed for the entries above, by the names they list.
         "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
+        "constant_time": constant_time.site(checks),
+        # Whether the proofs passed their scheduled rechecks, if this build asked.
+        "replay": replay,
     }
+    if replay and replay["state"] == "demoted":
+        data["marks"]["assumed"]["meaning"] = "proven, but on unaudited foundations or without a recent passing recheck"
     if tiers is not None:
         order = tier_columns(tiers)
         data["tiers"] = {
@@ -3435,7 +3696,7 @@ def methodology(hosts, shown):
         "and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its "
         "post-quantum rows. On Unix, BoringSSL builds separately to keep its C symbols apart from OpenSSL. "
         "It needs C and C++ compilers, CMake, make and libclang. The pinned bindings expose ML-KEM-768 "
-        "and ML-KEM-1024 and all three ML-DSA sets, but omit SLH-DSA. BoringSSL has no rustls rows.",
+        "and ML-KEM-1024 and all three ML-DSA sets. BoringSSL has no rustls rows.",
         "",
         "```sh",
         f"rustup toolchain install {toolchain}",
@@ -3523,7 +3784,7 @@ def window_warnings(hosts, tiers, *, public=False):
             yield f"- Timing window mismatch for `{key}` on {place} — " + ", ".join(parts) + "."
 
 
-def report(hosts, tiers, verified, gaps):
+def report(hosts, tiers, verified, gaps, checks=(), replay=None):
     """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
     hosts = {name: public_host(h) for name, h in hosts.items()}
@@ -3556,7 +3817,8 @@ def report(hosts, tiers, verified, gaps):
         f"machine{'' if len(shown) == 1 else 's'}. Every library runs its native "
         "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, a ? "
         "one whose proof rests on an assumption, and a ◐ one a proof covers only part of, as "
-        "[Verified code](#verified-code) lists.",
+        "[Verified code](#verified-code) lists. The marks are about correct results. rind's "
+        "[constant time](#constant-time) has its own column in each host's table.",
         "",
         BASELINE_APIS,
         "",
@@ -3581,7 +3843,7 @@ def report(hosts, tiers, verified, gaps):
     warnings = list(window_warnings(hosts, tiers, public=True))
     if warnings:
         md += ["## Timing windows", "", "These timings cover different parts of a call.", "", *warnings, ""]
-    data = site_data(hosts, tiers, verified, gaps)
+    data = site_data(hosts, tiers, verified, gaps, checks, replay)
     measured_hosts = [hosts[n] for n in shown]
     if shown:
         md += methodology(hosts, shown)
@@ -3650,7 +3912,7 @@ def report(hosts, tiers, verified, gaps):
             "<details>",
             f"<summary>Times on {name}</summary>",
             "",
-            *host_table(h, verified, order),
+            *host_table(h, verified, order, checks),
             "",
             "</details>",
             "",
@@ -3659,7 +3921,7 @@ def report(hosts, tiers, verified, gaps):
                     "<details>",
                     f"<summary>Times on {name}'s E-cores</summary>",
                     "",
-                    *host_table(h | h["e_cores"], verified, order),
+                    *host_table(h | h["e_cores"], verified, order, checks),
                     "",
                     "</details>",
                     "",
@@ -3765,6 +4027,8 @@ def report(hosts, tiers, verified, gaps):
         f"{VERIFIED_RULE} [Browse Rind’s coverage](https://rind.kixel.me/verified) or "
         "[see what Rind’s proofs rest on](https://rind.kixel.me/rigor#foundations).",
         "",
+        f"{RIND_RULE} The coverage page also shows when Rind’s proofs last passed their scheduled recheck.",
+        "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
@@ -3773,7 +4037,11 @@ def report(hosts, tiers, verified, gaps):
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
         coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
-        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
+        modules = e.get("copy", [])
+        if isinstance(modules, str):
+            modules = [modules]
+        copy = ", copied to " + ", ".join(f"`{m}`" for m in modules) if modules else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){copy}{coverage} |")
     md += [
         "",
         "## What blocks a ✓",
@@ -3786,6 +4054,13 @@ def report(hosts, tiers, verified, gaps):
         "without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the path to each.",
         "",
         *burndown(hosts, verified),
+        "## Constant time",
+        "",
+        f"{constant_time.RULE} `benchmarks/constant-time.toml` cites the live test harnesses and Lean theorem files, while "
+        "[ALGORITHMS.md](../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists the imported routine theorems.",
+        "",
+        *(f"- **{shown}**: {meaning}." for shown, meaning in constant_time.STATUSES.values()),
+        "",
         "## Updating this report",
         "",
         "`admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.",
@@ -3853,6 +4128,20 @@ def with_main(host):
     return out
 
 
+RECHECK_NOTE = "at least two scheduled rechecks of Rind’s proofs didn’t pass, and the proofs haven’t all passed since"
+
+
+def apply_replay(verified, replay):
+    """Demote only Rind's marks after two standing scheduled failures."""
+    if not replay or replay["state"] != "demoted":
+        return verified
+    return [
+        e | {"status": "assumed", "note": RECHECK_NOTE}
+        if e["library"] == "rind" and e.get("status", "full") == "full" else e
+        for e in verified
+    ]
+
+
 def render(args):
     strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
     verified = load_verified(check_inputs=strict_lean)
@@ -3873,7 +4162,16 @@ def render(args):
         if not args.check:
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
-    files = report(hosts, tiers, verified, load_gaps(hosts, tiers))
+    if getattr(args, "replay", None) and not args.site:
+        fail("--replay needs --site: the committed report shows no recheck")
+    replay = json.loads(pathlib.Path(args.replay).read_text(encoding="utf-8")) if getattr(args, "replay", None) else None
+    verified = apply_replay(verified, replay)
+    if args.site:
+        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+        for entry in verified:
+            if entry["library"] == "rind" and status_of(entry) == "full":
+                entry["audit"] = proof_audit(entry, tracked, replay)
+    files = report(hosts, tiers, verified, load_gaps(hosts, tiers), load_constant_time(), replay)
     site = files.pop(SITE_DATA)
     if args.site:
         sys.stdout.write(site)
@@ -4277,6 +4575,7 @@ def main():
         action="store_true",
         help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
     )
+    p.add_argument("--replay", metavar="FILE", help="with --site, apply admin/replay_status.py's output to rind's marks")
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")

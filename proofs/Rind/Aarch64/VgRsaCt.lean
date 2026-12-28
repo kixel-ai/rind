@@ -1,9 +1,7 @@
 module
 public import Rind.HypothesisWitness
-public import Cosim.ProgsAArch64
 public import Rind.Leakage
-public import VerifiedGarbage.Spec.Rsa.Contract
-public import VerifiedGarbage.TCB.AArch64.Target
+public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 public section
 

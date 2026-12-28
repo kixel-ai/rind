@@ -1,8 +1,6 @@
-mod common;
-
 use std::num::NonZeroU32;
 
-use common::Dit;
+use rind_bench_common::Dit;
 
 // One key the length of the hash, as password storage derives. The cost is
 // all in the iterations.

@@ -728,7 +728,7 @@ theorem correct (s : Rind.AArch64.State) (h : Pre s) :
   have run := Exec.seq (Exec.block e₁) (Exec.seq e₂ (Exec.block e₃))
   rw [hx0₂, hsp₂, hx1₁, hx3₁] at run
   refine ⟨s₃, run, ⟨?_, fun a ha hf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_,
-    dit.kept (by decide +kernel) (by decide +kernel) run⟩⟩
+    dit.kept (by decide +kernel) run⟩⟩
   · have bounded : s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat =
         s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat :=
       hashBlocks_congr _ (by intro i hi; simp [inputBlocks, hi])

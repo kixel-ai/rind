@@ -70,7 +70,7 @@ export const coverage: { leak: string; cover: Cover; text: string }[] = [
 	{
 		leak: "Branches and memory addresses",
 		cover: "Proven and tested",
-		text: `Proofs cover much of the assembly. Tests cover the rest and the compiled Rust, but only on Linux. Wasm has neither. [Gaps by algorithm](${blob}/TESTING.md#primitives)`,
+		text: `Proofs cover much of the assembly. Tests cover the rest and the compiled Rust, but only on Linux. Wasm has neither. [Where the checks are thinnest](${blob}/docs/audit/overview.md#where-the-checks-are-thinnest)`,
 	},
 	{
 		leak: "Instructions with varying speed",
@@ -99,7 +99,6 @@ export const limits = [
 	"**A ✓ doesn’t mean constant time.** The [coverage page](/verified) tracks correct results, not timing.",
 	"**Compiled Rust is mostly tested, not proven.** A compiler can turn careful Rust into a branch.",
 	"**Rind’s own rules for what leaks are unaudited**, so the [tests](/rigor#defense-in-depth) stay.",
-	"**Argon2id reads secret-dependent addresses**, because [its standard](https://www.rfc-editor.org/rfc/rfc9106) requires it.",
 ];
 export const sources = `[Threat model](${blob}/docs/audit/overview.md) · [Report a leak](${blob}/SECURITY.md)`;
 

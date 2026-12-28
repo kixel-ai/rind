@@ -86,6 +86,8 @@ const MAX_WORDS: usize = 128;
 
 const MAX_PRIME_WORDS: usize = 32;
 
+const STACK_BYTES: usize = 256;
+
     pub(crate) fn public(self, out: &mut [u8], pre: &[u64], e: &[u8], x: &[u8]) -> bool {
         // `vpmadd52luq` and `vpmadd52huq` multiply `x`, which may be secret.
         let _mcdt = low::Mcdt::enter();
@@ -136,57 +138,139 @@ const MAX_PRIME_WORDS: usize = 32;
         let p_len = 8 * w;
         assert!(out.len() == k && x.len() == k);
         assert!([dp.len(), dq.len(), qinv.len()] == [p_len; 3]);
-        let mut n_bytes = [0u8; 16 * MAX_PRIME_WORDS];
-        let mut p = [0u8; 8 * MAX_PRIME_WORDS];
-        let mut q = [0u8; 8 * MAX_PRIME_WORDS];
-        let (n_bytes, p, q) = (&mut n_bytes[..k], &mut p[..p_len], &mut q[..p_len]);
-        be_bytes(n, n_bytes);
-        be_bytes(&self.p[..w], p);
-        be_bytes(&self.q[..w], q);
-        // On the heap, at up to 64 KiB, and wiped, as it holds values of the
-        // private key.
-        let mut lines = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
-        let scratch = &mut Line::words(&mut lines)[..16 * k + 32];
+        let (n_bytes, p, q) = (&self.n[..k], &self.p[..p_len], &self.q[..p_len]);
         let f = match self.takes_512(token) {
             true => crt_vg512,
             false => crt_vg,
         };
-        // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
-        // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
-        // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
-        // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
-        // distinct objects, so none overlaps another, the return address, or
-        // the stack below it, or wraps the address space. `new` computed
-        // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
-        // `q`, having checked `n` valid and `p q = n`. The token proves the
-        // CPU features.
-        let r = unsafe {
-            asm_call!(unsafe extern "sysv64" (f)(
-                out.as_mut_ptr(),
-                k,
-                n_bytes.as_ptr(),
-                k,
-                x.as_ptr(),
-                k,
-                p.as_ptr(),
-                p_len,
-                q.as_ptr(),
-                p_len,
-                dp.as_ptr(),
-                p_len,
-                dq.as_ptr(),
-                p_len,
-                qinv.as_ptr(),
-                p_len,
-                scratch.as_mut_ptr(),
-                scratch.len(),
-                pre.as_ptr(),
-                pre.len(),
-            ))
-        };
-        low::zeroise(scratch);
-        low::ct::into_public(r) == 1
+        if k > STACK_BYTES {
+            crt_heap(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
+        } else {
+            crt_stack(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
+        }
     }
+
+fn crt_stack(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
+    crt_lines(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, &mut stack,
+    )
+}
+
+fn crt_heap(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
+    let scratch = &mut Line::words(&mut heap)[..16 * k + 32];
+    let result = crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    );
+    low::zeroise(scratch);
+    result
+}
+
+fn crt_lines(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    lines: &mut [Line],
+) -> bool {
+    let scratch = &mut Line::words(lines)[..16 * k + 32];
+    crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    )
+}
+
+type CrtRoutine = unsafe extern "sysv64" fn(
+    *mut u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *mut u64,
+    usize,
+    *const u64,
+    usize,
+) -> u32;
+
+fn crt_call(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    scratch: &mut [u64],
+) -> bool {
+    // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
+    // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
+    // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
+    // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
+    // distinct objects, so none overlaps another, the return address, or
+    // the stack below it, or wraps the address space. `new` computed
+    // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
+    // `q`, having checked `n` valid and `p q = n`. The token proves the
+    // CPU features.
+    let r = unsafe {
+        asm_call!(unsafe extern "sysv64" (f)(
+            out.as_mut_ptr(), k, n_bytes.as_ptr(), k, x.as_ptr(), k,
+            p.as_ptr(), p_len, q.as_ptr(), p_len, dp.as_ptr(), p_len,
+            dq.as_ptr(), p_len, qinv.as_ptr(), p_len,
+            scratch.as_mut_ptr(), scratch.len(), pre.as_ptr(), pre.len(),
+        ))
+    };
+    low::ct::into_public(r) == 1
+}
 
     fn words(lines: &mut [Self]) -> &mut [u64] {
         // SAFETY: `Line` is `repr(C)` of 8 `u64`s with no padding, so `lines`
@@ -194,12 +278,6 @@ const MAX_PRIME_WORDS: usize = 32;
         // borrows exclusively for as long as `lines`.
         unsafe { core::slice::from_raw_parts_mut(lines.as_mut_ptr().cast(), 8 * lines.len()) }
     }
-
-fn be_bytes(words: &[u64], out: &mut [u8]) {
-    for (i, byte) in out.iter_mut().rev().enumerate() {
-        *byte = (words.get(i / 8).copied().unwrap_or(0) >> (8 * (i % 8))) as u8;
-    }
-}
 
 const MAX_WORDS: usize = 128;
 
@@ -283,21 +361,21 @@ theorem ifma_crt_spec (self : low.x86_64.rsa_ifma.IfmaCrt) (out x dp dq qinv : S
     (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
     (hk : VG.Spec.Rsa.lenValid (((wordsNat (self.pre.val.take (2 * self.w.val))).size + 7) / 8))
     (hout : out.length = ((wordsNat (self.pre.val.take (2 * self.w.val))).size + 7) / 8)
-    (hx : x.length = out.length) (hp : 8 * self.w.val < out.length)
+    (hk512 : out.length ≤ 512) (hx : x.length = out.length) (hp : 8 * self.w.val < out.length)
     (hdp : dp.length = 8 * self.w.val) (hdq : dq.length = 8 * self.w.val)
     (hqinv : qinv.length = 8 * self.w.val)
     (hpre : VG.Spec.Rsa.privatePrecompute
-        (VG.Spec.Rsa.i2osp (wordsNat (self.pre.val.take (2 * self.w.val))) out.length)
-        (VG.Spec.Rsa.i2osp (wordsNat (self.p.val.take self.w.val)) (8 * self.w.val))
-        (VG.Spec.Rsa.i2osp (wordsNat (self.q.val.take self.w.val)) (8 * self.w.val)) =
+        ((self.n.val.take out.length).map (·.bv))
+        ((self.p.val.take (8 * self.w.val)).map (·.bv))
+        ((self.q.val.take (8 * self.w.val)).map (·.bv)) =
       some ((self.pre.val.take (6 * self.w.val)).map (·.bv))) :
     low.x86_64.rsa_ifma.IfmaCrt.crt self out x dp dq qinv ⦃ r =>
       Written out.length r.1 r.2.val
         (VG.Spec.Rsa.privateCrt
-          (VG.Spec.Rsa.i2osp (wordsNat (self.pre.val.take (2 * self.w.val))) out.length)
+          ((self.n.val.take out.length).map (·.bv))
           (x.val.map (·.bv))
-          (VG.Spec.Rsa.i2osp (wordsNat (self.p.val.take self.w.val)) (8 * self.w.val))
-          (VG.Spec.Rsa.i2osp (wordsNat (self.q.val.take self.w.val)) (8 * self.w.val))
+          ((self.p.val.take (8 * self.w.val)).map (·.bv))
+          ((self.q.val.take (8 * self.w.val)).map (·.bv))
           (dp.val.map (·.bv)) (dq.val.map (·.bv)) (qinv.val.map (·.bv))) ⦄ := by
   have hw0 : self.w.val ≠ 0 := by omega
   simp only [low.x86_64.rsa_ifma.IfmaCrt.crt, hcpu, bind_ok, Option.isSome_some,
@@ -305,8 +383,12 @@ theorem ifma_crt_spec (self : low.x86_64.rsa_ifma.IfmaCrt) (out x dp dq qinv : S
   rw [ite_eq_left hw0]
   have size := pre_length _ _ _ _ hpre
   have hlen : self.pre.val.length = 192 := self.pre.property
-  simp only [List.length_map, List.length_take, hlen, Nat.min_eq_left (show 6 * self.w.val ≤ 192 by omega),
-    VG.Spec.Rsa.i2osp, List.length_range] at size
+  have hnl : self.n.val.length = 512 := self.n.property
+  have hpl : self.p.val.length = 256 := self.p.property
+  have hql : self.q.val.length = 256 := self.q.property
+  simp only [List.length_map, List.length_take, hlen, hnl, hpl, hql, Nat.min_eq_left hk512,
+    Nat.min_eq_left (show 6 * self.w.val ≤ 192 by omega),
+    Nat.min_eq_left (show 8 * self.w.val ≤ 256 by omega)] at size
   apply WP.spec_mono (ifma_crt_ffi self out x dp dq qinv t hcpu hw hout (by
     intro np pp qp pr m
     dsimp only

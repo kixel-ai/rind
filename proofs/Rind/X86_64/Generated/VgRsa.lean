@@ -52,17 +52,15 @@ def rsaCrtPre (olen k xlen pl ql dl rl il sl wl : Nat) (np pp qp pr : VG.Addr) (
 
 def vgWordValue (words : List U64) : Nat := Nat.ofDigits (2 ^ 64) (words.map (·.val))
 
-def crtBytes (words : List U64) (n : Nat) := i2osp (vgWordValue words) n
-
 axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice U8)
     (t : low.x86_64.cpu.HaveAvx512ForRsa) (hcpu : low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t))
     (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
     (hk : out.length = ((vgWordValue (self.pre.val.take (2 * self.w.val))).size + 7) / 8)
     (guard : ∀ np pp qp pr m,
       let w := self.w.val
-      bytesAt m np out.length = crtBytes (self.pre.val.take (2 * w)) out.length →
-      bytesAt m pp (8 * w) = crtBytes (self.p.val.take w) (8 * w) →
-      bytesAt m qp (8 * w) = crtBytes (self.q.val.take w) (8 * w) →
+      bytesAt m np out.length = (self.n.val.take out.length).map (·.bv) →
+      bytesAt m pp (8 * w) = (self.p.val.take (8 * w)).map (·.bv) →
+      bytesAt m qp (8 * w) = (self.q.val.take (8 * w)).map (·.bv) →
       wordsAt m pr (6 * w) = (self.pre.val.take (6 * w)).map (·.bv) →
       rsaCrtPre out.length out.length x.length (8 * w) (8 * w) d.length e.length qinv.length
         (16 * out.length + 32) (6 * w) np pp qp pr m) :
@@ -72,10 +70,10 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         let k := out.length
         let pl := 8 * w
         let ql := 8 * w
-        bytesAt m np k = crtBytes (self.pre.val.take (2 * w)) k ∧
+        bytesAt m np k = (self.n.val.take k).map (·.bv) ∧
         bytesAt m inp k = x.val.map (·.bv) ∧
-        bytesAt m pp pl = crtBytes (self.p.val.take w) pl ∧
-        bytesAt m qp ql = crtBytes (self.q.val.take w) ql ∧
+        bytesAt m pp pl = (self.p.val.take pl).map (·.bv) ∧
+        bytesAt m qp ql = (self.q.val.take ql).map (·.bv) ∧
         bytesAt m dp pl = d.val.map (·.bv) ∧ bytesAt m dq ql = e.val.map (·.bv) ∧
         bytesAt m qi pl = qinv.val.map (·.bv) ∧ bytesAt m' dst k = r.2.val.map (·.bv) ∧
         r.1 = decide (v = 1) ∧

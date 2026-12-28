@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
-import { report } from "./benchmarks";
-import { hosts, marks, progress, proofs, sections, show } from "./verified";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fullReplay, type Report, report, staleProof } from "./benchmarks";
+import { html, lex } from "./markdown";
+import { auditMarkdown, llmProject } from "./pages";
+import { badge, badgeFor } from "./constant-time";
+import { freshness, kernels, type Replay, type Run, warning } from "./replay";
+import { read, root } from "./repo";
+import { audits, auditFor, markdown, hosts, marks, progress, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -14,6 +23,86 @@ test("a proof's cell shows its status's mark", () => {
 		expect(shown.label).toStartWith(marks[status].meaning);
 		expect(shown.title.includes("Not a ✓")).toBe(status !== "full");
 	}
+});
+
+// A link into the repository shows its file, not the entry's own words, which
+// may name a project no page does.
+test("a proof linked in the repository is named by its file", () => {
+	const proof = proofs.find((p) => p.link.endsWith("/Portable/Curve25519/Ladder.lean"))!;
+	expect(proof.proof).toBe("Ladder.lean");
+	for (const p of proofs) expect(p.proof).not.toContain("#");
+});
+
+test("a shared proof names the generated target alongside the template", () => {
+	const index = report.verified.findIndex((p) => p.copy === "Rind.Portable.Sha3");
+	expect(proofs.find((p) => p.index === index)?.proof).toBe("Sha3.lean, copied to Rind.Portable.Sha3");
+});
+
+test("a shared entry lists each generated target", () => {
+	const md5 = proofs.find((p) => p.link.endsWith("/X86_64/Md5.lean"));
+	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
+});
+
+test("every full Rind proof has an audit with its target guards and signed source", () => {
+	const full = proofs.filter((p) => p.status === "full");
+	expect(audits.map((a) => a.index)).toEqual(full.map((p) => p.index));
+	expect(new Set(audits.map((a) => a.slug)).size).toBe(full.length);
+	const coverage = markdown();
+	for (const proof of full) {
+		const audit = auditFor(proof.index)!;
+		const page = auditMarkdown(audit);
+		expect(coverage).toContain(`/verified/${audit.slug}`);
+		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
+		expect(audit.claim).toContain("entry checks must pass");
+		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting);
+		expect(audit.theorems.length).toBeGreaterThan(0);
+		for (const t of audit.theorems) {
+			const arch = t.name.split(".")[1];
+			expect(t.module.split(".")[1].toLowerCase()).toBe(arch);
+			expect(t.link.toLowerCase()).toContain(`/proofs/rind/${arch}/axioms.lean#l`);
+			if (arch !== "x86_64") expect(t.link).not.toContain("X86_64/");
+			for (const [url, expected] of [[t.link, `'${t.name}'`], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
+				const [file, line] = url.split("/blob/main/")[1].split("#L");
+				expect(read(file).split("\n")[Number(line) - 1]).toContain(expected);
+				expect(page).toContain(url);
+			}
+			expect(page).toContain(t.statement);
+			expect(t.statement).not.toContain(":= by");
+		}
+		for (const f of audit.foundations) {
+			expect(f.reviewer).toBeTruthy();
+			expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
+			expect(f.source).toBeTruthy();
+			expect(page).toContain(f.source);
+		}
+	}
+});
+
+test("the target statement keeps hypotheses and nested assignments, and portable SHA-3 uses no HOL Light", () => {
+	const generate = audits.flatMap((a) => a.theorems).find((t) => t.name === "rind.aarch64.x25519_generate")!;
+	expect(generate.statement).toContain("low.aarch64.");
+	expect(generate.statement).toContain("(hi : CurveIfma o)");
+	expect(generate.statement).toContain("generalizing := false");
+	expect(generate.statement).toEndWith("error.Error.RngFailed ⦄");
+	const portable = audits.find((a) => a.slug === "sha-3-portable")!;
+	expect(portable.hol_light).toBe("not used");
+	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt"]);
+});
+
+test("the signed declaration is verbatim even with a Markdown fence in its comment", () => {
+	const f = {
+		module: "Example", declaration: "value", category: "tiny-spec", lines: 5,
+		reviewer: "@reviewer", sha256: "1".repeat(64), date: "2026-12-20", justification: "Test",
+		source: "/-\n```\n-/\ndef value := 3", upstream: "https://example.com/pin",
+	};
+	const page = auditMarkdown({ ...audits[0], foundations: [f], reviewed_loc: 1, awaiting: true });
+	for (const field of [f.reviewer, f.sha256, f.date, f.category, f.upstream, f.source]) expect(page).toContain(field);
+	expect(html(lex(page))).toContain(f.source);
+});
+
+test("finds an LLM-generated project's name", () => {
+	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject(`Proven by ${name}'s Lean.`)).toBe(name);
+	for (const text of ["curve25519-dalek", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();
 });
 
 test("progress counts every timed primitive cell across benchmark hosts", () => {
@@ -32,4 +121,107 @@ test("progress counts every timed primitive cell across benchmark hosts", () => 
 	expect(operations.filter((op) => op.id.startsWith("quic-header-protection/")).every((op) => op.primitive)).toBe(true);
 	expect(sections.flatMap((s) => s.rows)).toHaveLength(operations.length);
 	expect(operations.some((op) => !op.primitive)).toBe(true);
+});
+
+const run = (n: number): Run => ({ commit: `${n}`.repeat(40), date: `2026-12-0${n}`, url: `https://example.com/${n}` });
+// What admin/replay_status.py says after a Sunday run and a night passed, then `failures` runs didn't.
+const replay = (state: Replay["state"], failures: number): Replay => ({
+	state,
+	failures,
+	passed: run(2),
+	full: run(1),
+	failed: failures ? run(2 + failures) : null,
+	kernels: { latest: null, passed: null },
+});
+const fresh = replay("fresh", 0);
+const stale = replay("stale", 1);
+const demoted = replay("demoted", 2);
+
+// The report as a build after those rechecks reads it.
+function rendered(state: Replay): Report {
+	const dir = mkdtempSync(path.join(tmpdir(), "rind-replay-"));
+	try {
+		const file = path.join(dir, "replay.json");
+		writeFileSync(file, JSON.stringify(state));
+		return JSON.parse(
+			execFileSync("python3", ["admin/bench-report", "render", "--site", "--replay", file], { cwd: root, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY }),
+		);
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+}
+
+test("a stale recheck shows beside Rind's ✓ alone and links the run that didn't pass", () => {
+	for (const p of proofs) {
+		expect(show(p.index, hosts[0], stale).stale).toEqual(p.status === "full" ? run(3) : undefined);
+		for (const state of [null, fresh, demoted]) expect(show(p.index, hosts[0], state).stale).toBeUndefined();
+		// The mark itself stays until a second recheck doesn't pass.
+		expect(show(p.index, hosts[0], stale).text).toBe(show(p.index, hosts[0], fresh).text);
+	}
+	for (const [index, proof] of report.verified.entries()) {
+		expect(staleProof(index, stale)).toEqual(proof.library === "rind" && proof.status === "full" ? run(3) : undefined);
+	}
+	expect(freshness(stale)).toContain("[scheduled recheck](https://example.com/3)");
+});
+
+test("a Rind proof shows the last full replay commit", () => {
+	for (const p of proofs) {
+		const shown = show(p.index, hosts[0], fresh);
+		expect(shown.replay).toEqual(p.status === "full" ? fresh.full : undefined);
+		expect(show(p.index, hosts[0], { ...fresh, full: null }).replay).toBeUndefined();
+	}
+	for (const [index, p] of report.verified.entries()) {
+		expect(fullReplay(index, stale)).toEqual(p.library === "rind" && p.status === "full" ? stale.full : undefined);
+		expect(fullReplay(index, demoted)).toBeUndefined();
+	}
+});
+
+test("two rechecks that didn't pass demote Rind's ✓s and no other library's", { timeout: 30000 }, () => {
+	const others = (r: Report) => r.verified.filter((v) => v.library !== "rind");
+	const rind = (r: Report) => r.verified.filter((v) => v.library === "rind").map((v) => v.status);
+	const before = rendered(stale);
+	expect(rind(before)).toEqual(rind(report));
+	for (const audit of before.audits) {
+		const page = auditMarkdown(audit, before.replay);
+		expect(page).toContain(warning(stale)!);
+		expect(page).toContain(stale.full!.commit);
+	}
+	const after = rendered(demoted);
+	expect(after.audits).toEqual([]);
+	expect(others(report).some((v) => v.status === "full")).toBe(true);
+	expect(others(after)).toEqual(others(report));
+	expect(rind(after)).toEqual(rind(report).map((status) => (status === "full" ? "assumed" : status)));
+});
+
+test("the page says when the proofs last passed, and only what it knows", () => {
+	expect(freshness(fresh)).toContain(`[passed](https://example.com/2) on 2026-12-02 at [\`222222222\`](https://github.com/kixel-ai/rind/commit/${"2".repeat(40)})`);
+	expect(freshness(fresh)).toContain("HOL Light included, last [passed](https://example.com/1) on 2026-12-01");
+	expect(freshness({ ...fresh, full: null })).toContain("No recent full recheck");
+	expect(freshness({ ...demoted, passed: null, full: null })).toContain("None has passed recently.");
+	expect(freshness(demoted)).toContain("[the latest](https://example.com/4)");
+	expect(freshness(null)).not.toContain("passed");
+	expect([null, fresh, stale, demoted].map((state) => warning(state) !== undefined)).toEqual([false, false, true, true]);
+});
+
+test("nanoda is never said to pass before it has", () => {
+	const failed = { latest: { ...run(2), passed: false }, passed: null };
+	expect(kernels({ ...fresh, kernels: failed })).toStartWith("It hasn’t passed yet");
+	expect(kernels({ ...fresh, kernels: { ...failed, passed: run(1) } })).toStartWith("It last [passed](https://example.com/1)");
+	expect(kernels({ ...fresh, kernels: { latest: { ...run(2), passed: true }, passed: run(2) } })).toEndWith("passed");
+	for (const unknown of [null, fresh]) expect(kernels(unknown)).not.toContain("passed");
+});
+
+test("constant time has its own badge, apart from the proof mark", () => {
+	const linux = hosts.findIndex((h) => h.os === "linux" && h.arch === "aarch64");
+	const mac = hosts.findIndex((h) => h.os === "macos");
+	expect(badgeFor("sha3-256/16KB", linux)).toMatchObject({ status: "proven", text: "CT proven" });
+	// The same operation has a proof on the Mac, where nothing checks its timing.
+	expect(report.hosts[mac].grid["sha3-256/16KB"].rind).toBeNumber();
+	expect(badgeFor("sha3-256/16KB", mac)).toEqual({ ...badge(null), text: "CT unchecked" });
+	expect(badgeFor("ed25519-verify", mac)).toMatchObject({ text: "no secret" });
+	for (const [i, entry] of report.constant_time.entries.entries()) {
+		const shown = badge(i);
+		expect(shown.href === undefined).toBe(entry.status === "public");
+		expect(shown.text).not.toMatch(/[✓?]/);
+	}
 });

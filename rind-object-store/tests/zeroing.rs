@@ -5,10 +5,8 @@
 //! `tests/zeroing.rs` does, and looks in them for the key's bytes. Its own
 //! binary, since the recording allocator is global.
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
 use object_store::client::SigningAlgorithm;
+use rind_test_support::freed;
 use rustls_pki_types::PrivateKeyDer;
 use rustls_pki_types::pem::PemObject;
 
@@ -24,7 +22,7 @@ const NEEDLE_LEN: usize = 16;
 /// The check sees a secret left on the heap, so a clean result means something.
 #[test]
 fn detects_a_leak() {
-    let copy = vec![7u8; 64];
+    let copy = std::hint::black_box(vec![7u8; 64]);
     assert_eq!(freed::leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
 }
 

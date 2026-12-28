@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use rind::digest::{legacy::*, *};
+use rind_test_support::vectors::*;
 
 use crate::unit::ct;
-use crate::vectors::*;
 
 #[test]
 fn acvp_sha256() {
@@ -151,35 +151,22 @@ fn secret_message() {
     }
 }
 
-fn is_sha3(algorithm: &Algorithm) -> bool {
-    [&SHA3_256, &SHA3_384, &SHA3_512]
-        .iter()
-        .any(|&a| core::ptr::eq(a, algorithm))
+fn check_sha1_meta(meta: &str) {
+    assert_eq!(meta, format!("L = {}", SHA1.output_len()));
 }
 
-// CAVP's `[L = n]` header gives only the output length, which SHA-256
-// and SHA-512/256 share, so each file names its algorithm. SHA-3's files
-// give it in bits, the others in bytes.
-fn check_meta(algorithm: &Algorithm, meta: &str) {
-    let len = match is_sha3(algorithm) {
-        true => algorithm.output_len() * 8,
-        false => algorithm.output_len(),
-    };
-    assert_eq!(meta, format!("L = {len}"));
-}
-
+// SHA-1 alone, whose only NIST vectors these are: ACVP's cover the others.
 #[test]
 fn cavp() {
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     struct Cavp {
-        algorithm: &'static Algorithm,
         message: Vec<u8>,
         message_bytes: usize,
     }
 
     impl CavpSink for Cavp {
         fn on_meta(&mut self, meta: &str) {
-            check_meta(self.algorithm, meta);
+            check_sha1_meta(meta);
         }
 
         fn on_value(&mut self, name: &str, value: Value<'_>) {
@@ -189,74 +176,14 @@ fn cavp() {
                     self.message = value.bytes();
                     self.message.truncate(self.message_bytes);
                 }
-                "MD" => {
-                    let digest = digest(self.algorithm, &self.message);
-                    assert_eq!(digest.as_ref(), value.bytes());
-                }
+                "MD" => assert_eq!(digest(&SHA1, &self.message).as_ref(), value.bytes()),
                 _ => todo!("{self:?} value {name} = {value:?}"),
             }
         }
     }
 
-    for (file, algorithm) in [
-        ("../thirdparty/cavp-sha1/SHA1ShortMsg.rsp", &SHA1),
-        ("../thirdparty/cavp-sha1/SHA1LongMsg.rsp", &SHA1),
-        (
-            "../thirdparty/vectors/cavp/sha2/SHA256ShortMsg.rsp",
-            &SHA256,
-        ),
-        ("../thirdparty/vectors/cavp/sha2/SHA256LongMsg.rsp", &SHA256),
-        (
-            "../thirdparty/vectors/cavp/sha2/SHA384ShortMsg.rsp",
-            &SHA384,
-        ),
-        ("../thirdparty/vectors/cavp/sha2/SHA384LongMsg.rsp", &SHA384),
-        (
-            "../thirdparty/vectors/cavp/sha2/SHA512ShortMsg.rsp",
-            &SHA512,
-        ),
-        ("../thirdparty/vectors/cavp/sha2/SHA512LongMsg.rsp", &SHA512),
-        (
-            "../thirdparty/vectors/cavp/sha2/SHA512_256ShortMsg.rsp",
-            &SHA512_256,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha2/SHA512_256LongMsg.rsp",
-            &SHA512_256,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_256ShortMsg.rsp",
-            &SHA3_256,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_256LongMsg.rsp",
-            &SHA3_256,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_384ShortMsg.rsp",
-            &SHA3_384,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_384LongMsg.rsp",
-            &SHA3_384,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_512ShortMsg.rsp",
-            &SHA3_512,
-        ),
-        (
-            "../thirdparty/vectors/cavp/sha3/SHA3_512LongMsg.rsp",
-            &SHA3_512,
-        ),
-    ] {
-        process_cavp(
-            file,
-            &mut Cavp {
-                algorithm,
-                message: Vec::new(),
-                message_bytes: 0,
-            },
-        );
+    for file in ["cavp-sha1/SHA1ShortMsg.rsp", "cavp-sha1/SHA1LongMsg.rsp"] {
+        process_cavp(file, &mut Cavp::default());
     }
 }
 
@@ -320,15 +247,14 @@ fn finish_matches_one_shot() {
 
 #[test]
 fn cavp_monte_carlo() {
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     struct Cavp {
-        algorithm: &'static Algorithm,
         seed: Vec<u8>,
     }
 
     impl CavpSink for Cavp {
         fn on_meta(&mut self, meta: &str) {
-            check_meta(self.algorithm, meta);
+            check_sha1_meta(meta);
         }
 
         fn on_value(&mut self, name: &str, value: Value<'_>) {
@@ -336,10 +262,7 @@ fn cavp_monte_carlo() {
                 "Seed" => self.seed = value.bytes(),
                 "COUNT" => {}
                 "MD" => {
-                    self.seed = match is_sha3(self.algorithm) {
-                        true => sha3_monte_carlo_1000(self.algorithm, &self.seed),
-                        false => monte_carlo_1000(self.algorithm, &self.seed),
-                    };
+                    self.seed = monte_carlo_1000(&self.seed);
                     assert_eq!(self.seed, value.bytes());
                 }
                 _ => todo!("{self:?} value {name} = {value:?}"),
@@ -347,10 +270,10 @@ fn cavp_monte_carlo() {
         }
     }
 
-    fn monte_carlo_1000(algorithm: &'static Algorithm, seed: &[u8]) -> Vec<u8> {
+    fn monte_carlo_1000(seed: &[u8]) -> Vec<u8> {
         let mut window = [seed.to_vec(), seed.to_vec(), seed.to_vec()];
         for _ in 0..1000 {
-            let mut ctx = Context::new(algorithm);
+            let mut ctx = Context::new(&SHA1);
             ctx.update(&window[0]);
             ctx.update(&window[1]);
             ctx.update(&window[2]);
@@ -361,46 +284,8 @@ fn cavp_monte_carlo() {
         window[2].clone()
     }
 
-    // SHA3VS hashes each digest alone, rather than the last three.
-    fn sha3_monte_carlo_1000(algorithm: &'static Algorithm, seed: &[u8]) -> Vec<u8> {
-        let mut md = seed.to_vec();
-        for _ in 0..1000 {
-            md = digest(algorithm, &md).as_ref().to_vec();
-        }
-        md
-    }
-
     if std::env::var_os("SLOW_TESTS").is_some() {
-        for (file, algorithm) in [
-            ("../thirdparty/cavp-sha1/SHA1Monte.rsp", &SHA1),
-            ("../thirdparty/vectors/cavp/sha2/SHA256Monte.rsp", &SHA256),
-            ("../thirdparty/vectors/cavp/sha2/SHA384Monte.rsp", &SHA384),
-            ("../thirdparty/vectors/cavp/sha2/SHA512Monte.rsp", &SHA512),
-            (
-                "../thirdparty/vectors/cavp/sha2/SHA512_256Monte.rsp",
-                &SHA512_256,
-            ),
-            (
-                "../thirdparty/vectors/cavp/sha3/SHA3_256Monte.rsp",
-                &SHA3_256,
-            ),
-            (
-                "../thirdparty/vectors/cavp/sha3/SHA3_384Monte.rsp",
-                &SHA3_384,
-            ),
-            (
-                "../thirdparty/vectors/cavp/sha3/SHA3_512Monte.rsp",
-                &SHA3_512,
-            ),
-        ] {
-            process_cavp(
-                file,
-                &mut Cavp {
-                    algorithm,
-                    seed: Vec::new(),
-                },
-            );
-        }
+        process_cavp("cavp-sha1/SHA1Monte.rsp", &mut Cavp::default());
     }
 }
 

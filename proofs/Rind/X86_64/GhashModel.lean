@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's 512-bit GHASH, and the SSSE3 routine's call
+# rind's 512-bit GHASH
 
 The 512-bit loop reads the powers and the blocks through raw pointers and
 `transmute`s its constants, which Aeneas cannot translate, so the translation
@@ -202,19 +202,6 @@ const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0
 const GF128_POLY_LO: __m128i =
     unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
-        // aws-lc's loop runs at least once.
-        if input.is_empty() {
-            return;
-        }
-        // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
-        // of 16, and `self` an aligned table. The routine needs only SSSE3,
-        // and only a `HaveSsse3` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
-    }
-
 ```
 
 The model departs from the Rust in these ways, and adds no axiom:
@@ -227,8 +214,6 @@ The model departs from the Rust in these ways, and adds no axiom:
   into the low lanes and zeros above them. A `&[__m512i; 4]` cast from 16 byte
   arrays holds four blocks per vector, the first in lane 0.
 - `by16`'s loop over its groups is a recursion over their bytes.
-- `asm_call!` is the opaque `gcm_ghash_ssse3`, which takes the byte count as
-  its register holds it.
 -/
 
 namespace rind.x86_64
@@ -404,11 +389,5 @@ def low.x86_64.ghash.GhashTableAvx512.by16 (self : low.x86_64.ghash.GhashTableAv
     (groups.val.map fun g => g.val.flatMap (·.val)) current
   let current ← core.core_arch.x86.ssse3._mm_shuffle_epi8 current s
   ok (storeBytes current)
-
-/-- The assembly loop would read a block even at length zero. -/
-def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
-    (xi : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) : Result (Std.Array U8 16#usize) :=
-  if blocks.val = [] then ok xi
-  else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
 
 end rind.x86_64
