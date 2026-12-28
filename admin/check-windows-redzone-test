@@ -69,6 +69,75 @@ class WindowsRedzoneTests(unittest.TestCase):
                 self.assertEqual(len(violations), 1, f"expected failure for {insn!r}")
                 self.assertIn("4096", violations[0])
 
+    def test_rejects_push_followed_by_rsp_raise(self) -> None:
+        cases = [
+            # Exact OpenSSL SHA-256 red-zone idiom (with intervening .cfi_escape)
+            "\tleaq\t-64(%rsp), %rsp\n\tpushq\t64-8(%rsp)\n.cfi_escape 0x0f,0x05\n\tleaq\t8(%rsp), %rsp\n",
+            # OpenSSL SHA-512 form
+            "\tleaq\t-128(%rsp), %rsp\n\tpushq\t128-8(%rsp)\n\tleaq\t8(%rsp), %rsp\n",
+            # Other AT&T +8 raises and unrelated intervening instruction
+            "\tpushq\t%rax\n\tmovq\t%rbx, %rcx\n\taddq\t$8, %rsp\n",
+            "\tpushq\t%rax\n\tsubq\t$-8, %rsp\n",
+            # Intel syntax equivalents
+            "    push qword ptr [rsp + 56]\n    lea rsp, [rsp + 8]\n",
+            "    push rax\n    add rsp, 8\n",
+            "    push rax\n    sub rsp, -8\n",
+            # 4-byte pushl
+            "\tpushl\t%eax\n\tleaq\t4(%rsp), %rsp\n",
+            "\tpushl\t%eax\n\taddq\t$4, %rsp\n",
+            "\tpushl\t%eax\n\tsubq\t$-4, %rsp\n",
+            "    push dword ptr [rsp + 16]\n    add rsp, 4\n",
+        ]
+        for snippet in cases:
+            with self.subTest(snippet=snippet):
+                violations = mod.check_asm_text("push_redzone.s", snippet)
+                self.assertEqual(len(violations), 1, f"expected 1 violation for {snippet!r}, got {violations}")
+                self.assertIn("red zone", violations[0])
+
+    def test_allows_ordinary_push_prologue_and_pops(self) -> None:
+        safe = "\n".join([
+            # Standard prologue with frame allocation and later epilogue pops
+            "\tpushq\t%rbp",
+            "\tpushq\t%rbx",
+            "\tsubq\t$64, %rsp",
+            "\tmovq\t%rdi, 0(%rsp)",
+            "\taddq\t$64, %rsp",
+            "\tpopq\t%rbx",
+            "\tpopq\t%rbp",
+            "\tret",
+            # Leaf function with pushq %rbp followed only by body and popq %rbp
+            "leaf_fn:",
+            "\tpushq\t%rbp",
+            "\tmovq\t%rsp, %rbp",
+            "\tmovq\t%rdi, %rax",
+            "\tpopq\t%rbp",
+            "\tret",
+            # Stack alignment around call
+            "call_fn:",
+            "\tpushq\t%rax",
+            "\tcall\tsome_helper",
+            "\taddq\t$8, %rsp",
+            "\tret",
+            # 4-byte pushl not followed by +4 raise
+            "other_fn:",
+            "\tpushl\t%eax",
+            "\taddq\t$8, %rsp",
+            "\tret",
+        ])
+        self.assertEqual(mod.check_asm_text("prologue.s", safe), [])
+
+    def test_flags_all_redzone_writes_in_linux_sha2_files(self) -> None:
+        for rel in (
+            "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.linux.s",
+            "rind/src/low/x86_64/openssl/sha512_block_data_order_avx2.linux.s",
+        ):
+            with self.subTest(file=rel):
+                violations = mod.check_asm_text(rel, (ROOT / rel).read_text(encoding="utf-8"))
+                neg_rsp = [v for v in violations if "negative %rsp memory operand" in v]
+                push_raises = [v for v in violations if "leaves pushed slot in red zone" in v]
+                self.assertEqual(len(neg_rsp), 1, f"expected 1 -8(%rsp) store, got {violations}")
+                self.assertEqual(len(push_raises), 2, f"expected 2 push/leaq pairs, got {violations}")
+
     def test_cfg_evaluation_for_windows(self) -> None:
         self.assertIs(mod.eval_cfg_windows('target_os = "windows"'), True)
         self.assertIs(mod.eval_cfg_windows('target_vendor = "apple"'), False)
@@ -84,8 +153,8 @@ class WindowsRedzoneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             (root / "openssl").mkdir()
-            # Copy the real Linux ELF file (which writes -8(%rsp)) into a fixture
-            # where Rust still includes it on Windows under `not(target_vendor = "apple")`.
+            # Copy the real Linux ELF file (which writes -8(%rsp) and uses pushq/leaq)
+            # into a fixture where Rust includes it on Windows under `not(target_vendor = "apple")`.
             linux_s = (ROOT / "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.linux.s").read_text(
                 encoding="utf-8"
             )
@@ -103,6 +172,11 @@ class WindowsRedzoneTests(unittest.TestCase):
             violations, s_count, _ = mod.check_tree(root)
             self.assertEqual(s_count, 1)
             self.assertTrue(any("-8(%rsp)" in v for v in violations), f"expected -8(%rsp) failure, got {violations}")
+            self.assertEqual(
+                sum("leaves pushed slot in red zone" in v for v in violations),
+                2,
+                f"expected 2 push/leaq failures, got {violations}",
+            )
 
             # Now gate `.linux.s` out on Windows and include the clean `.windows.s` instead.
             win_s = (ROOT / "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.windows.s").read_text(
@@ -141,14 +215,54 @@ class WindowsRedzoneTests(unittest.TestCase):
                 encoding="utf-8",
             )
             violations, _, inline_count = mod.check_tree(root)
-            self.assertEqual(inline_count, 2)
+            self.assertEqual(inline_count, 1)
             self.assertEqual(len(violations), 1)
+
+    def test_ordinary_asm_block_checked_respecting_cfg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "mixed.rs").write_text(
+                """
+                macro_rules! BIG_FRAME { () => { "8192" }; }
+
+                #[cfg(not(target_os = "windows"))]
+                unsafe fn unix_only() {
+                    core::arch::asm!(
+                        "movq %rax, -8(%rsp)",
+                        "pushq 64-8(%rsp)",
+                        "leaq 8(%rsp), %rsp",
+                        options(att_syntax),
+                    );
+                }
+
+                unsafe fn win_enabled_redzone() {
+                    core::arch::asm!(
+                        "pushq 64-8(%rsp)",
+                        "leaq 8(%rsp), %rsp",
+                        options(att_syntax),
+                    );
+                }
+
+                unsafe fn win_enabled_big_sub() {
+                    core::arch::asm!(
+                        Q!("sub rsp, " BIG_FRAME!()),
+                        Q!("add rsp, " BIG_FRAME!()),
+                    );
+                }
+                """,
+                encoding="utf-8",
+            )
+            violations, _, inline_count = mod.check_tree(root)
+            self.assertEqual(inline_count, 2)
+            self.assertEqual(len(violations), 2, f"expected 2 Windows asm! violations, got {violations}")
+            self.assertTrue(any("red zone" in v for v in violations))
+            self.assertTrue(any("4096" in v for v in violations))
 
     def test_repo_tree_passes(self) -> None:
         violations, s_count, inline_count = mod.check_tree(ROOT / "rind/src/low/x86_64")
         self.assertEqual(violations, [])
         self.assertGreater(s_count, 50)
-        self.assertGreater(inline_count, 10)
+        self.assertGreater(inline_count, 300)
 
 
 if __name__ == "__main__":

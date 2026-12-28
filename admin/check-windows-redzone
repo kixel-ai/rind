@@ -3,123 +3,66 @@
 
 Usage: admin/check-windows-redzone [ROOT]
 
-Inspects every x86_64 `.s` file and `naked_asm!` routine under
+Inspects every x86_64 `.s` file, `naked_asm!`, and `asm!` block under
 `rind/src/low/x86_64/` that is compiled on Windows x64 (as determined by
-evaluating the enclosing and preceding `#[cfg(...)]` attributes for
+evaluating enclosing and preceding `#[cfg(...)]` attributes for
 `target_os = "windows"`, `target_vendor = "pc"`, `target_arch = "x86_64"`).
 
 Fails on:
 1. Any negative `%rsp` / `rsp` memory operand (`-N(%rsp)`, `N-M(%rsp)` where
-   `N - M < 0`, or Intel `[rsp - ...]`), except `lea`/`leaq` (which computes
-   an address without accessing memory) and SIB indexed operands with an
-   explicit index register such as `-24(%rsp,%r15,8)` (where the positive
-   index register keeps the effective address above `%rsp`). Windows x64 has
-   no red zone below `%rsp`, so async interrupts/APCs/ETW can overwrite any
-   slot below `%rsp`.
+   `N - M < 0`, or Intel `[rsp - ...]`), except `lea`/`leaq` (address
+   computation only) and SIB indexed operands with an explicit index register
+   such as `-24(%rsp,%r15,8)` (whose positive index keeps the address >= %rsp).
 2. Any single-instruction stack subtraction larger than 4096 bytes
    (`subq $N,%rsp`, `addq $-N,%rsp`, `leaq -N(%rsp),%rsp`, or Intel
-   equivalents with `N > 4096`). Windows x64 grows the stack one 4 KiB guard
-   page at a time, so subtracting more than 4096 bytes in one step without
-   probing can skip the guard page and fault. `leaq -4096(%rsp),%rsp` is
-   exactly one page (the standard stack-probe stride) and is allowed.
+   equivalents with `N > 4096`), which can skip Windows' 4 KiB guard page.
+3. Any `push` (`pushq`/`pushl`/`pushw`/`push`, AT&T or Intel syntax, any
+   operand) followed — before any instruction that lowers `%rsp` again, pops
+   or writes `%rsp`, calls/returns/jumps, or starts a label — by an instruction
+   that raises `%rsp` by exactly the pushed size (`leaq 8(%rsp),%rsp`,
+   `addq $8,%rsp`, `subq $-8,%rsp`, or Intel / 4-byte `pushl` equivalents),
+   which leaves the pushed value below `%rsp` in the red zone.
 """
 
 from __future__ import annotations
 
+import ast
 import fnmatch
+import operator
 import pathlib
 import re
 import sys
+from collections.abc import Iterable
 
 PAGE_SIZE = 4096
 DEFAULT_ROOT = pathlib.Path(__file__).resolve().parent.parent / "rind/src/low/x86_64"
 
+Token = tuple[int, str, str]  # (line_no, kind, text)
+_CLOSE = {"(": ")", "{": "}", "[": "]"}
 
-# ---------------------------------------------------------------------------
-# Safe constant integer arithmetic evaluator for assembly displacements
-# ---------------------------------------------------------------------------
-
-_ARITH_TOKEN_RE = re.compile(r"\s*(0x[0-9a-fA-F]+|\d+|[+\-*()])")
+_BIN_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
+_UNARY_OPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
 
 def eval_int_expr(expr: str) -> int | None:
-    """Evaluate a constant integer expression using +, -, *, and parentheses.
-
-    Returns None if `expr` contains any non-constant tokens (symbols, registers).
-    """
-    tokens: list[str] = []
-    pos = 0
-    n = len(expr)
-    while pos < n:
-        if expr[pos].isspace():
-            pos += 1
-            continue
-        m = _ARITH_TOKEN_RE.match(expr, pos)
-        if not m:
-            return None
-        tokens.append(m.group(1))
-        pos = m.end()
-    if not tokens:
+    """Evaluate a constant integer expression (+, -, *, parentheses, int literals)."""
+    try:
+        node = ast.parse(expr.strip(), mode="eval").body
+    except SyntaxError:
         return None
 
-    idx = 0
-
-    def parse_expr() -> int | None:
-        nonlocal idx
-        val = parse_term()
-        if val is None:
-            return None
-        while idx < len(tokens) and tokens[idx] in ("+", "-"):
-            op = tokens[idx]
-            idx += 1
-            rhs = parse_term()
-            if rhs is None:
-                return None
-            val = val + rhs if op == "+" else val - rhs
-        return val
-
-    def parse_term() -> int | None:
-        nonlocal idx
-        val = parse_unary()
-        if val is None:
-            return None
-        while idx < len(tokens) and tokens[idx] == "*":
-            idx += 1
-            rhs = parse_unary()
-            if rhs is None:
-                return None
-            val *= rhs
-        return val
-
-    def parse_unary() -> int | None:
-        nonlocal idx
-        if idx >= len(tokens):
-            return None
-        if tokens[idx] == "+":
-            idx += 1
-            return parse_unary()
-        if tokens[idx] == "-":
-            idx += 1
-            val = parse_unary()
-            return None if val is None else -val
-        if tokens[idx] == "(":
-            idx += 1
-            val = parse_expr()
-            if val is None or idx >= len(tokens) or tokens[idx] != ")":
-                return None
-            idx += 1
-            return val
-        tok = tokens[idx]
-        idx += 1
-        try:
-            return int(tok, 0)
-        except ValueError:
-            return None
-
-    result = parse_expr()
-    if result is None or idx != len(tokens):
+    def _eval(n: ast.AST) -> int | None:
+        if isinstance(n, ast.Constant) and type(n.value) is int:
+            return n.value
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _UNARY_OPS:
+            v = _eval(n.operand)
+            return None if v is None else _UNARY_OPS[type(n.op)](v)
+        if isinstance(n, ast.BinOp) and type(n.op) in _BIN_OPS:
+            lhs, rhs = _eval(n.left), _eval(n.right)
+            return None if (lhs is None or rhs is None) else _BIN_OPS[type(n.op)](lhs, rhs)
         return None
-    return result
+
+    return _eval(node)
 
 
 # ---------------------------------------------------------------------------
@@ -127,15 +70,17 @@ def eval_int_expr(expr: str) -> int | None:
 # ---------------------------------------------------------------------------
 
 _CFG_TOKEN_RE = re.compile(r'\s*(?:([A-Za-z_][A-Za-z0-9_]*)|"([^"]*)"|([(),=]))')
+_WINDOWS_KV = {
+    "target_os": "windows",
+    "target_vendor": "pc",
+    "target_arch": "x86_64",
+    "target_family": "windows",
+}
+_WINDOWS_FLAGS = {"windows": True, "unix": False, "test": False}
 
 
 def eval_cfg_windows(expr: str) -> bool | None:
-    """Evaluate a Rust cfg(...) predicate for x86_64 Windows.
-
-    Returns True (definitely enabled on Windows), False (definitely disabled on
-    Windows), or None (unknown, e.g. feature flag — conservatively treated as
-    potentially enabled on Windows).
-    """
+    """Evaluate a Rust cfg(...) predicate for x86_64 Windows (True/False/None)."""
     tokens: list[tuple[str, str]] = []
     pos = 0
     while pos < len(expr):
@@ -155,7 +100,7 @@ def eval_cfg_windows(expr: str) -> bool | None:
 
     idx = 0
 
-    def parse_pred() -> bool | None:
+    def parse() -> bool | None:
         nonlocal idx
         if idx >= len(tokens) or tokens[idx][0] != "ID":
             return None
@@ -165,27 +110,16 @@ def eval_cfg_windows(expr: str) -> bool | None:
             idx += 1
             args: list[bool | None] = []
             while idx < len(tokens) and tokens[idx] != ("SYM", ")"):
-                args.append(parse_pred())
+                args.append(parse())
                 if idx < len(tokens) and tokens[idx] == ("SYM", ","):
                     idx += 1
-            if idx < len(tokens) and tokens[idx] == ("SYM", ")"):
-                idx += 1
+            idx += idx < len(tokens) and tokens[idx] == ("SYM", ")")
             if name == "not":
-                if len(args) != 1 or args[0] is None:
-                    return None
-                return not args[0]
+                return None if (len(args) != 1 or args[0] is None) else (not args[0])
             if name == "all":
-                if any(a is False for a in args):
-                    return False
-                if all(a is True for a in args):
-                    return True
-                return None
+                return False if any(a is False for a in args) else (True if all(a is True for a in args) else None)
             if name == "any":
-                if any(a is True for a in args):
-                    return True
-                if all(a is False for a in args):
-                    return False
-                return None
+                return True if any(a is True for a in args) else (False if all(a is False for a in args) else None)
             return None
         if idx < len(tokens) and tokens[idx] == ("SYM", "="):
             idx += 1
@@ -193,152 +127,82 @@ def eval_cfg_windows(expr: str) -> bool | None:
                 return None
             val = tokens[idx][1]
             idx += 1
-            if name == "target_os":
-                return val == "windows"
-            if name == "target_vendor":
-                return val == "pc"
-            if name == "target_arch":
-                return val == "x86_64"
-            if name == "target_family":
-                return val == "windows"
-            return None
-        if name == "windows":
-            return True
-        if name == "unix":
-            return False
-        if name == "test":
-            return False
-        return None
+            return (val == _WINDOWS_KV[name]) if name in _WINDOWS_KV else None
+        return _WINDOWS_FLAGS.get(name)
 
-    res = parse_pred()
+    res = parse()
     return res if idx == len(tokens) else None
 
 
 def combines_windows(cfgs: list[str]) -> bool:
-    """Return True if the conjunction of `cfgs` may compile on Windows x86_64."""
-    for c in cfgs:
-        if eval_cfg_windows(c) is False:
-            return False
-    return True
+    return all(eval_cfg_windows(c) is not False for c in cfgs)
 
 
 # ---------------------------------------------------------------------------
-# Lightweight Rust scanner for naked_asm! and #[cfg(...)] attributes
+# Lightweight Rust scanner for asm!/naked_asm! and #[cfg(...)] attributes
 # ---------------------------------------------------------------------------
 
+_RUST_TOK_RE = re.compile(
+    r"""
+    (?P<WS>\s+)
+    | (?P<LCOMMENT>//[^\n]*)
+    | (?P<BCOMMENT>/\*)
+    | (?P<RAWSTR>b?r(?P<HASH>\#*)"(?P<RAWBODY>.*?)"(?P=HASH))
+    | (?P<STR>b?"(?P<STRBODY>(?:\\.|[^"\\])*)")
+    | (?P<CHAR>'(?:\\(?:'|[^\n']{1,6})|[^'\\\n])')
+    | (?P<ATTR>\#\[)
+    | (?P<ID>[A-Za-z_][A-Za-z0-9_]*)
+    | (?P<SYM>.)
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+_STR_ESCAPE_RE = re.compile(r"\\(\n[ \t]*|.)")
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 
-def strip_rust_comments_and_find_spans(source: str) -> list[tuple[int, str, str]]:
-    """Tokenize Rust source enough to track braces, #[cfg(...)], and naked_asm!(...).
 
-    Returns a list of (line_no, kind, text) tokens with comments stripped.
-    """
-    tokens: list[tuple[int, str, str]] = []
+def _unescape_rust_str(body: str) -> str:
+    return _STR_ESCAPE_RE.sub(lambda m: "" if m.group(1).startswith("\n") else _ESCAPES.get(m.group(1), m.group(1)), body)
+
+
+def tokenize_rust(source: str) -> list[Token]:
+    """Tokenize Rust source enough to track braces, #[cfg(...)], and asm!/naked_asm!."""
+    tokens: list[Token] = []
     i = 0
     n = len(source)
     line = 1
     while i < n:
-        ch = source[i]
-        if ch == "\n":
-            line += 1
-            i += 1
-            continue
-        if ch.isspace():
-            i += 1
-            continue
-        # Line comment
-        if source.startswith("//", i):
-            nl = source.find("\n", i)
-            if nl == -1:
-                break
-            i = nl
-            continue
-        # Block comment (nested)
-        if source.startswith("/*", i):
-            depth = 1
-            i += 2
+        m = _RUST_TOK_RE.match(source, i)
+        assert m is not None
+        kind = m.lastgroup
+        raw = m.group(0)
+        start_line = line
+        if kind in ("WS", "LCOMMENT"):
+            line += raw.count("\n")
+            i = m.end()
+        elif kind == "BCOMMENT":
+            depth, i = 1, m.end()
             while i < n and depth > 0:
                 if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
+                    depth, i = depth + 1, i + 2
                 elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
+                    depth, i = depth - 1, i + 2
                 else:
-                    if source[i] == "\n":
-                        line += 1
+                    line += source[i] == "\n"
                     i += 1
-            continue
-        # Raw string literal: r#"..."#, br#"..."#
-        if ch == "r" or (ch == "b" and i + 1 < n and source[i + 1] == "r"):
-            j = i + (2 if ch == "b" else 1)
-            hashes = 0
-            while j < n and source[j] == "#":
-                hashes += 1
-                j += 1
-            if j < n and source[j] == '"':
-                start_line = line
-                j += 1
-                end_delim = '"' + "#" * hashes
-                end = source.find(end_delim, j)
-                if end == -1:
-                    end = n
-                content = source[j:end]
-                line += content.count("\n")
-                tokens.append((start_line, "STR", content))
-                i = end + len(end_delim)
-                continue
-        # Normal string literal
-        if ch == '"' or (ch == "b" and i + 1 < n and source[i + 1] == '"'):
-            start_line = line
-            j = i + (2 if ch == "b" else 1)
-            buf: list[str] = []
-            while j < n and source[j] != '"':
-                if source[j] == "\\" and j + 1 < n:
-                    nxt = source[j + 1]
-                    if nxt == "n":
-                        buf.append("\n")
-                    elif nxt == "t":
-                        buf.append("\t")
-                    elif nxt == "r":
-                        buf.append("\r")
-                    elif nxt == "\n":
-                        line += 1
-                        j += 2
-                        while j < n and source[j] in " \t":
-                            j += 1
-                        continue
-                    else:
-                        buf.append(nxt)
-                    j += 2
-                else:
-                    if source[j] == "\n":
-                        line += 1
-                    buf.append(source[j])
-                    j += 1
-            tokens.append((start_line, "STR", "".join(buf)))
-            i = j + 1
-            continue
-        # Char literal or lifetime
-        if ch == "'":
-            if i + 2 < n and source[i + 1] == "\\" and source[i + 2] != "\n":
-                # Escaped char literal like '\n' or '\''
-                k = source.find("'", i + 3)
-                if k != -1 and k - i <= 8:
-                    i = k + 1
-                    tokens.append((line, "OTHER", "'"))
-                    continue
-            elif i + 2 < n and source[i + 2] == "'":
-                i += 3
-                tokens.append((line, "OTHER", "'"))
-                continue
-            i += 1
-            tokens.append((line, "OTHER", "'"))
-            continue
-        # Attribute #[...]
-        if ch == "#" and i + 1 < n and source[i + 1] == "[":
-            start_line = line
-            depth = 1
-            j = i + 2
+        elif kind == "RAWSTR":
+            body = m.group("RAWBODY")
+            line += raw.count("\n")
+            tokens.append((start_line, "STR", body))
+            i = m.end()
+        elif kind == "STR":
+            line += raw.count("\n")
+            tokens.append((start_line, "STR", _unescape_rust_str(m.group("STRBODY"))))
+            i = m.end()
+        elif kind == "CHAR":
+            tokens.append((start_line, "OTHER", "'"))
+            i = m.end()
+        elif kind == "ATTR":
+            depth, j = 1, m.end()
             while j < n and depth > 0:
                 c = source[j]
                 if c == '"':
@@ -347,189 +211,41 @@ def strip_rust_comments_and_find_spans(source: str) -> list[tuple[int, str, str]
                         if source[j] == "\\":
                             j += 2
                         else:
-                            if source[j] == "\n":
-                                line += 1
+                            line += source[j] == "\n"
                             j += 1
                     j += 1
                     continue
-                if c == "[":
-                    depth += 1
-                elif c == "]":
-                    depth -= 1
-                elif c == "\n":
-                    line += 1
+                depth += (c == "[") - (c == "]")
+                line += c == "\n"
                 j += 1
-            tokens.append((start_line, "ATTR", source[i + 2 : j - 1].strip()))
+            tokens.append((start_line, "ATTR", source[m.end() : j - 1].strip()))
             i = j
-            continue
-        # Identifier
-        if ch.isalpha() or ch == "_":
-            j = i + 1
-            while j < n and (source[j].isalnum() or source[j] == "_"):
-                j += 1
-            tokens.append((line, "ID", source[i:j]))
-            i = j
-            continue
-        tokens.append((line, "SYM", ch))
-        i += 1
+        else:
+            tokens.append((start_line, kind, raw))
+            i = m.end()
     return tokens
 
 
-def extract_cfg_predicate(attr: str) -> str | None:
-    """If `attr` is `cfg(...)`, return the inner predicate string."""
-    m = re.fullmatch(r"cfg\s*\((.*)\)", attr, re.DOTALL)
-    return m.group(1).strip() if m else None
-
-
-def find_matching_delim(tokens: list[tuple[int, str, str]], start: int, open_sym: str, close_sym: str) -> int:
-    """Given tokens[start] == (_, 'SYM', open_sym), return index of matching close_sym."""
+def find_matching_delim(tokens: list[Token], start: int) -> int:
+    open_sym = tokens[start][2]
+    close_sym = _CLOSE[open_sym]
     depth = 1
     i = start + 1
     while i < len(tokens) and depth > 0:
         if tokens[i][1] == "SYM":
-            if tokens[i][2] == open_sym:
-                depth += 1
-            elif tokens[i][2] == close_sym:
-                depth -= 1
+            depth += (tokens[i][2] == open_sym) - (tokens[i][2] == close_sym)
         i += 1
     return i - 1
 
 
-def parse_naked_asm_sites(
-    rs_path: pathlib.Path,
-) -> tuple[list[tuple[pathlib.Path, bool]], list[tuple[list[str], bool]], list[tuple[int, str]]]:
-    """Scan a Rust file for `naked_asm!` invocations.
-
-    Returns:
-      - direct_s_files: list of (resolved .s path, compiles_on_windows)
-      - macro_concat_patterns: list of (glob patterns relative to rs_path.parent, compiles_on_windows)
-      - inline_win_asm: list of (line_no, asm_text) for Windows-enabled inline naked_asm! blocks
-    """
-    source = rs_path.read_text(encoding="utf-8")
-    if "naked_asm" not in source:
-        return [], [], []
-
-    tokens = strip_rust_comments_and_find_spans(source)
-    direct_s: list[tuple[pathlib.Path, bool]] = []
-    macro_globs: list[tuple[list[str], bool]] = []
-    inline_asm: list[tuple[int, str]] = []
-
-    # Collect subdirectories under rs_path.parent that appear as string literals in
-    # this file, so `concat!($dir, "/", ...)` resolves to only the dirs this file names.
-    subdir_names = {p.name for p in rs_path.parent.iterdir() if p.is_dir()} if rs_path.parent.is_dir() else set()
-    referenced_subdirs = sorted({tok[2] for tok in tokens if tok[1] == "STR" and tok[2] in subdir_names})
-
-    # Stack of active brace-scoped cfg lists, plus pending attributes for the next item/stmt.
-    scope_cfgs: list[list[str]] = []
-    pending_cfgs: list[str] = []
-
-    i = 0
-    while i < len(tokens):
-        line_no, kind, text = tokens[i]
-        if kind == "ATTR":
-            pred = extract_cfg_predicate(text)
-            if pred is not None:
-                pending_cfgs.append(pred)
-            i += 1
-            continue
-
-        if kind == "SYM" and text == "{":
-            scope_cfgs.append(pending_cfgs)
-            pending_cfgs = []
-            i += 1
-            continue
-
-        if kind == "SYM" and text == "}":
-            if scope_cfgs:
-                scope_cfgs.pop()
-            pending_cfgs = []
-            i += 1
-            continue
-
-        if kind == "SYM" and text == ";":
-            pending_cfgs = []
-            i += 1
-            continue
-
-        # Detect `naked_asm!(...)` or `naked_asm!{...}`
-        if (
-            kind == "ID"
-            and text == "naked_asm"
-            and i + 2 < len(tokens)
-            and tokens[i + 1][1] == "SYM"
-            and tokens[i + 1][2] == "!"
-            and tokens[i + 2][1] == "SYM"
-            and tokens[i + 2][2] in ("(", "{", "[")
-        ):
-            open_sym = tokens[i + 2][2]
-            close_sym = {"(": ")", "{": "}", "[": "]"}[open_sym]
-            end = find_matching_delim(tokens, i + 2, open_sym, close_sym)
-            body = tokens[i + 3 : end]
-
-            eff_cfgs = [c for frame in scope_cfgs for c in frame] + pending_cfgs
-            win_enabled = combines_windows(eff_cfgs)
-            pending_cfgs = []
-
-            # Inspect arguments inside naked_asm!(...)
-            j = 0
-            saw_include = False
-            while j < len(body):
-                b_line, b_kind, b_text = body[j]
-                if (
-                    b_kind == "ID"
-                    and b_text == "include_str"
-                    and j + 2 < len(body)
-                    and body[j + 1][2] == "!"
-                    and body[j + 2][2] == "("
-                ):
-                    saw_include = True
-                    inc_end = find_matching_delim(body, j + 2, "(", ")")
-                    inc_args = body[j + 3 : inc_end]
-                    if len(inc_args) == 1 and inc_args[0][1] == "STR":
-                        rel = inc_args[0][2]
-                        if rel.endswith(".s"):
-                            direct_s.append(((rs_path.parent / rel).resolve(), win_enabled))
-                    elif (
-                        len(inc_args) >= 3
-                        and inc_args[0][1] == "ID"
-                        and inc_args[0][2] == "concat"
-                        and inc_args[1][2] == "!"
-                        and inc_args[2][2] == "("
-                    ):
-                        c_end = find_matching_delim(inc_args, 2, "(", ")")
-                        c_args = inc_args[3:c_end]
-                        globs = resolve_concat_globs(c_args, referenced_subdirs)
-                        if globs:
-                            macro_globs.append((globs, win_enabled))
-                    j = inc_end + 1
-                    continue
-
-                if b_kind == "STR" and win_enabled and not saw_include:
-                    # Template string literal in inline naked_asm! (skip operand names
-                    # after `=` or `options(...)`).
-                    prev_sym = body[j - 1][2] if j > 0 else ","
-                    if prev_sym in (",", "(") or j == 0:
-                        inline_asm.append((b_line, b_text))
-                j += 1
-
-            i = end + 1
-            continue
-
-        i += 1
-
-    return direct_s, macro_globs, inline_asm
-
-
-def resolve_concat_globs(c_args: list[tuple[int, str, str]], referenced_subdirs: list[str]) -> list[str]:
-    """Turn arguments of `concat!(...)` into relative glob patterns for `.s` files."""
-    # Split c_args by top-level commas
-    parts: list[list[tuple[int, str, str]]] = []
-    cur: list[tuple[int, str, str]] = []
+def split_top_level_commas(tokens: list[Token]) -> list[list[Token]]:
+    parts: list[list[Token]] = []
+    cur: list[Token] = []
     depth = 0
-    for tok in c_args:
-        if tok[1] == "SYM" and tok[2] in ("(", "[", "{"):
+    for tok in tokens:
+        if tok[1] == "SYM" and tok[2] in "([{":
             depth += 1
-        elif tok[1] == "SYM" and tok[2] in (")", "]", "}"):
+        elif tok[1] == "SYM" and tok[2] in ")]}":
             depth -= 1
         elif tok[1] == "SYM" and tok[2] == "," and depth == 0:
             if cur:
@@ -539,11 +255,89 @@ def resolve_concat_globs(c_args: list[tuple[int, str, str]], referenced_subdirs:
         cur.append(tok)
     if cur:
         parts.append(cur)
+    return parts
 
-    # Build pattern segments; if the first segment is a macro metavariable like `$dir`
-    # followed by `"/"`, expand it over `referenced_subdirs`.
-    prefixes = [""]
-    start_idx = 0
+
+def extract_zero_arg_macros(tokens: list[Token]) -> dict[str, list[Token]]:
+    """Collect single-arm zero-arg `macro_rules! NAME { () => { ... } }` definitions."""
+    macros: dict[str, list[Token]] = {}
+    i, n = 0, len(tokens)
+    while i + 4 < n:
+        if (
+            tokens[i][1] == "ID"
+            and tokens[i][2] == "macro_rules"
+            and tokens[i + 1][2] == "!"
+            and tokens[i + 2][1] == "ID"
+            and tokens[i + 3][1] == "SYM"
+            and tokens[i + 3][2] in _CLOSE
+        ):
+            end = find_matching_delim(tokens, i + 3)
+            body = tokens[i + 4 : end]
+            if (
+                len(body) >= 6
+                and [t[2] for t in body[:4]] == ["(", ")", "=", ">"]
+                and body[4][1] == "SYM"
+                and body[4][2] in _CLOSE
+            ):
+                arm_end = find_matching_delim(body, 4)
+                rest = body[arm_end + 1 :]
+                if not rest or (len(rest) == 1 and rest[0][2] == ";"):
+                    macros[tokens[i + 2][2]] = body[5:arm_end]
+            i = end + 1
+            continue
+        i += 1
+    return macros
+
+
+def eval_template_tokens(tokens: list[Token], macros: dict[str, list[Token]], depth: int = 0) -> str:
+    """Expand string literals, `Q!`, `concat!`, `Label!`, and zero-arg macros into asm text."""
+    if depth > 16:
+        return ""
+    out: list[str] = []
+    j, n = 0, len(tokens)
+    while j < n:
+        _, kind, text = tokens[j]
+        if kind == "STR":
+            out.append(text)
+            j += 1
+        elif (
+            kind == "ID"
+            and j + 2 < n
+            and tokens[j + 1][2] == "!"
+            and tokens[j + 2][1] == "SYM"
+            and tokens[j + 2][2] in _CLOSE
+        ):
+            end = find_matching_delim(tokens, j + 2)
+            inner = tokens[j + 3 : end]
+            if text in ("Q", "concat"):
+                out.append(eval_template_tokens(inner, macros, depth + 1))
+            elif text == "Label":
+                out.append("L0")
+            elif not inner and text in macros:
+                out.append(eval_template_tokens(macros[text], macros, depth + 1))
+            j = end + 1
+        else:
+            j += 1
+    return "".join(out)
+
+
+def is_template_arg(arg: list[Token]) -> bool:
+    """Return True if an `asm!`/`naked_asm!` argument is a template string or macro call."""
+    if not arg:
+        return False
+    if arg[0][1] == "STR":
+        return True
+    if arg[0][1] != "ID":
+        return False
+    j = 1
+    while j + 2 < len(arg) and arg[j][2] == ":" and arg[j + 1][2] == ":" and arg[j + 2][1] == "ID":
+        j += 3
+    return j < len(arg) and arg[j][1] == "SYM" and arg[j][2] == "!"
+
+
+def resolve_concat_globs(c_args: list[Token], referenced_subdirs: list[str]) -> list[str]:
+    parts = split_top_level_commas(c_args)
+    prefixes, start_idx = [""], 0
     if (
         len(parts) >= 2
         and len(parts[0]) == 2
@@ -554,181 +348,256 @@ def resolve_concat_globs(c_args: list[tuple[int, str, str]], referenced_subdirs:
     ):
         prefixes = [f"{d}/" for d in referenced_subdirs] if referenced_subdirs else ["*/"]
         start_idx = 2
+    suffix = "".join(p[0][2] if (len(p) == 1 and p[0][1] == "STR") else "*" for p in parts[start_idx:])
+    return [p + suffix for p in prefixes] if suffix.endswith(".s") else []
 
-    suffix = ""
-    for part in parts[start_idx:]:
-        if len(part) == 1 and part[0][1] == "STR":
-            suffix += part[0][2]
+
+def parse_asm_sites(
+    rs_path: pathlib.Path,
+) -> tuple[list[tuple[pathlib.Path, bool]], list[tuple[list[str], bool]], list[list[tuple[int, str]]]]:
+    """Scan a Rust file for `naked_asm!` and `asm!` invocations."""
+    source = rs_path.read_text(encoding="utf-8")
+    if "asm!" not in source:
+        return [], [], []
+
+    tokens = tokenize_rust(source)
+    macros = extract_zero_arg_macros(tokens)
+    direct_s: list[tuple[pathlib.Path, bool]] = []
+    macro_globs: list[tuple[list[str], bool]] = []
+    inline_blocks: list[list[tuple[int, str]]] = []
+
+    subdir_names = {p.name for p in rs_path.parent.iterdir() if p.is_dir()} if rs_path.parent.is_dir() else set()
+    referenced_subdirs = sorted({tok[2] for tok in tokens if tok[1] == "STR" and tok[2] in subdir_names})
+
+    scope_cfgs: list[list[str]] = []
+    pending_cfgs: list[str] = []
+
+    i = 0
+    while i < len(tokens):
+        _, kind, text = tokens[i]
+        if kind == "ATTR":
+            if m := re.fullmatch(r"cfg\s*\((.*)\)", text, re.DOTALL):
+                pending_cfgs.append(m.group(1).strip())
+            i += 1
+        elif kind == "SYM" and text == "{":
+            scope_cfgs.append(pending_cfgs)
+            pending_cfgs = []
+            i += 1
+        elif kind == "SYM" and text == "}":
+            if scope_cfgs:
+                scope_cfgs.pop()
+            pending_cfgs = []
+            i += 1
+        elif kind == "SYM" and text == ";":
+            pending_cfgs = []
+            i += 1
+        elif (
+            kind == "ID"
+            and text in ("naked_asm", "asm")
+            and i + 2 < len(tokens)
+            and tokens[i + 1][2] == "!"
+            and tokens[i + 2][1] == "SYM"
+            and tokens[i + 2][2] in _CLOSE
+        ):
+            end = find_matching_delim(tokens, i + 2)
+            body = tokens[i + 3 : end]
+            win_enabled = combines_windows([c for frame in scope_cfgs for c in frame] + pending_cfgs)
+            pending_cfgs = []
+
+            segments: list[tuple[int, str]] = []
+            for arg in split_top_level_commas(body):
+                if not is_template_arg(arg):
+                    break
+                if len(arg) >= 4 and arg[0][1] == "ID" and arg[0][2] == "include_str" and arg[1][2] == "!" and arg[2][2] == "(":
+                    inc_args = arg[3 : find_matching_delim(arg, 2)]
+                    if len(inc_args) == 1 and inc_args[0][1] == "STR" and inc_args[0][2].endswith(".s"):
+                        direct_s.append(((rs_path.parent / inc_args[0][2]).resolve(), win_enabled))
+                    elif (
+                        len(inc_args) >= 3
+                        and inc_args[0][1] == "ID"
+                        and inc_args[0][2] == "concat"
+                        and inc_args[1][2] == "!"
+                        and inc_args[2][2] == "("
+                    ):
+                        globs = resolve_concat_globs(inc_args[3 : find_matching_delim(inc_args, 2)], referenced_subdirs)
+                        if globs:
+                            macro_globs.append((globs, win_enabled))
+                elif win_enabled:
+                    expanded = eval_template_tokens(arg, macros)
+                    if expanded:
+                        segments.append((arg[0][0], expanded))
+
+            if segments:
+                inline_blocks.append(segments)
+            i = end + 1
         else:
-            suffix += "*"
-    if not suffix.endswith(".s"):
-        return []
-    return [p + suffix for p in prefixes]
+            i += 1
+
+    return direct_s, macro_globs, inline_blocks
 
 
 # ---------------------------------------------------------------------------
 # Assembly instruction scanner for red-zone accesses and >4 KiB stack subs
 # ---------------------------------------------------------------------------
 
-# AT&T memory operand with %rsp base and NO index register: `<disp>(%rsp)`
-# Disallows a comma before `)` so SIB indexed forms like `-24(%rsp,%r15,8)` are
-# excluded (their positive index register keeps the effective address >= %rsp).
+# AT&T memory operand `<disp>(%rsp)` with no index register (excludes SIB forms like `-24(%rsp,%r15,8)`).
 _ATT_RSP_MEM_RE = re.compile(r"(?<![A-Za-z0-9_.$%])([+\-0-9a-fA-FxX*\s()]+)\(\s*%rsp\s*\)")
-
-# Intel memory operand `[...]` referencing `rsp` without another register.
 _INTEL_BRACKET_RE = re.compile(r"\[([^\]]+)\]")
 _REGISTER_RE = re.compile(
     r"\b(?:r(?:[abcd]x|[sb]p|[sd]i|[89]|1[0-5])[dwb]?|e(?:[abcd]x|[sb]p|[sd]i)|[abcd][hlx]|[sb]pl|[sd]il|rip)\b",
     re.IGNORECASE,
 )
 
-# AT&T stack pointer immediate adjustments: subq $EXPR, %rsp | addq $EXPR, %rsp | leaq DISP(%rsp), %rsp
-_ATT_SUB_RSP_RE = re.compile(r"^\s*sub[ql]?\s+\$([^,]+),\s*%rsp\b", re.IGNORECASE)
-_ATT_ADD_RSP_RE = re.compile(r"^\s*add[ql]?\s+\$([^,]+),\s*%rsp\b", re.IGNORECASE)
+# Constant %rsp / rsp adjustments (AT&T and Intel).
+_ATT_ADD_SUB_RSP_RE = re.compile(r"^\s*(sub|add)[ql]?\s+\$([^,]+),\s*%rsp\b", re.IGNORECASE)
 _ATT_LEA_RSP_RE = re.compile(r"^\s*lea[ql]?\s+([+\-0-9a-fA-FxX*\s()]+)\(\s*%rsp\s*\),\s*%rsp\b", re.IGNORECASE)
-
-# Intel stack pointer immediate adjustments: sub rsp, EXPR | add rsp, EXPR | lea rsp, [rsp +/- EXPR]
-_INTEL_SUB_RSP_RE = re.compile(r"^\s*sub\s+rsp\s*,\s*([^,]+)$", re.IGNORECASE)
-_INTEL_ADD_RSP_RE = re.compile(r"^\s*add\s+rsp\s*,\s*([^,]+)$", re.IGNORECASE)
+_INTEL_ADD_SUB_RSP_RE = re.compile(r"^\s*(sub|add)\s+rsp\s*,\s*([^,]+)$", re.IGNORECASE)
 _INTEL_LEA_RSP_RE = re.compile(r"^\s*lea\s+rsp\s*,\s*\[([^\]]+)\]\s*$", re.IGNORECASE)
 
-# Leading label(s): `.Lfoo:` or `20:`
 _LABEL_RE = re.compile(r"^(?:\s*[A-Za-z0-9_.$]+:\s*)+")
 _LEA_MNEMONIC_RE = re.compile(r"^\s*lea[qlwb]?\b", re.IGNORECASE)
-
-
-def strip_asm_comments(line: str) -> str:
-    """Strip `# ...` and `// ...` comments from an assembly line."""
-    for marker in ("//", "#"):
-        idx = line.find(marker)
-        if idx != -1:
-            line = line[:idx]
-    return line
+_PUSH_RE = re.compile(r"^\s*push(?:(q|l|w)?\s+\S|(fq|f)\b)", re.IGNORECASE)
+_CLEAR_PUSH_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:pop(?:q|l|w|fq|f)?|callq?|retq?|leaveq?|jmpq?)\b"
+    r"|(?:and|mov|xchg|sub|add)[ql]?\s+[^,]+,\s*%rsp\b"
+    r"|(?:and|mov|xchg|sub|add)\s+rsp\s*,"
+    r")",
+    re.IGNORECASE,
+)
 
 
 def parse_intel_rsp_offset(bracket_inner: str) -> int | None:
     """If `bracket_inner` is `[rsp +/- const]` with no other register, return the signed offset."""
-    # Remove optional size qualifiers (rare inside brackets, e.g. masm) and check registers.
-    regs = [m.group(0).lower() for m in _REGISTER_RE.finditer(bracket_inner)]
-    if regs != ["rsp"]:
+    if [m.group(0).lower() for m in _REGISTER_RE.finditer(bracket_inner)] != ["rsp"]:
         return None
-    # Strip the single `rsp` token; what remains must be a constant expression
-    # (possibly empty, meaning offset 0).
     rest = re.sub(r"\brsp\b", "", bracket_inner, count=1, flags=re.IGNORECASE).strip()
     if not rest:
         return 0
-    # If `rsp` appeared after a `+` (e.g. `-8 + rsp`), strip trailing `+`.
-    if rest.endswith("+"):
-        rest = rest[:-1].strip()
-    return eval_int_expr(rest)
+    return eval_int_expr(rest[:-1] if rest.endswith("+") else rest)
 
 
-def check_asm_text(source_label: str, text: str, base_line: int = 1) -> list[str]:
-    """Scan assembly text and return a list of violation descriptions."""
+def rsp_delta(stmt: str) -> int | None:
+    """If `stmt` adjusts `%rsp`/`rsp` by a constant immediate, return the signed byte delta."""
+    for regex in (_ATT_ADD_SUB_RSP_RE, _INTEL_ADD_SUB_RSP_RE):
+        if m := regex.match(stmt):
+            val = eval_int_expr(m.group(2))
+            if val is None:
+                return None
+            return -val if m.group(1).lower() == "sub" else val
+    if m := _ATT_LEA_RSP_RE.match(stmt):
+        return eval_int_expr(m.group(1))
+    if m := _INTEL_LEA_RSP_RE.match(stmt):
+        return parse_intel_rsp_offset(m.group(1))
+    return None
+
+
+def push_size(stmt: str) -> int | None:
+    """If `stmt` is a push instruction, return its pushed byte width (2, 4, or 8)."""
+    m = _PUSH_RE.match(stmt)
+    if not m:
+        return None
+    suffix = (m.group(1) or "").lower()
+    if suffix == "l" or (not suffix and re.search(r"\bdword\b", stmt, re.IGNORECASE)):
+        return 4
+    if suffix == "w" or (not suffix and re.search(r"\bword\b", stmt, re.IGNORECASE)):
+        return 2
+    return 8
+
+
+def expand_segments_to_lines(segments: Iterable[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Strip `/* ... */` comments and expand `(base_line, text)` segments to `(line_no, line)`."""
+    lines: list[tuple[int, str]] = []
+    for base_line, text in segments:
+        stripped = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)
+        for offset, raw_line in enumerate(stripped.splitlines()):
+            lines.append((base_line + offset, raw_line))
+    return lines
+
+
+def check_asm_lines(source_label: str, lines: Iterable[tuple[int, str]]) -> list[str]:
+    """Scan `(line_no, line)` assembly entries and return a list of violation descriptions."""
     violations: list[str] = []
-    # Strip /* ... */ block comments while preserving line count.
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)
+    # Tracks an active push `(line_no, stmt, size_bytes)` whose pushed slot would sit
+    # below `%rsp` (in the red zone) if `%rsp` is raised by `size_bytes`.
+    pending_push: tuple[int, str, int] | None = None
 
-    for offset, raw_line in enumerate(text.splitlines()):
-        line_no = base_line + offset
-        cleaned = strip_asm_comments(raw_line)
+    for line_no, raw_line in lines:
+        cleaned = raw_line.split("//", 1)[0].split("#", 1)[0]
         for stmt in cleaned.split(";"):
-            stmt = _LABEL_RE.sub("", stmt).strip()
+            stmt = stmt.strip()
+            if not stmt:
+                continue
+            if _LABEL_RE.match(stmt):
+                pending_push = None
+                stmt = _LABEL_RE.sub("", stmt).strip()
             if not stmt or stmt.startswith("."):
                 continue
-            if "rsp" not in stmt.lower():
+
+            # Checks 2 (>4 KiB stack sub) and 3 (push + %rsp raise by pushed size).
+            if "rsp" in stmt.lower():
+                delta = rsp_delta(stmt)
+                if delta is not None:
+                    if delta < -PAGE_SIZE:
+                        violations.append(
+                            f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction "
+                            f"({-delta} bytes): {stmt}"
+                        )
+                    elif pending_push is not None and delta == pending_push[2]:
+                        p_line, p_stmt, p_size = pending_push
+                        violations.append(
+                            f"{source_label}:{line_no}: push ({p_stmt} at line {p_line}) followed by "
+                            f"+{p_size}-byte %rsp raise leaves pushed slot in red zone: {stmt}"
+                        )
+                    if delta != 0:
+                        pending_push = None
+                    continue
+
+            if (p_sz := push_size(stmt)) is not None:
+                pending_push = (line_no, stmt, p_sz)
+            elif _CLEAR_PUSH_RE.match(stmt):
+                pending_push = None
+
+            if "rsp" not in stmt.lower() or _LEA_MNEMONIC_RE.match(stmt):
                 continue
 
-            # --- Check 2: >4 KiB single-step stack subtractions ---
-            if m := _ATT_SUB_RSP_RE.match(stmt):
-                val = eval_int_expr(m.group(1))
-                if val is not None and val > PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({val} bytes): {stmt}"
-                    )
-                    continue
-            if m := _ATT_ADD_RSP_RE.match(stmt):
-                val = eval_int_expr(m.group(1))
-                if val is not None and val < -PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({-val} bytes): {stmt}"
-                    )
-                    continue
-            if m := _ATT_LEA_RSP_RE.match(stmt):
-                val = eval_int_expr(m.group(1))
-                if val is not None and val < -PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({-val} bytes): {stmt}"
-                    )
-                # `lea` does not access memory, so never treat it as a red-zone access.
-                continue
-
-            if m := _INTEL_SUB_RSP_RE.match(stmt):
-                val = eval_int_expr(m.group(1))
-                if val is not None and val > PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({val} bytes): {stmt}"
-                    )
-                    continue
-            if m := _INTEL_ADD_RSP_RE.match(stmt):
-                val = eval_int_expr(m.group(1))
-                if val is not None and val < -PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({-val} bytes): {stmt}"
-                    )
-                    continue
-            if m := _INTEL_LEA_RSP_RE.match(stmt):
-                val = parse_intel_rsp_offset(m.group(1))
-                if val is not None and val < -PAGE_SIZE:
-                    violations.append(
-                        f"{source_label}:{line_no}: unprobed >{PAGE_SIZE}-byte stack subtraction ({-val} bytes): {stmt}"
-                    )
-                continue
-
-            # `lea` into any other register does not access memory.
-            if _LEA_MNEMONIC_RE.match(stmt):
-                continue
-
-            # --- Check 1: negative %rsp / rsp memory operands ---
+            # Check 1: negative %rsp / rsp memory operands.
             for m in _ATT_RSP_MEM_RE.finditer(stmt):
-                disp_str = m.group(1).strip()
-                val = eval_int_expr(disp_str)
+                val = eval_int_expr(m.group(1))
                 if val is not None and val < 0:
-                    violations.append(
-                        f"{source_label}:{line_no}: negative %rsp memory operand ({val}(%rsp)): {stmt}"
-                    )
+                    violations.append(f"{source_label}:{line_no}: negative %rsp memory operand ({val}(%rsp)): {stmt}")
 
             for m in _INTEL_BRACKET_RE.finditer(stmt):
                 val = parse_intel_rsp_offset(m.group(1))
                 if val is not None and val < 0:
-                    violations.append(
-                        f"{source_label}:{line_no}: negative rsp memory operand ([rsp {val}]): {stmt}"
-                    )
+                    violations.append(f"{source_label}:{line_no}: negative rsp memory operand ([rsp {val}]): {stmt}")
 
     return violations
 
 
+def check_asm_text(source_label: str, text: str, base_line: int = 1) -> list[str]:
+    """Scan assembly text and return a list of violation descriptions."""
+    return check_asm_lines(source_label, expand_segments_to_lines([(base_line, text)]))
+
+
 def collect_windows_targets(
     x86_root: pathlib.Path,
-) -> tuple[list[pathlib.Path], list[tuple[pathlib.Path, int, str]], list[str]]:
-    """Discover all `.s` files and inline `naked_asm!` blocks compiled on Windows x64."""
+) -> tuple[list[pathlib.Path], list[tuple[pathlib.Path, list[tuple[int, str]]]], list[str]]:
+    """Discover all `.s` files and inline `asm!`/`naked_asm!` blocks compiled on Windows x64."""
     x86_root = x86_root.resolve()
     all_s_files = sorted(p.resolve() for p in x86_root.rglob("*.s"))
     win_s: set[pathlib.Path] = set()
     non_win_s: set[pathlib.Path] = set()
-    inline_blocks: list[tuple[pathlib.Path, int, str]] = []
+    inline_blocks: list[tuple[pathlib.Path, list[tuple[int, str]]]] = []
     errors: list[str] = []
 
     for rs_path in sorted(x86_root.rglob("*.rs")):
-        direct_s, macro_globs, inline_asm = parse_naked_asm_sites(rs_path)
+        direct_s, macro_globs, blocks = parse_asm_sites(rs_path)
         for s_path, win_enabled in direct_s:
             if not s_path.is_file():
                 errors.append(f"{rs_path}: missing included assembly file {s_path}")
                 continue
-            if win_enabled:
-                win_s.add(s_path)
-            else:
-                non_win_s.add(s_path)
+            (win_s if win_enabled else non_win_s).add(s_path)
 
         for globs, win_enabled in macro_globs:
             matched_any = False
@@ -739,23 +608,16 @@ def collect_windows_targets(
                     continue
                 if any(fnmatch.fnmatch(rel, g) for g in globs):
                     matched_any = True
-                    if win_enabled:
-                        win_s.add(s_path)
-                    else:
-                        non_win_s.add(s_path)
+                    (win_s if win_enabled else non_win_s).add(s_path)
             if not matched_any:
                 errors.append(f"{rs_path}: macro include_str! pattern(s) {globs} matched no .s files")
 
-        for line_no, asm_text in inline_asm:
-            inline_blocks.append((rs_path, line_no, asm_text))
+        for segments in blocks:
+            inline_blocks.append((rs_path, segments))
 
-    # Any `.s` file not matched by any Rust include site at all (for example,
-    # generator inputs or standalone helpers): check non-.apple.s files defensively
-    # so nothing slips through if a new include pattern is added.
     for s_path in all_s_files:
-        if s_path not in win_s and s_path not in non_win_s:
-            if not s_path.name.endswith(".apple.s"):
-                win_s.add(s_path)
+        if s_path not in win_s and s_path not in non_win_s and not s_path.name.endswith(".apple.s"):
+            win_s.add(s_path)
 
     return sorted(win_s), inline_blocks, errors
 
@@ -764,18 +626,17 @@ def check_tree(x86_root: pathlib.Path) -> tuple[list[str], int, int]:
     """Run the full check over `x86_root`. Returns (violations, s_count, inline_count)."""
     win_s, inline_blocks, violations = collect_windows_targets(x86_root)
     repo_root = x86_root.parent.parent.parent.parent
+
+    def rel_label(path: pathlib.Path) -> str:
+        try:
+            return path.relative_to(repo_root).as_posix()
+        except ValueError:
+            return path.as_posix()
+
     for s_path in win_s:
-        try:
-            label = s_path.relative_to(repo_root).as_posix()
-        except ValueError:
-            label = s_path.as_posix()
-        violations.extend(check_asm_text(label, s_path.read_text(encoding="utf-8")))
-    for rs_path, line_no, asm_text in inline_blocks:
-        try:
-            label = rs_path.relative_to(repo_root).as_posix()
-        except ValueError:
-            label = rs_path.as_posix()
-        violations.extend(check_asm_text(label, asm_text, base_line=line_no))
+        violations.extend(check_asm_text(rel_label(s_path), s_path.read_text(encoding="utf-8")))
+    for rs_path, segments in inline_blocks:
+        violations.extend(check_asm_lines(rel_label(rs_path), expand_segments_to_lines(segments)))
     return violations, len(win_s), len(inline_blocks)
 
 
@@ -792,13 +653,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {v}", file=sys.stderr)
         print(
             f"admin/check-windows-redzone: {len(violations)} violation(s) across "
-            f"{s_count} Windows x86_64 .s files and {inline_count} inline naked_asm! blocks",
+            f"{s_count} Windows x86_64 .s files and {inline_count} inline asm!/naked_asm! blocks",
             file=sys.stderr,
         )
         return 1
     print(
         f"admin/check-windows-redzone: ok ({s_count} Windows x86_64 .s files, "
-        f"{inline_count} inline naked_asm! blocks)"
+        f"{inline_count} inline asm!/naked_asm! blocks)"
     )
     return 0
 
