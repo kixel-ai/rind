@@ -329,7 +329,7 @@ impl<A: MlKem> DecapsulationKey<A> {
     /// a key loaded so has no seed to give back.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
         let bytes = A::DecapKeyBytes::from_slice(bytes).ok_or(KeyFormatError::WrongLength)?;
-        mlkem::DecapKey::parse(&bytes).map(|key| Self::from_parts(key, None))
+        Ok(Self::from_parts(mlkem::DecapKey::parse(&bytes)?, None))
     }
 
     /// Encodes the key as FIPS 203's expanded form, which [`Self::new`]
@@ -410,7 +410,9 @@ impl<A: Algorithm> EncapsulationKey<A> {
     /// Fails with [`Error::KeyRejected`] for the wrong length, or if its
     /// ML-KEM key fails FIPS-203's modulus check.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        A::parse_encapsulation_key(Internal(()), bytes).map(|key| Self { key })
+        Ok(Self {
+            key: A::parse_encapsulation_key(Internal(()), bytes)?,
+        })
     }
 
     /// Encapsulates a fresh random secret, returning the ciphertext to send

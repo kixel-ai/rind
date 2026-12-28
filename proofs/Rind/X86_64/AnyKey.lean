@@ -160,10 +160,10 @@ impl KeyPair {
             } else {
                 return Err(KeyFormatError::UnsupportedCurve.into());
             };
-            return ecdsa::KeyPair::from_pkcs8(signing, der).map(variant);
+            return Ok(variant(ecdsa::KeyPair::from_pkcs8(signing, der)?));
         }
         if *id == oid::id_ed25519 {
-            return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
+            return Ok(Self::Ed25519(ed25519::KeyPair::from_pkcs8(der)?));
         }
         if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
             return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));

@@ -300,7 +300,7 @@ macro_rules! on_key {
 }
 
 fn parse_ecdsa<C: EcdsaCurve, H: SignatureHash, E: Encoding>(point: &[u8]) -> Result<Key, Error> {
-    EcdsaVerifier::<C>::parse::<H, E>(point).map(C::key)
+    Ok(C::key(EcdsaVerifier::<C>::parse::<H, E>(point)?))
 }
 
 /// An ECDSA verification algorithm: a curve, a hash, and a signature

@@ -2310,9 +2310,8 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
   step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  simp only [core.result.Result.map,
-    
-    high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr; subst hr; simp
@@ -2409,8 +2408,9 @@ theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource 
   rw [generate_loop_eq]
   step with hk as ⟨r, rng', hk, he, hn⟩
   rcases r with k | e <;>
-    simp only [core.result.Result.map, mid.p256.StaticPrivateKey.constructor,
-      P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once, bind_ok, WP.spec_ok] <;>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_ok, bind_tc_ok, WP.spec_ok] <;>
     exact ⟨⟨hk, he⟩, hn⟩
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in

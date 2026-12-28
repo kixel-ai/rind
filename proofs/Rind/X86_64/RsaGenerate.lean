@@ -203,15 +203,14 @@ theorem rsa_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()
   unfold high.rsa.SigningKey.generate mid.rsa_priv.RsaPrivateKey.generate
   refine .bind (.any _) fun _ _ => ?_
   refine .bind (generate_key_yields _ _ h held hi hl s () ()) fun ⟨r, _, _⟩ hr => ?_
-  rcases r with key | e
-  · simp only [core.result.Result.map, uncurry_apply_pair, bind_ok, high.rsa.SigningKey.constructor,
-      P.Insts.CoreOpsFunctionFnOnceTupleRsaPrivateKeySigningKey.call_once]
-    refine .ok ?_
+  rcases r with key | e <;>
+    simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  · refine .ok ?_
     rintro key h
     cases h
     exact hr key rfl
-  · simp only [core.result.Result.map, uncurry_apply_pair]
-    exact .ok (by simp)
+  · exact .ok (by simp)
 
 /-- `KeyPair::generate`. -/
 def high.signature.rsa.KeyPair.generate (s : mid.rsa_key_size.RsaKeySize) :

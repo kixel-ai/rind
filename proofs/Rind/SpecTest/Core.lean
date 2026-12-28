@@ -66,11 +66,6 @@ def cloneByte : core.clone.Clone U8 where
   clone := fun x => .ok (byte (x.val + 1))
   clone_from := fun _ x => .ok (byte (x.val + 1))
 
-def renderResult {T E : Type} (showOk : T → String) (showErr : E → String) :
-    core.result.Result T E → String
-  | .Ok x => pair "1" (showOk x)
-  | .Err x => pair "0" (showErr x)
-
 /-- A stateful closure mirroring the Rust oracle's `step`: it panics once its
 state reaches 255, and otherwise maps `x` to `x + state` and bumps the state. -/
 def stepFn {B : Type} (out : U8 → B) : core.ops.function.FnMut U8 U8 B where
@@ -121,9 +116,6 @@ def answer (hex : List (BitVec 8) → String)
     pair (bytes (c.val.flatMap Std.Array.val)) (bytes s.val)
   match op with
   | "core.result.Result.ok" => encode (optional u8n) (core.result.Result.ok result)
-  | "core.result.Result.map" =>
-    let f : core.ops.function.FnOnce U8 U8 U8 := ⟨fun y x => x + y⟩
-    encode (renderResult u8n u8n) (core.result.Result.map f result y8)
   | "core.slice.Slice.first" => encode (optional u8n) (core.slice.Slice.first a)
   | "core.option.OptionShared0T.copied" =>
     encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)

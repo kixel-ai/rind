@@ -792,7 +792,7 @@ class SignatureTests(unittest.TestCase):
         # the next replay, ✓ or not.
         signed = self.SHIM._replace(declaration="core.slice.Slice.as_chunks")
         core = (ROOT / "proofs/Rind/Core/Basic.lean").read_text()
-        under = "Rind.Core.Basic:core.result.Result.map"
+        under = "Rind.Core.Basic:core.slice.Slice.first"
         texts = {key: core[core.index(f"def {key.partition(':')[2]} "):].partition("\n\n")[0] for key in (signed.key, under)}
         for edited_key in (None, signed.key, under):
             records = {key: self.RECORD | {"source": text + " id" * (key == edited_key)} for key, text in texts.items()}
@@ -1117,7 +1117,7 @@ make! {
     def test_checks_each_source(self):
         check = LEDGER["check_foundation_sources"]
         check()
-        shim, rust = "Rind.Core.Basic:core.result.Result.map", "rind/src/low/ct.rs::is_zero"
+        shim, rust = "Rind.Core.Basic:core.slice.Slice.first", "rind/src/low/ct.rs::is_zero"
         for key, category, sources, why in [
             ("Rind.Core.Basic:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
             ("Rind.Gone:core.result.Result.map", "core-or-shim", [rust], "is declared nowhere"),
@@ -1205,7 +1205,7 @@ make! {
         report = root / "report"
         (root / "state").write_text("built")
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root, LIST=report))
-        key = "Rind.Core.Basic:core.result.Result.map"
+        key = "Rind.Core.Basic:core.slice.Slice.first"
         record = dict(axiom=False, signed=False, sha256="0" * 64, lines=1, source="def a := 1", theorems=[])
         for states in (["changed"], ["built", "changed"], ["built", "built"]):
             with self.subTest(states=states), patch.object(foundation_sources, "state", side_effect=states), \

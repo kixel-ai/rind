@@ -363,15 +363,20 @@ theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (
   unfold high.signature.ed25519.PublicKey.new
   step with high_from_bytes_spec h hs hi ha key as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
-  · subst hr; simp [core.result.Result.map]
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-    simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleEd25519VerifyingKeyPublicKey.call_once,
-      high.signature.ed25519.PublicKey.constructor, bind_ok, WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, fun msg sig hm => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_spec h hs vk _ (edDecode_spec _ hv).1 hvp sig msg hm
     rwa [hvb] at this
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end rind.x86_64

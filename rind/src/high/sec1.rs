@@ -161,14 +161,14 @@ pub(crate) fn encode_pkcs8<'a>(
     let mut sec1_buf = [0u8; MAX_LEN];
     let sec1 = encode(private_key, public_key, None, &mut sec1_buf)?;
 
-    pkcs8::Key::construct(
+    let bytes = pkcs8::Key::construct(
         sec1,
         None,
         asn1::oid::id_ecPublicKey.clone(),
         Some(asn1::Any::ObjectId(curve)),
     )
-    .encode(output)
-    .map(|bytes| &*bytes)
+    .encode(output)?;
+    Ok(bytes)
 }
 
 /// Whether `encoded`, an X9.62 uncompressed, compressed, or hybrid point, is

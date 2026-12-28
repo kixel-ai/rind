@@ -635,7 +635,6 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3)
       | Ok key =>
         obtain ⟨hacc, hkey, hdec⟩ := hr
         run_try
-        simp only [high.kem.DecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.new.closure.Insts.CoreOpsFunctionFnOnceTupleDecapKeyDecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.call_once]
         refine WP.spec_bind (from_parts_spec h ps (vg_encaps_hashed_checks ps hvgProbe _ (params_set ps)) key _ hkey none) ?_
         rintro sk ⟨hk1, hk2, hk3, hk4, -⟩
         exact (WP.spec_ok _).2 ⟨hacc, ⟨hk1, hacc.1, hk2⟩, by simpa using hk4, hk3 hdec⟩
@@ -722,7 +721,6 @@ theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3)
       | Err e => run_try; exact (WP.spec_ok _).2 hr
       | Ok key =>
         run_try
-        simp only [high.kem.EncapsulationKey.new.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_EncapKeyEncapsulationKey.call_once, bind_ok]
         exact (WP.spec_ok _).2 hr
     · have hl' : ¬ bytes.length = (ekU ps).val := by rw [ekU_val]; exact hl
       simp -proj only [hl', hl, ↓reduceDIte, bind_ok]

@@ -1045,7 +1045,7 @@ from unfolding to its fields. -/
 macro "run_try" : tactic => `(tactic| simp -proj only [core.option.Option.ok_or, core.option.Option.map,
   core.option.Option.Insts.CoreOpsTry_traitTry.branch,
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
-  core.result.Result.map, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+  core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, high.kem.from_same,
   high.kem.from_key_format, error.Error.Insts.CoreConvertFromKeyFormatError.from, uncurry_apply_pair, bind_ok,
   bind_tc_ok])

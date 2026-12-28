@@ -323,8 +323,7 @@ theorem from_scalar_spec (h : Runs) (hvg : RunsP256) (sk pk : Slice U8) :
     step with from_bytes_spec sk as ⟨r, hr⟩
     split_ifs at hr ⊢ with hin
     · obtain ⟨k, rfl, hk⟩ := hr
-      simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once,
-        mid.p256.StaticPrivateKey.constructor, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+      simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
       have hk' : scNat k.scalar = beNat sk.val := hk
       step with signing_new_spec k (hk' ▸ hin.1) (hk' ▸ hin.2) as ⟨key, hkey⟩
       rw [hk'] at hkey
@@ -341,7 +340,7 @@ theorem from_scalar_spec (h : Runs) (hvg : RunsP256) (sk pk : Slice U8) :
         rw [ite_eq_right (fun h => hbf (hb.mpr h))]
         trivial
     · subst hr
-      simp [core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch,
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · have hne : (Slice.len sk != 32#usize) = true := by
       simp only [bne_iff_ne, ne_eq]

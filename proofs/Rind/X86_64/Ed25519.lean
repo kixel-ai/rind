@@ -551,15 +551,16 @@ theorem high_from_bytes_of (h : Runs) (Q : mid.ed25519.VerifyingKey → Prop) (b
       simp only [hl, ↓reduceIte] at hr
       split_ifs at hr ⊢ with hv
       · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-        simp [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleVerifyingKeyEd25519VerifyingKey.call_once,
-          high.ed25519.Ed25519VerifyingKey.constructor, hvb, hvp]
+        simp [core.result.Result.Insts.CoreOpsTry.branch, hvb, hvp]
       · subst hr
-        simp [core.result.Result.map]
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · simp only [hb, hl, false_and, decide_false, Bool.false_eq_true, ↓reduceIte, ne_eq, not_false_eq_true]
     step with hmid as ⟨r, hr⟩
     simp only [hl, ↓reduceIte] at hr
     subst hr
-    simp [core.result.Result.map]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 open Classical in
 theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (bytes : Slice U8) :
@@ -765,10 +766,8 @@ theorem high_seed_from_bytes_of (h : Runs) (P : mid.ed25519.SigningKey → List 
   · simp only [hl, ↓reduceIte]
     rcases r with a | e
     · obtain ⟨ha, -⟩ := hr
-      simp only [core.result.Result.map,
-        high.ed25519.Ed25519SigningKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleArrayU832Ed25519SigningKey.call_once]
+      simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       step with hfs a as ⟨k, hk⟩
-      simp only [core.result.Result.map_err]
       rw [ha] at hk
       simp [hk]
     · exact absurd hl hr
@@ -776,9 +775,10 @@ theorem high_seed_from_bytes_of (h : Runs) (P : mid.ed25519.SigningKey → List 
     rcases r with a | e
     · have := a.property
       exact absurd (by simp_all [Slice.length]) hl
-    · simp [core.result.Result.map, core.result.Result.map_err,
-        high.ed25519.Ed25519SigningKey.from_bytes.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once,
-        core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+        high.ed25519.Ed25519SigningKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 theorem high_seed_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : Slice U8) :
     high.ed25519.Ed25519SigningKey.from_bytes seed ⦃ r =>

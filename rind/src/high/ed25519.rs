@@ -49,7 +49,7 @@ impl Ed25519VerifyingKey {
         if has_small_order(bytes) {
             return Err(KeyFormatError::SmallOrder.into());
         }
-        ed25519::VerifyingKey::from_bytes(bytes).map(Self)
+        Ok(Self(ed25519::VerifyingKey::from_bytes(bytes)?))
     }
 
     /// Encode using compressed point encoding.
@@ -210,9 +210,8 @@ impl Ed25519SigningKey {
     /// Load an Ed25519 private key from a 32-byte seed.
     pub(crate) fn from_bytes(seed: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        seed.try_into()
-            .map(|seed| Self(ed25519::SigningKey::from_seed(&seed)))
-            .map_err(|_| KeyFormatError::WrongLength.into())
+        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self(ed25519::SigningKey::from_seed(&seed)))
     }
 
     /// Return the 32-byte seed, still secret, which [`Self::from_bytes`] loads.

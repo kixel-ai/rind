@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shrink `proofs/Rind/Core.lean` (89 declarations, 19 entries in `admin/foundation-sources.toml`) by rewriting avoidable stdlib combinators on hot-tier `✓` paths (`split_first`, `Bool::then_some`, `Array::map`, `Iterator::{chain,find_map}`, etc.) into plain `match`/indexed loops that Aeneas translates natively without regressing benchmarks. The models nothing used are gone, as are `Option::and_then`, `usize::ilog2`, `u32::div_ceil` and `Option::unwrap_or_else`.
+Shrink the split `proofs/Rind/Core/` baseline (84 declarations, 19 entries in `admin/foundation-sources.toml`) by rewriting avoidable stdlib combinators on hot-tier `✓` paths (`split_first`, `Bool::then_some`, `Array::map`, `Iterator::{chain,find_map}`, etc.) into plain `match`/indexed loops that Aeneas translates natively without regressing benchmarks. The models nothing used are gone, as are `Option::and_then`, `Result::map`, `usize::ilog2`, `u32::div_ceil` and `Option::unwrap_or_else`.
 
 Non-goals: rewriting `rind` where plain Rust would regress benchmarks past `AGENTS.md`'s budget, eliminating genuinely unavoidable primitives (`getrandom::fill`, `ManuallyDrop`/`MaybeUninit`, `Vec::try_reserve_exact`), or waiting on upstream `Aeneas.Std` (which remains in [aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
@@ -11,7 +11,7 @@ Non-goals: rewriting `rind` where plain Rust would regress benchmarks past `AGEN
 Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): ✅ actively prune dead `Rind/Core.lean` definitions and replace avoidable Rust stdlib combinators on `✓` paths in `m1` to cut the `HUMAN_REVIEWED_FOUNDATIONS` (`core-or-shim`) review surface before release (rejected: keeping all 104 `Core.lean` models as-is for manual sign-off).
 
 1. **Replace avoidable combinators on `✓` paths**:
-   - Prioritize the `Rind.Core` items already reached by live/near-`✓` closures (`Option::copied`, `Result::map`, `Result::ok`, `Slice::first`/`last`/`split_first`/`first_chunk`/`split_first_chunk`, `Array::map`, `Bool::then_some`, `Usize::div_ceil`, `Iterator::chain`/`find_map`, `wrapping_neg`, etc.).
+   - Prioritize the `Rind.Core` items already reached by live/near-`✓` closures (`Option::copied`, `Result::ok`, `Slice::first`/`last`/`split_first`/`first_chunk`/`split_first_chunk`, `Array::map`, `Bool::then_some`, `Usize::div_ceil`, `Iterator::chain`/`find_map`, `wrapping_neg`, etc.). `Result::map` was retired in this PR.
    - Rewrite trivial single-line combinator call sites in `rind/src/{mid,high}/` (and `low/generic/` where not performance-critical) to plain `match` / explicit slice indexing (with targeted `#[expect]` only where needed, preserving panic-freedom), verifying Aeneas translates the Rust directly with zero new `Core.lean` entries.
    - Keep performance-sensitive or genuinely ergonomic primitives where rewriting hurts clarity or speed (`as_chunks`, `as_chunks_mut`, `getrandom.fill`, etc.) and document the minimal retained set.
 2. **Validation**:
