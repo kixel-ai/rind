@@ -8,7 +8,7 @@ public import VerifiedGarbage.Proof.Framework.Mem
 open VG VG.AArch64 rind.aarch64.asm rind.vale rind.simd rind.s2n
 open Rind.AArch64.GhashPmull hiding swap
 open rind.aarch64.ghashNeon (readBE Input)
-open rind.aarch64.gcm8x192 hiding swap_zero
+open rind.aarch64.aesGcm hiding swap_zero
 
 /-!
 # rind's PMULL GHASH

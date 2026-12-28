@@ -106,9 +106,7 @@ same data addresses, whatever their keys and data.
 key setup and update, for calls that agree on the pointers and length.
 [AesGcmShortSail.lean](../Rind/Aarch64/AesGcmShortSail.lean) lifts the one-pass
 routines for short AES-GCM messages, for calls that agree on the pointers and
-both lengths. [AesGcm8x192Sail.lean](../Rind/Aarch64/AesGcm8x192Sail.lean) lifts
-the eight-way AES-192-GCM kernels, for calls that agree on the pointers and the
-bit count.
+both lengths.
 [PointSelectSail.lean](../Rind/Aarch64/PointSelectSail.lean) lifts P-521's comb
 row select, for calls that agree on the pointers, whatever the secret index.
 [CompareSail.lean](../Rind/Aarch64/CompareSail.lean) lifts the inline
@@ -355,13 +353,13 @@ AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads th
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
-compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+The rules for the AES instructions' blocks, key schedules, CTR and CBC,
+the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
-`R² mod n`, VPAES, one-pass AES-GCM, the eight-way AES-192-GCM kernels, both GHASHes,
+`R² mod n`, VPAES, one-pass AES-GCM, both GHASHes,
 SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
 `CallDesc.callUsize` for the comparison, which returns a register, or
-`CallDesc.callWith` for VPAES calls that return a status or repeat a pointer, both kinds of AES-GCM and `R² mod n`. Its trusted
+`CallDesc.callWith` for VPAES calls that return a status or repeat a pointer, one-pass AES-GCM and `R² mod n`. Its trusted
 statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
@@ -426,8 +424,7 @@ checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, byte reversal within
 scalar containers, SP alignment for unscaled scalar transfers (LDUR, STUR and
 STURH), polynomial products,
-MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1 and ST1,
-SUBHN and its partial vector write (`Vpart_set`). The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, and single-lane LD1 and ST1. The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../../admin/sail/LICENSE) covers the snapshot and

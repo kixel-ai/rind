@@ -1,8 +1,6 @@
-mod common;
-
 use std::hint::black_box;
 
-use common::{Buf, Dit, HASH_SIZES, Size};
+use rind_bench_common::{Buf, Dit, HASH_SIZES, Size};
 
 fn input(size: Size) -> Buf {
     size.zeros()

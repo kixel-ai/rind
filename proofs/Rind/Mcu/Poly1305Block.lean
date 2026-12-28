@@ -1,5 +1,5 @@
 module
-public import Rind.Mcu.Poly1305Split
+public import Rind.Mcu.Poly1305Reduce
 public import Rind.Mcu.Poly1305Words
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

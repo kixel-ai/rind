@@ -2,14 +2,12 @@ module
 public import Aeneas
 public import Rind.Mcu.DerLink
 public import Rind.Hide
-public import Rind.Mcu.WordCast
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The functions the translation for 32-bit microcontrollers leaves opaque,
-beside Poly1305's word cast, which `Rind.Mcu.WordCast` models. No proof
+The functions the translation for 32-bit microcontrollers leaves opaque. No proof
 assumes anything about them beyond what each theorem takes as a hypothesis.
 
 The value barriers below, `low::ct::opaque`'s, are identities written by hand,

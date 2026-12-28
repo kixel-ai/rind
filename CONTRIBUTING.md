@@ -59,6 +59,8 @@ crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
 Private tests live in `rind`. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
+What several crates' tests share, such as the vector file readers, lives in the
+unpublished `rind-test-support`, which never depends on `rind`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
 A change to one of `rind-tests`' test binaries runs that binary, and one to a file the
@@ -227,7 +229,7 @@ architecture earns it with:
 - **Every unaudited part replaced**: specifications, instruction and memory
   models, call axioms and Rust models. The two proofs share only publicly
   maintained upstream foundations with named human reviewers and
-  transitive-hash-pinned CODEOWNERS-reviewed non-upstream declarations
+  non-upstream declarations whose transitive hashes the maintainer signed
   (`HUMAN_REVIEWED_FOUNDATIONS`), which need no second source.
 - **An independent source.** An importer copies it unchanged from a pinned
   commit of another project, and neither source derives from the other. A
@@ -282,11 +284,13 @@ To add a ✓:
    can land once `benchmarks/lean-proofs.json` holds the declaration with that
    digest.
 
-`.github/CODEOWNERS` lists the files that can change a mark or these rules. A
-bot account opens each PR that edits one, since GitHub lets nobody approve their
-own. `main`'s ruleset does not require the maintainer's approval
-[yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so ask for
-it before queueing one.
+A bot account must open any PR that adds, edits or re-hashes an entry in
+`HUMAN_REVIEWED_FOUNDATIONS` or extends `AWAITING_HUMAN_REVIEW`. GitHub does
+not let authors approve their own PRs. **The maintainer's signature is
+`@kixelated`'s recorded GitHub approval** of the proposed changes. Verify it
+before queueing the PR. The queue cannot substitute for that approval.
+The ledger still rejects additions to `AWAITING_HUMAN_REVIEW`. Ordinary edits
+to proof tooling, proofs and benchmark evidence need no signature.
 
 Rind's ✓ covers functional correctness and panic freedom only. What checks an
 operation's constant time goes in `benchmarks/constant-time.toml`, whose
@@ -303,36 +307,11 @@ runs. Pushes and dispatches don't count.
 `admin/replay_status.py` states the whole rule, and prints the current state.
 To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
 
-## Windows
+## Proof hosts
 
-The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
-host with AVX2, without nix or WSL, given:
-
-- [Git for Windows](https://gitforwindows.org/), whose bash runs rind's
-  scripts with its `perl`, `curl`, and GNU tools. `.gitattributes` checks
-  every file out with the `\n` line ends those scripts need, whatever
-  `core.autocrlf` says; a checkout made with `\r\n` before that rule keeps
-  them until checked out again, by committing any edits and running
-  `git rm -rq --cached . && git reset -q --hard`;
-- [rustup](https://rustup.rs/), with the `x86_64-pc-windows-msvc` host and
-  Visual Studio's C++ Build Tools, which link build scripts and the vector
-  programs;
-- [elan](https://github.com/leanprover/elan), which installs the Lean
-  `proofs/lean-toolchain` pins;
-- Python 3.11 or later as `python3` or `python` on `PATH`, such as
-  python.org's, rather than the Microsoft Store's stub.
-
-In Git for Windows' bash, `admin/prove lean` runs itself through
-`admin/windows-shell`, which on first use installs the rest, the toolchains
-through rustup and Charon and Aeneas under `~/.cache/rind/`.
-It names the `bv_decide` certificate check as not run, since `flake.nix`
-builds its checker, cake_lpr, only for Linux, and exits nonzero after
-everything else passes.
-`admin/windows-shell <command>` runs any other command with the same tools,
-such as `cd proofs && ../admin/windows-shell lake build`, or, with
-[just](https://github.com/casey/just) installed,
-`ALLOW_HOST_TOOLCHAIN=1 admin/windows-shell just check`, whose Python needs
-its `python3`.
+`admin/prove` runs on Linux. Its `lean` target also runs on aarch64 macOS.
+The proof runner does not support Windows, although the Windows library builds
+and unit or integration tests remain supported by their workflows.
 
 # Commits
 
@@ -367,7 +346,7 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 [Nightly](.github/workflows/nightly.yml) runs checks, lints,
 proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
 runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
-Miri, x86 CPU tests, ESP32-S3 Poly1305 and a full proof run.
+Miri, x86 CPU tests and a full proof run.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
@@ -426,7 +405,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, as for nanoda.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

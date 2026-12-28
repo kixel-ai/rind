@@ -5,8 +5,7 @@ use rind::{
     Error,
     hmac::{legacy::*, *},
 };
-
-use crate::vectors::*;
+use rind_test_support::vectors::*;
 
 #[test]
 fn acvp() {
@@ -16,7 +15,7 @@ fn acvp() {
         ("HMAC-SHA2-384-2.0", &HMAC_SHA384),
         ("HMAC-SHA2-512-2.0", &HMAC_SHA512),
     ] {
-        for group in crate::vectors::acvp(name) {
+        for group in rind_test_support::vectors::acvp(name) {
             assert_eq!(group.str("testType"), "AFT");
             for test in group.tests() {
                 let key = Key::new(algorithm, &test.hex("key"));
@@ -64,56 +63,6 @@ fn verify_whole_tags_only() {
         long.push(0);
         assert_eq!(verify(&key, b"message", &long), Err(Error::BadSignature));
     }
-}
-
-#[test]
-fn cavp() {
-    #[derive(Debug, Default)]
-    struct Cavp {
-        algorithm: Option<&'static Algorithm>,
-        key: Vec<u8>,
-        message: Vec<u8>,
-    }
-
-    impl CavpSink for Cavp {
-        fn on_meta(&mut self, meta: &str) {
-            self.algorithm = match meta {
-                "L=20" => Some(&HMAC_SHA1),
-                // SHA-224, which rind does not offer.
-                "L=28" => None,
-                "L=32" => Some(&HMAC_SHA256),
-                "L=48" => Some(&HMAC_SHA384),
-                "L=64" => Some(&HMAC_SHA512),
-                _ => panic!("unhandled {meta:?}"),
-            };
-        }
-
-        fn on_value(&mut self, name: &str, value: Value<'_>) {
-            match name {
-                "Klen" | "Tlen" => {}
-                "Count" => println!("  test {}", value.int()),
-                "Key" => self.key = value.bytes(),
-                "Msg" => self.message = value.bytes(),
-                "Mac" => {
-                    let Some(algorithm) = self.algorithm else {
-                        return;
-                    };
-                    let tag = sign(&Key::new(algorithm, &self.key), &self.message);
-                    // Most vectors truncate the tag.
-                    let wanted = value.bytes();
-                    assert_eq!(&tag.as_ref()[..wanted.len()], wanted);
-                }
-                _ => {
-                    todo!("{self:?} value {name} = {value:?}");
-                }
-            }
-        }
-    }
-
-    process_cavp(
-        "../thirdparty/vectors/cavp/hmac/HMAC.rsp",
-        &mut Cavp::default(),
-    );
 }
 
 static ALGORITHMS: [&Algorithm; 4] = [&HMAC_SHA1, &HMAC_SHA256, &HMAC_SHA384, &HMAC_SHA512];

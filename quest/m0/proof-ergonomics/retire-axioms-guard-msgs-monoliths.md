@@ -2,7 +2,7 @@
 
 ## Goal
 
-Retire the 19 monolithic `*Axioms*.lean` files (40,163 lines and 3,987 `#guard_msgs` blocks across `X86_64`, `Aarch64`, `Armv7`, `Portable`, `Mcu`, and `Argon2`) by recording reached HOL Light axioms in `benchmarks/lean-proofs*` from kernel replay, switching `admin/hol_replays.py` and `admin/ledger` off regex-scraping `Axioms.lean`, moving `#check_witness` into per-family `*Witnesses.lean` modules with a replacement completeness + `checkSpecBoundary` check, and then removing the `#print axioms` command-elaborator override in the same PR, so harmless refactors stop breaking brittle docstring snapshots and `--changed` stops re-elaborating 171-import sinks.
+Retire the 19 monolithic `*Axioms*.lean` files (40,163 lines and 3,987 `#guard_msgs` blocks across `X86_64`, `Aarch64`, `Armv7`, `Portable`, and `Mcu`) by recording reached HOL Light axioms in `benchmarks/lean-proofs*` from kernel replay, switching `admin/hol_replays.py` and `admin/ledger` off regex-scraping `Axioms.lean`, moving `#check_witness` into per-family `*Witnesses.lean` modules with a replacement completeness + `checkSpecBoundary` check, and then removing the `#print axioms` command-elaborator override in the same PR, so harmless refactors stop breaking brittle docstring snapshots and `--changed` stops re-elaborating 171-import sinks.
 
 Non-goals: weakening kernel-replay axiom auditing (`proofs/allowed-axioms.jsonl`), weakening hypothesis-witness or `checkSpecBoundary` soundness (`Rind.HypothesisWitness`, `Rind.SpecBoundary`), changing `admin/external-kernels` (`nanoda`/`con-leche`, which already read kernel-replay export groups rather than `Axioms.lean`), or altering `ArmPilot.Axioms` / VG audit modules outside `proofs/Rind/`.
 
@@ -27,7 +27,6 @@ Implementation guidance:
    - Once both replacements are active and `*Axioms*.lean` are deleted, remove `@[command_elab Lean.Parser.Command.printAxioms]` and `rind.requireWitness` from `proofs/Rind/HypothesisWitness.lean` so `#print axioms` behaves normally everywhere.
    - Delete the 19 `*Axioms*.lean` / `*HashAxioms*.lean` monoliths (keep `proofs/Rind/BvAxioms.lean` only if any remaining caller needs `isBvAxiom`, or fold into `admin/kernel-replay.lean`), and update `quest.toml`, `sh/test_affected.py`, `admin/lean-modules-test`, `proofs/docs/`, and `CONTRIBUTING.md`.
 4. **Verify**:
-   - Because `admin/hol_replays.py`, `admin/lean_dependencies.py`, `admin/ledger`, and `benchmarks/lean-proofs*` are under `.github/CODEOWNERS`, coordinate maintainer approval per `CONTRIBUTING.md#signed-foundations`.
    - Add negative tests confirming that (a) dropping a `#check_witness` on a non-exempt pinned theorem fails, and (b) introducing a VG specification dependency on an exempt unwitnessed theorem fails `checkSpecBoundary`.
    - Confirm `admin/hol-replays-test`, `admin/test-lean-dependencies`, `admin/lean-modules-test`, `just prove lean --changed` (and a full `admin/prove lean` check on the final cutover), and `just ci` all pass with identical theorem verdicts and HOL Light replay coverage.
 

@@ -87,7 +87,7 @@
 # arithmetic and stack slot, the shape a select on a secret bit lowers to
 # without a conditional move (`secret_branches` says what it takes as
 # secret). An instruction it does not model fails the proof. It checks
-# `tag`, not `finish`, as `admin/esp32s3-poly1305` does: `finish` branches
+# `tag`, not `finish`: `finish` branches
 # on the public length of the last block, then calls `blocks` and `tag`. The
 # planted branch, on the mask `bit - 1` of a loaded bit, must be rejected.
 # The `+branch` row runs only that branch proof, on `riscv32imac`, whose
@@ -443,11 +443,12 @@ KERNELS = (
     "rind::mid::mlkem::Decoded<", "rind::mid::aes_kw::unwrap_blocks", "rind::mid::aes_kw::wrap_blocks",
     "rind::mid::aes::expand_",
 )
-# Those it does not: RSA's integers, buffers, wiping, and Argon2's memory load
-# the lengths they loop over from the structures that hold them, which the
-# proof takes for secrets, as the rest of ML-KEM's keys do; and what is planted.
+# RSA's integers, buffers and wiping loop over stored lengths. ZeroableBox
+# tests the outer and decoded key boxes for None when accessing or freeing
+# them. The proof takes these public loads for secrets. Also skip the rest
+# of ML-KEM's key handling and the planted functions.
 NOT_KERNELS = re.compile(
-    r"rind::low::(posint|generic::(argon2|blockwise|zeroise)|vartime_planted)::"
+    r"rind::low::(posint|generic::(blockwise|zeroable_box|zeroise)|vartime_planted)::"
     r"|rind::mid::mlkem::De\w+<(?!.*>::(decaps_rind|kpke_encrypt|reduced)$)"
 )
 

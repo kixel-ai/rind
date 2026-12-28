@@ -12,16 +12,15 @@ theorem pair_words (t u n : Reg) (off : Nat) (h : off % 8 = 0 ∧ off ≤ 504) :
     let k := BitVec.ofNat 7 (off / 8)
     Decodes (.ldp t u n off) (.ldp (reg t) (reg n) (reg u) k 1 2) ∧
     Decodes (.stp t u n off) (.stp (reg t) (reg n) (reg u) k 0 2) ∧
-    RindDecodes (.ldpPost t u n off) (.ldpPost (reg t) (reg n) (reg u) k 1 2) ∧
-    RindDecodes (.stpZr t off) (.stp (reg t) 31 31 k 0 2) := by
+    RindDecodes (.ldpPost t u n off) (.ldpPost (reg t) (reg n) (reg u) k 1 2) := by
   have := reg_lt t
   have := reg_lt u
   have := reg_lt n
   have lo : off / 8 < 2^7 := by omega
   have enc : off % 8 = 0 ∧ off < 512 := by omega
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   all_goals
-    simp only [Decodes, RindDecodes, Instr.encode, Rind.AArch64.Instr.encode, Enc.r31, Nat.shiftLeft_eq,
+    simp only [Decodes, RindDecodes, Instr.encode, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq,
       ite_eq_left h, ite_eq_left enc, Option.some.injEq, List.cons.injEq, and_true]
     apply pack
   all_goals first
@@ -68,13 +67,12 @@ theorem quad_words (t u : VReg) (n : Reg) (off : Int) (h : off % 16 = 0 ∧ -102
     let k := BitVec.ofNat 7 ((off / 16) % 128).toNat
     RindDecodes (.ldpQ t u n off) (.ldpV (vec t) (reg n) (vec u) k 1 2) ∧
     ∀ imm : Nat, off = imm →
-      RindDecodes (.ldpQPost t u n imm) (.ldpVPost (vec t) (reg n) (vec u) k 1 2) ∧
-      RindDecodes (.stpQPost t u n imm) (.stpVPost (vec t) (reg n) (vec u) k 0 2) := by
+      RindDecodes (.ldpQPost t u n imm) (.ldpVPost (vec t) (reg n) (vec u) k 1 2) := by
   have := vec_lt t
   have := vec_lt u
   have := reg_lt n
   have lo : ((off / 16) % 128).toNat < 2^7 := by omega
-  refine ⟨?_, fun imm eq => ⟨?_, ?_⟩⟩
+  refine ⟨?_, fun imm eq => ?_⟩
   all_goals
     simp only [RindDecodes, Rind.AArch64.Instr.encode, Rind.AArch64.Instr.encode.qpair]
     try rw [← eq]

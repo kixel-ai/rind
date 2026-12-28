@@ -398,17 +398,11 @@
           # develop` keeps the caller's SSL_CERT_FILE over `env`.
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
-          # built together. Bump the tag, all three hashes, `rust-charon`, and
-          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision,
-          # and update the bundled Charon pair in `admin/lean_foundations.py`
-          # from the release's `charon-pin`.
+          # built together. Bump the tag, all three hashes, and `rust-charon`
+          # with `proofs/lakefile.toml`'s Aeneas revision, and update the
+          # bundled Charon pair in `admin/lean_foundations.py` from the
+          # release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
-          # On Windows, where nix does not run, `admin/windows-shell` takes the
-          # pair from kixel-ai/aeneas's release `rind-<tag>` instead: upstream's
-          # tag with rind's Windows patches, built by that fork's `rind-windows`
-          # workflow, as UPSTREAM.md's "Charon and Aeneas" describes. This is its
-          # `aeneas-windows-x86_64.tar.gz`'s hash.
-          aeneas-windows-hash = "sha256-IGXpf/A/CErFTVMkibvo13hcUa5YvRSy31eYLqsW490=";
           # `target` is the release asset's `aeneas-<target>.tar.gz`.
           aeneas-tarball = {
             x86_64-linux = {
@@ -512,63 +506,6 @@
               })
             else
               aeneas-linux;
-
-          # The ESP32-S3 toolchain the board image builds with, which
-          # `devShells.esp32s3` holds for admin/esp32s3-poly1305: esp-rs's
-          # rustc 1.97.0.0 (8ea53bcd7) with its cargo, host std, and the
-          # rust-src `-Z build-std` compiles core from, and Espressif's
-          # xtensa-esp-elf binutils and gcc. Both ship x86_64 Linux binaries,
-          # patched here to Nix's loader. Bump the versions and the three
-          # hashes together.
-          esp-rust-version = "1.97.0.0";
-          esp-rust = pkgs.stdenv.mkDerivation {
-            pname = "esp-rust";
-            version = esp-rust-version;
-            srcs = [
-              (pkgs.fetchurl {
-                url = "https://github.com/esp-rs/rust-build/releases/download/v${esp-rust-version}/rust-${esp-rust-version}-x86_64-unknown-linux-gnu.tar.xz";
-                hash = "sha256-qZv+5pIh6f9thjiPaBHuaIzUBeagQAo80XhOjUY+nZk=";
-              })
-              (pkgs.fetchurl {
-                url = "https://github.com/esp-rs/rust-build/releases/download/v${esp-rust-version}/rust-src-${esp-rust-version}.tar.xz";
-                hash = "sha256-Vo1oi5+PMy7E0EZXVE+tI+mc4R6ebPWDWXnmiijGi3M=";
-              })
-            ];
-            sourceRoot = ".";
-            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
-            buildInputs = [
-              pkgs.stdenv.cc.cc.lib
-              pkgs.zlib
-            ];
-            # Stripping would rewrite the std rlibs' objects.
-            dontStrip = true;
-            # The installer's layout, merged: rustc's sysroot is the
-            # directory above its binary, so std and rust-src go beside it.
-            installPhase = ''
-              mkdir -p $out/lib/rustlib/src
-              for component in rustc cargo rust-std-x86_64-unknown-linux-gnu; do
-                cp -r rust-nightly-x86_64-unknown-linux-gnu/$component/. $out/
-              done
-              rm $out/manifest.in
-              cp -r rust-src-nightly/rust-src/lib/rustlib/src/rust $out/lib/rustlib/src/
-            '';
-          };
-          esp-xtensa = pkgs.stdenv.mkDerivation rec {
-            pname = "xtensa-esp-elf";
-            version = "16.1.0_20260609";
-            src = pkgs.fetchurl {
-              url = "https://github.com/espressif/crosstool-NG/releases/download/esp-${version}/xtensa-esp-elf-${version}-x86_64-linux-gnu.tar.xz";
-              hash = "sha256-9wh1Lrs1yrIfGEsldBFO0Rh2GdsO24pLqRPAbKL6Z14=";
-            };
-            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
-            buildInputs = [
-              pkgs.stdenv.cc.cc.lib
-              pkgs.zlib
-            ];
-            # The host's strip would damage the Xtensa libraries.
-            dontStrip = true;
-            installPhase = "cp -r . $out";
-          };
 
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
           # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
@@ -863,6 +800,13 @@
         {
           devShells = {
             inherit hol-light;
+
+            artifact-cache = mkDevShell {
+              packages = [
+                pkgs.nodejs
+                pkgs.python3
+              ];
+            };
 
             default = mkDevShell {
               packages = with pkgs; [
@@ -1264,20 +1208,6 @@
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.
           # SDE runs only on x86_64.
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-            # The ESP toolchain ships x86_64 Linux binaries. The dispatcher
-            # skips quest.toml's `esp32s3-poly1305` on other hosts. The x86_64
-            # merge-queue Build job and weekly esp32s3-poly1305 workflow use
-            # this shell for the pinned toolchain and Python.
-            esp32s3 = mkDevShell {
-              packages = [ pkgs.python3 ];
-              # admin/esp32s3-poly1305 finds the toolchain by these variables.
-              env = {
-                RIND_ESP_RUSTC = "${esp-rust}/bin/rustc";
-                RIND_ESP_CARGO = "${esp-rust}/bin/cargo";
-                RIND_XTENSA_BIN = "${esp-xtensa}/bin";
-              };
-            };
-
             sde = mkDevShell {
               packages = with pkgs; [
                 rust-stable.minimal
@@ -1312,6 +1242,13 @@
           };
 
           packages = {
+            # Keep the executable a Python script for both direct SIGTERM
+            # delivery and callers that run python3 <path> --prepare-scratch.
+            lake-cache-sync = pkgs.runCommand "lake-cache-sync" { meta.mainProgram = "lake-cache-sync"; } ''
+              install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
+              sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
+            '';
+
             # Built on demand for the weekly check and published in the Linux cache.
             inherit nanoda con-leche;
 

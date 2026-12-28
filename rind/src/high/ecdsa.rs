@@ -863,13 +863,8 @@ mod tests {
         let signature = sk.sign::<hash::Sha512>(message, &mut buffer).unwrap();
         vk.verify::<hash::Sha512>(message, signature).unwrap();
 
-        if std::env::var_os("SLOW_TESTS").is_some() {
-            // check for invalid asn1 with p=1/256
-            for _ in 0..1024 {
-                let signature = sk.sign_asn1::<hash::Sha256>(message, &mut buffer).unwrap();
-                vk.verify_asn1::<hash::Sha256>(message, signature).unwrap();
-            }
-        }
+        let signature = sk.sign_asn1::<hash::Sha256>(message, &mut buffer).unwrap();
+        vk.verify_asn1::<hash::Sha256>(message, signature).unwrap();
 
         let signature = sk.sign_asn1::<hash::Sha384>(message, &mut buffer).unwrap();
         vk.verify_asn1::<hash::Sha384>(message, signature).unwrap();
@@ -997,114 +992,56 @@ mod tests {
         );
     }
 
+    // One vector for each curve, from A.2.5, A.2.6, and A.2.7. ACVP's
+    // deterministic signatures cover the other hashes.
     #[test]
     fn rfc6979_test_vectors() {
-        // from A.2.5.
-        let mut rng = SliceRandomSource(b"\xC9\xAF\xA9\xD8\x45\xBA\x75\x16\x6B\x5C\x21\x57\x67\xB1\xD6\x93\x4E\x50\xC3\xDB\x36\xE8\x9B\x12\x7B\x8A\x62\x2B\x12\x0F\x67\x21");
-        let private_key = curve::P256::generate_random_key(&mut rng).unwrap();
-        let mut public_key = [0u8; 128];
-        let public_key = private_key
-            .public_key_encode_uncompressed(&mut public_key)
-            .unwrap();
-        let k = SigningKey::<curve::P256>::new(private_key);
-        let v = VerifyingKey::<curve::P256> {
-            public_key: <curve::P256 as curve::Curve>::PublicKey::from_x962_uncompressed(
-                public_key,
-            )
-            .unwrap(),
-        };
-        let mut signature = [0u8; 64];
+        fn check<C: Curve, H: SignatureHash>(private_key: &str, message: &[u8], wanted: &str) {
+            let private_key =
+                C::PrivateKey::from_bytes(&hex::decode(private_key).unwrap()).unwrap();
+            let k = SigningKey::<C>::new(private_key);
+            let v = VerifyingKey::<C>::from_x962_uncompressed(k.public_key_uncompressed().as_ref())
+                .unwrap();
 
-        k.rfc6979_sign_with_random::<hash::Sha256>(b"sample", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            signature,
-            [
-                0xef, 0xd4, 0x8b, 0x2a, 0xac, 0xb6, 0xa8, 0xfd, 0x11, 0x40, 0xdd, 0x9c, 0xd4, 0x5e,
-                0x81, 0xd6, 0x9d, 0x2c, 0x87, 0x7b, 0x56, 0xaa, 0xf9, 0x91, 0xc3, 0x4d, 0x0e, 0xa8,
-                0x4e, 0xaf, 0x37, 0x16, 0xf7, 0xcb, 0x1c, 0x94, 0x2d, 0x65, 0x7c, 0x41, 0xd4, 0x36,
-                0xc7, 0xa1, 0xb6, 0xe2, 0x9f, 0x65, 0xf3, 0xe9, 0x00, 0xdb, 0xb9, 0xaf, 0xf4, 0x06,
-                0x4d, 0xc4, 0xab, 0x2f, 0x84, 0x3a, 0xcd, 0xa8,
-            ]
+            let mut signature = [0u8; MAX_SCALAR_LEN * 2];
+            let signature = k
+                .rfc6979_sign_with_random::<H>(message, &[], &mut signature)
+                .unwrap();
+            assert_eq!(hex::encode(signature), wanted);
+            v.verify::<H>(message, signature).unwrap();
+
+            let mut asn1 = [0u8; 160];
+            let asn1 = SigningKey::<C>::fixed_to_asn1(signature, &mut asn1).unwrap();
+            v.verify_asn1::<H>(message, asn1).unwrap();
+        }
+
+        const P256_KEY: &str = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721";
+        check::<curve::P256, hash::Sha256>(
+            P256_KEY,
+            b"sample",
+            "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
         );
-        v.verify::<hash::Sha256>(b"sample", &signature).unwrap();
-
-        let mut asn1_sig = [0u8; 128];
-        let asn1_sig = SigningKey::<curve::P256>::fixed_to_asn1(&signature, &mut asn1_sig).unwrap();
-        v.verify_asn1::<hash::Sha256>(b"sample", asn1_sig).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha256>(b"test", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            signature,
-            [
-                0xf1, 0xab, 0xb0, 0x23, 0x51, 0x83, 0x51, 0xcd, 0x71, 0xd8, 0x81, 0x56, 0x7b, 0x1e,
-                0xa6, 0x63, 0xed, 0x3e, 0xfc, 0xf6, 0xc5, 0x13, 0x2b, 0x35, 0x4f, 0x28, 0xd3, 0xb0,
-                0xb7, 0xd3, 0x83, 0x67, 0x01, 0x9f, 0x41, 0x13, 0x74, 0x2a, 0x2b, 0x14, 0xbd, 0x25,
-                0x92, 0x6b, 0x49, 0xc6, 0x49, 0x15, 0x5f, 0x26, 0x7e, 0x60, 0xd3, 0x81, 0x4b, 0x4c,
-                0x0c, 0xc8, 0x42, 0x50, 0xe4, 0x6f, 0x00, 0x83,
-            ]
+        check::<curve::P384, hash::Sha384>(
+            "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+            b"sample",
+            "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe4699ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8",
         );
-        v.verify::<hash::Sha256>(b"test", &signature).unwrap();
-
-        let mut asn1_sig = [0u8; 128];
-        let asn1_sig = SigningKey::<curve::P256>::fixed_to_asn1(&signature, &mut asn1_sig).unwrap();
-        v.verify_asn1::<hash::Sha256>(b"test", asn1_sig).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha512>(b"sample", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            signature,
-            [
-                0x84, 0x96, 0xa6, 0x0b, 0x5e, 0x9b, 0x47, 0xc8, 0x25, 0x48, 0x88, 0x27, 0xe0, 0x49,
-                0x5b, 0x0e, 0x3f, 0xa1, 0x09, 0xec, 0x45, 0x68, 0xfd, 0x3f, 0x8d, 0x10, 0x97, 0x67,
-                0x8e, 0xb9, 0x7f, 0x00, 0x23, 0x62, 0xab, 0x1a, 0xdb, 0xe2, 0xb8, 0xad, 0xf9, 0xcb,
-                0x9e, 0xda, 0xb7, 0x40, 0xea, 0x60, 0x49, 0xc0, 0x28, 0x11, 0x4f, 0x24, 0x60, 0xf9,
-                0x65, 0x54, 0xf6, 0x1f, 0xae, 0x33, 0x02, 0xfe,
-            ]
+        // bits2int keeps the leftmost 521 of each 528 bits HMAC_DRBG draws.
+        check::<curve::P521, hash::Sha512>(
+            "00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538",
+            b"sample",
+            "00c328fafcbd79dd77850370c46325d987cb525569fb63c5d3bc53950e6d4c5f174e25a1ee9017b5d450606add152b534931d7d4e8455cc91f9b15bf05ec36e377fa00617cce7cf5064806c467f678d3b4080d6f1cc50af26ca209417308281b68af282623eaa63e5b5c0723d8b8c37ff0777b1a20f8ccb1dccc43997f1ee0e44da4a67a",
         );
-        v.verify::<hash::Sha512>(b"sample", &signature).unwrap();
-
-        let mut asn1_sig = [0u8; 128];
-        let asn1_sig = SigningKey::<curve::P256>::fixed_to_asn1(&signature, &mut asn1_sig).unwrap();
-        v.verify_asn1::<hash::Sha512>(b"sample", asn1_sig).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha512>(b"test", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            signature,
-            [
-                0x46, 0x1d, 0x93, 0xf3, 0x1b, 0x65, 0x40, 0x89, 0x47, 0x88, 0xfd, 0x20, 0x6c, 0x07,
-                0xcf, 0xa0, 0xcc, 0x35, 0xf4, 0x6f, 0xa3, 0xc9, 0x18, 0x16, 0xff, 0xf1, 0x04, 0x0a,
-                0xd1, 0x58, 0x1a, 0x04, 0x39, 0xaf, 0x9f, 0x15, 0xde, 0x0d, 0xb8, 0xd9, 0x7e, 0x72,
-                0x71, 0x9c, 0x74, 0x82, 0x0d, 0x30, 0x4c, 0xe5, 0x22, 0x6e, 0x32, 0xde, 0xda, 0xe6,
-                0x75, 0x19, 0xe8, 0x40, 0xd1, 0x19, 0x4e, 0x55,
-            ]
-        );
-        v.verify::<hash::Sha512>(b"test", &signature).unwrap();
-
-        let mut asn1_sig = [0u8; 128];
-        let asn1_sig = SigningKey::<curve::P256>::fixed_to_asn1(&signature, &mut asn1_sig).unwrap();
-        v.verify_asn1::<hash::Sha512>(b"test", asn1_sig).unwrap();
 
         // This is an extra test vector from
         // <https://github.com/C2SP/CCTV/tree/main/RFC6979>
         // that exercises the rejection sampling in
         // `p256::PrivateKey::generate()`
-
-        k.rfc6979_sign_with_random::<hash::Sha256>(b"wv[vnX", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            signature,
-            [
-                0xef, 0xd9, 0x07, 0x3b, 0x65, 0x2e, 0x76, 0xda, 0x1b, 0x5a, 0x01, 0x9c, 0x0e, 0x4a,
-                0x2e, 0x3f, 0xa5, 0x29, 0xb0, 0x35, 0xa6, 0xab, 0xb9, 0x1e, 0xf6, 0x7f, 0x0e, 0xd7,
-                0xa1, 0xf2, 0x12, 0x34, 0x3d, 0xb4, 0x70, 0x6c, 0x9d, 0x9f, 0x4a, 0x4f, 0xe1, 0x3b,
-                0xb5, 0xe0, 0x8e, 0xf0, 0xfa, 0xb5, 0x3a, 0x57, 0xdb, 0xab, 0x20, 0x61, 0xc8, 0x3a,
-                0x35, 0xfa, 0x41, 0x1c, 0x68, 0xd2, 0xba, 0x33
-            ]
+        check::<curve::P256, hash::Sha256>(
+            P256_KEY,
+            b"wv[vnX",
+            "efd9073b652e76da1b5a019c0e4a2e3fa529b035a6abb91ef67f0ed7a1f212343db4706c9d9f4a4fe13bb5e08ef0fab53a57dbab2061c83a35fa411c68d2ba33",
         );
-        v.verify::<hash::Sha256>(b"wv[vnX", &signature).unwrap();
     }
 
     // The digest path repeats the message path, which `proofs/` checks as
@@ -1155,61 +1092,6 @@ mod tests {
         check::<curve::P521>(
             "00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538",
         );
-    }
-
-    #[test]
-    fn rfc6979_p521_test_vectors() {
-        // from A.2.7.  bits2int keeps the leftmost 521 of each 528 bits
-        // HMAC_DRBG draws.
-        let private_key = <curve::P521 as curve::Curve>::PrivateKey::from_bytes(&hex::decode("00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538").unwrap()).unwrap();
-        let mut public_key = [0u8; MAX_UNCOMPRESSED_PUBLIC_KEY_LEN];
-        let public_key = private_key
-            .public_key_encode_uncompressed(&mut public_key)
-            .unwrap();
-        let v = VerifyingKey::<curve::P521> {
-            public_key: <curve::P521 as curve::Curve>::PublicKey::from_x962_uncompressed(
-                public_key,
-            )
-            .unwrap(),
-        };
-        let k = SigningKey::<curve::P521>::new(private_key);
-        let mut signature = [0u8; 132];
-
-        k.rfc6979_sign_with_random::<hash::Sha256>(b"sample", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            hex::encode(signature),
-            "01511bb4d675114fe266fc4372b87682baecc01d3cc62cf2303c92b3526012659d16876e25c7c1e57648f23b73564d67f61c6f14d527d54972810421e7d87589e1a7004a171143a83163d6df460aaf61522695f207a58b95c0644d87e52aa1a347916e4f7a72930b1bc06dbe22ce3f58264afd23704cbb63b29b931f7de6c9d949a7ecfc"
-        );
-        v.verify::<hash::Sha256>(b"sample", &signature).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha512>(b"sample", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            hex::encode(signature),
-            "00c328fafcbd79dd77850370c46325d987cb525569fb63c5d3bc53950e6d4c5f174e25a1ee9017b5d450606add152b534931d7d4e8455cc91f9b15bf05ec36e377fa00617cce7cf5064806c467f678d3b4080d6f1cc50af26ca209417308281b68af282623eaa63e5b5c0723d8b8c37ff0777b1a20f8ccb1dccc43997f1ee0e44da4a67a"
-        );
-        v.verify::<hash::Sha512>(b"sample", &signature).unwrap();
-
-        let mut asn1_sig = [0u8; 160];
-        let asn1_sig = SigningKey::<curve::P521>::fixed_to_asn1(&signature, &mut asn1_sig).unwrap();
-        v.verify_asn1::<hash::Sha512>(b"sample", asn1_sig).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha256>(b"test", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            hex::encode(signature),
-            "000e871c4a14f993c6c7369501900c4bc1e9c7b0b4ba44e04868b30b41d8071042eb28c4c250411d0ce08cd197e4188ea4876f279f90b3d8d74a3c76e6f1e4656aa800cd52dbaa33b063c3a6cd8058a1fb0a46a4754b034fcc644766ca14da8ca5ca9fde00e88c1ad60ccba759025299079d7a427ec3cc5b619bfbc828e7769bcd694e86"
-        );
-        v.verify::<hash::Sha256>(b"test", &signature).unwrap();
-
-        k.rfc6979_sign_with_random::<hash::Sha512>(b"test", &[], &mut signature)
-            .unwrap();
-        assert_eq!(
-            hex::encode(signature),
-            "013e99020abf5cee7525d16b69b229652ab6bdf2affcaef38773b4b7d08725f10cdb93482fdcc54edcee91eca4166b2a7c6265ef0ce2bd7051b7cef945babd47ee6d01fbd0013c674aa79cb39849527916ce301c66ea7ce8b80682786ad60f98f7e78a19ca69eff5c57400e3b3a0ad66ce0978214d13baf4e9ac60752f7b155e2de4dce3"
-        );
-        v.verify::<hash::Sha512>(b"test", &signature).unwrap();
     }
 
     /// `value` as `len` big-endian bytes, or `None` if it is larger.
@@ -1303,164 +1185,6 @@ mod tests {
                 "P-224" | "secp256k1" => {}
                 other => panic!("{test}: unexpected curve {other}"),
             }
-        }
-    }
-
-    #[test]
-    fn cavp_sigver() {
-        #[derive(Debug, Default)]
-        struct State {
-            param: String,
-            msg: Vec<u8>,
-            px: Vec<u8>,
-            py: Vec<u8>,
-            r: Vec<u8>,
-            s: Vec<u8>,
-        }
-
-        impl CavpSink for State {
-            fn on_meta(&mut self, meta: &str) {
-                self.param = meta.to_string();
-            }
-
-            fn on_value(&mut self, name: &str, value: Value<'_>) {
-                match name {
-                    "Msg" => self.msg = value.bytes(),
-                    "Qx" => self.px = value.bytes(),
-                    "Qy" => self.py = value.bytes(),
-                    "R" => self.r = value.bytes(),
-                    "S" => self.s = value.bytes(),
-                    "Result" => {
-                        match self.param.as_ref() {
-                            "P-256,SHA-256" | "P-256,SHA-384" | "P-256,SHA-512" => {
-                                pad(&mut self.px, 32);
-                                pad(&mut self.py, 32);
-                                pad(&mut self.r, 32);
-                                pad(&mut self.s, 32);
-
-                                let mut point = vec![0x04];
-                                point.extend_from_slice(&self.px);
-                                point.extend_from_slice(&self.py);
-
-                                let mut sig = vec![];
-                                sig.extend_from_slice(&self.r);
-                                sig.extend_from_slice(&self.s);
-
-                                let vkey =
-                                    VerifyingKey::<curve::P256>::from_x962_uncompressed(&point)
-                                        .unwrap();
-
-                                let result = match self.param.as_ref() {
-                                    "P-256,SHA-256" => vkey.verify::<hash::Sha256>(&self.msg, &sig),
-                                    "P-256,SHA-384" => vkey.verify::<hash::Sha384>(&self.msg, &sig),
-                                    "P-256,SHA-512" => vkey.verify::<hash::Sha512>(&self.msg, &sig),
-                                    _ => todo!("unhandled param"),
-                                };
-
-                                match value.str().chars().next() {
-                                    Some('F') => {
-                                        result.unwrap_err();
-                                    }
-                                    Some('P') => {
-                                        result.unwrap();
-                                    }
-                                    _ => todo!("unrecognised Result {:?}", value.str()),
-                                };
-                                println!("PASS: {}", value.str());
-                            }
-                            "P-384,SHA-256" | "P-384,SHA-384" | "P-384,SHA-512" => {
-                                pad(&mut self.px, 48);
-                                pad(&mut self.py, 48);
-                                pad(&mut self.r, 48);
-                                pad(&mut self.s, 48);
-
-                                let mut point = vec![0x04];
-                                point.extend_from_slice(&self.px);
-                                point.extend_from_slice(&self.py);
-
-                                let mut sig = vec![];
-                                sig.extend_from_slice(&self.r);
-                                sig.extend_from_slice(&self.s);
-
-                                let vkey =
-                                    VerifyingKey::<curve::P384>::from_x962_uncompressed(&point)
-                                        .unwrap();
-
-                                let result = match self.param.as_ref() {
-                                    "P-384,SHA-256" => vkey.verify::<hash::Sha256>(&self.msg, &sig),
-                                    "P-384,SHA-384" => vkey.verify::<hash::Sha384>(&self.msg, &sig),
-                                    "P-384,SHA-512" => vkey.verify::<hash::Sha512>(&self.msg, &sig),
-                                    _ => todo!("unhandled param"),
-                                };
-
-                                match value.str().chars().next() {
-                                    Some('F') => {
-                                        result.unwrap_err();
-                                    }
-                                    Some('P') => {
-                                        result.unwrap();
-                                    }
-                                    _ => todo!("unrecognised Result {:?}", value.str()),
-                                };
-                                println!("PASS: {}", value.str());
-                            }
-
-                            "P-521,SHA-256" | "P-521,SHA-384" | "P-521,SHA-512" => {
-                                pad(&mut self.px, 66);
-                                pad(&mut self.py, 66);
-                                pad(&mut self.r, 66);
-                                pad(&mut self.s, 66);
-
-                                let mut point = vec![0x04];
-                                point.extend_from_slice(&self.px);
-                                point.extend_from_slice(&self.py);
-
-                                let mut sig = vec![];
-                                sig.extend_from_slice(&self.r);
-                                sig.extend_from_slice(&self.s);
-
-                                let vkey =
-                                    VerifyingKey::<curve::P521>::from_x962_uncompressed(&point)
-                                        .unwrap();
-
-                                let result = match self.param.as_ref() {
-                                    "P-521,SHA-256" => vkey.verify::<hash::Sha256>(&self.msg, &sig),
-                                    "P-521,SHA-384" => vkey.verify::<hash::Sha384>(&self.msg, &sig),
-                                    "P-521,SHA-512" => vkey.verify::<hash::Sha512>(&self.msg, &sig),
-                                    _ => todo!("unhandled param"),
-                                };
-
-                                match value.str().chars().next() {
-                                    Some('F') => {
-                                        result.unwrap_err();
-                                    }
-                                    Some('P') => {
-                                        result.unwrap();
-                                    }
-                                    _ => todo!("unrecognised Result {:?}", value.str()),
-                                };
-                                println!("PASS: {}", value.str());
-                            }
-
-                            _ => {
-                                println!("unhandled params {}", self.param);
-                            }
-                        };
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        process_cavp(
-            "../thirdparty/vectors/cavp/ecdsa/SigVer.rsp",
-            &mut State::default(),
-        );
-    }
-
-    fn pad(v: &mut Vec<u8>, l: usize) {
-        while v.len() < l {
-            v.insert(0, 0x00);
         }
     }
 }

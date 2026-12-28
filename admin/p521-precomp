@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 #
 # Writes rind/src/mid/p521/precomp.rs, the P-521 generator table, from
-# Python's integers rather than rind's arithmetic, which the
-# `p521::test::base_point_precomp_comb` test then checks it against.
+# Python's integers rather than rind's arithmetic. `tabulated` in
+# `proofs/Rind/X86_64/P521Table.lean` checks it.
 #
 # Table j holds i * 2^(20 * j) * G for i in 1..=16, as affine points, each
 # coordinate 9 little-endian 64-bit words.

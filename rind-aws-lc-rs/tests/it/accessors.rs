@@ -1,15 +1,11 @@
 //! What rind-aws-lc-rs's keys and errors report beside their operations,
 //! checked against aws-lc-rs: the algorithm and TLS version each key was
-//! made for, `Debug`, lengths, and the error conversions.
+//! made for, lengths, and the error conversions, and that `Debug` shows no
+//! secret.
 
 use aws_lc_rs as theirs;
 use rind_aws_lc_rs as ours;
-
-macro_rules! debug_eq {
-    ($ours:expr, $theirs:expr) => {
-        assert_eq!(format!("{:?}", $ours), format!("{:?}", $theirs))
-    };
-}
+use rind_test_support::assert_redacted;
 
 struct Counter(u64);
 
@@ -50,44 +46,29 @@ fn aead_keys_report_what_they_were_made_for() {
     assert_eq!(sealing.algorithm(), &ours::aead::AES_128_GCM);
     assert_eq!(opening.algorithm(), &ours::aead::AES_128_GCM);
 
-    let randomized = ours::aead::RandomizedNonceKey::new(&ours::aead::AES_128_GCM, &key).unwrap();
-    let reference =
-        theirs::aead::RandomizedNonceKey::new(&theirs::aead::AES_128_GCM, &key).unwrap();
-    debug_eq!(randomized, reference);
+    assert_redacted(|byte| {
+        ours::aead::RandomizedNonceKey::new(&ours::aead::AES_128_GCM, &[byte; 16]).unwrap()
+    });
 
-    for (version, theirs_version) in [
-        (
-            ours::aead::TlsProtocolId::TLS12,
-            theirs::aead::TlsProtocolId::TLS12,
-        ),
-        (
-            ours::aead::TlsProtocolId::TLS13,
-            theirs::aead::TlsProtocolId::TLS13,
-        ),
+    for version in [
+        ours::aead::TlsProtocolId::TLS12,
+        ours::aead::TlsProtocolId::TLS13,
     ] {
-        let sealing = ours::aead::TlsRecordSealingKey::new(&ours::aead::AES_128_GCM, version, &key);
-        let reference = theirs::aead::TlsRecordSealingKey::new(
-            &theirs::aead::AES_128_GCM,
-            theirs_version,
-            &key,
-        )
-        .unwrap();
-        let sealing = sealing.unwrap();
-        assert_eq!(sealing.algorithm(), &ours::aead::AES_128_GCM);
-        debug_eq!(sealing.tls_protocol_id(), reference.tls_protocol_id());
-        debug_eq!(sealing, reference);
+        let sealing = |byte| {
+            ours::aead::TlsRecordSealingKey::new(&ours::aead::AES_128_GCM, version, &[byte; 16])
+                .unwrap()
+        };
+        assert_eq!(sealing(7).algorithm(), &ours::aead::AES_128_GCM);
+        assert_eq!(sealing(7).tls_protocol_id(), version);
+        assert_redacted(sealing);
 
-        let opening =
-            ours::aead::TlsRecordOpeningKey::new(&ours::aead::AES_128_GCM, version, &key).unwrap();
-        let reference = theirs::aead::TlsRecordOpeningKey::new(
-            &theirs::aead::AES_128_GCM,
-            theirs_version,
-            &key,
-        )
-        .unwrap();
-        assert_eq!(opening.algorithm(), &ours::aead::AES_128_GCM);
-        debug_eq!(opening.tls_protocol_id(), reference.tls_protocol_id());
-        debug_eq!(opening, reference);
+        let opening = |byte| {
+            ours::aead::TlsRecordOpeningKey::new(&ours::aead::AES_128_GCM, version, &[byte; 16])
+                .unwrap()
+        };
+        assert_eq!(opening(7).algorithm(), &ours::aead::AES_128_GCM);
+        assert_eq!(opening(7).tls_protocol_id(), version);
+        assert_redacted(opening);
     }
 }
 
@@ -100,7 +81,6 @@ fn quic_algorithms_match_aws_lc_rs() {
     ];
     for (algorithm, reference) in pairs {
         assert_eq!(algorithm.sample_len(), reference.sample_len());
-        debug_eq!(algorithm, reference);
         let key = vec![7; algorithm.key_len()];
         let key = ours::aead::quic::HeaderProtectionKey::new(algorithm, &key).unwrap();
         assert_eq!(key.algorithm(), algorithm);
@@ -200,39 +180,27 @@ fn errors_convert_as_aws_lc_rs_does() {
 
     let rejected = ours::error::KeyRejected::from(too_big);
     let reference = theirs::error::KeyRejected::from(too_big);
-    assert_eq!(rejected.to_string(), reference.to_string());
+    assert_eq!(rejected.description_(), reference.description_());
     #[allow(deprecated)]
     {
         assert!(rejected.cause().is_none());
     }
     let rejected = ours::error::KeyRejected::from(ours::error::Unspecified);
     let reference = theirs::error::KeyRejected::from(theirs::error::Unspecified);
-    assert_eq!(rejected.to_string(), reference.to_string());
+    assert_eq!(rejected.description_(), reference.description_());
 }
 
 #[test]
 fn kem_keys_report_their_algorithm() {
     use ours::kem::{DecapsulationKey, ML_KEM_512, ML_KEM_768, ML_KEM_1024};
 
-    for (algorithm, reference) in [
-        (&ML_KEM_512, &theirs::kem::ML_KEM_512),
-        (&ML_KEM_768, &theirs::kem::ML_KEM_768),
-        (&ML_KEM_1024, &theirs::kem::ML_KEM_1024),
-    ] {
-        debug_eq!(algorithm, reference);
-        let key = DecapsulationKey::generate(algorithm).unwrap();
-        let theirs_key = theirs::kem::DecapsulationKey::generate(reference).unwrap();
+    for algorithm in [&ML_KEM_512, &ML_KEM_768, &ML_KEM_1024] {
+        let generate = |_| DecapsulationKey::generate(algorithm).unwrap();
+        let key = generate(0);
         assert_eq!(key.algorithm(), algorithm);
-        debug_eq!(key, theirs_key);
-        debug_eq!(key.key_bytes().unwrap(), theirs_key.key_bytes().unwrap());
-        let public = key.encapsulation_key().unwrap();
-        let theirs_public = theirs_key.encapsulation_key().unwrap();
-        assert_eq!(public.algorithm(), algorithm);
-        debug_eq!(public, theirs_public);
-        debug_eq!(
-            public.key_bytes().unwrap(),
-            theirs_public.key_bytes().unwrap()
-        );
+        assert_eq!(key.encapsulation_key().unwrap().algorithm(), algorithm);
+        assert_redacted(generate);
+        assert_redacted(|byte| generate(byte).key_bytes().unwrap());
     }
 }
 
@@ -303,11 +271,13 @@ fn rsa_public_keys_match_aws_lc_rs() {
 fn x25519_seed_encodes() {
     use ours::encoding::AsBigEndian as _;
 
-    let seed = [5; 32];
-    let key =
-        ours::agreement::PrivateKey::from_private_key(&ours::agreement::X25519, &seed).unwrap();
-    let encoded: ours::encoding::Curve25519SeedBin<'_> = key.as_be_bytes().unwrap();
-    assert_eq!(encoded.as_ref(), seed);
-    assert_eq!(format!("{encoded:?}"), "Curve25519SeedBin");
-    assert_eq!(format!("{:?}", *encoded), "Buffer(...)");
+    let encode = |byte| -> ours::encoding::Curve25519SeedBin<'_> {
+        ours::agreement::PrivateKey::from_private_key(&ours::agreement::X25519, &[byte; 32])
+            .unwrap()
+            .as_be_bytes()
+            .unwrap()
+    };
+    assert_eq!(encode(5).as_ref(), [5; 32]);
+    assert_redacted(encode);
+    assert_redacted(|byte| format!("{:?}", *encode(byte)));
 }

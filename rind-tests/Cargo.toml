@@ -15,6 +15,7 @@ __ctgrind = ["rind/__ctgrind"]
 
 [dev-dependencies]
 rind = { path = "../rind", default-features = false }
+rind-test-support = { path = "../rind-test-support" }
 crabgrind = { version = "0.4", default-features = false }
 
 # `thumbv6m` alone builds for a target without `std`: it supplies the
@@ -23,7 +24,6 @@ crabgrind = { version = "0.4", default-features = false }
 getrandom = "0.4"
 
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]
-ruzstd.workspace = true
 zeroize = { version = "1.9", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
 # The textbook curve arithmetic in `rind-tests/tests/oracle/reference.rs`, the independent

@@ -837,21 +837,21 @@ mod tests {
         }
 
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE128ShortMsg.rsp",
+            "vectors/cavp/sha3/SHAKE128ShortMsg.rsp",
             &mut Cavp {
                 kind: Kind::Shake128,
                 ..Cavp::default()
             },
         );
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE128LongMsg.rsp",
+            "vectors/cavp/sha3/SHAKE128LongMsg.rsp",
             &mut Cavp {
                 kind: Kind::Shake128,
                 ..Cavp::default()
             },
         );
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE128VariableOut.rsp",
+            "vectors/cavp/sha3/SHAKE128VariableOut.rsp",
             &mut Cavp {
                 kind: Kind::Shake128,
                 ..Cavp::default()
@@ -859,21 +859,21 @@ mod tests {
         );
 
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE256ShortMsg.rsp",
+            "vectors/cavp/sha3/SHAKE256ShortMsg.rsp",
             &mut Cavp {
                 kind: Kind::Shake256,
                 ..Cavp::default()
             },
         );
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE256LongMsg.rsp",
+            "vectors/cavp/sha3/SHAKE256LongMsg.rsp",
             &mut Cavp {
                 kind: Kind::Shake256,
                 ..Cavp::default()
             },
         );
         process_cavp(
-            "../thirdparty/vectors/cavp/sha3/SHAKE256VariableOut.rsp",
+            "vectors/cavp/sha3/SHAKE256VariableOut.rsp",
             &mut Cavp {
                 kind: Kind::Shake256,
                 ..Cavp::default()

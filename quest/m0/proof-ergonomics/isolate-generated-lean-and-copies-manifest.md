@@ -19,10 +19,10 @@ Implementation guidance:
 2. **Declarative `proofs/copies.toml` + typed Python `admin/lean-copies`**:
    - Move every cross-target copy rule, namespace rename, and `COPY_RENAMES` entry (`admin/lean_foundations.py`) into one declarative manifest `proofs/copies.toml` consumed by `admin/lean-copies`, `admin/lean-modules`, `admin/lean-translations`, `admin/lean_foundations.py`, `admin/prove`, and `admin/vg-bridges` — eliminating all 5 `git check-ignore` queries.
    - Replace every docstring-sentence `sed` anchor (`/^\/-- .../` in `admin/prove`) with explicit structured markers (`-- COPY-BEGIN <tag>` / `-- COPY-END <tag>`) checked by `admin/lean-copies` so missing/unbalanced markers fail loudly in <1s before Lake runs, and never match arbitrary prose or docstrings.
-   - Verify byte-for-byte (or AST-equivalent) generated output for every target (`X86_64`, `Aarch64`, `Armv7`, `Portable`, `Mcu`, `Argon2`) before deleting the legacy `sed` blocks from `admin/prove`.
+   - Verify byte-for-byte (or AST-equivalent) generated output for every target (`X86_64`, `Aarch64`, `Armv7`, `Portable`, `Mcu`) before deleting the legacy `sed` blocks from `admin/prove`.
 3. **Verify**:
    - Run `admin/lean-modules-test`, `admin/lean-translations-test`, `admin/test-lean-dependencies`, `admin/ledger-test`, a cold-checkout `just prove lean --changed` test (with empty `proofs/.generated/`), and `just ci`.
-   - Note: `admin/lean_foundations.py` and `admin/translation-cache.sh` are in `.github/CODEOWNERS`; keep trust-boundary classification semantics unchanged and coordinate maintainer approval if touched.
+   - Preserve the trust boundary between Aeneas output and hand-written models in `admin/lean_foundations.py` and `admin/translation-cache.sh`.
 
 ## Hosts
 

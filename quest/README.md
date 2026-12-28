@@ -14,7 +14,7 @@ pruning cold-tier/MCU/Windows-proof/AES-192-GCM/external-kernel bloat ([scope-di
 ready work that speeds up proofs and trims CI/test drag (`proof-speed`, `proof-ergonomics`, `ci-diet`, `ci-speed`, `test-diet`), and rind's side of the
 shared release pilot (`release-gate`). m1 holds hot-tier proof-trust
 foundations (minimizing untrusted Lean LOC, publicly maintained upstream
-foundations with named human reviewers, CODEOWNERS hash-pinned sign-off for
+foundations with named human reviewers, hash-pinned maintainer approval for
 every non-upstream declaration reached by `✓`, local upstream HOL Light replays,
 ArmPilot/Sail and Kraken ISA refinement, generic `CallDesc` ABI descriptors,
 satisfiability witnesses, and TLS 1.3 assumption discharge), remaining m1

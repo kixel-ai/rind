@@ -92,7 +92,7 @@ jobs:
             [[ -n "$tasks" ]] || has_tasks=false
             # shell exercises the Cargo shim in sh/test-mbx-toolchain.sh.
             case " ${tasks//$'\n'/ } " in
-              *" rs "*|*" abi-check "*|*" drop-listings "*|*" scope "*|*" wasm-fixture "*|*" kani "*|*" esp32s3-poly1305 "*|*" shell "*) ;;
+              *" rs "*|*" abi-check "*|*" drop-listings "*|*" scope "*|*" wasm-fixture "*|*" kani "*|*" shell "*) ;;
               *) needs_mbx=false ;;
             esac
           fi

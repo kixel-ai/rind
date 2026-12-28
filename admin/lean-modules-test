@@ -92,7 +92,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         """What admin/lean-modules prints for --changed, by kind."""
         result = subprocess.run([sys.executable, "admin/lean-modules", "--changed", base, *families], cwd=root, capture_output=True, text=True)
         assert result.returncode == 0, result
-        found = {"module": [], "check": [], "build": [], "policy": [], "left": []}
+        found = {"module": [], "check": [], "build": [], "policy": [], "left": [], "refresh": []}
         for line in result.stdout.splitlines():
             kind, value = line.split(" ", 1)
             found[kind].append(value)
@@ -105,7 +105,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     def restore(*paths):
         git("checkout", "-q", "HEAD", "--", *paths)
 
-    families = ["X86_64", "Aarch64", "Armv7", "Argon2", "Argon2Avx2", "Argon2Neon", "Der",
+    families = ["X86_64", "Aarch64", "Armv7", "Der",
                 "X86_64.MlKem", "X86_64.MlDsa", "X86_64.Aes", "X86_64.ChaCha20",
                 "Aarch64.ChaCha20", "Armv7.ChaCha20", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa",
                 "Portable.Rsa", "Mcu.Rsa"]
@@ -154,10 +154,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", signature)
     write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", signature.replace("x86_64", "aarch64"))
     write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
-    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\n-- edited\n")
+    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\nnamespace rind.aarch64.poly1305\n")
     write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
+    write(root / "proofs/Rind/Argon2/CtEqual.lean", "module\nnamespace rind.argon2\n")
     subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
     assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    assert not (root / "proofs/Rind/Argon2/CtEqual.lean").exists()
     assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
     assert (root / "proofs/Rind/Aarch64/User.lean").exists()
 
@@ -367,8 +369,6 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
         ("mid/sha3.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.MlKem", "X86_64.MlDsa"}),
         ("high/rsa.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
-        ("high/argon2.rs", {"Argon2", "Argon2Avx2", "Argon2Neon"}),
-        ("mid/blake2b.rs", {"Argon2", "Argon2Avx2", "Argon2Neon"}),
         ("mid/mldsa.rs", {"X86_64.MlDsa"}),
         ("high/signature/ml_dsa.rs", {"X86_64.MlDsa", "Der"}),
     ):
@@ -381,14 +381,18 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     for path in ("low/macros.rs", "low/mod.rs", "low/generic/helper.rs"):
         write(root / "rind/src" / path, "")
         found = select()
-        assert len(found["module"]) > 10, (path, found)
+        assert len(found["module"]) > 10 and "Rind.Portable.Kdf.Funs" in found["module"], (path, found)
         (root / "rind/src" / path).unlink()
 
     # Include the real siblings absent from the small fixture above.
-    families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.Setup"])
+    families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.Symmetric", "X86_64.XWing", "X86_64.Setup"])
     for path, expected in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
         ("low/x86_64/ghash.rs", {"X86_64.Aes", "X86_64.AesOps"}),
+        ("low/x86_64/sha256.rs", {"X86_64", "X86_64.Kdf"}),
+        ("high/kem.rs", {"X86_64.MlKem", "X86_64.XWing"}),
+        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20",
+                             "X86_64.Symmetric", "X86_64.ChaChaApi"}),
     ):
         write(root / "rind/src" / path, "")
         found = select()
@@ -421,11 +425,9 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     for state, status, want in (
         ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
         ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
-        ("changed=main modules=(Rind.Keccak) checks=(apple) RIND_WINDOWS_SHELL=1 skipped=()", 1, ""),
         ("changed='' modules=() checks=()", 0, ""),
     ):
-        # admin/windows-shell, which may run this test, sets the variable.
-        ran = subprocess.run([BASH, "-ec", f"unset RIND_WINDOWS_SHELL\n{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
+        ran = subprocess.run([BASH, "-ec", f"{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
         assert ran.returncode == status and want in ran.stderr and ("apple-bytes" in ran.stderr) == bool(want), (state, ran)
     (root / "admin/apple-bytes").unlink()
 
@@ -465,11 +467,11 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
-    # Name what a scoped run cannot check, and an input with no rule of its own.
+    # The extractor determines every statement and foundation hash.
     write(root / "admin/kernel-replay.lean", "-- edit\n")
     found = select()
-    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures"], found
-    assert any("by the changed admin/kernel-replay.lean" in line for line in found["left"]), found
+    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures", "verdicts-full"], found
+    assert found["policy"] == ["admin/kernel-replay.lean"], found
     restore("admin/kernel-replay.lean")
     write(root / "proofs/new-policy.toml", "x = 1\n")
     found = select()
@@ -524,7 +526,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
     for state, want in [
         ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0),
+        ("changed=main modules=(Rind.Keccak) checks=(isa)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
     ]:
@@ -794,11 +796,15 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
             "rind.x86_64.chachaapi.chacha20_poly1305_new"]
     write(root / "benchmarks/verified.toml", f"[[verified]]\ntheorems = {json.dumps(pins)}\n")
 
-    def record(*names):
-        write(root / snapshot, json.dumps({"theorems": dict.fromkeys(names, {})}) + "\n")
+    from lean_dependencies import summary_text
+
+    def record(*names, changed=(), inputs="0"):
+        evidence = {name: {"assumes": [], "blockers": ["Rind.New"] if name in changed else []} for name in names}
+        write(root / snapshot, summary_text(inputs * 64, evidence))
 
     record(*pins)
-    git("add", "benchmarks", pinned, copied_pinned, chacha_source, goals, gcm_template, gcm_model)
+    # Start with no unrelated diffs from the extraction and heartbeat fixtures.
+    git("add", "benchmarks", "proofs", "rind")
     git("commit", "-qm", "pinned theorems")
     for old, new in (("namespace Example", "namespace Other"), ("theorem keep", "private theorem keep"),
                      ("theorem keep", "theorem Nested.keep"), ("theorem keep", "theorem renamed")):
@@ -854,6 +860,36 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     record("Example.also")
     assert select()["policy"] == [snapshot]
     restore(snapshot)
+    # A valid checksum is no evidence that the diff replays the edited entry.
+    write(root / pinned, original.replace(":= trivial", ":= by trivial"))
+    record(*pins, changed=["Example.keep"])
+    found = select()
+    assert found["check"] == ["verdicts-delta"] and found["refresh"] == ["Example.keep"], found
+    record(*pins, changed=["Example.keep", "rind.aarch64.copied"])
+    found = select()
+    assert found["check"] == ["verdicts-full"] and not found["policy"], found
+    assert found["refresh"] == ["Example.keep", "rind.aarch64.copied"], found
+    record(*pins, inputs="1")
+    assert select()["policy"] == [snapshot]
+    record(*pins)
+    raw = json.loads((root / snapshot).read_text())
+    write(root / snapshot, json.dumps(raw | {"checksum": "f" * 64}))
+    assert select()["policy"] == [snapshot]
+    write(root / snapshot, json.dumps(raw | {"extra": "out of band"}))
+    assert select()["policy"] == [snapshot]
+    raw["theorems"]["Example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
+    write(root / snapshot, summary_text(raw["inputs"], raw["theorems"]))
+    assert select()["policy"] == [snapshot]
+    restore(pinned)
+    record(*pins, changed=["rind.aarch64.copied"])
+    assert select()["check"] == ["verdicts-full"]
+    # The wildcard copy map alone does not generate CopiedPinned. AesGcmApi
+    # is a real ignored target copy, even before the first extraction.
+    record(*pins, changed=["rind.aarch64.aes_gcm_new"])
+    write(root / gcm_template, (root / gcm_template).read_text() + "-- proof edit\n")
+    found = select()
+    assert "Rind.Aarch64.AesGcmApi" in found["module"] and found["check"] == ["verdicts-delta"], found
+    restore(snapshot, gcm_template)
     scope = root / "admin/test-scope.toml"
     rules = scope.read_text()
     write(scope, rules + '\n[tests.extra]\nexample = ["aes"]\n')

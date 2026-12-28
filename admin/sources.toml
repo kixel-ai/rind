@@ -54,31 +54,6 @@ x86_64, of the Poly1305 updates.
 '''
 
 [[upstream]]
-name = "[Argon2's reference]"
-license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
-use = '''
-ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly
-for Argon2id on x86_64
-'''
-verification = '''
-rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces in Lean
-over its unaudited x86_64 instruction model
-'''
-
-[[upstream]]
-name = "[libsodium]"
-license_from = "rind/src/low/aarch64/argon2.rs"
-license_note = "; the fill's C CC0-1.0, as the reference's"
-use = '''
-ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-'''
-verification = '''
-rind proves NEON and SHA3 compression and their constant-time traces in Lean
-over its unaudited AArch64 instruction model
-'''
-
-[[upstream]]
 name = "[s2n-bignum]"
 pin = "thirdparty/s2n-bignum/RIND.md"
 license = "Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0"
@@ -104,7 +79,7 @@ license_from = "rind/src/low/x86_64/hacl/aes*.s"
 license_note = "; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0"
 use = '''
 dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming Poly1305, for
-armv7 without NEON and 32-bit portable targets but the ESP32-S3, with its final mask behind a
+armv7 without NEON and 32-bit portable targets, with its final mask behind a
 value barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and
 QUIC header protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and
 every length without SSSE3, and armv7's ChaCha20 state setup, and every ChaCha20 length on the
@@ -118,7 +93,7 @@ functional correctness, and secret independence of the F\* source. libcrux's Rus
 mechanically from HACL\*'s verified C, and that step is not itself verified. rind's Lean proofs
 cover the rounds, state setup and keystream XOR for header protection and x86_64's and 32-bit
 portable ChaCha20. They cover armv7's state setup and HChaCha20 with `cipher::ChaCha20` and the
-AEADs, and the rolled HChaCha20 with the ESP32-S3 AEADs. [`proofs/`](proofs/README.md) also
+AEADs, and the rolled HChaCha20 with the 32-bit portable AEADs over rind's 26-bit Poly1305. [`proofs/`](proofs/README.md) also
 proves rind's copy of the streaming Poly1305 against RFC 8439. Vale's [F\*
 proofs](https://github.com/hacl-star/hacl-star/blob/{admin/import-hacl}/vale/code/arch/x64/interop/Vale.Wrapper.X64.GCMencryptOpt.fsti)
 that its x86_64 AES-GCM, as Vale prints it, computes AES-128-GCM and AES-256-GCM, tag check
@@ -253,12 +228,7 @@ inlines its AAD helper `poly_hash_ad_internal` and lays out each routine's branc
 structured `ite` and `loop` blocks of rind's Lean model of AArch64, which holds each routine as
 one program whose bytes `admin/prove lean` checks, keeping aws-lc's instructions; it took 0.99
 to 1.01 of aws-lc's time from 32 B to 16 KB on a Neoverse N2 and, in medians, 0.96 to 1.02 on
-an Apple M5 Pro) and eight-way AES-192-GCM (rind keeps structured copies by hand, with unsigned
-pointer comparisons, separate tails and a shared return, keeping aws-lc's instructions; rind's
-Lean proofs show the copies, as rind's Linux build emits them and `admin/apple-bytes` checks
-Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their whole blocks in place with
-secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in paired medians from 16 B
-to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short path, on a Neoverse N2),
+an Apple M5 Pro),
 its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20), without SHA-NI and AVX2 (scalar
 SHA-1), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-256), its aarch64
 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto extension (NEON

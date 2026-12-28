@@ -512,21 +512,21 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms poly.absorb
 
-/-- info: rind.mcu.witness.split witnesses rind.mcu.poly.split_spec; outside facts: [] -/
+/-- info: rind.mcu.witness.dot witnesses rind.mcu.poly.dot_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness poly.split_spec using witness.split
+#check_witness poly.dot_spec using witness.dot
 
-/-- info: 'rind.mcu.poly.split_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.mcu.poly.dot_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly.split_spec
+#print axioms poly.dot_spec
 
-/-- info: rind.mcu.witness.carry witnesses rind.mcu.poly.carry_spec; outside facts: [] -/
+/-- info: rind.mcu.witness.column witnesses rind.mcu.poly.column_val; outside facts: [] -/
 #guard_msgs in
-#check_witness poly.carry_spec using witness.carry
+#check_witness poly.column_val using witness.column
 
-/-- info: 'rind.mcu.poly.carry_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.mcu.poly.column_val' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly.carry_spec
+#print axioms poly.column_val
 
 /-- info: rind.mcu.witness.normalize witnesses rind.mcu.poly.normalize; outside facts: [] -/
 #guard_msgs in
@@ -539,8 +539,6 @@ A change here is a change to the trust base.
 /-!
 The Poly1305 word identities use `bv_decide`. As in `Rind.Armv7.Axioms`,
 allow the compiled LRAT checker's certificates and Lean's own axioms.
-The opaque alignment choice has no specification axiom. Both loads must
-give the same answer.
 -/
 
 /-- info: rind.mcu.witness.mac witnesses rind.mcu.poly.mac_spec; outside facts: [] -/

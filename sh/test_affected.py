@@ -97,7 +97,17 @@ class Selection(unittest.TestCase):
             "admin/lean_foundations.py", "admin/ledger", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust])
-        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_artifact_cache(self):
+        cache = [
+            "admin/artifact-cache/worker.mjs", "admin/artifact-cache/lake-hash.json",
+            "admin/lake-cache-sync", "admin/lake-cache-sync-test", "sh/tasks/artifact-cache.sh",
+        ]
+        proof = ["admin/prove", "admin/translation-cache.sh", "admin/translation-cache-test"]
+        self.check("artifact-cache", cache + ["flake.nix", "flake.lock", "sh/subshell.sh"], proof)
+        self.check("prove-test", proof, cache)
+        self.assertEqual(TASKS["artifact-cache"]["tier"], "pr")
 
     def test_drop_listings(self):
         # What decides the release drop code, or the proofs' copy of it, but not the theorems on it. A pull
@@ -116,13 +126,6 @@ class Selection(unittest.TestCase):
         callers = ["rind/src/high/rsa.rs", "rind/src/mid/chacha20.rs"]
         self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
         self.check("abi-check-extended", callers, ["docs/architecture.md"])
-
-    def test_esp32s3_poly1305(self):
-        # A toolchain or dependency bump waits for the weekly workflow.
-        self.check("esp32s3-poly1305", [
-            "rind/src/low/generic/poly1305_32.rs", "rind/src/low/generic/mul16.rs", "rind/src/low/vartime_planted.rs",
-            "rind/build.rs", "rind/Cargo.toml", "admin/esp32s3-poly1305",
-        ], ["Cargo.lock", "flake.nix", "flake.lock"])
 
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.

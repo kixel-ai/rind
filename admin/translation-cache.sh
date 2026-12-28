@@ -36,7 +36,7 @@ artifact_cache() {
     fi
     # Nor through a proxy, which would carry it off this host.
     [[ $store == https://* ]] || store_curl=(--noproxy '*')
-    if [[ $from != ARTIFACT_CACHE_URL && -z ${RIND_WINDOWS_SHELL:-} && -s $dir/token ]]; then
+    if [[ $from != ARTIFACT_CACHE_URL && -s $dir/token ]]; then
         store_token=$(<"$dir/token")
     fi
     [[ -n $store_token ]] || echo "admin/prove: reading translations from $store without writing to it" >&2
@@ -130,7 +130,7 @@ cached_locked() {
 # `$out/aeneas-wrote` lists the directories this run's translations wrote. A
 # stand-in for Rust that Aeneas leaves out needs no signature where a template
 # in one of them declares its type (`declare_templates` in
-# admin/lean_dependencies.py), so `.github/CODEOWNERS` gives this file an owner.
+# admin/lean_dependencies.py). Only record directories Aeneas actually wrote.
 start_translations() {
     : >"$out/aeneas-wrote"
 }

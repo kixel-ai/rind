@@ -4,8 +4,7 @@
 // reason to exercise.
 #![cfg(not(target_family = "wasm"))]
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
+use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;

@@ -14,7 +14,7 @@ Evidence (post-`quest-task-cache`): `admin/prove` is the #2 highest-churn file i
 
 Implementation guidance:
 1. **Declarative extraction specs (`proofs/extract/<arch>.toml`)**:
-   - Move all Charon/Aeneas `--start-from` / `--include` / `--opaque` flag arrays and target `RUSTFLAGS` (currently in `translates`, `extract_armv7`, `extract_kdf`, `extract_der`, `extract_reuse_cache`, `extract_argon2`) into per-architecture TOML files under `proofs/extract/` (`x86_64.toml`, `aarch64.toml`, `armv7.toml`, `portable.toml`, `mcu.toml`, `shared.toml`).
+   - Move all Charon/Aeneas `--start-from` / `--include` / `--opaque` flag arrays and target `RUSTFLAGS` (currently in `translates`, `extract_armv7`, `extract_kdf`, `extract_der`, `extract_reuse_cache`) into per-architecture TOML files under `proofs/extract/` (`x86_64.toml`, `aarch64.toml`, `armv7.toml`, `portable.toml`, `mcu.toml`, `shared.toml`).
    - Move any embedded Lean source definitions (e.g., `vg_hmac_none` at `admin/prove:6012`) into real tracked `.lean` files under `proofs/Rind/`.
 2. **Modular Python package (`admin/prove_lib/`) + thin `admin/prove` entrypoint**:
    - Split orchestration cleanly into focused modules (`cli.py`, `keys.py`, `extract.py`, `lean.py`, `hol_light.py`, `bytes.py`, `cosim.py`, `vg.py`, `drop_listings.py`, `cache.py`) with zero inline heredocs and uniform subcommand/flag parsing.

@@ -7,7 +7,7 @@ the forward S-box's affine constant, supplied by each decryption key.
 The four pairs of tables implement the coefficients of InvMixColumns. -/
 
 open VG.AArch64 Rind.AArch64.Vpaes rind.vale
-open rind.aarch64.gcm8x192 (byte_ofVBytes)
+open rind.aarch64.aesGcm (byte_ofVBytes)
 
 namespace rind.aarch64.vpaes
 

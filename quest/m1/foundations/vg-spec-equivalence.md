@@ -7,7 +7,7 @@ No top-level Rind theorem or `benchmarks/verified.toml` proof depends on `proofs
 ## Plan
 
 - Inventory every top-level Rind theorem that currently states its contract against a `VerifiedGarbage.Spec.*` definition (notably FIPS 204 / ML-DSA, plus any remaining AES, ChaCha20, Curve25519, NIST, RSA, SHA-2, PBKDF2, or ML-KEM bridges).
-- Replace direct references to `VerifiedGarbage.Spec.*` in top-level statements with Rind's single canonical spec per algorithm, preferring verbatim vendored upstream Lean specs (`microsoft/SymCrypt`'s `feature/verifiedcrypto` Lean specs for FIPS 202 SHA-3, FIPS 203 ML-KEM, and FIPS 197 AES/AES-GCM CLMUL) over LLM-transliterated non-Lean upstream specs (`Vale`'s FIPS 197, which requires hash-pinned CODEOWNERS sign-off under `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec`) or Rind-owned specs (which stay `?` until grounded or, if tiny, hash-pinned).
+- Replace direct references to `VerifiedGarbage.Spec.*` in top-level statements with Rind's single canonical spec per algorithm, preferring verbatim vendored upstream Lean specs (`microsoft/SymCrypt`'s `feature/verifiedcrypto` Lean specs for FIPS 202 SHA-3, FIPS 203 ML-KEM, and FIPS 197 AES/AES-GCM CLMUL) over LLM-transliterated non-Lean upstream specs (`Vale`'s FIPS 197, which requires hash-pinned maintainer sign-off under `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec`) or Rind-owned specs (which stay `?` until grounded or, if tiny, hash-pinned).
 - Prove `VG.Spec.X = Rind.Spec.X` in Lean inside the glue modules so VG's specs drop out of every top-level theorem's TCB completely (the Lean + `nanoda` kernels check the equivalence).
 - Verify through the compiled dependency manifest that zero top-level Rind theorem statements reference `VerifiedGarbage.Spec`.
 

@@ -591,6 +591,10 @@ fn mul_add2(x: &mut [Limb], y: &[Limb], u: Limb, v: Limb, c: Wide) -> Wide {
 }
 
 /// `x += y * u`, returning the carry out of the top limb.
+// On thumbv6m (ARM without 32-bit atomics), inlining this unrolls a loop
+// for empty y and spills bignum_mul's bounds among its scratch. Keep the
+// rows separate so admin/ct-vartime can trace both loops to slice lengths.
+#[cfg_attr(all(target_arch = "arm", not(target_has_atomic = "32")), inline(never))]
 #[expect(
     clippy::indexing_slicing,
     reason = "y holds at least x.len() limbs, and i < x.len()"

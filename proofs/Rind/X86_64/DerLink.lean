@@ -67,7 +67,6 @@ def errOfDer : rind.der.error.Error → error.Error
   | .Fault => .Fault
   | .MessageLimitReached => .MessageLimitReached
   | .Unsupported => .Unsupported
-  | .OutOfMemory => .OutOfMemory
 
 /-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
 def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩

@@ -1,11 +1,10 @@
 //! A 32-byte key for one label, from a PRK extracted once: what a QUIC token
 //! or an e2ee track key derives from a long-lived secret.
 
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 const SECRET: [u8; 32] = [0x5a; 32];
 const INFO: [&[u8]; 1] = [b"label"];

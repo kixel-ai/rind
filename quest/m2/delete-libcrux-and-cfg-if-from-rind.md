@@ -21,7 +21,6 @@ Implementation:
    - Remove `libcrux-hacl-rs`, `libcrux-macros`, and `cfg-if` from `rind/Cargo.toml`.
    - Remove the `libcrux-hacl-rs` and `libcrux-macros` exemptions from `supply-chain/config.toml` (only `[policy.rind]` has `criteria = "safe-to-deploy"`; dev/bench/fuzz crates have `criteria = []`, so removing these crates from `rind` retires their `cargo-vet` exemptions even while `rind-tests`/`rind-bench`/`fuzz` still pull `libcrux-*`; verify with `cargo vet` and `cargo deny`).
    - Remove the 4 `--include libcrux_hacl_rs::...` flags (`admin/prove:5737,5751-5753`) and the `cfg_if` Charon workaround (`admin/prove:4919`) once no crate in `rind`'s Charon translation uses `cfg-if`.
-   - Retire the `libcrux-macros` ESP32-S3 LLVM crash workaround note in `UPSTREAM.md`.
 4. **Update proofs and verify**:
    - Update `proofs/Rind/Armv7/ChaCha20Poly1305.lean`, `proofs/Rind/Armv7/HaclPoly1305Block.lean`, and any portable Poly1305/ChaCha20 Lean modules referencing `libcrux_hacl_rs` paths so every theorem replays cleanly with zero new axioms or `HUMAN_REVIEWED_FOUNDATIONS` edits.
    - Run `just prove lean --changed` (and full `admin/prove lean` if `--changed` requests it), `just ci`, `just portable`, `just armv7`, `just wasm`, and `just powerset`.

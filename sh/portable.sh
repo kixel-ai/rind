@@ -31,7 +31,7 @@ SLOW_TESTS=1 cargo nextest run -p rind-tests "${packages[@]}" --locked --release
 timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$target"
 
 # 64-bit targets run Graviola's 64-bit-limb Poly1305; `rind_limb="32"` selects the 26-bit
-# one the ESP32-S3 runs, so its AEADs meet Wycheproof's edge-case Poly1305
-# vectors and aws-lc-rs here too.
+# one `aead::Sealer` runs on 32-bit targets, so the AEADs meet Wycheproof's
+# edge-case Poly1305 vectors and aws-lc-rs over it here too.
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS --cfg rind_limb=\"32\""
 cargo nextest run -p rind-tests --locked --release --target "$target" --test it --test crosschecks_symmetric -E 'test(/poly1305/)'

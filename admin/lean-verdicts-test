@@ -59,7 +59,7 @@ class Changed(unittest.TestCase):
         {"library": "rind", "operations": ["fine"], "theorems": ["rind.other"]},
     ]
 
-    def compare(self, evidence, affected, owners=None, delta=False):
+    def compare(self, evidence, affected, owners=None, delta=False, refreshed=()):
         """Whether the run passes, what it says, and the file it writes."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -68,7 +68,8 @@ class Changed(unittest.TestCase):
             committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
             with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
                 roots = {name for name in evidence if ":" not in name} if delta else evidence.keys()
-                passed = d.compare_changed(root / "graphs", roots, self.entries, evidence, owners or self.owners, affected, delta=delta)
+                passed = d.compare_changed(root / "graphs", roots, self.entries, evidence, owners or self.owners,
+                                           affected, delta=delta, refreshed=refreshed)
             self.assertEqual(committed.read_text(), text)
             return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
 
@@ -146,6 +147,34 @@ class Changed(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("Rind.User:x", said)
         self.assertNotIn("Rind.User:x", written[1])
+
+    def test_delta_requires_the_actual_affected_owner(self):
+        # Imported statements can replay without being compared.
+        user = {"rind.user"}
+        replayed = user | {"rind.prover"}
+        self.assertEqual(d.missing_delta_roots(self.committed, user, replayed, replayed), {"rind.prover"})
+        self.assertFalse(d.missing_delta_roots(self.committed, user, replayed, user))
+
+    def test_imported_prover_does_not_pull_in_an_unrelated_user(self):
+        affected = {"rind.other"}
+        available = affected | {"rind.prover"}
+        self.assertFalse(d.missing_delta_roots(self.committed, affected, available, affected))
+        self.assertEqual(d.missing_delta_roots(self.committed, available, available, affected), {"rind.user"})
+
+    def test_full_replay_charges_only_the_edited_entry_among_unaffected_owners(self):
+        evidence = self.committed | {"rind.user": proof("Rind.New", assumes=[needs("P", "rind.prover")]),
+                                     "rind.prover": proof("Rind.New")}
+        passed, said, _ = self.compare(evidence, {"Rind.Other"}, refreshed={"rind.prover"})
+        self.assertFalse(passed)
+        self.assertIn("1 theorem(s), blockers only:\n  rind.prover", said)
+        self.assertIn("1 theorem(s), stale before this change:\n  rind.user", said)
+        self.assertTrue(self.compare(evidence, {"Rind.Other"}, refreshed={"rind.other"})[0])
+
+    def test_delta_checks_nested_credits_even_when_prover_evidence_matches(self):
+        old = {"user": proof(assumes=[needs("P", "other", parts=[needs("Q", "prover")])]),
+               "prover": proof(), "other": proof()}
+        self.assertEqual(d.missing_delta_roots(old, {"prover"}, {"prover"}, set()), {"user"})
+        self.assertFalse(d.missing_delta_roots(old, {"prover"}, {"prover", "user"}, set()))
 
     def test_delta_rejects_changed_assumptions(self):
         for current in ([], [needs("Q")], [needs("P", "rind.user")], [needs("P", within=["Other"])]):
@@ -229,6 +258,25 @@ class Changed(unittest.TestCase):
         self.assertEqual(said.count("- blockers Rind.Old"), 1)
 
 
+class Shared(unittest.TestCase):
+    def test_only_names_and_universes_share_a_target(self):
+        level = "u._@.Rind.X86_64.Key.0"
+        shared = "u._@.Rind.*.Key.0"
+        for term, expected in [
+            (["c", ["rind", "x86_64", "x"], [level]], ["c", ["rind", "*", "x"], [shared]]),
+            (["j", ["Rind", "X86_64", "Foo"], 1, 2], ["j", ["Rind", "*", "Foo"], 1, 2]),
+            ([("rind", "x86_64", "x"), "digest"], [["rind", "*", "x"], "digest"]),
+            ([["rind", "x86_64", "x"], "digest"], [["rind", "*", "x"], "digest"]),
+            ([[level], [0, [["rind", "x86_64", "Foo"]]]], [[shared], [0, [["rind", "*", "Foo"]]]]),
+            (["s", level], ["s", shared]),
+            (["str", level], ["str", level]),
+            (["c", ["rind", "aarch64", "x"], []], ["c", ["rind", "aarch64", "x"], []]),
+            (["c", ["x"], ["rind", "x86_64"]], ["c", ["x"], ["rind", "x86_64"]]),
+        ]:
+            with self.subTest(term=term):
+                self.assertEqual(d.shared(term, "x86_64"), d.shared(expected, None))
+
+
 class Merge(unittest.TestCase):
     base = {f"rind.{t}": proof("Rind.Old") for t in "abcd"}
 
@@ -301,6 +349,7 @@ class Inputs(unittest.TestCase):
         with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
             entries = d.tomllib.load(f)["verified"]
         d.audited_axioms()
+        d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
         # A copy's definitions are classified under its source's name.
         self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))

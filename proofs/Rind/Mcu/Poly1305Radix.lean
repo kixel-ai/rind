@@ -6,10 +6,8 @@ public import Rind.Armv7.HaclPoly1305Buffer
 /-!
 # The 32-bit Poly1305 carry chain
 
-Both reducers compute the same five columns. Xtensa accumulates the
-low 28 bits and the rest separately. Each carry consumes the two sums
-and the previous carry, producing the same digit and quotient as a
-single wide addition. Only the last column needs a tighter bound, since
+The reducer computes five columns, each a sum of five products. Each
+carry consumes a column and the previous carry. Only the last column needs a tighter bound, since
 its carry gets multiplied by five.
 -/
 
@@ -24,39 +22,6 @@ abbrev columnBound := 5 * inputBound * (5 * radix)
 /-- The invariant between blocks, allowing the carry from the bottom limb. -/
 def Acc (h : Limbs) : Prop :=
   h.a < radix ∧ h.b < radix + 64 ∧ h.c < radix ∧ h.d < radix ∧ h.e < radix
-
-/-- Decompose the product of the shifted limb exactly as `mullo` and `mulhi` do. -/
-theorem parts (x y : Nat) (hx : x < inputBound) (hy : y < 5 * radix) :
-    let w := (x * 16 % 2^32) * y
-    w < 2^64 ∧ w % 2^32 / 16 = x * y % 2^28 ∧ w / 2^32 = x * y / 2^28 := by
-  intro w
-  have hb := Nat.mul_lt_mul'' hx hy
-  simp only [inputBound, radix] at hx hb
-  have hw : w = x * y * 16 := by
-    unfold w
-    rw [Nat.mod_eq_of_lt (by omega : x * 16 < 2^32), Nat.mul_right_comm]
-  rw [hw]
-  omega
-
-/-- In `split`, neither sum wraps. Recombining them gives the exact dot product. -/
-theorem split_sum (p q r s t : Nat) (hp : p + q + r + s + t < columnBound) :
-    let lo := p % 2^28 + q % 2^28 + r % 2^28 + s % 2^28 + t % 2^28
-    let hi := p / 2^28 + q / 2^28 + r / 2^28 + s / 2^28 + t / 2^28
-    lo < 5 * 2^28 ∧ hi < 2^30 ∧ lo + 2^28 * hi = p + q + r + s + t := by
-  intro lo hi
-  unfold columnBound inputBound radix at hp
-  omega
-
-/-- The carry step, including all intermediate bounds in `carry`. -/
-theorem split_carry (lo hi c : Nat) (ha : lo < 5 * 2^28) (hb : hi < 2^30)
-    (hc : c < 2^32) (h : lo + 2^28 * hi < columnBound) :
-    let t := lo + c % radix
-    let w := lo + 2^28 * hi + c
-    t < 2^32 ∧ hi * 4 < 2^32 ∧ w / radix < 2^32 ∧
-      t % radix = w % radix ∧ t / radix + c / radix + hi * 4 = w / radix := by
-  unfold columnBound inputBound radix at h
-  dsimp only [radix]
-  omega
 
 /-- The fifth carry is worth five units in the bottom limb, modulo the prime. -/
 def carry (t : Limbs) : Limbs :=

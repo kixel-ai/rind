@@ -1,13 +1,13 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
-mod argon;
 mod hand;
 mod hpke;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use rind_test_support::vectors::read_vector_string;
 use serde_json::Value;
 
 use crate::From::{Rind, Vector};
@@ -41,12 +41,8 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "specs", aes_modes),
-    ("argon-block", "models", argon::run),
     ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
     ("der-model", "models", |run| hand::run(run, "der-model")),
-    ("argon2-model", "models", |run| {
-        hand::run(run, "argon2-model")
-    }),
     ("mcu", "models", mcu),
     ("mldsa65.0", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
@@ -219,34 +215,6 @@ impl Record {
             curve(c).map(|c| (c, hash))
         })
     }
-}
-
-/// Reads a vector file at `path`, decompressing `<path>.zst` when present.
-pub(super) fn read_vector_bytes(path: &std::path::Path) -> Vec<u8> {
-    use std::io::Read;
-
-    let mut zst = path.as_os_str().to_os_string();
-    zst.push(".zst");
-    let zst = std::path::PathBuf::from(zst);
-    if zst.exists() {
-        let file = std::fs::File::open(&zst)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
-        let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
-        let mut out = Vec::new();
-        decoder
-            .read_to_end(&mut out)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
-        out
-    } else {
-        std::fs::read(path).unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
-    }
-}
-
-/// Reads a UTF-8 vector file at `path`, decompressing `<path>.zst` when present.
-pub(super) fn read_vector_string(path: &std::path::Path) -> String {
-    String::from_utf8(read_vector_bytes(path))
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
 }
 
 /// The records of a FileTest (`Key = value` or `KEY: value`) or CAVP

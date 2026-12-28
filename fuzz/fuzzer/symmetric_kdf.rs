@@ -9,7 +9,6 @@ use libfuzzer_sys::{Corpus, fuzz_target};
 mod aead;
 mod aes_cbc;
 mod aes_oracle;
-mod argon2;
 mod cipher;
 mod edit;
 mod hkdf;
@@ -26,7 +25,7 @@ fuzz_target!(|data: &[u8]| -> Corpus {
     let Some((&selector, bytes)) = data.split_first() else {
         return Corpus::Reject;
     };
-    match selector % 13 {
+    match selector % 12 {
         0 => run(bytes, sha2::check),
         1 => run(bytes, sha3::check),
         2 => run(bytes, hkdf::check),
@@ -38,8 +37,7 @@ fuzz_target!(|data: &[u8]| -> Corpus {
         8 => run(bytes, sealer::check),
         9 => run(bytes, cipher::check),
         10 => run(bytes, aead::check),
-        11 => run(bytes, xwing::check),
-        _ => run(bytes, argon2::check),
+        _ => run(bytes, xwing::check),
     }
 });
 

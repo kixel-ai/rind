@@ -27,26 +27,6 @@ why = "Counts leading zeros while splitting Ed25519 verification's public challe
 "thumbv6m-none-eabi" = "calls __clzsi2 x36"
 
 [[public]]
-function = "rind::mid::argon2::argon2id"
-why = "Sets up from public costs only: divides the memory by the lane count into segments and 2^64 by the lane count for the reciprocal that reduces each reference's lane without a division. No division runs per block, so none takes a password-derived operand."
-[public.holds]
-"x86_64-unknown-linux-gnu" = "div x2"
-"aarch64-unknown-linux-gnu" = "udiv x2"
-"armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"x86_64-unknown-linux-gnu+portable" = "div x2"
-"armv7-unknown-linux-gnueabihf+portable" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"i686-unknown-linux-gnu" = "calls __udivdi3, div"
-"arm-unknown-linux-gnueabihf" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"loongarch64-unknown-linux-gnu" = "div.du x2"
-"powerpc-unknown-linux-gnu" = "calls __udivdi3, divwu"
-"powerpc64-unknown-linux-gnu" = "divdu x2"
-"powerpc64le-unknown-linux-gnu" = "divdu x2"
-"riscv64gc-unknown-linux-gnu" = "divu x2"
-"s390x-unknown-linux-gnu" = "dlgr x2"
-"thumbv6m-none-eabi" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"riscv32imac-unknown-none-elf" = "calls __udivdi3, divu"
-
-[[public]]
 function = "<rind::high::pbkdf2::Secret>::derive"
 why = "The length check and step_by iterator divide only the public output length by the selected hash's public tag length; neither operand comes from the password or derived key. Retains the formally verified implementation."
 [public.holds]
@@ -109,11 +89,6 @@ why = "Divides by a limb's bits, and the divstep bound's numerator by its denomi
 [public.functions]
 "rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
 "rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
-
-[[public]]
-why = "Divides the bytes of Argon2id's undropped lanes by a lane vector's size to count them. The lane count is a public cost parameter."
-[public.functions]
-"<alloc::vec::drain::Drain<alloc::vec::Vec<rind::low::generic::argon2::Argon2Block>> as core::ops::drop::Drop>::drop" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Finds the bit where fiat-crypto's limb i starts, 521 * i / 19, from the loop's index, not the limb."
@@ -192,6 +167,7 @@ why = "Loops over the slices it takes, whose lengths, as arguments, are public, 
 "rind::low::generic::limb32::mont::mod_double" = "r1, r3"
 "rind::low::generic::limb32::mont::mont_mul" = "r1, r3, [sp, #4], [sp, #12]"
 "rind::low::generic::limb32::mont::mont_sqr" = "r1, r3, [sp, #4]"
+"rind::low::generic::limb32::mont::mul_add" = "r1, r3"
 "rind::low::generic::limb32::mont::mul_add2" = "r1, r3"
 "rind::low::generic::limb32::mont::mul_limbs" = "r1, r3, [sp, #4], [sp, #12]"
 "rind::low::generic::limb32::mont::redc" = "r1, r3"
@@ -258,9 +234,9 @@ why = "Inverts modulo an RSA prime, or tests that two numbers are coprime, by a 
 "rind::low::generic::limb32::safegcd::bignum_modinv" = "r1, r3, [sp, #4], 40 loaded"
 
 [[branches]]
-why = "Branches on the modulus's width, which RSA reveals of each prime, and on the bits of that width."
+why = "RSA reveals each prime's width. The top nonzero limb's index determines the bounds check and initial doubling count. For n limbs, ilog2(32 * n) sets the squaring count and the bits of 32 * n select doublings."
 [branches.functions]
-"rind::low::generic::limb32::mont::bignum_montifier" = "r1, r3, 6 loaded"
+"rind::low::generic::limb32::mont::bignum_montifier" = "r1, r3, 4 loaded"
 
 [[branches]]
 why = "Branches on the key's length, as its number of rounds, and on how many blocks are left."

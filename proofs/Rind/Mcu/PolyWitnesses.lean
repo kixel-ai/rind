@@ -19,13 +19,13 @@ theorem absorb : hypotheses_of% poly.absorb :=
     by unfold poly.Tight; decide, by unfold poly.Tight; decide, Nat.ModEq.refl 0,
     rfl, by decide, by decide, trivial⟩
 
-theorem split : hypotheses_of% poly.split_spec :=
+theorem dot : hypotheses_of% poly.dot_spec :=
   ⟨0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32,
     by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, trivial⟩
 
-theorem carry : hypotheses_of% poly.carry_spec :=
-  ⟨0#u32, 0#u32, 0#u32, 0, by unfold poly.Split; decide, trivial⟩
+theorem column : hypotheses_of% poly.column_val :=
+  ⟨0#u64, 0#u32, 0, rfl, by decide, trivial⟩
 
 theorem normalize : hypotheses_of% poly.normalize :=
   ⟨zero, by unfold poly.Acc; decide, trivial⟩

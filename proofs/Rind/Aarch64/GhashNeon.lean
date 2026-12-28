@@ -85,10 +85,10 @@ private theorem load_ok (s : S) (H : BitVec 128) (p : Setup s H) :
     rfl
   · refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     all_goals simp only [v_setV, v_write, mem_setV, mem_write, ↓reduceIte, reduceCtorEq,
-      p.m1, p.m2, low, high, gcm8x192.lo_setWidth, readBE,
-      gcm8x192.ext_swap, gcm8x192.rev64b_eq, swap_swap]
+      p.m1, p.m2, low, high, aesGcm.lo_setWidth, readBE,
+      aesGcm.ext_swap, aesGcm.rev64b_eq, swap_swap]
     · change lo (_ ^^^ _) = _
-      rw [lo_xor, gcm8x192.lo_setWidth, gcm8x192.lo_setWidth]
+      rw [lo_xor, aesGcm.lo_setWidth, aesGcm.lo_setWidth]
     · unfold vectors; a64_out
 
 private theorem loop_correct (H : BitVec 128) (xs : List (BitVec 128)) (s : S)
@@ -140,7 +140,7 @@ private theorem store_ok (s : S) (hw : InRegions s.vg.wr (s.vg.gpr .x0) 16) :
   apply ex_of_eq
   · rw [execBlock_acc]
     a64_run [store, vop, Rind.AArch64.stVecs, Rind.AArch64.advance, Nat.reduceLeDiff,
-      eq_self_iff_true, ite_true, gcm8x192.ext_swap, gcm8x192.rev64b_eq, swap_swap]
+      eq_self_iff_true, ite_true, aesGcm.ext_swap, aesGcm.rev64b_eq, swap_swap]
     rfl
   · simp [List.range_succ]
   · unfold vectors; a64_out

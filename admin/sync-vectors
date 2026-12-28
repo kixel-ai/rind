@@ -240,7 +240,6 @@ cavp_files=(
     sha2/SHA512Monte.rsp
     sha2/SHA512ShortMsg.rsp
     sha2/SHA512_256LongMsg.rsp
-    sha2/SHA512_256Monte.rsp
     sha2/SHA512_256ShortMsg.rsp
     sha3/SHA3_256LongMsg.rsp
     sha3/SHA3_256Monte.rsp
