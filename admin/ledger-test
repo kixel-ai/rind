@@ -238,7 +238,7 @@ def without(tool, function, answer):
                  if any(Path(part).as_posix().endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
 
 
-def scratch(test, inside=False):
+def scratch(test):
     """An empty temporary directory for `test`."""
     return Path(test.enterContext(tempfile.TemporaryDirectory()))
 
@@ -256,7 +256,7 @@ class RenderTests(unittest.TestCase):
 
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
-        root = scratch(self, inside=True)
+        root = scratch(self)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
         for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
@@ -293,7 +293,7 @@ class RenderTests(unittest.TestCase):
     def test_vendored_proof(self):
         # Exercise Git discovery too: dropping the dependency from the scan
         # must fail this test even if the scanner still rejects both tokens.
-        root = scratch(self, inside=True)
+        root = scratch(self)
         subprocess.run(["git", "init", "-q", root], check=True)
         path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
         path.parent.mkdir(parents=True)
@@ -363,7 +363,7 @@ class RenderTests(unittest.TestCase):
             render()
 
     def test_published_ledger(self):
-        root = scratch(self, inside=True)
+        root = scratch(self)
         docs, ledger, audit = root / "docs", root / "ledger", root / "AUDIT.md"
         docs.mkdir()
         main = LEDGER["main"]
@@ -1101,7 +1101,7 @@ end VG"""
         self.check("@[implemented_by g] def f := 1", file="proofs/hol-light/X.lean")
 
     def test_allowlist_rules(self):
-        root = scratch(self, inside=True)
+        root = scratch(self)
         for line, error in [
             ("source partial proofs/Rind/A.lean f", "only VG proof helpers"),
             ("compiled unsafe proofs/verified-garbage/Cosim/A.lean f", "only VG proof helpers"),

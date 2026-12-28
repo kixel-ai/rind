@@ -1036,14 +1036,43 @@ def check_s2n_fork_axioms(root=ROOT):
 
 
 def check_rust_bindings():
-    """Fail if any HOL or quoted axiom's Rust wrapper fails binding discovery."""
+    """Fail if any HOL or quoted axiom's Rust wrapper fails binding discovery or misses expected taken files."""
+    bindings = {}
     try:
         for name in hol_axioms():
-            rust_binding(name)
+            bindings[name] = rust_binding(name)[1]
         for _, name in quoted_axioms():
-            rust_binding(name)
+            bindings[name] = rust_binding(name)[1]
     except (OSError, ValueError) as e:
         sys.exit(f"error: {e}")
+    expected = (
+        (("rind", "aarch64", "mlkem_compress_d5_generated"), (
+            "rind/src/low/aarch64/mlkem.rs",
+            "rind/src/low/aarch64/mlkem_native/mlkem_poly_compress_d5_aarch64_asm.s",
+            "rind/src/low/aarch64/mlkem_native/compress_d5_table.rs",
+        )),
+        (("rind", "x86_64", "curve25519_x25519base_alt_spec_generated"), (
+            "rind/src/low/x86_64/curve25519_x25519base.rs",
+        )),
+        (("rind", "x86_64", "gcm128_encrypt_opt_spec"), (
+            "rind/src/low/x86_64/hacl/gcm128_encrypt_opt.linux.s",
+        )),
+        (("rind", "x86_64", "compress_avx_spec"), (
+            "rind/src/low/x86_64/aws_lc/sha512_block_data_order_avx.linux.s",
+        )),
+        (("rind", "aarch64", "compress_aligned_spec"), (
+            "rind/src/low/aarch64/aws_lc/sha512_block_data_order_nohw.linux.s",
+        )),
+        (("rind", "armv7", "nist", "P521", "fiat_p521_carry_mul_spec"), (
+            "rind/src/low/generic/fiat/p521_32.rs",
+        )),
+    )
+    for name, expected_files in expected:
+        files = bindings.get(name)
+        if files is None:
+            sys.exit(f"error: rust_binding missing expected axiom {'.'.join(name)}")
+        if missing := [f for f in expected_files if f not in files]:
+            sys.exit(f"error: rust_binding({'.'.join(name)}) missed {', '.join(missing)}")
 
 
 def check_kernel_replay_fixture(root=ROOT):
