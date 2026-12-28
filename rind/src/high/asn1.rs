@@ -185,6 +185,7 @@ pub(crate) enum Any<'a> {
     OctetString(OctetString<'a>),
     BitString(BitString<'a>),
     ObjectId(ObjectId),
+    Sequence(Sequence<'a>),
 }
 
 /// `found`, and whether it equals `expected` as `==` says. Both are taken by
@@ -232,6 +233,13 @@ pub(crate) fn same_any<'a>(
             };
             (Some(Any::ObjectId(a)), same)
         }
+        Some(Any::Sequence(a)) => {
+            let same = match expected {
+                Some(Any::Sequence(b)) => *a.elements == *b.elements,
+                _ => false,
+            };
+            (Some(Any::Sequence(a)), same)
+        }
     }
 }
 
@@ -243,6 +251,7 @@ impl<'a> Type<'a> for Any<'a> {
             Tag::OCTET_STRING => Ok(Self::OctetString(OctetString::parse(p)?)),
             Tag::BIT_STRING => Ok(Self::BitString(BitString::parse(p)?)),
             Tag::OBJECT_ID => Ok(Self::ObjectId(ObjectId::parse(p)?)),
+            Tag::SEQUENCE => Ok(Self::Sequence(Sequence::parse(p)?)),
             _ => Err(Error::UnexpectedTag),
         }
     }
@@ -254,6 +263,7 @@ impl<'a> Type<'a> for Any<'a> {
             Self::BitString(bs) => bs.encode(out, pos),
             Self::OctetString(os) => os.encode(out, pos),
             Self::ObjectId(obj) => obj.encode(out, pos),
+            Self::Sequence(seq) => seq.encode(out, pos),
         }
     }
 
@@ -264,6 +274,7 @@ impl<'a> Type<'a> for Any<'a> {
             Self::BitString(bs) => bs.encoded_len(),
             Self::OctetString(os) => os.encoded_len(),
             Self::ObjectId(obj) => obj.encoded_len(),
+            Self::Sequence(seq) => seq.encoded_len(),
         }
     }
 
@@ -750,6 +761,37 @@ impl<'a> Type<'a> for BitString<'a> {
     const TAG: Tag = Tag(Tag::BIT_STRING);
 }
 
+/// A `SEQUENCE` kept as its encoded elements, which rind never interprets.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Sequence<'a> {
+    elements: &'a [u8],
+}
+
+impl<'a> Sequence<'a> {
+    #[cfg(test)]
+    pub(crate) fn new(elements: &'a [u8]) -> Self {
+        Self { elements }
+    }
+}
+
+impl<'a> Type<'a> for Sequence<'a> {
+    fn parse_with_tag(p: &mut Parser<'a>, tag: Tag) -> Result<Self, Error> {
+        let (_, elements) = p.take(tag)?;
+        Ok(Self { elements })
+    }
+
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.elements.len())?;
+        append(out, pos, self.elements)
+    }
+
+    fn encoded_len(&self) -> usize {
+        encoded_length_for(self.elements.len())
+    }
+
+    const TAG: Tag = Tag(Tag::SEQUENCE);
+}
+
 /// A `SET OF` kept as its encoded elements, which rind never interprets.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SetOf<'a> {
@@ -1002,6 +1044,10 @@ mod tests {
             Some(Any::BitString(BitString { octets: &[2] })),
             Some(Any::ObjectId(oid::id_sha256.clone())),
             Some(Any::ObjectId(oid::id_prime256v1.clone())),
+            Some(Any::Sequence(Sequence { elements: &[] })),
+            Some(Any::Sequence(Sequence {
+                elements: &[0x05, 0x00],
+            })),
         ];
         for a in &values {
             for b in &values {
@@ -1222,8 +1268,30 @@ mod tests {
             &[0x06, 0x01, 0x27],
             Any::ObjectId(ObjectId::from_path(&[39])),
         );
+        test_round_trip(&[0x30, 0x00], Any::Sequence(Sequence::new(&[])));
+        test_round_trip(
+            &[0x30, 0x02, 0x05, 0x00],
+            Any::Sequence(Sequence::new(&[0x05, 0x00])),
+        );
 
-        assert_eq!(Any::from_bytes(&[0x30]).unwrap_err(), Error::UnexpectedTag);
+        assert_eq!(Any::from_bytes(&[0x31]).unwrap_err(), Error::UnexpectedTag);
+        assert_eq!(Any::from_bytes(&[0x30]).unwrap_err(), Error::UnexpectedEof);
+        assert_eq!(
+            Any::from_bytes(&[0x30, 0x02, 0x05]).unwrap_err(),
+            Error::UnexpectedEof
+        );
+        assert_eq!(
+            Any::from_bytes(&[0x30, 0x80, 0x00, 0x00]).unwrap_err(),
+            Error::UnsupportedLargeObjectLength
+        );
+        assert_eq!(
+            Any::from_bytes(&[0x30, 0x81, 0x00]).unwrap_err(),
+            Error::NonCanonicalEncoding
+        );
+        assert_eq!(
+            Any::from_bytes(&[0x30, 0x00, 0x00]).unwrap_err(),
+            Error::UnexpectedTrailingData
+        );
     }
 
     #[test]

@@ -112,7 +112,7 @@ These items are left out, so code using them fails to build:
 - An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
-- A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with malformed algorithm parameters. aws-lc-rs loads them.
+- A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with non-DER parameters or algorithm parameters outside `NULL`/absent on `rsaEncryption`, `NULL`/absent/`SEQUENCE` on `id-RSAES-OAEP`, or `NULL`/absent/`INTEGER` on `id-ea-rsa`. aws-lc-rs loads them.
 - `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
 - `sign` on an RSA key pair fails if the signature buffer is not as long as the modulus, where aws-lc-rs panics.

@@ -62,19 +62,29 @@ fn public_exponent(e: &[u8]) -> Result<u64, Error> {
 }
 
 /// [`pkcs1_components`] of the key in `SubjectPublicKeyInfo` DER, whose
-/// algorithm must be one of [`key_algorithms!`] with `NULL` parameters, as RFC
-/// 3279 section 2.3.1 requires for `rsaEncryption`, or none, which aws-lc
-/// also takes.
+/// algorithm must be `rsaEncryption` with `NULL` or absent parameters (RFC
+/// 3279 section 2.3.1), `id-RSAES-OAEP` with `NULL`, absent, or `SEQUENCE`
+/// parameters (RFC 4055 section 4.1), or `id-ea-rsa` with `NULL`, absent,
+/// or `INTEGER` parameters (ITU-T X.509).
 fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
-    if !spki.algorithm.algorithm.is_one_of(&key_algorithms!()) {
+    let ok = if spki.algorithm.algorithm == asn1::oid::rsaEncryption {
+        matches!(spki.algorithm.parameters, None | Some(asn1::Any::Null(_)))
+    } else if spki.algorithm.algorithm == asn1::oid::id_RSAES_OAEP {
+        matches!(
+            spki.algorithm.parameters,
+            None | Some(asn1::Any::Null(_) | asn1::Any::Sequence(_))
+        )
+    } else if spki.algorithm.algorithm == asn1::oid::id_ea_rsa {
+        matches!(
+            spki.algorithm.parameters,
+            None | Some(asn1::Any::Null(_) | asn1::Any::Integer(_))
+        )
+    } else {
+        false
+    };
+    if !ok {
         return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
-    }
-    // Apart from the algorithm's check, which Aeneas cannot join with this
-    // one.
-    match spki.algorithm.parameters {
-        None | Some(asn1::Any::Null(asn1::Null)) => {}
-        _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
     }
     pkcs1_components(spki.subjectPublicKey.as_octets())
 }

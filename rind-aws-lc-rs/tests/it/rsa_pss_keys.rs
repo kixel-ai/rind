@@ -453,9 +453,9 @@ fn truncated_and_changed() {
     let mut loaded = 0;
     for at in 0..modulus {
         for value in 0..=u8::MAX {
-            // Under `rsaEncryption` and `id-RSAES-OAEP`, aws-lc-rs ignores the
-            // parameters and rind does not.
-            if at == last_arc && matches!(value, 1 | 7) {
+            // Under `rsaEncryption`, aws-lc-rs ignores the parameters and rind
+            // does not.
+            if at == last_arc && value == 1 {
                 continue;
             }
             let mut changed = key.clone();

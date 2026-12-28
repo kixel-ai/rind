@@ -86,6 +86,22 @@ opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encode_with_tag
   high.asn1.pkix.OneAsymmetricKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
     Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
+/-- `Sequence`'s `Type::encoded_len`. -/
+opaque high.asn1.Sequence.Insts.RindHighAsn1Type.encoded_len
+  : high.asn1.Sequence → Result Std.Usize
+
+/-- `Sequence`'s `Type::encode_with_tag`. -/
+opaque high.asn1.Sequence.Insts.RindHighAsn1Type.encode_with_tag
+  :
+  high.asn1.Sequence → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
+
+/-- `Sequence`'s derived `Debug`. -/
+opaque high.asn1.Sequence.Insts.CoreFmtDebug.fmt
+  :
+  high.asn1.Sequence → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
 /-- `SetOf`'s `Type::encoded_len`. -/
 opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len
   : high.asn1.SetOf → Result Std.Usize
