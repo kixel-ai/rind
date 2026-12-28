@@ -2318,8 +2318,7 @@ def tier_rows(tier, rivals):
 
 
 def tier_name(tier):
-    """The tier's TIERS name, which benchmarks/gaps.toml decides on whatever
-    CPU the runner drew."""
+    """The name benchmarks/gaps.toml uses across hosts for this tier."""
     name = dict(TIERS).get((tier["target"], tier["portable"], tier["tier"]))
     if name is None:
         fail(f"weekly results name an unknown tier: {tier['target']} {tier['tier']}")
@@ -2328,7 +2327,7 @@ def tier_name(tier):
 
 def tier_column(tier):
     column = tier_name(tier)
-    # The native x86_64 runner may or may not have AVX-512; name the tier it drew.
+    # Show the AES-GCM path measured on this run, including hosted snapshots.
     if column == "x86_64" and "avx512" in tier:
         column += " AVX-512" if tier["avx512"] else " VAES AVX2"
     return column
@@ -2400,7 +2399,7 @@ def gap_entries(path):
 def load_gaps(hosts, tiers, path=GAPS):
     """The decision on each gap, with the gaps it covers, refusing a gap
     without one and an entry that covers no gap where the data measures. A
-    weekly gap can come and go with the runner's CPU, so an entry need not
+    weekly gap can come and go with host load or a CPU change, so an entry need not
     match a gap everywhere it names."""
     entries, _ = gap_entries(path)
     found = gaps_of(hosts, tiers)
@@ -3981,12 +3980,18 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
             "without assembly; ring has no such build."
         ) if "portable" in timed else ""
         md += [
-            "GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` "
-            "describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but "
+            "The weekly `bench` workflow times x86_64 and aarch64 on self-hosted runners "
+            "(including Azure’s Xeon 6973P-C and Cobalt 200). Earlier snapshots and branch runs use "
+            "GitHub-hosted runners. The run below lists the CPUs actually measured.",
+            "",
+            "Each column uses the CPU features allowed by `bench.yml`. The x86_64 column uses every feature "
+            "and names the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA column denies AVX-512 IFMA, "
+            "and no AVX-512 denies all of AVX-512 but keeps "
             "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
             f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
-            "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit "
-            f"mode on the same core, and armv7 NEON there without the crypto extension.{portable}",
+            "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them. "
+            "The armv7 columns use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
+            f"The armv7 NEON column denies the crypto extension.{portable}",
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
@@ -4382,7 +4387,11 @@ def slowdowns(directory):
 
 
 def gate(args):
-    """Print the weekly Markdown summary before failing either gate."""
+    """Report repeated gaps and paired slowdowns before failing either gate.
+
+    Even on a fixed CPU, concurrent jobs can skew a single measurement.
+    --previous compares gaps only. Scheduled runs also record paired timings.
+    """
     tiers = run_tiers(args.dir)
     print_bullets(window_warnings({}, tiers))
     previous = None

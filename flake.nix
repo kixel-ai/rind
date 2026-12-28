@@ -633,6 +633,18 @@
             fi
           '';
 
+          benchPackages = [
+            rust-stable.minimal
+            swole.packages.${system}.default
+            # sh/bench-select.sh lists the bench targets with it.
+            pkgs.jq
+            # `admin/bench-report names` lists the benchmarks to count.
+            pkgs.python3
+            pkgs.cmake
+            pkgs.pkg-config
+            pkgs.openssl
+          ];
+
           mkDevShell =
             args:
             pkgs.mkShell (
@@ -911,6 +923,18 @@
           }
           # Linux only, since valgrind and qemu-user need a Linux host.
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # Native timing also builds BoringSSL via bindgen, records the
+            # CPU and compares with the previous scheduled run via gh.
+            bench-native = mkDevShell {
+              packages = benchPackages ++ [
+                pkgs.rustPlatform.bindgenHook
+                pkgs.util-linux
+                pkgs.gh
+                pkgs.git
+                pkgs.perl
+              ];
+            };
+
             # `admin/prove vg` and the prove workflow's `vg` jobs run in it:
             # the Rust that compiles VG's naked functions and rind's, with the
             # targets the bytes check reads; nixpkgs' LLVM, whose `llvm-mc`
@@ -1117,17 +1141,7 @@
             # `swole sim <base>`, which build rind-bench with its C
             # baselines. swole counts on x86_64 Linux only.
             bench = mkDevShell {
-              packages = [
-                rust-stable.minimal
-                swole.packages.${system}.default
-                # sh/bench-select.sh lists the bench targets with it.
-                pkgs.jq
-                # `admin/bench-report names` lists the benchmarks to count.
-                pkgs.python3
-                pkgs.cmake
-                pkgs.pkg-config
-                pkgs.openssl
-              ];
+              packages = benchPackages;
             };
           };
 

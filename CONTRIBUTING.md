@@ -352,6 +352,26 @@ Each suite is a workflow of its own, which also runs on demand with `gh workflow
 
 On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
 
+### Benchmark runners
+
+On upstream `main`, `bench` uses `public-async` for x86_64 timing (including
+the dispatch-only legacy rows) and `public-async-arm64` for aarch64. Azure's
+Xeon 6973P-C and Cobalt 200 run these jobs in `nix develop .#bench-native`.
+Check the CPU in each job summary before comparing runs. The x86_64 pool
+also includes desktop. The armv7 rows stay on `ubuntu-24.04-arm` because
+Cobalt 200 lacks AArch32. The guard and scheduled gate stay on GitHub-hosted
+Ubuntu. Branches and forks run every job on GitHub-hosted runners.
+
+Keep `instructions` on `ubuntu-24.04` so dispatches and the weekly
+`kixel-metrics` artifact use the same runner pool. At
+[`d9770c8f9`](https://github.com/kixel-ai/rind/commit/d9770c8f9ce37783beb20b0a2b4b1619ac95576d),
+`swole sim` on azure-x64's Xeon and the
+[hosted weekly run](https://github.com/kixel-ai/rind/actions/runs/51984721209)
+shared 564 benchmark IDs across `aes_gcm`, `chacha20poly1305` and `sha2`.
+Their instruction series differed (`x86_64-1fcd172d73bb` on Azure,
+`x86_64-45572f149328` on hosted), and 264 raw counts differed. This rules
+out using the two sets interchangeably without isolating the cause.
+
 ### Proofs on public-async-arm64
 
 The wasm, spec-server-build, spec-tests and model-check jobs moved to `public-async-arm64` after passing on `azure-arm` on 2026-12-26. Their wall times exclude queue wait and were measured by running each job command under `quest gate` with the job's environment. Each remains within its workflow limit.
