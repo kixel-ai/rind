@@ -474,7 +474,7 @@ fn ecdsa_with_algorithm() {
 /// Naming a rejected PKCS#1 key must not branch on the private coefficient.
 #[test]
 fn refused_rsa_private_key() {
-    let mut key = *include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.der");
+    let mut key = *include_bytes!("../data/keys/rsa_test_private_key_2048.der");
     let (_, qi) = key.split_last_chunk_mut::<128>().unwrap();
     *qi.last_mut().unwrap() ^= 1;
     secret(qi);

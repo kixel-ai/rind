@@ -2927,7 +2927,6 @@ version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
  "crabgrind",
- "hex",
  "hmac",
  "p256",
  "p384",
@@ -2936,7 +2935,6 @@ dependencies = [
  "rind",
  "rind-aws-lc-rs",
  "rind-test-support",
- "serde",
  "serde_json",
  "sha2",
  "untrusted 0.7.1",
@@ -3154,7 +3152,6 @@ dependencies = [
  "rind",
  "rind-test-support",
  "ring",
- "serde",
  "untrusted 0.9.0",
  "wasm-bindgen-test",
  "zeroize",

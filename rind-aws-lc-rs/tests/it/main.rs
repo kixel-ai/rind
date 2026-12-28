@@ -11,9 +11,10 @@ mod ec_public_keys;
 mod io;
 mod key_rejected;
 mod keys;
+mod parity;
+mod parity_keys;
 mod rsa_pss_keys;
 mod tls_prf;
-mod wycheproof;
 
 /// A DER element tagged `tag` holding `parts` in turn.
 fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {

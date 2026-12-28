@@ -80,7 +80,7 @@ impl Signer {
     fn new() -> Self {
         use theirs::signature as sig;
         let key = sig::RsaKeyPair::from_pkcs8(include_bytes!(
-            "../aws-lc-rs/data/rsa_test_private_key_2048.p8"
+            "../data/keys/rsa_test_private_key_2048.p8"
         ))
         .unwrap();
         let encodings: [&'static sig::RsaSignatureEncoding; 6] = [

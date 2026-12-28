@@ -2555,7 +2555,7 @@ fn rsa(run: &mut Run) {
 
     // NIST's SigGenPSS vectors include the salt, so the spec can reproduce
     // salted signatures that rind's randomized signing API cannot.
-    let rel = "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt";
+    let rel = "ring/rsa_pss_sign_tests.txt";
     for (i, case) in records(run, rel).iter().enumerate() {
         let [n, d, p, q] = rsa_pkcs1(&case.bytes("Key")).map(|x| hex(&x));
         let op = hash_name(case.s("Digest")).unwrap();

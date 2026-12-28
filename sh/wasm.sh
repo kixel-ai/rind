@@ -33,5 +33,5 @@ cargo nextest run -p rind-rustls -p rind-ring --lib --tests --locked --release -
 # their vectors from files, which it has no way to open, so only the adapters'
 # run there, with their vectors and keys compiled in.
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
-cargo nextest run -p rind-ring --test ring --features wasm32_unknown_unknown_js --locked --release --target wasm32-unknown-unknown
+cargo nextest run -p rind-ring --test wasm --features wasm32_unknown_unknown_js --locked --release --target wasm32-unknown-unknown
 cargo nextest run -p rind-rustls --lib --tests --locked --release --target wasm32-unknown-unknown

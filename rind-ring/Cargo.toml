@@ -10,8 +10,6 @@ keywords = ["ring", "crypto", "drop-in", "tls", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
-# ring's own tests and test vectors, under their own licenses.
-exclude = ["tests/ring"]
 
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
@@ -66,9 +64,8 @@ zeroize = { version = "1.9", default-features = false }
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
-hex = { version = "0.4", features = ["serde"] }
+hex = "0.4"
 rind-test-support = { path = "../rind-test-support" }
-serde = { version = "1", features = ["derive"] }
 
 # aws-lc-rs does not build for wasm, so wasm leaves out the differential tests.
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
@@ -77,7 +74,7 @@ proptest = { version = "1.5.0", default-features = false, features = ["std", "bi
 # ring's own values, for the accessors and `Debug` aws-lc-rs has since changed.
 ring = "0.17.14"
 
-# ring's own tests run in a JavaScript host on the browser's target, as ring's
-# do.
+# Browser-target tests (`tests/wasm.rs`) run in a JavaScript host on
+# `wasm32-unknown-unknown`.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = "0.3"

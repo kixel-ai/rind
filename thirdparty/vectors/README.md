@@ -44,6 +44,12 @@ the revision `admin/sync-vectors` pins. `hpke-pq/test-vectors.json` holds
 one per line, from its repository at the revision `admin/sync-vectors` pins.
 They are IETF contributions, under [BCP 78].
 
+`ring/rsa_pss_sign_tests.txt` holds NIST's FIPS 186-4 RSA-PSS signing vectors
+(`SigGenPSS_186-3.txt`) reformatted into FileTest format by [ring], copied from
+the revision in `ring/REVISION` alongside its `LICENSE*` files.
+
+[ring]: https://github.com/briansmith/ring
+
 [aws-lc]: https://github.com/aws/aws-lc
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CAVP]: https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program

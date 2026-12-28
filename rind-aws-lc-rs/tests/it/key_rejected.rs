@@ -132,7 +132,7 @@ fn keys() -> Vec<(String, Vec<u8>)> {
     let mut add = |name: String, key: &[u8]| keys.push((name, key.to_vec()));
     macro_rules! files {
         ($($file:literal),* $(,)?) => {
-            $(add($file.into(), include_bytes!(concat!("../aws-lc-rs/data/", $file)));)*
+            $(add($file.into(), include_bytes!(concat!("../data/keys/", $file)));)*
         };
     }
     files!(
@@ -391,7 +391,7 @@ fn ecdsa_private_and_public_key() {
 fn inconsistent_crt() {
     use p256::pkcs8::der::{Decode, Error, Reader, SliceReader, asn1::UintRef};
 
-    let mut key = *include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.der");
+    let mut key = *include_bytes!("../data/keys/rsa_test_private_key_2048.der");
     *key.last_mut().unwrap() ^= 1;
     assert_eq!(
         same!("PKCS#1", |c| c::rsa::KeyPair::from_der(&key)),
@@ -464,7 +464,7 @@ fn key_rejected_partial_eq_matches_aws_lc_rs() {
     let ours_unspecified = ours::error::KeyRejected::from(ours::error::Unspecified);
     let theirs_unspecified = theirs::error::KeyRejected::from(theirs::error::Unspecified);
 
-    let rsa_1024 = include_bytes!("../aws-lc-rs/data/rsa_test_private_key_1024.p8");
+    let rsa_1024 = include_bytes!("../data/keys/rsa_test_private_key_1024.p8");
     let rsa_2047 = include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der");
     let (ours_1024, theirs_1024) = rejected(
         ours::rsa::KeyPair::from_pkcs8(rsa_1024).map(drop),

@@ -10,7 +10,7 @@ use rind_aws_lc_rs as ours;
 use rind_test_support::vectors::der;
 use theirs::signature::KeyPair as _;
 
-const RSA_2048: &[u8] = include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.p8");
+const RSA_2048: &[u8] = include_bytes!("../data/keys/rsa_test_private_key_2048.p8");
 const MSG: &[u8] = b"message";
 
 /// The digests both crates offer, by name. rind signs with the first three.
