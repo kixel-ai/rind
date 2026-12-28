@@ -339,12 +339,11 @@ one-shot calls still use HACL*'s Poly1305 by default.
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305
   ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).
-- Xtensa: Cadence and Espressif publish no instruction timing for the
-  ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
-  same time for every operand. The 26-bit Poly1305 runs there on them, and
-  `admin/esp32s3-poly1305` checks that it calls no multiply or division
-  routine and branches on no secret, as LLVM's add of two `u64`s there
-  would, on its carry.
+- Xtensa, such as Espressif's ESP32-S3: rind refuses to build there (a
+  `compile_error!`). The esp LLVM lowers an add of two `u64`s to two 32-bit
+  adds and a branch on the low half's carry, seen in esp rustc 1.97.0.0, so
+  Poly1305's sums of secret products would branch on the secret. Espressif's
+  RISC-V chips with the M extension are not affected.
 - 32-bit `arm` before ARMv7: Intel's XScale (ARMv5TE), whose `mul`, `umull`,
   and `smull` terminate early by the top bits of their second operand
   ([XScale] Table 10-6), and ARMv4T's ARM7TDMI and ARM9TDMI ([BearSSL ctmul]).

@@ -199,8 +199,8 @@
 # XChaCha20-Poly1305 run aws-lc's ChaCha20 and, with NEON, its Poly1305
 # routines, which rind's HOL Light proofs cover, or HACL*'s streaming
 # Poly1305 without it, under glue `proofs/` proves. Rind/Mcu/ChaCha20Poly1305Api.lean
-# proves both ESP32-S3 AEADs over the 26-bit Poly1305. No portable entry
-# can single out that target from the other Poly1305 implementations.
+# proves both AEADs over the 26-bit Poly1305 on 32-bit targets, where the
+# one-shot AEADs run HACL*'s instead, so no portable entry cites it.
 # MD5 on every architecture, whose portable Rust, the only code that
 # computes it, `proofs/` proves against RFC 1321.
 # Apart from RSA-2048, below, every other rind
@@ -3387,6 +3387,7 @@ theorems = [
 operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
 arch = "portable"
 status = "assumed"
+note = "nothing unaudited is left under its theorems, but the maintainer has not signed the definitions of rind's own that they rest on"
 proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition, on both portable widths. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of the portable backend's bitsliced AES and integer GHASH. admin/prove copies the shared sealer proof for the portable backend and the MCUs."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 copy = "Rind.Portable.GcmSealer"

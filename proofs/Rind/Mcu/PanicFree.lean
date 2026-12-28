@@ -5,9 +5,9 @@ public import Rind.Mcu.ChaCha20Poly1305Api
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# Panic freedom for AEAD opening on ESP32-S3
+# Panic freedom for AEAD opening over the 26-bit Poly1305
 
-The split 26-bit Poly1305 path covers ChaCha20-Poly1305 with appended or
+It covers ChaCha20-Poly1305 with appended or
 separate tags and XChaCha20-Poly1305 with appended tags. Each result follows
 from `ChaCha20Poly1305Api.lean` under its entry checks and 32-bit slice bound.
 -/

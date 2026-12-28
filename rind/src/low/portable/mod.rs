@@ -19,6 +19,14 @@ compile_error!(
     "rind needs a hardware multiply on 32-bit RISC-V: build for a target with the M extension, such as riscv32imc-unknown-none-elf"
 );
 
+// The esp LLVM, the only backend for Xtensa's ESP32s, adds two `u64`s with a
+// branch on the low half's carry, so Poly1305's sums of secret products would
+// branch on the secret (docs/platforms.md).
+#[cfg(target_arch = "xtensa")]
+compile_error!(
+    "rind does not support Xtensa: its compiler adds two u64s with a branch on the carry, which would leak secrets through timing"
+);
+
 pub(crate) mod aes;
 pub(crate) mod aes_cbc;
 pub(crate) mod aes_ctr;

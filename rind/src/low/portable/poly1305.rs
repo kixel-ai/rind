@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! The portable backend's Poly1305. On the 32-bit cores build.rs selects it
-//! for (`rind_poly1305_32`), rind's 26-bit limbs in `u32`s in
-//! `generic::poly1305_32`. On other 32-bit targets, as on armv7 without
+//! The portable backend's Poly1305. Where build.rs selects it
+//! (`rind_poly1305_32`), which no 32-bit target does yet, rind's 26-bit limbs in
+//! `u32`s in `generic::poly1305_32`. On other 32-bit targets, as on armv7 without
 //! NEON, HACL*'s verified streaming `Hacl_MAC_Poly1305`, rind's copy in
 //! `mac_poly1305`, whose 26-bit limbs live in `u64`s and which takes at most
 //! `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit

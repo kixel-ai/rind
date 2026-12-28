@@ -344,7 +344,7 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 [Nightly](.github/workflows/nightly.yml) runs checks, lints,
 proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
 runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
-Miri, x86 CPU tests, ESP32-S3 Poly1305 and a full proof run.
+Miri, x86 CPU tests and a full proof run.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 

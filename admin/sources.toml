@@ -79,7 +79,7 @@ license_from = "rind/src/low/x86_64/hacl/aes*.s"
 license_note = "; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0"
 use = '''
 dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming Poly1305, for
-armv7 without NEON and 32-bit portable targets but the ESP32-S3, with its final mask behind a
+armv7 without NEON and 32-bit portable targets, with its final mask behind a
 value barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and
 QUIC header protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and
 every length without SSSE3, and armv7's ChaCha20 state setup, and every ChaCha20 length on the
@@ -93,7 +93,7 @@ functional correctness, and secret independence of the F\* source. libcrux's Rus
 mechanically from HACL\*'s verified C, and that step is not itself verified. rind's Lean proofs
 cover the rounds, state setup and keystream XOR for header protection and x86_64's and 32-bit
 portable ChaCha20. They cover armv7's state setup and HChaCha20 with `cipher::ChaCha20` and the
-AEADs, and the rolled HChaCha20 with the ESP32-S3 AEADs. [`proofs/`](proofs/README.md) also
+AEADs, and the rolled HChaCha20 with the 32-bit portable AEADs over rind's 26-bit Poly1305. [`proofs/`](proofs/README.md) also
 proves rind's copy of the streaming Poly1305 against RFC 8439. Vale's [F\*
 proofs](https://github.com/hacl-star/hacl-star/blob/{admin/import-hacl}/vale/code/arch/x64/interop/Vale.Wrapper.X64.GCMencryptOpt.fsti)
 that its x86_64 AES-GCM, as Vale prints it, computes AES-128-GCM and AES-256-GCM, tag check

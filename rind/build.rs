@@ -31,23 +31,17 @@
 //!
 //! It sets `rind_asm` where the compiler takes inline assembly, so
 //! `low::ct::opaque` and `low::generic::hide` hide a value in its register
-//! rather than through memory. PowerPC has it in stable Rust from 1.95, and
-//! Xtensa in the esp toolchain, the only one that targets it.
+//! rather than through memory. PowerPC has it in stable Rust from 1.95.
 //!
 //! It sets `rind_poly1305_32` where the portable backend's Poly1305 runs
-//! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on each 32-bit core
-//! a board has timed it faster than HACL*'s there, the ESP32-S3 so far, and
-//! on a 64-bit target given `--cfg rind_limb="32"`, so ctgrind's 32-bit limb
-//! run checks it on x86_64. `--cfg rind_poly1305_32` forces it on another
-//! portable target, so `admin/ct-vartime` can scan a core that has not been
-//! timed; it is for testing, and refused on another backend. A core joins
-//! the timed list only once a scan covers its own target, as
-//! `admin/esp32s3-poly1305` does the ESP32-S3's and `admin/ct-vartime`
-//! `thumbv6m`'s.
-//!
-//! `rind_poly1305_split` selects Xtensa's split sums and aligned loads.
-//! Charon cannot target Xtensa, so `admin/prove` forces the same selection
-//! on its little-endian 32-bit portable build.
+//! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on a 64-bit target
+//! given `--cfg rind_limb="32"`, so ctgrind's 32-bit limb run checks it on
+//! x86_64. No 32-bit core selects it until a board times it faster than
+//! HACL*'s there and a scan such as `admin/ct-vartime`'s of `thumbv6m` covers
+//! its target. `--cfg rind_poly1305_32` forces it on another portable target,
+//! so `admin/ct-vartime` can scan a core that has not been timed and
+//! `admin/prove` can translate it; it is for testing, and refused on another
+//! backend.
 //!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
@@ -84,7 +78,6 @@ pub fn main() {
     println!("cargo::rustc-check-cfg=cfg(rind_asm)");
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
-    println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
 
@@ -113,8 +106,9 @@ pub fn main() {
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
     let asm = match arch.as_str() {
-        "x86" | "x86_64" | "arm" | "aarch64" | "riscv32" | "riscv64" | "loongarch64" | "s390x"
-        | "xtensa" => true,
+        "x86" | "x86_64" | "arm" | "aarch64" | "riscv32" | "riscv64" | "loongarch64" | "s390x" => {
+            true
+        }
         "powerpc" | "powerpc64" => rustc_minor() >= 95,
         _ => false,
     };
@@ -147,13 +141,8 @@ pub fn main() {
     );
     let width = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap_or_default();
     let limb32_forced = width == "64" && env::var("CARGO_CFG_RIND_LIMB").is_ok_and(|l| l == "32");
-    let timed = target.starts_with("xtensa-esp32s3-");
-    if backend == "portable" && !forced_poly1305_32 && (timed || limb32_forced) {
+    if backend == "portable" && !forced_poly1305_32 && limb32_forced {
         println!("cargo::rustc-cfg=rind_poly1305_32");
-    }
-
-    if arch == "xtensa" {
-        println!("cargo::rustc-cfg=rind_poly1305_split");
     }
 
     let half = poly1305_half(&arch, &target, &os);

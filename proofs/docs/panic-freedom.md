@@ -61,15 +61,15 @@ stated within that constructor's post, for every key it returns.
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
   and the shared `RsaDispatch.lean`;
-- ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
-  XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
+- 32-bit microcontrollers, in `Rind/Mcu/PanicFree.lean`: ChaCha20-Poly1305 and
+  XChaCha20-Poly1305 opening over the 26-bit Poly1305.
 
 The following proofs also cover the outer key encodings and dispatch.
 
 - `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
-  aarch64, armv7, both portable limb widths and ESP32-S3. On the last
+  aarch64, armv7, both portable limb widths and microcontrollers. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
-  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
+  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but microcontrollers.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses

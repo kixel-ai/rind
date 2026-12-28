@@ -277,10 +277,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   restore CPU state, and computes nothing an output
   depends on.
 - For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
-  does on the ESP32-S3. Charon cannot build an Xtensa target without
-  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
-  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
-  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+  does on the other 32-bit portable targets. `admin/prove` translates
+  `Rind/Mcu/` from that target with the portable backend and its 26-bit
+  Poly1305 forced on, which only `aead::Sealer` ships on 32-bit targets. These
+  proofs do not reach wasm32's SHA-256, or the 16-bit half products
+  `rind_mul16` builds that Poly1305's limb products from.
 
 A theorem about translated Rust states the result, not the timing. So the
 RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
