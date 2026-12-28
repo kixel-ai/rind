@@ -167,6 +167,7 @@ why = "Loops over the slices it takes, whose lengths, as arguments, are public, 
 "rind::low::generic::limb32::mont::mod_double" = "r1, r3"
 "rind::low::generic::limb32::mont::mont_mul" = "r1, r3, [sp, #4], [sp, #12]"
 "rind::low::generic::limb32::mont::mont_sqr" = "r1, r3, [sp, #4]"
+"rind::low::generic::limb32::mont::mul_add" = "r1, r3"
 "rind::low::generic::limb32::mont::mul_add2" = "r1, r3"
 "rind::low::generic::limb32::mont::mul_limbs" = "r1, r3, [sp, #4], [sp, #12]"
 "rind::low::generic::limb32::mont::redc" = "r1, r3"
@@ -233,9 +234,9 @@ why = "Inverts modulo an RSA prime, or tests that two numbers are coprime, by a 
 "rind::low::generic::limb32::safegcd::bignum_modinv" = "r1, r3, [sp, #4], 40 loaded"
 
 [[branches]]
-why = "Branches on the modulus's width, which RSA reveals of each prime, and on the bits of that width."
+why = "RSA reveals each prime's width. The top nonzero limb's index determines the bounds check and initial doubling count. For n limbs, ilog2(32 * n) sets the squaring count and the bits of 32 * n select doublings."
 [branches.functions]
-"rind::low::generic::limb32::mont::bignum_montifier" = "r1, r3, 6 loaded"
+"rind::low::generic::limb32::mont::bignum_montifier" = "r1, r3, 4 loaded"
 
 [[branches]]
 why = "Branches on the key's length, as its number of rounds, and on how many blocks are left."
