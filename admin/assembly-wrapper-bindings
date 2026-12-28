@@ -378,9 +378,9 @@ def inline_call(block, stack=0):
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
     options = {"nostack", *(("pure", "nomem") if returned and block.prepared else ())}
-    expect(block.path, (block.return_type, block.output is None, block.options - options, block.stores,
+    expect(block.path, (block.return_type, block.output is None, block.options - options, block.local,
                         block.copies, block.fields, block.assertions, block.syms, block.early),
-           (returned, returned is None, set(), {}, {}, {}, [], {}, None))
+           (returned, returned is None, set(), None, {}, {}, [], {}, None))
     expect(block.path, bool(stack and "nostack" in block.options), False)
     if block.path.startswith("rind::low::x86_64::"):
         general = {"RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", *(f"R{i}" for i in range(8, 16))}

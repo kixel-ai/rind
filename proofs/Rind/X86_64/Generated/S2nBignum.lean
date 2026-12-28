@@ -124,7 +124,7 @@ axiom sha512_block_data_order_avx2_generated (token : low.x86_64.cpu.HaveAvx2) (
 
 open Classical in
 /-- `SHA256_FINISH_SHAEXT_CORRECT_WORDS`,
-proofs/hol-light/x86_64/sha256_finish_shaext.ml#L584.
+proofs/hol-light/x86_64/sha256_finish_shaext.ml#L604.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom sha256_finish_shaext_generated (state : Std.Array U32 8#usize) (message : Slice U8) (padded : low.x86_64.sha256.Padded) (token : low.x86_64.cpu.HaveSha256) :
     16 * min padded.lanes.val 3 ≤ message.length % 64 →

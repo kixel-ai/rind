@@ -36,7 +36,3 @@ Implementation steps:
 ## Hosts
 
 - linux - Lean proof checking runs on Linux (`azure-x64` or `azure-arm`)
-
-## Related
-
-- [Replace x86_64 and aarch64 multi-way Keccak, 8x ML-KEM sampler, and SHA-1 intrinsics with assembly](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) - owns the underlying multi-way Keccak assembly blocks

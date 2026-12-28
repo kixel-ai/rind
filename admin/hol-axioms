@@ -49,9 +49,12 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   empty `p` meets it.
 - Every other conjunct of the precondition becomes a hypothesis, and of the
   postcondition the result.
+- A wrapper returning `[u8; 32]` returns the local array its block fills, an
+  allocation of its own, whose 16-byte stores in the postcondition must cover
+  it exactly and give the result's bytes in address order.
 - The frame drops only once checked: each memory range it lets change is a
-  `&mut` argument's or the routine's stack, and each register is one the
-  block declares, the stripped `ret` restores (`RSP`), or the block is shown
+  `&mut` argument's, that local's, or the routine's stack, and each register
+  is one the block declares, the stripped `ret` restores (`RSP`), or the block is shown
   to preserve: one the subroutine theorem keeps, one neither the core
   theorem's frame nor the prologue and epilogue around its range write,
   or one no instruction in the entire decoded block writes.
@@ -377,7 +380,7 @@ class Wrapper:
                 sysv_symbol = symbol
         naked = sysv_symbol is not None
         inline = inline or (local and not naked and "fold" not in entry)
-        self.stores = {}
+        self.local = None
         self.fields = {}
         self.early = None
         self.copies = {}
@@ -500,7 +503,7 @@ class Wrapper:
             if "core::arch::asm" in self.module["items"]:
                 body = body.replace("asm!(", "core::arch::asm!(", 1) if "core::arch::asm!(" not in body else body
             if ret == "[u8;32]":
-                body = self.vector_stores(body)
+                body = self.local_result(body)
             elif guard := re.match(r"\s*assert!\((\w+)\.len\(\)\.is_multiple_of\(([1-9]\d*)\)\);", body):
                 if self.args.get(guard[1]) != ("ref", "u8", None):
                     raise Untranslatable("expected a byte slice")
@@ -552,11 +555,7 @@ class Wrapper:
             kind, raw, value = item["kind"], item["reg"], item["output"]
             reg = register(raw, arch)
             if value is not None:
-                if value in self.stores and kind == "out" and re.fullmatch(r"xmm\d+", raw):
-                    if self.stores[value] is not None:
-                        raise Untranslatable("duplicate vector output")
-                    self.stores[value] = raw.upper()
-                elif result and value == result and self.output is None:
+                if result and value == result and self.output is None:
                     if compare and raw != "rax":
                         raise Untranslatable(f"{path} must return the full 64-bit accumulator")
                     self.output = reg
@@ -575,10 +574,6 @@ class Wrapper:
         self.local_ret = bool(re.search(r'"\s*ret\b', " ".join(self.text)))
         if arch == "x86_64" and not inline and "nostack" in self.options:
             raise Untranslatable(f"{path}'s block is `nostack`, but its routine uses the stack")
-        if self.stores:
-            if None in self.stores.values() or len(set(self.stores.values())) != len(self.stores):
-                raise Untranslatable("missing or repeated vector output")
-            self.output = "stores"
         if result and self.output is None:
             raise Untranslatable(f"{path} does not return an assembly output")
 
@@ -723,14 +718,16 @@ class Wrapper:
                 x += ".as_mut_ptr()" if self.args[x][0] == "mut" else ".as_ptr()"
             self.inputs[reg.upper()] = operand(x.removesuffix(".cast::<u8>()"))
 
-    def vector_stores(self, body):
-        """The array transmute returns the two registers' bytes in array order."""
-        match = re.fullmatch(r"let\((\w+),(\w+)\):\(__m128i,__m128i\);(unsafe\{[^{}]*\})"
-                             r"unsafe\{core::mem::transmute::<\[__m128i;2\],\[u8;32\]>\(\[\1,\2\]\)\}", body)
-        if not match or match[1] == match[2]:
-            raise Untranslatable("expected the bytes of two distinct register outputs in order")
-        self.stores = dict.fromkeys(match.group(1, 2))
-        return match[3]
+    def local_result(self, body):
+        """The body before a return of the one local array it declares, which
+        the block fills through its address: an allocation no argument reaches."""
+        match = re.fullmatch(r"let mut (\w+)=\[0;32\];(unsafe\{[^{}]*\};?)\1", body)
+        if not match or match[1] in self.args:
+            raise Untranslatable("expected the return of a fresh local byte array the block fills")
+        self.local = self.output = match[1]
+        self.args[self.local] = ("mut", "u8", 32)
+        self.align[self.local] = 1
+        return match[2]
 
     def prepare(self, body):
         """Recognize the pointer and little-endian word bindings before an inline block."""
@@ -2780,6 +2777,7 @@ class Axiom:
         self.hyps.extend(self.to_lean(c, env, pre[1]) for c in hyps)
         results, end = [], False
         stores = {}
+        local = self.wrapper.local
         self.raw = self.fresh("raw", env) if self.wrapper.return_type == "u8" else f"{self.result}.val"
         for c in conjuncts(post[2]):
             if (x := read_of(c, "RIP", post[1])) is not None:
@@ -2787,24 +2785,26 @@ class Axiom:
                 if end or not w or app(w[0], "+", 2) != [env["pc"], ("N", self.mc)]:
                     self.fail(f"the inline block does not exit after its {self.mc} bytes")
                 end = True
-            elif self.wrapper.stores:
-                for reg in self.wrapper.stores.values():
-                    if (value := read_of(c, reg, post[1])) is None or reg in stores:
-                        continue
-                    holes = {}
-                    if not any(v.get("store") == "big-endian" and result_type(value) == v["type"] and
-                               matches(value, v["_shape"], holes) for v in self.vocab):
-                        self.fail(f"unknown vector store {show(c)}")
-                    stores[reg] = [holes[i] for i in range(len(holes))]
-                    break
-                else:
-                    self.fail(f"unexpected register result {show(c)}")
+            elif local:
+                eq = app(c, "=", 2)
+                read = eq and app(eq[0], "read", 2)
+                mem = read and read[1] == post[1] and app(read[0], ":>", 2)
+                at = mem and is_const(mem[0], "memory") and app(mem[1], "bytes128", 1)
+                if not at:
+                    self.fail(f"unexpected result {show(c)}")
+                alloc, off = self.resolve(at[0], env)
+                holes = {}
+                if alloc != local or off in stores or not any(
+                        v.get("store") == "big-endian" and result_type(eq[1]) == v["type"] and
+                        matches(eq[1], v["_shape"], holes) for v in self.vocab):
+                    self.fail(f"unknown vector store {show(c)}")
+                stores[off] = [holes[i] for i in range(len(holes))]
             else:
                 results.append(self.to_lean(c, env, post[1], True))
-        if self.wrapper.stores:
-            if set(stores) != set(self.wrapper.stores.values()):
-                self.fail("missing register output")
-            words = [w for reg in self.wrapper.stores.values() for w in stores[reg]]
+        if local:
+            if sorted(stores) != list(range(0, self.size(local), 16)):
+                self.fail(f"the stores do not cover {local} exactly")
+            words = [w for off in sorted(stores) for w in stores[off]]
             xs = self.projected(words, env, post[1], True)
             results.append(f"{self.result}.val.map (·.bv) = {xs}.flatMap BitVec.toBEBytes")
         if not end or "RSP" in self.frame(frame)[0]:
