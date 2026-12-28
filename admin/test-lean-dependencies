@@ -2,7 +2,7 @@
 """Exercise the dependency audit on real compiled types, bodies and proofs."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, redirect_stderr
+from contextlib import chdir, contextmanager, redirect_stderr
 from io import StringIO
 import json
 import os
@@ -1322,7 +1322,8 @@ axiom low.shadowed : Own → Result Nat
 axiom low.unread : State → Result low.Undeclared
 """,
 }
-with tempfile.TemporaryDirectory() as tree:
+# Run from an empty directory, so a path that misses the tree shows there.
+with tempfile.TemporaryDirectory() as tree, tempfile.TemporaryDirectory() as cwd, chdir(cwd):
     tree = Path(tree)
     env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
     roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in stand_ins | claims | {"contract"}}
@@ -1332,7 +1333,7 @@ with tempfile.TemporaryDirectory() as tree:
         (tree / name).write_text(text + "\n")
     for module in stand_in_tree:
         path, built = Path(source_file(module.split("."))), Path(*module.split(".")).with_suffix(".olean")
-        built.parent.mkdir(parents=True, exist_ok=True)
+        (tree / built).parent.mkdir(parents=True, exist_ok=True)
         lean(tree, [tree], f"--root={path.parents[module.count('.')]}", "-o", built, path)
     write_lines(tree / "roots", roots)
     (tree / "allowed").write_text('["rind","x86_64","low","assumed"]\n')
@@ -1369,6 +1370,7 @@ with tempfile.TemporaryDirectory() as tree:
     rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
     refused(lambda: Graph(rows, set(), set(), templates=[(["T"], rows[0][1], None, "axiom", [[], [], [["s", "0"]], [0]])]),
             "is a name for Aeneas's templates alone")
+    assert not os.listdir(cwd), f"the fixture wrote {os.listdir(cwd)} to its working directory"
 
 # A scoped run audits every module a full one does, but builds and replays only
 # those that admin/lean-modules says a diff affects. It must still give every
