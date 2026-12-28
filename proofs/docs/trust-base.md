@@ -11,6 +11,13 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
+What is said below of the code rind's build emits holds for its Linux ELF builds, which
+`admin/prove-bytes` and the drop-glue proofs read, and for the assembly in its Mach-O ones that
+`admin/apple-bytes` checks against them. It never holds for Windows' PE/COFF builds, whose object
+code nothing compares with the proofs. On Windows x86_64 the AVX2 SHA-256 and SHA-512 are OpenSSL's Win64 flavor, which no
+proof covers, so there `admin/win64-stack` checks only that the assembly keeps off the memory below
+the stack pointer.
+
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core/`.
 - That each hand model computes what the Rust it quotes does. They add no

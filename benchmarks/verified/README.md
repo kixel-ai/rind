@@ -81,6 +81,12 @@
 # HACL*'s its C, so code copied from s2n-bignum or compiled from HACL* counts,
 # as ALGORITHMS.md's Sources table says.
 #
+# No entry covers Windows, not even one without an `os`. admin/prove-bytes
+# reads rind's object code in Linux ELF builds, admin/apple-bytes in Mach-O
+# ones, and the drop-glue proofs in Linux ELF alone. Nothing compares a PE/COFF
+# build with the proofs, and its AVX2 SHA-256 and SHA-512 are OpenSSL's Win64
+# flavor rather than the one proven.
+#
 # Each entry:
 #   library     rind, aws-lc-rs, ring, rustcrypto, graviola, libcrux, openssl,
 #               or verified-garbage

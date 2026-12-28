@@ -4,6 +4,13 @@
 use core::arch::asm;
 use core::arch::x86_64::__m128i;
 
+#[cfg(target_os = "windows")]
+use windows::compress_avx2 as sha256_compress_blocks_avx2_unchecked;
+
+/// The AVX2 routine on Windows, which has no red zone.
+#[cfg(target_os = "windows")]
+mod windows;
+
 // The SHA extensions' routines are `asm!` blocks with fixed registers, so
 // that the bytes rind runs are those a HOL Light proof is about, and their
 // rounds are LLVM's output of the intrinsics Graviola wrote. Each block reads
@@ -498,6 +505,7 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn sha256_compress_blocks_avx2_unchecked(
     state: &mut [u32; 8],
     blocks: &[u8],
@@ -595,10 +603,12 @@ struct Table([u32; 152]);
 
 static K256: Table = Table(include!("aws_lc/sha256-x86_64.K256.rs"));
 
-// The routines take the System V ABI on every OS, since their text is
-// OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// The routines take the System V ABI, since their text is OpenSSL's and
+// aws-lc's ELF and Mach-O flavors, which read their arguments from its
+// registers. aws-lc's run on Windows too, but OpenSSL's keeps data in System
+// V's red zone, so there `windows` has its Win64 flavor.
 
+#[cfg(not(target_os = "windows"))]
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",

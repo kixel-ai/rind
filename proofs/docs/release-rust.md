@@ -55,6 +55,9 @@ such a change needs a new lift.
 
 ## Release drop glue
 
+These proofs, like those above, are of Linux ELF objects. They say nothing of
+the Mach-O or Windows PE/COFF code the same Rust compiles to.
+
 For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics

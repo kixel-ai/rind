@@ -651,14 +651,16 @@ including the proof and test inputs that differ from the shipped code.
 - **Pin** [`e6d19b7ea820`](admin/import-openssl)
 - **License** Apache-2.0
 - **Use** copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
-  `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
+  `sha512-x86_64`, as Rust naked functions, in its Win64 flavor on Windows, where the ELF one's
+  writes to System V's red zone are unsafe; its 32-bit ARM Keccak-f assembly, integer and NEON,
   `keccak1600-armv4`, in Rust `global_asm!`
 - **Verification** rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the
   object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. rind's own
-  HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against
-  s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32 model and
-  specifications are unaudited, so this coverage remains `?`.
+  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Neither
+  covers the Win64 flavor, which only tests check. rind's own HOL Light proofs also cover the
+  integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
+  including their public traces and memory bounds. The AArch32 model and specifications are
+  unaudited, so this coverage remains `?`.
 
 ### [ref-impl-simulation]
 

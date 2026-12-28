@@ -2798,7 +2798,9 @@ VERIFIED_RULE = (
 # What a ✓ of rind's own covers beyond the rule every library shares.
 RIND_RULE = (
     "Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither "
-    "constant time nor that keys are wiped."
+    "constant time nor that keys are wiped. Rind checks the object code its proofs are about in its Linux "
+    "builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, whose PE/COFF builds "
+    "nothing checks against the proofs and whose AVX2 SHA-2 is other assembly."
 )
 
 

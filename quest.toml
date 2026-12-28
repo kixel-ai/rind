@@ -772,6 +772,30 @@ cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime.sh"]
 run = "sh/dispatch.sh task vartime"
 
+# Windows has no red zone below the stack pointer, which only its own build of
+# the assembly shows. The result is not cached, since a file outside `paths` can
+# change it.
+[tests.win64-stack]
+tier = "pr"
+paths = [
+  "rind/src/low/x86_64/",
+  "rind/src/low/mod.rs",
+  "rind/src/low/macros.rs",
+  "rind/build.rs",
+  "rind/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/ct-vartime",
+  "admin/win64-stack",
+  "admin/win64-stack-test",
+  "sh/subshell.sh",
+]
+cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack.sh"]
+run = "sh/dispatch.sh task win64-stack"
+
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
 tier = "nightly"
