@@ -73,8 +73,8 @@ then copy `.tmp/prove/hol-light/<arch>-statements.json` over it.
 ### Developing a proof
 
 To develop one of rind's, `sh/subshell.sh hol-light -- admin/prove session
-<arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
-loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
+<arch> [<file>]` starts a HOL Light session, on x86_64 Linux, in which a
+proof loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
 load path, in the directory
 holding the object code the proofs read. Given a file, such as

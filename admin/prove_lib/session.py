@@ -34,7 +34,14 @@ def main(options):
     the session restores an image `image` checkpointed after it, in under a
     second. It holds `scratch` only while it prepares, so it runs beside other
     sessions and proof runs.
+
+    It needs an x86_64 host, whatever the target is. See UPSTREAM.md, "DMTCP
+    cannot checkpoint HOL Light on aarch64".
     """
+    system = platform.system(), platform.machine()
+    if system != ("Linux", "x86_64"):
+        raise Failed("session requires x86_64 Linux, whatever the proof's target (DMTCP cannot checkpoint HOL Light on "
+                     f"{' '.join(system)})", 2)
     host.hold("scratch")
     with tempfile.TemporaryDirectory(prefix="session.", dir=ROOT / OUT) as directory:
         directory = Path(directory)

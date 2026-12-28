@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import cli, manifest, normalize
+from prove_lib import cli, manifest, normalize, session
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -179,6 +179,17 @@ class CommandLineTests(unittest.TestCase):
         ran = subprocess.run([ROOT / "admin/prove", "quotes"], capture_output=True, text=True, env=os.environ | {"PATH": f"{self.work}:{os.environ['PATH']}"})
         self.assertEqual(ran.returncode, 2)
         self.assertNotIn("Traceback", ran.stderr)
+
+    def test_a_session_refuses_a_host_dmtcp_fails_on(self):
+        for system, machine in [("Linux", "aarch64"), ("Darwin", "x86_64")]:
+            with patch("platform.system", return_value=system), patch("platform.machine", return_value=machine), \
+                    patch.object(session.host, "hold") as hold, self.assertRaisesRegex(Failed, "x86_64 Linux") as refused:
+                session.main(None)
+            self.assertEqual(refused.exception.status, 2)
+            hold.assert_not_called()
+        with patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="x86_64"), \
+                patch.object(session.host, "hold", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            session.main(None)
 
     def test_every_check_runs_a_module(self):
         for name in cli.MODULES:

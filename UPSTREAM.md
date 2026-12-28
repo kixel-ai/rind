@@ -412,6 +412,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; it still fails on DMTCP 4.2.0, and is fixed on DMTCP's `main` (checked at 8678983d67) for its next release.
 - **Goes when:** the flake's DMTCP is a release whose `dmtcp_command --kcheckpoint` exits 0 once it has checkpointed and killed the computation.
 
+### DMTCP cannot checkpoint HOL Light on aarch64
+
+- **Breaks:** on aarch64 Linux, DMTCP 4.1.1 kills HOL Light before it finishes the checkpoint, leaving only a `ckpt_*.dmtcp.temp` of about 260 MB.
+- **Reproduce:** without the refusal below, `sh/subshell.sh hol-light -- admin/prove session armv7 /dev/null` on an aarch64 Linux host fails once the base file has loaded ([kixel-ai/rind#3110](https://github.com/kixel-ai/rind/issues/3110)).
+- **Workaround:** `admin/prove`'s `session` refuses any host but x86_64 Linux.
+- **Reported:** no; it has no reproduction outside HOL Light yet.
+- **Goes when:** the flake's DMTCP checkpoints and restores a session on aarch64 Linux.
+
 ### Mathlib's cache unpacks a copy into each checkout
 
 - **Breaks:** `lake exe cache get` decompresses all of Mathlib, about 6.7 GB, into each checkout's `proofs/.lake/packages`, and Lake unpacks Aeneas's release archive the same way, neither into Lake's artifact cache, so worktrees share none of it. Reservoir serves no Lake cache outputs for Mathlib's releases that `lake cache get` could fetch instead.
