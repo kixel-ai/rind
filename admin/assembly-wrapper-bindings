@@ -737,8 +737,12 @@ class Linkage:
                       "open abi" if self.run in (None, "kraken.Call") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
         for name, (fields, size) in self.records.items():
             short = name.rsplit(".", 1)[1]
+            # Right-associate `++` so it matches right-nested `Prod` tuples definitionally.
+            joined = f"bytes x.{fields[-1]}"
+            for field in reversed(fields[:-1]):
+                joined = f"bytes x.{field} ++ ({joined})" if " ++ " in joined else f"bytes x.{field} ++ {joined}"
             lines.extend([f"/-- `{short}` holds its fields in order. The padding after them says nothing. -/",
-                          f"instance : Layout {name} := ⟨fun x => {' ++ '.join(f'bytes x.{field}' for field in fields)}⟩",
+                          f"instance : Layout {name} := ⟨fun x => {joined}⟩",
                           f"instance : Fixed {name} := .fields (fun x => ({', '.join(f'x.{field}' for field in fields)}))",
                           f"  (fun ⟨{', '.join(fields)}⟩ => ⟨{', '.join(fields)}⟩) (fun _ => rfl) (fun _ => rfl)",
                           f"@[simp] theorem size_{short} : Fixed.size {name} = {size} := rfl", ""])
@@ -763,35 +767,17 @@ def check_data(module):
 
 
 def chacha_arm():
-    """Read the seal and open wrappers and the `Data` block they pass."""
-    source = (ROOT / CHACHA_RUST).read_text()
-    module = rust.parse(source, "aarch64")
-    counter_at, nonce_at = check_data(module)
-    # The parser omits impl blocks. Check the quoted constructor and tag read.
-    impls = re.findall(r"^impl Data \{\n.*?^\}", source, re.M | re.S)
-    expect("impl Data", len(impls), 1)
-    methods = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", impls[0]))
-    expect("Data", methods, (
-        "implData{fnnew(key:&[u8;32],nonce:&[u8;12])->Self{Self{key:*key,counter:0,nonce:*nonce,}}"
-        "fntag(&self)->[u8;16]{letmuttag=[0u8;16];tag.copy_from_slice(&self.key[..16]);tag}}"
-    ))
-    # Both routines are naked functions the macro defines with one signature.
-    signature = ('unsafe extern "C" fn$name(out:*mut u8,input:*const u8,len:usize,'
-                 'aad:*const u8,aad_len:usize,data:*mut Data,){')
-    expect("routine!", sum(signature in item for item in module["items"] if item.startswith("macro_rules!routine{")), 1)
-    parsed = []
+    """Describe aws-lc's NEON ChaCha20-Poly1305 seal and open, which save 64 bytes."""
+    module = rust.parse((ROOT / CHACHA_RUST).read_text(), "aarch64")
+    calls = {}
     for direction in ("seal", "open"):
-        name = f"{direction}_aws_lc"
-        symbol = f"chacha20_poly1305_{direction}"
-        calls = wrapper(module, name, "key:&[u8;32],nonce:&[u8;12],aad:&[u8],inout:&mut[u8]", [
-            "let mut data=Data::new(key,nonce);", "let ptr=inout.as_mut_ptr();",
-            "unsafe{asm_call!(0)};", "data.tag()",
-        ], result="[u8;16]")
-        expect(name, calls, [("C", symbol, ("ptr", "ptr", "inout.len()", "aad.as_ptr()", "aad.len()", "&mut data"))])
-        expect(symbol, sum(item.startswith(f'routine!({symbol},"{direction}",') for item in module["items"]), 1)
-        regs = rust.function(module, name)["calls"][0]["registers"]
-        parsed.append((direction, symbol, regs, counter_at, nonce_at))
-    return parsed
+        checks, call = function_call(
+            module, "rind::low::aarch64::chacha20poly1305", f"{direction}_asm",
+            f"chacha20_poly1305_{direction}", stack=64, family="chacha20.", bound={"inout": 62})
+        expect(direction, checks, [])
+        call.doc = "The message is below 2^62 bytes, and a Rust AAD spans at most `isize::MAX` bytes."
+        calls["chacha" + direction.capitalize()] = call
+    return calls
 
 
 def one_pass(source):

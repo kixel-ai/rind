@@ -1080,7 +1080,7 @@ result_inputs() {
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/Release proofs/Rind/{Aarch64,Armv7,X86_64}/*/*External.lean
-                proofs/Rind/{Aarch64,X86_64}/{Abi,Boundary,*Binding.lean}
+                proofs/Rind/{Aarch64,X86_64}/{Abi,Boundary} proofs/Rind/X86_64/*Binding.lean
                 proofs/Rind/X86_64/Rattle.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
@@ -5306,6 +5306,11 @@ translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20
     --include crate::low::aarch64::chacha20poly1305::open \
     --include crate::low::aarch64::chacha20poly1305::seal_runs_vg \
     --include crate::low::aarch64::chacha20poly1305::open_runs_vg \
+    --include crate::low::aarch64::chacha20poly1305::seal_aws_lc \
+    --include crate::low::aarch64::chacha20poly1305::open_aws_lc \
+    --include crate::low::aarch64::chacha20poly1305::Data \
+    --include 'crate::low::aarch64::chacha20poly1305::_::new' \
+    --include 'crate::low::aarch64::chacha20poly1305::_::tag' \
     --include crate::low::aarch64::chacha20 \
     --opaque crate::low::aarch64::chacha20::VgState \
     --opaque 'crate::low::aarch64::chacha20::_::uninit' \

@@ -218,7 +218,8 @@ restated as a work list:
    `admin/aarch64-words` compares the words in `Rind/Aarch64/Release/`, which the
    aarch64 entries name, with the release build.
    For ChaCha20-Poly1305, check
-   the AAD and message bounds and the key, nonce and tag locations.
+   the AAD and message bounds, the `Data` struct layout and alignment, the
+   aliased in-place pointer, and the key, nonce and tag locations.
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
    words read as little-endian bytes, the data bound and the `u32` result.
    For aarch64 VPAES, compare each generated call's key lengths and round

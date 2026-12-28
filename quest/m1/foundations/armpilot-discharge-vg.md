@@ -39,8 +39,8 @@ block function (`_hw` and `_nohw`), which TLS 1.3, HMAC and
 HKDF rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more.
 
-The AES, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
-`sha256` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
+The AES, `aesgcmshort`, `chacha20poly1305`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1`, `sha256` and
+`vpaes` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
 the release build's words and `ArmPilot` running them (the design below).
 
 `CallDesc.possible` in `Aapcs64Possible.lean` proves that every call over release
@@ -97,8 +97,7 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
 
-The calling rules still to move to release words are `chacha20poly1305` and
-the `vg*` rules other than `vgrsa`.
+The only calling rule still to move to release words is `vgpbkdf2` (every other AArch64 rule already reads `Release/` words).
 
 ### Design: a rule over release words
 
