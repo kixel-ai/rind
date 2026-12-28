@@ -154,8 +154,7 @@ theorem short_spec (p : Poly1305) (b : ByteBlock) (r : Limbs) (a : Nat) (tail : 
     p.blocks (Std.Array.make 1#usize [b]).to_slice 0#u32 ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a (bvs tail)) ⦄ := by
   apply encoded_spec _ _ _ _ _ _ h
-  · simp [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val]; scalar_tac
-  · simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using enc
+  simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using enc
 
 /-- Finalizing after any sequence of updates returns RFC 8439's tag. -/
 theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming key msg p) :
@@ -260,8 +259,7 @@ theorem one_block (p : Poly1305) (b : ByteBlock) (r : Limbs) (a : Nat) (h : Hash
     p.blocks (Std.Array.make 1#usize [b]).to_slice 16777216#u32 ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a (bvs b.val)) ⦄ := by
   simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using
-    blocks_spec p (Std.Array.make 1#usize [b]).to_slice r a h (by
-      simp [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val]; scalar_tac)
+    blocks_spec p (Std.Array.make 1#usize [b]).to_slice r a h
 
 theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     (hs : Streaming key msg p) :
@@ -325,12 +323,8 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   apply WP.spec_bind (as_chunks_spec 16#usize (by decide) rest)
   rintro ⟨blocks,tail⟩ ⟨heq,htail⟩
   have ht : tail.length = rest.length % 16 := htail
-  have bound : (blocks.val.flatMap (·.val)).length ≤ Usize.max := by
-    have := rest.property
-    rw [← heq,List.length_append] at this
-    omega
   simp only [uncurry_apply_pair, shift, bind_ok]
-  apply WP.spec_bind (blocks_spec q blocks r _ hq bound)
+  apply WP.spec_bind (blocks_spec q blocks r _ hq)
   rintro q' ⟨hqb',hqs',hh'⟩
   apply WP.spec_bind (trailing_spec _ tail (by rw [hqb']; exact hqu) (by omega) (by rw [hqb']; omega))
   rintro bw ⟨hbw,hbwv⟩

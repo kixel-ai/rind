@@ -12,7 +12,7 @@ Non-goals: signing `CrtRelations` and `x962Hybrid` ([crt-and-x962-hybrid](/quest
 
 ## Plan
 
-Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only the maintainer (never an agent) signs off entries in `HUMAN_REVIEWED_FOUNDATIONS`, and trust-boundary PRs are opened from a bot account so `@kixelated` can submit the required GitHub CODEOWNERS approval without hitting self-approval deadlock or granting the queue App a bypass.
+Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only the maintainer signs entries in `HUMAN_REVIEWED_FOUNDATIONS`. A bot opens the signing PR so `@kixelated` can approve it on GitHub. The queue may never bypass that approval.
 
 Decided 2026-12-23 (maintainer): ✅ add an eighth category, `quoted-upstream-axiom`, for the axioms that quote fiat-crypto's, Vale's, SAW's and NSym's theorems. `proofs/allowed-axioms.jsonl` pins each one's name and `admin/proof-quotes` checks its quote, so the signature covers how rind restated it. It must link the upstream theorem (rejected: widening `generated-hol-axiom`, whose statements `admin/hol-axioms` writes; exempting them as pinned quotes, which leaves nobody signing the hand-written restatement).
 

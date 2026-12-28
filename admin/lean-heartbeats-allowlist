@@ -82,7 +82,6 @@ proofs/Rind/Armv7/Nist/P521/Multiply.lean 1200000
 proofs/Rind/Keccak.lean 4000000
 proofs/Rind/Mcu/ChaCha20Poly1305.lean 2000000
 proofs/Rind/Mcu/Poly1305Block.lean 1200000
-proofs/Rind/Mcu/Poly1305Split.lean 1600000
 proofs/Rind/Mcu/Poly1305Tag.lean 1400000
 proofs/Rind/Mcu/Sha512Rolled.lean 4000000
 proofs/Rind/MlDsaSeed44/Row0.lean 3000000

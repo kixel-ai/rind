@@ -143,24 +143,18 @@ theorem cmpReg_refines (n m : Reg) : RindRefines execute (.cmpReg n m) := by
     (~~~(((a.x m.index).setWidth 64) <<< 0)) 1).2 } = _
   simp [h.gpr]
 
-theorem shifted_add (d n m : Reg) (sh : Fin 64) :
-    RindRefines execute (.addLsr d n m sh) ∧ RindRefines execute (.addLsl d n m sh) := by
-  refine ⟨(addLsr_word d n m sh).refines rfl ?_, (shifted_words d n m 0 sh).2.2.refines rfl ?_⟩
-  all_goals
-    intro s a t h ok
-    simp only [Rind.AArch64.exec, Option.some.injEq] at ok
-    subst t
-    refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
-    simp only [execute, run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
-      execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
-  · change some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth 64)
-    (((a.x m.index).setWidth 64) >>> (BitVec.ofNat 6 sh.val).toNat) 0).1.setWidth 64)) = _
-    rw [plus, BitVec.toNat_ofNat, Nat.mod_eq_of_lt sh.isLt]
-    simp [h.gpr]
-  · change some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth 64)
+theorem shifted_add (d n m : Reg) (sh : Fin 64) : RindRefines execute (.addLsl d n m sh) := by
+  apply (shifted_words d n m 0 sh).2.2.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+  simp only [execute, run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
+  change some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth 64)
     (((a.x m.index).setWidth 64) <<< (BitVec.ofNat 6 sh.val).toNat) 0).1.setWidth 64)) = _
-    rw [plus, BitVec.toNat_ofNat, Nat.mod_eq_of_lt sh.isLt]
-    simp [h.gpr]
+  rw [plus, BitVec.toNat_ofNat, Nat.mod_eq_of_lt sh.isLt]
+  simp [h.gpr]
 
 theorem neg_refines (d m : Reg) : RindRefines execute (.neg d m) := by
   apply (cmp_word d m).2.refines rfl

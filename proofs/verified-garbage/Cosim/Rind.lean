@@ -57,7 +57,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
   for _ in [0:32] do
     let mut img ← randomImg
     match i with
-    | .ld1S _ n _ | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
+    | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
     | .saveFp k =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + 16 * k.val) (windowBase + windowLen)) }
     | .loadFp _ =>
@@ -114,15 +114,12 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
     | .ldpSp _ _ k | .stpSp _ _ k =>
       let off := 8 * k.val
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
-    | .stpZr _ off | .stpD _ _ off | .ldpD _ _ off =>
+    | .stpD _ _ off | .ldpD _ _ off =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldpDPost .. | .restoreFrame16 | .restorePair .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
     | .stpQ _ _ n k =>
       img := img.setReg n (windowBase + (← below (windowLen - 31)) - 16 * k.val)
-    | .strQRegShl _ n m =>
-      let a := windowBase + (← below (windowLen - 15))
-      img := img.setReg n (((a : Int) - 16 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .ldrRegShl _ n m | .strRegShl _ n m | .strZeroRegShl n m =>
       let a := windowBase + (← below (windowLen - 7))
       img := img.setReg n (((a : Int) - 8 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
@@ -130,8 +127,8 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       let addr := windowBase + (← below (windowLen - 32 + 1))
       img := img.setReg n (((addr : Int) - off) % 2 ^ 64).toNat
     | .ld2Post _ _ n
-    | .ldpQPost _ _ n _ | .stpQPost _ _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 32 + 1)))
-    | .ldrD _ n | .st1B8Post _ n => img := img.setReg n (windowBase + (← below (windowLen - 8 + 1)))
+    | .ldpQPost _ _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 32 + 1)))
+    | .st1B8Post _ n => img := img.setReg n (windowBase + (← below (windowLen - 8 + 1)))
     | _ => pure ()
     if let some s' := Rind.AArch64.exec i ⟨img.state, img.gpr[29]!⟩ then
       let out := ofState img s'.vg

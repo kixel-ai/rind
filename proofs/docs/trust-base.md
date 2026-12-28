@@ -219,6 +219,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
+- The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
+  set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
+  virtual address layout. For every read and write range in the entry state,
+  the base address plus its byte length must be strictly below `2 ^ 63`.
+  This is a platform assumption that the Rust types alone cannot establish.
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
   with the release build through `admin/aarch64-words`.
@@ -277,10 +282,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   restore CPU state, and computes nothing an output
   depends on.
 - For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
-  does on the ESP32-S3. Charon cannot build an Xtensa target without
-  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
-  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
-  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+  does on the other 32-bit portable targets. `admin/prove` translates
+  `Rind/Mcu/` from that target with the portable backend and its 26-bit
+  Poly1305 forced on, which only `aead::Sealer` ships on 32-bit targets. These
+  proofs do not reach wasm32's SHA-256, or the 16-bit half products
+  `rind_mul16` builds that Poly1305's limb products from.
 
 A theorem about translated Rust states the result, not the timing. So the
 RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
@@ -305,7 +311,7 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
 | Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
 | Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` |  |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` | Source for unaudited `ArmPilot`. No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold. |
 | HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |
 | s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0) | `thirdparty/s2n-bignum/RIND.md` | Not a theorem whose proof or routine rind's fork changes, which the pin's file lists |
 | mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c) | `admin/import-mlkem-native` |  |

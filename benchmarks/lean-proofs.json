@@ -1,5 +1,5 @@
 {
-  "checksum": "74d4b3136f322b734f6fdcc5be86f2c1b83986c2244fd42e2202fb6affb5bf1d",
+  "checksum": "f840bc1a3234dd90a5ecb0590cf3e67b938fbba57ae68d69219812e4c12ad702",
   "inputs": "a3e098038ff5c7dd0b941ede9df3c72c0f184fefd5866e394510ab6a6855dd63",
   "theorems": {
     "rind.aarch64.HpkeHacl.recipient_x25519": {"assumes": [{"assumption": "a claim about rind.aarch64.aes.mid.aes_gcm.AesGcm.Insts.CoreCloneClone.clone and 11 more", "by": []}, {"assumption": "rind.aarch64.RunsSha512", "by": ["rind.aarch64.runsSha512"], "parts": [{"assumption": "rind.aarch64.RunsSha512Hw", "by": ["rind.aarch64.sha512Hw"], "parts": [{"assumption": "rind.aarch64.RunsSha512Hw", "by": []}]}]}, {"assumption": "rind.aarch64.kdf.HpkeAead", "by": []}, {"assumption": "rind.aarch64.x25519Key", "by": ["rind.aarch64.HpkeHacl.sender_x25519", "rind.aarch64.x25519_from_scalar", "rind.aarch64.x25519_generate"]}], "blockers": ["ArmPilot.EL0", "ArmPilot.Generated.Decode", "ArmPilot.Generated.Execute", "ArmPilot.Step", "Rind.Aarch64.Aapcs64", "Rind.Aarch64.Aapcs64Result", "Rind.Aarch64.Abi.Aes", "Rind.Aarch64.Abi.GhashNeon", "Rind.Aarch64.Abi.GhashPmull", "Rind.Aarch64.Abi.Sha1", "Rind.Aarch64.Abi.Sha256", "Rind.Aarch64.Abi.Vpaes", "Rind.Aarch64.Aes.AssemblyExternal", "Rind.Aarch64.AesBlockLayout", "Rind.Aarch64.Generated.AesLinked", "Rind.Aarch64.Generated.GhashNeonLinked", "Rind.Aarch64.Generated.GhashPmullLinked", "Rind.Aarch64.Generated.Sha1Linked", "Rind.Aarch64.Generated.Sha256Linked", "Rind.Aarch64.Generated.VpaesLinked", "Rind.Aarch64.Machine", "Rind.Aarch64.Release.Aes", "Rind.Aarch64.Release.GhashNeon", "Rind.Aarch64.Release.GhashPmull", "Rind.Aarch64.Release.Sha1", "Rind.Aarch64.Release.Sha256", "Rind.Aarch64.Release.Vpaes", "Rind.Aarch64.VpaesKeyIs", "Rind.Aarch64.XWing.Funs", "Rind.Aarch64.XWing.Types", "Rind.Abi", "Rind.CallDesc", "Rind.Exec.Fips256", "Rind.MemoryBytes"]},
@@ -327,11 +327,11 @@
     "rind.mcu.aes.kek_unwrap_key_spec": {"assumes": [{"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAD", "Rind.Exec.AesKw:rind.vale.kwWInv", "Rind.Exec.AesKw:rind.vale.kwpAD", "Rind.Exec.AesKw:rind.vale.uStep", "Rind.Exec.AesModes"]},
     "rind.mcu.aes.kek_wrap_key_spec": {"assumes": [{"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAE", "Rind.Exec.AesKw:rind.vale.kwW", "Rind.Exec.AesKw:rind.vale.kwpAE", "Rind.Exec.AesKw:rind.vale.wStep", "Rind.Exec.AesModes"]},
     "rind.mcu.aes_gcm_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
-    "rind.mcu.aes_gcm_open": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox", "Rind.Mcu.WordCast"]},
-    "rind.mcu.aes_gcm_open_separate_tag": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox", "Rind.Mcu.WordCast"]},
-    "rind.mcu.aes_gcm_seal": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox", "Rind.Mcu.WordCast"]},
-    "rind.mcu.aes_gcm_seal_append_tag": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox", "Rind.Mcu.WordCast"]},
-    "rind.mcu.aes_gcm_sealer": {"assumes": [], "blockers": ["Rind.Mcu.WordCast"]},
+    "rind.mcu.aes_gcm_open": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.mcu.aes_gcm_open_separate_tag": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.mcu.aes_gcm_seal": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.mcu.aes_gcm_seal_append_tag": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.mcu.aes_gcm_sealer": {"assumes": [], "blockers": []},
     "rind.mcu.aes_header_mask": {"assumes": [{"assumption": "rind.mcu.aes.AesIs", "by": ["rind.mcu.aes.aes_cbc_encrypting_key_new_spec", "rind.mcu.aes.aes_ctr_new_spec", "rind.mcu.aes.aes_new", "rind.mcu.aes_header_new"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.Aes:rind.vale.aesHeaderMask"]},
     "rind.mcu.aes_header_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
     "rind.mcu.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},

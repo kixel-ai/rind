@@ -127,13 +127,6 @@ class Selection(unittest.TestCase):
         self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
         self.check("abi-check-extended", callers, ["docs/architecture.md"])
 
-    def test_esp32s3_poly1305(self):
-        # A toolchain or dependency bump waits for the weekly workflow.
-        self.check("esp32s3-poly1305", [
-            "rind/src/low/generic/poly1305_32.rs", "rind/src/low/generic/mul16.rs", "rind/src/low/vartime_planted.rs",
-            "rind/build.rs", "rind/Cargo.toml", "admin/esp32s3-poly1305",
-        ], ["Cargo.lock", "flake.nix", "flake.lock"])
-
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.
         self.check("structure-source", [

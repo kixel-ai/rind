@@ -4,7 +4,7 @@ Both `admin/lean_dependencies.py` (which enforces ✓ vs ? marks) and `admin/led
 (which validates and publishes the TCB & Axiom Ledger) import this module so
 the list of unaudited proof trees, non-trivial LLM-written Rust hand-models,
 Rind-authored specs awaiting external grounding, and what the maintainer has
-signed lives in one place, which `.github/CODEOWNERS` protects.
+signed lives in one place. See CONTRIBUTING.md#signed-foundations.
 
 A definition that a pinned theorem's statement rests on, in a module
 admin/lean-reviewed lists, is one of four kinds:
@@ -97,7 +97,8 @@ AUDITED_FOUNDATIONS = (
                "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/kraken"\nrev = "{SHA}"$',
                agrees=("proofs/lake-manifest.json", rf'"rev": "{SHA}"(?=[^{{}}]*"name": "Kraken")')),
     Foundation("Arm ASL via Sail", "REMS, from Arm's published ASL", "https://github.com/rems-project/sail-arm",
-               "admin/import-sail"),
+               "admin/import-sail",
+               note="Source for unaudited `ArmPilot`. No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold."),
     Foundation("HOL Light", "John Harrison", "https://github.com/jrh13/hol-light",
                "flake.nix", rf'rev = "{SHA}";\s*in\s*pkgs\.fetchFromGitHub \{{\s*owner = "jrh13";\s*repo = "hol-light";',
                note="Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's"),
@@ -569,7 +570,7 @@ class Review(NamedTuple):
 # an agent's own judgment.
 HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = ()
 
-# The only account whose reviews count, which .github/CODEOWNERS also names.
+# Only this account's recorded GitHub approval of the bot's PR counts as a signature.
 REVIEWERS = frozenset({"@kixelated"})
 
 # The theorems behind the ✓ entries that predate the signatures, which keep

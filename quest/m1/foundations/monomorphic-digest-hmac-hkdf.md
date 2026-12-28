@@ -46,7 +46,7 @@ Implementation steps:
    - Update `rind-rustls` (`src/hash.rs` using `Context<Sha256>`/`Context<Sha384>` and `fork_finish(&self)`, `src/hmac.rs` using `Expander<Sha256>`/`Expander<Sha384>` and TLS 1.2 `hmac::Key<H>`), plus `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-rcgen`, `rind-openmls`, `rind-object-store`, `rind-openssl`, `rind-bench`, `rind-tests`, `fuzz`, and `docs/migrating/guide.md`.
    - Note downstream consumers (`moq`, `web-transport`, `moq.pro`, `kixel.ai`) will migrate on their next `rind` version bump using `docs/migrating/guide.md`.
 4. **Proofs, TCB reduction, and verification:**
-   - Re-extract with Aeneas and prove `digest`, `hmac`, `hkdf`, and `pbkdf2` over the translated monomorphic Rust across x86_64, aarch64, armv7, portable, and MCU; delete `DigestDispatch.lean`, `DigestAlgorithm.lean`, and `HmacDispatch.lean` and drop their `check_quote` / `admin/lean_foundations.py` entries (any touched `HUMAN_REVIEWED_FOUNDATIONS` changes go through `@kixelated` CODEOWNERS review).
+   - Re-extract with Aeneas and prove `digest`, `hmac`, `hkdf`, and `pbkdf2` over the translated monomorphic Rust across x86_64, aarch64, armv7, portable, and MCU; delete `DigestDispatch.lean`, `DigestAlgorithm.lean`, and `HmacDispatch.lean` and drop their `check_quote` / `admin/lean_foundations.py` entries (any touched `HUMAN_REVIEWED_FOUNDATIONS` changes go through [maintainer signature review](/CONTRIBUTING.md#signed-foundations)).
    - Verify `admin/prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, `rind-rustls/tests/allocations.rs`, paired `swole` benchmarks (`digest`, `hmac`, `hkdf`, `pbkdf2`, `rustls`), and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 

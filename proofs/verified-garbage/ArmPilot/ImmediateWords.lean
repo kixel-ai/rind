@@ -76,10 +76,9 @@ def moviFields (d : VReg) (i : BitVec 8) (op q : BitVec 1) :=
 
 theorem movi_words (d : VReg) :
     Decodes (.vop (.movi0 d)) (moviFields d 0 1 1) ∧
-    RindDecodes (.moviZero8 d) (moviFields d 0 0 0) ∧
     ∀ i, RindDecodes (.moviB d i) (moviFields d i 0 1) := by
   have := vec_lt d
-  refine ⟨?_, ?_, fun i => ?_⟩
+  refine ⟨?_, fun i => ?_⟩
   all_goals
     simp [Decodes, RindDecodes, Instr.encode, VOp.encode, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq,
       Nat.shiftRight_eq_div_pow]

@@ -199,7 +199,7 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind | ? (AES-CBC) · aws-lc + rind | ? · aws-lc + rind |
 | ChaCha20 | verified-garbage + Graviola |  | aws-lc + HACL* | HACL* |
 | ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola, except the ESP32-S3, where rind's Poly1305 runs |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola |
 | MD5 | ✓ · rind |  |  |  |
 | SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | ? · rind |
 | SHA-256 | ? · aws-lc | ? (Linux only) · aws-lc | ? · aws-lc |  |
@@ -239,23 +239,19 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
   FIPS 180-4.
 - portable, 32-bit microcontrollers (ESP-IDF or no OS): SHA-384/512 is
   rind's rolled loop in `generic::sha512_rolled`, a few kilobytes of code
-  for a small instruction cache. On a Seeed XIAO ESP32-S3 it took about
-  0.033 of HACL*'s time, whose unrolled body, about 47 KiB in 32-bit
+  for a small instruction cache. On a Seeed XIAO ESP32-S3, before rind
+  refused Xtensa, it took about 0.033 of HACL*'s time, whose unrolled body, about 47 KiB in 32-bit
   codegen, missed that cache. [`proofs/`](proofs/README.md) proves it in
   Lean against FIPS 180-4.
 - portable: ChaCha20-Poly1305's Poly1305 is Graviola's on 64-bit targets
   and HACL*'s verified code on 32-bit ones, whose streaming state counts its input in a
-  32-bit length that a 64-bit AEAD can overflow, but on the ESP32-S3. There
-  it is rind's, poly1305-donna-32's five 26-bit limbs in `u32`s, so each limb
-  product is one `mull` and `muluh`, where HACL*'s keeps its 26-bit limbs in
-  `u64`s, which a 32-bit core multiplies and adds in pieces: on an ESP32-S3,
-  steelhead99x measured ChaCha20-Poly1305 seal at 0.63 to 0.71 of HACL*'s
-  time, open at 0.65 to 0.73, and XChaCha20-Poly1305 seal at 0.64 to 0.78,
-  from 32 B to 16 KB. [Lean](proofs/Rind/Mcu/)
-  proves both ESP32-S3 AEADs, [translated from an armv7 build](proofs/docs/trust-base.md#trust-base), through the portable ChaCha20, rolled
-  HChaCha20, and streaming Poly1305, including both aligned word loads
-  and byte loads. Tests compare the MAC with HACL*'s and Graviola's.
-  Other 32-bit cores switch only once a board times it faster there.
+  32-bit length that a 64-bit AEAD can overflow. `aead::Sealer`, whose
+  messages can pass that length, runs rind's on 32-bit ones instead:
+  poly1305-donna-32's five 26-bit limbs in `u32`s.
+  [Lean](proofs/Rind/Mcu/) proves both one-shot AEADs over it,
+  [translated from an armv7 build](proofs/docs/trust-base.md#trust-base) that forces it on, through the portable ChaCha20, rolled
+  HChaCha20, and streaming Poly1305. Tests compare the MAC with HACL*'s and Graviola's.
+  A 32-bit core runs it for one-shot AEADs only once a board times it faster there.
   SHA-3's, ML-KEM's, and
   ML-DSA's Keccak-f is rind's, s2n-bignum's Keccak spec in Rust, which
   [`proofs/`](proofs/README.md) proves is FIPS 202's KECCAK-f[1600]; it
@@ -359,12 +355,12 @@ including the proof and test inputs that differ from the shipped code.
 - **Pin** [`f557259007db`](admin/import-hacl)
 - **License** Apache-2.0; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0
 - **Use** dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming
-  Poly1305, for armv7 without NEON and 32-bit portable targets but the ESP32-S3, with its final mask
-  behind a value barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20
-  and QUIC header protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and
-  every length without SSSE3, and armv7's ChaCha20 state setup, and every ChaCha20 length on the
-  portable backend; copied, by `admin/import-hacl`: Vale's x86_64 AES-GCM assembly, as Rust naked
-  functions; copied, by `admin/import-proof-quotes`: its Vale proof excerpts quoted in
+  Poly1305, for armv7 without NEON and 32-bit portable targets, with its final mask behind a value
+  barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and QUIC header
+  protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and every length
+  without SSSE3, and armv7's ChaCha20 state setup, and every ChaCha20 length on the portable
+  backend; copied, by `admin/import-hacl`: Vale's x86_64 AES-GCM assembly, as Rust naked functions;
+  copied, by `admin/import-proof-quotes`: its Vale proof excerpts quoted in
   `proofs/Rind/X86_64/ValeAesGcm.lean`
 - **Verification** [F\*
   proofs](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) of
@@ -372,8 +368,9 @@ including the proof and test inputs that differ from the shipped code.
   is compiled mechanically from HACL\*'s verified C, and that step is not itself verified. rind's
   Lean proofs cover the rounds, state setup and keystream XOR for header protection and x86_64's and
   32-bit portable ChaCha20. They cover armv7's state setup and HChaCha20 with `cipher::ChaCha20` and
-  the AEADs, and the rolled HChaCha20 with the ESP32-S3 AEADs. [`proofs/`](proofs/README.md) also
-  proves rind's copy of the streaming Poly1305 against RFC 8439. Vale's [F\*
+  the AEADs, and the rolled HChaCha20 with the 32-bit portable AEADs over rind's 26-bit Poly1305.
+  [`proofs/`](proofs/README.md) also proves rind's copy of the streaming Poly1305 against RFC 8439.
+  Vale's [F\*
   proofs](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/arch/x64/interop/Vale.Wrapper.X64.GCMencryptOpt.fsti)
   that its x86_64 AES-GCM, as Vale prints it, computes AES-128-GCM and AES-256-GCM, tag check
   included, for any AAD and message under 2^32 bytes, in place or not, from the counter block its

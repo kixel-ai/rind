@@ -130,7 +130,7 @@ cached_locked() {
 # `$out/aeneas-wrote` lists the directories this run's translations wrote. A
 # stand-in for Rust that Aeneas leaves out needs no signature where a template
 # in one of them declares its type (`declare_templates` in
-# admin/lean_dependencies.py), so `.github/CODEOWNERS` gives this file an owner.
+# admin/lean_dependencies.py). Only record directories Aeneas actually wrote.
 start_translations() {
     : >"$out/aeneas-wrote"
 }

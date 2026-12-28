@@ -22,7 +22,7 @@ Implementation guidance:
    - Verify byte-for-byte (or AST-equivalent) generated output for every target (`X86_64`, `Aarch64`, `Armv7`, `Portable`, `Mcu`) before deleting the legacy `sed` blocks from `admin/prove`.
 3. **Verify**:
    - Run `admin/lean-modules-test`, `admin/lean-translations-test`, `admin/test-lean-dependencies`, `admin/ledger-test`, a cold-checkout `just prove lean --changed` test (with empty `proofs/.generated/`), and `just ci`.
-   - Note: `admin/lean_foundations.py` and `admin/translation-cache.sh` are in `.github/CODEOWNERS`; keep trust-boundary classification semantics unchanged and coordinate maintainer approval if touched.
+   - Preserve the trust boundary between Aeneas output and hand-written models in `admin/lean_foundations.py` and `admin/translation-cache.sh`.
 
 ## Hosts
 

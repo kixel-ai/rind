@@ -87,7 +87,6 @@
     unused_qualifications
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
 // Library code never panics by accident: what can fail returns an error, and

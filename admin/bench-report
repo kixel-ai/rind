@@ -1867,6 +1867,12 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             fail(f"{where}: unknown keys {', '.join(sorted(set(e) - required - optional))}")
         if required - set(e):
             fail(f"{where}: missing {', '.join(sorted(required - set(e)))}")
+        # Until the three conditions in proofs/docs/aarch64-sail.md hold,
+        # these proofs run on our own model, including the VG lifts.
+        for field in ("proof", "note"):
+            claim = " ".join(e.get(field, "").split()).replace("’", "'")
+            if re.search(r"(?<!unaudited ArmPilot slice of )Arm's Sail model\b", claim, re.I):
+                fail(f"{where}: describe rind's unaudited ArmPilot slice of Arm's Sail model")
         if e["library"] not in COLUMNS and e["library"] not in TIMED:
             fail(f"{where}: unknown library {e['library']}")
         if e.get("arch", "x86_64") not in CPU_FEATURES:

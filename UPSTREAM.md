@@ -46,22 +46,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no.
 - **Goes when:** `zmmul` and the ARM architecture versions are stable `target_feature` cfgs.
 
-### The esp LLVM adds two `u64`s on Xtensa with a branch on the carry
-
-- **Breaks:** esp rustc 1.97.0.0 lowers a `u64` add on Xtensa to two `add`s and a `bltu` on the low half's carry, a branch on the operands, so a sum of secret products in `u64`s branches on the secret.
-- **Reproduce:** have `rind/src/low/generic/poly1305_32.rs`'s `reduce` take `reduce_wide` on Xtensa and run `nix develop .#esp32s3 --command admin/esp32s3-poly1305`: it reports a `bltu` on loaded values in `Poly1305::blocks` at opt-level 3, s, and z.
-- **Workaround:** `poly1305_32` sums in `u32` halves on Xtensa (`reduce_split`, `add_s_split`), and `admin/esp32s3-poly1305` checks there is no such branch.
-- **Reported:** no.
-- **Goes when:** Xtensa's LLVM backend adds with carry without a branch.
-
-### The esp LLVM cannot compile libcrux-hacl-rs at opt-level 3
-
-- **Breaks:** esp rustc 1.97.0.0 stops with `LLVM ERROR: Unable to properly handle scavenged register for indirect jump` compiling libcrux-hacl-rs 0.0.7 for Xtensa at opt-level 3.
-- **Reproduce:** `cargo build -p rind --lib --release --target xtensa-esp32s3-none-elf -Z build-std=core,alloc` with the esp toolchain and `RUSTFLAGS='--cfg getrandom_backend="custom"'`.
-- **Workaround:** `admin/esp32s3-poly1305` builds libcrux-hacl-rs at opt-level s.
-- **Reported:** no.
-- **Goes when:** the esp LLVM compiles it at opt-level 3.
-
 ### Rust 1.90's assembler cannot read verified-garbage's `.base64`
 
 - **Breaks:** pyca/verified-garbage prints its x86_64 machine code as `.base64` directives, which LLVM's assembler reads only from LLVM 22 (Rust 1.95); Rust 1.94 (LLVM 21.1) and rind's 1.90 MSRV stop at the first one.

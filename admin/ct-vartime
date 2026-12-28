@@ -87,7 +87,7 @@
 # arithmetic and stack slot, the shape a select on a secret bit lowers to
 # without a conditional move (`secret_branches` says what it takes as
 # secret). An instruction it does not model fails the proof. It checks
-# `tag`, not `finish`, as `admin/esp32s3-poly1305` does: `finish` branches
+# `tag`, not `finish`: `finish` branches
 # on the public length of the last block, then calls `blocks` and `tag`. The
 # planted branch, on the mask `bit - 1` of a loaded bit, must be rejected.
 # The `+branch` row runs only that branch proof, on `riscv32imac`, whose
