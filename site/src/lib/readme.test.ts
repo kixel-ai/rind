@@ -8,7 +8,8 @@ test("the homepage keeps the README's proof scope and six evidence links", () =>
 	const scope = blocks(explanation);
 	expect(scope).toContain("Rust panic freedom");
 	expect(scope).toContain("audited upstream foundations");
-	expect(scope).toContain("older entries awaiting signatures");
+	expect(scope).toContain("New ✓ entries also require the maintainer to sign");
+	expect(scope).toContain("older entries awaiting signatures keep their ✓");
 	expect(scope).toContain("Release ELF proofs");
 	expect(hrefs(guarantees)).toEqual([
 		"https://rind.kixel.me/verified",

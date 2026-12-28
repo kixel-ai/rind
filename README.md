@@ -24,7 +24,7 @@ Rind checks cryptographic implementations in [Lean][lean], from the Rust API dow
 
 [Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its x86-64 models against [Kraken][kraken]’s audited instruction semantics, though coverage is still incomplete. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
-Rind uses ✓ for functional correctness and Rust panic freedom backed by audited upstream foundations and Rind declarations signed by the maintainer. The [audit guide][proof-process] records the rule and older entries awaiting signatures. A ? marks a proof that still relies on unaudited foundations.
+Rind uses ✓ for functional correctness and Rust panic freedom backed by audited upstream foundations. New ✓ entries also require the maintainer to sign any Rind declarations they rely on. The [audit guide][proof-process] explains why older entries awaiting signatures keep their ✓. A ? marks a proof that still relies on unaudited foundations.
 
 Rind tracks [constant-time evidence][ct-proof] separately by operation and CPU. [Release ELF proofs][release-elf] check key zeroing directly in Linux drop functions on x86-64 and AArch64.
 
