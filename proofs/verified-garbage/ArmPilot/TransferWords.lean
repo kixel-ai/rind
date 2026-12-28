@@ -43,13 +43,12 @@ theorem half_words (t n : Reg) (off : Fin 4096) (back : Fin 257) :
 theorem vector_words (t : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off / 16 < 4096) :
     Decodes (.ldrq t n off) (.ldrV (vec t) (reg n) (.ofNat 12 (off / 16)) 3 0) ∧
     Decodes (.strq t n off) (.strV (vec t) (reg n) (.ofNat 12 (off / 16)) 2 0) ∧
-    RindDecodes (.ldrD t n) (.ldrV (vec t) (reg n) 0 1 3) ∧
     ∀ imm : BitVec 8,
       RindDecodes (.ldrQPost t n imm) (.ldrVPost (vec t) (reg n) (imm.setWidth 9) 3 0) ∧
       RindDecodes (.strQPost t n imm) (.strVPost (vec t) (reg n) (imm.setWidth 9) 2 0) := by
   have := vec_lt t
   have := reg_lt n
-  refine ⟨?_, ?_, ?_, fun imm => ⟨?_, ?_⟩⟩
+  refine ⟨?_, ?_, fun imm => ⟨?_, ?_⟩⟩
   all_goals
     try have hi := imm.isLt
     simp only [Decodes, RindDecodes, Instr.encode, Rind.AArch64.Instr.encode, Instr.encode.ldst,

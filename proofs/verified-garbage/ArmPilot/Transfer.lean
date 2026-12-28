@@ -91,32 +91,14 @@ theorem quad_refines (t : VReg) (n : Reg) (off : Nat) (hl : off % 16 = 0 ∧ off
       X_read, normal, p, ← h.gpr, ← h.mem, ← h.low, ← qoffset off hl]
     rfl
 
-private theorem small_words (t : VReg) (n : Reg) :
-    RindDecodes (.ldrD t n) (.ldrV (vec t) (reg n) 0 1 3) ∧
-    ∀ imm : BitVec 8,
-      RindDecodes (.ldrQPost t n imm) (.ldrVPost (vec t) (reg n) (imm.setWidth 9) 3 0) ∧
-      RindDecodes (.strQPost t n imm) (.strVPost (vec t) (reg n) (imm.setWidth 9) 2 0) :=
-  (vector_words t n 0 (by decide)).2.2
-
-theorem ldrD_refines (t : VReg) (n : Reg) : RindRefines execute (.ldrD t n) := by
-  apply (small_words t n).1.refines rfl
-  intro s a u h ok
-  simp only [Rind.AArch64.exec, Option.map_eq_some_iff, State.load,
-    Option.ite_none_right_eq_some, Option.some.injEq] at ok
-  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
-  let p := s.vg.gpr n
-  refine ⟨_, ?_, liftResult h (readV h.toRelated p t ((s.vg.mem.read p 8).setWidth 128))⟩
-  simp only [execute, run, decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned,
-    execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx, reg_nat, vec_nat,
-    X_read, normal, p, ← h.gpr, ← h.mem]
-  change some { a.writeZ t.index (((readLE a.mem (a.x n.index + 0) 8).setWidth 64).setWidth 2048)
-      with trace := a.trace ++ [a.x n.index + 0] } = _
-  simp (disch := decide) only [show a.x n.index + 0 = a.x n.index by simp, BitVec.setWidth_setWidth]
-  rfl
+private theorem small_words (t : VReg) (n : Reg) (imm : BitVec 8) :
+    RindDecodes (.ldrQPost t n imm) (.ldrVPost (vec t) (reg n) (imm.setWidth 9) 3 0) ∧
+    RindDecodes (.strQPost t n imm) (.strVPost (vec t) (reg n) (imm.setWidth 9) 2 0) :=
+  (vector_words t n 0 (by decide)).2.2 imm
 
 theorem quad_post (t : VReg) (n : Reg) (imm : BitVec 8) :
     RindRefines execute (.ldrQPost t n imm) ∧ RindRefines execute (.strQPost t n imm) := by
-  obtain ⟨l, st⟩ := (small_words t n).2 imm
+  obtain ⟨l, st⟩ := small_words t n imm
   have ex : sign_extend (imm.setWidth 9) 64 = imm.setWidth 64 := by unfold sign_extend; bv_decide
   refine ⟨l.refines rfl ?_, st.refines rfl ?_⟩
   all_goals
@@ -447,126 +429,6 @@ theorem frame_single (sz : Size) (t : Reg) (b : Rind.AArch64.FrameBase) (off : F
       cases sz <;> simp [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.sp,
         StateT.run_bind, sp_ok align] <;> rfl
     · cases sz <;> simp only [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.fp] <;> rfl
-
-private theorem ldrSSp_word (t : VReg) (k : Fin 4096) :
-    RindDecodes (.ldrSSp t k) (.ldrV (vec t) 31 (.ofNat 12 k.val) 1 2) := by
-  have := vec_lt t
-  simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq]
-  apply pack
-  · repeat' first | apply Nat.or_lt_two_pow | omega
-  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, widen (k := 12) k.isLt]
-    simp [dispatch, ite_eq_iff, vec]
-    bv_decide
-
-theorem ldrSSp_refines (t : VReg) (k : Fin 4096) : RindRefines execute (.ldrSSp t k) := by
-  apply (ldrSSp_word t k).refines rfl
-  intro s a u h ok
-  simp only [Rind.AArch64.exec, Option.ite_none_right_eq_some, State.load,
-    Option.map_eq_some_iff, Option.some.injEq] at ok
-  obtain ⟨al, _, ⟨_, rfl⟩, rfl⟩ := ok
-  have aligned : a.sp.toNat % 16 = 0 := h.sp ▸ al
-  let p := s.vg.sp + BitVec.ofNat 64 (4 * k.val)
-  refine ⟨_, ?_, liftResult h (readV h.toRelated p t ((s.vg.mem.read p 4).setWidth 128))⟩
-  have disp : extend (BitVec.ofNat 12 k.val) 64 <<< 2 = BitVec.ofNat 64 (4 * k.val) := frame_disp .w k
-  simp only [execute, run, decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned,
-    execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx, vec_nat,
-    p, ← h.sp, ← h.mem, ← disp]
-  simp [StateT.run_bind, sp_ok aligned]
-  rfl
-
-private theorem strQReg_word (t : VReg) (n m : Reg) :
-    RindDecodes (.strQRegShl t n m) (.strQReg (vec t) (reg n) 1 3 (reg m) 2 0) := by
-  have := vec_lt t
-  have := reg_lt n
-  have := reg_lt m
-  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
-  apply pack
-  · repeat' first | apply Nat.or_lt_two_pow | omega
-  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr]
-    simp [dispatch, ite_eq_iff, vec, reg]
-    bv_decide
-
-theorem strQReg_refines (t : VReg) (n m : Reg) : RindRefines execute (.strQRegShl t n m) := by
-  apply (strQReg_word t n m).refines rfl
-  intro s a b h ok
-  simp only [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
-    Option.ite_none_right_eq_some, Option.some.injEq] at ok
-  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
-  refine ⟨_, ?_, liftResult h (save h.toRelated (s.vg.gpr n + (s.vg.gpr m <<< 4)) 16 (s.vg.v t))⟩
-  have shift (v : BitVec 64) : v <<< 4 = v.setWidth 60 ++ 0#4 := by bv_decide
-  simp only [execute, run, decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register,
-    execute_aarch64_instrs_memory_single_simdfp_register, ExtendReg, reg_nat, vec_nat, X_read,
-    normal, ← h.gpr, ← h.mem, ← h.low, shift]
-  rfl
-
-private theorem ld1S_word (t : VReg) (n : Reg) (i : Fin 4) :
-    RindDecodes (.ld1S t n i) (.ld1S (vec t) (reg n) 0 (.ofNat 1 (i.val % 2)) 4 0 0 1
-      (.ofNat 1 (i.val / 2))) := by
-  have := vec_lt t
-  have := reg_lt n
-  have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-  rcases hi with rfl | rfl | rfl | rfl
-  all_goals
-    simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq]
-    apply pack
-  all_goals first
-    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
-    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr]
-      simp [dispatch, ite_eq_iff, vec, reg]
-      bv_decide
-
-theorem ld1S_refines (t : VReg) (n : Reg) (i : Fin 4) : RindRefines execute (.ld1S t n i) := by
-  apply (ld1S_word t n i).refines rfl
-  intro s a b h ok
-  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
-    Option.ite_none_right_eq_some, Option.some.injEq] at ok
-  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
-  refine ⟨_, ?_, liftResult h (readV h.toRelated (s.vg.gpr n) t
-    (setLane (s.vg.v t) 32 i.val (s.vg.mem.read (s.vg.gpr n) 4)))⟩
-  simp only [execute, run, decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb,
-    execute_aarch64_instrs_memory_vector_single_no_wb_lane, reg_nat, vec_nat, X_read,
-    normal, ← h.gpr, ← h.mem, ← h.low]
-  have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-  rcases hi with rfl | rfl | rfl | rfl <;> rfl
-
-private theorem subhn_word (high : Bool) (d n m : VReg) :
-    RindDecodes (.subhnS high d n m) (.subhn (vec d) (vec n) 1 (vec m) 1 0 (.ofBool high)) := by
-  have := vec_lt d
-  have := vec_lt n
-  have := vec_lt m
-  cases high
-  all_goals
-    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
-    apply pack
-  all_goals first
-    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
-    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd]
-      simp [dispatch, ite_eq_iff, vec]
-      bv_decide
-
-private theorem narrow_lanes (f : Nat → BitVec 16) :
-    f 3 ++ f 2 ++ f 1 ++ f 0 = lanes f 3 := by
-  simp [lanes]
-  bv_decide
-
-theorem subhn_refines (high : Bool) (d n m : VReg) : RindRefines execute (.subhnS high d n m) := by
-  apply (subhn_word high d n m).refines rfl
-  intro s a b h ok
-  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
-  subst b
-  let lane := fun i => (vword (s.vg.v n) i - vword (s.vg.v m) i).extractLsb' 16 16
-  rw [narrow_lanes lane]
-  let v := lanes lane 3
-  let z := if high then (v ++ Rind.AArch64.dreg s.vg d).setWidth 2048 else v.setWidth 2048
-  have r := h.setV d z
-  have low : z.setWidth 128 = if high then v ++ Rind.AArch64.dreg s.vg d else v.setWidth 128 := by
-    cases high <;> simp [z]
-  rw [low] at r
-  refine ⟨_, ?_, liftResult h r⟩
-  simp only [execute, run, decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow,
-    execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow, vec_nat, z, lane, v, vword,
-    Rind.AArch64.dreg, ← h.low, BitVec.setWidth_setWidth_of_le _ (show 64 ≤ 128 by decide)]
-  cases high <;> rfl
 
 private theorem register_words (t n m : Reg) :
     RindDecodes (.ldrRegShl t n m) (.ldrReg (reg t) (reg n) 1 3 (reg m) 1 3) ∧

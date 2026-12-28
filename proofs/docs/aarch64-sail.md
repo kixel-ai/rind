@@ -424,8 +424,7 @@ checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, byte reversal within
 scalar containers, SP alignment for unscaled scalar transfers (LDUR, STUR and
 STURH), polynomial products,
-MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1 and ST1,
-SUBHN and its partial vector write (`Vpart_set`). The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, and single-lane LD1 and ST1. The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../../admin/sail/LICENSE) covers the snapshot and
