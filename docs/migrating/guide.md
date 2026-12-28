@@ -11,6 +11,39 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 
 It describes `main`, which may name items the newest release lacks; [docs.rs](https://docs.rs/rind/) and the [adapters' pages](https://rind.kixel.me/from) describe the releases.
 
+## Upgrading rind from 0.5 to 0.6
+
+Update your Cargo requirement to `rind = "0.6"`. If you use a removed
+algorithm, move it to a compatible provider before upgrading.
+
+| In 0.5 | In 0.6 |
+|---|---|
+| `salt.extract(secret)?` and `prk.expand(info, key_type)?` | Drop the `?` on both and the `Okm` conversion on `expand`, which returns the key directly. Keep handling errors from `prk.fill(info, out)`. |
+| `dyn hkdf::KeyType` | Use a generic `L: hkdf::KeyType` and return `L::Output`. |
+| Reusing a digest or HMAC context after `finish()` or `sign()` | These calls consume the context. Use `finish_reset()` or `sign_reset()` for another message. |
+| ECDSA `PublicKey::new` or `from_spki` with a borrowed algorithm | Pass a `&'static VerificationAlgorithm`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`. |
+| `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
+| Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
+| HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
+| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, and HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519` are constants with no stable address. |
+| Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
+| Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
+
+Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to
+implementations of the same protocol and suite. Check existing keys, records
+and messages for interoperability before switching. For [Argon2id](#argon2)
+and [SLH-DSA](#slh_dsa), see the parameter and context requirements below.
+Ed448 and X448 (including HPKE) were added and removed between releases.
+Users of git snapshots need another provider for those keys. Switching to
+Ed25519 or X25519 requires new keys and peer agreement.
+
+Replace `rind-openmls` with an OpenMLS provider such as `openmls_rust_crypto`.
+For `rind-aead`, `rind-digest`, `rind-kem`, `rind-rand-core` and
+`rind-signature`, use the native rind API or a RustCrypto trait implementation.
+The Dart and Flutter bindings (including Argon2id), `pyrind` and
+`pyrind-cryptography` are retired. Move Python callers to `cryptography`
+and Dart callers to a maintained provider for their algorithms.
+
 ## Across the API
 
 | aws-lc-rs | rind |
@@ -86,7 +119,7 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 
 ## argon2
 
-rind 0.7 removes Argon2id, with the `argon2` module and
+rind 0.6 removes Argon2id, with the `argon2` module and
 `Error::OutOfMemory`. Use another library, such as RustCrypto's `argon2`
 crate. Values rind derived still verify there, given the same password,
 salt, memory cost, passes, lanes, and output length, as version 0x13 with no
@@ -312,10 +345,12 @@ verify.
 
 ## slh_dsa
 
-rind 0.7 removes SLH-DSA, with the `slh_dsa` module, its `rind::KeyPair`
+rind 0.6 removes SLH-DSA, with the `slh_dsa` module, its `rind::KeyPair`
 variants and the `slh-dsa` Cargo feature. Neither ring nor aws-lc-rs has it.
 Use another library, such as RustCrypto's `slh-dsa` crate. It reads the raw
 FIPS 205 keys rind made and verifies their signatures, given the same context.
+Use the empty context for 0.5 signatures and preserve any explicit context
+used with a development snapshot.
 
 ## rsa
 

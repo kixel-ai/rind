@@ -19,7 +19,7 @@ role = "adapter"
 object_store = { version = "0.14", default-features = false, features = ["gcp-base"] }
 # Constant-time base64, for the PEM keys object_store hands over.
 base64ct = "1.8"
-rind = { version = "0.6.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false }
 zeroize = "1.9"
 
 [dev-dependencies]

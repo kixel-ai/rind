@@ -31,10 +31,25 @@ commit_preprocessors = [
 body = '''
 
 ## [{{ version }}]{%- if release_link -%}({{ release_link }}){% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
-{% if package == "rind" and version == "0.7.0" %}
+{% if package == "rind" and version == "0.6.0" %}
+### Migrating from 0.5
+
+- Drop `?` after HKDF `extract` and `expand`. Keep it on `fill`. Replace `dyn hkdf::KeyType` with a generic `L: hkdf::KeyType`. Use the key (`L::Output`) from `expand` directly instead of converting an `Okm`.
+- Digest `finish` and HMAC `sign` consume their contexts. Use `finish_reset` and `sign_reset` to reuse them.
+- Pass a static verification algorithm to ECDSA `PublicKey::new` and `from_spki`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`.
+- Rename RSA `PublicKey::new` and `EncryptingKey::new` to `from_pkcs1`.
+- Wrap RSA and ML-DSA payloads of `rind::KeyPair` in `rind::Boxed::new` and borrow through deref. Use `.as_ref()` on heap-backed `Pkcs8` and `Spki`.
+- Rename HPKE `PrivateKey::from_scalar` and `to_scalar` to `from_bytes` and `to_bytes` (returning `PrivateKeyBytes`).
+- Compare agreement and HPKE algorithm constants with `==`, never `core::ptr::eq`.
+- Add explicit `UnwindSafe` and `RefUnwindSafe` bounds where required on generic `A: kem::Algorithm` or associated types. The internal `Plain` trait no longer implies them.
+- Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to providers supporting the same protocol and suite. Snapshot users need another provider for Ed448 and X448 keys too.
+- Switch Xtensa builds to a supported target. Replace the retired OpenMLS, RustCrypto, Python, Dart and Flutter integrations as described in the [migration guide](https://github.com/kixel-ai/rind/blob/rind-v0.6.0/docs/migrating/guide.md).
+
 The `argon2` module and `Error::OutOfMemory` are gone. Move Argon2id to another library, such as RustCrypto's `argon2` crate, before upgrading. It verifies the values rind derived, given the same password, salt, memory cost, passes, lanes and output length.
 
-The `slh_dsa` module, its `rind::KeyPair` variants and the `slh-dsa` Cargo feature are gone. Move SLH-DSA to another library, such as RustCrypto's `slh-dsa` crate, before upgrading. It reads the raw FIPS 205 keys rind made and verifies their signatures, given the same context.
+The `slh_dsa` module, its `rind::KeyPair` variants and the `slh-dsa` Cargo feature are gone. Move SLH-DSA to another library, such as RustCrypto's `slh-dsa` crate, before upgrading. It reads the raw FIPS 205 keys rind made and verifies their signatures, given the same context (empty for 0.5).
+{% elif package == "rind-rustls" and version == "0.23.6" %}
+Added `SECP384R1MLKEM1024`. Update rustls to 0.23.49 or newer in the 0.23 series (`rustls >= 0.23.49`).
 {% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | upper_first }}
