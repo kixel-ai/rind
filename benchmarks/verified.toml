@@ -3348,7 +3348,7 @@ operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
 arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 status = "assumed"
-proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call s2n-bignum's one-pass kernels and rind's for AES-192, or its translations of CTR and GHASH over hardware AES and PMULL. PMULL GHASH runs the assembly proof on Arm's Sail model through rind's unaudited lift, with the quoted call boundary trusting the argument layout. admin/prove copies the shared API proof to AArch64."
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call s2n-bignum's one-pass kernels, or its translations of CTR and GHASH over hardware AES and PMULL. PMULL GHASH runs the assembly proof on Arm's Sail model through rind's unaudited lift, with the quoted call boundary trusting the argument layout. admin/prove copies the shared API proof to AArch64."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 copy = "Rind.Aarch64.GcmSealer"
 
@@ -3362,7 +3362,7 @@ arch = "aarch64"
 os = "linux"
 since = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
 status = "assumed"
-proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call s2n-bignum's one-pass kernels and rind's for AES-192, or its translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. PMULL GHASH runs the assembly proof on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of its calls for the argument layouts. admin/prove copies the shared API proof to AArch64. Generated descriptions of vpaes's and NEON GHASH's calls relate the software path to the Linux machine code on that model."
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call s2n-bignum's one-pass kernels, or its translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. PMULL GHASH runs the assembly proof on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of its calls for the argument layouts. admin/prove copies the shared API proof to AArch64. Generated descriptions of vpaes's and NEON GHASH's calls relate the software path to the Linux machine code on that model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 copy = "Rind.Aarch64.GcmSealer"
 

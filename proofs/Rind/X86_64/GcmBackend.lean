@@ -52,17 +52,17 @@ private theorem picked {alg kw g} (hg : GcmReady alg kw g) (len : Usize) :
     subst hkey
     rcases hv with ⟨token, vale, rfl, _⟩ | ⟨t, token, rfl, hv, _⟩
     · simp only [WP.spec_ok, Option.some.injEq]
-      rintro _ rfl j0 y0 inout hy
+      rintro _ rfl j0 y0 inout hy gs hgs hbig
       exact vaes_cipher_of_bulk true _ hk alg kw hhk _ j0 y0 hy inout
-        (avx2_bulk true h token hk alg kw hhk hp j0 inout) hh
+        (avx2_bulk true h token hk alg kw hhk hp j0 inout hbig) hh gs hgs hbig
     · obtain ⟨b, hb⟩ := use_avx512_kernel_total true hk t.zen5 len
       simp only [hb, bind_ok]
       cases b
       · simp
       · simp only [ite_true, WP.spec_ok, Option.some.injEq]
-        rintro _ rfl j0 y0 inout hy
+        rintro _ rfl j0 y0 inout hy gs hgs hbig
         exact vaes_cipher_of_bulk true t.vaes hk alg kw hhk _ j0 y0 hy inout
-          (hv ▸ avx512_bulk true h token hk alg kw hhk hp j0 inout) hh
+          (hv ▸ avx512_bulk true h token hk alg kw hhk hp j0 inout hbig) hh gs hgs hbig
   · cases hb <;> simp
 
 /-- A VAES kernel seals whole blocks from any counter and accumulator. -/

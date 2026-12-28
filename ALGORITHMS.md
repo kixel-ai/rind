@@ -143,7 +143,7 @@ verified-garbage's routines re-encoded for it.
 - Sealing in pieces (`aead::Sealer`): AES-GCM hands each update's whole blocks
   to the one-shot path's stitched kernels, on x86_64 with VAES from 256 bytes
   and on aarch64 with PMULL at any length. Other CPUs, shorter x86_64 pieces,
-  and AES-192 on aarch64 without SHA3 run AES-CTR and GHASH in separate passes.
+  and AES-192 on aarch64 run AES-CTR and GHASH in separate passes.
   The one-shot ChaCha20-Poly1305 kernels finish the tag in the call and cannot
   stop part way without voiding their proofs, so that sealer runs ChaCha20 and
   Poly1305 in separate passes on every backend. On 64-bit targets the
@@ -172,7 +172,8 @@ verified-garbage's routines re-encoded for it.
   and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, the AES-128-GCM
   sealer took 1.05× one-shot on a Core Ultra 9 275HX (VAES with AVX2).
   Against the separate passes, 16 KiB pieces took 42% less time there and 30%
-  less on a Cortex-A76.
+  less on a Cortex-A76. No AVX-512 CPU was timed for the AES-GCM sealer; that
+  path is proven in Lean and tested under Intel SDE.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
   It inherits the unaudited VG models and proofs of the ChaCha20 routines and,

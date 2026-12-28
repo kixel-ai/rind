@@ -30,7 +30,7 @@ private theorem seal_blocks_spec (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : G
   | neon _ _ => simp
   | @hw hk t hkey ht =>
     -- One kernel call, for every key size `stitched` takes.
-    have run (h192 : d.alg = .AES_192 → t.eight_way.isSome) : (do
+    have run (h192 : d.alg ≠ .AES_192) : (do
         let a ← low.aarch64.aes_gcm.counter_block d.nonce
         let y0 ← lift (core.num.U128.from_be_bytes a)
         let i ← lift (y0 ^^^ 1#u128)
@@ -86,12 +86,9 @@ private theorem seal_blocks_spec (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : G
             rw [gcm.from_be_bytes_block, blockBE, hy, rev_rev]]
         rfl
     rcases hk with k | k | k
-    · exact run fun h => by rw [hkey.1] at h; cases h
-    · rcases he : t.eight_way with _ | e
-      · simp [he]
-      · simp only [he]
-        exact run fun _ => by simp [he]
-    · exact run fun h => by rw [hkey.1] at h; cases h
+    · exact run (by rw [hkey.1]; decide)
+    · simp
+    · exact run (by rw [hkey.1]; decide)
 
 /-- The PMULL and NEON tables both resume from the hash so far. -/
 theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hs : SealerReady d.alg d.key g) :

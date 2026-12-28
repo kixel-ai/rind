@@ -65,7 +65,7 @@ pub(crate) fn seal_blocks(
     let (AesKey::Hw(hw_key), GhashTable::Pmull(table)) = (key, table) else {
         return false;
     };
-    if let (HwKey::Aes192(_), None) = (hw_key, table.eight_way) {
+    if let HwKey::Aes192(_) = hw_key {
         return false;
     }
     let y0 = u128::from_be_bytes(counter_block(nonce));
@@ -499,19 +499,23 @@ mod tests {
     // key, nonce or IV, AAD, and message. The lengths exercise the one-pass
     // short path and the eight-block loop with a tail of seven blocks and
     // a partial one, and with each whole tail of one to eight blocks, long
-    // enough that `open` runs the kernels too.
+    // enough that `open` runs the kernels too. Also traces `seal_blocks`
+    // and `GcmSealer` for one to eight blocks across key sizes, where
+    // AES-192 declines `seal_blocks` and falls back to separate CTR and GHASH.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {
         use crate::low::ct_qemu;
+        use crate::mid::aes_gcm::AesGcm;
+        use crate::mid::gcm_sealer::GcmSealer;
 
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         let token = HaveCryptoExt::check().expect("the crypto extension");
         for key_len in [16, 24, 32] {
-            let key = bytes(key_len);
+            let raw_key = bytes(key_len);
             let (key, table) = ct_qemu::traced(|| {
-                let key = AesKey::new(&key);
+                let key = AesKey::new(&raw_key);
                 let h = key.encrypt_block(&[0; 16]);
                 (key, PmullTable::new(u128::from_be_bytes(h), token))
             });
@@ -538,6 +542,46 @@ mod tests {
                     tagged_from::<true>(&key, &table, y0, &aad, &mut msg)
                 });
             }
+
+            let gcm_key = ct_qemu::traced(|| AesGcm::new(&raw_key));
+            let aad = bytes(13);
+            for blocks_count in 1..=8 {
+                let len = 16 * blocks_count;
+                traced_seal_blocks(&key, &table, &nonce, len, &bytes, key_len != 24);
+
+                let mut piece = bytes(len);
+                ct_qemu::traced(|| {
+                    let mut sealer = GcmSealer::new(&gcm_key, &nonce, &aad).unwrap();
+                    sealer.update(&mut piece).unwrap();
+                    sealer.finish()
+                });
+            }
+        }
+    }
+
+    /// Seals secret whole blocks of a longer message into a secret GHASH state.
+    fn traced_seal_blocks(
+        key: &AesKey,
+        table: &GhashTable,
+        nonce: &[u8; 12],
+        len: usize,
+        bytes: &impl Fn(usize) -> Vec<u8>,
+        expect_taken: bool,
+    ) {
+        use crate::low::ct_qemu;
+
+        let mut xi: [u8; 16] = bytes(16).try_into().unwrap();
+        let mut blocks = bytes(len);
+        let orig_xi = xi;
+        let orig_blocks = blocks.clone();
+        let taken = ct_qemu::traced(|| seal_blocks(key, table, nonce, 2, &mut xi, &mut blocks));
+        assert_eq!(
+            taken, expect_taken,
+            "stitched kernel dispatch for {len} bytes"
+        );
+        if !taken {
+            assert_eq!(xi, orig_xi);
+            assert_eq!(blocks, orig_blocks);
         }
     }
 
