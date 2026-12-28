@@ -1,8 +1,6 @@
-mod common;
-
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 // X-Wing (draft-connolly-cfrg-xwing-kem), the X25519 and ML-KEM-768 hybrid.
 // aws-lc-rs has no X-Wing. libcrux-kem follows draft 06, whose combiner is the

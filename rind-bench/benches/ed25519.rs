@@ -1,10 +1,9 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 const PUBLIC_KEY: &[u8; 32] = b"\x7d\x4d\x0e\x7f\x61\x53\xa6\x9b\x62\x42\xb5\x22\xab\xbe\xe6\x85\xfd\xa4\x42\x0f\x88\x34\xb1\x08\xc3\xbd\xae\x36\x9e\xf5\x49\xfa";
 const MESSAGE: &[u8] = b"\x54\x65\x73\x74";

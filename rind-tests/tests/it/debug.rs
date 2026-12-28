@@ -28,8 +28,7 @@ fn errors_describe_the_failure() {
 fn p256_rejections_describe_the_encoding() {
     use rind::agreement::{ECDH_P256, PrivateKey, PublicKey};
     use rind::hpke::{self, DHKEM_P256_HKDF_SHA256};
-
-    use crate::common::der;
+    use rind_test_support::vectors::der;
 
     // ECPrivateKey version 1 with a correctly sized, zero scalar.
     let sec1 = der(0x30, &[&[2, 1, 1][..], &der(4, &[0; 32])].concat());

@@ -1,22 +1,9 @@
 //! rind-aws-lc-rs builds HKDF on rind's HMAC, for every hash aws-lc-rs
 //! offers it with.
 
-use std::fs::File;
-use std::io::BufReader;
-
 use rind_aws_lc_rs::{error, hkdf};
+use rind_test_support::vectors::{ExpectedResult, wycheproof};
 use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct TestFile {
-    #[serde(rename = "testGroups")]
-    groups: Vec<TestGroup>,
-}
-
-#[derive(Deserialize)]
-struct TestGroup {
-    tests: Vec<Test>,
-}
 
 #[derive(Deserialize)]
 struct Test {
@@ -31,7 +18,7 @@ struct Test {
     size: usize,
     #[serde(with = "hex::serde")]
     okm: Vec<u8>,
-    result: String,
+    result: ExpectedResult,
 }
 
 #[test]
@@ -42,16 +29,7 @@ fn hkdf() {
         ("hkdf_sha384_test.json", hkdf::HKDF_SHA384),
         ("hkdf_sha512_test.json", hkdf::HKDF_SHA512),
     ] {
-        let data = File::open(format!(
-            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}.zst",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap_or_else(|_| panic!("failed to open {file}"));
-        let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(data)).unwrap();
-        let tests: TestFile = serde_json::from_reader(BufReader::new(decoder)).unwrap();
-        let mut count = 0;
-
-        for test in tests.groups.into_iter().flat_map(|group| group.tests) {
+        for test in wycheproof::<Test>(file) {
             let prk = hkdf::Salt::new(algorithm, &test.salt).extract(&test.ikm);
             let info = [test.info.as_slice()];
             let mut okm = vec![0u8; test.size];
@@ -59,17 +37,15 @@ fn hkdf() {
                 .expand(&info, OutputLen(test.size))
                 .and_then(|okm_| okm_.fill(&mut okm));
 
-            match (test.result.as_str(), result) {
-                ("valid", Ok(())) => assert_eq!(okm, test.okm, "{file} {}", test.id),
+            match (test.result, result) {
+                (ExpectedResult::Valid, Ok(())) => assert_eq!(okm, test.okm, "{file} {}", test.id),
                 // Past 255 hash outputs, which `expand` refuses.
-                ("invalid", Err(error::Unspecified)) => {}
+                (ExpectedResult::Invalid, Err(error::Unspecified)) => {}
                 (expected, result) => {
-                    panic!("{file} {}: expected {expected}, got {result:?}", test.id)
+                    panic!("{file} {}: expected {expected:?}, got {result:?}", test.id)
                 }
             }
-            count += 1;
         }
-        assert!(count > 0, "{file} has no tests");
     }
 }
 

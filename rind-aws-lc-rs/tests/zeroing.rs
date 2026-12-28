@@ -7,9 +7,6 @@
 //! live on the heap too. The same allocator checks TLS append recovery from
 //! allocation failure.
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
 use std::sync::Barrier;
 use std::thread;
 
@@ -19,6 +16,7 @@ use rind_aws_lc_rs::encoding::{
 };
 use rind_aws_lc_rs::signature::KeyPair as _;
 use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature, tls_prf};
+use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;

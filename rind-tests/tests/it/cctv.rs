@@ -9,6 +9,7 @@
 #[cfg(not(target_family = "wasm"))]
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
 use rind::Error;
+use rind_test_support::vectors::cctv;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -23,19 +24,12 @@ struct Ed25519Vector {
 }
 
 fn ed25519_vectors() -> Vec<Ed25519Vector> {
-    let path = format!(
-        "{}/../thirdparty/vectors/cctv/ed25519/ed25519vectors.json.zst",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("cannot open {path}: {e}"));
-    let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
-        .unwrap_or_else(|e| panic!("cannot decode {path}: {e}"));
     let vectors: Vec<Ed25519Vector> =
-        serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
+        serde_json::from_reader(cctv("ed25519/ed25519vectors.json")).unwrap();
     assert_eq!(vectors.len(), 914);
     // The verdict file is indexed by vector number.
     for (i, v) in vectors.iter().enumerate() {
-        assert_eq!(v.number, i, "{path}");
+        assert_eq!(v.number, i);
     }
     vectors
 }

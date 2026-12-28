@@ -13,11 +13,9 @@
 //! The allocator covers the whole binary, so this is a test binary of its
 //! own. RSA key generation is slow, so it runs only under `SLOW_TESTS`.
 
-mod freed;
-
 use std::hint::black_box;
 
-use freed::freed;
+use rind_test_support::freed::{self, freed};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;

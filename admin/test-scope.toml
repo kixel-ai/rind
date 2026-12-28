@@ -76,8 +76,6 @@ full = [
     "rind/src/high/signature/tests.rs",
     "rind/src/high/spki.rs",
     "rind-tests/tests/cctv/",
-    "rind-tests/tests/common/",
-    "rind-tests/tests/freed/",
     "rind-tests/tests/oracle/",
     "rind-tests/tests/proptest-regressions/",
 ]

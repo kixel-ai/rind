@@ -2,10 +2,8 @@
 //! bytes, as pyca and JWE use a KEK: aws-lc-rs's `KeyWrap` consumes its key
 //! anyway.
 
-mod common;
-
-use common::{Dit, Size};
 use rind::key_wrap::Mode;
+use rind_bench_common::{Dit, Size};
 
 const KEYS: [Size; 2] = [Size::new(16, "16B"), Size::new(32, "32B")];
 

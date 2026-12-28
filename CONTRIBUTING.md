@@ -59,6 +59,8 @@ crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
 Private tests live in `rind`. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
+What several crates' tests share, such as the vector file readers, lives in the
+unpublished `rind-test-support`, which never depends on `rind`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
 A change to one of `rind-tests`' test binaries runs that binary, and one to a file the

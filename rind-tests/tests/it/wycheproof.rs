@@ -1,6 +1,3 @@
-use std::fs::File;
-use std::io::BufReader;
-
 use rind::Error;
 use rind::aead::{
     AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
@@ -13,26 +10,8 @@ use rind::key_wrap::{self, AesKek, Mode};
 use rind::rsa::verify::legacy;
 use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
 use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
+use rind_test_support::vectors::{ExpectedResult, der, wycheproof_groups};
 use serde::Deserialize;
-
-use crate::common::der;
-
-/// Loads and deserializes the zstd-compressed Wycheproof vector file `name`,
-/// from any directory, as the iOS simulator runs the tests.
-fn load_vectors<T: serde::de::DeserializeOwned>(name: &str) -> T {
-    let dir = env!("CARGO_MANIFEST_DIR");
-    let path = format!("{dir}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}.zst");
-    let file = File::open(&path).unwrap_or_else(|e| panic!("failed to open data file {path}: {e}"));
-    let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(file))
-        .unwrap_or_else(|e| panic!("failed to decode data file {path}: {e}"));
-    serde_json::from_reader(BufReader::new(decoder)).expect("invalid test JSON")
-}
-
-#[derive(Deserialize, Debug)]
-struct TestFile {
-    #[serde(rename(deserialize = "testGroups"))]
-    groups: Vec<TestGroup>,
-}
 
 #[derive(Deserialize, Debug)]
 struct TestGroup {
@@ -133,14 +112,6 @@ struct PublicKey {
     public_exponent: Vec<u8>,
 }
 
-#[derive(Copy, Clone, Deserialize, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum ExpectedResult {
-    Valid,
-    Invalid,
-    Acceptable,
-}
-
 struct Summary {
     started: usize,
     skipped: usize,
@@ -197,10 +168,9 @@ fn hmac_tests() {
         ("hmac_sha384_test.json", &hmac::HMAC_SHA384),
         ("hmac_sha512_test.json", &hmac::HMAC_SHA512),
     ] {
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
             for test in group.tests {
                 summary.start(&test);
@@ -232,10 +202,9 @@ fn truncated(tag: &[u8], expected: &[u8]) -> Result<(), Error> {
 #[test]
 fn hkdf_tests() {
     fn check(file: &str, algorithm: &'static hkdf::Algorithm) {
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
             for test in group.tests {
                 summary.start(&test);
@@ -296,10 +265,9 @@ fn pbkdf2_tests() {
             64,
         ),
     ] {
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
             for test in group.tests {
                 summary.start(&test);
@@ -392,10 +360,9 @@ fn ecdsa_vectors() -> [(
 #[test]
 fn test_verify_ecdsa() {
     for (file, algorithm, _) in ecdsa_vectors() {
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             let public_key =
@@ -456,10 +423,9 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 #[test]
 fn test_verify_ecdsa_digest() {
     for (file, algorithm, hash) in ecdsa_vectors() {
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             let public_key =
@@ -494,10 +460,9 @@ fn test_aes_gmac() {
 /// AAD of an empty one, through `gcm::Key`, and those with 96-bit IVs through
 /// `aead::Key` too.
 fn aes_gcm(file: &str, gmac: bool) {
-    let tests: TestFile = load_vectors(file);
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>(file) {
         summary.group(&group);
 
         for test in group.tests {
@@ -577,10 +542,9 @@ fn check_open(valid: bool, malformed: bool, result: Result<(), Error>) {
 
 #[test]
 fn test_aes_cbc_pkcs7() {
-    let tests: TestFile = load_vectors("aes_cbc_pkcs5_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("aes_cbc_pkcs5_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -627,10 +591,9 @@ fn test_aes_cbc_pkcs7() {
 
 #[test]
 fn test_aes_wrap() {
-    let tests: TestFile = load_vectors("aes_wrap_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("aes_wrap_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -678,10 +641,9 @@ fn test_aes_wrap() {
 
 #[test]
 fn test_aes_kwp() {
-    let tests: TestFile = load_vectors("aes_kwp_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("aes_kwp_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -738,10 +700,9 @@ fn test_rsa_pkcs1_verify() {
         "rsa_signature_8192_sha512_test.json",
     ] {
         println!("file: {file}");
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             // Each algorithm for this hash, with the smallest modulus it takes.
@@ -824,10 +785,9 @@ fn test_rsa_pkcs1_legacy_verify() {
         "rsa_pkcs1_2048_sig_gen_test.json",
     ] {
         println!("file: {file}");
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             // Each algorithm for this hash, with the smallest modulus it takes.
@@ -887,10 +847,9 @@ fn test_rsa_pkcs1_sign() {
         "rsa_pkcs1_4096_sig_gen_test.json",
     ] {
         println!("file: {file}");
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             let algorithm = match group.sha.as_ref() {
@@ -934,10 +893,9 @@ fn test_rsa_oaep_decrypt() {
         "rsa_oaep_misc_test.json",
     ] {
         println!("file: {file}");
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
             assert_eq!(group.mgf, "MGF1");
 
@@ -994,10 +952,9 @@ fn test_rsa_pss_verify() {
         "rsa_pss_misc_test.json",
     ] {
         println!("file: {file}");
-        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
-        for group in tests.groups {
+        for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
             type Pss = fn(rsa::PssSaltLength) -> rsa::VerificationAlgorithm;
@@ -1073,10 +1030,9 @@ fn test_rsa_pss_verify() {
 #[test]
 fn test_ed25519_verify() {
     println!("file: ed25519_test.json");
-    let tests: TestFile = load_vectors("ed25519_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("ed25519_test.json") {
         summary.group(&group);
 
         let key = ed25519::PublicKey::new(&group.public_key.pk);
@@ -1117,10 +1073,9 @@ fn test_ed25519_verify() {
 
 #[test]
 fn test_chacha20poly1305() {
-    let tests: TestFile = load_vectors("chacha20_poly1305_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("chacha20_poly1305_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -1193,10 +1148,9 @@ fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64)
 
 #[test]
 fn test_chacha20() {
-    let tests: TestFile = load_vectors("chacha20_counter_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("chacha20_counter_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -1224,10 +1178,9 @@ fn test_chacha20() {
 
 #[test]
 fn test_xchacha20poly1305() {
-    let tests: TestFile = load_vectors("xchacha20_poly1305_test.json");
     let mut summary = Summary::new();
 
-    for group in tests.groups {
+    for group in wycheproof_groups::<TestGroup>("xchacha20_poly1305_test.json") {
         summary.group(&group);
 
         for test in group.tests {
@@ -1267,12 +1220,6 @@ fn test_xchacha20poly1305() {
             );
         }
     }
-}
-
-#[derive(Deserialize)]
-struct MlDsaFile {
-    #[serde(rename(deserialize = "testGroups"))]
-    groups: Vec<MlDsaGroup>,
 }
 
 #[derive(Deserialize)]
@@ -1318,10 +1265,6 @@ impl MlDsaTest {
     }
 }
 
-fn ml_dsa_file(name: &str) -> MlDsaFile {
-    load_vectors(name)
-}
-
 /// A PKCS#8 v1 ML-DSA key of RFC 9881's `id-ml-dsa-*` OID with last arc
 /// `arc`, holding `private_key`, an encoded RFC 9881 CHOICE.
 fn ml_dsa_pkcs8(arc: u8, private_key: &[u8]) -> Vec<u8> {
@@ -1335,7 +1278,7 @@ fn ml_dsa_pkcs8(arc: u8, private_key: &[u8]) -> Vec<u8> {
 /// verification tests.
 fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3], arc: u8) {
     let mut verified = 0;
-    for group in ml_dsa_file(verify).groups {
+    for group in wycheproof_groups::<MlDsaGroup>(verify) {
         let public_key = hex::decode(group.public_key.unwrap()).unwrap();
         let key = ml_dsa::PublicKey::<P>::new(&public_key);
         let from_spki = ml_dsa::PublicKey::<P>::from_spki(&group.public_key_der);
@@ -1366,7 +1309,7 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
     assert_ne!(verified, 0);
 
     let mut signed = 0;
-    for group in ml_dsa_file(seed).groups {
+    for group in wycheproof_groups::<MlDsaGroup>(seed) {
         let key = ml_dsa::KeyPair::<P>::from_seed(&group.private_seed);
         let from_pkcs8 = match group.private_key_pkcs8.is_empty() {
             true => None,
@@ -1415,7 +1358,7 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
     }
     assert_ne!(signed, 0);
 
-    for group in ml_dsa_file(noseed).groups {
+    for group in wycheproof_groups::<MlDsaGroup>(noseed) {
         let der = ml_dsa_pkcs8(arc, &der(0x04, &group.private_key));
         let Ok(key) = ml_dsa::KeyPair::<P>::from_pkcs8(&der) else {
             // An inconsistent or misshapen key.

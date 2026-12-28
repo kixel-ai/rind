@@ -5,9 +5,8 @@ use rind::{
     hkdf::{legacy::*, *},
     hmac,
 };
-
 #[cfg(not(target_os = "none"))]
-use crate::vectors::{Acvp, acvp};
+use rind_test_support::vectors::{Acvp, acvp};
 
 /// SP 800-56C's two-step KDF over HKDF, with the fixed info its groups
 /// name: each party's identity and optional ephemeral data, then the
