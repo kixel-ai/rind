@@ -107,16 +107,13 @@
 # instead of repeating it, as `reusable` below decides. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
-# passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
-# itself through `admin/windows-shell`, which provides what the `prove` shell
-# does, and runs `lean`, `quotes`, `spec-tests`, `spec-server`, and `model-check`,
-# but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
-# computes no result key, which only the prove workflow on Linux reads.
+# passes. The other checks run on Linux.
 set -euo pipefail
 original_args=("$@")
 case $(uname -s) in
-MINGW* | MSYS*)
-    [[ -n ${RIND_WINDOWS_SHELL:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/windows-shell" "${BASH_SOURCE[0]}" "$@"
+MINGW* | MSYS* | CYGWIN*)
+    echo "admin/prove: Windows is unsupported; run on Linux or macOS" >&2
+    exit 2
     ;;
 esac
 
@@ -273,14 +270,6 @@ fi
 if [[ -z $verdict_dir$no_verdict_cache && ${GITHUB_ACTIONS:-} != true && -z $key_only ]]; then
     verdict_dir=${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts
 fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
-    echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
-    exit 1
-fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|quotes|spec-tests|spec-server|model-check)$ ]]; then
-    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, quotes, spec-tests, spec-server, and model-check" >&2
-    exit 2
-fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -378,9 +367,8 @@ fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. `--changed`
 # counts only what its diff reaches. The intrinsic vectors run x86_64's
-# instructions on this CPU, and need AVX2. Git for Windows provides
-# `/proc/cpuinfo` as Linux does. Decided before any translation, so a key this
-# host cannot compute fails at once.
+# instructions on this CPU, and need AVX2. Decided before any translation, so
+# a key this host cannot compute fails at once.
 skipped=() vectors=
 if due vectors; then
     if [[ $(uname -m) == x86_64 ]] && grep -qw avx2 /proc/cpuinfo; then
@@ -391,9 +379,6 @@ if due vectors; then
 fi
 if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && due kraken; then
     skipped+=("the Kraken encoding and rejection checks (need Linux on x86_64)")
-fi
-if [[ -n $changed && -n ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
-    skipped+=("the Apple build's bytes (admin/apple-bytes needs Linux or macOS)")
 fi
 # cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
 # Linux has it in the prove and vg shells, so its absence there fails at once;
@@ -440,8 +425,7 @@ jobs_fitting() {
         'BEGIN { n = int((gib - base) / each); limit = (cap > 0 && cap < cpus) ? cap : cpus; print (n > limit ? limit : n < 1 ? 1 : n) }'
 }
 
-# Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
-tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
 # A whole triple, such as `armv7a-none-eabi`, is itself.
@@ -977,8 +961,6 @@ rooted_hash() {
 # The store expires and evicts its own objects. A run that names no store
 # shares nothing; with one, an unreachable store fails the run. Without the
 # token, or where `ARTIFACT_CACHE_URL` names the store, the run only reads it.
-# So does Windows, so the translations Linux's proofs build on never come from
-# kixel-ai/aeneas's Windows build of Charon and Aeneas.
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
@@ -2213,8 +2195,8 @@ repo_closure() {
         return 1
     fi
     modules=("${modules[@]/#/+}")
-    # In batches, and the replay's modules through a file, since Windows caps a
-    # command line at 32,767 characters and the modules' names take more.
+    # Keep the query batches bounded, and pass the replay's modules through a
+    # file so a large dependency graph does not exceed command-line limits.
     printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
     python3 - "$dir" >"$dir/modules" <<'PY'
 import json, sys, tomllib
@@ -3411,7 +3393,7 @@ if [[ -z $only || $only == bytes ]]; then
     bytes
 fi
 # Before the proofs, which take far longer. `bytes` checks it for a full run.
-if [[ -n $changed && -z ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+if [[ -n $changed ]] && due apple; then
     echo "admin/prove: comparing the Apple build's proven routines with the Linux build's" >&2
     hold scratch
     admin/apple-bytes check
@@ -7317,8 +7299,8 @@ lean_proof_files() {
 }
 
 # `proofs/` pins the toolchain and Mathlib.
-# A host that skipped the vectors or ran on Windows has no key to save.
-if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
+# A host that skipped the vectors has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z $changed ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
     python3 admin/lean_dependencies.py --described >"$out/lean-described"
@@ -7353,7 +7335,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
 fi
 [[ -z $key_only ]] || exit 0
 if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean && -z $changed ]]; then
-    if [[ -n ${RIND_WINDOWS_SHELL:-} || ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
+    if [[ ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
         ! files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" | cmp - "$out/kernel-replay/checked"; then
         echo "admin/prove: no matching local replay, run admin/prove lean" >&2
         exit 1
@@ -7498,9 +7480,7 @@ summary_workers=--workers=$(jobs_fitting 2 4 8)
 # A stale summary fails the run at its end, after the spec tests still run.
 summary_failed=
 if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
-    if [[ -z ${RIND_WINDOWS_SHELL:-} ]]; then
-        files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
-    fi
+    files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     python3 admin/lean_dependencies.py "$summary_workers" "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
 elif [[ -n $bv_lrat && -n $changed ]] && due_verdicts; then
     # The change answers for a verdict it can reach, or for every one where it

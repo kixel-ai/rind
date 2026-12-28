@@ -9,6 +9,8 @@ vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs t
 maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
+`admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
+
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
