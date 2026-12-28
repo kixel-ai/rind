@@ -152,7 +152,7 @@ theorem recipient_parse (h : Runs) : hypotheses_of% setup.recipient_parse :=
   ⟨constructors.x25519, secret, by decide, by simp, _, setup.x25519_parse h secret, trivial⟩
 
 private theorem p384Decap (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_decap := by
-  obtain ⟨k, sk, hk, hd, hp⟩ := p384One
+  obtain ⟨k, sk, hk, hd, _, hp⟩ := p384One
   obtain ⟨wire, ho, hw, h4, hg⟩ := constructors.returned hp
   change p384G = some (p384Coords wire.val) at hg
   obtain ⟨_, hparse, parsed⟩ := constructors.returned (setup.p384_parse h wire)
@@ -162,26 +162,29 @@ private theorem p384Decap (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.d
   obtain ⟨rest, first⟩ := first
   simp only [P384.sec1Outcome, first, ↓reduceIte] at parsed
   simp only [← first, P384.x962Outcome, h4, hw, ← hg, p384OnCurve_G, ↓reduceIte] at parsed
-  obtain ⟨peer, rfl, _, u, hn, hu, ht, hq⟩ := parsed
-  obtain ⟨_, ha, ag⟩ := constructors.returned (p384_agree h k sk hk u)
-  change some (p384Coords u.val) = p384G at hq
-  change u.val.length = 97 at hu
-  simp only [p384Agreement, ht, hd, hu, hq, p384OnCurve_G, ↓reduceIte] at ag
+  obtain ⟨peer, rfl, _, hpeer, _⟩ := parsed
+  obtain ⟨_, ha, ag⟩ := constructors.returned (p384_agree h k sk hk peer p384G hpeer)
+  simp only [p384Agreement, hd, show p384Pow p384G 1 = p384G from rfl] at ag
+  have hgn : p384OnCurve p384G := p384OnCurve_G
+  simp only [p384G] at ag hgn
+  rw [ite_eq_left hgn] at ag
   obtain ⟨s, rfl, _⟩ := ag
   have bound : wire.length ≤ 2 ^ 56 := by rw [Slice.length, hw]; decide
-  exact ⟨wire, constructors.p384, ⟨h.1, h5⟩, k, dhPub k, peer, u, _, wire, .P384 s,
+  exact ⟨wire, constructors.p384, ⟨h.1, h5⟩, k, dhPub k, peer, _, wire, .P384 s,
     by change high.agreement.PublicKey.new high.agreement.ECDH_P384 wire ⦃ _ => _ ⦄; rw [hparse, WP.spec_ok],
-    hn, by rw [ha, WP.spec_ok], (constructors.raw_spec _).1, by rw [ho, WP.spec_ok],
+    by rw [ha, WP.spec_ok], (constructors.raw_spec _).1, by rw [ho, WP.spec_ok],
     (constructors.raw_spec _).2, bound, bound, trivial⟩
 
 theorem dh_decap_result (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_decap_result := by
-  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, _, _, _, _, _, _, hw, _⟩ := p384Decap h h5
+  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, _, _, _, _, hw, _⟩ := p384Decap h h5
   exact ⟨wire, d, hr, k, pub, hw, trivial⟩
 
 private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_slice
+private abbrev baseX25519 : curve25519.mid.x25519.PublicKey := (Array.repeat 4#usize 0#u64).set 0#usize 9#u64
 
 theorem dh_encap_result (h : Sha256Checks) : hypotheses_of% setup.dh_encap_result := by
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
+  obtain ⟨peer, _, _, hp⟩ := WP.spec_exists
+    (from_encoding high.agreement.X25519 basePoint (.X25519 baseX25519) (by decide))
   exact ⟨x, constructors.x25519, ⟨h.1, sha256Blocks h⟩, peer, basePoint, hp, by decide, trivial⟩
 
 private theorem scalar : ∃ k : high.agreement.PrivateKey, HpkeScalar k.private := by
@@ -268,9 +271,10 @@ theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
   /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   COPY-END aarch64 -/
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
+  obtain ⟨peer, _, hpt, hp⟩ := WP.spec_exists
+    (from_encoding high.agreement.X25519 basePoint (.X25519 baseX25519) (by decide))
   exact ⟨basePoint, constructors.x25519, _, x, h, ⟨h.1, sha256Blocks h2⟩,
-    .x hl r out hr, peer, hp, by decide, trivial⟩
+    .x hl r out hr, peer, constructors.ValidPeer.x25519 ⟨_, baseX25519, hpt, rfl⟩, hp, by decide, trivial⟩
 
 theorem parseDh (h : Runs) (hh : Held) : hypotheses_of% constructors.parse_dh_panic_free :=
   ⟨dhKem, emptyBytes, constructors.p521, h, hh, rfl, trivial⟩
@@ -299,9 +303,11 @@ theorem sender_x25519 (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
   /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   COPY-END aarch64 -/
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
+  obtain ⟨peer, _, hpt, hp⟩ := WP.spec_exists
+    (from_encoding high.agreement.X25519 basePoint (.X25519 baseX25519) (by decide))
   exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, x, rfl, h, ⟨h.1, sha256Blocks h2⟩,
-    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, r, out, hr, peer, basePoint, hp, by decide, emptyBytes, by decide, trivial⟩
+    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, r, out, hr, peer, basePoint, hp, ⟨baseX25519, hpt, by decide⟩,
+    by decide, emptyBytes, by decide, trivial⟩
 
 theorem recipient_x25519 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurveIfma)
     -- COPY-BEGIN x86_64
@@ -418,9 +424,9 @@ theorem recipient_result (h : Runs)
   exact ⟨sh, rfl, hs⟩
   -- COPY-END x86_64
   /- COPY-BEGIN aarch64
-  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, hp, hn, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
+  obtain ⟨wire, d, hr, k, pub, _, _, _, _, hp, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
   exact ⟨suite, pub.kem, _, emptyBytes, ChaChaKeyHolds, ⟨.Dh k d, pub⟩, wire, ⟨h.1, h5⟩, .chacha,
-    by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
+    by decide, setup.dh_decap d hr k pub _ _ _ _ hp ha hs ho hraw hw hown, trivial⟩
   COPY-END aarch64 -/
 
 theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :

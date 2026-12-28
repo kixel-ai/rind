@@ -398,6 +398,34 @@ and each key, signature and agreement API at its public boundary. -/
 #guard_msgs in
 #print axioms rind.armv7.p521_agree
 
+/-- info: rind.armv7.witness.p521AgreeOther witnesses rind.armv7.p521_agree_other; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.armv7.p521_agree_other using rind.armv7.witness.p521AgreeOther
+
+/-- info: 'rind.armv7.p521_agree_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p521_agree_other
+
+/-- info: rind.armv7.witness.p521NewAgree witnesses rind.armv7.p521_new_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness rind.armv7.p521_new_agree using rind.armv7.witness.p521NewAgree
+
+/-- info: 'rind.armv7.p521_new_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p521_add_spec,
+ fiat_p521_carry_mul_spec,
+ fiat_p521_carry_spec,
+ fiat_p521_carry_square_spec,
+ fiat_p521_opp_spec,
+ fiat_p521_relax_spec,
+ fiat_p521_selectznz_spec,
+ fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p521_new_agree
+
 /-- info: rind.armv7.witness.p521Agree witnesses rind.armv7.p521_agree_panic_free; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/

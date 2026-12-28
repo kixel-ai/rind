@@ -194,23 +194,14 @@ theorem publicKey_iff (hl : wordLength 8 p = l) (hpl : p < 256 ^ l) {G : nist.Po
 
 /-! ### ECDH -/
 
-/-- An ECDH outcome, whose secret `mk` wraps. -/
-def agreement (p c l : Nat) {S : Type} (mk : S → high.agreement.Secret) (val : S → List U8) (k : Nat) (peer : List U8)
+/-- An ECDH outcome on a curve point `P`, whose secret `mk` wraps. -/
+def agreement (p c : Nat) {S : Type} (mk : S → high.agreement.Secret) (val : S → List U8) (k : Nat) (P : nist.Point)
     (r : core.result.Result high.agreement.Secret error.Error) : Prop :=
-  match peer.head? with
-  | none => r = .Err (.KeyRejected .WrongLength)
-  | some b0 =>
-    if b0 = 4#u8 then
-      if peer.length = 2 * l + 1 then
-        if nist.OnCurve p c (some (coords l peer)) then
-          match nist.pow p (some (coords l peer)) k with
-          | some (x, y) =>
-            if nist.OnCurve p c (some (x, y)) then ∃ s, r = .Ok (mk s) ∧ beNat (val s) = x
-            else r = .Err .Fault
-          | none => r = .Err .Fault
-        else r = .Err (.KeyRejected .NotOnCurve)
-      else r = .Err (.KeyRejected .WrongLength)
-    else r = .Err (.KeyRejected .Compressed)
+  match nist.pow p P k with
+  | some (x, y) =>
+    if nist.OnCurve p c (some (x, y)) then ∃ s, r = .Ok (mk s) ∧ beNat (val s) = x
+    else r = .Err .Fault
+  | none => r = .Err .Fault
 
 /-- `z` is `ECDHprim`'s field element for `k` and the uncompressed `peer`. -/
 def Shared (p c k : Nat) (peer : List U8) (z : Nat) : Prop :=
@@ -239,51 +230,35 @@ theorem ecdhPrim_iff (hs : ∀ P, nist.OnCurve p c P → ∃ X : (nist.curve p c
     · rintro rfl; exact ⟨y, ⟨rfl, rfl⟩, hc⟩
     · rintro ⟨_, ⟨h, -⟩, -⟩; exact h
 
-theorem agreement_ok (hl : wordLength 8 p = l)
+theorem agreement_ok
     (hs : ∀ P, nist.OnCurve p c P → ∃ X : (nist.curve p c).Point, nist.fromM X = P) {S : Type}
-    (mk : S → high.agreement.Secret) (val : S → List U8) (k : ℕ) (peer : List U8) (r : high.agreement.Secret) :
-    agreement p c l mk val k peer (.Ok r) ↔ ∃ s, r = mk s ∧ Shared p c k peer (beNat (val s)) := by
-  simp only [Shared, accepts_iff hl, agreement]
-  cases peer.head? with
+    (mk : S → high.agreement.Secret) (val : S → List U8) (k : ℕ) {P : ℕ × ℕ}
+    (hc : nist.OnCurve p c (some P)) (r : high.agreement.Secret) :
+    agreement p c mk val k (some P) (.Ok r) ↔ ∃ s, r = mk s ∧ ecdhPrim p (p - 3) k (some P) = some (beNat (val s)) := by
+  simp only [agreement, ecdhPrim_iff hs hc]
+  cases hq : nist.pow p (some P) k with
   | none => simp
-  | some t =>
-    by_cases ha : t = 4#u8 ∧ peer.length = 2 * l + 1 ∧ nist.OnCurve p c (some (coords l peer))
-    swap
-    · by_cases h4 : t = 4#u8 <;> by_cases hb : peer.length = 2 * l + 1 <;>
-        by_cases hc : nist.OnCurve p c (some (coords l peer)) <;> simp_all
-    obtain ⟨h4, hb, hc⟩ := ha
-    simp only [h4, hb, hc, ↓reduceIte, true_and, exists_eq_left', ecdhPrim_iff hs hc]
-    cases hq : nist.pow p (some (coords l peer)) k with
-    | none => simp
-    | some Q =>
-      obtain ⟨x, y⟩ := Q
-      have hon : nist.OnCurve p c (some (x, y)) := hq ▸ pow_onCurve hs hc k
-      simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.some.injEq, Prod.mk.injEq]
-      refine exists_congr fun s => and_congr_right fun _ => ?_
-      constructor
-      · rintro rfl; exact ⟨y, ⟨rfl, rfl⟩, hon⟩
-      · rintro ⟨_, ⟨h, -⟩, -⟩; exact h.symm
+  | some Q =>
+    obtain ⟨x, y⟩ := Q
+    have hon : nist.OnCurve p c (some (x, y)) := hq ▸ pow_onCurve hs hc k
+    simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.some.injEq, Prod.mk.injEq]
+    refine exists_congr fun s => and_congr_right fun _ => ?_
+    constructor
+    · rintro rfl; exact ⟨y, ⟨rfl, rfl⟩, hon⟩
+    · rintro ⟨_, ⟨h, -⟩, -⟩; exact h.symm
 
-theorem agreement_err (hl : wordLength 8 p = l)
+theorem agreement_err
     (hs : ∀ P, nist.OnCurve p c P → ∃ X : (nist.curve p c).Point, nist.fromM X = P) {S : Type}
-    (mk : S → high.agreement.Secret) (val : S → List U8) (k : ℕ) (peer : List U8) :
-    (∃ e, agreement p c l mk val k peer (.Err e)) ↔ ¬ ∃ z, Shared p c k peer z := by
-  simp only [Shared, accepts_iff hl, agreement]
-  cases peer.head? with
+    (mk : S → high.agreement.Secret) (val : S → List U8) (k : ℕ) {P : ℕ × ℕ}
+    (hc : nist.OnCurve p c (some P)) :
+    (∃ e, agreement p c mk val k (some P) (.Err e)) ↔ ecdhPrim p (p - 3) k (some P) = none := by
+  simp only [agreement, Option.eq_none_iff_forall_ne_some, ne_eq, ecdhPrim_iff hs hc]
+  cases hq : nist.pow p (some P) k with
   | none => simp
-  | some t =>
-    by_cases ha : t = 4#u8 ∧ peer.length = 2 * l + 1 ∧ nist.OnCurve p c (some (coords l peer))
-    swap
-    · by_cases h4 : t = 4#u8 <;> by_cases hb : peer.length = 2 * l + 1 <;>
-        by_cases hc : nist.OnCurve p c (some (coords l peer)) <;> simp_all
-    obtain ⟨h4, hb, hc⟩ := ha
-    simp only [h4, hb, hc, ↓reduceIte, true_and, exists_eq_left', ecdhPrim_iff hs hc]
-    cases hq : nist.pow p (some (coords l peer)) k with
-    | none => simp
-    | some Q =>
-      obtain ⟨x, y⟩ := Q
-      have hon : nist.OnCurve p c (some (x, y)) := hq ▸ pow_onCurve hs hc k
-      simp [hon]
+  | some Q =>
+    obtain ⟨x, y⟩ := Q
+    have hon : nist.OnCurve p c (some (x, y)) := hq ▸ pow_onCurve hs hc k
+    simp [hon]
 
 end Curve
 
@@ -393,15 +368,15 @@ theorem p384_sec1Outcome_err {α : Type} (b : List U8) (good : nist.Point → α
   exact sec1Outcome_err afp.p384_octets (by decide) (by simp [p384]) rind.spec.p384_noRoot b good
 
 /-- `p384Agreement` gives the 48 bytes of `ECDHprim`'s field element. -/
-theorem p384Agreement_ok (k : ℕ) (peer : List U8) (r : high.agreement.Secret) :
-    p384Agreement k peer (.Ok r) ↔ ∃ s, r = .P384 s ∧ Shared P384_p P384_b k peer (beNat s.val) := by
-  rw [p384_eq.1, p384_eq.2.2.2.1]
-  exact agreement_ok afp.p384_octets p384_exists_fromM .P384 (·.val) k peer r
+theorem p384Agreement_ok (k : ℕ) {P : ℕ × ℕ} (hc : p384OnCurve (some P)) (r : high.agreement.Secret) :
+    p384Agreement k (some P) (.Ok r) ↔ ∃ s, r = .P384 s ∧ ecdhPrim P384_p P384_a k (some P) = some (beNat s.val) := by
+  rw [p384_eq.1, p384_eq.2.2.1]
+  exact agreement_ok p384_exists_fromM .P384 (·.val) k hc r
 
-theorem p384Agreement_err (k : ℕ) (peer : List U8) :
-    (∃ e, p384Agreement k peer (.Err e)) ↔ ¬ ∃ z, Shared P384_p P384_b k peer z := by
-  rw [p384_eq.1, p384_eq.2.2.2.1]
-  exact agreement_err afp.p384_octets p384_exists_fromM .P384 (·.val) k peer
+theorem p384Agreement_err (k : ℕ) {P : ℕ × ℕ} (hc : p384OnCurve (some P)) :
+    (∃ e, p384Agreement k (some P) (.Err e)) ↔ ecdhPrim P384_p P384_a k (some P) = none := by
+  rw [p384_eq.1, p384_eq.2.2.1]
+  exact agreement_err p384_exists_fromM .P384 (·.val) k hc
 
 /-- With any hash. -/
 theorem p384_digestE_eq (H : List Byte → List Byte) (msg : List U8) :
@@ -476,15 +451,15 @@ theorem p521_sec1Outcome_err {α : Type} (b : List U8) (good : nist.Point → α
   exact sec1Outcome_err afp.p521_octets (by decide) (by simp [p521]) p521_noRoot b good
 
 /-- `p521Agreement` gives the 66 bytes of `ECDHprim`'s field element. -/
-theorem p521Agreement_ok (k : ℕ) (peer : List U8) (r : high.agreement.Secret) :
-    p521Agreement k peer (.Ok r) ↔ ∃ s, r = .P521 s ∧ Shared P521_p P521_b k peer (beNat s.val) := by
-  rw [p521_eq.1, p521_eq.2.2.2.1]
-  exact agreement_ok afp.p521_octets p521_exists_fromM .P521 (·.val) k peer r
+theorem p521Agreement_ok (k : ℕ) {P : ℕ × ℕ} (hc : p521OnCurve (some P)) (r : high.agreement.Secret) :
+    p521Agreement k (some P) (.Ok r) ↔ ∃ s, r = .P521 s ∧ ecdhPrim P521_p P521_a k (some P) = some (beNat s.val) := by
+  rw [p521_eq.1, p521_eq.2.2.1]
+  exact agreement_ok p521_exists_fromM .P521 (·.val) k hc r
 
-theorem p521Agreement_err (k : ℕ) (peer : List U8) :
-    (∃ e, p521Agreement k peer (.Err e)) ↔ ¬ ∃ z, Shared P521_p P521_b k peer z := by
-  rw [p521_eq.1, p521_eq.2.2.2.1]
-  exact agreement_err afp.p521_octets p521_exists_fromM .P521 (·.val) k peer
+theorem p521Agreement_err (k : ℕ) {P : ℕ × ℕ} (hc : p521OnCurve (some P)) :
+    (∃ e, p521Agreement k (some P) (.Err e)) ↔ ecdhPrim P521_p P521_a k (some P) = none := by
+  rw [p521_eq.1, p521_eq.2.2.1]
+  exact agreement_err p521_exists_fromM .P521 (·.val) k hc
 
 /-- With any hash of at most 65 bytes, as every one rind has is. -/
 theorem p521_digestE_eq (H : List Byte → List Byte) (msg : List U8) (hl : (H (bv msg)).length ≤ 65) :

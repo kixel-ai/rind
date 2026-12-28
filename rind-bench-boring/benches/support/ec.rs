@@ -136,7 +136,8 @@ macro_rules! curve {
             let key = Key::generate(NID);
             let (pk, n) = key.public();
             let (secret, len) = key.agree(&Key::parse(NID, bytes));
-            assert_eq!(&secret[..len], peer.agree(&pk[..n]).unwrap().as_ref());
+            let parsed = rind::agreement::PublicKey::new(&rind::agreement::$alg, &pk[..n]).unwrap();
+            assert_eq!(&secret[..len], peer.agree(&parsed).unwrap().as_ref());
             bytes.to_vec()
         }
         mod $keygen {

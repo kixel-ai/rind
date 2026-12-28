@@ -205,15 +205,16 @@ nist-agreement-armv7 = [
   { find = 'high\.agreement\.PrivateKey\.from_scalar high\.agreement\.ECDH_P(256|384|521) b', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Scalar b)' },
   { find = 'high\.agreement\.PrivateKey\.from_pkcs8 high\.agreement\.ECDH_P(256|384|521) der', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Pkcs8 der)' },
   { find = 'high\.agreement\.PrivateKey\.from_sec1 high\.agreement\.ECDH_P(256|384|521) der', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Sec1 der)' },
-  { delete = '  rw \[.*P(?:256|384|521)\.(?:generate|load|agree)_dispatch.*' },
+  { find = 'high\.agreement\.PublicKey\.new high\.agreement\.ECDH_P(256|384|521) bytes', with = 'high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P\1 bytes' },
+  { delete = '  rw \[.*P(?:256|384|521)\.(?:generate|load|agree|parse_public)_dispatch.*' },
 ]
 nist-agree-armv7 = [
-  { in = ["p256_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_panic_free"], text = " (key : high.agreement.PrivateKey)", with = "" },
-  { in = ["p256_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_panic_free"], find = ' \(hk : key\.«private» = \.P(?:256|384|521) k\)', with = '' },
-  { in = ["p256_agree", "p256_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
-  { in = ["p384_agree", "p384_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
-  { in = ["p521_agree", "p521_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
-  { find = '\((p(?:256|384|521)_agree) h key k hk ', with = '(\1 h k ' },
+  { in = ["p256_agree", "p256_agree_other", "p256_new_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_other", "p384_new_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_other", "p521_new_agree", "p521_agree_panic_free"], text = " (key : high.agreement.PrivateKey)", with = "" },
+  { in = ["p256_agree", "p256_agree_other", "p256_new_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_other", "p384_new_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_other", "p521_new_agree", "p521_agree_panic_free"], find = ' \(hk : key\.«private» = \.P(?:256|384|521) k\)', with = '' },
+  { in = ["p256_agree", "p256_agree_other", "p256_new_agree", "p256_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { in = ["p384_agree", "p384_agree_other", "p384_new_agree", "p384_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { in = ["p521_agree", "p521_agree_other", "p521_new_agree", "p521_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { find = '\b(p(?:256|384|521)_(?:agree|new_agree)) h (hheld )?key k hk ', with = '\1 h \2k ' },
 ]
 # X-Wing over the portable backend's X25519, which has no dispatch.
 xwing-portable = [
@@ -254,7 +255,7 @@ limb-32 = [
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "AeadDispatch", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AesQuicDispatch", "AgreementApi",
+  "AeadDispatch", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AesQuicDispatch", "AgreementApi", "AgreementPublicKey",
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApi.FunsExternal",
   "ChaChaApi.TypesExternal", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
@@ -939,21 +940,8 @@ use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7", "ecdsa-message-
 [[copy]]
 from = "X86_64"
 to = "Armv7"
-modules = ["P256Agreement", "P256AgreementKeyLoad", "P384AgreementKeyLoad"]
+modules = ["AgreementPublicKey", "P256Agreement", "P256AgreementKeyLoad", "P384Agreement", "P384AgreementKeyLoad"]
 use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7"]
-
-# P-384's variable-base multiplication needs the scalar bound that generation
-# and private-key loading guarantee.
-[[copy]]
-from = "X86_64"
-to = "Armv7"
-modules = ["P384Agreement"]
-use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7"]
-edits = [
-  { find = '^(theorem agree_spec .*|    \(peer : Slice U8\)) :$', with = '\1 (hs : wordsNat k.scalar.val < n384) :' },
-  { on = 'step with diffie_hellman_spec ', text = " as ", with = " hs as " },
-  { find = '^  exact agree_spec .*', with = '\g<0> hs' },
-]
 
 # The NIST family owns the NAF code and Buffer.
 [[copy]]

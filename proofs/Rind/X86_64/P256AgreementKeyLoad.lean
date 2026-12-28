@@ -16,6 +16,7 @@ namespace P256
 scalar `d`. -/
 def AgreeLoaded (kp : mid.p256.PrivateKey × high.agreement.PublicKey) (d : Nat) : Prop :=
   wordsNat kp.1.scalar.val = d ∧
+    p256Peer kp.2 (p256Pow p256G d) ∧
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref kp.2 ⦃ b => p256PublicKey d b.val ⦄
 
 /-- What the agreement's `load` makes of a decoded SEC 1 key. -/
@@ -50,14 +51,14 @@ theorem decoded_tail_spec (h : Runs) (hvg : RunsP256) (algorithm : high.agreemen
   split_ifs at hr1 ⊢ with hrange
   · obtain ⟨k, rfl, hk⟩ := hr1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with encode_public_key_spec h hvg k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpk⟩
-    rw [hk] at hpk
+    step with encode_public_key_spec h hvg k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpeer, hpk⟩
+    rw [hk] at hpeer hpk
     rcases hpub : d.public_key with _ | enc
     · obtain ⟨s, hs⟩ := WP.spec_exists hpk
       simp only [WP.spec_ok, Option.map_none]
       refine ⟨s.val, hs, ?_⟩
       rw [ite_eq_left (by simp)]
-      exact ⟨_, rfl, hk, hpk⟩
+      exact ⟨_, rfl, hk, hpeer, hpk⟩
     · simp only [Option.map_some]
       have hpk' := hpk
       step with hpk' as ⟨s, hs⟩
@@ -67,7 +68,7 @@ theorem decoded_tail_spec (h : Runs) (hvg : RunsP256) (algorithm : high.agreemen
         simp only [WP.spec_ok]
         refine ⟨s.val, hs, ?_⟩
         rw [ite_eq_left (by simpa using hb.mp hbt)]
-        exact ⟨_, rfl, hk, hpk⟩
+        exact ⟨_, rfl, hk, hpeer, hpk⟩
       · rename_i hbf
         simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok]
         refine ⟨s.val, hs, ?_⟩
@@ -118,9 +119,9 @@ theorem load_sec1_spec (h : Runs) (hvg : RunsP256) (algorithm : high.agreement.A
 /-- A key `load_on` keeps, from what `load` returned for `d`. -/
 theorem loaded_key (k : mid.p256.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
     (hk : AgreeLoaded (k, pk) d) : p256Key d { «private» := .P256 k, «public» := pk } := by
-  obtain ⟨hk, hpk⟩ := hk
+  obtain ⟨hk, hpeer, hpk⟩ := hk
   subst hk
-  exact private_key_spec k pk hpk
+  exact private_key_spec k pk hpeer hpk
 
 end P256
 

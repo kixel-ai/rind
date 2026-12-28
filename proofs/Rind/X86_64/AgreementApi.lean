@@ -33,7 +33,7 @@ theorem load_dispatch (source : high.agreement.Source) :
   rfl
 
 theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p256.PrivateKey}
-    (hk : key.«private» = .P256 k) (peer : Slice U8) :
+    (hk : key.«private» = .P256 k) (peer : high.agreement.PublicKey) :
     high.agreement.PrivateKey.agree key peer =
       high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer := by
   unfold high.agreement.PrivateKey.agree
@@ -42,6 +42,12 @@ theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p256.PrivateKe
   -- `?` on a result whose error is already an `Error`, then `Ok`, is the result.
   cases r <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem parse_public_dispatch (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P256 bytes =
+      high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P256 bytes := by
+  unfold high.agreement.PublicKey.new high.agreement.ECDH_P256
+  rfl
 
 end P256
 
@@ -62,7 +68,7 @@ theorem load_dispatch (source : high.agreement.Source) :
   rfl
 
 theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p384.PrivateKey}
-    (hk : key.«private» = .P384 k) (peer : Slice U8) :
+    (hk : key.«private» = .P384 k) (peer : high.agreement.PublicKey) :
     high.agreement.PrivateKey.agree key peer =
       high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer := by
   unfold high.agreement.PrivateKey.agree
@@ -71,6 +77,12 @@ theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p384.PrivateKe
   -- `?` on a result whose error is already an `Error`, then `Ok`, is the result.
   cases r <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem parse_public_dispatch (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes =
+      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P384 bytes := by
+  unfold high.agreement.PublicKey.new high.agreement.ECDH_P384
+  rfl
 
 end P384
 
@@ -91,7 +103,7 @@ theorem load_dispatch (source : high.agreement.Source) :
   rfl
 
 theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p521.PrivateKey}
-    (hk : key.«private» = .P521 k) (peer : Slice U8) :
+    (hk : key.«private» = .P521 k) (peer : high.agreement.PublicKey) :
     high.agreement.PrivateKey.agree key peer =
       high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer := by
   unfold high.agreement.PrivateKey.agree
@@ -100,6 +112,12 @@ theorem agree_dispatch {key : high.agreement.PrivateKey} {k : mid.p521.PrivateKe
   -- `?` on a result whose error is already an `Error`, then `Ok`, is the result.
   cases r <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem parse_public_dispatch (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P521 bytes =
+      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P521 bytes := by
+  unfold high.agreement.PublicKey.new high.agreement.ECDH_P521
+  rfl
 
 end P521
 

@@ -417,11 +417,40 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_agree
 
-/-- info: rind.armv7.witness.p256Agree witnesses rind.armv7.p256_agree_panic_free; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.p256AgreeOther witnesses rind.armv7.p256_agree_other; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.armv7.p256_agree_other using rind.armv7.witness.p256AgreeOther
+
+/-- info: 'rind.armv7.p256_agree_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_agree_other
+
+/-- info: rind.armv7.witness.p256NewAgree witnesses rind.armv7.p256_new_agree; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rind.armv7.p256_new_agree using rind.armv7.witness.p256NewAgree
+
+/-- info: 'rind.armv7.p256_new_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_new_agree
+
+/-- info: rind.armv7.witness.p256NewAgree witnesses rind.armv7.p256_agree_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rind.armv7.p256_agree_panic_free using rind.armv7.witness.p256Agree
+#check_witness rind.armv7.p256_agree_panic_free using rind.armv7.witness.p256NewAgree
 
 /-- info: 'rind.armv7.p256_agree_panic_free' depends on axioms: [propext,
  Classical.choice,

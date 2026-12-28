@@ -208,7 +208,7 @@ fn decompress_needs_room_for_the_point() {
     let mut private = [0u8; Scalar::BYTES];
     private[Scalar::BYTES - 1] = 7;
     let public = PrivateKey::from_bytes(&private).unwrap();
-    let public = public.public_key_uncompressed();
+    let public = public.public_key().as_bytes_uncompressed();
     let mut compressed = public[..33].to_vec();
     compressed[0] = 2 | public[65 - 1] & 1;
     let mut output = [0u8; PublicKey::BYTES];

@@ -2403,6 +2403,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_agree
 
+/-- info: rind.armv7.witness.x25519AgreeOther witnesses rind.armv7.x25519_agree_other; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_agree_other using witness.x25519AgreeOther
+
+/-- info: 'rind.armv7.x25519_agree_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x25519_agree_other
+
 /-- info: rind.armv7.witness.bytes32 witnesses rind.armv7.x25519_shared_secret; outside facts: [] -/
 #guard_msgs in
 #check_witness x25519_shared_secret using witness.bytes32

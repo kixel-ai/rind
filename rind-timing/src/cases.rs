@@ -84,7 +84,7 @@ pub fn all() -> Vec<Case> {
             config,
             &secrets(32),
             |scalar| agreement::PrivateKey::from_scalar(&agreement::X25519, scalar).unwrap(),
-            |key| key.agree(peer.as_ref()).unwrap(),
+            |key| key.agree(&peer).unwrap(),
         )
     }));
 

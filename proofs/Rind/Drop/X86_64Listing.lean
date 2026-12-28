@@ -17,15 +17,15 @@ def hpkeKeyDrop : Fun :=
   { name := "drop_hpke_private_key",
      body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop", .tag 0,
        .lea .rdi .rbx 8, .cmpq 3, .ja (.far 9), .table 0, .entry, .based, .jmpReg .rax, .label 0,
-       .callGot "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.far 10), .label 1, .callGot "box_decapsulation_key_ml_kem768", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.far 10), .label 2, .callGot "box_decapsulation_key_ml_kem1024", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.here 10), .label 3, .callGot "box_decapsulation_key_ml_kem512", .tag 248, .cmpq 3,
+       .callGot "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop", .tag 400, .cmpq 3,
+       .jbe (.here 4), .jmp (.far 10), .label 1, .callGot "box_decapsulation_key_ml_kem768", .tag 400, .cmpq 3,
+       .jbe (.here 4), .jmp (.far 10), .label 2, .callGot "box_decapsulation_key_ml_kem1024", .tag 400, .cmpq 3,
+       .jbe (.here 4), .jmp (.here 10), .label 3, .callGot "box_decapsulation_key_ml_kem512", .tag 400, .cmpq 3,
        .ja (.here 10), .label 4, .table 16, .entry, .based, .jmpReg .rax, .label 5, .pop .rbx, .ret, .label 6,
-       .add .rbx 256, .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem768", .label 7, .add .rbx 256,
-       .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem1024", .label 8, .add .rbx 256, .mov .rdi .rbx,
+       .add .rbx 408, .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem768", .label 7, .add .rbx 408,
+       .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem1024", .label 8, .add .rbx 408, .mov .rdi .rbx,
        .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem512", .label 9, .callGot "box_decapsulation_key_xwing",
-       .tag 248, .cmpq 3, .jbe (.here 4), .label 10, .add .rbx 256, .mov .rdi .rbx, .pop .rbx,
+       .tag 400, .cmpq 3, .jbe (.here 4), .label 10, .add .rbx 408, .mov .rdi .rbx, .pop .rbx,
        .jmpGot "box_encapsulation_key_xwing"],
      tables := [(0, [0, 3, 1, 2]), (16, [5, 8, 6, 7])] }
 
@@ -33,23 +33,23 @@ def hpkeKeyDrop : Fun :=
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
      body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
-       .callGot "box_decapsulation_key_ml_kem512", .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 1,
-       .lea .rdi .rbx 8, .callGot "box_decapsulation_key_xwing", .label 2, .tag 248, .table 20, .entry, .based,
-       .jmpReg .rax, .label 3, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem768", .tag 248, .table 20,
+       .callGot "box_decapsulation_key_ml_kem512", .tag 400, .table 20, .entry, .based, .jmpReg .rax, .label 1,
+       .lea .rdi .rbx 8, .callGot "box_decapsulation_key_xwing", .label 2, .tag 400, .table 20, .entry, .based,
+       .jmpReg .rax, .label 3, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem768", .tag 400, .table 20,
        .entry, .based, .jmpReg .rax, .label 4, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem1024",
-       .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 5, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 9), .label 6, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_xwing", .jmp (.here 9), .label 7, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 9), .label 8, .lea .rdi .rbx 256,
+       .tag 400, .table 20, .entry, .based, .jmpReg .rax, .label 5, .lea .rdi .rbx 408,
+       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 9), .label 6, .lea .rdi .rbx 408,
+       .callGot "box_encapsulation_key_xwing", .jmp (.here 9), .label 7, .lea .rdi .rbx 408,
+       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 9), .label 8, .lea .rdi .rbx 408,
        .callGot "box_encapsulation_key_ml_kem1024", .label 9, .load features, .test, .je (.here 12), .label 10, .not,
-       .imm .rsi 424, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11,
+       .imm .rsi 728, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11,
        .pop .rbx, .jmp (.sym sse2), .label 12, .call detect, .jmp (.here 10)],
      tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] }]
 
 /-- What it and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
   [{ name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 232, .mask 0x1003d0, .jne (.sym sse2),
+     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 384, .mask 0x1003d0, .jne (.sym sse2),
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] }]
 
 /-- What the boxes' `free`s reach. -/

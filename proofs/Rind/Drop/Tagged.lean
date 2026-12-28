@@ -49,19 +49,19 @@ structure Boxed where
   off : Nat
 
 /-- The boxes an HPKE private key holds under its tags: `d` of the half that
-decapsulates, at the start, and `e` of the one that encapsulates, 248 bytes in.
+decapsulates, at the start, and `e` of the one that encapsulates, 400 bytes in.
 Zero is a Diffie-Hellman key, which is in no box. -/
 def hpkeBoxes (d e : Nat) : List Boxed :=
-  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 248, e)].filterMap fun (role, half, tag) =>
+  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 400, e)].filterMap fun (role, half, tag) =>
     (["", "ml_kem512", "ml_kem768", "ml_kem1024", "xwing"][tag]?).bind fun kem =>
       if kem = "" then none else some ⟨role ++ kem, half + 8⟩
 
 /-- An HPKE private key under those tags, where `table` are the blocks of each
 certificate's value. -/
 def hpkeShape (table : String → List Block) (d e : Nat) : Shape where
-  size := 424
+  size := 728
   blocks := (hpkeBoxes d e).flatMap fun k => (table k.name).map (Block.at k.off)
-  tags := [(0, .ofNat 8 d), (248, .ofNat 8 e)]
+  tags := [(0, .ofNat 8 d), (400, .ofNat 8 e)]
 
 /-- A path with each box's own paths in its place. -/
 def expand (box : Nat → List (List Effect)) : List Effect → List (List Effect)

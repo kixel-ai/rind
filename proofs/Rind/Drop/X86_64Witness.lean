@@ -690,7 +690,7 @@ theorem dropped_hpke (hasAvx2 : Prop) {d e : Nat} (hd : d < 5) (he : e < 5) :
     let sh := hpkeKeyShape d e
     let m := memory sh
     (∀ b ∈ sh.blocks, sh.Has m valueAt b) ∧ ∃ pc, At program "drop_hpke_private_key" pc ∧ Eventually (step1 program.toExecutable)
-      (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 424) ⟨machine sh, pc⟩ := by
+      (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 728) ⟨machine sh, pc⟩ := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp hpke_fits d (List.mem_range.mpr hd)) e (List.mem_range.mpr he)
   have ready := ready (hasAvx2 := hasAvx2) ok
   have ⟨pc, at'⟩ := symbol_at (hpke_all _ (.head _))

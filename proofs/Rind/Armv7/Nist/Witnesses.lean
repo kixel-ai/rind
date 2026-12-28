@@ -245,17 +245,43 @@ theorem sha384 (h : RunsSha512) : hypotheses_of% sha384_hashSpec := ⟨h, trivia
 
 open agreementKeys in
 theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
-  ⟨h, p256k, by decide, empty, trivial⟩
+  ⟨h, p256k, by decide, pk256, p256G, pk256Peer, trivial⟩
+
+open agreementKeys in
+theorem p256AgreeOther : hypotheses_of% p256_agree_other :=
+  ⟨p256k, pk384, (fun _ h => by cases h), trivial⟩
+
+open agreementKeys in
+theorem p256NewAgree (h : Runs) (hh : Held) : hypotheses_of% p256_new_agree :=
+  ⟨h, hh, p256k, by decide, empty, trivial⟩
 
 open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
+  ⟨h, p384k, pk384, p384G, pk384Peer, by decide, trivial⟩
+
+open agreementKeys in
+theorem p384AgreeOther : hypotheses_of% p384_agree_other :=
+  ⟨p384k, pk256, (fun _ h => by cases h), trivial⟩
+
+open agreementKeys in
+theorem p384NewAgree (h : Runs) : hypotheses_of% p384_new_agree :=
   ⟨h, p384k, empty, by decide, trivial⟩
 
+open agreementKeys in
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free :=
-  ⟨h, ⟨scalarOne 9#usize⟩, empty, trivial⟩
+  ⟨h, p521k, empty, trivial⟩
 
+open agreementKeys in
 theorem p521AgreeRaw (h : Runs) : hypotheses_of% p521_agree :=
-  ⟨h, ⟨scalarOne 9#usize⟩, empty, trivial⟩
+  ⟨h, p521k, pk521, p521G, pk521Peer, trivial⟩
+
+open agreementKeys in
+theorem p521AgreeOther : hypotheses_of% p521_agree_other :=
+  ⟨p521k, pk256, (fun _ h => by cases h), trivial⟩
+
+open agreementKeys in
+theorem p521NewAgree (h : Runs) : hypotheses_of% p521_new_agree :=
+  ⟨h, p521k, empty, trivial⟩
 
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩

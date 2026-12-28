@@ -75,7 +75,7 @@ def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 424 ·.reverse) &&
+  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 728 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e)) 20000 { loc := .fn hpkeKeyDrop 0 }).any (found (hpkePaths Rind.Drop.x86_64 d e))
 
 end Rind.Drop.X86_64

@@ -30,5 +30,8 @@ that wipes it leaves it `None`. -/
 opaque mid.p256.PrivateKey : Type
 opaque mid.p384.PrivateKey : Type
 opaque mid.p521.PrivateKey : Type
+opaque mid.p256.PublicKey : Type
+opaque mid.p384.PublicKey : Type
+opaque mid.p521.PublicKey : Type
 
 end rind.portable

@@ -15,7 +15,7 @@ opaque load : high.agreement.Algorithm → high.agreement.Source →
   Result (core.result.Result (mid.p256.PrivateKey × high.agreement.PublicKey) error.Error)
 opaque wrap : mid.p256.PrivateKey → Result high.agreement.Private
 opaque encode_public : mid.p256.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p256.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque agree : mid.p256.PrivateKey → high.agreement.PublicKey → Result (core.result.Result high.agreement.Secret error.Error)
 opaque encode_pkcs8 : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
   Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 opaque encode_scalar : mid.p256.PrivateKey → Slice Std.U8 →
@@ -30,7 +30,7 @@ opaque load : high.agreement.Algorithm → high.agreement.Source →
   Result (core.result.Result (mid.p384.PrivateKey × high.agreement.PublicKey) error.Error)
 opaque wrap : mid.p384.PrivateKey → Result high.agreement.Private
 opaque encode_public : mid.p384.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p384.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque agree : mid.p384.PrivateKey → high.agreement.PublicKey → Result (core.result.Result high.agreement.Secret error.Error)
 opaque encode_pkcs8 : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
   Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 opaque encode_scalar : mid.p384.PrivateKey → Slice Std.U8 →
@@ -45,7 +45,7 @@ opaque load : high.agreement.Algorithm → high.agreement.Source →
   Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 opaque wrap : mid.p521.PrivateKey → Result high.agreement.Private
 opaque encode_public : mid.p521.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p521.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque agree : mid.p521.PrivateKey → high.agreement.PublicKey → Result (core.result.Result high.agreement.Secret error.Error)
 opaque encode_pkcs8 : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
   Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 opaque encode_scalar : mid.p521.PrivateKey → Slice Std.U8 →

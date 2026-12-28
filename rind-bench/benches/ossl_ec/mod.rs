@@ -63,6 +63,7 @@ impl Curve {
         let rind_key = rind::agreement::PrivateKey::generate(alg).unwrap();
         let peer = self.pub_parser.parse(rind_key.public_key().as_ref());
         let secret = ossl_evp::agree::<SEC>(&ossl_key, &peer);
+        let ossl_pub = rind::agreement::PublicKey::new(alg, &ossl_pub).unwrap();
         assert_eq!(secret, *rind_key.agree(&ossl_pub).unwrap().as_ref());
     }
 

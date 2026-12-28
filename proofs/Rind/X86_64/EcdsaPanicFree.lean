@@ -4,7 +4,7 @@ public import Rind.X86_64.P384AgreementKeyLoad
 public import Rind.X86_64.P521AgreementKeyLoad
 public import Rind.X86_64.P521Signature
 public import Rind.PanicFree
-public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.AgreementPublicKey
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
@@ -338,25 +338,37 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 /-! ## Key agreement -/
 
 theorem p256_agree_panic_free
-    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (h : Runs) (hvg : RunsP256) (hheld : Held) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+    (hd : wordsNat k.scalar.val < n256) (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P256 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ := by
+  apply WP.spec_mono (p256_new_agree h hvg hheld key k hk hd bytes)
+  rintro r hr peer rfl
+  obtain ⟨_, ha⟩ := P256.sec1Outcome_ok hr
+  exact .of_spec ha
 
 theorem p384_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) /- armv7: (hs : wordsNat k.scalar.val < n384) -/ :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
+    (bytes : Slice U8) /- armv7: (hs : wordsNat k.scalar.val < n384) -/ :
+    high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ := by
+  apply WP.spec_mono (p384_new_agree h key k hk bytes /- armv7: hs -/)
+  rintro r hr peer rfl
+  obtain ⟨_, ha⟩ := P384.sec1Outcome_ok hr
+  exact .of_spec ha
 
 theorem p521_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p521_agree h key k hk peer)
+    (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P521 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ := by
+  apply WP.spec_mono (p521_new_agree h key k hk bytes)
+  rintro r hr peer rfl
+  obtain ⟨_, ha⟩ := P521.sec1Outcome_ok hr
+  exact .of_spec ha
 
 /-- Any modeled P-256 signing descriptor's PKCS#8 loader is panic-free. -/
 theorem p256_signing_pkcs8_panic_free

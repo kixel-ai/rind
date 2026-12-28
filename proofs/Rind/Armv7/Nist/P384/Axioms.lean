@@ -410,11 +410,38 @@ open rind.armv7.nist.P384
 #guard_msgs in
 #print axioms rind.armv7.p384_agree
 
-/-- info: rind.armv7.witness.p384Agree witnesses rind.armv7.p384_agree_panic_free; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.p384AgreeOther witnesses rind.armv7.p384_agree_other; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.armv7.p384_agree_other using rind.armv7.witness.p384AgreeOther
+
+/-- info: 'rind.armv7.p384_agree_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_agree_other
+
+/-- info: rind.armv7.witness.p384NewAgree witnesses rind.armv7.p384_new_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness rind.armv7.p384_new_agree using rind.armv7.witness.p384NewAgree
+
+/-- info: 'rind.armv7.p384_new_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_new_agree
+
+/-- info: rind.armv7.witness.p384NewAgree witnesses rind.armv7.p384_agree_panic_free; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rind.armv7.p384_agree_panic_free using rind.armv7.witness.p384Agree
+#check_witness rind.armv7.p384_agree_panic_free using rind.armv7.witness.p384NewAgree
 
 /-- info: 'rind.armv7.p384_agree_panic_free' depends on axioms: [propext,
  Classical.choice,

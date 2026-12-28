@@ -167,7 +167,8 @@ mod p521_ecdh {
         let our_public_key = our_private_key.public_key();
         black_box(our_public_key);
 
-        let secret = our_private_key.agree(public_key).unwrap();
+        let peer = PublicKey::new(&ECDH_P521, public_key).unwrap();
+        let secret = our_private_key.agree(&peer).unwrap();
         black_box(secret);
     }
 
@@ -621,7 +622,9 @@ mod p521_ecdh_stored {
     #[bench(setup = rind_key)]
     fn rind(input: &Dit<(rind::agreement::PrivateKey, Vec<u8>)>) {
         let (key, public_key) = &**input;
-        black_box(key.agree(public_key).unwrap());
+        let peer =
+            rind::agreement::PublicKey::new(&rind::agreement::ECDH_P521, public_key).unwrap();
+        black_box(key.agree(&peer).unwrap());
     }
 
     fn vg_key() -> Dit<(
@@ -667,9 +670,10 @@ fn vg_agrees_with_rind() {
         key.public_key().unwrap().as_bytes()[..],
         *rind_key.public_key().as_ref()
     );
+    let peer = agreement::PublicKey::new(&ECDH_P521, &public_key).unwrap();
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(&peer_bytes)).unwrap()[..],
-        *rind_key.agree(&public_key).unwrap().as_ref()
+        *rind_key.agree(&peer).unwrap().as_ref()
     );
 }
 

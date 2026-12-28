@@ -180,7 +180,7 @@ fn agreement() {
 
     assert_redacted(|_| {
         let key = PrivateKey::generate(&ECDH_P256).unwrap();
-        let secret = key.agree(key.public_key().as_ref()).unwrap();
+        let secret = key.agree(key.public_key()).unwrap();
         format!("{key:?} {:?} {secret:?}", key.to_scalar())
     });
 }

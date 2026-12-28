@@ -471,42 +471,58 @@ theorem beNat_eq_iff (s : Std.Array U8 32#usize) {x : Nat} (hx : x < 256 ^ 32) :
   · rintro rfl; exact (hacl.natToIntseqBe_beNat _ 32 (by simp)).symm
   · intro h; rw [← hacl.natFromIntseqBe_bytes, h, hacl.natFrom_natTo 32 x hx]
 
-/-- `p256Agreement` gives the secret `ecdh` does. -/
-theorem p256Agreement_ok (sk peer : List U8) (hn : beNat sk < n256) (r : high.agreement.Secret) :
-    p256Agreement (beNat sk) peer (.Ok r) ↔ ∃ s, r = .P256 s ∧ Shared sk peer (bytes s.val) := by
-  simp only [shared_iff sk peer hn, p256Agreement]
-  cases peer.head? with
-  | none => simp
-  | some t =>
-    by_cases h4 : t = 4#u8 <;> by_cases hl : peer.length = 65 <;>
-      by_cases hc : p256OnCurve (some (x962Coords peer)) <;> simp only [h4, hl, hc, ↓reduceIte, reduceCtorEq,
-        Option.some.injEq, false_and, and_false, exists_false, true_and]
-    cases hq : p256Pow (some (x962Coords peer)) (beNat sk) with
-    | none => simp
+/-- `p256Agreement` on an on-curve point `P` gives the secret `ecdh` does for
+any raw encoding `raw` that `affPointLoad` decodes to `P`. -/
+theorem p256Agreement_ok (sk : List U8) (hn : beNat sk < n256) (raw : List (BitVec 8))
+    (P : AffPoint) (hraw : affPointLoad raw = some P) (r : high.agreement.Secret) :
+    p256Agreement (beNat sk) (some P) (.Ok r) ↔
+      ∃ s, r = .P256 s ∧ ∃ shared, ecdh raw (bytes sk) = some shared ∧
+        bytes s.val = rind.hacl.sub shared 0 32 := by
+  have hc : p256OnCurve (some P) := by
+    have h := hacl.affPointLoad_eq raw
+    rw [hraw] at h
+    dsimp only at h
+    split_ifs at h with hon
+    · cases h; exact hon
+  have hs (x y : Nat) : rind.hacl.sub (affPointStore (x, y)) 0 32 = rind.hacl.natToIntseqBe 32 x := by
+    have hl := rsa.hacl_natToIntseqBe_length 32 x
+    rw [affPointStore, rind.hacl.sub, rind.hacl.slice, List.drop_zero, List.take_append_of_le_length (by simp [hl]),
+      List.take_of_length_le (by simp [hl])]
+  simp only [p256Agreement, hacl.ecdh_eq, hraw, Option.map_some]
+  by_cases h0 : 0 < beNat sk
+  · rw [ite_eq_left ⟨h0, hn⟩]
+    cases hq : p256Pow (some P) (beNat sk) with
+    | none => exact (p256_order _ hc (by simp) _ h0 hn hq).elim
     | some Q =>
       obtain ⟨x, y⟩ := Q
       obtain ⟨hon, hx, -⟩ := pow_lt hc hq
-      simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.some.injEq, Prod.mk.injEq]
+      simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.getD_some, Option.some.injEq,
+        exists_eq_left', hs]
       refine exists_congr fun s => and_congr_right fun _ => ?_
-      rw [beNat_eq_iff s hx]
-      exact ⟨fun h => ⟨x, y, ⟨rfl, rfl⟩, h⟩, by rintro ⟨_, _, ⟨rfl, rfl⟩, h⟩; exact h⟩
+      exact beNat_eq_iff s hx
+  · rw [ite_eq_right fun h => h0 h.1, Nat.eq_zero_of_not_pos h0]
+    simp [p256Pow, nist.pow]
 
-theorem p256Agreement_err (sk peer : List U8) (hn : beNat sk < n256) :
-    (∃ e, p256Agreement (beNat sk) peer (.Err e)) ↔ ¬ ∃ z, Shared sk peer z := by
-  simp only [shared_iff sk peer hn, p256Agreement]
-  cases peer.head? with
-  | none => simp
-  | some t =>
-    by_cases h4 : t = 4#u8 <;> by_cases hl : peer.length = 65 <;>
-      by_cases hc : p256OnCurve (some (x962Coords peer)) <;> simp only [h4, hl, hc, ↓reduceIte, reduceCtorEq,
-        Option.some.injEq, false_and, and_false, exists_false, true_and, core.result.Result.Err.injEq, exists_eq,
-        not_false_eq_true]
-    cases hq : p256Pow (some (x962Coords peer)) (beNat sk) with
-    | none => simp
+theorem p256Agreement_err (sk : List U8) (hn : beNat sk < n256) (raw : List (BitVec 8))
+    (P : AffPoint) (hraw : affPointLoad raw = some P) :
+    (∃ e, p256Agreement (beNat sk) (some P) (.Err e)) ↔ ecdh raw (bytes sk) = none := by
+  have hc : p256OnCurve (some P) := by
+    have h := hacl.affPointLoad_eq raw
+    rw [hraw] at h
+    dsimp only at h
+    split_ifs at h with hon
+    · cases h; exact hon
+  simp only [p256Agreement, hacl.ecdh_eq, hraw, Option.map_some]
+  by_cases h0 : 0 < beNat sk
+  · rw [ite_eq_left ⟨h0, hn⟩]
+    cases hq : p256Pow (some P) (beNat sk) with
+    | none => exact (p256_order _ hc (by simp) _ h0 hn hq).elim
     | some Q =>
       obtain ⟨x, y⟩ := Q
       obtain ⟨hon, -, -⟩ := pow_lt hc hq
       simp [hon]
+  · rw [ite_eq_right fun h => h0 h.1, Nat.eq_zero_of_not_pos h0]
+    simp [p256Pow, nist.pow]
 
 /-! ## Digests -/
 

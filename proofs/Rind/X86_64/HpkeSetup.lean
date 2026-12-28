@@ -7,7 +7,7 @@ public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
-public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.AgreementPublicKey
 -- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
 -- COPY-END assembly
@@ -225,233 +225,72 @@ theorem recipient_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 /-! ## Agreement public keys -/
 
-theorem from_encoding (a : high.agreement.Algorithm) (b : Slice U8) (hb : b.length ≤ 133) :
-    high.agreement.PublicKey.from_encoding a b ⦃ pk =>
-      pk.algorithm = a ∧ high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = b ⦄ ⦄ := by
-  unfold high.agreement.PublicKey.from_encoding low.generic.zeroise.ZeroableRef.new
-  simp only [bind_ok]
-  apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 133#usize 0#u8)
-    { «end» := b.len } (by scalar_tac))
-  rintro ⟨s, back⟩ ⟨_, hs, hback⟩
-  apply WP.spec_bind (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s b
-    (by simp [Slice.length] at hs ⊢; omega))
-  rintro _ rfl
-  refine (WP.spec_ok _).mpr ⟨rfl, ?_⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout, _⟩
-  apply Slice.ext
-  rw [hout, Array.val_to_slice, hback, List.slice]
-  rw [setSlice!_eq _ _ _ (by simpa [Slice.length] using hb)]
-  simp
+theorem from_encoding (a : high.agreement.Algorithm) (b : Slice U8) (pt : high.agreement.Point) (hb : b.length ≤ 133) :
+    high.agreement.PublicKey.from_encoding a b pt ⦃ pk =>
+      pk.algorithm = a ∧ pk.point = pt ∧
+        high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = b ⦄ ⦄ :=
+  agreement_from_encoding a b pt hb
 
 theorem public_key_clone (pk : high.agreement.PublicKey) :
     high.agreement.PublicKey.Insts.CoreCloneClone.clone pk = ok pk := by
   have h : core.array.CloneArray.clone core.clone.CloneU8 pk.bytes = ok pk.bytes :=
     mid.mlkem.array_clone _ core.marker.CopyU8 core.fmt.DebugU8 (fun _ => rfl) _
+  have hp : high.agreement.Point.Insts.CoreCloneClone.clone pk.point = ok pk.point := by
+    cases hpt : pk.point with
+    | X25519 x =>
+      have hx : core.array.CloneArray.clone core.clone.CloneU64 x = ok x :=
+        mid.mlkem.array_clone _ core.marker.CopyU64 core.fmt.DebugU64 (fun _ => rfl) _
+      simp [high.agreement.Point.Insts.CoreCloneClone.clone,
+        curve25519.mid.x25519.PublicKey.Insts.CoreCloneClone.clone, hx]
+    | P256 _ =>
+      simp [high.agreement.Point.Insts.CoreCloneClone.clone,
+        mid.p256.PublicKey.Insts.CoreCloneClone.clone,
+        mid.p256.AffineMontPoint.Insts.CoreCloneClone.clone]
+    | P384 _ =>
+      simp [high.agreement.Point.Insts.CoreCloneClone.clone,
+        mid.p384.PublicKey.Insts.CoreCloneClone.clone,
+        mid.p384.AffineMontPoint.Insts.CoreCloneClone.clone]
+    | P521 _ =>
+      simp [high.agreement.Point.Insts.CoreCloneClone.clone,
+        mid.p521.PublicKey.Insts.CoreCloneClone.clone,
+        mid.p521.AffinePoint.Insts.CoreCloneClone.clone]
   simp [high.agreement.PublicKey.Insts.CoreCloneClone.clone,
-    low.generic.zeroise.ZeroableRef.Insts.CoreCloneClone.clone, h, lift]
+    low.generic.zeroise.ZeroableRef.Insts.CoreCloneClone.clone, h, hp, lift]
 
 theorem x25519_parse (h : Runs) (b : Slice U8) :
     high.agreement.PublicKey.new high.agreement.X25519 b ⦃ r =>
       if b.length = 32 then ∃ pk, r = .Ok pk ∧ pk.algorithm = high.agreement.X25519 ∧
+        x25519Peer pk (leNat b.val) ∧
         high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = b ⦄
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.PublicKey.new high.agreement.X25519
-  simp only [high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.parse_public]
-  apply WP.spec_bind (try_from_slice_spec h b)
-  intro r hr
-  split at hr
-  · obtain ⟨_, rfl, _⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, ite_eq_left (show b.length = 32 by assumption)]
-    apply WP.spec_bind (from_encoding _ b (by omega))
-    exact fun pk hp => (WP.spec_ok _).mpr ⟨pk, rfl, hp⟩
-  · subst r
-    simp [*, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-- The normalized encoding is what the agreement operation will read. -/
-def Normalized (a : high.agreement.Algorithm) (n : Nat)
-    (coords : List U8 → nist.Point) (q : nist.Point) (pk : high.agreement.PublicKey) : Prop :=
-  pk.algorithm = a ∧ ∃ u, high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = u ⦄ ∧
-    u.length = n ∧ u.val.head? = some 4#u8 ∧ coords u.val = q
-
-/-- A curve's `parse_public` once the point is uncompressed. -/
-def parsePoint {P : Type} (a : high.agreement.Algorithm)
-    (parse : Slice U8 → Result (core.result.Result P error.Error)) (point : Slice U8) :
-    Result (core.result.Result high.agreement.PublicKey error.Error) := do
-  let result ← parse point
-  match result with
-  | .Err e => ok (.Err e)
-  | .Ok _ =>
-    let pk ← high.agreement.PublicKey.from_encoding a point
-    ok (.Ok pk)
-
-/-- `?` on each side of a bind over the same result, by cases of the result. -/
-macro "try_by_cases" : tactic => `(tactic| (
-  congr 1; funext r
-  cases r <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]))
-
-/-- An arm that writes the uncompressed point first. -/
-macro "rewritten_arm" : tactic => `(tactic| (
-  simp only [uncurry_apply_pair]
-  congr 1; funext ⟨r, _⟩
-  cases r
-  · simp [core.result.Result.Insts.CoreOpsTry.branch, parsePoint]
-    try_by_cases
-  · simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]))
-
-/-- `parse_public`, whose arms repeat the curve's check, reads the point by its
-first byte as `sec1::uncompressed` does. -/
-macro "parse_public_by_prefix" : tactic => `(tactic| (
-  split
-  · rw [ite_eq_left (by decide)]
-    simp only [bind_ok, uncurry_apply_pair, parsePoint]
-    try_by_cases
-  · rw [ite_eq_right (by decide), ite_eq_left (by decide)]
-    rewritten_arm
-  · rw [ite_eq_right (by decide), ite_eq_left (by decide)]
-    rewritten_arm
-  · rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
-    rewritten_arm
-  · rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
-    rewritten_arm
-  · rename_i h4 h2 h3 h6 h7
-    have ne : ∀ {t u v : U8}, t ≠ u → u = v → t ≠ v := fun h e => e ▸ h
-    simp [ne h4 (UScalar.eq_of_val_eq rfl : _ = 4#u8), ne h2 (UScalar.eq_of_val_eq rfl : _ = 2#u8),
-      ne h3 (UScalar.eq_of_val_eq rfl : _ = 3#u8), ne h6 (UScalar.eq_of_val_eq rfl : _ = 6#u8),
-      ne h7 (UScalar.eq_of_val_eq rfl : _ = 7#u8), core.convert.IntoFrom.into,
-      error.Error.Insts.CoreConvertFromKeyFormatError.from]))
-
-theorem P256.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
-    high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p256.PublicKey.decompress (Array.repeat 65#usize 0#u8).to_slice
-      match u with
-      | .Err e => ok (.Err e)
-      | .Ok point => parsePoint a mid.p256.PublicKey.from_x962_uncompressed point) := by
-  unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public high.sec1.uncompressed
-  rcases hb : bytes.val with _ | ⟨t, rest⟩
-  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
-      error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
-    show (match t with
-      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
-    parse_public_by_prefix
-
-theorem P384.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
-    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p384.PublicKey.decompress (Array.repeat 97#usize 0#u8).to_slice
-      match u with
-      | .Err e => ok (.Err e)
-      | .Ok point => parsePoint a mid.p384.PublicKey.from_x962_uncompressed point) := by
-  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public high.sec1.uncompressed
-  rcases hb : bytes.val with _ | ⟨t, rest⟩
-  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
-      error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
-    show (match t with
-      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
-    parse_public_by_prefix
-
-theorem P521.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p521.PublicKey.decompress (Array.repeat 133#usize 0#u8).to_slice
-      match u with
-      | .Err e => ok (.Err e)
-      | .Ok point => parsePoint a mid.p521.PublicKey.from_x962_uncompressed point) := by
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public high.sec1.uncompressed
-  rcases hb : bytes.val with _ | ⟨t, rest⟩
-  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
-      error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
-    show (match t with
-      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
-    parse_public_by_prefix
+      else r = .Err (.KeyRejected .WrongLength) ⦄ :=
+  x25519_public_key_new h b
 
 theorem p256_parse (h : Runs) (held : Held) (b : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P256 b ⦃ r =>
-      P256.sec1Outcome b.val (Normalized high.agreement.ECDH_P256 65 (fun u => some (x962Coords u))) r ⦄ := by
-  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P256 b =
-      high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P256 b by
-    unfold high.agreement.PublicKey.new high.agreement.ECDH_P256; rfl, P256.parse_public_eq]
-  refine P256.parse_sec1 h held 65#usize (by decide)
-    (good := Normalized high.agreement.ECDH_P256 65 (fun u => some (x962Coords u)))
-    (parsePoint high.agreement.ECDH_P256 mid.p256.PublicKey.from_x962_uncompressed) ?_ b
-  intro u
-  unfold parsePoint
-  apply WP.spec_bind (P256.public_from_x962_spec h u)
-  intro r hr
-  unfold P256.x962Outcome
-  simp only [Slice.length] at hr
-  split at hr <;> simp only [*]
-  · subst r; simp
-  split at hr <;> simp only [*, ↓reduceIte]
-  · split at hr <;> simp only [*, ↓reduceIte]
-    · split at hr <;> simp only [*, ↓reduceIte]
-      · obtain ⟨_, rfl, _⟩ := hr
-        apply WP.spec_bind (from_encoding _ u (by simp only [Slice.length]; omega))
-        rintro pk ⟨ha, hu⟩
-        exact (WP.spec_ok _).mpr ⟨pk, rfl, ha, u, hu, by assumption, by simp_all, rfl⟩
-      · subst r; simp
-    · subst r; simp
-  · subst r; simp
+      P256.sec1Outcome b.val
+        (Normalized high.agreement.ECDH_P256 65 (fun u => some (x962Coords u)) p256Peer) r ⦄ :=
+  -- armv7: by rw [P256.parse_public_dispatch]; exact p256_public_key_new h held b
+  -- COPY-BEGIN assembly
+  p256_public_key_new h held b
+  -- COPY-END assembly
 
 theorem p384_parse (h : Runs) (b : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P384 b ⦃ r =>
-      P384.sec1Outcome b.val (Normalized high.agreement.ECDH_P384 97 (fun u => some (p384Coords u))) r ⦄ := by
-  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P384 b =
-      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P384 b by
-    unfold high.agreement.PublicKey.new high.agreement.ECDH_P384; rfl, P384.parse_public_eq]
-  refine P384.parse_sec1 h 97#usize (by decide)
-    (good := Normalized high.agreement.ECDH_P384 97 (fun u => some (p384Coords u)))
-    (parsePoint high.agreement.ECDH_P384 mid.p384.PublicKey.from_x962_uncompressed) ?_ b
-  intro u
-  unfold parsePoint
-  apply WP.spec_bind (P384.public_from_x962_spec h u)
-  intro r hr
-  unfold P384.x962Outcome
-  simp only [Slice.length] at hr
-  split at hr <;> simp only [*]
-  · subst r; simp
-  split at hr <;> simp only [*, ↓reduceIte]
-  · split at hr <;> simp only [*, ↓reduceIte]
-    · split at hr <;> simp only [*, ↓reduceIte]
-      · obtain ⟨_, rfl, _⟩ := hr
-        apply WP.spec_bind (from_encoding _ u (by simp only [Slice.length]; omega))
-        rintro pk ⟨ha, hu⟩
-        exact (WP.spec_ok _).mpr ⟨pk, rfl, ha, u, hu, by assumption, by simp_all, rfl⟩
-      · subst r; simp
-    · subst r; simp
-  · subst r; simp
+      P384.sec1Outcome b.val
+        (Normalized high.agreement.ECDH_P384 97 (fun u => some (p384Coords u)) p384Peer) r ⦄ :=
+  -- armv7: by rw [P384.parse_public_dispatch]; exact p384_public_key_new h b
+  -- COPY-BEGIN assembly
+  p384_public_key_new h b
+  -- COPY-END assembly
 
 theorem p521_parse (h : Runs) (b : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P521 b ⦃ r =>
-      P521.sec1Outcome b.val (Normalized high.agreement.ECDH_P521 133 (fun u => some (p521Coords u))) r ⦄ := by
-  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P521 b =
-      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P521 b by
-    unfold high.agreement.PublicKey.new high.agreement.ECDH_P521; rfl, P521.parse_public_eq]
-  refine P521.parse_sec1 h 133#usize (by decide)
-    (good := Normalized high.agreement.ECDH_P521 133 (fun u => some (p521Coords u)))
-    (parsePoint high.agreement.ECDH_P521 mid.p521.PublicKey.from_x962_uncompressed) ?_ b
-  intro u
-  unfold parsePoint
-  apply WP.spec_bind (P521.public_from_x962_spec h u)
-  intro r hr
-  unfold P521.x962Outcome
-  simp only [Slice.length] at hr
-  split at hr <;> simp only [*]
-  · subst r; simp
-  split at hr <;> simp only [*, ↓reduceIte]
-  · split at hr <;> simp only [*, ↓reduceIte]
-    · split at hr <;> simp only [*, ↓reduceIte]
-      · obtain ⟨_, rfl, _⟩ := hr
-        apply WP.spec_bind (from_encoding _ u (by simp only [Slice.length]; omega))
-        rintro pk ⟨ha, hu⟩
-        exact (WP.spec_ok _).mpr ⟨pk, rfl, ha, u, hu, by assumption, by simp_all, rfl⟩
-      · subst r; simp
-    · subst r; simp
-  · subst r; simp
+      P521.sec1Outcome b.val
+        (Normalized high.agreement.ECDH_P521 133 (fun u => some (p521Coords u)) p521Peer) r ⦄ :=
+  -- armv7: by rw [P521.parse_public_dispatch]; exact p521_public_key_new h b
+  -- COPY-BEGIN assembly
+  p521_public_key_new h b
+  -- COPY-END assembly
 
 /-! ## DHKEM -/
 
@@ -516,15 +355,14 @@ theorem recipient_parse (d : high.hpke.DhKem) (b : Slice U8) (hn : b.len = d.pub
   · simp [high.hpke.DhKem.parse, hn, core.option.Option.is_some, hm]
     exact go
 
-/-- Decapsulation runs agreement on the normalized encoding. The transcript
+/-- Decapsulation runs agreement on the parsed peer key. The transcript
 uses the original bytes, including the prefix and original coordinate count. -/
 theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (k : high.agreement.PrivateKey) (pub : high.hpke.PublicKey) (hw : wire.length ≤ 2 ^ 56) :
-    (∀ (peer : high.agreement.PublicKey) (normalized raw own : Slice U8)
+    (∀ (peer : high.agreement.PublicKey) (raw own : Slice U8)
         (secret : high.agreement.SharedSecret),
       high.agreement.PublicKey.new d.agreement wire ⦃ r => r = .Ok peer ⦄ →
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b => b = normalized ⦄ →
-      high.agreement.PrivateKey.agree k normalized ⦃ r => r = .Ok secret ⦄ →
+      high.agreement.PrivateKey.agree k peer ⦃ r => r = .Ok secret ⦄ →
       high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄ →
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄ →
       raw.length ≤ 2 ^ 56 →
@@ -536,14 +374,12 @@ theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (∀ e, high.agreement.PublicKey.new d.agreement wire = ok (.Err e) →
       high.hpke.PrivateKey.decapsulate ⟨.Dh k d, pub⟩ wire = ok (.Err e)) := by
   constructor
-  · intro peer normalized raw own secret hp hn ha hs ho hraw hown
+  · intro peer raw own secret hp ha hs ho hraw hown
     simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
       low.generic.zeroise.ZeroableRef.get, bind_ok]
     apply WP.spec_bind hp
     rintro _ rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    apply WP.spec_bind hn
-    rintro _ rfl
     apply WP.spec_bind ha
     rintro _ rfl
     simp only [bind_ok, high.agreement.PrivateKey.public_key]
@@ -560,11 +396,10 @@ theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
 
 theorem dh_decap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (k : high.agreement.PrivateKey) (pub : high.hpke.PublicKey)
-    (peer : high.agreement.PublicKey) (normalized raw own : Slice U8)
+    (peer : high.agreement.PublicKey) (raw own : Slice U8)
     (secret : high.agreement.SharedSecret)
     (hp : high.agreement.PublicKey.new d.agreement wire ⦃ r => r = .Ok peer ⦄)
-    (hn : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b => b = normalized ⦄)
-    (ha : high.agreement.PrivateKey.agree k normalized ⦃ r => r = .Ok secret ⦄)
+    (ha : high.agreement.PrivateKey.agree k peer ⦃ r => r = .Ok secret ⦄)
     (hs : high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄)
     (ho : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄)
     (hraw : raw.length ≤ 2 ^ 56) (hw : wire.length ≤ 2 ^ 56) (hown : own.length ≤ 2 ^ 56) :
@@ -572,7 +407,7 @@ theorem dh_decap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
       ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem
         (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) pub.kem.id.val (bv raw.val)
           (bv wire.val ++ bv own.val)) sh ⦄ :=
-  (dh_decap_result (wire := wire) d hr k pub hw).1 peer normalized raw own secret hp hn ha hs ho hraw hown
+  (dh_decap_result (wire := wire) d hr k pub hw).1 peer raw own secret hp ha hs ho hraw hown
 
 theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (peer : high.agreement.PublicKey) (remote : Slice U8)
@@ -580,7 +415,7 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (hrm : remote.length ≤ 2 ^ 56) :
     (∀ (k : high.agreement.PrivateKey) (own raw : Slice U8) (secret : high.agreement.SharedSecret),
       high.agreement.PrivateKey.generate d.agreement ⦃ r => r = .Ok k ⦄ →
-      high.agreement.PrivateKey.agree k remote ⦃ r => r = .Ok secret ⦄ →
+      high.agreement.PrivateKey.agree k peer ⦃ r => r = .Ok secret ⦄ →
       high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄ →
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄ →
       raw.length ≤ 2 ^ 56 →
@@ -599,14 +434,14 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     rintro _ rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PublicKey.encapsulate_dh,
       high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
-    apply WP.spec_bind hp
-    rintro _ rfl
     apply WP.spec_bind ha
     rintro _ rfl
     simp only [bind_ok, high.agreement.PrivateKey.public_key]
     apply WP.spec_bind hs
     rintro _ rfl
     apply WP.spec_bind ho
+    rintro _ rfl
+    apply WP.spec_bind hp
     rintro _ rfl
     apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hown hrm)
     intro sh h
@@ -622,7 +457,7 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (own raw remote : Slice U8) (secret : high.agreement.SharedSecret)
     (hg : high.agreement.PrivateKey.generate d.agreement ⦃ r => r = .Ok k ⦄)
     (hp : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b => b = remote ⦄)
-    (ha : high.agreement.PrivateKey.agree k remote ⦃ r => r = .Ok secret ⦄)
+    (ha : high.agreement.PrivateKey.agree k peer ⦃ r => r = .Ok secret ⦄)
     (hs : high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄)
     (ho : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄)
     (hraw : raw.length ≤ 2 ^ 56) (hown : own.length ≤ 2 ^ 56) (hrm : remote.length ≤ 2 ^ 56) :

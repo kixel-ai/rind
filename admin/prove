@@ -3717,6 +3717,7 @@ curve25519=(
     --start-from crate::mid::x25519::PrivateKey::public_key
     --start-from crate::mid::x25519::PublicKey::as_bytes
     --start-from crate::mid::x25519::PublicKey::try_from_slice
+    --start-from '{impl core::clone::Clone for crate::mid::x25519::PublicKey}'
     # The wrappers X-Wing's keys call.
     --start-from crate::mid::x25519::PrivateKey::secret_bytes
     --start-from crate::mid::x25519::PrivateKey::from_array
@@ -3766,12 +3767,16 @@ ecdsa_p256=(
     --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::high::curve::_::oid'
     --start-from crate::mid::p256::PublicKey::decompress
+    --start-from crate::mid::p256::PublicKey::as_bytes_uncompressed
+    --start-from '{impl core::clone::Clone for crate::mid::p256::PublicKey}'
     --start-from crate::mid::p256::PrivateKey::diffie_hellman
-    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p256::PrivateKey::public_key
 )
 ecdsa_p384=(
     --include crate::mid::p384
     --start-from crate::mid::p384::PublicKey::decompress
+    --start-from crate::mid::p384::PublicKey::as_bytes_uncompressed
+    --start-from '{impl core::clone::Clone for crate::mid::p384::PublicKey}'
     --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}'
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}'
@@ -3780,13 +3785,15 @@ ecdsa_p384=(
     --start-from crate::mid::p384::StaticPrivateKey::from_bytes
     --start-from crate::mid::p384::PrivateKey::new_random
     --start-from crate::mid::p384::PrivateKey::diffie_hellman
-    --start-from crate::mid::p384::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p384::PrivateKey::public_key
 )
 nist=(
     "${ecdsa_p256[@]}"
     "${ecdsa_p384[@]}"
     --include crate::mid::p521
     --start-from crate::mid::p521::PublicKey::decompress
+    --start-from crate::mid::p521::PublicKey::as_bytes_uncompressed
+    --start-from '{impl core::clone::Clone for crate::mid::p521::PublicKey}'
     --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}'
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}'
@@ -3799,7 +3806,7 @@ nist=(
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
     --start-from crate::mid::p521::PrivateKey::diffie_hellman
-    --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p521::PrivateKey::public_key
 )
 # Key agreement's private keys, from their constructors to `agree`, and its
 # algorithms, on every target. The PKCS#8 encoders are opaque.
@@ -4874,6 +4881,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
+    --start-from crate::high::agreement::PublicKey::new \
     "${agreement_api[@]}" \
     --opaque 'crate::high::agreement::_::encode_scalar' \
     --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \

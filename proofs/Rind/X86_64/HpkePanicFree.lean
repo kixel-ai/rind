@@ -83,7 +83,7 @@ private theorem setup_div {sk : high.hpke.PrivateKey} (h : Runs)
 section Agreement
 
 variable {d : high.hpke.DhKem} {k : DhKey} {n : Nat} {pub : List U8 → Prop}
-  {ag : List U8 → DhResult → Prop}
+  {ag : DhPublic → DhResult → Prop}
 
 private theorem public_parse_total (h : Runs) (held : Held) (a : high.agreement.Algorithm) (b : Slice U8) :
     high.agreement.PublicKey.new a b ⦃ _ => True ⦄ := by
@@ -140,7 +140,7 @@ private theorem parsed_bound {peer : DhPublic} (hp : Parsed d b (.Ok peer)) : b.
       P384Decompress.decompress, P521.decompress, show xs.length ≠ 32 by omega,
       show xs.length ≠ 48 by omega, show xs.length ≠ 66 by omega,
       show xs.length ≠ 64 by omega, show xs.length ≠ 96 by omega, show xs.length ≠ 132 by omega,
-      show xs.length ≠ 31 by omega, show xs.length ≠ 55 by omega] at hp
+      show xs.length ≠ 31 by omega] at hp
 
 theorem decap_dh_panic_free (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
     (key : Key d k n pub ag) (pk : high.hpke.PublicKey) :
@@ -148,7 +148,7 @@ theorem decap_dh_panic_free (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
   by_cases hl : b.length ≤ 2 ^ 56
   · obtain ⟨r, he, p, _, hp⟩ := returned (decap_dh h held hr key pk hl)
     rcases p with peer | e
-    · obtain ⟨u, own, _, _, _, a, _, ha⟩ := hp
+    · obtain ⟨own, _, _, a, _, ha⟩ := hp
       rcases a with s | e
       · obtain ⟨sh, rfl, hs⟩ := ha
         exact setup_ok h he hs

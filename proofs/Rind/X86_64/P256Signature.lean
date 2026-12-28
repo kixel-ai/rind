@@ -30,9 +30,30 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) :
     mid.p256.StaticPrivateKey.public_key_uncompressed k ⦃ b => p256PublicKey (scNat k.scalar) b.val ⦄ := by
   obtain ⟨x, y, hq, hc⟩ := g_mult _ hk0 hk
-  have := public_key_uncompressed_spec h hvg k hk x y hq hc
-  refine WP.spec_mono this fun b ⟨h4, hxy⟩ => ⟨b.property, h4, ?_⟩
-  rw [hq, hxy]
+  unfold mid.p256.StaticPrivateKey.public_key_uncompressed
+  step with new_secret_spec h
+-- COPY-BEGIN assembly
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
+  obtain ⟨-, t, ht⟩ := hvg
+  simp only [ht, bind_ok]
+  rcases t with _ | vg
+  swap
+-- COPY-BEGIN x86_64
+  · apply WP.spec_mono (vg_public_key_spec h vg k hk x y hq hc)
+-- COPY-END x86_64
+  -- aarch64: · apply WP.spec_mono (hv.public_key h vg k hk x y hq hc)
+    rintro b ⟨hb4, hbc⟩
+    exact ⟨b.property, hb4, by rw [hq, hbc]⟩
+  simp only
+-- COPY-END assembly
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
+  step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
+  have hp : 0 < p256 := by simp [p256]
+  step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)
+    (by rw [hpt]; exact Nat.mod_lt _ hp) as ⟨b, hb4, hbc⟩
+  refine ⟨b.property, hb4, ?_⟩
+  rw [hq, hbc, hpt]
+  simp only [rinv_tomont _ hc.1, rinv_tomont _ hc.2.1]
 
 /-- The build of a signing key's cached public key: X9.62's uncompressed
 encoding of its scalar times G, in the first 65 bytes. -/

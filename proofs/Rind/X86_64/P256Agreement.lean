@@ -8,32 +8,28 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 namespace rind.x86_64
 
-/-- P-256 ECDH's outcome, for scalar `k` and the peer's encoded key: refused
-unless it is an X9.62 uncompressed point on the curve, with coordinates below
-`p256`, and otherwise the x-coordinate of `k` times that point, or a fault
-unless that is a finite point on the curve. -/
-def p256Agreement (k : Nat) (peer : List U8) (r : core.result.Result high.agreement.Secret error.Error) :
+/-- `peer` holds the validated P-256 point `P` on the curve. -/
+def p256Peer (peer : high.agreement.PublicKey) (P : P256Point) : Prop :=
+  ∃ pk : mid.p256.PublicKey, peer.point = .P256 pk ∧ p256OnCurve P ∧
+    p256Represents2 P (pairNat pk.point.xy.val)
+
+/-- P-256 ECDH's outcome, for scalar `k` and the peer's curve point `P`: the
+x-coordinate of `k` times `P`, or a fault unless that is a finite point on
+the curve. -/
+def p256Agreement (k : Nat) (P : P256Point) (r : core.result.Result high.agreement.Secret error.Error) :
     Prop :=
-  match peer.head? with
-  | none => r = .Err (.KeyRejected .WrongLength)
-  | some b0 =>
-    if b0 = 4#u8 then
-      if peer.length = 65 then
-        if p256OnCurve (some (x962Coords peer)) then
-          match p256Pow (some (x962Coords peer)) k with
-          | some (x, y) =>
-            if p256OnCurve (some (x, y)) then ∃ s, r = .Ok (.P256 s) ∧ beNat s.val = x
-            else r = .Err .Fault
-          | none => r = .Err .Fault
-        else r = .Err (.KeyRejected .NotOnCurve)
-      else r = .Err (.KeyRejected .WrongLength)
-    else r = .Err (.KeyRejected .Compressed)
+  match p256Pow P k with
+  | some (x, y) =>
+    if p256OnCurve (some (x, y)) then ∃ s, r = .Ok (.P256 s) ∧ beNat s.val = x
+    else r = .Err .Fault
+  | none => r = .Err .Fault
 
 /-- `key` is a P-256 key whose scalar is `d`, holding its public key: X9.62's
-uncompressed encoding of `d` times the generator. -/
+uncompressed encoding of `d` times the generator and its validated point. -/
 def p256Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
   ∃ k : mid.p256.PrivateKey, key.«private» = .P256 k ∧
     wordsNat k.scalar.val = d ∧
+    p256Peer key.«public» (p256Pow p256G d) ∧
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p256PublicKey d b.val ⦄
 
@@ -57,16 +53,19 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey)
     (hk : wordsNat k.scalar.val < n256) (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y))
     (hc : p256OnCurve (some (x, y))) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        b.length = 65 ∧ b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ ⦄ := by
+      p256Peer pk (some (x, y)) ∧
+        high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
+          b.length = 65 ∧ b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ ⦄ := by
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
-  step with public_key_uncompressed_spec h hvg k hk x y hq hc as ⟨a, ha4, hac⟩
+  step with public_key_spec h hvg k hk x y hq hc as ⟨pub, hpub⟩
+  step with public_as_bytes_spec h pub x y hpub as ⟨a, ha4, hac⟩
   step as ⟨sl, hsl⟩
   subst hsl
   have hlen : a.to_slice.len.val = 65 := by simp
   step as ⟨s, back, hs, hsl, hback⟩
   step as ⟨x', hx⟩
+  refine ⟨⟨pub, rfl, hc, hpub⟩, ?_⟩
   step as ⟨b, hb, hbl⟩
   have ha65 : (a.val).length = 65 := a.property
   have hz : (Array.repeat 133#usize 0#u8).val.length = 133 := (Array.repeat 133#usize 0#u8).property
@@ -92,24 +91,27 @@ theorem public_key_of_coords (d x y : Nat) (hq : p256Pow p256G d = some (x, y))
 theorem encode_public_key_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (algorithm : high.agreement.Algorithm)
     (hk0 : 0 < wordsNat k.scalar.val) (hk : wordsNat k.scalar.val < n256) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        p256PublicKey (wordsNat k.scalar.val) b.val ⦄ ⦄ := by
+      p256Peer pk (p256Pow p256G (wordsNat k.scalar.val)) ∧
+        high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
+          p256PublicKey (wordsNat k.scalar.val) b.val ⦄ ⦄ := by
   obtain ⟨x, y, hq, hc⟩ := g_mult _ hk0 hk
   exact WP.spec_mono (encode_public_spec h hvg k algorithm hk x y hq hc)
-    fun pk hpk => public_key_of_coords _ x y hq pk hpk
+    fun pk ⟨hpeer, hpk⟩ => ⟨hq ▸ hpeer, public_key_of_coords _ x y hq pk hpk⟩
 
 /-- A key and its public key, as `generate_on` and `load_on` keep them, are a `p256Key`. -/
 theorem private_key_spec (k : mid.p256.PrivateKey) (pk : high.agreement.PublicKey)
+    (hpeer : p256Peer pk (p256Pow p256G (wordsNat k.scalar.val)))
     (hpk : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
       p256PublicKey (wordsNat k.scalar.val) b.val ⦄) :
     p256Key (wordsNat k.scalar.val) { «private» := .P256 k, «public» := pk } :=
-  ⟨k, rfl, rfl, hpk⟩
+  ⟨k, rfl, rfl, hpeer, hpk⟩
 
 theorem load_scalar_spec (h : Runs) (hvg : RunsP256) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.load algorithm (.Scalar b) ⦃ r =>
       if b.length = 32 then
         if 0 < beNat b.val ∧ beNat b.val < n256 then
           ∃ k pk, r = .Ok (k, pk) ∧ wordsNat k.scalar.val = beNat b.val ∧
+            p256Peer pk (p256Pow p256G (beNat b.val)) ∧
             high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b' =>
               p256PublicKey (beNat b.val) b'.val ⦄
         else r = .Err (.KeyRejected .ScalarOutOfRange)
@@ -127,8 +129,8 @@ theorem load_scalar_spec (h : Runs) (hvg : RunsP256) (algorithm : high.agreement
       step with core.result.Result.Insts.CoreOpsTry.branch_Ok.spec as ⟨cf, hcf⟩
       subst hcf
       simp only
-      step with encode_public_key_spec h hvg k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpk⟩
-      exact ⟨k, pk, rfl, hk, hk ▸ hpk⟩
+      step with encode_public_key_spec h hvg k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpeer, hpk⟩
+      exact ⟨k, pk, rfl, hk, hk ▸ hpeer, hk ▸ hpk⟩
     · subst hr
       simp [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -161,9 +163,9 @@ theorem p256_generate
         ok (core.result.Result.Ok { «private» := p, «public» := pk } :
           core.result.Result high.agreement.PrivateKey error.Error)) ⦃ key => ∃ key', key = .Ok key' ∧ p256Key d key' ⦄ := by
     subst hk
-    step with P256.encode_public_key_spec h hvg k _ hd.1 hd.2 as ⟨pk, hpk⟩
+    step with P256.encode_public_key_spec h hvg k _ hd.1 hd.2 as ⟨pk, hpeer, hpk⟩
     simp only [high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.wrap, bind_ok, WP.spec_ok]
-    exact ⟨_, rfl, P256.private_key_spec k pk hpk⟩
+    exact ⟨_, rfl, P256.private_key_spec k pk hpeer hpk⟩
   rw [P256.generate_dispatch]
   unfold high.agreement.PrivateKey.generate_on
   simp only [high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.random]
@@ -200,11 +202,11 @@ theorem p256_from_scalar
   unfold high.agreement.PrivateKey.load_on
   step with load_scalar_spec h hvg _ b as ⟨r, hr⟩
   split_ifs at hr ⊢
-  · obtain ⟨k, pk, rfl, hk, hpk⟩ := hr
+  · obtain ⟨k, pk, rfl, hk, hpeer, hpk⟩ := hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
       WP.spec_ok]
-    exact ⟨_, rfl, hk ▸ P256.private_key_spec k pk (hk ▸ hpk)⟩
+    exact ⟨_, rfl, hk ▸ P256.private_key_spec k pk (hk ▸ hpeer) (hk ▸ hpk)⟩
   · subst hr
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -220,40 +222,37 @@ theorem p256_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : p256
       let pk ← high.agreement.PrivateKey.public_key key
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk) ⦃ b =>
       p256PublicKey d b.val ⦄ := by
-  obtain ⟨_, _, _, hpk⟩ := hkey
+  obtain ⟨_, _, _, _, hpk⟩ := hkey
   simpa [high.agreement.PrivateKey.public_key] using hpk
 
 namespace P256
 
 theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) (P : P256Point) (hpeer : p256Peer peer P) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
+      p256Agreement (wordsNat k.scalar.val) P r ⦄ := by
+  obtain ⟨pk, hpt, hon, hrep⟩ := hpeer
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree p256Agreement
-  step with public_from_x962_spec h peer as ⟨r, hr⟩
+  rw [hpt]
   simp only [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  rcases hb : peer.val.head? with _ | b0
-  · simp only [hb] at hr
-    subst hr
-    simp
-  · simp only [hb] at hr ⊢
-    by_cases h4 : b0 = 4#u8 <;> simp only [h4, ↓reduceIte] at hr ⊢
-    · by_cases hl : peer.length = 65 <;> simp only [hl, ↓reduceIte] at hr ⊢
-      · by_cases hon : p256OnCurve (some (x962Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
-        · obtain ⟨pk, rfl, hpk⟩ := hr
-          simp only
-          step with diffie_hellman_spec h hvg k pk _ hk hon hpk as ⟨r1, hr1⟩
-          rcases hq : p256Pow (some (x962Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
-            simp only [hq] at hr1 ⊢
-          · subst hr1; simp
-          · by_cases hc : p256OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-            · obtain ⟨s, rfl, hs⟩ := hr1
-              simp [hs]
-            · subst hr1; simp
-        · subst hr; simp
-      · subst hr; simp
-    · subst hr; simp
+  step with diffie_hellman_spec h hvg k pk P hk hon hrep as ⟨r1, hr1⟩
+  rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
+    simp only [hq] at hr1 ⊢
+  · subst hr1; simp
+  · by_cases hc : p256OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
+    · obtain ⟨s, rfl, hs⟩ := hr1
+      simp [hs]
+    · subst hr1; simp
+
+theorem agree_other_spec (k : mid.p256.PrivateKey) (peer : high.agreement.PublicKey)
+    (hother : ∀ pk, peer.point ≠ .P256 pk) :
+    high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
+      r = .Err .Unsupported ⦄ := by
+  unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree
+  cases hpt : peer.point with
+  | P256 pk => exact (hother pk hpt).elim
+  | _ => simp
 
 end P256
 
@@ -261,22 +260,32 @@ open P256
 
 /-! ## The agreement API, `high::agreement`, through its dispatch -/
 
-/-- A P-256 agreement with the peer's encoded public key: `p256Agreement` of
-this key's scalar, which `hd` holds below n, as `p256_generate` proves of a
-generated key and `from_bytes_spec` of one loaded from big-endian bytes of
-any length, as a PKCS#8 or SEC 1 load is (`p256_from_pkcs8`,
-`p256_from_sec1`). Its fault case never happens for a scalar in [1, n) if
-every finite point has order n, which `rind.spec.p256_order` proves for every
-finite on-curve point, though this theorem does not yet use it to rule the
-fault out. -/
+/-- A P-256 agreement with a validated P-256 peer public key: `p256Agreement`
+of this key's scalar and the peer's curve point `P`, which `hd` holds below n,
+as `p256_generate` proves of a generated key and `from_bytes_spec` of one
+loaded from big-endian bytes of any length, as a PKCS#8 or SEC 1 load is
+(`p256_from_pkcs8`, `p256_from_sec1`). Its fault case never happens for a
+scalar in [1, n) if every finite point has order n, which `rind.spec.p256_order`
+proves for every finite on-curve point, though this theorem does not yet use it
+to rule the fault out. -/
 theorem p256_agree
     (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
+    (hd : wordsNat k.scalar.val < n256) (peer : high.agreement.PublicKey) (P : P256Point)
+    (hpeer : p256Peer peer P) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
+      p256Agreement (wordsNat k.scalar.val) P r ⦄ := by
   rw [P256.agree_dispatch hk]
-  exact agree_spec h hvg k hd peer
+  exact agree_spec h hvg k hd peer P hpeer
+
+/-- A P-256 agreement with a peer public key for another algorithm is refused
+with `Error::Unsupported`. -/
+theorem p256_agree_other
+    (key : high.agreement.PrivateKey) (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
+    (peer : high.agreement.PublicKey) (hother : ∀ pk, peer.point ≠ .P256 pk) :
+    high.agreement.PrivateKey.agree key peer ⦃ r => r = .Err .Unsupported ⦄ := by
+  rw [P256.agree_dispatch hk]
+  exact agree_other_spec k peer hother
 
 /-- The shared secret's bytes are the ones `p256_agree` states. -/
 theorem p256_shared_secret (s : mid.p256.SharedSecret) :
