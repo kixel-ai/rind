@@ -2,8 +2,7 @@
 //! independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
-mod common;
-use common::der;
+use rind_test_support::vectors::der;
 
 mod mlkem {
     use aws_lc_rs::kem::{

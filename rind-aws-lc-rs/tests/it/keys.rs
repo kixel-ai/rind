@@ -10,6 +10,7 @@ use ours::signature::KeyPair as _;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use rind_aws_lc_rs as ours;
+use rind_test_support::vectors::der;
 use theirs::encoding::{AsBigEndian as _, AsDer as _};
 use theirs::signature::KeyPair as _;
 
@@ -591,19 +592,6 @@ fn refused() {
             }
         }
     }
-}
-
-/// A DER element tagged `tag` holding `contents`.
-fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
-    let len = contents.len();
-    let mut out = vec![tag];
-    match len {
-        0..=0x7f => out.push(len as u8),
-        0x80..=0xff => out.extend([0x81, len as u8]),
-        _ => out.extend([0x82, (len >> 8) as u8, len as u8]),
-    }
-    out.extend_from_slice(contents);
-    out
 }
 
 #[test]

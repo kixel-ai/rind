@@ -5,8 +5,7 @@ use rind::{
     Error,
     hmac::{legacy::*, *},
 };
-
-use crate::vectors::*;
+use rind_test_support::vectors::*;
 
 #[test]
 fn acvp() {
@@ -16,7 +15,7 @@ fn acvp() {
         ("HMAC-SHA2-384-2.0", &HMAC_SHA384),
         ("HMAC-SHA2-512-2.0", &HMAC_SHA512),
     ] {
-        for group in crate::vectors::acvp(name) {
+        for group in rind_test_support::vectors::acvp(name) {
             assert_eq!(group.str("testType"), "AFT");
             for test in group.tests() {
                 let key = Key::new(algorithm, &test.hex("key"));
@@ -110,10 +109,7 @@ fn cavp() {
         }
     }
 
-    process_cavp(
-        "../thirdparty/vectors/cavp/hmac/HMAC.rsp",
-        &mut Cavp::default(),
-    );
+    process_cavp("vectors/cavp/hmac/HMAC.rsp", &mut Cavp::default());
 }
 
 static ALGORITHMS: [&Algorithm; 4] = [&HMAC_SHA1, &HMAC_SHA256, &HMAC_SHA384, &HMAC_SHA512];

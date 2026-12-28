@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! A reader for BoringSSL's `FileTest` vector format, which aws-lc shares,
-//! for the files under `thirdparty/vectors`. The unit tests and
-//! `tests/it/aws_lc.rs` both include it.
+//! for the files under `thirdparty/vectors`.
+
+use super::open_zst;
 
 /// One test of a vector file: its attributes, and the bracketed
 /// instructions in force.
-pub(crate) struct Test {
+pub struct Test {
     path: String,
     line: usize,
     attributes: Vec<(String, String)>,
@@ -14,7 +15,7 @@ pub(crate) struct Test {
 }
 
 impl Test {
-    pub(crate) fn get(&self, name: &str) -> Option<&str> {
+    pub fn get(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
             .chain(&self.instructions)
@@ -22,13 +23,13 @@ impl Test {
             .map(|(_, v)| v.as_str())
     }
 
-    pub(crate) fn str(&self, name: &str) -> &str {
+    pub fn str(&self, name: &str) -> &str {
         self.get(name)
             .unwrap_or_else(|| panic!("{self}: no {name}"))
     }
 
     /// A value as bytes: a quoted string's, or else hex.
-    pub(crate) fn bytes(&self, name: &str) -> Vec<u8> {
+    pub fn bytes(&self, name: &str) -> Vec<u8> {
         let value = self.str(name);
         match value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
             Some(text) => text.as_bytes().to_vec(),
@@ -45,20 +46,9 @@ impl core::fmt::Display for Test {
 
 /// Reads every test of the vector file at `path` under `thirdparty/vectors`,
 /// in BoringSSL's `FileTest` format.
-pub(crate) fn tests(path: &str) -> Vec<Test> {
-    use std::io::Read;
-
-    let full = format!(
-        "{}/../thirdparty/vectors/{path}.zst",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let file = std::fs::File::open(&full).unwrap_or_else(|e| panic!("cannot open {full}: {e}"));
-    let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
-        .unwrap_or_else(|e| panic!("cannot decode {full}: {e}"));
-    let mut text = String::new();
-    decoder
-        .read_to_string(&mut text)
-        .unwrap_or_else(|e| panic!("cannot read {full}: {e}"));
+pub fn tests(path: &str) -> Vec<Test> {
+    let text = std::io::read_to_string(open_zst(&format!("vectors/{path}")))
+        .unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
 
     let mut tests = Vec::new();
     let mut instructions = Vec::new();
@@ -96,7 +86,7 @@ pub(crate) fn tests(path: &str) -> Vec<Test> {
         }
         attributes.push(split(line));
     }
-    assert!(!tests.is_empty(), "{full} has no tests");
+    assert!(!tests.is_empty(), "{path} has no tests");
     tests
 }
 

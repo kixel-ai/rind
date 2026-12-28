@@ -9,6 +9,7 @@
 
 use aws_lc_rs as theirs;
 use rind_aws_lc_rs as ours;
+use rind_test_support::vectors::{der as tlv, wycheproof};
 
 /// A curve: how its `SubjectPublicKeyInfo` names it, and its algorithms in
 /// both crates.
@@ -119,16 +120,6 @@ fn curves() -> [Curve; 3] {
             ),
         },
     ]
-}
-
-/// A DER element: `tag`, then `body`'s length and `body`.
-fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
-    let len = match body.len() {
-        len @ 0..=0x7f => vec![len as u8],
-        len @ 0x80..=0xff => vec![0x81, len as u8],
-        len => [&[0x82][..], &u16::try_from(len).unwrap().to_be_bytes()].concat(),
-    };
-    [&[tag][..], &len, body].concat()
 }
 
 fn unhex(hex: &str) -> Vec<u8> {
@@ -641,10 +632,6 @@ fn x25519_forms_match_aws_lc() {
 /// names.
 #[test]
 fn wycheproof_ecdh_matches_aws_lc() {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../thirdparty/vectors/wycheproof/testvectors_v1/"
-    );
     let curves = curves();
     for (file, curve) in [
         ("ecdh_secp256r1_test.json", &curves[0]),
@@ -654,18 +641,8 @@ fn wycheproof_ecdh_matches_aws_lc() {
         ("ecdh_secp521r1_test.json", &curves[2]),
         ("ecdh_secp521r1_ecpoint_test.json", &curves[2]),
     ] {
-        let path = format!("{dir}{file}.zst");
-        let f = std::fs::File::open(&path).unwrap();
-        let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
-        let json: serde_json::Value =
-            serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
         let mut count = 0;
-        for test in json["testGroups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|group| group["tests"].as_array().unwrap())
-        {
+        for test in wycheproof::<serde_json::Value>(file) {
             let public = unhex(test["public"].as_str().unwrap());
             let private = unhex(test["private"].as_str().unwrap());
             let shared = unhex(test["shared"].as_str().unwrap());

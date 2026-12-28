@@ -2,8 +2,7 @@
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
-mod common;
-use common::der;
+use rind_test_support::vectors::der;
 
 mod rsa {
     use std::sync::LazyLock;
@@ -23,6 +22,7 @@ mod rsa {
         SigningAlgorithm as RsaSigningAlgorithm, VerificationAlgorithm as RsaVerificationAlgorithm,
         sign, verify,
     };
+    use rind_test_support::vectors::wycheproof_groups;
 
     /// One padding and hash: each side's signing and verification constants.
     struct Scheme {
@@ -670,16 +670,7 @@ mod rsa {
             "rsa_pkcs1_1024_sig_gen_test.json",
             "rsa_pkcs1_2048_sig_gen_test.json",
         ] {
-            let path = format!(
-                "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}.zst",
-                env!("CARGO_MANIFEST_DIR")
-            );
-            let f = std::fs::File::open(&path).unwrap();
-            let decoder =
-                ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
-            let tests: serde_json::Value =
-                serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
-            for group in tests["testGroups"].as_array().unwrap() {
+            for group in wycheproof_groups::<serde_json::Value>(file) {
                 let hex = |value: &serde_json::Value| hex::decode(value.as_str().unwrap()).unwrap();
                 let der = hex(&group["keyAsn"]);
                 let modulus = hex(&group["privateKey"]["modulus"]);

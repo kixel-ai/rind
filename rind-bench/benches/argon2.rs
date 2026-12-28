@@ -1,8 +1,7 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
-use common::Dit;
+use rind_bench_common::Dit;
 use zeroize::Zeroize;
 
 const PASSWORD: &[u8] = b"password";
