@@ -160,14 +160,14 @@ private theorem roundLane (u : S) (j : Nat) (k : VReg) (mix : Bool) :
       a64_run [ne_eq]
       rfl
     · refine ⟨?_, ⟨⟨fun _ _ => rfl, ?_, rfl, rfl, rfl⟩, rfl⟩⟩
-      · simp [last, gcm8x192.aese_eq]
+      · simp [last, aesGcm.aese_eq]
       · intro r hr; simp only [List.mem_singleton] at hr; simp [hr]
   · apply runOf
     · rw [execBlock_acc]
       a64_run [ne_eq]
       rfl
     · refine ⟨?_, ⟨⟨fun _ _ => rfl, ?_, rfl, rfl, rfl⟩, rfl⟩⟩
-      · simp [step, last, gcm8x192.aese_eq, gcm8x192.aesMixColumns_eq]
+      · simp [step, last, aesGcm.aese_eq, aesGcm.aesMixColumns_eq]
       · intro r hr; simp only [List.mem_singleton] at hr; simp [hr]
 
 /-- An operation on each lane in turn, with the same second operand `k`. -/

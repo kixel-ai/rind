@@ -858,6 +858,13 @@
           devShells = {
             inherit hol-light;
 
+            artifact-cache = mkDevShell {
+              packages = [
+                pkgs.nodejs
+                pkgs.python3
+              ];
+            };
+
             default = mkDevShell {
               packages = with pkgs; [
                 rust-toolchain
@@ -1306,6 +1313,13 @@
           };
 
           packages = {
+            # Keep the executable a Python script for both direct SIGTERM
+            # delivery and callers that run python3 <path> --prepare-scratch.
+            lake-cache-sync = pkgs.runCommand "lake-cache-sync" { meta.mainProgram = "lake-cache-sync"; } ''
+              install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
+              sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
+            '';
+
             # Built on demand for the weekly check and published in the Linux cache.
             inherit nanoda con-leche;
 

@@ -1,6 +1,5 @@
 module
 public import RindIsa.Proven.AArch64.Aes
-public import RindIsa.Proven.AArch64.AesGcm
 public import RindIsa.Proven.AArch64.AesGcmShort
 public import RindIsa.Proven.AArch64.Bignum
 public import RindIsa.Proven.AArch64.ChaCha20Poly1305
@@ -21,7 +20,6 @@ namespace Rind.AArch64
 
 def proven : List Proven :=
   [functions.Aes,
-   functions.AesGcm,
    functions.AesGcmShort,
    functions.ChaCha20Poly1305,
    functions.GhashNeon,

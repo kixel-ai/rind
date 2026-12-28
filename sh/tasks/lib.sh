@@ -189,6 +189,7 @@ module ledger-test \
     tools='python3 git' check
 module prove-test \
     tools='python3 git flock curl' check
+module artifact-cache tools='python3 nix' check
 module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find git grep jq python3' check fix

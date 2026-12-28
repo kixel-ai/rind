@@ -636,14 +636,6 @@ files = [
 
 [[source]]
 license = "Apache-2.0"
-copyright = ["Copyright 2020-2022 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/verified-garbage/RindIsa/AArch64/AesGcm8x192.lean",
-  "rind/src/low/aarch64/aes_gcm/*192.*.s",
-]
-
-[[source]]
-license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
   "proofs/verified-garbage/RindIsa/AArch64/BnMulMont.lean",

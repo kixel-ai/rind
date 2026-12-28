@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 public import Rind.Aarch64.AsmRuns
 public import Rind.Aarch64.Taint
 public import Rind.Aes
@@ -34,13 +34,13 @@ private theorem inverse_byte (b : BitVec 8) :
 
 theorem aesd_eq (x : BitVec 128) :
     aesMapBytes aesInvSbox (aesInvShiftRows x) = invSubBytes (invShiftRows x) := by
-  simp only [aesMapBytes, aesInvShiftRows, invShiftRows, invSubBytes, gcm8x192.ofVBytes_eq,
-    gcm8x192.vbyte_eq, (inverse_byte _).1]
+  simp only [aesMapBytes, aesInvShiftRows, invShiftRows, invSubBytes, aesGcm.ofVBytes_eq,
+    aesGcm.vbyte_eq, (inverse_byte _).1]
 
 theorem aesimc_eq (x : BitVec 128) : aesInvMixColumns x = invMixColumns x := by
   rw [invMixColumns_eq]
-  simp only [aesInvMixColumns, aesMixWith, fips197InvMixColumns, gcm8x192.ofVBytes_eq,
-    gcm8x192.vbyte_eq, (inverse_byte _).2.1, (inverse_byte _).2.2.1, (inverse_byte _).2.2.2.1,
+  simp only [aesInvMixColumns, aesMixWith, fips197InvMixColumns, aesGcm.ofVBytes_eq,
+    aesGcm.vbyte_eq, (inverse_byte _).2.1, (inverse_byte _).2.2.1, (inverse_byte _).2.2.2.1,
     (inverse_byte _).2.2.2.2, Nat.mul_comm 4, Nat.add_comm _ (_ * 4)]
 
 /-- The shared round expressions of the assembly and the Rust callers. -/
@@ -155,7 +155,7 @@ private theorem aes (dec : Bool) (r k : VReg) (s : S) :
     Runs [roundOp dec r k] s (put s r (last dec (s.vg.v r) (s.vg.v k))) := by
   apply single
   cases dec <;> simp only [roundOp, last, Bool.false_eq_true, ↓reduceIte, Rind.AArch64.exec,
-    VG.AArch64.exec, VOp.eval, Option.map_some, gcm8x192.aese_eq, aesd_eq, put]
+    VG.AArch64.exec, VOp.eval, Option.map_some, aesGcm.aese_eq, aesd_eq, put]
 
 private theorem full (dec : Bool) (r k : VReg) (s : S) :
     Runs [roundOp dec r k, mix dec r] s
@@ -163,7 +163,7 @@ private theorem full (dec : Bool) (r k : VReg) (s : S) :
   apply Runs.append (a := [roundOp dec r k]) (b := [mix dec r]) (aes dec r k s)
   apply single
   cases dec <;> simp [mix, step, put, Rind.AArch64.exec, VG.AArch64.exec, VOp.eval,
-    gcm8x192.aesMixColumns_eq, aesimc_eq]
+    aesGcm.aesMixColumns_eq, aesimc_eq]
 
 private theorem put_keeps (s : S) (r : VReg) (v : BitVec 128) : Keeps s (put s r v) [r] [] := by
   unfold put; frame_solve
@@ -267,7 +267,7 @@ private theorem writeKeys_first (p : Addr) (keys : List (BitVec 128)) (k : Nat) 
   induction j with
   | zero => rfl
   | succ j ih =>
-    rw [writeKeys, writeKeys, ih (by omega), gcm8x192.write_commute]
+    rw [writeKeys, writeKeys, ih (by omega), aesGcm.write_commute]
     intro i hi
     bv_omega
 
@@ -359,7 +359,7 @@ private theorem rotate (x : BitVec 128) :
   apply eq_of_byte_eq
   intro i hi
   interval_cases i <;>
-    simp (config := { decide := true }) [gcm8x192.byte_ofVBytes, gcm8x192.vbyte_eq, shuffle,
+    simp (config := { decide := true }) [aesGcm.byte_ofVBytes, aesGcm.vbyte_eq, shuffle,
       byte_ofLanes32, wbyte_rotWord, wbyte_lane32] <;> rfl
 
 private theorem prefix_shift (x : BitVec 128) :
@@ -400,7 +400,7 @@ private theorem advance (s : S) (x : BitVec 128) (p : Addr) (m : Mem) (base : S)
   obtain ⟨h0, h1, h2, hp, hm, hw⟩ := h
   step_block [firstFour, h0, h1, h2, rotate,
     show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
+    aesGcm.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
     BitVec.setWidth_setWidth_of_le]
   exact ⟨update x (lane32 x 3) i hi, h1, h2, hp, hm, hw⟩
 
@@ -477,7 +477,7 @@ private theorem rotate192 (x : BitVec 128) :
   apply eq_of_byte_eq
   intro i hi
   interval_cases i <;>
-    simp (config := { decide := true }) [gcm8x192.byte_ofVBytes, gcm8x192.vbyte_eq, shuffle192,
+    simp (config := { decide := true }) [aesGcm.byte_ofVBytes, aesGcm.vbyte_eq, shuffle192,
       byte_ofLanes32, wbyte_rotWord, wbyte_lane32] <;> rfl
 
 private def Wide (base s : S) (mask a b : BitVec 128) (m : Mem) : Prop :=
@@ -494,7 +494,7 @@ private theorem four {s t : S} {mask a b : BitVec 128} {m : Mem}
   obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
   step_block [firstFour, ha, hb, hm, hz, rot,
     show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
+    aesGcm.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
     BitVec.setWidth_setWidth_of_le]
   exact ⟨update a w i hi, hb, hm, hz, hp, hmem, hw⟩
 
@@ -505,7 +505,7 @@ private theorem four256 {s t : S} {a b : BitVec 128} {m : Mem}
   obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
   step_block [lastFour, ha, hb, hz, VArr.esize,
     show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2]
+    aesGcm.aese_eq, (prefix_shift _).1, (prefix_shift _).2]
   simp only [Wide, v_setV, gpr_setV, mem_setV, wr_setV, reduceCtorEq, ↓reduceIte,
     ha, hm, hz, hp, hmem, hw, true_and, and_true]
   change xorPrefix b ^^^ shiftRows (subBytes (ofLanes32 fun _ => lane32 a 3)) = _

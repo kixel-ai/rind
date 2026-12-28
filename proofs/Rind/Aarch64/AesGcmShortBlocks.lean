@@ -258,8 +258,8 @@ theorem interleaved_ok (hn : n ≤ 14) (hn5 : 5 ≤ n) (s : S) {x P : BitVec 128
       Rind.AArch64.AesGcmShort.eor, vop, round, lastKey, VG.AArch64.addr, Nat.mul_mod_right,
       show 16 * n < 4096 * 16 by omega, ld, hl, v2, v3, h5, h6, h7, k0, k1, k2, k3, k4,
       show key 0 = .v16 from rfl, show key 1 = .v17 from rfl, show key 2 = .v18 from rfl,
-      show key 3 = .v19 from rfl, show key 4 = .v20 from rfl, gcm8x192.polyMul_eq, gcm8x192.vdword_zero,
-      gcm8x192.vdword_one, gcm8x192.ext_swap, gcm8x192.lo_swap, gcm8x192.hi_swap, swap_swap, Bool.false_eq_true]
+      show key 3 = .v19 from rfl, show key 4 = .v20 from rfl, aesGcm.polyMul_eq, aesGcm.vdword_zero,
+      aesGcm.vdword_one, aesGcm.ext_swap, aesGcm.lo_swap, aesGcm.hi_swap, swap_swap, Bool.false_eq_true]
     rfl
   · refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     · simp only [v_setV, ↓reduceIte, reduceCtorEq, accum, karaTerms]; ac_rfl
@@ -268,7 +268,7 @@ theorem interleaved_ok (hn : n ≤ 14) (hn5 : 5 ≤ n) (s : S) {x P : BitVec 128
       rw [show ∀ a b c d e f : BitVec 128, (a ^^^ b) ^^^ (c ^^^ d) ^^^ (e ^^^ f) =
         (a ^^^ c ^^^ e) ^^^ (b ^^^ d ^^^ f) from fun _ _ _ _ _ _ => by ac_rfl, ← kara_mid]
       ac_rfl
-    · simp only [v_setV, ↓reduceIte, gcm8x192.aese_eq, gcm8x192.aesMixColumns_eq]
+    · simp only [v_setV, ↓reduceIte, aesGcm.aese_eq, aesGcm.aesMixColumns_eq]
       rfl
     · simp only [v_setV, ↓reduceIte, reduceCtorEq]
     · unfold Keeps; a64_out

@@ -1,10 +1,10 @@
 module
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 public import Rind.GcmSpec
 @[expose] public section
 
 open rind.vale rind.simd rind.s2n Polynomial
-open rind.aarch64.gcm8x192 hiding swap_zero
+open rind.aarch64.aesGcm hiding swap_zero
 
 /-!
 # One reduction per group of eight blocks
