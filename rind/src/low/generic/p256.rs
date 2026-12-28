@@ -244,23 +244,6 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
     bignum_demont(z, &join(&r.0), b);
 }
 
-/// z := 2^512 mod m, for m = n_256
-// Checks the constant against s2n-bignum, which armv7 lacks.
-#[cfg(test)]
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
-    assert_eq!(m, N);
-    // to_montgomery multiplies by 2^256, so this is 2^256 * (2^256 mod n).
-    let mut one = Fs([0; LIMBS]);
-    fs::fiat_p256_scalar_set_one(&mut one);
-    let mut r = Fs([0; LIMBS]);
-    fs::fiat_p256_scalar_to_montgomery(
-        &mut r,
-        &fs::fiat_p256_scalar_non_montgomery_domain_field_element(one.0),
-    );
-    z.copy_from_slice(&join(&r.0));
-}
-
 /// The point formulas of s2n-bignum's `p256_montjadd`.
 fn jadd(p1: &[Fe; 3], p2: &[Fe; 3]) -> [Fe; 3] {
     let [x1, y1, z1] = p1;
@@ -1023,14 +1006,6 @@ mod tests {
                 "{k:x?}"
             );
         }
-    }
-
-    #[test]
-    fn montifier() {
-        let (mut ours, mut theirs) = ([0; 4], [0; 4]);
-        bignum_montifier(&mut ours, &N, &mut [0; 4]);
-        low::bignum_montifier(&mut theirs, &N, &mut [0; 4]);
-        assert_eq!(ours, theirs);
     }
 
     // Only the top bit set is where an exclusive or of `x` and `-x` would

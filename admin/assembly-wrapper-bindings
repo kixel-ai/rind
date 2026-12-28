@@ -65,7 +65,6 @@ def sha2():
                 (256, "nohw", "scalar256", ""),
                 (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
                 (256, "avx", "avx", ",_token:super::cpu::HaveAvx"),
-                (512, "nohw", "scalar512", ""),
             ]]
 
 
@@ -170,6 +169,7 @@ class Call:
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
     # Each constructor and the type of its calls. aarch64's `release` runs the words of the release build.
     RUNS = {"call": ("call", "abi.Call asm.I"), "usize": ("usize", "abi.Call asm.I"),
+            "kraken": ("kraken.Call.mk", "kraken.Call"),
             "release": ("call", "aapcs64.Call"), "releaseUsize": ("callUsize", "aapcs64.Call"),
             "releaseWith": ("callWith", "aapcs64.Call")}
 
@@ -234,6 +234,8 @@ class Call:
         if kind == "word":
             block = f"BitVec.fromLEBytes (bytes {name})"
             return f".imm (({block}{f' >>> {64 * align[0]}' if align[0] else ''}).setWidth 64)"
+        if kind == "static":
+            return f".ref ({name}.flatMap BitVec.toLEBytes) {align[0]}"
         held = {"ref": f"ref (bytes {name})", "local": f"ref (bytes {name})",
                 "mut": f"refMut (bytes {name})", "out": f"out {name}"}[kind]
         return f".{held}" + (f" {align[0]}" if align[0] != 1 else "")
@@ -249,7 +251,14 @@ class Call:
         """The call, with a proof that any bytes it writes are a result."""
         release = self.run.startswith("release")
         name_of = (lambda reg: reg[1:]) if release else (lambda reg: "." + reg)
-        args = [f"({name_of(reg)}, {self.argument(value)})" for reg, value in self.operands]
+        kraken = self.run == "kraken"
+
+        def place(reg, value):
+            if kraken:
+                return f'.symbol "{reg}"' if value[0] == "static" else f".reg .{reg}"
+            return name_of(reg)
+
+        args = [f"({place(reg, value)}, {self.argument(value)})" for reg, value in self.operands]
         args = [*(arg + "," for arg in args[:-1]), args[-1] + "]"]
         args[0] = "    args := [" + args[0]
         fields = "".join(f"\n{self.fill([f'    {field} :=', *value.split()], '      ')}"
@@ -259,12 +268,13 @@ class Call:
         # A tactic block's proof becomes a lemma of its own, so the rule names only its statement.
         by = "by exact " if release else ""
         onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [{'held, writable' if release else 'contents, refMuts'}, memoryBytes])"
-        code = release_code(self.program) if release else f'(registered_program% "{self.program}")'
+        builder = self.RUNS[self.run][0]
+        code = self.program if kraken else release_code(self.program) if release else f'(registered_program% "{self.program}")'
         copies = ", ".join(f"({name_of(reg)}, {name_of(first)})" for reg, first in self.copies)
         value = f"fun out (r : {self.returned}) => (r, out)" if self.returned else "fun out (_ : Unit) => out"
         value = f"\n    ({value})" + (f" [{copies}]" if copies else "") if self.run == "releaseWith" else ""
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
-  CallDesc.{self.RUNS[self.run][0]} ({self.lean} {" ".join(self.params)})
+  {builder if kraken else "CallDesc." + builder} ({self.lean} {" ".join(self.params)})
     {code}{f" {name_of(self.result)}" if self.result else ""} {{
 {self.fill(args, "      ")}{fields}
     onto := {by}fun _ _ => {onto} }}{value}"""
@@ -460,7 +470,7 @@ def record(module, name):
 
 
 def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None,
-                  bound=None, lengths=None, **extra):
+                  bound=None, lengths=None, kraken=None, **extra):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
@@ -624,6 +634,16 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     linked = {"=sym " in statement for statement in callee["body"]}
     if len(linked) != 1:
         raise ValueError(f"{path}: unsupported statics of {symbol}")
+    if kraken:
+        held, aligns = kraken
+        expect(symbol, (x86, copies, pushed, extra, bound), (True, [], [], {}, None))
+        for statement in callee["body"]:
+            expect(symbol, re.findall(r"(\w+)=sym ([\w:]+)", statement), [(key, key) for key in aligns])
+        expect(symbol, aligned_statics(module, path, symbol), {program: {f"{path}::{k}": a for k, a in aligns.items()}})
+        operands += [(key, ("static", f"kraken.{held}.{key}", align)) for key, align in aligns.items()]
+        fields = {"stack": str(stack), "clobbers": "kraken.volatile"}
+        lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
+        return checks, Call(lean, f"kraken.{held}.code", params, operands, fields, run="kraken", lengths=lengths)
     if x86:
         # A routine's callees are registered with the statics they read themselves.
         read = aligned_statics(module, path, symbol)
@@ -663,7 +683,11 @@ class Linkage:
         """Link one Rust call through its target's `CallDesc`."""
         family = self.family
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64Result" if call.run == "releaseWith" else "Aapcs64"
-        self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
+        self.modules.update(["Rind.CallLayout", module])
+        if call.run == "kraken":
+            self.modules.add(f"Rind.X86_64.Release.{call.program.split('.')[1]}")
+        else:
+            self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.AssemblyAxiom"])
         if call.run.startswith("release"):
             self.modules.add(f"Rind.Aarch64.Release.{family}")
         ty = Call.RUNS[call.run][1]
@@ -698,6 +722,10 @@ class Linkage:
         relation = family + "Linked"
         pattern = (rf"^axiom\s+{rule}\.{re.escape(family.lower())}\s+" r"(?:\{[^{}]*\}\s*)+:\s+"
                    rf"{re.escape(relation)}\s+c\s+→\s+abi\.Sound\s+c\s*$")
+        if self.run == "kraken.Call":
+            pattern = (rf"^axiom\s+{rule}\.{family.lower()}\s+"
+                       r"\{α\}\s+\[abi\.Layout α\]\s+\{c : kraken\.Call α\}\s*:\s+"
+                       rf"{relation}\s+c\s+→\s+kraken\.Sound\s+c\s*$")
         if name not in allowed or not re.search(pattern, abi, re.M):
             raise ValueError(f"{relation} needs an allowed ABI rule {'.'.join(name)} over that relation")
 
@@ -707,7 +735,7 @@ class Linkage:
         lines = ["module", "-- Generated by admin/assembly-wrapper-bindings from Rust operands."]
         lines.extend(f"public import {m}" for m in sorted(self.modules))
         lines.extend(["@[expose] public section", "", "open Aeneas Aeneas.Std VG", f"namespace rind.{ns}",
-                      "open abi" if self.run is None else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
+                      "open abi" if self.run in (None, "kraken.Call") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
         for name, (fields, size) in self.records.items():
             short = name.rsplit(".", 1)[1]
             lines.extend([f"/-- `{short}` holds its fields in order. The padding after them says nothing. -/",
@@ -717,7 +745,7 @@ class Linkage:
                           f"@[simp] theorem size_{short} : Fixed.size {name} = {size} := rfl", ""])
         lines.append("\n\n".join(self.layouts))
         family, entries = self.family, self.entries
-        call = self.run
+        call = "[Layout α] → " + self.run if self.run == "kraken.Call" else self.run
         index = ["{σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →",
                  "    abi.Invocation σ ω α Code run → Prop where"] if self.run is None else [
                      f"{{α : Type}} → {call} α → Prop where"]
@@ -912,6 +940,20 @@ def sha1(source):
                                  "sha1_block_data_order_nohw", stack=40 + 72 + 63, unsafe=True)
     expect("compress_nohw", checks, [])
     return call
+
+
+def sha512(source):
+    """Describe x86_64's integer SHA-512, whose code pushes six registers, reserves 160 bytes
+    and aligns the stack to 64."""
+    module = rust.parse(source, "x86_64")
+    expect("K512", (module["records"].get("Table"), sum(item.startswith("static K512:Table=") for item in module["items"])), ({
+        "repr": ["repr(C,align(64))"], "generics": "", "fields": [[None, "[u64;164]"]],
+    }, 1))
+    checks, call = function_call(module, "rind::low::x86_64::sha512", "compress_nohw", "sha512_block_data_order_nohw",
+                                 stack=48 + 160 + 63, unsafe=True, kraken=("Sha512Nohw", {"K512": 64}))
+    expect("compress_nohw", checks, [])
+    return call, allowed(source, "compress_nohw", "`blocks` must hold at least one whole block.",
+                         ["(hsome : 128 ≤ blocks.length)"])
 
 
 def point_select(source):

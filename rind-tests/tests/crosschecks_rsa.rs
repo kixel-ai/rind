@@ -143,9 +143,10 @@ mod rsa {
     // that are not a whole number of words, and a 33-bit public exponent,
     // 2^32 + 1. At 2049 bits PSS's encoded message is a byte shorter than the
     // modulus, at 2050 bits it masks seven top bits, and 2056 bits is a whole
-    // number of bytes. Key generation is slow under emulation, so there is
+    // number of bytes. 2560 bits gives primes of 20 words, a multiple of four
+    // but not of eight. Key generation is slow under emulation, so there is
     // one of each.
-    static THEIRS: LazyLock<[KeyPair; 5]> = LazyLock::new(|| {
+    static THEIRS: LazyLock<[KeyPair; 6]> = LazyLock::new(|| {
         [
             KeyPair::generate(KeySize::Rsa2048).unwrap(),
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der"))
@@ -153,6 +154,8 @@ mod rsa {
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2050.pkcs8.der"))
                 .unwrap(),
             KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2056.pkcs8.der"))
+                .unwrap(),
+            KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2560.pkcs8.der"))
                 .unwrap(),
             KeyPair::from_pkcs8(include_bytes!(
                 "../../rind/src/high/rsa/rsa2048-e33.pkcs8.der"

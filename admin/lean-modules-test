@@ -522,7 +522,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
     for state, want in [
         ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0),
+        ("changed=main modules=(Rind.Keccak) checks=(isa)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
     ]:

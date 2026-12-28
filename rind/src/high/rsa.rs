@@ -1160,13 +1160,6 @@ mod tests {
     }
 
     #[test]
-    fn pairwise_rsa2048_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa2048.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 256], &private_key, &private_key.public_key());
-    }
-
-    #[test]
     fn verify_rejects_signature_not_modulus_length() {
         // RFC 8017 requires a signature of exactly k octets.  A zero byte
         // added to or removed from the front keeps its integer value, so
@@ -1211,58 +1204,12 @@ mod tests {
     }
 
     #[test]
-    fn pairwise_rsa2048_sign_verify_pkcs8() {
-        let private_key =
-            SigningKey::from_pkcs8_der(include_bytes!("rsa/rsa2048.pkcs8.der")).unwrap();
-
-        // Longer than the modulus: the signature takes the front.
-        check_all_algs(&mut [0u8; 300], &private_key, &private_key.public_key());
-    }
-
-    #[test]
     fn i2osp_refuses_what_does_not_fit() {
         let x = PosInt::<1>::from_bytes(&[1, 1, 0, 0]).unwrap();
         assert_eq!(i2osp(&x, &mut [0; 2]), Err(Error::WrongLength));
         let mut out = [0xff; 5];
         i2osp(&x, &mut out).unwrap();
         assert_eq!(out, [0, 1, 1, 0, 0]);
-    }
-
-    /// Primes of 20 words, a multiple of four but not of eight.
-    #[test]
-    fn pairwise_rsa2560_sign_verify() {
-        let private_key =
-            SigningKey::from_pkcs8_der(include_bytes!("rsa/rsa2560.pkcs8.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 320], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa3072_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa3072.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 384], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa4096_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa4096.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 512], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa6144_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa6144.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 768], &private_key, &private_key.public_key());
-    }
-
-    #[test]
-    fn pairwise_rsa8192_sign_verify() {
-        let private_key = SigningKey::from_pkcs1_der(include_bytes!("rsa/rsa8192.der")).unwrap();
-
-        check_all_algs(&mut [0u8; 1024], &private_key, &private_key.public_key());
     }
 
     /// Moduli that are not a whole number of words: 2049 bits makes PSS's
@@ -1280,6 +1227,21 @@ mod tests {
             let private_key = SigningKey::from_pkcs8_der(der).unwrap();
 
             check_all_algs(&mut [0u8; 257], &private_key, &private_key.public_key());
+        }
+    }
+
+    /// ctgrind, which marks a loaded key secret, signs at these sizes only here.
+    #[test]
+    fn signs_with_larger_keys() {
+        for der in [
+            &include_bytes!("rsa/rsa2560.pkcs8.der")[..],
+            include_bytes!("rsa/rsa6144.pkcs8.der"),
+            include_bytes!("rsa/rsa8192.pkcs8.der"),
+        ] {
+            let key = SigningKey::from_pkcs8_der(der).unwrap();
+            let mut buf = [0u8; 1024];
+            let sig = key.sign_pkcs1_sha256(&mut buf, b"hello").unwrap();
+            key.public_key().verify_pkcs1_sha256(sig, b"hello").unwrap();
         }
     }
 

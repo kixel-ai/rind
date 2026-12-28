@@ -97,7 +97,7 @@ class Selection(unittest.TestCase):
             "admin/lean_foundations.py", "admin/ledger", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust])
-        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_drop_listings(self):
         # What decides the release drop code, or the proofs' copy of it, but not the theorems on it. A pull
