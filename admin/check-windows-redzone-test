@@ -149,6 +149,86 @@ class WindowsRedzoneTests(unittest.TestCase):
         self.assertIs(mod.eval_cfg_windows('target_os = "linux"'), False)
         self.assertIsNone(mod.eval_cfg_windows('feature = "something"'))
 
+    def test_cfg_malformed_inputs_return_none(self) -> None:
+        malformed = [
+            "all(=)",
+            "any(=)",
+            "not(=)",
+            "all(,)",
+            "all(()))",
+            'all("windows")',
+            'all(target_os = "linux", =)',
+            'any(target_os = "windows", =)',
+            'all(target_os = "windows"',
+            "all(target_os = windows)",
+            'all(target_os = "windows" target_arch = "x86_64")',
+        ]
+        for expr in malformed:
+            with self.subTest(expr=expr):
+                self.assertIsNone(mod.eval_cfg_windows(expr))
+
+    def test_inner_cfg_and_cfg_attr_attributes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "unix_file.s").write_text("\tmovq\t%rax, -8(%rsp)\n", encoding="utf-8")
+            (root / "unix_file.rs").write_text(
+                """
+                #![cfg(not(target_os = "windows"))]
+
+                unsafe fn gated_inline() {
+                    core::arch::asm!("movq %rax, -8(%rsp)", options(att_syntax));
+                }
+
+                #[unsafe(naked)]
+                unsafe extern "sysv64" fn gated_include() {
+                    core::arch::naked_asm!(include_str!("unix_file.s"), options(att_syntax));
+                }
+                """,
+                encoding="utf-8",
+            )
+            (root / "scoped_mods.rs").write_text(
+                """
+                mod unix_mod {
+                    #![cfg(not(target_os = "windows"))]
+
+                    pub unsafe fn skipped() {
+                        core::arch::asm!("movq %rax, -8(%rsp)", options(att_syntax));
+                    }
+                }
+
+                mod cfg_attr_disabled {
+                    #![cfg_attr(target_os = "windows", cfg(any()))]
+
+                    pub unsafe fn skipped() {
+                        core::arch::asm!("movq %rax, -8(%rsp)", options(att_syntax));
+                    }
+                }
+
+                mod cfg_attr_non_windows_pred {
+                    #![cfg_attr(target_os = "linux", cfg(any()))]
+
+                    pub unsafe fn still_checked() {
+                        core::arch::asm!("movq %rax, -8(%rsp)", options(att_syntax));
+                    }
+                }
+
+                mod win_mod {
+                    #![cfg(not(target_vendor = "apple"))]
+
+                    pub unsafe fn checked() {
+                        core::arch::asm!("movq %rbx, -16(%rsp)", options(att_syntax));
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+            violations, s_count, inline_count = mod.check_tree(root)
+            self.assertEqual(s_count, 0)
+            self.assertEqual(inline_count, 2)
+            self.assertEqual(len(violations), 2, f"expected 2 violations, got {violations}")
+            self.assertTrue(any("-8(%rsp)" in v for v in violations))
+            self.assertTrue(any("-16(%rsp)" in v for v in violations))
+
     def test_unfixed_tree_fails_and_fixed_tree_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

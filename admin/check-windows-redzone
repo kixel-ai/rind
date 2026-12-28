@@ -110,10 +110,17 @@ def eval_cfg_windows(expr: str) -> bool | None:
             idx += 1
             args: list[bool | None] = []
             while idx < len(tokens) and tokens[idx] != ("SYM", ")"):
+                before = idx
                 args.append(parse())
+                if idx == before:
+                    return None
                 if idx < len(tokens) and tokens[idx] == ("SYM", ","):
                     idx += 1
-            idx += idx < len(tokens) and tokens[idx] == ("SYM", ")")
+                elif idx < len(tokens) and tokens[idx] != ("SYM", ")"):
+                    return None
+            if idx >= len(tokens) or tokens[idx] != ("SYM", ")"):
+                return None
+            idx += 1
             if name == "not":
                 return None if (len(args) != 1 or args[0] is None) else (not args[0])
             if name == "all":
@@ -138,6 +145,50 @@ def combines_windows(cfgs: list[str]) -> bool:
     return all(eval_cfg_windows(c) is not False for c in cfgs)
 
 
+def _split_attr_args(text: str) -> list[str]:
+    """Split comma-separated attribute arguments at top-level delimiter depth."""
+    parts: list[str] = []
+    start = 0
+    depth = 0
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            part = text[start:i].strip()
+            if part:
+                parts.append(part)
+            start = i + 1
+        i += 1
+    tail = text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def extract_attr_cfgs(attr_text: str) -> list[str]:
+    """Extract active Windows cfg(...) predicates from a cfg or cfg_attr attribute body."""
+    if m := re.fullmatch(r"cfg\s*\((.*)\)", attr_text, re.DOTALL):
+        return [m.group(1).strip()]
+    if m := re.fullmatch(r"cfg_attr\s*\((.*)\)", attr_text, re.DOTALL):
+        args = _split_attr_args(m.group(1))
+        if len(args) >= 2 and eval_cfg_windows(args[0]) is True:
+            cfgs: list[str] = []
+            for sub_attr in args[1:]:
+                cfgs.extend(extract_attr_cfgs(sub_attr))
+            return cfgs
+    return []
+
+
 # ---------------------------------------------------------------------------
 # Lightweight Rust scanner for asm!/naked_asm! and #[cfg(...)] attributes
 # ---------------------------------------------------------------------------
@@ -150,6 +201,7 @@ _RUST_TOK_RE = re.compile(
     | (?P<RAWSTR>b?r(?P<HASH>\#*)"(?P<RAWBODY>.*?)"(?P=HASH))
     | (?P<STR>b?"(?P<STRBODY>(?:\\.|[^"\\])*)")
     | (?P<CHAR>'(?:\\(?:'|[^\n']{1,6})|[^'\\\n])')
+    | (?P<INNER_ATTR>\#!\[)
     | (?P<ATTR>\#\[)
     | (?P<ID>[A-Za-z_][A-Za-z0-9_]*)
     | (?P<SYM>.)
@@ -201,7 +253,7 @@ def tokenize_rust(source: str) -> list[Token]:
         elif kind == "CHAR":
             tokens.append((start_line, "OTHER", "'"))
             i = m.end()
-        elif kind == "ATTR":
+        elif kind in ("ATTR", "INNER_ATTR"):
             depth, j = 1, m.end()
             while j < n and depth > 0:
                 c = source[j]
@@ -218,7 +270,7 @@ def tokenize_rust(source: str) -> list[Token]:
                 depth += (c == "[") - (c == "]")
                 line += c == "\n"
                 j += 1
-            tokens.append((start_line, "ATTR", source[m.end() : j - 1].strip()))
+            tokens.append((start_line, kind, source[m.end() : j - 1].strip()))
             i = j
         else:
             tokens.append((start_line, kind, raw))
@@ -369,22 +421,24 @@ def parse_asm_sites(
     subdir_names = {p.name for p in rs_path.parent.iterdir() if p.is_dir()} if rs_path.parent.is_dir() else set()
     referenced_subdirs = sorted({tok[2] for tok in tokens if tok[1] == "STR" and tok[2] in subdir_names})
 
-    scope_cfgs: list[list[str]] = []
+    scope_cfgs: list[list[str]] = [[]]
     pending_cfgs: list[str] = []
 
     i = 0
     while i < len(tokens):
         _, kind, text = tokens[i]
         if kind == "ATTR":
-            if m := re.fullmatch(r"cfg\s*\((.*)\)", text, re.DOTALL):
-                pending_cfgs.append(m.group(1).strip())
+            pending_cfgs.extend(extract_attr_cfgs(text))
+            i += 1
+        elif kind == "INNER_ATTR":
+            scope_cfgs[-1].extend(extract_attr_cfgs(text))
             i += 1
         elif kind == "SYM" and text == "{":
             scope_cfgs.append(pending_cfgs)
             pending_cfgs = []
             i += 1
         elif kind == "SYM" and text == "}":
-            if scope_cfgs:
+            if len(scope_cfgs) > 1:
                 scope_cfgs.pop()
             pending_cfgs = []
             i += 1
