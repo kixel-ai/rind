@@ -13,7 +13,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 The `p256_ecdsa_*` theorems state what the signature API's `ecdsa` module
 returns for `P256_SHA256_FIXED`, and verifies for `P256_SHA256_ASN1`, whose
-DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA, through the
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec.Nist`'s ECDSA, through the
 dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-256 as
 `Rind.X86_64.Hmac` states it. A signing key checks its public key as
 `Rind.X86_64.P256KeyCheck` states. `admin/prove` writes the aarch64 proof

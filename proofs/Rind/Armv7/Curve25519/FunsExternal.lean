@@ -1,7 +1,9 @@
 module
+public import Rind.Armv7.Curve25519.AssemblyExternal
+public import Rind.Armv7.DerLink
 public import Rind.Armv7.Funs
 public import Rind.Armv7.Curve25519.Types
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result
 
 namespace rind.armv7.curve25519

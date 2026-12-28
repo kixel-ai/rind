@@ -24,11 +24,11 @@ Poly1305 update wrappers.
 literal for Lean to elaborate; and the `Held` hypothesis on `Cell`, which
 Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
-`Rind/Core.lean` on the other standard-library items, which Aeneas's library
+`Rind/Core/` on the other standard-library items, which Aeneas's library
 has no model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `{X86_64,Aarch64}/ChaCha20/FunsExternal`
 models `VgState::uninit` as returning bytes no proof can read, since Rust does not
-say what they are. `X86_64/FunsExternal`
+say what they are. `X86_64/DerLink`
 takes each `Curve::oid` from DER's own translation.
 
 `HeaderProtectionKey` reaches each cipher's `Mask` impl through function

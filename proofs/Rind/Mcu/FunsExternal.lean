@@ -1,9 +1,13 @@
 module
-public import Aeneas
-public import Rind.Mcu.DerLink
+public import Rind.Core.Basic
+public import Rind.Core.Num
+public import Rind.Core.Random
 public import Rind.Hide
+public import Rind.Mcu.Types
+public import Rind.Mcu.Hash.FunsExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
+
 set_option linter.dupNamespace false
 
 /-!
@@ -77,16 +81,5 @@ opaque low.entry.Entry.assert_held : Result Unit := ok ()
 /-- The wipe in Poly1305's drop. Aeneas ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
-
-/-! SHA-3, whose sponge this translation leaves out. -/
-
-opaque mid.sha3.Sha3Context.new
-  (R : Std.Usize) (OUT : Std.Usize) : Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.update {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Slice Std.U8 → Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.finish {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Result (Array Std.U8 OUT)
 
 end rind.mcu

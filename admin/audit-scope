@@ -52,15 +52,15 @@ OUT = (
 # by name, from proofs/README.md; proofs/ledger/ is authoritative.
 LEAN_MODEL = re.compile(
     # ArmPilot and Kraken both have Compare and Simd proofs.
-    r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|SimdTypes|Avx512Vectors|Lanes512)\.lean$"
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Step|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
-    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallDesc|Leakage|Aarch64/Machine|X86_64/Kraken/Call|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
+    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallDesc|Leakage|ChaChaLeakage|Aarch64/Machine|X86_64/Kraken/Call|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
-    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|Vale)\.lean$"
+    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rfc8439|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|Vale)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
+    r"|^proofs/Rind/(Core/\w+|Spec/\w+|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|HaclCurve25519|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|HaclRfc8439|S2nMlKem"
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
     r"|/(RsaOaepApi|GcmKey|AesGcmModel|AesGcmBytes)\.lean$"

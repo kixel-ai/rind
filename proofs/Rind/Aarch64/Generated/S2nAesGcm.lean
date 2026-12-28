@@ -5,8 +5,8 @@ module
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.AesGcmBytes
 public import Rind.S2nGcm
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.aarch64

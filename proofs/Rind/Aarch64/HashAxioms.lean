@@ -44,9 +44,10 @@ public import Rind.Aarch64.DigestApi
 import Rind.Aarch64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
+import all Rind.Aarch64.Hash.FunsExternal
 import Rind.Aarch64.HashWitnesses
 import Rind.Aarch64.Sha256Witnesses
-@[expose] public section
+public section
 set_option rind.requireWitness true
 open rind.aarch64
 

@@ -1,4 +1,5 @@
 module
+public import Rind.Portable.DerLink
 public import Rind.Portable.Funs
 public import Rind.Portable.Rsa.Types
 @[expose] public section

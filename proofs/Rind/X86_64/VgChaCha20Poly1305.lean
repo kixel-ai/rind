@@ -4,7 +4,7 @@ public import Rind.X86_64.Abi.VgChaCha20Poly1305
 public import Rind.X86_64.ChaCha20.Funs
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Poly1305
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -15,8 +15,8 @@ On a CPU that passes `HaveIfmaForVgChaCha20Poly1305`'s check,
 pyca/verified-garbage's (VG's) `vg_chacha20_poly1305_seal_ifma` and
 `vg_chacha20_poly1305_open_ifma`, each behind one wrapper, whose contracts
 the two proofs use over VG's spec, `Spec/ChaCha20Poly1305.lean`.
-`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Spec`'s RFC 8439, so the
-theorems here state the one pass in `Rind.Spec`'s terms. Each theorem states
+`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Exec.Rfc8439`'s RFC 8439, so the
+theorems here state the one pass in `Rind.Exec.Rfc8439`'s terms. Each theorem states
 only what its wrapper returns, not VG's wipe of its stack scratch and
 registers, its memory safety, or that it runs in constant time.
 

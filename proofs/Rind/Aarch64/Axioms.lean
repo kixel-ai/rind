@@ -54,6 +54,9 @@ public import Rind.Aarch64.VgPbkdf2Audit
 public import Rind.Aarch64.Pbkdf2Audit
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
+import all Rind.Aarch64.Curve25519.AssemblyExternal
+import all Rind.Aarch64.Hash.FunsExternal
+import all Rind.Aarch64.Nist.AssemblyExternal
 public import Rind.Aarch64.AssemblyWitnesses
 public import Rind.Aarch64.ChaChaApiWitnesses
 public import Rind.Aarch64.EcdsaPublicWitnesses
@@ -164,7 +167,7 @@ run_cmd do
   for other in [``compare16Call, ``chacha20_init_call, ``short192SealCall, ``short192OpenCall] do
     if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
 
-@[expose] public section
+public section
 set_option rind.requireWitness true
 open rind.aarch64
 

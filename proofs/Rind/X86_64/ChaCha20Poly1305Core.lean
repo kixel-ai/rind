@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.ChaCha
 public import Rind.Slice
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes

@@ -1,5 +1,5 @@
 module
-public import Rind.Core
+public import Rind.Core.Basic
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

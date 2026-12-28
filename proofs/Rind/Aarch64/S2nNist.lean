@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Nist.AssemblyExternal
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nNist
 import Rind.Aarch64.MixAddBridge
@@ -7,7 +8,7 @@ public import Rind.Nist
 public import Rind.P256Table
 import Rind.P384Group
 import Rind.P521Group
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

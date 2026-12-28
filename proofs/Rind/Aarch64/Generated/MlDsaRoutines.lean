@@ -8,8 +8,8 @@ public import Rind.Aarch64.Rejection
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
 public import Rind.S2nMlDsa
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.aarch64

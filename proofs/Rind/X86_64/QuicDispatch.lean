@@ -155,3 +155,23 @@ def aead.quic.HeaderProtectionKey.mask (self : aead.quic.HeaderProtectionKey)
   | .ChaCha20 key => aead.quic.Masker.mask mid.chacha20.ChaCha20.Insts.RindAeadQuicMask key sample
 
 end rind.x86_64.symmetric
+
+namespace rind.x86_64
+open rind.x86_64.symmetric rind.x86_64.chacha20
+
+/-- A ChaCha20 header-protection key is refused unless it is 32 bytes, and
+otherwise holds them. -/
+theorem chacha20_new (key : Slice U8) :
+    aead.quic.HeaderProtectionKey.new aead.quic.CHACHA20 key ⦃ r =>
+      if key.length = 32 then ∃ k : mid.chacha20.ChaCha20, r = .Ok (.ChaCha20 k) ∧ k.key.val = key.val
+      else r = .Err .WrongLength ⦄ := by
+  unfold aead.quic.HeaderProtectionKey.new aead.quic.CHACHA20
+  simp only
+  step*
+  rcases x with a | e
+  · obtain ⟨ha, hl⟩ := x_post
+    have hk : key.length = 32 := by rw [Slice.length, ← ha]; exact a.property
+    simp [mid.chacha20.ChaCha20.new, low.ct.into_secret, aead.quic.Masker.new, hk, ha]
+  · simp [x_post]
+
+end rind.x86_64

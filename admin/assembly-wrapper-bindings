@@ -123,7 +123,7 @@ def rsaz_calls(sysv):
 
 def affine(source):
     module = rust.parse(source, "x86_64")
-    model = quotes("proofs/Rind/X86_64/FunsExternal.lean")
+    model = quotes("proofs/Rind/X86_64/Nist/AssemblyExternal.lean")
     name = "p256_point_add_affine"
     expect(name, rust.function(module, name), rust.function(model, name))
     params = "p1:&mut[u64;12],p2:&[u64;8]"

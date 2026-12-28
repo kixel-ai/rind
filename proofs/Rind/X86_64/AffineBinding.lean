@@ -1,6 +1,7 @@
 module
+public import Rind.X86_64.Nist.AssemblyExternal
 public import Rind.AssemblyAxiom
-public import Rind.Spec
+public import Rind.Spec.Nist
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.AffineLayout
 @[expose] public section

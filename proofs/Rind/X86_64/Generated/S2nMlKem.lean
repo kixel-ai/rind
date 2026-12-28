@@ -4,11 +4,11 @@ module
 
 public import Rind.MlKemPacking
 public import Rind.S2nMlKem
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import Rind.X86_64.MlKem.AssemblyExternal
 public import Rind.X86_64.MlKemTables
 public import Rind.X86_64.Rejection
-@[expose] public section
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.x86_64

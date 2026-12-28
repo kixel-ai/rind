@@ -1,4 +1,5 @@
 module
+public import Rind.Spec.X25519
 public import Rind.BytesLayout
 public import Rind.Ed25519
 public import VerifiedGarbage.Spec.Ed25519
@@ -12,9 +13,9 @@ open Aeneas Aeneas.Std
 What `Rind.X86_64.VgCurve25519`'s axioms and the proofs over them share:
 bytes as VG's specs take them, `bvs`, and RFC 7748's X25519 as VG's spec,
 `VG.Spec.X25519.x25519`, states it, read as a function of numbers the way
-`Rind.Spec`'s `rfcx25519` is, `vgX25519`. Its byte encodings are VG's own
+`Rind.Spec.X25519`'s `rfcx25519` is, `vgX25519`. Its byte encodings are VG's own
 RFC 8032 ones, `VG.Spec.Ed25519.encodeLE` and `VG.Spec.Ed25519.decodeLE`,
-which `Rind.Spec`'s `leNat` agrees with.
+which `Rind.Spec.Bytes`'s `leNat` agrees with.
 -/
 
 namespace rind.spec

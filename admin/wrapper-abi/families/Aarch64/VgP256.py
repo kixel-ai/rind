@@ -2,7 +2,7 @@ imports = [
     "Rind.Aarch64.Aapcs64Result",
     "Rind.Aarch64.Release.VgCurves",
     "Rind.Aarch64.VgTable",
-    "Rind.Aarch64.FunsExternal",
+    "Rind.Aarch64.Nist.AssemblyExternal",
     "Rind.Aarch64.Generated.VgCurvePrograms",
 ]
 

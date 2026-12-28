@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Kdf.Funs
 public import Rind.X86_64.HmacApi
-public import Rind.X86_64.ChaChaQuic
+public import Rind.X86_64.QuicDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

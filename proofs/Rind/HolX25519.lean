@@ -14,7 +14,7 @@ scalar multiple of any point with that x-coordinate over the field's
 extension by the square root of 2, whose points cover curve25519 and its
 twist (Bernstein's Theorem 2.1).
 
-`Rind.Spec`'s `rfcx25519` runs this ladder, and `Rind.X25519Ladder` proves it
+`Rind.Spec.X25519`'s `rfcx25519` runs this ladder, and `Rind.X25519Ladder` proves it
 equal to `rfcx25519` here and to RFC 7748's ladder with conditional swaps.
 -/
 

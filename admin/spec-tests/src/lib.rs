@@ -9,7 +9,7 @@
 //! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
 //! The `core` section, in the `models` group, compares the standard-library
-//! models of `proofs/Rind/Core.lean` with a Rust oracle in `core_models`,
+//! models of `proofs/Rind/Core/` with a Rust oracle in `core_models`,
 //! which this crate builds with
 //! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
 //! Charon toolchain; `check-core-models` lists the models it skips, which

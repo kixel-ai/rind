@@ -30,6 +30,11 @@ def leaves(*modules):
     return translations("--leaves", *(f"Rind.X86_64.{module}" for module in modules))
 
 
+# Only the link module joins a target's types to DER's decoders.
+assert not leaves("TypesExternal")
+assert set(leaves("DerLink")) == {"Rind.X86_64.Types", "Rind.Der.Funs"}
+assert set(leaves("MlKem.TypesExternal")) == {"Rind.X86_64.Types"}
+
 for model in ("AesGcmModel", "GhashNohw"):
     assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
 controls = leaves("P256", "ChaCha20Cipher")
@@ -42,6 +47,19 @@ sys.path.insert(0, str(ROOT / "admin"))
 import lean_copies
 
 manifest = lean_copies.manifest(ROOT)
+
+
+def rind_imports(module):
+    return {name for name in manifest.imports(f"Rind.{module}") if name.startswith("Rind.")}
+
+
+assert not rind_imports("X86_64.SimdTypes") and not rind_imports("Spec.Bytes")
+assert "Rind.X86_64.Simd" not in rind_imports("X86_64.TypesExternal")
+# No target's base translation, nor a family that decodes no key, needs DER.
+for name in (*lean_copies.TARGETS, "X86_64.MlKem", "Aarch64.Symmetric", "Portable.XWing"):
+    assert "Der" not in translations(f"Rind.{name}.Funs"), name
+assert translations("Rind.Portable.Curves.Funs") == ["Der", "Portable"]
+assert "Der" in translations("Rind.X86_64.Curve25519.Funs")
 translations(*sorted(manifest.generated))
 for target in ("X86_64", "Aarch64"):
     assert f"{target}.ChaChaApi" in translations(f"Rind.{target}.ChaChaApi.AeadDispatch"), target
@@ -67,7 +85,7 @@ assembly = ["X86_64"]
 "Armv7" = { imports = ["Der"] }
 "Armv7.Aes" = { imports = ["Armv7"] }
 "Armv7.Rsa" = { imports = ["Armv7"] }
-"Mcu" = { imports = ["Der"] }
+"Mcu" = { imports = ["Der"], modules = ["Types", "Funs", "Curves.Funs"] }
 "Mcu.Aes" = { imports = ["Mcu"] }
 [tables]
 modules = ["Rind.X86_64.Tables"]
@@ -109,6 +127,10 @@ head = "module\\npublic import Rind.Armv7.Rsa.Types\\n"
     # Each of a family's modules is its own, and more than one root adds up.
     assert select("Rind.X86_64.Kdf.Funs") == ["Der", "X86_64"]
     assert select("Rind.X86_64.Aes.KeyBits", "Rind.Armv7.Funs") == ["Armv7", *x86]
+
+    # One split from its family's `Funs` shares its `Types`.
+    write(rind / "Mcu/TypesExternal.lean", "module\npublic import Rind.Mcu.Aes.Types\n")
+    assert select("Rind.Mcu.Curves.Funs") == ["Der", "Mcu", "Mcu.Aes"]
 
     # A copy imports what its markers leave it, renamed, and a copy of a copy
     # or a module put together from none does the same.

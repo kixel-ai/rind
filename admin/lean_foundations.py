@@ -144,6 +144,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
+        "proofs/Rind/X86_64/SimdTypes.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
     }
@@ -153,7 +154,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # Rind-authored specs awaiting external grounding. A Rind-authored spec is a
 # foundation only when it is audited upstream or proven equal to one, as
 # `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs, `Rind.Vale` and
-# `Rind.S2n*` transliterate Vale's and s2n-bignum's, and `Rind.Spec`'s X25519
+# `Rind.S2n*` transliterate Vale's and s2n-bignum's, and `Rind.Spec.X25519`
 # is to `Rind.HolX25519`'s transliteration of HOL Light's; one tested only against
 # vectors leaves a row ? at best (maintainer, 2026-12-20,
 # https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314). Each entry
@@ -165,7 +166,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # (rind#2446 for the AES modes). An API's outcome that also names rind's errors
 # is listed where it says which encodings or keys the standard admits.
 SPECS_AWAITING_GROUNDING = {
-    # Rind.HaclRfc8439 proves the rest of the module equal to HACL*'s, and states
+    # Rind.HaclRfc8439 proves Rind.Exec.Rfc8439 equal to HACL*'s, and states
     # each of these over HACL*'s functions. No accepted source defines them.
     "Rind.Exec.ChaCha": (
         "RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha's HChaCha20 and AEAD",

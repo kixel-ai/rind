@@ -1,12 +1,12 @@
 module
-public import Rind.Core
+public import Rind.Core.Basic
 public import Rind.Der.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The functions the DER translation, `Rind.Der.Funs`, leaves opaque: the
-encoding methods and encoded lengths of the `Type` impls it reaches, and their `Debug` impls, which no decoding calls. `Rind.Core`
+encoding methods and encoded lengths of the `Type` impls it reaches, and their `Debug` impls, which no decoding calls. `Rind.Core.Basic`
 models the standard library the decoding calls. -/
 
 namespace rind.der

@@ -1,7 +1,8 @@
 module
+public import Rind.Exec.Nist
 public import Rind.Armv7.CtEqual
 public import Rind.Armv7.Nist.Funs
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-! The generic scalar operations select P-256 on its four-word group order. -/

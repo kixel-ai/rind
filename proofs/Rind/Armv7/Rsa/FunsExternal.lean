@@ -1,4 +1,6 @@
 module
+public import Rind.Core.Iter
+public import Rind.Armv7.DerLink
 public import Rind.Armv7.Funs
 public import Rind.Armv7.Rsa.Types
 @[expose] public section

@@ -1,8 +1,7 @@
 module
 public import Aeneas
-public import Rind.Spec
 public import Rind.Bytes
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

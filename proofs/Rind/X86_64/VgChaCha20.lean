@@ -4,7 +4,7 @@ public import Rind.X86_64.Abi.VgChaCha20
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
@@ -18,7 +18,7 @@ The proofs below use VG's Lean theorems about `vg_chacha20_init`,
 wrappers that call them, `VgState::init`, `VgState::apply_avx2`, and
 `VgState::apply_avx512vl`, over VG's own spec,
 `VerifiedGarbage.Spec.ChaCha20`, which `admin/import-vg-models` vendors byte
-for byte. `cipher_vg_spec` composes them for RFC 8439's encryption, as `Rind.Spec`
+for byte. `cipher_vg_spec` composes them for RFC 8439's encryption, as `Rind.Exec.Rfc8439`
 transliterates it.
 
 `Rind.X86_64.ChaCha20Cipher` composes this contract at every length and up to the API.

@@ -62,7 +62,7 @@ references. GCM calls rind directly. Linking the server translates the imported 
 Running a supplied server needs no translator.
 
 The `core` section tests the standard-library models
-the translations call, `Rind/Core.lean`'s, against a Rust oracle in
+the translations call, `Rind/Core/`'s, against a Rust oracle in
 `admin/spec-tests/src/core_models.rs`, which the release profile builds with
 `overflow-checks = true` so that a model's panic must match Rust's, on fixed
 and random inputs.
@@ -73,13 +73,13 @@ executable model, and exempts by name those with no behaviour to compare
 (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
 `NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean` runs the other,
 `placement`, after the build. It keeps every standard-library model in
-`Rind.Core`, refusing one in any other hand-written module but the intrinsic
+`Rind.Core.*`, refusing one in any other hand-written module but the intrinsic
 models and the target-local `opaque`s `TARGET_LOCAL` lists. It refuses a
 native-endian one (`_ne_bytes`, `to_be`, and the like) anywhere, since the
 portable backend runs on targets of either byte order. Neither check reads
 names under `Aeneas.Std`, so `placement` does not classify such a
-model: one in any hand-written module other than `Rind.Core` is trusted, not
-checked, while one in `Rind.Core` still needs an oracle registration to pass
+model: one in any hand-written module other than `Rind.Core.*` is trusted, not
+checked, while one in `Rind.Core.*` still needs an oracle registration to pass
 `coverage`.
 
 A spec Lean cannot run fast enough, or at all, runs through an executable

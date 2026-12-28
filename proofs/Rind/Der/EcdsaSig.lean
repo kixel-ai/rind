@@ -1,6 +1,5 @@
 module
 public import Rind.Der.Funs
-public import Rind.Spec
 public import Rind.Bytes
 public import Mathlib.Data.Nat.Digits.Lemmas
 @[expose] public section

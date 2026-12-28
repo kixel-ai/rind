@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Generated.VgRsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.rsa

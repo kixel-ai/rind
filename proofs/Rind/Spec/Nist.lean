@@ -1,65 +1,11 @@
 module
 public import Rind.Exec.Nist
-public import Rind.ExecBytes
-public import Rind.Exec.ChaCha
-public import Aeneas
-public import Rind.HolX25519
-public import Mathlib.Data.Nat.Digits.Defs
+public import Rind.Spec.Bytes
 public import Mathlib.Data.ZMod.Basic
-open Aeneas Aeneas.Std
 @[expose] public section
-
-/-!
-# What rind computes
-
-The functional spec the proofs state rind's results against: how bytes and
-limbs encode numbers, RFC 7748's X25519, the NIST curves' group law as HOL
-Light defines it for s2n-bignum's theorems, and ChaCha20, QUIC header protection,
-Poly1305, ChaCha20-Poly1305, and XChaCha20-Poly1305, transliterated from their
-RFCs and draft-irtf-cfrg-xchacha-03.
--/
+open Aeneas Aeneas.Std Result
 
 namespace rind.spec
-
-/-- The number that little-endian bytes encode. -/
-def leNat (bytes : List U8) : Nat :=
-  Nat.ofDigits 256 (bytes.map (·.val))
-
-/-- The number that big-endian bytes encode. -/
-def beNat (bytes : List U8) : Nat :=
-  leNat bytes.reverse
-
-/-- The number that little-endian 64-bit limbs encode: HOL Light's
-`bignum_from_memory`. -/
-def wordsNat (words : List U64) : Nat :=
-  Nat.ofDigits (2 ^ 64) (words.map (·.val))
-
-/-- The number that little-endian 32-bit words encode, as a 32-bit target
-reads a run of them. -/
-def words32Nat (words : List U32) : Nat :=
-  Nat.ofDigits (2 ^ 32) (words.map (·.val))
-
-/-- HOL Light's `bytes(p,4*num)` on a little-endian slice of 64-bit words:
-its first `num` 32-bit limbs, as a 32-bit target reads them. -/
-def readLimbs (v : List U64) (num : Nat) : Nat :=
-  Nat.ofDigits (2 ^ 32) (v.flatMap fun w => [w.val % 2 ^ 32, w.val / 2 ^ 32]) % 2 ^ (32 * num)
-
-/-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,4)`
-reads them. -/
-def pairNat (xy : List U64) : Nat × Nat :=
-  (wordsNat (xy.take 4), wordsNat ((xy.drop 4).take 4))
-
-/-- RFC 7748 §5 X25519 on the little-endian values of the scalar and
-u-coordinate: HOL Light's `rfcx25519`, which clamps the scalar, clears bit 255
-of the coordinate, runs the x-only Montgomery ladder over the clamped scalar
-from `(u, 1)`, and returns `X / Z` modulo `p_25519`, or zero when `Z` is.
-`ZMod`'s inverse stands in for `inverse_mod`'s choice so that this computes;
-`rind.spec.hol.rfcx25519_eq` proves the two equal, and
-`rind.spec.rfcx25519_eq_ladder` proves this RFC 7748's ladder with
-conditional swaps. -/
-def rfcx25519 (k u : Nat) : Nat :=
-  let P := (hol.x25519_ladder (2 ^ 254 + (k % 2 ^ 254 - k % 8)) (((u % 2 ^ 255 : Nat) : Int), 1)).1
-  ((P.1 : ZMod hol.p_25519) * (P.2 : ZMod hol.p_25519)⁻¹).val
 
 /-! ## The NIST curves' group law
 
@@ -185,11 +131,6 @@ https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48
 def p256Represents2 (P : P256Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p256 ∧ xy.2 < p256 ∧ some (p256RInv * xy.1 % p256, p256RInv * xy.2 % p256) = P
 
-/-- The three coordinates at `xyz` as HOL Light's
-`bignum_triple_from_memory (xyz,4)` reads them. -/
-def tripleNat (xyz : List U64) : Nat × Nat × Nat :=
-  (wordsNat (xyz.take 4), wordsNat ((xyz.drop 4).take 4), wordsNat ((xyz.drop 8).take 4))
-
 /-- `weierstrass_of_jacobian (integer_mod_ring p_256) (x, y, z)`: infinity for
 z of zero, and otherwise (x / z², y / z³) in the field of integers mod p, whose
 inverses `ZMod`'s are,
@@ -212,18 +153,5 @@ from 1, is jG in Montgomery form. Each target's generator table's first row
 is one, whatever its other rows and its width. -/
 def p256GRow (row : List U64) : Prop :=
   256 ≤ row.length ∧ ∀ j, 1 ≤ j → j ≤ 32 → p256Represents2 (p256Pow p256G j) (pairNat (row.drop (8 * (j - 1))))
-
-/-! ## ChaCha20 and QUIC header protection -/
-
-/-- ChaCha20 of five zero bytes is the first five of its keystream block. -/
-theorem chacha20.headerProtectionMask_eq (key sample : List (BitVec 8)) :
-    chacha20.headerProtectionMask key sample =
-      (chacha20.block key (chacha20.le32 sample[0]! sample[1]! sample[2]! sample[3]!) (sample.drop 4)).take 5 := by
-  simp only [chacha20.headerProtectionMask, chacha20.encrypt]
-  generalize chacha20.le32 _ _ _ _ = c
-  rw [show List.range ((([0, 0, 0, 0, 0] : List (BitVec 8)).length + 63) / 64) = [0] from rfl]
-  simp only [List.flatMap_singleton, Nat.mul_zero, List.drop_zero, BitVec.ofNat_eq_ofNat, BitVec.add_zero]
-  generalize chacha20.block key c _ = b
-  rcases b with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _⟩⟩⟩⟩⟩ <;> simp
 
 end rind.spec

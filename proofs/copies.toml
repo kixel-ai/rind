@@ -29,64 +29,66 @@ generic = ["Armv7", "Portable", "Mcu"]
 # What Aeneas translates, each family in the namespace of its name: the families
 # whose translations it needs, and the modules it writes, `Types` and `Funs`
 # unless listed. Each imports the `TypesExternal` or `FunsExternal` beside it, but
-# for a family `over` others, which imports their translations instead.
+# for a family `over` others, which imports their translations instead. Only a
+# family whose externals link `Der`'s decoders needs it.
 [families]
 "Der" = {}
 "ReuseCache" = {}
-"X86_64" = { imports = ["Der"], modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"X86_64" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
 "X86_64.MlKem" = { imports = ["X86_64"] }
-"X86_64.MlDsa" = { imports = ["X86_64", "ReuseCache"] }
-"X86_64.Rsa" = { imports = ["X86_64"] }
+"X86_64.MlDsa" = { imports = ["X86_64", "Der", "ReuseCache"] }
+"X86_64.Rsa" = { imports = ["X86_64", "Der"] }
 "X86_64.AesOps" = { imports = ["X86_64"], modules = ["Types", "Funs", "KeyBits"] }
 "X86_64.Aes" = { imports = ["X86_64.AesOps"] }
 "X86_64.ChaCha20" = { imports = ["X86_64"] }
 "X86_64.Symmetric" = { imports = ["X86_64.Aes", "X86_64.ChaCha20"] }
 "X86_64.ChaChaApi" = { imports = ["X86_64.ChaCha20"] }
-"X86_64.Curve25519" = { imports = ["X86_64"] }
-"X86_64.Nist" = { imports = ["X86_64", "ReuseCache"] }
+"X86_64.Curve25519" = { imports = ["X86_64", "Der"] }
+"X86_64.Nist" = { imports = ["X86_64", "Der", "ReuseCache"] }
 "X86_64.XWing" = { imports = ["X86_64.MlKem", "X86_64.Curve25519"] }
 "X86_64.Curves" = { imports = ["X86_64.Curve25519", "X86_64.Nist"] }
 "X86_64.Setup" = { imports = ["X86_64.XWing", "X86_64.Symmetric", "X86_64.Curves"], over = ["X86_64.Curves", "X86_64.Kdf", "X86_64.MlKem", "X86_64.XWing"] }
-"Aarch64" = { imports = ["Der"], modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"Aarch64" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
 "Aarch64.MlKem" = { imports = ["Aarch64"] }
-"Aarch64.MlDsa" = { imports = ["Aarch64", "ReuseCache"] }
-"Aarch64.Rsa" = { imports = ["Aarch64"] }
+"Aarch64.MlDsa" = { imports = ["Aarch64", "Der", "ReuseCache"] }
+"Aarch64.Rsa" = { imports = ["Aarch64", "Der"] }
 "Aarch64.Aes" = { imports = ["Aarch64"] }
 "Aarch64.ChaCha20" = { imports = ["Aarch64"] }
 "Aarch64.Symmetric" = { imports = ["Aarch64.Aes", "Aarch64.ChaCha20"] }
 "Aarch64.ChaChaApi" = { imports = ["Aarch64.ChaCha20"] }
-"Aarch64.Curve25519" = { imports = ["Aarch64"] }
-"Aarch64.Nist" = { imports = ["Aarch64", "ReuseCache"] }
+"Aarch64.Curve25519" = { imports = ["Aarch64", "Der"] }
+"Aarch64.Nist" = { imports = ["Aarch64", "Der", "ReuseCache"] }
 "Aarch64.XWing" = { imports = ["Aarch64.MlKem", "Aarch64.Curve25519"] }
 "Aarch64.Curves" = { imports = ["Aarch64.Curve25519", "Aarch64.Nist"] }
 "Aarch64.Setup" = { imports = ["Aarch64.XWing", "Aarch64.Symmetric", "Aarch64.Curves"], over = ["Aarch64.Curves", "Aarch64.Kdf", "Aarch64.MlKem", "Aarch64.XWing"] }
-"Armv7" = { imports = ["Der"], modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
-"Armv7.Nist" = { imports = ["Armv7", "ReuseCache"] }
-"Armv7.Rsa" = { imports = ["Armv7"] }
-"Armv7.Curve25519" = { imports = ["Armv7"] }
+"Armv7" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"Armv7.Nist" = { imports = ["Armv7", "Der", "ReuseCache"] }
+"Armv7.Rsa" = { imports = ["Armv7", "Der"] }
+"Armv7.Curve25519" = { imports = ["Armv7", "Der"] }
 "Armv7.Curves" = { imports = ["Armv7.Curve25519", "Armv7.Nist"] }
 "Armv7.Aes" = { imports = ["Armv7"] }
 "Armv7.ChaCha20" = { imports = ["Armv7"] }
 "Armv7.Symmetric" = { imports = ["Armv7.Aes", "Armv7.ChaCha20"] }
 "Armv7.MlKem" = { imports = ["Armv7"] }
-"Armv7.MlDsa" = { imports = ["Armv7", "ReuseCache"] }
+"Armv7.MlDsa" = { imports = ["Armv7", "Der", "ReuseCache"] }
 "Armv7.XWing" = { imports = ["Armv7.MlKem", "Armv7.Curve25519"] }
 "Armv7.Setup" = { imports = ["Armv7.XWing", "Armv7.Symmetric", "Armv7.Curves"], over = ["Armv7.Curves", "Armv7.Kdf", "Armv7.MlKem", "Armv7.XWing"] }
-"Portable" = { imports = ["Der"], modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+# `Curves.Funs` holds the agreement API, whose key loader alone needs `Der`.
+"Portable" = { modules = ["Types", "Funs", "Curves.Funs", "Kdf.Types", "Kdf.Funs"] }
 "Portable.Aes" = { imports = ["Portable"] }
 "Portable.Symmetric" = { imports = ["Portable.Aes"] }
-"Portable.Rsa" = { imports = ["Portable"] }
-"Portable.MlDsa" = { imports = ["Portable", "ReuseCache"] }
+"Portable.Rsa" = { imports = ["Portable", "Der"] }
+"Portable.MlDsa" = { imports = ["Portable", "Der", "ReuseCache"] }
 "Portable.MlKem" = { imports = ["Portable"] }
 # The portable backend's X25519 is in its base translation.
 "Portable.XWing" = { imports = ["Portable.MlKem"] }
-"Portable.Edwards" = { imports = ["Portable"] }
-"Portable.Edwards32" = { imports = ["Portable"] }
-"Mcu" = { imports = ["Der"] }
+"Portable.Edwards" = { imports = ["Portable", "Der"] }
+"Portable.Edwards32" = { imports = ["Portable", "Der"] }
+"Mcu" = {}
 "Mcu.Aes" = { imports = ["Mcu"] }
 "Mcu.Symmetric" = { imports = ["Mcu.Aes"] }
-"Mcu.Edwards" = { imports = ["Mcu"] }
-"Mcu.Rsa" = { imports = ["Mcu"] }
+"Mcu.Edwards" = { imports = ["Mcu", "Der"] }
+"Mcu.Rsa" = { imports = ["Mcu", "Der"] }
 
 # The tables s2n-bignum's theorems assume, which `admin/prove` writes from its
 # HOL Light sources.
@@ -1286,7 +1288,7 @@ edits = [
   { text = "x25519Key o", with = "x25519Key" },
   { find = 'cpuX25519Base o (\([^()\n]*\)|d)', with = 'rfcx25519 \1 9' },
   { text = "cpuX25519 o", with = "rfcx25519" },
-  { find = 'Rind\.X86_64\.(?:Curve25519|Curves)\.Funs$', with = 'Rind.Portable.Funs' },
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.Portable.Funs" },
   { on = '^open ', find = ' rind\.x86_64\.(?:curve25519|curves)\b', with = '' },
 ]
 
@@ -1489,6 +1491,7 @@ module = "FunsExternal"
 head = """
 module
 public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
 public import Rind.{To}.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -1509,6 +1512,7 @@ module = "FunsExternal"
 head = """
 module
 public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
 public import Rind.{To}.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -1529,6 +1533,7 @@ module = "FunsExternal"
 head = """
 module
 public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
 public import Rind.{To}.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result

@@ -1,5 +1,8 @@
 module
-public import Rind.Core
+public import Rind.Core.Basic
+public import Rind.Core.Iter
+public import Rind.Core.Num
+public import Rind.Core.Alloc
 @[expose] public section
 
 /-! The core-model requests instantiate generic models with bytes and

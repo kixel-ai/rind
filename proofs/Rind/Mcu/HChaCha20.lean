@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.ChaCha
 public import Rind.Mcu.ChaCha20
 public import Rind.VgCurve25519
 @[expose] public section

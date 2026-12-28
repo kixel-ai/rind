@@ -16,7 +16,7 @@ pyca/verified-garbage's (VG's) `vg_chacha20_poly1305_seal_sve2` and
 `SealsNeon` and `OpensNeon` name, `vg_chacha20_poly1305_seal_neon` and
 `vg_chacha20_poly1305_open_neon`, each behind one wrapper, whose contracts
 the four proofs use over VG's spec, `Spec/ChaCha20Poly1305.lean`.
-`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Spec`'s RFC 8439, so the
+`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Exec.Rfc8439`'s RFC 8439, so the
 theorems here state the one pass as `Rind.Aarch64.ChaCha20Poly1305Api`'s
 `Seals` and `Opens` do. Each theorem states only what its wrapper returns, not
 VG's wipe of its stack scratch, its memory safety, or that it runs in

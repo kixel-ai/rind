@@ -7,6 +7,10 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
+opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
+
+opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
+
 /-! ML-KEM's polynomial routines, which the translated wrappers in
 `low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
 routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and

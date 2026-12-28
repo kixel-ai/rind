@@ -1,7 +1,8 @@
 module
+public import Rind.Exec.Rfc8439
 public import Rind.Bytes
 public import Rind.Exec.S2nChaCha20Poly1305
-@[expose] public section
+public section
 
 namespace rind.spec.s2n
 
@@ -133,7 +134,7 @@ theorem foldr_bytelistOfNum (ws : List (BitVec 32)) :
     congr 1
     exact congrArg BitVec.toLEBytes (BitVec.ofNat_toNat 32 w |>.trans (BitVec.setWidth_eq w))
 
-/-- `chacha20_block` is `Rind.Spec`'s, for a 32-byte key and a 12-byte nonce. -/
+/-- `chacha20_block` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a 12-byte nonce. -/
 theorem chacha20Block_eq (key : List (BitVec 8)) (counter : BitVec 32) (nonce : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
     chacha20Block key counter nonce = chacha20.block key counter nonce := by
@@ -199,7 +200,7 @@ theorem chacha20Keystream_eq (key : List (BitVec 8)) (counter : BitVec 32) (nonc
     rw [chacha20Keystream, ih, List.range_succ, List.flatMap_append, chacha20Block_eq _ _ _ hk hn]
     simp
 
-/-- `chacha20_encrypt` is `Rind.Spec`'s, for a 32-byte key and a 12-byte nonce. -/
+/-- `chacha20_encrypt` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a 12-byte nonce. -/
 theorem chacha20Encrypt_eq (key : List (BitVec 8)) (counter : BitVec 32) (nonce msg : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
     chacha20Encrypt key counter nonce msg = chacha20.encrypt key counter nonce msg := by
@@ -235,7 +236,7 @@ theorem poly1305Acc_eq (r : Nat) (msg : List (BitVec 8)) (n : Nat) :
     rw [poly1305Acc, ih, List.range_succ, List.foldl_append]
     simp [numOfBytelist_eq, p1305, poly1305.p]
 
-/-- `poly1305_mac` is `Rind.Spec`'s, for a 32-byte key. -/
+/-- `poly1305_mac` is `Rind.Exec.Rfc8439`'s, for a 32-byte key. -/
 theorem poly1305Mac_eq (key msg : List (BitVec 8)) (hk : key.length = 32) :
     poly1305Mac key msg = poly1305.mac key msg := by
   simp only [poly1305Mac, poly1305.mac, poly1305Acc_eq, poly1305Clamp_eq, numOfBytelist_eq,
@@ -254,7 +255,7 @@ theorem chacha20Poly1305MacData_eq (aad ct : List (BitVec 8)) :
   simp [chacha20Poly1305MacData, chacha20poly1305.macData, chacha20Poly1305Pad16,
     chacha20poly1305.pad16, bytelistOfNum_eq]
 
-/-- `chacha20_poly1305_tag` is the tag `Rind.Spec`'s AEAD computes, for a
+/-- `chacha20_poly1305_tag` is the tag `Rind.Exec.Rfc8439`'s AEAD computes, for a
 32-byte key and a 12-byte nonce. -/
 theorem chacha20Poly1305Tag_eq (key nonce aad ct : List (BitVec 8)) (hk : key.length = 32)
     (hn : nonce.length = 12) :
@@ -265,7 +266,7 @@ theorem chacha20Poly1305Tag_eq (key nonce aad ct : List (BitVec 8)) (hk : key.le
   rw [chacha20Poly1305Tag, chacha20Poly1305KeyGen_eq _ _ hk hn, chacha20Poly1305MacData_eq,
     poly1305Mac_eq _ _ hl]
 
-/-- `chacha20_poly1305_seal` is `Rind.Spec`'s, for a 32-byte key and a
+/-- `chacha20_poly1305_seal` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a
 12-byte nonce. -/
 theorem chacha20Poly1305Seal_eq (key nonce aad msg : List (BitVec 8)) (hk : key.length = 32)
     (hn : nonce.length = 12) :
@@ -273,7 +274,7 @@ theorem chacha20Poly1305Seal_eq (key nonce aad msg : List (BitVec 8)) (hk : key.
   rw [chacha20Poly1305Seal, chacha20poly1305.seal, chacha20Encrypt_eq _ _ _ _ hk hn,
     chacha20Poly1305Tag_eq _ _ _ _ hk hn]
 
-/-- `chacha20_poly1305_open` is `Rind.Spec`'s, for a 32-byte key and a
+/-- `chacha20_poly1305_open` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a
 12-byte nonce. -/
 theorem chacha20Poly1305Open_eq (key nonce aad ct tag : List (BitVec 8)) (hk : key.length = 32)
     (hn : nonce.length = 12) :

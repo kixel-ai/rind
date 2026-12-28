@@ -4,8 +4,8 @@ module
 
 public import Rind.Armv7.Rsa.FunsExternal
 public import Rind.HolInverseMod
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.armv7

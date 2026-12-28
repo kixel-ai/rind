@@ -275,7 +275,7 @@ addresses do not depend on its secrets. Limits of the proofs on these models:
   BINSEC checks one call of a fixed size.
 
 `Rind/VgChaCha20.lean` proves the keystream of VG's RFC 8439 spec,
-`VerifiedGarbage.Spec.ChaCha20`, is `Rind/Spec.lean`'s, and that the spec's
+`VerifiedGarbage.Spec.ChaCha20`, is `Rind/Exec/Rfc8439.lean`'s, and that the spec's
 view of the streaming state reads only its 768 bytes.
 `Rind/X86_64/VgChaCha20.lean` uses the generated bridges to VG's theorems
 about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
@@ -318,7 +318,7 @@ bound, since VG returns `none` for both.
 
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
-of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
+of them: what rests on ChaCha20's is stated over `Rind/Exec/Rfc8439.lean`, and
 `Rind/VgPbkdf2.lean` and `Rind/VgSha3.lean` prove PBKDF2's, its hashes', and
 SHAKE's equal to rind's, so a
 change their proofs cannot absorb fails the Lean build. A
@@ -456,7 +456,7 @@ clearing of their stack and registers), through generated theorems and
 `aapcs64_call.vgchacha20poly1305` for `low::aarch64::chacha20poly1305`, over VG's AEAD spec,
 `VerifiedGarbage.Spec.ChaCha20Poly1305` with its ChaCha20 and Poly1305
 specs, which `Rind/VgChaCha20Poly1305.lean` imports and proves is
-`Rind/Spec.lean`'s, so a re-pin that changes the spec fails there. Each wrapper theorem states its returned result.
+`Rind/Exec/Rfc8439.lean`'s, so a re-pin that changes the spec fails there. Each wrapper theorem states its returned result.
 Stack wiping and leakage are separate properties. The contracts they use, VG's
 `Spec/ChaCha20Poly1305/Contract.lean`, are vendored by `admin/import-vg-models`
 with the modules of VG's `Impl/` they need, so a re-pin that changes them

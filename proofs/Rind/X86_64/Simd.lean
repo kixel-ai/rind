@@ -1,5 +1,6 @@
 module
 public import Aeneas
+public import Rind.X86_64.SimdTypes
 public import Rind.Vale
 public import Rind.AesInverse
 public import Rind.Lanes
@@ -22,9 +23,6 @@ and their inverses in `Rind.AesInverse`.
 That these models are what the CPU computes is trusted, as an instruction
 model is for s2n-bignum's and Vale's own proofs.
 -/
-
-/-- `__m128i`: 128 bits, lane 0 lowest. -/
-@[reducible] def core.core_arch.x86.__m128i : Type := BitVec 128
 
 open rind.simd rind.vale
 
@@ -159,9 +157,6 @@ def core.core_arch.x86.ssse3._mm_alignr_epi8 (IMM8 : Std.I32) (a b : core.core_a
 `__m512i` is its 512 bits, 128-bit lane 0 lowest. VAES, VPCLMULQDQ, and the
 byte shuffle and 32-bit operations below act on each 128-bit lane as their
 128-bit forms above do, which is how Intel's manual defines them. -/
-
-/-- `__m512i`: 512 bits, 128-bit lane 0 lowest. -/
-@[reducible] def core.core_arch.x86.__m512i : Type := BitVec 512
 
 /-- `__m512i`'s `Clone`. -/
 def core.core_arch.x86.__m512i.Insts.CoreCloneClone.clone (x : core.core_arch.x86.__m512i) :

@@ -4,6 +4,10 @@ public import Rind.WitnessMarks
 import all Rind.WitnessMarks
 public import Rind.Aarch64.FunsExternal
 import all Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Nist.AssemblyExternal
+import all Rind.Aarch64.Nist.AssemblyExternal
+public import Rind.Aarch64.Curve25519.AssemblyExternal
+import all Rind.Aarch64.Curve25519.AssemblyExternal
 public import Rind.Aarch64.ChaCha20.FunsExternal
 import all Rind.Aarch64.ChaCha20.FunsExternal
 

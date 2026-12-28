@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Funs
 import Rind.Aarch64.Generated.S2nBignum
-public import Rind.Spec
+public import Rind.Spec.Bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

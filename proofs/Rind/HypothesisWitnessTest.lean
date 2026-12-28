@@ -3,7 +3,7 @@ public import VerifiedGarbage.Spec.Gcm
 public import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 public import Rind.BvAxioms
-public import Rind.Core
+public import Rind.Core.Random
 public import Rind.CallBoundary
 public import Rind.Yields
 @[expose] public section

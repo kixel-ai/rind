@@ -3,6 +3,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 module
+public import Rind.Exec.ChaCha
 public import Rind.S2nChaCha20Poly1305
 import Rind.AesKw
 @[expose] public section

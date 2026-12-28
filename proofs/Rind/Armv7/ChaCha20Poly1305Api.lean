@@ -1,5 +1,6 @@
 module
-public import Rind.Spec
+public import Rind.Exec.Rfc8439
+public import Rind.ExecBytes
 public import Rind.Armv7.AeadDispatch
 @[expose] public section
 open rind.armv7.chacha20 rind.armv7.symmetric

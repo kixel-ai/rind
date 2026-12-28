@@ -6,7 +6,7 @@ public import Rind.Leakage
 public import Rind.CallDesc
 public import Rind.Exec.Sha2
 public import Rind.Program
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Hash.FunsExternal
 public import Cosim.ProgsX86_64Roots
 @[expose] public section
 

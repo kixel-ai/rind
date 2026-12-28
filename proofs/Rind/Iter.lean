@@ -1,6 +1,7 @@
 module
-public import Rind.Core
-@[expose] public section
+public import Rind.Core.Basic
+public import Rind.Core.Iter
+public section
 open Aeneas Aeneas.Std Result
 
 /-!

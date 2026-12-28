@@ -9,9 +9,10 @@ public import Rind.X86_64.DigestApi
 import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
+import all Rind.X86_64.Hash.FunsExternal
 import Rind.X86_64.HashWitnesses
 import Rind.X86_64.Sha256Witnesses
-@[expose] public section
+public section
 set_option rind.requireWitness true
 open rind.x86_64
 

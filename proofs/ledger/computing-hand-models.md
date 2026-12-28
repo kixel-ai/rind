@@ -11,5 +11,6 @@ Whole files:
 - [`Rind/X86_64/AesGcmModel.lean`](../Rind/X86_64/AesGcmModel.lean)
 - [`Rind/X86_64/GhashModel.lean`](../Rind/X86_64/GhashModel.lean)
 - [`Rind/X86_64/Simd.lean`](../Rind/X86_64/Simd.lean)
+- [`Rind/X86_64/SimdTypes.lean`](../Rind/X86_64/SimdTypes.lean)
 - [`Rind/X86_64/VaesInitBinding.lean`](../Rind/X86_64/VaesInitBinding.lean)
 - [`Rind/X86_64/VgAesGcmModel.lean`](../Rind/X86_64/VgAesGcmModel.lean)

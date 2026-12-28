@@ -18,7 +18,7 @@ whose state setup is HACL*'s `chacha20_init` and whose keystream is the
 assembly `Rind.Armv7.ChaCha20Cipher` covers, and Poly1305 through
 `low::arm::poly1305`, which picks the NEON code `Rind.Armv7.Poly1305Mac`
 proves or, without NEON, HACL*'s streaming code `Rind.Armv7.HaclPoly1305`
-proves. The theorems here compose them into RFC 8439's AEAD as `Rind.Spec`
+proves. The theorems here compose them into RFC 8439's AEAD as `Rind.Exec.Rfc8439`
 transliterates it, then into the public `aead::Key` API for inputs that
 `Rind.Armv7.ChaCha20Poly1305Api`'s `JointInputs` places in one 32-bit address
 space. Beyond the entry guard and NEON detection returning, they rest on the

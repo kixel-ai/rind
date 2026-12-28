@@ -122,7 +122,7 @@ aarch64_mlkem_assembly_external_items() {
         'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
-check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
+check_quote Aarch64/Hash/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -135,12 +135,9 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm.rs 'fn in_low_half('
 check_quote Aarch64/Rsa/FunsExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-funs_external_items() {
-    items rind/src/low/x86_64/cpu.rs 'impl HaveFp16ForVgHmac {'
-    items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/ecp_nistz256.rs 'pub(crate) fn p256_point_add_affine('
-}
-check_quote X86_64/FunsExternal funs_external_items
+check_quote X86_64/Hash/FunsExternal items rind/src/low/x86_64/cpu.rs 'impl HaveFp16ForVgHmac {'
+check_quote X86_64/FunsExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
+check_quote X86_64/Nist/AssemblyExternal items rind/src/low/x86_64/ecp_nistz256.rs 'pub(crate) fn p256_point_add_affine('
 nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'

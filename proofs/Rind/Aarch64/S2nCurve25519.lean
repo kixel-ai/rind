@@ -1,4 +1,6 @@
 module
+public import Rind.Aarch64.Curve25519.AssemblyExternal
+public import Rind.Spec.X25519
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Ed25519

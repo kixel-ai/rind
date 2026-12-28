@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Alloc
 public import Rind.X86_64.AesModesLow
 public import Rind.AesModesBytes
 import all Aeneas.Std.Alloc.Vec.IntoIter -- Unfold iterToList for the CBC buffer.

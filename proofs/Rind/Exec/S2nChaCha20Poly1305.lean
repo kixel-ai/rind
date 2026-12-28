@@ -15,7 +15,7 @@ HOL Light's `EL n l` is `l[n]!`, `SUB_LIST (m,n) l` is `(l.drop m).take n`,
 `word_add`, `word_xor`, and `word_and` are `+`, `^^^`, and `&&&`, `word n` is
 `BitVec.ofNat` and `val` is `toNat`, a boolean `=` is `decide`, and a
 recursion on `SUC n` is one on `n + 1`. The theorems in `Rind.S2nChaCha20Poly1305` prove each is
-`Rind.Spec`'s.
+`Rind.Exec.Rfc8439`'s.
 -/
 
 namespace rind.spec.s2n

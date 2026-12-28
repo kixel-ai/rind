@@ -643,6 +643,7 @@ globs = [
   "Rind.Portable.ChaChaWitnesses",
   "Rind.Portable.CipherConstants",
   "Rind.Portable.CtEqual",
+  "Rind.Portable.Curves.Funs",
   "Rind.Portable.DerLink",
   "Rind.Portable.DigestAlgorithm",
   "Rind.Portable.DigestApi",

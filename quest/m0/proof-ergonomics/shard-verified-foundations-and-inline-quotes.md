@@ -34,4 +34,3 @@ Implementation guidance:
 ## Related
 
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - shards `lean-proofs.json` and decouples derived markdown (independent; can land in either order)
-- [Split upstream Lean DAG hubs](/quest/m0/proof-ergonomics/split-lean-upstream-hubs-and-visibility.md) - reduces rebuild blast radius across Lean modules

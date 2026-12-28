@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.ChaCha
 public import Rind.Armv7.ChaCha20Poly1305
 public import Rind.Armv7.AeadVec
 @[expose] public section

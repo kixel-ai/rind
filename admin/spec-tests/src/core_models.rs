@@ -1,4 +1,4 @@
-//! Differential checks for the executable standard-library models.
+//! Differential checks for the executable standard-library models in `Rind.Core.*`.
 use std::cell::Cell;
 use std::hint::black_box;
 use std::mem::ManuallyDrop;

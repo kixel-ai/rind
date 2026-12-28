@@ -4,7 +4,7 @@ public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
 public import Rind.CallLayout
-public import Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Kdf.AssemblyExternal
 public import Rind.Program
 public import VerifiedGarbage.TCB.Registration
 public import Cosim.ProgsAArch64

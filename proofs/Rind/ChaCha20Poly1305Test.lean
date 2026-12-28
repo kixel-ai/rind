@@ -1,11 +1,10 @@
 module
-public import Rind.Spec
-meta import Rind.Spec
-@[expose] public section
+import Rind.Spec.ChaCha
+meta import Rind.Spec.ChaCha
 open rind.spec
 
 /-!
-Known-answer tests of `Rind.Spec`'s transliterations of ChaCha20's encryption,
+Known-answer tests of `Rind.Exec.ChaCha`'s transliterations of ChaCha20's encryption,
 Poly1305, ChaCha20-Poly1305, QUIC header protection, HChaCha20, and
 XChaCha20-Poly1305: RFC 8439's sections 2.4.2, 2.5.2, and 2.8.2, RFC 9001's
 appendix A.5, and draft-irtf-cfrg-xchacha-03's sections 2.2.1 and A.3.1.

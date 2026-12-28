@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
 @[expose] public section

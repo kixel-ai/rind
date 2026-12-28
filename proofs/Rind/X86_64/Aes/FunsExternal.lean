@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Iter
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesGcmModel

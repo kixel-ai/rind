@@ -2560,7 +2560,7 @@ server_build() {
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
 # weekly run, which runs every vector the driver's filters admit. Its `core`
-# section, in the `models` group, compares `Rind/Core.lean`'s standard-library
+# section, in the `models` group, compares `Rind/Core/`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
 # Charon toolchain. `server_build` checks each
 # executable model is registered. `lean` checks where the models live.
@@ -4203,6 +4203,31 @@ to_lean() {
         echo "admin/prove: $generated/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
         return 1
     fi
+    # Portable extracts the agreement API in the same pass as X25519.
+    # Keep its DER loader out of the base all the other families import.
+    # As for AesOps.KeyBits, move whole Aeneas declarations unchanged.
+    if [[ $subdir == Rind/Portable ]]; then
+        python3 - "$lean" <<'EOF' || return 1
+from pathlib import Path
+import re
+import sys
+
+directory = Path(sys.argv[1])
+base = directory / 'Funs.normalized.lean'
+header, body = base.read_text().split('namespace rind.portable\n\n')
+decls, end = body.split('\n\nend rind.portable')
+base_decls, agreement = [], []
+for block in decls.split('\n\n'):
+    dest = agreement if re.search(r'^def\s+high\.(agreement|curve)\.', block, re.M) else base_decls
+    dest.append(block)
+if not any('\ndef high.agreement.x25519_from_pkcs8\n' in block for block in agreement):
+    sys.exit('admin/prove: missing portable X25519 key loader')
+for file, group in ((base, base_decls), (directory / 'Curves.lean', agreement)):
+    imports = header if file == base else header.replace('Rind.Portable.FunsExternal', 'Rind.Portable.Curves.FunsExternal')
+    file.write_text(imports + 'namespace rind.portable\n\n' + '\n\n'.join(group) + '\n\nend rind.portable' + end)
+EOF
+        install_lean "$lean/Curves.lean" "$generated/$subdir/Curves/Funs.lean" || return 1
+    fi
     install_lean "$lean/Funs.normalized.lean" "$generated/$subdir/Funs.lean"
 }
 
@@ -4425,6 +4450,8 @@ for file in ('Types', 'Funs'):
     # HPKE's siblings define everything it leaves opaque, so it imports their
     # translations in place of a hand-written `TypesExternal` and `FunsExternal`.
     if name == 'Setup':
+        if file == 'Funs':
+            text = text.replace('public import Aeneas\n', 'public import Aeneas\npublic import Rind.Core.Alloc\npublic import Rind.Core.Iter\n')
         text = text.replace(f'public import {base}.{name}.{file}External\n',
                             ''.join(f'public import {base}.{sibling}.{file}\n' for sibling in siblings))
     open(f'{family}/{file}.lean', 'w').write(text)
@@ -4752,6 +4779,16 @@ extract_der() {
     # universe". Only binders, `{T : Type _}` and `(T : Type _)`, change.
     for file in Types Funs; do
         sed 's/\([({][A-Za-z_]* : Type\) _\([)}]\)/\1\2/g' "$lean/Rind/Der/$file.lean" >"$lean/$file.lean"
+        # Aeneas's anonymous Discriminant instances collide at import with
+        # each target's copies of these four enums. DER never reads their
+        # tags. Keep the other instances, including Pkcs8Version's equality
+        # and EcPrivateKeyVer's explicit tag.
+        if [[ $file == Types ]]; then
+            sed -E -i '/^@\[discriminant isize\]$/ {
+                N
+                s/^@\[discriminant isize\]\n(inductive (high\.asn1\.(Error|pkix\.MlDsaPrivateKey)|error\.(KeyFormatError|Error)) where)$/\1/
+            }' "$lean/Types.lean"
+        fi
         install_lean "$lean/$file.lean" "$generated/Rind/Der/$file.lean"
     done
 }

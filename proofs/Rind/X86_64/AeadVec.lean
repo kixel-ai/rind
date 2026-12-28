@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Alloc
 public import Rind.X86_64.AeadDispatch
 import all Aeneas.Std.Alloc.Vec.IntoIter -- Unfold iterToList in iterToList_slice.
 import all Aeneas.Std.Array.Core -- Reduce List.mapM_with_length in clone_u8.

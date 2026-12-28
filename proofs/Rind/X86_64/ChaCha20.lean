@@ -1,11 +1,11 @@
 module
 public import Rind.X86_64.ChaCha20.Funs
-public import Rind.Spec
+public import Rind.Exec.Rfc8439
 public import Rind.Bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
-/-! # HACL* rounds and the ChaCha20 header-protection mask -/
+/-! # HACL* rounds and the ChaCha20 block function -/
 
 namespace rind.x86_64
 open rind.x86_64.chacha20
@@ -295,22 +295,5 @@ theorem chacha20_new_secret_spec (h : RunsChaCha20) :
     low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
   obtain ⟨e, he⟩ := h
   simp [he]
-
-@[step]
-theorem header_protection_mask_spec (h : RunsChaCha20) (k : mid.chacha20.ChaCha20)
-    (sample : Std.Array U8 16#usize) :
-    mid.chacha20.ChaCha20.header_protection_mask k sample ⦃ mask =>
-      mask.val.map (·.bv) =
-        chacha20.headerProtectionMask (k.key.val.map (·.bv)) (sample.val.map (·.bv)) ⦄ := by
-  unfold mid.chacha20.ChaCha20.header_protection_mask low.ct.public_slice
-  simp only [Array.to_slice_mut, lift, bind_ok]
-  step*
-  have hb : block.val.length = 64 := block.property
-  rw [chacha20.headerProtectionMask_eq, ← block_post]
-  apply List.ext_getElem (by simp [Std.Array.make, hb])
-  intro j hj _
-  have hj5 : j < 5 := by simpa [Std.Array.make] using hj
-  obtain rfl | rfl | rfl | rfl | rfl : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 := by omega
-  all_goals simp [Std.Array.make, i_post, i1_post, i2_post, i3_post, i4_post]
 
 end rind.x86_64

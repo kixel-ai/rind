@@ -783,7 +783,7 @@ for kind, names in (("theorem", ("_proof_1", "_proof_2")), ("definition", ("matc
     kept = naming(["user", names[0]], ["Rind", "Api"], "A", kind)
     assert kept.keys() == {"Rind.Api:user", "Rind.Api:A"}
     assert kept["Rind.Api:user"]["refused"] == "a declaration with no source to read"
-    for made, owner in ((["user", names[1]], ["Rind", "Api"]), (["other", names[0]], ["Rind", "Core"]),
+    for made, owner in ((["user", names[1]], ["Rind", "Api"]), (["other", names[0]], ["Rind", "Core", "Basic"]),
                         (["rind", "x86_64", "f", names[1]], ["Rind", "X86_64", "Funs"]), (["is_zero", names[0]], ["Rind", "Der", "FunsExternal"])):
         if owner[1] == "Der" and kind == "definition":
             # A matcher is still refused where a signature covers nothing.
@@ -795,8 +795,8 @@ for kind, names in (("theorem", ("_proof_1", "_proof_2")), ("definition", ("matc
         assert naming(made, owner, "rule", kind)["Rind.Api:user"]["refused"].startswith("Rind.Der.Oid: DER specs"), (made, owner)
 
 # But one somebody wrote under a matcher's name is a declaration like any other.
-one, other = (naming(["user", f"match_{n}"], ["Rind", "Core"], "A", "definition", [1, 1]) for n in (1, 2))
-assert one.keys() == {"Rind.Api:user", "Rind.Core:user.match_1", "Rind.Api:A"}
+one, other = (naming(["user", f"match_{n}"], ["Rind", "Core", "Basic"], "A", "definition", [1, 1]) for n in (1, 2))
+assert one.keys() == {"Rind.Api:user", "Rind.Core.Basic:user.match_1", "Rind.Api:A"}
 assert one["Rind.Api:user"]["sha256"] != other["Rind.Api:user"]["sha256"]
 
 # Nobody can sign what has no text to read.

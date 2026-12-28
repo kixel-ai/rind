@@ -2144,7 +2144,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
         groups.setdefault(axiom.module, []).append(axiom)
     files = {}
     for module, axioms in groups.items():
-        imports = {"Rind.Spec"} | {i for a in axioms for i in a.imports}
+        imports = {"Rind.Spec.Bytes"} | {i for a in axioms for i in a.imports}
         imports |= {family.get(a.wrapper.lean, "Rind.Armv7.Funs") for a in axioms}
         opens = sorted({family_ns[i] for i in imports if i in family_ns})
         lines = [
@@ -2152,7 +2152,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
             "",
             *(f"public import {i}" for i in sorted(imports)),
-            "@[expose] public section",
+            "public section",
             "open Aeneas Aeneas.Std",
             "",
             "namespace rind.armv7",

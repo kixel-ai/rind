@@ -10,7 +10,7 @@ public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
 public import Rind.S2nMlDsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 @[expose] public section
 
 /-!

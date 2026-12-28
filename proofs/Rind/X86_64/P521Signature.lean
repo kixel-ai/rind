@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 The `p521_ecdsa_*` theorems state what the signature API's `ecdsa` module
 returns for `P521_SHA512_FIXED`, and verifies for `P521_SHA512_ASN1`, whose
-DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA,
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec.Nist`'s ECDSA,
 through the dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-512 as
 `Rind.X86_64.Sha512` states it. A signing key checks its public key as
 `Rind.X86_64.P521KeyCheck` states. The proof is `Rind.X86_64.P384Signature`'s

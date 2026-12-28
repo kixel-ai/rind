@@ -12,7 +12,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  the models in `Rind/Core.lean`.
+  the models in `Rind/Core/`.
 - That each hand model computes what the Rust it quotes does. They add no
   axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
   a theorem at ?.
@@ -76,7 +76,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   [`EDWARDS25519_GROUP`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/edwards25519.ml#L92)
   does. A function a proof must compute, such as `group_pow p256_group`, is
   its HOL Light definition, transliterated, rather than opaque, so `nist.add`,
-  `nist.pow`, and `nist.inv` in `Rind/Spec.lean` are trusted to be
+  `nist.pow`, and `nist.inv` in `Rind/Spec/Nist.lean` are trusted to be
   `weierstrass_add`, `group_pow`, and `ring_inv` on each NIST curve's group,
   and `edMul` and `edPow` in `Rind/Ed25519.lean` `edwards_add` and
   `group_pow` on `edwards25519_group`.
@@ -150,7 +150,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `Rind/Exec/ChaCha.lean`'s `headerProtectionMask`, `hchacha20` and `xchacha`,
   each a line or two that `Rind/HaclRfc8439.lean` also states over those
   functions, transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03, which HACL*
-  does not specify; that `Rind/Spec.lean`'s ECDSA transliterates FIPS 186-5, and
+  does not specify; that `Rind/Spec/Nist.lean`'s ECDSA transliterates FIPS 186-5, and
   `Rind/Ed25519.lean` transliterates the HOL Light group and s2n-bignum's
   encoding and decoding of edwards25519 points, whose `ed25519_decode` picks
   by Hilbert's choice as Lean's `Classical.epsilon` does. `Rind/HaclEd25519.lean`

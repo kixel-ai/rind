@@ -1,5 +1,7 @@
 module
+public import Rind.Core.Fmt
 public import Rind.X86_64.Kdf.Types
+-- aarch64: public import Rind.Aarch64.Kdf.AssemblyExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

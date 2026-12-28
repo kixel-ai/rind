@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.MlDsa.Funs
 public import Rind.Loop
 public import Rind.MlDsaRounding
-public import Rind.Spec
+public import Rind.Spec.Bytes
 import Mathlib.Tactic.IntervalCases
 @[expose] public section
 

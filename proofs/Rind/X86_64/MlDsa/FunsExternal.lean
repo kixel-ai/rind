@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Alloc
 public import Rind.X86_64.MlDsa.AssemblyExternal
 -- The slice inequality's lemma unfolds the trait default's unexposed body.
 import all Aeneas.Std.Core.Cmp

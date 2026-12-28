@@ -45,7 +45,7 @@ def encrypt (st : State) (buf : Slice U8) :=
 theorem nonce_eq (st : State) : nonce st = vg.wordBytes ((st.val.drop 13).take 3) := by
   rw [nonce, List.take_of_length_le (by simp)]
 
-/-- The integer routine computes the RFC 8439 specification in `Rind.Spec`. -/
+/-- The integer routine computes the RFC 8439 specification in `Rind.Exec.Rfc8439`. -/
 theorem nohw_spec (st : State) (buf : Slice U8) (hn : 0 < buf.length) (hl : buf.length < 2^32) :
     low.arm.chacha_armv4.cipher_nohw st buf ⦃ r => bvs r.val = encrypt st buf ⦄ := by
   have hk : (key st).length = 32 := by simp [key, vg.length_wordBytes]

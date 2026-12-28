@@ -9,10 +9,10 @@
 # are not grounded stay listed here but still block a ✓, as
 # admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
 # their own review even inside a listed module.
-Rind Aes Bytes ChaChaCursor Core Ed25519 FunsExternal GcmSpec GcmStreamProof Gf128 GhashSpec HaclCurve25519
+Rind Aes Bytes ChaChaCursor Ed25519 FunsExternal GcmSpec GcmStreamProof Gf128 GhashSpec HaclCurve25519
 Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 Hide HolInverseMod
 Rind HolSha1 HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup P256Group P256Multiples P384Group P384Multiples
-Rind P521Group Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Spec Vale XWing
+Rind P521Group Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Vale XWing
 Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuicDispatch AwsLc
 Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
@@ -26,15 +26,17 @@ Rind.Aarch64 QuicDispatch Rejection RsaDispatch RsaKey RsaPss RsaPublic S2nBignu
 Rind.Aarch64 Sha512Context ShaBlocks Types TypesExternal VgHmac
 Rind.Aarch64 X25519Agreement XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types
+Rind.Aarch64.Bignum FunsExternal
 Rind.Aarch64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.Aarch64.ChaChaApi AeadDispatch ChaCha20Poly1305Api ChaChaSealerApi Funs FunsExternal QuicDispatch Types
 Rind.Aarch64.ChaChaApi TypesExternal
-Rind.Aarch64.Curve25519 Funs Types
+Rind.Aarch64.Curve25519 AssemblyExternal Funs Types
 Rind.Aarch64.Curves Funs FunsExternal Types
+Rind.Aarch64.Hash FunsExternal
 Rind.Aarch64.Kdf Funs FunsExternal Types TypesExternal
 Rind.Aarch64.MlDsa AssemblyExternal Funs FunsExternal Types
 Rind.Aarch64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
-Rind.Aarch64.Nist Funs Types
+Rind.Aarch64.Nist AssemblyExternal Funs Types
 Rind.Aarch64.Rsa Funs Types
 Rind.Aarch64.Setup Funs Types
 Rind.Aarch64.Symmetric Funs Types TypesExternal
@@ -48,8 +50,9 @@ Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305Encodin
 Rind.Armv7 QuicDispatch RsaDispatch RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac X25519Agreement
 Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
-Rind.Armv7.Curve25519 Fiat FiatScalar Funs FunsExternal Types
+Rind.Armv7.Curve25519 AssemblyExternal Fiat FiatScalar Funs FunsExternal Types
 Rind.Armv7.Curves Funs FunsExternal Types
+Rind.Armv7.Hash FunsExternal
 Rind.Armv7.Kdf Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Fiat Funs FunsExternal Types
 Rind.Armv7.Nist.P384 Fiat
@@ -57,8 +60,9 @@ Rind.Armv7.Nist.P521 Fiat Radix
 Rind.Armv7.Rsa Funs FunsExternal Types
 Rind.Armv7.Setup Funs Types
 Rind.Armv7.Symmetric Funs Types TypesExternal
+Rind.Core Alloc Basic Fmt Iter Num Random
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
-Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
+Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rfc8439 Rsa
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 Vale
 Rind.Hacl RsaPss
 Rind.Mcu AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
@@ -68,6 +72,7 @@ Rind.Mcu Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Edwards Ed25519 Funs FunsExternal Types
 Rind.Mcu.Edwards.Curve25519 Fiat FiatScalar
+Rind.Mcu.Hash FunsExternal
 Rind.Mcu.Symmetric Funs Types TypesExternal
 Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
 Rind.Portable Blockwise ChaCha20 CipherConstants DerLink DigestAlgorithm DigestApi DigestDispatch Entry Funs
@@ -77,7 +82,8 @@ Rind.Portable MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemL
 Rind.Portable RsaPublic Sha Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks Types
 Rind.Portable TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Aes Funs Types
-Rind.Portable.Curve25519 Fiat FiatScalar
+Rind.Portable.Curve25519 Fiat FiatScalar FunsExternal
+Rind.Portable.Curves Funs FunsExternal
 Rind.Portable.Edwards Ed25519 Funs FunsExternal Types
 Rind.Portable.Edwards32 Ed25519 Funs FunsExternal Types
 Rind.Portable.Edwards32.Curve25519 Fiat FiatScalar
@@ -86,6 +92,7 @@ Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.Symmetric Funs Types TypesExternal
 Rind.ReuseCache Funs FunsExternal TypesExternal
+Rind.Spec Bytes Nist X25519
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesGcm AesGcmAead AesGcmApi AesGcmClmul AesGcmComposed AesGcmGlue AesGcmVaes AesKey
 Rind.X86_64 AesModesCpu AesModesSpec AesNohwKey
@@ -105,15 +112,17 @@ Rind.X86_64 Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm
 Rind.X86_64 X25519Agreement XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
+Rind.X86_64.Bignum FunsExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.X86_64.ChaChaApi AeadDispatch ChaCha20Poly1305Api ChaChaSealerApi Funs FunsExternal QuicDispatch Types
 Rind.X86_64.ChaChaApi TypesExternal
-Rind.X86_64.Curve25519 Funs Types
+Rind.X86_64.Curve25519 AssemblyExternal Funs Types
 Rind.X86_64.Curves Funs FunsExternal Types
+Rind.X86_64.Hash FunsExternal
 Rind.X86_64.Kdf Funs FunsExternal Types TypesExternal
 Rind.X86_64.MlDsa AssemblyExternal Funs FunsExternal Types
 Rind.X86_64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
-Rind.X86_64.Nist Funs Types
+Rind.X86_64.Nist AssemblyExternal Funs Types
 Rind.X86_64.Rsa AssemblyExternal Funs Types TypesExternal
 Rind.X86_64.Setup Funs Types
 Rind.X86_64.Symmetric Funs Types TypesExternal

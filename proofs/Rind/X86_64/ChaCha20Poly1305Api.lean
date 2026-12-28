@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std Result rind.spec
 The `chacha20_poly1305_*` theorems state what the AEAD API's
 `CHACHA20_POLY1305` keys return, and the `randomized_nonce_key_*` ones what
 `RandomizedNonceKey`'s XChaCha20-Poly1305 does, against RFC 8439 and
-draft-irtf-cfrg-xchacha-03 as `Rind.Spec` transliterates them, through the
+draft-irtf-cfrg-xchacha-03 as `Rind.Exec.ChaCha` transliterates them, through the
 dispatch `Rind.X86_64.AeadDispatch` models. HChaCha20 runs HACL*'s rounds,
 proved in `ChaCha20Poly1305Core`.
 

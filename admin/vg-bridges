@@ -296,7 +296,7 @@ def linked_modules(arch, family):
     isa = "X86_64" if arch == "x86_64" else "AArch64"
     if arch == "aarch64" and family != "VgPbkdf2":
         return ("Rind.Abi", "Rind.CallLayout", *descriptors(arch)[family]["imports"])
-    layout = ("Rind.Leakage",) if arch == "x86_64" else (
+    layout = ("Rind.ChaChaLeakage" if family == "VgChaCha20Poly1305" else "Rind.Leakage",) if arch == "x86_64" else (
         "Rind.Aarch64.VgCallLayout", "Rind.CallLayout")
     return ("Rind.Abi", f"VerifiedGarbage.TCB.{isa}.Target", *layout, *descriptors(arch)[family]["imports"])
 
@@ -1401,7 +1401,7 @@ def curves(rows, arch, bits):
     ec = f"VG.Spec.EcKey.P{bits}.inst.curve.len"
     ds = f"VG.Spec.Ecdsa.P{bits}.inst.curve.len"
     extra = "public import VerifiedGarbage.Spec.Ecdh.Generic\n" if small else ""
-    base = "Rind.X86_64.Funs" if x86 else f"Rind.Aarch64.Generated.VgP{bits}Linked"
+    base = "Rind.X86_64.Nist.AssemblyExternal" if x86 else f"Rind.Aarch64.Generated.VgP{bits}Linked"
     if not x86:
         base += "\npublic import Rind.Aarch64.VgReleased"
     text = f"""module
@@ -1551,7 +1551,7 @@ theorem {name}_ffi (run : {name}_exec) {binders}
 def curve25519(rows):
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Curve25519.AssemblyExternal
 public import VerifiedGarbage.Spec.X25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
 public import VerifiedGarbage.Spec.Ed25519.ExpandedSign
@@ -2008,6 +2008,7 @@ def rsa(rows):
     text = f"""module
 {HEADER}
 public import Rind.X86_64.Rsa.Funs
+public import Mathlib.Data.Nat.Digits.Defs
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
 @[expose] public section
 
@@ -2319,6 +2320,13 @@ def check_sources(path, arch, rows):
         if path.stem in descriptors(arch) and module == f"Rind.{ARCH[arch]}.Generated.{path.stem}Linked":
             continue
         if arch == "aarch64" and module in ("Rind.Aarch64.VgCall", "Rind.Aarch64.VgReleased"):
+            continue
+        if arch == "x86_64" and module == {
+            "VgRsa": "Mathlib.Data.Nat.Digits.Defs",
+            "VgCurve25519": "Rind.X86_64.Curve25519.AssemblyExternal",
+            "VgP256": "Rind.X86_64.Nist.AssemblyExternal",
+            "VgP384": "Rind.X86_64.Nist.AssemblyExternal",
+        }.get(path.stem):
             continue
         if path.stem == "VgRsa" and arch == "aarch64" and module == "Rind.Aarch64.RsaPrecompute":
             continue

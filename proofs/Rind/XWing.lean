@@ -1,4 +1,5 @@
 module
+public import Rind.Spec.X25519
 public import Rind.SymCrypt.MlKem
 public import Mathlib.Data.Nat.Digits.Defs
 @[expose] public section
@@ -14,7 +15,7 @@ specs state them (`Rind.SymCrypt.MlKem`, `Rind.SymCrypt.Sha3`).
 
 RFC 7748's X25519 is two parameters: `X`, the function of the numbers the
 scalar and the u-coordinate encode, little-endian, which clamps the scalar and
-masks the u-coordinate's top bit, as `Rind.Spec`'s `rfcx25519` is, and `Xb`,
+masks the u-coordinate's top bit, as `Rind.Spec.X25519`'s `rfcx25519` is, and `Xb`,
 X25519 of a scalar and the base point, 9. The proofs pass the X25519 the CPU
 runs; every proven path supplies `rfcx25519` and `rfcx25519 · 9`, its
 base-point and ladder routines' specs proven equal to it where they differ, as

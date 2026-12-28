@@ -3,7 +3,7 @@ public import RindIsa.X86_64.RsazScatter5
 public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.Abi
 public import Rind.AssemblyAxiom
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import Rind.X86_64.AsmLayout
 public import Rind.X86_64.Rsa.AssemblyExternal
 @[expose] public section

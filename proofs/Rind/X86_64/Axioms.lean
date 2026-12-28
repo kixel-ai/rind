@@ -13,6 +13,10 @@ public import Rind.X86_64.P384SignatureAudit
 public import Rind.X86_64.Sha2Audit
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
+import all Rind.X86_64.Curve25519.AssemblyExternal
+import all Rind.X86_64.Hash.FunsExternal
+import all Rind.X86_64.MlKem.AssemblyExternal
+import all Rind.X86_64.Nist.AssemblyExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.AssemblyWitnesses
 public import Rind.X86_64.AnyKeyWitness
@@ -170,7 +174,7 @@ run_cmd do
   for other in [``compare16Call, ``chacha20_init_call, ``ghashCall] do
     if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
 
-@[expose] public section
+public section
 set_option rind.requireWitness true
 open rind.x86_64
 

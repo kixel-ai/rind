@@ -49,7 +49,7 @@ Each bullet names one file.
   tests from the RFC's sections 2.4.2, 2.5.2, and 2.8.2, which run as it
   loads. Like `common/bignum.ml`, it loads after an architecture's
   `proofs/base.ml`. `proofs/Rind/S2nChaCha20Poly1305.lean` proves it is
-  `proofs/Rind/Spec.lean`'s.
+  `proofs/Rind/Exec/Rfc8439.lean`'s.
 - `x86/proofs/rind_cosim.ml`: rind's. It cosimulates both sets of
   instructions below against the CPU, as s2n-bignum checks its own, the SHA
   extensions only where the CPU has them, and upstream's `VPSHUFD`, `PSLLDQ`,

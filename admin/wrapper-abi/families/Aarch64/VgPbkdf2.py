@@ -1,5 +1,5 @@
 imports = [
-    "Rind.Aarch64.FunsExternal",
+    "Rind.Aarch64.Kdf.AssemblyExternal",
     "Rind.Program",
     "VerifiedGarbage.TCB.Registration",
     "Cosim.ProgsAArch64",

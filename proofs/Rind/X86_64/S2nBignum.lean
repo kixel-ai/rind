@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Funs
 import Rind.X86_64.Generated.S2nBignum
-public import Rind.Spec
+public import Rind.Spec.Bytes
 import Rind.HolInverseMod
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

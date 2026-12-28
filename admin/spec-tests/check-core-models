@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 PROOFS = ROOT / "proofs"
-SHARED = "Rind.Core"
+SHARED = ("Rind.Core.Basic", "Rind.Core.Iter", "Rind.Core.Num", "Rind.Core.Alloc", "Rind.Core.Fmt", "Rind.Core.Random")
 # The portable backend runs on targets of either byte order, so no shared model
 # may fix one. The anchor keeps the explicit-endian operations, such as
 # to_le_bytes or from_be_bytes, which mean the same on every target, legal.
@@ -55,7 +55,7 @@ STD = re.compile(r"(?:rind\.(?:.+\.)?)?(?:core|alloc)\.")
 STD_IMPL = re.compile(r"(?P<receiver>(?:rind\.(?:.+\.)?)?[^.]+)\.Insts\.(?:Core|Alloc)")
 FN_ITEM = re.compile(r"(?:rind\.(?:.+\.)?)?P\.Insts\.CoreOpsFunction")
 # Modules whose core.core_arch models are checked against hardware vectors.
-INTRINSICS = {"Rind.X86_64.Simd"}
+INTRINSICS = {"Rind.X86_64.Simd", "Rind.X86_64.SimdTypes"}
 # Impls whose signatures name a target's own copy of a rind or core type, so
 # Rind.Core cannot hold them, by module, canonical name, and kind.
 TARGET_LOCAL = {
@@ -120,12 +120,12 @@ def placement(modules):
     allowed = set()
     errors = [
         f"{d.module}: {EXPLICIT_ENDIAN}: {d.kind} {d.name}"
-        for d in declarations if d.module == SHARED and NATIVE_ENDIAN.search(d.user)
+        for d in declarations if d.module in SHARED and NATIVE_ENDIAN.search(d.user)
     ]
     checked = [
         # Aeneas writes Funs and Types.
         d for d in declarations
-        if d.module != SHARED
+        if d.module not in SHARED
         and d.module.rpartition(".")[2] not in ("Funs", "Types")
     ]
     for d in checked:
@@ -145,7 +145,7 @@ def placement(modules):
         elif NATIVE_ENDIAN.search(d.user):
             advice = EXPLICIT_ENDIAN
         else:
-            advice = f"place this standard-library model in {SHARED}"
+            advice = "place this standard-library model in the appropriate Rind.Core module"
         errors.append(f"{d.module}: {advice}: {d.kind} {d.name}")
     errors += [f"stale target-local exemption: {key}" for key in sorted(TARGET_LOCAL - allowed) if key[0] in modules]
     if errors:
@@ -158,7 +158,7 @@ def placement(modules):
 
 def coverage(_):
     """Compare the models the driver lists on stdin with those the build holds."""
-    models = inventory([SHARED, "Rind.FunsExternal"], "--models")
+    models = inventory([*SHARED, "Rind.FunsExternal"], "--models")
     random = {(d.user, d.kind) for d in models if d.user.startswith("getrandom.")}
     if random != RANDOM:
         raise SystemExit(f"getrandom model mismatch: expected {sorted(RANDOM)}, got {sorted(random)}")
