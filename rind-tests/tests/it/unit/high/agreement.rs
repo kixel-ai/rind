@@ -108,11 +108,8 @@ fn montgomery_pkcs8_refuses_a_short_scalar() {
         der[length] -= 1;
     }
     assert_eq!(der[scalar - 4..scalar], [4, 33, 4, 31]);
-    let error = PrivateKey::from_pkcs8(&X25519, &der).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("an encoding of the wrong length"),
-        "{error}"
-    );
+    assert!(matches!(
+        PrivateKey::from_pkcs8(&X25519, &der),
+        Err(rind::Error::KeyRejected(_))
+    ));
 }

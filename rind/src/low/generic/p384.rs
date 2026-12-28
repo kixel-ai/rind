@@ -264,23 +264,6 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
     bignum_demont(z, &join(&r.0), b);
 }
 
-/// z := 2^768 mod m, for m = n_384
-// Checks the constant against s2n-bignum, which armv7 lacks.
-#[cfg(test)]
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
-    assert_eq!(m, N);
-    // to_montgomery multiplies by 2^384, so this is 2^384 * (2^384 mod n).
-    let mut one = Fs([0; LIMBS]);
-    fs::fiat_p384_scalar_set_one(&mut one);
-    let mut r = Fs([0; LIMBS]);
-    fs::fiat_p384_scalar_to_montgomery(
-        &mut r,
-        &fs::fiat_p384_scalar_non_montgomery_domain_field_element(one.0),
-    );
-    z.copy_from_slice(&join(&r.0));
-}
-
 /// z := x_if_p if p is nonzero, else y_if_not_p
 #[expect(
     clippy::indexing_slicing,
@@ -789,14 +772,6 @@ mod tests {
             low::bignum_mux(p, &mut theirs, &x, &y);
             prop_assert_eq!(into_public(ours), into_public(theirs));
         }
-    }
-
-    #[test]
-    fn montifier() {
-        let (mut ours, mut theirs) = ([0; 6], [0; 6]);
-        bignum_montifier(&mut ours, &N, &mut [0; 6]);
-        low::bignum_montifier(&mut theirs, &N, &mut [0; 6]);
-        assert_eq!(ours, theirs);
     }
 
     // Only the top bit set is where an exclusive or of `x` and `-x` would

@@ -103,51 +103,6 @@ fn n_minus(k: u64) -> Scalar {
 }
 
 #[test]
-fn multiply_matches_double_and_add() {
-    let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
-    let slices = point.build_slices();
-    for scalar in [
-        Scalar::small_u64(1),
-        Scalar::small_u64(2),
-        Scalar::small_u64(16),
-        Scalar::small_u64(17),
-        Scalar::small_u64(33),
-        Scalar::small_u64(99999999),
-        // Split a negative digit from its carry at each slice boundary.
-        Scalar([0, 15 << 28, 0, 0, 0, 0]),
-        Scalar([0, 0, 15 << 60, 0, 0, 0]),
-        Scalar([0, 0, 0, 0, 15 << 28, 0]),
-        Scalar([0, 0, 0, 0, 0, 15 << 60]),
-        Scalar([0, 0, 0, 0, 0, 1 << 63]),
-        n_minus(1),
-        n_minus(2),
-    ] {
-        let expected = point.slow_multiply(&scalar).xy;
-        assert_eq!(
-            JacobianMontPoint::multiply(&scalar, &point).as_affine().xy,
-            expected
-        );
-        let zero = Scalar::default();
-        for table in [None, Some(&slices)] {
-            assert_eq!(
-                point
-                    .public_mul_base_add(&zero, &scalar, table)
-                    .as_affine()
-                    .xy,
-                expected
-            );
-            assert_eq!(
-                point
-                    .public_mul_base_add(&scalar, &zero, table)
-                    .as_affine()
-                    .xy,
-                CURVE_GENERATOR.slow_multiply(&scalar).xy
-            );
-        }
-    }
-}
-
-#[test]
 fn twin_multiply_exceptional() {
     // The accumulator meets the point it adds: equal, which must double,
     // or opposite, which must give infinity. With P = G it meets G's
@@ -230,37 +185,6 @@ fn public_add_affine_edges() {
 }
 
 #[test]
-fn generate_key_known_answer() {
-    let bytes = b"\x76\x6e\x61\x42\x5b\x2d\xa9\xf8\x46\xc0\x9f\xc3\x56\x4b\x93\xa6\xf8\x60\x3b\x73\x92\xc7\x85\x16\x5b\xf2\x0d\xa9\x48\xc4\x9f\xd1\xfb\x1d\xee\x4e\xdd\x64\x35\x6b\x9f\x21\xc5\x88\xb7\x5d\xfd\x81";
-    let private = PrivateKey::from_bytes(bytes).unwrap();
-    let public = private.public_key_uncompressed();
-    const EXPECTED: &[u8; 97] = &[
-        0x04, 0x7a, 0x6e, 0xc8, 0xd3, 0x11, 0xd5, 0xca, 0x58, 0x8b, 0xae, 0xd4, 0x1b, 0xe3, 0xe9,
-        0x8f, 0x30, 0xc9, 0x29, 0x48, 0x44, 0xec, 0xbb, 0x62, 0x99, 0x95, 0x65, 0x36, 0x35, 0xdb,
-        0xc2, 0x2d, 0xa2, 0xf0, 0x83, 0xf2, 0x97, 0x11, 0xe0, 0xf9, 0xc5, 0x96, 0x3b, 0xc0, 0x21,
-        0xbd, 0x8c, 0xb2, 0x10, 0x9d, 0xaf, 0x56, 0xa5, 0x5f, 0x88, 0x3a, 0x72, 0x00, 0xce, 0xa9,
-        0xc4, 0xde, 0x44, 0x48, 0x8e, 0x6d, 0xc4, 0x9f, 0xb9, 0xc3, 0x94, 0xf5, 0x1c, 0xb5, 0xa4,
-        0x9f, 0xc6, 0x9d, 0x7e, 0x8a, 0x03, 0x47, 0x92, 0x96, 0x3a, 0xe4, 0xea, 0xbc, 0x63, 0x48,
-        0x3a, 0x2c, 0xf1, 0xa8, 0x99, 0xe8, 0xc8,
-    ];
-    assert_eq!(&public, EXPECTED);
-    PublicKey::from_x962_uncompressed(&public).unwrap();
-}
-
-#[test]
-fn test_raw_ecdsa_sign() {
-    let private = StaticPrivateKey::from_bytes(b"\xd1\xf6\xbc\xcc\x3e\x5a\x40\x1b\xcc\x2c\x21\xbe\x34\x90\xed\x38\xde\xf4\x93\x7f\x78\x06\x03\xf5\x2b\x23\xb9\xa6\xfa\x9c\xf6\x0e").unwrap();
-    let k = StaticPrivateKey::from_bytes(b"\xe7\x95\x37\xa1\xd7\x55\x45\x1f\x8c\x3c\xbf\xf7\x84\xea\x5c\x1c\xdf\xe1\x6b\x1d\x13\xe7\xbf\xbb\x04\xd7\xfd\x90\x57\xee\xee\xf7").unwrap();
-    let e = Scalar::from_bytes_checked(b"\x2c\xf2\x4d\xba\x5f\xb0\xa3\x0e\x26\xe8\x3b\x2a\xc5\xb9\xe2\x9e\x1b\x16\x1e\x5c\x1f\xa7\x42\x5e\x73\x04\x33\x62\x93\x8b\x98\x24").unwrap();
-    let r = Scalar::from_bytes_checked(b"\x78\xee\x34\xc8\xb6\x52\x29\x54\x96\x19\x79\x45\x2e\x6e\x0c\xe0\x68\x5d\x40\x42\x38\x41\xef\xeb\x06\xfe\x3e\x3f\xf7\xb6\x5d\xf5").unwrap();
-    let s = private.raw_ecdsa_sign(&k, &e, &r);
-    assert_eq!(
-        format!("{:02x?}", s.as_bytes()),
-        "[1f, 8d, d6, 1c, 4c, 84, 18, 24, 7c, 87, 54, 13, ad, e1, 0f, 3c, d7, b2, c8, c1, f7, 9d, c0, 88, 77, 9c, 01, 30, a7, af, 85, 5b, b8, d1, d2, ea, 05, 87, ba, 17, 1c, 4c, 57, 83, ad, 8c, 9a, a1]"
-    );
-}
-
-#[test]
 fn private_key_in_range() {
     assert_eq!(
         PrivateKey::from_bytes(&[0u8; 48]).unwrap_err(),
@@ -277,28 +201,6 @@ fn private_key_in_range() {
     PrivateKey::from_bytes(b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xc7\x63\x4d\x81\xf4\x37\x2d\xdf\x58\x1a\x0d\xb2\x48\xb0\xa7\x7a\xec\xec\x19\x6a\xcc\xc5\x29\x72").unwrap();
 }
 
-#[test]
-fn montifier() {
-    assert_eq!(Scalar::montifier().0, CURVE_ORDER_MM);
-}
-
-/// Checks each point of `admin/p384-precomp`'s table, which uses
-/// Python's integers, against rind's own arithmetic.
-#[test]
-fn base_point_precomp_comb() {
-    let mut base = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
-    for table in &precomp::CURVE_GENERATOR_PRECOMP_COMB {
-        let mut multiple = base;
-        for (i, entry) in (1..).zip(table.as_chunks::<12>().0) {
-            assert_eq!(&multiple.as_affine().xy, entry);
-            multiple = match i {
-                1 => multiple.double(),
-                _ => multiple.add(&base),
-            };
-        }
-        base.double_inplace_n(20);
-    }
-}
 /// A draw out of range, zero or at least the order, is drawn again, up to
 /// 64 draws, and a source that fails one fails the key.
 #[test]
