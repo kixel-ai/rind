@@ -84,15 +84,21 @@ class Selection(unittest.TestCase):
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
-        # A diff reaching none of what a self-test reads skips it, and one
-        # reaching what it reads beside its script does not.
+        # The script self-tests run on synthetic fixtures alone, so routine
+        # proof and Rust edits skip them while `bench` and `ledger` still run.
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
-        self.check("bench", ["quest/README.md", proof], [])
+        self.check("bench", ["quest/README.md", proof, rust, ".github/workflows/bench.yml"], [])
         self.check("bench-test", [
-            "quest/m2/README.md", "benchmarks/verified.toml", "proofs/Rind/X86_64/Axioms.lean",
-            "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
-        ], ["quest/README.md", proof])
-        self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+            "admin/bench-report", "admin/hol_replays.py", "admin/apple-bytes", "admin/prove-bytes",
+        ], [
+            "quest/README.md", "quest/m2/README.md", "benchmarks/verified.toml",
+            "proofs/Rind/X86_64/Axioms.lean", "proofs/Rind/Aarch64/Generated/S2nBignum.lean",
+            ".github/workflows/bench.yml", proof, rust,
+        ])
+        self.check("ledger", [proof, rust, "admin/lean_source.py"], [])
+        self.check("ledger-test", [
+            "admin/ledger", "admin/lean_source.py", "admin/proof-quotes", "admin/lean-translations", ".gitignore",
+        ], ["quest/README.md", "admin/memory-budget", "benchmarks/verified.toml", proof, rust])
         self.check("ledger-ratchet", [
             "admin/lean_foundations.py", "admin/ledger", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",

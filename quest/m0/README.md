@@ -7,7 +7,7 @@ dependencies, a failing `main`, anything that breaks MoQ on a published
 rind release, a published adapter that diverges from its upstream's API,
 immediate `README.md` accuracy cleanup ([readme-positioning-and-checked-claims](/quest/m0/readme-positioning-and-checked-claims.md)),
 scope-reduction cuts ([scope-diet](/quest/m0/scope-diet/README.md)),
-ready formal-verification velocity and ergonomics work (`proof-speed`, `proof-ergonomics`), active CI/test flake, cost, cache, and queue cleanup (`ci-diet`, `ci-speed`, `test-diet`), and rind's side of the
+ready formal-verification velocity and ergonomics work (`proof-speed`, `proof-ergonomics`), active CI/test flake, cost, cache, and queue cleanup (`ci-diet`, `test-diet`), and rind's side of the
 shared release pilot (`release-gate`). Otherwise empty while nothing is urgent.
 
 ## Plan

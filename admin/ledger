@@ -50,17 +50,19 @@
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
+import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tempfile, tomllib
 
 import foundation_sources
 import lean_registry
 from lean_axioms import load_allowed
-from lean_dependencies import audited_axioms, edited
+from lean_dependencies import audited_axioms, edited, hol_axioms, rust_binding
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
     AWAITING_HUMAN_REVIEW,
     CATEGORIES,
     COMPUTING_HAND_MODELS,
+    DER_EXTERNAL,
+    DER_SHIMS,
     HUMAN_REVIEWED_FOUNDATIONS,
     NON_TRIVIAL_HAND_MODELS,
     SECOND_SOURCES,
@@ -81,12 +83,15 @@ from lean_foundations import (
     inventory,
     lean_path,
     lineages,
+    quoted_axioms,
     reviewed_modules,
     signature,
     translated,
+    unsignable,
     within,
 )
 from lean_source import strip
+from s2n_fork import changed_files, forked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "proofs/ledger"
@@ -921,13 +926,15 @@ def declarations(path):
     return declared_in(path.read_text()) if path.is_file() else ()
 
 
-def check_foundation_sources(sources=None):
+def check_foundation_sources(sources=None, root=ROOT, tracked=None):
     """Fail if admin/foundation-sources.toml is wrong, or silent on what a ✓ rests on."""
+    seen = committed() if tracked is None else tracked
+
     @functools.cache
     def names(module):
         modules = [module.replace(".*.", f".{t}.", 1) for t in TARGETS] if ".*." in module else [module]
-        return {any_target(copied(name, chain)) for m in modules for chain in lineages(m, committed())
-                for name in declarations(ROOT / lean_path(chain[0]))}
+        return {any_target(copied(name, chain)) for m in modules for chain in lineages(m, seen)
+                for name in declarations(root / lean_path(chain[0]))}
 
     generated = audited_axioms()
 
@@ -939,12 +946,12 @@ def check_foundation_sources(sources=None):
                 or any_target(re.sub(r"\.match_\d+$", "", name)) in names(module))
 
     try:
-        foundation_sources.check(foundation_sources.load() if sources is None else sources, foundations(), declared)
+        foundation_sources.check(foundation_sources.load() if sources is None else sources, foundations(), declared, root=root)
     except ValueError as e:
         sys.exit(f"error: {e}")
 
 
-def check_listed_definitions(root=ROOT):
+def check_listed_definitions(root=ROOT, tracked=None):
     """Fail if admin/lean_foundations.py's lists are malformed, or name a module
     or a definition that its committed source lacks. A copy need not exist: a
     full replay checks those."""
@@ -953,11 +960,19 @@ def check_listed_definitions(root=ROOT):
     except ValueError as e:
         sys.exit(f"error: {e}")
 
+    if tracked is None and root == ROOT:
+        tracked = committed()
     missing = []
+    untracked = []
     for _, key in inventory():
         module, _, name = key.partition(":")
-        if not any(within(n, name) for n in declarations(root / lean_path(module))):
+        path = lean_path(module)
+        if tracked is not None and path not in tracked:
+            untracked.append(f"{key} ({path})")
+        if not any(within(n, name) for n in declarations(root / path)):
             missing.append(key)
+    if untracked:
+        sys.exit(f"error: admin/lean_foundations.py lists definitions in untracked sources: {', '.join(sorted(untracked))}")
     if missing:
         sys.exit(f"error: admin/lean_foundations.py lists definitions their sources lack: {', '.join(sorted(missing))}")
 
@@ -973,6 +988,182 @@ def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
         )
 
 
+def check_chacha_abi_docs(root=ROOT):
+    """Fail if the ChaCha20 low-level module docs fail to cite their ABI rule or cite an unknown one."""
+    for target, prefix in ABI.items():
+        arch = target.lower()
+        rules = {
+            rule
+            for path in (root / "proofs/Rind" / target / "Abi").glob("*.lean")
+            for rule in re.findall(r"^axiom (\S+)", path.read_text(), re.M)
+        }
+        for module in ("chacha20", "chacha20poly1305"):
+            path = root / "rind/src/low" / arch / f"{module}.rs"
+            docs = "\n".join(line for line in path.read_text().splitlines() if line.startswith("//!"))
+            names = set(re.findall(r"`(\w+_call(?:\.\w+)?)`", docs))
+            expected = f"{prefix}.vg{module}"
+            if expected not in names:
+                sys.exit(f"error: {path.relative_to(root)} docs do not cite `{expected}`")
+            if unknown := sorted(names - rules):
+                sys.exit(f"error: {path.relative_to(root)} docs cite unknown ABI rule(s): {', '.join(unknown)}")
+
+
+def check_der_external(root=ROOT):
+    """Fail if Rind.Der.FunsExternal declares anything outside its allowed shims and opaque stand-ins."""
+    path = root / "proofs/Rind/Der/FunsExternal.lean"
+    text = path.read_text()
+    named = re.findall(r"^(axiom|def|opaque)\s+([\w.]+)", text, re.M)
+    stand_ins = [f"rind.der.{name}" for kind, name in named if kind == "opaque"]
+    non_opaque = {f"rind.der.{name}" for kind, name in named if kind != "opaque"}
+    expected_non_opaque = {*DER_SHIMS, "rind.der.high.asn1.Type.encode.default"}
+    if non_opaque != expected_non_opaque:
+        sys.exit(
+            f"error: {path.relative_to(root)} non-opaque declarations {sorted(non_opaque)} "
+            f"differ from {sorted(expected_non_opaque)}"
+        )
+    if len(stand_ins) <= 42:
+        sys.exit(f"error: {path.relative_to(root)} has only {len(stand_ins)} opaque stand-ins, expected > 42")
+    for name in (*stand_ins, *DER_SHIMS):
+        if why := unsignable(DER_EXTERNAL, name):
+            sys.exit(f"error: {path.relative_to(root)} declares {name}, which cannot be signed: {why}")
+
+
+def check_s2n_fork_axioms(root=ROOT):
+    """Fail if thirdparty/s2n-bignum/RIND.md marks any proof or routine that hol-axioms cites as changed."""
+    fork, _ = changed_files((root / "thirdparty/s2n-bignum/RIND.md").read_text())
+    if changed := sorted(n for n, e in hol_axioms().items() if forked(e, fork)):
+        sys.exit(f"error: s2n-bignum fork changes proof(s) or routine(s) cited by hol-axioms: {changed}")
+
+
+def check_rust_bindings():
+    """Fail if any HOL or quoted axiom's Rust wrapper fails binding discovery."""
+    try:
+        for name in hol_axioms():
+            rust_binding(name)
+        for _, name in quoted_axioms():
+            rust_binding(name)
+    except (OSError, ValueError) as e:
+        sys.exit(f"error: {e}")
+
+
+def check_kernel_replay_fixture(root=ROOT):
+    """Fail unless proofs/KernelReplayFixture.lean still trips the banned-construct scan."""
+    path = root / "proofs/KernelReplayFixture.lean"
+    text = strip(path.read_text(), elab=True)
+    try:
+        tcb_findings("proofs/Rind/KernelReplayFixtureCheck.lean", text)
+    except SystemExit as e:
+        if "trust its compiler or skip the kernel" in str(e):
+            return
+        raise
+    sys.exit("error: proofs/KernelReplayFixture.lean no longer triggers the banned-construct check")
+
+
+def check_foundation_modules(root=ROOT):
+    """Fail if any theorem in benchmarks/verified.toml cannot be mapped to a Lean module to build."""
+    with (root / "benchmarks/verified.toml").open("rb") as f:
+        pinned = {t for entry in tomllib.load(f)["verified"] for t in entry.get("theorems", [])}
+    try:
+        if not foundation_sources.modules(pinned, declarations):
+            sys.exit("error: foundation_sources.modules found no modules for benchmarks/verified.toml")
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+
+
+def check_hand_model_quote_targets(root=ROOT):
+    """Fail if barrier_items or vg_aes_ctr_items in admin/check-hand-model-quotes misses the items it means to quote."""
+    script = (root / "admin/check-hand-model-quotes").read_text()
+    bash = shutil.which("bash")
+
+    def verify(function, files, edited_starts):
+        body = re.search(rf"^{function}\(\) {{\n.*?^}}$", script, re.M | re.S)[0]
+        sources = {file: (root / file).read_text() for file in files}
+        with tempfile.TemporaryDirectory() as work:
+            work_root = pathlib.Path(work)
+
+            def quote(changed):
+                for file, text in (sources | changed).items():
+                    (work_root / file).parent.mkdir(parents=True, exist_ok=True)
+                    (work_root / file).write_text(text)
+                return subprocess.check_output(
+                    [bash, "-c", f'source "$1"\n{body}\n{function}', "_", root / "admin/check-quote.sh"],
+                    cwd=work_root,
+                    text=True,
+                )
+
+            committed_quote = quote({})
+            starts = edited_starts(sources[files[0]])
+            if not starts:
+                sys.exit(f"error: {function}: found no items to check in {files[0]}")
+            for start in starts:
+                text = sources[files[0]]
+                line = text.index("\n", start) + 1
+                if quote({files[0]: text[:line] + "// edited\n" + text[line:]}) == committed_quote:
+                    sys.exit(
+                        f"error: {function} in admin/check-hand-model-quotes does not quote "
+                        f"{files[0]}:{text.count(chr(10), 0, start) + 1}"
+                    )
+
+    verify("barrier_items", ["rind/src/low/ct.rs"],
+           lambda text: [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)])
+    verify("vg_aes_ctr_items", ["rind/src/low/x86_64/aes.rs", "rind/src/low/x86_64/aes_ctr.rs"],
+           lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))])
+
+
+def check_translation_boundaries(root=ROOT):
+    """Check the real x86_64 import boundary and scoped affected-module selection."""
+    bash = shutil.which("bash")
+
+    def leaves(*modules):
+        args = [f"Rind.X86_64.{module}" for module in modules]
+        return subprocess.check_output([bash, "admin/lean-translations", "--leaves", *args], cwd=root, text=True).split()
+
+    for model in ("AesGcmModel", "GhashNohw"):
+        if "Rind.X86_64.AesOps.Funs" not in leaves(model):
+            sys.exit(f"error: Rind.X86_64.{model} no longer reaches Rind.X86_64.AesOps.Funs")
+    controls = set(leaves("P256", "ChaCha20Cipher"))
+    if not ({"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= controls):
+        sys.exit(f"error: P256/ChaCha20Cipher leaves missing expected families: {sorted(controls)}")
+    if not {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls):
+        sys.exit(f"error: P256/ChaCha20Cipher import boundary leaked into AES: {sorted(controls)}")
+
+    selector = runpy.run_path(str(root / "admin/lean-modules"))
+    affected = selector["affected"]
+    families = re.search(r"^families=\((.*)\)", (root / "admin/prove").read_text(), re.M)[1].split()
+
+    def one_edit(*args):
+        if args[0] == "diff":
+            return {"rind/src/low/x86_64/aes_gcm.rs"}
+        return selector["paths"](*args)
+
+    saved_paths, saved_merged = affected.__globals__["paths"], affected.__globals__["merged_snapshot"]
+    affected.__globals__["paths"] = one_edit
+    affected.__globals__["merged_snapshot"] = lambda _: False
+    try:
+        modules, checks, builds, policy, _ = affected("HEAD", families)
+    finally:
+        affected.__globals__["paths"] = saved_paths
+        affected.__globals__["merged_snapshot"] = saved_merged
+    if policy or "verdicts-delta" not in checks:
+        sys.exit(f"error: aes_gcm.rs edit gave unexpected policy={policy!r} checks={checks!r}")
+    if not ({"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)):
+        sys.exit(f"error: aes_gcm.rs edit missed core AES modules: {modules}")
+    if not {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds):
+        sys.exit(f"error: aes_gcm.rs edit leaked into unrelated modules: {modules + builds}")
+    if not ({"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
+             "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)):
+        sys.exit(f"error: aes_gcm.rs edit missed expected API modules: {modules}")
+    if selector["extraction_owners"](pathlib.Path("low/x86_64/aes_gcm.rs")) != {"Aes"}:
+        sys.exit("error: extraction_owners(low/x86_64/aes_gcm.rs) != {'Aes'}")
+    translated = subprocess.check_output([bash, "admin/lean-translations", *modules, *builds], cwd=root, text=True).split()
+    expected = subprocess.check_output(
+        [bash, "admin/lean-translations", "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer",
+         "Rind.X86_64.HpkeConstructors", "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit",
+         "Rind.X86_64.ChaCha20Audit"], cwd=root, text=True).split()
+    if translated != expected:
+        sys.exit(f"error: aes_gcm.rs translations {translated} != {expected}")
+
+
 def main():
     match sys.argv[1:]:
         case ["check"]:
@@ -982,6 +1173,14 @@ def main():
             check_listed_definitions()
             check_foundation_sources()
             check_signatures()
+            check_chacha_abi_docs()
+            check_der_external()
+            check_s2n_fork_axioms()
+            check_rust_bindings()
+            check_kernel_replay_fixture()
+            check_foundation_modules()
+            check_hand_model_quote_targets()
+            check_translation_boundaries()
             try:
                 lean_registry.check()
             except ValueError as error:

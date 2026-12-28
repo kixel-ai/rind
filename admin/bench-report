@@ -1852,9 +1852,10 @@ def verified_rows():
     return rows
 
 
-def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
+def load_verified(path=None, *, check_inputs=False, summary=None):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
+    path = VERIFIED if path is None else path
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = verified_rows()
@@ -2397,11 +2398,12 @@ def gap_entries(path):
     return data.get("gap", []), entries
 
 
-def load_gaps(hosts, tiers, path=GAPS):
+def load_gaps(hosts, tiers, path=None):
     """The decision on each gap, with the gaps it covers, refusing a gap
     without one and an entry that covers no gap where the data measures. A
     weekly gap can come and go with the runner's CPU, so an entry need not
     match a gap everywhere it names."""
+    path = GAPS if path is None else path
     entries, _ = gap_entries(path)
     found = gaps_of(hosts, tiers)
     places = {place for place, _ in views(hosts)}
@@ -3125,8 +3127,9 @@ def comparison_table(hosts, verified):
     return lines
 
 
-def readme_with_comparison(lines, path=README):
+def readme_with_comparison(lines, path=None):
     """The README with the comparison between its markers replaced."""
+    path = README if path is None else path
     with open(path, encoding="utf-8") as f:
         text = f.read()
     start, end = COMPARISON_MARKERS

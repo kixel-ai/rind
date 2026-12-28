@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Exercise the real x86 import boundary and cold and warm family selection."""
+"""Exercise import boundaries, cold and warm family selection, and scoped
+affected-module selection on synthetic fixtures."""
 
 import re
 import runpy
@@ -23,23 +24,7 @@ def write(path, source):
     path.write_text(source, encoding="utf-8")
 
 
-# The shared ABI needs AES types. Pulling in the function bodies as well
-# makes a CTR edit rebuild both the curve and ChaCha20 proofs.
-def leaves(*modules):
-    args = [f"Rind.X86_64.{module}" for module in modules]
-    return subprocess.check_output([BASH, "admin/lean-translations", "--leaves", *args], cwd=ROOT, text=True).split()
-
-
-for model in ("AesGcmModel", "GhashNohw"):
-    assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
-controls = leaves("P256", "ChaCha20Cipher")
-assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
-assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
-
-
-scratch = ROOT / ".tmp"
-scratch.mkdir(exist_ok=True)
-with TemporaryDirectory(dir=scratch) as directory:
+with TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "admin").mkdir()
     shutil.copy2(ROOT / "admin/lean-translations", root / "admin")
@@ -53,7 +38,27 @@ with TemporaryDirectory(dir=scratch) as directory:
         assert result.returncode == 0, result
         return result.stdout.split()
 
+    def leaves(*modules):
+        result = subprocess.run(
+            [BASH, "admin/lean-translations", "--leaves", *modules], cwd=root, capture_output=True, text=True
+        )
+        assert result.returncode == 0, result
+        return result.stdout.split()
+
     rind = root / "proofs/Rind"
+    # Exercise --leaves on a synthetic import boundary: models reach AesOps.Funs,
+    # while P256 and ChaCha20Cipher stop at their own families' Funs.
+    write(rind / "X86_64/AesGcmModel.lean", "module\npublic import Rind.X86_64.AesOps.Funs\n")
+    write(rind / "X86_64/GhashNohw.lean", "module\npublic import Rind.X86_64.AesGcmModel\n")
+    write(rind / "X86_64/P256.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
+    write(rind / "X86_64/ChaCha20Cipher.lean", "module\npublic import Rind.X86_64.ChaCha20.Funs\n")
+    for model in ("AesGcmModel", "GhashNohw"):
+        assert "Rind.X86_64.AesOps.Funs" in leaves(f"Rind.X86_64.{model}"), model
+    controls = leaves("Rind.X86_64.P256", "Rind.X86_64.ChaCha20Cipher")
+    assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
+    assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
+    for name in ("AesGcmModel", "GhashNohw", "P256", "ChaCha20Cipher"):
+        (rind / f"X86_64/{name}.lean").unlink()
     write(rind / "Slice.lean", "module\n")
     write(rind / "X86_64/Simd.lean", "module\npublic import Rind.Slice\n")
     write(rind / "X86_64/AeadDispatch.lean", "module\npublic import Rind.X86_64.Symmetric.Funs\n")
@@ -307,27 +312,42 @@ public import Rind.X86_64.RsaSign
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo
 
 
-# Use the real repository graph and the driver's exact family list without
-# modifying the checkout. Substitute only the changed paths.
+# Exercise admin/lean-modules's affected() and extraction_owners() on a
+# synthetic repository graph without reading live proofs/ or rind/src/.
 selector = runpy.run_path(str(ROOT / "admin/lean-modules"))
 affected = selector["affected"]
 families = re.search(r"^families=\((.*)\)", (ROOT / "admin/prove").read_text(), re.M)[1].split()
-def one_edit(*args):
-    if args[0] == "diff":
-        return {"rind/src/low/x86_64/aes_gcm.rs"}
-    return selector["paths"](*args)
-
-with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False):
-    modules, checks, builds, policy, _ = affected("HEAD", families)
-assert not policy and "verdicts-delta" in checks
-assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
-assert {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)
-assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
-        "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
-translated = subprocess.check_output([BASH, "admin/lean-translations", *modules, *builds], cwd=ROOT, text=True).split()
-# The API proofs themselves import dispatch, HPKE and the witness libraries.
 assert selector["extraction_owners"](Path("low/x86_64/aes_gcm.rs")) == {"Aes"}
-assert translated == subprocess.check_output(
-    [BASH, "admin/lean-translations", "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer",
-     "Rind.X86_64.HpkeConstructors", "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit",
-     "Rind.X86_64.ChaCha20Audit"], cwd=ROOT, text=True).split(), translated
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "admin").mkdir()
+    shutil.copy2(ROOT / "admin/lean-translations", root / "admin")
+    shutil.copy2(ROOT / ".gitignore", root)
+    write(root / "admin/assembly-wrapper-bindings", "#!/usr/bin/env python3\n")
+    rind = root / "proofs/Rind"
+    write(rind / "X86_64/AesGcm.lean", "module\npublic import Rind.X86_64.Aes.Funs\n")
+    write(rind / "X86_64/AesGcmApi.lean", "module\npublic import Rind.X86_64.AesGcm\n")
+    write(rind / "X86_64/AesQuic.lean", "module\npublic import Rind.X86_64.AesGcmApi\n")
+    write(rind / "X86_64/Axioms.lean", "module\npublic import Rind.X86_64.AesGcmApi\n")
+    write(rind / "X86_64/Unrelated.lean", "module\npublic import Rind.X86_64.ChaChaApi.Funs\n")
+    subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+        cwd=root, check=True,
+    )
+
+    def one_edit(*args):
+        if args[0] == "diff":
+            return {"rind/src/low/x86_64/aes_gcm.rs"}
+        return selector["paths"](*args)
+
+    with patch.dict(affected.__globals__, ROOT=root, CHECKS={}, paths=one_edit, merged_snapshot=lambda _: False):
+        modules, checks, builds, policy, _ = affected("HEAD", families)
+    assert not policy and "verdicts-delta" in checks
+    assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.Aes.Types", "Rind.X86_64.AesGcm",
+            "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic"} <= set(modules), modules
+    assert {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs",
+            "Rind.X86_64.ChaChaApi.Funs", "Rind.X86_64.Unrelated"}.isdisjoint(modules + builds), modules + builds
+    translated = subprocess.check_output([BASH, "admin/lean-translations", *modules, *builds], cwd=root, text=True).split()
+    assert translated == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps"], translated

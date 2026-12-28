@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests that a ✓ needs a current record of each upstream HOL Light proof it
-rests on, without HOL Light or Lean."""
+rests on, on synthetic fixtures without HOL Light, Lean, or live repo files."""
 
+import atexit
 import copy
 import importlib.machinery
 import importlib.util
@@ -9,21 +10,129 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import tomllib
 import unittest
 from unittest import mock
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ADMIN = Path(__file__).resolve().parent
+sys.path.insert(0, str(ADMIN))
 import hol_replays as hr
 
 AXIOM = "rind.aarch64.bignum_eq_spec_generated"
-ENTRIES = tomllib.loads((hr.ROOT / "benchmarks/verified.toml").read_text())["verified"]
-RECORDS = json.loads(hr.RECORDS.read_text())
+REAL_ROOT = hr.ROOT
+
+
+def make_fixture():
+    tmp = tempfile.TemporaryDirectory()
+    atexit.register(tmp.cleanup)
+    root = Path(tmp.name)
+    files = {
+        "flake.nix": (
+            "{\n"
+            "  hol-light-pkg = pkgs.stdenv.mkDerivation {\n"
+            '    name = "hol-light";\n'
+            "  });\n"
+            "}\n"
+        ),
+        "thirdparty/s2n-bignum/include/_internal_s2n_bignum_arm.h": "#define S2N_BN_SYMBOL(x) x\n",
+        "thirdparty/s2n-bignum/arm/proofs/instruction.ml": "let insn = 1;;\n",
+        "thirdparty/s2n-bignum/arm/proofs/base.ml": 'needs "arm/proofs/instruction.ml";;\n',
+        "thirdparty/s2n-bignum/arm/proofs/bignum_eq.ml": (
+            'needs "arm/proofs/base.ml";;\n'
+            '(* "arm/generic/bignum_eq.o" *)\n'
+            "let BIGNUM_EQ_CORRECT = true;;\n"
+        ),
+        "thirdparty/s2n-bignum/arm/proofs/bignum_add.ml": (
+            'needs "arm/proofs/base.ml";;\n'
+            "let BIGNUM_ADD_CORRECT = true;;\n"
+        ),
+        "thirdparty/s2n-bignum/arm/generic/bignum_eq.S": "S2N_BN_SYMBOL(bignum_eq)\nret\n",
+        "proofs/Rind/Aarch64/Generated/S2nBignum.lean": (
+            "-- Generated\n\n"
+            "/-- Statement of bignum_eq. -/\n"
+            "axiom bignum_eq_spec_generated : True\n\n"
+            "/-- Statement of bignum_cmp_lt. -/\n"
+            "axiom bignum_cmp_lt_spec_generated : True\n\n"
+            "/-- Statement of bignum_negmodinv_unchecked. -/\n"
+            "axiom bignum_negmodinv_unchecked_spec_generated : True\n"
+        ),
+        "proofs/Rind/Aarch64/Axioms.lean": (
+            "/-- info: 'rind.aarch64.x25519_agree' depends on axioms: [rind.aarch64.bignum_eq_spec_generated] -/\n"
+            "#guard_msgs in\n"
+            "#print axioms rind.aarch64.x25519_agree\n\n"
+            "/-- info: w witnesses rind.aarch64.pkcs1_sha256_verify; ok -/\n"
+            "#bv_axioms pkcs1_sha256_verify\n"
+            "  bignum_cmp_lt_spec_generated\n"
+            "  bignum_negmodinv_unchecked_spec_generated\n"
+            "  sha256_spec_generated\n"
+        ),
+        "benchmarks/verified.toml": (
+            '[[verified]]\n'
+            'library = "rind"\n'
+            'operations = ["x25519-ecdh"]\n'
+            'arch = "aarch64"\n'
+            'proof = "p"\n'
+            'theorems = ["rind.aarch64.x25519_agree"]\n'
+            'link = "https://example.com"\n'
+        ),
+    }
+    for rel, body in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return root
+
+
+FIXTURE_ROOT = make_fixture()
+MANIFEST = {
+    "axiom": [
+        {
+            "name": "bignum_eq_spec_generated",
+            "wrapper": "rind::low::aarch64::bignum_eq::bignum_eq",
+            "file": "arm/proofs/bignum_eq.ml",
+            "theorem": "BIGNUM_EQ_CORRECT",
+        },
+        {
+            "name": "bignum_cmp_lt_spec_generated",
+            "wrapper": "rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt",
+            "file": "arm/proofs/bignum_eq.ml",
+            "theorem": "BIGNUM_CMP_LT_CORRECT",
+        },
+        {
+            "name": "bignum_negmodinv_unchecked_spec_generated",
+            "wrapper": "rind::low::aarch64::bignum_negmodinv::bignum_negmodinv",
+            "file": "arm/proofs/bignum_eq.ml",
+            "theorem": "BIGNUM_NEGMODINV_CORRECT",
+        },
+    ]
+}
+
+# Point hol_replays and its hol-axioms helper at the synthetic fixture.
+hol = hr.generator()
+hol.S2N = str(FIXTURE_ROOT / "thirdparty/s2n-bignum")
+hol.manifest = lambda: copy.deepcopy(MANIFEST)
+hr.ROOT = FIXTURE_ROOT
+hr.FORK = FIXTURE_ROOT / "thirdparty/s2n-bignum"
+hr.RECORDS = FIXTURE_ROOT / "benchmarks/hol-replays.json"
+for cached in (hr.generated_axioms, hr.guards, hr.hol_light):
+    cached.cache_clear()
+
+ENTRIES = [
+    {
+        "library": "rind",
+        "operations": ["x25519-ecdh"],
+        "arch": "aarch64",
+        "proof": "p",
+        "theorems": ["rind.aarch64.x25519_agree"],
+        "link": "https://example.com",
+    }
+]
+RECORDS = {AXIOM: hr.record(hr.generated_axioms()[AXIOM])}
+hr.RECORDS.write_text(hr.dump(RECORDS), encoding="utf-8")
 
 
 def bench_report():
-    loader = importlib.machinery.SourceFileLoader("bench_report", str(hr.ROOT / "admin/bench-report"))
+    loader = importlib.machinery.SourceFileLoader("bench_report", str(ADMIN / "bench-report"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_report", loader))
     loader.exec_module(module)
     return module
@@ -115,7 +224,11 @@ class Refusals(unittest.TestCase):
 
     def test_the_report_refuses_the_mark(self):
         br = bench_report()
-        with mock.patch.object(hr, "refusals", return_value=["entry 1: no record", "entry 2: stale"]) as refusals:
+        evidence = {"rind.aarch64.x25519_agree": {"blockers": [], "assumes": [], "foundations": {}}}
+        with mock.patch.multiple(br, ROOT=str(FIXTURE_ROOT), VERIFIED=str(FIXTURE_ROOT / "benchmarks/verified.toml")), \
+                mock.patch.object(br, "output", return_value=""), \
+                mock.patch.object(br, "read_summary", return_value=evidence), \
+                mock.patch.object(hr, "refusals", return_value=["entry 1: no record", "entry 2: stale"]) as refusals:
             with self.assertRaisesRegex(SystemExit, "(?s)entry 1: no record.*entry 2: stale"):
                 br.load_verified()
         self.assertEqual(len(refusals.call_args.args[0]), len(ENTRIES))
@@ -136,7 +249,6 @@ class Check(unittest.TestCase):
             (run / "aarch64-units").mkdir()
             files = [entry["file"], "arm/proofs/base.ml"] if loaded is None else loaded
             (run / "aarch64-units" / f"{self.UNIT}.ml").write_text("".join(f"(* {fork}/{f} *)\n" for f in files))
-            hol = hr.generator()
             with mock.patch.object(hol, "statements", return_value={}), \
                     mock.patch.object(hol, "generate", return_value={file: proven(text) if proven else text}):
                 hr.check(run, "aarch64", [self.UNIT])

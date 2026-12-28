@@ -203,11 +203,11 @@ def name_of(key, record):
     return key if record["axiom"] else any_target(key)
 
 
-def modules(theorems, declarations):
+def modules(theorems, declarations, root=ROOT, tracked=None):
     """The modules that prove `theorems`: committed ones, whose names
     `admin/ledger`'s `declarations` reads, or else copies made of them, since
     not every copy a name allows is made."""
-    tracked, found = committed(), defaultdict(set)
+    tracked, found = (committed() if tracked is None else tracked), defaultdict(set)
     for path in tracked:
         if not re.fullmatch(r"proofs/Rind/.*\.lean", path):
             continue
@@ -220,7 +220,7 @@ def modules(theorems, declarations):
                     made.append(to)
             for chain in lineages(module, tracked):
                 if chain[0] == made[0]:
-                    for theorem in theorems & {copied(name, chain) for name in declarations(ROOT / path)}:
+                    for theorem in theorems & {copied(name, chain) for name in declarations(root / path)}:
                         found[theorem].add(module)
     if missing := sorted(theorems - found.keys()):
         raise ValueError(f"no committed file under proofs/Rind, nor a copy of one, proves {', '.join(missing)}")

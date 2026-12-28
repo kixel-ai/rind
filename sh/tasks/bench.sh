@@ -5,6 +5,7 @@ task() {
     case "$1:$2" in
         check:bench)
             run python3 admin/proof-docs-test
+            run python3 admin/bench-live-test
             run python3 admin/bench-report render --check
             ;;
         *)

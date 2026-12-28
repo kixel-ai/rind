@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise the upstream quote check with mutations in an isolated fixture."""
+"""Exercise the upstream quote check with mutations in an isolated synthetic fixture."""
 
+import hashlib
 from pathlib import Path
 import re
 import runpy
@@ -14,36 +15,99 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
 MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
 WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
-FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
-FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
-FIAT521 = Path("proofs/Rind/Armv7/Nist/P521/Fiat.lean")
-FIAT25519 = Path("proofs/Rind/Portable/Curve25519/Fiat.lean")
-FIAT25519_SCALAR = Path("proofs/Rind/Armv7/Curve25519/FiatScalar.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
+
+# Minimal synthetic Vale excerpts matching check_vale()'s regexes.
+VALE_MAIN_ML = (
+    'let procs = [\n'
+    '    ("compute_iv_stdcall", (fun win -> Vale_AES_X64_GCMencryptOpt.va_code_Compute_iv_stdcall win, '
+    'Vale_AES_X64_GCMencryptOpt.va_codegen_success_Compute_iv_stdcall win), 6, false);\n'
+    '    ("gcm128_encrypt_opt", (fun win -> Vale_AES_X64_GCMencryptOpt.va_code_Gcm_blocks_stdcall win Vale_AES_AES_common_s.AES_128, '
+    'Vale_AES_X64_GCMencryptOpt.va_codegen_success_Gcm_blocks_stdcall win Vale_AES_AES_common_s.AES_128), 17, false);\n'
+    '    ("gcm256_encrypt_opt", (fun win -> Vale_AES_X64_GCMencryptOpt.va_code_Gcm_blocks_stdcall win Vale_AES_AES_common_s.AES_256, '
+    'Vale_AES_X64_GCMencryptOpt.va_codegen_success_Gcm_blocks_stdcall win Vale_AES_AES_common_s.AES_256), 17, false);\n'
+    '    ("gcm128_decrypt_opt", (fun win -> Vale_AES_X64_GCMdecryptOpt.va_code_Gcm_blocks_decrypt_stdcall win Vale_AES_AES_common_s.AES_128, '
+    'Vale_AES_X64_GCMdecryptOpt.va_codegen_success_Gcm_blocks_decrypt_stdcall win Vale_AES_AES_common_s.AES_128), 17, false);\n'
+    '    ("gcm256_decrypt_opt", (fun win -> Vale_AES_X64_GCMdecryptOpt.va_code_Gcm_blocks_decrypt_stdcall win Vale_AES_AES_common_s.AES_256, '
+    'Vale_AES_X64_GCMdecryptOpt.va_codegen_success_Gcm_blocks_decrypt_stdcall win Vale_AES_AES_common_s.AES_256), 17, false);\n'
+    ']\n'
+)
+VALE_EXCERPTS = {
+    "Main.ml": VALE_MAIN_ML,
+    "Compute_iv_stdcall.vaf": "procedure Compute_iv_stdcall(inline x: nat)\n    ensures true;\n",
+    "Gcm_blocks_stdcall.vaf": "procedure Gcm_blocks_stdcall(inline alg: algorithm)\n    ensures true;\n",
+    "Gcm_blocks_decrypt_stdcall.vaf": "procedure Gcm_blocks_decrypt_stdcall(inline alg: algorithm)\n    ensures true;\n",
+}
+VALE_WRAPPER_RS = """pub(crate) fn counter_block() {
+    asm_call!(unsafe extern "sysv64" compute_iv_stdcall());
+}
+
+pub(crate) fn aead<const ENC: bool>(key: HwKey) {
+    let routine: Aead = match (ENC, key) {
+        (true, HwKey::Aes128(_)) => gcm128_encrypt_opt,
+        (true, HwKey::Aes256(_)) => gcm256_encrypt_opt,
+        (false, HwKey::Aes128(_)) => gcm128_decrypt_opt,
+        (false, HwKey::Aes256(_)) => gcm256_decrypt_opt,
+    };
+    asm_call!(unsafe extern "sysv64" routine());
+}
+"""
+VALE_SYMBOLS = {
+    ("x86_64", f"rind::low::x86_64::aes_gcm_avx::{name}", "vale.o"): name
+    for name in ("compute_iv_stdcall", "gcm128_encrypt_opt", "gcm256_encrypt_opt", "gcm128_decrypt_opt", "gcm256_decrypt_opt")
+}
+
+
+def vale_lean():
+    bindings = {line.split('"')[1]: line for line in VALE_MAIN_ML.splitlines() if '"' in line}
+    entries = [
+        ("counter_block_spec", "compute_iv_stdcall", "Compute_iv_stdcall.vaf",
+         "low.x86_64.aes_gcm_avx.counter_block nonce iv hkeys t"),
+        ("gcm128_encrypt_opt_spec", "gcm128_encrypt_opt", "Gcm_blocks_stdcall.vaf",
+         "low.x86_64.aes_gcm_avx.aead true (.Aes128 k) hkeys b t"),
+        ("gcm256_encrypt_opt_spec", "gcm256_encrypt_opt", "Gcm_blocks_stdcall.vaf",
+         "low.x86_64.aes_gcm_avx.aead true (.Aes256 k) hkeys b t"),
+        ("gcm128_decrypt_opt_spec", "gcm128_decrypt_opt", "Gcm_blocks_decrypt_stdcall.vaf",
+         "low.x86_64.aes_gcm_avx.aead false (.Aes128 k) hkeys b t"),
+        ("gcm256_decrypt_opt_spec", "gcm256_decrypt_opt", "Gcm_blocks_decrypt_stdcall.vaf",
+         "low.x86_64.aes_gcm_avx.aead false (.Aes256 k) hkeys b t"),
+    ]
+    blocks = []
+    for name, sym, vaf, call in entries:
+        blocks.append(
+            f"/--\n```vale\n{VALE_EXCERPTS[vaf]}```\n```ocaml\n{bindings[sym]}\n```\n-/\n"
+            f"@[step]\naxiom {name} : True :=\n    {call} ⦃ fun _ => True ⦄\n"
+        )
+    return "\n".join(blocks)
+
+
+def without(tool, answer):
+    run = subprocess.check_output
+    return patch(
+        "subprocess.check_output",
+        lambda command, *args, **options: answer
+        if any(Path(part).as_posix().endswith(f"admin/{tool}") for part in command)
+        else run(command, *args, **options),
+    )
 
 
 class QuoteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Each scan reads a whole source tree, which no test changes.
-        cls.symbols = CHECK["proof_symbols"]()
         cls.ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        cls.lean = cls.ledger["lean_files"]()
-        # `admin/ledger check` scans every file for trust overrides, and
-        # ledger-test covers the scan, so no render here repeats it.
-        cls.enterClassContext(patch.dict(cls.ledger["render"].__globals__, {"tcb_check": lambda files, allow: None}))
 
     def setUp(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        work = self.enterContext(tempfile.TemporaryDirectory(dir=scratch))
-        self.root = Path(work)
-        for path in (MODULE, WRAPPER):
-            target = self.root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / path).read_bytes())
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.vale = self.root / "vale-excerpts"
+        self.vale.mkdir()
+        for name, text in VALE_EXCERPTS.items():
+            (self.vale / name).write_text(text)
+        (self.root / MODULE).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / MODULE).write_text(vale_lean())
+        (self.root / WRAPPER).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / WRAPPER).write_text(VALE_WRAPPER_RS)
         self.check = CHECK["check_vale"]
-        self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root}))
+        self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root, "VALE": self.vale}))
 
     def replace(self, file, before, after):
         path = self.root / file
@@ -52,57 +116,120 @@ class QuoteTests(unittest.TestCase):
         path.write_text(old.replace(before, after, 1))
 
     def test_mutated_quote(self):
+        self.check(VALE_SYMBOLS)
         self.replace(MODULE, "procedure Compute_iv_stdcall(", "procedure Changed(")
         with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_fiat_contracts(self):
-        for file in (
-            Path("admin/import-fiat"),
-            *{Path(f"proofs/Rind/{module}.lean") for module, _, _, _ in CHECK["FIAT_SOURCES"].values()},
-            *(FIAT_SRC / f"{filename}.rs" for filename in CHECK["FIAT_SOURCES"]),
-        ):
-            (self.root / file).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / file).write_bytes((ROOT / file).read_bytes())
+        importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
+        rev = importer["REV"]
+        # Copy only admin/import-fiat into the temp fixture and use synthetic
+        # Montgomery (`m =`) and Solinas (`s-c =`) sources.
+        (self.root / "admin").mkdir()
+        shutil.copy2(ROOT / "admin/import-fiat", self.root / "admin/import-fiat")
+        (self.root / FIAT_SRC).mkdir(parents=True)
+        mont_rs = (
+            "//! m = 0xffffffff\n"
+            "/** The type fiat_p256_montgomery_domain_field_element is a field element.\n"
+            "/** Bounds: 0x0 ~> 0xffffffff\n"
+            "/// The function fiat_p256_add adds two elements.\n"
+            "/// Postconditions: 0 ≤ eval arg1 < m\n"
+            "#[inline]\n"
+            "pub fn fiat_p256_add(z: &mut fiat_p256_montgomery_domain_field_element, x: &fiat_p256_montgomery_domain_field_element) {\n"
+            "}\n"
+            "/// The function fiat_p256_set_one sets one.\n"
+            "/// Postconditions: 0 ≤ eval arg1 < m\n"
+            "#[inline]\n"
+            "pub fn fiat_p256_set_one(z: &mut fiat_p256_montgomery_domain_field_element) {\n"
+            "}\n"
+        )
+        solinas_rs = (
+            "//! s-c = 2^255 - 19\n"
+            "/** The type fiat_25519_tight_field_element is a field element.\n"
+            "/** Bounds: 0x0 ~> 0x18000000000000\n"
+            "/// The function fiat_25519_carry_scmul_121666 scales.\n"
+            "/// Postconditions: ok\n"
+            "#[inline]\n"
+            "pub fn fiat_25519_carry_scmul_121666(z: &mut fiat_25519_tight_field_element, x: &fiat_25519_tight_field_element) {\n"
+            "}\n"
+        )
+        (self.root / FIAT_SRC / "p256_32.rs").write_text(mont_rs)
+        (self.root / FIAT_SRC / "curve25519_64.rs").write_text(solinas_rs)
+
+        mont_lean = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
+        solinas_lean = Path("proofs/Rind/Portable/Curve25519/Fiat.lean")
+        mont_contract_add = CHECK["fiat_contract"](mont_rs, "fiat_p256_add")
+        mont_contract_one = CHECK["fiat_contract"](mont_rs, "fiat_p256_set_one")
+        solinas_contract = CHECK["fiat_contract"](solinas_rs, "fiat_25519_carry_scmul_121666")
+        mont_text = (
+            f"/-- `add_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v\n"
+            f"```rust\n{mont_contract_add}```\n-/\n@[step]\n"
+            f"axiom fiat_p256_add_spec : True :=\n    low.generic.limb32.fiat_p256.fiat_p256_add z x y ⦃ fun _ => True ⦄\n\n"
+            f"/-- `one_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v\n"
+            f"```rust\n{mont_contract_one}```\n-/\n@[step]\n"
+            f"axiom fiat_p256_set_one_spec : True :=\n    low.generic.limb32.fiat_p256.fiat_p256_set_one z ⦃ fun _ => True ⦄\n"
+        )
+        solinas_text = (
+            f"/-- `carry_scmul_const_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/UnsaturatedSolinas.v\n"
+            f"```rust\n{solinas_contract}```\n-/\n@[step]\n"
+            f"axiom fiat_25519_carry_scmul_121666_spec : True :=\n"
+            f"    low.portable.curve25519.field.fiat_25519_carry_scmul_121666 z x ⦃ fun _ => True ⦄\n"
+        )
+        for rel, body in ((mont_lean, mont_text), (solinas_lean, solinas_text)):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text(body)
+
+        fake_sources = {
+            "p256_32": ("Armv7/Nist/Fiat", "fiat_p256", "low.generic.limb32.fiat_p256", ("add", "set_one")),
+            "curve25519_64": ("Portable/Curve25519/Fiat", "fiat_25519", "low.portable.curve25519.field", ("carry_scmul_121666",)),
+        }
         check = CHECK["check_fiat"]
-        check()
-        for file, before, after, error in (
-            (FIAT, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
-            (FIAT, "0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
-            (FIAT, "fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
-            (FIAT, "add_correct", "sub_correct", "missing citation"),
-            (FIAT, "one_correct", "set_one_correct", "missing citation"),
-            (FIAT384, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
-            (FIAT521, "0x0 ~> 0x18000000", "0x0 ~> 0x30000000", "quote differs"),
-            (FIAT521, "0x0 ~> 0x10000000", "0x0 ~> 0x8000000", "quote differs"),
-            (FIAT521, "fiat_p521_carry_mul z x y", "fiat_p521_add z x y", "Lean wrapper"),
-            (FIAT521, "carry_square_correct", "carry_correct", "missing citation"),
-            (FIAT384, "fiat_p384_scalar_set_one z", "fiat_p384_set_one z", "Lean wrapper"),
-            (FIAT25519, "0x0 ~> 0x18000000000000", "0x0 ~> 0x8000000000000", "quote differs"),
-            (FIAT25519, "carry_scmul_const_correct", "carry_mul_correct", "missing citation"),
-            (FIAT25519_SCALAR, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
-            (FIAT25519_SCALAR, "fiat_25519_scalar_mul z x y", "fiat_25519_scalar_add z x y", "Lean wrapper"),
-        ):
-            with self.subTest(file=file, before=before):
-                self.replace(file, before, after)
-                with self.assertRaisesRegex(ValueError, error):
-                    check()
-                (self.root / file).write_bytes((ROOT / file).read_bytes())
+        originals = {mont_lean: mont_text, solinas_lean: solinas_text}
+        with patch.dict(check.__globals__, {"FIAT_SOURCES": fake_sources}):
+            check()
+            for file, before, after, error in (
+                (mont_lean, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+                (mont_lean, "0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
+                (mont_lean, "fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
+                (mont_lean, "add_correct", "sub_correct", "missing citation"),
+                (mont_lean, "one_correct", "set_one_correct", "missing citation"),
+                (solinas_lean, "0x0 ~> 0x18000000000000", "0x0 ~> 0x8000000000000", "quote differs"),
+                (solinas_lean, "carry_scmul_const_correct", "carry_mul_correct", "missing citation"),
+            ):
+                with self.subTest(file=file, before=before):
+                    self.replace(file, before, after)
+                    with self.assertRaisesRegex(ValueError, error):
+                        check()
+                    (self.root / file).write_text(originals[file])
 
     def test_fiat_import(self):
         importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
         check = importer["check_proofs"]
+        upstream = (
+            "#![allow(non_camel_case_types)]\n"
+            "#[allow(unused)]\n"
+            "pub const fn fiat_p256_cmovznz_u32(out1: &mut u32, arg1: u8, arg2: u32, arg3: u32) {\n"
+            "  let x2: u32 = ((arg1 as u32) + (0 as u32));\n"
+            "  *out1 = ((x2 & arg3) | ((!x2) & arg2));\n"
+            "}\n"
+            "pub const fn fiat_p256_subborrowx_u32(out1: &mut u32, out2: &mut u8, arg1: u8, arg2: u32) {\n"
+            "  let x1: u32 = ((arg2 + (arg1 as u32)) + 1);\n"
+            "  *out1 = x1;\n"
+            "  *out2 = (arg1 + 0);\n"
+            "}\n"
+        )
+        digest = hashlib.sha256(upstream.encode()).hexdigest()
+        imported = importer["header"]("fiat-rust/src/p256_32.rs") + "\n" + importer["edit"]("p256_32", upstream)
         source = FIAT_SRC / "p256_32.rs"
         (self.root / FIAT_SRC).mkdir(parents=True)
-        with patch.dict(check.__globals__, {"OUT": self.root / FIAT_SRC}):
-            for name in importer["PROVEN_SOURCES"]:
-                file = FIAT_SRC / f"{name}.rs"
-                (self.root / file).write_bytes((ROOT / file).read_bytes())
+        (self.root / source).write_text(imported)
+        with patch.dict(check.__globals__, {"OUT": str(self.root / FIAT_SRC), "PROVEN_SOURCES": {"p256_32": digest}}):
             check()
             self.replace(source, "wrapping_add(wrapping_add(", "wrapping_sub(wrapping_add(")
             with self.assertRaisesRegex(SystemExit, "does not recover"):
                 check()
-            (self.root / source).write_bytes((ROOT / source).read_bytes())
+            (self.root / source).write_text(imported)
             # Undo still recovers the original attribute, but a fresh import
             # catches the missing lint change.
             self.replace(source, "#[allow(dead_code)]", "#[allow(unused)]")
@@ -110,33 +237,27 @@ class QuoteTests(unittest.TestCase):
                 check()
 
     def test_quote_of_another_procedure_in_same_file(self):
-        vale = CHECK["VALE"]
         quote = CHECK["quote"]
-        _, counter = quote(vale / "Compute_iv_stdcall.vaf")
-        _, encrypt = quote(vale / "Gcm_blocks_stdcall.vaf")
-        # Both are authentic excerpts from Vale.AES.X64.GCMencryptOpt.vaf.
+        _, counter = quote(self.vale / "Compute_iv_stdcall.vaf")
+        _, encrypt = quote(self.vale / "Gcm_blocks_stdcall.vaf")
+        # Both are authentic excerpts from the same source file.
         self.replace(MODULE, counter, encrypt)
         with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_dispatch_calls_other_key_size(self):
         self.replace(WRAPPER, "=> gcm128_encrypt_opt,", "=> gcm256_encrypt_opt,")
         with self.assertRaisesRegex(ValueError, "gcm128_encrypt_opt_spec's Vale printer binding"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_excerpt_declares_another_procedure(self):
-        vale = CHECK["VALE"]
         wrong = self.root / "wrong-vale-excerpts"
-        wrong.mkdir()
-        for file in vale.iterdir():
-            (wrong / file.name).write_bytes(file.read_bytes())
-        # Use another authentic declaration from the same source file,
-        # under the file name of the expected declaration.
-        other = (vale / "Compute_iv_stdcall.vaf").read_bytes()
-        (wrong / "Gcm_blocks_stdcall.vaf").write_bytes(other)
+        shutil.copytree(self.vale, wrong)
+        # Use another declaration under the file name of the expected procedure.
+        (wrong / "Gcm_blocks_stdcall.vaf").write_bytes((self.vale / "Compute_iv_stdcall.vaf").read_bytes())
         with patch.dict(self.check.__globals__, {"VALE": wrong}):
             with self.assertRaisesRegex(ValueError, "does not declare the printer's procedure Gcm_blocks_stdcall"):
-                self.check(self.symbols)
+                self.check(VALE_SYMBOLS)
 
     def test_commented_out_quote_beside_live_axiom(self):
         path = self.root / MODULE
@@ -148,31 +269,55 @@ class QuoteTests(unittest.TestCase):
         # The quoted declaration is commented out; a live one has no docstring.
         path.write_text(text[:doc] + "/-\n" + text[doc:end] + "\n-/\n\n" + text[step:end] + text[end:])
         with self.assertRaisesRegex(ValueError, "counter_block_spec: expected the live axiom's docstring, found 0"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_x86_uses_assumption_setting(self):
-        aws = CHECK["AWS"]
-        wrong = self.root / "wrong-saw-settings"
-        wrong.mkdir()
-        for file in CHECK["SAW_X86_QUOTES"]:
-            (wrong / file).write_bytes((aws / file).read_bytes())
-        (wrong / "do-prove.saw").write_text("let do_prove = false;\n")
+        aws = self.root / "saw-settings"
+        aws.mkdir()
+        saw_files = {
+            "verify-SHA512-x86.saw": 'include "x86_64-sandybridge+.saw";\ninclude "SHA512.saw";\n',
+            "x86_64-sandybridge+.saw": 'let ARCH = "X86_64";\n',
+            "SHA512-include.saw": 'include "SHA512-common.saw";\n',
+            "SHA512-common-include.saw": 'include "../common/asm_helpers.saw";\n',
+            "asm-switch.saw": 'include "../common/helpers.saw";\nlet asm_switch = if eval_bool {{ARCH@@[0..2] == "X86"}} then true else false;\n',
+            "do-prove.saw": "let do_prove = true;\n",
+        }
+        for name, text in saw_files.items():
+            (aws / name).write_text(text)
         check = CHECK["check_saw_x86"]
-        with patch.dict(check.__globals__, {"AWS": wrong}):
+        with patch.dict(check.__globals__, {"AWS": aws}):
+            check()
+            (aws / "do-prove.saw").write_text("let do_prove = false;\n")
             with self.assertRaisesRegex(ValueError, "do-prove.saw's SAW verification setting"):
                 check()
 
     def test_rattle_quotes(self):
-        check = CHECK["check_rattle"]
+        rattle = self.root / "rattle"
+        rattle.mkdir()
+        excerpts = {
+            "vpmadd52-arm.lean.txt": "  runTernary .b64 v fun old a b => old + a * b\n",
+            "runTernary.lean.txt": "def runTernary := ()\n",
+            "aes-arm.lean.txt": "  runBlocks v fun state key => state ^^^ key\n",
+            "runBlocks.lean.txt": "def runBlocks := ()\n",
+        }
+        for name, text in excerpts.items():
+            (rattle / name).write_text(text)
         module = Path(f"proofs/Rind/{CHECK['RATTLE_MODULE']}.lean")
+        lean = (
+            "".join(f"```lean\n{excerpts[name]}```\n" for name in CHECK["RATTLE_QUOTES"])
+            + "def vpmadd52 old left right :=\n  zipLanes3 64 (fun old a b => old + a * b) old left right\n"
+            + "def aes left right :=\n  zipLanes 128 (fun state key => state ^^^ key) left right\n"
+        )
+        check = CHECK["check_rattle"]
         for before, after, error in (
             ("runTernary .b64 v fun", "runTernary .b32 v fun", "quote differs"),
             ("zipLanes3 64 (fun old a b => old +", "zipLanes3 64 (fun old a b => a +", "vpmadd52 applying Rattle's function"),
             ("zipLanes 128 (fun state key", "zipLanes 64 (fun state key", "aes applying Rattle's function"),
         ):
             with self.subTest(before=before):
-                (self.root / module).write_bytes((ROOT / module).read_bytes())
-                with patch.dict(check.__globals__, {"ROOT": self.root}):
+                (self.root / module).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / module).write_text(lean)
+                with patch.dict(check.__globals__, {"ROOT": self.root, "RATTLE": rattle}):
                     check()
                     self.replace(module, before, after)
                     with self.assertRaisesRegex(ValueError, error):
@@ -182,31 +327,54 @@ class QuoteTests(unittest.TestCase):
         importer = runpy.run_path(str(ROOT / "admin/import-proof-quotes"))
         main = importer["main"]
         excerpts = self.root / "rattle"
-        shutil.copytree(CHECK["RATTLE"], excerpts)
+        excerpts.mkdir()
+        defs = [("VecShape.lean.txt", "x", 1, 1)]
+        all_excerpts = {"rattle": [("LICENSE", "LICENSE"), *defs]}
+        files = {"LICENSE": b"Apache-2.0\n", "VecShape.lean.txt": b"def low | .low => 0\n"}
+        for name, data in files.items():
+            (excerpts / name).write_bytes(data)
+        (excerpts / "SHA256SUMS").write_bytes(importer["manifest"](importer["RATTLE_REV"], files))
         module = self.root / "Rattle.lean"
-        module.write_bytes(importer["RATTLE_MODULE"].read_bytes())
+        with patch.dict(main.__globals__, {"EXCERPTS": all_excerpts, "RATTLE_DEFINITIONS": defs, "RATTLE_MODULE": module}):
+            module.write_bytes(importer["rattle_module"](files))
 
-        def check():
-            argv = ["import-proof-quotes", "--check", "--output-dir", str(self.root), "rattle"]
-            with patch.dict(main.__globals__, {"RATTLE_MODULE": module}), patch("sys.argv", argv):
-                main()
+            def check():
+                argv = ["import-proof-quotes", "--check", "--output-dir", str(self.root), "rattle"]
+                with patch("sys.argv", argv):
+                    main()
 
-        check()
-        self.replace("Rattle.lean", "| .low => 0", "| .low => 1")
-        with self.assertRaisesRegex(ValueError, "Rattle.lean differs from the excerpts"):
             check()
-        self.replace("rattle/VecShape.lean.txt", "| .low => 0", "| .low => 1")
-        with self.assertRaisesRegex(ValueError, "differs from SHA256SUMS"):
-            check()
+            self.replace("Rattle.lean", "| .low => 0", "| .low => 1")
+            with self.assertRaisesRegex(ValueError, "Rattle.lean differs from the excerpts"):
+                check()
+            self.replace("rattle/VecShape.lean.txt", "| .low => 0", "| .low => 1")
+            with self.assertRaisesRegex(ValueError, "differs from SHA256SUMS"):
+                check()
+
+    def rendering(self, files, *, groups=(), quoted_out="", quoted_map=None):
+        render = self.ledger["render"]
+        return patch.dict(
+            render.__globals__,
+            {
+                "lean_files": lambda: files,
+                "GROUPS": list(groups),
+                "ABI": {},
+                "tcb_allowlist": lambda: [],
+                "QUOTED": quoted_map or {},
+                "hand_models": lambda: {},
+                "foundations": lambda: {},
+                "inventory_rows": lambda *a, **kw: {},
+            },
+        ), without("proof-quotes", quoted_out)
 
     def test_ledger_detects_unlisted_escaped_axiom(self):
         ledger = self.ledger
-        files = self.lean
         render = ledger["render"]
         for declaration in ("axiom «extra assumption» : True", "axiom«adjacent assumption» : True"):
             escaped = ledger["strip"](declaration)
             with self.subTest(declaration=declaration):
-                with patch.dict(render.__globals__, {"lean_files": lambda: files + [("proofs/Rind/Unexpected.lean", escaped)]}):
+                p_globals, p_sub = self.rendering([("proofs/Rind/Unexpected.lean", escaped)])
+                with p_globals, p_sub:
                     with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
                         render()
 
@@ -233,23 +401,32 @@ class QuoteTests(unittest.TestCase):
 
     def test_ledger_rejects_duplicate_quoted_names_only(self):
         ledger = self.ledger
-        files = self.lean
         render = ledger["render"]
+        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
+        grouped = "proofs/Rind/Armv7/Generated/HolLight.lean"
+        base_files = [
+            (nsym, ledger["strip"]("axiom compress_aligned_spec : True\n")),
+            (grouped, ledger["strip"]("axiom base_spec : True\n")),
+        ]
+        groups = [g for g in ledger["GROUPS"] if re.fullmatch(g[0], "Armv7/Generated/HolLight.lean")]
+        quoted_out = "nsym Aarch64/AwsLc.lean compress_aligned_spec rind/src/low/aarch64/sha512.rs\n"
+        quoted_map = {"nsym": "aws-lc-verification's NSym proof"}
         other = "\nnamespace Other\naxiom {} : True\nend Other"
 
         def with_extra(path, name, copies=1):
             extra = ledger["strip"](other.format(name) * copies)
-            return [(f, t + extra if f == path else t) for f, t in files]
+            return [(f, t + extra if f == path else t) for f, t in base_files]
 
-        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
-        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(nsym, "compress_aligned_spec")}):
+        p_globals, p_sub = self.rendering(with_extra(nsym, "compress_aligned_spec"), groups=groups, quoted_out=quoted_out, quoted_map=quoted_map)
+        with p_globals, p_sub:
             with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_aligned_spec`, which more than one axiom"):
                 render()
         # A file the ledger groups by path may repeat a short name.
-        grouped = "proofs/Rind/Armv7/Generated/HolLight.lean"
-        with patch.dict(render.__globals__, {"lean_files": lambda: files}):
+        p_globals, p_sub = self.rendering(base_files, groups=groups, quoted_out=quoted_out, quoted_map=quoted_map)
+        with p_globals, p_sub:
             plain = render()
-        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
+        p_globals, p_sub = self.rendering(with_extra(grouped, "extra_spec", copies=2), groups=groups, quoted_out=quoted_out, quoted_map=quoted_map)
+        with p_globals, p_sub:
             self.assertEqual(render(), plain)
 
 
@@ -257,11 +434,11 @@ class HandModelQuotes(unittest.TestCase):
     """A quote takes the first item its text starts, which need not be the one
     the model means, so an edit to that one must change what is quoted."""
 
-    def check(self, function, files, edited):
+    def check(self, function, sources, edited):
         script = (ROOT / "admin/check-hand-model-quotes").read_text()
         body = re.search(rf"^{function}\(\) {{\n.*?^}}$", script, re.M | re.S)[0]
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        sources = {file: (ROOT / file).read_text() for file in files}
+        first = next(iter(sources))
 
         def quote(changed):
             for file, text in (sources | changed).items():
@@ -271,24 +448,56 @@ class HandModelQuotes(unittest.TestCase):
                 [shutil.which("bash"), "-c", f'source "$1"\n{body}\n{function}', "_", ROOT / "admin/check-quote.sh"], cwd=root, text=True)
 
         committed = quote({})
-        for start in edited(sources[files[0]]):
-            text = sources[files[0]]
+        for start in edited(sources[first]):
+            text = sources[first]
             line = text.index("\n", start) + 1
             with self.subTest(item=text[start:line], line=text.count("\n", 0, start) + 1):
-                self.assertNotEqual(quote({files[0]: text[:line] + "// edited\n" + text[line:]}), committed)
+                self.assertNotEqual(quote({first: text[:line] + "// edited\n" + text[line:]}), committed)
 
     def test_every_barrier(self):
-        def edited(text):
-            found = [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)]
-            self.assertTrue(found)
-            return found
-
-        self.check("barrier_items", ["rind/src/low/ct.rs"], edited)
+        # Synthetic ct.rs with all five barrier functions barrier_items() quotes,
+        # including the second `opaque_u64(v:` after `opaque_u32(v:`.
+        ct_rs = (
+            "mod inner {\n"
+            "    #[cfg(arch_a)]\n"
+            "    mod a {\n"
+            "        fn opaque_u32(mut v: u32) -> u32 {\n            v += 0;\n            v\n        }\n"
+            "        fn opaque_u64(mut v: u64) -> u64 {\n            v += 0;\n            v\n        }\n"
+            "    }\n"
+            "    #[cfg(arch_b)]\n"
+            "    mod b {\n"
+            "        fn opaque_u64(v: u64) -> u64 {\n            v\n        }\n"
+            "    }\n"
+            "    #[cfg(portable)]\n"
+            "    mod c {\n"
+            "        fn opaque_u32(v: u32) -> u32 {\n            v\n        }\n"
+            "        fn opaque_u64(v: u64) -> u64 {\n            v\n        }\n"
+            "    }\n"
+            "}\n"
+        )
+        self.check(
+            "barrier_items",
+            {"rind/src/low/ct.rs": ct_rs},
+            lambda text: [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)],
+        )
 
     def test_the_key_vg_reads(self):
-        # `HwDecKey` has an `as_aes_key` too, above this one.
-        self.check("vg_aes_ctr_items", ["rind/src/low/x86_64/aes.rs", "rind/src/low/x86_64/aes_ctr.rs"],
-                   lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))])
+        # `HwDecKey` has an `as_aes_key` too, above `HwKey`'s.
+        aes_rs = (
+            "impl HwDecKey {\n"
+            "    pub(crate) fn as_aes_key(&self) -> u8 {\n        0\n    }\n"
+            "}\n"
+            "impl HwKey {\n"
+            "    pub(crate) fn vg_schedule(&self) -> u8 {\n        1\n    }\n"
+            "    pub(crate) fn as_aes_key(&self) -> u8 {\n        2\n    }\n"
+            "}\n"
+        )
+        aes_ctr_rs = "fn vg_ctr128() {\n    let _ = 1;\n}\n"
+        self.check(
+            "vg_aes_ctr_items",
+            {"rind/src/low/x86_64/aes.rs": aes_rs, "rind/src/low/x86_64/aes_ctr.rs": aes_ctr_rs},
+            lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))],
+        )
 
 
 if __name__ == "__main__":
