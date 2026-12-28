@@ -1,7 +1,12 @@
 module
-/- COPY-BEGIN not-x86_64
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
+
+-- quote: rind/src/low/x86_64/hmac_vg.rs|type State =
+-- quote: rind/src/low/x86_64/hmac_vg.rs|fn init384(
+-- quote: rind/src/low/x86_64/hmac_vg.rs|fn init512(
+/- COPY-BEGIN not-x86_64
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

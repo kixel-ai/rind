@@ -231,12 +231,6 @@ type Model = (&'static str, fn(&Case) -> String);
 
 const MODELS: &[Model] = &[
     ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
-    ("core.result.Result.map", |i| {
-        match i.result().map(|x| x + i.y as u8) {
-            Ok(x) => pair("1".into(), number(x)),
-            Err(x) => pair("0".into(), number(x)),
-        }
-    }),
     ("core.slice.Slice.first", |i| opt(i.a.first(), number)),
     ("core.option.OptionShared0T.copied", |i| {
         opt(i.a.first().copied(), number)

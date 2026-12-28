@@ -952,8 +952,7 @@ theorem encapsulation_key_new (h : Runs) (input : Slice U8)
   unfold high.kem.EncapsulationKey.new
   step with xwing_parse_encapsulation_key h EkHolds input hfb as ⟨r, hr⟩
   by_cases hl : input.length = 1216
-  · cases r <;> run_try <;> simpa [hl,
-      high.kem.EncapsulationKey.new.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_EncapKeyEncapsulationKey.call_once] using hr
+  · cases r <;> run_try <;> simpa [hl] using hr
   · simp only [hl, ↓reduceDIte] at hr ⊢
     subst hr
     run_try

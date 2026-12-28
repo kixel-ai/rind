@@ -1,5 +1,17 @@
 module
 public import Rind.X86_64.Funs
+
+-- quote: rind/src/high/digest.rs|pub fn digest(
+-- quote: rind/src/high/digest.rs|impl Context {
+-- quote: rind/src/high/digest.rs|impl State {
+-- quote: rind/src/high/digest.rs|struct Hashing<
+-- quote: rind/src/high/digest.rs|struct Ops<
+-- quote: rind/src/high/digest.rs|impl<C: Variant> Hashing<C> {
+-- quote: rind/src/high/digest.rs|fn one_shot<
+-- quote: rind/src/high/digest.rs|trait Variant:
+
+-- quote-all: rind/src/high/digest.rs|\bOps\b
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

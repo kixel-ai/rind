@@ -1,6 +1,14 @@
 module
 public import Rind.X86_64.Generated.VgP256
 public import Rind.VgP256
+
+-- quote: rind/src/low/x86_64/p256_vg.rs|    pub(crate) fn public_key(
+-- quote: rind/src/low/x86_64/p256_vg.rs|    pub(crate) fn ecdh(
+-- quote: rind/src/low/x86_64/p256_vg.rs|    pub(crate) fn verify(
+-- quote: rind/src/low/x86_64/p256_vg.rs|    fn width(
+-- quote: rind/src/low/x86_64/p256_vg.rs|fn ecdh(
+-- quote: rind/src/low/x86_64/p256_vg.rs|fn verify(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 

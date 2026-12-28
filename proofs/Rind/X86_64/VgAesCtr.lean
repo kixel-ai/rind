@@ -3,6 +3,11 @@ public import Rind.X86_64.Generated.VgAesCtr
 public import Rind.X86_64.AesKey
 public import Rind.VgAes
 public import VerifiedGarbage.Spec.Ctr.Contract
+
+-- quote: rind/src/low/x86_64/aes.rs|    pub(crate) fn vg_schedule(
+-- quote: rind/src/low/x86_64/aes.rs|scope: impl HwKey {|    pub(crate) fn as_aes_key(
+-- quote: rind/src/low/x86_64/aes_ctr.rs|fn vg_ctr128(
+
 import Rind.AesKw
 import VerifiedGarbage.Proof.AesCtr.Inc
 @[expose] public section

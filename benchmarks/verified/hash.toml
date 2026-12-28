@@ -1,0 +1,537 @@
+[[verified]]
+_order = 15000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha256_hash",
+    "rind.x86_64.sha2.digest_spec",
+    "rind.x86_64.digest_ctx_new_spec",
+    "rind.x86_64.sha2.digest_ctx_update_spec",
+    "rind.x86_64.sha2.digest_ctx_finish_spec",
+    "rind.x86_64.hmac_sha256_sign",
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["sha256/*", "hmac-sha256/*", "hkdf-sha256/*"]
+arch = "x86_64"
+cpu = ["sha", "ssse3", "sse4.1"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions, the finish's padding proven in Lean, composed with rind's HOL Light proofs of those routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean"
+
+[[verified]]
+_order = 16000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha256_hash",
+    "rind.x86_64.sha2.digest_spec",
+    "rind.x86_64.digest_ctx_new_spec",
+    "rind.x86_64.sha2.digest_ctx_update_spec",
+    "rind.x86_64.sha2.digest_ctx_finish_spec",
+    "rind.x86_64.hmac_sha256_sign",
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["sha256/*", "hmac-sha256/*", "hkdf-sha256/*"]
+arch = "x86_64"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!sha"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, padding included, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean"
+
+[[verified]]
+_order = 19000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha512_family_digest",
+    "rind.x86_64.sha512_family_context",
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "x86_64"
+cpu = ["intel", "avx", "ssse3", "!avx2"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to aws-lc's sha512_block_data_order_avx, which rind runs only on Intel's CPUs without AVX2, composed with aws-lc-verification's SAW proof of that routine, of aws-lc c21d40da, whose SHA-512 code rind's copy from 3368c472 keeps"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+
+[[verified]]
+_order = 20000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "x86_64"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f", "avx512vl", "avx512fp16"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its HMAC and HKDF APIs' SHA-384 and SHA-512, padding included, with the key's states from pyca/verified-garbage's vg_hmac_sha384_init_avx512 and vg_hmac_sha512_init_avx512, which rind runs on CPUs with AVX-512 FP16, and the rest down to OpenSSL's sha512_block_data_order_avx2, composed with VG's Lean proof of the first, of the code VG prints at c692639e, which rind imports, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's HMAC spec, which rind proves its own, and rind's HOL Light proof of the second, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean"
+
+[[verified]]
+_order = 21000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha512_family_digest",
+    "rind.x86_64.sha512_family_context",
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "x86_64"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with rind's HOL Light proof of that routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+
+# Keep the path-specific rows above first. Equal marks use the first
+# matching link, including for SHA-NI, AVX2 and AVX SHA-512.
+[[verified]]
+_order = 22000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha256_hash",
+    "rind.x86_64.sha2.digest_spec",
+    "rind.x86_64.digest_ctx_new_spec",
+    "rind.x86_64.sha2.digest_ctx_update_spec",
+    "rind.x86_64.sha2.digest_ctx_finish_spec",
+    "rind.x86_64.hmac_sha256_sign",
+    "rind.x86_64.sha512_family_digest",
+    "rind.x86_64.sha512_family_context",
+    "rind.x86_64.sha2.key_new_spec",
+    "rind.x86_64.sha2.sign_spec",
+    "rind.x86_64.sha2.verify_spec",
+    "rind.x86_64.sha2.context_with_key_spec",
+    "rind.x86_64.sha2.context_update_spec",
+    "rind.x86_64.sha2.context_sign_spec",
+    "rind.x86_64.sha2.salt_extract_spec",
+    "rind.x86_64.sha2.prk_fill_spec",
+    "rind.x86_64.sha2.hkdf_fill",
+]
+operations = ["sha256/*", "hmac-sha256/*", "hkdf-sha256/*", "sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "x86_64"
+status = "assumed"
+proof = "rind's Lean proofs of digest, HMAC and HKDF cover every SHA-2 dispatch path. Sha2Proof checks aws-lc's sha256_block_data_order_nohw, sha512_block_data_order_nohw, sha256_block_data_order_ssse3 and sha256_block_data_order_avx against FIPS 180-4, including the address and branch traces. The assembly contracts bind to the translated Rust length checks and empty returns. The other rows describe the SHA extensions, AVX2, AVX SHA-512 and AVX-512 key setup."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.lean"
+
+[[verified]]
+_order = 23000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha512_family_digest",
+    "rind.aarch64.sha512_family_context",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+    "rind.aarch64.kdf.salt_extract_spec",
+    "rind.aarch64.kdf.prk_fill_spec",
+    "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
+]
+operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "aarch64"
+cpu = ["sha3"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with VG's Lean proof of it, of the code VG prints at c692639e, which rind imports, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, against VG's FIPS 180-4 spec, which rind proves its own"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+copy = "Rind.Aarch64.Sha512"
+
+# Dispatch retains the scalar routine for oversized inputs even on Apple, and
+# admin/apple-bytes checks its emitted bytes in both builds.
+[[verified]]
+_order = 24000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha512_family_digest",
+    "rind.aarch64.sha512_family_context",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+    "rind.aarch64.kdf.salt_extract_spec",
+    "rind.aarch64.kdf.prk_fill_spec",
+    "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
+]
+operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "aarch64"
+cpu = ["!sha3"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with aws-lc-verification's NSym proof of it, with its ArmSpecGap caveat, of aws-lc c21d40da, whose SHA-512 code rind's copy from 3368c472 keeps"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+copy = "Rind.Aarch64.Sha512"
+
+[[verified]]
+_order = 66000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha1_hash",
+    "rind.aarch64.digest_spec",
+    "rind.aarch64.digest_ctx_new_spec",
+    "rind.aarch64.digest_ctx_update_spec",
+    "rind.aarch64.digest_ctx_finish_spec",
+    "rind.aarch64.hmac_sha1_sign",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+]
+operations = ["sha1/*", "hmac-sha1/*"]
+arch = "aarch64"
+os = "linux"
+since = { added = "proofs/Rind/Aarch64/Sha1Sail.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its digest and HMAC APIs' SHA-1, padding and CPU dispatch included, down to aws-lc's sha1_block_data_order_hw or sha1_block_data_order_nohw, selected by the crypto extension check, composed with rind's Lean proof of both routines, their fetch and address traces included, of the words rind's build emits, run on rind's unaudited ArmPilot slice of Arm's Sail model against rind's transcription of FIPS 180-4, which it proves equal to HACL*'s"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha1Sail.lean"
+
+[[verified]]
+_order = 67000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha256_hash",
+    "rind.aarch64.digest_spec",
+    "rind.aarch64.digest_ctx_new_spec",
+    "rind.aarch64.digest_ctx_update_spec",
+    "rind.aarch64.digest_ctx_finish_spec",
+    "rind.aarch64.hmac_sha256_sign",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+    "rind.aarch64.kdf.salt_extract_spec",
+    "rind.aarch64.kdf.prk_fill_spec",
+    "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.sha512Hw",
+    "rind.aarch64.runsSha512",
+]
+operations = ["sha256/*", "sha256-updates/*", "hmac-sha256/*", "hkdf-sha256/*"]
+arch = "aarch64"
+cpu = ["aes", "pmull", "sha2"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, padding included, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, composed with rind's Lean proof of that routine, its leakage contract included, of the object code rind's build emits, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean"
+
+[[verified]]
+_order = 68000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha256_hash",
+    "rind.aarch64.digest_spec",
+    "rind.aarch64.digest_ctx_new_spec",
+    "rind.aarch64.digest_ctx_update_spec",
+    "rind.aarch64.digest_ctx_finish_spec",
+    "rind.aarch64.hmac_sha256_sign",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+    "rind.aarch64.kdf.salt_extract_spec",
+    "rind.aarch64.kdf.prk_fill_spec",
+    "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.sha512Hw",
+    "rind.aarch64.runsSha512",
+]
+operations = ["sha256/*", "sha256-updates/*", "hmac-sha256/*", "hkdf-sha256/*"]
+arch = "aarch64"
+os = "linux"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, padding included, down to aws-lc's sha256_block_data_order_hw or sha256_block_data_order_nohw, selected by the crypto extension check, composed with rind's Lean proof of both routines, their leakage contracts included, of the object code rind's build emits, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean"
+
+[[verified]]
+_order = 69000
+library = "rind"
+theorems = [
+    "rind.armv7.sha256_digest",
+    "rind.armv7.sha256_context",
+]
+operations = ["sha256/*", "sha256-updates/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof of the public SHA-256 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-256 routines in the object code rind's build emits. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+_order = 70000
+library = "rind"
+theorems = [
+    "rind.armv7.sha1_digest",
+    "rind.armv7.sha1_context",
+]
+operations = ["sha1/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof of the public SHA-1 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 routines in the object code rind's build emits, against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+_order = 71000
+library = "rind"
+theorems = [
+    "rind.x86_64.md5_digest_api_spec",
+    "rind.x86_64.md5_context_spec",
+    "rind.aarch64.md5_digest_api_spec",
+    "rind.aarch64.md5_context_spec",
+    "rind.armv7.md5_digest_api_spec",
+    "rind.armv7.md5_context_spec",
+    "rind.portable.md5_digest_api_spec",
+    "rind.portable.md5_context_spec",
+    "rind.mcu.md5_digest_api_spec",
+    "rind.mcu.md5_context_spec",
+]
+operations = ["md5/*"]
+proof = "rind's Lean proof, through Aeneas and a hand model of the empty asm! barrier its steps' sums pass through, checked against the Rust source, of its digest API's MD5, one-shot and streaming with any partition into updates, padding included, down to its portable Rust block function, the only code that computes MD5 on any target, against RFC 1321"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean"
+copy = ["Rind.Aarch64.Md5", "Rind.Armv7.Md5", "Rind.Mcu.Md5", "Rind.Portable.Md5"]
+
+[[verified]]
+_order = 72000
+library = "rind"
+theorems = [
+    "rind.armv7.hmac_sha1_sign",
+    "rind.armv7.hmac_sha256_sign",
+    "rind.armv7.key_new_spec",
+    "rind.armv7.sign_spec",
+    "rind.armv7.verify_spec",
+    "rind.armv7.context_with_key_spec",
+    "rind.armv7.context_update_spec'",
+    "rind.armv7.context_sign_spec",
+]
+operations = ["hmac-sha1/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof of the public HMAC API's SHA-1, SHA-256, SHA-384, and SHA-512 against RFC 2104, as HACL*'s Spec.Agile.HMAC states it, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for keys and messages under 2^32 bytes, keys longer than a block hashed, one-shot signing and verification, and streaming contexts with any partition into updates under 2^32 bytes each, cloning of their underlying streaming state, and both consuming signing and keyed restart, over its proofs of the four Hash impls against FIPS 180-4, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 and SHA-256 routines and its integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model, SHA-1's against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own, and, for verification, of its constant-time compares. Separate HOL Light proofs establish the SHA-1 and SHA-256 routines' and the integer SHA-512 routine's secret-independent traces, but none covers the NEON SHA-512 routine's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean"
+copy = "Rind.Armv7.HmacApi"
+
+[[verified]]
+_order = 73000
+library = "rind"
+theorems = [
+    "rind.armv7.sha512_family_digest",
+    "rind.armv7.sha512_family_context",
+]
+operations = ["sha512/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of its digest API's SHA-384, SHA-512, and SHA-512/256 against FIPS 180-4, for one-shot inputs under 2^32 bytes and streams under 2^64 bytes with each update under 2^32 bytes, including the proof of padding, composed with rind's HOL Light functional proofs of aws-lc's integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model, which cover every armv7 CPU. A separate HOL Light proof establishes the integer routine's secret-independent trace, but none covers the NEON routine's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+copy = "Rind.Armv7.Sha512"
+
+# `hkdf-*/expand-aes-256-gcm-key` calls `Prk::expand` with an AEAD algorithm.
+# `Rind.Armv7.HkdfAead` proves it, but no armv7 axiom check pins that yet.
+[[verified]]
+_order = 74000
+library = "rind"
+theorems = [
+    "rind.armv7.key_new_spec",
+    "rind.armv7.sign_spec",
+    "rind.armv7.kdf.salt_extract_spec",
+    "rind.armv7.kdf.prk_fill_spec",
+    "rind.armv7.kdf.hkdf_fill",
+]
+operations = ["hkdf-sha256/expand", "hkdf-sha256/extract-expand", "hkdf-sha384/expand", "hkdf-sha384/extract-expand", "hkdf-sha512/expand", "hkdf-sha512/extract-expand"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its HKDF API's extraction and expansion against RFC 5869, for salts, secrets, and info slices under 2^32 bytes each, over its proof of the HMAC API above, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-256 routines and its integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model. Separate HOL Light proofs establish the SHA-256 routines' and the integer SHA-512 routine's secret-independent traces, but none covers the NEON SHA-512 routine's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hkdf.lean"
+copy = "Rind.Armv7.Hkdf"
+
+[[verified]]
+_order = 75000
+library = "rind"
+theorems = [
+    "rind.x86_64.sha3_family_digest",
+    "rind.x86_64.sha3_family_context",
+    "rind.x86_64.sha3_family_finish_reset",
+    "rind.x86_64.sha3Family_fips202",
+]
+operations = ["sha3-256/*", "sha3-512/*"]
+arch = "x86_64"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to s2n-bignum's sha3_keccak_f1600, against FIPS 202 as SymCrypt's Lean spec states it, composed with s2n-bignum's HOL Light proof of sha3_keccak_f1600, of s2n-bignum's own object code, which rind transliterates"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
+
+[[verified]]
+_order = 76000
+library = "rind"
+theorems = [
+    "rind.aarch64.sha3_family_digest",
+    "rind.aarch64.sha3_family_context",
+    "rind.aarch64.sha3_family_finish_reset",
+    "rind.aarch64.sha3Family_fips202",
+]
+operations = ["sha3-256/*", "sha3-512/*"]
+arch = "aarch64"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to s2n-bignum's sha3_keccak_f1600_alt, which rind runs on Apple targets, and sha3_keccak_f1600 otherwise, against FIPS 202 as SymCrypt's Lean spec states it, composed with s2n-bignum's HOL Light proofs of those routines, of s2n-bignum's own object code, which rind transliterates"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
+copy = "Rind.Aarch64.Sha3"
+
+[[verified]]
+_order = 77000
+library = "rind"
+theorems = [
+    "rind.armv7.sha3_family_digest",
+    "rind.armv7.sha3_family_context",
+    "rind.armv7.sha3_family_finish_reset",
+    "rind.armv7.sha3Family_fips202",
+]
+operations = ["sha3-256/*", "sha3-512/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the SHA3-256, SHA3-384, and SHA3-512 digest APIs, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers against FIPS 202"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
+copy = "Rind.Armv7.Sha3"
+
+[[verified]]
+_order = 154000
+library = "rind"
+theorems = [
+    "rind.portable.sha3_family_digest",
+    "rind.portable.sha3_family_context",
+    "rind.portable.sha3_family_finish_reset",
+    "rind.portable.sha3Family_fips202",
+]
+operations = ["sha3-256/*", "sha3-512/*"]
+arch = "portable"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to its portable Keccak-f1600, against FIPS 202 as SymCrypt's Lean spec states it, which rind proves is s2n-bignum's keccak spec, with no CPU dispatch to assume"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
+copy = "Rind.Portable.Sha3"
+
+[[verified]]
+_order = 159000
+library = "rind"
+theorems = [
+    "rind.portable.sha1_hash",
+    "rind.portable.digest_spec",
+    "rind.portable.digest_ctx_new_spec",
+    "rind.portable.digest_ctx_update_spec",
+    "rind.portable.digest_ctx_finish_spec",
+    "rind.mcu.sha1_hash",
+    "rind.mcu.digest_spec",
+    "rind.mcu.digest_ctx_new_spec",
+    "rind.mcu.digest_ctx_update_spec",
+    "rind.mcu.digest_ctx_finish_spec",
+]
+operations = ["sha1/*"]
+arch = "portable"
+status = "assumed"
+note = "the portable SHA-1 compression and padding proofs replay in Lean, but the theorem still reaches Rind-authored foundations awaiting the maintainer's signed review"
+proof = "rind's Lean proof, through Aeneas and a hand model of function-pointer dispatch, of the portable and microcontroller digest APIs' SHA-1, including padding and arbitrary streaming update partitions, down to low::generic::sha1's portable block function, against FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean"
+
+[[verified]]
+_order = 160000
+library = "rind"
+theorems = [
+    "rind.portable.hmac_sha1_sign",
+    "rind.portable.key_new_spec",
+    "rind.portable.sign_spec",
+    "rind.portable.verify_spec",
+    "rind.portable.context_with_key_spec",
+    "rind.portable.context_update_spec'",
+    "rind.portable.context_sign_spec",
+    "rind.mcu.hmac_sha1_sign",
+    "rind.mcu.key_new_spec",
+    "rind.mcu.sign_spec",
+    "rind.mcu.verify_spec",
+    "rind.mcu.context_with_key_spec",
+    "rind.mcu.context_update_spec'",
+    "rind.mcu.context_sign_spec",
+]
+operations = ["hmac-sha1/*"]
+arch = "portable"
+status = "assumed"
+note = "the portable SHA-1 compression, padding and HMAC proofs replay in Lean, but the theorem still reaches Rind-authored foundations awaiting the maintainer's signed review"
+proof = "rind's Lean proof, through Aeneas and a hand model of function-pointer dispatch, of the portable and microcontroller HMAC-SHA1 APIs, including key normalization, one-shot signing and verification, and streaming contexts over the portable SHA-1 block function, against RFC 2104 and FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean"
+
+[[verified]]
+_order = 161000
+library = "rind"
+theorems = [
+    "rind.portable.sha256_hash",
+    "rind.portable.digest_spec",
+    "rind.portable.digest_ctx_new_spec",
+    "rind.portable.digest_ctx_update_spec",
+    "rind.portable.digest_ctx_finish_spec",
+    "rind.portable.hmac_sha256_sign",
+    "rind.portable.sha512_family_digest",
+    "rind.portable.sha512_family_context",
+    "rind.portable.key_new_spec",
+    "rind.portable.sign_spec",
+    "rind.portable.verify_spec",
+    "rind.portable.context_with_key_spec",
+    "rind.portable.context_update_spec'",
+    "rind.portable.context_sign_spec",
+    "rind.portable.kdf.salt_extract_spec",
+    "rind.portable.kdf.prk_fill_spec",
+    "rind.portable.kdf.hkdf_fill",
+    "rind.mcu.sha256_hash",
+    "rind.mcu.digest_spec",
+    "rind.mcu.digest_ctx_new_spec",
+    "rind.mcu.digest_ctx_update_spec",
+    "rind.mcu.digest_ctx_finish_spec",
+    "rind.mcu.hmac_sha256_sign",
+    "rind.mcu.sha512_family_digest",
+    "rind.mcu.sha512_family_context",
+    "rind.mcu.key_new_spec",
+    "rind.mcu.sign_spec",
+    "rind.mcu.verify_spec",
+    "rind.mcu.context_with_key_spec",
+    "rind.mcu.context_update_spec'",
+    "rind.mcu.context_sign_spec",
+]
+operations = ["sha256/*", "sha512/*", "hmac-sha256/*", "hkdf-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "portable"
+status = "assumed"
+note = "nothing unaudited is left under its theorems, but the maintainer has not signed the definitions of rind's own that they rest on"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, SHA-384, and SHA-512 against FIPS 180-4, RFC 2104, and RFC 5869, padding and the block functions low::generic::sha256 and low::generic::sha512 (aws-lc's C, ported to Rust) included; on 32-bit microcontrollers, the digest and HMAC APIs over the bodies those run, low::generic::sha256 and rind's rolled SHA-512, but not HKDF"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean"

@@ -26,6 +26,7 @@ import tomllib
 from lean_dependencies import declare_templates, input_paths, source_file
 from lean_foundations import CATEGORIES, any_target, committed, copied, copies, full_theorems, lean_path, lineages, unsignable
 from lean_source import strip
+from verified import load as load_verified_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "admin/foundation-sources.toml"
@@ -280,14 +281,14 @@ def shown(source, root=ROOT):
 
 
 def label(number, entry):
-    """An entry of benchmarks/verified.toml, as `admin/bench-report` numbers it."""
+    """An entry of benchmarks/verified/, as `admin/bench-report` numbers it."""
     return f"{', '.join(entry['operations'])}{' on ' + entry['arch'] if 'arch' in entry else ''} (entry {number})"
 
 
 def listing(records, users, entries, sources, commit, root=ROOT):
     """Every unsigned foundation as Markdown, in the order to sign them.
     `records` holds the unsigned ones and `users` the theorems that rest on
-    each, `entries` those entries of benchmarks/verified.toml, by number, and
+    each, `entries` those entries of benchmarks/verified/, by number, and
     `commit` the text they were read at."""
     blocks = blocks_of(records)
     of = {key: (name_of(key, r), r["sha256"]) for key, r in records.items()}
@@ -414,8 +415,7 @@ def graphs(theorems, before):
 
 
 def main(argv):
-    with (ROOT / "benchmarks/verified.toml").open("rb") as f:
-        entries = {n: e for n, e in enumerate(tomllib.load(f)["verified"], 1) if full_theorems([e])}
+    entries = {n: e for n, e in enumerate(load_verified_inventory(ROOT / "benchmarks/verified"), 1) if full_theorems([e])}
     theorems = full_theorems(entries.values())
     match argv:
         case ["modules"]:

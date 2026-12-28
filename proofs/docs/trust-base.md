@@ -11,6 +11,13 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
+What is said below of the code rind's build emits holds for its Linux ELF builds, which
+`admin/prove-bytes` and the drop-glue proofs read, and for the assembly in its Mach-O ones that
+`admin/apple-bytes` checks against them. It never holds for Windows' PE/COFF builds, whose object
+code nothing compares with the proofs. On Windows x86_64 the AVX2 SHA-256 and SHA-512 are OpenSSL's Win64 flavor, which no
+proof covers, so there `admin/win64-stack` checks only that the assembly keeps off the memory below
+the stack pointer.
+
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core/`.
 - That each hand model computes what the Rust it quotes does. They add no
@@ -206,7 +213,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
-  GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
+  NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
   mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
@@ -261,7 +268,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
-  code, as for `benchmarks/verified.toml`'s other entries, except where a
+  code, as for `benchmarks/verified/`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build
   emits. For those, HOL
   Light's kernel and s2n-bignum's instruction models, as for s2n-bignum's

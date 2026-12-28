@@ -28,7 +28,7 @@ export const sources = [
 	"admin/replay_status.py",
 	"benchmarks/constant-time.toml",
 	"benchmarks/gaps.toml",
-	"benchmarks/verified.toml",
+	"benchmarks/verified/",
 	"proofs/docs/trust-base.md",
 	"proofs/Rind/X86_64/X25519Agreement.lean",
 	"proofs/Rind/X86_64/Md5.lean",

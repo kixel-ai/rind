@@ -78,7 +78,7 @@ class Selection(unittest.TestCase):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [
             "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "proofs/ledger/x86_64.md",
-            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/check-hand-model-quotes", "admin/check-quote.sh",
+            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
@@ -87,7 +87,7 @@ class Selection(unittest.TestCase):
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
         self.check("bench", ["quest/README.md", proof], [])
         self.check("bench-test", [
-            "quest/m2/README.md", "benchmarks/verified.toml", "proofs/Rind/X86_64/Axioms.lean",
+            "quest/m2/README.md", "benchmarks/verified/", "proofs/Rind/X86_64/Axioms.lean",
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])

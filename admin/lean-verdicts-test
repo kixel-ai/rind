@@ -15,6 +15,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verified import load as load_verified_inventory
+
 # Before anything of admin/ is read, for `Inputs`.
 READ = set()
 
@@ -346,8 +349,7 @@ class Inputs(unittest.TestCase):
     def test_all_that_decides_a_verdict_checks_them(self):
         """Every file the classifier reads, apart from the graphs, is one whose
         change makes a scoped run check the verdicts."""
-        with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
-            entries = d.tomllib.load(f)["verified"]
+        entries = d.load_verified_inventory(d.ROOT / "benchmarks/verified")
         d.audited_axioms()
         d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
@@ -361,8 +363,11 @@ class Inputs(unittest.TestCase):
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
                 if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
-        self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean_copies.py", "benchmarks/verified.toml",
-                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"}, read)
+        shards = {(d.ROOT / "benchmarks/verified" / name).relative_to(d.ROOT).as_posix()
+                  for name in (p.name for p in (d.ROOT / "benchmarks/verified").glob("*.toml"))}
+        expected = {"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/verified.py", "admin/lean_copies.py",
+                    "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards
+        self.assertLessEqual(expected, read)
         # `affected` compares what the manifest says, since most edits to it change no verdict but their copy's.
         read -= {"benchmarks/lean-proofs.json", "proofs/copies.toml"}
         self.assertEqual(

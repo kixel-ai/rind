@@ -25,7 +25,7 @@ preflight() (
     python3 admin/lean-modules
     out=$(mktemp -d "${TMPDIR:-/tmp}/rind-quotes.XXXXXXXX")
     trap 'rm -rf "$out"' EXIT
-    admin/check-hand-model-quotes "$out"
+    admin/proof-quotes hand-models
     admin/proof-quotes check
 )
 if [[ ${RIND_PROVE_NO_PREFLIGHT:-} != 1 ]]; then

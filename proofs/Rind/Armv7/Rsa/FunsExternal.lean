@@ -3,6 +3,10 @@ public import Rind.Core.Iter
 public import Rind.Armv7.DerLink
 public import Rind.Armv7.Funs
 public import Rind.Armv7.Rsa.Types
+
+-- quote: rind/src/low/arm/mont.rs|unsafe fn mul_nohw(
+-- quote: rind/src/low/arm/mont.rs|unsafe fn mul_neon(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.armv7.rsa
 set_option linter.dupNamespace false

@@ -159,8 +159,7 @@ theorem from_decoded_spec (h : Runs) (hvg : RunsP256) (d : high.sec1.Decoded) :
   unfold ecLoad
   split_ifs at hr ⊢ with hin
   · obtain ⟨k, rfl, hk⟩ := hr
-    simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once,
-      mid.p256.StaticPrivateKey.constructor, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     have hk' : scNat k.scalar = beNat d.private_key.val := hk
     step with signing_new_spec k (hk' ▸ hin.1) (hk' ▸ hin.2) as ⟨key, hkey⟩
     rw [hk'] at hkey
@@ -184,7 +183,7 @@ theorem from_decoded_spec (h : Runs) (hvg : RunsP256) (d : high.sec1.Decoded) :
         rw [ite_eq_right (by simpa using fun h => hbf (hb.mpr h))]
         trivial
   · subst hr
-    simp [core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch,
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem from_pkcs8_der_spec (h : Runs) (hvg : RunsP256) (der : Slice U8) :

@@ -256,12 +256,16 @@ impl<P: ParameterSet> KeyPair<P> {
         )]
         let private_key = &private_key_buf[..len];
         let mut output = [0; MAX_PRIVATE_KEY_LEN + 64];
-        let encoding = pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
-            .encode(&mut output)
-            .map(|bytes| {
-                low::ct::public_slice(bytes);
-                &*bytes
-            });
+        let encoding =
+            match pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
+                .encode(&mut output)
+            {
+                Ok(bytes) => {
+                    low::ct::public_slice(bytes);
+                    Ok(&*bytes)
+                }
+                Err(error) => Err(error),
+            };
         Pkcs8::encoded(encoding)
     }
 

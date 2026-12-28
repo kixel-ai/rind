@@ -1,5 +1,11 @@
 module
 public import Rind.Aarch64.Rsa.AssemblyExternal
+
+
+
+
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) fn zeroise<
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

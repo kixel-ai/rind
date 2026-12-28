@@ -192,14 +192,16 @@ impl PrivateKey {
                 (words[i] >> Scalar::EXCESS_BITS) | (words[i + 1] << (64 - Scalar::EXCESS_BITS));
         }
         shifted[8] = words[8] >> Scalar::EXCESS_BITS;
-        Scalar(shifted).into_range_check().map(|scalar| Self {
+        let scalar = Scalar(shifted).into_range_check()?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        Scalar::from_bytes_checked(bytes).map(|scalar| Self {
+        let scalar = Scalar::from_bytes_checked(bytes)?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }

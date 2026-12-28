@@ -44,7 +44,7 @@ through the shared Curves translation, whose `match` on the algorithm Aeneas
 translates.
 
 The Lean files say what each theorem proves and assumes, and
-[`benchmarks/verified.toml`](../benchmarks/verified.toml) lists the theorems behind
+[`benchmarks/verified/`](../benchmarks/verified/) lists the theorems behind
 each mark. [Panic freedom](docs/panic-freedom.md) lists the entry points proven never
 to panic.
 

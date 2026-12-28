@@ -1,6 +1,13 @@
 module
 public import Rind.Aarch64.Generated.VgMlKem
 public import Rind.VgOutcome
+
+
+-- quote: rind/src/low/aarch64/mlkem768_vg.rs|struct Scratch(
+-- quote: rind/src/low/aarch64/mlkem768_vg.rs|    pub(crate) fn check_ek(
+-- quote: rind/src/low/aarch64/mlkem768_vg.rs|    pub(crate) fn encaps(
+-- quote: rind/src/low/aarch64/mlkem768_vg.rs|    pub(crate) fn encaps_hashed(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.MlKem rind.aarch64.mlkem
 

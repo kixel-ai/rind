@@ -1,5 +1,41 @@
 module
 public import Rind.X86_64.Symmetric.Funs
+
+
+-- quote: rind/src/aead.rs|pub struct Algorithm
+-- quote: rind/src/aead.rs|impl Algorithm {
+-- quote: rind/src/aead.rs|pub static AES_128_GCM:
+-- quote: rind/src/aead.rs|pub static AES_192_GCM:
+-- quote: rind/src/aead.rs|pub static AES_256_GCM:
+-- quote: rind/src/aead.rs|pub static CHACHA20_POLY1305:
+-- quote: rind/src/aead.rs|impl Key {
+-- quote: rind/src/aead.rs|struct Expanded<
+-- quote: rind/src/aead.rs|type Seal<
+-- quote: rind/src/aead.rs|type Open<
+-- quote: rind/src/aead.rs|struct Ops<
+-- quote: rind/src/aead.rs|impl<C: Cipher + Named> Expanded<C> {
+-- quote: rind/src/aead.rs|pub struct Nonce(
+-- quote: rind/src/aead.rs|    pub fn assume_unique_for_key(
+-- quote: rind/src/aead.rs|pub struct Tag(
+-- quote: rind/src/aead.rs|impl AsRef<[u8]> for Tag {
+-- quote: rind/src/aead.rs|pub struct RandomizedNonceKey(
+-- quote: rind/src/aead.rs|impl RandomizedNonceKey {
+-- quote: rind/src/aead.rs|pub struct RandomNonce(
+-- quote: rind/src/aead.rs|impl AsRef<[u8]> for RandomNonce {
+-- quote: rind/src/aead.rs|impl From<[u8; 24]> for RandomNonce {
+-- quote: rind/src/aead.rs|pub struct Sealer<
+-- quote: rind/src/aead.rs|enum SealerState<
+-- quote: rind/src/aead.rs|impl<'a> Sealer<
+-- quote: rind/src/mid/gcm_sealer.rs|pub(crate) struct GcmSealer<
+-- quote: rind/src/mid/gcm_sealer.rs|impl<'a> GcmSealer<
+-- quote: rind/src/mid/chacha20poly1305.rs|pub(crate) struct ChaCha20Poly1305Sealer<
+-- quote: rind/src/mid/chacha20poly1305.rs|impl<'a> ChaCha20Poly1305Sealer<
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) struct ZeroableBorrow<
+-- quote: rind/src/low/generic/zeroise.rs|impl<'a, T> ZeroableBorrow<
+
+-- quote-all: rind/src/aead.rs|\bOps\b
+-- quote-all: rind/src/aead.rs|= Algorithm \{
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

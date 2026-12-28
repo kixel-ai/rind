@@ -6,6 +6,51 @@ public import Rind.AssemblyAxiom
 public import Rind.Spec.Bytes
 public import Rind.X86_64.AsmLayout
 public import Rind.X86_64.Rsa.AssemblyExternal
+
+
+-- quote: rind/src/low/x86_64/rsaz.rs|fn norm2red(
+-- quote: rind/src/low/x86_64/rsaz.rs|fn red2norm(
+-- quote: rind/src/low/x86_64/rsaz.rs|fn scatter(
+-- quote: rind/src/low/x86_64/rsaz.rs|fn gather(
+
+/-!
+```rust
+fn norm2red(_: HaveAvx2, red: &mut Red, norm: &[u64; 16]) {
+    // SAFETY: reads 16 words and writes 40, and the token proves AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_norm2red_avx2(red.as_mut_ptr(), norm.as_ptr()))
+    };
+}
+
+fn red2norm(_: HaveAvx2, norm: &mut [u64; 16], red: &Red) {
+    // SAFETY: reads 40 words and writes 16, and the token proves AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_red2norm_avx2(norm.as_mut_ptr(), red.as_ptr()))
+    };
+}
+
+fn scatter(_: HaveAvx2, table: &mut Table, val: &Red, i: u32) {
+    assert!(i < 32);
+    // SAFETY: `i` is below 32, so the routine writes 16 bytes in each of the
+    // table's 9 rows of 512, and it reads 36 words of `val`; the token proves
+    // AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_scatter5_avx2(table.0.as_mut_ptr(), val.as_ptr(), i))
+    };
+}
+
+fn gather(_: HaveAvx2, val: &mut Red, table: &Table, i: u32) {
+    // SAFETY: the routine reads the whole 32-byte aligned table whatever `i`
+    // is, and writes 40 words; the token proves AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_gather5_avx2(val.as_mut_ptr(), table.0.as_ptr(), i))
+    };
+}
+
+```
+-/
+
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64

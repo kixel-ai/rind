@@ -4,6 +4,40 @@ public import RindIsa.X86_64.AesCbcVaes
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.BytesLayout
 public import Rind.Leakage
+
+
+-- quote: rind/src/low/x86_64/aes_cbc.rs|fn vaes_decrypt(
+
+/-!
+```rust
+fn vaes_decrypt(key: &HwDecKey, _: HaveVaesForAesCbc, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let (schedule, rounds) = key.schedule();
+    // The routine leaves the next IV here; CBC callers here start afresh.
+    let mut ivec = *iv;
+    // Its contract, `aesDecryptInvContract`, is VG's signature, scratch
+    // included, though it touches none.
+    let mut scratch = Scratch::<272>::new();
+    // SAFETY: `schedule` is 240 readable bytes holding the equivalent
+    // inverse cipher's schedule for `rounds` rounds, 10, 12, or 14
+    // (`HwDecKey::schedule`); `ivec`, `blocks`, and `scratch` are distinct
+    // Rust objects of 16 bytes, `blocks.len()` blocks, and 2176 bytes. The
+    // token proves the CPU has AVX, AES-NI, AVX2, and VAES.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_cbc_decrypt_vaes(
+            schedule,
+            rounds,
+            &mut ivec,
+            blocks.as_mut_ptr(),
+            blocks.len(),
+            scratch.as_mut_ptr(),
+        ))
+    }
+}
+
+```
+-/
+
+
 @[expose] public section
 
 namespace rind.x86_64

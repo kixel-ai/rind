@@ -1,6 +1,26 @@
 module
 public import Rind.X86_64.RsaOaep
 public import Rind.X86_64.RsaLoad
+
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) struct ZeroableRef<
+-- quote: rind/src/low/generic/zeroise.rs|impl<T> ZeroableRef<
+-- quote: rind/src/high/oaep.rs|type Encrypt =
+-- quote: rind/src/high/oaep.rs|type Decrypt =
+-- quote: rind/src/high/oaep.rs|pub struct OaepAlgorithm {
+-- quote: rind/src/high/oaep.rs|enum OaepHash {
+-- quote: rind/src/high/oaep.rs|const fn oaep<
+-- quote: rind/src/high/oaep.rs|pub static OAEP_SHA256:
+-- quote: rind/src/high/oaep.rs|pub static OAEP_SHA384:
+-- quote: rind/src/high/oaep.rs|pub static OAEP_SHA512:
+-- quote: rind/src/high/oaep.rs|pub static OAEP_SHA1:
+-- quote: rind/src/high/oaep.rs|pub struct DecryptingKey {
+-- quote: rind/src/high/oaep.rs|    fn algorithm(
+-- quote: rind/src/high/oaep.rs|    pub fn decrypt(
+-- quote: rind/src/high/oaep.rs|pub struct EncryptingKey {
+-- quote: rind/src/high/oaep.rs|    fn new_unchecked(
+-- quote: rind/src/high/oaep.rs|scope: impl EncryptingKey {|    fn algorithm(
+-- quote: rind/src/high/oaep.rs|    pub fn encrypt(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 

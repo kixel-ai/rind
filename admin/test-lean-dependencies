@@ -1375,7 +1375,7 @@ with tempfile.TemporaryDirectory() as tree:
 # theorem a full run's verdict, and hold the diff to each that it changes.
 scoped_tree = {
     "admin/lean-reviewed": "Rind.X86_64 Key Use NewKey Rests",
-    "benchmarks/verified.toml": """[[verified]]
+    "benchmarks/verified/fixture.toml": """[[verified]]
 library = "rind"
 operations = ["key"]
 status = "assumed"
@@ -1424,13 +1424,13 @@ scoped_changes = {
         "proofs/Rind/X86_64/Rests.lean": ("Rind.Old", "Rind.New"),
     }, {"rests"}),
     "deleted theorem": ({
-        "proofs/Rind/X86_64/NewKey.lean": None, "benchmarks/verified.toml": ('"rind.x86_64.newKey", ', ""),
+        "proofs/Rind/X86_64/NewKey.lean": None, "benchmarks/verified/fixture.toml": ('"rind.x86_64.newKey", ', ""),
     }, {"newKey", "useKey"}),
     "restated prover": ({"proofs/Rind/X86_64/NewKey.lean": ("newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Ready k := ⟨⟨0⟩, rfl, rfl⟩", "newKey : compress 0 = ok 0 := rfl")}, {"useKey"}),
     "changed scope": ({"proofs/Rind/X86_64/NewKey.lean": ("open scoped Original", "open scoped Modified")}, {"useKey"}),
-    "new theorem": ({"benchmarks/verified.toml": ('"rind.x86_64.newKey"', '"rind.x86_64.newKey", "rind.x86_64.another"')}, {"another", "useKey"}),
+    "new theorem": ({"benchmarks/verified/fixture.toml": ('"rind.x86_64.newKey"', '"rind.x86_64.newKey", "rind.x86_64.another"')}, {"another", "useKey"}),
     "policy": ({"admin/lean-reviewed": "Rind Old\nRind.X86_64 Key Use NewKey Rests"}, {"rests"}),
-    "overclaimed mark": ({"benchmarks/verified.toml": ('"assumed"', '"full"')}, set()),
+    "overclaimed mark": ({"benchmarks/verified/fixture.toml": ('"assumed"', '"full"')}, set()),
 }
 
 
@@ -1461,7 +1461,7 @@ def scoped_evidence(tree, out, replayed, built):
     out.mkdir()
     modules = sorted(lean_module(p.relative_to(tree)) for p in (tree / "proofs").rglob("*.lean"))
     scoped_build(tree, built, [m for m in modules if m in replayed])
-    entries = lean_dependencies.tomllib.loads((tree / "benchmarks/verified.toml").read_text())["verified"]
+    entries = lean_dependencies.load_verified_inventory(tree / "benchmarks/verified")
     roots = lean_dependencies.theorem_roots(entries)
     (out / "allowed").write_text("")
     write_lines(out / "roots", roots)

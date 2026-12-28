@@ -5,6 +5,32 @@ public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesInitBinding
 public import Rind.GhashSpec
+
+-- quote: rind/src/low/x86_64/aes_gcm.rs|fn counter_block(
+-- quote: rind/src/low/x86_64/aes_gcm.rs|fn short<
+-- quote: rind/src/low/x86_64/aes_gcm.rs|fn composed<
+-- quote: rind/src/low/x86_64/aes_gcm.rs|fn by8<
+-- quote: rind/src/low/x86_64/aes_gcm.rs|impl Counter {
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const COUNTER_1:
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP:
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP_EPI64:
+-- quote: rind/src/low/x86_64/aes.rs|pub(super) fn load_stored(
+-- quote: rind/src/low/x86_64/aes.rs|fn broadcast_block(
+-- quote: rind/src/low/x86_64/aes.rs|    pub(crate) fn round_keys_512(&self)
+-- quote: rind/src/low/x86_64/aes.rs|impl RoundKeys512 {
+-- quote: rind/src/low/x86_64/aes_gcm.rs|fn _cipher_avx512<
+-- quote: rind/src/low/x86_64/aes_gcm.rs|impl Counter512 {
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const COUNTER_512_4:
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP_512:
+-- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP_512_EPI64:
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|    pub(crate) fn cipher<const ENC
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn update_enc_avx2(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn update_dec_avx2(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn update_enc_avx512(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn update_dec_avx512(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|struct State(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|fn add_to_counter(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

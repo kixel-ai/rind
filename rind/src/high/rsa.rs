@@ -570,8 +570,11 @@ impl SigningKey {
     /// It is constant in the primes, revealing only which candidates are discarded.
     pub(crate) fn generate(size: RsaKeySize) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        rsa_priv::RsaPrivateKey::generate(size, &mut SystemRandom, &mut SystemRandom)
-            .map(SigningKey)
+        Ok(Self(rsa_priv::RsaPrivateKey::generate(
+            size,
+            &mut SystemRandom,
+            &mut SystemRandom,
+        )?))
     }
 
     /// Decodes an RSA signing key from PKCS#1 DER format.
@@ -673,14 +676,14 @@ impl SigningKey {
 
         let mut pkcs1_buffer = [0u8; Self::MAX_PKCS1_BUFFER_LEN];
 
-        pkcs8::Key::construct(
+        let bytes = pkcs8::Key::construct(
             self.to_pkcs1_der(&mut pkcs1_buffer)?,
             None,
             asn1::oid::rsaEncryption.clone(),
             Some(asn1::Any::Null(asn1::Null)),
         )
-        .encode(output)
-        .map(|bytes| &*bytes)
+        .encode(output)?;
+        Ok(bytes)
     }
 
     /// Decodes an RSA signing key from PKCS#8 DER format.

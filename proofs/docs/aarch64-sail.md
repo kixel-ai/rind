@@ -349,17 +349,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads these runs.
+AArch64 routine it binds. No `aapcs64_call` rule reads these runs directly
+any more: every Rind-assembly rule reads release words below.
 
 ### Calls over release words
 
 The rules for the AES instructions' blocks, key schedules, CTR and CBC,
 the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
-`R² mod n`, VPAES, one-pass AES-GCM, both GHASHes,
+`R² mod n`, VPAES, one-pass AES-GCM, aws-lc's NEON ChaCha20-Poly1305, both GHASHes,
 SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
 `CallDesc.callUsize` for the comparison, which returns a register, or
-`CallDesc.callWith` for VPAES calls that return a status or repeat a pointer, one-pass AES-GCM and `R² mod n`. Its trusted
+`CallDesc.callWith` for VPAES calls that return a status or repeat a pointer,
+one-pass AES-GCM, ChaCha20-Poly1305 (which repeats the in-place buffer pointer) and `R² mod n`. Its trusted
 statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`

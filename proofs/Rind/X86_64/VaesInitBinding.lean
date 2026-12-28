@@ -2,6 +2,10 @@ module
 public import Rind.X86_64.Aes.Types
 public import Rind.X86_64.VaesPowers
 public import Rind.Lanes
+
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn init_avx2(
+-- quote: rind/src/low/x86_64/aes_gcm_vaes.rs|unsafe fn init_avx512(
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.simd

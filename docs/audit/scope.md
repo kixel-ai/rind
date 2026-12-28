@@ -138,6 +138,7 @@ the locked Quest revision for the full gate. The [review guide](overview.md#chec
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on i686. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point (see [scan rules](../../admin/ct-vartime.toml)). |
+| Windows' stack | `sh/subshell.sh ct-vartime -- admin/win64-stack` | Disassembles the x86_64 release build for Windows, where nothing may be kept below the stack pointer. |
 | HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [the proof guide](../../proofs/README.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind-tests --test zeroing --test heap_scratch` | |
@@ -197,7 +198,7 @@ restated as a work list:
 2. A hand port of aws-lc's integer GHASH, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
    Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
 3. Imported assembly, and rind's structured copies of it, on each path without a
-   ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified.toml` says
+   ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified/` says
    what each proof covers and assumes. Read the generated copies through their
    generators, such as `admin/chacha20poly1305-x86/generate`.
 4. The Lean trust base: for each restated axiom, that it is the upstream
@@ -217,7 +218,8 @@ restated as a work list:
    `admin/aarch64-words` compares the words in `Rind/Aarch64/Release/`, which the
    aarch64 entries name, with the release build.
    For ChaCha20-Poly1305, check
-   the AAD and message bounds and the key, nonce and tag locations.
+   the AAD and message bounds, the `Data` struct layout and alignment, the
+   aliased in-place pointer, and the key, nonce and tag locations.
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
    words read as little-endian bytes, the data bound and the `u32` result.
    For aarch64 VPAES, compare each generated call's key lengths and round

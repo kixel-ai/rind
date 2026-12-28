@@ -628,7 +628,6 @@
 "Rind.Core.Basic:core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2889-L2893"
 "Rind.Core.Basic:core.option.Option.Insts.CoreOpsTry_traitTry.branch" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2875-L2880"
 "Rind.Core.Basic:core.option.OptionShared0T.copied" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2135-L2145"
-"Rind.Core.Basic:core.result.Result.map" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L832-L840"
 "Rind.Core.Basic:core.result.Result.ok" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L709-L718"
 "Rind.Core.Basic:core.slice.Slice.as_chunks" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/slice/mod.rs#L1419-L1429"
 "Rind.Core.Basic:core.slice.Slice.as_chunks_mut" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/slice/mod.rs#L1577-L1589"

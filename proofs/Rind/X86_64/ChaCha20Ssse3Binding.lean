@@ -5,6 +5,34 @@ public import Rind.Abi
 public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.X86_64.ChaCha20.FunsExternal
 public import Rind.X86_64.ChaCha20Ssse3Layout
+
+-- quote: rind/src/low/x86_64/chacha20.rs|unsafe fn cipher_ssse3_4x(
+/-!
+```rust
+unsafe fn cipher_ssse3_4x(
+    _: HaveSsse3,
+    key: &[u32; 8],
+    counter_nonce: &[u32; 4],
+    buffer: &mut [u8],
+) {
+    let io = buffer.as_mut_ptr();
+    // SAFETY: `buffer` is `buffer.len()` readable and writable bytes, at least one as
+    // the caller ensures, which the routine allows to alias exactly, and
+    // `key` and `counter_nonce` are 8 and 4 words. The token proves the
+    // `ssse3` cpu feature. Its 32-bit counter adds the block index mod 2^32,
+    // so it wraps once the counter plus the blocks passes 2^32, which can be
+    // before 2^32 blocks. Callers rule that out with `check_counter`, apart
+    // from the nonempty check above. That bounds the blocks that supply
+    // output, not the ones computed: the routine's fourth lane may wrap past
+    // the last block, whose keystream nothing reads.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(io, io, buffer.len(), key, counter_nonce))
+    }
+}
+
+```
+-/
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64

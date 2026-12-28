@@ -1,10 +1,16 @@
 module
-import Rind.X86_64.Generated.S2nMlKem
 public import Rind.X86_64.Rejection
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemTables
 public import Rind.S2nMlKem
 public import Rind.MlKemPacking
+
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d4(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d5(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d10(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d11(
+import Rind.X86_64.Generated.S2nMlKem
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 

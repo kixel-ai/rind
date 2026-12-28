@@ -125,10 +125,9 @@ class Policy(unittest.TestCase):
         self.assertFalse(any(r.startswith("liftable") for r in report))
 
     def test_aarch64_scalar_sha512_rows_are_not_apple_only_exceptions(self):
-        with open(os.path.join(ab.ROOT, "benchmarks/verified.toml"), "rb") as source:
-            rows = [
+        rows = [
                 row
-                for row in tomllib.load(source)["verified"]
+                for row in ab.load_verified_inventory(os.path.join(ab.ROOT, "benchmarks/verified"))
                 if row.get("arch") == "aarch64"
                 and row.get("cpu") == ["!sha3"]
                 and "sha512_block_data_order_nohw" in row["proof"]

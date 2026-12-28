@@ -1,5 +1,19 @@
 module
 public import Rind.X86_64.Symmetric.Funs
+
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) struct ZeroableRef<
+-- quote: rind/src/low/generic/zeroise.rs|impl<T> ZeroableRef<T> {
+-- quote: rind/src/aead/quic.rs|pub struct Algorithm
+-- quote: rind/src/aead/quic.rs|impl Algorithm {
+-- quote: rind/src/aead/quic.rs|pub static CHACHA20:
+-- quote: rind/src/aead/quic.rs|impl HeaderProtectionKey {
+-- quote: rind/src/aead/quic.rs|struct Masker<
+-- quote: rind/src/aead/quic.rs|type MaskFn<
+-- quote: rind/src/aead/quic.rs|impl<C: Mask> Masker<C> {
+
+-- quote-all: rind/src/aead/quic.rs|Masker(<[^>]*>)? *\{
+-- quote-all: rind/src/aead/quic.rs|\.mask *=[^=]
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

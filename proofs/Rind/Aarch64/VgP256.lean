@@ -2,6 +2,12 @@ module
 public import Rind.Aarch64.Generated.VgP256
 public import Rind.Aarch64.Abi.VgP256
 public import Rind.VgP256
+
+
+-- quote: rind/src/low/aarch64/p256_vg.rs|    pub(crate) fn public_key(
+-- quote: rind/src/low/aarch64/p256_vg.rs|    pub(crate) fn ecdh(
+-- quote: rind/src/low/aarch64/p256_vg.rs|    pub(crate) fn verify(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 

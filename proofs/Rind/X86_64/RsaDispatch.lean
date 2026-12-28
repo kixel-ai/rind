@@ -2,6 +2,62 @@ module
 public import Rind.PanicFree
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
+
+-- quote: rind/src/high/signature.rs|enum HashId {
+-- quote: rind/src/high/signature.rs|impl HashId {
+-- quote: rind/src/mid/rsa_pub.rs|const MAX_PUBLIC_MODULUS_BITS:
+-- quote: rind/src/mid/rsa_pub.rs|pub(crate) const MAX_PUBLIC_MODULUS_BYTES:
+-- quote: rind/src/high/rsa.rs|pub(crate) const MAX_PUBLIC_KEY_LEN:
+-- quote: rind/src/high/signature/rsa.rs|enum RsaPadding {
+-- quote: rind/src/high/signature/rsa.rs|struct RsaScheme {
+-- quote: rind/src/high/signature/rsa.rs|type RsaSign =
+-- quote: rind/src/high/signature/rsa.rs|type RsaVerify =
+-- quote: rind/src/high/signature/rsa.rs|impl RsaScheme {
+-- quote: rind/src/high/signature/rsa.rs|enum RsaVerification {
+-- quote: rind/src/high/signature/rsa.rs|impl RsaVerification {
+-- quote: rind/src/high/signature/rsa.rs|pub struct VerificationAlgorithm {
+-- quote: rind/src/high/signature/rsa.rs|const fn verification(
+-- quote: rind/src/high/signature/rsa.rs|const fn algorithm(
+-- quote: rind/src/high/signature/rsa.rs|pub struct SigningAlgorithm {
+-- quote: rind/src/high/signature/rsa.rs|const fn signing(
+-- quote: rind/src/high/signature/rsa.rs|const PKCS1_SHA256_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|const PKCS1_SHA384_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|const PKCS1_SHA512_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|const PSS_SHA256_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|const PSS_SHA384_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|const PSS_SHA512_SCHEME:
+-- quote: rind/src/high/signature/rsa.rs|pub(crate) const MIN_BITS:
+-- quote: rind/src/high/signature/rsa.rs|pub struct KeyPairComponents<B> {
+-- quote: rind/src/high/signature/rsa.rs|pub struct PublicKey {
+-- quote: rind/src/high/signature/rsa.rs|struct RsaPublicKeyDer(
+-- quote: rind/src/high/signature/rsa.rs|type Pkcs1Der = low::WaitOnce
+-- quote: rind/src/high/signature/rsa.rs|impl PublicKey {
+-- quote: rind/src/high/signature/rsa.rs|pub struct Signature(
+-- quote: rind/src/high/signature/rsa.rs|impl AsRef<[u8]> for Signature {
+-- quote: rind/src/high/signature/rsa.rs|pub struct KeyPair {
+-- quote: rind/src/high/signature/rsa.rs|impl KeyPair {
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA256: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA384: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA512: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA256: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA384: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA512: SigningAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA256: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA384: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PKCS1_SHA512: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA256: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA384: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA512: VerificationAlgorithm
+-- quote: rind/src/high/signature/rsa.rs|const fn sha1_verification(
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA256_ANY_SALT:
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA384_ANY_SALT:
+-- quote: rind/src/high/signature/rsa.rs|    pub static PSS_SHA512_ANY_SALT:
+-- quote: rind/src/high/signature/rsa.rs|        pub static PKCS1_SHA1:
+-- quote: rind/src/high/signature/rsa.rs|        pub static PKCS1_1024_SHA1:
+-- quote: rind/src/high/signature/rsa.rs|        pub static PKCS1_1024_SHA256:
+-- quote: rind/src/high/signature/rsa.rs|        pub static PKCS1_1024_SHA512:
+-- quote: rind/src/high/signature/rsa.rs|        pub static PKCS1_3072_SHA384:
+
 -- COPY-BEGIN signing
 public import Rind.X86_64.Buffer
 public import Rind.X86_64.RsaSign

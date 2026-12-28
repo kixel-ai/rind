@@ -112,16 +112,21 @@ theorem ed25519_public_key_new_avx_ifma (h : Runs) (hheld : low.entry.Entry.asse
   step with high_from_bytes_of h (fun vk => vk.path = .AvxIfma t) key
     (mid_from_bytes_avx_ifma_spec h hheld hi ha key) as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
-  · subst hr; simp [core.result.Result.map]
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-    simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleEd25519VerifyingKeyPublicKey.call_once,
-      high.signature.ed25519.PublicKey.constructor, bind_ok, WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, fun msg sig => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_avx_ifma_spec h vk hvp sig msg
     simpa only [hvb, vgEd.verify_iff key.val msg.val sig.val (not_ne_iff.mp hl)
       (edDecode_spec _ hv).1 (edDecode_spec _ hv).2] using this
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end rind.x86_64

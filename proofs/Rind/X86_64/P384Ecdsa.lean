@@ -1946,9 +1946,8 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
   step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  simp only [core.result.Result.map,
-    
-    high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr; subst hr; simp

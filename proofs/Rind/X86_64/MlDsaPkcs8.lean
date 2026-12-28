@@ -1,6 +1,11 @@
 module
 public import Rind.X86_64.MlDsaStream
 public import Rind.Der.Keys
+
+-- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa44 {
+-- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa65 {
+-- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa87 {
+
 @[expose] public section
 
 /-!

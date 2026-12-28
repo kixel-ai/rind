@@ -25,7 +25,7 @@ hol-light` too.
 ### Replayed upstream proofs
 
 `admin/prove hol-light` also runs the s2n-bignum proof of every upstream
-theorem a ✓ in `benchmarks/verified.toml` reaches, so none rests on
+theorem a ✓ in `benchmarks/verified/` reaches, so none rests on
 upstream's CI alone. `admin/hol_replays.py` finds them through the axioms each
 theorem's `#print axioms` guard or `#bv_axioms` pin in
 `Rind/<Arch>/Axioms.lean` lists. Each

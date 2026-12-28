@@ -22,7 +22,7 @@ impl PublicKey {
     /// Parses a public key from its 32 bytes, refusing one off the curve or
     /// of small order, which verifies signatures nobody made.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        Ed25519VerifyingKey::from_bytes(bytes).map(Self)
+        Ok(Self(Ed25519VerifyingKey::from_bytes(bytes)?))
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names

@@ -1101,7 +1101,8 @@ class Verified(unittest.TestCase):
                                 .replace('name="dev"\nversion="2"', 'name="dev"\nversion="3"')
                                 .replace('name="wasm"\nversion="1"', 'name="wasm"\nversion="2"'))
                 (root / "benchmarks").mkdir()
-                (root / "benchmarks/verified.toml").write_text("# wording")
+                (root / "benchmarks/verified").mkdir()
+                (root / "benchmarks/verified/fixture.toml").write_text("# wording")
                 self.assertEqual(read_summary(set(reasons)), reasons)
                 with self.assertRaises(ValueError):
                     read_summary({"rind.ok"})
@@ -1959,7 +1960,7 @@ class Platform(unittest.TestCase):
             )
 
     def test_names_a_file_alike_on_every_host(self):
-        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified.toml")
+        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified")
         outside = os.path.join(os.path.dirname(br.ROOT), "gaps.toml")
         self.assertEqual(br.shown_path(outside), outside)
 

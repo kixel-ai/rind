@@ -192,8 +192,7 @@ theorem decompress_spec (h : Runs) (hheld : Held) (b out : Slice U8) (hout : 65 
   · rename_i X hX
     obtain ⟨pt, rfl, hpt⟩ := hr
     obtain ⟨c, hc⟩ := decompress_some hX
-    simp only [core.result.Result.map, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
-      P.Insts.CoreOpsFunctionFnOnceTupleAffineMontPointAffine.call_once, mid.p256.Affine.constructor,
+    simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       mid.p256.PublicKey.BYTES, mid.p256.FieldElement.BYTES]
     step as ⟨i1, hi1⟩
     step as ⟨i2, hi2⟩
@@ -219,7 +218,7 @@ theorem decompress_spec (h : Runs) (hheld : Held) (b out : Slice U8) (hout : 65 
     rfl
   · rename_i hX
     obtain ⟨err, rfl⟩ := hr
-    simp [hX, core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch,
+    simp [hX, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 open Classical in

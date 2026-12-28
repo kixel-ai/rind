@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+
+# Usage: admin/win64-stack
+#
+# Checks that no x86_64 assembly rind builds for Windows relies on System V's
+# stack. Windows has no red zone: it may overwrite anything below the stack
+# pointer at any time. It also commits a thread's stack one page at a time, as
+# the guard page below is touched, so code that skips a page can fault.
+#
+# It builds rind's release rlib for Windows, dead code included, and
+# disassembles it, so it sees what macros and `cfg`s leave in each routine. It
+# fails on an instruction that reaches memory at a negative offset from the
+# stack pointer, and on one that moves the stack pointer down by more than a
+# page.
+#
+# It cannot judge an address with an index register, or one through another
+# register that `lea` points below the stack pointer, as the biased pointers of
+# `ecp_nistz256_point_add_affinex` do.
+
+import importlib.machinery
+import importlib.util
+import os
+import re
+import sys
+
+ADMIN = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("ct_vartime", os.path.join(ADMIN, "ct-vartime"))
+ct_vartime = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(ct_vartime)
+
+TARGET = "x86_64-pc-windows-msvc"
+PAGE = 4096
+# The build must hold these, or the check has read some other backend.
+ROUTINES = ["sha256_block_data_order_avx2", "sha512_block_data_order_avx2"]
+
+FUNCTION = re.compile(r"[0-9a-f]+ <(.*)>:$")
+INSN = re.compile(r"\s*([0-9a-f]+):\s+(.*?)\s*(?:#.*)?$")
+BELOW = re.compile(r"(?<![\w)])-(?:0x)?[0-9a-f]+\(%[er]sp\)")
+MOVE = re.compile(r"(?:lea[lq]?\s+-(\w+)\(%rsp\)|sub[lq]?\s+\$(\w+)|add[lq]?\s+\$-(\w+)),\s*%rsp$")
+
+
+def problem(insn):
+    """What is wrong with the AT&T instruction `insn` on Windows, or None."""
+    if move := MOVE.match(insn):
+        size = int(next(filter(None, move.groups())), 0)
+        return f"skips the guard page, moving the stack pointer by {size}" if size > PAGE else None
+    if BELOW.search(insn) and not insn.startswith("lea"):
+        return "reaches below the stack pointer"
+    return None
+
+
+def check(disassembly):
+    """The functions in llvm-objdump's `disassembly`, and what is wrong in them."""
+    functions, failures = [], []
+    for line in disassembly.splitlines():
+        if m := FUNCTION.match(line):
+            functions.append(m[1])
+        elif (m := INSN.match(line)) and (why := problem(m[2])):
+            failures.append(f"{functions[-1]}+0x{m[1]}: `{' '.join(m[2].split())}` {why}")
+    return functions, failures
+
+
+def main():
+    if len(sys.argv) != 1:
+        sys.exit("usage: admin/win64-stack")
+    os.chdir(os.path.dirname(ADMIN))
+    tool = ct_vartime.objdump()
+    target_dir = "target/win64-stack"
+    flags = f"{os.environ.get('RUSTFLAGS', '')} -Clink-dead-code".strip()
+    ct_vartime.run(
+        ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]
+        + ["--target", TARGET, "--target-dir", target_dir],
+        env=dict(os.environ, RUSTFLAGS=flags),
+    )
+    rlib = f"{target_dir}/{TARGET}/release/librind.rlib"
+    functions, failures = check(ct_vartime.run([tool, "-d", "-C", "--no-show-raw-insn", rlib]))
+    for routine in ROUTINES:
+        if not any(name.endswith(routine) for name in functions):
+            sys.exit(f"win64-stack: {rlib} has no {routine}")
+    if failures:
+        sys.exit("\n".join(["win64-stack: code Windows can break:", *failures]))
+    print(f"win64-stack: {len(functions)} functions keep to Windows' stack")
+
+
+if __name__ == "__main__":
+    main()

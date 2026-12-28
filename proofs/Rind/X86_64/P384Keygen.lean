@@ -929,11 +929,10 @@ theorem from_bytes_spec (bytes : Slice U8) :
   step with from_bytes_checked_spec bytes as ⟨r, hr⟩
   split_ifs at hr ⊢
   · obtain ⟨sc, rfl, hsc⟩ := hr
-    simp [core.result.Result.map,
-      mid.p384.PrivateKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleScalarPrivateKey.call_once,
-      low.ct.into_secret, hsc]
+    simp [core.result.Result.Insts.CoreOpsTry.branch, low.ct.into_secret, hsc]
   · subst hr
-    simp [core.result.Result.map]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem public_point_spec (h : Runs) (k : mid.p384.PrivateKey) (x y : Nat) (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :

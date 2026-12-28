@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Check inline Rust quotes embedded in hand-model Lean headers.
+
+Each ``-- quote: path | description`` declares a Rust source file used by the
+model. Rust fenced blocks in that Lean file must be exact excerpts of one of
+those files. Keeping the source declaration beside the model makes stale item
+quotes fail before a proof run.
+"""
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+DIRECTIVE = re.compile(r"^-- quote:\s*([^|\n]+?)(?:\|([^\n]*?))?\s*$", re.M)
+QUOTE_ALL = re.compile(r"^-- quote-all:\s*([^|\n]+?)\|([^\n]+?)\s*$", re.M)
+FENCE = re.compile(r"^```rust\n(.*?)^```\s*$", re.M | re.S)
+
+
+def check(root=ROOT):
+    failures = []
+    for path in sorted((root / "proofs/Rind").rglob("*.lean")):
+        text = path.read_text()
+        directives = DIRECTIVE.findall(text)
+        quote_all = QUOTE_ALL.findall(text)
+        fences = FENCE.findall(text)
+        if not directives and not quote_all:
+            if fences and not path.name.startswith("Fiat"):
+                failures.append(f"{path.relative_to(root)}: Rust fences lack -- quote: directives")
+            continue
+        sources = []
+        expected = []
+        for source, spec in directives:
+            source = source.strip()
+            file = root / source
+            if not file.is_file():
+                failures.append(f"{path.relative_to(root)}: quote source does not exist: {source}")
+            else:
+                source_text = file.read_text()
+                scope = None
+                prefix = spec
+                fields = prefix.split("|")
+                if fields and fields[0].startswith("scope:"):
+                    scope_field = fields.pop(0)
+                    if scope_field.startswith("scope: from:"):
+                        scope = "from:" + scope_field.removeprefix("scope: from:")
+                    else:
+                        scope = scope_field.removeprefix("scope:").lstrip()
+                if not fields:
+                    failures.append(f"{path.relative_to(root)}: quote has no Rust item prefix")
+                    continue
+                prefix = fields[0].rstrip()
+                quoted = _item(source_text, prefix, scope)
+                expected.append(quoted)
+        actual = "".join(fences)
+        want = "".join(expected)
+        if expected and actual != want:
+            failures.append(f"{path.relative_to(root)}: Rust quotes differ from the declared items")
+        for source, pattern in quote_all:
+            file = root / source.strip()
+            if not file.is_file():
+                failures.append(f"{path.relative_to(root)}: quote-all source does not exist: {source.strip()}")
+                continue
+            try:
+                source_count = len(re.findall(pattern, file.read_text()))
+                quoted_count = len(re.findall(pattern, actual))
+            except re.error as error:
+                failures.append(f"{path.relative_to(root)}: invalid quote-all regex {pattern!r}: {error}")
+                continue
+            if source_count != quoted_count:
+                failures.append(
+                    f"{path.relative_to(root)}: quote-all {source.strip()} {pattern!r} "
+                    f"matches {source_count} source items but {quoted_count} quoted items"
+                )
+    if failures:
+        raise SystemExit("\n".join(failures))
+
+
+def _item(text, prefix, scope=None):
+    """Extract one item with the same bounded rule as ``check-quote.sh``."""
+    lines = text.splitlines(keepends=True)
+    if scope:
+        from_scope = scope.startswith("from:")
+        needle = scope.removeprefix("from:")
+        start = next((n for n, line in enumerate(lines) if line.startswith(needle)), None)
+        if start is None:
+            raise ValueError(f"missing Rust scope: {scope}")
+        if from_scope:
+            lines = lines[start:]
+        else:
+            end = next((n for n in range(start + 1, len(lines)) if lines[n].startswith("}")), len(lines))
+            lines = lines[start:end]
+    try:
+        start = next(n for n, line in enumerate(lines) if line.startswith(prefix))
+    except StopIteration as error:
+        raise ValueError(f"missing Rust item: {prefix}") from error
+    line = lines[start]
+    indent = line[: len(line) - len(line.lstrip(" "))]
+    one = line.rstrip().endswith((";", "{}"))
+    equal = line.rstrip().endswith("=")
+    out = []
+    for line in lines[start:]:
+        out.append(line)
+        if one or line.startswith(indent + "}") or (
+            not indent and not line.startswith((" ", "\t", "}")) and line.rstrip().endswith(";")
+        ) or (equal and line.rstrip().endswith(";")):
+            out.append("\n")
+            return "".join(out)
+    raise ValueError(f"unterminated Rust item: {prefix}")
+
+
+if __name__ == "__main__":
+    check()

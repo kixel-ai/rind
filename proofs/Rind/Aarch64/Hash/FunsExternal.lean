@@ -1,5 +1,8 @@
 module
 public import Rind.Aarch64.Types
+
+-- quote: rind/src/low/aarch64/sha512.rs|    fn is_aligned(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

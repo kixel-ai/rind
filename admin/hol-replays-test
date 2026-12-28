@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hol_replays as hr
 
 AXIOM = "rind.aarch64.bignum_eq_spec_generated"
-ENTRIES = tomllib.loads((hr.ROOT / "benchmarks/verified.toml").read_text())["verified"]
+ENTRIES = hr.load_verified_inventory(hr.ROOT / "benchmarks/verified")
 RECORDS = json.loads(hr.RECORDS.read_text())
 
 

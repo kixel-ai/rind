@@ -92,7 +92,7 @@ chacha = [
 hash = [
     'sha1[\w-]*', 'sha256[\w-]*', 'sha512[\w-]*', 'sha2', 'sha(_\w+)?', 'vg_(sha1|sha256|sha384|sha512|hmac|pbkdf2)\w*',
     'md5', 'digest', 'hash', 'hmac', 'hmac_drbg', 'hkdf', 'pbkdf2[\w-]*',
-    'hmac_vg', 'vg_clear_regs', 'blockwise', 'hide',
+    'hmac_vg', 'vg_clear_regs', 'blockwise', 'hide', 'win64_unwind',
 ]
 sha3 = ['sha3[\w-]*', 'keccak[\w-]*', 'vg_keccak\w*', 'digest', 'xwing']
 p256 = [

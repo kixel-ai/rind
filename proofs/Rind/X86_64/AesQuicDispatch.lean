@@ -1,6 +1,10 @@
 module
 public import Rind.X86_64.QuicDispatch
 public import Rind.X86_64.CipherConstants
+
+-- quote: rind/src/aead/quic.rs|pub static AES_128:
+-- quote: rind/src/aead/quic.rs|pub static AES_256:
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

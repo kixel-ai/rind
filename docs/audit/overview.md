@@ -204,8 +204,8 @@ flowchart TD
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
   selected compiled routines directly. The weekly rechecks and drop-glue
   proofs are separate from the functional verdict.
-- Windows PE/COFF objects have no byte check. A Linux-only mark does not
-  extend to macOS.
+- Windows PE/COFF objects have no byte check or drop-glue proof, and no mark
+  covers them. A Linux-only mark does not extend to macOS.
 
 ## Checks and their limits
 
@@ -254,6 +254,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
   `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
   checked by ctgrind's `Public!` marks rather than BINSEC.
+- **`admin/win64-stack`**, for a change to the x86_64 assembly, disassembles
+  the release build for Windows, which has no red zone, and fails on an access
+  below the stack pointer or a fixed frame that skips a guard page. It cannot
+  judge an indexed address or one through another register.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
@@ -336,7 +340,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
   A formula that passes is plain data, so it is no assumption of the theorems
   whose proofs use it. [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
-  `benchmarks/verified.toml`, marks the operations whose whole computation a
+  `benchmarks/verified/`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust)
   check the output and branch and address traces of the 32-byte conditional
   copy and ML-KEM message decoding, including its inlined select, on Linux
@@ -394,7 +398,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
 ## Where the checks are thinnest
 
 Built from ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources) and
-`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
+`benchmarks/verified/`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
@@ -404,7 +408,7 @@ from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly**, imported or in rind's
   structured copies. [ALGORITHMS.md](../../ALGORITHMS.md) marks each path that
-  runs it, and `benchmarks/verified.toml` says what each proof covers and
+  runs it, and `benchmarks/verified/` says what each proof covers and
   assumes. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   aws-lc's code too, checks only the glue, and the independent oracle checks
   the routine. [The audit's scope](scope.md#where-phase-1-should-spend-its-time)
@@ -442,7 +446,10 @@ Constant time is checked by no tool on:
 - wasm, whose engine compiles rind again;
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
-  is the assembly those builds share and the proofs about its instructions;
+  is the assembly those builds share and the proofs about its instructions.
+  Windows x86_64 does not share the AVX2 SHA-256 and SHA-512: OpenSSL's Win64
+  flavor has the ELF one's rounds, but its own prologue, epilogue, and stack
+  handling;
 - the paths whose instructions BINSEC cannot decode and no proof covers,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.

@@ -205,4 +205,6 @@ pub(crate) mod sha3_keccak_nof4_f1600;
 pub(crate) mod sha512;
 pub(crate) mod vg;
 pub(crate) mod vpaes_x86_64;
+#[cfg(all(test, rind_std, target_os = "windows"))]
+mod win64_unwind;
 pub(crate) mod word_recip;

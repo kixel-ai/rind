@@ -2,6 +2,19 @@ module
 public import Rind.X86_64.Aes.FunsExternal
 public import Rind.X86_64.AesGcmModel
 public import VerifiedGarbage.Spec.Aes
+
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|pub(crate) struct LazyVgKey {
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    pub(crate) fn with(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    pub(crate) fn get(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    fn init(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|pub(crate) struct VgKey {
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    fn new(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    pub(crate) fn seal(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|    pub(crate) fn open(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|unsafe fn prepare(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|unsafe fn seal_call(
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|unsafe fn open_call(
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale

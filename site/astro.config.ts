@@ -28,7 +28,7 @@ export default defineConfig({
 					const files = sources.map((f) => path.join(root, f));
 					server.watcher.add(files);
 					server.watcher.on("change", (file) => {
-						if (!files.includes(file)) return;
+						if (!files.some((source) => file === source || file.startsWith(source + path.sep))) return;
 						for (const env of Object.values(server.environments)) env.moduleGraph.invalidateAll();
 						server.ws.send({ type: "full-reload" });
 					});

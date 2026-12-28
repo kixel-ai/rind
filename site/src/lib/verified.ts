@@ -1,6 +1,6 @@
 // The coverage page's data: which operations run Rind's proven code on which
 // of the benchmark hosts. `admin/bench-report render --site` matches
-// benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
+// benchmarks/verified/'s proofs to the hosts, beside the benchmarks page's
 // data, so the rule is written once, in Python, and the page only draws it.
 import type { Audit, Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
 import { commitUrl, fullReplay, proofId, proofNumber, report, staleProof } from "./benchmarks";
@@ -184,7 +184,7 @@ export const summaryColumns = (
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
-export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified.toml`;
+export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified/`;
 export const benchmarksMd = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
 // A host's column heading.
@@ -197,7 +197,7 @@ export const intro = [
 	"**Rind’s ✓ means correct results and no panics.** It doesn’t cover constant time, which each cell shows on its own line as CT, or [wiping keys](/side-channels).",
 	rule,
 	ct.rule,
-	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
+	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. No mark covers Windows, whose PE/COFF builds nothing checks against the proofs. See the [proof inventory](${verifiedToml}).`,
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
