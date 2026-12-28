@@ -1,7 +1,6 @@
 module
 public import RindIsa.Proven.X86_64.AesGcm
 public import RindIsa.Proven.X86_64.Affine
-public import RindIsa.Proven.X86_64.Argon2
 public import RindIsa.Proven.X86_64.ChaCha20
 public import RindIsa.Proven.X86_64.ChaCha20Poly1305
 public import RindIsa.Proven.X86_64.Compare
@@ -25,7 +24,6 @@ namespace Rind.X86_64
 def proven : List Proven :=
   [functions.AesGcm,
    functions.Affine,
-   functions.Argon2,
    functions.ChaCha20Poly1305,
    functions.CopyRow,
    functions.Ghash,

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   nanoda:
     # Only public-async-arm64 admits this workflow. A hosted branch dispatch
-    # has 16 GB, less than nanoda needs for the AArch64 Argon2 proofs.
+    # has 16 GB, less than nanoda's peak (see admin/external-kernels).
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 720
     env:

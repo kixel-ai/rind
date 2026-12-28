@@ -10,8 +10,7 @@ open Aeneas Aeneas.Std Result
 16-byte ones, whose contract `CtEqualBindings.lean` holds, or
 `ct_compare_bytes`, proven here over its translation, whose only opaque step is
 `low::ct::opaque`'s barrier, the identity. `admin/prove` copies this file for
-AArch64 and the portable backend, each over its own `CtEqualBindings.lean`, and
-for Argon2's shared translation. Armv7 proves the same results over its own
+AArch64 and the portable backend, each over its own `CtEqualBindings.lean`. Armv7 proves the same results over its own
 generated contracts.
 -/
 

@@ -4,7 +4,7 @@
 
 Remove onboarding cliffs for allocator-free `#![no_std]` and browser WASM consumers without inflating unsafe OS-detection TCB:
 
-- Add an explicit additive `alloc = []` Cargo feature (enabled by default) gating heap-only APIs (`Boxed`, `encoding::{Pkcs8, Spki}`, `rind::KeyPair`, `rsa`, `ml_dsa`, `argon2`, `kem`, PQ `hpke`) and adding a no-alloc fallback for AVX-512 VG AES-GCM tables, so symmetric crypto (`aead`, `cipher`, `key_wrap`, `digest`, `hmac`, `hkdf`, `pbkdf2`, `constant_time`) and classical ECC (`agreement`, `ed25519`, `ecdsa` without owned DER export) build without a global allocator — and `rind-ring` with `default-features = false` drops `extern crate alloc`, matching upstream `ring`.
+- Add an explicit additive `alloc = []` Cargo feature (enabled by default) gating heap-only APIs (`Boxed`, `encoding::{Pkcs8, Spki}`, `rind::KeyPair`, `rsa`, `ml_dsa`, `kem`, PQ `hpke`) and adding a no-alloc fallback for AVX-512 VG AES-GCM tables, so symmetric crypto (`aead`, `cipher`, `key_wrap`, `digest`, `hmac`, `hkdf`, `pbkdf2`, `constant_time`) and classical ECC (`agreement`, `ed25519`, `ecdsa` without owned DER export) build without a global allocator — and `rind-ring` with `default-features = false` drops `extern crate alloc`, matching upstream `ring`.
 - Add an opt-in `wasm_js = ["getrandom/wasm_js"]` feature on `rind` (wired into `rind-ring`'s existing `wasm32_unknown_unknown_js` feature, dropping `rind-ring`'s duplicate optional `getrandom` dep, and documented directly as `rind/wasm_js` for `rind-rustls` and other adapters without adding non-upstream adapter features) so browser WASM callers do not have to add a direct `getrandom` dependency.
 
 All workspace crates, `sh/powerset.sh`, `admin/wasm-fixture`, bare-metal `no_std` checks, and `just ci` pass.
@@ -20,7 +20,7 @@ Implementation steps:
 
 1. **Explicit `alloc` feature & adapter forwarding (`rind/Cargo.toml`, `rind/src/`, adapters):**
    - Add `alloc` to `[features]` and `default` in `rind/Cargo.toml`, as `alloc = []`. Keep `ml-dsa = ["alloc"]`.
-   - Gate `extern crate alloc;` in `rind/src/lib.rs` and every heap-requiring public module/type on `#[cfg(feature = "alloc")]`: `Boxed`, `encoding::{Pkcs8, Spki}`, `rind::KeyPair`, `rsa`, `ml_dsa`, `argon2` (if present), `kem`, and `hpke` (or its heap-allocating parts).
+   - Gate `extern crate alloc;` in `rind/src/lib.rs` and every heap-requiring public module/type on `#[cfg(feature = "alloc")]`: `Boxed`, `encoding::{Pkcs8, Spki}`, `rind::KeyPair`, `rsa`, `ml_dsa`, `kem`, and `hpke` (or its heap-allocating parts).
    - Provide a no-alloc fallback for the AVX-512 `Box`-allocated VG prepared table in `rind/src/low/x86_64/aes_gcm_vg.rs` when `!alloc` (falling back to the stack AES-GCM kernels).
    - Update adapter `rind` dependencies explicitly:
      - `rind-ring`: `rind = { ..., default-features = false }`, `alloc = ["rind/alloc"]`, removing `extern crate alloc;` when `not(feature = "alloc")` to match upstream `ring`.

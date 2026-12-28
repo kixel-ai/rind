@@ -27,7 +27,6 @@ wipes!(
     crate::agreement::PrivateKey,
     crate::agreement::Scalar,
     crate::agreement::SharedSecret,
-    crate::argon2::Secret,
     crate::cipher::Aes,
     crate::cipher::AesCbcDecryptingKey,
     crate::cipher::AesCbcEncryptingKey,

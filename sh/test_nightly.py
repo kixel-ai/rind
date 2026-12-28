@@ -286,7 +286,7 @@ api\ repos/o/r\ *) echo 1 ;;
 */workflows/fuzz.yml/runs*) ;;
 */runs/3/artifacts*) echo fuzz-portable-corpus-batch ;;
 */runs/2/artifacts*) echo fuzz-portable-corpus-batch ;;
-*/runs/1/artifacts*) printf 'fuzz-portable-corpus-%s\n' sha2 argon2 sign ;;
+*/runs/1/artifacts*) printf 'fuzz-portable-corpus-%s\n' sha2 xwing sign ;;
 run\ download\ *)
     dir=${*: -1}
     case "$3" in
@@ -305,7 +305,7 @@ esac
             self.assertEqual({str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}, {
                 "kx/input": b"new\n", "keys/input": b"saved\n",
                 "symmetric_kdf/sha2-input": b"\x00fuzz-portable-corpus-sha2\n",
-                "symmetric_kdf/argon2-input": b"\x0cfuzz-portable-corpus-argon2\n",
+                "symmetric_kdf/xwing-input": b"\x0bfuzz-portable-corpus-xwing\n",
             })
 
     def test_portable_replay_and_mutation(self):

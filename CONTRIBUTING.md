@@ -305,36 +305,11 @@ runs. Pushes and dispatches don't count.
 `admin/replay_status.py` states the whole rule, and prints the current state.
 To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
 
-## Windows
+## Proof hosts
 
-The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
-host with AVX2, without nix or WSL, given:
-
-- [Git for Windows](https://gitforwindows.org/), whose bash runs rind's
-  scripts with its `perl`, `curl`, and GNU tools. `.gitattributes` checks
-  every file out with the `\n` line ends those scripts need, whatever
-  `core.autocrlf` says; a checkout made with `\r\n` before that rule keeps
-  them until checked out again, by committing any edits and running
-  `git rm -rq --cached . && git reset -q --hard`;
-- [rustup](https://rustup.rs/), with the `x86_64-pc-windows-msvc` host and
-  Visual Studio's C++ Build Tools, which link build scripts and the vector
-  programs;
-- [elan](https://github.com/leanprover/elan), which installs the Lean
-  `proofs/lean-toolchain` pins;
-- Python 3.11 or later as `python3` or `python` on `PATH`, such as
-  python.org's, rather than the Microsoft Store's stub.
-
-In Git for Windows' bash, `admin/prove lean` runs itself through
-`admin/windows-shell`, which on first use installs the rest, the toolchains
-through rustup and Charon and Aeneas under `~/.cache/rind/`.
-It names the `bv_decide` certificate check as not run, since `flake.nix`
-builds its checker, cake_lpr, only for Linux, and exits nonzero after
-everything else passes.
-`admin/windows-shell <command>` runs any other command with the same tools,
-such as `cd proofs && ../admin/windows-shell lake build`, or, with
-[just](https://github.com/casey/just) installed,
-`ALLOW_HOST_TOOLCHAIN=1 admin/windows-shell just check`, whose Python needs
-its `python3`.
+`admin/prove` runs on Linux. Its `lean` target also runs on aarch64 macOS.
+The proof runner does not support Windows, although the Windows library builds
+and unit or integration tests remain supported by their workflows.
 
 # Commits
 
@@ -428,7 +403,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, as for nanoda.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

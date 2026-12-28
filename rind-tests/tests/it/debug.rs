@@ -13,7 +13,6 @@ fn errors_describe_the_failure() {
         (Error::Fault, "consistency check failed"),
         (Error::MessageLimitReached, "message limit"),
         (Error::Unsupported, "algorithm"),
-        (Error::OutOfMemory, "memory"),
     ] {
         assert!(error.to_string().contains(reason), "{error:?}: {error}");
     }

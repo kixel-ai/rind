@@ -53,10 +53,6 @@ libcrux-macros = "0.0.4"
 libc = { version = "0.2", default-features = false }
 
 [dev-dependencies]
-# Argon2id's differential tests, since aws-lc-rs has no Argon2.
-argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
-# BLAKE2b's differential reference, since aws-lc-rs has no BLAKE2b.
-blake2 = { version = "0.11", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
 num-bigint = "0.5"
 # Without `fork` and `timeout`, which spawn processes wasm cannot.
