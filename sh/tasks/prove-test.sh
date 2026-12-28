@@ -4,6 +4,7 @@
 task() {
     case "$1:$2" in
         check:prove-test)
+            run bash sh/test-prove.sh
             run bash admin/check-quote-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
