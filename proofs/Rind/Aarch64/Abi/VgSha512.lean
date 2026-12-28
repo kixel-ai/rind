@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.VgSha512Linked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.vgsha512 {α} {c : ArmPilot.Routine.VgCall α} :
+axiom aapcs64_call.vgsha512 {α} {c : aapcs64.Call α} :
     VgSha512Linked c → abi.Sound c
 
 end rind.aarch64
