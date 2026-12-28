@@ -43,6 +43,7 @@ mod unit {
     pub(crate) mod planted {
         use alloc::vec::Vec;
         use core::hint::black_box;
+
         use rind::__ctgrind::{RunningMode, running_on_valgrind};
 
         pub(crate) fn runs_under_valgrind() {

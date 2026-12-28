@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use crate::__ctgrind::{RunningMode, get_vbits, running_on_valgrind};
-
 use super::*;
+use crate::__ctgrind::{RunningMode, get_vbits, running_on_valgrind};
 
 /// The eta samplers' `Public!` marks leave every accepted value secret:
 /// what they return is public, and what they write is not.
