@@ -1361,13 +1361,16 @@ class Verified(unittest.TestCase):
                     self.assertIsNotNone(entry)
                     self.assertEqual(br.status_of(entry), "assumed")
 
-        # The Linux proof also covers AES-192 on crypto cores without SHA3.
-        h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
-        for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
-            entry = br.proof_for(table, "rind", row, h)
-            self.assertIsNotNone(entry)
-            self.assertEqual(br.status_of(entry), "assumed")
-            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+        # AES-192 runs AES-CTR and PMULL GHASH with or without SHA3, whose
+        # bytes Apple's build shares.
+        for sha3 in [0, 1]:
+            h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": sha3}}}
+            for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
+                for system in ["Linux", "macOS"]:
+                    with self.subTest(sha3=sha3, row=row, os=system):
+                        entry = br.proof_for(table, "rind", row, h | {"os": system})
+                        self.assertIsNotNone(entry)
+                        self.assertEqual(br.status_of(entry), "assumed")
 
     def test_aarch64_sha512_with_and_without_sha3_is_assumed(self):
         table = br.load_verified()

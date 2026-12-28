@@ -7,7 +7,7 @@ For decryption the running ShiftRows index is the destination slot
 modulo four. For encryption it is the negative of that slot. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale
-open rind.aarch64.gcm8x192 (byte_ofVBytes)
+open rind.aarch64.aesGcm (byte_ofVBytes)
 
 namespace rind.aarch64.vpaes
 

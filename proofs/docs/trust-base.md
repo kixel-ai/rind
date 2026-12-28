@@ -206,10 +206,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
-  eight-way AES-192-GCM kernels, GHASHes, SHA-1, SHA-256, RSA products and
-  `R² mod n`, and both targets' mixed additions and 16-byte
-  comparison, one rule per target for how Rust enters assembly, what it relies on
-  afterwards and how it reads the result:
+  GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
+  mixed additions and 16-byte comparison, one rule per target for how Rust
+  enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a

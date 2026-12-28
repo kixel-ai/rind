@@ -19,6 +19,7 @@ cache = [
   # The shells check.yml's tasks enter besides the default.
   "devShells.aarch64",
   "devShells.armv7",
+  "devShells.artifact-cache",
   "devShells.ct-vartime",
   "devShells.ctgrind",
   "devShells.msrv",
@@ -566,6 +567,12 @@ paths = [
 # admin/lean-verdicts-test reads all that decides a verdict.
 inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
+
+[tests.artifact-cache]
+tier = "pr"
+paths = ["admin/artifact-cache/", "admin/lake-cache-sync", "admin/lake-cache-sync-test"]
+inputs = ["flake.nix", "flake.lock", "sh/subshell.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/artifact-cache.sh"]
+run = "sh/dispatch.sh task artifact-cache"
 
 [tests.license]
 tier = "pr"

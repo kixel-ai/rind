@@ -12,7 +12,7 @@ registers that do not overlap its scratch ones. -/
 
 open VG VG.AArch64 rind.aarch64.asm rind.vale rind.simd rind.s2n rind.aarch64.aesBlock
 open Rind.AArch64.AesGcmShort hiding swap eor reduce loadBytes storeBytes
-open rind.aarch64.gcm8x192 hiding swap_zero
+open rind.aarch64.aesGcm hiding swap_zero
 open rind.aarch64.ghashPmull (lo_sum)
 
 namespace rind.aarch64.gcmShort
@@ -254,14 +254,14 @@ theorem round_ok (s : S) (r : VReg) (i : Nat) : ∃ u, Runs (round r i) s u ∧
   apply runOf
   · rw [execBlock_acc]; a64_run [round, vop]; rfl
   · refine ⟨?_, by unfold Keeps; a64_out⟩
-    simp [step, last, gcm8x192.aese_eq, gcm8x192.aesMixColumns_eq]
+    simp [step, last, aesGcm.aese_eq, aesGcm.aesMixColumns_eq]
 
 theorem aese_ok (s : S) (r k : VReg) : ∃ u, Runs [vop (.aese r k)] s u ∧
     u.vg.v r = last false (s.vg.v r) (s.vg.v k) ∧ Keeps s u [r] [] := by
   apply runOf
   · rw [execBlock_acc]; a64_run [vop]; rfl
   · refine ⟨?_, by unfold Keeps; a64_out⟩
-    simp [last, gcm8x192.aese_eq]
+    simp [last, aesGcm.aese_eq]
 
 theorem eor_ok (s : S) (r k : VReg) : ∃ u, Runs [Rind.AArch64.AesGcmShort.eor r r k] s u ∧
     u.vg.v r = s.vg.v r ^^^ s.vg.v k ∧ Keeps s u [r] [] := by

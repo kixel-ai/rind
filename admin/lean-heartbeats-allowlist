@@ -3,17 +3,6 @@
 # against the merge base. Without a base, review has to catch those.
 #
 proofs/Rind/Aarch64/AesCbc.lean 2000000
-proofs/Rind/Aarch64/AesGcm8x192Entry.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192First.lean 3000000
-proofs/Rind/Aarch64/AesGcm8x192Kernel.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192Last.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192Loop.lean 20000000
-proofs/Rind/Aarch64/AesGcm8x192PrepretailDec.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192PrepretailEnc.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192Prologue.lean 20000000
-proofs/Rind/Aarch64/AesGcm8x192Sail.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192Shifts.lean 4000000
-proofs/Rind/Aarch64/AesGcm8x192Steps.lean 4000000
 proofs/Rind/Aarch64/AssemblyWitnesses.lean 4000000
 proofs/Rind/Aarch64/BignumModinv.lean 2000000
 proofs/Rind/Aarch64/BignumMont.lean 2000000

@@ -37,7 +37,6 @@ FAMILIES = {
     "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
-    "AesGcm": ("eight-way AES-192-GCM kernels", [f"aes_gcm::aesv8_gcm_8x_{direction}_192" for direction in ("enc", "dec")]),
     "AesGcmShort": ("one-pass AES-GCM", [f"aes_gcm_short::aes{bits}_gcm_short_{direction}"
                                           for bits in (128, 192, 256) for direction in ("seal", "open")]),
     "Vpaes": ("AES on NEON alone", [f"vpaes_armv8::vpaes_{name}" for name in (

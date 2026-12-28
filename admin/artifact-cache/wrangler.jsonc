@@ -1,0 +1,16 @@
+{
+    "name": "kixel-artifacts",
+    "main": "main.mjs",
+    "durable_objects": { "bindings": [{ "name": "PACKAGES", "class_name": "Package" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Package"] }],
+    "compatibility_date": "2026-10-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "workers_dev": false,
+    "preview_urls": false,
+    "routes": [{ "pattern": "artifacts.kixel.quest", "custom_domain": true }],
+    // Errors only: one log per request would pass the plan's included volume.
+    "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+    "limits": { "cpu_ms": 300000 },
+    "r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "kixel-artifacts" }],
+    "secrets": { "required": ["WRITER", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY", "R2_ACCOUNT_ID"] }
+}

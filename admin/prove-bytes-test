@@ -580,26 +580,16 @@ class CallDescTests(unittest.TestCase):
 
     def test_pointer_passed_twice(self):
         """A copy is written exactly where the call passes one buffer's pointer again."""
-        check = self.family("aes_gcm", ("aes_gcm",), lambda described: described["AesGcm"][0])
-        call = "$asm(inout, len * 128, inout, tag, ivec, keys, htable)"
-        check("aes_gcm", "gcm192Enc", refused=[
+        check = self.family("vpaes", ("vpaes_armv8",), lambda described: described["Vpaes"][0])
+        call = "io, io, size_of_val(inout), core::ptr::from_ref(key).cast(), ivec, 1,"
+        check("vpaes_armv8", "vpaesCbcEncrypt", refused=[
             # A buffer to write needs a pointer that may write, and every buffer a register.
-            (call, "$asm(inout, len * 128, tag, tag, ivec, keys, htable)"),
-            (call, "$asm(inout, len * 128, inout, tag, tag, keys, htable)"),
-            (call, "$asm(inout, len * 128, inout.add(1), tag, ivec, keys, htable)"),
-            (call, "$asm(inout, len, inout, tag, ivec, keys, htable, inout)"),
-            ("(blocks.as_mut_ptr(), blocks.len())", "(tag.as_mut_ptr(), blocks.len())"),
-            ("output: *mut [u8; 16],", "output: *mut [u8; 32],"),
-            # Rust drops what the kernel returns.
-            (call + ");", call + ")"),
-            (") -> usize {", ") -> bool {"),
-            ("            blocks: &mut [[u8; 16]],", "            blocks: &[[u8; 16]],"),
-            # The bits in fewer than 2^57 blocks fit a register, but not in twice as many bits.
-            (call, "$asm(inout, len * 256, inout, tag, ivec, keys, htable)"),
-            # Rust gives the buffers back in the order of its parameters.
-            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)"),
-        ], changed=[
-            (call, "$asm(inout, len * 64, inout, tag, ivec, keys, htable)", "(1, .imm (BitVec.ofNat 64 (blocks.length * 64)))"),
+            (call, call.replace("io, io", "ivec, ivec")),
+            (call, call.replace("io, io", "io, io.add(1)")),
+            (call, call.replace("ivec, 1,", "io, 1,")),
+            (call, call + " io,"),
+            ("(inout: &mut [[u8; 16]], key: &VpaesKey, ivec: &mut [u8; 16]) {",
+             "(inout: &[[u8; 16]], key: &VpaesKey, ivec: &mut [u8; 16]) {"),
         ])
 
     def test_returned_integer(self):

@@ -582,10 +582,9 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
                 "imm", f"(BitVec.ofNat 64 ({Call.SCALARS[elem][1] * (row or 1)} * {parameter}.length))")
             forms[f"{parameter}.as_ptr().cast()", "*const u8"] = operand
             for value in values:
-                scaled = re.fullmatch(rf"{parameter}\.len\(\)([/*])([1-9]\d*)", value)
-                # A product must not overflow.
-                if scaled and (scaled[1] == "/" or bound and parameter in bound and int(scaled[2]) << bound[parameter] <= 2 ** 64):
-                    forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length {scaled[1]} {scaled[2]}))")
+                # A product, unlike a quotient, could overflow.
+                if scaled := re.fullmatch(rf"{parameter}\.len\(\)/([1-9]\d*)", value):
+                    forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {scaled[1]}))")
         elif ty == "u64":
             params[parameter] = ("U64", None, None)
             forms[parameter, "u64"] = ("imm", f"{parameter}.bv")
@@ -1034,21 +1033,6 @@ def ghash_arm():
             calls[family[0].lower() + family[1:] + leaf] = call
         families[family] = calls, {"ghashNeon": allowed(source, "ghash_asm", *neon)} if suffix == "neon" else {}
     return families
-
-
-def aes_gcm():
-    """Describe aws-lc's AES-192-GCM kernels, which save 80 bytes and take their blocks' address twice."""
-    module = rust.parse((ROOT / "rind/src/low/aarch64/aes_gcm.rs").read_text(), "aarch64")
-    expect("RoundKey", rust.imports(module, "super::aes", "RoundKey"), True)
-    calls = {}
-    for direction in ("enc", "dec"):
-        checks, call = function_call(module, "rind::low::aarch64::aes_gcm", f"aes192_gcm_{direction}",
-                                     f"aesv8_gcm_8x_{direction}_192", stack=80, unsafe=True, family="aes.",
-                                     aliases={"RoundKey": "[u8;16]"}, bound={"blocks": 57})
-        expect(direction, checks, [])
-        call.doc = "A register holds the blocks' length in bits."
-        calls["gcm192" + direction.capitalize()] = call
-    return {"AesGcm": (calls, dict.fromkeys(calls, ["(hsome : 0 < blocks.length)"]))}
 
 
 def aes_gcm_short():
