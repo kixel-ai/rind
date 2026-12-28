@@ -22,8 +22,10 @@ test("the homepage keeps the README's proof scope and six evidence links", () =>
 
 test("the README separates benchmark methodology from the generated comparison", () => {
 	expect(comparison.some((token) => token.type === "table")).toBe(true);
-	expect(blocks(performance)).toContain("ThinLTO");
-	expect(blocks(performance)).toContain("rind::cpu::Dit::hold()");
+	const notes = blocks(performance);
+	expect(notes).toContain("ThinLTO");
+	expect(notes).toContain("rind::cpu::Dit::hold()");
+	expect(notes).toContain("per-call DIT rows");
 });
 
 test("the README names the supported platforms and links the full adapter catalog", () => {

@@ -69,7 +69,7 @@ aws-lc-rs has no public HPKE API.
 Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
 
-The full report breaks down the comparison by CPU and input size. The benchmark profile uses ThinLTO, and the harness holds a `rind::cpu::Dit::hold()` guard across calls on Apple Silicon where the operating system exposes DIT.
+The full report breaks down the comparison by CPU and input size. The benchmark profile uses ThinLTO. On Apple Silicon with operating system support for DIT, the harness holds a `rind::cpu::Dit::hold()` guard across calls in the standard rows. The per-call DIT rows measure enabling it for each call.
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
 
