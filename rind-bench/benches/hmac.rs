@@ -1,13 +1,12 @@
 //! Each row keys HMAC per message, as a one-off MAC does; the `reused_key`
 //! rows sign with a long-lived key, such as a STUN or SRTP session's.
 
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
 use std::hint::black_box;
 
-use common::{Buf, Dit, HASH_SIZES, Size};
+use rind_bench_common::{Buf, Dit, HASH_SIZES, Size};
 
 fn input(size: Size) -> Buf {
     size.zeros()

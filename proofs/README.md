@@ -6,13 +6,12 @@ computation is proven. [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust to Lean, and
 the theorems are about that translation.
 
-`just prove`, which needs x86_64 Linux with
-AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
-[CONTRIBUTING.md](../CONTRIBUTING.md#windows) describes), translates the Rust and checks
+`just prove`, which needs x86_64 Linux with AVX2, translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
 code its own proof is about.
+`admin/prove lean` also runs on aarch64 macOS.
 The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
 those that main has not passed on the same inputs. A push to main checks
 them only when it lands a release PR. Nights and pushes reuse matching passes. On a miss, the
@@ -37,8 +36,8 @@ fixture and root-group results for con-leche and lean4lean.
 
 For a branch, run `RIND_PROVE_BUDGET_MINUTES=650 just prove external-kernels`
 on Linux. The weekly job runs on `public-async-arm64` on main. A hosted branch
-dispatch has only 16 GB, while nanoda used 19.06 GiB on the AArch64 Argon2
-proofs. The local four-hour default can also stop the run early. The budget
+dispatch has only 16 GB, while nanoda has peaked at 19.06 GiB, on proofs
+since deleted. The local four-hour default can also stop the run early. The budget
 above leaves time for setup within `just prove`'s twelve hours.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean

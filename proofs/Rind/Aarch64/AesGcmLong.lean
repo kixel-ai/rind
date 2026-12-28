@@ -1,11 +1,9 @@
 module
 public import Rind.Aarch64.AesGcmComposed
 public import Rind.Aarch64.S2nAesGcm
-public import Rind.Aarch64.AesGcm192
 public import Rind.Aarch64.AesModesLow
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
-open rind.aarch64.gcm8x192 (aes192Cipher aes192Cipher_eq)
 
 /-!
 # rind's AES-GCM on aarch64 past `short`'s lengths
@@ -14,9 +12,7 @@ Without the crypto extension, `cipher` runs `composed` for all three key
 sizes. With the crypto extension's key and a PMULL table: for an AES-128
 or AES-256 key, `stitched` runs s2n-bignum's kernel on the whole blocks,
 whose theorems `Rind.Aarch64.S2nBignum` restates, and `partial` the last
-partial block; for an AES-192 key on a table with `eight_way`, the cores
-with SHA3, `stitched` runs rind's copy of aws-lc's eight-way kernel instead,
-whose theorems `Rind.Aarch64.AesGcm192` restates, and on a table without it
+partial block; for an AES-192 key, for which s2n-bignum has no kernel,
 `composed` runs AES-CTR and GHASH in turn, which
 `Rind.Aarch64.AesGcmComposed` proves. `Rind.S2nGcm` proves the kernels'
 specs are Vale's, so `cipher` is Vale's GCTR from the block after the counter
@@ -119,12 +115,11 @@ theorem kernel_post (ENC : Bool) (enc : BitVec 128 → List (BitVec 128) → Bit
     rw [List.mem_range] at hi
     simp only [Function.comp_apply, hh i hi, polyLE]
 
-/-- `stitched` with a key and a table for its hash key, with eight powers
-for an AES-192 key: s2n-bignum's kernels' theorems for AES-128 and AES-256,
-and rind's of aws-lc's eight-way kernels for AES-192, as Vale states GCTR and
-GHASH. -/
+/-- `stitched` with an AES-128 or AES-256 key and a table for its hash key:
+s2n-bignum's kernels' theorems, as Vale states GCTR and GHASH. `cipher` never
+calls it with an AES-192 key. -/
 theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable) (h192 : alg = .AES_192 → t.eight_way.isSome)
+    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable) (h192 : alg ≠ .AES_192)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (tag counter : Std.Array U8 16#usize) (x j : BitVec 128) (htag : loadBytes tag.val = reverseBytesQuad32 x)
     (hctr : loadBytes counter.val = reverseBytesQuad32 j) (blocks : Slice (Std.Array U8 16#usize))
@@ -159,23 +154,7 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     intro enc keys hkeys henc
     rw [htab enc keys hkeys henc, htable8, ← List.map_take, List.take_left' (by rfl)]
   cases hk with
-  | Aes192 k =>
-    obtain ⟨rfl, hbytes⟩ := hkey
-    have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_192 kw := by
-      simp [hbytes, Function.comp_def]
-    have hn0 : 0 < blocks.length := Nat.pos_of_ne_zero h0
-    -- By `ENC`: the table has `eight_way`, without which `stitched` panics.
-    cases ENC <;> rcases _he : t.eight_way with _ | s <;> simp only
-    · exact absurd (h192 rfl) (by simp [_he])
-    · apply WP.spec_bind (aes192_gcm_dec_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
-        (htab aes192Cipher _ hrk aes192Cipher_eq))
-      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
-      exact kernel_post false aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks _ _ rfl hr
-    · exact absurd (h192 rfl) (by simp [_he])
-    · apply WP.spec_bind (aes192_gcm_enc_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
-        (htab aes192Cipher _ hrk aes192Cipher_eq))
-      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
-      exact kernel_post true aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks _ _ rfl hr
+  | Aes192 k => exact absurd hkey.1 h192
   | Aes128 k =>
     obtain ⟨rfl, hbytes⟩ := hkey
     have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_128 kw := by
@@ -421,24 +400,18 @@ theorem cipher_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) 
   rw [hx1, bind_ok]
   apply WP.spec_bind (inc32_spec j0 y0 hy)
   intro c1 hc1
-  -- An AES-192 key without `eight_way` runs `composed`; the rest `stitched`.
+  -- An AES-192 key runs `composed`; the rest `stitched`.
   rcases hk with k | k | k
   rotate_left
-  rcases hew : t.eight_way with _ | e
-  · simp only [hew]
+  · simp only
     apply WP.spec_mono (composed.composed_spec ENC (.Hw (.Aes192 k)) alg kw (.inl ⟨_,rfl,hkey⟩) H (.Pmull t) ht x1 (inc32 j0 1) c1 hc1
       inout)
     rintro ⟨g, out⟩ ⟨hgt, hl, hout, hg⟩
     refine ⟨hgt, hl, hout, ?_⟩
     rw [hg, hp1, ← ghashPoly_append, List.map_append]
   all_goals
-    have h192 : alg = .AES_192 → t.eight_way.isSome := by
-      first
-        | (intro; simp [hew])
-        | (intro h; rw [hkey.1] at h; cases h)
-    first
-      | simp only [hew]
-      | simp only
+    have h192 : alg ≠ .AES_192 := by rw [hkey.1]; decide
+    simp only
     step with as_chunks_mut_spec 16#usize inout (by decide) as ⟨W, R, back, hWl, hWi, hR, hback⟩
     have hn : W.length < 2 ^ 57 := by
       simp only [Slice.length] at hin hWl ⊢; omega

@@ -22,4 +22,5 @@ Amended 2026-12-25 (maintainer, `/quest-import`): ✅ `Rind.RsaCrt`'s `CrtRelati
 
 ## Hosts
 
-- linux - `admin/prove lean` replays the proofs only on Linux and Windows
+- linux - `admin/prove lean` replays the proofs on Linux
+- macos - `admin/prove lean` replays the proofs on aarch64 macOS

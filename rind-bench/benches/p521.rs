@@ -1,11 +1,10 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 // verified-garbage has no key generation: a random scalar, drawn again until
 // it is in range, and its public key.
@@ -319,7 +318,7 @@ mod p521_ecdsa_verify_der {
             &aws_lc_rs::signature::ECDSA_P521_SHA512_ASN1,
             public_key(),
         );
-        (public_key, common::der_signature(&signature()))
+        (public_key, rind_bench_common::der_signature(&signature()))
     }
 
     #[bench(setup = aws_input)]
@@ -328,7 +327,7 @@ mod p521_ecdsa_verify_der {
     }
 
     fn der_signed() -> (Vec<u8>, Vec<u8>) {
-        (public_key(), common::der_signature(&signature()))
+        (public_key(), rind_bench_common::der_signature(&signature()))
     }
 
     fn rind_input() -> Dit<(Vec<u8>, Vec<u8>)> {

@@ -18,6 +18,7 @@ members = [
   "rind-ring",
   "rind-rustls",
   "rind-str0m",
+  "rind-test-support",
   "rind-tests",
   "rind-timing"
 ]

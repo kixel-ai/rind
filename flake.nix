@@ -398,17 +398,11 @@
           # develop` keeps the caller's SSL_CERT_FILE over `env`.
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
-          # built together. Bump the tag, all three hashes, `rust-charon`, and
-          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision,
-          # and update the bundled Charon pair in `admin/lean_foundations.py`
-          # from the release's `charon-pin`.
+          # built together. Bump the tag, all three hashes, and `rust-charon`
+          # with `proofs/lakefile.toml`'s Aeneas revision, and update the
+          # bundled Charon pair in `admin/lean_foundations.py` from the
+          # release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
-          # On Windows, where nix does not run, `admin/windows-shell` takes the
-          # pair from kixel-ai/aeneas's release `rind-<tag>` instead: upstream's
-          # tag with rind's Windows patches, built by that fork's `rind-windows`
-          # workflow, as UPSTREAM.md's "Charon and Aeneas" describes. This is its
-          # `aeneas-windows-x86_64.tar.gz`'s hash.
-          aeneas-windows-hash = "sha256-IGXpf/A/CErFTVMkibvo13hcUa5YvRSy31eYLqsW490=";
           # `target` is the release asset's `aeneas-<target>.tar.gz`.
           aeneas-tarball = {
             x86_64-linux = {
@@ -864,6 +858,13 @@
           devShells = {
             inherit hol-light;
 
+            artifact-cache = mkDevShell {
+              packages = [
+                pkgs.nodejs
+                pkgs.python3
+              ];
+            };
+
             default = mkDevShell {
               packages = with pkgs; [
                 rust-toolchain
@@ -1312,6 +1313,13 @@
           };
 
           packages = {
+            # Keep the executable a Python script for both direct SIGTERM
+            # delivery and callers that run python3 <path> --prepare-scratch.
+            lake-cache-sync = pkgs.runCommand "lake-cache-sync" { meta.mainProgram = "lake-cache-sync"; } ''
+              install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
+              sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
+            '';
+
             # Built on demand for the weekly check and published in the Linux cache.
             inherit nanoda con-leche;
 

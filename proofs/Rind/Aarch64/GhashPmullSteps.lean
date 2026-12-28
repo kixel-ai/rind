@@ -1,12 +1,12 @@
 module
 public import Rind.Aarch64.AsmRuns
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 public import RindIsa.AArch64.GhashPmull
 @[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.vale rind.simd rind.s2n
 open Rind.AArch64.GhashPmull hiding swap
-open rind.aarch64.gcm8x192 hiding swap_zero
+open rind.aarch64.aesGcm hiding swap_zero
 
 /-!
 # What the steps of rind's PMULL GHASH compute

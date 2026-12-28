@@ -30,6 +30,7 @@ async-trait = "0.1"
 crabgrind = { version = "0.4", default-features = false }
 http = "1"
 object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base"] }
+rind-test-support = { path = "../rind-test-support" }
 # object_store's own providers read PEM keys with it: the differential reference.
 rustls-pki-types = { version = "1.9", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["macros", "rt"] }

@@ -60,26 +60,27 @@ def leaf (avx : Bool) : Program :=
   phaseCode 1 (.store8 {base := .rdi} .rax) (at' 4) (at' 5) ++
   (if avx then [ast (.vg (.vop .vzeroupper))] else []) ++ [.instr (.regular .W64 .W64 .ret)])
 
-private theorem addr_label {l : String} {k : Nat} (h : p[k]? = some (.label l)) : addr p (k + 1) = addr p k := by
+private theorem addr_label {l : String} {k : Nat} (h : p[k]? = some (.label l)) : (span p (k + 1)).lower = (span p k).lower := by
   have hc : p.toExecutable.program[k]? = some {directive := .label l, size := 0} := by
     simp [Kraken.Layout.apply_getElem?, h, Kraken.Layout.size]
-  rw [addr, p.toExecutable.addrOf_succ hc]
+  change p.toExecutable.addrOf (k + 1) = p.toExecutable.addrOf k
+  rw [p.toExecutable.addrOf_succ hc]
   simp
 
 private theorem test_at {c : Rind.X86_64.Cond} {code : CondCode} {l : String} {k : Nat} {yes no : Int64}
     (h : p[k]? = some (.instr (.regular .W64 .W64 (.jcc code l)))) (hc : cc c = some code) (to : At p l yes)
-    (next : no = addr p (k + 1)) : Ground.Test p c false (addr p k) yes no := by
+    (next : no = (span p (k + 1)).lower) : Ground.Test p c false ((span p k).lower) yes no := by
   intro base s bit e
   letI := p.toExecutable.labels
   subst next
   rw [Bool.xor_false]
-  exact .one h (.branch hc to e)
+  simpa [span] using (Path.one h (.branch hc to e) (.refl _))
 
 /-- A run of instructions that `translate` covers. -/
 private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     (covered : items.all (fun i => (translate i).isSome) = true)
     (h : ∀ (i : Nat) d, (items.map ast)[i]? = some d → p[k + i]? = some d) :
-    Ground.Block { addr := fun _ => 0 } p (addr p k) items (addr p (k + items.length)) := by
+    Ground.Block { addr := fun _ => 0 } p ((span p k).lower) items ((span p (k + items.length)).lower) := by
   induction items generalizing k with
   | nil => intro _ _ _ _ _ _ r; cases r; exact .nil
   | cons i items ih =>
@@ -87,7 +88,7 @@ private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     simp only [List.all_cons, Bool.and_eq_true] at covered
     obtain ⟨j, tr⟩ := Option.isSome_iff_exists.mp covered.1
     have here : p[k]? = some (.instr j.val) := h 0 _ (by simp [ast, tr])
-    have rest : Ground.Block { addr := fun _ => 0 } p (addr p (k + 1)) items (addr p (k + 1 + items.length)) :=
+    have rest : Ground.Block { addr := fun _ => 0 } p ((span p (k + 1)).lower) items ((span p (k + 1 + items.length)).lower) :=
       ih covered.2 fun i d hd => by
         rw [show k + 1 + i = k + (i + 1) by omega]
         exact h (i + 1) d (by simpa using hd)
@@ -95,26 +96,26 @@ private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     cases r with
     | cons e kept tail =>
       letI := p.toExecutable.labels
-      exact .seq (.one here ((Placed.plain tr).edge holds e kept)) (rest (holds.exec e) tail)
+      simpa [span] using (.seq (.one here ((Placed.plain tr).edge holds e kept) (exec_keeps e)) (rest (holds.exec e) tail))
 
 private def phase_at {n : Nat} {store : VG.X86_64.Instr} {again done : String} {k : Nat}
     (covered : [(.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n))) : Rind.X86_64.Instr), .vg store,
       .vg (.alu .add .rdi (.imm (BitVec.ofNat 32 n))), .vg (.alu .sub .rsi (.imm (BitVec.ofNat 32 n)))].all
       (fun i => (translate i).isSome) = true)
     (h : ∀ (i : Nat) d, (phaseCode n store again done)[i]? = some d → p[k + i]? = some d) :
-    Stands p (Zero.phase n store).prog (addr p k) (addr p (k + 9)) :=
+    Stands p (Zero.phase n store).prog ((span p k).lower) ((span p (k + 9)).lower) :=
   have loop := addr_label (h 2 _ rfl)
   have fin := addr_label (h 8 _ rfl)
   have cmp (j : Nat) (hj : p[j]? = some (ast (.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))))) :
-      Ground.Block { addr := fun _ => 0 } p (addr p j) [.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))] (addr p (j + 1)) :=
+      Ground.Block { addr := fun _ => 0 } p (addr p j) [.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))] ((span p (j + 1)).lower) :=
     block_at (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.1)
       fun i d hd => by
         cases i with
         | zero => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ hj
         | succ i => simp at hd
-  have step : Ground.Block { addr := fun _ => 0 } p (addr p (k + 3)) [.vg store,
+  have step : Ground.Block { addr := fun _ => 0 } p ((span p (k + 3)).lower) [.vg store,
       .vg (.alu .add .rdi (.imm (BitVec.ofNat 32 n))), .vg (.alu .sub .rsi (.imm (BitVec.ofNat 32 n)))]
-      (addr p (k + 6)) :=
+      ((span p (k + 6)).lower) :=
     block_at (k := k + 3) (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.2)
       fun i d hd => by
         match i with
@@ -243,11 +244,11 @@ private theorem within {code before part after : Program} {k : Nat} (eq : code =
 
 /-- `Zero.prog avx` is `leaf avx` between its label and its `ret`. -/
 private def leaf_at {avx : Bool} {k : Nat} (h : ∀ (i : Nat) d, (leaf avx)[i]? = some d → p[k + i]? = some d) :
-    Stands p (Zero.prog avx) (addr p (k + 1)) (addr p (k + if avx then 31 else 30)) := by
+    Stands p (Zero.prog avx) ((span p (k + 1)).lower) ((span p (k + if avx then 31 else 30)).lower) := by
   cases avx with
   | false =>
-    refine .seq (m := addr p (k + 3)) (.block ?_) <| .seq (m := addr p (k + 12)) ?_ <|
-      .seq (m := addr p (k + 21)) ?_ <| .seq (m := addr p (k + 30)) ?_ <| .block fun _ r => by cases r; exact .nil
+    refine .seq (m := (span p (k + 3)).lower) (.block ?_) <| .seq (m := (span p (k + 12)).lower) ?_ <|
+      .seq (m := (span p (k + 21)).lower) ?_ <| .seq (m := (span p (k + 30)).lower) ?_ <| .block fun _ r => by cases r; exact .nil
     · refine block_at (k := k + 1) ?_ ?_
       · rfl
       · exact within (before := (leaf false).take 1) (after := (leaf false).drop 3) rfl h
@@ -255,8 +256,8 @@ private def leaf_at {avx : Bool} {k : Nat} (h : ∀ (i : Nat) d, (leaf avx)[i]? 
     · exact phase_at (k := k + 12) rfl (within (before := (leaf false).take 12) (after := (leaf false).drop 21) rfl h)
     · exact phase_at (k := k + 21) rfl (within (before := (leaf false).take 21) (after := (leaf false).drop 30) rfl h)
   | true =>
-    refine .seq (m := addr p (k + 3)) (.block ?_) <| .seq (m := addr p (k + 12)) ?_ <|
-      .seq (m := addr p (k + 21)) ?_ <| .seq (m := addr p (k + 30)) ?_ <| .block ?_
+    refine .seq (m := (span p (k + 3)).lower) (.block ?_) <| .seq (m := (span p (k + 12)).lower) ?_ <|
+      .seq (m := (span p (k + 21)).lower) ?_ <| .seq (m := (span p (k + 30)).lower) ?_ <| .block ?_
     · refine block_at (k := k + 1) ?_ ?_
       · rfl
       · exact within (before := (leaf true).take 1) (after := (leaf true).drop 3) rfl h

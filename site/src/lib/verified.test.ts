@@ -219,7 +219,6 @@ test("constant time has its own badge, apart from the proof mark", () => {
 	expect(report.hosts[mac].grid["sha3-256/16KB"].rind).toBeNumber();
 	expect(badgeFor("sha3-256/16KB", mac)).toEqual({ ...badge(null), text: "CT unchecked" });
 	expect(badgeFor("ed25519-verify", mac)).toMatchObject({ text: "no secret" });
-	expect(badgeFor("argon2id-64MiB-t3-p4", linux)?.title).toContain("RFC 9106");
 	for (const [i, entry] of report.constant_time.entries.entries()) {
 		const shown = badge(i);
 		expect(shown.href === undefined).toBe(entry.status === "public");

@@ -2390,10 +2390,10 @@ theorems = [
 ]
 operations = ["aes192-gcm/*", "aes192-gcm-open/*"]
 arch = "aarch64"
-cpu = ["aes", "pmull", "sha2", "sha3"]
-since = "4651bb10f17bc0955b19470706233791e4c2405b"
+cpu = ["aes", "pmull", "sha2"]
+since = { added = "proofs/Rind/Aarch64/AesGcmOps.lean" }
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its AEAD API's AES-192-GCM key setup, seal, and open against Vale's gcm_encrypt_LE and gcm_decrypt_LE for every AAD and message length it takes. It covers PMULL GHASH, the one-pass AES-GCM for short messages, and rind's structured copies of aws-lc's aesv8_gcm_8x_enc_192 and aesv8_gcm_8x_dec_192 for the whole blocks of longer messages. The kernel contracts are rind's Lean proofs of the machine code its Linux build emits, on rind's unaudited Lean model, generated from Sail's Arm specification. The proof trusts that the wrapper passes the arguments that the generated descriptions of its two calls name. admin/apple-bytes checks that Apple's build holds the same bytes. Open also uses rind's Lean proofs of its constant-time tag compare. Single-block hardware AES, PMULL GHASH and the one-pass short path use their assembly proofs on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of their calls for the argument layouts."
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its AEAD API's AES-192-GCM key setup, seal, and open against Vale's gcm_encrypt_LE and gcm_decrypt_LE for every AAD and message length it takes. It covers the one-pass AES-GCM for short messages, and eight-block AES-CTR then PMULL GHASH for longer ones. admin/apple-bytes checks that Apple's build holds the same bytes as the Linux build the proofs are of. Open also uses rind's Lean proofs of its constant-time tag compare. Hardware AES, PMULL GHASH and the one-pass short path use their assembly proofs on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of their calls for the argument layouts."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 copy = "Rind.Aarch64.AesGcmApi"
 
@@ -2412,7 +2412,7 @@ os = "linux"
 # The verified CTR routine keeps the block count in x12 across helper calls.
 since = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
 status = "assumed"
-proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models of its dispatch quote the Rust, and the proof checks those quotes. Generated descriptions of the calls relate this path to the Linux machine code of vpaes and NEON GHASH, on rind's unaudited Lean model, generated from Sail's Arm specification. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, and CTR then GHASH for AES-192 on cores without SHA3. Single-block hardware AES, PMULL GHASH and the one-pass short path use their assembly proofs on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of their calls for the argument layouts."
+proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models of its dispatch quote the Rust, and the proof checks those quotes. Generated descriptions of the calls relate this path to the Linux machine code of vpaes and NEON GHASH, on rind's unaudited Lean model, generated from Sail's Arm specification. With the extension it uses PMULL and the short path, then s2n-bignum's kernels for AES-128 and AES-256, and CTR then GHASH for AES-192. Single-block hardware AES, PMULL GHASH and the one-pass short path use their assembly proofs on rind's unaudited Lean model, generated from Sail's Arm specification, trusting generated descriptions of their calls for the argument layouts."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 copy = "Rind.Aarch64.AesGcmApi"
 
@@ -2715,36 +2715,6 @@ arch = "armv7"
 status = "assumed"
 proof = "rind's Lean proof, through Aeneas and a hand model of RandomizedNonceKey's seal and open bodies, of its XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean"
-
-# Argon2id's proof (kixel-ai/rind#1900) changes the Rust it proves, so its
-# squash commit dates both entries.
-[[verified]]
-library = "rind"
-theorems = [
-    "Rind.Argon2.X86_64.dispatch_spec",
-    "Rind.Argon2.X86_64.derive_spec",
-    "Rind.Argon2.X86_64.verify_spec",
-]
-operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
-arch = "x86_64"
-since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
-status = "assumed"
-proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar destination dispatch and single-word store into MaybeUninit, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. Aeneas translates the scalar compression and accumulation. The proof covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on the scalar, SSSE3, AVX2 and AVX-512F paths. The SSSE3, AVX2 and AVX-512F proofs use the byte-checked assembly programs and the SysV calling convention. They prove that compression branches and addresses depend only on public inputs under rind's unaudited x86_64 model. Verify also uses rind's Lean proof of its constant-time compare over its translated Rust and the 16-byte assembly comparison's contract. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Argon2.lean"
-
-[[verified]]
-library = "rind"
-theorems = [
-    "Rind.Argon2.Aarch64.dispatch_spec",
-    "Rind.Argon2.Aarch64.derive_spec",
-    "Rind.Argon2.Aarch64.verify_spec",
-]
-operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
-arch = "aarch64"
-since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
-status = "assumed"
-proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved on Arm's Sail model through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the 16-byte assembly comparison's contract. It does not model physical allocation or Rust destructors."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
 
 # aws-lc-rs: a ✓ for SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof
 # of sha512_block_data_order_hw asserts the digest in registers at its loop's

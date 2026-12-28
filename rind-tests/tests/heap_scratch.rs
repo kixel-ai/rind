@@ -13,11 +13,9 @@
 //! The allocator covers the whole binary, so this is a test binary of its
 //! own. RSA key generation is slow, so it runs only under `SLOW_TESTS`.
 
-mod freed;
-
 use std::hint::black_box;
 
-use freed::freed;
+use rind_test_support::freed::{self, freed};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
@@ -358,36 +356,6 @@ fn ml_dsa_expanded_set<P: rind::ml_dsa::ParameterSet>(set: &str) {
     assert_independent("ML-DSA expanded load", expanded, |der| {
         drop(MlDsaKeyPair::<P>::from_pkcs8(der).unwrap())
     });
-}
-
-/// Argon2id's memory is as good as the password to an attacker, who could
-/// finish the hash from it without paying for the memory.
-#[test]
-fn argon2() {
-    let params = rind::argon2::Params::new(rind::argon2::Config {
-        memory_kib: 32,
-        passes: 2,
-        lanes: 2,
-    })
-    .unwrap();
-    assert_independent(
-        "Argon2id",
-        [*b"password one", *b"password two"],
-        |password| {
-            // The secret keeps its password on the heap.
-            let secret = rind::argon2::Secret::new(password);
-            let mut out = [0u8; 32];
-            secret.derive(params, b"saltsalt", &mut out).unwrap();
-            // Verifying derives its key on the heap.
-            black_box(secret.verify(params, b"saltsalt", &out).is_ok())
-        },
-    );
-
-    // Reject a short stored hash before allocating the key or the matrix.
-    let secret = rind::argon2::Secret::new(b"password");
-    let (result, blocks) = freed(|| secret.verify(params, b"saltsalt", &[0; 15]));
-    assert_eq!(result, Err(rind::Error::WrongLength));
-    assert!(blocks.is_empty());
 }
 
 /// PBKDF2's verification takes no heap, whatever the length of the key it is

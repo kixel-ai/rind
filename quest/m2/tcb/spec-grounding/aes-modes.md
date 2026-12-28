@@ -22,7 +22,8 @@ When a publicly maintained upstream spec with named human reviewers appears for 
 
 ## Hosts
 
-- linux - `admin/prove lean` replays the proofs only on Linux and Windows
+- linux - `admin/prove lean` replays the proofs on Linux
+- macos - `admin/prove lean` replays the proofs on aarch64 macOS
 
 ## Waiting
 

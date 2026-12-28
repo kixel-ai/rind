@@ -159,7 +159,7 @@ theorem final_iv (h : ModePre j) :
   unfold Job.finalMem
   split
   · exact (h.valid.away (le_refl _) h.ivSafe (by decide)).trans (h.loads h.ivStack (by decide))
-  · exact gcm8x192.read_block _ _ _
+  · exact aesGcm.read_block _ _ _
 
 theorem wrap_up (h : ModePre j) (p : Finished j.inside s) :
     ∃ u, execBlock I (updateIV j.mode ++ popCode j.mode) s =

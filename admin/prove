@@ -107,16 +107,13 @@
 # instead of repeating it, as `reusable` below decides. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
-# passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
-# itself through `admin/windows-shell`, which provides what the `prove` shell
-# does, and runs `lean`, `quotes`, `spec-tests`, `spec-server`, and `model-check`,
-# but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
-# computes no result key, which only the prove workflow on Linux reads.
+# passes. The other checks run on Linux.
 set -euo pipefail
 original_args=("$@")
 case $(uname -s) in
-MINGW* | MSYS*)
-    [[ -n ${RIND_WINDOWS_SHELL:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/windows-shell" "${BASH_SOURCE[0]}" "$@"
+MINGW* | MSYS* | CYGWIN*)
+    echo "admin/prove: Windows is unsupported; run on Linux or macOS" >&2
+    exit 2
     ;;
 esac
 
@@ -154,7 +151,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.XWing Aarch64.XWing X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.XWing Armv7.Setup Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.MlDsa Portable.MlKem Portable.XWing Portable.Edwards Portable.Edwards32 Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.XWing Aarch64.XWing X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup Der ReuseCache Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.XWing Armv7.Setup Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.MlDsa Portable.MlKem Portable.XWing Portable.Edwards Portable.Edwards32 Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -273,14 +270,6 @@ fi
 if [[ -z $verdict_dir$no_verdict_cache && ${GITHUB_ACTIONS:-} != true && -z $key_only ]]; then
     verdict_dir=${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts
 fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
-    echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
-    exit 1
-fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|quotes|spec-tests|spec-server|model-check)$ ]]; then
-    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, quotes, spec-tests, spec-server, and model-check" >&2
-    exit 2
-fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -378,9 +367,8 @@ fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. `--changed`
 # counts only what its diff reaches. The intrinsic vectors run x86_64's
-# instructions on this CPU, and need AVX2. Git for Windows provides
-# `/proc/cpuinfo` as Linux does. Decided before any translation, so a key this
-# host cannot compute fails at once.
+# instructions on this CPU, and need AVX2. Decided before any translation, so
+# a key this host cannot compute fails at once.
 skipped=() vectors=
 if due vectors; then
     if [[ $(uname -m) == x86_64 ]] && grep -qw avx2 /proc/cpuinfo; then
@@ -389,11 +377,8 @@ if due vectors; then
         skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
     fi
 fi
-if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && due kraken; then
-    skipped+=("the Kraken encoding and rejection checks (need Linux on x86_64)")
-fi
-if [[ -n $changed && -n ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
-    skipped+=("the Apple build's bytes (admin/apple-bytes needs Linux or macOS)")
+if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && { due kraken || due isa; }; then
+    skipped+=("the Kraken encoding and release-listing checks (need Linux on x86_64)")
 fi
 # cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
 # Linux has it in the prove and vg shells, so its absence there fails at once;
@@ -440,8 +425,7 @@ jobs_fitting() {
         'BEGIN { n = int((gib - base) / each); limit = (cap > 0 && cap < cpus) ? cap : cpus; print (n > limit ? limit : n < 1 ? 1 : n) }'
 }
 
-# Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
-tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
 # A whole triple, such as `armv7a-none-eabi`, is itself.
@@ -977,8 +961,6 @@ rooted_hash() {
 # The store expires and evicts its own objects. A run that names no store
 # shares nothing; with one, an unreachable store fails the run. Without the
 # token, or where `ARTIFACT_CACHE_URL` names the store, the run only reads it.
-# So does Windows, so the translations Linux's proofs build on never come from
-# kixel-ai/aeneas's Windows build of Charon and Aeneas.
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
@@ -1085,7 +1067,7 @@ result_inputs() {
             admin/lean_registry.py admin/lean_source.py admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py,families} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
-            admin/linked-words admin/aarch64-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/linked-words admin/kraken-objects admin/aarch64-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             # Only the parts of these files the check reads.
             admin/apple-bytes rows || return
@@ -1097,7 +1079,7 @@ result_inputs() {
                 Cargo.toml rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/Aarch64/Release proofs/Rind/{Aarch64,Armv7,X86_64}/*/*External.lean
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/Release proofs/Rind/{Aarch64,Armv7,X86_64}/*/*External.lean
                 proofs/Rind/{Aarch64,X86_64}/{Abi,Boundary,*Binding.lean}
                 proofs/Rind/X86_64/Rattle.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
@@ -2213,8 +2195,8 @@ repo_closure() {
         return 1
     fi
     modules=("${modules[@]/#/+}")
-    # In batches, and the replay's modules through a file, since Windows caps a
-    # command line at 32,767 characters and the modules' names take more.
+    # Keep the query batches bounded, and pass the replay's modules through a
+    # file so a large dependency graph does not exceed command-line limits.
     printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
     python3 - "$dir" >"$dir/modules" <<'PY'
 import json, sys, tomllib
@@ -2785,6 +2767,13 @@ rind_isa() {
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \
         "$dir/release-words" "$dir/vg" "$dir/offsets" "$dir/linked"
+
+    # What `Rind.X86_64.Kraken.Call` runs. It needs GNU objdump's native target.
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        python3 admin/kraken-objects check "$dir/got"
+    else
+        echo "admin/prove: skipped the Kraken listings of the release build (require Linux x86_64)" >&2
+    fi
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
@@ -3411,7 +3400,7 @@ if [[ -z $only || $only == bytes ]]; then
     bytes
 fi
 # Before the proofs, which take far longer. `bytes` checks it for a full run.
-if [[ -n $changed && -z ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+if [[ -n $changed ]] && due apple; then
     echo "admin/prove: comparing the Apple build's proven routines with the Linux build's" >&2
     hold scratch
     admin/apple-bytes check
@@ -4186,12 +4175,6 @@ to_lean() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
-    # Both Argon2 dispatch enums derive the same global instance name.
-    # Only pattern matches use the NEON enum. Keep its constructors and
-    # drop just its unused discriminant, as in extract_argon2.
-    if [[ $name == argon2neon ]]; then
-        sed -i '/^@\[discriminant isize\]$/{N;s/^@\[discriminant isize\]\ninductive low\.aarch64\.argon2\.Argon2Kernel where$/inductive low.aarch64.argon2.Argon2Kernel where/;}' "$lean/Types.normalized.lean"
-    fi
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
     # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
     # Lean refuses: its `next` is Aeneas's model, which returns a back
@@ -4439,7 +4422,7 @@ for file in ('Types', 'Funs'):
 EOF
     # `Symmetric` derives the same global instances for the same enums, as
     # `Edwards` does for `Edwards32`'s, and nothing reads this family's, so drop
-    # them, as `extract_argon2` does.
+    # them.
     if [[ $family == ChaChaApi || $family == Edwards32 ]]; then
         sed -i '/^@\[discriminant [a-z0-9]*\]$/d' "$lean/Types.lean"
     fi
@@ -4786,99 +4769,6 @@ extract_reuse_cache() {
         --dest-file "$PWD/../$out/reusecache.llbc" \
         -- -p rind --lib --target x86_64-unknown-linux-gnu)
     to_lean reusecache Rind/ReuseCache rind
-}
-
-# Argon2id and its streaming BLAKE2b share one translation and one set of
-# proofs over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
-# compression kernel and CPU leaves. Each target names its kernel type
-# after its own module, so both translations call it `low.Argon2Kernel`, as
-# `crate::low` does. Aeneas then wraps a renamed binder list differently, so
-# `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
-# layout means nothing, and the translations must agree byte for byte after
-# that, every body's layout included. A header that never reaches its `:=`
-# fails rather than dropping the rest of the file from the comparison.
-argon2_canonical() {
-    awk 'h || /^def / {
-            h = 1; buf = buf " " $0
-            if (i = index(buf, ":=")) {
-                head = substr(buf, 1, i - 1); gsub(/[[:space:]]+/, " ", head)
-                print head substr(buf, i); buf = ""; h = 0
-            }
-            next
-        }
-        { print }
-        END {
-            if (h) {
-                print "admin/prove: " FILENAME " has a def header with no :=" > "/dev/stderr"
-                exit 1
-            }
-        }' "$1"
-}
-extract_argon2() {
-    local arch dest file target_dir
-    translates Argon2 || return 0
-    for arch in x86_64 aarch64; do
-        dest="$out/argon2-$arch"
-        target_dir=$x86_64_target
-        [[ $arch == aarch64 ]] && target_dir=$aarch64_target
-        (cd rind && CARGO_TARGET_DIR=$target_dir charon cargo --preset=aeneas \
-            --start-from crate::high::argon2::Params::new \
-            --start-from crate::high::argon2::Params::cost \
-            --start-from crate::high::argon2::Secret::derive \
-            --start-from crate::high::argon2::Secret::verify \
-            --start-from crate::low::generic::argon2::compress_block \
-            --start-from crate::low::generic::argon2::compress_set \
-            --opaque crate::low::generic::argon2::write_word \
-            --opaque core::mem::maybe_uninit::MaybeUninit \
-            --start-from crate::low::generic::argon2::compress_xor \
-            --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
-            --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
-            --opaque "crate::low::$arch::argon2::_" \
-            --opaque crate::low::generic::argon2::Argon2Memory \
-            --opaque 'crate::low::generic::argon2::_::new' \
-            --opaque 'crate::low::generic::argon2::_::push' \
-            --opaque 'crate::low::generic::argon2::_::block' \
-            --opaque 'crate::low::generic::argon2::_::prefetch' \
-            --opaque 'crate::low::generic::argon2::_::compress' \
-            --opaque 'crate::low::generic::argon2::_::g' \
-            --opaque "crate::low::$arch::cpu::_" \
-            --opaque crate::low::ct::opaque_u32 \
-            --opaque crate::low::ct::opaque_u64 \
-            --opaque crate::low::mcdt::_ \
-            --opaque crate::low::entry::_ \
-            --opaque crate::low::generic::zeroise::_ \
-            --dest-file "$PWD/../$dest.llbc" \
-            -- -p rind --lib --target "$(triple "$arch")")
-        aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
-            -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
-        for file in Types Funs; do
-            sed "s/low\.$arch\.argon2\.Argon2Kernel/low.Argon2Kernel/g; s/low\.$arch\.cpu\.ct_compare_/low.cpu.ct_compare_/g" "$dest/Rind/Argon2/$file.lean" \
-                >"$dest-$file.lean"
-        done
-    done
-    for file in Types Funs; do
-        # Into files first, since `set -e` ignores a process substitution's
-        # failure and two empty outputs would compare equal.
-        for arch in x86_64 aarch64; do
-            argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
-        done
-        diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
-        # Abstract just the external functions that vary by target. Lean adds
-        # the argument only to definitions which use one, transitively.
-        if [[ $file == Funs ]]; then
-            # Select the shared-borrow signature (no write-back) and pass
-            # the opaque allocator decision to the executable Vec model.
-            sed -i -e '/^namespace rind.argon2$/a variable {target : Target} [Backend target]' \
-                -e 's/core\.option\.Option\.unwrap_or_default /core.option.Option.unwrap_or_default_shared /g' \
-                -e 's/alloc\.vec\.Vec\.try_reserve_exact /alloc.vec.Vec.try_reserve_exact reserveSucceeds /g' \
-                "$out/argon2-x86_64-$file.lean"
-        else
-            # Only pattern matches use the error enums. Drop unused global
-            # discriminant instances whose names also occur in Rind.Der.
-            sed -i '/^@\[discriminant isize\]$/d' "$out/argon2-x86_64-$file.lean"
-        fi
-        install_lean "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
-    done
 }
 
 # Charon's builds take target directories of their own, the portable
@@ -5437,9 +5327,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes_cbc::aes256_cbc_decrypt \
     --include crate::low::aarch64::ghash \
     --include crate::low::aarch64::aes_gcm \
-    --opaque crate::low::aarch64::aes_gcm::in_low_half \
-    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_enc \
-    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_dec
+    --opaque crate::low::aarch64::aes_gcm::in_low_half
 translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --start-from crate::low::generic::poly1305::Poly1305::new \
@@ -5511,13 +5399,6 @@ translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
 
 translating extract_der
 translating extract_reuse_cache
-translating extract_argon2
-translating extract x86_64 Argon2Avx2 \
-    --start-from crate::low::x86_64::argon2::Argon2Kernel::new \
-    --opaque crate::low::x86_64::cpu::_
-translating extract aarch64 Argon2Neon \
-    --start-from crate::low::aarch64::argon2::Argon2Kernel::new \
-    --opaque crate::low::aarch64::cpu::_
 # Only the assembly targets and armv7 model AEAD key derivation.
 aead_key_from=(--start-from crate::high::hkdf::aead_key)
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF, on the same
@@ -6122,14 +6003,6 @@ done
 # The polynomial encoding witnesses share the same translated coefficient types.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/MlKemWitnesses.lean >proofs/Rind/Aarch64/MlKemWitnesses.lean
-# The shared Argon2 translation also extracts ct_equal. Replay the same
-# proof over its backend parameters and its own entry guard.
-{
-    printf '%s\n' 'module' 'public import Rind.Argon2.Compare' \
-        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.argon2' ''
-    sed '1,/^namespace rind.x86_64$/d' proofs/Rind/X86_64/CtEqual.lean |
-        sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
-} >proofs/Rind/Argon2/CtEqual.lean
 vg_hmac_none Aarch64
 # aarch64 calls P-521's field routines directly, in place of x86_64's BMI2/ADX
 # dispatch.
@@ -7020,10 +6893,16 @@ curve25519_fiat() {
     at=proofs/${mod//./\/}
     local length=()
     # armv7's SHA-512 takes slices a 32-bit address space holds.
-    [[ $dir != Armv7 ]] || length=(-e 's/msg\.length \+ 64 < 2 \^ 64/msg.length < 2 ^ 32/; s/2⁶⁴ - 64 bytes/2³² bytes/'
-        -e 's/x1\.length \+ x2\.length \+ x3\.length < 2 \^ 64/x1.length < 2 ^ 32 ∧ x2.length < 2 ^ 32 ∧ x3.length < 2 ^ 32/'
-        -e '/context_update_spec/s/ (\(by .*\)) as / \1 \1 as /'
-        -e 's/^public import Rind\.Armv7\.X25519Bytes$/&\npublic import Rind.Armv7.CtEqual/')
+    # Remove x86_64's extra proof arguments before matching context_update_spec.
+    if [[ $dir == Armv7 ]]; then
+        length=(
+            '-e' '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g'
+            '-e' 's/msg\.length (\+ 64 < 2 \^ 64|< 2 \^ 63)/msg.length < 2 ^ 32/g; s/2⁶⁴ - 64 bytes|2⁶³ bytes/2³² bytes/g'
+            '-e' 's/x1\.length \+ x2\.length \+ x3\.length < 2 \^ 64/x1.length < 2 ^ 32 ∧ x2.length < 2 ^ 32 ∧ x3.length < 2 ^ 32/'
+            '-e' '/context_update_spec/s/ (\(by .*\)) as / \1 \1 as /'
+            '-e' 's/^public import Rind\.Armv7\.X25519Bytes$/&\npublic import Rind.Armv7.CtEqual/'
+        )
+    fi
     for file in HalfSize Ed25519 Ed25519Verify Ed25519Keys Ed25519Witnesses; do
         sed -E -e '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN ifma/,/-- END ifma/d; /-- BEGIN slice/,/-- END slice/d; /-- BEGIN path/,/-- END path/d
             /^\/- BEGIN aarch64$/,/^END aarch64 -\/$/d; /^\/- BEGIN fiat$/d; /^END fiat -\/$/d; s|/- fiat: (.*) -/|\1|
@@ -7057,6 +6936,19 @@ if translates Armv7; then
         echo "admin/prove: proofs/Rind/X86_64/{AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
         exit 1
     fi
+fi
+
+# Only x86_64's calls into SHA-512's assembly need each slice to be shorter than
+# 2^63 bytes, as every Rust slice is (`Rind.X86_64.Kraken.Call` says why), so
+# every other target's copy leaves the bound out.
+while read -r copy; do
+    sed -i -e '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g; /^ *-- BEGIN bound$/,/^ *-- END bound$/d
+        s/^\( *\)-- unbound: /\1/
+        s/\<msg\.length < 2 ^ 63/msg.length + 64 < 2 ^ 64/; s/for messages under 2⁶³ bytes/for messages under 2⁶⁴ - 64 bytes/' "$copy"
+done < <(grep -rlE -e '/- bound -/|^ *-- BEGIN bound$|msg\.length < 2 \^ 63' proofs/Rind/{Aarch64,Armv7,Portable,Mcu})
+if grep -rnE -e '/- bound -/|-- (BEGIN|END) bound|-- unbound: ' proofs/Rind/{Aarch64,Armv7,Portable,Mcu} >&2; then
+    echo "admin/prove: a copy still holds x86_64's bound on a slice" >&2
+    exit 1
 fi
 
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
@@ -7317,8 +7209,8 @@ lean_proof_files() {
 }
 
 # `proofs/` pins the toolchain and Mathlib.
-# A host that skipped the vectors or ran on Windows has no key to save.
-if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
+# A host that skipped the vectors has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z $changed ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
     python3 admin/lean_dependencies.py --described >"$out/lean-described"
@@ -7328,7 +7220,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     mapfile -t wrote <"$out/aeneas-wrote"
     mapfile -d '' -t templates < <(find "${wrote[@]}" -name '*External_Template.lean' -print0)
     result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/git_env.py admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/kraken-objects admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
@@ -7353,7 +7245,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
 fi
 [[ -z $key_only ]] || exit 0
 if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean && -z $changed ]]; then
-    if [[ -n ${RIND_WINDOWS_SHELL:-} || ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
+    if [[ ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
         ! files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" | cmp - "$out/kernel-replay/checked"; then
         echo "admin/prove: no matching local replay, run admin/prove lean" >&2
         exit 1
@@ -7498,9 +7390,7 @@ summary_workers=--workers=$(jobs_fitting 2 4 8)
 # A stale summary fails the run at its end, after the spec tests still run.
 summary_failed=
 if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
-    if [[ -z ${RIND_WINDOWS_SHELL:-} ]]; then
-        files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
-    fi
+    files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     python3 admin/lean_dependencies.py "$summary_workers" "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
 elif [[ -n $bv_lrat && -n $changed ]] && due_verdicts; then
     # The change answers for a verdict it can reach, or for every one where it

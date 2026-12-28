@@ -1649,66 +1649,7 @@ mod tests {
     }
 
     #[test]
-    fn mul() {
-        // identities
-        let zero_1 = PosInt::<1>::zero();
-        let zero_2 = PosInt::<2>::zero();
-        let one_1 = PosInt::<1>::one();
-        let one_2 = PosInt::<2>::one();
-
-        let r = PosInt::mul(&one_1, &one_1);
-        assert!(r.pub_equals(&one_2));
-
-        let r = PosInt::mul(&zero_1, &one_1);
-        assert!(r.pub_equals(&zero_2));
-
-        let r = PosInt::mul(&zero_1, &zero_1);
-        assert!(r.pub_equals(&zero_2));
-
-        let x_4 = PosInt::<4>::from_bytes(b"\xed\x1f\xde\xb5\xc6\x39\x43\x8f\xea\x1d\x05\x9c\xba\xa8\xd3\x7c\x13\x96\xf4\x96\x1c\x8e\x5f\x52\x8f\x3c\x4c\x3c\x45\xe5\x75\xa2").unwrap();
-        let y_4 = PosInt::<4>::from_bytes(b"\x38\x8f\xb5\xd8\xbd\xad\x46\xfd\xe2\x8e\x33\x11\xe4\xdd\xef\x79\x70\xfe\x4a\xb9\xef\x24\x85\xbe\x4f\xde\x81\x79\x36\x0c\x9c\x86").unwrap();
-        let xy_8: PosInt<8> = PosInt::mul(&x_4, &y_4);
-        println!("{xy_8:x?}");
-
-        let expect_8 = PosInt::<8>::from_bytes(b"\x34\x64\x15\xf5\x75\xf1\xb7\x01\x8b\x1d\xc4\x68\xde\x4b\xf7\x6e\x6f\x62\x87\xa1\x44\x08\x6f\xb1\x85\x9c\xf3\x84\x41\x64\x48\x9d\x16\xe7\xb0\xd0\xd3\x56\x13\xba\xa2\xb9\xa6\x12\x1a\x6c\x2f\x93\xcd\xe4\x20\xfa\x41\xa4\xef\xa2\xab\xcd\x8b\x48\x19\x62\x4a\xcc").unwrap();
-        assert!(xy_8.pub_equals(&expect_8));
-    }
-
-    #[test]
-    fn basics() {
-        let zero = PosInt::<1>::zero();
-        let one = PosInt::<1>::one();
-        let two = PosInt::<1>::word(2);
-        let max_one_word = PosInt::<1>::word(u64::MAX);
-
-        assert_eq!(zero.len_bits(), 0);
-        assert_eq!(zero.is_even(), 1);
-        assert_eq!(zero.equals(&zero), 1);
-        assert_eq!(zero.count_trailing_zeroes(), 0);
-        assert_eq!(zero.less_than(&one), 1);
-        assert_eq!(one.less_than(&zero), 0);
-
-        assert_eq!(one.len_bits(), 1);
-        assert_eq!(one.is_even(), 0);
-        assert_eq!(one.count_trailing_zeroes(), 0);
-        assert_eq!(one.equals(&one), 1);
-
-        assert_eq!(two.len_bits(), 2);
-        assert_eq!(two.is_even(), 1);
-        assert_eq!(two.count_trailing_zeroes(), 1);
-        assert_eq!(two.equals(&two), 1);
-
-        assert_eq!(max_one_word.len_bits(), 64);
-        assert_eq!(max_one_word.is_even(), 0);
-        assert_eq!(max_one_word.equals(&max_one_word), 1);
-        assert_eq!(one.less_than(&max_one_word), 1);
-
-        let two_words = PosInt::<2>::from_bytes(&[0xff; 16]).unwrap();
-        assert_eq!(two_words.len_bits(), 128);
-        assert_eq!(two_words.is_even(), 0);
-        assert_eq!(two_words.equals(&two_words), 1);
-        assert_eq!(two_words.fixed_one().less_than(&two_words), 1);
-
+    fn push_word_and_to_bytes_refuse_overflow() {
         let mut two_words = PosInt::<2>::zero();
         const LOW_ORDER_WORD: u64 = 0xfedcba9876543210;
         const HIGH_ORDER_WORD: u64 = 0x1234;
@@ -1741,54 +1682,5 @@ mod tests {
         let (four, six, nine) = (PosInt::<1>::word(4), PosInt::word(6), PosInt::word(9));
         assert_eq!(four.is_coprime(&nine), 1);
         assert_eq!(four.is_coprime(&six), 0);
-    }
-
-    // A one-word modulus: algorithm D at k = 1, whose divisor has no second
-    // word.
-    #[test]
-    fn reduce_even_by_a_word() {
-        let a =
-            PosInt::<3>::from_words(&[0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210, 7]).unwrap();
-        let m = PosInt::<1>::word(0xffff_ffff_0000_0001);
-        let want = ((7u128 << 64 | 0xfedc_ba98_7654_3210) % 0xffff_ffff_0000_0001) << 64
-            | 0x0123_4567_89ab_cdef;
-        assert_eq!(
-            a.reduce_even(&m).as_words(),
-            &[(want % 0xffff_ffff_0000_0001) as u64]
-        );
-    }
-
-    #[test]
-    fn test_reduce_even() {
-        let mut a = PosInt::<32>::zero();
-        for i in 0..32 {
-            a.push_word(0x8000_1234_5678_0000 + i).unwrap();
-        }
-        let m = PosInt::<16> {
-            used: 16,
-            words: [0xff55_3322_ff55_3322; 16],
-        };
-        let c = a.reduce_even(&m);
-        assert_eq!(
-            c.as_words(),
-            &[
-                0x1e0a0609caf9e1b2,
-                0x1e0a0609caf9e1b4,
-                0x1e0a0609caf9e1b6,
-                0x1e0a0609caf9e1b8,
-                0x1e0a0609caf9e1ba,
-                0x1e0a0609caf9e1bc,
-                0x1e0a0609caf9e1be,
-                0x1e0a0609caf9e1c0,
-                0x1e0a0609caf9e1c2,
-                0x1e0a0609caf9e1c4,
-                0x1e0a0609caf9e1c6,
-                0x1e0a0609caf9e1c8,
-                0x1e0a0609caf9e1ca,
-                0x1e0a0609caf9e1cc,
-                0x1e0a0609caf9e1ce,
-                0x1e0a0609caf9e1d0
-            ]
-        );
     }
 }

@@ -1,8 +1,6 @@
 use std::hint::black_box;
 
-mod common;
-
-use common::{AEAD_ROWS, Aead, Dit};
+use rind_bench_common::{AEAD_ROWS, Aead, Dit};
 
 /// Each seal draws a fresh random nonce, as a randomized-nonce key must.
 const KEY: [u8; 32] = [0; 32];
@@ -32,7 +30,7 @@ fn test_rind_chacha(
 /// A key and the buffer it seals in place each call: the same buffer, so a
 /// call times the cipher alone, without an allocation or a copy of the
 /// input. Its room for rind's appended tag keeps sealing from reallocating.
-/// A `Vec`, which rind appends to, so unlike a `common::Buf` it starts wherever
+/// A `Vec`, which rind appends to, so unlike a `rind_bench_common::Buf` it starts wherever
 /// the allocator puts it.
 struct Seal<K> {
     key: K,
@@ -54,8 +52,8 @@ impl<K> Seal<K> {
 
 mod xchacha20poly1305 {
     mod rind {
-        #[swole::bench(setup = crate::common::dit)]
-        fn key(_: &crate::common::Dit<()>) {
+        #[swole::bench(setup = rind_bench_common::dit)]
+        fn key(_: &rind_bench_common::Dit<()>) {
             std::hint::black_box(::rind::aead::RandomizedNonceKey::new(std::hint::black_box(
                 &super::KEY,
             )));
@@ -119,7 +117,7 @@ mod xchacha20poly1305 {
 }
 
 mod xchacha20poly1305_open {
-    use common::{Open, restore_dit};
+    use rind_bench_common::{Open, restore_dit};
 
     use super::*;
 
