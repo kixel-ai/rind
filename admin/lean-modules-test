@@ -308,12 +308,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     def manifest(**revisions):
         write(root / "proofs/lake-manifest.json", json.dumps({"packages": [{"name": n, "rev": r} for n, r in revisions.items()]}))
 
-    # The lock holds every crate admin/prove translates.
+    # The lock holds every crate admin/prove translates, or a stand-in direct dependency when there are none.
     sys.path.insert(0, str(ROOT / "admin"))
     from lean_dependencies import translated_crates
 
     def crate(translated="1", dev="1"):
-        crates = {name: translated for name in translated_crates()}
+        crates = {name: translated for name in translated_crates() or ("dep",)}
         write(root / "Cargo.toml", '[workspace.package]\nversion = "1"\n')
         write(root / "rind/Cargo.toml", '[package]\nname = "rind"\nversion = "1"\n[dependencies]\n'
               + "".join(f'{name} = "{v}"\n' for name, v in sorted(crates.items())) + f'[dev-dependencies]\ndev = "{dev}"\n')
