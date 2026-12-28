@@ -28,7 +28,7 @@
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
 # (default 20G), on the resident set of its whole process group. On azure-arm
-# nanoda used 19.06 GiB for the AArch64 Argon2 boundary proofs, and even
+# nanoda peaked at 19.06 GiB, on boundary proofs since deleted, and
 # individual roots exceeded 15 GiB. A helper samples RSS with `ps` and kills
 # the group at the cap on Linux and macOS whether or not systemd runs.
 # A host without `fork` or `ps` fails before the

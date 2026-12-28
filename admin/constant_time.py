@@ -20,7 +20,6 @@ STATUSES = {
     "proven": ("proven", "every assembly routine that takes a secret has a constant-time proof on audited, human-written models"),
     "unaudited": ("proven, unaudited", "every assembly routine that takes a secret has a constant-time proof, but some of those proofs rest on unaudited models"),
     "tested": ("tested", "tests or binary analysis check it, and some assembly that takes a secret has no constant-time proof"),
-    "exception": ("exception", "the algorithm’s standard requires memory addresses that depend on a secret. On Linux, tests check the rest"),
     "public": ("no secret", "the operation takes no secret"),
     "unchecked": ("unchecked", "no constant-time check covers this code on this operating system and CPU"),
 }
@@ -31,7 +30,7 @@ RULE = (
     "Those tests run only on Linux, so macOS shows as unchecked."
 )
 
-FIELDS = {"operations", "status", "primitives", "arch", "cpu", "routines", "proofs", "note"}
+FIELDS = {"operations", "status", "primitives", "arch", "cpu", "routines", "proofs"}
 
 
 class Refused(ValueError):
@@ -62,7 +61,6 @@ CHECKS = {
     "RSA signing and key generation": "rsa2048_sign rsa2048_pss",
     "Key encodings": ("rind/src/high/signature/any.rs", "low::ct::secret_slice("),
     "HPKE": "hpke",
-    "Argon2id": "argon2",
 }
 
 # Verification and public-key parsing take only public inputs. Match the
@@ -144,7 +142,6 @@ def load(rows, features, root=ROOT, path=None):
         need(status != "proven" or e.get("routines"), "a proven status names the routines its audited theorems cover")
         need(status != "unaudited" or e.get("proofs"), "an unaudited status cites its Lean proofs")
         need(arch or status not in ("proven", "unaudited"), "a proof covers one architecture's assembly")
-        need((status == "exception") == bool(e.get("note", "").strip()), "an exception, and nothing else, has a note saying why")
         for routine in e.get("routines", []):
             need(routine in theorems[arch], f"ALGORITHMS.md names no {arch} constant-time theorem for {routine}")
         for proof in e.get("proofs", []):
@@ -164,9 +161,8 @@ def entry_for(entries, row, arch, os_name, cpuid):
         if e.get("arch", arch) == arch
         and all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", []))
         and any(fnmatch.fnmatchcase(row, pattern) for pattern in e["operations"])
-        # The checks run on Linux. What takes no secret, or cannot be constant
-        # time, is so everywhere.
-        and (os_name == "linux" or e["status"] in ("public", "exception"))
+        # The checks run on Linux. What takes no secret does so everywhere.
+        and (os_name == "linux" or e["status"] == "public")
     ]
     if len(found) > 1:
         raise Refused(f"{TABLE}: {len(found)} entries cover {row} on one host")
@@ -198,7 +194,6 @@ def site(entries):
                 "status": e["status"],
                 "evidence": evidence(e),
                 "primitive": e["primitives"][0],
-                **({"note": e["note"]} if "note" in e else {}),
             }
             for e in entries
         ],

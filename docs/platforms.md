@@ -332,7 +332,7 @@ one-shot calls still use HACL*'s Poly1305 by default.
 
   Weekly, `admin/ctgrind thumbv6m` repeats most of the second under memcheck:
   RSA's CRT and padding checks, ML-DSA's signing loop, ML-KEM's noise sampling,
-  Argon2id, and other operations through rind's public API. It leaves out RSA
+  and other operations through rind's public API. It leaves out RSA
   key generation, sees only the paths its cases take, and runs a build with
   ctgrind's marks, not the one that ships.
   Neither covers another compiler, `opt-level`,

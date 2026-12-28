@@ -204,6 +204,6 @@ printf '%s' 'Av9paRCkAHn///cAAP8AAAIK' | base64 -d >"$corpus/secp256r1-hybrid"
 # 32-byte seed, 64 bytes of randomness, edit and key.
 corpus=fuzz/corpus/symmetric_kdf
 mkdir -p "$corpus"
-for selector in {0..12}; do
+for selector in {0..11}; do
     { printf %b "\\x$(printf %02x "$selector")"; head -c 128 /dev/zero; } >"$corpus/$selector-zero"
 done

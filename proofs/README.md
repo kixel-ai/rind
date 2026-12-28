@@ -36,8 +36,8 @@ fixture and root-group results for con-leche and lean4lean.
 
 For a branch, run `RIND_PROVE_BUDGET_MINUTES=650 just prove external-kernels`
 on Linux. The weekly job runs on `public-async-arm64` on main. A hosted branch
-dispatch has only 16 GB, while nanoda used 19.06 GiB on the AArch64 Argon2
-proofs. The local four-hour default can also stop the run early. The budget
+dispatch has only 16 GB, while nanoda has peaked at 19.06 GiB, on proofs
+since deleted. The local four-hour default can also stop the run early. The budget
 above leaves time for setup within `just prove`'s twelve hours.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean

@@ -9,9 +9,9 @@ mode=${1:-}
     exit 2
 }
 
-# These files were copies of the x86_64 Poly1305 proof family.  The aarch64
-# backend now proves the scalar implementation directly, so they are retired
-# outputs even though an older checkout may still contain them.
+# Copies admin/prove no longer writes, which an older checkout may still hold
+# and Lake would build. The aarch64 backend proves the scalar Poly1305 directly
+# rather than copying x86_64's proofs, and rind dropped Argon2id.
 retired=(
     proofs/Rind/Aarch64/Poly1305Fold.lean
     proofs/Rind/Aarch64/Poly1305Init.lean
@@ -19,6 +19,7 @@ retired=(
     proofs/Rind/Aarch64/Poly1305Powers.lean
     proofs/Rind/Aarch64/Poly1305Setup.lean
     proofs/Rind/Aarch64/Poly1305Update.lean
+    proofs/Rind/Argon2/CtEqual.lean
 )
 # So are these copies of the SLH-DSA proofs, which rind dropped.
 retired_slhdsa=(
@@ -31,11 +32,15 @@ if [[ $mode == --clean ]]; then
     for path in "${retired[@]}"; do
         [[ -f $path && ! -L $path ]] || continue
         # A tracked file is never a generated copy, even if a broad ignore
-        # rule happens to match it. Retired Poly1305 names are owned by this
-        # manifest even after their ignore entries were removed.
+        # rule happens to match it. Retired names are owned by this manifest
+        # even after their ignore entries were removed.
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
-        grep -qxF -- 'namespace rind.aarch64.poly_simd' "$path" || continue
-        grep -qF -- 'low.generic.poly1305_simd' "$path" || continue
+        if [[ $path == proofs/Rind/Argon2/* ]]; then
+            grep -qxF -- 'namespace rind.argon2' "$path" || continue
+        else
+            grep -qxF -- 'namespace rind.aarch64.poly_simd' "$path" || continue
+            grep -qF -- 'low.generic.poly1305_simd' "$path" || continue
+        fi
         printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
         rm -f -- "$path"
     done
@@ -50,7 +55,7 @@ if [[ $mode == --clean ]]; then
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops,{X86_64,Aarch64,Armv7,Portable}/SlhDsa}/{Funs,Types,Kernels}.lean; do
+    for path in proofs/Rind/{Argon2,Argon2Avx2,Argon2Neon,Argon2Ssse3,Argon2Avx512,Sha256x8Ops,{X86_64,Aarch64,Armv7,Portable}/SlhDsa}/{Funs,Types,Kernels}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
@@ -78,7 +83,6 @@ Rind.X86_64.* Rind.Aarch64
 Rind.X86_64.* Rind.Armv7
 Rind.X86_64.* Rind.Mcu
 Rind.X86_64.* Rind.Portable
-Rind.X86_64.* Rind.Argon2
 Rind.X86_64.QuicDispatch Rind.X86_64.ChaChaApi.QuicDispatch
 Rind.X86_64.AeadDispatch Rind.X86_64.ChaChaApi.AeadDispatch
 Rind.X86_64.ChaChaQuic Rind.X86_64.ChaChaApi.ChaChaQuic
