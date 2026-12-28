@@ -78,7 +78,7 @@ pin = "admin/import-hacl"
 license_from = "rind/src/low/x86_64/hacl/aes*.s"
 license_note = "; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0"
 use = '''
-dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming Poly1305, for
+copied, from libcrux-poly1305: the streaming Poly1305, for
 armv7 without NEON and 32-bit portable targets, with its final mask behind a
 value barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and
 QUIC header protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and

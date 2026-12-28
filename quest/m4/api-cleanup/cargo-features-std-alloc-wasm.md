@@ -14,7 +14,7 @@ Non-goals: replacing `rind/build.rs`'s `rind_std` OS detection with an explicit 
 ## Plan
 
 Trimmed 2026-12-26 (W8-P7 adversarial audit, narrowing the 2026-12-25 feature audit):
-- ✅ Add explicit additive `alloc` (default-on, symmetric + classical ECC allocator-free) and opt-in `wasm_js = ["getrandom/wasm_js"]`, keeping `rind/build.rs`'s `rind_std` for hosted OS `std_detect` instead of hand-rolling 6-OS unsafe AArch64 CPU detection FFI, and relying on [delete-crabgrind](/quest/m2/delete-crabgrind.md) and [delete-libcrux-and-cfg-if-from-rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) beforehand (rejected: reimplementing `std_detect` across Linux/Android/Apple/Windows/FreeBSD/OpenBSD in unsafe `no_std` FFI just to replace `rind_std`; adding a dedicated bare-metal binary-link CI fixture crate; keeping `alloc` unconditional).
+- ✅ Add explicit additive `alloc` (default-on, symmetric + classical ECC allocator-free) and opt-in `wasm_js = ["getrandom/wasm_js"]`, keeping `rind/build.rs`'s `rind_std` for hosted OS `std_detect` instead of hand-rolling 6-OS unsafe AArch64 CPU detection FFI, and relying on [delete-crabgrind](/quest/m2/delete-crabgrind.md) beforehand (rejected: reimplementing `std_detect` across Linux/Android/Apple/Windows/FreeBSD/OpenBSD in unsafe `no_std` FFI just to replace `rind_std`; adding a dedicated bare-metal binary-link CI fixture crate; keeping `alloc` unconditional).
 
 Implementation steps:
 
@@ -35,7 +35,6 @@ Implementation steps:
 
 ## Required
 
-- [Delete libcrux-hacl-rs, libcrux-macros, and cfg-if from rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) - removes `libcrux-hacl-rs` before wiring `alloc` so `rind` never forwards `libcrux-hacl-rs/alloc`
 - [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - removes `crabgrind` and moves `__ctgrind` off Cargo features onto `--cfg rind_ctgrind` before finalizing `rind`'s feature surface
 
 ## Related

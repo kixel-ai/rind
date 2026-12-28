@@ -20,11 +20,9 @@ pub(crate) use Hacl as Poly1305;
     any(target_pointer_width = "64", rind_poly1305_32)
 ))]
 pub(crate) use Poly1305 as Unbounded;
-#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-use libcrux_hacl_rs::streaming_types::error_code;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-use super::mac_poly1305::{self, state_t};
+use super::mac_poly1305::{self, error_code, state_t};
 #[cfg(all(
     rind_backend = "portable",
     target_pointer_width = "64",

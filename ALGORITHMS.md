@@ -354,13 +354,13 @@ including the proof and test inputs that differ from the shipped code.
 
 - **Pin** [`f557259007db`](admin/import-hacl)
 - **License** Apache-2.0; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0
-- **Use** dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming
-  Poly1305, for armv7 without NEON and 32-bit portable targets, with its final mask behind a value
-  barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and QUIC header
-  protection and for x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and every length
-  without SSSE3, and armv7's ChaCha20 state setup, and every ChaCha20 length on the portable
-  backend; copied, by `admin/import-hacl`: Vale's x86_64 AES-GCM assembly, as Rust naked functions;
-  copied, by `admin/import-proof-quotes`: its Vale proof excerpts quoted in
+- **Use** copied, from libcrux-poly1305: the streaming Poly1305, for armv7 without NEON and 32-bit
+  portable targets, with its final mask behind a value barrier; copied, from
+  libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and QUIC header protection and for
+  x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and every length without SSSE3, and
+  armv7's ChaCha20 state setup, and every ChaCha20 length on the portable backend; copied, by
+  `admin/import-hacl`: Vale's x86_64 AES-GCM assembly, as Rust naked functions; copied, by
+  `admin/import-proof-quotes`: its Vale proof excerpts quoted in
   `proofs/Rind/X86_64/ValeAesGcm.lean`
 - **Verification** [F\*
   proofs](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) of

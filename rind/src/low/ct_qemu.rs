@@ -59,18 +59,24 @@ pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
             r
         }};
     }
-    cfg_if::cfg_if! {
-        if #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))] {
-            // An unallocated hint, in ARM and A64.
-            between!("hint #82", "hint #83")
-        } else if #[cfg(target_arch = "x86")] {
-            // The multi-byte NOP, which reads neither its register nor the
-            // memory its operand names.
-            between!("nop dword ptr [eax + 82]", "nop dword ptr [eax + 83]")
-        } else {
-            let _ = f;
-            unreachable!("admin/ct-qemu has no mark for this target")
-        }
+    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    {
+        // An unallocated hint, in ARM and A64.
+        between!("hint #82", "hint #83")
+    }
+    #[cfg(all(
+        not(any(rind_backend = "arm", rind_backend = "aarch64")),
+        target_arch = "x86"
+    ))]
+    {
+        // The multi-byte NOP, which reads neither its register nor the
+        // memory its operand names.
+        between!("nop dword ptr [eax + 82]", "nop dword ptr [eax + 83]")
+    }
+    #[cfg(not(any(rind_backend = "arm", rind_backend = "aarch64", target_arch = "x86")))]
+    {
+        let _ = f;
+        unreachable!("admin/ct-qemu has no mark for this target")
     }
 }
 

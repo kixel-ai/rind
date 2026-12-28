@@ -1,93 +1,108 @@
 // Written for Graviola by Joe Birr-Pixton, 2025.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-cfg_if::cfg_if! {
-    if #[cfg(feature = "__ctgrind")] {
-        use crabgrind::{memcheck, valgrind};
-        use core::mem::size_of_val;
+#[cfg(any(feature = "__ctgrind", test))]
+use core::mem::size_of_val;
 
-        #[inline]
-        pub(crate) fn secret_slice<T>(v: &mut [T]) {
-            if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-                memcheck::mark_memory(
-                    v.as_mut_ptr().cast(),
-                    size_of_val(v),
-                    memcheck::MemState::Undefined,
-                )
-                .expect("it fails only outside valgrind, which the mode check rules out");
-            }
-        }
+#[cfg(feature = "__ctgrind")]
+use crabgrind::{memcheck, valgrind};
 
-        #[inline]
-        pub(crate) fn public_slice<T>(v: &mut [T]) {
-            if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-                memcheck::mark_memory(
-                    v.as_mut_ptr().cast(),
-                    size_of_val(v),
-                    memcheck::MemState::Defined,
-                )
-                .expect("it fails only outside valgrind, which the mode check rules out");
-            }
-        }
+#[cfg(all(not(feature = "__ctgrind"), test))]
+use super::ct_binsec::{classify, declassify};
 
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_secret<T>(mut v: T) -> T {
-            secret_slice(core::slice::from_mut(&mut v));
-            v
-        }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_public<T>(mut v: T) -> T {
-            public_slice(core::slice::from_mut(&mut v));
-            v
-        }
-    } else if #[cfg(test)] {
-        // `admin/ct-binsec` replaces these markers with fresh secret or
-        // public values, so BINSEC checks the policy valgrind does.
-        use super::ct_binsec::{classify, declassify};
-        use core::mem::size_of_val;
-
-        #[inline]
-        pub(crate) fn secret_slice<T>(v: &mut [T]) {
-            classify(v.as_mut_ptr().cast(), size_of_val(v));
-        }
-
-        #[inline]
-        pub(crate) fn public_slice<T>(v: &mut [T]) {
-            declassify(v.as_mut_ptr().cast(), size_of_val(v));
-        }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_secret<T>(mut v: T) -> T {
-            classify((&raw mut v).cast(), size_of_val(&v));
-            v
-        }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_public<T>(mut v: T) -> T {
-            declassify((&raw mut v).cast(), size_of_val(&v));
-            v
-        }
-    } else {
-        // Uninstrumented: these do nothing.
-        #[inline]
-        pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
-
-        #[inline]
-        pub(crate) fn public_slice<T>(_v: &mut [T]) {}
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_secret<T>(v: T) -> T { v }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_public<T>(v: T) -> T { v }
+#[cfg(feature = "__ctgrind")]
+#[inline]
+pub(crate) fn secret_slice<T>(v: &mut [T]) {
+    if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
+        memcheck::mark_memory(
+            v.as_mut_ptr().cast(),
+            size_of_val(v),
+            memcheck::MemState::Undefined,
+        )
+        .expect("it fails only outside valgrind, which the mode check rules out");
     }
+}
+
+#[cfg(feature = "__ctgrind")]
+#[inline]
+pub(crate) fn public_slice<T>(v: &mut [T]) {
+    if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
+        memcheck::mark_memory(
+            v.as_mut_ptr().cast(),
+            size_of_val(v),
+            memcheck::MemState::Defined,
+        )
+        .expect("it fails only outside valgrind, which the mode check rules out");
+    }
+}
+
+#[cfg(feature = "__ctgrind")]
+#[inline]
+#[must_use]
+pub(crate) fn into_secret<T>(mut v: T) -> T {
+    secret_slice(core::slice::from_mut(&mut v));
+    v
+}
+
+#[cfg(feature = "__ctgrind")]
+#[inline]
+#[must_use]
+pub(crate) fn into_public<T>(mut v: T) -> T {
+    public_slice(core::slice::from_mut(&mut v));
+    v
+}
+
+// `admin/ct-binsec` replaces these markers with fresh secret or
+// public values, so BINSEC checks the policy valgrind does.
+#[cfg(all(not(feature = "__ctgrind"), test))]
+#[inline]
+pub(crate) fn secret_slice<T>(v: &mut [T]) {
+    classify(v.as_mut_ptr().cast(), size_of_val(v));
+}
+
+#[cfg(all(not(feature = "__ctgrind"), test))]
+#[inline]
+pub(crate) fn public_slice<T>(v: &mut [T]) {
+    declassify(v.as_mut_ptr().cast(), size_of_val(v));
+}
+
+#[cfg(all(not(feature = "__ctgrind"), test))]
+#[inline]
+#[must_use]
+pub(crate) fn into_secret<T>(mut v: T) -> T {
+    classify((&raw mut v).cast(), size_of_val(&v));
+    v
+}
+
+#[cfg(all(not(feature = "__ctgrind"), test))]
+#[inline]
+#[must_use]
+pub(crate) fn into_public<T>(mut v: T) -> T {
+    declassify((&raw mut v).cast(), size_of_val(&v));
+    v
+}
+
+// Uninstrumented: these do nothing.
+#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[inline]
+pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
+
+#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[inline]
+pub(crate) fn public_slice<T>(_v: &mut [T]) {}
+
+#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[inline]
+#[must_use]
+pub(crate) fn into_secret<T>(v: T) -> T {
+    v
+}
+
+#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[inline]
+#[must_use]
+pub(crate) fn into_public<T>(v: T) -> T {
+    v
 }
 
 /// `x`, unchanged, but hidden from the optimiser, which can then neither tell
@@ -127,57 +142,56 @@ pub(crate) trait Opaque: Copy {
     fn opaque(self) -> Self;
 }
 
-cfg_if::cfg_if! {
-    // An empty `asm!` hides a register's value at no cost, where the compiler
-    // takes inline assembly (`rind_asm`, build.rs): the value stays in the register it is tied to, so
-    // the compiler can neither see it nor move it anywhere a branch could
-    // rebuild it. `black_box` is only a best-effort hint, and works through
-    // memory.
-    if #[cfg(all(rind_asm, not(miri)))] {
-        #[inline(always)]
-        #[allow(
-            clippy::allow_attributes,
-            asm_sub_register,
-            reason = "the operand appears only in a comment, so no register width is printed"
-        )]
-        fn opaque_u32(mut v: u32) -> u32 {
-            // SAFETY: the assembly is empty, so it reads, writes, and
-            // clobbers nothing but returns `v` in the register it took it in.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
-
-        #[inline(always)]
-        #[cfg(target_pointer_width = "64")]
-        fn opaque_u64(mut v: u64) -> u64 {
-            // SAFETY: as in `opaque_u32`.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
-
-        // A 64-bit word takes two of these targets' 32-bit registers.
-        #[inline(always)]
-        #[cfg(not(target_pointer_width = "64"))]
-        fn opaque_u64(v: u64) -> u64 {
-            (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
-        }
-    } else {
-        // WebAssembly's inline assembly is unstable, as PowerPC's is before
-        // Rust 1.95, and Miri runs none.
-        #[inline(always)]
-        fn opaque_u32(v: u32) -> u32 {
-            core::hint::black_box(v)
-        }
-
-        #[inline(always)]
-        fn opaque_u64(v: u64) -> u64 {
-            core::hint::black_box(v)
-        }
+// An empty `asm!` hides a register's value at no cost, where the compiler
+// takes inline assembly (`rind_asm`, build.rs): the value stays in the register it is tied to, so
+// the compiler can neither see it nor move it anywhere a branch could
+// rebuild it. `black_box` is only a best-effort hint, and works through
+// memory.
+#[cfg(all(rind_asm, not(miri)))]
+#[inline(always)]
+#[allow(
+    clippy::allow_attributes,
+    asm_sub_register,
+    reason = "the operand appears only in a comment, so no register width is printed"
+)]
+fn opaque_u32(mut v: u32) -> u32 {
+    // SAFETY: the assembly is empty, so it reads, writes, and
+    // clobbers nothing but returns `v` in the register it took it in.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
     }
+    v
+}
+
+#[cfg(all(rind_asm, not(miri), target_pointer_width = "64"))]
+#[inline(always)]
+fn opaque_u64(mut v: u64) -> u64 {
+    // SAFETY: as in `opaque_u32`.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+    }
+    v
+}
+
+// A 64-bit word takes two of these targets' 32-bit registers.
+#[cfg(all(rind_asm, not(miri), not(target_pointer_width = "64")))]
+#[inline(always)]
+fn opaque_u64(v: u64) -> u64 {
+    (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
+}
+
+// WebAssembly's inline assembly is unstable, as PowerPC's is before
+// Rust 1.95, and Miri runs none.
+#[cfg(not(all(rind_asm, not(miri))))]
+#[inline(always)]
+fn opaque_u32(v: u32) -> u32 {
+    core::hint::black_box(v)
+}
+
+#[cfg(not(all(rind_asm, not(miri))))]
+#[inline(always)]
+fn opaque_u64(v: u64) -> u64 {
+    core::hint::black_box(v)
 }
 
 macro_rules! opaque_via {

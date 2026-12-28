@@ -4,64 +4,48 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // ChaCha20's state setup, from HACL*'s verified `Hacl_Chacha20` as
-// libcrux-chacha20poly1305 0.0.10 ships it (`src/hacl/chacha20.rs`), less
-// the module paths, since libcrux does not export them. The keystream is
-// aws-lc's, in `chacha_armv4`, which measured faster than HACL*'s block
-// function at every message length. QUIC header protection's lone block
+// libcrux-chacha20poly1305 0.0.10 ships it (`src/hacl/chacha20.rs`), with its
+// endian helper inlined and its three setup loops written as plain Rust loops
+// so `rind` takes no `libcrux-hacl-rs` or `libcrux-macros` dependency. The
+// keystream is aws-lc's, in `chacha_armv4`, which measured faster than HACL*'s
+// block function at every message length. QUIC header protection's lone block
 // skips this setup and runs HACL*'s rounds in `generic::chacha20`, which took
 // 0.79 of `chacha_armv4`'s time for it on a Neoverse-N2.
-
-#![allow(
-    non_snake_case,
-    non_upper_case_globals,
-    non_camel_case_types,
-    reason = "HACL*'s extracted code keeps its C names"
-)]
-#![allow(
-    unused_assignments,
-    unreachable_patterns,
-    reason = "HACL*'s extracted code is kept as libcrux ships it"
-)]
-
-use libcrux_hacl_rs::prelude::*;
-use libcrux_macros as krml;
 
 use super::chacha_armv4::chacha20_ctr32;
 use super::cpu::HaveNeon;
 
+#[expect(
+    non_upper_case_globals,
+    reason = "keeps the HACL* constant name referenced by proofs/"
+)]
 pub(crate) const chacha20_constants: [u32; 4] =
     [0x61707865u32, 0x3320646eu32, 0x79622d32u32, 0x6b206574u32];
 
+#[inline]
 #[expect(
     clippy::indexing_slicing,
-    reason = "ctx is 16 words, k 32 bytes and n 12, as ChaCha20::new passes them, so the unrolled loops' i < 4, 8 \
-              and 3 index ctx[..4], ctx[4..12] and ctx[13..16]"
+    reason = "chacha20_init passes at least 4 bytes from the 32-byte key or 12-byte nonce"
+)]
+fn load32_le(b: &[u8]) -> u32 {
+    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "ctx is 16 words, k 32 bytes and n 12, as ChaCha20::new passes them, so i < 8 \
+              and 3 index ctx[..4], ctx[4..12] and ctx[13..16] and 4 * i + 4 <= 32, 12"
 )]
 fn chacha20_init(ctx: &mut [u32], k: &[u8], n: &[u8], ctr: u32) {
-    krml::unroll_for!(4, "i", 0u32, 1u32, {
-        let x: u32 = (&chacha20_constants)[i as usize];
-        let os: &mut [u32] = &mut (&mut ctx[0usize..])[0usize..];
-        os[i as usize] = x
-    });
-    let uu____0: (&mut [u32], &mut [u32]) = ctx.split_at_mut(4usize);
-    krml::unroll_for!(8, "i", 0u32, 1u32, {
-        let bj: (&[u8], &[u8]) = k.split_at(i.wrapping_mul(4u32) as usize);
-        let u: u32 = lowstar::endianness::load32_le(bj.1);
-        let r: u32 = u;
-        let x: u32 = r;
-        let os: (&mut [u32], &mut [u32]) = uu____0.1.split_at_mut(0usize);
-        os.1[i as usize] = x
-    });
-    ctx[12usize] = ctr;
-    let uu____1: (&mut [u32], &mut [u32]) = ctx.split_at_mut(13usize);
-    krml::unroll_for!(3, "i", 0u32, 1u32, {
-        let bj: (&[u8], &[u8]) = n.split_at(i.wrapping_mul(4u32) as usize);
-        let u: u32 = lowstar::endianness::load32_le(bj.1);
-        let r: u32 = u;
-        let x: u32 = r;
-        let os: (&mut [u32], &mut [u32]) = uu____1.1.split_at_mut(0usize);
-        os.1[i as usize] = x
-    })
+    ctx[..4].copy_from_slice(&chacha20_constants);
+    for i in 0..8 {
+        ctx[4 + i] = load32_le(&k[4 * i..]);
+    }
+    ctx[12] = ctr;
+    for i in 0..3 {
+        ctx[13 + i] = load32_le(&n[4 * i..]);
+    }
 }
 
 pub(crate) struct ChaCha20 {

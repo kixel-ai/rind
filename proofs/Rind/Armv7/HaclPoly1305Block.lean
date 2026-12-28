@@ -320,19 +320,20 @@ theorem block_mul (a0 a1 a2 a3 a4 f0 f1 f2 f3 f4 r0 r1 r2 r3 r4 r51 r52 r53 r54 
 /-! ## Loads -/
 
 theorem load64_le_spec (s : Slice U8) (h : 8 ≤ s.length) :
-    libcrux_hacl_rs.lowstar.endianness.load64_le s ⦃ x =>
+    low.portable.mac_poly1305.load64_le s ⦃ x =>
       x.val = rind.spec.poly1305.leNum ((s.val.take 8).map U8.bv) ⦄ := by
-  unfold libcrux_hacl_rs.lowstar.endianness.load64_le
-  step as ⟨t, ht, hl⟩
-  step as ⟨r, hr⟩
-  cases r with
-  | Err e => simp only [Slice.length] at hr hl; simp at hr; omega
-  | Ok a =>
-    obtain ⟨ha, -⟩ := hr
-    simp only [core.result.Result.unwrap, bind_ok, WP.spec_ok]
-    simp only [core.num.U64.from_le_bytes, UScalar.val, BitVec.toNat_cast,
-      rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum, rind.exec.digits_eq]
-    rw [ha, ht, List.slice, List.drop_zero, Nat.sub_zero]
+  unfold low.portable.mac_poly1305.load64_le
+  step*
+  simp only [core.num.U64.from_le_bytes, UScalar.val, BitVec.toNat_cast,
+    rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum, rind.exec.digits_eq]
+  have hs : 8 ≤ s.val.length := h
+  obtain ⟨x0, x1, x2, x3, x4, x5, x6, x7, rest, hx⟩ :
+      ∃ x0 x1 x2 x3 x4 x5 x6 x7 rest, s.val = x0 :: x1 :: x2 :: x3 :: x4 :: x5 :: x6 :: x7 :: rest := by
+    match s.val, hs with
+    | x0 :: x1 :: x2 :: x3 :: x4 :: x5 :: x6 :: x7 :: rest, _ =>
+      exact ⟨x0, x1, x2, x3, x4, x5, x6, x7, rest, rfl⟩
+  simp only [i_post, i1_post, i2_post, i3_post, i4_post, i5_post, i6_post, i7_post, hx]
+  rfl
 
 
 /-! ## Blocks -/
@@ -1014,13 +1015,13 @@ theorem add_key (lo hi u u0 : U64) :
 
 /-- `store64_le` writes a word's little-endian bytes over a slice's first eight. -/
 theorem store64_le_spec (s : Slice U8) (x : U64) (h : 8 ≤ s.length) :
-    libcrux_hacl_rs.lowstar.endianness.store64_le s x ⦃ s' =>
+    low.portable.mac_poly1305.store64_le s x ⦃ s' =>
       s'.val = x.bv.toLEBytes.map (@UScalar.mk UScalarTy.U8) ++ s.val.drop 8 ⦄ := by
-  unfold libcrux_hacl_rs.lowstar.endianness.store64_le
+  unfold low.portable.mac_poly1305.store64_le
   step*
   have hl : (List.map (@UScalar.mk UScalarTy.U8) x.bv.toLEBytes).length = 8 := by
     simp [BitVec.toLEBytes_length]
-  rw [s_post2, s2_post, s1_post, Array.val_to_slice, a_post, Slice.setSlice!_val, rind.spec.setSlice!_zero _ _ (by
+  rw [s_post2, s2_post, s1_post, Array.val_to_slice, a_post, rind.spec.setSlice!_zero _ _ (by
     rw [hl]; exact h), hl]
 
 

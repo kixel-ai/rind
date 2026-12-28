@@ -189,10 +189,10 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
 check_quote Mcu/WordCast items rind/src/low/generic/poly1305_32_words.rs 'fn address(' 'unsafe fn words('
 barrier_items() {
-    items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u64(mut v:' \
-        '        fn opaque_u64(v:' '        fn opaque_u32(v:'
+    items rind/src/low/ct.rs 'fn opaque_u32(mut v:' 'fn opaque_u64(mut v:' \
+        'fn opaque_u64(v:' 'fn opaque_u32(v:'
     # The second `opaque_u64(v:`, which hides the word whole through `black_box`.
-    items <(sed -n '/^        fn opaque_u32(v:/,$p' rind/src/low/ct.rs) '        fn opaque_u64(v:'
+    items <(sed -n '/^fn opaque_u32(v:/,$p' rind/src/low/ct.rs) 'fn opaque_u64(v:'
 }
 check_quote Portable/FunsExternal barrier_items
 check_quote Mcu/FunsExternal barrier_items

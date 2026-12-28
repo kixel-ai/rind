@@ -93,11 +93,8 @@ PINS = [
 # What rind's code takes from each crate it links. A crate missing here fails
 # the check, so a new dependency says what it brings.
 CRATES = {
-    "cfg-if": "a macro for `cfg` blocks",
     "getrandom": "the random source: the operating system's by default",
     "libc": "`getauxval`, for armv7's crypto extension bits",
-    "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 setup and Poly1305 rind copied",
-    "libcrux-macros": "the loop macro in that ChaCha20 setup",
 }
 
 

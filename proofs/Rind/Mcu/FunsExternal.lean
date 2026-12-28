@@ -16,34 +16,34 @@ empty assembly on a 32-bit and a 64-bit word, the two halves a 32-bit target
 hides, and the `black_box` of each where rind has no assembly.
 
 ```rust
-        fn opaque_u32(mut v: u32) -> u32 {
-            // SAFETY: the assembly is empty, so it reads, writes, and
-            // clobbers nothing but returns `v` in the register it took it in.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
+fn opaque_u32(mut v: u32) -> u32 {
+    // SAFETY: the assembly is empty, so it reads, writes, and
+    // clobbers nothing but returns `v` in the register it took it in.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+    }
+    v
+}
 
-        fn opaque_u64(mut v: u64) -> u64 {
-            // SAFETY: as in `opaque_u32`.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
+fn opaque_u64(mut v: u64) -> u64 {
+    // SAFETY: as in `opaque_u32`.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+    }
+    v
+}
 
-        fn opaque_u64(v: u64) -> u64 {
-            (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
-        }
+fn opaque_u64(v: u64) -> u64 {
+    (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
+}
 
-        fn opaque_u32(v: u32) -> u32 {
-            core::hint::black_box(v)
-        }
+fn opaque_u32(v: u32) -> u32 {
+    core::hint::black_box(v)
+}
 
-        fn opaque_u64(v: u64) -> u64 {
-            core::hint::black_box(v)
-        }
+fn opaque_u64(v: u64) -> u64 {
+    core::hint::black_box(v)
+}
 
 ```
 -/

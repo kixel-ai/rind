@@ -30,117 +30,128 @@ namespace rind.armv7.chacha
 
 /-! ## HACL*'s state setup, `low::arm::chacha20` -/
 
-/-- Four bytes, as a list equal to them, read as a little-endian word. -/
-theorem le32_cast (l : List U8) (x0 x1 x2 x3 : U8) (hl : l = [x0, x1, x2, x3]) {h} :
-    (BitVec.fromLEBytes (l.map U8.bv)).cast h = chacha20.le32 x0.bv x1.bv x2.bv x3.bv := by
-  subst hl; rfl
-
 /-- `load32_le` reads the slice's first four bytes as a little-endian word. -/
 theorem load32_le_spec (s : Slice U8) (h : 4 ≤ s.length) :
-    libcrux_hacl_rs.lowstar.endianness.load32_le s ⦃ x =>
+    low.arm.chacha20.load32_le s ⦃ x =>
       x.bv = chacha20.le32 s.val[0]!.bv s.val[1]!.bv s.val[2]!.bv s.val[3]!.bv ⦄ := by
-  unfold libcrux_hacl_rs.lowstar.endianness.load32_le
-  step as ⟨t, ht, hl⟩
-  step as ⟨r, hr⟩
-  cases r with
-  | Err e => simp only [Slice.length] at hr hl; simp at hr; omega
-  | Ok a =>
-    obtain ⟨ha, -⟩ := hr
-    simp only [core.result.Result.unwrap, bind_ok, WP.spec_ok]
-    have hs : 4 ≤ s.val.length := h
-    obtain ⟨x0, x1, x2, x3, rest, hx⟩ : ∃ x0 x1 x2 x3 rest, s.val = x0 :: x1 :: x2 :: x3 :: rest := by
-      match s.val, hs with
-      | x0 :: x1 :: x2 :: x3 :: rest, _ => exact ⟨x0, x1, x2, x3, rest, rfl⟩
-    have hav : a.val = [x0, x1, x2, x3] := by rw [ha, ht, hx]; rfl
-    rw [hx]
-    exact le32_cast a.val x0 x1 x2 x3 hav (h := by simp)
+  unfold low.arm.chacha20.load32_le
+  step*
+  have hs : 4 ≤ s.val.length := h
+  obtain ⟨x0, x1, x2, x3, rest, hx⟩ : ∃ x0 x1 x2 x3 rest, s.val = x0 :: x1 :: x2 :: x3 :: rest := by
+    match s.val, hs with
+    | x0 :: x1 :: x2 :: x3 :: rest, _ => exact ⟨x0, x1, x2, x3, rest, rfl⟩
+  simp only [i_post, i1_post, i2_post, i3_post, hx]
+  rfl
 
 attribute [local step] load32_le_spec
 
-/-- `split_at_mut`, renamed so that `step` uses `sam_spec` for it. -/
-def sam {T : Type} (s : Slice T) (n : Usize) := core.slice.Slice.split_at_mut s n
+theorem chacha20_init_loop0_spec (k : Slice U8) (iter : core.ops.range.Range Usize) (ctx : Slice U32)
+    (F : List (BitVec 32)) (hctx : ctx.length = 16) (hk : k.length = 32)
+    (hs : iter.start.val ≤ 8) (he : iter.end.val = 8)
+    (hF : (List.range' iter.start.val (8 - iter.start.val)).foldl
+      (fun l i => l.set (4 + i) (chacha20.words (k.val.map (·.bv)))[i]!) (ctx.val.map (·.bv)) = F) :
+    low.arm.chacha20.chacha20_init_loop0 iter ctx k ⦃ r => r.length = 16 ∧ r.val.map (·.bv) = F ⦄ := by
+  unfold low.arm.chacha20.chacha20_init_loop0
+  apply loop.spec_decr_nat (fun x => 8 - x.1.start.val)
+    (fun x => x.2.length = 16 ∧ x.1.start.val ≤ 8 ∧ x.1.end.val = 8 ∧
+      (List.range' x.1.start.val (8 - x.1.start.val)).foldl
+        (fun l i => l.set (4 + i) (chacha20.words (k.val.map (·.bv)))[i]!) (x.2.val.map (·.bv)) = F)
+  · rintro ⟨it, st⟩ ⟨hst_len, hs, he, hF⟩
+    simp only at hst_len hs he hF ⊢
+    unfold low.arm.chacha20.chacha20_init_loop0.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      step*
+      · omega
+      refine ⟨by agrind, by agrind, by agrind, ?_, by agrind⟩
+      have hr : List.range' it.start.val (8 - it.start.val) =
+          it.start.val :: List.range' it'.start.val (8 - it'.start.val) := by
+        rw [hst, show 8 - it.start.val = (8 - (it.start.val + 1)) + 1 by agrind]
+        rfl
+      rw [hr, List.foldl_cons] at hF
+      rw [← hF]
+      congr 1
+      simp only [s1_post, Slice.set_val_eq, List.map_set, i3_post]
+      congr 1
+      rw [i2_post, words_getElem! _ _ (by simp [hk]; omega)]
+      simp only [s_post, i1_post, List.getElem!_eq_getElem?_getD, List.getElem?_drop, List.getElem?_map,
+        Nat.add_zero]
+      have h0 : 4 * it.start.val < k.val.length := by simp only [Slice.length] at hk; omega
+      have h1 : 4 * it.start.val + 1 < k.val.length := by simp only [Slice.length] at hk; omega
+      have h2 : 4 * it.start.val + 2 < k.val.length := by simp only [Slice.length] at hk; omega
+      have h3 : 4 * it.start.val + 3 < k.val.length := by simp only [Slice.length] at hk; omega
+      simp [List.getElem?_eq_getElem h0, List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2,
+        List.getElem?_eq_getElem h3]
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      have h8 : it.start.val = 8 := by agrind
+      exact ⟨hst_len, by simpa [h8] using hF⟩
+  · exact ⟨hctx, hs, he, hF⟩
 
-/-- `split_at_mut` with its write-back's length and value stated without
-preconditions, so `simp` can chase them through a chain of write-backs. -/
-theorem sam_spec {T : Type} (s : Slice T) (n : Usize) (h : n ≤ s.length) :
-    sam s n ⦃ (res : Slice T × Slice T) (back : (Slice T × Slice T) → Slice T) =>
-      res.1.length = n.val ∧ res.2.length = s.length - n.val ∧
-      res.1.val = s.val.take n.val ∧ res.2.val = s.val.drop n.val ∧
-      (∀ p, (back p).length = s.length) ∧
-      (∀ p, (back p).val = if p.1.length = n.val ∧ p.2.length = s.length - n.val
-        then p.1.val ++ p.2.val else s.val) ⦄ := by
-  unfold sam core.slice.Slice.split_at_mut
-  simp only [h, ↓reduceDIte, WP.spec_ok]
-  refine ⟨?_, ?_, ?_, ?_, fun p => ?_, fun p => ?_⟩
-  · simp [Slice.length, List.splitAt_eq]; scalar_tac
-  · simp [Slice.length, List.splitAt_eq]
-  · simp [List.splitAt_eq]
-  · simp [List.splitAt_eq]
-  · dsimp only
-    split
-    · rename_i hc
-      simp only [Slice.length, List.splitAt_eq] at hc ⊢
-      simp [List.length_append]; scalar_tac
-    · rfl
-  · dsimp only
-    split
-    · rename_i hc
-      simp only [Slice.length, List.splitAt_eq] at hc ⊢
-      simp_all [List.length_take, List.length_drop]
-    · rename_i hc
-      simp only [Slice.length, List.splitAt_eq] at hc ⊢
-      simp_all [List.length_take, List.length_drop]
+theorem chacha20_init_loop1_spec (n : Slice U8) (iter : core.ops.range.Range Usize) (ctx : Slice U32)
+    (F : List (BitVec 32)) (hctx : ctx.length = 16) (hn : n.length = 12)
+    (hs : iter.start.val ≤ 3) (he : iter.end.val = 3)
+    (hF : (List.range' iter.start.val (3 - iter.start.val)).foldl
+      (fun l i => l.set (13 + i) (chacha20.words (n.val.map (·.bv)))[i]!) (ctx.val.map (·.bv)) = F) :
+    low.arm.chacha20.chacha20_init_loop1 iter ctx n ⦃ r => r.length = 16 ∧ r.val.map (·.bv) = F ⦄ := by
+  unfold low.arm.chacha20.chacha20_init_loop1
+  apply loop.spec_decr_nat (fun x => 3 - x.1.start.val)
+    (fun x => x.2.length = 16 ∧ x.1.start.val ≤ 3 ∧ x.1.end.val = 3 ∧
+      (List.range' x.1.start.val (3 - x.1.start.val)).foldl
+        (fun l i => l.set (13 + i) (chacha20.words (n.val.map (·.bv)))[i]!) (x.2.val.map (·.bv)) = F)
+  · rintro ⟨it, st⟩ ⟨hst_len, hs, he, hF⟩
+    simp only at hst_len hs he hF ⊢
+    unfold low.arm.chacha20.chacha20_init_loop1.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      step*
+      · omega
+      refine ⟨by agrind, by agrind, by agrind, ?_, by agrind⟩
+      have hr : List.range' it.start.val (3 - it.start.val) =
+          it.start.val :: List.range' it'.start.val (3 - it'.start.val) := by
+        rw [hst, show 3 - it.start.val = (3 - (it.start.val + 1)) + 1 by agrind]
+        rfl
+      rw [hr, List.foldl_cons] at hF
+      rw [← hF]
+      congr 1
+      simp only [s1_post, Slice.set_val_eq, List.map_set, i3_post]
+      congr 1
+      rw [i2_post, words_getElem! _ _ (by simp [hn]; omega)]
+      simp only [s_post, i1_post, List.getElem!_eq_getElem?_getD, List.getElem?_drop, List.getElem?_map,
+        Nat.add_zero]
+      have h0 : 4 * it.start.val < n.val.length := by simp only [Slice.length] at hn; omega
+      have h1 : 4 * it.start.val + 1 < n.val.length := by simp only [Slice.length] at hn; omega
+      have h2 : 4 * it.start.val + 2 < n.val.length := by simp only [Slice.length] at hn; omega
+      have h3 : 4 * it.start.val + 3 < n.val.length := by simp only [Slice.length] at hn; omega
+      simp [List.getElem?_eq_getElem h0, List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2,
+        List.getElem?_eq_getElem h3]
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      have h3 : it.start.val = 3 := by agrind
+      exact ⟨hst_len, by simpa [h3] using hF⟩
+  · exact ⟨hctx, hs, he, hF⟩
 
-attribute [local step] sam_spec
-
-/-- `index_mut` from an index, renamed so that `step` uses `ism_spec` for it. -/
-def ism {T : Type} (r : core.ops.range.RangeFrom Usize) (s : Slice T) :=
-  core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut r s
-
-/-- `index_mut` from an index, with its write-back's length. -/
-theorem ism_spec {T : Type} (r : core.ops.range.RangeFrom Usize) (s : Slice T) (h : r.start ≤ s.length) :
-    ism r s ⦃ (s1 : Slice T) (back : Slice T → Slice T) =>
-      s1.val = s.val.drop r.start ∧ s1.length = s.length - r.start.val ∧
-      (∀ s', (back s').length = s.length) ∧
-      ∀ s', (back s').val = s.val.setSlice! r.start.val s'.val ⦄ := by
-  unfold ism core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut
-  simp only [Slice.drop]
-  split
-  · simp [WP.spec_ok, Std.WP.uncurry', Slice.length, List.length_setSlice!]
-  · scalar_tac
-
-attribute [local step] ism_spec
-
-/-- Writing a whole list over another of its length from index 0. -/
-theorem setSlice0_eq {α : Type} (s s' : List α) (h : s'.length = s.length) : s.setSlice! 0 s' = s' := by
-  rw [rind.spec.setSlice!_zero _ _ h.le, h, List.drop_length, List.append_nil]
-
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 8000 in
-/-- HACL*'s unrolled `chacha20_init` writes RFC 8439's constants, the key's
-words, the counter, and the nonce's words. -/
+/-- `chacha20_init` writes RFC 8439's constants, the key's words, the counter,
+and the nonce's words. -/
 theorem chacha20_init_spec (ctx : Slice U32) (k n : Slice U8) (ctr : U32)
     (hctx : ctx.length = 16) (hk : k.length = 32) (hn : n.length = 12) :
     low.arm.chacha20.chacha20_init ctx k n ctr ⦃ r => r.length = 16 ∧
       r.val.map (·.bv) = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++
         chacha20.words (k.val.map (·.bv)) ++ [ctr.bv] ++ chacha20.words (n.val.map (·.bv)) ⦄ := by
   unfold low.arm.chacha20.chacha20_init
-  simp only [low.arm.chacha20.chacha20_init.i, low.arm.chacha20.chacha20_init.i_1,
-    low.arm.chacha20.chacha20_init.i_2, low.arm.chacha20.chacha20_init.i_3,
-    low.arm.chacha20.chacha20_init.i_4, low.arm.chacha20.chacha20_init.i_5,
-    low.arm.chacha20.chacha20_init.i_6, low.arm.chacha20.chacha20_init.i_7,
-    low.arm.chacha20.chacha20_init.i_8, low.arm.chacha20.chacha20_init.i_9,
-    low.arm.chacha20.chacha20_init.i_10, low.arm.chacha20.chacha20_init.i_11,
-    low.arm.chacha20.chacha20_init.i_12, low.arm.chacha20.chacha20_init.i_13,
-    low.arm.chacha20.chacha20_init.i_14, lift, bind_ok]
-  simp only [show ∀ (s : Slice U32) n, core.slice.Slice.split_at_mut s n = sam s n from fun _ _ => rfl,
-    Slice.index_mut_SliceIndexRangeFromUsizeSliceInst,
-    show ∀ r (s : Slice U32), core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut r s = ism r s
-      from fun _ _ => rfl]
   step*
-  all_goals try (simp only [Slice.set_length, hacl.cast_usize, core.num.U32.wrapping_mul_val_eq,
-    UScalar.size, UScalarTy.numBits, Nat.sub_zero, UScalar.ofNatCore_val_eq, *]; scalar_tac)
-  refine ⟨by simp only [Slice.set_length, hacl.cast_usize, *], ?_⟩
+  have hctx1 : (index_mut_back s2).length = 16 := by
+    simp only [Slice.length, s_post2, s2_post, s1_post, List.length_setSlice!]; exact hctx
+  step with chacha20_init_loop0_spec k { start := 0#usize, «end» := 8#usize } (index_mut_back s2) _ hctx1 hk
+    (by simp) (by simp) rfl as ⟨ctx1, hctx2, h2⟩
+  step as ⟨s3, hs3⟩
+  step with chacha20_init_loop1_spec n { start := 0#usize, «end» := 3#usize } s3 _ (by simp [hs3, hctx2]) hn
+    (by simp) (by simp) rfl as ⟨r, hr, h3⟩
+  refine ⟨hr, ?_⟩
   obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, hcv⟩ :
       ∃ c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15,
         ctx.val = [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15] := by
@@ -148,32 +159,11 @@ theorem chacha20_init_spec (ctx : Slice U32) (k n : Slice U8) (ctr : U32)
     match ctx.val, hl with
     | [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15], _ =>
       exact ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, rfl⟩
-  obtain ⟨k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18, k19, k20,
-      k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, hkv⟩ :
-      ∃ k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 k11 k12 k13 k14 k15 k16 k17 k18 k19 k20 k21 k22 k23 k24 k25 k26
-        k27 k28 k29 k30 k31, k.val = [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15,
-          k16, k17, k18, k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31] := by
-    have hl : k.val.length = 32 := hk
-    match k.val, hl with
-    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18, k19, k20, k21,
-        k22, k23, k24, k25, k26, k27, k28, k29, k30, k31], _ =>
-      exact ⟨k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18, k19, k20,
-        k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, rfl⟩
-  obtain ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, hnv⟩ :
-      ∃ m0 m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 m11, n.val = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11] := by
-    have hl : n.val.length = 12 := hn
-    match n.val, hl with
-    | [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11], _ =>
-      exact ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, rfl⟩
-  simp only [Slice.set_val_eq, hacl.cast_usize, Nat.sub_zero, UScalar.ofNatCore_val_eq, List.take_zero, List.drop_zero,
-    List.nil_append, Slice.set_length, ↓reduceIte, and_self, Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub,
-    setSlice0_eq, List.length_cons, List.length_nil, List.set_cons_zero, List.set_cons_succ, List.take_succ_cons,
-    List.drop_succ_cons, *]
-  simp [low.arm.chacha20.chacha20_constants, Std.Array.make, chacha20.words, List.range_succ]
-  simp only [*, hacl.cast_usize, core.num.U32.wrapping_mul_val_eq, UScalar.size, UScalarTy.numBits,
-    show (4#u32 : U32).val = 4 from rfl, Nat.reduceAdd, Nat.reduceMul, Nat.reduceMod, Nat.reducePow,
-    List.drop_zero, List.drop_succ_cons]
-  simp
+  have hkl : (k.val.map (·.bv)).length = 32 := by simp [hk]
+  have hnl : (n.val.map (·.bv)).length = 12 := by simp [hn]
+  rw [h3, hs3, Slice.set_val_eq, List.map_set, h2, s_post2, s2_post, s1_post, hcv]
+  simp [low.arm.chacha20.chacha20_constants, Std.Array.make, chacha20.words, hkl, hnl,
+    List.range', List.range_succ, List.setSlice!]
 
 attribute [local step] chacha20_init_spec
 

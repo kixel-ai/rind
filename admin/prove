@@ -4785,7 +4785,7 @@ extract_reuse_cache() {
 #
 # Each is keyed by the toolchain Charon builds with, since Cargo reuses a build
 # across a bump that keeps the compiler's version string, such as nixpkgs's,
-# and fails with "can't find crate for `cfg_if`". Charon is a wrapper naming its
+# and fails with "can't find crate for ...". Charon is a wrapper naming its
 # nightly Rust and standard library sysroots by store path, so its resolved
 # path, with the compiler's `-vV` for a Charon outside Nix, changes with any of
 # them. The directories of other keys are removed, so the cache does not grow.
@@ -5573,7 +5573,6 @@ translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
 translating extract_family armv7 Armv7 ChaCha20 \
     "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::arm::chacha20 \
-    --include libcrux_hacl_rs::lowstar::endianness::load32_le \
     --include crate::low::arm::chacha_armv4 \
     --opaque crate::low::arm::chacha_armv4::cipher_nohw \
     --opaque crate::low::arm::chacha_armv4::cipher_neon \
@@ -5589,9 +5588,6 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --include crate::low::generic::poly1305_32 \
     --include crate::low::portable::poly1305 \
     --include crate::low::portable::mac_poly1305 \
-    --include libcrux_hacl_rs::lowstar::endianness::load64_le \
-    --include libcrux_hacl_rs::lowstar::endianness::store64_le \
-    --include libcrux_hacl_rs::streaming_types::error_code \
     --opaque crate::low::arm::poly1305_arm::square \
     --opaque crate::low::arm::poly1305_arm::addmulmod \
     --opaque crate::low::arm::poly1305_arm::neon2_blocks

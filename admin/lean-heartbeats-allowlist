@@ -73,7 +73,6 @@ proofs/Rind/Aarch64/VpaesModes.lean 1400000
 proofs/Rind/Aarch64/VpaesPreheat.lean 2500000
 proofs/Rind/Aarch64/VpaesRound.lean 4000000
 proofs/Rind/Aarch64/VpaesSetKey.lean 1200000
-proofs/Rind/Armv7/ChaCha20Poly1305.lean 4000000
 proofs/Rind/Armv7/HaclPoly1305.lean 4000000
 proofs/Rind/Armv7/Nist/Generator.lean 1800000
 proofs/Rind/Armv7/Nist/P384/Precomp.lean 1500000

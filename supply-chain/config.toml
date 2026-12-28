@@ -179,14 +179,6 @@ criteria = "safe-to-deploy"
 version = "0.2.191"
 criteria = "safe-to-deploy"
 
-[[exemptions.libcrux-hacl-rs]]
-version = "0.0.7"
-criteria = "safe-to-deploy"
-
-[[exemptions.libcrux-macros]]
-version = "0.0.4"
-criteria = "safe-to-deploy"
-
 [[exemptions.libloading]]
 version = "0.8.9"
 criteria = "safe-to-deploy"
