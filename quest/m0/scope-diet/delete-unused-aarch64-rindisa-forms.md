@@ -2,7 +2,7 @@
 
 ## Goal
 
-Delete the ten unused `Rind.AArch64.Instr` constructors (`ld1S`, `ldrSSp`, `ldrbSp`, `strQRegShl`, `subhnS`, and after [drop-aes192-gcm-custom-asm](/quest/m0/scope-diet/drop-aes192-gcm-custom-asm.md) lands, `addLsr`, `ldrD`, `moviZero8`, `stpQPost`, `stpZr`) along with their dead `RindIsa`, `Taint`, `ArmPilot` refinement, and `Cosim` cases, while preserving `ArmPilot.Fields.ld1S` for direct Sail proofs (`Sha1Hw*.lean`) and keeping `just prove vg` and `just prove lean --changed` passing.
+Delete the ten unused `Rind.AArch64.Instr` constructors (`ld1S`, `ldrSSp`, `ldrbSp`, `strQRegShl`, `subhnS`, and after [PR #3063](https://github.com/kixel-ai/rind/pull/3063) lands, `addLsr`, `ldrD`, `moviZero8`, `stpQPost`, `stpZr`) along with their dead `RindIsa`, `Taint`, `ArmPilot` refinement, and `Cosim` cases, while preserving `ArmPilot.Fields.ld1S` for direct Sail proofs (`Sha1Hw*.lean`) and keeping `just prove vg` and `just prove lean --changed` passing.
 
 Non-goals: removing `ArmPilot.Fields.ld1S` from `ArmPilot/Generated/{Decode,Execute}.lean` or `admin/import-sail`, weakening `Cosim/Inventory.lean` negative `#guard` coverage, or touching any instruction form still used by a registered `RindIsa` program.
 
@@ -32,10 +32,6 @@ Implementation steps:
 - linux - runs `just prove vg` and `just prove lean --changed`
 - aarch64 - `just prove vg` only replays `ArmPilot` and diffs `Cosim/aarch64-inventory.txt` on `aarch64` (`azure-arm`)
 - nix - provides the Lean / verified-garbage proof toolchain
-
-## Required
-
-- [Drop hand-maintained aarch64 8-way AES-192-GCM assembly and 192-only proofs](/quest/m0/scope-diet/drop-aes192-gcm-custom-asm.md) - removes the last RindIsa callers of `addLsr`, `ldrD`, `moviZero8`, `stpQPost`, and `stpZr`
 
 ## Closes
 

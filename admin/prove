@@ -5327,9 +5327,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes_cbc::aes256_cbc_decrypt \
     --include crate::low::aarch64::ghash \
     --include crate::low::aarch64::aes_gcm \
-    --opaque crate::low::aarch64::aes_gcm::in_low_half \
-    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_enc \
-    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_dec
+    --opaque crate::low::aarch64::aes_gcm::in_low_half
 translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --start-from crate::low::generic::poly1305::Poly1305::new \

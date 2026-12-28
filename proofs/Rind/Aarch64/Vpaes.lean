@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 public import Rind.Aes
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.Taint
@@ -12,7 +12,7 @@ works in a different basis from FIPS 197. Check the basis and the nonlinear
 part on every byte, then lift to the sixteen independent lanes of TBL. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale
-open rind.aarch64.gcm8x192 (byte_ofVBytes vbyte_eq)
+open rind.aarch64.aesGcm (byte_ofVBytes vbyte_eq)
 
 namespace rind.aarch64.vpaes
 
