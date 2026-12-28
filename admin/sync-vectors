@@ -27,13 +27,13 @@ fi
 
 command -v zstd >/dev/null || { echo "sync-vectors: zstd not found (try: nix shell nixpkgs#zstd)" >&2; exit 1; }
 
-AWS_LC=aadfbaa4c5d9ca44715cba9848157354c56c21bb
-BORINGSSL=a6b31b98e6b8b0760021cfbfc6a4518965346ee8
+AWS_LC=99ba05918ab9a80159d7404f8aefc2c21fb668ed
+BORINGSSL=f24cd3cd5e22fcfda0080cfe2da127db5b26e8d3
 # RFC 9180's repository. hpkewg/hpke's revision of it repeats these vectors
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
-WYCHEPROOF=c0cfeee0654850a5f407628a00381e6e685227cd
+WYCHEPROOF=cb2308fa39a7451e03405ef4796d62dc9924d82d
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
 CCTV=b88c4b206254ac543df240097e0f1fcc6a664821

@@ -67,7 +67,7 @@ import re
 import subprocess
 import sys
 
-REV = "3368c472b359e47089b28c3d66937eb55bcbe75e"
+REV = "aab3ef02096e74352532e22ed1664588d65aad90"
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low")
 

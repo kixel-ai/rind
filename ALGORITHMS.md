@@ -390,7 +390,7 @@ including the proof and test inputs that differ from the shipped code.
 
 ### [mlkem-native]
 
-- **Pin** [`e03f864b922a`](admin/import-mlkem-native)
+- **Pin** [`7665bc06b6a3`](admin/import-mlkem-native)
 - **License** Apache-2.0 OR ISC OR MIT
 - **Use** ported: its portable C polynomial arithmetic (the NTT, inverse NTT, base multiplication,
   reductions, byte encoding, and rejection sampling), to Rust, for armv7 and x86_64 CPUs without
@@ -407,10 +407,10 @@ including the proof and test inputs that differ from the shipped code.
   earns `?` for key generation and decapsulation at all three sizes and for ML-KEM-768
   encapsulation, including VG's fallback. ML-KEM-512 and ML-KEM-1024 encapsulation retain `?` for
   results timed before the parser checked the modulus ahead of sampling. [HOL Light
-  proofs](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64)
+  proofs](https://github.com/pq-code-package/mlkem-native/tree/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64)
   that its AVX2 compression's object code computes its specified result for every polynomial whose
   coefficients are below q = 3329, as its routines require, and
-  [likewise](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/aarch64)
+  [likewise](https://github.com/pq-code-package/mlkem-native/tree/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/aarch64)
   of its aarch64 compression, for the same inputs, at the revision `admin/import-mlkem-native`
   takes, whose AVX2 routines end with the `vzeroupper` rind adds to aws-lc's older copy.
   `admin/prove bytes` checks rind's build of each is the code its proof lists, and that each
@@ -444,7 +444,7 @@ including the proof and test inputs that differ from the shipped code.
 
 ### [aws-lc]
 
-- **Pin** [`3368c472b359`](admin/import-aws-lc)
+- **Pin** [`aab3ef02096e`](admin/import-aws-lc)
 - **License** Apache-2.0, including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3
   GHASH assembly, integer GHASH, and constant-time AES ISC
 - **Use** copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its
@@ -607,7 +607,7 @@ including the proof and test inputs that differ from the shipped code.
 
 ### [BoringSSL]
 
-- **Pin** [`a6b31b98e6b8`](admin/import-boringssl)
+- **Pin** [`f24cd3cd5e22`](admin/import-boringssl)
 - **License** Apache-2.0
 - **Use** copied, by `admin/import-boringssl`: its x86_64 VAES AES-GCM assembly,
   `aes-gcm-avx2-x86_64` and `aes-gcm-avx512-x86_64`, as Rust naked functions (with two deliberate

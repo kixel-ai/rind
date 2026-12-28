@@ -26,7 +26,7 @@ import os
 import subprocess
 import sys
 
-REV = "a6b31b98e6b8b0760021cfbfc6a4518965346ee8"
+REV = "f24cd3cd5e22fcfda0080cfe2da127db5b26e8d3"
 
 ADMIN = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True

@@ -111,23 +111,23 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `3368c472b359` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `aab3ef02096e` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
-| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
+| BoringSSL | `f24cd3cd5e22` | `admin/import-boringssl` | copied code |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs |
 | pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend |
-| mlkem-native | `e03f864b922a` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
+| mlkem-native | `7665bc06b6a3` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
-| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `3adf0837732e` | `admin/sync-acvp` | test vectors |
+| aws-lc | `99ba05918ab9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `f24cd3cd5e22` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `cb2308fa39a7` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
