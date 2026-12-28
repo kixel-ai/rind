@@ -2,7 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.MlKemSampleWitnesses
 public import Rind.X86_64.MlKemApi
--- portable: public import Rind.X86_64.MlKem
+-- generic: public import Rind.X86_64.MlKem
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
@@ -20,10 +20,10 @@ private abbrev X := Marker ps
 private theorem hP : IsSet ps (params ps) := params_set ps
 /-- `Mcdt::enter`, which sets Intel's MXCSR mitigation, returns. -/
 abbrev Mcdt := ∃ g, low.mcdt.Mcdt.enter = ok g
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem hvgKey : VgKeyPairChecks .ML_KEM_512 := keyPairProbe_of_ne (by decide)
 theorem hvgProbe : VgEncapsChecks .ML_KEM_512 := encapsProbe_of_ne (by decide)
--- END x86_64
+-- COPY-END x86_64
 
 private abbrev ekBytes : EkBytes ps := Array.repeat 800#usize 0#u8
 private abbrev ctBytes : CtBytes ps := Array.repeat 768#usize 0#u8
@@ -124,7 +124,7 @@ theorem encode : hypotheses_of% MlKemDecapKey.encode_spec := ⟨ps, X, params ps
 theorem undecoded (h3 : RunsSha3) : hypotheses_of% decaps_undecoded_fips :=
   ⟨simd h3, h3, ps, X, params ps, hP, vg_key_pair_checks ps hvgKey, dk, ek, rfl, rfl, ctBytes, trivial⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem decrypt (hs : Simd) : hypotheses_of% kpke_decrypt_fips :=
   ⟨hs, ps, X, params ps, hP, dk, ctBytes, trivial⟩
 
@@ -182,14 +182,14 @@ theorem decaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
   exact ⟨simd h, h, ps, X, params ps, hP, dk, { ek with decoded := some d }, d,
     Or.inr ⟨rfl, rfl⟩, hd, ctBytes, trivial⟩
--- END x86_64
+-- COPY-END x86_64
 
--- portable: theorem dispatch : hypotheses_of% portable_dispatch := ⟨ps, trivial⟩
+-- generic: theorem dispatch : hypotheses_of% portable_dispatch := ⟨ps, trivial⟩
 
--- portable: theorem loadSafe (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% mlkem_encapsulation_key_new_panic_free :=
--- portable:   ⟨h, h3, hm, ps, ekBytes.to_slice, trivial⟩
--- portable: theorem decapsulateSafe (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% mlkem_decapsulate_panic_free :=
--- portable:   ⟨h, h3, hm, ps, sk, D, keyHolds, ctBytes, trivial⟩
+-- generic: theorem loadSafe (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% mlkem_encapsulation_key_new_panic_free :=
+-- generic:   ⟨h, h3, hm, ps, ekBytes.to_slice, trivial⟩
+-- generic: theorem decapsulateSafe (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% mlkem_decapsulate_panic_free :=
+-- generic:   ⟨h, h3, hm, ps, sk, D, keyHolds, ctBytes, trivial⟩
 
 theorem toSeed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
     hypotheses_of% to_seed_spec := ⟨h, held, ps, sk, trivial⟩

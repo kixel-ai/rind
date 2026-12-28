@@ -8,16 +8,16 @@ namespace rind.x86_64.witness
 /-- The entry and dispatch checks required by the SHA-256 block proof. -/
 def Sha256Checks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     ∃ p, low.x86_64.sha256_mux.path = ok p
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
     ∃ t, low.x86_64.cpu.HaveCryptoExt.check = ok t
-END aarch64 -/
+COPY-END aarch64 -/
 
 theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := ⟨h.1, h.2.1, h.2.2⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- Each opaque tier can return the five words of the SHA-1 fold. -/
 def sha1State (h : Std.Array U32 5#usize) (m : List U8) : Std.Array U32 5#usize :=
   let v := (blocks 64 (bv m)).foldl sha1.compress (words h.val)
@@ -52,10 +52,10 @@ theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := by
     fun t st m len => ?_⟩
   rw [padded]
   exact (WP.spec_ok _).mpr (stateWords st _)
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN not-x86_64
 abbrev Sha1Checks := Sha256Checks
 theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := sha256Blocks h
-END aarch64 -/
+COPY-END not-x86_64 -/
 
 end rind.x86_64.witness

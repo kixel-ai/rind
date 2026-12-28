@@ -106,7 +106,9 @@ with tempfile.TemporaryDirectory() as directory:
     for message in ("Rind/Armv7/ChaCha20/TypesExternal.lean", "defines nothing"):
         refused(lambda: validate_reviewed_sources(root), message)
     (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
-    (root / "proofs/Rind/Armv7/Types.lean").write_text(
+    # What Aeneas writes lies beside no source.
+    (root / "proofs/.generated/Rind/Armv7").mkdir(parents=True)
+    (root / "proofs/.generated/Rind/Armv7/Types.lean").write_text(
         "module\ndef key : Nat := 0\n"
     )
     validate_reviewed_sources(root)
@@ -604,14 +606,14 @@ omitted = {"Rind.Armv7.P384": {"Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.
 with lists(**half):
     assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
 with lists(copies=lambda: (
-    ("Rind.X86_64.*", "Rind.Portable"), ("Rind.X86_64.*", "Rind.Mcu"),
+    ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature"),
     ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Armv7.Points"),
 )):
     assert lineages("Rind.Armv7.Points", {"proofs/Rind/X86_64/P256Signature.lean"}) == [
         ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points")]
     for module in ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points"):
         assert stated([f"{module}:rind.{module.split('.')[1].lower()}.x962Hybrid"]) == [points], module
-# A committed module is its own, whatever the map says of its target.
+# A committed module is its own.
 assert lineages("Rind.Aarch64.FunsExternal", lean_foundations.committed()) == [("Rind.Aarch64.FunsExternal",)]
 for name, chain, expected in [
     ("rind.x86_64.AesCtrIs", ("Rind.X86_64.AesModesApi", "Rind.Mcu.AesModesApi"), "rind.mcu.aes.AesCtrIs"),
@@ -646,6 +648,13 @@ summarized(complete)
 # A rename that no rule describes.
 refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
         "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid, for Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid")
+# Nor does one in proofs/copies.toml, which anyone may edit, move an entry to
+# another declaration.
+renames = ((re.compile(r"Rind\.Aarch64\.P256Signature"), re.compile("x962Hybrid"), "sec1Hybrid"),)
+with lists(copies=lean_foundations.copies), patch.object(lean_foundations.lean_copies.manifest(), "declarations", renames):
+    assert copied("rind.x86_64.x962Hybrid", ("Rind.X86_64.P256Signature", "Rind.Aarch64.P256Signature")) == "rind.aarch64.sec1Hybrid"
+    refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
+            "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid")
 whole = ["Rind.X86_64.P384:rind.x86_64.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
 with lists(**half, OMITTED_FROM_COPIES=omitted):
     summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.p384Coords"])
@@ -1032,7 +1041,9 @@ def signed_tree(root, changes):
         for file in (path, built):
             file.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body + "\n")
-        lean(root, [root], "-Dlinter.unusedVariables=false", "-o", built, path)
+        # The names Lean makes hold the module's, which Lake takes from its library's directory.
+        library = path.parents[module.count(".")]
+        lean(root, [root], "-Dlinter.unusedVariables=false", f"--root={library}", "-o", built, path)
     kernel_replay(root, [root], signed_fixtures, describe="described")
 
 
@@ -1315,13 +1326,14 @@ with tempfile.TemporaryDirectory() as tree:
     tree = Path(tree)
     env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
     roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in stand_ins | claims | {"contract"}}
-    files = {f"{m.replace('.', '/')}.lean": body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
+    files = {source_file(m.split(".")): body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
     for name, text in files.items():
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
         (tree / name).write_text(text + "\n")
     for module in stand_in_tree:
-        path = Path(f"{module.replace('.', '/')}.lean")
-        lean(tree, [tree], "-o", path.with_suffix(".olean"), path)
+        path, built = Path(source_file(module.split("."))), Path(*module.split(".")).with_suffix(".olean")
+        built.parent.mkdir(parents=True, exist_ok=True)
+        lean(tree, [tree], f"--root={path.parents[module.count('.')]}", "-o", built, path)
     write_lines(tree / "roots", roots)
     (tree / "allowed").write_text('["rind","x86_64","low","assumed"]\n')
     kernel_replay(tree, [tree], stand_in_tree, describe="roots")
@@ -1492,7 +1504,7 @@ sys.path.insert(0, ".")
 sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
-affected, checks, _, policy, _, _ = modules.affected("HEAD", [])
+affected, checks, _, policy, _, _ = modules.affected("HEAD")
 assert checks in json.loads(sys.argv[2]), checks
 print(json.dumps([affected, policy]))
 """
@@ -1511,6 +1523,7 @@ with tempfile.TemporaryDirectory() as directory:
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         (base / name).write_text(text + "\n")
     (base / ".gitignore").write_text(".*\n")
+    (base / "proofs/copies.toml").write_text("")
     for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
         git(base, *args)
     (scoped_library / "Aeneas").mkdir(parents=True)

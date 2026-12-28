@@ -208,20 +208,12 @@ def modules(theorems, declarations):
     `admin/ledger`'s `declarations` reads, or else copies made of them, since
     not every copy a name allows is made."""
     tracked, found = committed(), defaultdict(set)
-    for path in tracked:
-        if not re.fullmatch(r"proofs/Rind/.*\.lean", path):
-            continue
-        made = [path.removeprefix("proofs/").removesuffix(".lean").replace("/", ".")]
-        for module in made:  # Grows, since a copy may be copied on.
-            for source, copy in copies():
-                whole = source.endswith(".*") and module.startswith(source[:-1])
-                to = copy + module[len(source) - 2:] if whole else copy if source == module else None
-                if to and to not in made:
-                    made.append(to)
-            for chain in lineages(module, tracked):
-                if chain[0] == made[0]:
-                    for theorem in theorems & {copied(name, chain) for name in declarations(ROOT / path)}:
-                        found[theorem].add(module)
+    hand_written = [path.removeprefix("proofs/").removesuffix(".lean").replace("/", ".")
+                    for path in tracked if re.fullmatch(r"proofs/Rind/.*\.lean", path)]
+    for module in (*hand_written, *(copy for _, copy in copies())):
+        for chain in lineages(module, tracked):
+            for theorem in theorems & {copied(name, chain) for name in declarations(ROOT / lean_path(chain[0]))}:
+                found[theorem].add(module)
     if missing := sorted(theorems - found.keys()):
         raise ValueError(f"no committed file under proofs/Rind, nor a copy of one, proves {', '.join(missing)}")
     return sorted(set().union(*({m for m in ms if lean_path(m) in tracked} or ms for ms in found.values())))

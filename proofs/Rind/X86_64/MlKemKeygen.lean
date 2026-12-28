@@ -1,8 +1,8 @@
 module
 public import Rind.X86_64.MlKemSample
--- BEGIN interleaved
+-- COPY-BEGIN assembly
 public import Rind.X86_64.MlKemKeygenRow
--- END interleaved
+-- COPY-END assembly
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -595,7 +595,7 @@ theorem g_input (ps : ParameterSet) (d : Std.Array U8 32#usize) (x : U8) (hx : x
   rw [u8_bv x (k ps) hx]
   rfl
 
--- BEGIN interleaved
+-- COPY-BEGIN assembly
 /-! ## The interleaved schedule
 
 On a CPU whose four-way Keccak-f shares a lane with keygen's noise and
@@ -609,12 +609,12 @@ open MlKemKeygenRow
 theorem interleaves_ok (h : RunsSha3) : ∃ b, low.mlkem_keygen_interleaves = ok b := by
   obtain ⟨-, -, ⟨t, ht⟩, ⟨u, hu⟩⟩ := h
   unfold low.mlkem_keygen_interleaves
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   rw [ht, bind_ok]
   split
   swap
   · simp
-  -- END x86_64
+  -- COPY-END x86_64
   rw [hu, bind_ok]
   exact ⟨_, rfl⟩
 
@@ -1139,7 +1139,7 @@ theorem kpke_keygen_interleaved_dspec (hv : Simd) (h : RunsSha3) {X : Type}
     · exact hH1 j hj
     · exact hH2 j hj) hH
 
--- END interleaved
+-- COPY-END assembly
 
 /-- `kpke_keygen` writes `ByteEncode_12(t̂) ‖ ρ` as the encapsulation key, with
 its hash and decoded form, and `ByteEncode_12(ŝ)` as the decryption key. -/
@@ -1196,7 +1196,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
     apply toVec_congr
     rw [Std.Array.from_val, hsv, hs2v]
     simp [sub, List.take_of_length_le, hg3l]
-  -- BEGIN interleaved
+  -- COPY-BEGIN assembly
   -- ML-KEM-768 on a CPU whose four-way Keccak-f interleaves runs the interleaved body.
   obtain ⟨b, hb⟩ := interleaves_ok h
   simp only [hb, bind_ok]
@@ -1211,7 +1211,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
     subst hps
     exact kpke_keygen_interleaved_spec hv h P hP _ _ ρ σ hrho hsig hH
   rw [ite_eq_right hi]
-  -- END interleaved
+  -- COPY-END assembly
   -- `Â`.
   rw [MlKemSample.boxed_eq P hP, bind_ok]
   step with sample_spec hv h ps P.FixedArraySelf_MatrixMlkemPolyInst hP.mat
@@ -1376,7 +1376,7 @@ theorem kpke_keygen_dspec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
     apply toVec_congr
     rw [Std.Array.from_val, hsv, hs2v]
     simp [sub, List.take_of_length_le, hg3l]
-  -- BEGIN interleaved
+  -- COPY-BEGIN assembly
   obtain ⟨b, hb⟩ := interleaves_ok h
   simp only [hb, bind_ok]
   rw [← ite_and]
@@ -1390,7 +1390,7 @@ theorem kpke_keygen_dspec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
     subst hps
     exact kpke_keygen_interleaved_dspec hv h P hP _ _ ρ σ hrho hsig
   rw [ite_eq_right hi]
-  -- END interleaved
+  -- COPY-END assembly
   rw [MlKemSample.boxed_eq P hP, bind_ok]
   step with sample_dspec hv h ps P.FixedArraySelf_MatrixMlkemPolyInst hP.mat
     (Std.Array.repeat (kkU ps) (Std.Array.repeat 256#usize 0#i16), ()) _ ρ hrho as ⟨_, hH'⟩

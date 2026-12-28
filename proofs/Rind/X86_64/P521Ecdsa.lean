@@ -4,12 +4,15 @@ public import Rind.X86_64.P521Keygen
 public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P521Multiples
+-- COPY-BEGIN reuse-cache
 import all Rind.ReuseCache
 import all Rind.ReuseCache.TypesExternal
+-- COPY-END reuse-cache
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec naf_bounded_spec)
 
+-- COPY-BEGIN assembly
 /-!
 # P-521 ECDSA, proven from rind's signature API to s2n-bignum's contracts
 
@@ -23,6 +26,15 @@ public addition. For the private scalars, key generation and each
 signature's k·G run the comb `Rind.X86_64.P521Keygen` proves. `admin/prove`
 writes the aarch64 proof from this file by renaming the target.
 -/
+-- COPY-END assembly
+/- COPY-BEGIN armv7
+/-!
+# P-521 ECDSA
+
+The signing equation uses the generic 32-bit order operations. The two
+verification algorithms share the public addition proof in `Nist.P521.PublicSum`.
+-/
+COPY-END armv7 -/
 
 set_option exponentiation.threshold 600
 
@@ -31,6 +43,7 @@ namespace P521
 
 /-! ## Scalars mod n, `mid::p521::Scalar` -/
 
+-- COPY-BEGIN scalars
 /-- The number a scalar's limbs hold. -/
 abbrev scNat (s : mid.p521.Scalar) := wordsNat s.val
 
@@ -132,6 +145,7 @@ theorem scalar_inv_spec (a : mid.p521.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   simp only [Array.val_to_slice, CURVE_ORDER_val'] at s4_post1
   exact s4_post1 ((n521_prime.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n521_odd (by unfold n521; decide)
+-- COPY-END scalars
 
 theorem n521_pos : 0 < n521 := n521_prime.pos
 
@@ -421,6 +435,7 @@ theorem x_is_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (x y : Nat) (h : jr
 /-- The twin sum `a·X + b·Y`. -/
 abbrev twin (X Y : C) (a b : Int) : nist.Point := nist.fromM (a • X + b • Y)
 
+-- COPY-BEGIN twin-multiply
 theorem twin_double_rep (_hr : Runs) (X Y : C) (a b : Int) (res : mid.p521.JacobianPoint)
     (hres : jrep (twin X Y a b) res) (bb : Bool) (hbb : bb = true ↔ twin X Y a b = none) :
     (if bb then ok res else mid.p521.JacobianPoint.double res) ⦃ r =>
@@ -576,7 +591,9 @@ theorem twin_multiply_spec (_hr : Runs) (g p : mid.p521.Scalar) (hg : scNat g < 
       exact result_post))
   intro r hr
   rwa [hgv, hpv] at hr
+-- COPY-END twin-multiply
 
+-- COPY-BEGIN verification
 /-! ## Affine conversion, `JacobianPoint::public_batch_as_affine` -/
 
 theorem fe_inv_spec (a : mid.p521.FieldElement) (ha : feNat a < p521) :
@@ -1956,6 +1973,7 @@ theorem ecdsa_sign_spec (h : Runs) (hfill : getrandom.Returns 16#usize)
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaSignOutcome]
     simp
+-- COPY-END verification
 
 end P521
 

@@ -39,11 +39,11 @@ import itertools
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 from typing import Callable, NamedTuple
 
+import lean_copies
 from lean_axioms import load_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -477,7 +477,7 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
     restates a theorem of fiat-crypto, Vale, SAW or NSym: `admin/proof-quotes`
     lists it and checks its quote of the upstream text, and
     proofs/allowed-axioms.jsonl pins its name. A copy that admin/lean-copies
-    maps is the same quote of the same Rust, by its own target's name. Each
+    makes is the same quote of the same Rust, by its own target's name. Each
     still needs its own signature."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
     quotes = {}
@@ -821,13 +821,9 @@ def untargeted(name) -> str:
     return ".".join(parts)
 
 
-@functools.cache
 def copies() -> tuple[tuple[str, str], ...]:
-    """What admin/lean-copies maps to each copy: a module to a module, or every
-    module under a namespace, written `<namespace>.*`, to another namespace."""
-    bash = shutil.which("bash") or "bash"
-    lines = subprocess.check_output([bash, str(ROOT / "admin/lean-copies"), "--map"], cwd=ROOT, text=True).splitlines()
-    return tuple(tuple(line.split()) for line in lines if line)
+    """Each module that proofs/copies.toml makes from another, after that one."""
+    return lean_copies.manifest().copies()
 
 
 @functools.cache
@@ -849,58 +845,34 @@ def reviewed_modules():
 
 def lean_path(module: str) -> str:
     """The repo-relative file of a module of rind's."""
-    return f"proofs/{module.replace('.', '/')}.lean"
+    return lean_copies.manifest().path(module)
 
 
 def lineages(module: str, tracked) -> list[tuple[str, ...]]:
-    """The modules admin/prove copies `module` through, from each `tracked` one
-    it starts at. A tracked module is no copy, and one that Aeneas writes from
+    """The modules admin/lean-copies makes `module` through, from each `tracked`
+    one it starts at. A tracked module is no copy, and one that Aeneas writes from
     Rust starts at none."""
     if lean_path(module) in tracked:
         return [(module,)]
-    # A line for this module alone says more than one for its whole target.
-    sources = [source for source, copy in copies() if copy == module] or [
-        source[:-1] + module[len(copy) + 1:] for source, copy in copies()
-        if source.endswith(".*") and module.startswith(copy + ".")
-    ]
-    return [(*chain, module) for source in sources for chain in lineages(source, tracked)]
+    return [(*chain, module) for source, copy in copies() if copy == module for chain in lineages(source, tracked)]
 
-
-# Where admin/prove renames a copy's declarations by more than their target:
-# the copies' modules, and what replaces what in each name.
-COPY_RENAMES = (
-    # The portable backend's Rust keeps its own path in every target.
-    (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
-    (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
-    (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
-    (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
-    (r"Rind\.Armv7\.Nist\.P521\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P521."),
-    (r"Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)", "256", "384"),
-    (r"Rind\.Armv7\.P521Scalar", "256", "521"),
-    # Curve25519's copies live in the namespace of the translation they are over.
-    (r"Rind\.(Portable|Mcu)\.Edwards\..+", r"^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:curve25519|rsa)\.)?", r"rind.\1.edwards."),
-    (r"Rind\.Portable\.Edwards32\..+", r"^rind\.portable\.(?:(?:edwards|curve25519|rsa)\.)?", "rind.portable.edwards32."),
-    (r"Rind\.Armv7\.Curve25519\..+", r"^rind\.armv7\.(?!curve25519\.)(?:rsa\.)?", "rind.armv7.curve25519."),
-    # ChaCha20's APIs over the translation that leaves AES opaque.
-    (r"Rind\.(X86_64|Aarch64)\.ChaChaApi\..+", r"^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)", r"rind.\1.chachaapi."),
-)
 
 # The listed definitions a copy leaves out with the section that holds them, by
-# the copy, and why each is no loss. Every other one must be there, under the
-# name `copied` gives, or the full replay fails.
+# the copy, and why each is no loss. Every other one must be there, under its own
+# name but for the target's, or the full replay fails.
 OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
 
 
-def copied(name: str, chain) -> str:
+def copied(name: str, chain, renames=None) -> str:
     """What the last module of a chain `lineages` gives calls the declaration
-    that the first calls `name`."""
+    that the first calls `name`, by the manifest's renames unless given others."""
+    renames = lean_copies.manifest().declarations if renames is None else renames
     for source, copy in zip(chain, chain[1:]):
         old, new = source.split(".")[1], copy.split(".")[1]
         name = name.replace(old, new).replace(old.lower(), new.lower())
-        for module, pattern, to in COPY_RENAMES:
-            if re.fullmatch(module, copy):
-                name = re.sub(pattern, to, name)
+        for modules, pattern, to in renames:
+            if modules.fullmatch(copy):
+                name = pattern.sub(to, name)
     return name
 
 
@@ -923,11 +895,13 @@ def inventory() -> list[tuple[str, str]]:
 @functools.cache
 def listed_in(module: str) -> tuple[tuple[str, str, str], ...]:
     """What the lists name in `module`, as itself or as a copy: each entry's
-    kind and key, and its declaration's name here, none for them all."""
+    kind and key, and its declaration's name here, none for them all. No rename in
+    proofs/copies.toml applies: it could point an entry at another declaration,
+    and anyone may edit that file."""
     entries = [(kind, key, *key.partition(":")[::2]) for kind, key in inventory()]
     # Every listed module is a committed one (`check_inventory`).
     chains = [(module,)] if any(source == module for *_, source, _ in entries) else lineages(module, committed())
-    return tuple((kind, key, copied(name, chain)) for chain in chains for kind, key, source, name in entries if source == chain[0])
+    return tuple((kind, key, copied(name, chain, renames=())) for chain in chains for kind, key, source, name in entries if source == chain[0])
 
 
 def within(name: str, listed: str) -> bool:

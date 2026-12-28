@@ -257,9 +257,9 @@ theorem rsa_oaep_encrypt_spec (h : Runs) {L : Usize} (hs : HashSpec inst H B L.v
     (hL : 0 < L.val) (hmax : 2048 ≤ max) (hf : getrandom.Returns L)
     (pk : high.oaep.EncryptingKey) (ha : pk.algorithm = high.oaep.algorithmFor inst)
     (N E : Nat) (hk : KeyLoaded pk.key N E)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64)) (hi : IfmaCheckReturns)
--- END x86_64
+-- COPY-END x86_64
     (message label : Slice U8) (hl : label.length ≤ max) :
     pk.encrypt message label ⦃ r =>
       match r with
@@ -329,9 +329,9 @@ theorem rsa_oaep_encrypt_spec (h : Runs) {L : Usize} (hs : HashSpec inst H B L.v
       have hmz : wordsNat (m.words.val.drop m.used.val) = 0 := by
         rw [PrivKey.clean_drop hc hmu', wordsNat_replicate_zero]
       simp only [bind_ok]
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
       step with public_op_spec pk.key hinv (by rw [hused]; exact hp) hi m hmu' hmz as ⟨rc, hrc⟩
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:       step with public_op_spec pk.key hinv (mont_products _) m hmu' hmz as ⟨rc, hrc⟩
       have hmval : wordsNat (lowWords m m.used) = beNat em'.val := hc.symm.trans hmv
       cases rc with
@@ -378,16 +378,16 @@ by the CRT, subject to the same fault check as signing. -/
 theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max Abs CAbs)
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.id = L ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (held : low.entry.Entry.assert_held = ok ())
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
--- END x86_64
+-- COPY-END x86_64
     (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:     (hcrt : dk.key.p.used.val = 16 ∨ dk.key.p.used.val = 32)
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     dk.decrypt ciphertext label ⦃ r =>
@@ -425,10 +425,10 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     step with posint_from_bytes_spec ciphertext (beNat_lt_8192 _ (by omega)) as ⟨rc, c, hrc, hcu, hcz, hcv, _⟩
     subst hrc
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     step with private_op_spec h.2.2.2 adx hadx hi dk.key hinv (by rw [hused]; exact hp)
       (by rw [hw]; exact hcrt) c hcu hcz as ⟨rm, hr⟩
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:     step with private_op_spec dk.key hinv hcrt c hcu as ⟨rm, hr⟩
     cases rm with
     | Err e =>
@@ -495,17 +495,17 @@ relations its loader checked: RFC 8017 section 7.1.2 with `d`. -/
 theorem rsa_oaep_decrypt_valid_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max Abs CAbs)
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.id = L ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (held : low.entry.Entry.assert_held = ok ())
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
--- END x86_64
+-- COPY-END x86_64
     (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
     (hPp : P.Prime) (hQp : Q.Prime)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:     (hcrt : dk.key.p.used.val = 16 ∨ dk.key.p.used.val = 32)
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     dk.decrypt ciphertext label ⦃ r =>
@@ -513,10 +513,10 @@ theorem rsa_oaep_decrypt_valid_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B
       | .Ok m => rsa.high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
           OaepDecryptedValid N D H L (bv label.val) (bv ciphertext.val) (.Ok (bv s.val)) ⦄
       | .Err e => OaepDecryptedValid N D H L (bv label.val) (bv ciphertext.val) (.Err e) ⦄ := by
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   apply WP.spec_mono (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held adx hadx hi dk ha N E D P Q DP
     DQ QI hk hp hcrt ciphertext label hl)
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:   apply WP.spec_mono (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held dk ha N E D P Q DP
 -- aarch64:     DQ QI hk hcrt ciphertext label hl)
   rintro (m | e) hr

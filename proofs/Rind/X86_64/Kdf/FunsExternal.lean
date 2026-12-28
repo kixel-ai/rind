@@ -15,15 +15,15 @@ def high.digest.Digest.Insts.CoreCloneClone.clone (d : high.digest.Digest) :
     Result high.digest.Digest :=
   ok d
 
--- BEGIN aead (requires the target's HPKE translation, which needs its AEAD model)
+-- COPY-BEGIN not-portable: requires the target's HPKE translation, which needs its AEAD model
 /-- Wiping a value, which no proof observes: the translation ignores drops.
 HPKE's `Exporter` drops through it, under this translation's own copy of the
 `Zeroable` trait. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
--- END aead
+-- COPY-END not-portable
 
--- BEGIN vg (x86_64 and portable only: aarch64 translates `mid::pbkdf2_vg`)
+-- COPY-BEGIN not-aarch64: aarch64 translates `mid::pbkdf2_vg`
 /-! PBKDF2 on pyca/verified-garbage's routine (`mid::pbkdf2_vg`), which no CPU
 of this target runs, left opaque. -/
 
@@ -49,7 +49,7 @@ opaque mid.pbkdf2_vg.Key.key_bytes (self : mid.pbkdf2_vg.Key) : Result (Slice St
 /-- `ZeroableRef::get`, which panics only on a wiped value, and only a drop
 wipes one: its value. -/
 def low.generic.zeroise.ZeroableRef.get {T : Type} (x : T) : Result T := ok x
--- END vg
+-- COPY-END not-aarch64
 
 /-! The header and AEAD models, lifted into what this translation calls them
 in. Each lift is what the Rust does: `key_len` is pure.
@@ -68,7 +68,7 @@ def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : S
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic
 
--- BEGIN aead (requires the target's AEAD model)
+-- COPY-BEGIN not-portable: requires the target's AEAD model
 def aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref (tag : aead.Tag) : Result (Slice U8) :=
   ok tag.bytes.to_slice
 
@@ -97,6 +97,6 @@ def aead.Key.new (algorithm : aead.Algorithm) (key : Slice Std.U8) :
   match r with
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic
--- END aead
+-- COPY-END not-portable
 
 end rind.x86_64.kdf

@@ -24,7 +24,7 @@ private theorem bound {α β} {m : Result α} {f : α → Result β} {p : β →
   | vis e k => simp only [bind_vis, WP.spec_vis] at h
   | div => simp only [bind_div, WP.spec_div] at h
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- AES-NI CTR also reads the round count. Keep the stronger schedule fact
 from the very same expansion that built the GHASH table. -/
 private theorem sealer_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8)
@@ -41,7 +41,7 @@ private theorem sealer_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice 
   obtain ⟨_, ht, rest⟩ := bound rest
   simp only [hex, bind_ok, hb, ht, WP.spec_ok] at rest ⊢
   exact ⟨rest, ha⟩
--- END assembly
+-- COPY-END assembly
 
 /-- The observable contract for any partition. Rejected pieces can be followed
 by further calls, and only successful pieces contribute to one-shot GCM. -/

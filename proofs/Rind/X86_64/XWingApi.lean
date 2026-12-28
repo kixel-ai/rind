@@ -23,10 +23,10 @@ open MlKemSample (toVec_congr)
 open MlKemKem (EkHas vg_encaps_checks vg_encaps_hashed_checks)
 open MlKemDecapKey (DkHolds keygen_holds_ek)
 open MlKemApi (operations params params_set)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 open MlKemKem (VgEncapsChecks)
 open MlKemApi (VgKeyPairChecks)
--- END x86_64
+-- COPY-END x86_64
 
 private theorem simd (h3 : RunsSha3) : MlKemLayout.Simd := by
   unfold RunsSha3 at h3

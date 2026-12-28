@@ -898,13 +898,13 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       · rw [ite_eq_left (by assumption)]; exact hr
       · rw [ite_eq_right (by assumption)]; exact hr
     | chacha hk hs =>
-      -- BEGIN assembly
+      -- COPY-BEGIN assembly
       apply WP.spec_mono (chacha20_poly1305_seal key _ hk ⟨n⟩ aad buf.slice hs.2 hs.1)
       intro r hr
       split at hr
       · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
       · rw [ite_eq_left (by change 2^38 - 64 < buf.slice.length; omega)]; exact hr
-      -- END assembly
+      -- COPY-END assembly
       -- armv7: obtain ⟨live, o, ho⟩ := hs
       -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_seal ⟨e, he⟩ ho key _ hk ⟨n⟩ aad buf.slice live)
       -- armv7: intro r hr
@@ -980,7 +980,7 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       · rw [ite_eq_left (by assumption)]; exact hr
       · rw [ite_eq_right (by assumption)]; exact hr
     | chacha hk ho =>
-      -- BEGIN assembly
+      -- COPY-BEGIN assembly
       apply WP.spec_mono (chacha20_poly1305_open key _ hk ⟨n⟩ aad buf ho.2 ho.1)
       intro r hr
       split at hr
@@ -989,7 +989,7 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       split at hr
       · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.length - 16; omega)]; exact hr
       · rw [ite_eq_left (by change 2^38 - 64 < buf.length - 16; omega)]; exact hr
-      -- END assembly
+      -- COPY-END assembly
       -- armv7: obtain ⟨live, o, ho⟩ := ho
       -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_open ⟨e, he⟩ held ho key _ hk ⟨n⟩ aad buf live)
       -- armv7: intro r hr

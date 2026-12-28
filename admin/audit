@@ -29,6 +29,8 @@
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
+import lean_copies
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALGORITHMS = ROOT / "ALGORITHMS.md"
 TABLE_MARKERS = [
@@ -622,6 +624,8 @@ def upstream_errors(root):
 
 def doc_path_errors(root):
     files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    # Docs name a generated Lean module as the sources do, whichever directory it is written to.
+    files |= {f"proofs/{lean_copies.path_of(module)}" for module in lean_copies.Manifest(root).generated}
     known = files | {parent.as_posix() for name in files for parent in pathlib.PurePath(name).parents}
     missing = {}
     for doc in sorted(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *(f":(glob){doc}" for doc in DOCS))):

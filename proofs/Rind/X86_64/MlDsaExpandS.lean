@@ -102,7 +102,7 @@ theorem eta_map_spec (ETA t : U32) (hη : ETA.val = 2 ∨ ETA.val = 4) (ht : t.v
     simp only [IScalarTy.numBits, Int.bmod_def]
     split_ifs <;> omega
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- Each byte's low nibble, then its high one. -/
 theorem nibbles_cons (b : U8) (rest : List U8) :
     nibbles (b :: rest) = b.val % 16 :: b.val / 16 :: nibbles rest := by
@@ -146,7 +146,7 @@ theorem rejEta4Out_eq (bytes : List U8) : rejEta4Out bytes = (etaAccepted 4 (bv 
     intro l; induction l <;> simp [*]
   rw [e, List.map_map]
   rfl
--- END assembly
+-- COPY-END assembly
 
 theorem take_succ_bv (l : List U8) (i : ℕ) (h : i < l.length) :
     bv (l.take (i + 1)) = bv (l.take i) ++ [(l[i]!).bv] := by
@@ -314,7 +314,7 @@ theorem generic_rej_eta_spec (ETA : U32) (hη : ETA.val = 2 ∨ ETA.val = 4) (W 
   exact rej_eta_loop_spec ETA hη bound hbound W buf r offset 0#usize (by simp)
     (by simpa [bv, etaAccepted] using hf)
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- An empty count means nothing yet. -/
 theorem filledZ_zero (W : List ℤ) (r : Coeffs) (offset : Usize) (h : FilledZ W r offset.val)
     (h0 : offset.val = 0) : W = [] :=
@@ -331,7 +331,7 @@ theorem filledZ_asm (Out : List U8 → List ℤ) (η : ℕ) (hOut : ∀ b, Out b
   have hk' := hk
   rw [hOut] at hk'
   rw [hr k hk, hOut, getElem!_pos _ k hk', getElem!_pos _ k (by simp at hk'; omega), List.getElem_take]
--- END assembly
+-- COPY-END assembly
 
 theorem rej_eta2_spec (hcpu : MlDsaRoutines.Simd) (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ res =>
@@ -341,13 +341,13 @@ theorem rej_eta2_spec (hcpu : MlDsaRoutines.Simd) (W : List ℤ) (r : Coeffs) (o
       FilledZ (W ++ etaAccepted 2 (bv buf.val)) res.2 res.1.val ⦄ := by
     unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime
     exact WP.spec_bind generic fun ⟨i, a⟩ h => (WP.spec_ok (i, a)).mpr h
--- BEGIN assembly
+-- COPY-BEGIN assembly
   refine rej_eta2_dispatch hcpu r offset buf _ (fun h0 _ c r1 hc hr => ?_) slow
   have hW := filledZ_zero W r offset hf h0
   subst hW
   exact filledZ_asm rejEta2Out 2 rejEta2Out_eq buf.val c r1 hc hr
--- END assembly
-  -- portable: exact slow
+-- COPY-END assembly
+  -- generic: exact slow
 
 theorem rej_eta4_spec (hcpu : MlDsaRoutines.Simd) (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ res =>
@@ -357,13 +357,13 @@ theorem rej_eta4_spec (hcpu : MlDsaRoutines.Simd) (W : List ℤ) (r : Coeffs) (o
       FilledZ (W ++ etaAccepted 4 (bv buf.val)) res.2 res.1.val ⦄ := by
     unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime
     exact WP.spec_bind generic fun ⟨i, a⟩ h => (WP.spec_ok (i, a)).mpr h
--- BEGIN assembly
+-- COPY-BEGIN assembly
   refine rej_eta4_dispatch hcpu r offset buf _ (fun h0 _ c r1 hc hr => ?_) slow
   have hW := filledZ_zero W r offset hf h0
   subst hW
   exact filledZ_asm rejEta4Out 4 rejEta4Out_eq buf.val c r1 hc hr
--- END assembly
-  -- portable: exact slow
+-- COPY-END assembly
+  -- generic: exact slow
 
 /-- `rej_eta` adds `buf`'s `RejBoundedPoly` coefficients to the ones of `W`
 that `r` holds. -/

@@ -438,9 +438,9 @@ theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha 
     rw [ha'] at hr1
     split_ifs at hr1 ⊢ with hv
     · obtain ⟨pt, rfl, hpt⟩ := hr1
-      -- BEGIN ifma
+      -- COPY-BEGIN assembly
       rw [hi, ha]
-      -- END ifma
+      -- COPY-END assembly
       simp [core.result.Result.Insts.CoreOpsTry.branch, HoldsPoint, ha', hpt]
     · subst hr1
       simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -579,13 +579,13 @@ theorem edClamp_lt (n : Nat) : edClamp n < 2 ^ 255 := by unfold edClamp; omega
 theorem mod_order_lt (n : Nat) : n % n25519 < 2 ^ 255 := (Nat.mod_lt n (by decide)).trans (by decide)
 
 @[step]
-theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
+theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- generic: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.UnreducedScalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.UnreducedScalar.base_mul
   step*
 
 @[step]
-theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
+theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- generic: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.Scalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.Scalar.base_mul
   step*
@@ -628,10 +628,10 @@ theorem from_seed_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : S
   unfold mid.ed25519.SigningKey.from_seed mid.ed25519.SigningKey.from_seed_rind low.ct.into_public
     low.ct.into_secret
   simp only [bind_ok]
-  -- BEGIN ifma
+  -- COPY-BEGIN assembly
   rw [hi]
   simp only [bind_ok]
-  -- END ifma
+  -- COPY-END assembly
   step with context_new_spec as ⟨c, hc⟩
   step as ⟨s1, hs1⟩
   step with context_update_spec hs _ c [] s1 hc (by simp [Slice.length, hs1]) /- bound -/ (by simp [Slice.length, hs1]) /- end -/ as ⟨c1, hc1⟩
@@ -652,9 +652,9 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
     mid.ed25519.SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨-, hke, hkb, pt, hpath, -⟩ := hk
   unfold mid.ed25519.SigningKey.sign
-  -- BEGIN path
+  -- COPY-BEGIN assembly
   rw [hpath]
-  -- END path
+  -- COPY-END assembly
   unfold mid.ed25519.SigningKey.sign_rind low.ct.into_public mid.ed25519.SigningKey.impl.verifying_key
     mid.ed25519.VerifyingKey.as_bytes mid.ed25519.Scalar.to_le_bytes
   step as ⟨sc, hsc⟩
@@ -664,13 +664,13 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
   step as ⟨s1, hs1⟩
   step with ed25519_digest_spec hs s msg s1 (by simp [Slice.length, hs0, hs1] at *; omega) /- bound -/ (by simp [Slice.length, hs0]) hm (by simp [Slice.length, hs1]) /- end -/ as ⟨rh, hrh⟩
   step as ⟨rw', hrw⟩
-  -- BEGIN slice
+  -- COPY-BEGIN assembly
   step as ⟨s2, hs2⟩
-  -- END slice
+  -- COPY-END assembly
   step as ⟨r, hr⟩
-  -- BEGIN slice
+  -- COPY-BEGIN assembly
   rw [hs2, Array.val_to_slice] at hr
-  -- END slice
+  -- COPY-END assembly
   have hrlt : wordsNat r.val < 2 ^ 255 := hr ▸ mod_order_lt _
   step as ⟨rb, hrb⟩
   step with compress_bytes_spec rb _ hrb as ⟨sr, hsr⟩

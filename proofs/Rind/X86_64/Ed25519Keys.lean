@@ -1,9 +1,9 @@
 module
 public import Rind.X86_64.Ed25519Verify
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
--- END x86_64
+-- COPY-END x86_64
 public import Rind.Der.Keys
 public import Rind.PanicFree
 import all Aeneas.Std.Core.Cmp
@@ -34,7 +34,7 @@ theorem ed25519_spki_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
   spki_of (fun b => WP.spec_mono (ed25519_public_key_new h hs hi ha b) fun _ _ => trivial) der
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem ed25519_spki_ifma_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     {t : low.x86_64.curve25519_ifma.Curve25519Ifma} (hi : CurveIfma (some t)) (der : Slice U8) :
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
@@ -44,7 +44,7 @@ theorem ed25519_spki_avx_ifma_panic_free (h : Runs) (held : low.entry.Entry.asse
     (hi : NoCurveIfma) {t : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma} (ha : AvxIfma (some t))
     (der : Slice U8) : PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
   spki_of (fun b => WP.spec_mono (ed25519_public_key_new_avx_ifma h held hi ha b) fun _ _ => trivial) der
--- END x86_64
+-- COPY-END x86_64
 
 private theorem pkcs8_of (h : Runs)
     (P : mid.ed25519.SigningKey → List U8 → Prop) (hfs : FromSeed P)
@@ -84,14 +84,14 @@ theorem ed25519_pkcs8_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
     PanicFree (high.signature.ed25519.KeyPair.from_pkcs8 der) :=
   pkcs8_of h SeedKey (from_seed_spec h hs hi) (fun _ _ hk => hk.clone) der
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem ed25519_pkcs8_ifma_panic_free (h : Runs)
     {t : low.x86_64.curve25519_ifma.Curve25519Ifma} (hi : CurveIfma (some t)) (der : Slice U8) :
     PanicFree (high.signature.ed25519.KeyPair.from_pkcs8 der) :=
   pkcs8_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) der
--- END x86_64
+-- COPY-END x86_64
 
-/- BEGIN fiat
+/- COPY-BEGIN generic
 -- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
 -- any key it returns.
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (key : Slice U8) :
@@ -103,6 +103,6 @@ theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (key : Slice U8) 
   split_ifs at hr
   simp at hr
   exact .of_spec (hr msg sig hm)
-END fiat -/
+COPY-END generic -/
 
 end rind.x86_64

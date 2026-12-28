@@ -69,7 +69,9 @@ to panic.
 | Directory | What it holds |
 |---|---|
 | `Rind/` | Specs, and proofs that every target shares |
-| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `admin/prove` writes the translation, `{Types,Funs}.lean`, which git ignores, and copies some proofs from one target to another. `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `.generated/` | What `admin/prove` writes and Git ignores: Aeneas's translations, `{Types,Funs}.lean`, and [the copies](#copies) of one target's proofs for another |
+| `copies.toml` | Every generated module, and how each copy differs from its source |
 | `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
 | `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |
 | `Rind/Drop/`, `Rind/Rust/` | [Release code and drop glue](docs/release-rust.md) |
@@ -78,6 +80,34 @@ to panic.
 | `Foundations/` | [Checks of the x86_64 instruction model](Foundations/Isa/README.md) against Kraken |
 | `ledger/` | The [axiom ledger](#axiom-ledger), which `admin/ledger` writes |
 | `upstream-statements/` | [Excerpts of the upstream theorems](upstream-statements/README.md) that axioms quote |
+
+## Copies
+
+Most targets' proofs differ only in names, so one target's file serves the
+others. [`copies.toml`](copies.toml) says which files are copied where and what
+each copy changes, and markers in a source say which targets a line is for:
+
+```lean
+-- COPY-BEGIN x86_64
+public import Rind.X86_64.Buffer
+-- COPY-END x86_64
+-- armv7: public import Rind.Armv7.WordRecip
+```
+
+[`admin/lean_copies.py`](../admin/lean_copies.py) lists every form. `just check`
+and every proof run refuse, in about a second, a marker that matches nothing and
+a rule that changes nothing.
+
+```shell
+admin/lean-copies                         # Check the markers and rules.
+admin/lean-copies --print Rind.Mcu.Mont   # Read a copy.
+admin/lean-copies --fix                   # List a new copy for Lake.
+```
+
+A checkout from before `.generated/` has old copies among the sources, which
+these commands refuse: `admin/lean-copies --prune` moves them to `.tmp/`. It leaves
+files that nothing generates any more, such as the SLH-DSA proofs', which
+`git clean -n proofs/Rind` lists.
 
 ## What the proofs trust
 

@@ -18,14 +18,14 @@ checks, adding with `p384_montjmixadd` and doubling with
 `p384_montjdouble`. Their contracts need the points they add to differ,
 which `comb_ne` proves for a scalar below n.
 
--- BEGIN vg
+-- COPY-BEGIN assembly
 The table lookup is rind's AVX2, SSE2, or NEON select, which
 `Rind.X86_64.P384Select` states from its proof.
 Where pyca/verified-garbage's `d·G` runs, as it does on every x86_64 and
 aarch64 CPU, key generation takes it instead, whose contract
 `Rind.X86_64.VgP384` states; each theorem assumes only `RunsP384`, so covers
 both.
--- END vg
+-- COPY-END assembly
 `admin/prove` replays the comb proof on aarch64 and on ARMv7's 32-bit backend.
 -/
 
@@ -35,8 +35,8 @@ namespace rind.x86_64
 
 /-! ## What the theorems state -/
 
--- BEGIN vg
--- BEGIN x86_64
+-- COPY-BEGIN assembly
+-- COPY-BEGIN x86_64
 /-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
 no input. Where `MulBase::check` passes, key generation and ECDSA signing take
 VG's `d·G`, and where `Verify::check` does, verification takes VG's, whose
@@ -44,8 +44,8 @@ contracts `Rind.X86_64.VgP384` states; otherwise rind's own run. The theorems
 cover both. -/
 def RunsP384 : Prop :=
   (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 /-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
 no input. -/
 def P384Checks : Prop :=
@@ -73,9 +73,9 @@ structure RunsP384Vg : Prop where
 VG's `d·G`, and where `Verify::check` does, verification takes VG's;
 otherwise rind's own run. The theorems cover both. -/
 def RunsP384 : Prop := P384Checks ∧ RunsP384Vg
-END aarch64 -/
+COPY-END aarch64 -/
 
--- END vg
+-- COPY-END assembly
 /-- `b` is X9.62's uncompressed encoding of `d` times the generator. -/
 def p384PublicKey (d : Nat) (b : List U8) : Prop :=
   b.length = 97 ∧ b.head? = some 4#u8 ∧ p384Pow p384G d = some (p384Coords b)
@@ -224,10 +224,10 @@ theorem add_inplace_affine_spec (_h : Runs) (pt : mid.p384.JacobianMontPoint) (p
           jrep (p384Add P1 P2) r) ⦄ := by
   unfold mid.p384.JacobianMontPoint.add_inplace_affine
   step as ⟨inf, hinf⟩
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step as ⟨a, ha'⟩
   have ha := (ha' P1 P2 h1 h2).1
--- END assembly
+-- COPY-END assembly
   -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz pt.xyz p.xy h1 h2 as ⟨a, ha, _⟩
   step as ⟨r, hr⟩
   rw [hr]
@@ -250,10 +250,10 @@ theorem double_inplace_n_spec (_h : Runs) (iter : core.ops.range.Range Usize) (p
     split_ifs at ho with hlt
     · obtain ⟨rfl, hst⟩ := ho
       simp only
--- BEGIN assembly
+-- COPY-BEGIN assembly
       step as ⟨a, ha'⟩
       have ha := ha' _ hq
--- END assembly
+-- COPY-END assembly
       -- armv7: step with nist.P384.p384_montjdouble_spec q.xyz q.xyz hq as ⟨a, ha⟩
       have he1' : iter1.end.val = it.end.val := by rw [he1]
       refine ⟨by omega, by omega, by rw [he1, he], ?_, by omega⟩
@@ -985,16 +985,16 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
     simp only [feNat] at fe_post fe1_post fe2_post fe3_post
     rw [fe1_post, fe3_post, fe_post, fe2_post]
 
--- BEGIN vg
+-- COPY-BEGIN assembly
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem vg_public_key_spec (h : Runs) (run : vg_p384_public_key_exec) (vg : low.x86_64.p384_vg.MulBase)
     (k : mid.p384.PrivateKey)
-END aarch64 -/
+COPY-END aarch64 -/
     (hk : wordsNat k.scalar.val < n384) (x y : Nat)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
     mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
@@ -1009,9 +1009,9 @@ END aarch64 -/
   obtain ⟨rfl, rfl⟩ := hpow
   unfold mid.p384.PrivateKey.vg_public_key mid.p384.Scalar.as_bytes low.ct.into_public
   step with u64x6_to_be_spec k.scalar as ⟨a, ha⟩
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   step with vg_p384_public_key_spec vg a as ⟨o, ho⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: step with vg_p384_public_key_spec run vg a as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
   obtain ⟨out, rfl, hout⟩ := ho
@@ -1026,7 +1026,7 @@ END aarch64 -/
   simp only [WP.spec_ok]
   exact ⟨h4, hxy⟩
 
--- END vg
+-- COPY-END assembly
 theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
@@ -1034,18 +1034,18 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.P
       b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
   unfold mid.p384.PrivateKey.public_key_uncompressed
   step
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   · exact vg_public_key_spec h vg k hk x y hq hc
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: · exact hv.public_key h vg k hk x y hq hc
   simp only
--- END vg
+-- COPY-END assembly
   -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩

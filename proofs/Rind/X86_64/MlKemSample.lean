@@ -2,9 +2,9 @@ module
 public import Rind.X86_64.MlKemEncrypt
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.MlKemTail
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.MlKemSample8x
--- END x86_64
+-- COPY-END x86_64
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -595,7 +595,7 @@ theorem singles_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize) (
     rw [this] at hs'
     exact ⟨hl', hs'⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-! ## x86_64's eight-way sampler
 
 On x86_64, a rank-4 matrix runs `sample_poly_ntt_8x`: eight-way AVX-512
@@ -994,7 +994,7 @@ theorem samples8x (hv : Simd) (h : RunsSha3) : MlKemSample8x.Samples8x := by
       · have := ha5 (p - 4) (by omega)
         rwa [show 4 + (p - 4) = p by omega] at this
 
--- END x86_64
+-- COPY-END x86_64
 
 /-- `sample_ntt` writes each polynomial of a `k` by `k` matrix, row by row,
 or of its transpose: those `SampleNTT` gives, as SHAKE128's first 256
@@ -1017,7 +1017,7 @@ theorem sample_ntt_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize)
     · exact ⟨4#usize, rfl, rfl⟩
   obtain ⟨kk, hrank, hkv⟩ := hrank
   simp only [hrank, bind_ok]
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   by_cases h4 : k = 4
   · subst h4
     have hkk : kk = 4#usize := UScalar.eq_of_val_eq hkv
@@ -1025,7 +1025,7 @@ theorem sample_ntt_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize)
     exact MlKemSample8x.sample_ntt_8x_spec (samples8x hv h) rho transposed hH out 0#u8 0#u8 0#usize
       ⟨hl, by simp, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
   rw [ite_eq_right (fun h4' => by subst h4'; simp at hkv; omega)]
-  -- END x86_64
+  -- COPY-END x86_64
   have hk' : 0 < kk.val ∧ kk.val ≤ 4 := by rw [hkv]; omega
   step with batches_spec hv h rho transposed kk hk' (by rw [hkv]; exact hH) out 0#u8 0#u8 0#usize
     ⟨by rw [hkv]; exact hl, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
@@ -1054,7 +1054,7 @@ theorem sample_ntt_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize
     · exact ⟨4#usize, rfl, rfl⟩
   obtain ⟨kk, hrank, hkv⟩ := hrank
   simp only [hrank, bind_ok]
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   by_cases h4 : k = 4
   · subst h4
     have hkk : kk = 4#usize := UScalar.eq_of_val_eq hkv
@@ -1062,7 +1062,7 @@ theorem sample_ntt_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize
     exact MlKemSample8x.sample_ntt_8x_dspec (samples8x hv h) rho transposed out 0#u8 0#u8 0#usize
       ⟨hl, by simp, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
   rw [ite_eq_right (fun h4' => by subst h4'; simp at hkv; omega)]
-  -- END x86_64
+  -- COPY-END x86_64
   have hk' : 0 < kk.val ∧ kk.val ≤ 4 := by rw [hkv]; omega
   refine WP.dspec_bind (batches_dspec hv h rho transposed kk hk' out 0#u8 0#u8 0#usize
     ⟨by rw [hkv]; exact hl, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩) ?_

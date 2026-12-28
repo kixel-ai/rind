@@ -361,10 +361,12 @@ class Inputs(unittest.TestCase):
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
                 if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
-        self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
-                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
+        self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean_copies.py", "benchmarks/verified.toml",
+                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"}, read)
+        # `affected` compares what the manifest says, since most edits to it change no verdict but their copy's.
+        read -= {"benchmarks/lean-proofs.json", "proofs/copies.toml"}
         self.assertEqual(
-            [p for p in sorted(read) if p != "benchmarks/lean-proofs.json" and not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
+            [p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
             [],
         )
 

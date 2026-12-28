@@ -695,11 +695,11 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
           #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.keygen_mitigated P seed ⦃ _ => False ⦄div) := by
   have hsl : seed.val.length = 64 := seed.property
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hsd : (vgBytes seed).take 32 = (slice (toVec 64 seed.val seed.property) 0 32).toList := by
     rw [slice_toVec, toVec_toList]
     simp [vgBytes, bv, sub, List.map_take]
-  -- END x86_64
+  -- COPY-END x86_64
   constructor
   · intro hH
     obtain ⟨o, hvg⟩ := hvk
@@ -708,7 +708,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
     cases o
     case' some vg =>
       obtain rfl := vg_key_pair_some P hP hvg
-      -- BEGIN x86_64
+      -- COPY-BEGIN x86_64
       step with vg_mlkem768_keygen_spec vg seed as ⟨o1, ho1⟩
       simp only [mid.mlkem.vg_ran, bind_ok]
       cases o1
@@ -744,7 +744,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
         · simp only [Bool.false_eq_true, ↓reduceIte] at hkd
           rw [hkd] at hD'
           cases hD'
-      -- END x86_64
+      -- COPY-END x86_64
       try cases vg
     all_goals
       step as ⟨s, hs⟩
@@ -780,7 +780,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
     cases o
     case' some vg =>
       obtain rfl := vg_key_pair_some P hP hvg
-      -- BEGIN x86_64
+      -- COPY-BEGIN x86_64
       step with vg_mlkem768_keygen_spec vg seed as ⟨o1, ho1⟩
       simp only [mid.mlkem.vg_ran, bind_ok]
       cases o1
@@ -791,7 +791,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
         exact absurd (fun i hi j hj => by
           rw [keygen_rho]
           exact rind.spec.vgMlKem.keyGenInternal_halts _ hkg i hi j hj) hn
-      -- END x86_64
+      -- COPY-END x86_64
       try cases vg
     all_goals
       step as ⟨s, hs⟩
@@ -936,7 +936,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
       exact hk
     | some vg =>
       obtain rfl := vg_key_pair_some P hP hvg
-      -- BEGIN x86_64
+      -- COPY-BEGIN x86_64
       simp only [hP.dk.as_ref, hP.ct.as_ref]
       step as ⟨sl, hsv⟩
       have hl : sl.length = (2400#usize).val := by
@@ -965,7 +965,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
         apply Vector.toList_inj.mp
         rw [hK, toVec_toList]
         rfl
-      -- END x86_64
+      -- COPY-END x86_64
       -- aarch64's `KeyPair` is empty: VG's decapsulation never runs there.
       all_goals cases vg
   · intro hn
@@ -980,7 +980,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
     | some vg =>
       obtain rfl := vg_key_pair_some P hP hvg
-      -- BEGIN x86_64
+      -- COPY-BEGIN x86_64
       simp only [hP.dk.as_ref, hP.ct.as_ref]
       step as ⟨sl, hsv⟩
       have hl : sl.length = (2400#usize).val := by
@@ -1001,7 +1001,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X 
         beta_reduce at hi
         rw [vg_array_bytes 2400#usize sl hl dk hsv, vgBytes_toVec dk _ (dk_length .ML_KEM_768 dk), hdk] at hi
         exact absurd (rind.spec.vgMlKem.decapsInternal_halts _ hi) hn
-      -- END x86_64
+      -- COPY-END x86_64
       all_goals cases vg
 
 /-- `decaps_mitigated`, which `Params::decaps` runs, of a key holding the

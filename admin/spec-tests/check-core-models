@@ -188,5 +188,6 @@ elif len(sys.argv) > 2:
     # A module and its local imports, for `admin/prove lean --changed`.
     listed = [m for m in Path(sys.argv[2]).read_text(encoding="utf-8").splitlines() if m.startswith("Rind.")]
 else:
-    listed = run("lake", "query", "--text", "Rind:modules").splitlines()
+    # The sources, then what admin/prove generates.
+    listed = [m for library in ("Rind", "RindGenerated") for m in run("lake", "query", "--text", f"{library}:modules").splitlines()]
 CHECKS[sys.argv[1]](listed)

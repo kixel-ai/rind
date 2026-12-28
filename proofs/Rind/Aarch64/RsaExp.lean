@@ -10,7 +10,7 @@ takes its own gather and leaves the Montgomery domain by a product, not `bignum_
 namespace rind.aarch64
 open rind.aarch64.rsa low.posint
 
--- BEGIN aarch64
+-- COPY-BEGIN aarch64
 private theorem gather_spec (z table : Slice U64) (width index : U64)
     (hk : 32 * width.val < 2 ^ 64)
     (hz : z.length = width.val) (ht : table.length = 32 * width.val) (hi : index.val < 32) :
@@ -51,7 +51,7 @@ private theorem gather_spec (z table : Slice U64) (width index : U64)
       core.option.Option.Insts.CoreCmpPartialEqOption.eq, bind_ok] <;> step*
     all_goals exact ⟨r_post, by simpa [rowOf] using r_post1⟩
 
--- END aarch64
+-- COPY-END aarch64
 variable {N : Usize}
 
 /-- Gathering a table row preserves its Montgomery power at the table width. -/
@@ -77,9 +77,9 @@ theorem mont_gather (N : Usize) : MontGather N := by
   subst h
   step with UScalar.cast_inBounds_spec .U64 z.used (by scalar_tac) as ⟨w, hw⟩
   -- armv7: step with copy_row_spec s table w index (hsl.trans hw.symm)
-  -- BEGIN aarch64
+  -- COPY-BEGIN aarch64
   step with gather_spec s table w index (by omega) (hsl.trans hw.symm)
-  -- END aarch64
+  -- COPY-END aarch64
     (by rw [hw]; exact ht) hi as ⟨s', hs'l, hs'⟩
   obtain ⟨hl, -⟩ := mont_into_post z z back hb hN s' (hs'l.trans hsl)
   rw [hw] at hs'
@@ -449,12 +449,12 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
     step with posint_mont_exp_in_spec gather self one e n n0 C hP hk2 hk29 hmax hN he hel hodd hn0 hx hu hone
       v.slice (hvl.trans hl) as ⟨r, room, hru, hr⟩
     -- armv7: simp only [low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
-    -- BEGIN aarch64
+    -- COPY-BEGIN aarch64
     simp only [rind.aarch64.rsa.low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
-    -- END aarch64
+    -- COPY-END aarch64
     exact ⟨hru, hr⟩
 
--- BEGIN aarch64
+-- COPY-BEGIN aarch64
 /-- The Arm implementation leaves the Montgomery domain through s2n-bignum's
 `bignum_demont`. Its input slice must have the modulus's width. -/
 theorem from_montgomery_spec (self n : PosInt N) (hu : self.used = n.used)
@@ -482,5 +482,5 @@ theorem from_montgomery_spec (self n : PosInt N) (hu : self.used = n.used)
   unfold Nat.ModEq
   rw [Nat.mul_mod, hi, mul_one, Nat.mod_mod]
 
--- END aarch64
+-- COPY-END aarch64
 end rind.aarch64

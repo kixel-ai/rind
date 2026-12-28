@@ -199,12 +199,12 @@ theorem inst_encapsulation_key_bytes (ps : ParameterSet) (ek : EncapKey ps (Mark
 
 /-! ## pyca/verified-garbage -/
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- pyca/verified-garbage's check for its key generation and decapsulation,
 which reads only the CPU, returns, where it runs at all: for ML-KEM-768,
 whose `vg_key_pair` is `KeyPair::check`. No other target has these routines. -/
 def VgKeyPairChecks (ps : ParameterSet) : Prop := KeyPairProbe (k ps)
--- END x86_64
+-- COPY-END x86_64
 
 theorem vg_key_pair_checks (ps : ParameterSet) (hvgKey : VgKeyPairChecks ps) :
     ∃ o, mid.mlkem.vg_key_pair (params ps) = ok o := by

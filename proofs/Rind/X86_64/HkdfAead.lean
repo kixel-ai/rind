@@ -68,9 +68,9 @@ translation's wrapper: the key holds ChaCha20-Poly1305 for the bytes, as
 theorem aead_key_new_chacha20_poly1305_spec (key : Slice U8) (hk : key.length = 32) :
     aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r => ∃ k, r = .Ok k ∧ ChaChaKeyHolds (bvs key.val) k ⦄ := by
   unfold aead.Key.new
-  -- BEGIN assembly
+  -- COPY-BEGIN assembly
   apply WP.spec_bind (rind.x86_64.chacha20_poly1305_new key)
-  -- END assembly
+  -- COPY-END assembly
   -- armv7: apply WP.spec_bind (rind.armv7.chacha20poly1305.chacha20_poly1305_new key)
   intro r hr
   rw [ite_eq_left hk] at hr

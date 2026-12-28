@@ -4,6 +4,7 @@
 task() {
     case "$1:$2" in
         check:ledger)
+            run python3 admin/lean-copies
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
@@ -17,6 +18,7 @@ task() {
             run python3 admin/prove-bytes list >/dev/null
             ;;
         fix:ledger)
+            run python3 admin/lean-copies --fix
             run python3 admin/ledger fix
             ;;
         *)

@@ -21,6 +21,7 @@ preflight() (
     [[ $mode == lean || -z $mode ]] || return 0
 
     # Only check sources here. A Lean run can repair a stale proof ledger.
+    python3 admin/lean-copies
     python3 admin/lean-modules
     out=$(mktemp -d "${TMPDIR:-/tmp}/rind-quotes.XXXXXXXX")
     trap 'rm -rf "$out"' EXIT

@@ -43,7 +43,7 @@ abbrev accB (S : List Byte) : List ℕ := (accepted S).map Fin.val
 /-- `accB` of bytes. -/
 abbrev acc (l : List U8) : List ℕ := accB (bv l)
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 theorem leNat_cons3 (b0 b1 b2 : U8) (rest : List U8) :
     leNat (b0 :: b1 :: b2 :: rest) = b0.val + 256 * b1.val + 65536 * b2.val + 16777216 * leNat rest := by
   simp only [leNat, List.map_cons, Nat.ofDigits_cons]
@@ -56,7 +56,7 @@ theorem wordsOfNum_succ (w n x : ℕ) :
   simp only [List.map_cons, List.map_map, Function.comp_def, List.cons.injEq]
   refine ⟨by simp, List.map_congr_left fun i _ => ?_⟩
   rw [Nat.div_div_eq_div_mul, ← pow_add, show w + w * i = w * (i + 1) by ring]
--- END assembly
+-- COPY-END assembly
 
 /-- `CoeffFromThreeBytes` keeps the low 23 bits of three bytes when they are
 below `q`. -/
@@ -81,7 +81,7 @@ theorem coeff_toList (b0 b1 b2 : U8) :
   unfold coeffFromThreeBytes
   exact key _ (by simp only [UScalar.bv_toNat]; split_ifs <;> omega)
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- The 24-bit words of whole 3-byte groups, each reduced modulo `2 ^ 23`,
 that are below `q` are `acc`'s. -/
 theorem filter_words (T : ℕ) : ∀ (l : List U8), l.length = 3 * T →
@@ -118,7 +118,7 @@ theorem filter_words (T : ℕ) : ∀ (l : List U8), l.length = 3 * T →
 theorem rejOut_eq (l : List U8) (hl : l.length % 3 = 0) : rejOut l = (acc l).take 256 := by
   unfold rejOut
   rw [filter_words _ l (by omega)]
--- END assembly
+-- COPY-END assembly
 
 /-! ## Filling a polynomial with candidates -/
 
@@ -288,7 +288,7 @@ theorem rej_uniform_spec (hcpu : MlDsaRoutines.Simd) (W : List ℕ) (r : Coeffs)
       (by simpa [acc, accB, accepted, bv] using hf))
     rintro ⟨a, ctr⟩ h
     exact (WP.spec_ok (ctr, a)).mpr h
--- BEGIN assembly
+-- COPY-BEGIN assembly
   refine rej_uniform_dispatch hcpu r offset buf _ (fun h0 h24 c r1 hc hr1 => ?_) generic
   have hW : W = [] := List.length_eq_zero_iff.mp (by have := hf.1; omega)
   subst hW
@@ -297,8 +297,8 @@ theorem rej_uniform_spec (hcpu : MlDsaRoutines.Simd) (W : List ℕ) (r : Coeffs)
   rw [hc] at hk
   have hk' : k < (acc buf.val).length := by simp only [List.length_take] at hk; omega
   rw [hr1 k hk, List.nil_append, getElem!_pos _ k hk, getElem!_pos _ k hk', List.getElem_take]
--- END assembly
-  -- portable: exact generic
+-- COPY-END assembly
+  -- generic: exact generic
 
 /-! ## Seeds -/
 

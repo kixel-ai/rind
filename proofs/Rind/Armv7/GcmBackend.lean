@@ -19,10 +19,10 @@ namespace rind.armv7
 open rind.armv7.aes rind.armv7.symmetric
 
 theorem sealer_entry (h : RunsAesGcm) : ∃ e, low.entry.Entry.new_secret = ok e :=
--- BEGIN armv7
+-- COPY-BEGIN armv7
   h.1
--- END armv7
-  -- portable: h
+-- COPY-END armv7
+  -- not-armv7: h
 
 /-- What the sealer needs of a key: the round keys and hash table of these bytes. -/
 def SealerReady (alg : Algorithm) (key : List (BitVec 8)) (g : mid.aes_gcm.AesGcm) : Prop :=
@@ -65,7 +65,7 @@ theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : SealerReady
   cases g
   all_goals
     simp only [SealerReady, GcmReady] at hg
-    -- portable: replace hg := portable_partsFor _ _ _ hg
+    -- not-armv7: replace hg := portable_partsFor _ _ _ hg
     refine ⟨by decide, fun m count input hc hi => ?_, fun xi blocks _ hl => parts_ghash hg xi blocks hl⟩
     unfold mid.aes_gcm.AesGcm.ctr
     step*

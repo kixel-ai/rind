@@ -50,6 +50,7 @@ class HygieneTests(unittest.TestCase):
         self.write("README.md", "Rind's proofs are its own.\n")
         self.write("UPSTREAM.md", "## Tools\n\n### `cc` breaks HACL\\*'s code\n\n- **Workaround:** a flag.\n\n### A fork\n\n- **Fork:** here.\n")
         self.write("rind/src/mid/kem.rs", self.cite("`cc` breaks\n// HACL\\*'s code"))
+        self.write("proofs/copies.toml", '[families]\nX86_64 = {}\n')
 
     def write(self, name, text):
         path = self.root / name
@@ -95,11 +96,11 @@ class HygieneTests(unittest.TestCase):
         self.assertIn("no code cites \"`cc` breaks HACL\\*'s code\"", error)
 
     def test_checks_the_docs_paths(self):
-        self.write(".gitignore", "/proofs/Rind/*/Funs.lean\n")
+        self.write(".gitignore", "/target/\n")
         self.write("proofs/Rind/Kem.lean", "")
         for path in [
             "rind/src/mid/kem.rs", "rind/src/mid/", "mid/kem.rs", "Rind/Kem.lean", "Rind/Kem", "rind/src/mid/kem.rs:12-14",
-            "Rind/X86_64/Funs.lean", "rind/src/*/kem.rs", "application/json", "RustCrypto/KEMs",
+            "Rind/X86_64/Funs.lean", "target/", "rind/src/*/kem.rs", "application/json", "RustCrypto/KEMs",
         ]:
             with self.subTest(path=path):
                 self.write("docs/a.md", f"Text.\n\n`{path}`\n")

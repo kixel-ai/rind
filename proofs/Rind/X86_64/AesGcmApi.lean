@@ -124,7 +124,7 @@ theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
     rw [ite_eq_right (by assumption)]
     exact ⟨ct, tag.bytes, rfl, hlen, h, henc⟩
 
--- BEGIN vec seal
+-- COPY-BEGIN not-armv7
 /-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the
 ciphertext followed by the tag, Vale's `gcm_encrypt_LE` of the message, or
 AAD of 2^61 bytes or more or a vector past 2^36 - 32 bytes is refused, the
@@ -151,7 +151,7 @@ theorem aes_gcm_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok
     rw [ite_eq_right (by assumption)]
     exact ⟨hr, hlen, by rw [hct, htag]; exact henc⟩
 
--- END vec seal
+-- COPY-END not-armv7
 /-- Opening against a separate tag: refused as sealing is, the message left as
 it is; otherwise the call succeeds exactly when Vale's `gcm_decrypt_LE`
 accepts the tag, leaving its plaintext in place, and otherwise fails, leaving

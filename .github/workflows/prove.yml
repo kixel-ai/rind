@@ -75,6 +75,7 @@ on:
       - admin/test-scope.toml
       - admin/lean-heartbeats-allowlist
       - admin/lean-copies
+      - admin/lean_copies.py
       - admin/lean-translations
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
@@ -111,7 +112,6 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
-      - admin/limb32-proof
       - admin/check-quote.sh
       - admin/check-hand-model-quotes
       - admin/translation-cache.sh

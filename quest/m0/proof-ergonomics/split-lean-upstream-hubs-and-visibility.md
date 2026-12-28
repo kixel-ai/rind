@@ -30,7 +30,7 @@ Implementation guidance:
    - Keep root `proofs/Rind/<Arch>/FunsExternal.lean` limited to cross-family runtime externals (`zeroise`, CPUID, `ct_equal`), moving family-specific `opaque` declarations and imports (`MlKem.TypesExternal`, `VerifiedGarbage.TCB.Mem`, etc.) into per-family `<Family>/FunsExternal.lean` modules.
    - Split `proofs/Rind/Core.lean` into `proofs/Rind/Core/Basic.lean` (stable primitives, slices, arrays, `Option`, `Result`) plus opt-in `proofs/Rind/Core/{Iter,Num,Alloc,Fmt,Random}.lean`, updating family `TypesExternal`/`FunsExternal` modules to import only the `Core/*` slices they actually reference.
    - Convert the split hubs and touched dependents off unnecessary `public import` / `@[expose] public section` where downstream modules do not need body exposure.
-   - Update module-path references in `admin/lean-reviewed`, `admin/lean_foundations.py`, `admin/lean-copies`, and `admin/spec-tests/src/core_models.rs`.
+   - Update module-path references in `admin/lean-reviewed`, `admin/lean_foundations.py`, `proofs/copies.toml`, and `admin/spec-tests/src/core_models.rs`.
 4. **Verify**:
    - Verify statically that editing `Rind.Exec.ChaCha`, `Rind.X86_64.Simd`, `Rind.Der.Funs`, or `Rind.X86_64.MlKem.TypesExternal` reaches only its own family (reducing blast radius from 800-1,600 modules to <100).
    - Run `just prove lean --changed`, `admin/lean-modules-test`, `admin/ledger check`, and `just ci`.

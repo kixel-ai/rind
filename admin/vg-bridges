@@ -12,6 +12,9 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import lean_copies
+from lean_source import imports
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOW = ROOT / "rind/src/low"
 ARCH = {"aarch64": "Aarch64", "x86_64": "X86_64"}
@@ -812,14 +815,13 @@ def interface_roots():
                     for family in descriptors(arch)]
 
 
-def source_imports(root, proofs=ROOT / "proofs"):
+def source_imports(root, proofs=ROOT / "proofs", made=None):
     """The modules a root reaches by the sources' import lines, without Lake.
-    A checkout that has not generated the ignored translations and copies
-    misses only their imports beyond the external models named here, which
-    `--check` reads from the build."""
-    header = runpy.run_path(str(ROOT / "admin/lean-modules"))["imports"]
+    None that admin/prove or admin/import-vg-models writes need exist yet."""
+    made = made or lean_copies.manifest()
+    tables = runpy.run_path(str(ROOT / "admin/import-vg-models"))["TABLES"]
     trees = [proofs, proofs / "verified-garbage"]
-    seen, pending, absent = {root}, [root], []
+    seen, pending, missing = {root}, [root], []
     while pending:
         name = pending.pop()
         parts = name.split(".")
@@ -828,23 +830,18 @@ def source_imports(root, proofs=ROOT / "proofs"):
             require(name != root, f"no interface root {root}")
             continue
         path = next((p for tree in homes if (p := tree.joinpath(*parts).with_suffix(".lean")).is_file()), None)
-        if path:
-            found = header(path.read_text(encoding="utf-8"))
+        if name in made.generated:
+            found = made.imports(name)
+        elif path:
+            found = imports(path.read_text(encoding="utf-8"))
         else:
-            absent.append(str(homes[0].joinpath(*parts).with_suffix(".lean")))
-            family = name.rpartition(".")[0]
-            found = {"Types": [f"{family}.TypesExternal"],
-                     "Funs": [f"{family}.Types", f"{family}.FunsExternal"]}.get(parts[-1], [])
-            found = [m for m in found if any(tree.joinpath(*m.split(".")).with_suffix(".lean").is_file() for tree in homes)]
+            missing += [name] * (name not in tables)
+            continue
         for module in found:
             if module not in seen:
                 seen.add(module)
                 pending.append(module)
-    if absent:
-        ignored = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=ROOT, text=True,
-                                 input="\0".join(absent), stdout=subprocess.PIPE).stdout.split("\0")
-        missing = sorted(set(absent) - set(ignored))
-        require(not missing, f"missing imports via {root}: {missing}")
+    require(not missing, f"missing imports via {root}: {sorted(missing)}")
     return sorted(seen - {root})
 
 
@@ -2377,7 +2374,7 @@ if __name__ == "__main__":
         modules = runpy.run_path(str(ROOT / "admin/lean-modules"))
         users = defaultdict(set)
         for path in modules["paths"]("ls-files", "-z", "proofs/*.lean"):
-            for dep in modules["imports"]((ROOT / path).read_text()):
+            for dep in imports((ROOT / path).read_text()):
                 users[dep].add(modules["module"](path))
         check_program_imports(users)
         for root in interface_roots():
@@ -2422,7 +2419,7 @@ if __name__ == "__main__":
             check_output(ROOT / "proofs/Rind" / target / "Generated", out)
     if sys.argv[2:] == ["--check"]:
         roots = interface_roots()
-        imports = subprocess.check_output(
+        reached = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
-        for root, line in zip(roots, imports.splitlines(), strict=True):
+        for root, line in zip(roots, reached.splitlines(), strict=True):
             check_interface_imports(root, json.loads(line))

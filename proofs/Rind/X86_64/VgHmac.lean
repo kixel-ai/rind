@@ -1,4 +1,43 @@
 module
+/- COPY-BEGIN not-x86_64
+public import Rind.X86_64.Hmac
+public import Rind.X86_64.Sha512
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec
+
+/-!
+# HMAC-SHA-384's and HMAC-SHA-512's key setup
+
+No routine of pyca/verified-garbage's runs here, so `HmacKey::with_key`
+uses `HmacKey::new`.
+-/
+
+namespace rind.x86_64
+
+/-- What HMAC-SHA-384 and HMAC-SHA-512 need, here only SHA-512's dispatch. -/
+abbrev RunsHmac512 : Prop := RunsSha512
+
+theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
+
+theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
+    high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
+  have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
+    simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk /- armv7: hk32 -/ hn
+
+theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
+    high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
+  have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
+    simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk /- armv7: hk32 -/ hn
+
+end rind.x86_64
+COPY-END not-x86_64 -/
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.Abi.VgHmac
 public import Rind.X86_64.Generated.VgHmac
 public import Rind.X86_64.Hmac
@@ -269,3 +308,4 @@ theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤
       (keyBlock_length (sha512_hashSpec hc.sha512) _) _ (hr inner outer rfl) rfl rfl
 
 end rind.x86_64
+-- COPY-END x86_64

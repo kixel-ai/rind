@@ -3,16 +3,17 @@ public import Rind.Slice
 public import Rind.Armv7.AesSchedule
 public import Rind.Armv7.GhashFold
 public import Rind.Armv7.CtEqual
--- BEGIN armv7
+-- COPY-BEGIN armv7
 public import Rind.Armv7.AesHw
 public import Rind.Armv7.GhashV8
 public import Rind.Armv7.AesNeon
 public import Rind.Armv7.GhashNeon
--- END armv7
+-- COPY-END armv7
 @[expose] public section
 open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
+-- COPY-BEGIN armv7
 /-!
 # AES-GCM on armv7
 
@@ -37,6 +38,18 @@ which compares only the first `tag.length` bytes of the tag, all of them for
 `decrypt`, over `Rind.Armv7.CtEqual`, which derives the compares' statements from the
 axioms generated from their HOL Light proofs.
 -/
+-- COPY-END armv7
+/- COPY-BEGIN not-armv7
+/-!
+# The portable backend's AES-GCM
+
+`mid/portable/aes_gcm.rs`'s `Portable`: the bitsliced AES and the integer
+GHASH, composed by `Parts::tagged`, which `tagged_spec` proves for any `Parts`
+that hash, encrypt, and count as GCM's do. `AesGcm`'s `encrypt`, `decrypt`, and
+`encrypt_any` are Vale's `gcm_encrypt_LE` and `gcm_decrypt_LE`, and `decrypt_any`
+is `gcmDecryptTrunc`, which compares only the tag's first `tag.length` bytes.
+-/
+COPY-END not-armv7 -/
 
 local notation "P" => Polynomial (ZMod 2)
 
@@ -654,7 +667,7 @@ theorem portable_new_spec (alg : Algorithm) (key : Slice U8) (h : KeyLen alg key
   rw [blockBE_blockQ, hhb, blockQ, load_store, ← blockQ_load, blockQ_zero] at ht
   exact ht
 
--- BEGIN armv7
+-- COPY-BEGIN armv7
 /-! ## `Arm` -/
 
 /-- `ctr`'s loop over the bytes past the last whole block, from `iter.start`
@@ -985,12 +998,12 @@ def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) : mid.aes_gcm.AesGcm → 
   | .Hw a => PartsFor alg kw (mid.aes_gcm.Arm.Insts.RindMidAes_gcmParts
       low.arm.aesv8_armx.AesHwKey.Insts.RindMidAes_gcmBlocksKey
       low.arm.ghashv8_armx.GhashTable.Insts.RindMidAes_gcmGhash) a
--- END armv7
--- portable: /-- An `AesGcm` keyed with `kw`: its round keys and its GHASH table. -/
--- portable: def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) : mid.aes_gcm.AesGcm → Prop
--- portable:   | .Portable p => PortableFor alg kw p
+-- COPY-END armv7
+-- not-armv7: /-- An `AesGcm` keyed with `kw`: its round keys and its GHASH table. -/
+-- not-armv7: def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) : mid.aes_gcm.AesGcm → Prop
+-- not-armv7:   | .Portable p => PortableFor alg kw p
 
--- BEGIN armv7
+-- COPY-BEGIN armv7
 /-- rind runs proven AES-GCM on this CPU: its entry guards pass and its CPU
 checks return, finding the crypto extension, or not and then checking for
 NEON. Every tier `AesGcm::new` picks is proven. None reads an input. -/
@@ -1002,17 +1015,17 @@ def RunsAesGcm : Prop :=
 /-- `AesGcm::new` keys the crypto extension's `Arm`, NEON's, or `Portable`,
 whichever the CPU checks pick, with the key's words, which the theorem states
 as `GcmReady`, all that `encrypt` and `decrypt` need. -/
--- END armv7
--- portable: /-- The entry guard passes. This backend checks no CPU feature. -/
--- portable: def RunsAesGcm : Prop := ∃ e, low.entry.Entry.new_secret = ok e
+-- COPY-END armv7
+-- not-armv7: /-- The entry guard passes. This backend checks no CPU feature. -/
+-- not-armv7: def RunsAesGcm : Prop := ∃ e, low.entry.Entry.new_secret = ok e
 
--- portable: /-- `AesGcm::new` keys `Portable` with the key's words, as `GcmReady` states. -/
+-- not-armv7: /-- `AesGcm::new` keys `Portable` with the key's words, as `GcmReady` states. -/
 theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
     mid.aes_gcm.AesGcm.new key ⦃ g => GcmReady alg (seqNat8ToSeqNat32LE (bvs key.val)) g ⦄ := by
--- BEGIN armv7
+-- COPY-BEGIN armv7
   obtain ⟨⟨e, he⟩, hcpu⟩ := h
--- END armv7
-  -- portable: obtain ⟨e, he⟩ := h
+-- COPY-END armv7
+  -- not-armv7: obtain ⟨e, he⟩ := h
   have hl : key.length ≤ 32 := by rcases hk with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> omega
   unfold mid.aes_gcm.AesGcm.new
   rw [he, bind_ok]
@@ -1020,7 +1033,7 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk
     { «end» := key.len } (by scalar_tac) as ⟨s, back, hs, hsl, hback⟩
   step with core.slice.Slice.copy_from_slice.step_spec _ s key (by rw [hsl]; simp) as ⟨s1, hs1⟩
   rw [hs1]
--- BEGIN armv7
+-- COPY-BEGIN armv7
   rcases hcpu with ⟨t, hce⟩ | ⟨hce, o, hneon⟩
   · simp only [low.ct.secret_slice, bind_ok, hce]
     step with hw_new_spec alg key hk t as ⟨a, ha⟩
@@ -1035,10 +1048,10 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk
     simp only
     step with portable_new_spec alg key hk as ⟨p, hp⟩
     exact portable_partsFor alg _ p hp
--- END armv7
-  -- portable: simp only [low.ct.secret_slice, bind_ok]
-  -- portable: step with portable_new_spec alg key hk as ⟨p, hp⟩
-  -- portable: exact hp
+-- COPY-END armv7
+  -- not-armv7: simp only [low.ct.secret_slice, bind_ok]
+  -- not-armv7: step with portable_new_spec alg key hk as ⟨p, hp⟩
+  -- not-armv7: exact hp
 
 /-! ## The refusals -/
 

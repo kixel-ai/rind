@@ -290,24 +290,24 @@ theorem mont_mul_spec (_h : Runs) (a b : mid.p256.FieldElement) (ha : feNat a < 
   unfold mid.p256.FieldElement.mont_mul mid.p256.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN product bound
+-- COPY-BEGIN assembly
   exact a_post (le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha hb)
     (Nat.mul_le_mul_right _ (le_of_lt p256_lt))))
 
--- END product bound
+-- COPY-END assembly
 @[step]
 theorem mont_sqr_spec (_h : Runs) (a : mid.p256.FieldElement) (ha : feNat a < p256) :
     mid.p256.FieldElement.mont_sqr a ⦃ r => feNat r = p256RInv * feNat a ^ 2 % p256 ⦄ := by
   unfold mid.p256.FieldElement.mont_sqr mid.p256.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN square bound
+-- COPY-BEGIN assembly
   exact a_post (by
     rw [pow_two]
     exact le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha ha)
       (Nat.mul_le_mul_right _ (le_of_lt p256_lt))))
 
--- END square bound
+-- COPY-END assembly
 @[step]
 theorem point_x_spec (pt : mid.p256.AffineMontPoint) :
     mid.p256.AffineMontPoint.x pt ⦃ fe => fe.val = pt.xy.val.take 4 ⦄ := by

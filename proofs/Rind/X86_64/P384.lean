@@ -204,10 +204,10 @@ theorem mont_mul_spec (_h : Runs) (a b : mid.p384.FieldElement) (ha : feNat a < 
   unfold mid.p384.FieldElement.mont_mul mid.p384.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN product bound
+-- COPY-BEGIN assembly
   exact a_post (le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha hb)
     (Nat.mul_le_mul_right _ (le_of_lt p384_lt))))
--- END product bound
+-- COPY-END assembly
 
 @[step]
 theorem mont_sqr_spec (_h : Runs) (a : mid.p384.FieldElement) (ha : feNat a < p384) :
@@ -215,12 +215,12 @@ theorem mont_sqr_spec (_h : Runs) (a : mid.p384.FieldElement) (ha : feNat a < p3
   unfold mid.p384.FieldElement.mont_sqr mid.p384.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN square bound
+-- COPY-BEGIN assembly
   exact a_post (by
     rw [pow_two]
     exact le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha ha)
       (Nat.mul_le_mul_right _ (le_of_lt p384_lt))))
--- END square bound
+-- COPY-END assembly
 
 theorem pairNat6_drop (l : List U64) (h : l.length = 12) : (pairNat6 l).2 = wordsNat (l.drop 6) := by
   simp [pairNat6, List.take_of_length_le, h]
@@ -608,7 +608,7 @@ theorem represents_of_represents2 (P : nist.Point) (x y : Nat) (h : p384Represen
   simp only [nist.ofJacobian, h1, one_ne_zero, ↓reduceIte, Nat.cast_one, hi.1, hi.2, mul_one,
     ZMod.val_natCast, Nat.mod_mod]
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 @[step]
 theorem multiply_spec (_h : Runs) (k : mid.p384.Scalar) (pt : mid.p384.AffineMontPoint) (P : nist.Point)
     (hP : p384OnCurve P) (hrep : p384Represents2 P (pairNat6 pt.xy.val)) :
@@ -620,7 +620,7 @@ theorem multiply_spec (_h : Runs) (k : mid.p384.Scalar) (pt : mid.p384.AffineMon
   apply a_post _ hP
   rw [hj0, CURVE_ONE_MONT_val]
   exact represents_of_represents2 _ _ _ hrep
--- END assembly
+-- COPY-END assembly
 
 @[step]
 theorem jac_x_spec (j : mid.p384.JacobianMontPoint) :
@@ -736,7 +736,7 @@ theorem as_affine_spec (_h : Runs) (j : mid.p384.JacobianMontPoint) (Q : nist.Po
   rw [hzd, hz] at hzi2 hzi3
   exact affine_decode _ _ _ _ hzi2 hzi3
 
--- BEGIN agreement
+-- COPY-BEGIN agreement
 theorem not_onCurve_zero : ¬ p384OnCurve (some (0, 0)) := by
   simp [p384OnCurve, nist.OnCurve, p384, b384]
 
@@ -804,6 +804,7 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
+-- COPY-END agreement
 end P384
 
 end rind.x86_64

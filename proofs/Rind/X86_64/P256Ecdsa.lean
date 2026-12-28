@@ -29,7 +29,7 @@ namespace rind.x86_64
 
 namespace P256
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-! ## Scalars mod n, `mid::p256::Scalar` -/
 
 /-- HOL Light's `inverse_mod n_256 (2 EXP 256)`. -/
@@ -133,7 +133,7 @@ theorem scalar_inv_spec (a : mid.p256.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((prime_n256.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n256_odd (by unfold n256; decide)
 
--- END assembly
+-- COPY-END assembly
 instance : Fact (Nat.Prime n256) := ⟨prime_n256⟩
 
 theorem n256_pos : 0 < n256 := prime_n256.pos
@@ -417,11 +417,11 @@ theorem from_affine_spec (p : mid.p256.AffineMontPoint) (P : P256Point)
 theorem double_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : P256Point) (h : jrep P pt) :
     mid.p256.JacobianMontPoint.double pt ⦃ r => jrep (p256Add P P) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.double mid.p256.JacobianMontPoint.zero
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P h
 
--- END assembly
+-- COPY-END assembly
   -- armv7: simp only [bind_ok]
   -- armv7: step with p256_montjdouble_spec _ _ h as ⟨r, hr⟩
   -- armv7: exact hr
@@ -434,11 +434,11 @@ theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoi
       (P1 ≠ P2 → jrep (p256Add P1 P2) r) ∧
       (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p256.JacobianMontPoint.add_inplace_affine
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2
 
--- END assembly
+-- COPY-END assembly
   -- armv7: step as ⟨r, _⟩
   -- armv7: step with p256_montjmixadd_spec r.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
   -- armv7: exact ⟨hs, hz⟩
@@ -455,11 +455,11 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p256.JacobianMontPoint) (P1 P2 : P
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p256.JacobianMontPoint.add pt q ⦃ r => jrep (p256Add P1 P2) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.add
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
 
--- END assembly
+-- COPY-END assembly
   -- armv7: step as ⟨r, _⟩
   -- armv7: step with p256_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
   -- armv7: exact hs hne
@@ -1980,16 +1980,16 @@ theorem vk_clone_spec (key : mid.p256.VerifyingKey) (hc : Caches key) :
 
 namespace P256
 
--- BEGIN vg
+-- COPY-BEGIN assembly
 /-- `vg_verify`: pyca/verified-garbage's ECDSA verification of `r`, `s`, and
 `e` under the point `Q`. -/
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem vg_verify_spec (h : Runs) (run : vg_p256_verify_exec) (vg : low.x86_64.p256_vg.P256)
     (point : mid.p256.AffineMontPoint)
-END aarch64 -/
+COPY-END aarch64 -/
     (Q : P256Point) (hQ : p256OnCurve Q) (hpt : p256Represents2 Q (pairNat point.xy.val))
     (r s e : mid.p256.Scalar) :
     mid.p256.vg_verify vg point r s e ⦃ res =>
@@ -2009,9 +2009,9 @@ END aarch64 -/
       r_bytes1_post, s2_post, s_bytes1_post, s3_post, Array.val_to_slice, Array.val_to_slice]
   step with as_bytes_uncompressed_spec h point hx hy as ⟨b, hb4, hbc⟩
   step with u64x4_to_be_spec e as ⟨c, hc⟩
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   step with vg_p256_verify_spec as ⟨bb, hbb⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: step with vg_p256_verify_spec run as ⟨bb, hbb⟩
   have hcb : some (vgNist.coords vgP256.C b.val) = Q := by
     rw [← hQe]; exact congrArg some hbc
@@ -2036,7 +2036,7 @@ END aarch64 -/
       simpa using mt hiff.mp hv
     simp [this, hv]
 
--- END vg
+-- COPY-END assembly
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
@@ -2049,20 +2049,20 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p256.VerifyingKey.raw_ecdsa_verify
   step with hc.get_or_build _hr hQ hQo hpt as ⟨slices, hslices⟩
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     case some => exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
--- END x86_64
+-- COPY-END x86_64
     -- aarch64: case some => exact hv.verify _hr vg key.point Q hQ hpt r s e
   all_goals
     try simp only
--- END vg
+-- COPY-END assembly
   -- armv7: simp only [low.generic.p256_vg.P256.check, bind_ok]
   all_goals
     have hlt : ∀ x, x % n256 < n256 := fun x => Nat.mod_lt _ n256_pos
@@ -2328,15 +2328,15 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     mid.p256.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n256 ⦄ := by
   unfold mid.p256.StaticPrivateKey.public_key_x_scalar mid.p256.AffineMontPoint.x_scalar
   step
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   · step with vg_public_key_spec h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: · step with hv.public_key h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
     simp only [mid.p256.Scalar.BYTES]
     step as ⟨i, hi⟩
@@ -2352,7 +2352,7 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     intro r hr
     rw [hr, hslv]
   simp only
--- END vg
+-- COPY-END assembly
   -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := p256_pos

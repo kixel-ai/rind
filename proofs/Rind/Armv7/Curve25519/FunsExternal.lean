@@ -9,6 +9,7 @@ namespace rind.armv7.curve25519
 /-! fiat-crypto's field and scalar arithmetic, whose contracts are the axioms
 of `Rind.Armv7.Curve25519.Fiat`. -/
 
+-- COPY-BEGIN field
 namespace low.portable.curve25519.field
 
 /-- A field element within the tight bounds, by its limbs. -/
@@ -27,7 +28,9 @@ opaque fiat_25519_to_bytes : Std.Array U8 32#usize → Tight → Result (Std.Arr
 opaque fiat_25519_from_bytes : Tight → Std.Array U8 32#usize → Result Tight
 
 end low.portable.curve25519.field
+-- COPY-END field
 
+-- COPY-BEGIN scalar
 namespace low.portable.curve25519.scalar
 
 /-- A scalar's limbs in the Montgomery domain. -/
@@ -37,5 +40,6 @@ opaque fiat_25519_scalar_add : Mont → Mont → Mont → Result Mont
 opaque fiat_25519_scalar_mul : Mont → Mont → Mont → Result Mont
 
 end low.portable.curve25519.scalar
+-- COPY-END scalar
 
 end rind.armv7.curve25519

@@ -2,14 +2,16 @@ module
 public import Rind.HypothesisWitness
 public import Rind.RsaPrimes
 public import Rind.X86_64.PanicFree
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.RsaGenerate
 public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
--- END x86_64
--- portable: public import Rind.X86_64.Rsa
--- portable: public import Rind.X86_64.Sha256Witnesses
+-- COPY-END x86_64
+-- COPY-BEGIN not-armv7
+-- generic: public import Rind.X86_64.Rsa
+-- generic: public import Rind.X86_64.Sha256Witnesses
+-- COPY-END not-armv7
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.RsaOaepLoad
 @[expose] public section
@@ -88,7 +90,7 @@ theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
--- BEGIN signing keys
+-- COPY-BEGIN not-armv7
 private abbrev p : Nat := rind.spec.rsa.prime1024P
 private abbrev q : Nat := rind.spec.rsa.prime1024Q
 private abbrev modulus := p * q
@@ -118,7 +120,7 @@ private theorem emptyBound : emptyBytes.length ≤ maxInput := by
   unfold maxInput
   scalar_tac
 
--- BEGIN padding
+-- COPY-BEGIN assembly
 private abbrev oaepBuffer := (Array.repeat 256#usize 0#u8).to_slice
 
 theorem oaepEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
@@ -142,9 +144,9 @@ theorem pssEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
   exact ⟨_, _, _, _, _, _, _, _, _, _, hs, sha256_ctx_new_spec, by decide, maxInput_ge,
     _, _, _, system_draws_at hf, (), oaepBuffer, 2047#usize, by decide +kernel, by decide +kernel,
     sh, bv emptyBytes.val, hsh.trans hd, 32#usize, by decide, by decide +kernel, rfl, trivial⟩
--- END padding
+-- COPY-END assembly
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% mont_products := by
   obtain ⟨o, ho⟩ := h
@@ -206,8 +208,8 @@ theorem verify2048 (h : Runs) (hc : Sha256Checks) (hi : IfmaCheckReturns) :
 theorem verifyPss2048 (h : Runs) (hc : Sha256Checks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa2048_pss_sha256_verify_spec := verify2048 h hc hi
 
--- END x86_64
--- BEGIN rsa_vg
+-- COPY-END x86_64
+-- COPY-BEGIN assembly
 
 -- Five is invertible modulo both p-1 and q-1, so the fixture is a valid key:
 -- it meets the CRT relations rind checks, and its factors are prime.
@@ -233,10 +235,10 @@ private def fixture (pub : mid.rsa_pub.RsaPublicKey) (len wide bits : Usize) (p 
     q0 := q0
     p_bits := bits
     q_bits := bits
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     ifma := ⟨0#usize, Array.repeat 192#usize 0#u64, Array.repeat 512#usize 0#u8,
       Array.repeat 256#usize 0#u8, Array.repeat 256#usize 0#u8⟩
--- END x86_64
+-- COPY-END x86_64
   }
 
 private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d iqmp
@@ -252,13 +254,13 @@ private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d i
 
 private theorem privateKeyInv : PrivKeyInv privateKey := by
   unfold PrivKeyInv
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   unfold ExponentFits
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;>
--- END x86_64
+-- COPY-END x86_64
     decide +kernel
 
 -- aarch64: theorem rsaPrivate : hypotheses_of% private_op_spec :=
@@ -347,7 +349,7 @@ private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq iqmp := by
 -- aarch64:     hypotheses_of% rsa_key_pair_from_components_spec :=
 -- aarch64:   ⟨h, held, nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes, trivial⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa2048_pkcs1_sha256_sign_spec := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
@@ -446,24 +448,24 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
   exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, by decide +kernel, limbs 128#usize 0#usize 0,
     by decide, by decide +kernel, trivial⟩
 
--- END x86_64
+-- COPY-END x86_64
 set_option exponentiation.threshold 4096 in
 set_option maxRecDepth 4096 in
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : hypotheses_of% rsa_private_key_new_spec := by
   obtain ⟨t, ht⟩ := hd
   refine ⟨h, held, ⟨none, hn⟩, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
--- END x86_64
+-- COPY-END x86_64
 -- aarch64: theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- aarch64:     hypotheses_of% rsa_private_key_new_spec := by
 -- aarch64:   refine ⟨h, held, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
     privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 5#u64, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_,
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     karatsuba_products _ ht rfl (Or.inl (by decide +kernel)), trivial⟩
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:     trivial⟩
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
@@ -483,8 +485,8 @@ theorem oaepLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok (
     hypotheses_of% rsa_oaep_encrypting_from_components_spec :=
   ⟨h, held, high.oaep.OAEP_SHA384, nBytes, eBytes, trivial⟩
 
--- END rsa_vg
--- BEGIN x86_64
+-- COPY-END assembly
+-- COPY-BEGIN x86_64
 -- Full-width factors differing by two have the same low-word inverses
 -- at every width. Keep IFMA unconfigured to exercise both window loops.
 private def windowKey (k wide bits total : Usize) (hw : 2 * wide.val ≤ 256) :
@@ -535,8 +537,8 @@ theorem rsaPadded (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
   ⟨ha, hd, hi, key2176, inv2176, rfl, by decide +kernel, rfl,
     limbs 128#usize 1#usize 2, by decide, by decide +kernel, trivial⟩
 
--- END x86_64
--- BEGIN rsa_vg
+-- COPY-END x86_64
+-- COPY-BEGIN assembly
 private abbrev pWide : Nat := rind.spec.rsa.prime2048P
 private abbrev qWide : Nat := rind.spec.rsa.prime2048Q
 private abbrev nWide := pWide * qWide
@@ -555,14 +557,14 @@ private theorem wideLoaded : KeyLoaded widePublic nWide 5 := by
   unfold KeyLoaded PubKeyInv
   decide +kernel
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 private theorem wideInv (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : PrivKeyInv wideKey := by
   unfold PrivKeyInv ExponentFits
   refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     Or.inl ⟨rfl, fun _ _ => hn⟩⟩ <;> decide +kernel
 
 private theorem widePair (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) :
--- END x86_64
+-- COPY-END x86_64
 -- aarch64: private theorem wideInv : PrivKeyInv wideKey := by
 -- aarch64:   unfold PrivKeyInv
 -- aarch64:   refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
@@ -571,9 +573,9 @@ private theorem widePair (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) 
 -- aarch64: private theorem widePair :
     RsaKeyPairOf ⟨wideKey, ⟨widePublic⟩⟩ nWide 5 dWide pWide qWide (dWide % (pWide - 1))
       (dWide % (qWide - 1)) iqmpWide := by
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   refine ⟨wideInv hn, rfl, wideLoaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
--- END x86_64
+-- COPY-END x86_64
 -- aarch64:   refine ⟨wideInv, rfl, wideLoaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold rind.spec.rsa.CrtRelations; decide +kernel
 
@@ -581,8 +583,8 @@ private theorem widePair (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) 
 -- aarch64:   ⟨h, sha256Blocks hc, _, _, _, _, _, _, _, _, _, widePair, rind.spec.rsa.prime2048P_prime, rind.spec.rsa.prime2048Q_prime,
 -- aarch64:     by decide +kernel, by decide +kernel, by decide +kernel, emptyBytes, emptyBound, trivial⟩
 
--- END rsa_vg
--- BEGIN x86_64
+-- COPY-END assembly
+-- COPY-BEGIN x86_64
 theorem rsa4096Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hl : LinuxBuild)
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) :
@@ -669,49 +671,49 @@ theorem rsaGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi 
 theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
     (hl : LinuxBuild) : hypotheses_of% rsa_oaep_generate_spec :=
   ⟨h, held, hi, fun _ _ _ => hl, high.oaep.OAEP_SHA256, .Rsa2048, trivial⟩
--- END x86_64
+-- COPY-END x86_64
 
--- portable: theorem rsa2048Mont : hypotheses_of% rsa2048_mont_products :=
--- portable:   ⟨modulus, by decide +kernel, trivial⟩
+-- generic: theorem rsa2048Mont : hypotheses_of% rsa2048_mont_products :=
+-- generic:   ⟨modulus, by decide +kernel, trivial⟩
 
--- portable: theorem rsaPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% rsa_pkcs1_sha256_verify_spec :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
--- portable:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% rsa_pkcs1_sha256_verify_spec :=
+-- generic:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
+-- generic:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 h held
+-- generic: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 h held
 
--- portable: theorem rsaVerify (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% pkcs1_sha256_verify :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaVerify (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% pkcs1_sha256_verify :=
+-- generic:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaVerifyPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% pss_sha256_verify := rsaVerify h held
+-- generic: theorem rsaVerifyPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% pss_sha256_verify := rsaVerify h held
 
--- portable: theorem rsaVerifyLong (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% rsa_pkcs1_sha384_verify_spec :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
--- portable:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaVerifyLong (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% rsa_pkcs1_sha384_verify_spec :=
+-- generic:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
+-- generic:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% rsa_sha256_verify_panic_free :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
--- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% rsa_sha256_verify_panic_free :=
+-- generic:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
+-- generic:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaSha1VerifySafe (h : Runs) (hs : Sha1Checks) :
--- portable:     hypotheses_of% rsa_sha1_verify_panic_free :=
--- portable:   ⟨h, sha1Blocks hs, signatureKey, modulus, 5, loaded,
--- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaSha1VerifySafe (h : Runs) (hs : Sha1Checks) :
+-- generic:     hypotheses_of% rsa_sha1_verify_panic_free :=
+-- generic:   ⟨h, sha1Blocks hs, signatureKey, modulus, 5, loaded,
+-- generic:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaSha512VerifySafe (h : Runs) (hs : RunsSha512) :
--- portable:     hypotheses_of% rsa_sha512_verify_panic_free :=
--- portable:   ⟨h, hs, signatureKey, modulus, 5, loaded,
--- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+-- generic: theorem rsaSha512VerifySafe (h : Runs) (hs : RunsSha512) :
+-- generic:     hypotheses_of% rsa_sha512_verify_panic_free :=
+-- generic:   ⟨h, hs, signatureKey, modulus, 5, loaded,
+-- generic:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
--- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
--- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
+-- generic: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- generic:     hypotheses_of% rsa_spki_verify_panic_free :=
+-- generic:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
 
 
 -- aarch64: theorem rsaVerify (h : Runs) (hc : Sha256Checks) : hypotheses_of% pkcs1_sha256_verify :=
@@ -730,5 +732,5 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- aarch64:     hypotheses_of% rsa_sha512_verify_panic_free :=
 -- aarch64:   ⟨h, hs, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- END signing keys
+-- COPY-END not-armv7
 end rind.x86_64.witness

@@ -44,10 +44,13 @@ opaque low.entry.Entry.assert_held : Result Unit
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_secret_held : Result Unit
 
+-- COPY-BEGIN zeroise-value
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
+-- COPY-END zeroise-value
 
+-- COPY-BEGIN wiped
 /-- What `zeroise` leaves in `v`, as `Rind.X86_64.FunsExternal` models it: no
 proof reads a slice after its wipe. -/
 opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
@@ -56,6 +59,7 @@ opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
 def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zeroise.Zeroable T)
     (v : Slice T) : Result (Slice T) :=
   ok (low.generic.zeroise.wiped v)
+-- COPY-END wiped
 
 /-! aws-lc's `sha1-armv4-large` routines, behind their Rust wrappers, which
 `Rind.Armv7.Sha1Entry` states. -/

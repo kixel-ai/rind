@@ -169,6 +169,7 @@ theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
   · simp only [he, ite_true] at hw; simp only [he, decide_true, decide_eq_true_eq]; scalar_tac
   · simp only [he, ite_false] at hw; simp only [he, decide_false, decide_eq_false_iff_not]; scalar_tac
 
+-- COPY-BEGIN bignum-eq
 /-- The bitwise-or of a difference into an accumulator is zero exactly when
 both are. -/
 theorem or_xor_eq_zero (d a b : U64) : (d ||| (a ^^^ b)) = 0#u64 ↔ d = 0#u64 ∧ a = b := by
@@ -258,5 +259,6 @@ theorem bignum_eq_spec (x y : Slice U64) (hl : x.length = y.length) :
         List.getElem?_eq_none (by simp only [Slice.length] at hj hl; omega)]
   · rintro h j -
     rw [h]
+-- COPY-END bignum-eq
 
 end rind.armv7

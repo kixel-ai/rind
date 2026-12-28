@@ -1973,15 +1973,6 @@ def historical_link(link):
     return re.match(rf"https://github\.com/{REPO}/blob/(?!main/)([^/]+)/", link)
 
 
-@functools.cache
-def generated(module):
-    # Like admin/lean-modules, restrict wildcard copies to ignored outputs.
-    result = subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", lean_path(module)])
-    if result.returncode not in (0, 1):
-        result.check_returncode()
-    return result.returncode == 0
-
-
 def check_link(e, entries, index, tracked, where):
     """Validate target-copy provenance and historical repository revisions."""
     pin = historical_link(e["link"])
@@ -2010,8 +2001,8 @@ def check_link(e, entries, index, tracked, where):
                 if not pin:
                     if lean_path(target) in tracked:
                         fail(f"{where}: links {source}, not {lean_path(target)}, which this checkout has")
-                    if not any(chain[0] == source and all(map(generated, chain[1:])) for chain in lineages(target, tracked)):
-                        fail(f"{where}: admin/lean-copies does not generate {target} from {source}")
+                    if not any(chain[0] == source for chain in lineages(target, tracked)):
+                        fail(f"{where}: proofs/copies.toml does not make {target} from {source}")
                 targets.append(target)
     if targets:
         expected = targets[0] if len(targets) == 1 else targets
@@ -3257,7 +3248,7 @@ def tier_table(tiers):
 # specs a theorem states. Declare those by root group here. Never infer them
 # from the inventory's English prose or silently give a new ✓ a partial list.
 # Only the modules below have target copies with unchanged declaration headers
-# (apart from architecture names). admin/lean-copies supplies their provenance.
+# (apart from architecture names). proofs/copies.toml supplies their provenance.
 AUDIT_SPECS = {
     "X25519Agreement": (
         {"aarch64"}, {"x25519_generate", "x25519_from_scalar", "x25519_public_key", "x25519_agree", "x25519_shared_secret"},

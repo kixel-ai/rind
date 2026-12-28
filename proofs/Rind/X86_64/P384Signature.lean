@@ -60,20 +60,20 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid
   obtain ⟨x, y, hq, hc⟩ := p384_g_mult _ hk0 hk
   unfold mid.p384.StaticPrivateKey.public_key_uncompressed
   step with new_secret_spec h
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   · apply WP.spec_mono (vg_public_key_spec h vg k hk x y hq hc)
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: · apply WP.spec_mono (hv.public_key h vg k hk x y hq hc)
     rintro b ⟨hb4, hbc⟩
     exact ⟨b.property, hb4, by rw [hq, hbc]⟩
   simp only
--- END vg
+-- COPY-END assembly
   -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
@@ -531,9 +531,9 @@ input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
 theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 16#usize)
--- BEGIN vg
+-- COPY-BEGIN assembly
     (hmac : RunsHmac512)
--- END vg
+-- COPY-END assembly
   -- armv7: (hmac : RunsSha512)
     (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
@@ -545,9 +545,9 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
--- BEGIN vg
+-- COPY-BEGIN assembly
   have hsha := hmac.sha512
--- END vg
+-- COPY-END assembly
   -- armv7: have hsha := hmac
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]

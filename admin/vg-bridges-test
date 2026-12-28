@@ -8,14 +8,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import lean_copies
+
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGES = runpy.run_path(str(ROOT / "admin/vg-bridges"))
 ABI = "Rind.Aarch64.Abi.Foo"
 SOURCES = {
     ABI: "import Lean\npublic import Rind.Aarch64.FooBinding\n",
     "Rind.Aarch64.FooBinding": "public import Rind.Aarch64.Funs\npublic import Rind.Aarch64.FooLayout\n",
-    # Funs is generated, so a clean checkout reaches only its external model.
+    # Funs is generated, so its external model is all this checkout has of it.
     "Rind.Aarch64.FunsExternal": "public import Aeneas\n",
+    "Rind.Aarch64.TypesExternal": "public import Aeneas\n",
     "Rind.Aarch64.FooLayout": "-- import Rind.VgAudit\npublic import VerifiedGarbage.TCB.Mem\n",
     "VerifiedGarbage.TCB.Mem": "",
 }
@@ -24,13 +27,16 @@ SOURCES = {
 class TestInterfaceImports(unittest.TestCase):
     def check(self, **extra):
         with TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            for name, imports in SOURCES.items():
-                imports += extra.get(name.rpartition(".")[2], "")
+            for name, imports in {**{proof: "" for proof in extra.values()}, **SOURCES}.items():
+                if proof := extra.get(name.rpartition(".")[2]):
+                    imports += f"import {proof}\n"
                 tree = "verified-garbage/" if name.startswith("VerifiedGarbage") else ""
-                path = Path(tmp, tree + name.replace(".", "/") + ".lean")
+                path = Path(tmp, "proofs", tree + name.replace(".", "/") + ".lean")
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(f"module\n{imports}\n/-! import Rind.VgAudit -/\n")
-            BRIDGES["check_interface_imports"](ABI, BRIDGES["source_imports"](ABI, Path(tmp)))
+            Path(tmp, "proofs/copies.toml").write_text('[families]\n"Aarch64" = {}\n')
+            made = lean_copies.Manifest(Path(tmp))
+            BRIDGES["check_interface_imports"](ABI, BRIDGES["source_imports"](ABI, Path(tmp, "proofs"), made))
 
     def test_program_imports(self):
         program = "RindIsa.AArch64.Foo"
@@ -48,7 +54,7 @@ class TestInterfaceImports(unittest.TestCase):
         for module in ("Foo", "FooBinding", "FooLayout", "FunsExternal", "Mem"):
             for proof in ("Rind.Aarch64.Asm", "Rind.VgAudit", "VerifiedGarbage.Proof.Framework.Mem"):
                 with self.subTest(module=module, proof=proof), self.assertRaisesRegex(SystemExit, f"proof import via {ABI}: {proof}"):
-                    self.check(**{module: f"import {proof}\n"})
+                    self.check(**{module: proof})
 
     def test_only_bridges_read_the_framework(self):
         lemmas = "VerifiedGarbage.Proof.Framework.Mem"

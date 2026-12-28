@@ -139,6 +139,7 @@ theorem bignum_cmp_lt_spec (x y : Slice U64) :
   simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
   exact hb
 
+-- COPY-BEGIN negmodinv
 /-! ## `bignum_negmodinv` -/
 
 /-- XOR acts on the low `k` bits alone. -/
@@ -290,5 +291,6 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hz : z.length = 1) (hx : x.leng
   convert hneg using 4
   show (-inv1.bv).toNat = _
   rw [BitVec.toNat_neg]; rfl
+-- COPY-END negmodinv
 
 end rind.portable

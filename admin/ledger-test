@@ -247,7 +247,7 @@ class RenderTests(unittest.TestCase):
         root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
+        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",
@@ -694,11 +694,11 @@ class SignatureTests(unittest.TestCase):
 
     def test_an_edit_voids_a_review_before_the_next_replay(self):
         root = scratch(self)
-        original, copy, rust = "proofs/Rind/X86_64/Policy.lean", "proofs/Rind/Aarch64/Policy.lean", "proofs/Rind/Armv7/Own.lean"
+        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Armv7/Own.lean"
         for path in (original, copy, rust):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text("namespace rind.x86_64\ndef KeyOk := 1\ndef asX86_64 := KeyOk\n")
-        copied = {"Rind.Aarch64.Policy:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
+        copied = {"Rind.Aarch64.RsaKey:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
         own = {"Rind.Armv7.Own:rind.armv7.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
         tracked = [original, rust]
         self.assertEqual(edited(copied | own, root, tracked), {})
@@ -740,7 +740,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(edited(found, root, [original]), {})
         (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 3 ∧\n  True\n")
         self.assertEqual(edited(found, root, [original]).keys(), {key})
-        # Its own line in admin/lean-copies says which of two files it copies.
+        # Its rule in proofs/copies.toml says which of two files it copies.
         other = "proofs/Rind/X86_64/P384Field.lean"
         (root / other).write_text("def HashSpec := 1\n")
         named = {key: self.RECORD | {"source": "def HashSpec := 1"}}

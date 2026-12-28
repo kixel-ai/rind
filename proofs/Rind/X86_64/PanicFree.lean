@@ -5,14 +5,14 @@ public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.P521Signature
 public import Rind.X86_64.EcdsaPanicFree
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.RsaLoad
--- END x86_64
+-- COPY-END x86_64
 public import Rind.X86_64.Ed25519Verify
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
--- END x86_64
+-- COPY-END x86_64
 public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
@@ -61,7 +61,7 @@ theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma
   simp at hr
   exact .of_spec (hr msg sig hm)
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- As `ed25519_verify_panic_free`, on CPUs whose AVX-512 IFMA verifies. -/
 theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     {t : low.x86_64.curve25519_ifma.Curve25519Ifma} (hi : CurveIfma (some t)) (key : Slice U8) :
@@ -87,7 +87,7 @@ theorem ed25519_verify_avx_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.a
   simp at hr
   exact .of_spec (hr msg sig)
 
--- END x86_64
+-- COPY-END x86_64
 
 /-! ## Key agreement with an untrusted peer key -/
 
@@ -97,7 +97,7 @@ theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve2551
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-! ## RSA keys and verification -/
 
 theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
@@ -230,7 +230,7 @@ theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_h
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb o hcheck hlinux hifma pk _ _ hr.1 message signature hm
 
--- END x86_64
+-- COPY-END x86_64
 
 /-! ## AEAD opening and key unwrapping -/
 

@@ -4,10 +4,10 @@ public import Rind.HypothesisWitness
 public import Rind.BytesWitness
 public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.X25519Bytes
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
--- END x86_64
+-- COPY-END x86_64
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
@@ -48,7 +48,7 @@ theorem edPublic : hypotheses_of% ed25519_key_pair_public_key := by
   obtain ⟨kp, hk⟩ := pair
   exact ⟨kp, seed.val, hk, trivial⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 abbrev Ifma := ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)
 
@@ -98,9 +98,9 @@ theorem ed25519ParseAvxIfma (h : Runs) (held : low.entry.Entry.assert_held = ok 
 theorem edVerifyIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_key_pair_verify_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc
   exact ⟨h, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, trivial⟩
--- END x86_64
+-- COPY-END x86_64
 
-/- BEGIN aarch64
+/- COPY-BEGIN aarch64
 theorem ed25519Parse (h : Runs) (hs : RunsSha512) (hc : NoCurveIfma) (ha : NoAvxIfma) :
     hypotheses_of% ed25519_public_key_new :=
   ⟨h, hs, hc, ha, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
@@ -109,9 +109,9 @@ theorem edVerify (h : Runs) (hs : RunsSha512) :
     hypotheses_of% ed25519_key_pair_verify := by
   obtain ⟨kp, hk⟩ := pair
   exact ⟨h, hs, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
-END aarch64 -/
+COPY-END aarch64 -/
 
-/- BEGIN fiat
+/- COPY-BEGIN generic
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 
 theorem ed25519Generate (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 32#usize) :
@@ -130,6 +130,6 @@ theorem edVerify (h : Runs) (hs : RunsSha512) :
     hypotheses_of% ed25519_key_pair_verify := by
   obtain ⟨kp, hk⟩ := pair
   exact ⟨h, hs, kp, seed.val, hk, message, bytes 64#usize, by decide, trivial⟩
-END fiat -/
+COPY-END generic -/
 
 end rind.x86_64.witness

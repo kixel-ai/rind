@@ -57,7 +57,7 @@ theorem dec_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : low.x86_64.aes.
     low.x86_64.aes.AesDecKey.decrypt_block k b ⦃ out => bvs out.val = aesBlockDecrypt alg key (bvs b.val) ⦄ := by
   rw [aes_decrypt alg key k hk b, WP.spec_ok, store_bytes]; rfl
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- `expand_copy` passes `AesKey::new` its key unchanged. -/
 theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
     mid.aes.expand_copy n key = low.x86_64.aes.AesKey.new key := by
@@ -85,7 +85,7 @@ theorem enc_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (
     low.x86_64.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   rw [← expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   exact expand_key_mode_spec h alg key hk
--- END assembly
+-- COPY-END assembly
 
 /-- The KEK holds the key bytes `kek`, which `alg` sizes. -/
 def KekIs (alg : Algorithm) (kek : List (BitVec 8)) (self : mid.aes_kw.AesKek) : Prop :=

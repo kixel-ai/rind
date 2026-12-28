@@ -18,8 +18,8 @@ namespace rind.x86_64
 
 /-! ## What the theorems state -/
 
--- BEGIN vg
--- BEGIN x86_64
+-- COPY-BEGIN assembly
+-- COPY-BEGIN x86_64
 /-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
 for ECDH and verification, and `check_public_key`, for the public key's
 derivation. Where one passes, P-256 runs VG's routine, whose contract
@@ -27,8 +27,8 @@ derivation. Where one passes, P-256 runs VG's routine, whose contract
 both. -/
 def RunsP256 : Prop :=
   (∃ t, low.x86_64.p256_vg.P256.check = ok t) ∧ ∃ t, low.x86_64.p256_vg.P256.check_public_key = ok t
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 /-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
 for ECDH and verification, and `check_public_key`, for the public key's
 derivation. -/
@@ -63,12 +63,12 @@ structure RunsP256Vg : Prop where
 /-- Where a check passes, P-256 runs VG's routine, and otherwise rind's own;
 the theorems cover both. -/
 def RunsP256 : Prop := P256Checks ∧ RunsP256Vg
-END aarch64 -/
+COPY-END aarch64 -/
 
--- END vg
+-- COPY-END assembly
 namespace P256
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 @[step]
 theorem multiply_spec (_h : Runs) (pt : mid.p256.AffineMontPoint) (k : mid.p256.Scalar) (P : P256Point)
     (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat pt.xy.val)) :
@@ -116,13 +116,13 @@ theorem multiply_spec (_h : Runs) (pt : mid.p256.AffineMontPoint) (k : mid.p256.
 
 /-- `PrivateKey::vg_diffie_hellman`: pyca/verified-garbage's ECDH of a scalar
 below n with a point on the curve. -/
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem vg_diffie_hellman_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem vg_diffie_hellman_spec (h : Runs) (run : vg_p256_ecdh_exec) (vg : low.x86_64.p256_vg.P256)
     (k : mid.p256.PrivateKey)
-END aarch64 -/
+COPY-END aarch64 -/
     (peer : mid.p256.PublicKey) (P : P256Point) (hk : wordsNat k.scalar.val < n256)
     (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
     mid.p256.PrivateKey.vg_diffie_hellman k vg peer ⦃ r =>
@@ -135,9 +135,9 @@ END aarch64 -/
   step with as_bytes_uncompressed_spec h peer.point hx hy as ⟨b, hb4, hbc⟩
   have hcb : some (vgNist.coords vgP256.C b.val) = P := by
     rw [← hPe]; exact congrArg some hbc
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   step with vg_p256_ecdh_spec vg a b as ⟨o, ho⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: step with vg_p256_ecdh_spec run vg a b as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha] at ho
   rw [vgP256.exchange_eq _ hk b.val b.property hb4 (hcb ▸ hP), hcb] at ho
@@ -152,7 +152,7 @@ END aarch64 -/
     rw [← vgNist.ofBytes_bv, hout,
       vgNist.ofBytes_toBytes_lt _ _ (lt_trans hon.1 (by simp [p256]))]
 
--- END assembly
+-- COPY-END assembly
 @[step]
 theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey) (P : P256Point)
     (_hk : wordsNat k.scalar.val < n256) (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
@@ -163,15 +163,15 @@ theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey
       | none => r = .Err .Fault ⦄ := by
   unfold mid.p256.PrivateKey.diffie_hellman low.ct.into_public
   step
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   · apply WP.spec_mono (vg_diffie_hellman_spec h vg k peer P _hk hP hrep)
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: · apply WP.spec_mono (hv.ecdh h vg k peer P _hk hP hrep)
     intro r hr
     rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr ⊢
@@ -181,7 +181,7 @@ theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey
       simp only [hon, ↓reduceIte]
       exact hr
   simp only
--- END vg
+-- COPY-END assembly
   -- armv7: simp only [low.generic.p256_vg.P256.check, bind_ok]
   step with multiply_spec h _ _ P hP hrep as ⟨q, rx, ry, hz, hq⟩
   have hl : (q.xy.val).length = 8 := q.xy.property

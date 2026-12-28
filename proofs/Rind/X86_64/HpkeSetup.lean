@@ -8,9 +8,9 @@ public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
--- BEGIN assembly
+-- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
--- END assembly
+-- COPY-END assembly
 -- armv7: public import Rind.Armv7.MlKemCoding
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
@@ -632,7 +632,7 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
           (bv own.val ++ bv remote.val)) sh ⦄ :=
   (dh_encap_result (kem := kem) d hr peer remote hp hrm).1 k own raw secret hg ha hs ho hraw hown
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-! ## Post-quantum KEMs -/
 
 /-- A key as `Encap` boxes it, with its KEM. -/
@@ -958,7 +958,7 @@ theorem dh_private (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (private_bytes b hb)
   intro out hout
   exact (WP.spec_ok _).mpr (WP.spec_mono hout fun _ h => h ▸ hp)
--- END assembly
+-- COPY-END assembly
 
 /-! ## The first message and export -/
 

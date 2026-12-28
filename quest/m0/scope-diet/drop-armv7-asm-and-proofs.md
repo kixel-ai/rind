@@ -17,10 +17,10 @@ Implementation steps:
 
 1. **Prerequisite — rehome shared Lean proof sources out of `proofs/Rind/Armv7/`:**
    - Before deleting `proofs/Rind/Armv7/`, move every shared module referenced outside Armv7 into `proofs/Rind/Portable/` or a neutral namespace:
-     - All `admin/lean-copies` sources mapped to `Aarch64`, `Portable`, or 32-bit portable (`CtrBlocks`, `AesGcm`, `GcmBackend`, `Symmetric/TypesExternal`, `Symmetric/FunsExternal`, `X25519Witnesses`, `CtEqual` → `BignumEq`, `GhashNohw`, `Rsa/Borrow`, `Curve25519/{Fiat,FiatScalar,Mont}`).
+     - All `proofs/copies.toml` sources mapped to `Aarch64`, `Portable`, or 32-bit portable (`CtrBlocks`, `AesGcm`, `GcmBackend`, `Symmetric/TypesExternal`, `Symmetric/FunsExternal`, `X25519Witnesses`, `CtEqual` → `BignumEq`, `GhashNohw`, `Rsa/Borrow`, `Curve25519/{Fiat,FiatScalar,Mont}`).
      - Direct non-Armv7 importers: `HaclPoly1305Buffer` (imported by `proofs/Rind/X86_64/Poly1305Finish.lean:3` and `proofs/Rind/Mcu/Poly1305Radix.lean:2-3`) and `Poly1305Encoding` (imported by `proofs/Rind/Mcu/Poly1305Radix.lean:2-3` and `Mcu/Poly1305Words.lean`).
-     - Direct generator inputs read outside `admin/lean-copies`: `Armv7/FunsExternal.lean` and `Armv7/Curve25519/FunsExternal.lean` (read by `admin/prove:6463-6468` to generate portable Ed25519 bindings).
-   - Update `admin/lean-copies`, `admin/prove`, `admin/lean-modules`, `admin/lean-reviewed`, `Poly1305Finish.lean`, and `Mcu/Poly1305Radix.lean`.
+     - Direct generator inputs read outside those copies: `Armv7/FunsExternal.lean` and `Armv7/Curve25519/FunsExternal.lean` (composed in `proofs/copies.toml` to generate portable Ed25519 bindings).
+   - Update `proofs/copies.toml`, `admin/prove`, `admin/lean-modules`, `admin/lean-reviewed`, `Poly1305Finish.lean`, and `Mcu/Poly1305Radix.lean`.
 2. **Rust backend & build routing:**
    - Update `rind/build.rs` so all 32-bit `arm` targets select `rind_backend = "portable"` (removing `rind_backend = "arm"` and the `arm` `libc` dependency in `rind/Cargo.toml`).
    - Remove `low::arm` imports and `cfg(rind_backend = "arm")` arms across `rind/src/low/{mod,abi,aes,chacha,curves,hash,rsa,sha3}.rs` and `rind/src/low/abi/arm.rs`.

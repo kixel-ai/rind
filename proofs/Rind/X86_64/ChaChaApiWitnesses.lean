@@ -28,10 +28,10 @@ private theorem room : 16 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
 
 -- x86_64's runs VG's routines, so its audit states it.
-/- BEGIN aarch64
+/- COPY-BEGIN aarch64
 theorem polyUnbounded : hypotheses_of% poly_simd.Unbounded.mac_spec :=
   ⟨key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
-END aarch64 -/
+COPY-END aarch64 -/
 
 theorem chachaSealOfEmpty (h : EmptySeal) : hypotheses_of% chacha20_poly1305_seal :=
   ⟨_, _, keyHolds, nonce, bytes 0#usize, bytes 0#usize, (by simpa [bytesLength] using h), by decide, trivial⟩
@@ -54,9 +54,9 @@ theorem chachaOpenTagOfEmpty (h : EmptyOpen) :
 theorem chachaOpenOfEmpty (h : EmptyOpen) : hypotheses_of% chacha20_poly1305_open :=
   ⟨_, _, keyHolds, nonce, bytes 0#usize, bytes 16#usize, (by simpa [bytesLength] using h), by decide, trivial⟩
 
--- BEGIN xchacha
+-- COPY-BEGIN xchacha
 theorem randomNonceOpenOfEmpty (h : EmptyOpen) : hypotheses_of% randomized_nonce_key_open :=
   ⟨⟨⟨key.key⟩⟩, ⟨Array.repeat 24#usize 0#u8⟩, bytes 0#usize, bytes 16#usize, (by simpa [bytesLength] using h), by decide, trivial⟩
--- END xchacha
+-- COPY-END xchacha
 
 end rind.x86_64.witness

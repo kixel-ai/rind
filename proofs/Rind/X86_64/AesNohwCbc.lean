@@ -247,7 +247,7 @@ theorem ScheduleIs.cbc_decrypt (h : ScheduleIs alg (seqNat8ToSeqNat32LE key) s) 
   rw [hr i hi]
   split_ifs <;> rfl
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem KeyIs.cbc_encrypt {k : NohwKey} (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (blocks : Slice Block) :
     NohwKey.cbc_encrypt k iv blocks ⦃ r => r.val.length = blocks.val.length ∧
       r.val.flatMap (fun b => b.val.map (·.bv)) =
@@ -259,6 +259,6 @@ theorem KeyIs.cbc_decrypt {k : NohwKey} (h : KeyIs alg (seqNat8ToSeqNat32LE key)
       r.val.flatMap (fun b => b.val.map (·.bv)) =
         cbcDecrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ :=
   WP.spec_bind h.schedule fun _ hs => hs.cbc_decrypt iv blocks
--- END x86_64
+-- COPY-END x86_64
 
 end rind.x86_64.low.x86_64.aes_nohw

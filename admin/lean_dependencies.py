@@ -15,6 +15,7 @@ import tempfile
 import tomllib
 from typing import NamedTuple
 
+import lean_copies
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
     AWAITING_HUMAN_REVIEW,
@@ -131,8 +132,14 @@ def audited_axioms(entries=None, changed=None):
     return audited | quoted_axioms().keys()
 
 
+# Where proofs/ holds the modules that admin/prove writes.
+GENERATED = f"{lean_copies.OVERLAY.removeprefix('proofs/')}/"
+
+
 def source_file(module):
     """A module's source under proofs/, whose lakefile gives each library's root."""
+    if ".".join(map(str, module)) in lean_copies.manifest().generated:
+        return f"{GENERATED}{'/'.join(map(str, module))}.lean"
     root = {
         "ArmPilot": "verified-garbage/",
         "AvxIfma": "verified-garbage/",
@@ -145,8 +152,9 @@ def source_file(module):
 
 
 def excluded(module):
-    """Apply the ledger exclusions even if a module also has reviewed declarations."""
-    return unaudited_reason(f"proofs/{source_file(module)}")
+    """Apply the ledger exclusions even if a module also has reviewed declarations.
+    They name a copy, which lies elsewhere, as they do its source."""
+    return unaudited_reason(f"proofs/{source_file(module).removeprefix(GENERATED)}")
 
 
 @functools.cache
@@ -690,7 +698,7 @@ def declares(text, source):
 
 def originals(module, tracked):
     """The committed files that hold a module's text: its own, or else those
-    admin/prove copies it from. One it generates from Rust has none."""
+    admin/lean-copies makes it from. One that Aeneas writes from Rust has none."""
     return sorted({lean_path(chain[0]) for chain in lineages(module, tracked)})
 
 
@@ -795,18 +803,17 @@ def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.e
     Each declaration goes with the one of rind's, in any of the replay's graphs
     in `directory`, that its translation finds by that name: the first in its
     namespace or one above."""
-    templates = [(t, sources / t.parent.relative_to(d) / "Types.lean")
+    templates = [(t, (*t.parent.relative_to(d).parts, "Types"))
                  for d in sorted({Path(d) for d in translations}) for t in sorted(d.rglob("*External_Template.lean"))]
     if allowed is not None:
-        templates = [(t, types) for t, types in templates
-                     if ".".join(types.relative_to(sources).with_suffix("").parts) in allowed]
+        templates = [(t, types) for t, types in templates if ".".join(types) in allowed]
     with tempfile.TemporaryDirectory() as built:
         env = {**env, "LEAN_PATH": os.pathsep.join(filter(None, (built, env.get("LEAN_PATH"))))}
 
         def declare(at):
             template, types = templates[at]
             header, *declarations = re.split(r"(?m)^(?=/-- \[)", template.read_text())
-            scope, opened = re.search(r"(?m)^namespace (\S+)\n(open .*\n)?", types.read_text()).groups()
+            scope, opened = re.search(r"(?m)^namespace (\S+)\n(open .*\n)?", source_path(sources, types).read_text()).groups()
             # The types' template imports nothing that declares a sibling's namespace.
             if "FunsExternal" not in template.name:
                 opened = None
@@ -1300,7 +1307,7 @@ PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 # a scoped run to.
 INPUT_PATHSPECS = (
     "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
+    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
     "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*",

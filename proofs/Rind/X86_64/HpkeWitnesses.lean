@@ -206,7 +206,7 @@ theorem parse : hypotheses_of% constructors.parse := by
   change high.hpke.DhKem.parse constructors.x25519 emptyBytes ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
   rw [setup.recipient_length _ _ (by decide), WP.spec_ok]
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   refine ⟨dhKem, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.p521)
@@ -216,8 +216,8 @@ theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   intro r hr
   rw [ite_eq_right (by decide)] at hr
   simp [hr]
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.from_bytes := by
   refine ⟨x, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.x25519)
@@ -227,19 +227,19 @@ theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.f
   intro r hr
   rw [ite_eq_right (by decide)] at hr
   simp [hr]
-END aarch64 -/
+COPY-END aarch64 -/
 
 theorem load_x25519 (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.load_x25519 :=
   ⟨x, secret, none, h, hc, x_kem, trivial⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
   ⟨dhKem, emptyBytes, constructors.p521, h.1, rfl, n521, p521Key, p521_from_scalar h, trivial⟩
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem load_nist (h : Runs) (hv : RunsP256) : hypotheses_of% constructors.load_nist :=
   ⟨p256, emptyBytes, constructors.p256, h.1, rfl, n256, p256Key, p256_from_scalar h hv, trivial⟩
-END aarch64 -/
+COPY-END aarch64 -/
 
 theorem derive_x25519 (h : Runs) (hc : NoCurveIfma) (h2 : Sha256Checks) :
     hypotheses_of% constructors.derive_x25519 :=
@@ -257,17 +257,17 @@ theorem derive_p521 (h : Runs) (h5 : RunsHmac512) : hypotheses_of% constructors.
   ⟨dhKem, emptyBytes, h.1, h, ⟨h.1, h5⟩, p521_kem, by decide, trivial⟩
 
 theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma)
-    -- END x86_64
+    -- COPY-END x86_64
     (hf : getrandom.Returns 32#usize) : hypotheses_of% constructors.encap_dh := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
-  END aarch64 -/
+  COPY-END aarch64 -/
   obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
   exact ⟨basePoint, constructors.x25519, _, x, h, ⟨h.1, sha256Blocks h2⟩,
     .x hl r out hr, peer, hp, by decide, trivial⟩
@@ -288,32 +288,32 @@ theorem decap_dh (h : Runs) (hh : Held) (h5 : RunsHmac512) : hypotheses_of% cons
 /-! ## Setup in HACL*'s terms -/
 
 theorem sender_x25519 (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma)
-    -- END x86_64
+    -- COPY-END x86_64
     (hf : getrandom.Returns 32#usize) : hypotheses_of% HpkeHacl.sender_x25519 := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
-  END aarch64 -/
+  COPY-END aarch64 -/
   obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
   exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, x, rfl, h, ⟨h.1, sha256Blocks h2⟩,
     ⟨h.1, sha256Blocks h2⟩, .chacha, hl, r, out, hr, peer, basePoint, hp, by decide, emptyBytes, by decide, trivial⟩
 
 theorem recipient_x25519 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% HpkeHacl.recipient_x25519 := by
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
-  END aarch64 -/
+  COPY-END aarch64 -/
   obtain ⟨_, _, hk⟩ := constructors.returned (x25519_from_scalar h hc secret)
   rw [ite_eq_left (by decide)] at hk
   obtain ⟨k, _, hk⟩ := hk
@@ -396,9 +396,9 @@ Decapsulation succeeds for this key and wire. For encapsulation we can prove
 the sampler terminates, but the outside draw can still report an error. -/
 
 theorem recipient_result (h : Runs)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (h3 : RunsSha3) (hm : kem.Mcdt)
-    -- END x86_64
+    -- COPY-END x86_64
     (h5 : RunsHmac512) :
     hypotheses_of% setup.recipient_result := by
   suffices hypotheses_of% setup.export_recipient by
@@ -407,7 +407,7 @@ theorem recipient_result (h : Runs)
   suffices hypotheses_of% setup.recipient_new by
     obtain ⟨s, kem, ss, info, _, sk, wire, hr, _, hi, hk, _⟩ := this
     exact ⟨kem, ss, info, sk, wire, s.kdf, hr, hi, hk, trivial⟩
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   obtain ⟨key, d, hd, halts⟩ := kem.key512
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
     (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 hm .ML_KEM_512
@@ -416,12 +416,12 @@ theorem recipient_result (h : Runs)
     ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
   rw [hk, WP.spec_ok]
   exact ⟨sh, rfl, hs⟩
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, hp, hn, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
   exact ⟨suite, pub.kem, _, emptyBytes, ChaChaKeyHolds, ⟨.Dh k d, pub⟩, wire, ⟨h.1, h5⟩, .chacha,
     by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
-  END aarch64 -/
+  COPY-END aarch64 -/
 
 theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% setup.sender_result := by
@@ -451,60 +451,60 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac5
     exact .inr ⟨suite, emptyBytes, mlPub key, h.1, .RngFailed, hk, trivial⟩
 
 theorem xwingKeys (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% constructors.xwing_keys_panic_free := by
   obtain ⟨o, _, _, _, hvgKey, hvgProbe, hi, _, _⟩ := xwingApi.fromSeed h h3 hm hc
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     hk he
-    -- END x86_64
+    -- COPY-END x86_64
   exact ⟨wing, emptyBytes, o, h, h3, hm, hi, hvgKey, hvgProbe, rfl, trivial⟩
 
 theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% constructors.derive_xwing_result := by
   obtain ⟨o, _, _, _, hvgKey, hvgProbe, hi, _, _⟩ := xwingApi.fromSeed h h3 hm hc
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     hk he
-    -- END x86_64
+    -- COPY-END x86_64
   exact ⟨wing, emptyBytes, o, h, h3, hm, hi, hvgKey, hvgProbe, rfl, rfl, trivial⟩
 
 theorem xwing_encap_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     (hf : getrandom.Returns 64#usize) : hypotheses_of% constructors.xwing_encap_result := by
   obtain ⟨o, _, _, _, hl, hvgProbe, ek, pk, hpk, r, out, hout, hr, _⟩ := xwingApi.encapsulate h h3 hm hc
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     ha hk he
-    -- END x86_64
+    -- COPY-END x86_64
     hf
   exact ⟨o, wing, h, h3, hm, hl, hvgProbe, ek, pk, ⟨hpk.1, hpk.2.1, hpk.2.2.1⟩, r, out, hout, hr, trivial⟩
 
 theorem xwing_decap (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% constructors.xwing_decap := by
   obtain ⟨o, _, _, _, hvgKey, hl, key, seed, hd, _, _⟩ := xwingApi.decapsulate h h3 hm hc
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     ha hk he
-    -- END x86_64
+    -- COPY-END x86_64
   exact ⟨(Array.repeat 1120#usize 0#u8).to_slice, o, h, h3, hm, hl, hvgKey, key,
     ⟨wing, .XWing (some key.public)⟩, seed, hd, zeros_length 1120#usize, trivial⟩
 
 theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% constructors.xwing_decap_panic_free := by
   obtain ⟨b, o, _, _, _, hl, hvgKey, sk, pub, seed, hk, _⟩ := xwing_decap h h3 hm hc
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     ha hk he
-    -- END x86_64
+    -- COPY-END x86_64
   exact ⟨b, o, h, h3, hm, hl, hvgKey, sk, pub, seed, hk, trivial⟩
 
 -- These two wrappers inspect only the retained seed or the ciphertext length.
