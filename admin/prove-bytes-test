@@ -349,8 +349,7 @@ class CallDescTests(unittest.TestCase):
             ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
             ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
         ])
-        check = self.sysv("Mont", ("mont", "mont_exp"))
-        check("mont", "nohw", refused=[
+        self.sysv("MontNohw", ("mont",))("mont", "montNohw", refused=[
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, m.len() - 1,"),
@@ -358,9 +357,10 @@ class CallDescTests(unittest.TestCase):
             # Rust must drop the status, which the description does not give.
             ("m: &[u64], n0: u64) {\n    // SAFETY: the caller checked", "m: &[u64], n0: u64) -> i32 {\n    // SAFETY: the caller checked"),
         ], changed=[
-            ("x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0", "y.as_ptr(), x.as_ptr(), m.as_ptr(), &n0", "(.rsi, .ref (bytes y))"),
-            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, x.len(),", "(.r9, .imm (BitVec.ofNat 64 x.length))"),
+            ("x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0", "y.as_ptr(), x.as_ptr(), m.as_ptr(), &n0", "(.reg .rsi, .ref (bytes y))"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, x.len(),", "(.reg .r9, .imm (BitVec.ofNat 64 x.length))"),
         ])
+        check = self.sysv("Mont", ("mont", "mont_exp"))
         check("mont", "mulx4x", refused=[("    _token: HaveBmi2Adx,\n", "    _token: (),\n")])
         check("mont", "sqr8x", changed=[("x.as_ptr(), 0, m.as_ptr()", "x.as_ptr(), 1, m.as_ptr()", "(.rdx, .imm 1)")])
         check("mont_exp", "power5", refused=[
@@ -481,18 +481,19 @@ class CallDescTests(unittest.TestCase):
 
     def test_sysv_blocks(self):
         source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
-        head, call = source.split("unsafe fn compress_nohw", 1)
-        self.check("unsafe fn compress_nohw" + call,
-                   lambda text: self.bindings["sha1"](head + text).definition("sha1NohwCall"), refused=[
+        start = source.rindex("/// # Safety", 0, source.index("unsafe fn compress_nohw"))
+        head, call = source[:start], source[start:]
+        self.check(call, lambda text: self.bindings["sha1"](head + text)[0].definition("sha1NohwCall"), refused=[
             ("state: &mut [u32; 5]", "state: &[u32; 5]"),
             ("state: &mut [u32; 5]", "state: &mut [u32; 8]"),
             ("blocks: &[u8]", "blocks: &[u32]"),
             ("(state, blocks.as_ptr()", "(blocks.as_ptr(), state"),
             ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() % 64"),
             ("_ptr(), blocks.len() / 64", "_ptr(), state.len() / 64"),
+            ("must hold at least one whole block", "may be empty"),
             ("unsafe fn compress_nohw", "fn compress_nohw"),
         ], changed=[
-            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len()", "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len()", "(.reg .rdx, .imm (BitVec.ofNat 64 blocks.length))"),
             ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() / 128", "(BitVec.ofNat 64 (blocks.length / 128))"),
         ])
 

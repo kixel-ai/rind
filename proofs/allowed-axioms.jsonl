@@ -412,6 +412,7 @@
 ["rind","x86_64","sysv_x86_64_call","mixadd"]
 ["rind","x86_64","sysv_x86_64_call","mldsa"]
 ["rind","x86_64","sysv_x86_64_call","mont"]
+["rind","x86_64","sysv_x86_64_call","montnohw"]
 ["rind","x86_64","sysv_x86_64_call","rsamont"]
 ["rind","x86_64","sysv_x86_64_call","sha1"]
 ["rind","x86_64","sysv_x86_64_call","sha256"]
