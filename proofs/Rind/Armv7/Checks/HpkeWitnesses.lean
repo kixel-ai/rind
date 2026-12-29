@@ -60,6 +60,17 @@ theorem recipientOpen (h : HwChecks) (held : Held) : hypotheses_of% kdf.recipien
   exact ⟨h.1, held, ⟨sealing k, exporter⟩, key, emptyBytes, (Array.repeat 16#usize 0#u8).to_slice,
     by decide, _, _, _, .aes alg hk, inferInstance, trivial⟩
 
+theorem senderSealSeparate (h : HwChecks) : hypotheses_of% kdf.sender_seal_separate_spec := by
+  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
+  exact ⟨h.1, ⟨sealing k, exporter⟩, key, emptyBytes, emptyBytes, by decide,
+    _, _, _, .aes alg hk, inferInstance, trivial⟩
+
+theorem recipientOpenSeparate (h : HwChecks) (held : Held) :
+    hypotheses_of% kdf.recipient_open_separate_spec := by
+  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
+  exact ⟨h.1, held, ⟨sealing k, exporter⟩, key, emptyBytes, emptyBytes, ⟨Array.repeat 16#usize 0#u8⟩,
+    by decide, _, _, _, .aes alg hk, inferInstance, trivial⟩
+
 /-! ## DHKEM -/
 
 theorem encapDh (h : Runs) (hh : HashChecks) (hf : getrandom.Returns 32#usize) :
@@ -91,7 +102,7 @@ theorem senderResult (h : Runs) (hh : HashChecks) (ha : RunsAesGcm) (hf : getran
     · exact ⟨he, s.kdf, pk, info, trivial⟩
   obtain ⟨b, d, G, kem, h, hr, rng, peer, hp, hl, _⟩ := encapDh h hh hf
   obtain ⟨_, hk, post⟩ := constructors.returned (constructors.encap_dh kem h hr rng peer hp hl)
-  rcases post with ⟨_, rfl⟩ | ⟨k, _, _, _, _, _, _, _, _, a, _, post⟩
+  rcases post with ⟨_, rfl⟩ | ⟨k, _, _, _, own, _, _, _, _, a, _, post⟩
   · exact .inr ⟨suite, emptyBytes, ⟨kem, .Dh peer d⟩, h.1, .RngFailed, hk, trivial⟩
   · cases a with
     | Err e =>
@@ -99,7 +110,8 @@ theorem senderResult (h : Runs) (hh : HashChecks) (ha : RunsAesGcm) (hf : getran
       exact .inr ⟨suite, emptyBytes, ⟨kem, .Dh peer d⟩, h.1, e, hk, trivial⟩
     | Ok s =>
       obtain ⟨sh, rfl, hs⟩ := post
-      exact .inl ⟨suite, kem, _, emptyBytes, KeyReady .AES_128, ⟨kem, .Dh peer d⟩, .Dh k.public,
+      exact .inl ⟨suite, kem, _, emptyBytes, KeyReady .AES_128, ⟨kem, .Dh peer d⟩,
+        ⟨kem, own⟩,
         hmac256 hh, hpkeAes ha, by decide, by rw [hk, WP.spec_ok]; exact ⟨sh, rfl, hs⟩, trivial⟩
 
 /-- Decapsulating P-384's generator with scalar one succeeds. -/
@@ -135,11 +147,12 @@ private theorem decap (h : Runs) (h5 : RunsSha512) : hypotheses_of% setup.dh_dec
 theorem recipientResult (h : Runs) (hh : HashChecks) (h5 : RunsSha512) (ha : RunsAesGcm) :
     hypotheses_of% setup.recipient_result := by
   suffices hypotheses_of% setup.recipient_new by
-    obtain ⟨s, _, _, info, _, sk, wire, hr, _⟩ := this
-    exact ⟨hr.1, s.kdf, sk, wire, info, trivial⟩
-  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, hp, hn, hg, hs, ho, hraw, hw, hown, _⟩ := decap h h5
-  exact ⟨suite, pub.kem, _, emptyBytes, KeyReady .AES_128, ⟨.Dh k d, pub⟩, wire, hmac256 hh, hpkeAes ha,
-    by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn hg hs ho hraw hw hown, trivial⟩
+    obtain ⟨s, kem, ss, info, _, sk, enc, hr, _, hi, ⟨hkem, hk, _⟩⟩ := this
+    exact ⟨h.1, s.kdf, sk, enc, info, hkem, trivial⟩
+  obtain ⟨wire, d, hr, k, pub, peer, _, _, _, _, hp, hn, hg, hs, ho, hraw, hw, hown, _⟩ := decap h h5
+  exact ⟨suite, pub.kem, _, emptyBytes, KeyReady .AES_128, ⟨.Dh k d, pub⟩,
+    ⟨pub.kem, wire⟩, hmac256 hh, hpkeAes ha, by decide, rfl,
+    setup.dh_decap d hr k pub _ _ _ _ _ hp hn hg hs ho hraw hw hown, trivial⟩
 
 end rind.armv7.witness.hpke
 
@@ -149,7 +162,17 @@ end rind.armv7.witness.hpke
   gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
   rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
   rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#check_witness rind.armv7.kdf.sender_seal_separate_spec using rind.armv7.witness.hpke.senderSealSeparate with [
+  aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+  gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
+  rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+  rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #check_witness rind.armv7.kdf.recipient_open_spec using rind.armv7.witness.hpke.recipientOpen with [
+  aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+  gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
+  rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+  rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#check_witness rind.armv7.kdf.recipient_open_separate_spec using rind.armv7.witness.hpke.recipientOpenSeparate with [
   aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
   gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
   rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,

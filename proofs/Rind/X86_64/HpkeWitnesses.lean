@@ -58,6 +58,7 @@ private theorem room : 16 ≤ Usize.max := by
 
 private abbrev buf : alloc.vec.Vec U8 := ⟨emptyBytes⟩
 private abbrev tag := (Array.repeat 16#usize 0#u8).to_slice
+private abbrev aeadTag : rind.x86_64.symmetric.aead.Tag := ⟨Array.repeat 16#usize 0#u8⟩
 
 theorem context_export_spec (h : RunsHmac512) : hypotheses_of% kdf.context_export_spec :=
   ⟨.HMAC_SHA512, hmac512 h, [], [], emptyBytes, secret, by decide, trivial⟩
@@ -72,9 +73,21 @@ theorem sender_seal_specOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
 
+theorem sender_seal_separate_specOfEmpty (h : RunsHmac512) (hs : EmptySeal) :
+    hypotheses_of% kdf.sender_seal_separate_spec := by
+  obtain ⟨s, ex, hr⟩ := ready h
+  exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, emptyBytes, _, _, _, .chacha hr.1 ⟨by decide, hs⟩,
+    inferInstance, trivial⟩
+
 theorem recipient_open_specOfEmpty (h : RunsHmac512) (hs : EmptyOpen) : hypotheses_of% kdf.recipient_open_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
+
+theorem recipient_open_separate_specOfEmpty (h : RunsHmac512) (hs : EmptyOpen) :
+    hypotheses_of% kdf.recipient_open_separate_spec := by
+  obtain ⟨s, ex, hr⟩ := ready h
+  exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, emptyBytes, aeadTag, _, _, _, .chacha hr.1 ⟨by decide, hs⟩,
+    inferInstance, trivial⟩
 
 theorem first_sealOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_of% setup.first_seal := by
   obtain ⟨s, ex, hr⟩ := ready h
@@ -272,6 +285,10 @@ theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
   exact ⟨basePoint, constructors.x25519, _, x, h, ⟨h.1, sha256Blocks h2⟩,
     .x hl r out hr, peer, hp, by decide, trivial⟩
 
+theorem parseEncapsulated (h : Runs) (hh : Held) :
+    hypotheses_of% constructors.encapsulated_from_bytes_panic_free :=
+  ⟨h, hh, dhKem, emptyBytes, trivial⟩
+
 theorem parseDh (h : Runs) (hh : Held) : hypotheses_of% constructors.parse_dh_panic_free :=
   ⟨dhKem, emptyBytes, constructors.p521, h, hh, rfl, trivial⟩
 
@@ -339,7 +356,7 @@ theorem pq_public : hypotheses_of% setup.pq_public := by
   obtain ⟨key, _⟩ := kem.key512
   exact ⟨ml512, _, _, _, _, _, _, _, key.public, _, .ml512 _, trivial⟩
 
-theorem pq_ciphertext : hypotheses_of% setup.pq_ciphertext := ⟨secret, trivial⟩
+theorem pq_ciphertext : hypotheses_of% setup.pq_ciphertext := ⟨ml512, secret, trivial⟩
 
 theorem pq_decap_result : hypotheses_of% setup.pq_decap_result := by
   obtain ⟨key, _⟩ := kem.key512
@@ -402,26 +419,39 @@ theorem recipient_result (h : Runs)
     (h5 : RunsHmac512) :
     hypotheses_of% setup.recipient_result := by
   suffices hypotheses_of% setup.export_recipient by
-    obtain ⟨_, _, info, sk, wire, k, hr, _⟩ := this
-    exact ⟨hr.1, k, sk, wire, info, trivial⟩
+    obtain ⟨_, _, info, sk, enc, k, ⟨hr, hi, hkem, hk, _⟩⟩ := this
+    exact ⟨h.1, k, sk, enc, info, hkem, trivial⟩
   suffices hypotheses_of% setup.recipient_new by
-    obtain ⟨s, kem, ss, info, _, sk, wire, hr, _, hi, hk, _⟩ := this
-    exact ⟨kem, ss, info, sk, wire, s.kdf, hr, hi, hk, trivial⟩
+    obtain ⟨s, kem, ss, info, _, sk, enc, hr, _, hi, ⟨hkem, hk, _⟩⟩ := this
+    exact ⟨kem, ss, info, sk, enc, s.kdf, hr, hi, hkem, hk, trivial⟩
   -- COPY-BEGIN x86_64
   obtain ⟨key, d, hd, halts⟩ := kem.key512
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
     (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 hm .ML_KEM_512
       kem.hvgKey key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ => halts))
-  refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 (some key), mlPub key⟩, ciphertext,
-    ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
+  refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 (some key), mlPub key⟩,
+    ⟨ml512, ciphertext⟩, ⟨h.1, h5⟩, .chacha, by decide, rfl, ?_, trivial⟩
+  change high.hpke.PrivateKey.decapsulate _ ciphertext ⦃ _ => _ ⦄
   rw [hk, WP.spec_ok]
   exact ⟨sh, rfl, hs⟩
+
   -- COPY-END x86_64
   /- COPY-BEGIN aarch64
-  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, hp, hn, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
-  exact ⟨suite, pub.kem, _, emptyBytes, ChaChaKeyHolds, ⟨.Dh k d, pub⟩, wire, ⟨h.1, h5⟩, .chacha,
-    by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
+  obtain ⟨wire, d, hr, k, pub, peer, _, _, _, _, hp, hn, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
+  exact ⟨suite, pub.kem, _, emptyBytes, ChaChaKeyHolds, ⟨.Dh k d, pub⟩,
+    ⟨pub.kem, wire⟩, ⟨h.1, h5⟩, .chacha, by decide, rfl,
+    setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
   COPY-END aarch64 -/
+
+theorem recipient_panic_free (h : Runs) :
+    hypotheses_of% setup.recipient_panic_free := by
+  obtain ⟨key, _⟩ := kem.key512
+  exact ⟨h.1, suite.kdf, ⟨.MlKem512 (some key), mlPub key⟩, ciphertext, emptyBytes, trivial⟩
+
+theorem recipientMismatch (h : Runs) : hypotheses_of% setup.recipient_mismatch := by
+  obtain ⟨key, _⟩ := kem.key512
+  exact ⟨h.1, suite, ⟨.MlKem512 (some key), mlPub key⟩, ⟨mlKem, emptyBytes⟩, emptyBytes,
+    by change ml512.id ≠ mlKem.id; decide, trivial⟩
 
 theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% setup.sender_result := by
@@ -441,7 +471,7 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac5
   | Ok =>
     obtain ⟨_, hk, ct, sh, rfl, _, hs⟩ := constructors.returned (hp.1 rfl (fun _ => halts))
     obtain ⟨ss, hss⟩ : ∃ ss, SharedSecretOf ml512 ss sh := ⟨_, hs⟩
-    refine .inl ⟨suite, ml512, ss, emptyBytes, ChaChaKeyHolds, mlPub key, .Kem ct,
+    refine .inl ⟨suite, ml512, ss, emptyBytes, ChaChaKeyHolds, mlPub key, ⟨ml512, ct⟩,
       ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
     unfold mlPub
     rw [hk, WP.spec_ok]

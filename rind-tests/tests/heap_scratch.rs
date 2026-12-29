@@ -478,7 +478,7 @@ fn hpke() {
                 });
                 // The message is sealed to neither key, so both refuse it.
                 assert_independent("HPKE recipient", keys.each_ref(), |key| {
-                    let mut recipient = Recipient::new(suite, key, enc.as_ref(), b"info").unwrap();
+                    let mut recipient = Recipient::new(suite, key, &enc, b"info").unwrap();
                     let mut sealed = [0x5au8; 48];
                     let refused = recipient.open_in_place(b"aad", &mut sealed).is_err();
                     let mut out = [0u8; 32];
@@ -493,7 +493,7 @@ fn hpke() {
                 (enc, out)
             });
             assert_independent("HPKE export-only recipient", keys.each_ref(), |key| {
-                let exporter = Exporter::recipient(kdf, key, enc.as_ref(), b"info").unwrap();
+                let exporter = Exporter::recipient(kdf, key, &enc, b"info").unwrap();
                 let mut out = [0u8; 32];
                 exporter.export(b"context", &mut out).unwrap();
                 out

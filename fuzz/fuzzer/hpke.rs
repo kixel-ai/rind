@@ -127,7 +127,10 @@ fuzz_target!(|input: Input| {
     let mut enc = enc.0;
     let mut ciphertext = ciphertext;
     let changed = input.enc.apply(&mut enc) | input.ciphertext.apply(&mut ciphertext);
-    let ours = Recipient::new(suite, &private_key, &enc, &input.info).and_then(|mut recipient| {
+    let receiver = EncapsulatedKey::from_bytes(kem, &enc)
+        .and_then(|enc| Recipient::new(suite, &private_key, &enc, &input.info));
+    let accepted = receiver.is_ok();
+    let ours = receiver.and_then(|mut recipient| {
         let mut in_out = ciphertext.clone();
         recipient
             .open_in_place(&input.aad, &mut in_out)
@@ -139,7 +142,7 @@ fuzz_target!(|input: Input| {
     // Both take or refuse `enc` alike, compressed and hybrid points included.
     let enc = EncapsulatedSecret(enc);
     assert_eq!(
-        Recipient::new(suite, &private_key, &enc.0, &input.info).is_ok(),
+        accepted,
         theirs
             .setup_opener(&enc, &input.info, &their_private())
             .is_ok(),
@@ -174,6 +177,7 @@ fuzz_target!(|input: Input| {
             .setup_sender(&independent_public, &input.info, None, None, None)
             .unwrap();
         let mut sealed = sender.seal(&input.aad, &input.plaintext).unwrap();
+        let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
         let mut recipient = Recipient::new(suite, &private_key, &enc, &input.info).unwrap();
         let opened = recipient.open_in_place(&input.aad, &mut sealed).unwrap();
         assert_eq!(opened, &input.plaintext[..]);
@@ -232,23 +236,26 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
     // The plaintext and the export rind's recipient gives, each refused or
     // given, as an implicitly rejected ciphertext gives both sides the same
     // unrelated key. `None` is a refused setup.
-    let ours_of = |enc: &[u8], ciphertext: &[u8]| match aead {
-        Some(aead) => {
-            let mut recipient =
-                Recipient::new(Suite { kdf, aead }, &private_key, enc, info).ok()?;
-            let mut in_out = ciphertext.to_vec();
-            let opened = recipient
-                .open_in_place(aad, &mut in_out)
-                .ok()
-                .map(|plaintext| plaintext.to_vec());
-            Some((
-                opened,
-                export(&mut |out| recipient.export(context, out)).ok(),
-            ))
-        }
-        None => {
-            let recipient = Exporter::recipient(kdf, &private_key, enc, info).ok()?;
-            Some((None, export(&mut |out| recipient.export(context, out)).ok()))
+    let ours_of = |enc: &[u8], ciphertext: &[u8]| {
+        let enc = EncapsulatedKey::from_bytes(kem, enc).ok()?;
+        match aead {
+            Some(aead) => {
+                let mut recipient =
+                    Recipient::new(Suite { kdf, aead }, &private_key, &enc, info).ok()?;
+                let mut in_out = ciphertext.to_vec();
+                let opened = recipient
+                    .open_in_place(aad, &mut in_out)
+                    .ok()
+                    .map(|plaintext| plaintext.to_vec());
+                Some((
+                    opened,
+                    export(&mut |out| recipient.export(context, out)).ok(),
+                ))
+            }
+            None => {
+                let recipient = Exporter::recipient(kdf, &private_key, &enc, info).ok()?;
+                Some((None, export(&mut |out| recipient.export(context, out)).ok()))
+            }
         }
     };
 
@@ -317,8 +324,7 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
         let mut other = input.aad.clone();
         other.push(0);
         assert!(receiver.open(&other, &sealed).is_err());
-        let mut recipient =
-            Recipient::new(Suite { kdf, aead }, &private_key, enc.as_ref(), info).unwrap();
+        let mut recipient = Recipient::new(Suite { kdf, aead }, &private_key, &enc, info).unwrap();
         assert!(
             recipient
                 .open_in_place(&other, &mut sealed.clone())

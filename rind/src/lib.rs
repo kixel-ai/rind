@@ -301,7 +301,7 @@ pub mod kem {
 /// let mut message = b"hello".to_vec();
 /// sender.seal_in_place_append_tag(b"header", &mut message)?;
 ///
-/// let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"info")?;
+/// let mut recipient = Recipient::new(suite, &private_key, &enc, b"info")?;
 /// let plaintext = recipient.open_in_place(b"header", &mut message)?;
 /// assert_eq!(plaintext, b"hello");
 ///

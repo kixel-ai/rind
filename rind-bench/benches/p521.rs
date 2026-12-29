@@ -168,7 +168,7 @@ mod p521_ecdh {
         black_box(our_public_key);
 
         let secret = our_private_key.agree(public_key).unwrap();
-        black_box(secret);
+        black_box(secret.as_ref());
     }
 
     /// The peer's key as verified-garbage takes it, after checking its key
@@ -491,7 +491,7 @@ mod p521_ecdsa_sign {
 
     #[bench(setup = rind_key)]
     fn rind(signing_key: &Dit<rind::ecdsa::KeyPair>) {
-        black_box(signing_key.sign(MESSAGE).unwrap());
+        black_box(signing_key.sign(MESSAGE).unwrap().as_ref());
     }
 
     // verified-garbage signs deterministically (RFC 6979), where rind hedges its nonce.
@@ -563,7 +563,7 @@ mod p521_ecdsa_sign_digest {
     #[bench(setup = rind_input)]
     fn rind(input: &Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)>) {
         let (signing_key, digest) = &**input;
-        black_box(signing_key.sign_digest(digest).unwrap());
+        black_box(signing_key.sign_digest(digest).unwrap().as_ref());
     }
 
     fn vg_input() -> (
@@ -621,7 +621,7 @@ mod p521_ecdh_stored {
     #[bench(setup = rind_key)]
     fn rind(input: &Dit<(rind::agreement::PrivateKey, Vec<u8>)>) {
         let (key, public_key) = &**input;
-        black_box(key.agree(public_key).unwrap());
+        black_box(key.agree(public_key).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<(

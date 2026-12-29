@@ -32,4 +32,3 @@ Decided 2026-12-25 (maintainer, `/quest-plan` consumer-docs & migration audit): 
 ## Related
 
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - coordinates pre-1.0 API breaking changes
-- [Type HPKE encapsulated keys, add detached-tag HPKE methods, and enforce #[must_use] on signatures and secrets](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) - sibling typed-wire-input cleanup

@@ -181,6 +181,7 @@ rind.aarch64.constructors.derive_p521
 rind.aarch64.constructors.derive_x25519
 rind.aarch64.constructors.derive_xwing_result
 rind.aarch64.constructors.encap_dh
+rind.aarch64.constructors.encapsulated_from_bytes_panic_free
 rind.aarch64.constructors.from_bytes
 rind.aarch64.constructors.generate_result
 rind.aarch64.constructors.load_nist
@@ -232,11 +233,13 @@ rind.aarch64.kdf.exporter_schedule_spec
 rind.aarch64.kdf.labeled_derive_seed_spec
 rind.aarch64.kdf.prk_new_fill
 rind.aarch64.kdf.recipient_open_panic_free
+rind.aarch64.kdf.recipient_open_separate_spec
 rind.aarch64.kdf.schedule_spec
 rind.aarch64.kdf.sealing_step_spec
 rind.aarch64.kdf.secret_derive_spec
 rind.aarch64.kdf.secret_new_spec
 rind.aarch64.kdf.secret_verify_spec
+rind.aarch64.kdf.sender_seal_separate_spec
 rind.aarch64.kdf.shared_secret_dh_spec
 rind.aarch64.kdf.shared_secret_kem_spec
 rind.aarch64.kdf.verify_spec
@@ -593,6 +596,8 @@ rind.armv7.hw_new_spec
 rind.armv7.hw_partsFor
 rind.armv7.kdf.expand_hmac_spec
 rind.armv7.kdf.prk_new_fill
+rind.armv7.kdf.recipient_open_separate_spec
+rind.armv7.kdf.sender_seal_separate_spec
 rind.armv7.mldsa44_from_pkcs8_panic_free
 rind.armv7.mldsa44_from_secret_key_panic_free
 rind.armv7.mldsa44_stream_verify_panic_free
@@ -1265,6 +1270,7 @@ rind.x86_64.constructors.derive_p521
 rind.x86_64.constructors.derive_x25519
 rind.x86_64.constructors.derive_xwing_result
 rind.x86_64.constructors.encap_dh
+rind.x86_64.constructors.encapsulated_from_bytes_panic_free
 rind.x86_64.constructors.from_bytes
 rind.x86_64.constructors.generate_result
 rind.x86_64.constructors.load_nist
@@ -1334,9 +1340,11 @@ rind.x86_64.kdf.labeled_derive_seed_spec
 rind.x86_64.kdf.prk_fill_spec
 rind.x86_64.kdf.prk_new_fill
 rind.x86_64.kdf.recipient_open_panic_free
+rind.x86_64.kdf.recipient_open_separate_spec
 rind.x86_64.kdf.salt_extract_spec
 rind.x86_64.kdf.schedule_spec
 rind.x86_64.kdf.sealing_step_spec
+rind.x86_64.kdf.sender_seal_separate_spec
 rind.x86_64.kdf.shared_secret_dh_spec
 rind.x86_64.kdf.shared_secret_kem_spec
 rind.x86_64.kdf.verify_spec

@@ -130,7 +130,11 @@ mod rsa2048_pkcs1_sha256_sign {
 
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::rsa::KeyPair>) {
-        black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE).unwrap());
+        black_box(
+            key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE)
+                .unwrap()
+                .as_ref(),
+        );
     }
 
     /// verified-garbage's key, after checking it signs as rind does.
@@ -221,7 +225,11 @@ mod rsa2048_pss_sha256_sign {
 
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::rsa::KeyPair>) {
-        black_box(key.sign(&rind::rsa::sign::PSS_SHA256, MESSAGE).unwrap());
+        black_box(
+            key.sign(&rind::rsa::sign::PSS_SHA256, MESSAGE)
+                .unwrap()
+                .as_ref(),
+        );
     }
 
     fn vg_sign(key: &verified_garbage::rsa::PrivateKey) -> Vec<u8> {
@@ -367,7 +375,11 @@ macro_rules! sign_size {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::rsa::KeyPair>) {
-                black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE).unwrap());
+                black_box(
+                    key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE)
+                        .unwrap()
+                        .as_ref(),
+                );
             }
 
             /// verified-garbage's key, after checking it signs as rind does.
@@ -418,7 +430,11 @@ macro_rules! narrow_sign_size {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::rsa::KeyPair>) {
-                black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE).unwrap());
+                black_box(
+                    key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE)
+                        .unwrap()
+                        .as_ref(),
+                );
             }
         }
     };
@@ -615,7 +631,11 @@ macro_rules! load {
 
             #[bench(setup = rind_key)]
             fn rind_sign(key: &Dit<rind::rsa::KeyPair>) {
-                black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, b"hello").unwrap());
+                black_box(
+                    key.sign(&rind::rsa::sign::PKCS1_SHA256, b"hello")
+                        .unwrap()
+                        .as_ref(),
+                );
             }
         }
     };

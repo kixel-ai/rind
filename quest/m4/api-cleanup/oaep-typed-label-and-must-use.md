@@ -5,7 +5,7 @@
 Eliminate silent `(message, label)` / `(ciphertext, label)` argument swaps on RSA-OAEP and close the remaining `#[must_use]` gaps on streaming verifiers, non-`Result` producers, and unique-nonce wrappers across `rind`:
 
 - Add a typed `rsa::OaepLabel<'a>(&'a [u8])` (`OaepLabel::EMPTY`, infallible `const fn new(&'a [u8]) -> Self`, `as_bytes(&self) -> &'a [u8]`, `AsRef<[u8]>`, `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq`) and update `rsa::EncryptingKey::encrypt(&self, message: &[u8], label: OaepLabel<'_>)` and `rsa::DecryptingKey::decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>)` to take `OaepLabel<'_>` instead of a raw `&[u8]`. Today `encrypt`/`decrypt` take two consecutive `&[u8]` slices in the opposite order from `aead` (`aad, in_out`), `hpke` (`aad, in_out`), and `ml_dsa` (`context, message`), so swapping `(label, message)` compiles and silently encrypts the label (often `b""`) while hashing the plaintext as the OAEP label.
-- Add `#[must_use]` to the remaining security-critical streaming types, non-`Result` outputs, and unique-nonce wrappers not covered by [hpke-typing-and-must-use](/quest/m4/api-cleanup/hpke-typing-and-must-use.md), [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), or [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md):
+- Add `#[must_use]` to the remaining security-critical streaming types, non-`Result` outputs, and unique-nonce wrappers not covered by hpke-typing-and-must-use, [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), or [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md):
   - `ml_dsa::Signer<'_, P>` and `ml_dsa::Verifier<'_, P>` (`rind/src/high/signature/ml_dsa.rs`) — dropping a `Verifier` after `.update()` silently skips verification, and once [ml-dsa-typed-context](/quest/m4/api-cleanup/ml-dsa-typed-context.md) makes `PublicKey::verifier` infallible, dropping its return value would not even warn via `Result`.
   - `aead::quic::HeaderProtectionKey::mask` (`rind/src/aead/quic.rs`), `kem::Ciphertext<A>` (`rind/src/high/kem.rs`), `rsa::Ciphertext` and `rsa::Plaintext` (`rind/src/high/oaep.rs`), `aead::RandomNonce`, `aead::Nonce`, `aead::gcm::Iv<'_>`, and `cipher::CbcIv`.
 
@@ -17,7 +17,7 @@ Non-goals: keeping raw `&[u8]` label overloads alongside `OaepLabel<'_>` (one wa
 
 Decided 2026-12-29 (afk, /quest-afk):
 - ✅ Add infallible `rsa::OaepLabel<'a>` (`OaepLabel::EMPTY`, `const fn OaepLabel::new(&'a [u8]) -> Self`) while keeping the `(message, label)` / `(ciphertext, label)` parameter order — matches RFC 8017 section 7.1.1 and `aws-lc-rs`, makes swaps uncompilable at zero runtime cost, and avoids fallible construction since OAEP has no 255-byte ceiling like FIPS 204's ML-DSA context (rejected: flipping argument order to `(label, message)` after typing, which adds churn without extra safety; leaving raw `&[u8]` with a doc comment; fallible `OaepLabel::new` returning `Result`).
-- ✅ Bundle the remaining `#[must_use]` audit (`ml_dsa::{Signer, Verifier}`, `HeaderProtectionKey::mask`, `kem::Ciphertext`, `rsa::{Ciphertext, Plaintext}`, `aead::{Nonce, RandomNonce, gcm::Iv}`, `cipher::CbcIv`) into this `[S]` quest rather than expanding [hpke-typing-and-must-use](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) — keeps every quest small and parallel (rejected: leaving streaming `ml_dsa::Verifier` unmarked; bloating `hpke-typing-and-must-use.md`).
+- ✅ Bundle the remaining `#[must_use]` audit (`ml_dsa::{Signer, Verifier}`, `HeaderProtectionKey::mask`, `kem::Ciphertext`, `rsa::{Ciphertext, Plaintext}`, `aead::{Nonce, RandomNonce, gcm::Iv}`, `cipher::CbcIv`) into this `[S]` quest rather than expanding hpke-typing-and-must-use — keeps every quest small and parallel (rejected: leaving streaming `ml_dsa::Verifier` unmarked; bloating `hpke-typing-and-must-use.md`).
 
 Implementation steps:
 
@@ -40,4 +40,3 @@ Implementation steps:
 ## Related
 
 - [Type ml_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - sibling typed-context pattern whose infallible `verifier(context)` relies on `#[must_use]` on `ml_dsa::Verifier`
-- [Type HPKE encapsulated keys, add detached-tag HPKE methods, and enforce #[must_use] on signatures and secrets](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) - covers one-shot signature and secret `#[must_use]` attributes

@@ -310,6 +310,59 @@ theorem parse {P : core.result.Result high.hpke.Encap error.Error → Prop}
   cases x <;> simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
     low.generic.zeroise.ZeroableRef.new, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨_, hx, rfl⟩
+
+/-! `EncapsulatedKey::from_bytes` validates wire bytes with the selected KEM's
+parser, then retains the selected descriptor alongside the wire encoding. -/
+noncomputable def encapsulatedParse (kem : high.hpke.Kem) (b : Slice U8) : Fallible high.hpke.Enc :=
+  match kem.kind with
+  | .Dh d => high.hpke.EncapsulatedKey.parse_dh d b
+  | .MlKem512 => high.hpke.EncapsulatedKey.parse_mlkem512 b
+  | .MlKem768 => high.hpke.EncapsulatedKey.parse_mlkem768 b
+  | .MlKem1024 => high.hpke.EncapsulatedKey.parse_mlkem1024 b
+  | .XWing => high.hpke.EncapsulatedKey.parse_xwing b
+
+def wrapEncapsulated (kem : high.hpke.Kem) :
+    core.result.Result high.hpke.Enc error.Error → core.result.Result high.hpke.EncapsulatedKey error.Error
+  | .Err e => .Err e
+  | .Ok enc => .Ok ⟨kem, enc⟩
+
+private theorem finishEncapsulated (kem : high.hpke.Kem) {m : Fallible high.hpke.Enc}
+    {P : core.result.Result high.hpke.Enc error.Error → Prop} (h : m ⦃ r => P r ⦄) :
+    (do
+      let r ← m
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue val =>
+        let ek ← high.hpke.EncapsulatedKey.new kem val
+        ok (core.result.Result.Ok ek)
+      | .Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          high.hpke.EncapsulatedKey (core.convert.FromSame error.Error) residual) ⦃ r =>
+      ∃ x, P x ∧ r = wrapEncapsulated kem x ⦄ := by
+  apply WP.spec_bind h
+  intro x hx
+  cases x with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+    exact ⟨_, hx, rfl⟩
+  | Ok enc =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.hpke.EncapsulatedKey.new, low.generic.zeroise.ZeroableRef.new,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+    exact ⟨_, hx, rfl⟩
+
+theorem encapsulated_from_bytes {P : core.result.Result high.hpke.Enc error.Error → Prop}
+    (h : encapsulatedParse kem b ⦃ r => P r ⦄) :
+    high.hpke.EncapsulatedKey.from_bytes kem b ⦃ r =>
+      ∃ x, P x ∧ r = wrapEncapsulated kem x ⦄ := by
+  unfold high.hpke.EncapsulatedKey.from_bytes
+  simp only [encapsulatedParse] at h
+  cases hkind : kem.kind <;>
+    simp only [hkind] at h ⊢ <;>
+    exact finishEncapsulated kem h
 -- COPY-END assembly
 
 abbrev p256 : high.hpke.DhKem := ⟨high.agreement.ECDH_P256, .HMAC_SHA256, 65#usize, 32#usize, some 255#u8⟩
@@ -458,7 +511,7 @@ theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : Ru
       (ek.key.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (Vector.append (Vector.append (slice E (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) →
       high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r => ∃ ct sh,
-        r = .Ok (.Kem ct, sh) ∧
+        r = .Ok (⟨kem, ct⟩, sh) ∧
         bv ct.val = (Encaps_internal ps E (toVec 32 out.val hout)).2.toList ∧
         SharedSecretOf kem (Encaps_internal ps E (toVec 32 out.val hout)).1.toList sh ⦄) ∧
     (rng = .Ok () → ek.key.decoded = none →
@@ -495,7 +548,7 @@ theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (halts : ek.key.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (Vector.append (Vector.append (slice E (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r => ∃ ct sh,
-      r = .Ok (.Kem ct, sh) ∧
+      r = .Ok (⟨kem, ct⟩, sh) ∧
       bv ct.val = (Encaps_internal ps E (toVec 32 out.val hout)).2.toList ∧
       SharedSecretOf kem (Encaps_internal ps E (toVec 32 out.val hout)).1.toList sh ⦄ :=
   (mlkem_encap_result kem h hs h3 hmcdt ps hvgProbe ek handle E he (.Ok ()) out hout hf).1 rfl halts
@@ -600,7 +653,7 @@ theorem xwing_encap_result (kem : high.hpke.Kem) (h : Runs) (h3 : RunsSha3) (hmc
     (hf : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (rng, out)) :
     (rng = .Ok () → (ek.key.mlkem.decoded = none → ParseHalts (slice pk 0 1184)) →
       high.hpke.PublicKey.encapsulate ⟨kem, .XWing (some ek)⟩ ⦃ r => ∃ ct sh,
-        r = .Ok (.Kem ct, sh) ∧
+        r = .Ok (⟨kem, ct⟩, sh) ∧
         let pair := encapsulateChecked (cpuX25519 o) (cpuX25519Base o) pk (toVec 64 out.val hout)
         bv ct.val = pair.2.toList ∧ SharedSecretOf kem pair.1.toList sh ⦄) ∧
     (rng = .Ok () → ek.key.mlkem.decoded = none → ¬ ParseHalts (slice pk 0 1184) →
@@ -653,7 +706,7 @@ theorem xwing_encap (kem : high.hpke.Kem) (h : Runs) (h3 : RunsSha3) (hmcdt : �
     (out : Slice U8) (hout : out.length = 64)
     (hf : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (.Ok (), out)) :
     high.hpke.PublicKey.encapsulate ⟨kem, .XWing (some ek)⟩ ⦃ r => ∃ ct sh,
-      r = .Ok (.Kem ct, sh) ∧
+      r = .Ok (⟨kem, ct⟩, sh) ∧
       let pair := encapsulateChecked (cpuX25519 o) (cpuX25519Base o) pk (toVec 64 out.val hout)
       bv ct.val = pair.2.toList ∧ SharedSecretOf kem pair.1.toList sh ⦄ :=
   (xwing_encap_result kem h h3 hmcdt hc hvgProbe ek pk hk (.Ok ()) out hout hf).1 rfl halts
@@ -854,7 +907,7 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
       ∃ k n pub ag, ∃ own : Slice U8, G (.Ok k) ∧ Key d k n pub ag ∧ pub own.val ∧
         publicBytes k.public = ok own ∧ ∃ a, ag b.val a ∧ match a with
         | .Err e => r = .Err e
-        | .Ok s => ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem (transcript (hmacOf d.kdf) (tagLen d.kdf) kem.id.val
+        | .Ok s => ∃ sh, r = .Ok (⟨kem, own⟩, sh) ∧ SharedSecretOf kem (transcript (hmacOf d.kdf) (tagLen d.kdf) kem.id.val
             (bv (raw s).val) (bv own.val) (bv b.val)) sh ⦄ := by
   obtain ⟨_, hg, hgen, he | ⟨k, n, pub, ag, rfl, key⟩⟩ := returned (generate_dh h rng)
   · rw [he] at hg hgen
@@ -1256,11 +1309,12 @@ theorem sender_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (suite : high
   (sender_result he suite.kdf pk info).2.2.2 suite.aead hd
 
 theorem recipient_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (suite : high.hpke.Suite)
-    (sk : high.hpke.PrivateKey) (wire info : Slice U8)
-    (hd : high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div) :
-    high.hpke.Recipient.new suite sk wire info ⦃ _ => False ⦄div ∧
-    high.hpke.Exporter.recipient suite.kdf sk wire info ⦃ _ => False ⦄div :=
-  (recipient_result he suite.kdf sk wire info).2.2.2 suite.aead hd
+    (sk : high.hpke.PrivateKey) (enc : high.hpke.EncapsulatedKey) (info : Slice U8)
+    (hkem : sk.public.kem.id = enc.kem.id)
+    (hd : high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ _ => False ⦄div) :
+    high.hpke.Recipient.new suite sk enc info ⦃ _ => False ⦄div ∧
+    high.hpke.Exporter.recipient suite.kdf sk enc info ⦃ _ => False ⦄div :=
+  (recipient_result he suite.kdf sk enc info hkem).2.2.2 suite.aead hd
 -- COPY-END assembly
 
 end rind.x86_64.constructors

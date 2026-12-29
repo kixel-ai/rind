@@ -56,6 +56,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// An Ed25519 signature: 64 bytes.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature([u8; 64]);
 
@@ -144,6 +145,7 @@ impl KeyPair {
     }
 
     /// Signs `message`.
+    #[must_use = "use the signature"]
     pub fn sign(&self, message: &[u8]) -> Signature {
         Signature(self.key.sign(message))
     }

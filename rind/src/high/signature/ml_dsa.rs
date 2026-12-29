@@ -410,6 +410,7 @@ impl<P: ParameterSet> fmt::Debug for Verifier<'_, P> {
 }
 
 /// An ML-DSA signature of parameter set `P`, FIPS 204's encoding.
+#[must_use]
 pub struct Signature<P: ParameterSet>(P::Signature);
 
 impl<P: ParameterSet> Clone for Signature<P> {

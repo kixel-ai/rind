@@ -8,7 +8,7 @@ Replace `rind::agreement`'s dynamic `&'static Algorithm` dispatch with monomorph
 - Parameterize `agreement::PrivateKey<A: Algorithm>`, `agreement::PublicKey<A: Algorithm>`, `agreement::SharedSecret<A: Algorithm>`, and `agreement::Scalar<A: Algorithm>` over `A`, storing the concrete curve key and fixed-size encoding directly (shrinking `PrivateKey<X25519>` from 384 B in `#3111` to ~64 B and `PublicKey<X25519>` from 144+ B to 32 B) so naming one curve links only that curve's code by monomorphization.
 - Cache the validated parsed curve point inside `PublicKey<A>` (supporting uncompressed, compressed, and hybrid NIST points in `PublicKey::new` / `from_spki`), and change `PrivateKey::<A>::agree(&self, peer: &PublicKey<A>) -> Result<SharedSecret<A>, Error>` to agree directly on the cached point — making cross-curve agreement a compile-time error instead of a runtime `Error::Unsupported`.
 - Restrict `PrivateKey::from_sec1` to `impl<A: NistCurve> PrivateKey<A>` (matching how `kem::MlKem` restricts FIPS 203 expanded decapsulation keys off `XWing`), so `PrivateKey::<X25519>::from_sec1` fails to compile instead of always returning an error at runtime.
-- Keep `rind::hpke` runtime-negotiated per the 2026-12-25 decision ([hpke-typing-and-must-use](/quest/m4/api-cleanup/hpke-typing-and-must-use.md)); HPKE dispatches internally onto concrete `agreement::PrivateKey<A>` and `PublicKey<A>`.
+- Keep `rind::hpke` runtime-negotiated per the 2026-12-25 decision (hpke-typing-and-must-use); HPKE dispatches internally onto concrete `agreement::PrivateKey<A>` and `PublicKey<A>`.
 
 All workspace callers, adapters, tests, benchmarks, `docs/migrating/guide.md`, and Lean proofs pass.
 
@@ -42,6 +42,5 @@ Implementation steps:
 
 ## Related
 
-- [Type HPKE encapsulated keys, add detached-tag HPKE methods, and enforce #[must_use] on signatures and secrets](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) - sibling `m4/api-cleanup` quest keeping `hpke` runtime-negotiated
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API
 - [Monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces](/quest/m4/api-cleanup/monomorphic-cipher-and-key-wrap.md) - sibling monomorphic `m4/api-cleanup` quest
