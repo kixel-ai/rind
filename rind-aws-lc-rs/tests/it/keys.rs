@@ -612,6 +612,8 @@ fn rsa_public_keys() {
         let theirs = theirs::rsa::PublicKey::from_der(input).unwrap();
         assert_eq!(ours.as_ref(), theirs.as_ref());
     }
+    assert!(ours::rsa::RsaParameters::public_modulus_len(&spki).is_err());
+    assert!(theirs::rsa::RsaParameters::public_modulus_len(&spki).is_err());
 
     // Both refuse an even modulus. e = 65537 is the last five bytes, so the
     // modulus ends just before them.

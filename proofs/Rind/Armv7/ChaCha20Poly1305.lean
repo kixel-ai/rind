@@ -23,7 +23,7 @@ transliterates it, then into the public `aead::Key` API for inputs that
 `Rind.Armv7.ChaCha20Poly1305Api`'s `JointInputs` places in one 32-bit address
 space. Beyond the entry guard and NEON detection returning, they rest on the
 HOL Light theorems about both ChaCha20 routines and the NEON Poly1305 routines
-that `Rind/Armv7/Axioms.lean` lists.
+in `Rind/Armv7/Generated/HolLight.lean`.
 -/
 
 namespace rind.armv7.chacha

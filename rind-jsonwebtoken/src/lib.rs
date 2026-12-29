@@ -15,7 +15,6 @@ use jsonwebtoken::errors::{Error, ErrorKind, Result};
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
 use jsonwebtoken::signature::{self, Signer, Verifier};
 use jsonwebtoken::{Algorithm, DecodingKey, DecodingKeyKind, EncodingKey};
-use pkcs1::der::Decode;
 use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::rsa::{
@@ -285,7 +284,7 @@ fn rsa_private_key(der: &[u8]) -> Result<RsaKeyPair> {
 
 fn rsa_pub_components_from_private_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
     let key = rsa_private_key(der)?;
-    rsa_pub_components_from_public_key(key.public_key().as_ref())
+    Ok(rsa_pub_components(key.public_key()))
 }
 
 fn rsa_public_key(der: &[u8]) -> RindResult<rsa::PublicKey> {
@@ -293,14 +292,13 @@ fn rsa_public_key(der: &[u8]) -> RindResult<rsa::PublicKey> {
 }
 
 fn rsa_pub_components_from_public_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
-    // Normalize PKCS#1 and X.509 SPKI through rind, whose public key is
-    // always retained in PKCS#1 form for component extraction.
+    // Normalize PKCS#1 and X.509 SPKI through rind.
     let public = rsa_public_key(der).map_err(invalid_rsa)?;
-    let key = pkcs1::RsaPublicKeyRef::from_der(public.as_ref()).map_err(invalid_rsa)?;
-    Ok((
-        key.modulus.as_bytes().to_vec(),
-        key.public_exponent.as_bytes().to_vec(),
-    ))
+    Ok(rsa_pub_components(&public))
+}
+
+fn rsa_pub_components(public: &rsa::PublicKey) -> (Vec<u8>, Vec<u8>) {
+    (public.modulus().to_vec(), public.exponent().to_vec())
 }
 
 fn ec_pub_components_from_private_key(

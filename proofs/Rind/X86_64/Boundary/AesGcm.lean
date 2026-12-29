@@ -54,6 +54,8 @@ theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I P
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.update
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.main_passes
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.rest
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
 #check_spec_boundary rind.x86_64.hashBlocks.hash_blocks_correct

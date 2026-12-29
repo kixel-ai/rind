@@ -51,6 +51,7 @@ wipes!(
     crate::pbkdf2::Secret,
     crate::rsa::DecryptingKey,
     crate::rsa::KeyPair,
+    crate::rsa::Plaintext,
 );
 
 // Its value wipes itself in its heap block before the block is freed, leaving

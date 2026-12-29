@@ -117,6 +117,17 @@ def hol_axioms():
     return entries
 
 
+@functools.cache
+def generated_hol_axioms():
+    """Include ARMv7's local proofs for reachability only. They never qualify
+    as upstream contracts for auditing or signing."""
+    entries = hol_axioms().copy()
+    with (ROOT / "admin/hol-axioms-armv7.toml").open("rb") as manifest:
+        for entry in tomllib.load(manifest)["axiom"]:
+            entries["rind", "armv7", entry["name"]] = entry
+    return entries
+
+
 def audited_axioms(entries=None, changed=None):
     """Resolve upstream contracts by module and exact allowed name, even in mixed files."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
@@ -590,14 +601,17 @@ class Graph:
         return order
 
     def classify(self, roots):
-        """Every unaudited foundation of each root, sorted, and the modules
-        whose definitions the roots' statements rest on."""
+        """Propagate blockers and generated HOL axioms in the same fixed point.
+        Even an audited axiom needs replay evidence when a ✓ reaches it."""
         order = self.visit(roots)
-        bits, reach, stated_modules = {}, {}, set()
+        bits, hol, reach, stated_modules = {}, {}, {}, set()
+        generated = generated_hol_axioms()
         for name, stated in order:
             mask = 0
             for _, reason in self.blockers(name, stated):
-                mask |= 1 << bits.setdefault(reason, len(bits))
+                mask |= 1 << bits.setdefault(reason, len(bits) + len(hol))
+            if name in generated and any(kind == "axiom" for _, kind, _, _ in self.declarations[name]):
+                mask |= 1 << hol.setdefault(format_name(name), len(bits) + len(hol))
             reach[name, stated] = mask
             if stated:
                 stated_modules.update(o for o, kind, _, _ in self.declarations[name] if kind == "definition")
@@ -613,8 +627,12 @@ class Graph:
                 if mask != reach[node]:
                     reach[node] = mask
                     changed = True
-        reasons = sorted(bits)
-        return {root: [r for r in reasons if reach[self.start(root)] >> bits[r] & 1] for root in roots}, stated_modules
+
+        def reached(index):
+            names = sorted(index)
+            return {root: [n for n in names if reach[self.start(root)] >> index[n] & 1] for root in roots}
+
+        return reached(bits), stated_modules, reached(hol)
 
     def paths(self, root):
         """For each blocker `classify` gives a root, a shortest path to one of
@@ -891,6 +909,7 @@ class GroupEvidence(NamedTuple):
     named: dict
     # Each theorem's blockers, and the modules that prove it.
     blockers: dict
+    hol_axioms: dict
     owners: dict
     stated_modules: set
     statements: dict
@@ -905,10 +924,11 @@ def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, rev
     foundations = {}
     add_foundations(foundations, graph, signing)
     here = sorted(wanted.keys() & graph.declarations.keys())
-    found, stated = graph.classify(here)
+    found, stated, hol = graph.classify(here)
     return GroupEvidence(
         foundations, graph.signed(), dict(graph.named().values()),
         {wanted[name]: found[name] for name in here},
+        {wanted[name]: hol[name] for name in here},
         {wanted[name]: {format_name(row[0]) for row in graph.declarations[name]} for name in here},
         stated, graph.statements,
         {(owner, name) for name, alternatives in graph.declarations.items()
@@ -927,6 +947,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     groups, the largest first, since the last one to start sets when they end."""
     wanted = {tuple(n.split(".")): n for n in roots}
     blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
+    hol = defaultdict(set)
     paths = sorted(Path(directory).glob("*.jsonl"), key=lambda p: p.stat().st_size, reverse=True)
     read = functools.partial(group_evidence, wanted=wanted, reviewed_modules=reviewed_modules, reviewed_axioms=reviewed_axioms,
                              signing=signing, reviews=reviews, sources=sources)
@@ -939,6 +960,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
             stated_modules |= group.stated_modules
             for theorem, found in group.blockers.items():
                 blockers.setdefault(theorem, set()).update(found)
+                hol[theorem].update(group.hol_axioms[theorem])
             if owners is not None:
                 for theorem, modules in group.owners.items():
                     owners.setdefault(theorem, set()).update(modules)
@@ -961,6 +983,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     evidence = {
         root: {
             "blockers": sorted(blockers[root]),
+            **({"hol_axioms": sorted(hol[root])} if hol[root] else {}),
             "assumes": assumptions(root, statements, outright),
             **({"foundations": dict(sorted(foundations[root].items()))} if root in signing else {}),
         }
@@ -1384,6 +1407,12 @@ def read_summary(roots, *, check_inputs=True, path=None):
     if (theorems := {name for name in evidence if ":" not in name}) != roots:
         raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified/ pins other theorems, such as "
                          f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
+    # A historical snapshot may name a retired axiom while we merge or
+    # compare it. Only a report for the checkout needs today's manifest.
+    for theorem, record in evidence.items():
+        for name in record.get("hol_axioms", []):
+            if tuple(name.split(".")) not in generated_hol_axioms():
+                raise ValueError(f"{path}: {theorem} reaches unknown HOL Light axiom {name}")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return evidence
@@ -1401,7 +1430,11 @@ def valid_evidence(e):
         )
 
     return (
-        isinstance(e, dict) and e.keys() - {"foundations"} == {"blockers", "assumes"} and names(e["blockers"])
+        isinstance(e, dict) and e.keys() - {"foundations", "hol_axioms"} == {"blockers", "assumes"} and names(e["blockers"])
+        and ("hol_axioms" not in e or (
+            names(e["hol_axioms"]) and e["hol_axioms"] and e["hol_axioms"] == sorted(set(e["hol_axioms"]))
+            and all(re.fullmatch(r"rind\.\w+\.\w+", n) for n in e["hol_axioms"])
+        ))
         and isinstance(e["assumes"], list) and all(map(assumed, e["assumes"])) and names(e.get("foundations", []))
     )
 
@@ -1578,6 +1611,7 @@ def changes_to(old, new):
 
     def facts(e):
         lines = {f"blockers {b}" for b in e["blockers"]}
+        lines.update(f"hol_axioms {a}" for a in e.get("hol_axioms", []))
         for r in named(e["assumes"]):
             within = f", within {', '.join(r['within'])}" if "within" in r else ""
             lines.add(f"assumes {r['assumption']}, proven by {', '.join(r['by']) or 'nothing'}{within}")
@@ -1585,7 +1619,7 @@ def changes_to(old, new):
                         for k, r in e.get("foundations", {}).items()}
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
-    fields = [f for f in ("assumes", "foundations") if old.get(f) != new.get(f)]
+    fields = [f for f in ("assumes", "foundations", "hol_axioms") if old.get(f) != new.get(f)]
     lines = [f"- {x}" for x in sorted(lost)] + [f"+ {x}" for x in sorted(gained)]
     lines += [f"{f} differ only in structure" for f in fields if not any(x.startswith(f) for x in lost | gained)]
     return lines, bool(fields) or bool(old["blockers"]) != bool(new["blockers"])

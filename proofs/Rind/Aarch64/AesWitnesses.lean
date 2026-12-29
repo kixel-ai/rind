@@ -17,6 +17,13 @@ private theorem modeKey (h : RunsAes) :
     ∃ k, AesIs .AES_128 keyBytes k :=
   WP.spec_exists (expand_key_mode_spec h .AES_128 aesBytes (by decide))
 
+theorem aesHeaderNew (h : RunsAes) : hypotheses_of% aes_header_new :=
+  ⟨h, .AES_128, aead.quic.AES_128, Or.inl ⟨rfl, rfl⟩, aesBytes, trivial⟩
+
+theorem aesHeaderMask (h : RunsAes) : hypotheses_of% aes_header_mask := by
+  obtain ⟨k, hk⟩ := modeKey h
+  exact ⟨h.1, .AES_128, keyBytes, k, hk, block, trivial⟩
+
 theorem aesModeNew (h : RunsAes) : hypotheses_of% expand_key_mode_spec :=
   ⟨h, .AES_128, aesBytes, by decide, trivial⟩
 

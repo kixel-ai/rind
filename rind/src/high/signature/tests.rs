@@ -217,9 +217,13 @@ fn rsa_public_key_components() {
     let parsed = pkix::RSAPublicKey::from_bytes(der.as_ref()).unwrap();
     let n = parsed.modulus.as_ref().strip_prefix(&[0]).unwrap();
     let e = parsed.publicExponent.as_ref();
+    assert_eq!(der.modulus(), n);
+    assert_eq!(der.exponent(), e);
     let key = PublicKeyComponents { n, e };
     let public_key = PublicKey::from_components(&key).unwrap();
     assert_eq!(public_key.as_ref(), der.as_ref());
+    assert_eq!(public_key.modulus(), n);
+    assert_eq!(public_key.exponent(), e);
     for algorithm in [&verify::PKCS1_SHA256, &verify::legacy::PKCS1_1024_SHA256] {
         public_key.verify(algorithm, b"message", signature).unwrap();
         assert_eq!(
@@ -255,6 +259,28 @@ fn rsa_public_key_components() {
     for (n, e, expected) in malformed {
         let key = PublicKeyComponents { n, e };
         assert_eq!(rejected(PublicKey::from_components(&key)), expected);
+    }
+}
+
+#[test]
+fn rsa_public_key_component_shapes() {
+    use crate::rsa::{PublicKey, PublicKeyComponents};
+
+    for (len, top) in [(128, 1), (128, 0x80), (256, 0x7f), (1024, 1)] {
+        let mut n = vec![0; len];
+        n[0] = top;
+        n[len - 1] = 1;
+        for e in [
+            &[3][..],
+            &[1, 0, 1][..],
+            &[0x80, 0, 0, 1][..],
+            &[1, 0, 0, 0, 1][..],
+        ] {
+            let key =
+                PublicKey::from_components(&PublicKeyComponents { n: n.as_slice(), e }).unwrap();
+            assert_eq!(key.modulus(), &n);
+            assert_eq!(key.exponent(), e);
+        }
     }
 }
 

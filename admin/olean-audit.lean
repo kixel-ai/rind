@@ -17,6 +17,10 @@ kernel never checks, against `admin/tcb-allowlist` (the first argument), which
 - any reference to `Lean.trustCompiler`, and any `native_decide` axiom, which
   are never allowed.
 
+With `--witnesses <file>`, each audited module must also have recorded
+its listed theorems in the extension written by `#check_witness` after
+checking the witness and the contract's specification boundary.
+
 Each pinned `@[implemented_by]` that names a theorem must have that theorem,
 in the same module, state exactly `@decl = @replacement`; the kernel replay
 checks its proof. Any construct the allowlist does not pin for the module's
@@ -202,11 +206,20 @@ def moduleArgs (args : List String) : IO (Array Name) := do
   return mods
 
 /-- One module's unpinned or unproven constructs, and how many it pins. -/
-unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Bool) (m : Name) :
+unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Bool) (m : Name)
+    (required : NameSet) :
     IO (Array String × Nat) := do
   let mut errors := #[]
   let mut count := 0
   let parts ← readModule m
+  let mut missing := required
+  for part in parts do
+    for (ext, entries) in part.entries do
+      if ext == `rind.witness.checked then
+        for thm in (unsafeCast entries : Array Name) do
+          missing := missing.erase thm
+  for thm in missing do
+    errors := errors.push s!"{m}: missing hypothesis witness for {thm}"
   let cs : Constants := parts.foldl (fun acc d =>
     d.constants.foldl (fun s ci => s.insert ci.name ci) acc) {}
   let file := fileOf m
@@ -246,11 +259,19 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let mut errors := #[]
   let mut count := 0
+  let mut required : Std.HashMap Name NameSet := {}
+  let rest ← match rest with
+    | "--witnesses" :: file :: args => do
+      for line in ← IO.FS.lines file do
+        let [owner, thm] := line.splitOn " " | throw <| IO.userError s!"bad witness entry: {line}"
+        required := required.alter owner.toName (fun s => some ((s.getD {}).insert thm.toName))
+      pure args
+    | args => pure args
   let executable := rest.head? == some "--executable"
   let modules ← moduleArgs (if executable then rest.drop 1 else rest)
   if modules.isEmpty then throw <| IO.userError "olean-audit: no modules"
   -- `lean -j` bounds how many run at once. Waiting in order keeps the report's.
-  let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m)
+  let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m (required.getD m {}))
   for t in tasks do
     let (found, pinned) ← IO.ofExcept (← IO.wait t)
     errors := errors ++ found

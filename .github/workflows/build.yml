@@ -127,7 +127,7 @@ jobs:
       # every dispatch a read-only key. It refuses `true`.
       - name: Set up mbx
         if: github.repository == 'kixel-ai/rind'
-        uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140 # main
+        uses: kixel-ai/quest/.github/actions/setup-mbx@4bd0cfca6855aa1334dc16de77c7518c1f4bc11b # main
         with:
           auth: oidc
           mbx-write: ${{ matrix.os == 'ubuntu-latest' && 'false' || '' }}
@@ -229,7 +229,7 @@ jobs:
       # As in `build`.
       - name: Set up mbx
         if: github.repository == 'kixel-ai/rind'
-        uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140 # main
+        uses: kixel-ai/quest/.github/actions/setup-mbx@4bd0cfca6855aa1334dc16de77c7518c1f4bc11b # main
         with:
           auth: oidc
 

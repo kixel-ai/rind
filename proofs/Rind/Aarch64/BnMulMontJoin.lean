@@ -191,7 +191,5 @@ end rind.aarch64.bn
 #guard_msgs in
 #print axioms rind.aarch64.bn.bn_mul_mont_correct
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.bn.bn_mul_mont_sail; outside facts: [] -/
-#guard_msgs in
 #check_witness rind.aarch64.bn.bn_mul_mont_sail using rind.witness.noArguments
 #bv_axioms rind.aarch64.bn.bn_mul_mont_sail

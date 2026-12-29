@@ -868,7 +868,7 @@ edits = [
 ]
 
 # Its Montgomery contracts and 32-bit slice bounds are checked in
-# `Armv7/Rsa/Axioms.lean`.
+# `Armv7/Checks/RsaWitnesses.lean`.
 [[copy]]
 from = "X86_64"
 to = "Armv7"

@@ -915,7 +915,9 @@ args = [
 # the same Rust on every target, generic over no curve, and returns only
 # slices of its input, a `bool`, and errors, which mean the same in every
 # namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
-# usize is of either width. The encoding methods and `Debug` impls stay opaque here.
+# usize is of either width. SPKI's and RFC 8410's PKCS#8's encoders, on the plain
+# slice functions of `high::asn1::der`, are translated too; the ASN.1 types'
+# encoding methods and `Debug` impls stay opaque here.
 # The x86_64 RSA translation includes the public key encoder. `low::ct` is opaque
 # too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
 # `FunsExternal.lean` takes it at `bool`.
@@ -927,10 +929,12 @@ args = [
     "--start-from crate::high::sec1::decode",
     "--start-from crate::high::sec1::decode_pkcs8",
     "--start-from crate::high::pkcs8::decode_curve",
+    "--start-from crate::high::pkcs8::encode_curve",
     "--start-from crate::high::asn1::oid::id_ed25519",
     "--start-from crate::high::asn1::oid::id_X25519",
     "--start-from crate::high::asn1::oid::id_ecDH",
     "--start-from crate::high::spki::decode",
+    "--start-from crate::high::spki::encode",
     "--start-from crate::high::rsa::spki_components",
     "--start-from crate::high::rsa::pkcs1_components",
     "--start-from crate::high::rsa::private_components",

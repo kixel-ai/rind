@@ -812,6 +812,8 @@ fn rsa_reencode(rsa: &Rsa, key: &our_rsa::PublicKey) {
         n: n.big_endian_without_leading_zero(),
         e: e.big_endian_without_leading_zero(),
     };
+    assert_eq!(key.modulus(), components.n);
+    assert_eq!(key.exponent(), components.e);
     let again = our_rsa::PublicKey::from_components(&components).unwrap();
     assert_eq!(again.as_ref(), key.as_ref());
 }

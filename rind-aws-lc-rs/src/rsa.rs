@@ -17,6 +17,8 @@ use signing::RsaEncoding;
 mod engine;
 pub(crate) mod pss;
 
+use engine::is_spki;
+
 use crate::digest::{self, AlgorithmId, Digest};
 use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
 use crate::error::{KeyRejected, Unspecified, unspecified};
@@ -25,7 +27,7 @@ use crate::io;
 use crate::refused::{self, Wanted};
 use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
-use crate::{der, once::OnceBox, rand, sealed};
+use crate::{once::OnceBox, rand, sealed};
 
 /// An RSA key size.
 #[non_exhaustive]
@@ -79,10 +81,9 @@ impl sealed::Sealed for KeyPair {}
 
 impl KeyPair {
     fn new(key: rind::rsa::KeyPair) -> Result<Self, KeyRejected> {
-        // rind's encoding of a key it loaded always parses.
-        let public = PublicKey::from_pkcs1(key.public_key().as_ref())
-            .or(Err(KeyRejected::unexpected_error()))?;
-        check_bits(der::bits(&public.n))?;
+        let public_key = key.public_key();
+        check_bits(public_key.modulus_bits())?;
+        let public = PublicKey::from_rind(public_key);
         Ok(Self {
             key: Arc::new(key),
             public,
@@ -254,14 +255,13 @@ impl Drop for PublicKey {
 }
 
 impl PublicKey {
-    /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
-    fn from_pkcs1(der: &[u8]) -> Result<Self, Unspecified> {
-        let (n, e) = der::rsa_public_key(der)?;
-        Ok(Self {
-            der: der.into(),
-            n: n.into(),
-            e: e.into(),
-        })
+    /// Wraps a public key that rind has already parsed.
+    fn from_rind(key: &rind::rsa::PublicKey) -> Self {
+        Self {
+            der: key.as_ref().into(),
+            n: key.modulus().into(),
+            e: key.exponent().into(),
+        }
     }
 
     /// Parses a PKCS#1 `RSAPublicKey` or a `SubjectPublicKeyInfo`.
@@ -272,9 +272,7 @@ impl PublicKey {
     /// [`UnparsedPublicKey::new`](crate::signature::UnparsedPublicKey::new) or
     /// [`ParsedPublicKey::new`](crate::signature::ParsedPublicKey::new).
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
-        load_unrestricted(input).and_then(|key| {
-            Self::from_pkcs1(key.pkcs1()).map_err(|_| KeyRejected::unexpected_error())
-        })
+        load_unrestricted(input).map(|key| Self::from_rind(&key.rind))
     }
 
     /// The modulus.
@@ -574,8 +572,11 @@ impl RsaParameters {
 
     /// The bit length of the modulus of a PKCS#1 `RSAPublicKey`.
     pub fn public_modulus_len(public_key: &[u8]) -> Result<u32, Unspecified> {
-        // aws-lc-rs takes PKCS#1 alone here, which `der` checks.
-        der::rsa_public_key(public_key)?;
+        // This API accepts PKCS#1 alone, as aws-lc-rs does. A SubjectPublicKeyInfo
+        // starts with a sequence whose body starts with the algorithm sequence.
+        if is_spki(public_key) {
+            return Err(Unspecified);
+        }
         PublicEngine::from_der(public_key)
             .map_err(unspecified)?
             .bits()
@@ -1109,13 +1110,14 @@ pub struct PublicEncryptingKey(Arc<EncryptingInner>);
 impl PublicEncryptingKey {
     /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
     fn new(pkcs1: &[u8]) -> Result<Self, KeyRejected> {
-        Self::with_pss_only(pkcs1, false)
+        let key = PublicEngine::from_der(pkcs1)?;
+        Self::from_engine(key, false)
     }
 
-    fn with_pss_only(pkcs1: &[u8], pss_only: bool) -> Result<Self, KeyRejected> {
-        let (n, _) = der::rsa_public_key(pkcs1).or(Err(KeyRejected::invalid_encoding()))?;
-        let bits = der::bits(n);
+    fn from_engine(key: PublicEngine, pss_only: bool) -> Result<Self, KeyRejected> {
+        let bits = key.bits().map_err(|_| KeyRejected::invalid_encoding())? as usize;
         check_bits(bits)?;
+        let pkcs1 = key.pkcs1();
         Ok(Self(Arc::new(EncryptingInner {
             der: Wiped::new(pkcs1.into()),
             bits,
@@ -1129,9 +1131,9 @@ impl PublicEncryptingKey {
     /// and encoding it fail.
     pub fn from_der(value: &[u8]) -> Result<Self, KeyRejected> {
         if let Some(key) = pss::PssOnly::from_spki(value) {
-            return Self::with_pss_only(key?.into_key().pkcs1(), true);
+            return Self::from_engine(key?.into_key(), true);
         }
-        if !der::is_spki(value) {
+        if !is_spki(value) {
             return Err(KeyRejected::invalid_encoding());
         }
         let key = ::rind::rsa::EncryptingKey::from_spki(&::rind::rsa::OAEP_SHA256, value)

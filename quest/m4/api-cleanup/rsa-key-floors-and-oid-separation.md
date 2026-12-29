@@ -9,7 +9,7 @@ Tighten `rind::rsa`'s misuse resistance and move `rind-ring`/`rind-aws-lc-rs`'s 
 
 All workspace callers, adapters, tests, `docs/migrating/guide.md`, and RSA/OAEP Lean proofs pass.
 
-Non-goals: weakening `rind::rsa`'s default `KeyPair` / `PublicKey` loaders to accept `id-RSAES-OAEP` or 2047-bit moduli, introducing an upstream divergence in `rind-aws-lc-rs`, removing 1024-bit legacy RSA verification under `rsa::verify::legacy`, adding `PublicKey::{modulus, exponent}` (split into [rsa-public-key-components-and-der-cleanup](/quest/m4/api-cleanup/rsa-public-key-components-and-der-cleanup.md)), or zeroing `rsa::Plaintext` on drop (split into [rsa-oaep-plaintext-zeroing](/quest/m4/api-cleanup/rsa-oaep-plaintext-zeroing.md)).
+Non-goals: weakening `rind::rsa`'s default `KeyPair` / `PublicKey` loaders to accept `id-RSAES-OAEP` or 2047-bit moduli, introducing an upstream divergence in `rind-aws-lc-rs`, removing 1024-bit legacy RSA verification under `rsa::verify::legacy`, or adding `PublicKey::{modulus, exponent}` (split into rsa-public-key-components-and-der-cleanup).
 
 ## Plan
 
@@ -32,7 +32,5 @@ Split non-breaking component accessors and `rsa::Plaintext` zeroization into par
 
 ## Related
 
-- [Expose rsa::PublicKey component accessors and retire duplicate adapter DER parsers](/quest/m4/api-cleanup/rsa-public-key-components-and-der-cleanup.md) - parallel non-breaking RSA sibling
-- [Wipe rind::rsa::Plaintext on drop](/quest/m4/api-cleanup/rsa-oaep-plaintext-zeroing.md) - parallel non-breaking OAEP zeroing sibling
 - [Accept RFC 4055 RSAES-OAEP-params in RSA SubjectPublicKeyInfo decoding](/quest/m0/rsa-oaep-spki-params.md) - updates `id-RSAES-OAEP` SPKI parameter decoding
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - coordinates pre-1.0 API breaking changes

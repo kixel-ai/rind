@@ -68,8 +68,8 @@ as `Seals` and `Opens`, and as `StreamRuns` only as far as each target's
 passes. Each target's generated `VgAeadAudit.lean` and `VgStreamAudit.lean`
 match the programs to the registrations' `printed` proofs and apply their
 `functional` proofs. `ChaCha20Poly1305Audit.lean` and `ChaCha20Audit.lean`
-supply that evidence to the wrapper and dispatch theorems, and `Axioms.lean`
-checks the closed results and witnesses.
+supply that evidence to the wrapper and dispatch theorems.
+`Checks/ChaChaWitnesses.lean` checks their witnesses.
 The generated interfaces import only translations and specifications,
 plus the shared ABI and layout definitions and the target and program
 definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
@@ -330,8 +330,8 @@ entry. Routines called only by other VG routines can be covered through the
 calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
-For every imported root, the architecture's `Axioms.lean` checks the witness
-and axioms of its `_ct` theorem. `admin/ct-binsec` lists the
+For every imported root, the family's module under `Checks/` checks the witness
+of its `_ct` theorem and kernel replay checks the axioms. `admin/ct-binsec` lists the
 corresponding BINSEC regions, and `admin/check-vg-traces` enforces the
 constant-time traces. On a re-pin, compare each public observation in
 the registered contract with the Rust call and the stub in `admin/ct-binsec`.
@@ -371,8 +371,7 @@ are VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
 text. BINSEC checks both architectures' Rust calls in `ct_binsec_vg_ec`,
 the IFMA agreement and verification calls in `ct_binsec_p256_ifma_ecdh`
 and baseline P-384 multiplication in `ct_binsec_p384_base`.
-Since `Rind.X86_64.Axioms` imports them, and so reaches the
-ignored tables, a direct Lake build or an editor session needs
+Since `Rind.X86_64.Checks.NistWitnesses` reaches the ignored tables, a direct Lake build or an editor session needs
 `admin/import-vg-models --tables` run first, as `admin/prove` does.
 
 `Rind/VgPbkdf2.lean` proves VG's SHA-1, SHA-256, SHA-384, SHA-512, HMAC,
@@ -405,8 +404,8 @@ file proves that `HmacKey::with_key` keys HMAC as `HmacKey::new` does.
 against their registrations and proves `RunsHmacVg` as `hmacVg`, so the HMAC
 theorems import neither routine's VG proof. `Rind/X86_64/Sha2Audit.lean` applies
 it to the HMAC and HKDF API theorems over SHA-2, and
-`Rind/X86_64/P384SignatureAudit.lean` to P-384 signing. `Rind/X86_64/Axioms.lean`
-pins it, `key_sha384_closed`, `key_sha512_closed`, and the dependencies of the
+`Rind/X86_64/P384SignatureAudit.lean` to P-384 signing. `Rind/X86_64/Checks/HashWitnesses.lean`
+checks the witnesses for it, `key_sha384_closed`, `key_sha512_closed`, and the
 HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.

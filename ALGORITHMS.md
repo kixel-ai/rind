@@ -1201,7 +1201,7 @@ multiplication and squaring, which are rind's. LLVM compiles fiat-crypto's
 32-bit multiplication to save and restore the one carry flag 171 times a
 call, between its interleaved carry chains; rind's carry in 64-bit
 accumulators (`umaal`) instead, in 560 instructions run to fiat-crypto's
-1,375. [The ARMv7 proofs](proofs/Rind/Armv7/Nist/Axioms.lean) cover
+1,375. [The ARMv7 proofs](proofs/Rind/Armv7/Checks/NistP256Witnesses.lean) cover
 rind's products and reductions, the point and scalar operations, P256
 agreement and ECDSA with SHA-256 through the public APIs. They use
 fiat-crypto's Coq synthesis lemmas for the imported arithmetic and trust

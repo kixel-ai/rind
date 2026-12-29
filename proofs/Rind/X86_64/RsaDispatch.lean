@@ -349,6 +349,35 @@ impl PublicKey {
         self.key.modulus_len_bits()
     }
 
+    /// The modulus as a big-endian unsigned integer, without leading zeros.
+    ///
+    /// This borrows the key's cached PKCS#1 encoding and performs no
+    /// allocation. The returned slice is stable for the lifetime of `self`.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn modulus(&self) -> &[u8] {
+        let der = self.pkcs1_der().as_ref();
+        let [start, end, _, _] = self.key.component_ranges(der.len());
+        &der[start..end]
+    }
+
+    /// The public exponent as a big-endian unsigned integer, without leading
+    /// zeros.
+    ///
+    /// This borrows the key's cached PKCS#1 encoding and performs no
+    /// allocation. The returned slice is stable for the lifetime of `self`.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn exponent(&self) -> &[u8] {
+        let der = self.pkcs1_der().as_ref();
+        let [_, _, start, end] = self.key.component_ranges(der.len());
+        &der[start..end]
+    }
+
     /// Verifies `signature` over `message` with `algorithm`, refusing a
     /// malformed signature, and refusing the key if its modulus is below
     /// the algorithm's floor.
@@ -547,7 +576,8 @@ The model departs from the Rust in these ways, and adds no axiom:
   the `Option`, and `.map(Signature)` is the identity: the translation's
   `Signature` is its `Buffer`, of `MAX_PUBLIC_MODULUS_BYTES`, 1024 bytes.
 - `?` is a `match`, since each error it passes on is already an `Error`.
-- `to_spki`, `modulus_len`, `modulus_bits`, `pkcs1_der`, `PublicKey`'s
+- `to_spki`, `modulus_len`, `modulus_bits`, `modulus`, `exponent`,
+  `component_ranges`, `pkcs1_der`, `PublicKey`'s
   `AsRef`, `prime_bits`, and `to_pkcs8` are outside this model. On x86_64,
   `RsaGenerate.lean` proves what
   `KeyPair::generate` returns in `rsa_key_pair_generate_spec`.

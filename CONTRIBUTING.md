@@ -168,6 +168,15 @@ unaudited axiom under the theorem, no unaudited definition under a statement,
 and no open assumption, besides the [maintainer's
 signatures](#signed-foundations).
 
+For a new theorem, prove `hypotheses_of% theoremName` and add
+`#check_witness rind.target.theoremName using witnessName` in the family's
+`proofs/Rind/<Arch>/Checks/<Family>Witnesses.lean`. Use the fully qualified
+theorem name at the start of the command. List any additional contracts outside
+the benchmark pins in `proofs/required-witnesses.txt`. The [witness
+checks](proofs/docs/ledger.md) also reject VG specifications in statements.
+Kernel replay records each theorem's generated HOL Light dependencies in
+`benchmarks/lean-proofs.json`. Review changes there against the proof.
+
 The site build runs `admin/bench-report render --site` before deployment.
 It checks the Lean summary's checksum, pinned roots and proof marks without
 requiring the full replay's input digest to match every Rust or docs change.

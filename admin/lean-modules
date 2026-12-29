@@ -292,7 +292,7 @@ CHECKS = {
     "verdicts": Check(
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
         r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|host|manifest)\.py|proof-quotes"
-        r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
+        r"|hol-axioms(-x86_64|-aarch64|-armv7)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
@@ -314,7 +314,7 @@ MORE_INPUTS = (
 COVERED = re.compile(
     r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes(-hand-models)?|lean-modules|ledger|test-scope\.toml"
     r"|proof-quotes|verified\.py|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
-    r"|proofs/(hol-light|upstream-statements)/.*"
+    r"|proofs/(hol-light|upstream-statements)/.*|proofs/required-witnesses\.txt"
 )
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
 EXEMPTION = re.compile(r"^ +⟨`(\S+), (\d+), ", re.M)
@@ -710,12 +710,6 @@ def affected(base):
             narrowed = {f for f in candidates if f.rsplit(".", 1)[-1] in owners or f in owners}
             selected.update(narrowed or candidates)
     seeds.update(module for module, family in made.translations.items() if family in selected)
-    # Target-wide inventories import every family. A direct edit checks
-    # the inventory in full, but leaf edits leave it to nightly.
-    aggregate_axioms = {f"Rind.{target}.Axioms" for target in BASES}
-    if seeds & aggregate_axioms:
-        checks.add("verdicts-full")
-
     reverse = defaultdict(set)
     # What admin/prove generates need not exist yet.
     for copy, text in copies.items():
@@ -763,15 +757,15 @@ def affected(base):
                     seeds.add(importer)
                     pending.append(importer)
 
-    # Leave the combined spec tests and target inventories to full replay.
+    # Witness checks are ordinary family importers. Only the combined spec
+    # tests need to wait for full replay.
     if "verdicts-full" not in checks:
-        expand(aggregate_axioms | {"Rind.SpecTest.ModelCheck"})
+        expand({"Rind.SpecTest.ModelCheck"})
         if pinned and edited and statements_changed(edited, pinned, seeds, texts):
             checks.add("verdicts-full")
         if refresh and refresh - selected_theorems(seeds, refresh, texts):
             checks.add("verdicts-full")
     if "verdicts-full" in checks:
-        seeds.update(f"Rind.{f}.Axioms" for f in selected if "." not in f)
         expand(set())
     modules = seeds & (sources.keys() | made.generated)
 
@@ -807,6 +801,30 @@ def affected(base):
     return sorted(modules), sorted(checks), sorted(builds - modules), sorted(policy), always + left, sorted(refresh)
 
 
+def witness_inventory():
+    """Require a witness for each benchmark pin and each additional contract.
+    Match fully qualified names only. olean-audit also checks that elaborating
+    these commands actually recorded those names, even under a guard or alias."""
+    from lean_dependencies import theorem_roots
+
+    required = theorem_roots(load_verified_inventory(ROOT / "benchmarks/verified"))
+    extra = (ROOT / "proofs/required-witnesses.txt").read_text().splitlines()
+    if extra != sorted(set(extra)):
+        sys.exit("proofs/required-witnesses.txt: sort the names and remove duplicates")
+    required.update(extra)
+    checked = defaultdict(set)
+    for path in paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+                      "proofs/Rind/*/Checks/*Witnesses.lean"):
+        if (ROOT / path).is_file():
+            source = strip((ROOT / path).read_text())
+            for name in re.findall(r"^#(?:check|bv)_witness\s+(\S+)\s+using\s+", source, re.M):
+                checked[module(path)].add(name)
+    missing = required.difference(*checked.values())
+    if missing:
+        sys.exit("missing hypothesis witness for " + ", ".join(sorted(missing)))
+    return checked
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--heartbeat-base"]:
         if len(sys.argv) != 3:
@@ -822,11 +840,19 @@ if __name__ == "__main__":
         current = allowlist.read_text(encoding="utf-8") if allowlist.is_file() else ""
         sys.exit(check_heartbeats(current, base))
 
+    # Check even when the only change deletes a leaf family or edits the
+    # requirements. Neither case needs any other family's modules rebuilt.
+    inventory = witness_inventory()
     if sys.argv[1:2] == ["--changed"]:
         for kind, values in zip(("module", "check", "build", "policy", "left", "refresh"), affected(sys.argv[2])):
             for value in values:
                 print(kind, value)
         sys.exit(0)
+
+    if sys.argv[1:] == ["--witnesses"]:
+        for owner, names in sorted(inventory.items()):
+            for name in sorted(names):
+                print(owner, name)
 
     allowlist = ROOT / HEARTBEAT_ALLOWLIST
     failed = check_heartbeats(allowlist.read_text(encoding="utf-8") if allowlist.is_file() else "")

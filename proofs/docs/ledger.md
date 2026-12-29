@@ -5,7 +5,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
-| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](../allowed-axioms.jsonl), the audit and [`#bv_axioms`](../Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel | `admin/prove lean` replays the declarations of `Rind` and of the vendored VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](../allowed-axioms.jsonl), the audit and [`#bv_axioms`](../Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom. The replay enforces the allowlist and checks the shape of `bv_decide` axioms. Like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core/` | the Lean translation computes what the Rust does. It omits drops. [Drop glue](release-rust.md#release-drop-glue) has separate ELF proofs | upstream's tests and [differential tests against checked Rust](../../admin/spec-tests) for rind's executable models |
 | [Drop glue](release-rust.md#release-drop-glue)'s ELF reader, LLVM's x86_64 disassembler, the linker, loader and ABI, `detect_once`, `__rust_dealloc`, and [hand-read](../Rind/Drop/Blocks.lean) [tables](../Rind/Drop/Tagged.lean) of each value's blocks and valid tags | the release rlib and its entries hold the bytes, relocations, sizes and tables printed, and a program links and loads them as such. `detect_once` finds AVX2 only where the CPU has it, and it and `__rust_dealloc` keep the ABI and write only what is theirs. A value holds the blocks its table lists, apart from each other, the value and the stack, and only the one marked public is not secret | [proofs on ArmPilot and Kraken](release-rust.md#drops-proven-from-machine-code) of every entry, the `box_*` frees and `rind::KeyPair`'s accessors under these premises, which `{Aarch64,X86_64}Witness.lean` meet. `DropCheck.lean` compares the proven code with what the reader prints. [Cosimulation](release-rust.md#cosimulation) checks every entry's certificate on the CPU and under SDE or qemu-aarch64. `admin/drop-glue-test`, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/aeneas-fn-pointers.md) retires them |
@@ -29,8 +29,9 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 | `native_decide`, `decide +native` | each would add an axiom that Lean's compiled code evaluated a proposition as the kernel would; `admin/ledger` fails on any |
 | `@[implemented_by]`, `@[extern]` | the compiler runs another definition than the one proofs use, as for the AES S-boxes' tables, which `sboxFast_eq` and `invSboxFast_eq` prove equal |
 
-Which axioms each top-level theorem rests on, through every definition it
-uses, `Rind/<Arch>/Axioms.lean` pins, so growing it fails the build. `admin/ledger`
+Kernel replay audits every reached axiom against [allowed-axioms.jsonl](../allowed-axioms.jsonl).
+For each benchmark theorem, `admin/lean_dependencies.py` also records the
+generated HOL Light axioms it reaches in `benchmarks/lean-proofs.json`. `admin/ledger`
 groups them by source, by file, and names by declaration the fiat-crypto,
 Vale, SAW and NSym axioms whose upstream quotes `admin/prove quotes` checks. It fails CI
 on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
@@ -110,26 +111,28 @@ unlisted axioms under the modules an edit affects, and the full run, main's
 nightly, any other and entries unused across all replay groups.
 The weekly check covers a subset, so it allows unused entries.
 
-In the architecture, NIST, RSA and hash pin files,
-`#check_witness` checks one simultaneous assignment to the arguments of each
-theorem pinned with `#print axioms`, including implicit arguments, proofs and
-binders inside named contracts. `#bv_axioms` always requires a checked witness, including
-in the x86_64, ARMv7 and MCU pin files, the SymCrypt bridge (`Rust.lean`)
-and the external-kernel fixture.
-The shared bitvector checker rejects both unlisted ordinary axioms
-and named axioms the theorem no longer uses. For `VG.ConstantTime`,
+Each `Rind/<Arch>/Checks/<Family>Witnesses.lean` uses `#check_witness` to
+check one simultaneous assignment to a theorem's arguments, including
+implicit arguments, proofs and binders inside named contracts.
+A witness lists any axioms it adds beyond the theorem's dependencies and
+Lean's logic with `with [axiom, …]`. For additional `bv_decide` certificates,
+`#bv_witness` checks each certificate's shape without requiring its name.
+For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs.
 
-Every `#check_witness` checks the statement boundary. The witness module's
-`#print axioms` handler also checks theorem pins without witnesses, including
-ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
+`admin/lean-modules` requires these checks for every theorem in
+`benchmarks/verified/` and every additional contract in
+[required-witnesses.txt](../required-witnesses.txt). `admin/olean-audit.lean`
+checks each compiled family against the names in its source. Lean records
+a name only after both the witness and the statement boundary pass.
+There are no unwitnessed benchmark exceptions, including ARMv7 P-521.
+Standalone assembly pins use `#check_spec_boundary` in
 each architecture's `Boundary/<Family>.lean`, which also names a constant-time
 theorem for every described call a rule covers. The check follows
 structure fields, types and definitions visible in Lean's environment and
 rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
-use VG for checked equivalences. The separate axiom pins still include
-per-routine FFI assumptions whose types reference VG.
+use VG for checked equivalences. The replay allowlist also covers per-routine FFI assumptions whose types reference VG.
 
 A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using
@@ -150,13 +153,9 @@ prepared GCM context to the registered constant-time proofs.
 specifications. Lean checks that the resulting instruction trees are
 definitionally equal to the ones in the registrations.
 
-The guard records the witness and the opaque calls it assumes return. For x86_64 SHA-1
-it pins the opaque routines to a concrete compression model. Direct axiom pins record the
-assumptions themselves. A witness that uses axioms beyond those of the pinned
-theorem and Lean's logic lists its exact additional dependencies with `with [axiom, …]`.
-`#bv_witness` checks the same but accepts `bv_decide` certificates without
-naming them, as `#bv_axioms` does: a witness that runs a routine of VG's on the
-`ArmPilot` model rests on the model's 263. For example,
+The witness checker unfolds each assumption about what an opaque call returns.
+It requires a marked external call or a routine tied to its declared model,
+such as the x86_64 SHA-1 compression model.
 `getrandom::fill` and the indexed P-256, P-384 and P-521 draws receive a borrowed
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.

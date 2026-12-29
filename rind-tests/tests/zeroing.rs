@@ -131,6 +131,8 @@ fn rsa_oaep() {
         include_bytes!("../../rind/src/high/rsa/rsa8192.der"),
     )
     .unwrap();
+    let ciphertext = key.public_key().encrypt(b"plaintext", b"").unwrap();
+    check_zeroed_on_drop(Box::pin(key.decrypt(ciphertext.as_ref(), b"").unwrap()));
     check_zeroed_on_drop(Box::pin(key));
 }
 

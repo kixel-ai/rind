@@ -1,27 +1,33 @@
-# [M] Spike macro-free ASN.1/DER core and ground Rind.Der in an audited X.690 spec
+# [M] Move the remaining DER readers to the slice cursor and prove them equal to EverParse
 
 ## Goal
 
-Replace `rind/src/high/asn1.rs`'s Graviola macro DSL (`asn1_struct!`, `asn1_enum!`, `Type<'a>` trait, mutable `Parser`) for `spki.rs` and `pkcs8.rs` (piloted on X25519 and Ed25519 key loading/encoding) with a tiny, macro-free, pure-slice DER TLV cursor (`read_tlv`, `read_seq`, `read_oid`, `read_int`, `read_bit_string`, `read_octet_string`), confirm Charon/Aeneas translates the decode and encode paths cleanly with **zero** `Rind.Der.FunsExternal` stand-ins, and mechanically ground its X.690 DER rules against a publicly maintained upstream formalization with named human reviewers while keeping `Rind.Der` `UNSIGNABLE` in `admin/lean_foundations.py`. Document the audited upstream foundation chosen, before/after Rust and Lean LOC, and the rollout plan to migrate `sec1.rs`, `pkcs1.rs`, and ECDSA DER signatures so `Rind.Der.{Oid,Keys,EcdsaSig}` leave `SPECS_AWAITING_GROUNDING` and the 2026-12-23 `Rind.Der.FunsExternal` carve-out retires.
+RSA's SPKI and PKCS#1 keys, SEC 1 keys, ML-DSA's PKCS#8 keys, and ECDSA signatures read and write DER through `rind/src/high/asn1/der.rs`, and Lean proves each reader equal to `Rind.EverParseDer`. `Rind.Der.{Oid,Keys,EcdsaSig}` then leave `SPECS_AWAITING_GROUNDING`, `asn1.rs`'s macro DSL is deleted, and so are `Rind.Der.FunsExternal` and its 2026-12-23 carve-out.
 
-Non-goals: relaxing `UNSIGNABLE` on `Rind.Der` or allowing Rind-authored DER rules in `Rind.Der` to be signed as `tiny-spec` in `HUMAN_REVIEWED_FOUNDATIONS`, changing any accepted or rejected DER edge cases relative to `aws-lc-rs`, or porting all of `pkcs1.rs`, `sec1.rs`, and `ecdsa.rs` in the initial pilot before the upstream X.690 foundation is validated.
+Non-goals: relaxing `UNSIGNABLE` on `Rind.Der`, signing Rind-authored DER rules as `tiny-spec`, or changing which encodings rind accepts relative to `aws-lc-rs`.
 
 ## Plan
 
-Decided 2026-12-28 (maintainer, `/quest-plan` rewrite-spike audit): ✅ keep `Rind.Der` mechanically grounded (`UNSIGNABLE`) and spike replacing `rind/src/high/asn1.rs`'s macro DSL with a tiny macro-free slice-cursor DER core piloted on `spki.rs` + `pkcs8.rs`, grounded against a publicly maintained upstream X.690 formalization (rejected: relaxing `UNSIGNABLE` on `Rind.Der` to allow human-signed `tiny-spec` DER rules; leaving `Rind.Der` ungrounded behind the 44-declaration `Rind.Der.FunsExternal` carve-out).
+Decided 2026-12-28 (maintainer, `/quest-plan` rewrite-spike audit): ✅ keep `Rind.Der` mechanically grounded (`UNSIGNABLE`) and replace `rind/src/high/asn1.rs`'s macro DSL with a macro-free slice cursor, grounded against a publicly maintained upstream X.690 formalization (rejected: letting a human sign `Rind.Der`'s rules as `tiny-spec`; leaving `Rind.Der` ungrounded behind the `Rind.Der.FunsExternal` carve-out).
 
-Implementation steps:
+The [pilot](https://github.com/kixel-ai/rind/pull/3130) moved `spki.rs` and the X25519 and Ed25519 half of `pkcs8.rs`:
 
-1. **Select and pin an audited upstream X.690 DER specification:**
-   - Survey publicly maintained upstream DER formalizations with named human reviewers (starting with Microsoft EverParse/3D's ASN.1/DER specs, HACL*'s `Lib.ASN1` / EverParse X.509/ASN.1 specs, and AFP's ASN.1/X.690 theories) to identify the cleanest upstream foundation covering X.690 canonical TLV tags, definite lengths, `INTEGER`, `BIT STRING`, `OCTET STRING`, `OBJECT IDENTIFIER`, `NULL`, and `SEQUENCE` (plus RFC 5280 SPKI / RFC 5958 PKCS#8 containers where available).
-   - Record the chosen upstream pin, license, and named reviewers for `AUDITED_FOUNDATIONS` (`admin/lean_foundations.py`). If the upstream spec is Lean, vendor it verbatim; otherwise transliterate only the minimal X.690 definitions into a dedicated module **outside** the `UNSIGNABLE` `Rind.Der` prefix (e.g. `Rind/EverParseDer.lean` or `Rind/AfpDer.lean`, matching `Rind/HaclAes.lean` and `Rind/AfpSec1.lean`) so it can obtain the required `transliterated-spec` maintainer signature in `HUMAN_REVIEWED_FOUNDATIONS` per [spec-grounding](/quest/m2/tcb/spec-grounding/README.md).
-2. **Build the macro-free pure-slice DER cursor and port `spki.rs` + `pkcs8.rs` (X25519/Ed25519):**
-   - Implement a minimal, panic-free, zero-macro slice-cursor TLV module (`read_tlv`, `read_seq`, `read_oid`, `read_int`, `read_bit_string`, `read_octet_string`, plus matching length-checked encoders) with no closures, `Debug` impls, or trait objects on the Aeneas-translated path.
-   - Port X25519 and Ed25519 `spki`/`pkcs8` decoding onto the cursor, preserving exact Wycheproof/RFC 8410/`aws-lc-rs` differential parity (including minimal-length checks, unused bit checks, and trailing-byte rejection) and constant-time key loading (`admin/ctgrind`).
-3. **Translate, ground, and verify:**
-   - Re-extract `Der` through Charon/Aeneas and verify zero new `FunsExternal` stand-ins are required for the ported path (measuring how many of the 44 `Rind.Der.FunsExternal` declarations retire immediately).
-   - Prove the ported `spki`/`pkcs8` decoding theorems equal to the pinned upstream X.690 specification in Lean with zero new axioms beyond the pinned upstream foundation.
-   - Run `just prove lean --changed`, `admin/ledger check`, `admin/ctgrind`, `rind-tests` DER/Wycheproof/differential suites, and `just ci`, and file follow-up quests for migrating `sec1.rs`, `pkcs1.rs`, and ECDSA DER signatures onto the proven core.
+- **Upstream:** EverParse's ASN1* (Ni, Delignat-Lavaud, Fournet, Ramananandro and Swamy, CPP 2023), Apache-2.0, at `de81a0f33893b61309ee78c583f47bf35b7648e8`. Haobin Ni wrote it and Tahina Ramananandro merged it ([everparse#66](https://github.com/project-everest/everparse/pull/66)), and Nikhil Swamy checked and merged Chengyu Li's repair ([everparse#147](https://github.com/project-everest/everparse/pull/147)). Neither PR has a GitHub review approval. HACL* and the Archive of Formal Proofs have no DER. EverParse's commits from 2026 on are LLM-assisted, so do not move the pin past them without a new review.
+- **Lean:** `Rind/EverParseDer.lean` transliterates it, and `Rind/Der/X690.lean` proves the ported readers equal to it. EverParse has no PKCS#8, so `oneAsymmetricKey` there states RFC 5958 in EverParse's syntax and is rind's own.
+- **Stand-ins:** the ported paths reach none, and 9 of `FunsExternal`'s 65 declarations retired. The rest go with the readers below.
+- **Size:** physical lines, without tests. The old DSL and its proofs stay until step 3, so the pilot only adds.
+
+| Files | Before | After |
+| --- | ---: | ---: |
+| `asn1.rs`, `asn1/{der,pkix}.rs`, `spki.rs`, `pkcs8.rs` | 2011 | 2157 |
+| `Der/{EcdsaSig,Oid,Keys,PanicFree,FunsExternal}.lean` | 3660 | 3757 |
+| `Der/{Encode,X690}.lean`, new theorems | 0 | 1801 |
+| `EverParseDer.lean`, the transliteration | 0 | 402 |
+
+1. Port RSA's SPKI (`spki_components`), then `pkcs1.rs`. That retires the `AlgorithmIdentifier`, `SubjectPublicKeyInfo` and `Any` stand-ins. [rind#3101](https://github.com/kixel-ai/rind/pull/3101) edits the same reader, so land after it.
+2. Port `sec1.rs`, ECDSA's DER signatures, and ML-DSA's PKCS#8 private keys. SEC 1's explicit `[0]` and `[1]` tags need EverParse's `ASN1_ILC` at a context-specific tag, which the transliteration already covers.
+3. Prove each equal to `Rind.EverParseDer` as `X690.lean` does, for documents up to the cursor's 65539 bytes rather than the pilot's 65535, then delete the DSL, `FunsExternal`, and its exception in `admin/lean_foundations.py`.
+4. Before any row counts on it, the maintainer signs `Rind.EverParseDer` as a `transliterated-spec`, and `oneAsymmetricKey` needs a ruling, since `UNSIGNABLE` covers `Rind.Der`: move it out and sign it, or ground RFC 5958 upstream.
 
 ## Hosts
 

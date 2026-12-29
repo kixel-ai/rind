@@ -8,7 +8,7 @@ Non-goals: proving `ArmPilot` equivalent to upstream Sail (tracked in [#2689](ht
 
 ## Plan
 
-- Wait for harden-proof-verdicts-and-drop-codeowners (PR `#3081`, which updates `proofs/Rind/Aarch64/Machine.lean:9` and establishes the `ArmPilot` wording) and [retire-axioms-guard-msgs-monoliths](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) (PR `#3087`, which deletes `proofs/Rind/Aarch64/Axioms.lean` and `proofs/Rind/Aarch64/HashAxioms.lean`, removing 10 hits) to land first.
+- Wait for harden-proof-verdicts-and-drop-codeowners (PR `#3081`, which updates `proofs/Rind/Aarch64/Machine.lean:9` and establishes the `ArmPilot` wording) and retire-axioms-guard-msgs-monoliths (PR `#3087`, which deletes `proofs/Rind/Aarch64/Axioms.lean` and `proofs/Rind/Aarch64/HashAxioms.lean`, removing 10 hits) to land first.
 - Re-run a case-insensitive multiline search across `proofs/Rind/`, `rind/src/`, and `admin/` (e.g. `rg -n -U -i "arm'?s\s+sail|sail\s+model" proofs/Rind rind/src admin/` alongside `git grep -ni "sail model" -- proofs/Rind rind/src admin/`) to catch both single-line hits and line-wrapped phrases (such as `proofs/Rind/Aarch64/PointSelect.lean:22-23`, `VgListing.lean:257-258`, `RsaMont.lean:15-16`, `rind/src/low/aarch64/chacha20poly1305.rs:19-20`, and `admin/assembly-wrapper-bindings:967-968`) as well as `"Arm's Sail machine"` / `"Arm's Sail semantics"` variants (`SailMachineLayout.lean`, `SailCallLayout.lean`, `BnMulMontJoin.lean`, `ShaCall.lean`, `VgCallLayout.lean`).
 - Classify each hit and update every `ArmPilot`-backed comment, docstring, and diagnostic to name `ArmPilot` consistently with `proofs/Rind/Aarch64/Machine.lean` (citing `Rind.Aarch64.Machine` where helpful), while keeping genuine references to Arm's upstream Sail specification distinct:
   - `proofs/Rind/` proof comments and docstrings across `proofs/Rind/Aarch64/`, `proofs/Rind/Drop/`, `proofs/Rind/X86_64/` (`P256Agree.lean`, `P384Keygen.lean`).
@@ -17,10 +17,6 @@ Non-goals: proving `ArmPilot` equivalent to upstream Sail (tracked in [#2689](ht
 - Verify with `just prove lean --changed` and `just ci`.
 - ✅ Sequence after `#3081` and `#3087` via `## Required` so the wording matches `Machine.lean` and avoids merge conflicts on deleted `Axioms.lean`/`HashAxioms.lean` (rejected: immediate edit racing both open PRs).
 - ✅ Do not add a new grep/wording lint script across `proofs/Rind/` and `rind/src/` (rejected: speculative low-ROI ceremony per `VISION.md`, since genuine upstream Sail references legitimately coexist and `#2689` tracks equivalence).
-
-## Required
-
-- [Retire Axioms guard_msgs monoliths](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) - deletes `proofs/Rind/Aarch64/Axioms.lean` and `proofs/Rind/Aarch64/HashAxioms.lean`
 
 ## Closes
 

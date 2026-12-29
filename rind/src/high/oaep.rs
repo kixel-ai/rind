@@ -283,6 +283,12 @@ impl AsRef<[u8]> for Plaintext {
     }
 }
 
+impl Drop for Plaintext {
+    fn drop(&mut self) {
+        low::zeroise_value(&mut self.0);
+    }
+}
+
 impl fmt::Debug for Plaintext {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Plaintext").finish_non_exhaustive()
