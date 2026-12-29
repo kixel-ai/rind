@@ -22,12 +22,10 @@
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count and start new series. Cargo.toml pins its
     # `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/f71ab4f5698518430d13efc46183c6b5597a4a29";
+    swole.url = "github:kixel-ai/swole/148b50bcd0bbc37fde242c0d63ee5a250c4f7fab";
     swole.inputs = {
       quest.follows = "quest";
       nixpkgs.follows = "nixpkgs";
-      flake-utils.follows = "flake-utils";
-      rust-overlay.follows = "rust-overlay";
     };
   };
 

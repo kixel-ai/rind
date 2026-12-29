@@ -114,6 +114,7 @@
 import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tempfile, tomllib
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 from prove_lib.cargo import link_target
 
 TARGETS = [

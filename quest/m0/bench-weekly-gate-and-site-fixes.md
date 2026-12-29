@@ -9,7 +9,7 @@ Fix the live site regression and remaining weekly benchmark workflow bugs introd
 3. Add `"devShells.bench-native"` to `quest.toml`'s `[repo].cache` so `aarch64-linux` and `x86_64-linux` `bench-native` closures (including `swole`) are pre-cached on `nix.kixel.quest`, pin `bench.yml`'s self-hosted x86_64 rows to `["self-hosted", "public-async", "azure-x64"]` (matching `prove.yml:572` and excluding hybrid Arrow Lake `desktop`), and export `devShells.bench-native` once per self-hosted job via `sh/export-dev-shell.sh` instead of re-entering Nix via `sh/bench-shell.sh` on every step.
 4. Harden `.github/actions/cargo-tool/action.yml:24` so if `ImageOS` is unset on a GitHub-hosted `ubuntu-24.04-arm` image, it falls back to an image/glibc-specific identifier (e.g. `ID` and `VERSION_ID` from `/etc/os-release`) rather than aborting on `${ImageOS:?}` or sharing a bare `$RUNNER_OS` cache key across incompatible glibc versions.
 
-Non-goals: supporting `swole` bench report schema v6 (tracked separately in [upgrade-swole-v6](/quest/m5/upgrade-swole-v6.md)), re-running or refreshing published benchmark data ([bench-report-refresh](/quest/m5/bench-report-refresh.md)), or observing multi-run weekly repeatability ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)).
+Non-goals: supporting `swole` bench report schema v6 (tracked separately in upgrade-swole-v6), re-running or refreshing published benchmark data ([bench-report-refresh](/quest/m5/bench-report-refresh.md)), or observing multi-run weekly repeatability ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)).
 
 ## Plan
 
@@ -34,4 +34,3 @@ Implementation steps:
 ## Related
 
 - [Verify weekly benchmark repeatability on the async runners](/quest/m5/azure-bench-workflow.md) - unblocked for clean x86_64 repeatability once the `azure-x64` pin and retired-tier gate hardening land
-- [Upgrade swole to 0.4+ and support bench report schema v6](/quest/m5/upgrade-swole-v6.md) - separate schema v6 and `swole` 0.4+ upgrade

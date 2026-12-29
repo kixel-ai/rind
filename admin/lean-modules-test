@@ -492,8 +492,8 @@ if __name__ == "__main__":
         found = select()
         assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
         assert "Rind.X86_64.MlKem.Funs" in found["module"], found
-        # `cache.py` runs Aeneas, and says which types are Aeneas's own.
-        assert found["policy"] == ([path] if path.endswith("cache.py") else []), found
+        # `extract.py` lists the Aeneas output that the verdicts trust.
+        assert found["policy"] == ([path] if path.endswith(("cache.py", "extract.py")) else []), found
         assert (f"what the change to {path} affects" in found["left"]) == (not found["policy"]), found
         restore(path)
     # The code of a check that `lean` does not run reaches none.
