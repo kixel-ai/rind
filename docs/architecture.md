@@ -27,7 +27,7 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   Sealing and opening with X25519 through `hpke` or the rustls ECH suite
   also linked all three ML-KEM parameter sets and X-Wing.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
-  as `digest::legacy::SHA1`.
+  as `digest::legacy::Sha1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
   `from_sec1`, `to_pkcs8`), and every private key lends its public half
   from `public_key()`, which encodes itself (`to_spki`).
