@@ -26,7 +26,3 @@ Implementation steps:
 ## Hosts
 
 - linux - Lean proof checking and Aeneas extraction run on Linux
-
-## Related
-
-- [Harden rind::rsa 2048-bit key floors and id-RSAES-OAEP OID separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - splits `id-RSAES-OAEP` off `rind::rsa::{KeyPair, PublicKey}` while keeping permissive loading for `rind-aws-lc-rs` under `rind::rsa::legacy`
