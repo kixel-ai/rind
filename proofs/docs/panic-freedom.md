@@ -87,6 +87,9 @@ The following proofs also cover the outer key encodings and dispatch.
   signatures. The typed post-quantum table allows any selection of the
   ML-DSA parameter sets. The dispatcher and static projections
   are quote-checked until Aeneas translates function pointers.
+  On aarch64, the generated copy of `AnyKey.lean` uses the same typed
+  dispatcher model with its direct Ed25519 and RSA loader proofs. Its
+  `from_pkcs8_panic_free` theorem is pinned by the AArch64 witness checks.
 - `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and
   private key parsing for the DH, ML-KEM and X-Wing table entries.
   `RecipientSafe` covers decapsulation of arbitrary wire bytes and

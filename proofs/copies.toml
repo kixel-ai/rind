@@ -294,6 +294,28 @@ modules = [
 ]
 use = ["vg-checks-aarch64", "vg-checks", "sha512-bound"]
 
+# AArch64's signing-key dispatcher has no x86 CPU dispatch. Its RSA loader
+# carries the target's precomputation execution.
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["AnyKey"]
+edits = [
+  { find = '^public import Rind\.X86_64\.Ed25519Keys$', with = '\g<0>\npublic import Rind.X86_64.Rsa' },
+  { find = '\(hi : ∃ o, CurveIfma o\) \(hr : IfmaCheckReturns\)\n    \(hl : ∀ o, low\.x86_64\.cpu\.HaveBmi2Adx\.check = ok o → o\.isSome → LinuxBuild\)', with = '(hi : NoCurveIfma) (hr : RsaPrecomputeExec)' },
+  { find = '    · obtain ⟨_ \| t, ht⟩ := hi\n      · exact erase_safe \(ed25519_pkcs8_panic_free h h5 ht der\)\n      · exact erase_safe \(ed25519_pkcs8_ifma_panic_free h ht der\)', with = '    · exact erase_safe (ed25519_pkcs8_panic_free h h5 hi der)' },
+  { find = 'rsa_key_pair_from_pkcs8_panic_free h held hr hl der', with = 'rsa_key_pair_from_pkcs8_panic_free h ⟨held, hr⟩ der' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["AnyKeyWitness"]
+edits = [
+  { find = '^    \(hi : NoCurveIfma\) \(hr : IfmaCheckReturns\) \(hl : LinuxBuild\)$', with = '    (hi : NoCurveIfma) (hr : RsaPrecomputeExec)' },
+  { find = 'exact ⟨h, h256, h384, h5\.held, ⟨none, hi⟩, hr, fun _ _ _ => hl,\n    h3, hm, h5,', with = 'exact ⟨h, h256, h384, h5.held, hi, hr, h3, hm, h5,' },
+]
+
 # aarch64 calls P-521's field routines and Ed25519's point routines directly, in
 # place of x86_64's BMI2/ADX dispatch.
 [[copy]]
