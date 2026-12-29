@@ -12,7 +12,7 @@ public import Rind.Aarch64.Aapcs64ResultProof
 /-!
 # Every VG call the ABI rules admit is possible
 
-Each `aapcs64_call.vg*` rule transfers a postcondition shown of every Sail run
+Each `aapcs64_call.vg*` rule transfers a postcondition shown of every ArmPilot run
 that enters the call and of every result, so a call without either would
 transfer any. `#check_spec_boundary` in `Boundary/` asks for one
 theorem here per rule. They cover every call the generated relations admit, so

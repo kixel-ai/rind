@@ -4,7 +4,7 @@ public import Rind.Aarch64.GhashNeon
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # NEON GHASH on Arm's Sail model, from the loaded words through RET -/
+/-! # NEON GHASH on ArmPilot, from the loaded words through RET -/
 
 open ArmPilot.Routine Rind.AArch64.GhashNeon
 namespace rind.aarch64.ghashNeon

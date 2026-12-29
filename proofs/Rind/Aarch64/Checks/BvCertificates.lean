@@ -1,5 +1,5 @@
 module
--- #bv_witness inspects the private bv_decide certificates added by the Sail proofs.
+-- #bv_witness inspects the private bv_decide certificates added by the ArmPilot proofs.
 import all ArmPilot.Bignum
 import all ArmPilot.Branch
 import all ArmPilot.Carry

@@ -5,7 +5,7 @@ public import Rind.Aarch64.AsmFrame
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # The AES instructions' routines on Arm's Sail model, from the loaded words through RET -/
+/-! # The AES instructions' routines on ArmPilot, from the loaded words through RET -/
 
 open VG VG.AArch64 ArmPilot.Routine Rind.AArch64.AesBlock rind.vale rind.simd
 open rind.aarch64.asm rind.aarch64.taint

@@ -277,6 +277,12 @@ class Render(unittest.TestCase):
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
 
+    def test_retired_rows_exclude_live_benchmarks(self):
+        live = [pattern for _, pattern in br.TIER_ROWS] + [pattern for pattern, _ in br.UNRANKED]
+        for retired in br.RETIRED_ROWS:
+            for key in [*live, *br.OPERATIONS]:
+                self.assertIsNone(re.match(retired, key), (retired, key))
+
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()
         private = "verified-garbage"
@@ -1854,7 +1860,11 @@ class Gaps(unittest.TestCase):
             for i, (target, portable, tier) in enumerate(runs[int(cmd[3])]):
                 folder = pathlib.Path(cmd[cmd.index("--dir") + 1]) / f"bench-{i}"
                 folder.mkdir(parents=True)
-                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[{"id": "sha256/rind/64B", "ns": 1.0}])
+                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[
+                    {"id": "sha256/rind/64B", "ns": 1.0},
+                    {"id": "argon2id-16MiB-t1-p1/rind", "ns": 2, "window": {}, "clock_resolution_ns": 1},
+                    {"id": "slhdsa-sha2-128f-sign/rind", "ns": 3},
+                ])
                 (folder / "bench-results.json").write_text(json.dumps(saved))
             return subprocess.CompletedProcess(cmd, 0)
 
@@ -1865,6 +1875,9 @@ class Gaps(unittest.TestCase):
             br.weekly(None)
             saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
         self.assertEqual(saved["run"], 2)
+        self.assertNotIn("windows", saved["tiers"][0])
+        groups = br.site_data({}, saved, [], [])["tiers"]["groups"]
+        self.assertEqual(groups, [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
         self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
 
     def test_dispatched_tiers_are_the_legacy_rows(self):
@@ -1946,6 +1959,27 @@ class Gaps(unittest.TestCase):
                     self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
+
+    def test_gate_skips_retired_rows_but_refuses_unknown_ones(self):
+        def run(directory, operations):
+            path = directory / "bench-x" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": 10}, {"id": "sha256/ring/64B", "ns": 10}]
+            for op in operations:
+                results.extend([{"id": f"{op}/rind", "ns": 12}, {"id": f"{op}/aws-lc-rs", "ns": 10}])
+            saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", cpu="c", results=results)
+            path.write_text(json.dumps(saved))
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            run(now, [])
+            for current, previous in ((now, then), (then, now)):
+                args = argparse.Namespace(dir=current, previous=previous, scheduled=None)
+                run(then, ["argon2id-16MiB-t1-p1", "slhdsa-sha2-128f-sign"])
+                br.gate(args)
+                run(then, ["md6"])
+                with self.assertRaisesRegex(SystemExit, "weekly benchmark md6/.* matches neither"):
+                    br.gate(args)
 
     def test_refuses_an_entry_that_is_no_gap(self):
         for extra in [

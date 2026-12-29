@@ -13,7 +13,7 @@ import all ArmPilot.Scope
 import all Init.Util
 @[expose] public section
 
-/-! The checks that place each VG program on Arm's Sail model, over the
+/-! The checks that place each VG program on ArmPilot, over the
 programs alone. No proof of VG's is loaded here. -/
 
 open ArmPilot.Routine

@@ -27,7 +27,7 @@ Implementation steps:
 2. **Update adapters, tests, docs, and Lean proofs:**
    - Update `rind-ring/src/rsa.rs` and `rind-aws-lc-rs/src/rsa/engine.rs` to load public keys via `rind::rsa::legacy::public_key_from_*` (preserving exact 1024..=8192 / `floor_in_bytes` upstream parity).
    - Update `rind/src/high/signature/tests.rs`, `rind-tests/tests/crosschecks_rsa.rs`, `rind-tests/`, `fuzz/`, and `docs/migrating/guide.md`, adding unit tests confirming `rsa::PublicKey::{from_pkcs1, from_spki, from_components}` reject 1024-bit and 2047-bit keys with `KeyFormatError::RsaModulus` while `rsa::legacy::public_key_from_*` still loads them for `verify::legacy::PKCS1_1024_*`.
-   - Re-extract with Aeneas and update RSA public-key load / panic-freedom Lean proofs across x86_64, aarch64, armv7, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `admin/adapter-api`, and `just ci`.
+   - Re-extract with Aeneas and update RSA public-key load / panic-freedom Lean proofs across x86_64, aarch64, and portable (plus armv7 if still present when this lands); verify with `just prove lean --changed`, `admin/ctgrind`, `admin/adapter-api`, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
 ## Hosts

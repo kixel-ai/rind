@@ -5,7 +5,7 @@ public import Rind.Leakage
 @[expose] public section
 
 /-!
-# VG's contracts on Arm's Sail model
+# VG's contracts on ArmPilot
 
 VG proves its contracts over its own instruction model. `VgRuns` is such a
 contract about the machine: a loaded machine that a VG state describes runs to
@@ -53,7 +53,7 @@ def Tabled (ts : List (String × List (BitVec 64))) (stack : Nat) (a : State) : 
   ∀ t ∈ ts, (vgStatic t.2).At a.mem (a.syms t.1) ∧ (a.syms t.1).toNat + 8 * t.2.length ≤ 2 ^ 64 ∧
     ∀ w ∈ owned stack a, Region.Disjoint ⟨a.syms t.1, 8 * t.2.length⟩ w
 
-/-- A contract of VG's `code`, on the Sail machine. -/
+/-- A contract of VG's `code` on ArmPilot. -/
 def VgRuns (code : Prog isa) (stack : Nat) (pre : State → Prop) (post : State → State → Prop) : Prop :=
   ∀ (s : Running) (a : State), LoadedVg s.image code s.cpu.pc → Related a s.cpu → a.syms = s.image.symbols →
     a.sp.toNat % 16 = 0 → Tabled (vgTables code) stack a → pre a →

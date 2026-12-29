@@ -1692,6 +1692,10 @@ TIER_ROWS = [
     ("rind-rustls small records", r"rustls-records/"),
 ]
 
+# Rows retired from weekly benchmarks. Drop an entry once no GitHub weekly run
+# still holds it.
+RETIRED_ROWS = (r"argon2id-", r"slhdsa-")
+
 RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
 RSA_KEY_GENERATION = r"rsa\d+-key-generation"
 
@@ -4254,6 +4258,8 @@ def load_run(paths):
             if lib is None:
                 continue
             key = "/".join("*" if p == lib else p for p in parts)
+            if any(re.match(pattern, key) for pattern in RETIRED_ROWS):
+                continue
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
             if "window" in r:
                 windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}

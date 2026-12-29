@@ -78,7 +78,7 @@ theorem UniqueTrace.repeat (p) (d : UniqueTrace D) : UniqueTrace (Repeat p D) :=
       exact ⟨rfl,rfl,h⟩
 
 /-- Split exactly the number of addresses reported by this instruction,
-then expand each block address into the Sail element accesses. -/
+then expand each block address into ArmPilot's element accesses. -/
 def WordTrace (p : Addr) (i : Rind.AArch64.Instr) (n : Nat) : Decoder :=
   fun t l x => ∃ xs : List Addr, xs.length = n ∧ t = xs.map Leak.addr ∧ l = [p] ∧ x = accesses i xs
 

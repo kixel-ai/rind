@@ -40,6 +40,7 @@ Amended 2026-12-27 (maintainer, `/quest-plan` PR audit):
 
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - owns retiring `EcdsaDispatch` and `AnyKey.lean` via monomorphic `ecdsa::KeyPair<S>` / `PublicKey<S>` instead of Slice 3 enum dispatch
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - owns retiring `AeadDispatch` and `QuicDispatch` via monomorphic `Key<A>` / `HeaderProtectionKey<A>`
-- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - owns retiring `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` via monomorphic hash markers
+- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - owns retiring `DigestDispatch` and `DigestAlgorithm` via monomorphic hash markers
+- [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - owns retiring `HmacDispatch` via monomorphic hash markers
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retains only upstream-blocked remnants (`ReuseCache`, `Cell`, raw pointers, `Sealer` borrows, remaining `Core.lean`)
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - avoids signing thousands of lines of `*Dispatch.lean` hand-models

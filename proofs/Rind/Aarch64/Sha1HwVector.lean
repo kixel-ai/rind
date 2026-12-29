@@ -5,8 +5,8 @@ public import ArmPilot.Vector
 @[expose] public section
 
 /-!
-Sail effects of the crypto-extension SHA-1 routine's vector instructions,
-each as a 128-bit value written to one register. The SHA1 rounds keep Sail's
+ArmPilot effects of the crypto-extension SHA-1 routine's vector instructions,
+each as a 128-bit value written to one register. The SHA1 rounds keep ArmPilot's
 `round1`; `Sha1HwBlock` relates four of them to FIPS 180-4's steps.
 -/
 
@@ -33,7 +33,7 @@ theorem quad_lanes (x : BitVec 128) : quad (lane x 0) (lane x 1) (lane x 2) (lan
 def add4 (x y : BitVec 128) : BitVec 128 :=
   quad (lane x 0 + lane y 0) (lane x 1 + lane y 1) (lane x 2 + lane y 2) (lane x 3 + lane y 3)
 
-/-- SHA1C, SHA1P and SHA1M: four of Sail's rounds, one per lane of `w`. -/
+/-- SHA1C, SHA1P and SHA1M: four of ArmPilot's rounds, one per lane of `w`. -/
 def hashQ (F : W → W → W → W) (x : BitVec 128) (y : W) (w : BitVec 128) : BitVec 128 :=
   (round1 F (w.extractLsb' 96 32) (round1 F (w.extractLsb' 64 32) (round1 F (w.extractLsb' 32 32)
     (round1 F (w.extractLsb' 0 32) (y, x))))).2

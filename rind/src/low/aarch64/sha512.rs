@@ -6,8 +6,10 @@
 //! otherwise.
 //!
 //! VG proves its routine in Lean against its contract `compressAArch64`, and
-//! `proofs/Rind/Aarch64/VgCallSail.lean` carries the proof to Arm's Sail model
-//! of the instructions. aws-lc-verification's NSym proof covers the scalar
+//! `proofs/Rind/Aarch64/VgCallSail.lean` carries the proof to ArmPilot,
+//! rind's unaudited AArch64 model.
+//!
+//! aws-lc-verification's NSym proof covers the scalar
 //! Linux routine with eight-byte-aligned state and input, which
 //! `compress_nohw` passes it, copying input that is not aligned a block at a
 //! time. `admin/prove-bytes` checks rind's Linux bytes.

@@ -29,5 +29,5 @@ Decided 2026-12-24 (maintainer, `/quest-plan`, see [prune-vg-proofs](/quest/m0/p
 
 - [Drop already-measured <20% AArch64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) - parallel AArch64 sibling
 - [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - removing `LazyVgKey` discharges its `VgCellEmpty` assumption directly
-- [Migrate x86_64 AES/VAES FFI axioms and VG satisfiability witnesses](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) - dropping `vg_aes_gcm_*_ffi` deletes 3 of its remaining FFI axioms
+- [Migrate x86_64 AES/VAES FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) - dropping `vg_aes_gcm_*_ffi` deletes 3 of its remaining FFI axioms
 - [Replace x86_64 AVX-512 AES-GCM and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md) - coordinates `VgAesGcmModel.lean` retirement
