@@ -367,7 +367,8 @@ fn ct_binsec_ed25519() {
 
     checked(|| {
         let key = KeyPair::from_seed(&[1; 32]).unwrap();
-        key.sign(&secret::<40>(2))
+        let signature = key.sign(&secret::<40>(2));
+        black_box(signature.as_ref());
     });
 }
 
@@ -571,7 +572,7 @@ fn ct_binsec_hpke() {
         for (kem, len, public_key, enc, message) in &sent {
             let mut out = [0; 32];
             let key = PrivateKey::from_bytes(kem, &secret::<32>(KEY)[..*len]).unwrap();
-            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            let mut recipient = Recipient::new(suite, &key, enc, b"info").unwrap();
             black_box(
                 recipient
                     .open_in_place(b"aad", &mut message.clone())
@@ -585,6 +586,17 @@ fn ct_binsec_hpke() {
                 .seal_in_place_append_tag(b"aad", &mut message)
                 .unwrap();
             sender.export(b"context", &mut out).unwrap();
+            let (enc, mut sender) = Sender::new(suite, &public_key, b"info").unwrap();
+            let mut detached = secret::<MESSAGE>(3).to_vec();
+            let tag = sender
+                .seal_in_place_separate_tag(b"aad", &mut detached)
+                .unwrap();
+            let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
+            black_box(
+                recipient
+                    .open_in_place_separate_tag(b"aad", tag, &mut detached)
+                    .is_ok(),
+            );
         }
     });
 }

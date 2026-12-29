@@ -78,6 +78,15 @@ def aead.Key.seal_in_place_separate_tag (key : aead.Key) (nonce : aead.Nonce)
     (aad buf : Slice U8) : Result (core.result.Result aead.Tag error.Error × Slice U8) :=
   rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag key ⟨nonce⟩ aad buf
 
+def aead.Key.open_in_place_separate_tag (key : aead.Key) (nonce : aead.Nonce)
+    (aad : Slice U8) (tag : aead.Tag) (buf : Slice U8) :
+    Result (core.result.Result (Slice U8) error.Error ×
+      (core.result.Result (Slice U8) error.Error → Slice U8)) := do
+  let (r, out) ← rind.x86_64.symmetric.aead.Key.open_in_place_separate_tag key ⟨nonce⟩ aad tag buf
+  ok (r, fun returned => buf.setSlice! 0 (match r, returned with
+    | .Ok _, .Ok body => body.val
+    | _, _ => out.val))
+
 /-- The returned mutable borrow covers the plaintext prefix. On failure the
 caller sees the AEAD's output, including any erasure, with the tag untouched. -/
 def aead.Key.open_in_place (key : aead.Key) (nonce : aead.Nonce) (aad buf : Slice U8) :

@@ -12,9 +12,11 @@
 # them.
 
 [repo]
+decisions = "orchestrator"
 task_cache = "public"
 cache = [
   "devShells.default",
+  "devShells.bench-native",
   "devShells.hol-light",
   "devShells.prove",
   # The shells check.yml's tasks enter besides the default.

@@ -298,6 +298,7 @@ impl<A: Algorithm> DecapsulationKey<A> {
     /// A tampered ciphertext yields an unrelated secret (ML-KEM's implicit
     /// rejection, which X-Wing keeps), so the peer learns nothing until the
     /// secret is used.
+    #[must_use = "use the decapsulated shared secret"]
     pub fn decapsulate(&self, ciphertext: &Ciphertext<A>) -> SharedSecret<A> {
         SharedSecret(A::decapsulate(
             Internal(()),
@@ -612,6 +613,7 @@ impl<A: Algorithm> AsRef<[u8]> for Ciphertext<A> {
 }
 
 /// The secret both parties share, wiped on drop.
+#[must_use]
 pub struct SharedSecret<A: Algorithm>(A::SharedSecret);
 
 impl<A: Algorithm> AsRef<[u8]> for SharedSecret<A> {

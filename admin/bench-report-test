@@ -2056,8 +2056,10 @@ class Gaps(unittest.TestCase):
             saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
         self.assertEqual(saved["run"], 2)
         self.assertNotIn("windows", saved["tiers"][0])
-        groups = br.site_data({}, saved, [], [])["tiers"]["groups"]
-        self.assertEqual(groups, [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
+        tiers = br.site_data({}, saved, [], [])["tiers"]
+        self.assertNotIn("rind_portable", tiers["features"])
+        self.assertNotIn("SSE2", tiers["features"])
+        self.assertEqual(tiers["groups"], [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
         self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
 
     def test_dispatched_tiers_are_the_legacy_rows(self):
@@ -2139,6 +2141,36 @@ class Gaps(unittest.TestCase):
                     self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
+
+    def test_gate_skips_retired_tiers_only_in_the_previous_run(self):
+        def save(directory, target, ns):
+            path = directory / f"bench-{target}" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": ns}, {"id": "sha256/ring/64B", "ns": 10}]
+            path.write_text(json.dumps(dict(target=target, portable=False, tier="", cpu="c", results=results)))
+
+        arm = "armv7-unknown-linux-gnueabihf"
+        x86 = "x86_64-unknown-linux-gnu"
+        # Simulate the first schedule after armv7 leaves the matrix.
+        active = [(key, name) for key, name in br.TIERS if key[0] != arm]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(
+            br, "TIERS", active
+        ):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            gaps = pathlib.Path(tmp, "gaps.toml")
+            gaps.touch()
+            save(now, x86, 12)
+            save(then, x86, 10)
+            save(then, arm, 12)
+            args = argparse.Namespace(dir=now, previous=then, scheduled=None)
+            with mock.patch.object(br, "GAPS", gaps):
+                br.gate(args)
+                save(then, x86, 12)
+                with self.assertRaisesRegex(SystemExit, "1 gaps over"):
+                    br.gate(args)
+                args.dir, args.previous = then, now
+                with self.assertRaisesRegex(SystemExit, f"unknown tier: {arm}"):
+                    br.gate(args)
 
     def test_gate_skips_retired_rows_but_refuses_unknown_ones(self):
         def run(directory, operations):

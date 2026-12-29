@@ -126,6 +126,7 @@ mod suite {
         let (mut ctx, enc) = sender(pk);
         let mut buf = [0; 1366];
         seal(&mut ctx, &mut buf);
+        let enc = EncapsulatedKey::from_bytes(&DHKEM_X25519_HKDF_SHA256, &enc).unwrap();
         let mut r = Recipient::new(SUITE, &key, &enc, INFO).unwrap();
         assert_eq!(r.open_in_place(AAD, &mut buf).unwrap(), MESSAGE);
         pk.to_vec()

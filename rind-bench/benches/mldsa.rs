@@ -204,7 +204,7 @@ macro_rules! ml_dsa {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::ml_dsa::KeyPair<rind::ml_dsa::$rind>>) {
-                black_box(key.sign(b"", MESSAGE).unwrap());
+                black_box(key.sign(b"", MESSAGE).unwrap().as_ref());
             }
 
             /// A random key, after checking rind verifies its signature.

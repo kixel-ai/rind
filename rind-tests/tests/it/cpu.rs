@@ -106,7 +106,7 @@ fn upper_vector_state_left_clean() {
         let key = check(&format!("{algorithm:?} generate"), || {
             ecdsa::KeyPair::generate(algorithm).unwrap()
         });
-        check(&format!("{algorithm:?} sign"), || {
+        let _ = check(&format!("{algorithm:?} sign"), || {
             key.sign(b"message").unwrap()
         });
     }
@@ -117,12 +117,12 @@ fn upper_vector_state_left_clean() {
         .unwrap()
         .public_key()
         .clone();
-    check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
+    let _ = check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
     let rsa = rsa::KeyPair::from_pkcs8(include_bytes!(
         "../../../rind/src/high/rsa/rsa2048.pkcs8.der"
     ))
     .unwrap();
-    check("RSA-2048 sign", || {
+    let _ = check("RSA-2048 sign", || {
         rsa.sign(&rsa::sign::PKCS1_SHA256, b"message").unwrap()
     });
 }

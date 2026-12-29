@@ -232,7 +232,10 @@ serializes every KEM's private key one way, a DHKEM's scalar or a
 post-quantum KEM's seed: `from_scalar(kem, bytes)` is `from_bytes(kem, bytes)`,
 and `to_scalar()`, which returned an `agreement::Scalar`, is `to_bytes()`,
 which returns an `hpke::PrivateKeyBytes` that wipes itself on drop. Both read
-its bytes through `AsRef<[u8]>`.
+its bytes through `AsRef<[u8]>`. Encapsulated wire keys use
+`EncapsulatedKey::from_bytes(kem, bytes)` and are passed by reference to
+`Recipient::new` and `Exporter::recipient`. Sender and recipient contexts also
+provide separate-tag calls when the tag is transported independently.
 
 ## signature
 

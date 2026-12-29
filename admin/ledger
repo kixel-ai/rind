@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ledger check | render --site | fix | ratchet [BASE]
+# Usage: admin/ledger check | render --site | render --reviews | fix | ratchet [BASE]
 #
 # `check` builds every ledger page from Lean and verifies the table in
 # proofs/docs/trust-base.md against AUDITED_FOUNDATIONS and the files that
@@ -79,12 +79,14 @@ from lean_foundations import (
     check_vendored,
     committed,
     copied,
+    exempt,
     inventory,
     lean_path,
     lineages,
     reviewed_modules,
     signature,
     translated,
+    untargeted,
     within,
 )
 from lean_source import strip
@@ -629,7 +631,8 @@ def render():
         "",
         *(f"- [`{path.removeprefix('proofs/')}`]({link(path)})" for path in sorted(NON_TRIVIAL_HAND_MODELS)),
     ]
-    pages["reviews.md"] = reviews_page(HUMAN_REVIEWED_FOUNDATIONS, foundations(), AWAITING_HUMAN_REVIEW)
+    pages["reviews.md"] = reviews_page(HUMAN_REVIEWED_FOUNDATIONS, foundations(), AWAITING_HUMAN_REVIEW,
+                                       grouped=reviews_data(HUMAN_REVIEWED_FOUNDATIONS, AWAITING_HUMAN_REVIEW))
     pages["compiled-code.md"] = tcb_inventory(allow)
     return {name: "\n".join(lines) + "\n" for name, lines in pages.items()}
 
@@ -745,34 +748,255 @@ def policies_page():
     return lines
 
 
-def reviews_page(reviews, records, awaiting):
+REVIEW_TIERS = (
+    ("axioms", "Axioms", "Unchecked by Lean's kernel; each must match its upstream theorem or Rust call site.",
+     ("generated-hol-axiom", "quoted-upstream-axiom", "minimal-abi-axiom")),
+    ("specs", "Specifications", "Mathematical definitions and protocol rules that theorems are stated against.",
+     ("transliterated-spec", "tiny-spec", "api-policy")),
+    ("contracts", "Routine contracts", "Theorem preconditions, CPU-check assumptions, and state invariants.",
+     ("routine-contract",)),
+    ("shims", "Rust & core shims", "Small models of Rust stdlib or dynamic dispatch that Aeneas cannot translate.",
+     ("core-or-shim",)),
+)
+
+ALGO_LABELS = {
+    "x25519-ecdh": "X25519",
+    "ed25519": "Ed25519",
+    "p256": "P-256",
+    "p384": "P-384",
+    "p521": "P-521",
+    "md5": "MD5",
+    "sha1": "SHA-1",
+    "sha256": "SHA-256",
+    "sha384": "SHA-384",
+    "sha512": "SHA-512",
+    "sha3-256": "SHA-3",
+    "sha3-384": "SHA-3",
+    "sha3-512": "SHA-3",
+    "aes-128-gcm": "AES-GCM",
+    "aes-256-gcm": "AES-GCM",
+    "chacha20-poly1305": "ChaCha20-Poly1305",
+    "ml-kem-768": "ML-KEM",
+    "ml-kem-1024": "ML-KEM",
+    "ml-dsa-44": "ML-DSA",
+    "ml-dsa-65": "ML-DSA",
+    "ml-dsa-87": "ML-DSA",
+    "rsa": "RSA",
+    "hmac": "HMAC",
+    "hkdf": "HKDF",
+}
+
+
+def algo_for(entry):
+    """Display name of the cryptographic algorithm a verified entry covers."""
+    op = entry["operations"][0].split("/")[0]
+    if op in ALGO_LABELS:
+        return ALGO_LABELS[op]
+    for prefix, name in ALGO_LABELS.items():
+        if op.startswith(prefix + "-") or op.startswith(prefix):
+            return name
+    return op.upper()
+
+
+def slug_of(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def short_decl(key):
+    """Compact human-readable declaration name without redundant `rind.<arch>.` prefix."""
+    decl = key.partition(":")[2]
+    return untargeted(decl.split("."))
+
+
+def target_of(key):
+    parts = key.partition(":")[0].split(".")
+    if len(parts) >= 2 and parts[0] == "Rind" and parts[1] in TARGETS:
+        return parts[1].lower()
+    return None
+
+
+def _platform_of(entry):
+    """Matches admin/bench-report's `platform_of(entry)` for audit links."""
+    words = [entry.get("arch", "any architecture")]
+    has = [f for f in entry.get("cpu", []) if not f.startswith("!")]
+    lacks = [f.removeprefix("!") for f in entry.get("cpu", []) if f.startswith("!")]
+    if has:
+        words.append("with " + ", ".join(has))
+    if lacks:
+        words.append("without " + ", ".join(lacks))
+    if "os" in entry:
+        words.append({"linux": "on Linux", "macos": "on macOS"}[entry["os"]])
+    if entry.get("needs"):
+        items = list(entry["needs"])
+        joined = items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+        words.append("requiring " + joined)
+    return " ".join(words)
+
+
+def reviews_data(reviews=HUMAN_REVIEWED_FOUNDATIONS, awaiting=AWAITING_HUMAN_REVIEW, *, entries=None, evidence=None):
+    """Structured signed foundations grouped by algorithm and trust tier, for
+    both `reviews_page` (Markdown) and `/rigor/reviews` (HTML)."""
+    entries = load_verified_inventory(VERIFIED) if entries is None else entries
+    evidence = read_summary(theorem_roots(entries), check_inputs=False) if evidence is None else evidence
+    records = {k: r for row in evidence.values() for k, r in row.get("foundations", {}).items()}
+
+    key_algos = collections.defaultdict(set)
+    algo_audits = collections.defaultdict(list)
+    for entry in entries:
+        if entry["library"] != "rind" or entry.get("status", "full") != "full":
+            continue
+        algo = algo_for(entry)
+        platform = _platform_of(entry)
+        audit_slug = slug_of(f"{algo}-{platform}")
+        audit = {"label": f"{algo} on {platform}", "href": f"/verified/{audit_slug}"}
+        if audit not in algo_audits[algo]:
+            algo_audits[algo].append(audit)
+        for theorem in entry["theorems"]:
+            for k, rec in evidence.get(theorem, {}).get("foundations", {}).items():
+                if not exempt(rec):
+                    key_algos[k].add(algo)
+
+    tier_of = {cat: tid for tid, _, _, cats in REVIEW_TIERS for cat in cats}
+    buckets = collections.defaultdict(lambda: collections.defaultdict(list))
+    all_items = []
+    for r in sorted(reviews, key=lambda r: (r.key, r.sha256)):
+        covered = {k: rec for k, rec in sorted(records.items()) if not exempt(rec) and signature(k, rec, [r])[0]}
+        algos = sorted({a for k in covered for a in key_algos[k]})
+        first = next(iter(covered.values()), None)
+        targets = sorted({t for k in covered if (t := target_of(k))})
+        item = {
+            "key": r.key,
+            "module": r.module,
+            "declaration": r.declaration,
+            "short": short_decl(r.key),
+            "category": r.category,
+            "category_what": CATEGORIES[r.category].what,
+            "tier": tier_of[r.category],
+            "axiom": CATEGORIES[r.category].axiom,
+            "reviewer": r.reviewer.removeprefix("@"),
+            "date": r.date,
+            "sha256": r.sha256,
+            "justification": r.justification,
+            "upstream": r.upstream,
+            "covered": list(covered.keys()),
+            "targets": targets,
+            "algorithms": algos,
+            "lines": first["lines"] if first else 0,
+            "source": first["source"] if first else "",
+            "source_lines": len(first["source"].splitlines()) if first else 0,
+        }
+        all_items.append(item)
+        if len(algos) == 1:
+            group_name = algos[0]
+        elif len(algos) > 1:
+            group_name = "Shared across algorithms"
+        else:
+            group_name = "Pre-signed"
+        buckets[group_name][item["tier"]].append(item)
+
+    def sort_group(name):
+        if name == "Shared across algorithms":
+            return (1, 0, name)
+        if name == "Pre-signed":
+            return (2, 0, name)
+        axioms = len(buckets[name].get("axioms", ()))
+        return (0, -axioms, name)
+
+    groups = []
+    for name in sorted(buckets, key=sort_group):
+        tiers = []
+        for tid, tlabel, tdesc, _ in REVIEW_TIERS:
+            items = buckets[name].get(tid, [])
+            if items:
+                items.sort(key=lambda x: (x["short"].lower(), x["key"]))
+                tiers.append({"id": tid, "label": tlabel, "description": tdesc, "items": items})
+        counts = {t["id"]: len(t["items"]) for t in tiers}
+        groups.append({
+            "name": name,
+            "slug": "shared" if name == "Shared across algorithms" else slug_of(name),
+            "total": sum(counts.values()),
+            "counts": counts,
+            "audits": algo_audits.get(name, []),
+            "tiers": tiers,
+        })
+
+    return {
+        "total": len(all_items),
+        "axioms": sum(1 for x in all_items if x["axiom"]),
+        "algorithms": sum(1 for g in groups if g["slug"] not in ("shared", "pre-signed")),
+        "exempt_stand_ins": sum(1 for r in records.values() if "stand_in" in r),
+        "exempt_aliases": sum(1 for r in records.values() if "alias" in r),
+        "awaiting": sorted(awaiting),
+        "groups": groups,
+    }
+
+
+def _render_review_md(r, covered, heading="##"):
+    lines = [
+        "",
+        f"{heading} `{r['key']}`",
+        "",
+        f"{r['category']}, {r['category_what']}. Reviewed by {r['reviewer']} on {r['date']}, SHA-256 `{r['sha256']}`.",
+        "",
+        r["justification"],
+    ]
+    if r["upstream"]:
+        lines += ["", f"Upstream: {r['upstream']}"]
+    if r["algorithms"] and len(r["algorithms"]) > 1:
+        lines += ["", f"Used by: {', '.join(r['algorithms'])}"]
+    if covered and r["source"]:
+        lines += [
+            "",
+            f"Covers {', '.join(f'`{k}`' for k in covered)}, {r['lines']} lines with all it rests on:",
+            "",
+            "```lean",
+            r["source"],
+            "```",
+        ]
+    return lines
+
+
+def reviews_page(reviews, records, awaiting, grouped=None):
     lines = [
         "# Signed foundations",
         "",
         "What the maintainer has read against its upstream source, by a digest of each declaration and all it rests on "
         "([how](https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md#signed-foundations)). "
         "A ✓ needs one for every declaration of Rind's own that its theorems' statements and axioms rest on, "
-        "but an `opaque` stand-in whose type the replay finds to be exactly Aeneas's, which claims nothing. "
+        "except an `opaque` stand-in whose type the replay finds to be exactly Aeneas's and a kernel-verified "
+        "same-Rust type-isomorphism bridge or theorem-inline matcher, neither of which makes a claim of its own. "
         "One may be signed before any ✓ needs it.",
     ]
     if not reviews:
         lines += ["", "None yet."]
-    for r in sorted(reviews, key=lambda r: (r.key, r.sha256)):
-        lines += [
-            "",
-            f"## `{r.key}`",
-            "",
-            f"{r.category}, {CATEGORIES[r.category].what}. Reviewed by {r.reviewer.removeprefix('@')} on {r.date}, SHA-256 `{r.sha256}`.",
-            "",
-            r.justification,
-        ]
-        if r.upstream:
-            lines += ["", f"Upstream: {r.upstream}"]
-        # Every target's copy has the same digest, so one text shows them all.
-        covered = {key: record for key, record in sorted(records.items()) if signature(key, record, [r])[0]}
-        for record in [*covered.values()][:1]:
-            lines += ["", f"Covers {', '.join(f'`{key}`' for key in covered)}, {record['lines']} lines with all it rests on:",
-                      "", "```lean", record["source"], "```"]
+    elif grouped is not None:
+        for group in grouped["groups"]:
+            lines += ["", f"## {group['name']}"]
+            if group["audits"]:
+                audits = " · ".join(f"[{a['label']}]({a['href']})" for a in group["audits"])
+                lines += ["", f"Proof audits: {audits}"]
+            for tier in group["tiers"]:
+                lines += ["", f"### {tier['label']} ({len(tier['items'])})"]
+                for item in tier["items"]:
+                    lines += _render_review_md(item, item["covered"], heading="####")
+    else:
+        for r in sorted(reviews, key=lambda r: (r.key, r.sha256)):
+            covered = {key: record for key, record in sorted(records.items()) if not exempt(record) and signature(key, record, [r])[0]}
+            first = next(iter(covered.values()), None)
+            item = {
+                "key": r.key,
+                "category": r.category,
+                "category_what": CATEGORIES[r.category].what,
+                "reviewer": r.reviewer.removeprefix("@"),
+                "date": r.date,
+                "sha256": r.sha256,
+                "justification": r.justification,
+                "upstream": r.upstream,
+                "algorithms": [],
+                "lines": first["lines"] if first else 0,
+                "source": first["source"] if first else "",
+            }
+            lines += _render_review_md(item, list(covered.keys()), heading="##")
     if awaiting:
         lines += [
             "",
@@ -977,6 +1201,8 @@ def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
 
 def main():
     match sys.argv[1:]:
+        case ["render", "--reviews"]:
+            print(json.dumps(reviews_data()))
         case ["check"] | ["render", "--site"]:
             if problems := second_source_problems():
                 sys.exit("error: " + "; ".join(problems))
@@ -1014,7 +1240,7 @@ def main():
         case ["ratchet", base]:
             check_ratchet(base)
         case _:
-            sys.exit("usage: admin/ledger check | render --site | fix | ratchet [BASE]")
+            sys.exit("usage: admin/ledger check | render --site | render --reviews | fix | ratchet [BASE]")
 
 
 if __name__ == "__main__":

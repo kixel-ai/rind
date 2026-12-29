@@ -821,14 +821,19 @@ class SignatureTests(unittest.TestCase):
 
     def test_page_shows_each_reviewed_text(self):
         page = LEDGER["reviews_page"]
-        self.assertIn("None yet.", page([], {}, AWAITING_HUMAN_REVIEW))
-        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, AWAITING_HUMAN_REVIEW))
+        awaiting = frozenset({"rind.aarch64.x25519_agree"})
+        self.assertIn("None yet.", page([], {}, awaiting))
+        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, awaiting))
         text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}, ()))
         for shown in ("Reviewed by kixelated on 2026-12-23", "0" * 64, "It is Rust's.", "Upstream: Rust 1.90",
                       "Covers `Rind.Core.Basic:rind.core.min`, 1 lines", self.RECORD["source"]):
             self.assertIn(shown, text)
         self.assertNotIn("rind.other", text)
         self.assertNotIn("Awaiting", text)
+        data = LEDGER["reviews_data"]()
+        self.assertEqual([g["name"] for g in data["groups"]], ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
+        self.assertGreater(data["exempt_aliases"], 0)
+        self.assertEqual(data["axioms"], 6)
 
     def test_excludes_what_upstream_never_proved(self):
         fork, _ = changed_files((ROOT / "thirdparty/s2n-bignum/RIND.md").read_text())

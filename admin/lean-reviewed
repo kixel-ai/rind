@@ -72,7 +72,6 @@ Rind.Mcu Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Edwards Ed25519 Funs FunsExternal Types
 Rind.Mcu.Edwards.Curve25519 Fiat FiatScalar
-Rind.Mcu.Hash FunsExternal
 Rind.Mcu.Symmetric Funs Types TypesExternal
 Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
 Rind.Portable Blockwise ChaCha20 CipherConstants DerLink DigestApi Entry Funs

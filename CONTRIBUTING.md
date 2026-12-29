@@ -378,11 +378,11 @@ On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check
 
 ### Benchmark runners
 
-On upstream `main`, `bench` uses `public-async` for x86_64 timing (including
-the dispatch-only legacy rows) and `public-async-arm64` for aarch64. Azure's
-Xeon 6973P-C and Cobalt 200 run these jobs in `nix develop .#bench-native`.
-Check the CPU in each job summary before comparing runs. The x86_64 pool
-also includes desktop. The armv7 rows stay on `ubuntu-24.04-arm` because
+On upstream `main`, `bench` pins x86_64 timing (including dispatch-only
+legacy rows) to `azure-x64` in `public-async` to keep runs off desktop's
+hybrid cores. It uses `public-async-arm64` for aarch64. Each job on Azure’s
+Xeon 6973P-C or Cobalt 200 exports the `bench-native` shell once.
+The armv7 rows stay on `ubuntu-24.04-arm` because
 Cobalt 200 lacks AArch32. The guard and scheduled gate stay on GitHub-hosted
 Ubuntu. Branches and forks run every job on GitHub-hosted runners.
 

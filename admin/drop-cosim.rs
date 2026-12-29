@@ -332,7 +332,7 @@ fn ml_dsa<P: rind::ml_dsa::ParameterSet>() -> [rind::ml_dsa::KeyPair<P>; 3] {
     use rind::ml_dsa::KeyPair;
     let fresh = KeyPair::<P>::generate().unwrap();
     let signed = KeyPair::<P>::generate().unwrap();
-    signed.sign(b"", b"message").unwrap();
+    let _ = signed.sign(b"", b"message").unwrap();
     let verified = KeyPair::<P>::generate().unwrap();
     let signature = verified.sign(b"", b"message").unwrap();
     for _ in 0..2 {
@@ -553,14 +553,14 @@ fn hpke(r: &mut Runner) {
             entry::drop_hpke_recipient(
                 r,
                 "fresh",
-                Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap(),
+                Recipient::new(suite, &key, &enc, b"info").unwrap(),
             );
             // A long message makes the state some CPUs keep for long messages.
             let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             let mut message = vec![0u8; 16384];
             sender.seal_in_place_append_tag(b"", &mut message).unwrap();
             entry::drop_hpke_sender(r, "long", sender);
-            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
             recipient.open_in_place(b"", &mut message).unwrap();
             entry::drop_hpke_recipient(r, "long", recipient);
         }
@@ -570,7 +570,7 @@ fn hpke(r: &mut Runner) {
             entry::drop_hpke_exporter(
                 r,
                 "recipient",
-                Exporter::recipient(kdf, &key, enc.as_ref(), b"info").unwrap(),
+                Exporter::recipient(kdf, &key, &enc, b"info").unwrap(),
             );
         }
         entry::drop_hpke_private_key(r, "derived", PrivateKey::derive(kem, b"ikm").unwrap());

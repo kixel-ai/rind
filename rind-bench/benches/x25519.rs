@@ -40,7 +40,7 @@ fn rind_ecdh() {
     use rind::agreement::*;
     let our_private_key = PrivateKey::generate(&X25519).unwrap();
     black_box(our_private_key.public_key());
-    black_box(our_private_key.agree(PUBLIC_KEY).unwrap());
+    black_box(our_private_key.agree(PUBLIC_KEY).unwrap().as_ref());
 }
 
 mod x25519_ecdh {
@@ -290,7 +290,7 @@ mod x25519_ecdh_stored {
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::agreement::PrivateKey>) {
         let public_key: &[u8] = PUBLIC_KEY;
-        black_box(key.agree(public_key).unwrap());
+        black_box(key.agree(public_key).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<verified_garbage::x25519::PrivateKey> {

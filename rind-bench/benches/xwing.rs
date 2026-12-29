@@ -127,7 +127,8 @@ mod xwing_encaps {
     fn rind(key: &Dit<rind::kem::EncapsulationKey<rind::kem::XWing>>) {
         use rind::kem::*;
         let key = EncapsulationKey::<XWing>::new(key.as_ref()).unwrap();
-        black_box(key.encapsulate().unwrap());
+        let (ciphertext, secret) = key.encapsulate().unwrap();
+        black_box((ciphertext.as_ref(), secret.as_ref()));
     }
 }
 
@@ -183,7 +184,7 @@ mod xwing_decaps {
         use rind::kem::*;
         let (key, ciphertext) = &**pair;
         let ciphertext = Ciphertext::<XWing>::new(ciphertext.as_ref()).unwrap();
-        black_box(key.decapsulate(&ciphertext));
+        black_box(key.decapsulate(&ciphertext).as_ref());
     }
 }
 

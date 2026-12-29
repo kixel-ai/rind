@@ -494,6 +494,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// An RSA signature, as long as the modulus.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature(Buffer<MAX_PUBLIC_MODULUS_BYTES>);
 

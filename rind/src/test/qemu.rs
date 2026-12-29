@@ -297,7 +297,7 @@ pub(crate) fn ct_qemu_ecdsa() {
         let public = public.public_key().as_ref().to_vec();
         traced(|| {
             let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
-            black_box(key.sign(&[1; 40]).unwrap());
+            black_box(key.sign(&[1; 40]).unwrap().as_ref());
         });
     }
 }
@@ -308,7 +308,7 @@ pub(crate) fn ct_qemu_ed25519() {
     let s = bytes::<600>();
     traced(|| {
         let key = crate::ed25519::KeyPair::from_seed(&s[..32]).unwrap();
-        black_box(key.sign(&s[..40]));
+        black_box(key.sign(&s[..40]).as_ref());
     });
 }
 
@@ -621,7 +621,7 @@ pub(crate) fn ct_qemu_ecdsa_keys() {
                     let key =
                         KeyPair::from_scalar_and_public_key($algorithm, &scalar, &public).unwrap();
                     let digest = digest::<$hash>(&message);
-                    black_box(key.sign_digest(&digest).unwrap());
+                    black_box(key.sign_digest(&digest).unwrap().as_ref());
                 });
             };
         }
@@ -679,21 +679,29 @@ pub(crate) fn ct_qemu_hpke() {
             let (enc, mut sender) = Sender::new(suite, peer.public_key(), b"info").unwrap();
             let mut msg = s[..40].to_vec();
             sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
-            black_box((enc, msg));
+            drop(black_box((enc, msg)));
 
             let key = PrivateKey::from_bytes(kem, bytes).unwrap();
             black_box(key.to_bytes());
             let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             let mut msg = s[..40].to_vec();
             sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
-            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
             recipient.open_in_place(b"aad", &mut msg).unwrap();
+            let mut detached = s[..40].to_vec();
+            let tag = sender
+                .seal_in_place_separate_tag(b"aad", &mut detached)
+                .unwrap();
+            recipient
+                .open_in_place_separate_tag(b"aad", tag, &mut detached)
+                .unwrap();
+            drop(black_box(detached));
             let mut out = [0; 80];
             recipient.export(b"context", &mut out).unwrap();
 
             let (enc, sender) = Exporter::sender(suite.kdf, key.public_key(), b"info").unwrap();
             sender.export(b"context", &mut out).unwrap();
-            let recipient = Exporter::recipient(suite.kdf, &key, enc.as_ref(), b"info").unwrap();
+            let recipient = Exporter::recipient(suite.kdf, &key, &enc, b"info").unwrap();
             recipient.export(b"context", &mut out).unwrap();
         });
     };

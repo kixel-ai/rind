@@ -24,7 +24,7 @@ import sys
 import tomllib
 
 from lean_dependencies import declare_templates, input_paths, source_file
-from lean_foundations import CATEGORIES, any_target, committed, copied, copies, full_theorems, lean_path, lineages, unsignable
+from lean_foundations import CATEGORIES, any_target, committed, copied, copies, exempt, full_theorems, lean_path, lineages, unsignable
 from lean_source import strip
 from verified import load as load_verified_inventory
 
@@ -193,7 +193,7 @@ def check(sources, foundations, declared, root=ROOT):
         wrong += [f"{key} lists no source"] if not listed else [
             f"{key}: {source!r} {why}" for source in listed if (why := malformed(source, root))]
     wrong += [f"{key} has no source to sign it against" for key in sorted(
-        {name_of(k, r) for k, r in foundations.items() if "stand_in" not in r} - sources.keys())]
+        {name_of(k, r) for k, r in foundations.items() if not exempt(r)} - sources.keys())]
     if wrong:
         raise ValueError("\n".join(f"admin/foundation-sources.toml: {x}" for x in wrong))
 

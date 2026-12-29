@@ -369,7 +369,7 @@ fn hpke() {
             let (enc, sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             check_zeroed_on_drop(Box::pin(sender));
             check_zeroed_on_drop(Box::pin(
-                Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap(),
+                Recipient::new(suite, &key, &enc, b"info").unwrap(),
             ));
             // A long message makes the state some CPUs keep for long messages.
             check_heap_wiped(|| {
@@ -377,7 +377,7 @@ fn hpke() {
                 let mut message = vec![0u8; 16384];
                 sender.seal_in_place_append_tag(b"", &mut message).unwrap();
                 check_zeroed_on_drop(Box::pin(sender));
-                let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+                let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
                 recipient.open_in_place(b"", &mut message).unwrap();
                 check_zeroed_on_drop(Box::pin(recipient));
             });
@@ -386,7 +386,7 @@ fn hpke() {
             let (enc, exporter) = Exporter::sender(kdf, key.public_key(), b"info").unwrap();
             check_zeroed_on_drop(Box::pin(exporter));
             check_zeroed_on_drop(Box::pin(
-                Exporter::recipient(kdf, &key, enc.as_ref(), b"info").unwrap(),
+                Exporter::recipient(kdf, &key, &enc, b"info").unwrap(),
             ));
         }
         check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));

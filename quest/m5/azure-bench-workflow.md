@@ -8,7 +8,7 @@ results and verify the first scheduled comparison.
 
 ## Plan
 
-- [Runner routing](https://github.com/kixel-ai/rind/pull/3117) moves the five regular and four dispatch-only x86_64 rows to `public-async` and three aarch64 rows to `public-async-arm64`. Check the actual runners and recorded CPUs against Xeon 6973P-C and Cobalt 200. The x86_64 label can also select desktop.
+- Check that the five regular and four dispatch-only x86_64 rows run on `azure-x64` in `public-async` and the three aarch64 rows on `public-async-arm64`. Verify that the recorded CPUs are Xeon 6973P-C and Cobalt 200, respectively.
 - Verify that the 64-bit jobs use `bench-native` without apt, rustup or cargo install. Measure full scheduled durations including all paired comparisons before tightening the six-hour default. Self-hosted dispatches allow 32 minutes. The [hosted baseline](https://github.com/kixel-ai/rind/actions/runs/51984721209) took up to 15m57s per timing row.
 - After merging to `main`, dispatch `bench.yml` twice on `main`, download both runs' `bench-*` artifacts, and run `admin/bench-report gate <second> --previous <first>` directly (since `bench.yml`'s `gate` job runs only on `github.event_name == 'schedule'` and compares only against the previous scheduled run), then observe the next scheduled run to confirm:
   - Ratio repeatability under concurrent matrix and `azure-ci`/`azure-arm` CI/agent load (`async.slice` `CPUWeight=20`) without spurious >10% gate failures.
@@ -17,6 +17,5 @@ results and verify the first scheduled comparison.
 
 ## Related
 
-- [Fix /benchmarks CPU-tiers regression, retired-tier weekly gate, bench-native cache, and runner pin](/quest/m0/bench-weekly-gate-and-site-fixes.md) - pins x86_64 weekly rows to `azure-x64` and skips retired tiers in `--previous` gate artifacts
 - [Drop armv7 assembly, AArch32 HOL Light proofs, and armv7/Android ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - removes the `armv7` rows from `bench.yml`
 - [Second public-async rollout](https://github.com/kixel-ai/rind/blob/6b95129a824d40625fd767356ea3741b01730260/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows

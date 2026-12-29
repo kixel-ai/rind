@@ -25,7 +25,7 @@ fn rind_signing_key() -> rind::ed25519::KeyPair {
 }
 
 fn rind_sign(signing_key: &rind::ed25519::KeyPair) {
-    black_box(signing_key.sign(SIGNED));
+    black_box(signing_key.sign(SIGNED).as_ref());
 }
 
 // Generate a fresh key and make a PKCS8 document of it.

@@ -4,6 +4,7 @@ a stand-in translator and a store on this host, Lake's Git checkouts, the
 translations `lean --reuse-key` finds, and Charon's build directories."""
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, wait
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -479,6 +480,36 @@ class Checkouts(Scratch):
         lake.lean_packages("restore", Path("third"))
         self.assertFalse(third.exists() or kept.exists())
         self.assertEqual(git(".", "remote", "get-url", "origin"), "https://example.com/rind")
+
+    def test_checkouts_share_kept_packages_at_once(self):
+        """None sweeps an entry another uses, or fails on one another keeps first."""
+        revision = git("dep", "rev-parse", "HEAD")
+        package = {"type": "git", "name": "dep", "url": "https://example.com/dep", "rev": revision}
+        trees = [Path(f"tree{number}") for number in range(4)]
+        for tree in trees:
+            tree.mkdir()
+            (tree / "lake-manifest.json").write_text(json.dumps({"packages": [package]}))
+            git(".", "clone", "-q", "dep", tree / ".lake/packages/dep")
+        with ThreadPoolExecutor(len(trees)) as pool:
+            list(pool.map(lambda tree: lake.lean_packages("save", tree), trees))
+            kept = host.CACHE / "lake-packages"
+            entry = kept / f"{revision}.git"
+            self.assertEqual([path.name for path in kept.iterdir() if path.suffix != ".lock"], [entry.name])
+            for tree in trees:
+                host.remove(tree / ".lake/packages/dep")
+            leftover = kept / ".tmp.killed"
+            leftover.mkdir()
+            for path in (entry, leftover):
+                os.utime(path, (0, 0))
+            with lake.entry_lock(entry):
+                restores = [pool.submit(lake.lean_packages, "restore", tree) for tree in trees]
+                self.assertFalse(wait(restores, timeout=0.5).done, "a restore read an entry another run held")
+                self.assertTrue(entry.is_dir())
+            for restore in restores:
+                restore.result()
+        self.assertFalse(leftover.exists())
+        for tree in trees:
+            self.assertEqual(git(tree / ".lake/packages/dep", "rev-parse", "HEAD"), revision)
 
     def test_reuse_key_takes_only_the_files_the_key_read(self):
         """Whether an edit is committed, staged, not yet, or a new file."""
