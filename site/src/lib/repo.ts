@@ -19,7 +19,11 @@ export const repoUrl = "https://github.com/kixel-ai/rind";
 // watches so an edit to one reloads the page.
 export const sources = [
 	"README.md",
-	"docs/benchmarks.md",
+	"benchmarks/tiers-intro.md",
+	"benchmarks/lean-proofs/",
+	"admin/ledger",
+	"admin/tcb-allowlist",
+	"proofs/Rind/",
 	"docs/migrating/guide.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
@@ -33,7 +37,6 @@ export const sources = [
 	"proofs/Rind/X86_64/X25519Agreement.lean",
 	"proofs/Rind/X86_64/Md5.lean",
 	"proofs/Rind/X86_64/Sha3.lean",
-	"benchmarks/lean-proofs.json",
 	...readdirSync(path.join(root, "benchmarks/data")).map((f) => `benchmarks/data/${f}`),
 	"admin/wordmark.svg",
 	"admin/wordmark-light.svg",
@@ -41,9 +44,14 @@ export const sources = [
 	...routes.flatMap((r) => [`${r.crate}/README.md`, `${r.crate}/Cargo.toml`]),
 ];
 
+// A listed directory covers each file under it, including new evidence shards.
+export const covers = (paths: Iterable<string>, file: string) =>
+	!file.includes("\\") && !file.split("/").includes("..") &&
+	Array.from(paths).some((p) => p === file || (p.endsWith("/") && file.startsWith(p)));
+
 // One of `sources`'s bytes.
 export function bytes(file: string): Buffer {
-	if (!sources.includes(file)) throw new Error(`${file} is missing from src/lib/repo.ts's sources`);
+	if (!covers(sources, file)) throw new Error(`${file} is missing from src/lib/repo.ts's sources`);
 	return readFileSync(path.join(root, file));
 }
 

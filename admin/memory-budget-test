@@ -143,6 +143,14 @@ class StoppedWrite(io.FileIO):
         return size
 if "STOP_IN_WRITE" in os.environ:
     sys.stderr = io.TextIOWrapper(io.BufferedWriter(StoppedWrite(2, "w", closefd=False)), line_buffering=True)
+if "--lean-budget" in sys.argv and "LISTING" in os.environ:
+    kill = os.kill
+    def signal_owner(pid, number):
+        kill(pid, number)
+        if number == signal.SIGUSR1:
+            # Wait for the driver's ps and keep it alive until the helper exits.
+            os.open(os.environ["LISTING"], os.O_WRONLY)
+    os.kill = signal_owner
 sys.argv = [*sys.argv[1:], "--root", os.environ["FAKE_ROOT"]]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
@@ -174,6 +182,20 @@ try:
         if command[0] == "release":
             host.release_lean_host()
             print("released", flush=True)
+        elif command[0] == "capture":
+            os.environ["DRIVER"] = str(os.getpid())
+            host.capture(["bash", "-c", "echo capturing >&2; exec tail -f /dev/null"])
+        elif command[0] == "parallel":
+            children = host.children
+            def listing(pid):
+                if pid != os.getpid() and host.budget.returncode is None:
+                    # A worker is between STOP and CONT. Let the deadline fire.
+                    print("stopped", flush=True)
+                    assert host.budget.wait() == 0
+                return children(pid)
+            if command[1] == "term":
+                host.children = listing
+            host.each(2, range(2), lambda _: host.run(["bash", "-c", "tail -f /dev/null & echo working; wait"]))
         elif command[0] == "prove":
             # A proof that never ends, whose failure the run would report.
             print("proving", flush=True)
@@ -536,6 +558,47 @@ def budget_starts_at_slot():
         next_run.expect_held("lean-2")
 
 
+def budget_during_capture():
+    """The driver's first ps must survive until the budget helper exits, even
+    when the deadline interrupts a command whose output the driver reads."""
+    with Host() as host:
+        listing = host.root / "listing"
+        os.mkfifo(listing)
+        write(host.root / "ps", f"""#!{sys.executable}
+import os, sys
+from pathlib import Path
+listing = Path(os.environ["LISTING"])
+if str(os.getppid()) == os.environ.get("DRIVER") and listing.exists():
+    with listing.open() as pipe:
+        listing.unlink()
+        pipe.read()
+os.execv({shutil.which("ps")!r}, sys.argv)
+""")
+        (host.root / "ps").chmod(0o755)
+        run = start(host, "lean", env={"LISTING": str(listing)})
+        run.say("capture", "capturing")
+        host.clock(4 * HOUR)
+        run.expect_exit(124, "timed out while proving")
+        assert not listing.exists()
+        start(host, "lean")
+
+
+def parallel_cleanup():
+    """Expire the budget during parallel work or during SIGTERM cleanup.
+    Both workers and their children hold the output pipe and the slot."""
+    for cause, status in (("deadline", 124), ("term", 143)):
+        with Host() as host:
+            run = start(host, "lean")
+            run.say(f"parallel {cause}", "working")
+            assert run.process.stdout.readline() == "working\n"
+            if cause == "term":
+                run.process.terminate()
+                assert run.process.stdout.readline() == "stopped\n"
+            host.clock(4 * HOUR)
+            run.expect_exit(status)
+            start(host, "lean")
+
+
 def gives_up_waiting():
     """Late enough to leave the budget before `just prove`'s deadline."""
     with Host() as host:
@@ -581,7 +644,7 @@ if sys.platform == "linux":
         for scenario in [
             *map(pool.submit, (three_runs, scaled_slots, aggregate_growth, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
-                                gives_up_waiting, own_status, stopped_proof)),
+                                budget_during_capture, parallel_cleanup, gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the proofs may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

@@ -4,6 +4,7 @@
 from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
+import io
 import json
 import random
 import re
@@ -364,7 +365,7 @@ class RenderTests(unittest.TestCase):
         docs.mkdir()
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
-        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
         self.enterContext(without("assembly-wrapper-bindings", "run", None))
@@ -390,13 +391,13 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "foundations are stale"):
             run("check")
         run("fix")
-        for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
-                           ("retired.md", lambda p: p.write_text("retired\n"))]:
-            with self.subTest(page=name):
-                edit(ledger / name)
-                with self.assertRaisesRegex(SystemExit, "ledger/ is stale"):
-                    run("check")
-                run("fix")
+        self.assertFalse(ledger.exists())
+        with patch.object(sys, "argv", ["ledger", "render", "--site"]), patch("sys.stdout", new_callable=io.StringIO) as out:
+            main()
+            self.assertEqual(json.loads(out.getvalue()), pages)
+        # check must still build and validate the pages, even with no snapshots.
+        with patch.dict(main.__globals__, render=unittest.mock.Mock(side_effect=SystemExit("bad evidence"))):
+            with self.assertRaisesRegex(SystemExit, "bad evidence"):
                 run("check")
         audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):

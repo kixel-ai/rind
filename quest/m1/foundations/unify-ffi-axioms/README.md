@@ -8,12 +8,12 @@ Lean follows every constructor in a rule's input relation. Keep unrelated famili
 
 ## Plan
 
-Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into four independently landable parallel child quests covering the exact 27 remaining `*_ffi` axioms, 2 `VaesUpdate` axioms, and 4 already-unified x86_64 VG `CallBoundary.lean` exemptions:
+Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into four independently landable parallel child quests covering the exact 27 remaining `*_ffi` axioms and 2 `VaesUpdate` axioms (the 4 already-unified x86_64 VG `CallBoundary.lean` exemptions are owned by [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md) / open PR [#3137](https://github.com/kixel-ai/rind/pull/3137)):
 
 - [aarch64-mlkem](/quest/m1/foundations/unify-ffi-axioms/aarch64-mlkem.md) (`[S]`) — the 3 remaining AArch64 `vg_mlkem768_*_ffi` axioms (unblocks AArch64 ABI collapse independently of x86_64)
 - [x86-64-curve25519-and-rsa](/quest/m1/foundations/unify-ffi-axioms/x86-64-curve25519-and-rsa.md) (`[M]`) — 10 x86_64 Curve25519 and RSA `*_ffi` axioms
 - [x86-64-nist-and-mlkem](/quest/m1/foundations/unify-ffi-axioms/x86-64-nist-and-mlkem.md) (`[M]`) — 10 x86_64 P-256, P-384, and ML-KEM-768 `*_ffi` axioms
-- [x86-64-aes-vaes-and-vg-satisfiability](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) (`[M]`) — x86_64 AES-CTR/AES-GCM `*_ffi`, `VaesUpdate`, and `#check_spec_boundary` satisfiability witnesses for the 4 already-unified x86_64 VG families
+- [x86-64-aes-vaes-and-vg-satisfiability](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) (`[M]`) — x86_64 AES-CTR/AES-GCM `*_ffi` and `VaesUpdate` axioms
 
 Shared rules from earlier stages (2026-12-17):
 - Pass execution evidence to each family's existing contract boundary and instantiate it in audit modules (`*Audit.lean`), keeping concrete VG registrations out of ordinary proofs.

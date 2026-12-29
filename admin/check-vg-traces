@@ -9,12 +9,13 @@
 #   PUBLIC (takes only public inputs), or retired in GROUNDED;
 # - every test named in TRACED or CTGRIND exists in `rind/src`;
 # - every GROUNDED retirement is backed by a theorem in
-#   `benchmarks/lean-proofs.json` with no blockers or assumptions;
+#   `benchmarks/lean-proofs/` with no blockers or assumptions;
 # - every `ct_sde_*` test in `rind/src` (excluding planted-leak fixtures) is
 #   matched by exactly one shard of `.github/workflows/ctgrind.yml`'s
 #   `x86_64-sde` matrix.
 
-import json
+from lean_dependencies import read_summary, theorem_roots
+from verified import load as load_verified_inventory
 import pathlib
 import re
 import runpy
@@ -120,7 +121,7 @@ PUBLIC = {
     "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
 }  # fmt: skip
 # Each routine whose trace was retired, by its leakage theorem, which
-# benchmarks/lean-proofs.json must record as resting on nothing unaudited.
+# benchmarks/lean-proofs/ must record as resting on nothing unaudited.
 GROUNDED = {"x86_64": {}, "aarch64": {}}
 
 
@@ -337,7 +338,7 @@ def main():
     errors = trace_errors(
         runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"],
         paths,
-        json.loads((ROOT / "benchmarks/lean-proofs.json").read_text(encoding="utf-8"))["theorems"],
+        read_summary(theorem_roots(load_verified_inventory(ROOT / "benchmarks/verified")), check_inputs=False),
     )
     rows = sde_matrix_rows((ROOT / ".github/workflows/ctgrind.yml").read_text(encoding="utf-8"))
     ct_sde = runpy.run_path(str(ROOT / "admin/ct-sde"))

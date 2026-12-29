@@ -3,7 +3,7 @@ public import Rind.Aarch64.Sha1HwVector
 @[expose] public section
 
 /-!
-The Sail decoding of the crypto-extension SHA-1 routine's `words`, grouped as
+ArmPilot's decoding of the crypto-extension SHA-1 routine's `words`, grouped as
 the proofs compose them. Words 2 and 3 are the ADRP and ADD of the
 round-constant table with the immediates the linker fills left zero, as the
 release object holds them.

@@ -4,7 +4,7 @@ public import Rind.Aarch64.AesGcmShortAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # rind's one-pass AES-GCM on Arm's Sail model, from the loaded words through RET -/
+/-! # rind's one-pass AES-GCM on ArmPilot, from the loaded words through RET -/
 
 open ArmPilot.Routine Rind.AArch64.AesGcmShort
 namespace rind.aarch64.gcmShort

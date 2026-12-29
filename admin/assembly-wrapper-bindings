@@ -734,8 +734,8 @@ def point_select(source):
 
 
 def allowed(source, name, contract, premises):
-    """The premises that hold a rule to the calls that `name`'s `# Safety` section allows. Arm's Sail
-    model reads any address, so a proof on it need not notice one past a buffer."""
+    """The premises that hold a rule to the calls that `name`'s `# Safety` section allows.
+    ArmPilot can read any address, so a proof on it need not notice a read past a buffer."""
     if f"/// # Safety\n///\n/// {contract}\nunsafe fn {name}(" not in source:
         raise ValueError(f"unsupported Rust wrapper binding for {name}: its safety contract changed")
     return premises

@@ -7,8 +7,8 @@ the checks are thinnest. Each section is a map: it says what holds and
 links the document with the detail.
 
 Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
-or pull request. What the formal proofs trust, on one page, is [the TCB & Axiom
-Ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger).
+or pull request. See what the formal proofs trust in the [TCB & Axiom
+Ledger](https://rind.kixel.me/rigor/ledger) and [signed foundations](https://rind.kixel.me/rigor/reviews).
 
 ## Scope
 
@@ -111,7 +111,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `aab3ef02096e` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `99ba05918ab9` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
 | BoringSSL | `f24cd3cd5e22` | `admin/import-boringssl` | copied code |

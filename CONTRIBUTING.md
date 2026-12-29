@@ -175,11 +175,23 @@ theorem name at the start of the command. List any additional contracts outside
 the benchmark pins in `proofs/required-witnesses.txt`. The [witness
 checks](proofs/docs/ledger.md) also reject VG specifications in statements.
 Kernel replay records each theorem's generated HOL Light dependencies in
-`benchmarks/lean-proofs.json`. Review changes there against the proof.
+`benchmarks/lean-proofs/`. Review changes there against the proof.
 
-The site build runs `admin/bench-report render --site` before deployment.
-It checks the Lean summary's checksum, pinned roots and proof marks without
-requiring the full replay's input digest to match every Rust or docs change.
+The site builds the [ledger](https://rind.kixel.me/rigor/ledger) and
+[benchmark report](https://rind.kixel.me/benchmarks) from source with
+`admin/ledger render --site` and `admin/bench-report render --site`.
+Like `admin/bench-report check`, it checks the canonical shards and checksums,
+pinned roots, HOL replays and marks without requiring a full replay of every
+Rust or docs edit. Each target and family has its own JSON file. The checksum
+in `shared.json` covers shared declarations and the last full replay's
+`inputs` digest in `meta.json`.
+
+Refresh the committed `docs/benchmarks.md` with `admin/bench-report render`
+when updating benchmark or build-cost data and for a release refresh.
+Ordinary proof changes can leave those tables at the previous snapshot.
+`admin/bench-report check` still checks the README and SVGs. If those change,
+run `render` and stage just the affected outputs. `render --check` also checks
+the Markdown snapshot.
 
 Check a change's proofs, and the verdicts it can change, with:
 
@@ -193,7 +205,9 @@ which changes need the maintainer, and writes the new verdicts. Review them,
 then commit what this updates:
 
 ```shell
-cp .tmp/prove/changed-replay/lean-proofs.json benchmarks/ && admin/bench-report render
+rm -rf benchmarks/lean-proofs && cp -a .tmp/prove/changed-replay/lean-proofs benchmarks/
+admin/bench-report check
+just prove lean --changed
 ```
 
 To print the path from a theorem to each thing that blocks its ✓:
@@ -202,13 +216,11 @@ To print the path from a theorem to each thing that blocks its ✓:
 python3 admin/lean_dependencies.py --reach .tmp/prove/changed-replay/dependencies <theorem>
 ```
 
-To resolve a merge conflict in `benchmarks/lean-proofs.json`, run this, then
-`just prove lean --changed` again, since either side can change what the
-other's theorems rest on. It names any theorem both sides changed:
-
-```shell
-python3 admin/lean_dependencies.py --merge
-```
+After a merge, run `just prove lean --changed` even if Git merged the
+shards cleanly. Either branch can change what the other's proofs rest on.
+For a conflict within a shard, start with the base branch's copy and use
+the replay to regenerate it. Always replace the whole output directory
+so a retired family's old file cannot survive.
 
 - **A new module or spec:** review a module that defines what a statement rests
   on before adding it to `admin/lean-reviewed`. List a Rind-authored spec in
@@ -257,7 +269,7 @@ architecture earns it with:
 
 No row has the badge, and `admin/bench-report` can't grant it yet, so nobody
 writes it by hand. The matches recorded so far, which are evidence and not a
-badge, are in the [ledger's second-source page](proofs/ledger/second-sources.md).
+badge, are in the [ledger's second-source page](https://rind.kixel.me/rigor/second-sources).
 
 ## Signed foundations
 
@@ -292,7 +304,7 @@ To add a ✓:
    Rust it restates, or a standard's section. Write `unknown: <why>` if you
    can't confirm one.
 4. Leave the entry `assumed` until the maintainer signs them all. A signature
-   can land once `benchmarks/lean-proofs.json` holds the declaration with that
+   can land once `benchmarks/lean-proofs/` holds the declaration with that
    digest.
 
 A bot account must open any PR that adds, edits or re-hashes an entry in

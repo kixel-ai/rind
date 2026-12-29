@@ -5,7 +5,7 @@ public import Rind.CallDesc
 @[expose] public section
 
 /-!
-# VG's aarch64 functions on Arm's Sail machine
+# VG's aarch64 functions on ArmPilot
 
 What it means that a machine is loaded with a VG program and the functions it
 calls, and which static tables they read. `Emission.listing` gives each

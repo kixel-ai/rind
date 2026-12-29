@@ -5,6 +5,7 @@ Usage:
   admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report refresh-lean
+  admin/bench-report check
   admin/bench-report render [--from DIR] [--check | --site]
   admin/bench-report previous RUN_ID DIR ARTIFACT
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
@@ -35,14 +36,15 @@ such a partial collection, since it would replace the host's other rows.
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
 the report's CPU tiers. `refresh-lean` downloads the newest passing main
 `prove` run's Lean summary and checks it against this checkout before replacing
-benchmarks/lean-proofs.json. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
+benchmarks/lean-proofs/. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
 and the README's benchmarks from benchmarks/data, the verified code in
 benchmarks/verified/, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
 given by `--from`, recording as its `main` the newest commit on origin/main
 its timed commit contains. It fails on a gap over 10% without a
 decision, or a decision that covers no gap the data measures. `--check` fails if they are out of
-date instead. `--site` writes nothing and prints the report as JSON, which the
+date instead. `check` runs the same checks but permits the committed Markdown
+tables to lag proof changes until the next benchmark refresh. `--site` writes nothing and prints the report as JSON, which the
 site's build reads, so no copy is committed for branches to conflict in.
 
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
@@ -107,7 +109,7 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
-from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
+from lean_dependencies import edited, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import AUDITED_FOUNDATIONS, AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
 from lean_source import strip
 from verified import load as load_verified_inventory
@@ -1689,6 +1691,10 @@ TIER_ROWS = [
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
     ("rind-rustls small records", r"rustls-records/"),
 ]
+
+# Rows retired from weekly benchmarks. Drop an entry once no GitHub weekly run
+# still holds it.
+RETIRED_ROWS = (r"argon2id-", r"slhdsa-")
 
 RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
 RSA_KEY_GENERATION = r"rsa\d+-key-generation"
@@ -3348,8 +3354,8 @@ def audit_theorem(name, module, tracked):
         variable, = re.findall(r"^variable \{o : .*\}$", text, re.M)
         statement = variable + "\n\n" + statement
     statement = statement.replace(origin, PROOF_DIRS[arch]).replace(origin.lower(), arch)
-    # summary_text writes one fully qualified theorem per line.
-    summary = "benchmarks/lean-proofs.json"
+    # summary_files writes one fully qualified theorem per line.
+    summary = f"benchmarks/lean-proofs/{shard(name)}"
     verdict, = (i for i, row in enumerate(pathlib.Path(ROOT, summary).read_text().splitlines(), 1)
                 if row.lstrip().startswith(f'{json.dumps(name)}:'))
     base = f"https://github.com/{REPO}/blob/main/"
@@ -4005,9 +4011,7 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
             "without assembly; ring has no such build."
         ) if "portable" in timed else ""
         md += [
-            "The weekly `bench` workflow times x86_64 and aarch64 on self-hosted runners "
-            "(including Azure’s Xeon 6973P-C and Cobalt 200). Earlier snapshots and branch runs use "
-            "GitHub-hosted runners. The run below lists the CPUs actually measured.",
+            (pathlib.Path(ROOT) / "benchmarks/tiers-intro.md").read_text(encoding="utf-8").strip(),
             "",
             "Each column uses the CPU features allowed by `bench.yml`. The x86_64 column uses every feature "
             "and names the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA column denies AVX-512 IFMA, "
@@ -4215,7 +4219,12 @@ def render(args):
         sys.stdout.write(site)
         return
     if args.check:
-        stale = [p for p in files if not os.path.exists(p) or open(p, encoding="utf-8").read() != files[p]]
+        # Only a benchmark or build-cost refresh pins the table snapshot.
+        # Ordinary checks still construct the entire report and check the
+        # README, SVGs, links, evidence and marks, and require the report to exist.
+        snapshot = getattr(args, "snapshot", True)
+        stale = [p for p in files if not os.path.exists(p) or
+                 ((snapshot or p != REPORT) and pathlib.Path(p).read_text(encoding="utf-8") != files[p])]
         stale += [p for p in generated if p not in files]
         if stale:
             fail("out of date, rerun `admin/bench-report render`: " + ", ".join(map(shown_path, stale)))
@@ -4249,6 +4258,8 @@ def load_run(paths):
             if lib is None:
                 continue
             key = "/".join("*" if p == lib else p for p in parts)
+            if any(re.match(pattern, key) for pattern in RETIRED_ROWS):
+                continue
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
             if "window" in r:
                 windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}
@@ -4507,14 +4518,12 @@ def refresh_lean(args):
             with tempfile.TemporaryDirectory(dir=REPORT_DIR) as directory:
                 output(["gh", "run", "download", str(number), "--repo", REPO,
                         "--name", "lean-proofs", "--dir", directory])
-                source = pathlib.Path(directory) / "lean-proofs.json"
-                if not source.is_file() or source.is_symlink():
-                    fail(f"prove run {number} has no regular lean-proofs.json")
+                source = pathlib.Path(directory)
                 # Apply the same checks as render --strict-lean before replacing
                 # anything. Never fall back to older evidence on a mismatch.
                 print(f"Checking lean-proofs from {REPO} main prove run {number}", file=sys.stderr)
                 load_verified(VERIFIED, check_inputs=True, summary=source)
-                source.replace(pathlib.Path(REPORT_DIR) / source.name)
+                save_summary(pathlib.Path(REPORT_DIR) / "lean-proofs", *load_summary(source))
             return
     except subprocess.CalledProcessError as error:
         fail(f"cannot fetch Lean evidence: {error.stderr or error}")
@@ -4607,6 +4616,9 @@ def main():
     p.add_argument("dir")
     p.set_defaults(func=summary)
 
+    p = sub.add_parser("check", help="check proof marks, results, README and SVGs without refreshing the Markdown tables")
+    p.set_defaults(func=render, check=True, collection=None, site=False, snapshot=False)
+
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     mode = p.add_mutually_exclusive_group()
@@ -4615,7 +4627,7 @@ def main():
     p.add_argument(
         "--strict-lean",
         action="store_true",
-        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+        help="also require the input digest in benchmarks/lean-proofs/meta.json to match the current tree",
     )
     p.add_argument("--replay", metavar="FILE", help="with --site, apply admin/replay_status.py's output to rind's marks")
     p.set_defaults(func=render)

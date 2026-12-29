@@ -61,7 +61,6 @@ to panic.
 | `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [refinement against Rind's unaudited AArch64 model](docs/aarch64-sail.md) in `ArmPilot/` |
 | `hol-light/` | [Rind's HOL Light proofs](docs/hol-light.md) of assembly, by target |
 | `Foundations/` | [Checks of the x86_64 instruction model](Foundations/Isa/README.md) against Kraken |
-| `ledger/` | The [axiom ledger](#axiom-ledger), which `admin/ledger` writes |
 | `upstream-statements/` | [Excerpts of the upstream theorems](upstream-statements/README.md) that axioms quote |
 
 ## Copies
@@ -101,12 +100,14 @@ files that nothing generates any more, such as the SLH-DSA proofs', which
 
 ### Axiom ledger
 
-`admin/ledger fix` writes these from the Lean files, and `admin/ledger check` fails when one is stale:
+`admin/ledger check` verifies the sources and builds every page of the
+[TCB & Axiom Ledger](https://rind.kixel.me/rigor/ledger) offline.
+The site publishes the same pages with `admin/ledger render --site`.
 
-- axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
-- [specs awaiting external grounding](ledger/specs.md);
-- [API policies](ledger/policies.md), with the source of each limit;
-- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
-- [second-source matches](ledger/second-sources.md) and their test evidence;
-- [what the maintainer signed](ledger/reviews.md);
-- [overrides of compiled code](ledger/compiled-code.md).
+- axioms and hand models for [x86_64](https://rind.kixel.me/rigor/x86_64), [AArch64](https://rind.kixel.me/rigor/aarch64), [armv7](https://rind.kixel.me/rigor/armv7), [the portable backend](https://rind.kixel.me/rigor/portable), [microcontrollers](https://rind.kixel.me/rigor/mcu), and [code they share](https://rind.kixel.me/rigor/shared);
+- [specs awaiting external grounding](https://rind.kixel.me/rigor/specs);
+- [API policies](https://rind.kixel.me/rigor/policies), with the source of each limit;
+- [hand models that compute on data](https://rind.kixel.me/rigor/computing-hand-models), which block a ✓;
+- [second-source matches](https://rind.kixel.me/rigor/second-sources) and their test evidence;
+- [what the maintainer signed](https://rind.kixel.me/rigor/reviews);
+- [overrides of compiled code](https://rind.kixel.me/rigor/compiled-code).

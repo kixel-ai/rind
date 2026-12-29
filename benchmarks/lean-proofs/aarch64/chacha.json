@@ -1,0 +1,13 @@
+{
+  "checksum": "ca5d81840e7f87a53cd97fbbecca55e19309046c8104305d15673a9f4ce645fe",
+  "theorems": {
+    "rind.aarch64.chachaapi.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+    "rind.aarch64.chachaapi.chacha20_new": {"assumes": [], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_new": {"assumes": [], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_open": {"assumes": [{"assumption": "rind.aarch64.Opens", "by": ["rind.aarch64.opens"], "parts": [{"assumption": "rind.aarch64.Opens", "by": []}]}, {"assumption": "rind.aarch64.chachaapi.ChaChaKeyHolds", "by": ["rind.aarch64.chachaapi.chacha20_poly1305_new"]}], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_open_separate_tag": {"assumes": [{"assumption": "rind.aarch64.Opens", "by": ["rind.aarch64.opens"], "parts": [{"assumption": "rind.aarch64.Opens", "by": []}]}, {"assumption": "rind.aarch64.chachaapi.ChaChaKeyHolds", "by": ["rind.aarch64.chachaapi.chacha20_poly1305_new"]}], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_seal": {"assumes": [{"assumption": "rind.aarch64.Seals", "by": ["rind.aarch64.seals"], "parts": [{"assumption": "rind.aarch64.Seals", "by": []}]}, {"assumption": "rind.aarch64.chachaapi.ChaChaKeyHolds", "by": ["rind.aarch64.chachaapi.chacha20_poly1305_new"]}], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_seal_append_tag": {"assumes": [{"assumption": "rind.aarch64.Seals", "by": ["rind.aarch64.seals"], "parts": [{"assumption": "rind.aarch64.Seals", "by": []}]}, {"assumption": "rind.aarch64.chachaapi.ChaChaKeyHolds", "by": ["rind.aarch64.chachaapi.chacha20_poly1305_new"]}], "blockers": []},
+    "rind.aarch64.chachaapi.chacha20_poly1305_sealer": {"assumes": [], "blockers": ["ArmPilot.EL0", "ArmPilot.Generated.Decode", "ArmPilot.Generated.Execute", "ArmPilot.Step", "Rind.Aarch64.Aapcs64", "Rind.Aarch64.Aapcs64Result", "Rind.Aarch64.Abi.VgChaCha20", "Rind.Aarch64.Generated.VgChaCha20Linked", "Rind.Aarch64.Machine", "Rind.Aarch64.Release.VgChaCha20", "Rind.Aarch64.VgChaCha20", "Rind.Abi", "Rind.BytesLayout", "Rind.CallDesc", "Rind.MemoryBytes"]}
+  }
+}

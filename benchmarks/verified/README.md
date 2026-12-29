@@ -63,7 +63,7 @@ one as an `api-policy` (maintainer, 2026-12-22,
 an unaudited axiom, states its claim over an unaudited definition, or assumes
 what no theorem pinned beside it proves (maintainer, 2026-12-21,
 [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494)).
-`admin/prove lean` checks `benchmarks/lean-proofs.json` against kernel replay.
+`admin/prove lean` checks `benchmarks/lean-proofs/` against kernel replay.
 See [CONTRIBUTING.md](../../CONTRIBUTING.md#benchmark-proof-marks) for the rules
 and refresh procedure.
 

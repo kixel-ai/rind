@@ -3,7 +3,7 @@ public import Rind.Abi
 public import Rind.Aarch64.SailLayout
 
 /-!
-# Calls observed on Arm's Sail machine
+# Calls observed on ArmPilot
 
 `SailCall` reads a run through `RindRelated`, so its result fixes every
 register. A contract proved on the machine itself may leave the scratch
@@ -34,7 +34,7 @@ def MachineCT (c : Object) (Pre : Running → Prop) (Pub : Machine → Machine �
     ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
-/-- A call read from the machine's own Sail run. -/
+/-- A call read from the ArmPilot run. -/
 abbrev MachineCall (α : Type) := rind.abi.Invocation Running (List Leak) α Object MachineRun
 
 /-- AAPCS64's callee-saved state (§6.1.1, §6.1.2) and memory outside

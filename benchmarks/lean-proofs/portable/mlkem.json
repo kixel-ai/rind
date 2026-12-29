@@ -1,0 +1,17 @@
+{
+  "checksum": "be1cb949a9ce9b8116986b943cba0f0c7c48db28362c5aa08f8cd98a38a66317",
+  "theorems": {
+    "rind.portable.MlKemApi.decapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemApi.KeyHolds", "by": ["rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": []},
+    "rind.portable.MlKemApi.encapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemKem.EkHas", "by": ["rind.portable.MlKemApi.encapsulation_key_new_fips", "rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": []},
+    "rind.portable.MlKemApi.encapsulation_key_new_fips": {"assumes": [], "blockers": []},
+    "rind.portable.MlKemApi.from_seed_fips": {"assumes": [], "blockers": []},
+    "rind.portable.MlKemApi.generate_fips": {"assumes": [], "blockers": []},
+    "rind.portable.MlKemApi.message_encapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemKem.EkHas", "by": ["rind.portable.MlKemApi.encapsulation_key_new_fips", "rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": []},
+    "rind.portable.MlKemApi.new_fips": {"assumes": [], "blockers": []},
+    "rind.portable.XWingApi.decapsulate": {"assumes": [{"assumption": "rind.portable.XWing.KeyAs", "by": ["rind.portable.XWingApi.from_seed", "rind.portable.XWingApi.keygen"]}], "blockers": ["Rind.Portable.XWing.Funs", "Rind.Portable.XWing.Types", "Rind.XWing:rind.spec.xwing"]},
+    "rind.portable.XWingApi.encapsulate": {"assumes": [{"assumption": "rind.portable.XWing.EncapsAs", "by": ["rind.portable.XWingApi.from_seed", "rind.portable.XWingApi.keygen"]}], "blockers": ["Rind.Portable.XWing.Funs", "Rind.Portable.XWing.Types", "Rind.XWing:rind.spec.xwing"]},
+    "rind.portable.XWingApi.from_seed": {"assumes": [], "blockers": ["Rind.Portable.XWing.Funs", "Rind.Portable.XWing.Types", "Rind.XWing:rind.spec.xwing"]},
+    "rind.portable.XWingApi.keygen": {"assumes": [], "blockers": ["Rind.Portable.XWing.Funs", "Rind.Portable.XWing.Types", "Rind.XWing:rind.spec.xwing"]},
+    "rind.portable.XWingApi.parse_encapsulation_key": {"assumes": [{"assumption": "a claim about rind.portable.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more", "by": []}], "blockers": ["Rind.Portable.XWing.Funs", "Rind.Portable.XWing.Types"]}
+  }
+}

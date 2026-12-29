@@ -1,0 +1,26 @@
+{
+  "checksum": "ca3595a6294c2a2a7ce80b14b70ad719676415cae28c28166af20363bc0c8d9c",
+  "theorems": {
+    "rind.portable.aes.aes_cbc_decrypt_blocks_spec": {"assumes": [{"assumption": "rind.portable.aes.AesDecIs", "by": ["rind.portable.aes.aes_cbc_decrypting_key_new_spec"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcDecrypt"]},
+    "rind.portable.aes.aes_cbc_decrypting_key_decrypt_spec": {"assumes": [{"assumption": "rind.portable.aes.AesDecIs", "by": ["rind.portable.aes.aes_cbc_decrypting_key_new_spec"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcDecrypt", "Rind.Exec.AesModes:rind.vale.pkcs7Unpad"]},
+    "rind.portable.aes.aes_cbc_decrypting_key_new_spec": {"assumes": [], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes.aes_cbc_encrypt_blocks_spec": {"assumes": [{"assumption": "rind.portable.aes.AesIs", "by": ["rind.portable.aes.aes_cbc_encrypting_key_new_spec", "rind.portable.aes.aes_ctr_new_spec", "rind.portable.aes.aes_new", "rind.portable.aes_header_new"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcEncrypt"]},
+    "rind.portable.aes.aes_cbc_encrypt_vec_spec": {"assumes": [{"assumption": "rind.portable.aes.AesIs", "by": ["rind.portable.aes.aes_cbc_encrypting_key_new_spec", "rind.portable.aes.aes_ctr_new_spec", "rind.portable.aes.aes_new", "rind.portable.aes_header_new"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcEncrypt", "Rind.Exec.AesModes:rind.vale.pkcs7Pad"]},
+    "rind.portable.aes.aes_cbc_encrypting_key_new_spec": {"assumes": [], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes.aes_ctr_apply_keystream_spec": {"assumes": [{"assumption": "rind.portable.aes.AesCtrIs", "by": ["rind.portable.aes.aes_ctr_new_spec"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes", "Rind.Exec.AesModes:rind.vale.aesCtr", "Rind.Exec.AesModes:rind.vale.ctrBlock"]},
+    "rind.portable.aes.aes_ctr_new_spec": {"assumes": [], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes.aes_encrypt_block": {"assumes": [{"assumption": "rind.portable.aes.AesIs", "by": ["rind.portable.aes.aes_cbc_encrypting_key_new_spec", "rind.portable.aes.aes_ctr_new_spec", "rind.portable.aes.aes_new", "rind.portable.aes_header_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes.aes_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes.kek_new_spec": {"assumes": [], "blockers": []},
+    "rind.portable.aes.kek_unwrap_key_spec": {"assumes": [{"assumption": "rind.portable.aes.KekIs", "by": ["rind.portable.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAD", "Rind.Exec.AesKw:rind.vale.kwWInv", "Rind.Exec.AesKw:rind.vale.kwpAD", "Rind.Exec.AesKw:rind.vale.uStep", "Rind.Exec.AesModes"]},
+    "rind.portable.aes.kek_wrap_key_spec": {"assumes": [{"assumption": "rind.portable.aes.KekIs", "by": ["rind.portable.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAE", "Rind.Exec.AesKw:rind.vale.kwW", "Rind.Exec.AesKw:rind.vale.kwpAE", "Rind.Exec.AesKw:rind.vale.wStep", "Rind.Exec.AesModes"]},
+    "rind.portable.aes_gcm_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes_gcm_open": {"assumes": [{"assumption": "rind.portable.KeyReady", "by": ["rind.portable.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes_gcm_open_separate_tag": {"assumes": [{"assumption": "rind.portable.KeyReady", "by": ["rind.portable.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes_gcm_seal": {"assumes": [{"assumption": "rind.portable.KeyReady", "by": ["rind.portable.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes_gcm_seal_append_tag": {"assumes": [{"assumption": "rind.portable.KeyReady", "by": ["rind.portable.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
+    "rind.portable.aes_gcm_sealer": {"assumes": [], "blockers": []},
+    "rind.portable.aes_header_mask": {"assumes": [{"assumption": "rind.portable.aes.AesIs", "by": ["rind.portable.aes.aes_cbc_encrypting_key_new_spec", "rind.portable.aes.aes_ctr_new_spec", "rind.portable.aes.aes_new", "rind.portable.aes_header_new"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.Aes:rind.vale.aesHeaderMask"]},
+    "rind.portable.aes_header_new": {"assumes": [], "blockers": ["Rind.AesSbox"]}
+  }
+}

@@ -8,11 +8,11 @@ Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA
 
 ## Plan
 
-Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into four independently landable `[M]` child quests that run in parallel:
-- [drop-aarch64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) — drop already-measured `<20%` AArch64 VG routines (no new benchmarks needed)
-- [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) — drop already-measured `<20%` x86_64 VG routines (no new benchmarks needed)
-- [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) — benchmark the unmeasured VG routines under the 20% bar on target hardware and drop any that miss 20%
-- [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) — prune up to 8,557 unused declarations from kept `VerifiedGarbage/` modules and record final cold/warm `admin/prove lean` times
+Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit, with `trim-unused-vg-declarations` sequenced last on 2026-12-29) into three parallel routine-pruning `[M]` child quests followed by declaration trimming:
+- [drop-aarch64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) — drop already-measured `<20%` AArch64 VG routines (no new benchmarks needed; runs in parallel)
+- [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) — drop already-measured `<20%` x86_64 VG routines (no new benchmarks needed; runs in parallel)
+- [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) — benchmark the unmeasured VG routines under the 20% bar on target hardware and drop any that miss 20% (runs in parallel)
+- [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) — prune up to 8,557 unused declarations from kept `VerifiedGarbage/` modules and record final cold/warm `admin/prove lean` times (runs after the three routine-dropping quests settle which modules remain)
 
 The historical measurements and decisions from Slices 1–10 below are shared reference evidence for all four child quests.
 

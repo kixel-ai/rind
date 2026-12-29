@@ -5,7 +5,7 @@
 //! Standalone ChaCha20 uses cifra's scalar rounds for short inputs and
 //! verified-garbage's SVE2 and NEON assembly for whole longer requests.
 //! `Rind.Aarch64.VgChaCha20` proves the dispatch and the wrappers through
-//! `aapcs64_call.vgchacha20` on Arm's Sail model.
+//! `aapcs64_call.vgchacha20` on ArmPilot, rind's unaudited AArch64 model.
 //! `Rind.Aarch64.ChaCha20Scalar` proves the scalar loop against RFC 8439
 //! through Aeneas.
 
