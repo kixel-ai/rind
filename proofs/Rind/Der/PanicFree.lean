@@ -57,10 +57,6 @@ theorem spki_components_encryption_panic_free (bytes : Slice U8) :
     PanicFree (high.rsa.spki_components_encryption bytes) :=
   .of_spec (spki_components_encryption_spec bytes)
 
-theorem spki_components_rsa_encryption_panic_free (bytes : Slice U8) :
-    PanicFree (high.rsa.spki_components_rsa_encryption bytes) :=
-  .of_spec (spki_components_rsa_encryption_spec bytes)
-
 theorem private_components_panic_free (bytes : Slice U8) :
     PanicFree (high.rsa.private_components bytes) :=
   .of_spec (private_components_spec bytes)

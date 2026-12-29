@@ -87,12 +87,6 @@ def high.rsa.spki_components_encryption (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components_encryption der
   ok (componentsOfDer r)
 
-/-- `rsa::spki_components_rsa_encryption`, `Rind.Der`'s. -/
-def high.rsa.spki_components_rsa_encryption (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.spki_components_rsa_encryption der
-  ok (componentsOfDer r)
-
 /-! Private-key DER uses the shared, target-independent decoder. Keeping this
 mapping opaque avoids translating the ASN.1 implementation a second time. -/
 

@@ -108,24 +108,6 @@ fn spki_components_encryption(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     pkcs1_components(spki.subjectPublicKey.as_octets())
 }
 
-/// As [`spki_components`], for ring's legacy RSA loader, which accepts only
-/// the `rsaEncryption` identifier.
-fn spki_components_rsa_encryption(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
-    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
-    if !spki
-        .algorithm
-        .algorithm
-        .is_one_of(&key_algorithms!(rsa_encryption))
-    {
-        return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
-    }
-    match spki.algorithm.parameters {
-        None | Some(asn1::Any::Null(asn1::Null)) => {}
-        _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
-    }
-    pkcs1_components(spki.subjectPublicKey.as_octets())
-}
-
 /// The big-endian modulus and exponent of PKCS#1 `RSAPublicKey` DER, refused
 /// if either is negative.
 ///
@@ -206,15 +188,6 @@ impl VerifyingKey {
     pub(crate) fn from_spki_der_encryption(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_public();
         match spki_components_encryption(bytes) {
-            Ok((n, e)) => Self::from_unsigned(n, e),
-            Err(err) => Err(err),
-        }
-    }
-
-    /// Decodes an RSA public key from ring's legacy `rsaEncryption` SPKI.
-    pub(crate) fn from_spki_der_rsa_encryption(bytes: &[u8]) -> Result<Self, Error> {
-        let _entry = Entry::new_public();
-        match spki_components_rsa_encryption(bytes) {
             Ok((n, e)) => Self::from_unsigned(n, e),
             Err(err) => Err(err),
         }

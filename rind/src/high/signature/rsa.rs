@@ -459,7 +459,7 @@ impl PublicKey {
         signature: &[u8],
     ) -> Result<(), Error> {
         if self.key.modulus_len_bits() < algorithm.min_bits {
-            return Err(KeyFormatError::RsaTooSmall.into());
+            return Err(KeyFormatError::RsaModulus.into());
         }
         (algorithm.verify)(&self.key, algorithm.verification.salt(), signature, message)
     }
@@ -541,14 +541,13 @@ impl KeyPair {
     fn new(key: rsa::SigningKey) -> Result<Self, Error> {
         let pair = Self::new_unchecked(key)?;
         if pair.public.modulus_bits() < MIN_BITS {
-            return Err(KeyFormatError::RsaModulus.into());
+            return Err(KeyFormatError::RsaTooSmall.into());
         }
         Ok(pair)
     }
 
-    /// Builds a key pair without the public 2048-bit floor.  The only callers
-    /// are the explicitly legacy loaders below, which preserve adapter
-    /// compatibility with ring's 2047-bit keys.
+    /// Pairs a private key with its public key before applying the signing
+    /// floor. Only ring's legacy loaders bypass that final check.
     fn new_unchecked(key: rsa::SigningKey) -> Result<Self, Error> {
         let public = PublicKey::from_key(key.public_key())?;
         Ok(Self { key, public })
@@ -631,30 +630,10 @@ pub(crate) mod legacy {
         KeyPair::new(rsa::SigningKey::from_pkcs8_der_encryption(der)?)
     }
 
-    /// Loads a PKCS#1 public key through the legacy, floor-free path.
-    pub fn public_key_from_pkcs1(der: &[u8]) -> Result<PublicKey, Error> {
-        PublicKey::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
-    }
-
-    /// Loads a SubjectPublicKeyInfo through the legacy `rsaEncryption` path.
-    pub fn public_key_from_spki(der: &[u8]) -> Result<PublicKey, Error> {
-        PublicKey::from_key(rsa::VerifyingKey::from_spki_der_rsa_encryption(der)?)
-    }
-
     /// Loads a SubjectPublicKeyInfo with any RSA encryption identifier. This
     /// exists solely for aws-lc-rs parity.
     pub fn public_key_from_spki_oaep(der: &[u8]) -> Result<PublicKey, Error> {
         PublicKey::from_key(rsa::VerifyingKey::from_spki_der_encryption(der)?)
-    }
-
-    /// Loads public components through the legacy, floor-free path.
-    pub fn public_key_from_components(
-        components: &PublicKeyComponents<impl AsRef<[u8]>>,
-    ) -> Result<PublicKey, Error> {
-        PublicKey::from_key(rsa::VerifyingKey::from_components(
-            components.n.as_ref(),
-            components.e.as_ref(),
-        )?)
     }
 
     /// Returns the bit lengths of the private key's two primes.

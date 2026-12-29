@@ -29,14 +29,14 @@ impl PublicEngine {
         if is_spki(der) {
             rind::rsa::legacy::public_key_from_spki_oaep(der)
         } else {
-            rind::rsa::legacy::public_key_from_pkcs1(der)
+            rind::rsa::PublicKey::from_pkcs1(der)
         }
         .map(|rind| Self { rind })
         .map_err(|error| refused::spki(Wanted::Rsa(1024), der).because(error))
     }
 
     pub(crate) fn from_components(n: &[u8], e: &[u8]) -> Result<Self, Unspecified> {
-        rind::rsa::legacy::public_key_from_components(&rind::rsa::PublicKeyComponents { n, e })
+        rind::rsa::PublicKey::from_components(&rind::rsa::PublicKeyComponents { n, e })
             .map(|rind| Self { rind })
             .map_err(unspecified)
     }
