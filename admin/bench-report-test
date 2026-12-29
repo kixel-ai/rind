@@ -2019,15 +2019,124 @@ class Reserve(unittest.TestCase):
 
     def test_a_hybrid_cpu_takes_two_cores_of_each_type_and_others_two_of_any(self):
         types = {"cpu_core": list(range(8)), "cpu_atom": list(range(8, 24))}
-        saved = br.core_type_cpus, br.cpu_count, br.core_siblings
-        try:
-            br.core_siblings, br.cpu_count = lambda cpu: [cpu], lambda: 24
-            br.core_type_cpus = types.get
-            self.assertEqual(br.reserve_passes(), [("P-cores", [6, 7]), ("E-cores", [22, 23])])
-            br.core_type_cpus = lambda kind: None
-            self.assertEqual(br.reserve_passes(), [(None, [22, 23])])
-        finally:
-            br.core_type_cpus, br.cpu_count, br.core_siblings = saved
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "cpuset.cpus.effective").write_text("0-5,8-19,22\n")
+            with (
+                mock.patch.object(br, "CGROUP_ROOT", root),
+                mock.patch.object(br, "core_siblings", lambda cpu: [cpu]),
+                mock.patch.object(br, "cpu_count", return_value=24),
+                mock.patch.object(br, "core_type_cpus", side_effect=types.get) as core_type,
+            ):
+                self.assertEqual(br.reserve_passes(), [("P-cores", [4, 5]), ("E-cores", [19, 22])])
+                core_type.side_effect = lambda kind: None
+                self.assertEqual(br.reserve_passes(), [(None, [19, 22])])
+
+    def test_skips_a_core_split_between_partitions(self):
+        self.assertEqual(br.reserved_cpus([0, 1, 4, 5, 7], self.smt(4)), [0, 1, 4, 5])
+
+    @unittest.skipUnless(sys.platform == "linux", "reservation needs Linux's cgroups")
+    def test_reservation_releases_its_constraints_on_exit_and_on_timer(self):
+        for release in ("exit", "timer", "new partition", "interrupted"):
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                root = pathlib.Path(directory)
+                cgroups, runtime = root / "cgroups", root / "runtime"
+                cgroups.mkdir()
+                (cgroups / "cpuset.cpus.effective").write_text("0-7,16-19\n")
+                original = {
+                    "bench.slice": ("root", "8-15,24-31\n"),
+                    "isolated.slice": ("isolated", "20-23\n"),
+                    "user.slice": ("member", "\n"),
+                    "system.slice": ("member", "0-3,6\n"),
+                    "legacy.slice": (None, "\n"),
+                }
+                for name, (partition, cpus) in original.items():
+                    group = cgroups / name
+                    group.mkdir()
+                    if partition is not None:
+                        (group / "cpuset.cpus.partition").write_text(partition + "\n")
+                    (group / "cpuset.cpus").write_text(cpus)
+                    (runtime / f"{name}.d").mkdir(parents=True)
+                original_override = "[Slice]\nAllowedCPUs=0-3,6\n"
+                system_override = runtime / "system.slice.d/50-AllowedCPUs.conf"
+                system_override.write_text(original_override)
+                other_override = runtime / "user.slice.d/50-CPUWeight.conf"
+                other_override.write_text("[Slice]\nCPUWeight=20\n")
+                reload_log = root / "daemon-reload"
+                systemctl = root / "systemctl"
+                systemctl.write_text(
+                    '#!/bin/sh\n[ "$*" = daemon-reload ] || exit 1\n'
+                    'echo reload >> "$BENCH_REPORT_TEST_RELOAD_LOG"\n'
+                )
+                systemctl.chmod(0o755)
+                env = dict(
+                    os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}",
+                    BENCH_REPORT_TEST_RELOAD_LOG=str(reload_log),
+                )
+                timer = None
+                cleanup = None
+                restricted = {}
+                if release == "interrupted":
+                    # A killed collector left its mask and release timer behind.
+                    (cgroups / "user.slice/cpuset.cpus").write_text("0-3\n")
+                    (runtime / "user.slice.d/50-AllowedCPUs.conf").write_text("[Slice]\nAllowedCPUs=0-3\n")
+
+                def sudo(*command, **kwargs):
+                    nonlocal timer, cleanup
+                    if command[0] == "systemd-run":
+                        timer = command[-3:]
+                    elif command[1] == "is-active":
+                        return subprocess.CompletedProcess(command, 0 if release == "interrupted" else 3)
+                    elif command[1] == "start":
+                        # A simple service can return from start before the shell runs.
+                        if "--wait" in command:
+                            (cgroups / "user.slice/cpuset.cpus").write_text("\n")
+                            (runtime / "user.slice.d/50-AllowedCPUs.conf").unlink()
+                    elif command[0] == "sh":
+                        cleanup = command
+                        subprocess.run(command, env=env, check=True)
+                    elif command[1] == "set-property":
+                        name, setting = command[-2:]
+                        cpus = setting.removeprefix("AllowedCPUs=")
+                        restricted[name] = cpus
+                        (cgroups / name / "cpuset.cpus").write_text(cpus + "\n")
+                        (runtime / f"{name}.d/50-AllowedCPUs.conf").write_text(f"[Slice]\n{setting}\n")
+                    return subprocess.CompletedProcess(command, 0)
+
+                with (
+                    mock.patch.object(br, "CGROUP_ROOT", cgroups),
+                    mock.patch.object(br, "SYSTEMD_RUNTIME_CONTROL", runtime),
+                    mock.patch.object(br, "sudo", sudo),
+                    contextlib.redirect_stderr(io.StringIO()),
+                    br.reservation([6, 7]),
+                ):
+                    self.assertEqual(restricted, {
+                        "legacy.slice": "0,1,2,3,4,5,16,17,18,19",
+                        "system.slice": "0,1,2,3",
+                        "user.slice": "0,1,2,3,4,5,16,17,18,19",
+                    })
+                    if release == "timer":
+                        self.assertIsNotNone(timer)
+                        subprocess.run(timer, env=env, check=True)
+                        self.assertEqual((cgroups / "user.slice/cpuset.cpus").read_text(), "\n")
+                        self.assertFalse((runtime / "user.slice.d/50-AllowedCPUs.conf").exists())
+                    if release == "new partition":
+                        (cgroups / "legacy.slice/cpuset.cpus.partition").write_text("root\n")
+                        (cgroups / "legacy.slice/cpuset.cpus").write_text("20-23\n")
+                        (runtime / "legacy.slice.d/50-AllowedCPUs.conf").write_text("[Slice]\nAllowedCPUs=20-23\n")
+                        original["legacy.slice"] = ("root", "20-23\n")
+                self.assertEqual(timer, cleanup)
+                self.assertEqual(reload_log.read_text().splitlines(), ["reload"] * (2 if release == "timer" else 1))
+                for name, (_, cpus) in original.items():
+                    self.assertEqual((cgroups / name / "cpuset.cpus").read_text(), cpus)
+                self.assertFalse((runtime / "user.slice.d/50-AllowedCPUs.conf").exists())
+                self.assertEqual(system_override.read_text(), original_override)
+                self.assertEqual(other_override.read_text(), "[Slice]\nCPUWeight=20\n")
+                legacy_override = runtime / "legacy.slice.d/50-AllowedCPUs.conf"
+                if release == "new partition":
+                    self.assertEqual(legacy_override.read_text(), "[Slice]\nAllowedCPUs=20-23\n")
+                else:
+                    self.assertFalse(legacy_override.exists())
 
     def test_refuses_too_few_cores(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
