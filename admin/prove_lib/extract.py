@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import fcntl
 import itertools
+import json
 import os
+import platform
 import re
 import shutil
 import tempfile
 import time
+import threading
+import tomllib
 from pathlib import Path
 
 from prove_lib import cache, cargo, host, manifest, normalize
@@ -35,17 +39,43 @@ def translate(families):
     if not translations:
         return
     slots = host.count("RIND_PROVE_TRANSLATIONS", lambda: host.jobs_fitting(1, 1, 12))
-    store, target, checking = cache.Cache(), target_directory(), checking_wrappers()
+    store, checking = cache.Cache(), checking_wrappers()
+    toolchain = charon_toolchain()
+    # Only a miss needs a Cargo checkout or a dependency seed. Set them up
+    # once even when several translations miss together.
+    target = None
+    setup = threading.Lock()
+    inputs = charon_inputs(toolchain)
+    version = capture(["aeneas", "-version"])
     store.connect()
 
     def one(translation):
-        charon(translation, target, checking.get(translation.manifest, ()))
-        cache.aeneas(store, OUT / f"{translation.stem}.llbc", OUT / f"lean-{translation.stem}", aeneas_options(translation))
+        wrappers = checking.get(translation.manifest, ())
+        dest = OUT / f"lean-{translation.stem}"
+        options = aeneas_options(translation)
+        flags = translation.rustflags or os.environ.get("RUSTFLAGS")
+        key = host.sha256(json.dumps(["charon", inputs, version, translation.triple, flags,
+                                     wrappers, translation.charon(wrappers), options]))
+
+        def make():
+            nonlocal target
+            with setup:
+                if target is None:
+                    target = target_directory(toolchain)
+            charon(translation, target, wrappers)
+            if charon_inputs(toolchain) != inputs:
+                raise Failed(f"Rust inputs changed while translating {translation.name}")
+            cache.aeneas(store, OUT / f"{translation.stem}.llbc", dest, options, version)
+            if charon_inputs(toolchain) != inputs:
+                raise Failed(f"Rust inputs changed while translating {translation.name}")
+
+        store.get(key, dest, make)
 
     order = in_turn(translations)
     errors = host.together(slots, [lambda translation=translation: one(translation) for translation in order])
     if failed := [f"translating {translation.name} failed: {error}" for translation, error in zip(order, errors, strict=True) if error]:
         raise Failed("\nadmin/prove: ".join(failed))
+    cache.WROTE.write_text("".join(f"{OUT}/lean-{translation.stem}\n" for translation in translations))
     for translation in manifest.layers(translations):
         normalize.install(translation)
 
@@ -153,6 +183,40 @@ def sweep_seeds(root):
                 host.remove(seed)
 
 
+def charon_inputs(toolchain):
+    """Hash the common Rust inputs once. Cargo distinguishes empty flags from
+    absent ones, and a manifest can override inherited RUSTFLAGS per target."""
+    settings = [path for directory in (Path(".cargo"), Path("rind/.cargo"))
+                for path in (directory / "config", directory / "config.toml") if path.is_file()]
+    env = {name: value for name, value in os.environ.items()
+           if name.startswith("CARGO_PROFILE_") or name.endswith("_RUSTFLAGS") and name.startswith("CARGO_")}
+    files = host.files_hash(["Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src", "proofs/extract", *settings])
+    # lib.rs includes this through a symlink, which files_hash skips.
+    readme = host.sha256(Path("rind/README.md").read_bytes())
+    return host.sha256(json.dumps([toolchain, platform.system(), platform.machine(), env, files, readme, lock_inputs()],
+                                  sort_keys=True))
+
+
+def lock_inputs():
+    """As bytes.rind_lock, kept separate because importing bytes would put
+    the HOL Light jobs in the Lean verdict's module closure."""
+    manifest, lock = (tomllib.loads(Path(name).read_text()) for name in ("rind/Cargo.toml", "Cargo.lock"))
+    left = [spec.get("package", name) if isinstance(spec, dict) else name
+            for table in (manifest, *manifest.get("target", {}).values())
+            for kind in ("dependencies", "build-dependencies") for name, spec in table.get(kind, {}).items()]
+    seen = []
+    while left:
+        want = left.pop().split()
+        found = [package for package in lock["package"] if [package["name"], package["version"]][:len(want)] == want[:2]]
+        if not found:
+            raise Failed(f"Cargo.lock has no {want}")
+        for package in found:
+            if package not in seen:
+                seen.append(package)
+                left += package.get("dependencies", [])
+    return "\n".join(sorted(json.dumps(package, sort_keys=True) for package in seen))
+
+
 def aeneas_options(translation):
     options = ["-backend", "lean", "-split-files", "-abort-on-error"]
     if translation.aeneas_defaults:
@@ -174,7 +238,15 @@ def checking_wrappers():
     return wrappers
 
 
-def target_directory():
+def charon_toolchain():
+    charon_path = shutil.which("charon")
+    if not charon_path:
+        raise Failed("cannot run charon: it is not on PATH", 127)
+    version = capture(["rustc", "-vV"])
+    return f"{Path(charon_path).resolve(strict=True)}\n{version}\n"
+
+
+def target_directory(toolchain):
     """Where Charon's builds go, in a directory for each triple or backend. Cargo
     can reuse a build script's output across builds whose cfgs differ, such as
     `just ci`'s portable cross builds, leaving `rind_backend` naming another
@@ -188,12 +260,7 @@ def target_directory():
     path, with the compiler's `-vV` for a Charon outside Nix, changes with any of
     them.
     """
-    charon_path = shutil.which("charon")
-    if not charon_path:
-        raise Failed("cannot run charon: it is not on PATH", 127)
-    version = capture(["rustc", "-vV"])
-    key = host.sha256(f"{Path(charon_path).resolve(strict=True)}\n{version}\n")[:16]
-    return prepare_target(key)
+    return prepare_target(host.sha256(toolchain)[:16])
 
 
 def prepare_target(key):

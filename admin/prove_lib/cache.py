@@ -18,7 +18,6 @@ import fcntl
 import os
 import re
 import shlex
-import threading
 import time
 from pathlib import Path
 
@@ -33,6 +32,7 @@ ALLOWED = re.compile(r"https://|http://(localhost|127(\.[0-9]+){3}|\[::1\])(:[0-
 class Cache:
     def __init__(self):
         self.store = self.token = ""
+        self.read = os.environ.get("RIND_PROVE_NO_TRANSLATION_CACHE") != "1"
         self.curl = ["curl"]
         self.open(host.CACHE / "translations")
 
@@ -52,9 +52,9 @@ class Cache:
         takes effect without a restart.
 
         A run whose environment names the store reads it without a token, and
-        keeps what it reads apart from this host's own translations, so a run that
-        names none, such as the weekly full check on the same runner, still
-        translates from source.
+        keeps what it reads apart from this host's own translations.
+        RIND_PROVE_NO_TRANSLATION_CACHE=1 skips both local and remote reads
+        at both layers, even on a persistent runner.
         """
         directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "artifact-cache"
         url, token = directory / "url", directory / "token"
@@ -103,7 +103,9 @@ class Cache:
         entry = self.entry(key)
         partial = Path(f"{entry}.{os.getpid()}")
         host.fresh(dest)
-        archive = entry if entry.is_file() else partial if self.download(key, partial) else None
+        archive = None
+        if self.read:
+            archive = entry if entry.is_file() else partial if self.download(key, partial) else None
         if archive:
             if status_of(["tar", "-xzf", archive, "-C", dest]) == 0:
                 if archive == partial:
@@ -167,18 +169,16 @@ class Cache:
 # declares its type (`declare_templates` in admin/lean_dependencies.py), so this
 # records only directories Aeneas actually wrote.
 WROTE = OUT / "aeneas-wrote"
-recording = threading.Lock()
 
 
-def aeneas(cache, llbc, dest, options, command="aeneas"):
+def aeneas(cache, llbc, dest, options, version):
     """Run Aeneas on the `.llbc` file `llbc` into `dest`, through the cache.
 
     The key is the `.llbc`, hashed as `rooted_hash` hashes it, since Charon writes
     the destination's path into it; Aeneas's version; and the options. Charon
     lists one of its maps in another order on macOS than on Linux, so the two
-    share no entries. Charon itself runs every time: it costs little once its
-    target directory is warm, and the key would otherwise have to name every file
-    the crate's build reads.
+    share no entries. A Rust edit can miss the outer cache but leave the
+    extracted program unchanged, so keep this lookup on every outer miss.
 
     Each translation runs in one domain. Aeneas's default pool of OCaml domains
     writes the same Lean for some 15 times the CPU, so four at once contend: on a
@@ -187,7 +187,5 @@ def aeneas(cache, llbc, dest, options, command="aeneas"):
     """
     options = ["-sequential", *options]
     digest = host.rooted_hash([llbc]).split()[0]
-    key = host.sha256("\n".join([capture([command, "-version"]), *map(shlex.quote, options), digest, ""]))
-    cache.get(key, dest, lambda: run([command, *options, "-dest", dest, llbc]))
-    with recording, open(WROTE, "a") as file:
-        print(dest, file=file)
+    key = host.sha256("\n".join([version, *map(shlex.quote, options), digest, ""]))
+    cache.get(key, dest, lambda: run(["aeneas", *options, "-dest", dest, llbc]))

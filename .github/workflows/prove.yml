@@ -575,6 +575,7 @@ jobs:
       # Only `push` mode and branch dispatches read public translations.
       # `full`, `strict` and dispatches on main translate from source.
       ARTIFACT_CACHE_URL: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && 'https://artifacts.kixel.quest' || '' }}
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -688,6 +689,8 @@ jobs:
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    env:
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -16,6 +16,7 @@ import sys
 from tempfile import TemporaryDirectory
 import threading
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -40,7 +41,7 @@ class Scratch(unittest.TestCase):
         self.work = Path(directory.name)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.work)
-        environment = {name: value for name, value in os.environ.items() if name not in ("ARTIFACT_CACHE_URL", "CARGO_TARGET_DIR")}
+        environment = {name: value for name, value in os.environ.items() if name not in ("ARTIFACT_CACHE_URL", "CARGO_TARGET_DIR", "RIND_PROVE_NO_TRANSLATION_CACHE")}
         environment |= {"XDG_CONFIG_HOME": str(self.work / "config"), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
         for patch in (mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(host, "CACHE", self.work / "cache"),
                       mock.patch.object(lake, "CACHE", self.work / "cache")):
@@ -132,22 +133,98 @@ class Translations(Scratch):
         self.assertEqual(self.runs("damaged"), 2)
         self.assertEqual(Path("b/out").read_text(), "translated damaged\n")
 
-    def test_a_run_lists_the_directories_its_own_translations_wrote(self):
-        """From the cache too, and nothing that a failed translation left."""
-        aeneas = self.work / "aeneas"
-        aeneas.write_text('#!/usr/bin/env bash\n[[ $1 != -version ]] || exit 0\n[[ $2 != -fail ]] || exit 1\n'
-                          'echo >>aeneas.runs\necho translated >"${*: -2:1}/Funs.lean"\n')
-        aeneas.chmod(0o755)
-        cache.WROTE.parent.mkdir(parents=True)
-        cache.WROTE.touch()
-        Path("a.llbc").write_text("source\n")
-        for dest in ("lean-a", "lean-b"):
-            cache.aeneas(self.cache, "a.llbc", Path(dest), ["-backend", "lean"], aeneas)
+
+class Extractions(Scratch):
+    def setUp(self):
+        super().setUp()
+        host.OUT.mkdir(parents=True)
+        Path("target").mkdir()
+        Path("rind/src").mkdir(parents=True)
+        Path("proofs/extract").mkdir(parents=True)
+        Path(".cargo").mkdir()
+        Path("Cargo.toml").write_text("[profile.dev]\n")
+        Path("rind/Cargo.toml").write_text('[dependencies]\ndep = "1"\n')
+        Path("Cargo.lock").write_text('[[package]]\nname="dep"\nversion="1"\ndependencies=["child"]\n'
+                                     '[[package]]\nname="child"\nversion="1"\n')
+        for path in ("rind/src/lib.rs", "rind/build.rs", "rind/README.md", "proofs/extract/x86_64.toml"):
+            Path(path).touch()
+        self.translation = manifest.Translation("X86_64", "x86_64", "x86_64-unknown-linux-gnu", ("checking",))
+        self.wrappers = {"x86_64": ["crate::one"]}
+        self.charon = self.enterContext(mock.patch.object(extract, "charon", side_effect=self.write_llbc))
+        self.enterContext(mock.patch.object(extract, "checking_wrappers", return_value=self.wrappers))
+        self.enterContext(mock.patch.object(extract.normalize, "install"))
+        self.enterContext(mock.patch.object(manifest, "load", side_effect=lambda: [self.translation]))
+        for name, script in (("charon", "exit 1"), ("rustc", "echo rustc"),
+                             ("aeneas", '[[ $1 != -version ]] || exit 0\n[[ $1 == -sequential ]]\n'
+                              'echo >>aeneas.runs\n[[ ! -e fail ]]\necho translated >"${*: -2:1}/Funs.lean"')):
+            Path(name).write_text(f"#!/usr/bin/env bash\nset -eu\n{script}\n")
+            Path(name).chmod(0o755)
+        os.environ.update(PATH=f"{self.work}:{os.environ['PATH']}", RIND_PROVE_TRANSLATIONS="1")
+
+    def write_llbc(self, translation, target, checking):
+        (host.OUT / f"{translation.stem}.llbc").write_text("same program")
+
+    def translate(self, expected_charon, expected_aeneas=1):
+        dest = host.OUT / "lean-x86_64"
+        host.remove(dest)
+        extract.translate({"X86_64"})
+        self.assertEqual(cache.WROTE.read_text(), f"{dest}\n")
+        self.assertEqual((dest / "Funs.lean").read_text(), "translated\n")
+        self.assertEqual(self.charon.call_count, expected_charon)
+        self.assertEqual(len(Path("aeneas.runs").read_text().splitlines()), expected_aeneas)
+
+    def test_rust_edits_miss_but_the_same_program_reuses_aeneas(self):
+        self.translate(1)
+        Path("proofs/Test.lean").write_text("-- edit")
+        self.translate(1)
+        runs = 1
+        for name, edit in (("Cargo.toml", "opt-level=1"), ("rind/Cargo.toml", "# changed"),
+                           ("rind/src/lib.rs", "// edit"), ("rind/build.rs", "// edit"),
+                           ("Cargo.lock", 'checksum="changed"'), (".cargo/config.toml", "[build]"),
+                           ("proofs/extract/x86_64.toml", "# edit")):
+            with self.subTest(name=name):
+                with Path(name).open("a") as file:
+                    print(edit, file=file)
+                runs += 1
+                self.translate(runs)
+
+    def test_flags_and_wrappers(self):
+        self.translate(1)
+        os.environ["RUSTFLAGS"] = "--cfg changed"
+        self.translate(2)
+        self.translation = replace(self.translation, rustflags="--cfg fixed")
+        self.translate(3)
+        os.environ["RUSTFLAGS"] = "--cfg ignored"
+        self.translate(3)
+        os.environ["CARGO_ENCODED_RUSTFLAGS"] = "--cfg\x1fencoded"
+        self.translate(4)
+        os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = "2"
+        self.translate(5)
+        self.wrappers["x86_64"].append("crate::two")
+        self.translate(6)
+        self.translation = replace(self.translation, recdepth=4096)
+        self.translate(7, 2)
+
+    def test_bypass_runs_both_translators_and_never_lists_a_failed_one(self):
+        self.translate(1)
+        os.environ["RIND_PROVE_NO_TRANSLATION_CACHE"] = "1"
+        self.translate(2, 2)
+        Path("fail").touch()
         with self.assertRaises(Failed):
-            cache.aeneas(self.cache, "a.llbc", Path("lean-c"), ["-fail"], aeneas)
-        self.assertEqual(self.runs("aeneas"), 1)
-        self.assertEqual(cache.WROTE.read_text(), "lean-a\nlean-b\n")
-        self.assertEqual(Path("lean-b/Funs.lean").read_text(), "translated\n")
+            extract.translate({"X86_64"})
+        self.assertEqual(cache.WROTE.read_text(), "")
+
+    def test_source_change_during_charon_is_not_cached(self):
+        def edit(translation, target, checking):
+            self.write_llbc(translation, target, checking)
+            Path("rind/src/lib.rs").write_text("changed")
+        self.charon.side_effect = edit
+        with self.assertRaisesRegex(Failed, "Rust inputs changed"):
+            extract.translate({"X86_64"})
+        self.assertFalse(list(self.cache_files()))
+
+    def cache_files(self):
+        return (host.CACHE / "translations").glob("*.tar.gz")
 
 
 class Pipe:
@@ -300,6 +377,16 @@ class SharedStore(Scratch):
         self.assertEqual(self.translated["shared"], 1)
         for key in ("absent", "tokenless"):
             self.assertEqual((self.server.requests[f"GET {key}"], self.server.requests[f"PUT {key}"]), (1, 0))
+
+    def test_bypass_reads_neither_local_nor_remote_entries(self):
+        self.configure(url=True, token=True)
+        entries = self.run_with("local", "remote")
+        (entries / "remote.tar.gz").unlink()
+        self.server.requests.clear()
+        os.environ["RIND_PROVE_NO_TRANSLATION_CACHE"] = "1"
+        self.run_with("local", "remote")
+        self.assertEqual(self.translated, {"local": 2, "remote": 2})
+        self.assertFalse(any(request.startswith("GET ") for request in self.server.requests))
 
     def test_reading_only_excuses_no_failure(self):
         self.configure(named=self.url)
