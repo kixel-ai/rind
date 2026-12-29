@@ -863,7 +863,7 @@ theorem squeeze_batch_spec (h : RunsSha3) {X PK SK Sig : Type}
   have hMs : ∀ j < count.val, bv (s.val[j]!).val = seed (bv rho.val) L.val (done1.val + j) := by
     intro j hj
     rw [hsv j hj, hseeds j (by omega) (by have : done1.val < total.val := hlt; omega)]
-  step with shake8x_new_spec 168#usize (by decide) (LEN := 34#usize) (by decide) s
+  step with shake8x_new_spec h 168#usize (by decide) (LEN := 34#usize) (by decide) s
     ⟨by rw [hsl]; exact hc1.1, by rw [hsl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
   step with shake8x_squeeze_spec h (N := 840#usize) (by decide) (by decide) xof _ 0 hx _
     as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
