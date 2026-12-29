@@ -148,7 +148,7 @@ if "--lean-budget" in sys.argv and "LISTING" in os.environ:
     def signal_owner(pid, number):
         kill(pid, number)
         if number == signal.SIGUSR1:
-            # Wait for the driver's ps and keep it alive until the helper exits.
+            # Hold up the driver's listing of its processes until the helper exits.
             os.open(os.environ["LISTING"], os.O_WRONLY)
     os.kill = signal_owner
 sys.argv = [*sys.argv[1:], "--root", os.environ["FAKE_ROOT"]]
@@ -167,6 +167,7 @@ done
 """
 NEW = """
 import os, shutil, sys
+from pathlib import Path
 sys.path.insert(0, "admin")
 sys.dont_write_bytecode = True
 from prove_lib import host
@@ -176,25 +177,41 @@ try:
     host.on_signals()
     sys.stdin.readline()
     host.START -= int(os.environ["ELAPSED"])
-    host.hold_lean_host()
-    print("held", os.readlink(f"/proc/self/fd/{host.lean_slot}"), flush=True)
+    def hold():
+        host.hold_lean_host()
+        print("held", os.readlink(f"/proc/self/fd/{host.lean_slot}"), flush=True)
+    hold()
     while command := sys.stdin.readline().split():
         if command[0] == "release":
             host.release_lean_host()
             print("released", flush=True)
+        elif command[0] == "hold":
+            hold()
+        elif command[0] == "stubborn":
+            # Its parent ends at once, so only its own record finds it.
+            host.GRACE = 0.5
+            host.run(["bash", "-c", "(trap '' TERM; echo working; while :; do sleep 0.1; done) & wait"])
         elif command[0] == "capture":
-            os.environ["DRIVER"] = str(os.getpid())
+            listing, processes = Path(os.environ["LISTING"]), host.processes
+            def listed():
+                if listing.exists():
+                    with listing.open() as pipe:
+                        listing.unlink()
+                        pipe.read()
+                return processes()
+            host.processes = listed
             host.capture(["bash", "-c", "echo capturing >&2; exec tail -f /dev/null"])
         elif command[0] == "parallel":
-            children = host.children
-            def listing(pid):
-                if pid != os.getpid() and host.budget.returncode is None:
+            processes, calls = host.processes, []
+            def listed():
+                calls.append(None)
+                if len(calls) == 2:
                     # A worker is between STOP and CONT. Let the deadline fire.
                     print("stopped", flush=True)
                     assert host.budget.wait() == 0
-                return children(pid)
+                return processes()
             if command[1] == "term":
-                host.children = listing
+                host.processes = listed
             host.each(2, range(2), lambda _: host.run(["bash", "-c", "tail -f /dev/null & echo working; wait"]))
         elif command[0] == "prove":
             # A proof that never ends, whose failure the run would report.
@@ -559,22 +576,11 @@ def budget_starts_at_slot():
 
 
 def budget_during_capture():
-    """The driver's first ps must survive until the budget helper exits, even
-    when the deadline interrupts a command whose output the driver reads."""
+    """The budget helper leaves the driver to stop its own processes, even when
+    the deadline interrupts a command whose output the driver reads."""
     with Host() as host:
         listing = host.root / "listing"
         os.mkfifo(listing)
-        write(host.root / "ps", f"""#!{sys.executable}
-import os, sys
-from pathlib import Path
-listing = Path(os.environ["LISTING"])
-if str(os.getppid()) == os.environ.get("DRIVER") and listing.exists():
-    with listing.open() as pipe:
-        listing.unlink()
-        pipe.read()
-os.execv({shutil.which("ps")!r}, sys.argv)
-""")
-        (host.root / "ps").chmod(0o755)
         run = start(host, "lean", env={"LISTING": str(listing)})
         run.say("capture", "capturing")
         host.clock(4 * HOUR)
@@ -597,6 +603,32 @@ def parallel_cleanup():
             host.clock(4 * HOUR)
             run.expect_exit(status)
             start(host, "lean")
+
+
+def ignored_term():
+    """A process that ignores SIGTERM is killed, so it does not keep the slot."""
+    with Host() as host:
+        run = start(host, "lean")
+        run.say("stubborn", "working")
+        run.process.terminate()
+        run.expect_exit(143)
+        start(host, "lean")
+
+
+def budget_per_slot():
+    """A budget ends with its slot, and the next slot starts another."""
+    with Host() as host:
+        run = start(host, "lean")
+        host.clock(3 * HOUR)
+        run.expect_unchanged()
+        run.release()
+        host.clock(5 * HOUR)
+        run.process.stdin.write("hold\n")
+        run.expect_held("lean")
+        host.clock(9 * HOUR - 1)
+        run.expect_unchanged()
+        host.clock(9 * HOUR)
+        run.expect_exit(124, "timed out while proving")
 
 
 def gives_up_waiting():
@@ -644,7 +676,7 @@ if sys.platform == "linux":
         for scenario in [
             *map(pool.submit, (three_runs, scaled_slots, aggregate_growth, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
-                                budget_during_capture, parallel_cleanup, gives_up_waiting, own_status, stopped_proof)),
+                                budget_during_capture, parallel_cleanup, ignored_term, budget_per_slot, gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the proofs may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

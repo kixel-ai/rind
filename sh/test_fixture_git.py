@@ -104,6 +104,13 @@ class Outer(unittest.TestCase):
             first = pool.submit(checkout, "one", rev)
             checkout("two")
             first.result()
+        # A dirty entry is replaced whole, and what a killed fetch left goes.
+        (entry / "stray").touch()
+        orphan = entry.with_name(f".openssl@{rev}.partial")
+        orphan.mkdir()
+        checkout("two")
+        self.assertFalse((entry / "stray").exists())
+        self.assertEqual([path.name for path in entry.parent.iterdir() if path.suffix != ".lock"], [entry.name])
         bare.rename(self.scratch / "offline")
         checkout("one", rev)
         checkout("three")

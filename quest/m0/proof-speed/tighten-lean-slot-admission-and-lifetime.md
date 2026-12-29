@@ -4,7 +4,7 @@
 
 Update Lake elaboration and kernel-replay worker-sizing formulas in `admin/prove_lib/{lake,replay,host}.py` and `admin/lean_cache.py` (folding in the former `kernel-replay-memory-admission` formula refresh) and supersede `sh/memory-cap.sh`'s `32G/40G/8G` defaults, `admin/memory-budget`'s `48 GiB / 16 CPUs` per-slot reservation, and `admin/prove_lib/host.py`'s hardcoded 8-slot ceiling with measurement-backed full and scoped `--changed` tiers — including safe escalation to a full-tier scope if a scoped run triggers `check_verdicts() == "rerun"`.
 
-Non-goals: weakening cgroup OOM protection, kernel replay, or `admin/memory-budget-test` invariants; narrowing `hold_lean_host()` or parallelizing post-build checks (already landed in [#3148](https://github.com/kixel-ai/rind/pull/3148); remaining lock/signal bugs owned by [harden-prove-signals-and-locks](/quest/m0/proof-speed/harden-prove-signals-and-locks.md)); releasing the Lean slot before `check_verdicts()` without charging its memory; removing `sh/prove.sh`'s preflight checks added in `#3050`; or modifying `kixel-ai/quest`.
+Non-goals: weakening cgroup OOM protection, kernel replay, or `admin/memory-budget-test` invariants; narrowing `hold_lean_host()` or parallelizing post-build checks (already landed in [#3148](https://github.com/kixel-ai/rind/pull/3148)); releasing the Lean slot before `check_verdicts()` without charging its memory; removing `sh/prove.sh`'s preflight checks added in `#3050`; or modifying `kixel-ai/quest`.
 
 ## Plan
 
@@ -36,4 +36,3 @@ Implementation guidance:
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof speedup epic
-- [Fix admin/prove timeout signal race, Lake/VG lock gaps, and cold-deps slot admission](/quest/m0/proof-speed/harden-prove-signals-and-locks.md) - fixes `hold_lean_host` / cold `lean_deps` and `post_build_checks` concurrency bugs first

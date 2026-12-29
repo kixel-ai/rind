@@ -9,6 +9,7 @@ from importlib.machinery import SourceFileLoader
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import cli, host, lean, manifest, normalize, session
+from prove_lib import cli, host, lean, manifest, normalize, session, vg
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -210,32 +211,94 @@ class LeanSchedulingTests(unittest.TestCase):
         self.enterContext(patch.object(host, "OUT", self.work))
         self.enterContext(patch.object(host, "held", {}))
         self.enterContext(patch.object(lean, "say"))
+        self.enterContext(patch.dict(os.environ))
+        for name in ("LEAN_NUM_THREADS", "RIND_PROVE_BUILD_THREADS"):
+            os.environ.pop(name, None)
 
     def tearDown(self):
         for fd in host.held.values():
             os.close(fd)
 
-    def test_a_slot_holder_can_take_lake_while_the_build_waits(self):
-        # Another command already owns the only slot. Probe with a separate
-        # descriptor so an inversion fails immediately instead of deadlocking.
-        def other_command():
-            with (self.work / "lake.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    def other_command(self):
+        # Probe with a separate descriptor so an inversion fails immediately
+        # instead of deadlocking.
+        with (self.work / "lake.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-        def lake_held(*args):
-            with self.assertRaises(BlockingIOError):
-                other_command()
+    def lake_held(self, *args, **options):
+        with self.assertRaises(BlockingIOError):
+            self.other_command()
 
-        def take_slot():
-            deps.assert_called_once()
-            other_command()
+    def steps(self, warm):
+        """What a scoped build does, in order, where the dependencies are cached or
+        not. Whoever has the slot can take `lake` whenever this run asks for it."""
+        steps, slot = [], []
 
-        with patch.object(lean.lake, "lean_deps", side_effect=lake_held) as deps, \
-                patch.object(host, "hold_lean_host", side_effect=take_slot) as slot, \
-                patch.object(lean.lake, "build", side_effect=lake_held) as build:
+        def lock_free_slot():
+            if not slot:
+                self.other_command()
+                slot.append(True)
+                steps.append("slot")
+
+        def step(name, status=None):
+            def ran(*args, **options):
+                self.lake_held()
+                steps.append(name)
+                return status
+            return ran
+
+        with patch.object(host, "CACHE", self.work), patch.object(host, "hold_lean_host", side_effect=lock_free_slot), \
+                patch.object(lean.lake, "CACHE", self.work), patch.object(lean.lake, "lean_packages", side_effect=lambda action: steps.append(action)), \
+                patch.object(lean.lake, "status_of", side_effect=step("check", 0 if warm else 3)), \
+                patch.object(lean.lake, "run", side_effect=step("fetch")), patch.object(lean.lake, "build", side_effect=step("build")):
             lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
-            slot.assert_called_once()
-            build.assert_called_once()
+        return steps
+
+    def test_only_cold_dependencies_wait_for_the_slot(self):
+        self.assertEqual(self.steps(warm=True), ["restore", "check", "save", "slot", "build"])
+        self.assertEqual(self.steps(warm=False), ["restore", "check", "slot", "check", "fetch", "fetch", "build", "save", "build"])
+
+    def test_the_release_check_holds_lake(self):
+        def deps():
+            host.hold("lake")
+
+        for modules in ([], ["RindIsa.Rust"]):
+            with self.subTest(modules), patch.object(lean, "run"), patch.object(lean, "translate"), patch.object(lean, "write_vectors"), \
+                    patch.object(lean.lake, "lean_deps", side_effect=deps), patch.object(host, "hold_lean_host") as slot, \
+                    patch.object(lean.isa, "rind_isa", side_effect=self.lake_held) as check, \
+                    patch.object(lean.isa, "drop_code", side_effect=self.lake_held) as drops:
+                proof = lean.Lean(cli.parse(["lean", *modules]))
+                with patch.object(proof, "key"), patch.object(proof, "prove_all", side_effect=lambda *_: self.other_command()) as rest:
+                    proof.prove()
+                check.assert_called_once()
+                self.assertEqual((drops.called, slot.called, rest.called), (bool(modules), bool(modules), not modules))
+
+    def test_vg_holds_lake_only_while_it_builds(self):
+        with patch.object(vg, "run"), patch.object(vg, "DIR", self.work / "vg"), patch("platform.machine", return_value="x86_64"), \
+                patch.object(vg.lake, "build", side_effect=self.lake_held) as build, \
+                patch.object(vg.lake, "olean_audit", side_effect=self.lake_held) as audit, \
+                patch.object(host, "status_of", side_effect=lambda *_: self.other_command()), \
+                patch.object(vg, "check_bytes", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            vg.main(cli.parse(["vg"]))
+        build.assert_called_once()
+        audit.assert_called_once()
+
+    def test_post_build_checks_keep_to_the_build_s_threads(self):
+        proof = lean.Lean(cli.parse(["lean"]))
+        for environment, want in [({}, 4), ({"LEAN_NUM_THREADS": "3"}, 3), ({"LEAN_NUM_THREADS": "3", "RIND_PROVE_BUILD_THREADS": "2"}, 2)]:
+            with self.subTest(environment), patch.dict(os.environ), patch.object(host, "cpus", return_value=64), \
+                    patch.object(host, "memory_gib", return_value=512), patch.object(host, "each") as each, \
+                    patch.object(lean.lean_cache, "libraries", return_value=[]):
+                os.environ.update(environment)
+                proof.post_build_checks()
+                self.assertEqual(each.call_args.args[0], want)
+
+    def test_a_failed_listing_leaves_nothing_frozen(self):
+        with subprocess.Popen(["sleep", "60"]) as process:
+            self.addCleanup(process.kill)
+            with patch.object(host, "processes", side_effect=OSError("no /proc")), self.assertRaises(OSError):
+                host.stop_tree(process.pid, signal.SIGTERM, {})
+            self.assertEqual(process.wait(10), -signal.SIGTERM)
 
     def test_a_failing_post_build_check_stops_before_replay(self):
         proof = lean.Lean(cli.parse(["lean", "Rind"]))

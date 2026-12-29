@@ -72,7 +72,6 @@ def update(run):
         # In the order every other run takes them.
         host.release("lake")
         host.hold_lean_host()
-        host.hold("lake")
         lake.lean_deps()
     # The listings and certificates change together or not at all, or `--check`
     # would pass on listings whose certificates never followed.

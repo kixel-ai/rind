@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -104,42 +105,85 @@ def python(*args, **options):
     run([sys.executable, *args], **options)
 
 
-def children(pid):
-    listing = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
-    return [int(child) for child, parent in map(str.split, listing.splitlines()) if int(parent) == pid]
+def processes():
+    """Every process's parent, state and start time, by its id. An id whose start
+    time changed is another process. Linux's come from /proc, not from a `ps` that
+    a signal to this run's process group could also kill."""
+    found = {}
+    if platform.system() == "Linux":
+        for entry in filter(str.isdigit, os.listdir("/proc")):
+            # One may exit at any point of this.
+            with suppress(FileNotFoundError, ProcessLookupError):
+                # Its name may hold spaces and parentheses.
+                fields = Path("/proc", entry, "stat").read_bytes().rpartition(b")")[2].split()
+                found[int(entry)] = int(fields[1]), fields[0].decode(), fields[19].decode()
+        return found
+    listing = subprocess.run(["ps", "-Ao", "pid=,ppid=,state=,lstart="], capture_output=True, text=True, check=True).stdout
+    for line in listing.splitlines():
+        pid, parent, state, started = line.split(None, 3)
+        found[int(pid)] = int(parent), state[0], started
+    return found
 
 
-def stop_tree(pid):
-    """Stop process `pid` and everything it started. Each is stopped before its
-    children are listed, so none starts another, and resumed once it has a
-    pending TERM."""
+def stop_tree(pid, number, stopped):
+    """Send `number` to process `pid` and everything it started, and record in
+    `stopped` when each started. Each is stopped before its children are listed, so
+    none starts another, and resumed once it has the signal pending, or a lock it
+    inherited would stay held."""
     try:
         os.kill(pid, signal.SIGSTOP)
-        for child in children(pid):
-            stop_tree(child)
-        os.kill(pid, signal.SIGTERM)
-        os.kill(pid, signal.SIGCONT)
     except ProcessLookupError:
-        pass
+        return
+    try:
+        listing = processes()
+        if pid in listing:
+            stopped[pid] = listing[pid][2]
+        for child in [child for child, (parent, *_) in listing.items() if parent == pid]:
+            stop_tree(child, number, stopped)
+    finally:
+        with suppress(ProcessLookupError):
+            os.kill(pid, number)
+            os.kill(pid, signal.SIGCONT)
+
+
+# How long what a run stops has to clean up before it is killed, as for
+# `docker stop`. Lean, Lake, and Cargo end at once.
+GRACE = 10
+
+
+def left_of(stopped, seconds):
+    """Those of `stopped` that still run after up to `seconds`."""
+    deadline = time.monotonic() + seconds
+    while True:
+        listing = processes()
+        left = [pid for pid, started in stopped.items()
+                if pid in listing and listing[pid][2] == started and listing[pid][1] != "Z"]
+        if not left or time.monotonic() >= deadline:
+            return left
+        time.sleep(0.05)
 
 
 def stop_all():
     """Stop every process this run started and wait for them, so none outlives it
-    holding a lock it inherited."""
+    holding a lock it inherited. Kill those that ignore it."""
     global stopping
-    # A second signal must not end this between a worker's STOP and CONT,
-    # which would leave it stopped and holding its lock.
+    # A second signal must not end this before every process has its own.
     for number in (*ENDING, signal.SIGUSR1):
         signal.signal(number, lambda *_: None)
     with registry:
         stopping = True
-        processes = list(running)
-    for child in children(os.getpid()):
+        started = list(running)
+    stopped = {}
+    for child, (parent, *_) in processes().items():
         # The budget's process sees this run end.
-        if budget is None or child != budget.pid:
-            stop_tree(child)
-    for process in processes:
+        if parent == os.getpid() and (budget is None or child != budget.pid):
+            stop_tree(child, signal.SIGTERM, stopped)
+    killed = {}
+    for pid in left_of(stopped, GRACE):
+        stop_tree(pid, signal.SIGKILL, killed)
+    for process in started:
         process.wait()
+    left_of(killed, GRACE)
 
 
 ENDING = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
@@ -288,7 +332,7 @@ def budget_minutes():
 
 
 def start_lean_budget():
-    """Start that budget, once. At its end `admin/memory-budget --lean-budget`
+    """Start that budget, once a slot. At its end `admin/memory-budget --lean-budget`
     signals this run to stop its commands and exit 124, unlike a failed proof."""
     global budget
     if budget:
@@ -304,6 +348,20 @@ def start_lean_budget():
     budget = subprocess.Popen(
         [sys.executable, str(ROOT / "admin/memory-budget"), "--lean-budget", str(minutes), str(os.getpid())],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+
+
+def stop_lean_budget():
+    """End that budget, so it neither stops what follows the slot nor covers for
+    the next slot's."""
+    global budget
+    if budget is None:
+        return
+    # It may signal until it is gone. Not SIG_IGN, which a command would inherit.
+    signal.signal(signal.SIGUSR1, lambda *_: None)
+    # On SIGTERM it would report that the run was stopped from outside.
+    budget.kill()
+    budget.wait()
+    budget = None
 
 
 def hold_lean_host():
@@ -363,6 +421,7 @@ def hold_lean_host():
 
 def release_lean_host():
     global lean_slot
+    stop_lean_budget()
     if lean_slot is not None:
         fcntl.flock(lean_slot, fcntl.LOCK_UN)
         os.close(lean_slot)

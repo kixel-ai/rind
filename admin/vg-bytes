@@ -143,7 +143,7 @@ def compile_vg(vg, arch, out):
     """Compiles VG's crate of naked functions for `arch` into one object, every
     function kept."""
     target = out / "target"
-    subprocess.run(["cargo", "rustc", "-q", "-p", f"verified-garbage-asm-{arch}", "--release",
+    subprocess.run(["cargo", "rustc", "--locked", "-q", "-p", f"verified-garbage-asm-{arch}", "--release",
                     "--target", TRIPLE[arch], "--target-dir", str(target), "--",
                     "--emit=obj", "-C", "codegen-units=1", "-C", "link-dead-code"],
                    cwd=vg, check=True)

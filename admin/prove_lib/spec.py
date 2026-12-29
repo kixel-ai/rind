@@ -46,11 +46,11 @@ def build_server():
 
 
 def build_models():
-    host.hold("lake")
     lake.lean_deps()
     jobs = host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(2, 4, 8))
     lake.build(MODELS, env=dict(os.environ, LEAN_NUM_THREADS=str(jobs)))
     lake.olean_audit(MODELS.values())
+    host.release_lean_host()
     print(capture(["admin/spec-tests/check-core-models", "coverage"], input=driver(["--list-core-models"], capture) + "\n"))
 
 

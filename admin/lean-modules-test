@@ -653,7 +653,7 @@ if __name__ == "__main__":
     host.release("lean")
     standalone = lambda: scoped(["RindIsa.Rust"], changed="").prove()  # noqa: E731
     with (open(root / ".tmp/prove/lean.lock", "w") as lock, mock.patch.object(lean, "run"), mock.patch.object(host, "hold_lean_host"),
-          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps"),
+          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps", lambda: host.hold("lake")),
           mock.patch.object(isa, "drop_code", lambda: reached(listing.read_text()))):
         fcntl.flock(lock, fcntl.LOCK_EX)
         flock = fcntl.flock
