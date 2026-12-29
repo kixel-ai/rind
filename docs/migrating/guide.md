@@ -395,12 +395,18 @@ encryption.
 | `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
 
-An `rsa::PublicKey` takes a modulus of 1024 to 8192 bits and no algorithm.
-`verify` takes the algorithm, and refuses a modulus below its floor with
-`Error::KeyRejected` before it reads the signature, as aws-lc-rs refuses it
-as it verifies. An RSA key's bytes are always its PKCS#1 DER.
-`from_spki` refuses an algorithm (`rsaEncryption`, `id-RSAES-OAEP`, or
-`id-ea-rsa`) with parameters other than `NULL` or none, which aws-lc ignores.
+An `rsa::KeyPair` takes a modulus of 2048 to 8192 bits. Its PKCS#8 and an
+`rsa::PublicKey`'s SPKI loaders accept `rsaEncryption` and `id-ea-rsa` with
+parameters of `NULL` or none. They reject `id-RSAES-OAEP`, which is reserved
+for `rsa::DecryptingKey` and `rsa::EncryptingKey`. An RSA key's bytes are
+always its PKCS#1 DER. `rsa::PublicKey::verify` takes the algorithm and
+refuses a modulus below its floor with `Error::KeyRejected` before it reads
+the signature, as aws-lc-rs refuses it as it verifies.
+
+The `rsa::legacy` loaders are for adapters that must preserve an upstream
+compatibility surface. They include ring's 2047-bit `rsaEncryption` loader
+and aws-lc-rs's permissive OAEP-identifier loader. Direct callers should use
+the strict loaders above.
 
 Every RSA-OAEP decryption failure, a ciphertext of the wrong length, not
 below the modulus, or with bad padding, is `Error::DecryptFailed`, as

@@ -29,6 +29,12 @@ use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
 use crate::{once::OnceBox, rand, sealed};
 
+/// Refuses a modulus outside 2048 to 8192 bits, as aws-lc-rs does for its
+/// encryption-only public key.
+fn check_bits(bits: usize) -> Result<(), KeyRejected> {
+    refused::rsa_size(2048, bits).map_or(Ok(()), Err)
+}
+
 /// An RSA key size.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,11 +71,6 @@ impl KeySize {
     }
 }
 
-/// Refuses a modulus outside 2048 to 8192 bits, as aws-lc-rs does.
-fn check_bits(bits: usize) -> Result<(), KeyRejected> {
-    refused::rsa_size(2048, bits).map_or(Ok(()), Err)
-}
-
 /// An RSA private key and its public key, for signing.
 #[derive(Clone)]
 pub struct KeyPair {
@@ -82,7 +83,6 @@ impl sealed::Sealed for KeyPair {}
 impl KeyPair {
     fn new(key: rind::rsa::KeyPair) -> Result<Self, KeyRejected> {
         let public_key = key.public_key();
-        check_bits(public_key.modulus_bits())?;
         let public = PublicKey::from_rind(public_key);
         Ok(Self {
             key: Arc::new(key),
@@ -98,7 +98,7 @@ impl KeyPair {
 
     /// Loads a PKCS#8 v1 RSA private key.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
-        rind::rsa::KeyPair::from_pkcs8(pkcs8)
+        rind::rsa::legacy::key_pair_from_pkcs8_oaep(pkcs8)
             .map_err(|error| refused::pkcs8(Wanted::Rsa(2048), pkcs8).because(error))
             .and_then(Self::new)
     }

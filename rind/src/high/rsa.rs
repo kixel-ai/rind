@@ -23,19 +23,25 @@ pub(crate) const MAX_SPKI_LEN: usize = MAX_PUBLIC_KEY_LEN + 96;
 /// after its version and algorithm identifier.
 pub(crate) const MAX_PKCS8_LEN: usize = SigningKey::MAX_PKCS1_BUFFER_LEN + 64;
 
-/// The algorithms an RSA key's `SubjectPublicKeyInfo` or PKCS#8 may name,
-/// all for the same key, as aws-lc takes them: `rsaEncryption`, RFC 4055's
-/// `id-RSAES-OAEP`, and X.509's `id-ea-rsa`.
-///
-/// A macro rather than a `static` or `const`, whose references Aeneas cannot
-/// translate, so `proofs/` can prove RSA key loading.
+/// The algorithms an RSA signing key's `SubjectPublicKeyInfo` or PKCS#8 may
+/// name.  A macro rather than a `static` or `const`, whose references Aeneas
+/// cannot translate, so `proofs/` can prove RSA key loading.
 macro_rules! key_algorithms {
-    () => {
+    (signing) => {
+        [
+            &$crate::high::asn1::oid::rsaEncryption,
+            &$crate::high::asn1::oid::id_ea_rsa,
+        ]
+    };
+    (encryption) => {
         [
             &$crate::high::asn1::oid::rsaEncryption,
             &$crate::high::asn1::oid::id_RSAES_OAEP,
             &$crate::high::asn1::oid::id_ea_rsa,
         ]
+    };
+    (rsa_encryption) => {
+        [&$crate::high::asn1::oid::rsaEncryption]
     };
 }
 pub(crate) use key_algorithms;
@@ -67,11 +73,52 @@ fn public_exponent(e: &[u8]) -> Result<u64, Error> {
 /// also takes.
 fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
-    if !spki.algorithm.algorithm.is_one_of(&key_algorithms!()) {
+    if !spki
+        .algorithm
+        .algorithm
+        .is_one_of(&key_algorithms!(signing))
+    {
         return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
     }
     // Apart from the algorithm's check, which Aeneas cannot join with this
     // one.
+    match spki.algorithm.parameters {
+        None | Some(asn1::Any::Null(asn1::Null)) => {}
+        _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
+    }
+    pkcs1_components(spki.subjectPublicKey.as_octets())
+}
+
+/// As [`spki_components`], for an RSA-OAEP encryption key.  Encryption keys
+/// may name `id-RSAES-OAEP` in addition to the identifiers accepted by signing
+/// keys.
+fn spki_components_encryption(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
+    if !spki
+        .algorithm
+        .algorithm
+        .is_one_of(&key_algorithms!(encryption))
+    {
+        return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
+    }
+    match spki.algorithm.parameters {
+        None | Some(asn1::Any::Null(asn1::Null)) => {}
+        _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
+    }
+    pkcs1_components(spki.subjectPublicKey.as_octets())
+}
+
+/// As [`spki_components`], for ring's legacy RSA loader, which accepts only
+/// the `rsaEncryption` identifier.
+fn spki_components_rsa_encryption(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
+    if !spki
+        .algorithm
+        .algorithm
+        .is_one_of(&key_algorithms!(rsa_encryption))
+    {
+        return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
+    }
     match spki.algorithm.parameters {
         None | Some(asn1::Any::Null(asn1::Null)) => {}
         _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
@@ -150,6 +197,24 @@ impl VerifyingKey {
         // A `match` rather than `?` on the borrowed pair, whose translation
         // `proofs/` cannot check. The compiled code is the same.
         match spki_components(bytes) {
+            Ok((n, e)) => Self::from_unsigned(n, e),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Decodes an RSA encryption public key from SubjectPublicKeyInfo DER.
+    pub(crate) fn from_spki_der_encryption(bytes: &[u8]) -> Result<Self, Error> {
+        let _entry = Entry::new_public();
+        match spki_components_encryption(bytes) {
+            Ok((n, e)) => Self::from_unsigned(n, e),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Decodes an RSA public key from ring's legacy `rsaEncryption` SPKI.
+    pub(crate) fn from_spki_der_rsa_encryption(bytes: &[u8]) -> Result<Self, Error> {
+        let _entry = Entry::new_public();
+        match spki_components_rsa_encryption(bytes) {
             Ok((n, e)) => Self::from_unsigned(n, e),
             Err(err) => Err(err),
         }
@@ -554,7 +619,31 @@ fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
 /// algorithm must be one of [`key_algorithms!`] with `NULL` parameters, as
 /// aws-lc requires, and which holds no public key.
 fn pkcs8_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
-    let key = pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?;
+    let key = pkcs8::Key::decode(
+        bytes,
+        &key_algorithms!(signing),
+        Some(asn1::Any::Null(asn1::Null)),
+    )?;
+    private_components(key.v1_private_key()?)
+}
+
+/// As [`pkcs8_private_components`], for an RSA-OAEP encryption key.
+fn pkcs8_private_components_encryption(bytes: &[u8]) -> Result<Components<'_>, Error> {
+    let key = pkcs8::Key::decode(
+        bytes,
+        &key_algorithms!(encryption),
+        Some(asn1::Any::Null(asn1::Null)),
+    )?;
+    private_components(key.v1_private_key()?)
+}
+
+/// As [`pkcs8_private_components`], for ring's legacy `rsaEncryption` loader.
+fn pkcs8_private_components_rsa_encryption(bytes: &[u8]) -> Result<Components<'_>, Error> {
+    let key = pkcs8::Key::decode(
+        bytes,
+        &key_algorithms!(rsa_encryption),
+        Some(asn1::Any::Null(asn1::Null)),
+    )?;
     private_components(key.v1_private_key()?)
 }
 
@@ -702,6 +791,18 @@ impl SigningKey {
     pub(crate) fn from_pkcs8_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
         Self::from_unsigned(&pkcs8_private_components(bytes)?)
+    }
+
+    /// Decodes an RSA encryption private key from PKCS#8 DER.
+    pub(crate) fn from_pkcs8_der_encryption(bytes: &[u8]) -> Result<Self, Error> {
+        let _entry = Entry::new_secret();
+        Self::from_unsigned(&pkcs8_private_components_encryption(bytes)?)
+    }
+
+    /// Decodes an RSA private key from ring's legacy `rsaEncryption` loader.
+    pub(crate) fn from_pkcs8_der_rsa_encryption(bytes: &[u8]) -> Result<Self, Error> {
+        let _entry = Entry::new_secret();
+        Self::from_unsigned(&pkcs8_private_components_rsa_encryption(bytes)?)
     }
 
     /// Returns the matching public key.
@@ -1800,10 +1901,13 @@ mod tests {
         }
 
         let pkcs8 = include_bytes!("rsa/rsa2048.pkcs8.der");
-        let inner =
-            pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
-                .unwrap()
-                .private_key();
+        let inner = pkcs8::Key::decode(
+            pkcs8,
+            &key_algorithms!(signing),
+            Some(asn1::Any::Null(asn1::Null)),
+        )
+        .unwrap()
+        .private_key();
         let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
         let mut der = pkcs8.to_vec();
         mark(&mut der[start..start + inner.len()]);

@@ -721,22 +721,21 @@ mod rsa {
         }
     }
 
-    /// aws-lc refuses a 2047-bit private key, which rind loads, as two
-    /// 1024-bit primes give it the strength of 2048 bits and ring loads it;
-    /// rind-aws-lc-rs refuses it as aws-lc-rs does.
+    /// The direct rind loader refuses a 2047-bit private key, while ring's
+    /// compatibility loader retains the key that ring 0.17 accepts.
     #[test]
     fn loads_2047_bit_private_key() {
         let private = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
         assert!(KeyPair::from_pkcs8(private).is_err());
-        let ours = RsaKeyPair::from_pkcs8(private).unwrap();
+        let ours = rind::rsa::legacy::key_pair_from_pkcs8(private).unwrap();
         // OpenSSL drew its primes at 1024 and 1023 bits, so ring refuses it.
-        assert_eq!(ours.prime_bits(), [1024, 1023]);
+        assert_eq!(rind::rsa::legacy::prime_bits(&ours), [1024, 1023]);
         assert!(ours.sign(&sign::PKCS1_SHA256, b"message").is_ok());
         // One bit less, with two 1023-bit primes, both refuse.
         let too_small = include_bytes!("../../rind/src/high/rsa/rsa2046.der");
         assert!(aws_lc_rs::rsa::KeyPair::from_der(too_small).is_err());
         assert!(matches!(
-            RsaKeyPair::from_pkcs1(too_small),
+            rind::rsa::legacy::key_pair_from_pkcs1(too_small),
             Err(Error::KeyRejected(_))
         ));
         // The public key parses, as a legacy algorithm verifies with it,
@@ -1004,49 +1003,86 @@ mod rsa {
             };
             let key = [&[0][..], pkcs1].concat();
 
-            // Each form, whether rind takes it, and whether aws-lc-rs does.
-            let cases: [(&str, Vec<u8>, bool, bool); 14] = [
-                ("canonical", spki(&rsa_null, &key), true, true),
-                ("no parameters", spki(&rsa_encryption, &key), true, true),
-                ("id-RSAES-OAEP", spki(&null(&RSAES_OAEP), &key), true, true),
+            // Each form, whether the OAEP and signing loaders take it, and
+            // whether aws-lc-rs does.
+            let cases: [(&str, Vec<u8>, bool, bool, bool); 14] = [
+                ("canonical", spki(&rsa_null, &key), true, true, true),
+                (
+                    "no parameters",
+                    spki(&rsa_encryption, &key),
+                    true,
+                    true,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP",
+                    spki(&null(&RSAES_OAEP), &key),
+                    true,
+                    false,
+                    true,
+                ),
                 (
                     "id-RSAES-OAEP, no parameters",
                     spki(&RSAES_OAEP, &key),
                     true,
+                    false,
                     true,
                 ),
                 (
                     "id-RSAES-OAEP, default RSAES-OAEP-params",
                     spki(&[&RSAES_OAEP[..], &[0x30, 0x00]].concat(), &key),
                     false,
+                    false,
                     true,
                 ),
-                ("id-ea-rsa", spki(&null(&EA_RSA), &key), true, true),
-                ("id-ea-rsa, no parameters", spki(&EA_RSA, &key), true, true),
+                ("id-ea-rsa", spki(&null(&EA_RSA), &key), true, true, true),
+                (
+                    "id-ea-rsa, no parameters",
+                    spki(&EA_RSA, &key),
+                    true,
+                    true,
+                    true,
+                ),
                 (
                     "empty-sequence parameters",
                     spki(&[&rsa_encryption[..], &[0x30, 0x00]].concat(), &key),
                     false,
+                    false,
                     true,
                 ),
-                ("RSASSA-PSS", spki(&null(&RSASSA_PSS), &key), false, false),
-                ("EC", spki(&null(&ec_public_key), &key), false, false),
+                (
+                    "RSASSA-PSS",
+                    spki(&null(&RSASSA_PSS), &key),
+                    false,
+                    false,
+                    false,
+                ),
+                ("EC", spki(&null(&ec_public_key), &key), false, false, false),
                 (
                     "unused bits",
                     spki(&rsa_null, &[&[1][..], pkcs1].concat()),
                     false,
                     false,
+                    false,
                 ),
-                ("empty bit string", spki(&rsa_null, &[]), false, false),
+                (
+                    "empty bit string",
+                    spki(&rsa_null, &[]),
+                    false,
+                    false,
+                    false,
+                ),
                 (
                     "trailing data",
                     [spki(&rsa_null, &key), vec![0]].concat(),
+                    false,
                     false,
                     true,
                 ),
                 (
                     "trailing key data",
                     spki(&rsa_null, &[&key[..], &[0]].concat()),
+                    false,
                     false,
                     false,
                 ),
@@ -1064,14 +1100,14 @@ mod rsa {
                 )
                 .unwrap();
 
-            for (case, der, ours_take, theirs_take) in &cases {
+            for (case, der, oaep_take, signing_take, theirs_take) in &cases {
                 assert_eq!(
                     PublicEncryptingKey::from_der(der).is_ok(),
                     *theirs_take,
                     "{case}"
                 );
                 let ours = EncryptingKey::from_spki(&ours::OAEP_SHA256, der);
-                assert_eq!(ours.is_ok(), *ours_take, "{case}: {ours:?}");
+                assert_eq!(ours.is_ok(), *oaep_take, "{case}: {ours:?}");
                 if let Ok(ours) = ours {
                     assert_eq!(ours.as_ref(), pkcs1, "{case}");
                 }
@@ -1080,7 +1116,7 @@ mod rsa {
                     .verify(message, &signature);
                 assert_eq!(theirs.is_ok(), *theirs_take, "{case}");
                 let ours = ours::PublicKey::from_spki(der);
-                assert_eq!(ours.is_ok(), *ours_take, "{case}: {ours:?}");
+                assert_eq!(ours.is_ok(), *signing_take, "{case}: {ours:?}");
                 if let Ok(ours) = ours {
                     assert_eq!(ours.as_ref(), pkcs1, "{case}");
                     ours.verify(&verify::PKCS1_SHA256, message, &signature)
@@ -1114,49 +1150,58 @@ mod rsa {
             };
             let null = |oid: &[u8]| [oid, &[0x05, 0x00]].concat();
 
-            // Each algorithm identifier, and whether both sides take it.
-            let cases: [(&str, Vec<u8>, bool); 9] = [
-                ("rsaEncryption", null(&RSA_ENCRYPTION), true),
+            // Each algorithm identifier, and whether the OAEP and signing
+            // loaders take it.
+            let cases: [(&str, Vec<u8>, bool, bool); 9] = [
+                ("rsaEncryption", null(&RSA_ENCRYPTION), true, true),
                 (
                     "rsaEncryption, no parameters",
                     RSA_ENCRYPTION.to_vec(),
                     false,
+                    false,
                 ),
-                ("id-RSAES-OAEP", null(&RSAES_OAEP), true),
-                ("id-RSAES-OAEP, no parameters", RSAES_OAEP.to_vec(), false),
+                ("id-RSAES-OAEP", null(&RSAES_OAEP), true, false),
+                (
+                    "id-RSAES-OAEP, no parameters",
+                    RSAES_OAEP.to_vec(),
+                    false,
+                    false,
+                ),
                 (
                     "id-RSAES-OAEP, default RSAES-OAEP-params",
                     [&RSAES_OAEP[..], &[0x30, 0x00]].concat(),
                     false,
+                    false,
                 ),
-                ("id-ea-rsa", null(&EA_RSA), true),
-                ("id-ea-rsa, no parameters", EA_RSA.to_vec(), false),
+                ("id-ea-rsa", null(&EA_RSA), true, true),
+                ("id-ea-rsa, no parameters", EA_RSA.to_vec(), false, false),
                 (
                     "id-ea-rsa, KeySize",
                     [&EA_RSA[..], &[0x02, 0x02, 0x08, 0x00]].concat(),
                     false,
+                    false,
                 ),
-                ("RSASSA-PSS", null(&RSASSA_PSS), false),
+                ("RSASSA-PSS", null(&RSASSA_PSS), false, false),
             ];
             assert_eq!(pkcs8(&cases[0].1), canonical);
 
             let public = theirs.public_key().as_ref();
-            for (case, algorithm, take) in &cases {
+            for (case, algorithm, oaep_take, signing_take) in &cases {
                 let der = pkcs8(algorithm);
                 let theirs = PrivateDecryptingKey::from_pkcs8(&der);
-                assert_eq!(theirs.is_ok(), *take, "{case}");
+                assert_eq!(theirs.is_ok(), *oaep_take, "{case}");
                 let theirs = aws_lc_rs::rsa::KeyPair::from_pkcs8(&der);
-                assert_eq!(theirs.is_ok(), *take, "{case}");
+                assert_eq!(theirs.is_ok(), *oaep_take, "{case}");
 
                 let ours = DecryptingKey::from_pkcs8(&ours::OAEP_SHA256, &der);
-                assert_eq!(ours.is_ok(), *take, "{case}: {ours:?}");
+                assert_eq!(ours.is_ok(), *oaep_take, "{case}: {ours:?}");
                 if let Ok(ours) = ours {
                     assert_eq!(ours.public_key().as_ref(), public, "{case}");
                     // It writes back as `rsaEncryption`, as aws-lc does.
                     assert_eq!(ours.to_pkcs8().as_ref(), canonical, "{case}");
                 }
                 let ours = ours::KeyPair::from_pkcs8(&der);
-                assert_eq!(ours.is_ok(), *take, "{case}: {ours:?}");
+                assert_eq!(ours.is_ok(), *signing_take, "{case}: {ours:?}");
                 if let Ok(ours) = ours {
                     assert_eq!(ours.public_key().as_ref(), public, "{case}");
                 }

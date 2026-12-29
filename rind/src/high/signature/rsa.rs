@@ -180,22 +180,6 @@ impl PartialEq for VerificationAlgorithm {
 impl Eq for VerificationAlgorithm {}
 
 impl VerificationAlgorithm {
-    /// This algorithm with its modulus floor counted in whole bytes, as ring
-    /// does: a modulus a bit short of the floor, such as 2047 bits for a
-    /// floor of 2048, still verifies as long as it fills the floor's bytes.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "every algorithm floor is 1024 bits or more, so the subtraction does not wrap"
-    )]
-    pub const fn floor_in_bytes(&self) -> Self {
-        Self {
-            verification: self.verification,
-            // The fewest bits that still round up to the floor's bytes.
-            min_bits: 8 * self.min_bits.div_ceil(8) - 7,
-            verify: self.verify,
-        }
-    }
-
     /// RSASSA-PSS with SHA-256, MGF1-SHA-256, and a salt of `salt_length`,
     /// for moduli of 2048 to 8192 bits long enough for it.
     pub const fn pss_sha256(salt_length: PssSaltLength) -> Self {
@@ -381,8 +365,8 @@ impl PublicKey {
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, naming
-    /// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with `NULL`
-    /// parameters or none.
+    /// `rsaEncryption` or `id-ea-rsa` with `NULL` parameters or none.
+    /// `id-RSAES-OAEP` is reserved for [`crate::rsa::EncryptingKey`].
     pub fn from_spki(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_spki_der(der)?)
     }
@@ -509,7 +493,7 @@ impl fmt::Debug for Signature {
     }
 }
 
-/// A two-prime RSA private key, with a modulus of 2047 to 8192 bits, and its
+/// A two-prime RSA private key, with a modulus of 2048 to 8192 bits, and its
 /// public key.
 pub struct KeyPair {
     key: rsa::SigningKey,
@@ -526,8 +510,8 @@ impl KeyPair {
         Self::new(rsa::SigningKey::generate(size)?)
     }
 
-    /// Loads a PKCS#8 v1 RSA private key, named `rsaEncryption`,
-    /// `id-RSAES-OAEP`, or `id-ea-rsa`.
+    /// Loads a PKCS#8 v1 RSA private key, named `rsaEncryption` or `id-ea-rsa`.
+    /// `id-RSAES-OAEP` is reserved for [`crate::rsa::DecryptingKey`].
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         Self::new(rsa::SigningKey::from_pkcs8_der(der)?)
     }
@@ -555,6 +539,17 @@ impl KeyPair {
     }
 
     fn new(key: rsa::SigningKey) -> Result<Self, Error> {
+        let pair = Self::new_unchecked(key)?;
+        if pair.public.modulus_bits() < MIN_BITS {
+            return Err(KeyFormatError::RsaModulus.into());
+        }
+        Ok(pair)
+    }
+
+    /// Builds a key pair without the public 2048-bit floor.  The only callers
+    /// are the explicitly legacy loaders below, which preserve adapter
+    /// compatibility with ring's 2047-bit keys.
+    fn new_unchecked(key: rsa::SigningKey) -> Result<Self, Error> {
         let public = PublicKey::from_key(key.public_key())?;
         Ok(Self { key, public })
     }
@@ -562,15 +557,6 @@ impl KeyPair {
     /// Returns the public key, which verifies what this key pair signs.
     pub fn public_key(&self) -> &PublicKey {
         &self.public
-    }
-
-    /// The bit lengths of the primes `p` and `q`, for a loader that sizes
-    /// keys by them, as ring does.
-    ///
-    /// Loading a key already reveals them, as aws-lc treats them as public,
-    /// and the encoding's framing shows their byte lengths.
-    pub fn prime_bits(&self) -> [usize; 2] {
-        self.key.prime_bits()
     }
 
     /// Signs `message` with `algorithm`, as long as the modulus.
@@ -603,6 +589,90 @@ impl Drop for KeyPair {
     fn drop(&mut self) {
         // Not secret, but wiping it lets `tests/zeroing.rs` check every byte.
         low::zeroise_value(&mut self.public);
+    }
+}
+
+/// Legacy RSA key loading retained for adapters that mirror an upstream's
+/// permissive parser.  These functions return the ordinary key types so no
+/// second key representation or proof surface is needed.
+pub(crate) mod legacy {
+    use super::*;
+
+    /// Loads a PKCS#8 key named only `rsaEncryption`, including a 2047-bit
+    /// modulus as ring 0.17 does.
+    pub fn key_pair_from_pkcs8(der: &[u8]) -> Result<KeyPair, Error> {
+        KeyPair::new_unchecked(rsa::SigningKey::from_pkcs8_der_rsa_encryption(der)?)
+    }
+
+    /// Loads a PKCS#1 key without the native 2048-bit floor.
+    pub fn key_pair_from_pkcs1(der: &[u8]) -> Result<KeyPair, Error> {
+        KeyPair::new_unchecked(rsa::SigningKey::from_pkcs1_der(der)?)
+    }
+
+    /// Loads a private key from components without the native 2048-bit floor.
+    pub fn key_pair_from_components(
+        components: &KeyPairComponents<impl AsRef<[u8]>>,
+    ) -> Result<KeyPair, Error> {
+        KeyPair::new_unchecked(rsa::SigningKey::from_components(&rsa::Components {
+            n: components.public_key.n.as_ref(),
+            e: components.public_key.e.as_ref(),
+            d: components.d.as_ref(),
+            p: components.p.as_ref(),
+            q: components.q.as_ref(),
+            dp: components.dp.as_ref(),
+            dq: components.dq.as_ref(),
+            qi: components.qi.as_ref(),
+        })?)
+    }
+
+    /// Loads a PKCS#8 key with any RSA encryption identifier while retaining
+    /// the native 2048-bit floor. This exists solely for aws-lc-rs parity.
+    pub fn key_pair_from_pkcs8_oaep(der: &[u8]) -> Result<KeyPair, Error> {
+        KeyPair::new(rsa::SigningKey::from_pkcs8_der_encryption(der)?)
+    }
+
+    /// Loads a PKCS#1 public key through the legacy, floor-free path.
+    pub fn public_key_from_pkcs1(der: &[u8]) -> Result<PublicKey, Error> {
+        PublicKey::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
+    }
+
+    /// Loads a SubjectPublicKeyInfo through the legacy `rsaEncryption` path.
+    pub fn public_key_from_spki(der: &[u8]) -> Result<PublicKey, Error> {
+        PublicKey::from_key(rsa::VerifyingKey::from_spki_der_rsa_encryption(der)?)
+    }
+
+    /// Loads a SubjectPublicKeyInfo with any RSA encryption identifier. This
+    /// exists solely for aws-lc-rs parity.
+    pub fn public_key_from_spki_oaep(der: &[u8]) -> Result<PublicKey, Error> {
+        PublicKey::from_key(rsa::VerifyingKey::from_spki_der_encryption(der)?)
+    }
+
+    /// Loads public components through the legacy, floor-free path.
+    pub fn public_key_from_components(
+        components: &PublicKeyComponents<impl AsRef<[u8]>>,
+    ) -> Result<PublicKey, Error> {
+        PublicKey::from_key(rsa::VerifyingKey::from_components(
+            components.n.as_ref(),
+            components.e.as_ref(),
+        )?)
+    }
+
+    /// Returns the bit lengths of the private key's two primes.
+    pub fn prime_bits(key: &KeyPair) -> [usize; 2] {
+        key.key.prime_bits()
+    }
+
+    /// Counts a verification floor in whole bytes, as ring does.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "every algorithm floor is 1024 bits or more, so the subtraction does not wrap"
+    )]
+    pub const fn floor_in_bytes(algorithm: &VerificationAlgorithm) -> VerificationAlgorithm {
+        VerificationAlgorithm {
+            verification: algorithm.verification,
+            min_bits: 8 * algorithm.min_bits.div_ceil(8) - 7,
+            verify: algorithm.verify,
+        }
     }
 }
 

@@ -313,7 +313,7 @@ fn sign_refuses_non_rsa_keys() {
 }
 
 /// aws-lc-rs, which object_store signs with, refuses a 2047-bit modulus that
-/// rind loads, so the provider does as well.
+/// the legacy rind loader retains, so the provider does as well.
 #[test]
 fn sign_refuses_a_2047_bit_rsa_key_as_aws_lc_does() {
     let provider = rind_object_store::default_provider();
@@ -331,7 +331,7 @@ fn sign_refuses_a_2047_bit_rsa_key_as_aws_lc_does() {
             ),
             _ => panic!("not an RSA key"),
         };
-        assert!(rind_loads);
+        assert!(!rind_loads);
         assert!(!aws_loads);
         assert!(provider.sign(SigningAlgorithm::RS256, pem).is_err());
     }

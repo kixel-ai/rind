@@ -95,7 +95,7 @@ impl DecryptingKey {
     /// Loads a PKCS#8 v1 RSA private key for `algorithm`, named
     /// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa`.
     pub fn from_pkcs8(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        Self::new(algorithm, rsa::SigningKey::from_pkcs8_der(der)?)
+        Self::new(algorithm, rsa::SigningKey::from_pkcs8_der_encryption(der)?)
     }
 
     /// Loads a PKCS#1 `RSAPrivateKey` for `algorithm`.
@@ -182,7 +182,7 @@ impl EncryptingKey {
     /// DER, naming `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with
     /// `NULL` parameters or none.
     pub fn from_spki(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        Self::checked(algorithm, rsa::VerifyingKey::from_spki_der(der)?)
+        Self::checked(algorithm, rsa::VerifyingKey::from_spki_der_encryption(der)?)
     }
 
     /// Loads a key for `algorithm` from its big-endian modulus and exponent,

@@ -78,7 +78,7 @@ fn key_pair_prime_lengths_match_ring() {
 
     for (path, ok) in KEYS {
         let der = read(path);
-        let pkcs8 = rind::rsa::KeyPair::from_pkcs1(&der)
+        let pkcs8 = rind::rsa::legacy::key_pair_from_pkcs1(&der)
             .unwrap()
             .to_pkcs8()
             .as_ref()
@@ -198,7 +198,7 @@ fn verification_floors_match_ring() {
 
     let mut verified = Vec::new();
     for (path, _) in KEYS {
-        let key = rind::rsa::KeyPair::from_pkcs1(&read(path)).unwrap();
+        let key = rind::rsa::legacy::key_pair_from_pkcs1(&read(path)).unwrap();
         let public = key.public_key().as_ref();
         let fields = components(&read(path));
         let (n, e) = (&fields[0], &fields[1]);

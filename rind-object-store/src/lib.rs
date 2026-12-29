@@ -119,12 +119,7 @@ fn rsa_key_from_pem(pem: &[u8]) -> Result<RsaKeyPair> {
         Ok(pem::Key::Sec1) => return Err(generic("no RSA private key in PEM".into())),
         Err(err) => return Err(generic(format!("invalid PEM: {err}"))),
     };
-    let key = key.map_err(|err| generic(format!("invalid RSA private key: {err}")))?;
-    // rind loads a 2047-bit modulus, which aws-lc, as object_store uses, refuses.
-    if key.public_key().modulus_bits() < 2048 {
-        return Err(generic("invalid RSA private key: TooSmall".into()));
-    }
-    Ok(key)
+    key.map_err(|err| generic(format!("invalid RSA private key: {err}")))
 }
 
 fn generic(message: String) -> Error {

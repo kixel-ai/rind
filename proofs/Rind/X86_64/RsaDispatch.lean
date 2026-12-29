@@ -294,8 +294,8 @@ impl PublicKey {
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, naming
-    /// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with `NULL`
-    /// parameters or none.
+    /// `rsaEncryption` or `id-ea-rsa` with `NULL` parameters or none.
+    /// `id-RSAES-OAEP` is reserved for [`crate::rsa::EncryptingKey`].
     pub fn from_spki(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_spki_der(der)?)
     }
@@ -417,8 +417,8 @@ impl KeyPair {
         Self::new(rsa::SigningKey::generate(size)?)
     }
 
-    /// Loads a PKCS#8 v1 RSA private key, named `rsaEncryption`,
-    /// `id-RSAES-OAEP`, or `id-ea-rsa`.
+    /// Loads a PKCS#8 v1 RSA private key, named `rsaEncryption` or `id-ea-rsa`.
+    /// `id-RSAES-OAEP` is reserved for [`crate::rsa::DecryptingKey`].
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         Self::new(rsa::SigningKey::from_pkcs8_der(der)?)
     }
@@ -446,6 +446,17 @@ impl KeyPair {
     }
 
     fn new(key: rsa::SigningKey) -> Result<Self, Error> {
+        let pair = Self::new_unchecked(key)?;
+        if pair.public.modulus_bits() < MIN_BITS {
+            return Err(KeyFormatError::RsaModulus.into());
+        }
+        Ok(pair)
+    }
+
+    /// Builds a key pair without the public 2048-bit floor.  The only callers
+    /// are the explicitly legacy loaders below, which preserve adapter
+    /// compatibility with ring's 2047-bit keys.
+    fn new_unchecked(key: rsa::SigningKey) -> Result<Self, Error> {
         let public = PublicKey::from_key(key.public_key())?;
         Ok(Self { key, public })
     }
@@ -453,15 +464,6 @@ impl KeyPair {
     /// Returns the public key, which verifies what this key pair signs.
     pub fn public_key(&self) -> &PublicKey {
         &self.public
-    }
-
-    /// The bit lengths of the primes `p` and `q`, for a loader that sizes
-    /// keys by them, as ring does.
-    ///
-    /// Loading a key already reveals them, as aws-lc treats them as public,
-    /// and the encoding's framing shows their byte lengths.
-    pub fn prime_bits(&self) -> [usize; 2] {
-        self.key.prime_bits()
     }
 
     /// Signs `message` with `algorithm`, as long as the modulus.

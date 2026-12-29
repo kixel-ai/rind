@@ -405,9 +405,15 @@ pub mod rsa {
         }
     }
 
-    /// RSA-OAEP with SHA-1, for protocols that still require it.
+    /// RSA compatibility APIs and RSA-OAEP with SHA-1, for protocols that
+    /// still require them.
     pub mod legacy {
         pub use crate::high::oaep::OAEP_SHA1;
+        pub use crate::high::signature::rsa::legacy::{
+            floor_in_bytes, key_pair_from_components, key_pair_from_pkcs1, key_pair_from_pkcs8,
+            key_pair_from_pkcs8_oaep, prime_bits, public_key_from_components,
+            public_key_from_pkcs1, public_key_from_spki, public_key_from_spki_oaep,
+        };
     }
 }
 

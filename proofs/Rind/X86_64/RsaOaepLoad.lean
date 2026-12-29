@@ -32,7 +32,7 @@ use super::signature::rsa::{MIN_BITS as RSA_MIN_BITS, PublicKeyComponents};
     }
 
     pub fn from_pkcs8(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        Self::new(algorithm, rsa::SigningKey::from_pkcs8_der(der)?)
+        Self::new(algorithm, rsa::SigningKey::from_pkcs8_der_encryption(der)?)
     }
 
     pub fn from_pkcs1(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
@@ -50,7 +50,7 @@ use super::signature::rsa::{MIN_BITS as RSA_MIN_BITS, PublicKeyComponents};
     }
 
     pub fn from_spki(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        Self::checked(algorithm, rsa::VerifyingKey::from_spki_der(der)?)
+        Self::checked(algorithm, rsa::VerifyingKey::from_spki_der_encryption(der)?)
     }
 
     pub fn from_components(
@@ -71,6 +71,7 @@ use super::signature::rsa::{MIN_BITS as RSA_MIN_BITS, PublicKeyComponents};
     }
 
 ```
+
 -/
 
 namespace rind.x86_64
