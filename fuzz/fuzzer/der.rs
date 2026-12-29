@@ -106,14 +106,16 @@ pub fn spki_key(input: &[u8]) -> Option<&[u8]> {
 
 /// RFC 4055's id-RSAES-OAEP in the AlgorithmIdentifier, before any parameters.
 fn rsaes_oaep(algorithm: &[u8]) -> bool {
-    matches!(sequence(algorithm).and_then(element),
-        Some((0x06, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 7], _)))
+    matches!(
+        sequence(algorithm).and_then(element),
+        Some((0x06, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 7], _))
+    )
 }
 
 pub fn rsaes_oaep_pkcs8(input: &[u8]) -> bool {
-    sequence(input).and_then(element).is_some_and(|(tag, _, after_version)| {
-        tag == 0x02 && rsaes_oaep(after_version)
-    })
+    sequence(input)
+        .and_then(element)
+        .is_some_and(|(tag, _, after_version)| tag == 0x02 && rsaes_oaep(after_version))
 }
 
 pub fn rsaes_oaep_spki(input: &[u8]) -> bool {

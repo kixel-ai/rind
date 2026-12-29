@@ -24,8 +24,7 @@ use aws_lc_rs::{
     agreement as theirs_ecdh, kem as their_kem, rsa as their_rsa, signature as theirs,
 };
 use der::{
-    element, elements, rsaes_oaep_pkcs8, rsaes_oaep_spki, sequence, spki, spki_parameters,
-    trailing,
+    element, elements, rsaes_oaep_pkcs8, rsaes_oaep_spki, sequence, spki, spki_parameters, trailing,
 };
 use libfuzzer_sys::fuzz_target;
 use rind::agreement as ours_ecdh;
