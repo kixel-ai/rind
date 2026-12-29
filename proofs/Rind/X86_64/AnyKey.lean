@@ -293,7 +293,7 @@ def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.der.Alg
   let id := a.oid
   if id = rind.der.ecPublicKeyOid then ec a.parameters der
   else if id = rind.der.ed25519Oid then erase (high.signature.ed25519.KeyPair.from_pkcs8 der)
-  else if id ∈ [rind.der.rsaEncryptionOid, rind.der.rsaesOaepOid, rind.der.eaRsaOid] then
+  else if id ∈ [rind.der.rsaEncryptionOid, rind.der.eaRsaOid] then
     erase (high.signature.rsa.KeyPair.from_pkcs8 der)
   else match table.find? (fun row => decide (row.oid = id)) with
     | some row => row.load der

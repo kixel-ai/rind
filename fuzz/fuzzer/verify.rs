@@ -16,7 +16,7 @@
 
 use aws_lc_rs::digest;
 use aws_lc_rs::signature::{self as theirs, UnparsedPublicKey};
-use der::{spki, spki_parameters, trailing};
+use der::{rsaes_oaep_spki, spki, spki_parameters, trailing};
 use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
 use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
@@ -451,7 +451,7 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
         Ours::Ecdsa(_) => spki(key),
         // aws-lc-rs ignores a `SubjectPublicKeyInfo`'s parameters, and
         // bytes after the key.
-        Ours::Rsa(_) => spki_parameters(key) || trailing(key),
+        Ours::Rsa(_) => spki_parameters(key) || trailing(key) || rsaes_oaep_spki(key),
         // aws-lc-rs also takes a `SubjectPublicKeyInfo`, any length but 32,
         // and rind refuses a key of small order, under which signatures
         // nobody made verify.

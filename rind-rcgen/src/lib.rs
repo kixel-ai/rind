@@ -294,6 +294,7 @@ fn rsa_key(
 /// Keeps rind's reason for refusing a key, as rcgen does for its backends.
 fn rejected(err: rind::Error) -> Error {
     match err {
+        rind::Error::KeyRejected(rind::KeyRejected::RSA_TOO_SMALL) => Error::RingKeyRejected("TooSmall".into()),
         rind::Error::KeyRejected(reason) => Error::RingKeyRejected(reason.to_string()),
         other => Error::RingKeyRejected(other.to_string()),
     }

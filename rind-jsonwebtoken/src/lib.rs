@@ -275,7 +275,10 @@ fn invalid_rsa(error: impl std::fmt::Display) -> Error {
 /// Loads a PKCS#1 private key, refusing a modulus under 2048 bits as aws-lc
 /// does.
 fn rsa_private_key(der: &[u8]) -> Result<RsaKeyPair> {
-    RsaKeyPair::from_pkcs1(der).map_err(invalid_rsa)
+    RsaKeyPair::from_pkcs1(der).map_err(|error| match error {
+        rind::Error::KeyRejected(rind::KeyRejected::RSA_TOO_SMALL) => invalid_rsa("TooSmall"),
+        other => invalid_rsa(other),
+    })
 }
 
 fn rsa_pub_components_from_private_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {

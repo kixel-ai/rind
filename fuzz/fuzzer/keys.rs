@@ -23,7 +23,10 @@ use aws_lc_rs::signature::KeyPair as _;
 use aws_lc_rs::{
     agreement as theirs_ecdh, kem as their_kem, rsa as their_rsa, signature as theirs,
 };
-use der::{element, elements, sequence, spki, spki_parameters, trailing};
+use der::{
+    element, elements, rsaes_oaep_pkcs8, rsaes_oaep_spki, sequence, spki, spki_parameters,
+    trailing,
+};
 use libfuzzer_sys::fuzz_target;
 use rind::agreement as ours_ecdh;
 use rind::kem as our_kem;
@@ -54,7 +57,7 @@ fuzz_target!(|data: &[u8]| {
             input,
             our_rsa::KeyPair::from_pkcs8,
             their_rsa::KeyPair::from_pkcs8,
-            trailing(input).into(),
+            (trailing(input) || rsaes_oaep_pkcs8(input)).into(),
         ),
         13 => rsa_private(
             input,
@@ -672,17 +675,7 @@ fn rsa_private(
     use rsa::pkcs1::EncodeRsaPublicKey;
     use rsa::pkcs8::DecodePrivateKey;
     let (ours, theirs) = (ours(input), theirs(input));
-    // rind loads a 2047-bit modulus, as ring does, which aws-lc refuses.
-    let two_047 = ours.as_ref().is_ok_and(|key| {
-        their_rsa::PublicKey::from_der(key.public_key().as_ref())
-            .is_ok_and(|public| modulus_bits(&public) == 2047)
-    });
-    if two_047 {
-        assert!(expect != Expect::Refused, "rind took an input it refuses");
-        assert!(theirs.is_err(), "aws-lc-rs took a 2047-bit key");
-    } else {
-        agree(&ours, &theirs, expect);
-    }
+    agree(&ours, &theirs, expect);
     let Ok(ours) = ours else {
         return;
     };
@@ -694,14 +687,12 @@ fn rsa_private(
     let pkcs8 = ours.to_pkcs8();
     let again = our_rsa::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), public.as_ref());
-    if !two_047 {
-        let theirs = their_rsa::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-        assert_eq!(theirs.public_key().as_ref(), public.as_ref());
-        assert_eq!(
-            ours.public_key().to_spki().as_ref(),
-            theirs.public_key().as_der().unwrap().as_ref()
-        );
-    }
+    let theirs = their_rsa::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+    assert_eq!(theirs.public_key().as_ref(), public.as_ref());
+    assert_eq!(
+        ours.public_key().to_spki().as_ref(),
+        theirs.public_key().as_der().unwrap().as_ref()
+    );
 
     // RustCrypto reads the same key, unless its primes are of such unequal
     // size as it refuses, and signs as rind does.
@@ -977,7 +968,8 @@ fn rsa_spki(rsa: &Rsa, input: &[u8]) {
     let ours = our_rsa::PublicKey::from_spki(input);
     let theirs = their_rsa_public(input);
     // aws-lc-rs takes PKCS#1's `RSAPublicKey` here too.
-    let refused = !spki(input) || spki_parameters(input) || trailing(input);
+    let refused =
+        !spki(input) || spki_parameters(input) || trailing(input) || rsaes_oaep_spki(input);
     agree(&ours, &theirs, refused.into());
     let Ok(ours) = ours else {
         return;

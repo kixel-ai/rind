@@ -232,11 +232,17 @@ theorem rsa_key_pair_generate_spec (h : Runs) (held : low.entry.Entry.assert_hel
   refine .bind (rsa_generate_spec h held hi hl s) fun r hr => ?_
   rcases r with key | err
   · refine .of_spec ?_
-    unfold high.signature.rsa.KeyPair.new high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
+    unfold high.signature.rsa.KeyPair.new high.signature.rsa.KeyPair.new_unchecked
+      high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
+    rw [Std.bind_assoc]
     step with new_public_spec h
     step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
     subst pk
-    simp only [high.signature.rsa.PublicKey.from_key, bind_ok, WP.spec_ok]
+    simp only [high.signature.rsa.PublicKey.from_key, bind_ok, high.rsa.VerifyingKey.modulus_len_bits,
+      mid.rsa_pub.RsaPublicKey.modulus_len_bits]
+    split
+    · simp [WP.spec_ok]
+    simp only [WP.spec_ok]
     rintro kp h
     cases h
     exact hr key rfl

@@ -496,11 +496,11 @@ fn rsa_public_key() {
     assert!(blocks.iter().flatten().all(|&byte| byte == 0));
 }
 
-/// rind loads this key, so the adapter rejects it after copying its public key.
+/// The legacy adapter loader accepts this key, while the core loader rejects it.
 #[test]
 fn rsa_rejected_key_pair() {
     let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
-    let key = rind::rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let key = rind::rsa::legacy::key_pair_from_pkcs8(pkcs8).unwrap();
     let modulus = &key.public_key().as_ref()[16..16 + NEEDLE_LEN];
     let leaked = freed::leaks(&[modulus], || {
         rsa::KeyPair::from_pkcs8(pkcs8).unwrap_err();

@@ -595,6 +595,30 @@ fn refused() {
 }
 
 #[test]
+fn rsa_oaep_identifier_matches_aws_lc() {
+    // rsaEncryption and id-RSAES-OAEP differ only in the last OID octet.
+    fn oaep(der: &[u8]) -> Vec<u8> {
+        let oid = [6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1];
+        let offset = der.windows(oid.len()).position(|w| w == oid).unwrap();
+        let mut der = der.to_vec();
+        der[offset + oid.len() - 1] = 7;
+        der
+    }
+    let pkcs8 = oaep(rsa_pkcs8());
+    let ours = ours::rsa::KeyPair::from_pkcs8(&pkcs8).unwrap();
+    let theirs = theirs::rsa::KeyPair::from_pkcs8(&pkcs8).unwrap();
+    assert_eq!(ours.public_key().as_ref(), theirs.public_key().as_ref());
+    let spki = oaep(theirs.public_key().as_der().unwrap().as_ref());
+    let public = ours::rsa::PublicKey::from_der(&spki).unwrap();
+    let expected = theirs::rsa::PublicKey::from_der(&spki).unwrap();
+    assert_eq!(public.as_ref(), expected.as_ref());
+    assert_eq!(public.as_ref(), ours.public_key().as_ref());
+    assert!(rind::rsa::KeyPair::from_pkcs8(&pkcs8).is_err());
+    assert!(rind::KeyPair::from_pkcs8(&pkcs8).is_err());
+    assert!(rind::rsa::PublicKey::from_spki(&spki).is_err());
+}
+
+#[test]
 fn rsa_public_keys() {
     let key = theirs::rsa::KeyPair::from_pkcs8(rsa_pkcs8()).unwrap();
     let pkcs1 = key.public_key().as_ref().to_vec();

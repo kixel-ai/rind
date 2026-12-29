@@ -448,14 +448,13 @@ impl KeyPair {
     fn new(key: rsa::SigningKey) -> Result<Self, Error> {
         let pair = Self::new_unchecked(key)?;
         if pair.public.modulus_bits() < MIN_BITS {
-            return Err(KeyFormatError::RsaModulus.into());
+            return Err(KeyFormatError::RsaTooSmall.into());
         }
         Ok(pair)
     }
 
-    /// Builds a key pair without the public 2048-bit floor.  The only callers
-    /// are the explicitly legacy loaders below, which preserve adapter
-    /// compatibility with ring's 2047-bit keys.
+    /// Pairs a private key with its public key before applying the signing
+    /// floor. Only ring's legacy loaders bypass that final check.
     fn new_unchecked(key: rsa::SigningKey) -> Result<Self, Error> {
         let public = PublicKey::from_key(key.public_key())?;
         Ok(Self { key, public })
@@ -657,13 +656,24 @@ structure high.signature.rsa.KeyPair where
   key : high.rsa.SigningKey
   «public» : high.signature.rsa.PublicKey
 
-/-- `KeyPair::new`. -/
-def high.signature.rsa.KeyPair.new (key : high.rsa.SigningKey) :
+/- `KeyPair::new_unchecked` is the shared constructor. The checked public
+constructor below adds the signature API's 2048-bit floor. -/
+def high.signature.rsa.KeyPair.new_unchecked (key : high.rsa.SigningKey) :
     Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
   let vk ← high.rsa.SigningKey.public_key key
   let r ← high.signature.rsa.PublicKey.from_key vk
   match r with
   | .Ok pk => ok (.Ok { key, «public» := pk })
+  | .Err e => ok (.Err e)
+
+/-- `KeyPair::new`, refusing a modulus under 2048 bits. -/
+def high.signature.rsa.KeyPair.new (key : high.rsa.SigningKey) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let r ← high.signature.rsa.KeyPair.new_unchecked key
+  match r with
+  | .Ok kp =>
+    let bits ← high.rsa.VerifyingKey.modulus_len_bits kp.public.key
+    if bits.val < 2048 then ok (.Err (.KeyRejected .RsaTooSmall)) else ok (.Ok kp)
   | .Err e => ok (.Err e)
 
 /-- `KeyPair::from_pkcs8`. -/
@@ -679,7 +689,7 @@ def high.signature.rsa.KeyPair.from_pkcs8_encryption (der : Slice Std.U8) :
     Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
   let r ← high.rsa.SigningKey.from_pkcs8_der_encryption der
   match r with
-  | .Ok key => high.signature.rsa.KeyPair.new key
+  | .Ok key => high.signature.rsa.KeyPair.new_unchecked key
   | .Err e => ok (.Err e)
 
 /-- `KeyPair::from_pkcs1`. -/

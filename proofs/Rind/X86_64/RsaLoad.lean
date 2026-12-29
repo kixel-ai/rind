@@ -16,10 +16,10 @@ DER loaders are refused unless their DER decodes, as `Rind.Der.Keys`'s
 `pkcs8PrivateComponents` or `privateComponents` states: they accept only
 DER's encoding of a two-prime `RSAPrivateKey` of nonnegative integers, bare
 or, for PKCS#8, in a container, v1 (RFC 5208's) or v2 (RFC 5958's
-`OneAsymmetricKey`) without its public-key field, naming `rsaEncryption`,
-`id-RSAES-OAEP`, or `id-ea-rsa` with `NULL` parameters, its `attributes`
+`OneAsymmetricKey`) without its public-key field, naming `rsaEncryption`
+or `id-ea-rsa` with `NULL` parameters, its `attributes`
 opaque octets under their tag and length. Each loads exactly when the
-decoded integers meet `CanLoad`. For a loaded pair, `RsaKeyPairOfV` gives
+decoded integers meet `CanLoad` and the modulus has at least 2048 bits. For a loaded pair, `RsaKeyPairOfV` gives
 both `CanLoad` and the `RsaKeyPairOf` that `RsaDispatch.lean`'s signing
 theorems take. The pair holds the decoded big-endian integers, meeting
 RFC 8017's relations, and its own public key `(n, e)`.
@@ -503,13 +503,13 @@ abbrev RsaKeyPairOfV (kp : high.signature.rsa.KeyPair) (k : rind.der.RsaPrivV) :
   RsaKeyPairOf kp (beNat k.n) (beNat k.e) (beNat k.d) (beNat k.p) (beNat k.q) (beNat k.dp) (beNat k.dq)
     (beNat k.qi) ∧ CanLoad k
 
-/-- `KeyPair::new` of a key that `PrivKeyIs` the integers `k` returns the key
+/-- `KeyPair::new_unchecked` of a key that `PrivKeyIs` the integers `k` returns the key
 pair of them, with its own public key, which meets `KeyOk`. It writes no
 encoding of the public key. -/
-theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.der.RsaPrivV)
+theorem rsa_key_pair_new_unchecked_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.der.RsaPrivV)
     (hk : PrivKeyIs key k) :
-    high.signature.rsa.KeyPair.new key ⦃ r => ∃ kp, r = .Ok kp ∧ RsaKeyPairOfV kp k ⦄ := by
-  unfold high.signature.rsa.KeyPair.new high.rsa.SigningKey.public_key
+    high.signature.rsa.KeyPair.new_unchecked key ⦃ r => ∃ kp, r = .Ok kp ∧ RsaKeyPairOfV kp k ⦄ := by
+  unfold high.signature.rsa.KeyPair.new_unchecked high.rsa.SigningKey.public_key
     mid.rsa_priv.RsaPrivateKey.public_key
   step with new_public_spec h
   step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
@@ -518,9 +518,37 @@ theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.d
   obtain ⟨hinv, hn, he, hp, hq, hd, hdp, hdq, hi, hpw, hok⟩ := hk
   exact ⟨_, rfl, ⟨hinv, rfl, public_loaded hinv hn he, hd, hp, hq, hdp, hdq, hi, hpw, hok.2.crt, hok.2.nMin⟩, hok⟩
 
+/-- `KeyPair::new` adds the signature API's 2048-bit modulus floor. -/
+theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.der.RsaPrivV)
+    (hk : PrivKeyIs key k) :
+    high.signature.rsa.KeyPair.new key ⦃ r =>
+      if 2048 ≤ (beNat k.n).size then
+        ∃ kp, r = .Ok kp ∧ RsaKeyPairOfV kp k
+      else r = .Err (.KeyRejected .RsaTooSmall) ⦄ := by
+  unfold high.signature.rsa.KeyPair.new
+  step with rsa_key_pair_new_unchecked_spec h key k hk as ⟨r, kp, rfl, hkp⟩
+  have hpub := hkp.1.2.2.1
+  have hb := hpub.1.2.2.2.2.2.2.2.2.2.2
+  rw [hpub.2.1] at hb
+  simp only [high.rsa.VerifyingKey.modulus_len_bits, mid.rsa_pub.RsaPublicKey.modulus_len_bits,
+    bind_ok, hb]
+  by_cases hmin : 2048 ≤ (beNat k.n).size
+  · simp only [if_pos hmin, if_neg (Nat.not_lt.mpr hmin), WP.spec_ok]
+    exact ⟨kp, rfl, hkp⟩
+  · simp only [if_neg hmin, if_pos (Nat.lt_of_not_le hmin), WP.spec_ok]
+
 /-- A DER key pair loads exactly when its decoding succeeds and its
-integers meet `CanLoad`. It holds those integers and its own public key. -/
+integers meet `CanLoad` and the 2048-bit floor. It holds those integers and its own public key. -/
 def KeyPairLoad (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
+    (r : core.result.Result high.signature.rsa.KeyPair error.Error) : Prop :=
+  match decode der with
+  | none => ∃ e, r = .Err e
+  | some k => match r with
+    | .Ok kp => RsaKeyPairOfV kp k ∧ 2048 ≤ (beNat k.n).size
+    | .Err _ => ¬ (CanLoad k ∧ 2048 ≤ (beNat k.n).size)
+
+/-- The OAEP loader first constructs a pair without the signature floor. -/
+def KeyPairLoadUnchecked (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
     (r : core.result.Result high.signature.rsa.KeyPair error.Error) : Prop :=
   match decode der with
   | none => ∃ e, r = .Err e
@@ -545,6 +573,31 @@ theorem rsa_key_pair_load (h : Runs) (decode : List U8 → Option rind.der.RsaPr
     simp [WP.spec_ok]
   · rcases r with key | err
     · apply WP.spec_mono (rsa_key_pair_new_spec h key k hr)
+      rintro r hr
+      split at hr
+      · obtain ⟨kp, rfl, hk⟩ := hr
+        exact ⟨hk, by assumption⟩
+      · subst r
+        exact fun ⟨_, hmin⟩ => by contradiction
+    · simp only [WP.spec_ok]
+      exact fun ⟨hc, _⟩ => hr hc
+
+theorem rsa_key_pair_load_unchecked (h : Runs) (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
+    (m : Result (core.result.Result high.rsa.SigningKey error.Error))
+    (hm : m ⦃ r => SigningKeyLoad decode der r ⦄) :
+    (do
+      let r ← m
+      match r with
+      | .Ok key => high.signature.rsa.KeyPair.new_unchecked key
+      | .Err e => ok (.Err e)) ⦃ r => KeyPairLoadUnchecked decode der r ⦄ := by
+  step with hm as ⟨r, hr⟩
+  unfold SigningKeyLoad at hr
+  unfold KeyPairLoadUnchecked
+  rcases hdec : decode der with _ | k <;> simp only [hdec] at hr ⊢
+  · obtain ⟨e, rfl⟩ := hr
+    simp [WP.spec_ok]
+  · rcases r with key | err
+    · apply WP.spec_mono (rsa_key_pair_new_unchecked_spec h key k hr)
       rintro r ⟨kp, rfl, hk⟩
       exact hk
     · simp only [WP.spec_ok]
@@ -580,13 +633,13 @@ theorem rsa_key_pair_from_pkcs8_encryption_spec (h : Runs) (hheld : low.entry.En
 -- COPY-END x86_64
     (der : Slice U8) :
     high.signature.rsa.KeyPair.from_pkcs8_encryption der ⦃ r =>
-      KeyPairLoad rind.der.pkcs8PrivateComponentsEncryption der.val r ⦄ := by
+      KeyPairLoadUnchecked rind.der.pkcs8PrivateComponentsEncryption der.val r ⦄ := by
 -- COPY-BEGIN x86_64
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := id h
-  exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs8_der_encryption_spec h hheld hifma der
+  exact rsa_key_pair_load_unchecked h _ _ _ (signing_key_from_pkcs8_der_encryption_spec h hheld hifma der
     fun _ _ => mont_products t ht (hlinux t ht))
 -- COPY-END x86_64
--- arm:   exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs8_der_encryption_spec h hheld der)
+-- arm:   exact rsa_key_pair_load_unchecked h _ _ _ (signing_key_from_pkcs8_der_encryption_spec h hheld der)
 
 
 /-- `KeyPair::from_pkcs1`: refused unless `der` is PKCS#1 `RSAPrivateKey`
@@ -621,7 +674,8 @@ theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.as
 -- arm:     (n e d p q dp dq qi : Slice U8) :
     high.signature.rsa.KeyPair.from_components n e d p q dp dq qi ⦃ r => ∀ kp, r = .Ok kp →
       RsaKeyPairOf kp (beNat n.val) (beNat e.val) (beNat d.val) (beNat p.val) (beNat q.val) (beNat dp.val)
-        (beNat dq.val) (beNat qi.val) ∧ e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) ⦄ := by
+        (beNat dq.val) (beNat qi.val) ∧ e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) ∧
+        2048 ≤ (beNat n.val).size ⦄ := by
   unfold high.signature.rsa.KeyPair.from_components
 -- COPY-BEGIN x86_64
   step with signing_key_from_components_spec h hheld hifma { n, e, d, p, q, dp, dq, qi } hP as ⟨r, hr⟩
@@ -629,9 +683,15 @@ theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.as
 -- arm:   step with signing_key_from_components_spec h hheld { n, e, d, p, q, dp, dq, qi } as ⟨r, hr⟩
   rcases r with key | err
   · apply WP.spec_mono (rsa_key_pair_new_spec h key _ hr.2.2)
-    rintro r ⟨kp, rfl, hk, hl, ho⟩ _ heq
-    cases heq
-    exact ⟨hk, hl, ho.pub⟩
+    intro r hnew
+    split at hnew
+    · rename_i hmin
+      obtain ⟨kp, rfl, hk, hl, ho⟩ := hnew
+      rintro _ heq
+      cases heq
+      exact ⟨hk, hl, ho.pub, hmin⟩
+    · subst r
+      simp
   · simp [WP.spec_ok]
 
 -- COPY-BEGIN x86_64

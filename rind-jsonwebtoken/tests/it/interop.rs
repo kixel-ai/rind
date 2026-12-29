@@ -290,8 +290,7 @@ fn a_2047_bit_private_key_is_refused_as_aws_lc_refuses_it() {
     }
     let theirs = (AWS_LC.key_utils.rsa_pub_components_from_private_key)(der).unwrap_err();
     let ours = (rind().key_utils.rsa_pub_components_from_private_key)(der).unwrap_err();
-    assert!(matches!(ours.kind(), ErrorKind::InvalidRsaKey(_)));
-    assert!(matches!(theirs.kind(), ErrorKind::InvalidRsaKey(_)));
+    assert_eq!(ours.kind(), theirs.kind());
 }
 
 #[test]

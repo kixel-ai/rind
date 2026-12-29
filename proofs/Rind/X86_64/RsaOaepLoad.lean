@@ -127,7 +127,11 @@ def DecryptingKey.load (a : OaepAlgorithm)
   | .Err err => ok (.Err err)
 
 def DecryptingKey.from_pkcs1 (a : OaepAlgorithm) (der : Slice U8) :=
-  DecryptingKey.load a (high.signature.rsa.KeyPair.from_pkcs1 der)
+  DecryptingKey.load a (do
+    let r ← high.rsa.SigningKey.from_pkcs1_der der
+    match r with
+    | .Ok key => high.signature.rsa.KeyPair.new_unchecked key
+    | .Err e => ok (.Err e))
 
 def DecryptingKey.from_pkcs8 (a : OaepAlgorithm) (der : Slice U8) :=
   DecryptingKey.load a (high.signature.rsa.KeyPair.from_pkcs8_encryption der)
@@ -233,13 +237,14 @@ def OaepPrivateLoad (a : OaepAlgorithm) (decode : List U8 → Option rind.der.Rs
     | .Ok k => RsaKeyPairOfV ⟨k.key, ⟨k.public.key⟩⟩ v ∧ OaepPublic a (beNat v.n) (beNat v.e) k.public
     | .Err _ => ¬ (CanLoad v ∧ 2048 ≤ (beNat v.n).size)
 
-private theorem oaep_private_load (h : Runs) (a : OaepAlgorithm) (decode : List U8 → Option rind.der.RsaPrivV)
-    (der : List U8) (load : Result (core.result.Result high.signature.rsa.KeyPair error.Error))
-    (hs : load ⦃ r => KeyPairLoad decode der r ⦄) :
+private theorem oaep_private_load_unchecked (h : Runs) (a : OaepAlgorithm)
+    (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
+    (load : Result (core.result.Result high.signature.rsa.KeyPair error.Error))
+    (hs : load ⦃ r => KeyPairLoadUnchecked decode der r ⦄) :
     DecryptingKey.load a load ⦃ r => OaepPrivateLoad a decode der r ⦄ := by
   unfold DecryptingKey.load
   step with hs as ⟨r, hr⟩
-  unfold KeyPairLoad at hr
+  unfold KeyPairLoadUnchecked at hr
   unfold OaepPrivateLoad
   rcases hd : decode der with _ | v <;> simp only [hd] at hr ⊢
   · obtain ⟨_, rfl⟩ := hr
@@ -263,9 +268,13 @@ theorem rsa_oaep_decrypting_from_pkcs1_spec (h : Runs) (held : low.entry.Entry.a
     (a : OaepAlgorithm) (der : Slice U8) :
     DecryptingKey.from_pkcs1 a der ⦃ r => OaepPrivateLoad a rind.der.privateComponents der.val r ⦄ :=
 -- COPY-BEGIN x86_64
-  oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs1_spec h held hi hl der)
+  by
+    obtain ⟨-, -, ⟨t, ht⟩, -⟩ := id h
+    exact oaep_private_load_unchecked h a _ _ _ (rsa_key_pair_load_unchecked h _ _ _
+      (signing_key_from_pkcs1_der_spec h held hi der fun _ _ => mont_products t ht (hl t ht)))
 -- COPY-END x86_64
--- aarch64:   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs1_spec h held der)
+-- aarch64:   oaep_private_load_unchecked h a _ _ _ (rsa_key_pair_load_unchecked h _ _ _
+-- aarch64:     (signing_key_from_pkcs1_der_spec h held der))
 
 theorem rsa_oaep_decrypting_from_pkcs8_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
 -- COPY-BEGIN x86_64
@@ -274,9 +283,9 @@ theorem rsa_oaep_decrypting_from_pkcs8_spec (h : Runs) (held : low.entry.Entry.a
     (a : OaepAlgorithm) (der : Slice U8) :
     DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponentsEncryption der.val r ⦄ :=
 -- COPY-BEGIN x86_64
-  oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_encryption_spec h held hi hl der)
+  oaep_private_load_unchecked h a _ _ _ (rsa_key_pair_from_pkcs8_encryption_spec h held hi hl der)
 -- COPY-END x86_64
--- aarch64:   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_spec h held der)
+-- aarch64:   oaep_private_load_unchecked h a _ _ _ (rsa_key_pair_from_pkcs8_encryption_spec h held der)
 
 /-! ## Panic freedom for every key encoding, message and ciphertext -/
 

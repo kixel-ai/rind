@@ -334,6 +334,23 @@ fn sha1_verification_matches_ring() {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn key_pair_pkcs8_refuses_oaep_as_ring_does() {
+    for der in [
+        &include_bytes!("../../../rind/src/high/rsa/rsa2047.der")[..],
+        &include_bytes!("../../../rind/src/high/rsa/rsa2048.der")[..],
+    ] {
+        let mut pkcs8 = rind::rsa::legacy::key_pair_from_pkcs1(der).unwrap().to_pkcs8().as_ref().to_vec();
+        assert!(ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_ok());
+        assert!(rind_ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_ok());
+        assert_eq!(&pkcs8[9..20], &[6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1]);
+        pkcs8[19] = 7;
+        assert!(ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_err());
+        assert!(rind_ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_err());
+    }
+}
+
 /// rind takes a v2 document without its public key, as aws-lc-rs does, and
 /// ring refuses any v2 RSA document.
 #[test]

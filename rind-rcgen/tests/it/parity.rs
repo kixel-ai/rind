@@ -167,14 +167,18 @@ fn refuses_a_2047_bit_rsa_key_as_rcgen_does() {
                 let theirs = rcgen::KeyPair::from_der_and_sign_algo(key, alg).err();
                 let ours = KeyPair::from_der_and_sign_algo(key, alg).err();
                 assert!(theirs.is_some() && ours.is_some());
-                let _ = (label, own, ours, theirs);
+                if label == own {
+                    assert_eq!(ours, theirs);
+                }
             }
         }
         let der = PrivatePkcs8KeyDer::from(der);
         let theirs = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&der, &PKCS_RSA_SHA256).err();
         let ours = KeyPair::from_pkcs8_der_and_sign_algo(&der, &PKCS_RSA_SHA256).err();
         assert!(theirs.is_some() && ours.is_some());
-        let _ = (own, ours, theirs);
+        if own == 0 {
+            assert_eq!(ours, theirs);
+        }
     }
 }
 

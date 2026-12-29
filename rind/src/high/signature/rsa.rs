@@ -459,7 +459,7 @@ impl PublicKey {
         signature: &[u8],
     ) -> Result<(), Error> {
         if self.key.modulus_len_bits() < algorithm.min_bits {
-            return Err(KeyFormatError::RsaModulus.into());
+            return Err(KeyFormatError::RsaTooSmall.into());
         }
         (algorithm.verify)(&self.key, algorithm.verification.salt(), signature, message)
     }
