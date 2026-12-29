@@ -71,7 +71,7 @@ verified-garbage's routines re-encoded for it.
 | ChaCha20 | verified-garbage + Graviola + HACL* | aws-lc (GNU/Linux and macOS) + HACL* |  |  | HACL* |
 | ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* + aws-lc (short messages, GNU/Linux and macOS) | ? · aws-lc (GNU/Linux and macOS) |  | ? · HACL* + aws-lc (GNU/Linux and macOS) + Graviola | ? · HACL* + Graviola |
-| MD5 | ? · rind |  |  |  |  |
+| MD5 | ✓ · rind |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
 | SHA-256 | ? · Graviola ⚡ + rind ⚡ | ? · aws-lc |  |  |  |
 | SHA-384, SHA-512, SHA-512/256 | ? · OpenSSL | ? · aws-lc |  |  |  |
@@ -200,7 +200,7 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | ChaCha20 | verified-garbage + Graviola |  | aws-lc + HACL* | HACL* |
 | ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola |
-| MD5 | ? · rind |  |  |  |
+| MD5 | ✓ · rind |  |  |  |
 | SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | ? · rind |
 | SHA-256 | ? · aws-lc | ? (Linux only) · aws-lc | ? · aws-lc |  |
 | SHA-384, SHA-512, SHA-512/256 | ? · verified-garbage | ? · aws-lc |  | ? · aws-lc, except rind's rolled loop on 32-bit microcontrollers |
