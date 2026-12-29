@@ -12,7 +12,7 @@ import path from "node:path";
 import { Lexer, type Tokens, walkTokens } from "marked";
 import { hrefs, lex, slugger } from "../src/lib/markdown";
 import { llmProject, origin, pages, twinPath } from "../src/lib/pages";
-import { read, repoUrl, root, sources } from "../src/lib/repo";
+import { covers, read, repoUrl, root, sources } from "../src/lib/repo";
 import { routes } from "../src/lib/routes";
 
 const dist = path.resolve("dist");
@@ -38,7 +38,7 @@ for (const file of sources) if (!inputs.has(file)) fail(`inputs.txt lacks ${file
 // An edit to a file a link names with a fragment can break the link.
 const anchored = (from: string, file: string, fragment: string) =>
 	(file === "proofs/docs/trust-base.md" && fragment === "trust-base") ||
-	inputs.has(file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
+	covers(inputs, file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
 
 // Pages, and what lists them.
 const built = files

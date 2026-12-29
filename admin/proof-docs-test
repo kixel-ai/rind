@@ -12,7 +12,7 @@ from lean_dependencies import ROOT, input_paths
 from prove_lib import lean
 
 # What `PROOF_DOCS` may cover, stated apart from the globs under test.
-PROSE = re.compile(r"proofs/(README|(docs|ledger)/[^/]+)\.md")
+PROSE = re.compile(r"proofs/(README|docs/[^/]+)\.md")
 WORKFLOW = ".github/workflows/prove.yml"
 
 
@@ -61,7 +61,7 @@ class ProofDocsTest(unittest.TestCase):
 
     def test_no_lean_script_reads_prose(self):
         # The fingerprint covers the Lean job's scripts but these. It also
-        # covers admin/ledger, which renders proofs/ledger/ and which the job
+        # covers admin/ledger, which renders the ledger and which the job
         # never runs, and this module, which names the prose to leave it out.
         scripts = {name for name in input_paths() if name.startswith("admin/")}
         scripts |= {"admin/upstream", "admin/spec-tests/check-core-models", "admin/test-lean-dependencies"}

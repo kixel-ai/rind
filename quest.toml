@@ -152,7 +152,7 @@ paths = [
   "admin/ct-binsec",
   "admin/ct-sde",
   "admin/import-vg",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/", "benchmarks/verified/", "admin/lean_*.py", "admin/verified.py", "admin/hol-axioms*.toml",
   "rind/src/",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vg-traces.sh"]
@@ -409,6 +409,8 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
+# Whether to require current Markdown tables depends on the diff against QUEST_BASE.
+cache = false
 # The offline Lean summary binds the proofs, the generators, and the Rust
 # sources and direct dependencies from which the full replay builds its
 # untracked translations, but not the proof shell, which the replay key covers.
@@ -505,7 +507,7 @@ inputs = [
   "admin/s2n_fork.py",
   "admin/hol-axioms-armv7",
   "admin/check-quote.sh", "admin/proof-quotes-hand-models",
-  "benchmarks/lean-proofs.json", "benchmarks/verified/",
+  "benchmarks/lean-proofs/", "benchmarks/verified/",
   "admin/lean-copies",
   "admin/lean-reviewed",
   "admin/lean_axioms.py",
@@ -556,7 +558,7 @@ tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
   "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs.json", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
+  "benchmarks/lean-proofs/", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
   "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-vg-programs.lean",
@@ -583,7 +585,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -647,7 +649,7 @@ run = "sh/dispatch.sh task semver"
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
 # lists (sh/test_affected.py checks they agree). It also renders the benchmark
-# report, which reads files, such as benchmarks/lean-proofs.json, that can fail
+# report, which reads files, such as benchmarks/lean-proofs/, that can fail
 # the render but not change it; `bench` checks those. `just ci` also runs it on
 # a diff that deletes a file, since its link check catches a link to one gone.
 [tests.site]
@@ -660,6 +662,24 @@ paths = [
   ".github/actions/nix/",
   "README.md",
   "docs/benchmarks.md",
+  "benchmarks/tiers-intro.md",
+  "CONTRIBUTING.md",
+  "admin/ledger",
+  "admin/lean_dependencies.py",
+  "admin/lean_source.py",
+  "admin/lean_registry.py",
+  "admin/tcb-allowlist",
+  "admin/lean_axioms.py",
+  "admin/lean_copies.py",
+  "admin/foundation-sources.toml",
+  "admin/foundation_sources.py",
+  "admin/proof-quotes",
+  "admin/verified.py",
+  "proofs/allowed-axioms.jsonl",
+  "proofs/copies.toml",
+  "proofs/Rind/",
+  "proofs/Foundations/",
+  "proofs/verified-garbage/",
   "docs/migrating/guide.md",
   "admin/bench-report",
   "admin/constant_time.py",
@@ -672,7 +692,7 @@ paths = [
   "proofs/Rind/X86_64/Md5.lean",
   "proofs/Rind/X86_64/Sha3.lean",
   "benchmarks/gaps.toml",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/",
   "benchmarks/verified/",
   "benchmarks/data/azure-arm.json",
   "benchmarks/data/azure-x64.json",

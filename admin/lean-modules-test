@@ -110,7 +110,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     # This fixture stops before translation and has no theorem inventory.
     shutil.copy2(ROOT / "admin/lean_dependencies.py", root / "admin/real_dependencies.py")
     write(root / "admin/lean_dependencies.py", """import sys
-from real_dependencies import INPUT_PATHSPECS, cargo_inputs, theorem_roots
+from real_dependencies import INPUT_PATHSPECS, cargo_inputs, read_summary, theorem_roots
 if __name__ == "__main__":
     assert sys.argv[1:] in (["--inputs"], ["--committed"])
     print("fixture")
@@ -125,7 +125,10 @@ if __name__ == "__main__":
     write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
+    from lean_dependencies import load_summary, save_summary
+
     write(root / "benchmarks/verified/aes.toml", "verified = []\n")
+    save_summary(root / "benchmarks/lean-proofs", "0" * 64, {})
     write(root / "proofs/required-witnesses.txt", "")
     # Stub the upstream quote checks, and stop at the first step past the checks of
     # the sources, the P-256 table generation.
@@ -507,7 +510,7 @@ if __name__ == "__main__":
         write(root / path, (kept or "") + "# edit\n")
         found = select()
         assert (found["module"], found["check"], found["policy"]) == (["Rind.Keccak"], steps, [path]), found
-        assert not any("lean-proofs.json" in line or "lean-reviewed" in line for line in found["left"]), found
+        assert not any("lean-proofs" in line or "lean-reviewed" in line for line in found["left"]), found
         if kept is None:
             (root / path).unlink()
         else:
@@ -518,7 +521,7 @@ if __name__ == "__main__":
     restore("proofs/Rind/Leaf.lean")
     write(root / "admin/test-vg-programs.lean", "import Lean\n-- edit\n")
     found = select()
-    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
+    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
     # The extractor determines every statement and foundation hash.
@@ -600,7 +603,7 @@ if __name__ == "__main__":
         assert len(run.skipped) == want, (changed, checks, run.skipped)
 
     # Report a skipped comparison only when this run was due to make it.
-    unjudged = "the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)"
+    unjudged = "the verdicts in benchmarks/lean-proofs (they need every other check listed here)"
     write(root / ".tmp/prove/lean-normalized", "")
     write(root / ".tmp/prove/kernel-replay/dependencies/graph", "")
     for missed, changed, checks, skipped, want, left in [
@@ -839,7 +842,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         assert refused.returncode == 1 and refused.stderr.startswith(f"proofs/Rind/X86_64/{path}.lean: may not mark"), refused
         file.unlink()
 
-    snapshot = "benchmarks/lean-proofs.json"
+    snapshot = "benchmarks/lean-proofs"
     pinned = "proofs/Rind/Pinned.lean"
     copied_pinned = "proofs/Rind/X86_64/CopiedPinned.lean"
     chacha_source = "proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
@@ -863,11 +866,9 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     checks = "proofs/Rind/X86_64/Checks/TestWitnesses.lean"
     write(root / checks, "module\n" + "".join(f"#check_witness {name} using proof\n" for name in pins))
 
-    from lean_dependencies import summary_text
-
     def record(*names, changed=(), inputs="0"):
         evidence = {name: {"assumes": [], "blockers": ["Rind.New"] if name in changed else []} for name in names}
-        write(root / snapshot, summary_text(inputs * 64, evidence))
+        save_summary(root / snapshot, inputs * 64, evidence)
 
     record(*pins)
     # Start with no unrelated diffs from the extraction and heartbeat fixtures.
@@ -952,13 +953,16 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     record(*pins, inputs="1")
     assert select()["policy"] == [snapshot]
     record(*pins)
-    raw = json.loads((root / snapshot).read_text())
-    write(root / snapshot, json.dumps(raw | {"checksum": "f" * 64}))
+    shared = root / snapshot / "shared.json"
+    raw = json.loads(shared.read_text())
+    write(shared, json.dumps(raw | {"checksum": "f" * 64}))
     assert select()["policy"] == [snapshot]
-    write(root / snapshot, json.dumps(raw | {"extra": "out of band"}))
+    write(shared, json.dumps(raw | {"extra": "out of band"}))
     assert select()["policy"] == [snapshot]
     raw["theorems"]["rind.example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
-    write(root / snapshot, summary_text(raw["inputs"], raw["theorems"]))
+    record(*pins)
+    inputs, all_rows = load_summary(root / snapshot)
+    save_summary(root / snapshot, inputs, all_rows | raw["theorems"])
     assert select()["policy"] == [snapshot]
     restore(pinned)
     record(*pins, changed=["rind.aarch64.copied"])
@@ -984,9 +988,10 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     git("merge", "--no-ff", "--no-commit", "unrelated")
     assert snapshot not in select("before-merge")["policy"]
     git("commit", "-qm", "unrelated merge")
-    write(root / snapshot, (root / snapshot).read_text() + "\n")
+    record(*pins, changed=["rind.example.keep"])
+    write(root / pinned, original.replace(":= trivial", ":= by trivial"))
     assert "verdicts-full" not in select("before-merge")["check"]
-    git("add", snapshot)
+    git("add", snapshot, pinned)
     git("commit", "-qm", "normal delta refresh")
     git("checkout", "-qb", "merge-result", "before-merge")
     git("merge", "--no-ff", "--no-commit", "local")

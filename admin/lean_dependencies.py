@@ -56,7 +56,7 @@ from s2n_fork import changed_files, forked
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUMMARY = ROOT / "benchmarks/lean-proofs.json"
+SUMMARY = ROOT / "benchmarks/lean-proofs"
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
 
@@ -1327,7 +1327,7 @@ def checksum(data):
 # admin/prove_lib/lean.py and prove.yml's push paths leave out the same files, which
 # admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
 # such as thirdparty/s2n-bignum/RIND.md.
-PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
+PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md")
 
 
 # The files the evidence fingerprint covers, which admin/lean-modules also holds
@@ -1369,29 +1369,137 @@ def input_digest(roots, *, pass_key=False):
     return checksum(inputs)
 
 
-def load_summary(text, shown):
-    """A summary's input digest and evidence, whichever theorems it covers,
-    refusing one that is malformed or that this script did not write."""
-    summary = json.loads(text)
-    evidence = summary.get("theorems") if isinstance(summary, dict) else None
-    inputs = summary.get("inputs") if isinstance(summary, dict) else None
-    records = summary.get("foundations", {}) if isinstance(summary, dict) else None
-    if (
-        not isinstance(evidence, dict)
-        or not isinstance(inputs, str)
-        or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or not isinstance(records, dict)
-        or summary.get("checksum") != checksum([inputs, evidence, *([records] if records else [])])
-        or not all(map(valid_evidence, evidence.values()))
-        or not all(map(valid_record, records.values()))
-        or not records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}
-    ):
-        raise ValueError(f"{shown}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
+# Use the name alone so old evidence is readable while a proof or inventory
+# change adds or removes pins. Paths only contain these fixed labels.
+FAMILIES = {
+    "aes": ("aes",),
+    "chacha": ("chacha",),
+    "curve25519": ("ed25519", "edwards", "x25519"),
+    "hpke": ("hpke", "setup"),
+    "mldsa": ("mldsa",),
+    "mlkem": ("mlkem", "xwing"),
+    "nist": ("p256", "p384", "p521", "runsp"),
+    "rsa": ("rsa", "pkcs1", "pss"),
+    "hash": ("sha", "runssha", "md5", "digest", "hmac", "kdf", "context", "key_new", "sign_spec", "verify_spec"),
+}
+
+
+def shard(name):
+    target, _, local = name.lower().partition(".")[2].partition(".")
+    if target not in {t.lower() for t in TARGETS}:
+        return "shared.json"
+    family = next((key for key, prefixes in FAMILIES.items() if local.startswith(prefixes)), "shared")
+    return f"{target}/{family}.json"
+
+
+def summary_files(inputs, evidence):
+    """One theorem or foundation per line. Store each foundation once, even
+    when used across shards or signed ahead of its first theorem. Only the
+    shared checksum binds the full replay digest, so refreshing that digest
+    doesn't rewrite every family."""
+    records = {}
+    groups = defaultdict(dict)
+    groups["shared.json"] = {}
+    for name, row in evidence.items():
+        if "foundations" in row:
+            add_records(records, row["foundations"])
+            row = row | {"foundations": sorted(row["foundations"])}
+        if ":" not in name:
+            groups[shard(name)][name] = row
+
+    def section(title, rows):
+        if not rows:
+            return f'  "{title}": {{}}'
+        lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
+        return f'  "{title}": {{\n{lines}\n  }}'
+
+    files = {"meta.json": json.dumps({"inputs": inputs}) + "\n"}
+    for path, rows in groups.items():
+        shared = path == "shared.json"
+        digest = checksum([path, rows, *([inputs, records] if shared else [])])
+        sections = [f'  "checksum": "{digest}"']
+        if shared:
+            sections.append(section("foundations", records))
+        sections.append(section("theorems", rows))
+        files[path] = "{\n" + ",\n".join(sections) + "\n}\n"
+    return files
+
+
+def save_summary(path, inputs, evidence):
+    """Replace a whole snapshot, including the removal of obsolete shards."""
+    files = summary_files(inputs, evidence)
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        stage = Path(directory) / "new"
+        old = Path(directory) / "old"
+        for name, body in files.items():
+            file = stage / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body.encode())
+        if path.exists():
+            path.rename(old)
+        try:
+            stage.rename(path)
+        except OSError:
+            if old.exists():
+                old.rename(path)
+            raise
+
+
+def load_summary(path):
+    """Validate *all* shards before using even one verdict. Re-encoding
+    checks paths, checksums, duplicates (including JSON keys), and schema.
+    read_summary checks completeness against the independent theorem pins."""
+    def invalid(where):
+        return ValueError(f"{where}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
+
+    files = {}
+    if path.is_symlink() or not path.is_dir():
+        raise invalid(path)
+    for entry in path.iterdir():
+        if entry.is_symlink():
+            raise invalid(entry)
+        if entry.is_dir():
+            children = list(entry.iterdir())
+            if not children or entry.name not in {t.lower() for t in TARGETS}:
+                raise invalid(entry)
+        else:
+            children = [entry]
+        for file in children:
+            if file.is_symlink() or not file.is_file() or file.suffix != ".json":
+                raise invalid(file)
+            files[file.relative_to(path).as_posix()] = file.read_bytes().decode()
+    meta = json.loads(files.get("meta.json", "null"))
+    inputs = meta.get("inputs") if isinstance(meta, dict) else None
+    if not isinstance(inputs, str) or not re.fullmatch(r"[0-9a-f]{64}", inputs):
+        raise invalid(path / "meta.json")
+    evidence = {}
+    records = {}
+    for name, text in files.items():
+        if name == "meta.json":
+            continue
+        data = json.loads(text)
+        rows = data.get("theorems") if isinstance(data, dict) else None
+        if (not isinstance(rows, dict) or rows.keys() & evidence.keys()
+                or not all(map(valid_evidence, rows.values())) or any(":" in t for t in rows)):
+            raise invalid(path / name)
+        evidence.update(rows)
+        if name == "shared.json":
+            records = data.get("foundations")
+            if (not isinstance(records, dict) or not all(map(valid_record, records.values()))
+                    or any(":" not in k for k in records)):
+                raise invalid(path / name)
+    if not records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}:
+        raise invalid(path)
     evidence = {
         name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
         for name, e in evidence.items()
     }
-    return inputs, evidence | signed_ahead(records, evidence)
+    evidence |= signed_ahead(records, evidence)
+    expected = summary_files(inputs, evidence)
+    for name in expected.keys() | files.keys():
+        if files.get(name) != expected.get(name):
+            raise invalid(path / name)
+    return inputs, evidence
 
 
 def read_summary(roots, *, check_inputs=True, path=None):
@@ -1403,10 +1511,10 @@ def read_summary(roots, *, check_inputs=True, path=None):
     structure, checksum, root set, and marks without running a full Lean replay.
     """
     path = SUMMARY if path is None else path
-    inputs, evidence = load_summary(path.read_text(), path)
+    inputs, evidence = load_summary(path)
     if (theorems := {name for name in evidence if ":" not in name}) != roots:
         raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified/ pins other theorems, such as "
-                         f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
+                         f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right snapshot")
     # A historical snapshot may name a retired axiom while we merge or
     # compare it. Only a report for the checkout needs today's manifest.
     for theorem, record in evidence.items():
@@ -1558,38 +1666,19 @@ def untargeted_unused(declared):
     return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
 
 
-def summary_text(inputs, evidence):
-    """The summary's JSON, one theorem or foundation a line, so a refresh shows
-    which changed. Theorems share foundations, so each is written once, and one
-    that no theorem lists is `signed_ahead`."""
-    records = {k: r for e in evidence.values() for k, r in e.get("foundations", {}).items()}
-    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items() if n not in records}
-
-    def section(title, rows):
-        lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
-        return f'  "{title}": {{\n{lines}\n  }}'
-
-    sections = [section("foundations", records)] if records else []
-    signed = checksum([inputs, evidence, *([records] if records else [])])
-    return (f'{{\n  "checksum": "{signed}",\n'
-            + "".join(f"{x},\n" for x in sections)
-            + f'  "inputs": "{inputs}",\n{section("theorems", evidence)}\n}}\n')
-
-
 def write_summary(directory, roots, expected, evidence, *, strict_inputs):
     """Leave the verified artifact even when the checked-in copy is current."""
-    body = summary_text(expected, evidence)
     output = Path(directory).parent / SUMMARY.name
-    output.write_text(body)
+    save_summary(output, expected, evidence)
     existing = None
     if SUMMARY.exists():
         try:
             existing = read_summary(roots, check_inputs=strict_inputs)
         except (ValueError, OSError):
             existing = None
-    if existing != evidence or (strict_inputs and SUMMARY.read_text() != body):
-        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
-    if SUMMARY.read_text() != body:
+    if existing != evidence:
+        sys.exit(f"{SUMMARY} differs from replay, review and replace {SUMMARY} with {output}")
+    if load_summary(SUMMARY)[0] != expected:
         print(
             f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY} "
             f"(inputs digest moved; updated copy written to {output})",
@@ -1655,7 +1744,7 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
     beside the graphs where any differ. Fails only where the change can be why:
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
-    inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    inputs, committed = load_summary(SUMMARY)
     if delta:
         # A signed-ahead record is keyed by its declaring module and name, so
         # include affected records even when no pinned theorem reaches them.
@@ -1695,55 +1784,23 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
                 merged[theorem] = evidence[theorem]
             else:
                 merged.pop(theorem, None)
-        output.write_text(summary_text(inputs, merged))
+        save_summary(output, inputs, merged)
     else:
-        output.write_text(summary_text(inputs, evidence))
+        save_summary(output, inputs, evidence)
     print(f"\nlean_dependencies: {len(ours)} of {len(evidence)} theorem verdicts change here, and {len(differing) - len(ours)} were stale "
-          f"before. Review and copy {output} into benchmarks/, then run admin/bench-report render", file=sys.stderr)
+          f"before. Review and replace {SUMMARY} with {output}", file=sys.stderr)
     return not ours
 
 
-def merged(base, ours, theirs):
-    """Two branches' evidence over their merge base's, theorem by theorem, and
-    the theorems both changed, each its own way. Two that share a foundation
-    must agree on it."""
-    evidence, clashes, records = {}, set(), {}
-    for theorem in sorted(base.keys() | ours.keys() | theirs.keys()):
-        b, o, t = (side.get(theorem) for side in (base, ours, theirs))
-        if o != t and b not in (o, t):
-            clashes.add(theorem)
-        elif (e := t if o == b else o) is not None:
-            evidence[theorem] = e
-            clashes.update(theorem for k, r in e.get("foundations", {}).items() if records.setdefault(k, r) != r)
-    return evidence, sorted(clashes)
-
-
-def merge_conflicted():
-    """Resolve the summary's conflict in a stopped `git merge`, digests included."""
-    shown = SUMMARY.relative_to(ROOT).as_posix()
-    # Git keeps the merge base's version of a conflicted file, ours and theirs.
-    versions = [subprocess.run(["git", "show", f":{n}:{shown}"], cwd=ROOT, capture_output=True, text=True) for n in (1, 2, 3)]
-    if any(v.returncode for v in versions):
-        sys.exit(f"{shown} has no conflict for --merge to resolve")
-    (old, base), (mine, ours), (inputs, theirs) = (load_summary(v.stdout, f"stage {n} of {shown}") for n, v in enumerate(versions, 1))
-    evidence, clashes = merged(base, ours, theirs)
-    if clashes:
-        sys.exit("\n".join([f"{shown}: both sides changed these theorems. Take either side's file, and `just prove lean --changed` "
-                            "writes the right one:", *(f"  {t}" for t in clashes)]))
-    SUMMARY.write_text(summary_text(mine if inputs == old else inputs, evidence))
-    print(f"{shown}: merged. Either side can still change what the other's theorems rest on, "
-          "so run `just prove lean --changed` on the merge", file=sys.stderr)
-
-
 if __name__ == "__main__":
-    # Before benchmarks/verified/, which the same merge may have left in conflict.
-    if sys.argv[1:] == ["--merge"]:
-        merge_conflicted()
-        sys.exit()
     entries = load_verified_inventory(ROOT / "benchmarks/verified")
     roots = theorem_roots(entries)
     signing = full_theorems(entries) - AWAITING_HUMAN_REVIEW
     if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
+        if sys.argv[1] == "--pass-inputs":
+            # The pass key hashes regular files. Reject any other entries
+            # (including symlinks) before a cache hit can skip the replay.
+            load_summary(SUMMARY)
         print(input_digest(roots, pass_key=sys.argv[1] == "--pass-inputs"))
         sys.exit()
     if sys.argv[1:] == ["--roots"]:
@@ -1809,7 +1866,7 @@ if __name__ == "__main__":
         sys.exit()
     if argv == ["--committed"]:
         # Before a scoped run proves anything, that it can compare at its end.
-        load_summary(SUMMARY.read_text(), SUMMARY)
+        load_summary(SUMMARY)
         sys.exit()
     workers = int(argv.pop(0).removeprefix("--workers=")) if argv and argv[0].startswith("--workers=") else 1
     delta = "--delta" in argv
@@ -1827,7 +1884,7 @@ if __name__ == "__main__":
     if delta:
         if mode != "--changed" or not affected:
             sys.exit("--delta requires --changed and an affected module list")
-        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        _, committed = load_summary(SUMMARY)
         committed_roots = {name for name in committed if ":" not in name}
         if committed_roots != roots:
             sys.exit("--delta requires the committed theorem set to match benchmarks/verified/; restore the merged snapshot and run a full `admin/prove lean`")

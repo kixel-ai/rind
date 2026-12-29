@@ -723,6 +723,32 @@ class Render(unittest.TestCase):
 
 
 class Cleanup(unittest.TestCase):
+    def test_only_the_markdown_tables_can_lag_a_proof_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            doc, readme, svg = (str(root / n) for n in ("report.md", "README.md", "overview.svg"))
+            files = {doc: "new", readme: "new", svg: "new", br.SITE_DATA: "{}"}
+            args = argparse.Namespace(collection=None, check=True, snapshot=False, site=False)
+            for path in (doc, readme, svg):
+                pathlib.Path(path).write_text("new")
+            with mock.patch.multiple(br, REPORT=doc, REPORT_DIR=directory, DATA_DIR=directory,
+                                     load_verified=lambda **kw: [], load_hosts=lambda *_: {"host": {}},
+                                     load_constant_time=lambda: {}, load_gaps=lambda *_: [], report=lambda *_: files.copy()):
+                pathlib.Path(doc).write_text("old")
+                br.render(args)
+                args.snapshot = True
+                with self.assertRaisesRegex(SystemExit, "report.md"):
+                    br.render(args)
+                args.snapshot = False
+                for path in (readme, svg):
+                    pathlib.Path(path).write_text("old")
+                    with self.assertRaisesRegex(SystemExit, pathlib.Path(path).name):
+                        br.render(args)
+                    pathlib.Path(path).write_text("new")
+                pathlib.Path(doc).unlink()
+                with self.assertRaisesRegex(SystemExit, "report.md"):
+                    br.render(args)
+
     def check(self, name):
         """`render --check` with no results, beside a file `name`."""
         with tempfile.TemporaryDirectory() as d:
@@ -996,33 +1022,35 @@ class Verified(unittest.TestCase):
         self.assertNotIn("dit-per-call", text)
 
     def test_replay_writes_even_an_unchanged_summary(self):
-        from lean_dependencies import summary_text, write_summary
+        from lean_dependencies import load_summary, save_summary, write_summary
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             replay = root / "kernel-replay"
             replay.mkdir()
             inputs, reasons = "a" * 64, {"rind.ok": evidence()}
-            summary = root / "lean-proofs.json"
-            summary.write_text(summary_text(inputs, reasons))
+            summary = root / "lean-proofs"
+            save_summary(summary, inputs, reasons)
             with mock.patch("lean_dependencies.SUMMARY", summary):
                 write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
-                self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+                self.assertEqual(load_summary(replay / summary.name), load_summary(summary))
                 # A verdict that differs fails, and still leaves the right ones to upload.
                 changed = {"rind.ok": evidence("Unaudited")}
                 with self.assertRaisesRegex(SystemExit, "differs from replay"):
                     write_summary(replay / "dependencies", set(changed), inputs, changed, strict_inputs=False)
-                self.assertEqual((replay / summary.name).read_text(), summary_text(inputs, changed))
+                self.assertEqual(load_summary(replay / summary.name), (inputs, changed))
 
     @UNREPLAYED
     def test_refresh_lean(self):
-        from lean_dependencies import checksum
+        from lean_dependencies import load_summary, summary_files
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             verified = root / "verified.toml"
             verified.write_text(self.entry())
-            target = root / "lean-proofs.json"
+            target = root / "lean-proofs"
+            target.mkdir()
+            marker = target / "old.json"
             run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
                        event="schedule", path=".github/workflows/prove.yml", conclusion="success")
             nightly = dict(run, path=".github/workflows/nightly.yml")
@@ -1054,7 +1082,8 @@ class Verified(unittest.TestCase):
                 if problem == "download":
                     raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
                 if problem != "missing":
-                    (pathlib.Path(cmd[-1]) / target.name).write_text(json.dumps(body))
+                    for name, content in body.items():
+                        (pathlib.Path(cmd[-1]) / name).write_text(content)
                 return ""
 
             with mock.patch.multiple(br, VERIFIED=verified, REPORT_DIR=directory, output=gh), \
@@ -1062,15 +1091,15 @@ class Verified(unittest.TestCase):
                 for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
                     inputs = ("b" if problem == "inputs" else "a") * 64
                     reasons = {"rind.other" if problem == "roots" else "rind.ok":
-                               evidence("Unaudited") if problem == "verdict" else evidence(foundations=[])}
-                    body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+                               evidence("Unaudited") if problem == "verdict" else evidence(foundations={})}
+                    body = summary_files(inputs, reasons)
                     if problem == "checksum":
-                        body["checksum"] = "0" * 64
-                    target.write_text("original")
+                        body["shared.json"] = body["shared.json"].replace('"checksum": "', '"checksum": "0')
+                    marker.write_text("original")
                     with self.subTest(problem=problem):
                         if problem == "valid":
                             br.refresh_lean(None)
-                            self.assertEqual(json.loads(target.read_text()), body)
+                            self.assertEqual(summary_files(*load_summary(target)), body)
                         else:
                             message = {
                                 "checksum": "invalid Lean evidence",
@@ -1080,33 +1109,33 @@ class Verified(unittest.TestCase):
                             }[problem]
                             with self.assertRaisesRegex(SystemExit, message):
                                 br.refresh_lean(None)
-                            self.assertEqual(target.read_text(), "original")
-                target.write_text("original")
-                for problem, message in [("download", "download failed"), ("missing", "no regular")]:
+                            self.assertEqual(marker.read_text(), "original")
+                marker.write_text("original")
+                for problem, message in [("download", "download failed"), ("missing", "invalid Lean evidence")]:
                     with self.subTest(problem=problem), self.assertRaisesRegex(SystemExit, message):
                         br.refresh_lean(None)
-                    self.assertEqual(target.read_text(), "original")
+                    self.assertEqual(marker.read_text(), "original")
                 problem = "valid"
                 for mismatch in [{"id": 8}, {"head_sha": "b" * 40}, {"head_sha": None}, {"status": "in_progress"}]:
                     with self.subTest(mismatch=mismatch), mock.patch.dict(run, mismatch):
-                        target.write_text("original")
+                        marker.write_text("original")
                         with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
                             br.refresh_lean(None)
-                        self.assertEqual(target.read_text(), "original")
+                        self.assertEqual(marker.read_text(), "original")
                 # The proofs passed when rerun, though the batch's lints failed.
                 chosen = 8
                 jobs[8] += [("prove / lean", "success", 2), ("prove / vg", "skipped", 1), ("lints / clippy", "failure", 1)]
                 with mock.patch.dict(nightly, conclusion="failure"):
                     br.refresh_lean(None)
-                self.assertEqual(json.loads(target.read_text()), body)
-                target.write_text("original")
+                self.assertEqual(summary_files(*load_summary(target)), body)
+                marker.write_text("original")
                 artifacts.clear()
                 with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
                     br.refresh_lean(None)
-                self.assertEqual(target.read_text(), "original")
+                self.assertEqual(marker.read_text(), "original")
 
     def test_summary_binds_sources_generators_and_results(self):
-        from lean_dependencies import checksum, input_digest, read_summary
+        from lean_dependencies import checksum, input_digest, read_summary, save_summary
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -1129,12 +1158,14 @@ class Verified(unittest.TestCase):
             extraction = root / "proofs/extract/shared.toml"
             extraction.parent.mkdir(parents=True)
             extraction.write_text('[[translation]]\nargs = ["--include sub::Choice", "--include {impl core::X for crate::Y}"]\n')
-            summary = root / "summary.json"
+            summary = root / "summary"
             reasons = {"rind.ok": evidence(), "rind.bad": evidence("VerifiedGarbage.Spec", assumes=[RUNS])}
             with mock.patch.multiple("lean_dependencies", ROOT=root, SUMMARY=summary):
-                body = {"inputs": input_digest(reasons), "theorems": reasons}
-                body["checksum"] = checksum([body["inputs"], reasons])
-                summary.write_text(json.dumps(body))
+                inputs = input_digest(reasons)
+                save_summary(summary, inputs, reasons)
+                shard = summary / "shared.json"
+                original_shard = shard.read_text()
+                body = json.loads(original_shard)
                 manifest.write_text(manifest.read_text().replace('version = "1"', 'version = "2"'))
                 lock.write_text(lock.read_text().replace('version="1"', 'version="2"', 1)
                                 .replace('name="dev"\nversion="2"', 'name="dev"\nversion="3"')
@@ -1173,10 +1204,13 @@ class Verified(unittest.TestCase):
                 # Neither edited evidence nor a malformed one with a true checksum passes.
                 for bad, sign in [(evidence(), False), (None, True), ({"blockers": []}, True),
                                   (evidence(assumes=["RunsX"]), True), (evidence(""), True)]:
-                    reasons["rind.bad"] = bad
+                    # Preserve the canonical layout, so only the checksum
+                    # or the row's schema can explain a rejection.
+                    rows = reasons | {"rind.bad": bad}
+                    text = original_shard.replace(json.dumps(reasons["rind.bad"], sort_keys=True), json.dumps(bad, sort_keys=True))
                     if sign:
-                        body["checksum"] = checksum([body["inputs"], reasons])
-                    summary.write_text(json.dumps(body))
+                        text = text.replace(body["checksum"], checksum(["shared.json", rows, inputs, {}]))
+                    shard.write_text(text)
                     for check_inputs in [True, False]:
                         with self.subTest(bad=bad, check_inputs=check_inputs), self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
                             read_summary(set(reasons), check_inputs=check_inputs)

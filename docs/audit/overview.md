@@ -7,8 +7,8 @@ the checks are thinnest. Each section is a map: it says what holds and
 links the document with the detail.
 
 Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
-or pull request. What the formal proofs trust, on one page, is [the TCB & Axiom
-Ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger).
+or pull request. See what the formal proofs trust in the [TCB & Axiom
+Ledger](https://rind.kixel.me/rigor/ledger) and [signed foundations](https://rind.kixel.me/rigor/reviews).
 
 ## Scope
 
