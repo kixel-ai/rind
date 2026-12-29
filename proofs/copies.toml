@@ -293,6 +293,12 @@ modules = [
   "MlKemPke", "MlKemPoly", "MlKemSample", "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
 ]
 use = ["vg-checks-aarch64", "vg-checks", "sha512-bound"]
+edits = [
+  { text = 'public import Rind.X86_64.VgMlKem', with = 'public import Rind.Aarch64.VgMlKemAudit' },
+  { text = 'vg_mlkem768_check_ek_spec vg', with = 'vg_mlkem768_check_ek_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_spec vg', with = 'vg_mlkem768_encaps_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_hashed_spec vg', with = 'vg_mlkem768_encaps_hashed_spec contracts vg' },
+]
 
 # aarch64 calls P-521's field routines and Ed25519's point routines directly, in
 # place of x86_64's BMI2/ADX dispatch.

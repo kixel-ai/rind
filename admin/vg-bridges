@@ -311,6 +311,51 @@ end rind.aarch64
 """
 
 
+def mlkem_linkage(rows):
+    """AArch64 ML-KEM-768 calls over the release build's words."""
+    rust = re.sub(r"//[^\n]*", "", (LOW / "aarch64/mlkem768_vg.rs").read_text())
+    require("struct Scratch([u64; 4096]);" in rust, "changed ML-KEM scratch")
+    text, constructors = "\nsection\nopen abi aapcs64", []
+    for name, method, sym, inputs in [
+            ("check_ek", "check_ek", "vg_mlkem768_check_ek", ["ek"]),
+            ("encaps", "call_encaps", "vg_mlkem768_encaps_x2_sha3_keccak_sha3", ["ek", "m"]),
+            ("encaps_h", "call_encaps_h", "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3", ["ek", "h", "m"])]:
+        require(("aarch64", sym) in rows, f"missing ML-KEM contract {sym}")
+        check = name == "check_ek"
+        params = "".join(f"{x}: &[u8; {1184 if x == 'ek' else 32}]," for x in inputs)
+        expected = (f"self, ek: &[u8; 1184]) -> bool {{ unsafe {{ vg::{sym}::{sym}(ek) == 1 }}" if check else
+                    f"self, {params} key: &mut [u8; 32], ct: &mut [u8; 1088],) -> u32 {{ use vg::{sym}::{sym};"
+                    "let mut scratch = MaybeUninit::<Scratch>::uninit();"
+                    f"unsafe {{ {sym}({', '.join(inputs)}, key, ct, scratch.as_mut_ptr().cast()) }}")
+        body = rust.split(f"fn {method}(", 1)[1].split("\n    }", 1)[0]
+        require(signature(body) == signature(expected), f"changed call to {sym}")
+        arrays = [("ek", 1184)] + ([ ("h", 32) ] if "h" in inputs else []) + ([ ("m", 32), ("key", 32), ("ct", 1088) ] if not check else [])
+        binders = "(self : low.aarch64.mlkem768_vg.Encaps)" + "".join(f" ({x} : Std.Array U8 {n}#usize)" for x, n in arrays)
+        args = " ".join(["self", *inputs, *([] if check else ["key", "ct"])])
+        regs = [f".ref (bytes {x})" for x in inputs] + ([] if check else [".refMut (bytes key)", ".refMut (bytes ct)", ".out 32768"])
+        regs = ", ".join(f"({i}, {arg})" for i, arg in enumerate(regs))
+        view = "Std.Array U8 32#usize × Std.Array U8 1088#usize"
+        result = "Bool" if check else f"U32 × {view}"
+        onto = "⟨(), rfl⟩" if check else "Fixed.onto _ (by simp [held, writable, memoryBytes])"
+        value = "fun _ (r : U32) => decide (r = 1#u32)" if check else "fun out (r : U32) => (r, out.1, out.2.1)"
+        extra = "" if check else f"\n      stack := 192\n      statics := release.vg.{sym}.statics"
+        text += f"""
+-- rind.vg.aarch64.{sym}
+def mlkem768_{name}_call
+    {binders} :
+    aapcs64.Call ({result}) :=
+  CallDesc.callWith (β := {"Unit" if check else view + " × Vector (BitVec 8) 32768"})
+    (low.aarch64.mlkem768_vg.Encaps.{method} {args}) release.vg.{sym} {{
+      args := [{regs}]{extra}
+      onto := by exact fun _ _ => {onto} }}
+    {value}
+"""
+        constructors.append(f"""  | {name}
+      {binders} :
+      VgMlKemLinked (mlkem768_{name}_call {args})""")
+    return text + "end\n", constructors
+
+
 @cache
 def descriptors(arch):
     return {path.stem: runpy.run_path(str(path))
@@ -319,6 +364,9 @@ def descriptors(arch):
 
 def linked_modules(arch, family):
     """Only this closed table's program definitions, never their proofs."""
+    if arch == "aarch64" and family == "VgMlKem":
+        return ("Rind.Abi", "Rind.CallLayout", "Rind.Aarch64.MlKem.AssemblyExternal",
+                "Rind.Aarch64.Aapcs64Result", "Rind.Aarch64.Release.VgMlKem")
     if arch == "aarch64":
         return ("Rind.Abi", "Rind.CallLayout", *descriptors(arch)[family]["imports"])
     layout = "Rind.ChaChaLeakage" if family == "VgChaCha20Poly1305" else "Rind.Leakage"
@@ -763,7 +811,7 @@ def linked(arch, family, layout, constructors):
 
 open Aeneas Aeneas.Std Result
 namespace rind.{arch}
-{chacha}{layout}
+{chacha}{"open rind.aarch64.mlkem\n" if family == "VgMlKem" else ""}{layout}
 inductive {family}Linked : {{α : Type}} → {call} α → Prop where
 {chr(10).join(constructors)}
 
@@ -1814,8 +1862,8 @@ end rind.x86_64
 """
 
 
-def mlkem(rows, arch):
-    x86 = arch == "x86_64"
+def mlkem(rows):
+    arch = "x86_64"
     ty = f"low.{arch}.mlkem768_vg"
     text = f"""module
 {HEADER}
@@ -1823,11 +1871,11 @@ public import Rind.{ARCH[arch]}.MlKem.AssemblyExternal
 public import VerifiedGarbage.Spec.MlKem.EncapsH
 @[expose] public section
 
-open Aeneas Aeneas.Std Result VG.Spec.Sha3{"" if x86 else " rind.aarch64.mlkem"}
+open Aeneas Aeneas.Std Result VG.Spec.Sha3
 namespace rind.{arch}
 """
     name = "vg_mlkem768_check_ek"
-    text += common(rows, arch, [name, name + "_avx2"] if x86 else [name], name)
+    text += common(rows, arch, [name, name + "_avx2"], name)
     text += f"""
 axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize) :
     {ty}.Encaps.check_ek self ek ⦃ r =>
@@ -1837,10 +1885,10 @@ axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize) :
 """
     for cached in (False, True):
         name = "vg_mlkem768_encaps" + ("_h" if cached else "")
-        # x86_64 takes the hash only with AVX-512; its other variants hash the key again.
-        variants = (["_avx512"] if cached else ["", "_avx", "_avx2", "_avx512"]) if x86 else ["_x2_sha3_keccak_sha3"]
+        # It takes the hash only with AVX-512; its other variants hash the key again.
+        variants = ["_avx512"] if cached else ["", "_avx", "_avx2", "_avx512"]
         text += common(rows, arch, [name + suffix for suffix in variants], name, cached)
-        method = f"{'KeyPair' if x86 else 'Encaps'}.encaps_hashed" if cached else "Encaps.encaps"
+        method = "KeyPair.encaps_hashed" if cached else "Encaps.encaps"
         token = method.split(".")[0]
         h = " (h : Std.Array U8 32#usize)" if cached else ""
         pre = f"""
@@ -1857,9 +1905,8 @@ axiom {name}_ffi (self : {ty}.{token}) (ek : Std.Array U8 1184#usize){h}
         r = (if v = 1 then some (key, ct) else none) ∧
         {name}_post e {'a ' if cached else ''}b k c s m m' v ⦄
 """
-    if x86:
-        text += common(rows, arch, ["vg_mlkem768_keygen_avx512"], "vg_mlkem768_keygen")
-        text += f"""
+    text += common(rows, arch, ["vg_mlkem768_keygen_avx512"], "vg_mlkem768_keygen")
+    text += f"""
 axiom vg_mlkem768_keygen_ffi (self : {ty}.KeyPair) (seed : Std.Array U8 64#usize) :
     {ty}.KeyPair.keygen self seed ⦃ r =>
       ∃ (p e d s : VG.Addr) (m m' : VG.Mem) (v : BitVec 32) (dk : Std.Array U8 2400#usize),
@@ -1868,8 +1915,8 @@ axiom vg_mlkem768_keygen_ffi (self : {ty}.KeyPair) (seed : Std.Array U8 64#usize
         bytesAt m' d 2400 = dk.val.map (·.bv) ∧ r = (if v = 1 then some dk else none) ∧
         vg_mlkem768_keygen_post p e d s m m' v ⦄
 """
-        text += common(rows, arch, ["vg_mlkem768_decaps_avx512"], "vg_mlkem768_decaps")
-        text += f"""
+    text += common(rows, arch, ["vg_mlkem768_decaps_avx512"], "vg_mlkem768_decaps")
+    text += f"""
 axiom vg_mlkem768_decaps_ffi (self : {ty}.KeyPair)
     (dk : Std.Array U8 2400#usize) (ct : Std.Array U8 1088#usize) :
     {ty}.KeyPair.decaps self dk ct ⦃ r =>
@@ -2213,27 +2260,21 @@ def check_arguments(model, arch, rust, calls):
     x86 = arch == "x86_64"
     if model == "VgMlKem":
         pointers = text.count(signature("let(k,c,s)=(&mut key,&mut ct,scratch.as_mut_ptr().cast());"))
-        require(pointers == (1 if x86 else 2), f"{model}: changed binding of the encapsulation outputs")
-        if x86:
-            once("check_ek(HaveAvx2::check(),ek)")
-            once("encaps(Width::best(),ek,m)")
-            once("match width{")
+        require(pointers == 1, f"{model}: changed binding of the encapsulation outputs")
+        once("check_ek(HaveAvx2::check(),ek)")
+        once("encaps(Width::best(),ek,m)")
+        once("match width{")
         require(text.count(signature("(ok==1).then_some((key,ct))")) == 2, "wrong encapsulation result")
         for sym in calls:
             if "encaps" in sym:
                 cached = "encaps_h" in sym
                 args = "ek,h,m," if cached else "ek,m,"
-                args += "&mut key,&mut ct,scratch.as_mut_ptr().cast()" if x86 and cached else "k,c,s"
-                if x86 and not cached:
+                args += "&mut key,&mut ct,scratch.as_mut_ptr().cast()" if cached else "k,c,s"
+                if not cached:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
                     require(re.search(re.escape(arm + "=>") + r"\{?" + re.escape(sym + "::"), text),
                             f"wrong dispatch for {sym}")
-                else:
-                    # Each method's body holds the one call it makes.
-                    method = "encaps_hashed" if cached else "encaps"
-                    require(re.search(rf"fn{method}\(self,(?:(?!}}(?:pub\(crate\))?fn).)*" + re.escape(sym + "::"), text),
-                            f"wrong method for {sym}")
             elif "check_ek" in sym:
                 args = "ek"
             elif "keygen" in sym:
@@ -2241,12 +2282,9 @@ def check_arguments(model, arch, rust, calls):
             else:
                 args = "dk,ct,&mut key,scratch.as_mut_ptr().cast()"
             once(f"{sym}::{sym}({args})")
-        if x86:
-            once("(ok==1).then_some(dk)")
-            once("(ok==1).then_some(key)")
-            once("ok==1}")
-        else:
-            once("vg_mlkem768_check_ek(ek)==1}")
+        once("(ok==1).then_some(dk)")
+        once("(ok==1).then_some(key)")
+        once("ok==1}")
     elif model in ("VgP256", "VgP384"):
         once("ok==1}")
         if model == "VgP256":
@@ -2421,8 +2459,12 @@ if __name__ == "__main__":
     for arch, target in ARCH.items():
         out = dest / target / "Generated"
         out.mkdir(parents=True, exist_ok=True)
-        (out / "VgMlKem.lean").write_text(mlkem(rows, arch))
+        if arch == "x86_64":
+            (out / "VgMlKem.lean").write_text(mlkem(rows))
         audits = []
+        if arch == "aarch64":
+            layout, constructors = mlkem_linkage(rows)
+            (out / "VgMlKemLinked.lean").write_text(linked(arch, "VgMlKem", layout, constructors))
         if arch == "aarch64":
             (out / "VgCurvePrograms.lean").write_text(curve_programs())
             audits.append(("VgCurveAudit", curve_audit()))

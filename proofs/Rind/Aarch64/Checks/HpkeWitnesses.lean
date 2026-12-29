@@ -1,5 +1,6 @@
 module
 import Rind.Aarch64.ChaCha20Poly1305Audit
+import all Rind.Aarch64.Abi.VgMlKem
 import Rind.Aarch64.Generated.S2nBignum
 import Rind.Aarch64.Generated.S2nCurve25519
 import Rind.Aarch64.Generated.S2nNist
@@ -132,7 +133,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
     mlkem_rej_uniform_vartime_generated, sha3_keccak2_f1600_spec_generated,
     sha3_keccak4_f1600_alt_spec_generated, sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_alt_spec_generated, sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_encaps_ffi, vg_mlkem768_encaps_h_ffi]
+    rind.aarch64.aapcs64_call.vgmlkem]
 #bv_witness rind.aarch64.setup.recipient_result using discharge_witness_hpke_recipient_result with [
     rind.aarch64.aapcs64_call.vgsha512, bignum_add_p384_spec_generated,
     bignum_demont_p384_spec_generated, bignum_eq_spec_generated, bignum_inv_p384_spec_generated,
