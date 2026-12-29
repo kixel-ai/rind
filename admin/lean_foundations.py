@@ -117,6 +117,14 @@ AUDITED_FOUNDATIONS = (
                "proofs/Rind/AfpSec1.lean", rf"isabelle-prover/mirror-afp-devel/blob/{SHA}/",
                "Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit", "thys",
                only="0e7ecfb4006aeae4b694816c1d291a710c4367ab"),
+    # Haobin Ni wrote `src/ASN1`, peer-reviewed at CPP 2023, and Tahina
+    # Ramananandro merged it (everparse#66). Nikhil Swamy checked and merged
+    # Chengyu Li's later repair (everparse#147). Neither PR has a GitHub review
+    # approval. Commits from 2026 on are LLM-assisted, so a bump needs a new look.
+    Foundation("EverParse", "Project Everest", "https://github.com/project-everest/everparse",
+               "proofs/Rind/EverParseDer.lean", rf"project-everest/everparse/tree/{SHA}/",
+               "Only `src/ASN1`, over `src/lowparse`, and only at this commit", "src/ASN1",
+               only="de81a0f33893b61309ee78c583f47bf35b7648e8"),
 )
 
 # Proof trees that do not count as audited foundations on their own:
@@ -246,6 +254,11 @@ SPECS_AWAITING_GROUNDING = {
         )),
     ),
     "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
+    # Rind.Der.X690 proves `decodeSpki` and `decodeCurve`, for the OIDs of
+    # Ed25519 and X25519, equal to Rind.EverParseDer, which transliterates
+    # EverParse's src/ASN1 at de81a0f33893b61309ee78c583f47bf35b7648e8. These
+    # modules' other readers, SEC 1's, RSA's, ML-DSA's and ECDSA signatures',
+    # await the same.
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),

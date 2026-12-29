@@ -143,9 +143,8 @@ impl KeyPair {
     /// feature.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
-        let algorithm = &key.privateKeyAlgorithm;
-        let id = &algorithm.algorithm;
+        let algorithm = pkcs8::Key::parse(der)?.algorithm;
+        let id = &algorithm.oid;
 
         if *id == oid::id_ecPublicKey {
             let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
@@ -279,9 +278,9 @@ def ec (params : Option rind.der.high.asn1.Any) (der : Slice U8) : Result Unit :
     else ok ()
   | _ => ok ()
 
-def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.pkix.AlgorithmIdentifier) :
+def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.der.Algorithm) :
     Result Unit :=
-  let id := a.algorithm
+  let id := a.oid
   if id = rind.der.ecPublicKeyOid then ec a.parameters der
   else if id = rind.der.ed25519Oid then erase (high.signature.ed25519.KeyPair.from_pkcs8 der)
   else if id ∈ [rind.der.rsaEncryptionOid, rind.der.rsaesOaepOid, rind.der.eaRsaOid] then
@@ -292,10 +291,10 @@ def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.pkix.Al
 
 def from_pkcs8 (table : List Row) (der : Slice U8) : Result Unit := do
   let _ ← low.entry.Entry.new_secret
-  let r ← rind.der.high.asn1.decode_key rind.der.high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type der
+  let r ← rind.der.high.pkcs8.Key.parse der
   match r with
   | .Err _ => ok ()
-  | .Ok key => dispatch table der key.privateKeyAlgorithm
+  | .Ok key => dispatch table der key.algorithm
 
 theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (held : Held)
     (hi : ∃ o, CurveIfma o) (hr : IfmaCheckReturns)
@@ -304,9 +303,7 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
     (h5 : RunsSha512)
     (table : List Row) (der : Slice U8) : PanicFree (from_pkcs8 table der) := by
   obtain ⟨_, he⟩ := h.1
-  have read := rind.der.decode_key_reads rind.der.high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type
-    rind.der.readOakT rind.der.oakV der rfl (rind.der.oak_parse_spec _)
-  obtain ⟨r, hr', _⟩ := eq_ok_of_spec read
+  obtain ⟨r, hr', _⟩ := eq_ok_of_spec (rind.der.pkcs8_parse_spec der)
   unfold from_pkcs8
   simp only [he, hr', bind_ok]
   rcases r with key | e

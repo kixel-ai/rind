@@ -58,7 +58,7 @@ private theorem pkcs8_of (h : Runs)
   simp only [Std.bind_assoc]
   step with new_secret_spec h
   step with rind.der.id_ed25519_spec as ⟨o, _⟩
-  step with rind.der.decode_curve_spec der _ as ⟨r⟩
+  step with rind.der.decode_curve_spec der _ as ⟨r, _⟩
   rcases r with ⟨seed, pub⟩ | e
   · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
     step with high_seed_from_bytes_of h P hfs seed as ⟨r, hr⟩

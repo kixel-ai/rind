@@ -1803,7 +1803,8 @@ mod tests {
         let inner =
             pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
                 .unwrap()
-                .private_key();
+                .into_parts()
+                .0;
         let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
         let mut der = pkcs8.to_vec();
         mark(&mut der[start..start + inner.len()]);

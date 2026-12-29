@@ -458,6 +458,21 @@ impl ObjectId {
 
     const MAX_LEN: usize = 16;
 
+    /// The OID of an OBJECT IDENTIFIER's contents, kept as given.
+    fn from_contents(body: &[u8]) -> Result<Self, Error> {
+        let mut buf = [0u8; Self::MAX_LEN];
+        // A `match` rather than `ok_or` and `?`, through which Aeneas cannot
+        // carry the mutable borrow, so `proofs/` can prove key loading.
+        match buf.get_mut(..body.len()) {
+            Some(prefix) => prefix.copy_from_slice(body),
+            None => return Err(Error::UnsupportedLargeObjectId),
+        }
+        Ok(Self {
+            buf,
+            used: body.len(),
+        })
+    }
+
     /// Whether this is one of `oids`.
     ///
     /// By recursion rather than `contains`, whose comparison of references
@@ -474,17 +489,7 @@ impl ObjectId {
 impl Type<'_> for ObjectId {
     fn parse_with_tag(p: &mut Parser<'_>, tag: Tag) -> Result<Self, Error> {
         let (_, body) = p.take(tag)?;
-        let mut buf = [0u8; Self::MAX_LEN];
-        // A `match` rather than `ok_or` and `?`, through which Aeneas cannot
-        // carry the mutable borrow, so `proofs/` can prove key loading.
-        match buf.get_mut(..body.len()) {
-            Some(prefix) => prefix.copy_from_slice(body),
-            None => return Err(Error::UnsupportedLargeObjectId),
-        }
-        Ok(Self {
-            buf,
-            used: body.len(),
-        })
+        Self::from_contents(body)
     }
 
     fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
@@ -502,7 +507,7 @@ impl Type<'_> for ObjectId {
 impl AsRef<[u8]> for ObjectId {
     #[expect(
         clippy::indexing_slicing,
-        reason = "parse_with_tag and from_path set used <= MAX_LEN = buf.len()"
+        reason = "from_contents and from_path set used <= MAX_LEN = buf.len()"
     )]
     fn as_ref(&self) -> &[u8] {
         &self.buf[..self.used]
@@ -754,30 +759,6 @@ impl<'a> Type<'a> for BitString<'a> {
     const TAG: Tag = Tag(Tag::BIT_STRING);
 }
 
-/// A `SET OF` kept as its encoded elements, which rind never interprets.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct SetOf<'a> {
-    elements: &'a [u8],
-}
-
-impl<'a> Type<'a> for SetOf<'a> {
-    fn parse_with_tag(p: &mut Parser<'a>, tag: Tag) -> Result<Self, Error> {
-        let (_, elements) = p.take(tag)?;
-        Ok(Self { elements })
-    }
-
-    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
-        let pos = begin(out, pos, tag, self.elements.len())?;
-        append(out, pos, self.elements)
-    }
-
-    fn encoded_len(&self) -> usize {
-        encoded_length_for(self.elements.len())
-    }
-
-    const TAG: Tag = Tag(Tag::SET);
-}
-
 pub(crate) struct Parser<'a> {
     input: &'a [u8],
 }
@@ -788,16 +769,9 @@ impl<'a, 's> Parser<'a> {
     }
 
     fn take(&'s mut self, want_tag: Tag) -> Result<(Tag, &'a [u8]), Error> {
-        let tag = self.one_byte()?;
-        if !want_tag.acceptable(tag) {
-            return Err(Error::UnexpectedTag);
-        }
-
-        let len = self.take_len()?;
-        let body = self.input.get(..len).ok_or(Error::UnexpectedEof)?;
-        let (_, rest) = self.input.split_at(len);
+        let (body, rest) = der::read_tlv(want_tag.0, self.input)?;
         self.input = rest;
-        Ok((Tag::from(tag), body))
+        Ok((want_tag, body))
     }
 
     fn descend(&'s mut self, want_tag: Tag) -> Result<(Tag, Self), Error> {
@@ -823,36 +797,6 @@ impl<'a, 's> Parser<'a> {
             Err(Error::UnexpectedTrailingData)
         } else {
             Ok(())
-        }
-    }
-
-    #[inline]
-    fn one_byte(&'s mut self) -> Result<u8, Error> {
-        let (byte, rest) = self.input.split_first().ok_or(Error::UnexpectedEof)?;
-        self.input = rest;
-        Ok(*byte)
-    }
-
-    fn take_len(&'s mut self) -> Result<usize, Error> {
-        let len_byte = self.one_byte()?;
-
-        match len_byte {
-            0x00..=0x7f => Ok(len_byte as usize),
-            0x81 => {
-                let len = self.one_byte()?;
-                if len < 0x80 {
-                    return Err(Error::NonCanonicalEncoding);
-                }
-                Ok(len as usize)
-            }
-            0x82 => {
-                let len = ((self.one_byte()? as usize) << 8) | self.one_byte()? as usize;
-                if len < 0x100 {
-                    return Err(Error::NonCanonicalEncoding);
-                }
-                Ok(len)
-            }
-            _ => Err(Error::UnsupportedLargeObjectLength),
         }
     }
 }
@@ -899,7 +843,7 @@ pub(crate) fn begin(out: &mut [u8], pos: usize, tag: Tag, len: usize) -> Result<
 
 // Saturates: a length rind never encodes, 4 GiB or more, or one past
 // usize::MAX, fits no output, so encoding it fails.
-fn encoded_length_for(len: usize) -> usize {
+pub(crate) fn encoded_length_for(len: usize) -> usize {
     // The tag, the length's first byte, and its further bytes.
     let header = match len {
         0..=0x7f => 2,
@@ -963,17 +907,16 @@ impl Tag {
         Self(Self::CONTEXT_SPECIFIC | constructed | id)
     }
 
-    const INTEGER: u8 = 0x02;
-    const BIT_STRING: u8 = 0x03;
+    pub(crate) const INTEGER: u8 = 0x02;
+    pub(crate) const BIT_STRING: u8 = 0x03;
     const OCTET_STRING: u8 = 0x04;
     const NULL: u8 = 0x05;
     const OBJECT_ID: u8 = 0x06;
 
     const SEQUENCE: u8 = 0x30;
-    const SET: u8 = 0x31;
 
-    const CONSTRUCTED: u8 = 0x20;
-    const CONTEXT_SPECIFIC: u8 = 0x80;
+    pub(crate) const CONSTRUCTED: u8 = 0x20;
+    pub(crate) const CONTEXT_SPECIFIC: u8 = 0x80;
 }
 
 impl From<u8> for Tag {
@@ -982,6 +925,7 @@ impl From<u8> for Tag {
     }
 }
 
+pub(crate) mod der;
 pub(crate) mod oid;
 pub(crate) mod pkix;
 
@@ -1337,7 +1281,7 @@ mod tests {
     #[test]
     fn test_canonical_length_requirements() {
         fn take_len(input: &[u8]) -> Result<usize, Error> {
-            Parser::new(input).take_len()
+            der::read_len(input).map(|(len, _)| len)
         }
 
         // no length byte at all

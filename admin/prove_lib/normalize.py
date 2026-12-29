@@ -109,8 +109,7 @@ def der(types, funs):
     types, funs = (re.sub(r"([({][A-Za-z_]* : Type) _([)}])", r"\1\2", text) for text in (types, funs))
     # Aeneas's anonymous Discriminant instances collide at import with each
     # target's copies of these four enums. DER never reads their tags. Keep the
-    # other instances, including Pkcs8Version's equality and EcPrivateKeyVer's
-    # explicit tag.
+    # other instances, including EcPrivateKeyVer's explicit tag.
     types = re.sub(r"^@\[discriminant isize\]\n(inductive (?:high\.asn1\.(?:Error|pkix\.MlDsaPrivateKey)"
                    r"|error\.(?:KeyFormatError|Error)) where)$", r"\1", types, flags=re.M)
     return {"Types": types, "Funs": funs}

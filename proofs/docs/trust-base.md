@@ -150,6 +150,13 @@ the stack pointer.
   [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
   with the number, curve and root definitions they use, for P-384 and P-521.
   `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
+- That `Rind/EverParseDer.lean` transliterates the DER parsers of EverParse's
+  [ASN1*](https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1)
+  and its `subjectPublicKeyInfo`, with the LowParse combinators they use.
+  `Rind/Der/X690.lean` proves rind's SPKI reader for Ed25519 and X25519 equal
+  to it, below 65536 bytes, and their PKCS#8 reader equal to RFC 5958's schema
+  over it. That schema is rind's own, since EverParse has none. No ✓ counts on
+  either yet: `Rind.Der` still awaits grounding for its other readers.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
@@ -318,5 +325,6 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80) | `admin/import-proof-quotes` |  |
 | SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be) | `proofs/Rind/SymCrypt/*.lean` | Its Lean specs, each file held to its digest in `admin/lean_foundations.py` |
 | Archive of Formal Proofs | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys) | `proofs/Rind/AfpSec1.lean` | Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit |
+| EverParse | Project Everest | [de81a0f33893](https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1) | `proofs/Rind/EverParseDer.lean` | Only `src/ASN1`, over `src/lowparse`, and only at this commit |
 
 <!-- admin/ledger foundations: end -->
