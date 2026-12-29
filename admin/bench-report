@@ -767,25 +767,33 @@ def reservation(cpus):
 
         if not restrictions:
             fail("no member slices to keep off the reserved CPUs")
-        release = ("sh", "-c", "\n".join([
-            "status=0",
-            'member() { [ ! -e "$1" ] || [ "$(cat -- "$1")" = member ]; }',
-            *drop_ins,
-            "systemctl daemon-reload || status=1",
-            *masks,
-            'exit "$status"',
-        ]))
+
+        def release(count):
+            return ("sh", "-c", "\n".join([
+                "status=0",
+                'member() { [ ! -e "$1" ] || [ "$(cat -- "$1")" = member ]; }',
+                *drop_ins[:count],
+                "systemctl daemon-reload || status=1",
+                *masks[:count],
+                'exit "$status"',
+            ]))
+
         timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
-        sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", *release)
+        sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", *release(len(restrictions)))
+        attempted = 0
         try:
             for group, allowed in restrictions:
                 if not member_slice(group):
                     fail(f"{group.name} left the root cpuset during reservation")
+                # Even a failed set-property can have changed this slice.
+                # Leave later slices alone if the reservation stops here.
+                attempted += 1
                 sudo("systemctl", "set-property", "--runtime", group.name, f"AllowedCPUs={allowed}")
             print(f"bench-report: reserved CPUs {cpu_list(cpus)}", file=sys.stderr)
             yield
         finally:
-            sudo(*release)
+            if attempted:
+                sudo(*release(attempted))
             sudo("systemctl", "stop", "--quiet", release_timer, check=False, stderr=subprocess.DEVNULL)
     finally:
         for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):

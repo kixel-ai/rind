@@ -2037,7 +2037,7 @@ class Reserve(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "reservation needs Linux's cgroups")
     def test_reservation_releases_its_constraints_on_exit_and_on_timer(self):
-        for release in ("exit", "timer", "new partition", "interrupted"):
+        for release in ("exit", "timer", "new partition", "interrupted", "partial failure"):
             with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
                 root = pathlib.Path(directory)
                 cgroups, runtime = root / "cgroups", root / "runtime"
@@ -2060,6 +2060,7 @@ class Reserve(unittest.TestCase):
                 original_override = "[Slice]\nAllowedCPUs=0-3,6\n"
                 system_override = runtime / "system.slice.d/50-AllowedCPUs.conf"
                 system_override.write_text(original_override)
+                user_override = runtime / "user.slice.d/50-AllowedCPUs.conf"
                 other_override = runtime / "user.slice.d/50-CPUWeight.conf"
                 other_override.write_text("[Slice]\nCPUWeight=20\n")
                 reload_log = root / "daemon-reload"
@@ -2079,7 +2080,7 @@ class Reserve(unittest.TestCase):
                 if release == "interrupted":
                     # A killed collector left its mask and release timer behind.
                     (cgroups / "user.slice/cpuset.cpus").write_text("0-3\n")
-                    (runtime / "user.slice.d/50-AllowedCPUs.conf").write_text("[Slice]\nAllowedCPUs=0-3\n")
+                    user_override.write_text("[Slice]\nAllowedCPUs=0-3\n")
 
                 def sudo(*command, **kwargs):
                     nonlocal timer, cleanup
@@ -2101,13 +2102,22 @@ class Reserve(unittest.TestCase):
                         restricted[name] = cpus
                         (cgroups / name / "cpuset.cpus").write_text(cpus + "\n")
                         (runtime / f"{name}.d/50-AllowedCPUs.conf").write_text(f"[Slice]\n{setting}\n")
+                        if release == "partial failure" and name == "system.slice":
+                            # The failed write took effect. Someone else set
+                            # the next slice, which we never got to.
+                            (cgroups / "user.slice/cpuset.cpus").write_text("2-3\n")
+                            user_override.write_text("[Slice]\nAllowedCPUs=2-3\n")
+                            original["user.slice"] = ("member", "2-3\n")
+                            raise subprocess.CalledProcessError(1, command)
                     return subprocess.CompletedProcess(command, 0)
 
+                failure = self.assertRaises(subprocess.CalledProcessError)
                 with (
                     mock.patch.object(br, "CGROUP_ROOT", cgroups),
                     mock.patch.object(br, "SYSTEMD_RUNTIME_CONTROL", runtime),
                     mock.patch.object(br, "sudo", sudo),
                     contextlib.redirect_stderr(io.StringIO()),
+                    failure if release == "partial failure" else contextlib.nullcontext(),
                     br.reservation([6, 7]),
                 ):
                     self.assertEqual(restricted, {
@@ -2119,17 +2129,22 @@ class Reserve(unittest.TestCase):
                         self.assertIsNotNone(timer)
                         subprocess.run(timer, env=env, check=True)
                         self.assertEqual((cgroups / "user.slice/cpuset.cpus").read_text(), "\n")
-                        self.assertFalse((runtime / "user.slice.d/50-AllowedCPUs.conf").exists())
+                        self.assertFalse(user_override.exists())
                     if release == "new partition":
                         (cgroups / "legacy.slice/cpuset.cpus.partition").write_text("root\n")
                         (cgroups / "legacy.slice/cpuset.cpus").write_text("20-23\n")
                         (runtime / "legacy.slice.d/50-AllowedCPUs.conf").write_text("[Slice]\nAllowedCPUs=20-23\n")
                         original["legacy.slice"] = ("root", "20-23\n")
-                self.assertEqual(timer, cleanup)
+                if release == "partial failure":
+                    self.assertEqual(failure.exception.cmd[1], "set-property")
+                    self.assertEqual(set(restricted), {"legacy.slice", "system.slice"})
+                    self.assertEqual(user_override.read_text(), "[Slice]\nAllowedCPUs=2-3\n")
+                else:
+                    self.assertEqual(timer, cleanup)
+                    self.assertFalse(user_override.exists())
                 self.assertEqual(reload_log.read_text().splitlines(), ["reload"] * (2 if release == "timer" else 1))
                 for name, (_, cpus) in original.items():
                     self.assertEqual((cgroups / name / "cpuset.cpus").read_text(), cpus)
-                self.assertFalse((runtime / "user.slice.d/50-AllowedCPUs.conf").exists())
                 self.assertEqual(system_override.read_text(), original_override)
                 self.assertEqual(other_override.read_text(), "[Slice]\nCPUWeight=20\n")
                 legacy_override = runtime / "legacy.slice.d/50-AllowedCPUs.conf"
