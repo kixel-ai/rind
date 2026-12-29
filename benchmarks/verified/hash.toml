@@ -342,6 +342,8 @@ theorems = [
     "rind.mcu.md5_context_spec",
 ]
 operations = ["md5/*"]
+status = "assumed"
+note = "the MD5 digest and context proofs replay in Lean, but the armv7 theorem now reaches the Rind-authored DigestApi foundation awaiting the maintainer's signed review"
 proof = "rind's Lean proof, through Aeneas and a hand model of the empty asm! barrier its steps' sums pass through, checked against the Rust source, of its digest API's MD5, one-shot and streaming with any partition into updates, padding included, down to its portable Rust block function, the only code that computes MD5 on any target, against RFC 1321"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean"
 copy = ["Rind.Aarch64.Md5", "Rind.Armv7.Md5", "Rind.Mcu.Md5", "Rind.Portable.Md5"]

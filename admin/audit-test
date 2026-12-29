@@ -301,7 +301,7 @@ class MarksTests(unittest.TestCase):
         text = audit.ALGORITHMS.read_text(encoding="utf-8")
         marks = audit.load_marks()
         self.assertEqual(audit.render_algorithms(text, marks), text)
-        for old, new in [("| MD5 | ✓ · rind", "| MD5 | ? · rind"), ("| X25519 | ? · ", "| X25519 | ✓ · "), ("| X25519 | ? · ", "| X25519 | ")]:
+        for old, new in [("| MD5 | ? · rind", "| MD5 | ✓ · rind"), ("| X25519 | ? · ", "| X25519 | ✓ · "), ("| X25519 | ? · ", "| X25519 | ")]:
             with self.subTest(new=new):
                 stale = text.replace(old, new, 1)
                 self.assertNotEqual(stale, text)

@@ -579,8 +579,6 @@ REVIEWERS = frozenset({"@kixelated"})
 # this list: every other ✓ needs its signatures first. It empties with
 # quest/m1/foundations/maintainer-review-current-checkmarks.md.
 AWAITING_HUMAN_REVIEW = frozenset({
-    "rind.aarch64.md5_context_spec",
-    "rind.aarch64.md5_digest_api_spec",
     "rind.aarch64.sha3Family_fips202",
     "rind.aarch64.sha3_family_context",
     "rind.aarch64.sha3_family_digest",
@@ -590,18 +588,10 @@ AWAITING_HUMAN_REVIEW = frozenset({
     "rind.aarch64.x25519_generate",
     "rind.aarch64.x25519_public_key",
     "rind.aarch64.x25519_shared_secret",
-    "rind.armv7.md5_context_spec",
-    "rind.armv7.md5_digest_api_spec",
-    "rind.mcu.md5_context_spec",
-    "rind.mcu.md5_digest_api_spec",
-    "rind.portable.md5_context_spec",
-    "rind.portable.md5_digest_api_spec",
     "rind.portable.sha3Family_fips202",
     "rind.portable.sha3_family_context",
     "rind.portable.sha3_family_digest",
     "rind.portable.sha3_family_finish_reset",
-    "rind.x86_64.md5_context_spec",
-    "rind.x86_64.md5_digest_api_spec",
     "rind.x86_64.sha3Family_fips202",
     "rind.x86_64.sha3_family_context",
     "rind.x86_64.sha3_family_digest",
