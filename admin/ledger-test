@@ -1191,9 +1191,13 @@ make! {
         self.enterContext(patch("shutil.rmtree", reset_locked))
         foundation_sources.graphs(theorems, foundation_sources.state(theorems))
         self.assertEqual(kept.read_text(), foundation_sources.state(theorems))
-        # Aeneas's own types, which spare a stand-in, are read once the graphs are.
+        # Aeneas's own types, which spare a stand-in, are read once the graphs are,
+        # scoped to the modules this build produced so unbuilt translations don't fail.
         self.assertIn("--workers=4", lean[-2])
-        self.assertEqual(lean[-1][-2:], ["--templates", str(root / "foundations/dependencies")])
+        self.assertEqual(
+            lean[-1][-3:],
+            ["--templates", str(root / "foundations/dependencies"), f"--modules={root / 'foundations/modules'}"],
+        )
         with patch.object(foundation_sources, "declare_templates", lambda: "reads them another way"):
             self.assertNotEqual(kept.read_text(), foundation_sources.state(theorems))
         with self.assertRaisesRegex(SystemExit, "changed since the build began"):

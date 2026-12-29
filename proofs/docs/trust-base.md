@@ -53,7 +53,7 @@ the stack pointer.
 - **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
   X25519-base routine contracts on x86_64 and aarch64 and
   `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's
-  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608), which their axioms read as
+  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608), which their axioms read as
   Lean's `rind.spec.rfcx25519 k q`, which runs HOL Light's ladder and
   divides in `ZMod`, where HOL Light's `inverse_mod` makes a choice.
   `rind.spec.hol.rfcx25519_eq` in
@@ -61,11 +61,11 @@ the stack pointer.
   for all numbers, so what stays trusted is that
   [`Rind/HolX25519.lean`](../Rind/HolX25519.lean) transliterates `rfcx25519`,
   the definition of the `purex25519` it applies,
-  [`purex25519_def`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L349), and the
-  [`montgomery_xzdouble` and `montgomery_xzdiffadd`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29)
+  [`purex25519_def`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L349), and the
+  [`montgomery_xzdouble` and `montgomery_xzdiffadd`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L29)
   that defines its ladder with, over `integer_mod_ring p_25519` with the
   operations
-  [`INTEGER_MOD_RING_CLAUSES`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16974) states.
+  [`INTEGER_MOD_RING_CLAUSES`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22226) states.
   HOL Light proves, as its theorem `purex25519`, that this is the
   x-coordinate of the scalar multiple over the field's extension by the
   square root of 2, whose points cover curve25519 and its twist.

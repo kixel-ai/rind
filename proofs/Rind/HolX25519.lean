@@ -21,17 +21,17 @@ equal to `rfcx25519` here and to RFC 7748's ladder with conditional swaps.
 namespace rind.spec.hol
 
 /-- `p_25519`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L20 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/curve25519.ml#L20 -/
 def p_25519 : Nat := 57896044618658097711785492504343953926634992332820282019728792003956564819949
 
-/-- `A_25519`, https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L22 -/
+/-- `A_25519`, https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/curve25519.ml#L22 -/
 def A_25519 : Nat := 486662
 
 /-! `curve25519` is `(integer_mod_ring p_25519, &A_25519, &1)`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L27.
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/curve25519.ml#L27.
 Its ring's operations on any integers are as HOL Light's
 `INTEGER_MOD_RING_CLAUSES` states them,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16974:
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22226:
 the integer operation, then `rem &p_25519`. HOL Light's `rem` by a nonzero
 divisor is the remainder in `[0, |n|)`, which is Lean's `Int.emod`. -/
 
@@ -51,7 +51,7 @@ def ring_pow (a : Int) (k : Nat) : Int := a ^ k % (p_25519 : Int)
 def ring_of_num (k : Nat) : Int := (k : Int) % (p_25519 : Int)
 
 /-- `montgomery_xzdouble curve25519`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L29 -/
 def montgomery_xzdouble : Int × Int → Int × Int
   | (X, Z) =>
     (ring_pow (ring_sub (ring_pow X 2) (ring_pow Z 2)) 2,
@@ -59,14 +59,14 @@ def montgomery_xzdouble : Int × Int → Int × Int
        (ring_add (ring_pow X 2) (ring_add (ring_mul A_25519 (ring_mul X Z)) (ring_pow Z 2))))
 
 /-- `montgomery_xzdiffadd curve25519`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L37 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L37 -/
 def montgomery_xzdiffadd : Int × Int → Int × Int → Int × Int → Int × Int
   | (X, Z), (Xm, Zm), (Xn, Zn) =>
     (ring_mul (ring_mul (ring_of_num 4) Z) (ring_pow (ring_sub (ring_mul Xm Xn) (ring_mul Zm Zn)) 2),
      ring_mul (ring_mul (ring_of_num 4) X) (ring_pow (ring_sub (ring_mul Xm Zn) (ring_mul Xn Zm)) 2))
 
 /-- `x25519_ladderstep`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L337 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L337 -/
 def x25519_ladderstep (b : Bool) (P : Int × Int) :
     (Int × Int) × (Int × Int) → (Int × Int) × (Int × Int)
   | (P0, P1) =>
@@ -74,7 +74,7 @@ def x25519_ladderstep (b : Bool) (P : Int × Int) :
     else (montgomery_xzdouble P0, montgomery_xzdiffadd P P1 P0)
 
 /-- `x25519_ladder`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L344 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L344 -/
 def x25519_ladder (n : Nat) (P : Int × Int) : (Int × Int) × (Int × Int) :=
   if n = 0 then ((1, 0), P)
   else x25519_ladderstep (decide (n % 2 = 1)) P (x25519_ladder (n / 2) P)
@@ -83,7 +83,7 @@ decreasing_by omega
 
 /-- `purex25519`'s definition, `purex25519_def`, with `num_of_int` of a
 nonnegative integer as `Int.toNat` and `inverse_mod` as `holInverseMod`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L349 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L349 -/
 noncomputable def purex25519 (n q : Nat) : Nat :=
   if q % p_25519 = 0 then 0 else
   let (X, Z) := (x25519_ladder n ((q : Int), 1)).1
@@ -92,7 +92,7 @@ noncomputable def purex25519 (n q : Nat) : Nat :=
   if z = 0 then 0 else x * holInverseMod p_25519 z % p_25519
 
 /-- `rfcx25519`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608 -/
+https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608 -/
 noncomputable def rfcx25519 (n q : Nat) : Nat :=
   purex25519 (2 ^ 254 + (n % 2 ^ 254 - n % 8)) (q % 2 ^ 255)
 

@@ -57,21 +57,21 @@
 "Rind.Exec.Vale:rind.vale.nk" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L39-L43"
 "Rind.Exec.Vale:rind.vale.nr" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L46-L50"
 "Rind.Exec.Vale:rind.vale.seqNat8ToSeqNat32LE" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/defs/Vale.Def.Words.Seq_s.fsti#L106-L107"
-"Rind.HolX25519:rind.spec.hol.A_25519" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L22"
-"Rind.HolX25519:rind.spec.hol.montgomery_xzdiffadd" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L37-L44"
-"Rind.HolX25519:rind.spec.hol.montgomery_xzdouble" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29-L35"
-"Rind.HolX25519:rind.spec.hol.p_25519" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L20"
-"Rind.HolX25519:rind.spec.hol.ring_add" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16897-L16905"
-"Rind.HolX25519:rind.spec.hol.ring_mul" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16897-L16905"
-"Rind.HolX25519:rind.spec.hol.ring_of_num" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16963-L16964"
-"Rind.HolX25519:rind.spec.hol.ring_pow" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16957-L16958"
-"Rind.HolX25519:rind.spec.hol.ring_sub" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16952-L16953"
-"Rind.HolX25519:rind.spec.hol.x25519_ladder" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L344-L347"
-"Rind.HolX25519:rind.spec.hol.x25519_ladderstep" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L337-L342"
+"Rind.HolX25519:rind.spec.hol.A_25519" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/curve25519.ml#L22"
+"Rind.HolX25519:rind.spec.hol.montgomery_xzdiffadd" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L37-L44"
+"Rind.HolX25519:rind.spec.hol.montgomery_xzdouble" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L29-L35"
+"Rind.HolX25519:rind.spec.hol.p_25519" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/curve25519.ml#L20"
+"Rind.HolX25519:rind.spec.hol.ring_add" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22145-L22153"
+"Rind.HolX25519:rind.spec.hol.ring_mul" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22145-L22153"
+"Rind.HolX25519:rind.spec.hol.ring_of_num" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22215-L22216"
+"Rind.HolX25519:rind.spec.hol.ring_pow" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22209-L22210"
+"Rind.HolX25519:rind.spec.hol.ring_sub" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22204-L22205"
+"Rind.HolX25519:rind.spec.hol.x25519_ladder" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L344-L347"
+"Rind.HolX25519:rind.spec.hol.x25519_ladderstep" = "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L337-L342"
 "Rind.Sha3:rind.spec.toB" = "https://github.com/microsoft/SymCrypt/blob/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be/SymCRust/lean/Spec/Defs.lean#L53"
 "Rind.Spec.X25519:rind.spec.rfcx25519" = [
-  "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608-L611",
-  "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L349-L356",
+  "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608-L611",
+  "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L349-L356",
   "RFC 7748, section 5",
 ]
 "Rind.Spec.Bytes:rind.spec.wordsNat" = [
@@ -131,11 +131,11 @@
 ]
 "Rind.*.S2nCurve25519:rind.*.cpuX25519" = [
   "RFC 7748, section 5, the X25519 function",
-  "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608-L611",
+  "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608-L611",
 ]
 "Rind.*.S2nCurve25519:rind.*.cpuX25519Base" = [
   "RFC 7748, section 6.1, X25519(a, 9)",
-  "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608-L611",
+  "https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608-L611",
 ]
 "Rind.Exec.Aes:rind.vale.aesBlock" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L113-L116"
 "Rind.Exec.Aes:rind.vale.aesHeaderMask" = [
@@ -370,6 +370,10 @@
   "own: that rind's entry guards and CPU checks return, which no spec states",
   "rind/src/low/entry.rs::Entry::new_secret",
   "rind/src/low/entry.rs::Entry::assert_held",
+  "rind/src/low/x86_64/cpu.rs::HaveAvx2::check",
+  "rind/src/low/x86_64/cpu.rs::HaveAvx512Vl::check",
+  "rind/src/low/aarch64/cpu.rs::HaveSha3::check",
+  "rind/src/low/aarch64/cpu.rs::HaveSha3::check_fast",
 ]
 "Rind.*.Md5:rind.*.RunsMd5" = [
   "own: that rind's entry guard and its check return, which no spec states",

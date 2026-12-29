@@ -52,7 +52,7 @@ opaque high.asn1.pkix.EcdsaSigValue.Insts.CoreFmtDebug.fmt :
 
 /-- `core::option::Option<T>`'s derived `Debug`. -/
 opaque core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type} (fmtDebugInst : core.fmt.Debug T) :
+  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
   Option T → core.fmt.Formatter → Result ((core.result.Result Unit
     core.fmt.Error) × core.fmt.Formatter)
 
