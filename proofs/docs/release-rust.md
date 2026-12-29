@@ -117,7 +117,7 @@ release machine code, on the `ArmPilot` model and on Kraken.
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
-(up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
+(up to 128 bytes on aarch64, none of it for 32 entries) and, on x86_64, the cache
 `detect_once` writes. It holds on `ArmPilot` in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take

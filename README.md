@@ -191,9 +191,11 @@ and memory accesses.
 
 ### Wiping keys
 
-Rind wipes keys, keyed state and private-key-derived heap scratch on drop.
+Rind wipes keys, keyed state, private-key-derived heap scratch, and RSA-OAEP
+plaintexts on drop.
 This limits how long secrets stay in freed memory. Messages, digest contexts
-and copies on the stack or in registers generally remain untouched.
+and copies on the stack or in registers generally remain untouched. RSA-OAEP
+plaintexts are the exception among message values.
 
 ### Data-independent timing
 

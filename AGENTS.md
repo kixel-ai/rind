@@ -14,7 +14,7 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 - Give the API one way to do each job. Borrow an aws-lc-rs or ring name only when it is as clear; the migration guide maps theirs to rind's.
 - When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs.
 - A key type wipes its whole value on drop, public parts included (`rind-tests/tests/zeroing.rs` checks every byte). An enum of only such key types, such as `rind::KeyPair`, has no `Drop` of its own, so callers can move keys out.
-  Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else, such as digest contexts, plaintexts, or stack temporaries: safe Rust cannot read them. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
+  Wipe keyed state, private-key-derived heap scratch, and RSA-OAEP key-transport plaintexts (`rsa::Plaintext`) before freeing, through `low::zeroise` or `low::zeroise_value`. Bulk AEAD plaintexts and other ordinary plaintexts remain unwiped, along with digest contexts and stack temporaries, because safe Rust cannot read them. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
 - Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, `prove`, or `fuzz` run names only what the change reaches in its `benches`, `jobs`, or `targets` input.
 - When designing or reviewing a third-party adapter, follow the [adapter rules](.claude/rules/adapters.md).
 
