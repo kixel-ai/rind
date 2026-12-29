@@ -465,6 +465,32 @@ theorem signing_key_from_pkcs8_der_encryption_spec (h : Runs) (hheld : low.entry
       core.convert.FromSame.from, bind_tc_ok] using this
 
 
+/-- `SigningKey::from_pkcs8_der_rsa_encryption`: the ring-compatibility
+loader accepts only `rsaEncryption` PKCS#8 and otherwise follows the same
+`SigningKeyLoad` contract as the encryption loader. -/
+theorem signing_key_from_pkcs8_der_rsa_encryption_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+-- COPY-BEGIN x86_64
+    (hifma : IfmaCheckReturns) (der : Slice U8)
+    (hP : ∀ k, rind.der.pkcs8PrivateComponentsRsaEncryption der.val = some k →
+      MontProducts (keyWords (beNat k.p) (beNat k.q))) :
+-- COPY-END x86_64
+-- arm:     (der : Slice U8) :
+    high.rsa.SigningKey.from_pkcs8_der_rsa_encryption der ⦃ r =>
+      SigningKeyLoad rind.der.pkcs8PrivateComponentsRsaEncryption der.val r ⦄ := by
+  unfold high.rsa.SigningKey.from_pkcs8_der_rsa_encryption
+  step with new_secret_spec h
+  unfold high.rsa.pkcs8_private_components_rsa_encryption
+  step with rind.der.pkcs8_private_components_rsa_encryption_spec der as ⟨x, hx⟩
+-- COPY-BEGIN x86_64
+  have := signing_key_from_der_tail h hheld hifma _ _ hP x hx
+-- COPY-END x86_64
+-- arm:   have := signing_key_from_der_tail h hheld _ _ x hx
+  rcases x with c | err <;>
+    simpa only [privateComponentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok] using this
+
+
 /-- `SigningKey::from_pkcs1_der` loads exactly when `privateComponents`
 decodes the DER and its integers meet `CanLoad`. -/
 theorem signing_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
@@ -640,6 +666,30 @@ theorem rsa_key_pair_from_pkcs8_encryption_spec (h : Runs) (hheld : low.entry.En
     fun _ _ => mont_products t ht (hlinux t ht))
 -- COPY-END x86_64
 -- arm:   exact rsa_key_pair_load_unchecked h _ _ _ (signing_key_from_pkcs8_der_encryption_spec h hheld der)
+
+
+/-- The ring compatibility wrapper composes the strict `rsaEncryption` DER
+loader with `KeyPair::new_unchecked`, preserving its 2047-bit floor. -/
+theorem rsa_key_pair_from_pkcs8_rsa_encryption_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+-- COPY-BEGIN x86_64
+    (hifma : IfmaCheckReturns)
+    (hlinux : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- COPY-END x86_64
+    (der : Slice U8) :
+    (do
+      let r ← high.rsa.SigningKey.from_pkcs8_der_rsa_encryption der
+      match r with
+      | .Ok key => high.signature.rsa.KeyPair.new_unchecked key
+      | .Err e => ok (.Err e)) ⦃ r =>
+      KeyPairLoadUnchecked rind.der.pkcs8PrivateComponentsRsaEncryption der.val r ⦄ := by
+-- COPY-BEGIN x86_64
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := id h
+  exact rsa_key_pair_load_unchecked h _ _ _
+    (signing_key_from_pkcs8_der_rsa_encryption_spec h hheld hifma der
+      fun _ _ => mont_products t ht (hlinux t ht))
+-- COPY-END x86_64
+-- arm:   exact rsa_key_pair_load_unchecked h _ _ _
+-- arm:     (signing_key_from_pkcs8_der_rsa_encryption_spec h hheld der)
 
 
 /-- `KeyPair::from_pkcs1`: refused unless `der` is PKCS#1 `RSAPrivateKey`
