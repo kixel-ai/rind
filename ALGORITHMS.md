@@ -444,7 +444,7 @@ including the proof and test inputs that differ from the shipped code.
 
 ### [aws-lc]
 
-- **Pin** [`aab3ef02096e`](admin/import-aws-lc)
+- **Pin** [`99ba05918ab9`](admin/import-aws-lc)
 - **License** Apache-2.0, including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3
   GHASH assembly, integer GHASH, and constant-time AES ISC
 - **Use** copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its
@@ -466,8 +466,8 @@ including the proof and test inputs that differ from the shipped code.
   address-size prefixes aws-lc pads two of its squaring's register-only `mulx` with, which the CPU
   ignores and rind's Lean encoder omits), and SSE4.1 and AVX2 ChaCha20-Poly1305 (with deliberate
   changes: its seal and open are rind's copies of each half, which
-  `admin/chacha20poly1305-x86/generate` writes from aws-lc's text, and rind picks the half itself
-  rather than through aws-lc's `OPENSSL_ia32cap_P`; they inline the AAD hash,
+  `admin/chacha20poly1305-x86/generate` writes from aws-lc's text; aws-lc dispatches between the
+  halves in C, and rind selects the entry point for each half directly; they inline the AAD hash,
   `poly_hash_ad_internal`, rind's copy laid out as structured code, whose 13-byte path jumps to its
   end rather than returning mid-function and whose block loop tests at its bottom; the seals drop
   the `extra_in` paths rind never takes; they return the tag in `rax` and `rdx` rather than writing
@@ -1923,9 +1923,9 @@ AVX-512 VL variants were slower than its IFMA one on Granite Rapids and
 Zen 5, and no AVX-512 CPU without IFMA was
 measured, so such CPUs keep rind's copies of aws-lc's. OpenSSL's separate AVX-512 passes
 took 0.95 of VG's time at 16 KB on Zen 5 but 1.06 on Granite Rapids, and
-twice it at 32 B, so rind does not take them. aws-lc's x86_64 routine reads
-its pick of half from `OPENSSL_ia32cap_P`; rind picks its copy of each half
-once per process, like its other paths. Without either one-pass
+twice it at 32 B, so rind does not take them. aws-lc dispatches between the
+halves in C; rind selects the entry point for each half once per process, like
+its other paths. Without either one-pass
 implementation, ChaCha20 and Poly1305 run in separate passes, as in aws-lc.
 aarch64 CPUs with SVE2 run
 [verified-garbage]'s one-pass routines instead, which rotate with SVE2's

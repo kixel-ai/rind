@@ -44,7 +44,7 @@ theorem Start.load128 (h : Start s b aad rest) {o : Int} {v : BitVec 128}
   have wr : InRegions s.vg.wr (spillAt s.vg o) 16 := h.slot _ _ bound
   rw [State.load128,ite_eq_left (inRegions_rw wr),eq]
 
-def sseLoad := OpenSse.entry_2.take 4
+def sseLoad := OpenSse.entry0_1.take 4
 
 private theorem ea_data (g : State) (d : Int) : g.ea (m .r9 d) = g.gpr .r9 + BitVec.ofInt 64 d := rfl
 
@@ -54,7 +54,7 @@ theorem sse_load (h : Start s b aad rest) (d : Data s.vg st) :
     rw [d.sigma]; exact h.table.load 0 (by decide)
   have al := h.table.align 0 16 (.inl rfl) (by decide)
   rw [execBlock_acc]
-  vec_run [sseLoad,OpenSse.entry_2,List.take_succ_cons,List.take_zero,sigma,al,ea_data,gpr_setXmm,
+  vec_run [sseLoad,OpenSse.entry0_1,List.take_succ_cons,List.take_zero,sigma,al,ea_data,gpr_setXmm,
     show BitVec.ofInt 64 0 = 0 from rfl,show BitVec.ofInt 64 16 = 16 from rfl,
     show BitVec.ofInt 64 32 = 32 from rfl,show ∀ x : Addr, x + 0 = x from BitVec.add_zero,d.key0,d.key1,d.nonce]
   refine ⟨_,_,rfl,?_⟩
@@ -63,7 +63,7 @@ theorem sse_load (h : Start s b aad rest) (d : Data s.vg st) :
 def openSaves : List Slot := [(48,.xmm4),(64,.xmm8),(96,.xmm12)]
 
 theorem sse_open_start (h : Start s b aad rest) (d : Data s.vg st) :
-    ∃ t, Runs (.block OpenSse.entry_2) s t ∧ Setup s t ∧ t.vg.gpr .r10 = 10 ∧
+    ∃ t, Runs (.block OpenSse.entry0_1) s t ∧ Setup s t ∧ t.vg.gpr .r10 = 10 ∧
       first false t.vg st id ∧ Previous false t.vg st 0 := by
   obtain ⟨u,_,load,f,rows⟩ := sse_load h d
   let v : S := {u with vg := u.vg.setXmm .xmm7 (u.vg.xmm .xmm12)}
@@ -158,7 +158,7 @@ theorem sse_open_feed (h : Start s b aad rest) (len : st.length = 16) (sigma : r
   have atV := previous prev f.toControl (by intros; rw [mem])
   exact ⟨t,⟨_,Exec.block (execBlock_append_of e run)⟩,f.trans g,saved,previous atV g.toControl outside⟩
 
-def openLong : Prog I := seqs [.block OpenSse.entry_2,.loop (.block OpenSse.initRounds) (.vg .ne),
+def openLong : Prog I := seqs [.block OpenSse.entry0_1,.loop (.block OpenSse.initRounds) (.vg .ne),
   seqs [.block OpenSse.initRounds_1,Rind.X86_64.PolyHashAd.prog],Interleave.OpenExit.afterInit false]
 
 theorem sse_open (h : Start s b aad rest) (d : Data s.vg st) (ks : b.ks = ksOf st n) :

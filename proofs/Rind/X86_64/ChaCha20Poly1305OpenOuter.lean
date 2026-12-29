@@ -33,11 +33,11 @@ def batches (p : Bool) : Prog I :=
 def afterInit (p : Bool) : Prog I := .seq (batches p) (code p)
 
 theorem openSse_eq : openSse = open OpenSse in
-    seqs [.block prologue, .block entry_1,
+    seqs [.block prologue, .block entry0,
       .ite .be (seqs [.block upTo128, .loop (.block upTo128Rounds) (.vg .ne),
         seqs [.block upTo128Rounds_1, Rind.X86_64.PolyHashAd.prog],
         OpenXor.vectorLoop false upTo128XorHash_1])
-        (seqs [.block entry_2, .loop (.block initRounds) (.vg .ne),
+        (seqs [.block entry0_1, .loop (.block initRounds) (.vg .ne),
           seqs [.block initRounds_1, Rind.X86_64.PolyHashAd.prog], afterInit false]),
       Finish.code false false] := rfl
 
