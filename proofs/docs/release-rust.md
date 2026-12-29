@@ -1,4 +1,4 @@
-## Release Rust
+# Release Rust
 
 Run `just prove lean RindIsa.Rust` for the release
 ELF checks, including assembly and drop glue. Use `admin/prove lean Rind.Rust`

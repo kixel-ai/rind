@@ -1,4 +1,4 @@
-### The AArch64 Sail pilot
+# The AArch64 Sail pilot
 
 [ArmPilot](../verified-garbage/ArmPilot/) is Rind's own unaudited AArch64 model.
 `admin/import-sail` edits the pinned Sail translation of Arm's specification
@@ -348,7 +348,7 @@ correctness and constant-time theorems. An inline block has no RET, so
 (`SailCT`, `SailBlockCT`). No `aapcs64_call` rule reads these runs directly:
 every one reads release words, as below.
 
-### Calls over release words
+## Calls over release words
 
 Every `aapcs64_call` rule names the release build's words, and neither RindIsa nor
 VG. They cover the AES instructions' blocks, key schedules, CTR and CBC,

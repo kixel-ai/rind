@@ -1,4 +1,4 @@
-### The spec tests
+# The spec tests
 
 From `proofs/`, `lake -d spec build` checks every module under
 `Rind/Exec/` with only the Lean toolchain. The server build runs this check

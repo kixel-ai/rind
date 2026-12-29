@@ -1,5 +1,6 @@
 # Getting oriented
 
+[docs/README.md](docs/README.md) indexes all project documentation.
 [docs/architecture.md](docs/architecture.md) covers the API and the layering,
 [docs/platforms.md](docs/platforms.md) the CPU requirements,
 [ALGORITHMS.md](ALGORITHMS.md) whose code runs on each path,
@@ -374,16 +375,10 @@ out using the two sets interchangeably without isolating the cause.
 
 ### Proofs on public-async-arm64
 
-The wasm, spec-server-build, spec-tests and model-check jobs moved to `public-async-arm64` after passing on `azure-arm` on 2026-12-26. Their wall times exclude queue wait and were measured by running each job command under `quest gate` with the job's environment. Each remains within its workflow limit.
-
-| Job | Wall time | Limit (min) |
-| --- | ---: | ---: |
-| build / wasm | 2m20s | 20 |
-| prove / spec-server-build | 4s | 60 |
-| prove / spec-tests | 2m55s | 60 |
-| prove / model-check | 5m14s | 60 |
-
-The spec tests and `model-check` compare Lean with rind built for the host, so these jobs use the aarch64 backend for their Rust side on `public-async-arm64` instead of the x86_64 backend they used on `public-async`.
+`build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests`, and
+`model-check` jobs run on `public-async-arm64`. Because `spec-tests` and
+`model-check` compare Lean with rind built for the host, their Rust side
+exercises the aarch64 backend there rather than the x86_64 backend.
 
 ## Merge queue
 
@@ -403,12 +398,6 @@ Prefer a quest for work needing durable scope or coordination.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in
 an issue, pull request, or quest.
-
-# Reviews
-
-The maintainer reviews the full release batch before approving a release-plz
-PR, including the version of each crate set by hand. See
-[Releases](#releases).
 
 # Upstream
 

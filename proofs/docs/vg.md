@@ -1,4 +1,4 @@
-## verified-garbage's models
+# verified-garbage's models
 
 [pyca/verified-garbage](https://github.com/pyca/verified-garbage) (VG)
 proves its routines in Lean against its own models of x86_64 and aarch64,
@@ -212,7 +212,7 @@ back a value a signal handler may have overwritten on hardware
 ([pyca/verified-garbage#5321](https://github.com/pyca/verified-garbage/issues/5321)).
 VG fixed it in both models before the commit `admin/import-vg` pins.
 
-### x86_64 flag definedness
+## x86_64 flag definedness
 
 `Cosim/HolFlags.lean` builds register-only GPR cases from VG and rind
 `Instr` values using their encoders. The matrix uses zero and nonzero inputs,
@@ -244,7 +244,7 @@ For 64-bit BT and BTR, Intel preserves ZF and AMD leaves it undefined.
 Like upstream `x86/proofs/x86.ml`, rind's `bt` and vendored `execBtr` define
 only CF, the previous value of the selected bit. The defined-flag mask is 1.
 
-### Proofs using VG's specs and models
+## Proofs using VG's specs and models
 
 `verified-garbage/RindIsa/` extends VG's x86_64 and AArch64 models with the
 instructions aws-lc's, BoringSSL's and s2n-bignum's code needs, and is trusted
@@ -468,7 +468,7 @@ variant, which add the clearing of the routines' stack and registers to
 `Shared.seal_verified` and `Shared.open_verified`, through generated theorems and
 `sysv_x86_64_call.vgchacha20poly1305` for `low::x86_64::chacha20poly1305`.
 
-### The AVX-IFMA re-encoding
+## The AVX-IFMA re-encoding
 
 On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
 exchange and Ed25519 verification as `admin/avx-ifma` re-encodes them with VEX,

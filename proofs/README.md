@@ -107,6 +107,6 @@ files that nothing generates any more, such as the SLH-DSA proofs', which
 - [specs awaiting external grounding](ledger/specs.md);
 - [API policies](ledger/policies.md), with the source of each limit;
 - [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
-- [second-source matches](ledger/second-sources.md) and their test evidence
+- [second-source matches](ledger/second-sources.md) and their test evidence;
 - [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).

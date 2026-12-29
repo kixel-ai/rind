@@ -92,7 +92,7 @@ These niche optimizations are only feasible with LLMs to write them and proofs t
 | Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
 | Post-quantum signatures | ML-DSA-44/65/87 |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
-| Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
+| Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768, secp384r1MLKEM1024 |
 | Hashes and MACs | SHA-256, SHA-384, SHA-512, SHA-512/256, SHA3-256/384/512, HMAC |
 | Key derivation and passwords | HKDF, PBKDF2 |
 | Legacy compatibility | MD5, SHA-1 |
@@ -224,7 +224,7 @@ See [stability][stability] and [platforms][platforms].
 
 ## Contributing
 
-[Build and test Rind][contributing] · [Algorithm sources][algorithms] · [Launch post][launch-post]
+[Documentation index][docs-index] · [Build and test Rind][contributing] · [Algorithm sources][algorithms] · [Launch post][launch-post]
 
 ## Built on great work
 
@@ -253,6 +253,7 @@ code retains its original licenses, listed in [LICENSE].
 [LICENSE]: https://github.com/kixel-ai/rind/blob/main/LICENSE
 [launch-post]: https://moq.dev/blog/rind/
 [contributing]: https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md
+[docs-index]: https://github.com/kixel-ai/rind/blob/main/docs/README.md
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
 [gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
 [build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost

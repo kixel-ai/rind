@@ -254,10 +254,12 @@ For both phases:
   s2n-bignum proofs a ✓ rests on.
 - Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
   [docs/audit/overview.md's pins table](overview.md#provenance) lists them.
-- Unpublished crates and tooling: `rind-bench`, `rind-cpuid`, `rind-timing`,
-  the fuzz targets, the site, and `admin/` apart from the importers,
-  `admin/parse-asm`, and `admin/regenerate`, which the generated-code rule makes
-  the audited unit. FIPS 140-3 validation is a separate process.
+- Unpublished crates and tooling: `rind-bench`, `rind-bench-boring`,
+  `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,
+  `rind-test-support`, the fuzz targets, the site, and `admin/` apart from the
+  importers, `admin/parse-asm`, and `admin/regenerate`, which the
+  generated-code rule makes the audited unit. FIPS 140-3 validation is a
+  separate process.
 - The threat model's exclusions, listed above, and a flaw in a crate an
   adapter plugs into, such as rustls.
 - Supply chain and release engineering: whether a release's build is

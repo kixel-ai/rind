@@ -1,4 +1,4 @@
-### Panic freedom
+# Panic freedom
 
 `Rind/PanicFree.lean` defines `PanicFree m`, that `m` ends in no Aeneas
 failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an

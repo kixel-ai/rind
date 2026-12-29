@@ -1,8 +1,7 @@
 # Migrating from ring and aws-lc-rs
 
-This guide maps each ring 0.17 and aws-lc-rs 1.x item to rind's name, to the
-[quest](../../quest/README.md) that adds it, or to why rind refuses it, and
-surveys the crates that pick a crypto backend for you. ring's names match
+This guide maps each ring 0.17 and aws-lc-rs 1.x item to rind's name or to
+why rind refuses it, and surveys the crates that pick a crypto backend for you. ring's names match
 aws-lc-rs's except where noted. A crate on ring that cannot change its code
 renames [rind-ring](#rind-ring), ring's API on rind, to `ring`, and a binary
 patches it in for every crate in its tree on ring 0.17. A crate on aws-lc-rs

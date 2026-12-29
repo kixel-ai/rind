@@ -1,13 +1,19 @@
 # Platforms
 
 rind has assembly for `aarch64`, `x86_64`, and little-endian 32-bit
-`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust. CI tests Linux (glibc
-and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
-Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
-`armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, partly under qemu. CI builds for
-iOS devices and the `x86_64` iOS simulator without running them. Builds for
-`x86_64` macOS are untested.
+`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust.
+
+## CI target coverage
+
+CI tests Linux (glibc and musl) and Windows on `x86_64` and `aarch64`, macOS on
+`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android
+on `aarch64`, `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86` (all but the `x86`
+ones under qemu), Linux on `armv7` (partly under qemu), and WebAssembly
+(`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown` in Node). CI
+builds for `aarch64` iOS devices without running them. Builds for `x86_64`
+macOS and the `x86_64` iOS simulator are untested.
+
+## Backends and CPU tiers
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -104,20 +110,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Rust as Thumb-2, so the compares' proofs (see
   [proofs/README.md](../proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
-
-- An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
-  on Unix and Windows targets with `std` and compare-and-swap: a use racing
-  another thread's encoding spins until it is done, rind's one wait. On
-  bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
-  it at load.
-- Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
-  unstable, are unsupported: rind calls imported naked/assembly routines
-  (`aws-lc`, `verified-garbage`, `BoringSSL`, `OpenSSL`, `HACL*`/Vale,
-  `s2n-bignum` where `bti c` is stripped, and rind's own naked routines)
-  through function pointers, and their text, as rind imports it, holds no
-  `endbr64` or `bti` landing pad. `admin/import-aws-lc` and the other importers
-  should keep landing-pad markers once either flag stabilizes.
-
 - Every other architecture, big-endian `aarch64` and `arm`, whose assembly
   assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
   `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
@@ -165,12 +157,30 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   1.101), whose 128-bit products take one or two multiply instructions, and
   on 32-bit limbs elsewhere, where a 128-bit product would be a library call.
 
-A backend requires only what its target enables at compile time, so rind runs
-on every CPU its target does; every other feature only picks a faster path.
-On x86_64 and aarch64, a release build for a CPU with a feature, such as one
-with `-C target-cpu=icelake-server`, links no code for the CPUs without it,
-so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
-4.5 MB there.
+## Build and runtime behavior
+
+- **Compile-time CPU features and binary size.** A backend requires only what
+  its target enables at compile time, so rind runs on every CPU its target
+  does; every other feature only picks a faster path. On x86_64 and aarch64, a
+  release build for a CPU with a feature, such as one with
+  `-C target-cpu=icelake-server`, links no code for the CPUs without it, so it
+  is smaller: a rustls client over rind-rustls drops from 5.4 MB to 4.5 MB
+  there.
+- **Lazy RSA DER encoding.** An RSA public key encodes its PKCS#1 DER on first
+  use, into a `WaitOnce`, on Unix and Windows targets with `std` and
+  compare-and-swap: a use racing another thread's encoding spins until it is
+  done, rind's one wait. On bare-metal targets, ESP-IDF, QNX and the other
+  real-time OSes, it encodes it at load.
+- **CFI and BTI.** Builds with `-Z cf-protection=branch` or
+  `-Z branch-protection=bti`, both unstable, are unsupported: rind calls
+  imported naked/assembly routines (`aws-lc`, `verified-garbage`, `BoringSSL`,
+  `OpenSSL`, `HACL*`/Vale, `s2n-bignum` where `bti c` is stripped, and rind's
+  own naked routines) through function pointers, and their text, as rind
+  imports it, holds no `endbr64` or `bti` landing pad. `admin/import-aws-lc`
+  and the other importers should keep landing-pad markers once either flag
+  stabilizes.
+
+## Bare-metal and `no_std` targets
 
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
@@ -224,6 +234,8 @@ for `x86_64-unknown-none`. Without an OS:
 - `RIND_CPU_DISABLE_*` does nothing, and `rind::cpu::Dit::hold()` holds
   nothing, since there are no threads to count guards per: on aarch64 each
   call sets DIT itself where the target enables `+dit`.
+
+## Constant-time hardware assumptions
 
 rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
