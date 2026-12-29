@@ -128,6 +128,8 @@ crate has no `fips` feature and every `fips()` is `false`.
 
 ## Behaves differently
 
+- RSA signing keys in PKCS#8 must name `rsaEncryption` or `id-ea-rsa`.
+  The loader refuses the encryption-only `id-RSAES-OAEP` identifier.
 - `hpke`'s NIST suites refuse a compressed or X9.62 hybrid (`0x06`/`0x07`)
   public key, which RFC 9180 does not define, where upstream seals to one a
   message no recipient opens.

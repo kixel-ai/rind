@@ -395,9 +395,10 @@ encryption.
 | `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
 
-An `rsa::KeyPair` takes a modulus of 2048 to 8192 bits. Its PKCS#8 and an
-`rsa::PublicKey`'s SPKI loaders accept `rsaEncryption` and `id-ea-rsa` with
-parameters of `NULL` or none. They reject `id-RSAES-OAEP`, which is reserved
+An `rsa::KeyPair` takes a modulus of 2048 to 8192 bits. Its PKCS#8 loader
+accepts `rsaEncryption` and `id-ea-rsa` with `NULL` parameters. The SPKI
+loader for `rsa::PublicKey` also accepts absent parameters. Both reject
+`id-RSAES-OAEP`, which is reserved
 for `rsa::DecryptingKey` and `rsa::EncryptingKey`. An RSA key's bytes are
 always its PKCS#1 DER. `rsa::PublicKey::verify` takes the algorithm and
 refuses a modulus below its floor with `Error::KeyRejected` before it reads
@@ -411,8 +412,8 @@ the strict loaders above.
 Every RSA-OAEP decryption failure, a ciphertext of the wrong length, not
 below the modulus, or with bad padding, is `Error::DecryptFailed`, as
 aws-lc-rs's is `Unspecified`. Both refuse keys below 2048 bits.
-`EncryptingKey::from_spki` refuses a `SubjectPublicKeyInfo` as
-`rsa::PublicKey::from_spki` does, and both refuse bytes after it.
+`EncryptingKey::from_spki` also accepts `id-RSAES-OAEP`. Both SPKI
+loaders refuse trailing bytes.
 
 ## constant_time
 

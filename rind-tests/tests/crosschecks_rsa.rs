@@ -721,13 +721,34 @@ mod rsa {
         }
     }
 
-    /// The direct rind loader refuses a 2047-bit private key, while ring's
-    /// compatibility loader retains the key that ring 0.17 accepts.
+    /// Only the legacy loaders accept the 2047-bit modulus. The ring adapter
+    /// checks the prime lengths separately.
     #[test]
     fn loads_2047_bit_private_key() {
         let private = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
         assert!(KeyPair::from_pkcs8(private).is_err());
+        let small = Error::KeyRejected(rind::KeyRejected::RSA_TOO_SMALL);
+        assert_eq!(RsaKeyPair::from_pkcs8(private).unwrap_err(), small);
+        assert_eq!(rind::KeyPair::from_pkcs8(private).err(), Some(small));
+        let pkcs1 = include_bytes!("../../rind/src/high/rsa/rsa2047.der");
+        assert_eq!(RsaKeyPair::from_pkcs1(pkcs1).unwrap_err(), small);
+        let fields = components(private);
+        let [n, e, d, p, q, dp, dq, qi] = &fields[..] else {
+            unreachable!()
+        };
+        let parts = rind::rsa::KeyPairComponents {
+            public_key: rind::rsa::PublicKeyComponents { n, e },
+            d,
+            p,
+            q,
+            dp,
+            dq,
+            qi,
+        };
+        assert_eq!(RsaKeyPair::from_components(&parts).unwrap_err(), small);
         let ours = rind::rsa::legacy::key_pair_from_pkcs8(private).unwrap();
+        let legacy = rind::rsa::legacy::key_pair_from_components(&parts).unwrap();
+        assert_eq!(legacy.public_key().as_ref(), ours.public_key().as_ref());
         // OpenSSL drew its primes at 1024 and 1023 bits, so ring refuses it.
         assert_eq!(rind::rsa::legacy::prime_bits(&ours), [1024, 1023]);
         assert!(ours.sign(&sign::PKCS1_SHA256, b"message").is_ok());

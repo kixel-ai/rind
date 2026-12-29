@@ -42,6 +42,7 @@ one is checked against it. A key loaded from SEC1 or
 PKCS#1 serializes to DER as given, not as PKCS#8, and `serialize_pem` labels
 it `PRIVATE KEY` all the same, as rcgen's does. Where it differs:
 
+- PKCS#8 signing keys that name the encryption-only `id-RSAES-OAEP` algorithm are refused.
 - An ECDSA key whose curve is given by explicit parameters rather than its
   name fails to load, where AWS-LC loads it: rind reads only named curves.
 - No P-521 or ML-DSA keys: rcgen names their algorithms only with its
