@@ -37,7 +37,7 @@ To time rows without Nix, install the pinned toolchain and swole, and time a ben
 
 ```sh
 rustup toolchain install 1.98.1
-cargo install --locked --git https://github.com/kixel-ai/swole --rev f71ab4f5698518430d13efc46183c6b5597a4a29 cargo-swole
+cargo install --locked --git https://github.com/kixel-ai/swole --rev 148b50bcd0bbc37fde242c0d63ee5a250c4f7fab cargo-swole
 RUSTUP_TOOLCHAIN=1.98.1 swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm
 RUSTUP_TOOLCHAIN=1.98.1 swole bench -- -p rind-bench-boring --bench aes_gcm
 ```

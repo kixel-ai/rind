@@ -96,31 +96,25 @@
     },
     "swole": {
       "inputs": {
-        "flake-utils": [
-          "flake-utils"
-        ],
         "nixpkgs": [
           "nixpkgs"
         ],
         "quest": [
           "quest"
-        ],
-        "rust-overlay": [
-          "rust-overlay"
         ]
       },
       "locked": {
-        "lastModified": 1797558522,
-        "narHash": "sha256-fxu543UGHhEurk/x4nHYxDy0Wzlx1oOLrk27cF+y8dY=",
+        "lastModified": 1798564770,
+        "narHash": "sha256-Qq0ZxwCPC0owN8Kv6RI1Q24resf2nOvC1PAVUC/X6XI=",
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "f71ab4f5698518430d13efc46183c6b5597a4a29",
+        "rev": "148b50bcd0bbc37fde242c0d63ee5a250c4f7fab",
         "type": "github"
       },
       "original": {
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "f71ab4f5698518430d13efc46183c6b5597a4a29",
+        "rev": "148b50bcd0bbc37fde242c0d63ee5a250c4f7fab",
         "type": "github"
       }
     },
