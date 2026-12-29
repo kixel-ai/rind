@@ -50,7 +50,7 @@ OWNERS = {
     "p256": CURVES, "p384": CURVES, "p521": CURVES, "curve25519": CURVES | {"XWing"},
     "hpke": BASES | {"Curves", "Kdf", "Setup"},
 }
-SNAPSHOT = "benchmarks/lean-proofs.json"
+SNAPSHOT = "benchmarks/lean-proofs"
 PROOF_TREES = (
     "proofs/Rind",
     lean_copies.OVERLAY,
@@ -386,8 +386,13 @@ def snapshot_refresh(before, after):
     restores outside credits from the snapshot, so never take new ones on trust."""
     if before is None or after is None:
         return None
-    old, new = json.loads(before), json.loads(after)
-    a, b = old.pop("theorems"), new.pop("theorems")
+    try:
+        old, new = json.loads(before), json.loads(after)
+        a, b = old.pop("theorems"), new.pop("theorems")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None
+    if not all(isinstance(rows, dict) and all(isinstance(e, dict) for e in rows.values()) for rows in (a, b)):
+        return None
     old_checksum = old.pop("checksum", None)
     new_checksum = new.pop("checksum", None)
     if old != new or a.keys() != b.keys():
@@ -599,19 +604,27 @@ def affected(base):
         before, after = versions(SCOPE_PATH)
         if tomllib.loads(before or "").get("families") != tomllib.loads(after or "").get("families"):
             policy.add(SCOPE_PATH)
-    refresh = snapshot_refresh(*versions(SNAPSHOT)) if SNAPSHOT in changes else set()
-    if refresh is None or merged_snapshot(merge_base):
+    refresh = set()
+    for path in sorted(changes):
+        if path.startswith(SNAPSHOT + "/"):
+            if path == SNAPSHOT + "/meta.json" or (names := snapshot_refresh(*versions(path))) is None:
+                policy.add(SNAPSHOT)
+                break
+            refresh.update(names)
+    if SNAPSHOT in policy or merged_snapshot(merge_base):
         policy.add(SNAPSHOT)
         refresh = set()
     # A name can vanish even with the same short name in the new source.
     # Compare scope and visibility commands as well as qualified declarations.
     pinned = set()
     manifest = ROOT / "benchmarks/verified"
-    if manifest.exists() and (ROOT / SNAPSHOT).exists():
+    if manifest.exists():
         verified = {"verified": load_verified_inventory(manifest)}
-        snapshot = json.loads((ROOT / SNAPSHOT).read_text())
         pinned = {theorem for entry in verified["verified"] for theorem in entry.get("theorems", [])}
-        if pinned != {t for t in snapshot["theorems"] if ":" not in t}:
+        from lean_dependencies import read_summary
+        try:
+            read_summary(pinned, path=ROOT / SNAPSHOT, check_inputs=False)
+        except (ValueError, OSError):
             policy.add(SNAPSHOT)
 
     if policy:
@@ -786,7 +799,7 @@ def affected(base):
         always = ["the replay, certificates and compiled files of every module outside those above",
                   "entries nothing uses in admin/tcb-allowlist"]
     else:
-        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs.json",
+        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs",
                   "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed"]
     if checks and not modules:
         modules = {SAMPLE}

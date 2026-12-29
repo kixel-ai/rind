@@ -74,7 +74,7 @@ test("every full Rind proof has an audit with its kernel verdicts and signed sou
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
 			expect(t.module.split(".")[1].toLowerCase()).toBe(arch);
-			expect(t.link).toContain("/benchmarks/lean-proofs.json#L");
+			expect(t.link).toMatch(/\/benchmarks\/lean-proofs\/[a-z0-9_]+\/[a-z0-9]+\.json#L\d+$/);
 			if (arch !== "x86_64") expect(t.link).not.toContain("X86_64/");
 			for (const [url, expected] of [[t.link, JSON.stringify(t.name)], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
 				const [file, line] = url.split("/blob/main/")[1].split("#L");

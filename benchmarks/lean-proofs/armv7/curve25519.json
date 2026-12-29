@@ -1,0 +1,16 @@
+{
+  "checksum": "b3f46214d0cbc9fcaf357da256a4a58f18a8bcb9beb10fea4639461d2ac6be10",
+  "theorems": {
+    "rind.armv7.ed25519_from_seed_and_public_key": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.sha512_block_data_order_neon_spec_generated", "rind.armv7.sha512_block_data_order_nohw_spec_generated"]},
+    "rind.armv7.ed25519_generate": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.sha512_block_data_order_neon_spec_generated", "rind.armv7.sha512_block_data_order_nohw_spec_generated"]},
+    "rind.armv7.ed25519_key_pair_public_key": {"assumes": [{"assumption": "rind.armv7.KeyPairOf", "by": ["rind.armv7.ed25519_from_seed_and_public_key", "rind.armv7.ed25519_generate"]}], "blockers": []},
+    "rind.armv7.ed25519_key_pair_verify": {"assumes": [{"assumption": "rind.armv7.KeyPairOf", "by": ["rind.armv7.ed25519_from_seed_and_public_key", "rind.armv7.ed25519_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.sha512_block_data_order_neon_spec_generated", "rind.armv7.sha512_block_data_order_nohw_spec_generated"]},
+    "rind.armv7.ed25519_public_key_new": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.sha512_block_data_order_neon_spec_generated", "rind.armv7.sha512_block_data_order_nohw_spec_generated"]},
+    "rind.armv7.ed25519_sign": {"assumes": [{"assumption": "rind.armv7.KeyPairOf", "by": ["rind.armv7.ed25519_from_seed_and_public_key", "rind.armv7.ed25519_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.sha512_block_data_order_neon_spec_generated", "rind.armv7.sha512_block_data_order_nohw_spec_generated"]},
+    "rind.armv7.x25519_agree": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"], "hol_axioms": ["rind.armv7.ladder_neon_spec_generated"]},
+    "rind.armv7.x25519_from_scalar": {"assumes": [], "blockers": []},
+    "rind.armv7.x25519_generate": {"assumes": [], "blockers": []},
+    "rind.armv7.x25519_public_key": {"assumes": [{"assumption": "rind.armv7.x25519Key", "by": ["rind.armv7.x25519_from_scalar", "rind.armv7.x25519_generate"]}], "blockers": []},
+    "rind.armv7.x25519_shared_secret": {"assumes": [], "blockers": []}
+  }
+}

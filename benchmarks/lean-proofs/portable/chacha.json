@@ -1,0 +1,7 @@
+{
+  "checksum": "0442c9a5f850c738f5c62f9c40ef192fc9ed1a94cbe236ab27b9a34443bc10ee",
+  "theorems": {
+    "rind.portable.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+    "rind.portable.chacha20_new": {"assumes": [], "blockers": []}
+  }
+}

@@ -5,7 +5,7 @@ A run first translates the Rust to Lean with Charon and Aeneas, into
 Lean file no one writes by hand. Each target's translation is its own namespace,
 but they share global names, so no Lean module imports both. Then it builds the
 proofs, replays them through a fresh kernel, audits what they rest on, and checks
-the verdicts in `benchmarks/lean-proofs.json`.
+the verdicts in `benchmarks/lean-proofs`.
 """
 
 from __future__ import annotations
@@ -362,7 +362,7 @@ class Lean:
     # ------------------------------------------------------------------ verdicts
 
     def check_verdicts(self, replayed):
-        """Check that `benchmarks/lean-proofs.json` holds the verdicts these proofs
+        """Check that `benchmarks/lean-proofs` holds the verdicts these proofs
         reach. A stale summary fails the run at its end, after the spec tests still
         run. Returns `rerun` where a delta run cannot decide them."""
         self.stale = False
@@ -386,7 +386,7 @@ class Lean:
                 return "rerun"
             self.stale = bool(status)
         elif self.due_verdicts():
-            self.skipped.append("the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)")
+            self.skipped.append("the verdicts in benchmarks/lean-proofs (they need every other check listed here)")
         return None
 
     def finish(self, then):
@@ -403,7 +403,7 @@ class Lean:
         if self.changed:
             self.report_left()
         if self.stale:
-            raise Failed("the affected proofs pass, but benchmarks/lean-proofs.json or a mark does not match them, as said above"
+            raise Failed("the affected proofs pass, but benchmarks/lean-proofs or a mark does not match them, as said above"
                          if self.changed else "")
         if self.changed:
             host.remove(OUT / "changed-replay")
@@ -442,7 +442,7 @@ class Lean:
         # pass includes offline freshness, even on a normalized cache hit.
         inputs = OUT / "lean-inputs"
         inputs.write_text(capture(["python3", DEPENDENCIES, "--pass-inputs"]) + "\n")
-        key = "lean-" + host.sha256(host.files_hash([NORMALIZED, "benchmarks/lean-proofs.json", inputs]))
+        key = "lean-" + host.sha256(host.files_hash([NORMALIZED, "benchmarks/lean-proofs", inputs]))
         write("lean", key, self.options)
         if reused and key != reused:
             raise Failed(f"what {reused} covered changed since, so its key is now {key}; rerun without --reuse-key")
@@ -456,7 +456,7 @@ def proof_files():
     """The files under proofs/ that the key hashes: all but the prose that
     `PROOF_DOCS` in admin/lean_dependencies.py names."""
     return [path for path in host.files_under(["proofs"])
-            if path != "proofs/README.md" and not re.fullmatch(r"proofs/(docs|ledger)/.*\.md", path)]
+            if path != "proofs/README.md" and not re.fullmatch(r"proofs/docs/[^/]*\.md", path)]
 
 
 def checkout_state():

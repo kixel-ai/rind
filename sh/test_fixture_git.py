@@ -22,7 +22,7 @@ git_env.clear()
 RUN = {
     "admin/audit-test": "HygieneTests.test_reads_each_form_of_citation",
     "admin/check-upstream-license-test": "LicenseTests.test_refuses_a_lost_attribution",
-    "admin/lean-verdicts-test": "Merge.test_resolves_a_stopped_merge",
+    "admin/lean-verdicts-test": "Shards.test_disjoint_refreshes_merge",
     "admin/ledger-test": "RenderTests.test_audit_scope",
     "sh/test_nightly.py": "Preview",
     "sh/test_prove_nightly.py": "Gate",

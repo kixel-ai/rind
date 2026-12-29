@@ -201,8 +201,8 @@ P-256's mixed addition for its generator multiplication (with one deliberate cha
 BMI2 and ADX copy drops the `.byte 0x67` address-size prefixes aws-lc pads two of its
 squaring's register-only `mulx` with, which the CPU ignores and rind's Lean encoder omits), and
 SSE4.1 and AVX2 ChaCha20-Poly1305 (with deliberate changes: its seal and open are rind's copies
-of each half, which `admin/chacha20poly1305-x86/generate` writes from aws-lc's text, and rind
-picks the half itself rather than through aws-lc's `OPENSSL_ia32cap_P`; they inline the AAD
+of each half, which `admin/chacha20poly1305-x86/generate` writes from aws-lc's text; aws-lc
+dispatches between the halves in C, and rind selects the entry point for each half directly; they inline the AAD
 hash, `poly_hash_ad_internal`, rind's copy laid out as structured code, whose 13-byte path
 jumps to its end rather than returning mid-function and whose block loop tests at its bottom;
 the seals drop the `extra_in` paths rind never takes; they return the tag in `rax` and `rdx`

@@ -14,10 +14,6 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 - Pin the aarch64 signing and OAEP theorems in `proofs/Rind/Aarch64/Axioms.lean`, document RSA-4096 and OAEP in `proofs/README.md`, and add `benchmarks/verified.toml` rows for signing and private key loading (registering `rsa4096`/`oaep` rows first if badging them; non-DER RSA-4096 and OAEP row registration does not wait on external DER spec grounding ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md))).
 - A `✓` needs every foundation grounded and reviewed under the 2026-12-22 rules: replace or ground VG's `vg_rsa_public_precompute` contract, the aarch64 SHA-256 and comparison proofs, and the `ArmPilot`/RindIsa definitions in the `bn_mul_mont` Sail statement; rerun upstream HOL Light proofs locally for `bignum_negmodinv`, `bignum_add`, and `bignum_digitsize` ([replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)); and hash-pin every reached non-upstream declaration (generated HOL axioms, `KeyOk`, routine contracts, shims, and tiny specs) in `HUMAN_REVIEWED_FOUNDATIONS` ([signed foundations](/CONTRIBUTING.md#signed-foundations)). RSASSA-PSS's spec is proven equal to HACL*'s (`Rind/RsaPssHacl.lean`) and the CRT private operation to `m^d mod n` for prime factors (`Rind/RsaCrt.lean`), while RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP await grounding or eligible tiny-spec review.
 
-## Related
-
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - migrates `RsaMont` in Tier 1 onto generic `Aapcs64` `CallDesc`
-
 ### Progress
 
 `RsaLoad` and `RsaPrivKey` cover the three signing-key loaders, CRT checks, public-key projection and modulus length. Raw components reject leading zeros on either public integer. DER loading uses the shared decoders. The entry guards remain hypotheses.
@@ -29,3 +25,7 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 `RsaOaepApi`, `RsaDer` and `RsaOaepLoad` cover encryption, decryption with 16- or 32-word factors, cached PKCS#1 public DER and all five OAEP key loaders. `Axioms.lean` pins their API specifications and panic-freedom corollaries with SHA-256 witnesses for both operations.
 
 The aarch64 benchmark now records assumed RSA-2048 PKCS#1 v1.5 and PSS SHA-256 signing and PKCS#8 `KeyPair` loading rows. Its RSA-2048 rows leave no open assumption: `Rsa` derives the factor widths and `VgRsaAudit` supplies the VG precomputation. `Rsa` derives RSA-4096's 32-word factors the same way, and an assumed Linux row records its PKCS#1 v1.5 SHA-256 signing over the PKCS#8 loader. Two more assumed Linux rows record RSA-2048 OAEP encryption and decryption with SHA-256 over the PKCS#1 loaders. All of these rows remain assumed because the compiled dependencies include the unaudited `RsaSign`, `RsaLoad`, `RsaOaepApi`, `RsaOaepLoad` and `Rsa.FunsExternal` modules, AArch64 SHA-256 and comparison proofs, VG RSA precomputation and Montgomery foundations. Rows for RSA-4096 signing and OAEP on macOS, and the strict foundation audits remain open.
+
+## Related
+
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - migrates `RsaMont` in Tier 1 onto generic `Aapcs64` `CallDesc`

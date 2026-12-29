@@ -31,7 +31,7 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 Kernel replay audits every reached axiom against [allowed-axioms.jsonl](../allowed-axioms.jsonl).
 For each benchmark theorem, `admin/lean_dependencies.py` also records the
-generated HOL Light axioms it reaches in `benchmarks/lean-proofs.json`. `admin/ledger`
+generated HOL Light axioms it reaches in `benchmarks/lean-proofs/`. `admin/ledger`
 groups them by source, by file, and names by declaration the fiat-crypto,
 Vale, SAW and NSym axioms whose upstream quotes `admin/prove quotes` checks. It fails CI
 on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
@@ -160,4 +160,8 @@ such as the x86_64 SHA-1 compression model.
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.
 
-The rows `admin/ledger` generates are in [`proofs/ledger/`](../README.md#axiom-ledger).
+The site runs `admin/ledger render --site` to publish the
+[TCB & Axiom Ledger](https://rind.kixel.me/rigor/ledger) and
+[signed foundations](https://rind.kixel.me/rigor/reviews).
+`admin/ledger check` constructs those pages offline and checks their sources,
+the quoted statements and the pinned trust-base table.

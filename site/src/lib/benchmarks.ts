@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type { ConstantTime } from "./constant-time";
-import { lex, link, section } from "./markdown";
+import { link } from "./markdown";
 import type { Page } from "./pages";
 import { type Replay, staleRun, warning } from "./replay";
 import { read, repoUrl, root } from "./repo";
@@ -363,11 +363,9 @@ export function untimed(host: Host): string[] {
 const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
-// The report's first CPU tiers paragraph describes what each tier denies.
-const benchmarksMd = lex(read("docs/benchmarks.md"));
-const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
-if (!tierIntro) throw new Error("docs/benchmarks.md's CPU tiers section has no paragraph");
-export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
+const tierIntro = read("benchmarks/tiers-intro.md").trim();
+if (!tierIntro) throw new Error("Missing CPU tiers introduction");
+export const tierMarkdown = `${tierIntro} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
 
 export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
