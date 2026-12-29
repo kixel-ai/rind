@@ -52,5 +52,4 @@ Route:
 ## Related
 
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch` directly instead of waiting on `aeneas#1500`
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - retires `DigestDispatch` and `DigestAlgorithm` directly instead of waiting on `aeneas#1500`
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - retires `HmacDispatch` directly instead of waiting on `aeneas#1500`
