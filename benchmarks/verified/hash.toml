@@ -1,6 +1,7 @@
 [[verified]]
 _order = 15000
 library = "rind"
+id = "sha256-x86-64-sha"
 theorems = [
     "rind.x86_64.sha256_hash",
     "rind.x86_64.sha2.digest_spec",
@@ -28,6 +29,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shae
 [[verified]]
 _order = 16000
 library = "rind"
+id = "sha256-x86-64-avx2"
 theorems = [
     "rind.x86_64.sha256_hash",
     "rind.x86_64.sha2.digest_spec",
@@ -55,6 +57,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.
 [[verified]]
 _order = 19000
 library = "rind"
+id = "sha512-x86-64-intel-avx"
 theorems = [
     "rind.x86_64.sha512_family_digest",
     "rind.x86_64.sha512_family_context",
@@ -78,6 +81,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lea
 [[verified]]
 _order = 20000
 library = "rind"
+id = "hmac-sha384-512-x86-64-avx512fp16"
 theorems = [
     "rind.x86_64.sha2.key_new_spec",
     "rind.x86_64.sha2.sign_spec",
@@ -99,6 +103,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lea
 [[verified]]
 _order = 21000
 library = "rind"
+id = "sha512-x86-64-avx2"
 theorems = [
     "rind.x86_64.sha512_family_digest",
     "rind.x86_64.sha512_family_context",
@@ -124,6 +129,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lea
 [[verified]]
 _order = 22000
 library = "rind"
+id = "sha2-x86-64"
 theorems = [
     "rind.x86_64.sha256_hash",
     "rind.x86_64.sha2.digest_spec",
@@ -152,6 +158,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.
 [[verified]]
 _order = 23000
 library = "rind"
+id = "sha512-aarch64-sha3"
 theorems = [
     "rind.aarch64.sha512_family_digest",
     "rind.aarch64.sha512_family_context",
@@ -180,6 +187,7 @@ copy = "Rind.Aarch64.Sha512"
 [[verified]]
 _order = 24000
 library = "rind"
+id = "sha512-aarch64-no-sha3"
 theorems = [
     "rind.aarch64.sha512_family_digest",
     "rind.aarch64.sha512_family_context",
@@ -206,6 +214,7 @@ copy = "Rind.Aarch64.Sha512"
 [[verified]]
 _order = 66000
 library = "rind"
+id = "sha1-aarch64-linux"
 theorems = [
     "rind.aarch64.sha1_hash",
     "rind.aarch64.digest_spec",
@@ -231,6 +240,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha1Sail.
 [[verified]]
 _order = 67000
 library = "rind"
+id = "sha256-aarch64-sha2"
 theorems = [
     "rind.aarch64.sha256_hash",
     "rind.aarch64.digest_spec",
@@ -260,6 +270,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.
 [[verified]]
 _order = 68000
 library = "rind"
+id = "sha256-aarch64-linux"
 theorems = [
     "rind.aarch64.sha256_hash",
     "rind.aarch64.digest_spec",
@@ -289,6 +300,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.
 [[verified]]
 _order = 69000
 library = "rind"
+id = "sha256-armv7"
 theorems = [
     "rind.armv7.sha256_digest",
     "rind.armv7.sha256_context",
@@ -302,6 +314,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.l
 [[verified]]
 _order = 70000
 library = "rind"
+id = "sha1-armv7"
 theorems = [
     "rind.armv7.sha1_digest",
     "rind.armv7.sha1_context",
@@ -315,6 +328,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.l
 [[verified]]
 _order = 71000
 library = "rind"
+id = "md5-any-architecture"
 theorems = [
     "rind.x86_64.md5_digest_api_spec",
     "rind.x86_64.md5_context_spec",
@@ -335,6 +349,7 @@ copy = ["Rind.Aarch64.Md5", "Rind.Armv7.Md5", "Rind.Mcu.Md5", "Rind.Portable.Md5
 [[verified]]
 _order = 72000
 library = "rind"
+id = "hmac-armv7"
 theorems = [
     "rind.armv7.hmac_sha1_sign",
     "rind.armv7.hmac_sha256_sign",
@@ -355,6 +370,7 @@ copy = "Rind.Armv7.HmacApi"
 [[verified]]
 _order = 73000
 library = "rind"
+id = "sha512-armv7"
 theorems = [
     "rind.armv7.sha512_family_digest",
     "rind.armv7.sha512_family_context",
@@ -371,6 +387,7 @@ copy = "Rind.Armv7.Sha512"
 [[verified]]
 _order = 74000
 library = "rind"
+id = "hkdf-armv7"
 theorems = [
     "rind.armv7.key_new_spec",
     "rind.armv7.sign_spec",
@@ -388,6 +405,7 @@ copy = "Rind.Armv7.Hkdf"
 [[verified]]
 _order = 75000
 library = "rind"
+id = "sha3-x86-64"
 theorems = [
     "rind.x86_64.sha3_family_digest",
     "rind.x86_64.sha3_family_context",
@@ -402,6 +420,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
 [[verified]]
 _order = 76000
 library = "rind"
+id = "sha3-aarch64"
 theorems = [
     "rind.aarch64.sha3_family_digest",
     "rind.aarch64.sha3_family_context",
@@ -417,6 +436,7 @@ copy = "Rind.Aarch64.Sha3"
 [[verified]]
 _order = 77000
 library = "rind"
+id = "sha3-armv7"
 theorems = [
     "rind.armv7.sha3_family_digest",
     "rind.armv7.sha3_family_context",
@@ -433,6 +453,7 @@ copy = "Rind.Armv7.Sha3"
 [[verified]]
 _order = 154000
 library = "rind"
+id = "sha3-portable"
 theorems = [
     "rind.portable.sha3_family_digest",
     "rind.portable.sha3_family_context",
@@ -448,6 +469,7 @@ copy = "Rind.Portable.Sha3"
 [[verified]]
 _order = 159000
 library = "rind"
+id = "sha1-portable"
 theorems = [
     "rind.portable.sha1_hash",
     "rind.portable.digest_spec",
@@ -470,6 +492,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Comp
 [[verified]]
 _order = 160000
 library = "rind"
+id = "hmac-sha1-portable"
 theorems = [
     "rind.portable.hmac_sha1_sign",
     "rind.portable.key_new_spec",
@@ -496,6 +519,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Comp
 [[verified]]
 _order = 161000
 library = "rind"
+id = "sha2-portable"
 theorems = [
     "rind.portable.sha256_hash",
     "rind.portable.digest_spec",

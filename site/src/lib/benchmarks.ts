@@ -209,6 +209,7 @@ export interface Report {
 	audits: Audit[];
 	verified: {
 		library: string;
+		id?: string;
 		operations: string[];
 		platform: string;
 		os?: "linux" | "macos";
@@ -324,11 +325,23 @@ export function proofNumber(index: number): number {
 }
 
 // The anchor of a Rind proof on the coverage page, by its index in `verified`.
-export const proofId = (index: number) => `proof-${proofNumber(index)}`;
+export const proofId = (index: number) => {
+	const p = report.verified[index];
+	if (p?.library !== "rind" || !p.id) throw new Error(`proof ${index} has no stable Rind id`);
+	return p.id;
+};
 
-// Where a proof's mark links: Rind's to the coverage page, another library's to its upstream proof.
-export const proofHref = (index: number) =>
-	rindNumbers.has(index) ? `/verified#${proofId(index)}` : report.verified[index].link;
+const auditByIndex = new Map(report.audits.map((audit) => [audit.index, audit]));
+
+export const auditFor = (index: number) => auditByIndex.get(index);
+
+// A replay can temporarily demote a mark while its audit remains published.
+export function proofHref(index: number, coverage = "/verified") {
+	const proof = report.verified[index];
+	if (proof.library !== "rind") return proof.link;
+	const audit = auditFor(index);
+	return audit ? `/verified/${audit.slug}` : `${coverage}#${proofId(index)}`;
+}
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.

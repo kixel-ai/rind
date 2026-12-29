@@ -1,6 +1,7 @@
 [[verified]]
 _order = 113000
 library = "rind"
+id = "chacha20-quic-x86-64"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_new",
     "rind.x86_64.chachaapi.chacha20_mask",
@@ -14,6 +15,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic
 [[verified]]
 _order = 114000
 library = "rind"
+id = "chacha20-quic-aarch64"
 theorems = [
     "rind.aarch64.chachaapi.chacha20_new",
     "rind.aarch64.chachaapi.chacha20_mask",
@@ -28,6 +30,7 @@ copy = "Rind.Aarch64.ChaChaApi.ChaChaQuic"
 [[verified]]
 _order = 115000
 library = "rind"
+id = "chacha20-quic-armv7"
 theorems = [
     "rind.armv7.chacha20_new",
     "rind.armv7.chacha20_mask",
@@ -42,6 +45,7 @@ copy = "Rind.Armv7.ChaChaQuic"
 [[verified]]
 _order = 136000
 library = "rind"
+id = "chacha20poly1305-aarch64-sve2"
 theorems = [
     "rind.aarch64.chachaapi.chacha20_poly1305_new",
     "rind.aarch64.seals",
@@ -61,6 +65,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20P
 [[verified]]
 _order = 137000
 library = "rind"
+id = "xchacha20poly1305-aarch64-sve2"
 theorems = [
     "rind.aarch64.randomized_nonce_key_new",
     "rind.aarch64.randomized_nonce_key_seal_append_tag_vec",
@@ -78,6 +83,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20P
 [[verified]]
 _order = 138000
 library = "rind"
+id = "chacha20poly1305-aarch64-no-sve2"
 theorems = [
     "rind.aarch64.chachaapi.chacha20_poly1305_new",
     "rind.aarch64.seals",
@@ -97,6 +103,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20P
 [[verified]]
 _order = 139000
 library = "rind"
+id = "xchacha20poly1305-aarch64-no-sve2"
 theorems = [
     "rind.aarch64.randomized_nonce_key_new",
     "rind.aarch64.randomized_nonce_key_seal_append_tag_vec",
@@ -115,6 +122,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20P
 [[verified]]
 _order = 140000
 library = "rind"
+id = "chacha20poly1305-x86-64-avx512ifma"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_poly1305_new",
     "rind.x86_64.seals",
@@ -134,6 +142,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 141000
 library = "rind"
+id = "xchacha20poly1305-x86-64-avx512ifma"
 theorems = [
     "rind.x86_64.randomized_nonce_key_new",
     "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
@@ -151,6 +160,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 142000
 library = "rind"
+id = "chacha20poly1305-x86-64-sse4-1"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_poly1305_new",
     "rind.x86_64.seals",
@@ -171,6 +181,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 143000
 library = "rind"
+id = "xchacha20poly1305-x86-64-sse4-1"
 theorems = [
     "rind.x86_64.randomized_nonce_key_new",
     "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
@@ -193,6 +204,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 144000
 library = "rind"
+id = "chacha20poly1305-x86-64-no-sse4-1-no-ssse3"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_poly1305_new",
     "rind.x86_64.chachaapi.chacha20_poly1305_seal",
@@ -212,6 +224,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 145000
 library = "rind"
+id = "xchacha20poly1305-x86-64-no-sse4-1-no-ssse3"
 theorems = [
     "rind.x86_64.randomized_nonce_key_new",
     "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
@@ -229,6 +242,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 146000
 library = "rind"
+id = "chacha20poly1305-x86-64-no-sse4-1-ssse3"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_poly1305_new",
     "rind.x86_64.chachaapi.chacha20_poly1305_seal",
@@ -248,6 +262,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 147000
 library = "rind"
+id = "xchacha20poly1305-x86-64-no-sse4-1-ssse3"
 theorems = [
     "rind.x86_64.randomized_nonce_key_new",
     "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
@@ -265,6 +280,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 [[verified]]
 _order = 148000
 library = "rind"
+id = "chacha20poly1305-armv7"
 theorems = [
     "rind.armv7.chacha20poly1305.chacha20_poly1305_new",
     "rind.armv7.chacha20poly1305.chacha20_poly1305_seal",
@@ -281,6 +297,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Pol
 [[verified]]
 _order = 149000
 library = "rind"
+id = "xchacha20poly1305-armv7"
 theorems = [
     "rind.armv7.chacha20poly1305.randomized_nonce_key_new",
     "rind.armv7.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec",
@@ -295,6 +312,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Po
 [[verified]]
 _order = 162000
 library = "rind"
+id = "chacha20-quic-portable"
 theorems = [
     "rind.portable.chacha20_new",
     "rind.portable.chacha20_mask",
@@ -311,6 +329,7 @@ copy = "Rind.Portable.ChaChaQuic"
 [[verified]]
 _order = 199000
 library = "rind"
+id = "chacha20poly1305-sealer-x86-64"
 theorems = [
     "rind.x86_64.chachaapi.chacha20_poly1305_sealer",
 ]
@@ -324,6 +343,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 [[verified]]
 _order = 200000
 library = "rind"
+id = "chacha20poly1305-sealer-aarch64"
 theorems = [
     "rind.aarch64.chachaapi.chacha20_poly1305_sealer",
 ]

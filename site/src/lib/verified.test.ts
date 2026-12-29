@@ -3,13 +3,13 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fullReplay, type Report, report, staleProof } from "./benchmarks";
+import { fullReplay, type Report, proofId, proofNumber, report, staleProof } from "./benchmarks";
 import { html, lex } from "./markdown";
-import { auditMarkdown, auditPages, llmProject } from "./pages";
+import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
 import { badge, badgeFor } from "./constant-time";
 import { freshness, type Replay, type Run, warning } from "./replay";
 import { read, root } from "./repo";
-import { audits, auditFor, markdown, hosts, marks, progress, proofs, sections, show } from "./verified";
+import { audits, auditFor, markdown, hosts, marks, progress, proofHref, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -23,6 +23,21 @@ test("a proof's cell shows its status's mark", () => {
 		expect(shown.label).toStartWith(marks[status].meaning);
 		expect(shown.title.includes("Not a ✓")).toBe(status !== "full");
 	}
+});
+
+test("proof IDs stay separate from visual numbering", () => {
+	const coverage = markdown();
+	for (const [position, { index }] of proofs.entries()) {
+		const id = report.verified[index].id;
+		const audit = auditFor(index);
+		expect(proofNumber(index)).toBe(position + 1);
+		expect(proofId(index)).toBe(id);
+		expect(coverage).toContain(`${position + 1}. <a id="${id}"></a>`);
+		expect(proofHref(index)).toBe(audit ? `/verified/${audit.slug}` : `#${id}`);
+	}
+	const links = twin({ path: "/", title: "", answers: "", markdown: () =>
+		"[coverage](/verified#x25519-portable) [audit](/verified/sha-3-portable)" });
+	expect(links).toContain("[coverage](/verified.md#x25519-portable) [audit](/verified/sha-3-portable.md)");
 });
 
 // A link into the repository shows its file, not the entry's own words, which
@@ -179,7 +194,9 @@ test("replay failures keep audit pages and demote only Rind's ✓s after two fai
 	const others = (r: Report) => r.verified.filter((v) => v.library !== "rind");
 	const rind = (r: Report) => r.verified.filter((v) => v.library === "rind").map((v) => v.status);
 	const expectedPaths = auditPages.map(({ path }) => path);
-	expect(expectedPaths.length).toBeGreaterThan(0);
+	for (const slug of ["x25519-aarch64", "md5-any-architecture", "sha-3-x86-64", "sha-3-aarch64", "sha-3-portable"]) {
+		expect(expectedPaths).toContain(`/verified/${slug}`);
+	}
 	expect(others(report).some((v) => v.status === "full")).toBe(true);
 	for (const checked of [fresh, stale, demoted]) {
 		const data = rendered(checked);
@@ -188,6 +205,8 @@ test("replay failures keep audit pages and demote only Rind's ✓s after two fai
 		expect(rind(data)).toEqual(rind(report).map((status) =>
 			checked.state === "demoted" && status === "full" ? "assumed" : status));
 		for (const audit of data.audits) {
+			expect(data.verified[audit.index].id).toBe(proofId(audit.index));
+			expect(proofHref(audit.index)).toBe(`/verified/${audit.slug}`);
 			const page = auditMarkdown(audit, data.replay);
 			const firstParagraph = page.split("\n\n")[1];
 			expect(page).toContain(checked.full!.commit);

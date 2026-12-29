@@ -1,6 +1,7 @@
 [[verified]]
 _order = 3000
 library = "rind"
+id = "rsa2048-verify-armv7"
 theorems = [
     "rind.armv7.rsa_signature_from_pkcs1_load_spec",
     "rind.armv7.pkcs1_sha256_verify",
@@ -16,6 +17,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
 [[verified]]
 _order = 4000
 library = "rind"
+id = "rsa2048-load-spki-armv7"
 theorems = [
     "rind.armv7.rsa_signature_from_spki_load_spec",
 ]
@@ -30,6 +32,7 @@ copy = "Rind.Armv7.RsaDispatch"
 [[verified]]
 _order = 5000
 library = "rind"
+id = "rsa2048-pkcs1-sha256-sign-armv7"
 theorems = [
     "rind.armv7.rsa_key_pair_from_pkcs1_spec",
     "rind.armv7.rsa2048_pkcs1_sha256_sign_spec",
@@ -44,6 +47,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
 [[verified]]
 _order = 6000
 library = "rind"
+id = "rsa2048-pss-sha256-sign-armv7"
 theorems = [
     "rind.armv7.rsa_key_pair_from_pkcs1_spec",
     "rind.armv7.rsa2048_pss_sha256_sign_spec",
@@ -58,6 +62,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
 [[verified]]
 _order = 7000
 library = "rind"
+id = "rsa4096-pkcs1-sha256-sign-armv7"
 theorems = [
     "rind.armv7.rsa_key_pair_from_pkcs8_spec",
     "rind.armv7.rsa4096_pkcs1_sha256_sign_spec",
@@ -72,6 +77,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
 [[verified]]
 _order = 8000
 library = "rind"
+id = "rsa2048-load-pkcs8-armv7"
 theorems = [
     "rind.armv7.rsa_key_pair_from_pkcs8_spec",
 ]
@@ -86,6 +92,7 @@ copy = "Rind.Armv7.RsaLoad"
 [[verified]]
 _order = 9000
 library = "rind"
+id = "rsa2048-pkcs1-sha256-verify-x86-64"
 theorems = [
     "rind.x86_64.rsa_signature_from_pkcs1_load_spec",
     "rind.x86_64.rsa2048_pkcs1_sha256_verify_spec",
@@ -100,6 +107,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 10000
 library = "rind"
+id = "rsa2048-pss-sha256-verify-x86-64"
 theorems = [
     "rind.x86_64.rsa_signature_from_pkcs1_load_spec",
     "rind.x86_64.rsa2048_pss_sha256_verify_spec",
@@ -114,6 +122,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 11000
 library = "rind"
+id = "rsa2048-pkcs1-sha256-sign-x86-64-bmi2-adx"
 theorems = [
     "rind.x86_64.rsa2048_key_pair_from_pkcs1_spec",
     "rind.x86_64.rsa2048_pkcs1_sha256_sign_spec",
@@ -129,6 +138,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 12000
 library = "rind"
+id = "rsa2048-pss-sha256-sign-x86-64-bmi2-adx"
 theorems = [
     "rind.x86_64.rsa2048_key_pair_from_pkcs1_spec",
     "rind.x86_64.rsa2048_pss_sha256_sign_spec",
@@ -144,6 +154,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 13000
 library = "rind"
+id = "rsa2048-load-spki-x86-64"
 theorems = [
     "rind.x86_64.rsa_signature_from_spki_load_spec",
 ]
@@ -156,6 +167,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 14000
 library = "rind"
+id = "rsa2048-load-pkcs8-x86-64-bmi2-adx"
 theorems = [
     "rind.x86_64.rsa2048_key_pair_from_pkcs8_spec",
 ]
@@ -169,6 +181,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.le
 [[verified]]
 _order = 198000
 library = "rind"
+id = "rsa4096-pkcs1-sha256-sign-x86-64-bmi2-adx-linux"
 theorems = [
     "rind.x86_64.rsa_key_pair_from_pkcs8_spec",
     "rind.x86_64.rsa4096_pkcs1_sha256_sign_spec",
@@ -185,6 +198,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 [[verified]]
 _order = 201000
 library = "rind"
+id = "rsa2048-verify-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.rsa_signature_from_pkcs1_closed",
     "rind.aarch64.pkcs1_sha256_verify",
@@ -201,6 +215,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 202000
 library = "rind"
+id = "rsa2048-verify-aarch64-linux"
 theorems = [
     "rind.aarch64.rsa_signature_from_pkcs1_closed",
     "rind.aarch64.pkcs1_sha256_verify",
@@ -217,6 +232,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 203000
 library = "rind"
+id = "rsa2048-load-spki-aarch64"
 theorems = [
     "rind.aarch64.rsa_signature_from_spki_closed",
 ]
@@ -230,6 +246,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudi
 [[verified]]
 _order = 204000
 library = "rind"
+id = "rsa2048-pkcs1-sha256-sign-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs1_closed",
     "rind.aarch64.rsa2048_pkcs1_sha256_sign_spec",
@@ -245,6 +262,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 205000
 library = "rind"
+id = "rsa2048-pss-sha256-sign-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs1_closed",
     "rind.aarch64.rsa2048_pss_sha256_sign_spec",
@@ -260,6 +278,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 206000
 library = "rind"
+id = "rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs8_closed",
     "rind.aarch64.rsa4096_pkcs1_sha256_sign_spec",
@@ -276,6 +295,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 207000
 library = "rind"
+id = "rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_oaep_encrypting_from_pkcs1_closed",
     "rind.aarch64.rsa_oaep_sha256_encrypt_spec",
@@ -292,6 +312,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 208000
 library = "rind"
+id = "rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_oaep_decrypting_from_pkcs1_closed",
     "rind.aarch64.rsa2048_oaep_sha256_decrypt_spec",
@@ -308,6 +329,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 209000
 library = "rind"
+id = "rsa2048-load-pkcs8-aarch64"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs8_closed",
 ]
@@ -327,6 +349,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudi
 [[verified]]
 _order = 210000
 library = "rind"
+id = "rsa2048-verify-portable"
 theorems = [
     "rind.portable.rsa_signature_from_pkcs1_load_spec",
     "rind.portable.rsa_signature_from_spki_load_spec",

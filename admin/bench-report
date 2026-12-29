@@ -1862,7 +1862,10 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         fail(str(error))
     rows = verified_rows()
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
+    optional = {"id", "arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
+    ids = {}
+    id_pattern = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    reserved_ids = {"coverage", "legend", "summary", "operations", "proofs"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{getattr(e, "file", shown_path(path))}: entry {getattr(e, "number", i)}"
@@ -1870,6 +1873,21 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             fail(f"{where}: unknown keys {', '.join(sorted(set(e) - required - optional))}")
         if required - set(e):
             fail(f"{where}: missing {', '.join(sorted(required - set(e)))}")
+        if e["library"] == "rind":
+            if "id" not in e:
+                fail(f"{where}: Rind entries require id")
+            elif not isinstance(e["id"], str) or not id_pattern.fullmatch(e["id"]):
+                fail(f"{where}: id must be lowercase kebab-case")
+            elif re.fullmatch(r"proof-\d+", e["id"]):
+                fail(f"{where}: id cannot use legacy proof-N anchors")
+            elif e["id"] in reserved_ids:
+                fail(f"{where}: id {e['id']} is reserved by the coverage page")
+            elif e["id"] in ids:
+                fail(f"{where}: duplicate id {e['id']} (first at {ids[e['id']]})")
+            else:
+                ids[e["id"]] = where
+        elif "id" in e:
+            fail(f"{where}: id is only valid for Rind entries")
         # Until the three conditions in proofs/docs/aarch64-sail.md hold,
         # these proofs run on our own model, including the VG lifts.
         for field in ("proof", "note"):
@@ -3357,6 +3375,11 @@ def audit_pins():
     return pins
 
 
+def audit_slug(entry):
+    _, title, _, _ = audit_spec(entry["theorems"])
+    return re.sub("[^a-z0-9]+", "-", f"{title}-{platform_of(entry)}".lower()).strip("-")
+
+
 def proof_audit(entry, tracked, replay):
     roots = entry["theorems"]
     module, title, standard, specs = audit_spec(roots)
@@ -3373,7 +3396,7 @@ def proof_audit(entry, tracked, replay):
     platform = platform_of(entry)
     return {
         "title": f"{title} on {platform}",
-        "slug": re.sub("[^a-z0-9]+", "-", f"{title}-{platform}".lower()).strip("-"),
+        "slug": audit_slug(entry),
         "claim": (f"Functional correctness and Rust panic-freedom for {title} under {standard}. "
                   "Rind’s entry checks must pass on this CPU. They do not inspect the input. "
                   "This claim excludes randomness, constant-time behavior and key wiping."),
@@ -3599,6 +3622,7 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
         "verified": [
             {
                 "library": e["library"],
+                **({"id": e["id"]} if e["library"] == "rind" else {}),
                 "operations": e["operations"],
                 "platform": platform_of(e),
                 **({"os": e["os"]} if "os" in e else {}),
@@ -4039,11 +4063,15 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
-    # The coverage page lists only Rind's proofs, numbered in this order.
-    rind = itertools.count(1)
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
-        coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
+        coverage = ""
+        if e["library"] == "rind":
+            slug = e["audit"]["slug"] if "audit" in e else None
+            if status_of(e) == "full" and "theorems" in e:
+                slug = audit_slug(e)
+            target = f"/{slug}" if slug else f"#{e['id']}"
+            coverage = f" · [Coverage](https://rind.kixel.me/verified{target})"
         modules = e.get("copy", [])
         if isinstance(modules, str):
             modules = [modules]

@@ -1,6 +1,7 @@
 [[verified]]
 _order = 116000
 library = "rind"
+id = "aes-quic-x86-64-no-ssse3"
 theorems = [
     "rind.x86_64.aes_header_new",
     "rind.x86_64.aes_header_mask",
@@ -15,6 +16,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.le
 [[verified]]
 _order = 117000
 library = "rind"
+id = "aes-gcm-x86-64-no-ssse3"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -32,6 +34,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead
 [[verified]]
 _order = 118000
 library = "rind"
+id = "aes-quic-x86-64-ssse3-no-aes"
 theorems = [
     "rind.x86_64.aes_header_new",
     "rind.x86_64.aes_header_mask",
@@ -46,6 +49,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.le
 [[verified]]
 _order = 119000
 library = "rind"
+id = "aes-quic-x86-64-ssse3-aes-no-pclmulqdq"
 theorems = [
     "rind.x86_64.aes_header_new",
     "rind.x86_64.aes_header_mask",
@@ -60,6 +64,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.le
 [[verified]]
 _order = 120000
 library = "rind"
+id = "aes-quic-x86-64-ssse3-aes-pclmulqdq-no-sse4-1"
 theorems = [
     "rind.x86_64.aes_header_new",
     "rind.x86_64.aes_header_mask",
@@ -74,6 +79,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.le
 [[verified]]
 _order = 121000
 library = "rind"
+id = "aes-gcm-x86-64-ssse3-no-aes"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -91,6 +97,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead
 [[verified]]
 _order = 122000
 library = "rind"
+id = "aes-gcm-x86-64-ssse3-aes-no-pclmulqdq"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -108,6 +115,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead
 [[verified]]
 _order = 123000
 library = "rind"
+id = "aes-gcm-x86-64-ssse3-aes-pclmulqdq-no-sse4-1"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -125,6 +133,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead
 [[verified]]
 _order = 124000
 library = "rind"
+id = "aes-quic-x86-64-aes-pclmulqdq-ssse3-sse4-1"
 theorems = [
     "rind.x86_64.aes_header_new",
     "rind.x86_64.aes_header_mask",
@@ -139,6 +148,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.le
 [[verified]]
 _order = 125000
 library = "rind"
+id = "aes-quic-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.aes_header_new",
     "rind.aarch64.aes_header_mask",
@@ -153,6 +163,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.le
 [[verified]]
 _order = 126000
 library = "rind"
+id = "aes-quic-aarch64-linux"
 theorems = [
     "rind.aarch64.aes_header_new",
     "rind.aarch64.aes_header_mask",
@@ -169,6 +180,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.le
 [[verified]]
 _order = 127000
 library = "rind"
+id = "aes-gcm-x86-64-no-vaes"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -186,6 +198,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.
 [[verified]]
 _order = 128000
 library = "rind"
+id = "aes-gcm-x86-64-vpclmulqdq"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -203,6 +216,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes
 [[verified]]
 _order = 129000
 library = "rind"
+id = "aes-gcm-x86-64-no-avx"
 theorems = [
     "rind.x86_64.aes_gcm_new",
     "rind.x86_64.aes_gcm_seal",
@@ -220,6 +234,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.
 [[verified]]
 _order = 130000
 library = "rind"
+id = "aes-gcm-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.aes_gcm_new",
     "rind.aarch64.aes_gcm_seal",
@@ -238,6 +253,7 @@ copy = "Rind.Aarch64.AesGcmApi"
 [[verified]]
 _order = 131000
 library = "rind"
+id = "aes192-gcm-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.aes_gcm_new",
     "rind.aarch64.aes_gcm_seal",
@@ -257,6 +273,7 @@ copy = "Rind.Aarch64.AesGcmApi"
 [[verified]]
 _order = 132000
 library = "rind"
+id = "aes-gcm-aarch64-linux"
 theorems = [
     "rind.aarch64.aes_gcm_new",
     "rind.aarch64.aes_gcm_seal",
@@ -277,6 +294,7 @@ copy = "Rind.Aarch64.AesGcmApi"
 [[verified]]
 _order = 133000
 library = "rind"
+id = "aes-gcm-armv7"
 theorems = [
     "rind.armv7.aes_gcm_new",
     "rind.armv7.aes_gcm_seal",
@@ -297,6 +315,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean
 [[verified]]
 _order = 134000
 library = "rind"
+id = "aes-ctr-armv7"
 theorems = [
     "rind.armv7.aes_new",
     "rind.armv7.aes_encrypt_block",
@@ -318,6 +337,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesModes.le
 [[verified]]
 _order = 135000
 library = "rind"
+id = "aes-cbc-armv7"
 theorems = [
     "rind.armv7.aes_cbc_encrypting_key_new_spec",
     "rind.armv7.aes_cbc_decrypting_key_new_spec",
@@ -341,6 +361,7 @@ copy = "Rind.Armv7.AesModesApi"
 [[verified]]
 _order = 163000
 library = "rind"
+id = "aes-gcm-portable"
 theorems = [
     "rind.portable.aes_gcm_new",
     "rind.portable.aes_gcm_seal",
@@ -366,6 +387,7 @@ copy = "Rind.Portable.AesGcmApi"
 [[verified]]
 _order = 164000
 library = "rind"
+id = "aes-quic-portable"
 theorems = [
     "rind.portable.aes_header_new",
     "rind.portable.aes_header_mask",
@@ -382,6 +404,7 @@ copy = "Rind.Portable.AesQuic"
 [[verified]]
 _order = 165000
 library = "rind"
+id = "aes-ctr-portable"
 theorems = [
     "rind.portable.aes.aes_new",
     "rind.portable.aes.aes_encrypt_block",
@@ -403,6 +426,7 @@ copy = "Rind.Portable.AesModesApi"
 [[verified]]
 _order = 166000
 library = "rind"
+id = "aes-cbc-portable"
 theorems = [
     "rind.portable.aes.aes_cbc_encrypting_key_new_spec",
     "rind.portable.aes.aes_cbc_decrypting_key_new_spec",
@@ -432,6 +456,7 @@ copy = "Rind.Portable.AesModesApi"
 [[verified]]
 _order = 167000
 library = "rind"
+id = "aes-key-wrap-portable"
 theorems = [
     "rind.portable.aes.kek_new_spec",
     "rind.portable.aes.kek_wrap_key_spec",
@@ -453,6 +478,7 @@ copy = "Rind.Portable.AesKw"
 [[verified]]
 _order = 193000
 library = "rind"
+id = "aes-gcm-sealer-x86-64"
 theorems = [
     "rind.x86_64.aes_gcm_sealer",
 ]
@@ -465,6 +491,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.
 [[verified]]
 _order = 194000
 library = "rind"
+id = "aes-gcm-sealer-aarch64-aes-pmull-sha2"
 theorems = [
     "rind.aarch64.aes_gcm_sealer",
 ]
@@ -479,6 +506,7 @@ copy = "Rind.Aarch64.GcmSealer"
 [[verified]]
 _order = 195000
 library = "rind"
+id = "aes-gcm-sealer-aarch64-linux"
 theorems = [
     "rind.aarch64.aes_gcm_sealer",
 ]
@@ -494,6 +522,7 @@ copy = "Rind.Aarch64.GcmSealer"
 [[verified]]
 _order = 196000
 library = "rind"
+id = "aes-gcm-sealer-armv7"
 theorems = [
     "rind.armv7.aes_gcm_sealer",
 ]
@@ -507,6 +536,7 @@ copy = "Rind.Armv7.GcmSealer"
 [[verified]]
 _order = 197000
 library = "rind"
+id = "aes-gcm-sealer-portable"
 theorems = [
     "rind.portable.aes_gcm_sealer",
     "rind.mcu.aes_gcm_sealer",

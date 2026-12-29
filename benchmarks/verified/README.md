@@ -134,6 +134,10 @@ Each `[[verified]]` entry accepts:
   the entry covers several copies.
 - `theorems`: required for `rind` only, fully qualified Lean roots for this
   claim.
+- `id`: required only for Rind and forbidden elsewhere. This permanent coverage
+  anchor uses lowercase kebab case (`^[a-z0-9]+(?:-[a-z0-9]+)*$`). Keep it
+  when moving or renaming a row or changing its mark. Never renumber or reuse
+  an ID, even after removing its row.
 - `_order`: private migration order preserving the former monolithic file's
   proof numbers and first-entry tie-breaks; new rows may use an unused integer
   to insert before an existing overlap, or omit it to append by shard order.

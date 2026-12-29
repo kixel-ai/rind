@@ -6,6 +6,7 @@
 [[verified]]
 _order = 0
 library = "rind"
+id = "x25519-x86-64-s2n"
 theorems = [
     "rind.x86_64.x25519_generate_s2n",
     "rind.x86_64.x25519_from_scalar_s2n",
@@ -24,6 +25,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519S2n.
 [[verified]]
 _order = 1000
 library = "rind"
+id = "x25519-x86-64-avx512ifma"
 theorems = [
     "rind.x86_64.x25519_generate",
     "rind.x86_64.x25519_from_scalar",
@@ -42,6 +44,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agre
 [[verified]]
 _order = 2000
 library = "rind"
+id = "x25519-x86-64-avxifma"
 theorems = [
     "rind.x86_64.x25519_generate",
     "rind.x86_64.x25519_from_scalar",
@@ -60,6 +63,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agre
 [[verified]]
 _order = 17000
 library = "rind"
+id = "x25519-aarch64"
 theorems = [
     "rind.aarch64.x25519_generate",
     "rind.aarch64.x25519_from_scalar",
@@ -76,6 +80,7 @@ copy = "Rind.Aarch64.X25519Agreement"
 [[verified]]
 _order = 18000
 library = "rind"
+id = "x25519-armv7"
 theorems = [
     "rind.armv7.x25519_generate",
     "rind.armv7.x25519_from_scalar",
@@ -92,6 +97,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.
 [[verified]]
 _order = 25000
 library = "rind"
+id = "ed25519-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.ed25519_generate",
     "rind.x86_64.ed25519_from_seed_and_public_key",
@@ -110,6 +116,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.le
 [[verified]]
 _order = 26000
 library = "rind"
+id = "ed25519-sign-x86-64-avx2"
 theorems = [
     "rind.x86_64.ed25519_generate",
     "rind.x86_64.ed25519_from_seed_and_public_key",
@@ -126,6 +133,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.le
 [[verified]]
 _order = 27000
 library = "rind"
+id = "ed25519-x86-64-avx512ifma"
 theorems = [
     "rind.x86_64.ed25519_generate_ifma",
     "rind.x86_64.ed25519_from_seed_and_public_key_ifma",
@@ -150,6 +158,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifm
 [[verified]]
 _order = 28000
 library = "rind"
+id = "ed25519-verify-x86-64-avx2"
 theorems = [
     "rind.x86_64.ed25519_generate",
     "rind.x86_64.ed25519_from_seed_and_public_key",
@@ -168,6 +177,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ver
 [[verified]]
 _order = 29000
 library = "rind"
+id = "ed25519-aarch64-sha3"
 theorems = [
     "rind.aarch64.ed25519_generate",
     "rind.aarch64.ed25519_from_seed_and_public_key",
@@ -189,6 +199,7 @@ copy = "Rind.Aarch64.Ed25519Verify"
 [[verified]]
 _order = 30000
 library = "rind"
+id = "ed25519-aarch64-no-sha3"
 theorems = [
     "rind.aarch64.ed25519_generate",
     "rind.aarch64.ed25519_from_seed_and_public_key",
@@ -210,6 +221,7 @@ copy = "Rind.Aarch64.Ed25519Verify"
 [[verified]]
 _order = 31000
 library = "rind"
+id = "ed25519-armv7"
 theorems = [
     "rind.armv7.ed25519_generate",
     "rind.armv7.ed25519_from_seed_and_public_key",
@@ -228,6 +240,7 @@ copy = "Rind.Armv7.Ed25519Verify"
 [[verified]]
 _order = 32000
 library = "rind"
+id = "ed25519-portable"
 theorems = [
     "rind.portable.edwards.ed25519_generate",
     "rind.portable.edwards.ed25519_from_seed_and_public_key",
@@ -259,6 +272,7 @@ copy = ["Rind.Portable.Edwards.Ed25519Verify", "Rind.Portable.Edwards32.Ed25519V
 [[verified]]
 _order = 168000
 library = "rind"
+id = "x25519-portable"
 theorems = [
     "rind.portable.x25519_generate",
     "rind.portable.x25519_from_scalar",

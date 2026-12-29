@@ -3,6 +3,7 @@
 [[verified]]
 _order = 184000
 library = "rind"
+id = "hpke-x25519-setup-x86-64"
 theorems = [
     "rind.x86_64.HpkeHacl.sender_x25519",
     "rind.x86_64.HpkeHacl.recipient_x25519",
@@ -19,6 +20,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.l
 [[verified]]
 _order = 185000
 library = "rind"
+id = "hpke-x25519-aes-gcm-seal-x86-64"
 theorems = [
     "rind.x86_64.kdf.sender_seal_spec",
 ]
@@ -33,6 +35,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 [[verified]]
 _order = 186000
 library = "rind"
+id = "hpke-x25519-aes-gcm-open-x86-64"
 theorems = [
     "rind.x86_64.kdf.recipient_open_spec",
 ]
@@ -47,6 +50,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 [[verified]]
 _order = 187000
 library = "rind"
+id = "hpke-x25519-setup-aarch64"
 theorems = [
     "rind.aarch64.HpkeHacl.sender_x25519",
     "rind.aarch64.HpkeHacl.recipient_x25519",
@@ -65,6 +69,7 @@ copy = "Rind.Aarch64.HpkeHacl"
 [[verified]]
 _order = 188000
 library = "rind"
+id = "hpke-x25519-aes-gcm-seal-aarch64"
 theorems = [
     "rind.aarch64.kdf.sender_seal_spec",
 ]
@@ -80,6 +85,7 @@ copy = "Rind.Aarch64.Hpke"
 [[verified]]
 _order = 189000
 library = "rind"
+id = "hpke-x25519-aes-gcm-open-aarch64"
 theorems = [
     "rind.aarch64.kdf.recipient_open_spec",
 ]
@@ -96,6 +102,7 @@ copy = "Rind.Aarch64.Hpke"
 [[verified]]
 _order = 190000
 library = "rind"
+id = "hpke-x25519-setup-armv7"
 theorems = [
     "rind.armv7.setup.sender_result",
     "rind.armv7.setup.recipient_result",
@@ -115,6 +122,7 @@ copy = "Rind.Armv7.HpkeSetup"
 [[verified]]
 _order = 191000
 library = "rind"
+id = "hpke-x25519-aes-gcm-seal-armv7"
 theorems = [
     "rind.armv7.kdf.schedule_spec",
     "rind.armv7.kdf.sender_seal_spec",
@@ -131,6 +139,7 @@ copy = "Rind.Armv7.Hpke"
 [[verified]]
 _order = 192000
 library = "rind"
+id = "hpke-x25519-aes-gcm-open-armv7"
 theorems = [
     "rind.armv7.kdf.schedule_spec",
     "rind.armv7.kdf.recipient_open_spec",

@@ -125,6 +125,7 @@ def build_cost(mode):
 VERIFIED = [
     {
         "library": "rind",
+        "id": "x25519-status",
         "operations": ["x25519-ecdh"],
         "arch": "x86_64",
         "cpu": ["adx"],
@@ -133,6 +134,7 @@ VERIFIED = [
     },
     {
         "library": "rind",
+        "id": "aes256-test",
         "operations": ["aes256-gcm/*"],
         "arch": "x86_64",
         "cpu": ["!vaes"],
@@ -142,6 +144,7 @@ VERIFIED = [
     {"library": "ring", "operations": ["x25519-ecdh"], "proof": "any-arch proof", "link": "https://example.com/any"},
     {
         "library": "rind",
+        "id": "x25519-arm-test",
         "operations": ["x25519-ecdh"],
         "arch": "aarch64",
         "os": "linux",
@@ -221,9 +224,26 @@ class Render(unittest.TestCase):
             {"AES-256-GCM seal, 16 KB, rind on desktop", "X25519, rind on nixos", "X25519, ring on mini", "X25519, ring on nixos"},
         )
 
+    def test_coverage_follows_the_record(self):
+        full = next(e for e in br.load_verified() if e.get("id") == "sha3-x86-64")
+        tracked = set(br.output(["git", "-C", br.ROOT, "ls-files", "proofs"]).splitlines())
+        audit = br.proof_audit(full, tracked, None)
+        assumed = VERIFIED[0] | {"status": "assumed", "note": "n"}
+        partial = VERIFIED[1] | {"status": "partial", "note": "n"}
+        for entries in ([full, assumed], [partial, full, assumed], [assumed, partial, full]):
+            md = br.report(hosts(), None, entries, [])[br.REPORT]
+            data = br.site_data(hosts(), None, [e | {"audit": audit} if e is full else e for e in entries], [])
+            self.assertEqual([(a["slug"], data["verified"][a["index"]]["id"]) for a in data["audits"]],
+                             [("sha-3-x86-64", "sha3-x86-64")])
+            for e, row in zip(entries, data["verified"], strict=True):
+                self.assertEqual((row["link"], row["id"]), (e["link"], e["id"]))
+                target = "/sha-3-x86-64" if e is full else "#" + e["id"]
+                line, = [line for line in md.splitlines() if f"[Source]({e['link']})" in line]
+                self.assertIn(f"[Coverage](https://rind.kixel.me/verified{target})", line)
+
     def test_marks_each_status(self):
         verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
+            {"library": "rind", "id": "x25519-status", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
             {"library": "ring", "operations": ["x25519-ecdh"], "status": "partial", "note": "glue", "proof": "r", "link": "l"},
         ]
         titles = squares(br.overview_svg(hosts(), verified, "light"))
@@ -231,11 +251,11 @@ class Render(unittest.TestCase):
             self.assertEqual([t[-1] for t in re.findall(rf"X25519, {lib} on nixos:.*; .", "\n".join(titles))], [mark])
         md = br.report(hosts(), None, verified, [])[br.REPORT]
         self.assertIn("| X25519 | **30.00 µs** ? | unchecked | - | 33.00 µs ◐ | 300.00 µs |", md)
-        self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#proof-1) |", md)
+        self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#x25519-status) |", md)
 
     def test_shows_the_strongest_mark_that_holds(self):
-        partial = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"}
-        full = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": ["adx"], "proof": "f", "link": "l"}
+        partial = {"library": "rind", "id": "x25519-partial", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"}
+        full = {"library": "rind", "id": "x25519-full", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": ["adx"], "proof": "f", "link": "l"}
         nixos = hosts()["nixos"]
         for table in [[partial, full], [full, partial]]:
             self.assertIs(br.proof_for(table, "rind", "x25519-ecdh", nixos), full)
@@ -772,7 +792,26 @@ class Verified(unittest.TestCase):
             "link": '"https://example.com"',
         }
         base.update(fields)
+        if base["library"] == '"rind"':
+            self.serial = getattr(self, "serial", 0) + 1
+            base.setdefault("id", f'"fixture-{self.serial}"')
         return "[[verified]]\n" + "".join(f"{k} = {v}\n" for k, v in base.items() if v is not None)
+
+    def test_coverage_ids(self):
+        for fields, message in [
+            ({"id": None}, "require id"),
+            ({"library": '"ring"', "id": '"other"'}, "only valid for Rind"),
+            *[({"id": value}, "lowercase kebab-case") for value in ['"Upper"', '"a_b"', '"a--b"', '""', "5"]],
+            ({"id": '"proof-007"'}, "legacy"),
+            *[({"id": json.dumps(name)}, "reserved") for name in ("coverage", "legend", "summary", "operations", "proofs")],
+        ]:
+            with self.subTest(fields=fields), self.assertRaisesRegex(SystemExit, message):
+                self.load(self.entry(**fields))
+        with tempfile.TemporaryDirectory() as directory:
+            for arch in ("portable", "aarch64"):
+                pathlib.Path(directory, arch + ".toml").write_text(self.entry(id='"shared"', arch=json.dumps(arch)))
+            with self.assertRaisesRegex(SystemExit, "duplicate id shared"):
+                br.load_verified(directory)
 
     def test_arm_pilot_scope(self):
         qualified = "rind's unaudited ArmPilot slice of Arm's Sail model"
@@ -792,7 +831,7 @@ class Verified(unittest.TestCase):
         def link(file, commit="main"):
             return f'"https://github.com/{br.REPO}/blob/{commit}/proofs/Rind/X86_64/{file}.lean"'
 
-        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"')
+        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"', status='"assumed"', note='"fixture"')
         self.assertIn("copied to `Rind.Portable.Sha3`", br.report(hosts(), None, self.load(named), [])[br.REPORT])
         for status in ['"full"', '"assumed"', '"partial"']:
             for copy in [None, '"Rind.Armv7.Sha3"', '"Rind.Portable.Sha1"']:
@@ -2078,7 +2117,7 @@ class Demote(unittest.TestCase):
 
 def proof(operations, arch, cpu=(), **more):
     """One of rind's verified entries."""
-    return {"library": "rind", "operations": [operations], "arch": arch, "proof": "p", "link": "l", **({"cpu": list(cpu)} if cpu else {}), **more}
+    return {"library": "rind", "id": "test-" + operations.replace("/", "-"), "operations": [operations], "arch": arch, "proof": "p", "link": "l", **({"cpu": list(cpu)} if cpu else {}), **more}
 
 
 class Comparison(unittest.TestCase):
@@ -2468,7 +2507,7 @@ class Replay(unittest.TestCase):
         self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
 
     def test_demotes_only_rinds_ticks(self):
-        verified = [*VERIFIED, {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
+        verified = [*VERIFIED, {"library": "rind", "id": "aes-vaes", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
                                 "status": "partial", "note": "n", "proof": "p", "link": "https://example.com/p"}]
         sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
         fresh, stale, demoted = (self.fetch(sunday, *[bad] * n) for n in range(3))

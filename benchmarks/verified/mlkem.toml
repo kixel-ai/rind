@@ -1,6 +1,7 @@
 [[verified]]
 _order = 87000
 library = "rind"
+id = "mlkem768-x86-64-no-avx512vl"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -17,6 +18,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 88000
 library = "rind"
+id = "mlkem768-x86-64-avx512vl-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -34,6 +36,7 @@ link = "https://github.com/kixel-ai/rind/blob/8d9629f809f3b47edd6b14b6b7ee702439
 [[verified]]
 _order = 89000
 library = "rind"
+id = "mlkem768-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -51,6 +54,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 90000
 library = "rind"
+id = "mlkem768-aarch64"
 theorems = [
     "rind.aarch64.MlKemApi.generate_fips",
     "rind.aarch64.MlKemApi.from_seed_fips",
@@ -67,6 +71,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 91000
 library = "rind"
+id = "mlkem768-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -83,6 +88,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 92000
 library = "rind"
+id = "mlkem768-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -99,6 +105,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 93000
 library = "rind"
+id = "mlkem768-encaps-aarch64-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
@@ -116,6 +123,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 94000
 library = "rind"
+id = "mlkem768-encaps-aarch64-no-sha3-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
@@ -133,6 +141,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 95000
 library = "rind"
+id = "mlkem768-encaps-aarch64-no-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
@@ -150,6 +159,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 96000
 library = "rind"
+id = "mlkem512-1024-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -166,6 +176,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 97000
 library = "rind"
+id = "mlkem512-1024-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -182,6 +193,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 98000
 library = "rind"
+id = "mlkem512-1024-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -198,6 +210,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 99000
 library = "rind"
+id = "mlkem512-1024-aarch64"
 theorems = [
     "rind.aarch64.MlKemApi.generate_fips",
     "rind.aarch64.MlKemApi.from_seed_fips",
@@ -214,6 +227,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 100000
 library = "rind"
+id = "mlkem512-1024-encaps-aarch64-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
@@ -230,6 +244,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 101000
 library = "rind"
+id = "mlkem512-1024-encaps-aarch64"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
@@ -246,6 +261,7 @@ copy = "Rind.Aarch64.MlKemApi"
 [[verified]]
 _order = 102000
 library = "rind"
+id = "mlkem768-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -262,6 +278,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 103000
 library = "rind"
+id = "mlkem768-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -277,6 +294,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 104000
 library = "rind"
+id = "mlkem512-1024-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.generate_fips",
     "rind.x86_64.MlKemApi.from_seed_fips",
@@ -293,6 +311,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 105000
 library = "rind"
+id = "mlkem512-1024-encaps-x86-64-no-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -309,6 +328,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 106000
 library = "rind"
+id = "mlkem512-1024-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
@@ -327,6 +347,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 [[verified]]
 _order = 107000
 library = "rind"
+id = "xwing-keygen-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.keygen",
     "rind.x86_64.XWingApi.from_seed",
@@ -342,6 +363,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.l
 [[verified]]
 _order = 108000
 library = "rind"
+id = "xwing-encaps-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.parse_encapsulation_key",
     "rind.x86_64.XWingApi.encapsulate",
@@ -356,6 +378,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.l
 [[verified]]
 _order = 109000
 library = "rind"
+id = "xwing-decaps-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.decapsulate",
 ]
@@ -369,6 +392,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.l
 [[verified]]
 _order = 110000
 library = "rind"
+id = "xwing-keygen-aarch64"
 theorems = [
     "rind.aarch64.XWingApi.keygen",
     "rind.aarch64.XWingApi.from_seed",
@@ -384,6 +408,7 @@ copy = "Rind.Aarch64.XWingApi"
 [[verified]]
 _order = 111000
 library = "rind"
+id = "xwing-encaps-aarch64"
 theorems = [
     "rind.aarch64.XWingApi.parse_encapsulation_key",
     "rind.aarch64.XWingApi.encapsulate",
@@ -399,6 +424,7 @@ copy = "Rind.Aarch64.XWingApi"
 [[verified]]
 _order = 112000
 library = "rind"
+id = "xwing-decaps-aarch64"
 theorems = [
     "rind.aarch64.XWingApi.decapsulate",
 ]
@@ -413,6 +439,7 @@ copy = "Rind.Aarch64.XWingApi"
 [[verified]]
 _order = 155000
 library = "rind"
+id = "mlkem-portable"
 theorems = [
     "rind.portable.MlKemApi.generate_fips",
     "rind.portable.MlKemApi.from_seed_fips",
@@ -432,6 +459,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.le
 [[verified]]
 _order = 156000
 library = "rind"
+id = "xwing-keygen-portable"
 theorems = [
     "rind.portable.XWingApi.keygen",
     "rind.portable.XWingApi.from_seed",
@@ -447,6 +475,7 @@ copy = "Rind.Portable.XWingApi"
 [[verified]]
 _order = 157000
 library = "rind"
+id = "xwing-encaps-portable"
 theorems = [
     "rind.portable.XWingApi.parse_encapsulation_key",
     "rind.portable.XWingApi.encapsulate",
@@ -462,6 +491,7 @@ copy = "Rind.Portable.XWingApi"
 [[verified]]
 _order = 158000
 library = "rind"
+id = "xwing-decaps-portable"
 theorems = [
     "rind.portable.XWingApi.decapsulate",
 ]
@@ -476,6 +506,7 @@ copy = "Rind.Portable.XWingApi"
 [[verified]]
 _order = 211000
 library = "rind"
+id = "mlkem-armv7"
 theorems = [
     "rind.armv7.MlKemApi.generate_fips",
     "rind.armv7.MlKemApi.from_seed_fips",

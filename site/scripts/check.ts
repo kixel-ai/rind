@@ -73,12 +73,17 @@ function once<T>(of: (file: string) => T): (file: string) => T {
 // The ids a built page's anchors can name: the ids in its HTML, or in a
 // Markdown twin's, plus the anchors of the twin's headings.
 const ids = once((file: string): Set<string> => {
-	const out = new Set(
-		[...tags(text(file))].flatMap(([, attrs]) => attrs.filter(([name]) => name === "id").map(([, value]) => value)),
-	);
+	const out = new Set<string>();
+	function add(id: string) {
+		if (out.has(id)) fail(`${file}: duplicate id "${id}"`);
+		out.add(id);
+	}
+	for (const [, attrs] of tags(text(file))) {
+		for (const [name, value] of attrs) if (name === "id") add(value);
+	}
 	if (file.endsWith(".md")) {
 		const slug = slugger();
-		walkTokens(lex(text(file)), (t) => void (t.type === "heading" && out.add(slug(t as Tokens.Heading))));
+		walkTokens(lex(text(file)), (t) => void (t.type === "heading" && add(slug(t as Tokens.Heading))));
 	}
 	return out;
 });
@@ -230,6 +235,7 @@ function policy(file: string, html: string) {
 }
 
 for (const file of files) {
+	if (file.endsWith(".html") || file.endsWith(".md")) ids(file);
 	if (file.endsWith(".html")) {
 		const html = text(file);
 		policy(file, html);

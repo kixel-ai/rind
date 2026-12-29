@@ -1,6 +1,7 @@
 [[verified]]
 _order = 78000
 library = "rind"
+id = "mldsa-verify-aarch64"
 theorems = [
     "rind.aarch64.MlDsaApi.new_spec",
     "rind.aarch64.MlDsaApi.verify_44",
@@ -23,6 +24,7 @@ copy = "Rind.Aarch64.MlDsaApi"
 [[verified]]
 _order = 79000
 library = "rind"
+id = "mldsa-keygen-aarch64"
 theorems = [
     "rind.aarch64.MlDsaKeyPair.generate_44",
     "rind.aarch64.MlDsaKeyPair.generate_44_returns",
@@ -47,6 +49,7 @@ copy = "Rind.Aarch64.MlDsaKeyPair"
 [[verified]]
 _order = 80000
 library = "rind"
+id = "mldsa-sign-aarch64"
 theorems = [
     "rind.aarch64.MlDsaSignApi.sign_44",
     "rind.aarch64.MlDsaSignApi.sign_44_returns",
@@ -65,6 +68,7 @@ copy = "Rind.Aarch64.MlDsaSignApi"
 [[verified]]
 _order = 81000
 library = "rind"
+id = "mldsa-verify-x86-64"
 theorems = [
     "rind.x86_64.MlDsaApi.new_spec",
     "rind.x86_64.MlDsaApi.verify_44",
@@ -86,6 +90,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.l
 [[verified]]
 _order = 82000
 library = "rind"
+id = "mldsa-keygen-x86-64"
 theorems = [
     "rind.x86_64.MlDsaKeyPair.generate_44",
     "rind.x86_64.MlDsaKeyPair.generate_44_returns",
@@ -109,6 +114,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPa
 [[verified]]
 _order = 83000
 library = "rind"
+id = "mldsa-sign-x86-64"
 theorems = [
     "rind.x86_64.MlDsaSignApi.sign_44",
     "rind.x86_64.MlDsaSignApi.sign_44_returns",
@@ -126,6 +132,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignA
 [[verified]]
 _order = 84000
 library = "rind"
+id = "mldsa-verify-portable"
 theorems = [
     "rind.portable.MlDsaApi.new_spec",
     "rind.portable.MlDsaApi.verify_44",
@@ -148,6 +155,7 @@ copy = "Rind.Portable.MlDsaApi"
 [[verified]]
 _order = 85000
 library = "rind"
+id = "mldsa-keygen-portable"
 theorems = [
     "rind.portable.MlDsaKeyPair.generate_44",
     "rind.portable.MlDsaKeyPair.generate_44_returns",
@@ -172,6 +180,7 @@ copy = "Rind.Portable.MlDsaKeyPair"
 [[verified]]
 _order = 86000
 library = "rind"
+id = "mldsa-sign-portable"
 theorems = [
     "rind.portable.MlDsaSignApi.sign_44",
     "rind.portable.MlDsaSignApi.sign_44_returns",
@@ -190,6 +199,7 @@ copy = "Rind.Portable.MlDsaSignApi"
 [[verified]]
 _order = 212000
 library = "rind"
+id = "mldsa-verify-armv7"
 theorems = [
     "rind.armv7.MlDsaApi.new_spec",
     "rind.armv7.MlDsaApi.verify_44",
@@ -212,6 +222,7 @@ copy = "Rind.Armv7.MlDsaApi"
 [[verified]]
 _order = 213000
 library = "rind"
+id = "mldsa-keygen-armv7"
 theorems = [
     "rind.armv7.MlDsaKeyPair.generate_44",
     "rind.armv7.MlDsaKeyPair.generate_44_returns",
@@ -236,6 +247,7 @@ copy = "Rind.Armv7.MlDsaKeyPair"
 [[verified]]
 _order = 214000
 library = "rind"
+id = "mldsa-sign-armv7"
 theorems = [
     "rind.armv7.MlDsaSignApi.sign_44",
     "rind.armv7.MlDsaSignApi.sign_44_returns",
