@@ -994,6 +994,86 @@ class Verified(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, HOL_X25519):
                 self.load(self.entry(theorems='["rind.unlisted", "rind.signs"]'))
 
+    def test_awaiting_foundations_and_catalog(self):
+        # Awaiting ✓ entries surface their unsigned foundations for the site
+        # while non-awaiting ✓ entries still refuse unsigned foundations.
+        entry = self.entry(theorems='["rind.signs"]')
+        with mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()), \
+                self.assertRaisesRegex(SystemExit, HOL_X25519):
+            self.load(entry)
+        with mock.patch.object(br, "AWAITING_HUMAN_REVIEW", {"rind.signs"}), \
+                mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()):
+            table = self.load(entry)
+            # A changed dependency invalidates every stored signature in this
+            # theorem's evidence until replay records the new closure.
+            second = HOL_X25519 + "_dependency"
+            review = lean_foundations.Review("Rind.HolX25519", "rind.spec.hol.clamp", "transliterated-spec", "@kixelated", "2026-12-23", FOUNDATION["sha256"], "ok", "upstream")
+            with mock.patch.object(br, "edited", return_value={HOL_X25519: "changed"}), \
+                    mock.patch.object(br, "signature", return_value=(review, None)):
+                awaiting = br.awaiting_foundations(["rind.signs"], {"rind.signs": {"foundations": {HOL_X25519: FOUNDATION, second: FOUNDATION}}})
+            self.assertEqual({key: item["signed"] for key, item in awaiting.items()}, {HOL_X25519: False, second: False})
+            self.assertIn(HOL_X25519, table[0]["awaiting_foundations"])
+            item = table[0]["awaiting_foundations"][HOL_X25519]
+            self.assertFalse(item["signed"])
+            self.assertFalse(item["axiom"])
+            # Deduplication across targets collapses shared definitions.
+            dup_key_a = "Rind.Aarch64.FunsExternal:rind.aarch64.core.slice.Slice.len"
+            dup_key_x = "Rind.X86_64.FunsExternal:rind.x86_64.core.slice.Slice.len"
+            shared = {
+                "module": "Rind.X86_64.FunsExternal",
+                "declaration": "rind.x86_64.core.slice.Slice.len",
+                "category": "core-or-shim",
+                "axiom": False,
+                "signed": False,
+                "sha256": "7" * 64,
+                "lines": 2,
+                "source": "def len := 0",
+                "sources": [],
+            }
+            deduped = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len"},
+                    dup_key_x: shared,
+                },
+            })
+            self.assertEqual(len(deduped), 1)
+            self.assertEqual(deduped[0]["name"], "Rind.*.FunsExternal:rind.*.core.slice.Slice.len")
+            self.assertEqual(deduped[0]["targets"], ["Aarch64", "X86_64"])
+            # Copies with the same digest but different signature states stay
+            # separate in both per-audit and catalog views.
+            split = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len", "signed": False},
+                    dup_key_x: shared | {"signed": True, "reviewer": "@kixelated", "date": "2026-12-23", "justification": "ok"},
+                },
+            })
+            self.assertEqual([(f["targets"], f["signed"]) for f in split], [(["Aarch64"], False), (["X86_64"], True)])
+            split_catalog = br.foundation_catalog([
+                {"slug": "a", "title": "A", "foundations": [split[0]]},
+                {"slug": "b", "title": "B", "foundations": [split[1]]},
+            ])
+            self.assertEqual(
+                [(f["targets"], f["signed"]) for f in split_catalog["checkmark_foundations"]],
+                [(["Aarch64"], False), (["X86_64"], True)],
+            )
+            # Catalog carries grouped categories (axioms first), ledger axiom
+            # sections, and no banned LLM-generated project names.
+            table[0]["audit"] = {
+                "slug": "example",
+                "title": "Example",
+                "foundations": deduped,
+            }
+            catalog = br.site_data({}, None, table, [])["foundation_catalog"]
+            self.assertTrue(catalog["categories"][0]["axiom"])
+            self.assertEqual(len(catalog["categories"]), len(lean_foundations.CATEGORIES))
+            self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
+            self.assertTrue(all(s["axioms"] > 0 for s in catalog["axiom_sections"]))
+            self.assertEqual(len(catalog["checkmark_foundations"]), 1)
+            self.assertEqual(catalog["checkmark_foundations"][0]["audits"], [{"slug": "example", "title": "Example"}])
+            self.assertNotRegex(json.dumps(catalog), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
+
     def test_the_evidence_writes_the_note(self):
         def note(**fields):
             return self.load(self.entry(status='"assumed"', **fields))[0]["note"]
