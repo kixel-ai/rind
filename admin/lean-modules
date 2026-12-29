@@ -291,7 +291,7 @@ CHECKS = {
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
-        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|host|manifest)\.py|proof-quotes"
+        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
         r"|hol-axioms(-x86_64|-aarch64|-armv7)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),

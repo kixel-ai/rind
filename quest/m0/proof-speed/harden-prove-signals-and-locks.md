@@ -10,7 +10,7 @@ Fix the timeout-cleanup crash ([#3136](https://github.com/kixel-ai/rind/issues/3
 4. Hold `host.hold("lake")` around standalone VG builds (`vg.py:62-63` and the unlocked `lean.py:211` `isa.rind_isa()` call — without re-entrantly releasing an already-held `lake` lock inside `isa.rind_isa()` itself) so no concurrent writer mutates `proofs/verified-garbage/.lake/build` during `post_build_checks()` or `lean_cache.py` recovery, and respect `RIND_PROVE_BUILD_THREADS` / `LEAN_NUM_THREADS` and `cap=4` in `post_build_checks()` (`lean.py:357`).
 5. Make `admin/upstream:86-87` replace dirty shared cache entries atomically (rename-aside instead of `rm -rf` under concurrent readers) and pass `--locked` in `admin/vg-bytes:145`.
 
-Non-goals: changing Lean kernel replay semantics, modifying `kixel-ai/quest`, or changing `admin/prove_lib/extract.py` / `mbx` target linking (owned by [harden-charon-cache-and-mbx-targets](/quest/m0/proof-speed/harden-charon-cache-and-mbx-targets.md)).
+Non-goals: changing Lean kernel replay semantics, modifying `kixel-ai/quest`, or changing `admin/prove_lib/extract.py` / `mbx` target linking.
 
 ## Plan
 
@@ -41,5 +41,4 @@ Implementation steps:
 
 ## Related
 
-- [Harden Charon extraction cache soundness and remaining mbx target links](/quest/m0/proof-speed/harden-charon-cache-and-mbx-targets.md) - sibling `admin/prove_lib` hardening quest for `#3142` and `#3129`
 - [Tighten Lean host-slot admission and memory caps](/quest/m0/proof-speed/tighten-lean-slot-admission-and-lifetime.md) - builds on clean host-slot lifetime and admission invariants

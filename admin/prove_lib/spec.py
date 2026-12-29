@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 
-from prove_lib import host, lake, lean
+from prove_lib import cargo, host, lake, lean
 from prove_lib.host import ROOT, capture, run
 from prove_lib.lake import PROOFS
 
@@ -56,8 +56,9 @@ def build_models():
 
 def driver(args, call=run, **environment):
     """Run `admin/spec-tests`."""
+    target = cargo.link_target(ROOT)
     return call(["cargo", "run", "--release", "--locked", "-q", "-p", "spec-tests", "--", *args],
-                env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target"), **environment})
+                env={**os.environ, "CARGO_TARGET_DIR": str(target), **environment})
 
 
 def spec_tests(linked=None):

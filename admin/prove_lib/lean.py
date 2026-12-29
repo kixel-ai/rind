@@ -509,10 +509,6 @@ def translate(modules=(), builds=(), full=True):
     tables.check(families)
     # Check the files written by the translation and copy steps before Lake runs.
     python("admin/lean-modules")
-    # Only Aeneas reads Charon's intermediates. The key and replay use its Lean
-    # output and templates, and the lean lock still excludes other translations.
-    for path in OUT.glob("*.llbc"):
-        path.unlink()
 
 
 def write_vectors():

@@ -14,6 +14,7 @@ import tempfile
 import time
 import threading
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 from prove_lib import cache, cargo, host, manifest, normalize
@@ -53,21 +54,25 @@ def translate(families):
         wrappers = checking.get(translation.manifest, ())
         dest = OUT / f"lean-{translation.stem}"
         options = aeneas_options(translation)
-        flags = translation.rustflags or os.environ.get("RUSTFLAGS")
-        key = host.sha256(json.dumps(["charon", inputs, version, translation.triple, flags,
-                                     wrappers, translation.charon(wrappers), options]))
+        command = charon_command(translation, wrappers, "@ROOT@")
+        key = host.sha256(json.dumps(["charon", inputs, version, command, rustflags(translation), options],
+                                     sort_keys=True))
 
         def make():
             nonlocal target
             with setup:
                 if target is None:
                     target = target_directory(toolchain)
-            charon(translation, target, wrappers)
-            if charon_inputs(toolchain) != inputs:
-                raise Failed(f"Rust inputs changed while translating {translation.name}")
-            cache.aeneas(store, OUT / f"{translation.stem}.llbc", dest, options, version)
-            if charon_inputs(toolchain) != inputs:
-                raise Failed(f"Rust inputs changed while translating {translation.name}")
+            llbc = OUT / f"{translation.stem}.llbc"
+            try:
+                charon(translation, target, wrappers)
+                if charon_inputs(toolchain) != inputs:
+                    raise Failed(f"Rust inputs changed while translating {translation.name}")
+                cache.aeneas(store, llbc, dest, options, version)
+                if charon_inputs(toolchain) != inputs:
+                    raise Failed(f"Rust inputs changed while translating {translation.name}")
+            finally:
+                llbc.unlink(missing_ok=True)
 
         store.get(key, dest, make)
 
@@ -87,6 +92,25 @@ def in_turn(translations):
     return [translation for turn in itertools.zip_longest(*lists) for translation in turn if translation]
 
 
+def charon_command(translation, checking, root):
+    """Only the checkout prefix of the destination varies between worktrees."""
+    return ["charon", "cargo", "--preset=aeneas", *translation.charon(checking),
+            "--dest-file", f"{root}/rind/../{OUT}/{translation.stem}.llbc",
+            "--", "-p", "rind", "--lib", "--target", translation.triple]
+
+
+def rustflags(translation):
+    """Use the manifest's flags or Cargo's first applicable environment setting.
+    An empty value still overrides lower-priority settings."""
+    if translation.rustflags:
+        return {"RUSTFLAGS": translation.rustflags}
+    triple = translation.triple.upper().replace("-", "_")
+    for name in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS", f"CARGO_TARGET_{triple}_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"):
+        if name in os.environ:
+            return {name: os.environ[name]}
+    return {}
+
+
 def charon(translation, target, checking):
     """Write `<stem>.llbc`. The path is spelled as it always was, since Charon
     writes it into the file, which the translation's cache key hashes."""
@@ -95,25 +119,30 @@ def charon(translation, target, checking):
     if not all(re.fullmatch(r"[a-zA-Z0-9_-]+", part) for part in (name, translation.triple)):
         raise Failed(f"invalid Charon target directory or triple for {translation.name}")
     directory, seed = builds / name, seeds / name
-    environment = dict(os.environ, CARGO_TARGET_DIR=str(directory))
-    if translation.rustflags:
-        environment["RUSTFLAGS"] = translation.rustflags
+    environment = {name: value for name, value in os.environ.items()
+                   if name != "RUSTFLAGS" and not (name.startswith("CARGO_") and name.endswith("_RUSTFLAGS"))}
+    environment.update(rustflags(translation))
+    environment["CARGO_TARGET_DIR"] = str(directory)
     # Cargo already serializes these builds within a checkout. Extend that
     # exclusion through the snapshot, without holding a host lock over Charon.
     with (builds / f".{name}.lock").open("a") as local:
         fcntl.flock(local, fcntl.LOCK_EX)
         if not directory.exists():
             restore_seed(directory, seed, translation.triple)
-        run(["charon", "cargo", "--preset=aeneas", *translation.charon(checking),
-             "--dest-file", f"{ROOT}/rind/../{OUT}/{translation.stem}.llbc",
-             "--", "-p", "rind", "--lib", "--target", translation.triple], cwd="rind", env=environment, stdin=DEVNULL)
+        run(charon_command(translation, checking, ROOT), cwd="rind", env=environment, stdin=DEVNULL)
         if not (seed / translation.triple / ".rind-seed-complete").exists():
             publish_seed(directory, seed, translation.triple)
 
 
+@contextmanager
 def seed_lock(seed):
-    # Keep the lock inode stable across eviction and republication.
-    return seed.with_name(f".{seed.name}.lock").open("a")
+    # Keep sweep from unlinking the lock under a waiter or removing a live
+    # snapshot. A sweep may have pruned the parent while Charon ran.
+    with (seed.parent.parent / ".sweep.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_SH)
+        seed.parent.mkdir(exist_ok=True)
+        with seed.with_name(f".{seed.name}.lock").open("a") as lock:
+            yield lock
 
 
 def restore_seed(directory, seed, triple):
@@ -169,28 +198,36 @@ def publish_seed(directory, seed, triple):
 
 
 def sweep_seeds(root):
-    """Drop seeds unused for 14 days. Skip any being copied or updated."""
+    """Drop seeds unused for 14 days and leftovers from interrupted publishes."""
     cutoff = time.time() - 14 * 86400
-    for seed in root.glob("*/*"):
-        if seed.name.startswith(".") or not seed.is_dir():
-            continue
-        with seed_lock(seed) as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / ".sweep.lock").open("a") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        for directory in root.iterdir():
+            if not directory.is_dir():
                 continue
-            if seed.is_dir() and seed.stat().st_mtime < cutoff:
-                host.remove(seed)
+            for seed in directory.iterdir():
+                if seed.is_dir() and (seed.name.startswith(".tmp.") or ".old-" in seed.name
+                                      or seed.stat().st_mtime < cutoff):
+                    host.remove(seed)
+                elif seed.name.startswith(".") and seed.name.endswith(".lock"):
+                    seed.unlink()
+            if not any(directory.iterdir()):
+                directory.rmdir()
 
 
 def charon_inputs(toolchain):
-    """Hash the common Rust inputs once. Cargo distinguishes empty flags from
-    absent ones, and a manifest can override inherited RUSTFLAGS per target."""
+    """Hash shared Rust inputs once. Flags and resolved manifest arguments
+    enter each translation's key separately."""
     settings = [path for directory in (Path(".cargo"), Path("rind/.cargo"))
                 for path in (directory / "config", directory / "config.toml") if path.is_file()]
     env = {name: value for name, value in os.environ.items()
-           if name.startswith("CARGO_PROFILE_") or name.endswith("_RUSTFLAGS") and name.startswith("CARGO_")}
-    files = host.files_hash(["Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src", "proofs/extract", *settings])
+           if name.startswith(("CHARON_", "CARGO_PROFILE_", "CARGO_UNSTABLE_"))
+           or name in ("RUSTC_BOOTSTRAP", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER")}
+    files = host.files_hash(["Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src", *settings])
     # lib.rs includes this through a symlink, which files_hash skips.
     readme = host.sha256(Path("rind/README.md").read_bytes())
     return host.sha256(json.dumps([toolchain, platform.system(), platform.machine(), env, files, readme, lock_inputs()],
@@ -211,6 +248,8 @@ def lock_inputs():
         if not found:
             raise Failed(f"Cargo.lock has no {want}")
         for package in found:
+            if not package.get("checksum"):
+                raise Failed(f"Cargo.lock has no checksum for {package['name']}, whose sources are not hashed")
             if package not in seen:
                 seen.append(package)
                 left += package.get("dependencies", [])
@@ -270,6 +309,6 @@ def prepare_target(key):
     builds.mkdir(parents=True, exist_ok=True)
     root = host.CACHE / "charon-seed"
     seeds = root / f"{key}-{host.sha256(Path('Cargo.lock').read_bytes())}"
-    seeds.mkdir(parents=True, exist_ok=True)
     sweep_seeds(root)
+    seeds.mkdir(exist_ok=True)
     return builds, seeds

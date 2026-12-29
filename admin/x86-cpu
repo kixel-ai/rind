@@ -2,6 +2,11 @@
 
 import subprocess, json, os, signal, sys, glob, tarfile
 
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from prove_lib import cargo
+
 # Run it at the workspace root in the flake's `sde` shell, which has the Intel
 # SDE build x86-cpu.yml runs: `sh/subshell.sh sde -- admin/x86-cpu sde-scan`.
 #
@@ -229,8 +234,8 @@ def run(model, exe, package, args, out):
     env = os.environ.copy()
     env.update({f"RIND_TEST_X86_{p}": str(int(p in paths)) for p in PATHS})
     # Each test's CARGO_TARGET_TMPDIR, which cargo creates before a test run.
-    target = os.environ.get("CARGO_TARGET_DIR", "target")
-    os.makedirs(os.path.join(target, "tmp"), exist_ok=True)
+    target = cargo.link_target(Path.cwd())
+    (target / "tmp").mkdir(parents=True, exist_ok=True)
     print(f"Running {exe} in {package} on {name}", file=out, flush=True)
     # In a session of its own, so a timeout kills SDE's instrumented child too.
     proc = subprocess.Popen(

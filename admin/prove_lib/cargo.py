@@ -2,8 +2,6 @@
 
 import hashlib
 import os
-import subprocess
-
 
 def target(root):
     return root / (os.environ.get("CARGO_TARGET_DIR") or "target")
@@ -17,9 +15,11 @@ def link_target(root, *, local=False):
         return target(root)
     directory = root / "target"
     if not directory.exists():
+        from prove_lib.host import run
+
         env = os.environ.copy()
         env.pop("CARGO_TARGET_DIR", None)
-        subprocess.run(["cargo", "check", "-p", "rind", "--bins", "--locked"], cwd=root, env=env, check=True)
+        run(["cargo", "check", "-p", "rind", "--bins", "--locked"], cwd=root, env=env)
     return directory
 
 
