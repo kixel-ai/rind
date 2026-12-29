@@ -232,13 +232,13 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha1_hashSpec
 
-/-- info: rind.armv7.witness.sha256Context witnesses rind.armv7.sha1_context; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
- ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.armv7.witness.sha1Context witnesses rind.armv7.sha1_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness sha1_context using witness.sha256Context
+#check_witness sha1_context using witness.sha1Context
 
 /-- info: 'rind.armv7.sha1_context' depends on axioms: [propext,
  Classical.choice,
@@ -2606,39 +2606,49 @@ and the theorems that key through it also rest on the crypto extension's and
 NEON's axioms below.
 -/
 
-/-- info: rind.witness.noArguments witnesses rind.armv7.sha256_context_new; outside facts: [] -/
+/-- info: rind.witness.noArguments witnesses rind.armv7.digest_ctx_new_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness sha256_context_new using rind.witness.noArguments
-#bv_axioms sha256_context_new
+#check_witness digest_ctx_new_spec using rind.witness.noArguments
+#bv_axioms digest_ctx_new_spec
 
-/-- info: rind.armv7.witness.sha256Digest witnesses rind.armv7.sha256_digest; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.sha256Digest witnesses rind.armv7.digest_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness sha256_digest using witness.sha256Digest
-#bv_axioms sha256_digest sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+#check_witness digest_spec using witness.sha256Digest
+#bv_axioms digest_spec sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
   sha256_block_data_order_nohw_spec_generated
 
-/-- info: rind.armv7.witness.sha256Update witnesses rind.armv7.sha256_context_update; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.sha1Digest witnesses rind.armv7.sha1_digest_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness sha256_context_update using witness.sha256Update
-#bv_axioms sha256_context_update sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+#check_witness sha1_digest_spec using witness.sha1Digest
+#bv_axioms sha1_digest_spec sha1_block_data_order_hw_spec_generated sha1_block_data_order_neon_spec_generated
+  sha1_block_data_order_nohw_spec_generated
+
+/-- info: rind.armv7.witness.sha256Update witnesses rind.armv7.digest_ctx_update_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness digest_ctx_update_spec using witness.sha256Update
+#bv_axioms digest_ctx_update_spec sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
   sha256_block_data_order_nohw_spec_generated
 
-/-- info: rind.armv7.witness.sha256Finish witnesses rind.armv7.sha256_context_finish; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.sha256Finish witnesses rind.armv7.digest_ctx_finish_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness sha256_context_finish using witness.sha256Finish
-#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+#check_witness digest_ctx_finish_spec using witness.sha256Finish
+#bv_axioms digest_ctx_finish_spec sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
   sha256_block_data_order_nohw_spec_generated
 
 /-- info: rind.armv7.witness.schedule.new witnesses rind.armv7.aes_key_new_spec; outside facts: [] -/

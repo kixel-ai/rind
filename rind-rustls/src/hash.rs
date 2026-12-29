@@ -3,44 +3,36 @@ use alloc::boxed::Box;
 use rind::digest;
 use rustls::crypto::hash;
 
-pub struct Hash {
-    digest: &'static digest::Algorithm,
-    rustls: hash::HashAlgorithm,
-}
+pub struct Hash<H>(hash::HashAlgorithm, core::marker::PhantomData<H>);
 
-pub static SHA256: Hash = Hash {
-    digest: &digest::SHA256,
-    rustls: hash::HashAlgorithm::SHA256,
-};
+pub static SHA256: Hash<digest::Sha256> =
+    Hash(hash::HashAlgorithm::SHA256, core::marker::PhantomData);
+pub static SHA384: Hash<digest::Sha384> =
+    Hash(hash::HashAlgorithm::SHA384, core::marker::PhantomData);
 
-pub static SHA384: Hash = Hash {
-    digest: &digest::SHA384,
-    rustls: hash::HashAlgorithm::SHA384,
-};
-
-impl hash::Hash for Hash {
+impl<H: digest::Algorithm> hash::Hash for Hash<H> {
     fn start(&self) -> Box<dyn hash::Context> {
-        Box::new(Context(digest::Context::new(self.digest)))
+        Box::new(Context(digest::Context::<H>::new()))
     }
 
     fn hash(&self, data: &[u8]) -> hash::Output {
-        hash::Output::new(digest::digest(self.digest, data).as_ref())
+        hash::Output::new(digest::digest::<H>(data).as_ref())
     }
 
     fn algorithm(&self) -> hash::HashAlgorithm {
-        self.rustls
+        self.0
     }
 
     fn output_len(&self) -> usize {
-        self.digest.output_len()
+        H::OUTPUT_LEN
     }
 }
 
-struct Context(digest::Context);
+struct Context<H: digest::Algorithm>(digest::Context<H>);
 
-impl hash::Context for Context {
+impl<H: digest::Algorithm> hash::Context for Context<H> {
     fn fork_finish(&self) -> hash::Output {
-        hash::Output::new(self.0.clone().finish().as_ref())
+        hash::Output::new(self.0.fork_finish().as_ref())
     }
 
     fn fork(&self) -> Box<dyn hash::Context> {
@@ -63,6 +55,19 @@ mod test {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+
+    #[test]
+    fn fork_finish_keeps_the_transcript() {
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(size_of::<Context<digest::Sha256>>(), 112);
+        for hash in [&SHA256 as &dyn Hash, &SHA384] {
+            let mut ctx = hash.start();
+            ctx.update(b"first");
+            assert_eq!(ctx.fork_finish().as_ref(), hash.hash(b"first").as_ref());
+            ctx.update(b" second");
+            assert_eq!(ctx.finish().as_ref(), hash.hash(b"first second").as_ref());
+        }
+    }
 
     #[test]
     fn test_sha256() {

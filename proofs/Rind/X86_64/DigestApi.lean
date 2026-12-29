@@ -1,181 +1,226 @@
 module
-public import Rind.X86_64.Hmac
-public import Rind.X86_64.DigestDispatch
+public import Rind.X86_64.Sha
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# The digest API, `high::digest`, through the modelled dispatch
+# The translated digest API
 
-`digest` and `Context` compute FIPS 180-4's SHA-1 and SHA-256, through the
-dispatch `Rind.X86_64.DigestDispatch` models, down to each hash's `HashSpec`;
-`Rind.X86_64.Sha512` proves the SHA-512 family's. `CtxOf` says what a
-`Context` has been given.
-`admin/prove` writes the aarch64 proof from this file by renaming the target.
+The context and output of each algorithm reduce to its concrete mid-level
+state and fixed-size array. The streaming argument works for any partition,
+including an empty list of chunks. Each caller supplies its own length bounds.
 -/
 
 namespace rind.x86_64
 
-/-! ## Over any hash meeting `HashSpec` -/
-
 section
-variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
-  {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+variable {H S : Type} {n : Usize} (a : high.digest.Algorithm H (Array U8 n) S)
 
-theorem hashing_update_spec (hs : HashSpec inst H B L max Abs CAbs)
-    (V : high.digest.Variant C) (hV : V.hashHashContextInst = inst.HashContextInst)
-    (p : List U8) (h : high.digest.Hashing C) (hc : CAbs p h.context) (data : Slice U8)
-    (hl : p.length + data.length ≤ max) :
-    high.digest.Hashing.update V h data ⦃ h' => CAbs (p ++ data.val) h'.context ⦄ := by
-  unfold high.digest.Hashing.update
-  rw [hV]
-  step with hs.update p _ data hc hl as ⟨c, hc'⟩
-  exact hc'
+/-- Both byte views of the returned fixed array have the same contents. -/
+theorem digest_views (h : a.coreconvertAsRefSelf_OutputSliceU8Inst =
+    Array.Insts.CoreConvertAsRefSlice U8 n) (d : Array U8 n) :
+    high.digest.Digest.as_bytes a d = ok d ∧
+    high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref a d = ok d.to_slice := by
+  unfold high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref
+  rw [h]
+  exact ⟨rfl, rfl⟩
 
-theorem hashing_finish_spec (hs : HashSpec inst H B L max Abs CAbs)
-    (V : high.digest.Variant C) (hV : V.hashHashContextInst = inst.HashContextInst)
-    (p : List U8) (h : high.digest.Hashing C) (hc : CAbs p h.context) (hl : p.length ≤ max) :
-    high.digest.Hashing.finish V h ⦃ d => outLen d.id = L ∧ digestBytes d = H (bv p) ⦄ := by
-  unfold high.digest.Hashing.finish
-  rw [hV]
-  exact hs.finish p _ hc hl
+/-- Forking and consuming finish return the same result. Reset also restarts
+the context. All three use the translated Rust entry guard. -/
+theorem digest_finishes (c : S) (P : Array U8 n → Prop) (Q : S → Prop)
+    (hf : high.digest.Context.fork_finish a c ⦃ P ⦄)
+    (hn : high.digest.Context.new a ⦃ Q ⦄) :
+    (high.digest.Context.finish a c ⦃ P ⦄) ∧
+    (high.digest.Context.finish_reset a c ⦃ r => P r.1 ∧ Q r.2 ⦄) := by
+  refine ⟨hf, ?_⟩
+  unfold high.digest.Context.finish_reset
+  step with hf as ⟨d, hd⟩
+  step with hn as ⟨c', hc⟩
+  exact ⟨hd, hc⟩
 
-/-- `Hashing::<C>::start`, for a variant `V` whose `state` wraps a `Hashing` as `S` does. -/
-theorem hashing_start_spec (hs : HashSpec inst H B L max Abs CAbs)
-    (V : high.digest.Variant C) (hV : V.hashHashContextInst = inst.HashContextInst)
-    (hnew : V.NEW ⦃ c => CAbs [] c ⦄) (S : high.digest.Hashing C → high.digest.Active)
-    (hstate : ∀ h, V.state h = ok (S h))
-    (data : Slice U8) (hl : data.length ≤ max)
-    (P : high.digest.Active → Prop) (hP : ∀ h : high.digest.Hashing C, CAbs data.val h.context → P (S h)) :
-    high.digest.Hashing.start V data ⦃ P ⦄ := by
-  unfold high.digest.Hashing.start
-  rw [hV]
-  step with hnew as ⟨c, hc⟩
-  step with hs.update [] _ data hc (by simpa using hl) as ⟨c', hc'⟩
-  rw [hstate]
-  exact (WP.spec_ok _).mpr (hP _ (by simpa using hc'))
+theorem digest_updates (C : List U8 → S → Prop) (chunks : List (Slice U8))
+    (p : List U8) (c : S) (hc : C p c)
+    (hu : ∀ m s b, C m s → b ∈ chunks →
+      m.length + b.length ≤ p.length + (chunks.flatMap (·.val)).length →
+      high.digest.Context.update a s b ⦃ s' => C (m ++ b.val) s' ⦄) :
+    chunks.foldlM (high.digest.Context.update a) c ⦃ c' =>
+      C (p ++ chunks.flatMap (·.val)) c' ⦄ := by
+  induction chunks generalizing c p with
+  | nil => simpa [pure_tc_eq, WP.spec_ok] using hc
+  | cons b bs ih =>
+    simp only [List.foldlM_cons, List.flatMap_cons, List.length_append] at hu ⊢
+    step with hu p c b hc (by simp) (by simp [Slice.length]) as ⟨c', hc'⟩
+    rw [← List.append_assoc]
+    apply ih _ _ hc'
+    intro m s x hs hx hl
+    exact hu m s x hs (List.mem_cons_of_mem _ hx) (by rw [List.length_append] at hl; omega)
+
+/-- The public one-shot operation, observed through its byte view. -/
+def DigestResult (data : Slice U8) (P : List U8 → Prop) : Prop :=
+  (do
+    let d ← high.digest.digest a data
+    high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref a d) ⦃ b => P b.val ⦄
+
+/-- The public streaming operation, observed through its byte view. -/
+def StreamResult (chunks : List (Slice U8)) (P : List U8 → Prop) : Prop :=
+  (do
+    let c ← high.digest.Context.new a
+    let c ← chunks.foldlM (high.digest.Context.update a) c
+    let d ← high.digest.Context.finish a c
+    high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref a d) ⦃ b => P b.val ⦄
+
+theorem stream_result (chunks : List (Slice U8)) (P : List U8 → Prop) (C : List U8 → S → Prop)
+    (ha : a.coreconvertAsRefSelf_OutputSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 n)
+    (hn : a.OperationsInst.initial ⦃ c => C [] c ⦄)
+    (hu : ∀ m s b, C m s → b ∈ chunks →
+      m.length + b.length ≤ (chunks.flatMap (·.val)).length →
+      a.OperationsInst.update s b ⦃ s' => C (m ++ b.val) s' ⦄)
+    (hf : ∀ s, C (chunks.flatMap (·.val)) s → a.OperationsInst.finish s ⦃ d => P d.val ⦄)
+    (he : low.entry.Entry.new_secret ⦃ _ => True ⦄) :
+    StreamResult a chunks P := by
+  unfold StreamResult high.digest.Context.new
+  simp only [Std.bind_assoc, bind_ok]
+  step with hn as ⟨c, hc⟩
+  have update : ∀ m s b, C m s → b ∈ chunks →
+      m.length + b.length ≤ ([] : List U8).length + (chunks.flatMap (·.val)).length →
+      high.digest.Context.update a s b ⦃ s' => C (m ++ b.val) s' ⦄ := by
+    intro m s b hs hb hl
+    unfold high.digest.Context.update
+    step with hu m s b hs hb (by simpa using hl) as ⟨s', hs'⟩
+    exact hs'
+  step with digest_updates a C chunks [] c hc update as ⟨s, hs⟩
+  simp only [high.digest.Context.finish, high.digest.Context.fork_finish, Std.bind_assoc, bind_ok]
+  step with he as ⟨e⟩
+  step with hf s hs as ⟨d, hd⟩
+  rw [(digest_views a ha d).2]
+  exact (WP.spec_ok _).mpr (by simpa [Array.val_to_slice] using hd)
 
 end
 
-/-! ## Each variant's fresh context -/
+abbrev Sha256Algorithm := high.digest.Sha256.Insts.RindHighDigestAlgorithmArrayU832Sha256Context
+abbrev Sha256Context := high.digest.Context high.digest.Sha256 (Array U8 32#usize) mid.sha2.Sha256Context
 
-theorem sha1_variant_new_spec :
-    high.hash.Sha1Context.Insts.RindHighDigestVariant.NEW ⦃ c => Sha1Ctx [] c ⦄ := by
-  unfold high.hash.Sha1Context.Insts.RindHighDigestVariant.NEW mid.sha1.Sha1Context.new
-  step with sha1_new_spec as ⟨s, hs⟩
-  step with sha1_resume_spec [] s hs as ⟨c, hc⟩
-  exact hc
+theorem digest_spec (hb : Sha256Blocks) (data : Slice U8) (hl : data.length ≤ maxInput)
+    /- armv7: (hsl : data.length < 2 ^ 32) -/ :
+    high.digest.digest Sha256Algorithm data ⦃ d => bv d.val = sha256.hash (bv data.val) ⦄ := by
+  obtain ⟨e, he⟩ := hb.entry
+  unfold high.digest.digest
+  rw [he, bind_ok]
+  simp only [high.digest.Sha256.Insts.RindHighDigestOperationsArrayU832Sha256Context.hash]
+  step with sha256_new_spec as ⟨s, hs⟩
+  step with sha256_finish_with_spec hb [] s data hs /- armv7: hsl -/
+    (by simp only [List.length_nil, Nat.zero_add]; unfold maxInput at hl; omega) as ⟨r, hr⟩
+  exact hr
 
-theorem sha256_variant_new_spec :
-    high.hash.Sha256Context.Insts.RindHighDigestVariant.NEW ⦃ c => Sha256Ctx [] c ⦄ := by
-  unfold high.hash.Sha256Context.Insts.RindHighDigestVariant.NEW mid.sha2.Sha256Context.new
+theorem digest_ctx_new_spec :
+    high.digest.Context.new Sha256Algorithm ⦃ c => Sha256Ctx [] c ⦄ := by
+  simp only [high.digest.Context.new, high.digest.Sha256.Insts.RindHighDigestOperationsArrayU832Sha256Context.initial,
+    mid.sha2.Sha256Context.new, Std.bind_assoc]
   step with sha256_new_spec as ⟨s, hs⟩
   step with sha256_resume_spec [] s hs as ⟨c, hc⟩
   exact hc
 
-/-! ## The API -/
+theorem digest_ctx_update_spec (hb : Sha256Blocks) (p : List U8) (c : Sha256Context)
+    (hc : Sha256Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput)
+    /- armv7: (hsl : data.length < 2 ^ 32) -/ :
+    high.digest.Context.update Sha256Algorithm c data ⦃ c' => Sha256Ctx (p ++ data.val) c' ⦄ := by
+  simp only [high.digest.Context.update, high.digest.Sha256.Insts.RindHighDigestOperationsArrayU832Sha256Context.update]
+  step with sha256_ctx_update_spec hb p c data hc /- armv7: hsl -/ hl as ⟨c', hc'⟩
+  exact hc'
 
-/-- The hash each algorithm proven here runs, over spec bytes. -/
-def digestHash : high.digest.Algorithm → List Byte → List Byte
-  | .SHA1 => sha1.hash
-  | _ => sha256.hash
+theorem digest_ctx_fork_finish_spec (hb : Sha256Blocks) (p : List U8) (c : Sha256Context)
+    (hc : Sha256Ctx p c) (hl : p.length ≤ maxInput) :
+    high.digest.Context.fork_finish Sha256Algorithm c ⦃ d => bv d.val = sha256.hash (bv p) ⦄ := by
+  obtain ⟨e, he⟩ := hb.entry
+  simp only [high.digest.Context.fork_finish, he, bind_ok,
+    high.digest.Sha256.Insts.RindHighDigestOperationsArrayU832Sha256Context.finish]
+  step with sha256_ctx_finish_spec hb p c hc hl as ⟨r, hr⟩
+  exact hr
 
-/-- What `a`'s hash assumes of its block functions. -/
-def ShaBlocksOf : high.digest.Algorithm → Prop
-  | .SHA1 => Sha1Blocks
-  | .SHA256 => Sha256Blocks
-  | _ => True
+theorem digest_ctx_finish_spec (hb : Sha256Blocks) (p : List U8) (c : Sha256Context)
+    (hc : Sha256Ctx p c) (hl : p.length ≤ maxInput) :
+    high.digest.Context.finish Sha256Algorithm c ⦃ d => bv d.val = sha256.hash (bv p) ⦄ :=
+  digest_ctx_fork_finish_spec hb p c hc hl
 
-/-- What the digest API under `a` needs: `a` is SHA-1 or SHA-256, the entry
-guard passes, and its block functions meet their contracts. -/
-def RunsDigest (a : high.digest.Algorithm) : Prop :=
-  (a = .SHA1 ∨ a = .SHA256) ∧ (∃ e, low.entry.Entry.new_secret = ok e) ∧ ShaBlocksOf a
+theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
+    (hl : (chunks.flatMap (·.val)).length ≤ maxInput)
+    /- armv7: (hsl : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
+    (do
+      let c ← high.digest.Context.new Sha256Algorithm
+      let c ← chunks.foldlM (high.digest.Context.update Sha256Algorithm) c
+      let d ← high.digest.Context.finish Sha256Algorithm c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref Sha256Algorithm d) ⦃ b =>
+        b.length = 32 ∧ bv b.val = sha256.hash (bv (chunks.flatMap (·.val))) ⦄ := by
+  step with digest_ctx_new_spec as ⟨c, hc⟩
+  step with digest_updates Sha256Algorithm Sha256Ctx chunks [] c hc
+    (fun m s b hs _hb hm => digest_ctx_update_spec hb m s hs b (by
+      exact hm.trans (by simpa using hl)) /- armv7: (hsl b _hb) -/)
+    as ⟨c', hc'⟩
+  step with digest_ctx_finish_spec hb _ c' hc' (by simpa using hl) as ⟨d, hd⟩
+  rw [(digest_views Sha256Algorithm rfl d).2]
+  simpa [WP.spec_ok] using hd
 
-/-- `s` is the state of a `Context` of `a` that has been given `p`. -/
-def StateOf (a : high.digest.Algorithm) (p : List U8) : high.digest.State → Prop
-  | .Fresh => p = []
-  | .Started (.Sha1 h) => a = .SHA1 ∧ Sha1Ctx p h.context
-  | .Started (.Sha256 h) => a = .SHA256 ∧ Sha256Ctx p h.context
-  | _ => False
+abbrev Sha1Algorithm := high.digest.Sha1.Insts.RindHighDigestAlgorithmArrayU820Sha1Context
+abbrev Sha1Context := high.digest.Context high.digest.Sha1 (Array U8 20#usize) mid.sha1.Sha1Context
 
-/-- `c` is a `Context` of `a` that has been given `p`. -/
-def CtxOf (a : high.digest.Algorithm) (p : List U8) (c : high.digest.Context) : Prop :=
-  c.algorithm = a ∧ StateOf a p c.state
-
-/-- `digest::digest`. -/
-theorem digest_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (data : Slice U8)
-    (hl : data.length ≤ maxInput) :
-    high.digest.digest a data ⦃ d =>
-      outLen d.id = outLen a.id ∧ digestBytes d = digestHash a (bv data.val) ⦄ := by
-  obtain ⟨ha, ⟨e, he⟩, hb⟩ := hr
+theorem sha1_digest_spec (hb : Sha1Blocks) (data : Slice U8) (hl : data.length ≤ maxInput)
+    /- armv7: (hsl : data.length < 2 ^ 32) -/ :
+    high.digest.digest Sha1Algorithm data ⦃ d => bv d.val = sha1.hash (bv data.val) ⦄ := by
+  obtain ⟨e, he⟩ := hb.entry
   unfold high.digest.digest
   rw [he, bind_ok]
-  rcases ha with rfl | rfl
-  · simp only [high.digest.Algorithm.hash]
-    rw [← (sha1_hashSpec hb).hash_default]
-    exact (sha1_hashSpec hb).hash_spec data hl
-  · simp only [high.digest.Algorithm.hash]
-    rw [← (sha256_hashSpec hb).hash_default]
-    exact (sha256_hashSpec hb).hash_spec data hl
+  simp only [high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.hash]
+  step with sha1_new_spec as ⟨s, hs⟩
+  step with sha1_finish_with_spec hb [] s data hs /- armv7: hsl -/
+    (by simp only [List.length_nil, Nat.zero_add]; unfold maxInput at hl; omega) as ⟨r, hr⟩
+  exact hr
 
-/-- `Context::new`. -/
-theorem digest_ctx_new_spec (a : high.digest.Algorithm) :
-    high.digest.Context.new a ⦃ c => CtxOf a [] c ⦄ := by
-  simp [high.digest.Context.new, CtxOf, StateOf, WP.spec_ok]
+theorem sha1_context_new :
+    high.digest.Context.new Sha1Algorithm ⦃ c => Sha1Ctx [] c ⦄ := by
+  simp only [high.digest.Context.new, high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.initial,
+    mid.sha1.Sha1Context.new, Std.bind_assoc]
+  step with sha1_new_spec as ⟨s, hs⟩
+  step with sha1_resume_spec [] s hs as ⟨c, hc⟩
+  exact hc
 
-/-- `Context::update`. -/
-theorem digest_ctx_update_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (p : List U8)
-    (c : high.digest.Context) (hc : CtxOf a p c) (data : Slice U8)
-    (hl : p.length + data.length ≤ maxInput) :
-    high.digest.Context.update c data ⦃ c' => CtxOf a (p ++ data.val) c' ⦄ := by
-  have hb := hr.2.2
-  obtain ⟨a', s⟩ := c
-  obtain ⟨rfl, hc⟩ := hc
-  unfold high.digest.Context.update high.digest.State.update
-  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [StateOf] at hc
-  · subst hc
-    rcases hr.1 with rfl | rfl <;> simp only [high.digest.Algorithm.start]
-    · step with hashing_start_spec (sha1_hashSpec hb)
-        high.hash.Sha1Context.Insts.RindHighDigestVariant rfl sha1_variant_new_spec .Sha1
-        (fun _ => rfl) data (by simpa using hl)
-        (fun st => CtxOf .SHA1 data.val { algorithm := .SHA1, state := .Started st })
-        (fun h hh => by simpa [CtxOf, StateOf] using hh) as ⟨st, hst⟩
-      simpa [CtxOf] using hst
-    · step with hashing_start_spec (sha256_hashSpec hb)
-        high.hash.Sha256Context.Insts.RindHighDigestVariant rfl sha256_variant_new_spec .Sha256
-        (fun _ => rfl) data (by simpa using hl)
-        (fun st => CtxOf .SHA256 data.val { algorithm := .SHA256, state := .Started st })
-        (fun h hh => by simpa [CtxOf, StateOf] using hh) as ⟨st, hst⟩
-      simpa [CtxOf] using hst
-  all_goals obtain ⟨rfl, hc⟩ := hc
-  · step with hashing_update_spec (sha1_hashSpec hb)
-      high.hash.Sha1Context.Insts.RindHighDigestVariant rfl p _ hc data hl as ⟨h', hh⟩
-    exact ⟨rfl, rfl, hh⟩
-  · step with hashing_update_spec (sha256_hashSpec hb)
-      high.hash.Sha256Context.Insts.RindHighDigestVariant rfl p _ hc data hl as ⟨h', hh⟩
-    exact ⟨rfl, rfl, hh⟩
+theorem sha1_context_update (hb : Sha1Blocks) (p : List U8) (c : Sha1Context)
+    (hc : Sha1Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput)
+    /- armv7: (hsl : data.length < 2 ^ 32) -/ :
+    high.digest.Context.update Sha1Algorithm c data ⦃ c' => Sha1Ctx (p ++ data.val) c' ⦄ := by
+  simp only [high.digest.Context.update, high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.update]
+  step with sha1_ctx_update_spec hb p c data hc /- armv7: hsl -/ hl as ⟨c', hc'⟩
+  exact hc'
 
-/-- `Context::finish`, consuming the context. -/
-theorem digest_ctx_finish_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (p : List U8)
-    (c : high.digest.Context) (hc : CtxOf a p c) (hl : p.length ≤ maxInput) :
-    high.digest.Context.finish c ⦃ d =>
-      outLen d.id = outLen a.id ∧ digestBytes d = digestHash a (bv p) ⦄ := by
-  obtain ⟨a', s⟩ := c
-  obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [StateOf] at hc
-  · subst hc
-    apply high.digest.Context.finish_fresh
-    apply WP.spec_mono (digest_spec a' hr _ (by simp [Slice.length]))
-    rintro d ⟨h1, h2⟩
-    exact ⟨h1, by simpa using h2⟩
-  all_goals obtain ⟨rfl, hc⟩ := hc
-  all_goals
-    obtain ⟨-, ⟨e, he⟩, hb⟩ := hr
-    unfold high.digest.Context.finish high.digest.State.finish
-    rw [he, bind_ok]
-  · exact hashing_finish_spec (sha1_hashSpec hb)
-      high.hash.Sha1Context.Insts.RindHighDigestVariant rfl p _ hc hl
-  · exact hashing_finish_spec (sha256_hashSpec hb)
-      high.hash.Sha256Context.Insts.RindHighDigestVariant rfl p _ hc hl
+theorem sha1_context_fork_finish (hb : Sha1Blocks) (p : List U8) (c : Sha1Context)
+    (hc : Sha1Ctx p c) (hl : p.length ≤ maxInput) :
+    high.digest.Context.fork_finish Sha1Algorithm c ⦃ d => bv d.val = sha1.hash (bv p) ⦄ := by
+  obtain ⟨e, he⟩ := hb.entry
+  simp only [high.digest.Context.fork_finish, he, bind_ok,
+    high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.finish]
+  step with sha1_ctx_finish_spec hb p c hc hl as ⟨r, hr⟩
+  exact hr
+
+theorem sha1_context_finish (hb : Sha1Blocks) (p : List U8) (c : Sha1Context)
+    (hc : Sha1Ctx p c) (hl : p.length ≤ maxInput) :
+    high.digest.Context.finish Sha1Algorithm c ⦃ d => bv d.val = sha1.hash (bv p) ⦄ :=
+  sha1_context_fork_finish hb p c hc hl
+
+theorem sha1_context (hb : Sha1Blocks) (chunks : List (Slice U8))
+    (hl : (chunks.flatMap (·.val)).length ≤ maxInput)
+    /- armv7: (hsl : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
+    (do
+      let c ← high.digest.Context.new Sha1Algorithm
+      let c ← chunks.foldlM (high.digest.Context.update Sha1Algorithm) c
+      let d ← high.digest.Context.finish Sha1Algorithm c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref Sha1Algorithm d) ⦃ b =>
+        b.length = 20 ∧ bv b.val = sha1.hash (bv (chunks.flatMap (·.val))) ⦄ := by
+  step with sha1_context_new as ⟨c, hc⟩
+  step with digest_updates Sha1Algorithm Sha1Ctx chunks [] c hc
+    (fun m s b hs _hb hm => sha1_context_update hb m s hs b (by
+      exact hm.trans (by simpa using hl)) /- armv7: (hsl b _hb) -/)
+    as ⟨c', hc'⟩
+  step with sha1_context_finish hb _ c' hc' (by simpa using hl) as ⟨d, hd⟩
+  rw [(digest_views Sha1Algorithm rfl d).2]
+  simpa [WP.spec_ok] using hd
 
 end rind.x86_64

@@ -141,7 +141,7 @@ variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → L
 theorem chain_loop_spec (hs : HashSpec inst H B L max Abs CAbs) (P : List Byte)
     (k : high.hmac.HmacKey Self C S) (hk : HmacKeyed Abs H B P k) (c : Nat)
     (acc : List Byte × List Byte) :
-    ∀ (iter : core.ops.range.Range U32) (t u : high.digest.Digest),
+    ∀ (iter : core.ops.range.Range U32) (t u : high.digest.RawDigest),
       iter.«end».val = c → 1 ≤ iter.start.val → iter.start.val - 1 ≤ c - 1 →
       outLen u.id = L → outLen t.id = L →
       digestBytes u = (pbIter (hmac H B) P (iter.start.val - 1) acc).1 →
@@ -203,7 +203,7 @@ theorem chain_loop_spec (hs : HashSpec inst H B L max Abs CAbs) (P : List Byte)
 /-- `HmacKey::chain` XORs into `t`, as `U_1`, the rest of PBKDF2's first
 `iterations` iterations. -/
 theorem hmac_chain_spec (hs : HashSpec inst H B L max Abs CAbs) (P : List Byte)
-    (k : high.hmac.HmacKey Self C S) (hk : HmacKeyed Abs H B P k) (t : high.digest.Digest)
+    (k : high.hmac.HmacKey Self C S) (hk : HmacKeyed Abs H B P k) (t : high.digest.RawDigest)
     (ht : outLen t.id = L) (iterations : U32) :
     high.hmac.HmacKey.chain inst k t iterations ⦃ r =>
       outLen r.id = L ∧
@@ -331,7 +331,7 @@ theorem sha256_chain_loop_spec (hb : Sha256Blocks) (P : List Byte)
 /-- `HmacKey::chain_sha256` computes what `HmacKey::chain` does over SHA-256. -/
 theorem sha256_chain_spec (hb : Sha256Blocks) (P : List Byte)
     (k : high.hmac.HmacKey high.hash.Sha256 high.hash.Sha256Context high.hash.Sha256State)
-    (hk : HmacKeyed Sha256Absorbed sha256.hash 64 P k) (t : high.digest.Digest)
+    (hk : HmacKeyed Sha256Absorbed sha256.hash 64 P k) (t : high.digest.RawDigest)
     (ht : outLen t.id = 32) (iterations : U32) :
     high.hmac.HmacKeySha256Sha256ContextSha256State.chain_sha256 k t iterations ⦃ r =>
       outLen r.id = 32 ∧
@@ -367,7 +367,7 @@ theorem sha256_chain_spec (hb : Sha256Blocks) (P : List Byte)
 /-- `Key::chain` XORs into `t`, as `U_1`, the rest of PBKDF2's first
 `iterations` iterations. -/
 theorem key_chain_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
-    (k : high.hmac.Key) (hk : KeyOf a P k) (t : high.digest.Digest)
+    (k : high.hmac.Key) (hk : KeyOf a P k) (t : high.digest.RawDigest)
     (ht : outLen t.id = tagLen a) (iterations : U32) :
     high.hmac.Key.chain k t iterations ⦃ r =>
       outLen r.id = tagLen a ∧

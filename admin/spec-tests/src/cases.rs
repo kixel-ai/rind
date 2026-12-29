@@ -352,17 +352,27 @@ fn verdict(run: &mut Run, label: &str, words: &[&str], want: &str, refused: &[&s
 
 // ## Digests
 
-const SHA2: &[(&str, &str, &rind::digest::Algorithm)] = &[
-    ("SHA256", "sha256", &rind::digest::SHA256),
-    ("SHA384", "sha384", &rind::digest::SHA384),
-    ("SHA512", "sha512", &rind::digest::SHA512),
-    ("SHA512_256", "sha512_256", &rind::digest::SHA512_256),
+type HashHex = fn(&[u8]) -> String;
+
+fn hash_hex<H: rind::digest::Algorithm>(message: &[u8]) -> String {
+    hex(rind::digest::digest::<H>(message).as_ref())
+}
+
+const SHA2: &[(&str, &str, HashHex)] = &[
+    ("SHA256", "sha256", hash_hex::<rind::digest::Sha256>),
+    ("SHA384", "sha384", hash_hex::<rind::digest::Sha384>),
+    ("SHA512", "sha512", hash_hex::<rind::digest::Sha512>),
+    (
+        "SHA512_256",
+        "sha512_256",
+        hash_hex::<rind::digest::Sha512_256>,
+    ),
 ];
 
-const SHA3: &[(&str, &str, &rind::digest::Algorithm)] = &[
-    ("SHA3_256", "sha3_256", &rind::digest::SHA3_256),
-    ("SHA3_384", "sha3_384", &rind::digest::SHA3_384),
-    ("SHA3_512", "sha3_512", &rind::digest::SHA3_512),
+const SHA3: &[(&str, &str, HashHex)] = &[
+    ("SHA3_256", "sha3_256", hash_hex::<rind::digest::Sha3_256>),
+    ("SHA3_384", "sha3_384", hash_hex::<rind::digest::Sha3_384>),
+    ("SHA3_512", "sha3_512", hash_hex::<rind::digest::Sha3_512>),
 ];
 
 /// Whether s2n-bignum's SHA-2 runs on a vector of `len` bytes. SHA-256's
@@ -397,7 +407,7 @@ fn sha2(run: &mut Run, only: &str) {
             }
         }
     }
-    let mut algs: Vec<(&str, &rind::digest::Algorithm)> = SHA2
+    let mut algs: Vec<(&str, HashHex)> = SHA2
         .iter()
         .filter(|(_, op, _)| *op == only)
         .map(|(_, op, alg)| (*op, *alg))
@@ -414,7 +424,7 @@ fn sha2(run: &mut Run, only: &str) {
         ] {
             run.check(Vector, "RFC 3174", &["sha1", m], md);
         }
-        algs.push(("sha1", &rind::digest::legacy::SHA1));
+        algs.push(("sha1", hash_hex::<rind::digest::legacy::Sha1>));
     }
     random_digests(run, &algs);
 }
@@ -442,7 +452,7 @@ fn md5(run: &mut Run) {
     ] {
         run.check(Vector, "RFC 1321", &["md5", &hex(m.as_bytes())], md);
     }
-    random_digests(run, &[("md5", &rind::digest::legacy::MD5)]);
+    random_digests(run, &[("md5", hash_hex::<rind::digest::legacy::Md5>)]);
 }
 
 fn sha3_vectors(run: &mut Run, hashes: &[(&str, &str)], xofs: &[(&str, &str)]) {
@@ -490,22 +500,21 @@ fn sha3(run: &mut Run) {
         &hashes,
         &[("SHAKE128", "shake128"), ("SHAKE256", "shake256")],
     );
-    let algs: Vec<(&str, &rind::digest::Algorithm)> =
-        SHA3.iter().map(|(_, op, alg)| (*op, *alg)).collect();
+    let algs: Vec<(&str, HashHex)> = SHA3.iter().map(|(_, op, alg)| (*op, *alg)).collect();
     random_digests(run, &algs);
 }
 
-fn random_digests(run: &mut Run, algs: &[(&str, &'static rind::digest::Algorithm)]) {
+fn random_digests(run: &mut Run, algs: &[(&str, HashHex)]) {
     for &(op, alg) in algs {
         for _ in 0..run.random {
             let m = run.rng.message(1000);
-            let want = hex(rind::digest::digest(alg, &m).as_ref());
+            let want = alg(&m);
             let msg = hex(&m);
             run.check(Rind, "random", &[op, &msg], &want);
             if op == "sha256" {
                 // A message s2n-bignum's form runs on, as `s2n_runs` bounds.
                 let m = &m[..m.len().min(119)];
-                let want = hex(rind::digest::digest(alg, m).as_ref());
+                let want = alg(m);
                 run.check(Rind, "random", &["sha256-s2n", &hex(m)], &want);
             } else if SHA2.iter().any(|(_, o, _)| *o == op) {
                 run.check(Rind, "random", &[&format!("{op}-s2n"), &msg], &want);
@@ -1643,7 +1652,8 @@ struct Curve {
     ecdh: &'static rind::agreement::Algorithm,
     sign: &'static rind::ecdsa::SigningAlgorithm,
     verify: &'static rind::ecdsa::VerificationAlgorithm,
-    hash: &'static rind::digest::Algorithm,
+    hash: HashHex,
+    hash_len: usize,
 }
 
 const CURVES: &[Curve] = &[
@@ -1656,7 +1666,8 @@ const CURVES: &[Curve] = &[
         ecdh: &rind::agreement::ECDH_P256,
         sign: &rind::ecdsa::sign::P256_SHA256_FIXED,
         verify: &rind::ecdsa::verify::P256_SHA256_FIXED,
-        hash: &rind::digest::SHA256,
+        hash: hash_hex::<rind::digest::Sha256>,
+        hash_len: 32,
     },
     Curve {
         name: "p384",
@@ -1667,7 +1678,8 @@ const CURVES: &[Curve] = &[
         ecdh: &rind::agreement::ECDH_P384,
         sign: &rind::ecdsa::sign::P384_SHA384_FIXED,
         verify: &rind::ecdsa::verify::P384_SHA384_FIXED,
-        hash: &rind::digest::SHA384,
+        hash: hash_hex::<rind::digest::Sha384>,
+        hash_len: 48,
     },
     Curve {
         name: "p521",
@@ -1678,7 +1690,8 @@ const CURVES: &[Curve] = &[
         ecdh: &rind::agreement::ECDH_P521,
         sign: &rind::ecdsa::sign::P521_SHA512_FIXED,
         verify: &rind::ecdsa::verify::P521_SHA512_FIXED,
-        hash: &rind::digest::SHA512,
+        hash: hash_hex::<rind::digest::Sha512>,
+        hash_len: 64,
     },
 ];
 
@@ -1899,7 +1912,7 @@ fn ecdsa(run: &mut Run) {
         let Some((c, Some(hash))) = rec.curve() else {
             continue;
         };
-        if hash != format!("SHA-{}", 8 * c.hash.output_len()) {
+        if hash != format!("SHA-{}", 8 * c.hash_len) {
             continue;
         }
         let words = w(&[
@@ -1919,11 +1932,7 @@ fn ecdsa(run: &mut Run) {
         verdict(run, rel, &r(&words), want, &["offcurve"]);
     }
     for c in CURVES {
-        let file = format!(
-            "ecdsa_{}_sha{}_p1363_test",
-            c.wycheproof,
-            8 * c.hash.output_len()
-        );
+        let file = format!("ecdsa_{}_sha{}_p1363_test", c.wycheproof, 8 * c.hash_len);
         for (g, t) in wycheproof(run, &file) {
             let sig = unhex(js(&t, "sig"));
             if sig.len() != 2 * c.len {
@@ -1999,7 +2008,7 @@ fn ecdsa_random(run: &mut Run) {
             // verifies under rind. Only an r or s of 0, with negligible odds,
             // would let the spec answer `none`.
             let k = hex(nist_key(run, c).to_scalar().as_ref());
-            let e = hex(rind::digest::digest(c.hash, &m).as_ref());
+            let e = (c.hash)(&m);
             let got = run.ask(Rind, &["ecdsa-sign", c.name, &d, &k, &e]);
             let public = rind::ecdsa::PublicKey::new(c.verify, key.public_key().as_ref()).unwrap();
             let ok = pair(&got, c.len).is_some_and(|(r1, s1)| {

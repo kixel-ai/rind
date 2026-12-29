@@ -7,7 +7,7 @@
 use core::fmt;
 use core::num::NonZeroU32;
 
-use super::digest::Digest;
+use super::digest::RawDigest;
 use super::hmac;
 use crate::Error;
 use crate::low::{Entry, ZeroableRef, ct, ct_equal_word, zeroable, zeroise_value};
@@ -239,7 +239,7 @@ impl Rind {
     //
     // A function each caller loops over, rather than one loop handing each
     // block to a closure, which Aeneas mistranslates when it captures `&mut`.
-    fn block(&self, salted: &hmac::Streaming, iterations: NonZeroU32, index: u32) -> Digest {
+    fn block(&self, salted: &hmac::Streaming, iterations: NonZeroU32, index: u32) -> RawDigest {
         let mut ctx = salted.clone();
         ctx.update(&index.to_be_bytes());
         let mut t = ctx.finish();

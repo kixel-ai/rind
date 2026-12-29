@@ -2,8 +2,7 @@
 
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
-`QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
+`QuicDispatch`, `HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
 and `EcdsaDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
@@ -48,8 +47,7 @@ curve with any of the three hashes and either encoding.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
-dispatch models' quotes, if it builds a digest `Algorithm` outside
-`DigestAlgorithm.lean`'s, or if `signature/ecdsa.rs` mentions `Key::` or
+dispatch models' quotes only where a caller still reaches an untranslated adapter, or if `signature/ecdsa.rs` mentions `Key::` or
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. The modeled RSA
 signature and OAEP statics are built wholly by quoted code.
@@ -64,7 +62,7 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | Request | Hand models |
 | --- | --- |
 | each name in `core_models.rs` | `Rind/Core` |
-| `digest-model` | `DigestAlgorithm`, `DigestDispatch` |
+| `digest-model` | translated monomorphic digest API |
 | `hmac-model` | `HmacDispatch` |
 | `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |

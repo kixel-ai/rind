@@ -445,12 +445,16 @@ impl PublicKey {
     /// Verifies `signature` over the message `digest` hashes.
     ///
     /// Returns [`Error::Unsupported`] if the digest's hash differs from the key's.
-    pub fn verify_digest(&self, digest: &Digest, signature: &[u8]) -> Result<(), Error> {
+    pub fn verify_digest<H: Algorithm>(
+        &self,
+        digest: &Digest<H>,
+        signature: &[u8],
+    ) -> Result<(), Error> {
         let digest = self.check_digest(digest)?;
         on_key!(&self.key, |key| key.verify_digest(digest, signature))
     }
 
-    fn check_digest<'a>(&self, digest: &'a Digest) -> Result<&'a [u8], Error> {
+    fn check_digest<'a, H: Algorithm>(&self, digest: &'a Digest<H>) -> Result<&'a [u8], Error> {
         match (self.algorithm.get().ecdsa.hash, digest.id()) {
             (HashId::Sha256, Id::Sha256)
             | (HashId::Sha384, Id::Sha384)
@@ -630,7 +634,7 @@ impl KeyPair {
     /// Signs the message `digest` hashes, with a fresh nonce.
     ///
     /// Returns [`Error::Unsupported`] if the digest's hash differs from the key's.
-    pub fn sign_digest(&self, digest: &Digest) -> Result<Signature, Error> {
+    pub fn sign_digest<H: Algorithm>(&self, digest: &Digest<H>) -> Result<Signature, Error> {
         let digest = self.public.check_digest(digest)?;
         let mut output = [0; SIGNATURE_MAX_LEN];
         let signature = on_ecdsa!(self, |pair| (pair.ops.get().sign_digest)(

@@ -10,7 +10,7 @@ use alloc::boxed::Box;
 use core::fmt;
 
 use super::agreement;
-use super::digest::Digest;
+use super::digest::RawDigest;
 use super::hkdf::{self, Prk};
 use super::hmac;
 use super::kem;
@@ -1267,7 +1267,7 @@ impl Labels {
     /// `LabeledExtract(salt, label, ikm)`.
     // The streaming state is a copy inside the call, so it goes unwiped, as
     // HKDF's does; callers have entered.
-    fn extract(&self, salt: &[u8], label: &[u8], ikm: &[u8]) -> Digest {
+    fn extract(&self, salt: &[u8], label: &[u8], ikm: &[u8]) -> RawDigest {
         let key = hmac::Key::new(self.kdf.hmac(), salt);
         let mut ctx = key.start();
         ctx.update(VERSION);

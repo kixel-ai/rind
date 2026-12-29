@@ -436,17 +436,17 @@ theorem ecdsa_digest_spec {T C S : Type} {inst : high.hash.Hash T C S} {H : List
     {B L : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
     (hs : HashSpec inst H B L maxInput Abs CAbs) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     ∃ d dg, inst.hash msg = ok d ∧
-      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = L ∧ dg.val = ofBv (H (bv msg.val)) := by
   obtain ⟨d, hd, hL, hdb⟩ : ∃ d, inst.hash msg = ok d ∧ outLen d.id = L ∧
       digestBytes d = H (bv msg.val) := by
     have h1 := hs.hash_spec msg hm
     generalize inst.hash msg = r at h1 ⊢
     cases r <;> simp_all
-  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.id ∧ bv dg.val = digestBytes d := by
     have h1 := digest_as_ref_spec d
-    generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
+    generalize high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
     cases r <;> simp_all
   exact ⟨d, dg, hd, hdg, hdl.trans hL, by rw [← hdb, ← hdv, ofBv_bv]⟩
 
@@ -454,17 +454,17 @@ theorem ecdsa_digest_spec {T C S : Type} {inst : high.hash.Hash T C S} {H : List
 contracts, encodes `sha256E`'s integer. -/
 theorem ecdsa_sha256_spec (hsha : Sha256Blocks) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     ∃ d dg, Sha256Sig.HashInst.hash msg = ok d ∧
-      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧ 32 ≤ dg.length ∧
+      high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧ 32 ≤ dg.length ∧
       beNat (dg.val.take 32) % n256 = sha256E msg.val := by
   obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha256Hash.hash msg = ok d ∧ outLen d.id = 32 ∧
       digestBytes d = sha256.hash (bv msg.val) := by
     have h1 := (sha256_hashSpec hsha).hash_spec msg hm
     generalize Sha256Hash.hash msg = r at h1 ⊢
     cases r <;> simp_all
-  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.id ∧ bv dg.val = digestBytes d := by
     have h1 := digest_as_ref_spec d
-    generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
+    generalize high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
     cases r <;> simp_all
   refine ⟨d, dg, hd, hdg, by omega, ?_⟩
   rw [List.take_of_length_le (by simp only [Slice.length] at hdl; omega), sha256E, ← hdb, ← hdv,
@@ -528,8 +528,8 @@ theorem verifies_lt {Q : P256Point} {e r s : Nat} (h : ecdsaP256Verifies Q e r s
 theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P256VerifyingKey)
     (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
-    (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
+    (d : high.digest.RawDigest) (hd : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
     high.ecdsa.VerifyingKey.verify_asn1 P256C hinst key msg sig ⦃ r =>
       ecdsaDerVerdict Q (beNat (dg.val.take 32) % n256) sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed high.ecdsa.der_to_fixed

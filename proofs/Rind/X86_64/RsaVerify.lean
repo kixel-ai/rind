@@ -131,7 +131,7 @@ theorem verify_pkcs1_hash_spec (hs : HashSpec inst H B L max Abs CAbs) (key : hi
     (hm : message.length ≤ max) /- armv7: (hm32 : message.length < 2 ^ 32) -/ (hdi : di.length + L + 11 ≤ 128) :
     (do
       let hash ← high.hash.Hash.hash.default inst message
-      let s ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref hash
+      let s ← high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref hash
       high.rsa.VerifyingKey._verify_pkcs1 key signature di s) ⦃ r =>
       r = .Ok () ↔ rsassaPkcs1v15Verify (wordsNat (lowWords key.nInt key.nInt.used)) key.e.val H
         (bv di.val) (bv message.val) (bv signature.val) ⦄ := by

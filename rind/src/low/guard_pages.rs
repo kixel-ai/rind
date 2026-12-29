@@ -203,33 +203,29 @@ fn ciphers() {
 fn digests() {
     let mut guarded = Guarded::new();
     let hmac_key = hmac::Key::new(&hmac::HMAC_SHA256, &[7; 32]);
-    let algorithms = [
-        &digest::legacy::MD5,
-        &digest::legacy::SHA1,
-        &digest::SHA256,
-        &digest::SHA384,
-        &digest::SHA512,
-        &digest::SHA3_256,
-    ];
+    fn check<H: digest::Algorithm>(guarded: &mut Guarded, src: &[u8]) {
+        let expect = digest::digest::<H>(src);
+        guarded.each(src, |buf| {
+            assert_eq!(digest::digest::<H>(buf).as_ref(), expect.as_ref());
+        });
+        let mut prefixed = vec![9; 5];
+        prefixed.extend_from_slice(src);
+        let expect = digest::digest::<H>(&prefixed);
+        guarded.each(src, |buf| {
+            let mut context = digest::Context::<H>::new();
+            context.update(&[9; 5]);
+            context.update(buf);
+            assert_eq!(context.finish().as_ref(), expect.as_ref());
+        });
+    }
     for len in 0..=MAX_LEN {
         let src = message(len);
-        for algorithm in algorithms {
-            let expect = digest::digest(algorithm, &src);
-            guarded.each(&src, |buf| {
-                assert_eq!(digest::digest(algorithm, buf).as_ref(), expect.as_ref());
-            });
-            // `update` after a buffered partial block first tops up the buffer
-            // from the slice, then hands the slice's rest to the block function.
-            let mut prefixed = vec![9; 5];
-            prefixed.extend_from_slice(&src);
-            let expect = digest::digest(algorithm, &prefixed);
-            guarded.each(&src, |buf| {
-                let mut context = digest::Context::new(algorithm);
-                context.update(&[9; 5]);
-                context.update(buf);
-                assert_eq!(context.finish().as_ref(), expect.as_ref());
-            });
-        }
+        check::<digest::legacy::Md5>(&mut guarded, &src);
+        check::<digest::legacy::Sha1>(&mut guarded, &src);
+        check::<digest::Sha256>(&mut guarded, &src);
+        check::<digest::Sha384>(&mut guarded, &src);
+        check::<digest::Sha512>(&mut guarded, &src);
+        check::<digest::Sha3_256>(&mut guarded, &src);
         let expect = hmac::sign(&hmac_key, &src);
         guarded.each(&src, |buf| {
             assert_eq!(hmac::sign(&hmac_key, buf).as_ref(), expect.as_ref());

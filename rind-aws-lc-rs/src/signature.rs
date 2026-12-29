@@ -561,8 +561,13 @@ impl private::Verify for EcdsaVerificationAlgorithm {
         let ParsedKey::Ecdsa(key) = key else {
             return Err(Unspecified);
         };
-        key.verify_digest(digest.signing(), signature)
-            .map_err(unspecified)
+        match &digest.inner {
+            digest::Output::Sha256(d) => key.verify_digest(d, signature),
+            digest::Output::Sha384(d) => key.verify_digest(d, signature),
+            digest::Output::Sha512(d) => key.verify_digest(d, signature),
+            _ => return Err(Unspecified),
+        }
+        .map_err(unspecified)
     }
 }
 
@@ -955,10 +960,14 @@ impl EcdsaKeyPair {
 
     /// Signs the message `digest` hashes, which must be the algorithm's hash.
     pub fn sign_digest(&self, digest: &Digest) -> Result<Signature, Unspecified> {
-        self.key
-            .sign_digest(digest.signing())
-            .map(|signature| Signature(SignatureBytes::Ecdsa(signature)))
-            .map_err(unspecified)
+        match &digest.inner {
+            digest::Output::Sha256(d) => self.key.sign_digest(d),
+            digest::Output::Sha384(d) => self.key.sign_digest(d),
+            digest::Output::Sha512(d) => self.key.sign_digest(d),
+            _ => return Err(Unspecified),
+        }
+        .map(|signature| Signature(SignatureBytes::Ecdsa(signature)))
+        .map_err(unspecified)
     }
 }
 

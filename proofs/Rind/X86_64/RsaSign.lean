@@ -376,7 +376,7 @@ def Pkcs1Spec (a : RsaHash) : Prop :=
     ∀ key out msg, a.pkcs1 key out msg = do
       let _ ← low.entry.Entry.new_secret
       let d ← high.hash.Hash.hash.default inst msg
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
+      let b ← high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d
       high.rsa.SigningKey._sign_pkcs1 key out di b
 
 /-- A hash contract and the translated PSS entry point that uses it. -/

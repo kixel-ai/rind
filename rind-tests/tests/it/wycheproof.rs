@@ -290,69 +290,75 @@ fn pbkdf2_tests() {
     }
 }
 
-fn ecdsa_vectors() -> [(
+type EcdsaVector = (
     &'static str,
     &'static ecdsa::VerificationAlgorithm,
-    &'static rind::digest::Algorithm,
-); 11] {
-    use rind::digest::{SHA256, SHA384, SHA512};
+    fn(&ecdsa::PublicKey, &[u8], &[u8]) -> Result<(), Error>,
+);
+
+fn ecdsa_vectors() -> [EcdsaVector; 11] {
+    use rind::digest::{Algorithm, Sha256, Sha384, Sha512, digest};
+
+    fn verify<H: Algorithm>(key: &ecdsa::PublicKey, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
+        key.verify_digest(&digest::<H>(msg), sig)
+    }
 
     // Bind each key to the file's curve, hash, and encoding.
     [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
             &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA256,
+            verify::<Sha256>,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
             &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA256,
+            verify::<Sha256>,
         ),
         (
             "ecdsa_secp256r1_sha512_p1363_test.json",
             &ecdsa::verify::P256_SHA512_FIXED,
-            &SHA512,
+            verify::<Sha512>,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
             &ecdsa::verify::P256_SHA512_ASN1,
-            &SHA512,
+            verify::<Sha512>,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
             &ecdsa::verify::P384_SHA256_ASN1,
-            &SHA256,
+            verify::<Sha256>,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
             &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA384,
+            verify::<Sha384>,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
             &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA384,
+            verify::<Sha384>,
         ),
         (
             "ecdsa_secp384r1_sha512_p1363_test.json",
             &ecdsa::verify::P384_SHA512_FIXED,
-            &SHA512,
+            verify::<Sha512>,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
             &ecdsa::verify::P384_SHA512_ASN1,
-            &SHA512,
+            verify::<Sha512>,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
             &ecdsa::verify::P521_SHA512_FIXED,
-            &SHA512,
+            verify::<Sha512>,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
             &ecdsa::verify::P521_SHA512_ASN1,
-            &SHA512,
+            verify::<Sha512>,
         ),
     ]
 }
@@ -422,7 +428,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 
 #[test]
 fn test_verify_ecdsa_digest() {
-    for (file, algorithm, hash) in ecdsa_vectors() {
+    for (file, algorithm, verify) in ecdsa_vectors() {
         let mut summary = Summary::new();
 
         for group in wycheproof_groups::<TestGroup>(file) {
@@ -434,8 +440,7 @@ fn test_verify_ecdsa_digest() {
             for test in group.tests {
                 summary.start(&test);
 
-                let digest = rind::digest::digest(hash, &test.msg);
-                let result = public_key.verify_digest(&digest, &test.sig);
+                let result = verify(&public_key, &test.msg, &test.sig);
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => {}
                     (ExpectedResult::Invalid, Err(Error::BadSignature)) => {}

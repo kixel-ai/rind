@@ -33,7 +33,7 @@ Amended 2026-12-24 (maintainer, `/quest-plan`):
 
 Amended 2026-12-25 (backlog cleanup):
 
-- ✅ Promote this quest, [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), and [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) from `m4/api-cleanup/` into `m1/foundations/` so `AeadDispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire directly in `m1` instead of holding `m1` TLS 1.3 `✓` rows behind `m4`.
+- ✅ Promote this quest, the monomorphic digest API, and [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) from `m4/api-cleanup/` into `m1/foundations/` so `AeadDispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire directly in `m1` instead of holding `m1` TLS 1.3 `✓` rows behind `m4`.
 
 Amended 2026-12-25 (maintainer, `/quest-plan`):
 

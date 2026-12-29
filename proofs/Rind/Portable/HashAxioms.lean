@@ -38,6 +38,26 @@ here is a change to the trust base.
 #guard_msgs in
 #print axioms sha1_hash
 
+/-- info: rind.portable.witness.sha1Digest witnesses rind.portable.sha1_digest_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha1_digest_spec using witness.sha1Digest
+
+/-- info: 'rind.portable.sha1_digest_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sha1_digest_spec
+
+/-- info: rind.portable.witness.sha1Context witnesses rind.portable.sha1_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha1_context using witness.sha1Context
+
+/-- info: 'rind.portable.sha1_context' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sha1_context
+
 /-- info: rind.portable.witness.sha256Sign witnesses rind.portable.hmac_sha256_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/

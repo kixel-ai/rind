@@ -49,7 +49,7 @@ and Dart callers to a maintained provider for their algorithms.
 |---|---|
 | A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static` |
 | A `&dyn SecureRandom` argument | none: rind draws through getrandom, from the system's random source by default (see [rand](#rand)) |
-| A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
+| A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::Sha1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
 | One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), and [rsa](#rsa) (see [signature](#signature)) |
@@ -59,16 +59,17 @@ and Dart callers to a maintained provider for their algorithms.
 
 | aws-lc-rs | rind |
 |---|---|
-| `digest(alg, data)`, `Context::{new, update}`, `Digest`'s bytes | the same |
-| `Context::finish(self)` | the same. Use `finish_reset(&mut self)` to start another message with the same algorithm |
-| `SHA256`, `SHA384`, `SHA512`, `SHA512_256` | the same |
-| `SHA1_FOR_LEGACY_USE_ONLY` | `legacy::SHA1` |
-| MD5 (in neither) | `legacy::MD5`, for hashing only: no HMAC, key derivation, or signature takes it |
+| `digest(&SHA256, data)` | `digest::<Sha256>(data)` returns a `Digest<Sha256>`. Use `as_bytes()` for `&[u8; 32]` or `as_ref()` for a byte slice |
+| `Context::new(&SHA256)`, `update(data)` | `Context::<Sha256>::new()`, then `update(data)` |
+| `Context::finish(self)` | the same. Use `fork_finish(&self)` to keep hashing the same message or `finish_reset(&mut self)` to start another |
+| `SHA256`, `SHA384`, `SHA512`, `SHA512_256` | `Sha256`, `Sha384`, `Sha512`, `Sha512_256` |
+| `SHA1_FOR_LEGACY_USE_ONLY` | `legacy::Sha1` |
+| MD5 (in neither) | `legacy::Md5`, for hashing only |
 | `SHA224` (not in ring) | none; open an issue if needed |
-| `SHA3_256`, `SHA3_384`, `SHA3_512` (not in ring) | the same |
-| `Algorithm::output_len()` | the same |
-| `Algorithm::block_len()`, `chaining_len()`, `MAX_BLOCK_LEN`, `MAX_CHAINING_LEN`, `MAX_OUTPUT_LEN`, `SHA*_OUTPUT_LEN` | none; `output_len()` gives each length |
-| `Context::algorithm()`, `Digest::algorithm()` | none |
+| `SHA3_256`, `SHA3_384`, `SHA3_512` (not in ring) | `Sha3_256`, `Sha3_384`, `Sha3_512` |
+| `Algorithm::output_len()`, `SHA*_OUTPUT_LEN` | `H::OUTPUT_LEN` for `H: Algorithm` |
+| `Algorithm::block_len()`, `chaining_len()`, `MAX_BLOCK_LEN`, `MAX_CHAINING_LEN`, `MAX_OUTPUT_LEN` | none |
+| `Context::algorithm()`, `Digest::algorithm()` | the type parameter `H` of `Context<H>` or `Digest<H>` selects the hash |
 | `Digest::import_less_safe` | none: rind signs and verifies only digests it computed |
 
 ## hmac

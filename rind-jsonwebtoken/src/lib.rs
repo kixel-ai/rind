@@ -336,11 +336,11 @@ fn ed_pub_components_from_private_key(der: &[u8], curve: &EllipticCurve) -> Resu
 }
 
 fn compute_digest(data: &[u8], hash: ThumbprintHash) -> Result<Vec<u8>> {
-    let algorithm = match hash {
-        ThumbprintHash::SHA256 => &digest::SHA256,
-        ThumbprintHash::SHA384 => &digest::SHA384,
-        ThumbprintHash::SHA512 => &digest::SHA512,
+    let output = match hash {
+        ThumbprintHash::SHA256 => digest::digest::<digest::Sha256>(data).as_ref().to_vec(),
+        ThumbprintHash::SHA384 => digest::digest::<digest::Sha384>(data).as_ref().to_vec(),
+        ThumbprintHash::SHA512 => digest::digest::<digest::Sha512>(data).as_ref().to_vec(),
         _ => return Err(ErrorKind::InvalidAlgorithm.into()),
     };
-    Ok(digest::digest(algorithm, data).as_ref().to_vec())
+    Ok(output)
 }

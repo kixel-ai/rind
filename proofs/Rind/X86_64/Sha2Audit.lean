@@ -6,9 +6,9 @@ public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# The digest, HMAC and HKDF APIs over SHA-2
+# The HMAC and HKDF APIs over SHA-2
 
-`DigestApi`, `HmacApi` and `Hkdf` prove their theorems for every algorithm at
+`HmacApi` and `Hkdf` prove their theorems for every algorithm at
 once, so on x86_64 they assume SHA-1's block functions (`Sha1Blocks`), which
 nothing proves yet. These are the same theorems for SHA-2 alone, with VG's key
 setup supplied by `hmacVg`. They assume only that the entry checks pass and that
@@ -17,26 +17,6 @@ theorems again, with `hmacVg` beside them, and delete this module.
 -/
 
 namespace rind.x86_64.sha2
-
-/-! ## The digest API
-
-`sha512_family_digest` and `sha512_family_context` cover SHA-384 and SHA-512. -/
-
-theorem digest_spec (h : Sha256Blocks) (data : Slice U8) (hl : data.length ≤ maxInput) :
-    high.digest.digest .SHA256 data ⦃ d =>
-      outLen d.id = 32 ∧ digestBytes d = sha256.hash (bv data.val) ⦄ :=
-  x86_64.digest_spec .SHA256 ⟨.inr rfl, h.entry, h⟩ data hl
-
-theorem digest_ctx_update_spec (h : Sha256Blocks) (p : List U8) (c : high.digest.Context)
-    (hc : CtxOf .SHA256 p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput) :
-    high.digest.Context.update c data ⦃ c' => CtxOf .SHA256 (p ++ data.val) c' ⦄ :=
-  x86_64.digest_ctx_update_spec .SHA256 ⟨.inr rfl, h.entry, h⟩ p c hc data hl
-
-theorem digest_ctx_finish_spec (h : Sha256Blocks) (p : List U8) (c : high.digest.Context)
-    (hc : CtxOf .SHA256 p c) (hl : p.length ≤ maxInput) :
-    high.digest.Context.finish c ⦃ d =>
-      outLen d.id = 32 ∧ digestBytes d = sha256.hash (bv p) ⦄ :=
-  x86_64.digest_ctx_finish_spec .SHA256 ⟨.inr rfl, h.entry, h⟩ p c hc hl
 
 /-! ## HMAC and HKDF -/
 
@@ -125,18 +105,7 @@ private theorem blockBound : 128 ≤ maxInput := Nat.le_trans (by decide) inputB
 private abbrev emptyInfo : Slice (Slice U8) := (Array.repeat 0#usize emptyBytes).to_slice
 
 variable (h256 : Sha256Checks) (h512 : RunsSha512)
-include h256
-
-theorem digest : hypotheses_of% sha2.digest_spec :=
-  ⟨sha256Blocks h256, emptyBytes, by decide, trivial⟩
-
-theorem digestUpdate : hypotheses_of% sha2.digest_ctx_update_spec :=
-  ⟨sha256Blocks h256, [], ⟨.SHA256, .Fresh⟩, ⟨rfl, rfl⟩, emptyBytes, by decide, trivial⟩
-
-theorem digestFinish : hypotheses_of% sha2.digest_ctx_finish_spec :=
-  ⟨sha256Blocks h256, [], ⟨.SHA256, .Fresh⟩, ⟨rfl, rfl⟩, by decide, trivial⟩
-
-include h512
+include h256 h512
 
 private theorem stream : ∃ s, StreamOf .HMAC_SHA512 [] [] s := by
   obtain ⟨k, hk⟩ := key (runsHmac512 h512)

@@ -270,13 +270,13 @@ theorem output_len_eq (i : high.digest.Id) :
     mid.sha2.Sha512_256Context.OUTPUT_SZ, mid.sha3.Sha3Context.OUTPUT_SZ]
 
 /-- The bytes a digest holds, as `as_ref` reads them. -/
-def digestBytes (d : high.digest.Digest) : List Byte :=
+def digestBytes (d : high.digest.RawDigest) : List Byte :=
   bv (d.value.val.take (outLen d.id))
 
 theorem digest_new_spec (a : high.digest.Id) (v : Slice U8) (hv : v.length = outLen a) :
-    high.digest.Digest.new a v ⦃ d => d.id = a ∧ digestBytes d = bv v.val ⦄ := by
+    high.digest.RawDigest.new a v ⦃ d => d.id = a ∧ digestBytes d = bv v.val ⦄ := by
   obtain ⟨n, hn, hnv, hn64⟩ := output_len_eq a
-  unfold high.digest.Digest.new high.digest.Digest.zeroed high.digest.Digest.as_mut
+  unfold high.digest.RawDigest.new high.digest.RawDigest.zeroed high.digest.RawDigest.as_mut
   simp only [hn, bind_ok]
   step*
   rcases x with ⟨sl, back⟩
@@ -287,13 +287,13 @@ theorem digest_new_spec (a : high.digest.Id) (v : Slice U8) (hv : v.length = out
   simp only [List.take_zero, List.nil_append, Nat.zero_add]
   rw [List.take_left' (by simp only [Slice.length] at hv; omega)]
 
-theorem digest_as_mut_spec (d : high.digest.Digest) :
-    high.digest.Digest.as_mut d ⦃ s back =>
+theorem digest_as_mut_spec (d : high.digest.RawDigest) :
+    high.digest.RawDigest.as_mut d ⦃ s back =>
       s.length = outLen d.id ∧ bv s.val = digestBytes d ∧
         ∀ s' : Slice U8, s'.length = outLen d.id →
           (back s').id = d.id ∧ digestBytes (back s') = bv s'.val ⦄ := by
   obtain ⟨n, hn, hnv, hn64⟩ := output_len_eq d.id
-  unfold high.digest.Digest.as_mut
+  unfold high.digest.RawDigest.as_mut
   simp only [hn, bind_ok]
   step*
   have hvl : (d.value.val).length = 64 := d.value.property
@@ -307,11 +307,11 @@ theorem digest_as_mut_spec (d : high.digest.Digest) :
     simp only [Slice.length] at hs'
     rw [← hs', this]
 
-theorem digest_as_ref_spec (d : high.digest.Digest) :
-    high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ s =>
+theorem digest_as_ref_spec (d : high.digest.RawDigest) :
+    high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ s =>
       s.length = outLen d.id ∧ bv s.val = digestBytes d ⦄ := by
   obtain ⟨n, hn, hnv, hn64⟩ := output_len_eq d.id
-  unfold high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref
+  unfold high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref
   simp only [hn, bind_ok]
   step*
   refine ⟨by rw [s_post1, hnv], ?_⟩

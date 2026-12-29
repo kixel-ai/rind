@@ -86,38 +86,40 @@ fn keys_shared_across_threads() {
     });
 }
 
-fn ecdsa_algorithms() -> [(
+type EcdsaAlgorithmCase = (
     &'static ecdsa::SigningAlgorithm,
     &'static ecdsa::VerificationAlgorithm,
-    &'static rind::digest::Algorithm,
-); 18] {
-    use rind::digest::{SHA256, SHA384, SHA512};
+    fn(&ecdsa::KeyPair, &ecdsa::PublicKey),
+);
+
+fn ecdsa_algorithms() -> [EcdsaAlgorithmCase; 18] {
+    use rind::digest::{Sha256, Sha384, Sha512};
     use rind::ecdsa::{sign, verify};
 
     macro_rules! case {
         ($name:ident, $hash:ident) => {
-            (&sign::$name, &verify::$name, &$hash)
+            (&sign::$name, &verify::$name, check_ecdsa_digest::<$hash>)
         };
     }
     [
-        case!(P256_SHA256_ASN1, SHA256),
-        case!(P256_SHA256_FIXED, SHA256),
-        case!(P256_SHA384_ASN1, SHA384),
-        case!(P256_SHA384_FIXED, SHA384),
-        case!(P256_SHA512_ASN1, SHA512),
-        case!(P256_SHA512_FIXED, SHA512),
-        case!(P384_SHA256_ASN1, SHA256),
-        case!(P384_SHA256_FIXED, SHA256),
-        case!(P384_SHA384_ASN1, SHA384),
-        case!(P384_SHA384_FIXED, SHA384),
-        case!(P384_SHA512_ASN1, SHA512),
-        case!(P384_SHA512_FIXED, SHA512),
-        case!(P521_SHA256_ASN1, SHA256),
-        case!(P521_SHA256_FIXED, SHA256),
-        case!(P521_SHA384_ASN1, SHA384),
-        case!(P521_SHA384_FIXED, SHA384),
-        case!(P521_SHA512_ASN1, SHA512),
-        case!(P521_SHA512_FIXED, SHA512),
+        case!(P256_SHA256_ASN1, Sha256),
+        case!(P256_SHA256_FIXED, Sha256),
+        case!(P256_SHA384_ASN1, Sha384),
+        case!(P256_SHA384_FIXED, Sha384),
+        case!(P256_SHA512_ASN1, Sha512),
+        case!(P256_SHA512_FIXED, Sha512),
+        case!(P384_SHA256_ASN1, Sha256),
+        case!(P384_SHA256_FIXED, Sha256),
+        case!(P384_SHA384_ASN1, Sha384),
+        case!(P384_SHA384_FIXED, Sha384),
+        case!(P384_SHA512_ASN1, Sha512),
+        case!(P384_SHA512_FIXED, Sha512),
+        case!(P521_SHA256_ASN1, Sha256),
+        case!(P521_SHA256_FIXED, Sha256),
+        case!(P521_SHA384_ASN1, Sha384),
+        case!(P521_SHA384_FIXED, Sha384),
+        case!(P521_SHA512_ASN1, Sha512),
+        case!(P521_SHA512_FIXED, Sha512),
     ]
 }
 
@@ -179,49 +181,63 @@ fn ecdsa_verification_matches_aws_lc_rs() {
 
 #[test]
 fn ecdsa_pins_the_digest_hash() {
+    for (signing, verification, check) in ecdsa_algorithms() {
+        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+        let parsed = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
+        check(&pair, &parsed);
+    }
+}
+
+fn check_ecdsa_digest<H: rind::digest::Algorithm>(
+    pair: &ecdsa::KeyPair,
+    parsed: &ecdsa::PublicKey,
+) {
     use rind::digest::{
-        self, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512, SHA512_256, legacy::SHA1,
+        legacy::{Md5, Sha1},
+        *,
     };
 
     use crate::unit::ct;
 
-    for (signing, verification, hash) in ecdsa_algorithms() {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let parsed = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
-        // ctgrind marks the key secret too. Only the hash identifier is public.
-        let mut message = [0xa5; 100];
-        ct::secret_slice(&mut message);
-        let digest = digest::digest(hash, &message);
-        let signature = ct::into_public(pair.sign_digest(&digest).unwrap());
-        let digest = ct::into_public(digest);
-        let message = ct::into_public(message);
-        parsed.verify(&message, signature.as_ref()).unwrap();
-        let signed_message = pair.sign(&message).unwrap();
-        parsed
-            .verify_digest(&digest, signed_message.as_ref())
-            .unwrap();
-        for algorithm in [
-            &SHA1,
-            &SHA512_256,
-            &SHA3_256,
-            &SHA3_384,
-            &SHA3_512,
-            &SHA256,
-            &SHA384,
-            &SHA512,
-        ] {
-            let other = digest::digest(algorithm, b"other");
-            let error = if core::ptr::eq(algorithm, hash) {
-                Error::BadSignature
-            } else {
-                assert_eq!(rejected(pair.sign_digest(&other)), Error::Unsupported);
-                Error::Unsupported
-            };
-            for key in [&parsed, pair.public_key()] {
-                assert_eq!(key.verify_digest(&other, signature.as_ref()), Err(error));
-            }
+    // ctgrind marks the key secret too. Only the hash identifier is public.
+    let mut message = [0xa5; 100];
+    ct::secret_slice(&mut message);
+    let hash = digest::<H>(&message);
+    let signature = ct::into_public(pair.sign_digest(&hash).unwrap());
+    let hash = ct::into_public(hash);
+    let message = ct::into_public(message);
+    parsed.verify(&message, signature.as_ref()).unwrap();
+    let signed_message = pair.sign(&message).unwrap();
+    parsed
+        .verify_digest(&hash, signed_message.as_ref())
+        .unwrap();
+
+    fn check<H: Algorithm, Other: Algorithm>(
+        pair: &ecdsa::KeyPair,
+        parsed: &ecdsa::PublicKey,
+        signature: &[u8],
+    ) {
+        use core::any::TypeId;
+        let other = digest::<Other>(b"other");
+        let error = if TypeId::of::<H>() == TypeId::of::<Other>() {
+            Error::BadSignature
+        } else {
+            assert_eq!(rejected(pair.sign_digest(&other)), Error::Unsupported);
+            Error::Unsupported
+        };
+        for key in [parsed, pair.public_key()] {
+            assert_eq!(key.verify_digest(&other, signature), Err(error));
         }
     }
+    check::<H, Md5>(pair, parsed, signature.as_ref());
+    check::<H, Sha1>(pair, parsed, signature.as_ref());
+    check::<H, Sha256>(pair, parsed, signature.as_ref());
+    check::<H, Sha384>(pair, parsed, signature.as_ref());
+    check::<H, Sha512>(pair, parsed, signature.as_ref());
+    check::<H, Sha512_256>(pair, parsed, signature.as_ref());
+    check::<H, Sha3_256>(pair, parsed, signature.as_ref());
+    check::<H, Sha3_384>(pair, parsed, signature.as_ref());
+    check::<H, Sha3_512>(pair, parsed, signature.as_ref());
 }
 
 #[cfg_attr(not(target_os = "none"), test)]

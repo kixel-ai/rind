@@ -23,14 +23,11 @@ triple = "armv7-unknown-linux-gnueabihf"
 # `Rind/Armv7/Sha512Entry.lean` states. `low::portable::curve25519`'s own
 # arithmetic is fiat-crypto's, whose contracts `Rind/Armv7/Curve25519/Fiat.lean`
 # states.
-# The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
-# below the function-pointer dispatch. They reach their streaming contexts,
-# padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts. MD5's digest API starts at its `Variant`
-# impl and the one-shot `finish_with` and reaches the portable Rust, as on
-# every target. HMAC starts at `HmacKey` and `Hmac`,
+# The digest API translates down to the same mid-level and low-level hashes
+# as on other targets, with the armv7 assembly wrappers below them.
+# HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
-# `Digest::ct_equal`, which `verify` compares tags with.
+# `RawDigest::ct_equal`, which `verify` compares tags with.
 # Translate Keccak-f dispatch and the integer lane conversions down to
 # the two assembly calls whose contracts come from HOL Light.
 # The NIST curves' Agree impls live in Armv7.Nist. Their other operations
@@ -40,12 +37,10 @@ triple = "armv7-unknown-linux-gnueabihf"
 name = "Armv7"
 args = [
     "sha3",
+    "digest",
     "--include crate::low::generic::keccak8",
     "--start-from crate::mid::xwing::combiner",
     "--start-from crate::mid::xwing::Ciphertext::from_slice",
-    "--start-from {impl crate::high::digest::Variant for crate::high::digest::Sha3_256Context}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::digest::Sha3_384Context}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::digest::Sha3_512Context}",
     "--start-from crate::low::arm::keccak1600_armv4::sha3_keccak_f1600",
     "--start-from crate::low::arm::keccak1600_armv4::sha3_keccak4_f1600",
     "--start-from crate::low::arm::keccak1600_armv4::sha3_keccak_nof4_f1600",
@@ -53,29 +48,18 @@ args = [
     "--opaque crate::low::arm::keccak1600_armv4::permute_interleaved",
     "--opaque crate::low::arm::keccak1600_armv4::permute_neon",
     "--start-from crate::error::Error",
-    "--start-from crate::high::digest::Context",
-    "--start-from {impl crate::high::digest::Variant for crate::high::hash::Sha384Context}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::hash::Sha512Context}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::digest::Sha512_256Context}",
     "--start-from {impl crate::high::hash::Hash for crate::high::hash::Sha384}",
     "--start-from {impl crate::high::hash::Hash for crate::high::hash::Sha512}",
     "--start-from crate::mid::sha2::Sha512_256Context::truncate",
-    "--start-from {impl crate::high::digest::Variant for crate::high::hash::Sha256Context}",
     "--start-from {impl crate::high::hash::Hash for crate::high::hash::Sha256}",
     "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}",
     "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}",
     "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::hash::Sha1Context}",
     "--start-from {impl crate::high::hash::Hash for crate::high::hash::LegacySha1}",
-    "--start-from {impl crate::high::digest::Variant for crate::high::digest::Md5Context}",
     "--start-from crate::mid::md5::Md5State::finish_with",
     "--start-from crate::high::hmac::HmacKey::_",
     "--start-from crate::high::hmac::Hmac::_",
     "--start-from {impl core::clone::Clone for crate::high::hmac::Hmac<_>}",
-    "--start-from {impl core::convert::AsRef for crate::high::digest::Digest}",
-    "--start-from crate::high::digest::Digest::ct_equal",
-    "--opaque crate::high::digest::Ops",
-    "--opaque crate::high::digest::Algorithm",
     "--start-from crate::high::asn1::ObjectId",
     "--start-from crate::high::sec1::Decoded",
     "--opaque crate::low",

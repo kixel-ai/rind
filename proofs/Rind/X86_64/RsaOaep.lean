@@ -45,7 +45,7 @@ theorem sha256_zeroed_output_spec :
     high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.zeroed_output
       ⦃ d => outLen d.id = 32 ⦄ := by
   simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID,
-    high.digest.Digest.zeroed, outLen]
+    high.digest.RawDigest.zeroed, outLen]
 
 /-! ## Slices -/
 

@@ -24,7 +24,7 @@ mod md5 {
 
     #[bench(args = HASH_SIZES, setup = rind_input)]
     fn rind(input: &Dit<Buf>) {
-        black_box(rind::digest::digest(&rind::digest::legacy::MD5, input));
+        let _ = black_box(rind::digest::digest::<rind::digest::legacy::Md5>(input));
     }
 
     /// The message, after checking verified-garbage's digest of it matches
@@ -33,7 +33,7 @@ mod md5 {
         let input = size.zeros();
         assert_eq!(
             verified_garbage_digest(&input).as_ref(),
-            rind::digest::digest(&rind::digest::legacy::MD5, &input).as_ref()
+            rind::digest::digest::<rind::digest::legacy::Md5>(&input).as_ref()
         );
         input
     }

@@ -102,7 +102,7 @@ fn check_heap_wiped(f: impl FnOnce()) {
     // On Darwin the ABI harness's mutex allocates on first lock. SHA-512
     // enters the trampoline before we count blocks owned by the key.
     #[cfg(target_vendor = "apple")]
-    let _ = rind::digest::digest(&rind::digest::SHA512, b"");
+    let _ = rind::digest::digest::<rind::digest::Sha512>(b"");
     let live = LIVE.get();
     HEAP.set(true);
     f();

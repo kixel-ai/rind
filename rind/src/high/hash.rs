@@ -3,7 +3,7 @@
 
 use core::ops::{Deref, DerefMut};
 
-use super::digest::{Digest, Id};
+use super::digest::{Id, RawDigest};
 use crate::low::UpdateBlocks;
 use crate::mid::{sha1, sha2};
 
@@ -48,7 +48,7 @@ impl DerefMut for HashBlock {
 /// A generic trait over supported hash functions.
 ///
 /// This exists so (eg.) HMAC may be generic. It is not exported: callers
-/// hash through [`crate::digest`] and name a hash by its algorithm constant.
+/// hash through [`crate::digest`] and name a hash by its marker type.
 pub(crate) trait Hash {
     /// The associated context type.
     type Context: HashContext;
@@ -71,16 +71,16 @@ pub(crate) trait Hash {
     fn new() -> Self::Context;
 
     /// Hash the given bytes (one-shot style) and return the output.
-    fn hash(bytes: &[u8]) -> Digest {
+    fn hash(bytes: &[u8]) -> RawDigest {
         Self::initial().finish_with(bytes)
     }
 
     /// Return a zeroed `HashBlock` of the correct size.
     fn zeroed_block() -> HashBlock;
 
-    /// Return a zeroed [`Digest`] of the correct size.
-    fn zeroed_output() -> Digest {
-        Digest::zeroed(Self::ID)
+    /// Return a zeroed [`RawDigest`] of the correct size.
+    fn zeroed_output() -> RawDigest {
+        RawDigest::zeroed(Self::ID)
     }
 }
 
@@ -99,17 +99,13 @@ pub(crate) trait SignatureHash: Hash {}
 ///
 /// Implemented on newtypes here rather than on the `mid` contexts:
 /// `admin/structure` names a trait impl's methods by the type's path, so
-/// an impl on a `mid` type returning [`Digest`] reads as `mid` using `high`.
+/// an impl on a `mid` type returning [`RawDigest`] reads as `mid` using `high`.
 pub(crate) trait HashContext: Clone {
     /// Hash the given `bytes`.
-    // `#[inline(always)]` in the block-buffered hashes, down through
-    // `Blockwise::update`, so `digest::Hashing::start` knows the buffer it
-    // just wrote is empty instead of loading back the count it stored, a
-    // load Zen 5 failed to forward.
     fn update(&mut self, bytes: &[u8]);
 
     /// Complete the computation.
-    fn finish(&self) -> Digest;
+    fn finish(&self) -> RawDigest;
 }
 
 /// A generic trait over a hash function's chaining value after whole blocks.
@@ -124,7 +120,7 @@ pub(crate) trait HashState: Clone {
     fn update_blocks(&mut self, blocks: &[u8]);
 
     /// The digest of the input so far followed by `message`, leaving this state as it was.
-    fn finish_with(&self, message: &[u8]) -> Digest;
+    fn finish_with(&self, message: &[u8]) -> RawDigest;
 
     /// A context continuing from this state.
     fn resume(&self) -> Self::Context;
@@ -166,8 +162,8 @@ impl HashContext for Sha1Context {
         self.0.update(bytes)
     }
 
-    fn finish(&self) -> Digest {
-        Digest::new(LegacySha1::ID, &self.0.finish())
+    fn finish(&self) -> RawDigest {
+        RawDigest::new(LegacySha1::ID, &self.0.finish())
     }
 }
 
@@ -181,8 +177,8 @@ impl HashState for Sha1State {
         self.0.update_blocks(blocks)
     }
 
-    fn finish_with(&self, message: &[u8]) -> Digest {
-        Digest::new(LegacySha1::ID, &self.0.finish_with(message))
+    fn finish_with(&self, message: &[u8]) -> RawDigest {
+        RawDigest::new(LegacySha1::ID, &self.0.finish_with(message))
     }
 
     fn resume(&self) -> Self::Context {
@@ -225,8 +221,8 @@ impl HashContext for Sha256Context {
         self.0.update(bytes)
     }
 
-    fn finish(&self) -> Digest {
-        Digest::new(Sha256::ID, &self.0.finish())
+    fn finish(&self) -> RawDigest {
+        RawDigest::new(Sha256::ID, &self.0.finish())
     }
 }
 
@@ -240,8 +236,8 @@ impl HashState for Sha256State {
         self.0.update_blocks(blocks)
     }
 
-    fn finish_with(&self, message: &[u8]) -> Digest {
-        Digest::new(Sha256::ID, &self.0.finish_with(message))
+    fn finish_with(&self, message: &[u8]) -> RawDigest {
+        RawDigest::new(Sha256::ID, &self.0.finish_with(message))
     }
 
     fn resume(&self) -> Self::Context {
@@ -289,8 +285,8 @@ impl HashContext for Sha384Context {
         self.0.update(bytes)
     }
 
-    fn finish(&self) -> Digest {
-        Digest::new(Sha384::ID, &self.0.finish())
+    fn finish(&self) -> RawDigest {
+        RawDigest::new(Sha384::ID, &self.0.finish())
     }
 }
 
@@ -304,8 +300,8 @@ impl HashState for Sha384State {
         self.0.update_blocks(blocks)
     }
 
-    fn finish_with(&self, message: &[u8]) -> Digest {
-        Digest::new(
+    fn finish_with(&self, message: &[u8]) -> RawDigest {
+        RawDigest::new(
             Sha384::ID,
             &sha2::Sha384Context::truncate(&self.0.finish_with(message)),
         )
@@ -356,8 +352,8 @@ impl HashContext for Sha512Context {
         self.0.update(bytes)
     }
 
-    fn finish(&self) -> Digest {
-        Digest::new(Sha512::ID, &self.0.finish())
+    fn finish(&self) -> RawDigest {
+        RawDigest::new(Sha512::ID, &self.0.finish())
     }
 }
 
@@ -371,8 +367,8 @@ impl HashState for Sha512State {
         self.0.update_blocks(blocks)
     }
 
-    fn finish_with(&self, message: &[u8]) -> Digest {
-        Digest::new(Sha512::ID, &self.0.finish_with(message))
+    fn finish_with(&self, message: &[u8]) -> RawDigest {
+        RawDigest::new(Sha512::ID, &self.0.finish_with(message))
     }
 
     fn resume(&self) -> Self::Context {

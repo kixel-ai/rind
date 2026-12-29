@@ -9,7 +9,7 @@ use sha1::Digest;
 pub(super) fn check(op: Operation) {
     match op {
         Operation::Md5(steps) => {
-            let mut ours = rind::digest::Context::new(&rind::digest::legacy::MD5);
+            let mut ours = rind::digest::Context::<rind::digest::legacy::Md5>::new();
             let mut message = Vec::new();
             for s in steps {
                 match s {
@@ -40,7 +40,7 @@ pub(super) fn check(op: Operation) {
         }
         Operation::Sha1(steps) => {
             let mut left = digest::Context::new(&digest::SHA1_FOR_LEGACY_USE_ONLY);
-            let mut right = rind::digest::Context::new(&rind::digest::legacy::SHA1);
+            let mut right = rind::digest::Context::<rind::digest::legacy::Sha1>::new();
             let mut independent = sha1::Sha1::new();
 
             for s in steps {

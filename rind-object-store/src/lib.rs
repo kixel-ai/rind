@@ -35,9 +35,9 @@ struct Provider;
 impl CryptoProvider for Provider {
     fn digest(&self, algorithm: DigestAlgorithm) -> Result<Box<dyn DigestContext>> {
         match algorithm {
-            DigestAlgorithm::Sha256 => Ok(Box::new(Context::new(digest::Context::new(
-                &digest::SHA256,
-            )))),
+            DigestAlgorithm::Sha256 => Ok(Box::new(Context::new(
+                digest::Context::<digest::Sha256>::new(),
+            ))),
             other => Err(unsupported(other)),
         }
     }
@@ -74,15 +74,15 @@ impl<T, O> Context<T, O> {
     }
 }
 
-// object_store leaves use after `finish` to the provider. Finishing a clone
+// object_store leaves use after `finish` to the provider. Reading the running hash
 // keeps every call defined (a running hash) without a panic path.
-impl DigestContext for Context<digest::Context, digest::Digest> {
+impl DigestContext for Context<digest::Context<digest::Sha256>, digest::Digest<digest::Sha256>> {
     fn update(&mut self, data: &[u8]) {
         self.state.update(data);
     }
 
     fn finish(&mut self) -> Result<&[u8]> {
-        let output: &digest::Digest = self.output.insert(self.state.clone().finish());
+        let output: &digest::Digest<digest::Sha256> = self.output.insert(self.state.fork_finish());
         Ok(output.as_ref())
     }
 }

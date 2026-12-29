@@ -11,32 +11,31 @@ pub(crate) static HASH: Hasher = Hasher;
 
 impl HashProvider for Hasher {
     fn create_hash(&self, algorithm: HashAlgorithm) -> Box<dyn dimpl::crypto::HashContext> {
-        let algorithm = match algorithm {
-            HashAlgorithm::SHA256 => &digest::SHA256,
-            HashAlgorithm::SHA384 => &digest::SHA384,
+        match algorithm {
+            HashAlgorithm::SHA256 => Box::new(Running(digest::Context::<digest::Sha256>::new())),
+            HashAlgorithm::SHA384 => Box::new(Running(digest::Context::<digest::Sha384>::new())),
             _ => {
                 unreachable!("dimpl asks only for a suite's hash, and no suite uses {algorithm:?}")
             }
-        };
-        Box::new(Running(digest::Context::new(algorithm)))
+        }
     }
 }
 
-struct Running(digest::Context);
+struct Running<H: digest::Algorithm>(digest::Context<H>);
 
-impl fmt::Debug for Running {
+impl<H: digest::Algorithm> fmt::Debug for Running<H> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Running").finish_non_exhaustive()
     }
 }
 
-impl dimpl::crypto::HashContext for Running {
+impl<H: digest::Algorithm> dimpl::crypto::HashContext for Running<H> {
     fn update(&mut self, data: &[u8]) {
         self.0.update(data);
     }
 
     fn clone_and_finalize(&self, out: &mut Buf) {
-        let digest = self.0.clone().finish();
+        let digest = self.0.fork_finish();
         out.clear();
         out.extend_from_slice(digest.as_ref());
     }

@@ -15,7 +15,7 @@ fn rind_input(size: Size) -> Dit<Buf> {
 
 /// Each SHA-3 hash's rows.
 macro_rules! rows {
-    ($alg:ident, $rustcrypto:ty, $libcrux:path, $openssl:literal, $len:literal, $vg:ty) => {
+    ($alg:ident, $rind:ident, $rustcrypto:ty, $libcrux:path, $openssl:literal, $len:literal, $vg:ty) => {
         #[bench(args = HASH_SIZES, setup = input)]
         fn aws_lc_rs(input: &[u8]) {
             black_box(aws_lc_rs::digest::digest(&aws_lc_rs::digest::$alg, input));
@@ -33,7 +33,7 @@ macro_rules! rows {
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
         fn rind(input: &Dit<Buf>) {
-            black_box(rind::digest::digest(&rind::digest::$alg, input));
+            let _ = black_box(rind::digest::digest::<rind::digest::$rind>(input));
         }
 
         /// The fetched digest and message, after checking OpenSSL's digest of
@@ -42,7 +42,7 @@ macro_rules! rows {
         fn openssl_input(size: Size) -> (ossl_evp::Digest<$len>, Buf) {
             let mut digest = ossl_evp::Digest::new($openssl);
             let input = size.zeros();
-            let expected = rind::digest::digest(&rind::digest::$alg, &input);
+            let expected = rind::digest::digest::<rind::digest::$rind>(&input);
             assert_eq!(digest.hash(&input), expected.as_ref());
             assert_eq!(digest.hash(&input), expected.as_ref());
             (digest, input)
@@ -60,7 +60,7 @@ macro_rules! rows {
             let input = size.zeros();
             assert_eq!(
                 verified_garbage_digest(&input).as_ref(),
-                rind::digest::digest(&rind::digest::$alg, &input).as_ref()
+                rind::digest::digest::<rind::digest::$rind>(&input).as_ref()
             );
             input
         }
@@ -83,6 +83,7 @@ mod sha3_256 {
 
     rows!(
         SHA3_256,
+        Sha3_256,
         sha3::Sha3_256,
         libcrux_sha3::sha256,
         c"SHA3-256",
@@ -98,6 +99,7 @@ mod sha3_384 {
 
     rows!(
         SHA3_384,
+        Sha3_384,
         sha3::Sha3_384,
         libcrux_sha3::sha384,
         c"SHA3-384",
@@ -113,6 +115,7 @@ mod sha3_512 {
 
     rows!(
         SHA3_512,
+        Sha3_512,
         sha3::Sha3_512,
         libcrux_sha3::sha512,
         c"SHA3-512",

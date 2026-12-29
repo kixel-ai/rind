@@ -80,6 +80,24 @@ rest on axioms of its own.
 
 #bv_axioms sha1_hash aapcs64_call.sha1
 
+/-- info: rind.aarch64.witness.sha1Digest witnesses rind.aarch64.sha1_digest_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha1_digest_spec using witness.sha1Digest
+
+#bv_axioms sha1_digest_spec aapcs64_call.sha1
+
+/-- info: rind.aarch64.witness.sha1Context witnesses rind.aarch64.sha1_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha1_context using witness.sha1Context
+
+#bv_axioms sha1_context aapcs64_call.sha1
+
 /-- info: rind.aarch64.witness.sha256Sign witnesses rind.aarch64.hmac_sha256_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -144,7 +162,7 @@ rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_spec using witness.digest256
 
-#bv_axioms digest_spec aapcs64_call.sha1 aapcs64_call.sha256
+#bv_axioms digest_spec aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.digestNew witnesses rind.aarch64.digest_ctx_new_spec; outside facts: [] -/
 #guard_msgs in
@@ -161,7 +179,7 @@ rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_ctx_update_spec using witness.digestUpdate
 
-#bv_axioms digest_ctx_update_spec aapcs64_call.sha1 aapcs64_call.sha256
+#bv_axioms digest_ctx_update_spec aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.digestFinish witnesses rind.aarch64.digest_ctx_finish_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -170,5 +188,5 @@ rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_ctx_finish_spec using witness.digestFinish
 
-#bv_axioms digest_ctx_finish_spec aapcs64_call.sha1 aapcs64_call.sha256
+#bv_axioms digest_ctx_finish_spec aapcs64_call.sha256
 

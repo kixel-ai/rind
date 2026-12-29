@@ -10,13 +10,13 @@ fn main() {
 #[path = "support/hash.rs"]
 mod hash;
 #[cfg(unix)]
-hash!(sha256, EVP_sha256, rind::digest::SHA256);
+hash!(sha256, EVP_sha256, rind::digest::Sha256);
 #[cfg(unix)]
-hash!(sha384, EVP_sha384, rind::digest::SHA384);
+hash!(sha384, EVP_sha384, rind::digest::Sha384);
 #[cfg(unix)]
-hash!(sha512, EVP_sha512, rind::digest::SHA512);
+hash!(sha512, EVP_sha512, rind::digest::Sha512);
 #[cfg(unix)]
-hash!(sha512_256, EVP_sha512_256, rind::digest::SHA512_256);
+hash!(sha512_256, EVP_sha512_256, rind::digest::Sha512_256);
 #[cfg(unix)]
 mod sha256_updates {
     use rind_bench_common::{Buf, Size};
@@ -42,7 +42,7 @@ mod sha256_updates {
         let input = (Buf::zeros(4096), chunk.len);
         assert_eq!(
             boringssl(&input),
-            rind::digest::digest(&rind::digest::SHA256, &input.0).as_ref()
+            rind::digest::digest::<rind::digest::Sha256>(&input.0).as_ref()
         );
         input
     }

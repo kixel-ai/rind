@@ -7,7 +7,7 @@
 
 use core::fmt;
 
-use super::digest::Digest;
+use super::digest::RawDigest;
 use super::hash::{Hash, HashContext, HashState, LegacySha1, Sha256, Sha384, Sha512};
 use crate::Error;
 use crate::low::{Entry, ZeroableRef, zeroable, zeroise_value};
@@ -76,7 +76,7 @@ impl<H: Hash> HmacKey<H> {
     }
 
     /// The tag of `message`, finished straight from the keyed states.
-    pub(crate) fn sign(&self, message: &[u8]) -> Digest {
+    pub(crate) fn sign(&self, message: &[u8]) -> RawDigest {
         let inner = self.inner.finish_with(message);
         self.outer.finish_with(inner.as_ref())
     }
@@ -87,7 +87,7 @@ impl<H: Hash> HmacKey<H> {
         clippy::indexing_slicing,
         reason = "t and u are digests of H, so sum.len() = u.len() and i < sum.len()"
     )]
-    fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut RawDigest, iterations: u32) {
         let mut u = *t;
         for _ in 1..iterations {
             u = self.sign(u.as_ref());
@@ -113,13 +113,13 @@ impl<H: Hash> HmacKey<H> {
 impl HmacKey<Sha256> {
     /// [`HmacKey::chain`] on SHA-256's states: each round's message is the
     /// previous 32-byte tag, finished straight from the keyed states with no
-    /// [`Digest`] between them, which on x86_64's SHA extensions takes a
+    /// [`RawDigest`] between them, which on x86_64's SHA extensions takes a
     /// sixth less time.
     #[expect(
         clippy::indexing_slicing,
         reason = "t is a SHA-256 digest, 32 bytes, and i < 32"
     )]
-    fn chain_sha256(&self, t: &mut Digest, iterations: u32) {
+    fn chain_sha256(&self, t: &mut RawDigest, iterations: u32) {
         let first = *t;
         let mut sum = [0u8; 32];
         sum.copy_from_slice(&first.as_ref()[..32]);
@@ -162,13 +162,13 @@ impl<H: Hash> Hmac<H> {
     /// Complete the HMAC signing operation.
     ///
     /// The HMAC output (sometimes called a "signature", or "tag") is returned.
-    pub(crate) fn finish(&self) -> Digest {
+    pub(crate) fn finish(&self) -> RawDigest {
         let inner = self.inner.finish();
         self.key.outer.finish_with(inner.as_ref())
     }
 
     /// Completes the HMAC signing operation, and starts a new message under the same key.
-    pub(crate) fn sign(&mut self) -> Digest {
+    pub(crate) fn sign(&mut self) -> RawDigest {
         let tag = self.finish();
         self.inner = self.key.inner.resume();
         tag
@@ -276,7 +276,7 @@ impl Key {
     // so memcheck reports a branch on undefined bytes. The cost is one call
     // per output block.
     #[inline(never)]
-    pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
+    pub(super) fn chain(&self, t: &mut RawDigest, iterations: u32) {
         self.0.chain(t, iterations)
     }
 
@@ -401,7 +401,7 @@ pub fn verify(key: &Key, data: &[u8], tag: &[u8]) -> Result<(), Error> {
 /// It has no `PartialEq`: check a peer's tag with [`verify`], never by comparing
 /// `as_ref()` with `==`, which leaks how much of a forgery matches.
 #[derive(Clone)]
-pub struct Tag(Digest);
+pub struct Tag(RawDigest);
 
 // The bytes stay out: a tag is secret where HMAC serves as a PRF.
 impl fmt::Debug for Tag {
@@ -431,7 +431,7 @@ enum Keyed {
 }
 
 impl Keyed {
-    fn sign(&self, data: &[u8]) -> Digest {
+    fn sign(&self, data: &[u8]) -> RawDigest {
         match self {
             Self::Sha1(key) => key.sign(data),
             Self::Sha256(key) => key.sign(data),
@@ -440,7 +440,7 @@ impl Keyed {
         }
     }
 
-    fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut RawDigest, iterations: u32) {
         match self {
             Self::Sha1(key) => key.chain(t, iterations),
             Self::Sha256(key) => key.chain(t, iterations),
@@ -501,7 +501,7 @@ impl Streaming {
     }
 
     /// The tag of the message so far, for callers that have entered.
-    pub(super) fn finish(&self) -> Digest {
+    pub(super) fn finish(&self) -> RawDigest {
         match &self.0 {
             Tagged::Sha1(hmac) => hmac.finish(),
             Tagged::Sha256(hmac) => hmac.finish(),
@@ -511,7 +511,7 @@ impl Streaming {
     }
 
     /// The tag of the message, restarting under the same key, for callers that have entered.
-    fn sign(&mut self) -> Digest {
+    fn sign(&mut self) -> RawDigest {
         match &mut self.0 {
             Tagged::Sha1(hmac) => hmac.sign(),
             Tagged::Sha256(hmac) => hmac.sign(),
@@ -533,7 +533,7 @@ trait HmacHash: Hash + Sized + 'static {
     fn tagged(hmac: Tagging<Self>) -> Tagged;
 
     /// PBKDF2's rounds: [`HmacKey::chain`], or one of this hash's own.
-    const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32);
+    const CHAIN: fn(&HmacKey<Self>, &mut RawDigest, u32);
 }
 
 macro_rules! hmac_hash {
@@ -549,7 +549,7 @@ macro_rules! hmac_hash {
                 Tagged::$variant(hmac)
             }
 
-            const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32) = $chain;
+            const CHAIN: fn(&HmacKey<Self>, &mut RawDigest, u32) = $chain;
         }
     };
 }
@@ -568,9 +568,9 @@ struct Keying<H: HmacHash> {
 
 struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
-    sign: fn(&HmacKey<H>, &[u8]) -> Digest,
+    sign: fn(&HmacKey<H>, &[u8]) -> RawDigest,
     start: fn(&HmacKey<H>) -> Tagged,
-    chain: fn(&HmacKey<H>, &mut Digest, u32),
+    chain: fn(&HmacKey<H>, &mut RawDigest, u32),
 }
 
 // Not derived, as for `HmacKey`.
@@ -601,7 +601,7 @@ impl<H: HmacHash> Keying<H> {
         })
     }
 
-    fn sign(&self, data: &[u8]) -> Digest {
+    fn sign(&self, data: &[u8]) -> RawDigest {
         (self.ops.get().sign)(&self.key, data)
     }
 
@@ -609,7 +609,7 @@ impl<H: HmacHash> Keying<H> {
         (self.ops.get().start)(&self.key)
     }
 
-    fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut RawDigest, iterations: u32) {
         (self.ops.get().chain)(&self.key, t, iterations)
     }
 }
@@ -623,8 +623,8 @@ struct Tagging<H: HmacHash> {
 
 struct TagOps<H: HmacHash> {
     update: fn(&mut Hmac<H>, &[u8]),
-    finish: fn(&Hmac<H>) -> Digest,
-    sign: fn(&mut Hmac<H>) -> Digest,
+    finish: fn(&Hmac<H>) -> RawDigest,
+    sign: fn(&mut Hmac<H>) -> RawDigest,
 }
 
 // Not derived, as for `HmacKey`.
@@ -659,11 +659,11 @@ impl<H: HmacHash> Tagging<H> {
         (self.ops.get().update)(&mut self.hmac, data)
     }
 
-    fn finish(&self) -> Digest {
+    fn finish(&self) -> RawDigest {
         (self.ops.get().finish)(&self.hmac)
     }
 
-    fn sign(&mut self) -> Digest {
+    fn sign(&mut self) -> RawDigest {
         (self.ops.get().sign)(&mut self.hmac)
     }
 }

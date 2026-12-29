@@ -36,10 +36,6 @@ Amended 2026-12-27 (maintainer, `/quest-plan` PR audit): ✅ promoted from `m4/a
 
 - linux - Lean proof checking and Aeneas extraction run on Linux (`azure-x64` or `azure-arm`)
 
-## Required
-
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces typed `digest::Digest<H>` and `digest::Algorithm` markers that `ecdsa::Scheme::Hash` binds to
-
 ## Related
 
 - [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - Slice 3 now excludes ECDSA in favor of this quest

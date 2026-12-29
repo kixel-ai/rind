@@ -796,60 +796,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms key_sha512_closed
 
-/-- info: rind.x86_64.witness.sha2.digest witnesses rind.x86_64.sha2.digest_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness sha2.digest_spec using witness.sha2.digest
-
-/-- info: 'rind.x86_64.sha2.digest_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
- sysv_x86_64_call.sha256,
- sysv_x86_64_call.sha256nohw] -/
-#guard_msgs in
-#print axioms sha2.digest_spec
-
-/-- info: rind.x86_64.witness.sha2.digestUpdate witnesses rind.x86_64.sha2.digest_ctx_update_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness sha2.digest_ctx_update_spec using witness.sha2.digestUpdate
-
-/-- info: 'rind.x86_64.sha2.digest_ctx_update_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
- sysv_x86_64_call.sha256,
- sysv_x86_64_call.sha256nohw] -/
-#guard_msgs in
-#print axioms sha2.digest_ctx_update_spec
-
-/-- info: rind.x86_64.witness.sha2.digestFinish witnesses rind.x86_64.sha2.digest_ctx_finish_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness sha2.digest_ctx_finish_spec using witness.sha2.digestFinish
-
-/-- info: 'rind.x86_64.sha2.digest_ctx_finish_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
- sysv_x86_64_call.sha256,
- sysv_x86_64_call.sha256nohw] -/
-#guard_msgs in
-#print axioms sha2.digest_ctx_finish_spec
-
 /-- info: rind.x86_64.witness.sha2.newKey witnesses rind.x86_64.sha2.key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,

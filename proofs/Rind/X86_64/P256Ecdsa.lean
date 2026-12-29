@@ -2174,8 +2174,8 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St)
     (key : high.ecdsa.VerifyingKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
-    (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
+    (d : high.digest.RawDigest) (hd : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
     high.ecdsa.VerifyingKey.verify P256C hinst key msg sig ⦃ r => ecdsaVerifyOutcome Q dg.val sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify
   step
@@ -2472,8 +2472,8 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
     (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 32#usize)
     (key : high.ecdsa.SigningKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (hd : scNat key.private_key.scalar < n256)
-    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.RawDigest) (hhash : hinst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P256C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 32) % n256) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.rfc6979_sign_with_random
@@ -2569,8 +2569,8 @@ theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP256) (hfill : getrandom.Returns 1
     {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 32#usize)
     (key : high.ecdsa.SigningKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (hd : scNat key.private_key.scalar < n256)
-    (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
+    (msg sig dg : Slice U8) (d : high.digest.RawDigest) (hhash : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
     high.ecdsa.SigningKey.sign P256C hinst key msg sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 32) % n256) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill

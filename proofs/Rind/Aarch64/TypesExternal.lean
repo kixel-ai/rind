@@ -1,13 +1,10 @@
 module
 public import Aeneas
-public import Rind.Aarch64.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the aarch64 translation leaves opaque. `Rind.Aarch64.Dispatch`,
-`Rind.Aarch64.DigestDispatch`, and `Rind.Aarch64.AeadDispatch` model the last
-six, and `Rind.Aarch64.DigestAlgorithm` `Algorithm`. -/
+/-! The rind types the aarch64 translation leaves opaque. -/
 
 namespace rind.aarch64
 
@@ -46,10 +43,5 @@ opaque low.aarch64.cpu.HaveCryptoExt : Type
 /-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
 that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
-
-/-- A hash's context functions, as `Rind.Aarch64.DigestDispatch` models them:
-nothing, since `Hashing::start` builds the only one, of `C`'s own
-`HashContext` functions, which the model calls directly. -/
-@[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 
 end rind.aarch64

@@ -46,20 +46,28 @@ private theorem blocks (h : HashChecks) : Sha256Blocks := sha256Blocks h.1 h.2.1
 private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
 private theorem blockBound : 64 ≤ maxInput := by unfold maxInput; scalar_tac
 
-theorem sha256Digest (h : HashChecks) : hypotheses_of% sha256_digest :=
+theorem sha1Digest (h : HashChecks) : hypotheses_of% sha1_digest_spec :=
   ⟨blocks h, emptyBytes, by decide, by decide, trivial⟩
 
-theorem sha256Update (h : HashChecks) : hypotheses_of% sha256_context_update :=
-  ⟨blocks h, [], { algorithm := .SHA256, state := .Fresh }, ⟨rfl, rfl⟩, emptyBytes, by decide, by decide, trivial⟩
+theorem sha1Context (h : HashChecks) : hypotheses_of% sha1_context :=
+  ⟨blocks h, [], by decide, by simp, trivial⟩
 
-theorem sha256Finish (h : HashChecks) : hypotheses_of% sha256_context_finish :=
-  ⟨blocks h, [], { algorithm := .SHA256, state := .Fresh }, ⟨rfl, rfl⟩, by decide, trivial⟩
+theorem sha256Digest (h : HashChecks) : hypotheses_of% digest_spec :=
+  ⟨blocks h, emptyBytes, by decide, by decide, trivial⟩
+
+theorem sha256Update (h : HashChecks) : hypotheses_of% digest_ctx_update_spec := by
+  obtain ⟨c, hc⟩ := WP.spec_exists digest_ctx_new_spec
+  exact ⟨blocks h, [], c, hc, emptyBytes, by decide, by decide, trivial⟩
+
+theorem sha256Finish (h : HashChecks) : hypotheses_of% digest_ctx_finish_spec := by
+  obtain ⟨c, hc⟩ := WP.spec_exists digest_ctx_new_spec
+  exact ⟨blocks h, [], c, hc, by decide, trivial⟩
 
 theorem digest (h : RunsSha512) : hypotheses_of% sha512_family_digest :=
-  ⟨h, .SHA512, _, rfl, emptyBytes, by decide, trivial⟩
+  ⟨h, emptyBytes, by decide, trivial⟩
 
 theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
-  ⟨h, .SHA512, _, rfl, [], by decide, by simp, trivial⟩
+  ⟨h, [], by decide, by simp, trivial⟩
 
 theorem hmacHash (h : HashChecks) : hypotheses_of% hmac_sha256_sign :=
   ⟨blocks h, emptyBytes, emptyBytes, by decide, by decide, blockBound, by decide, trivial⟩

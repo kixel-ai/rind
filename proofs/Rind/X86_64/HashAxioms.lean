@@ -164,7 +164,6 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256nohw] -/
 #guard_msgs in
@@ -189,8 +188,6 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Quot.sound,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256nohw] -/
 #guard_msgs in
@@ -208,7 +205,6 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256nohw] -/
 #guard_msgs in

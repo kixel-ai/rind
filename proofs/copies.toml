@@ -258,7 +258,7 @@ modules = [
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApi.FunsExternal",
   "ChaChaApi.TypesExternal", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
-  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch", "EcdsaPanicFree", "EcdsaPublicKey",
+  "DerLink", "DigestApi", "EcdsaDispatch", "EcdsaPanicFree", "EcdsaPublicKey",
   "GcmKey", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
   "HmacApi", "HmacDispatch", "Hpke", "HpkeSetup", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "KeyLoad",
   "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
@@ -396,7 +396,7 @@ rename = {}
 from = "X86_64"
 to = "Portable"
 modules = [
-  "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestAlgorithm", "DigestApi", "DigestDispatch",
+  "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestApi",
   "HashWitnesses", "Hkdf", "Hmac", "HmacApi", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "Md5", "Pbkdf2",
   "QuicDispatch", "Sha", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context",
 ]
@@ -632,9 +632,10 @@ from = "Portable"
 to = "Mcu"
 modules = [
   "AesKey", "AesModesLow", "AesModesWitnesses", "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "CtEqual",
-  "CtEqualBindings", "DigestAlgorithm", "DigestApi", "DigestDispatch", "Entry", "GcmPanicFree", "GcmWitnesses",
+  "CtEqualBindings", "DigestApi", "Entry", "GcmPanicFree", "GcmWitnesses",
+  "Keccak", "KeccakDispatch",
   "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Md5", "QuicDispatch", "Sha", "Sha1Compress", "Sha256Compress",
-  "Sha256Witnesses", "Sha512", "Sha512Context", "VgHmac",
+  "Sha256Witnesses", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
 ]
 
 [[copy]]
@@ -693,7 +694,8 @@ from = "X86_64"
 to = "Armv7"
 modules = [
   "AeadDispatch", "AeadVec", "AgreementApi", "AgreementKeyWitnesses", "AesQuicDispatch", "Blockwise", "ChaCha20",
-  "ChaChaQuic", "ChaChaWitnesses", "CipherConstants", "DerDecode", "DerLink", "DigestAlgorithm", "DigestDispatch",
+  "DigestApi",
+  "ChaChaQuic", "ChaChaWitnesses", "CipherConstants", "DerDecode", "DerLink",
   "GcmSealer", "Hkdf", "Hmac", "HmacDispatch", "Kdf.FunsExternal", "Kdf.TypesExternal", "Md5", "NistKeyWitnesses",
   "P384Table", "QuicDispatch", "Rfc6979", "Rng", "Sha", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
   "X25519Agreement", "X25519Bytes",

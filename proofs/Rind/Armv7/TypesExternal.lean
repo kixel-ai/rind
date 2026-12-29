@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Rind.Armv7.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -13,9 +12,6 @@ opaque low.entry.Entry : Type
 /-- The data-independent timing guard, which ML-DSA enters and which does
 nothing on armv7. The API theorems assume entry returns. -/
 opaque low.mcdt.Mcdt : Type
-
-/-- A hash context's own functions, called directly by `DigestDispatch`. -/
-@[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 
 /-- The token that the CPU has the crypto extension. -/
 opaque low.arm.cpu.HaveCryptoExt : Type

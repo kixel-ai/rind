@@ -389,19 +389,9 @@
   "own: the same as `CurveIfma`, under the name x86_64's proofs share",
   "rind/src/low/aarch64/curve25519_ifma.rs::Curve25519Ifma::check",
 ]
-"Rind.*.Sha3:rind.*.Sha3ContextHashed" = [
-  "own: what a digest context holds, through `Sha3StateHashed`",
-  "rind/src/high/digest.rs::Context",
-  "rind/src/high/digest.rs::Computation",
-]
 "Rind.*.Sha3:rind.*.Sha3Hashed" = [
   "own: what a SHA-3 context holds, through `SpongeAbsorbed`",
   "rind/src/mid/sha3.rs::Sha3Context",
-]
-"Rind.*.Sha3:rind.*.Sha3StateHashed" = [
-  "own: what a digest context's state holds, through `Sha3Hashed`",
-  "rind/src/high/digest.rs::State",
-  "rind/src/high/digest.rs::Active",
 ]
 "Rind.*.Sha3:rind.*.SpongeAbsorbed" = [
   "own: rind's partly absorbed sponge, in the terms of the spec",
@@ -411,12 +401,6 @@
 "Rind.*.Sha3:rind.*.sbl" = [
   "own: `stateBytes` of the translation's lanes",
   "FIPS 202, section 3.1.2",
-]
-"Rind.*.Sha3:rind.*.sha3Family" = [
-  "FIPS 202, section 6.1",
-  "rind/src/high/digest.rs::SHA3_256",
-  "rind/src/high/digest.rs::SHA3_384",
-  "rind/src/high/digest.rs::SHA3_512",
 ]
 "Rind.*.Sha3:rind.*.zeros" = "FIPS 202, section 4, Algorithm 8 step 5"
 "Rind.*.Sha:rind.*.digestBytes" = [
@@ -473,41 +457,6 @@
 "Rind.*.DerLink:rind.*.oidOfDer" = "rind/src/high/asn1.rs::ObjectId"
 "Rind.*.DerLink:rind.*.oidToDer" = "rind/src/high/asn1.rs::ObjectId"
 "Rind.*.DerLink:rind.*.resultOfDer" = "rind/src/error.rs::Error"
-"Rind.*.DigestAlgorithm:rind.*.high.digest.Algorithm" = "rind/src/high/digest.rs::Algorithm"
-"Rind.*.DigestDispatch:rind.*.high.digest.Algorithm.hash" = [
-  "rind/src/high/digest.rs::MD5",
-  "rind/src/high/digest.rs::SHA1",
-  "rind/src/high/digest.rs::SHA256",
-  "rind/src/high/digest.rs::SHA384",
-  "rind/src/high/digest.rs::SHA512",
-  "rind/src/high/digest.rs::SHA512_256",
-  "rind/src/high/digest.rs::SHA3_256",
-  "rind/src/high/digest.rs::SHA3_384",
-  "rind/src/high/digest.rs::SHA3_512",
-  "rind/src/high/hash.rs::Hash::hash",
-]
-"Rind.*.DigestDispatch:rind.*.high.digest.Algorithm.start" = [
-  "rind/src/high/digest.rs::MD5",
-  "rind/src/high/digest.rs::SHA1",
-  "rind/src/high/digest.rs::SHA256",
-  "rind/src/high/digest.rs::SHA384",
-  "rind/src/high/digest.rs::SHA512",
-  "rind/src/high/digest.rs::SHA512_256",
-  "rind/src/high/digest.rs::SHA3_256",
-  "rind/src/high/digest.rs::SHA3_384",
-  "rind/src/high/digest.rs::SHA3_512",
-]
-"Rind.*.DigestDispatch:rind.*.high.digest.Context.finish" = "rind/src/high/digest.rs::Context::finish"
-"Rind.*.DigestDispatch:rind.*.high.digest.Context.finish_reset" = "rind/src/high/digest.rs::Context::finish_reset"
-"Rind.*.DigestDispatch:rind.*.high.digest.Context.new" = "rind/src/high/digest.rs::Context::new"
-"Rind.*.DigestDispatch:rind.*.high.digest.Context.update" = "rind/src/high/digest.rs::Context::update"
-"Rind.*.DigestDispatch:rind.*.high.digest.Hashing.finish" = "rind/src/high/digest.rs::Hashing::finish"
-"Rind.*.DigestDispatch:rind.*.high.digest.Hashing.start" = "rind/src/high/digest.rs::Hashing::start"
-"Rind.*.DigestDispatch:rind.*.high.digest.Hashing.update" = "rind/src/high/digest.rs::Hashing::update"
-"Rind.*.DigestDispatch:rind.*.high.digest.State.finish" = "rind/src/high/digest.rs::State::finish"
-"Rind.*.DigestDispatch:rind.*.high.digest.State.update" = "rind/src/high/digest.rs::State::update"
-"Rind.*.DigestDispatch:rind.*.high.digest.digest" = "rind/src/high/digest.rs::digest"
-"Rind.*.DigestDispatch:rind.*.high.digest.one_shot" = "rind/src/high/digest.rs::one_shot"
 "Rind.*.Nist.AssemblyExternal:rind.*.low.aarch64.bignum_add_p256.bignum_add_p256" = "rind/src/low/aarch64/bignum_add_p256.rs::bignum_add_p256"
 "Rind.*.Nist.AssemblyExternal:rind.*.low.aarch64.bignum_add_p384.bignum_add_p384" = "rind/src/low/aarch64/bignum_add_p384.rs::bignum_add_p384"
 "Rind.*.Nist.AssemblyExternal:rind.*.low.aarch64.bignum_add_p521.bignum_add_p521" = "rind/src/low/aarch64/bignum_add_p521.rs::bignum_add_p521"
@@ -599,11 +548,7 @@
 "Rind.*.Hash.FunsExternal:rind.*.low.x86_64.sha512.compress_avx2" = "rind/src/low/x86_64/sha512.rs::compress_avx2"
 "Rind.*.Hash.FunsExternal:rind.*.low.x86_64.sha512.compress_nohw" = "rind/src/low/x86_64/sha512.rs::compress_nohw"
 "Rind.*.Hash.FunsExternal:rind.*.low.x86_64.sha512.path" = "rind/src/low/x86_64/sha512.rs::path"
-"Rind.*.Hash.FunsExternal:rind.*.mid.sha3.Sha3Context.finish" = "rind/src/mid/sha3.rs::Sha3Context::finish"
-"Rind.*.Hash.FunsExternal:rind.*.mid.sha3.Sha3Context.new" = "rind/src/mid/sha3.rs::Sha3Context::new"
-"Rind.*.Hash.FunsExternal:rind.*.mid.sha3.Sha3Context.update" = "rind/src/mid/sha3.rs::Sha3Context::update"
 "Rind.*.Hash.FunsExternal:rind.*.sha512.addressAligned" = "rind/src/low/aarch64/sha512.rs::aligned::is_aligned"
-"Rind.*.TypesExternal:rind.*.high.digest.Ops" = "rind/src/high/digest.rs::Ops"
 "Rind.*.TypesExternal:rind.*.low.aarch64.cpu.HaveCryptoExt" = "rind/src/low/aarch64/cpu.rs::HaveCryptoExt"
 "Rind.*.TypesExternal:rind.*.low.aarch64.cpu.HaveSha3" = "rind/src/low/aarch64/cpu.rs::HaveSha3"
 "Rind.*.TypesExternal:rind.*.low.aarch64.curve25519_ifma.Curve25519Ifma" = "rind/src/low/aarch64/curve25519_ifma.rs::Curve25519Ifma"
@@ -619,7 +564,6 @@
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSha1" = "rind/src/low/x86_64/cpu.rs::HaveSha1"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSha256" = "rind/src/low/x86_64/cpu.rs::HaveSha256"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSsse3" = "rind/src/low/x86_64/cpu.rs::HaveSsse3"
-"Rind.*.TypesExternal:rind.*.mid.sha3.Sha3Context" = "rind/src/mid/sha3.rs::Sha3Context"
 "Rind.Core.Basic:core.option.Option.Insts.CoreCmpPartialEqOption.eq" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2441-L2450"
 "Rind.Core.Basic:core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2889-L2893"
 "Rind.Core.Basic:core.option.Option.Insts.CoreOpsTry_traitTry.branch" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2875-L2880"

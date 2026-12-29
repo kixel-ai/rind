@@ -192,7 +192,7 @@ variable (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte) (info : S
   /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
 
 /-- `t` holds HKDF-Expand's block `i`. -/
-def BlockIs (i : Nat) (t : high.digest.Digest) : Prop :=
+def BlockIs (i : Nat) (t : high.digest.RawDigest) : Prop :=
   outLen t.id = tagLen a ∧
     digestBytes t = hkdfT (hmacOf a) prk (bv (infoBytes info)) i
 
@@ -231,7 +231,7 @@ theorem finish_block_spec (ctx : high.hmac.Streaming) (p : List U8) (i : Nat) (c
 
 include hr hinfo /- armv7: hinfo32 -/ in
 /-- `Prk::next_block` replaces block `i` with block `i + 1`. -/
-theorem next_block_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (t : high.digest.Digest)
+theorem next_block_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (t : high.digest.RawDigest)
     (i : Nat) (ht : BlockIs a prk info i t) (c : U8) (hc : c.val = i + 1) :
     high.hkdf.Prk.next_block k info t c ⦃ t' => BlockIs a prk info (i + 1) t' ⦄ := by
   obtain ⟨htl, htb⟩ := ht
@@ -253,7 +253,7 @@ include hr hinfo /- armv7: hinfo32 -/ in
 /-- `Prk::write_blocks` fills `out` from `offset` on, given that it holds the
 blocks before `counter` and `block` is that one. -/
 theorem write_blocks_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (m : Nat) :
-    ∀ (i : Nat) (c : U8) (offset : Usize) (t : high.digest.Digest) (out : Slice U8),
+    ∀ (i : Nat) (c : U8) (offset : Usize) (t : high.digest.RawDigest) (out : Slice U8),
       out.length - offset.val = m → c.val = i + 1 → offset.val = i * tagLen a →
       offset.val ≤ out.length → out.length ≤ 255 * tagLen a → BlockIs a prk info (i + 1) t →
       (bv out.val).take (i * tagLen a) =

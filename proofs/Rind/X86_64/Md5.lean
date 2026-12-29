@@ -1,6 +1,5 @@
 module
-public import Rind.X86_64.Sha
-public import Rind.X86_64.DigestDispatch
+public import Rind.X86_64.DigestApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -584,120 +583,24 @@ theorem md5_ctx_finish_spec (hr : RunsMd5) (p : List U8) (c : mid.md5.Md5Context
   rw [hm, hqp] at this
   exact this
 
-/-! ## The digest API, `high::digest`, through the modelled dispatch -/
+/-! ## The translated digest API -/
 
-theorem md5_variant_new_spec :
-    high.digest.Md5Context.Insts.RindHighDigestVariant.NEW ⦃ c => Md5Ctx [] c ⦄ := by
-  unfold high.digest.Md5Context.Insts.RindHighDigestVariant.NEW
-  step with md5_ctx_new_spec as ⟨c, hc⟩
-  exact hc
+abbrev Md5Algorithm := high.digest.Md5.Insts.RindHighDigestAlgorithmArrayU816Md5Context
 
-/-- A digest of `b`, MD5's 16 bytes. -/
-theorem md5_digest_new_spec (output : Std.Array U8 16#usize) :
-    high.digest.Digest.new .Md5 (Array.to_slice output) ⦃ d =>
-      outLen d.id = 16 ∧ digestBytes d = bv output.val ⦄ := by
-  apply WP.spec_mono (digest_new_spec _ (Array.to_slice output) (by simp [outLen, Slice.length]))
-  rintro d ⟨hd1, hd2⟩
-  exact ⟨by rw [hd1]; rfl, by rw [hd2, Array.val_to_slice]⟩
-
-/-- MD5 in one call: `digest`'s bytes are RFC 1321's MD5 of `data`, for data
-of any length. -/
 theorem md5_digest_api_spec (hr : RunsMd5) (data : Slice U8) :
-    high.digest.digest .MD5 data ⦃ d =>
-      outLen d.id = 16 ∧ digestBytes d = md5.hash (bv data.val) ⦄ := by
-  have ⟨⟨e, he⟩, _⟩ := hr
-  unfold high.digest.digest high.digest.Algorithm.hash
-  rw [he, bind_ok]
+    high.digest.digest Md5Algorithm data ⦃ d => bv d.val = md5.hash (bv data.val) ⦄ := by
+  obtain ⟨e, he⟩ := hr.1
+  simp only [high.digest.digest, he, bind_ok,
+    high.digest.Md5.Insts.RindHighDigestOperationsArrayU816Md5Context.hash, Std.bind_assoc]
   step with md5_new_spec as ⟨s, hs⟩
   step with md5_finish_with_spec hr [] s data hs as ⟨out, hout⟩
-  apply WP.spec_mono (md5_digest_new_spec out)
-  rintro d ⟨hd1, hd2⟩
-  exact ⟨hd1, by rw [hd2, hout, List.nil_append]⟩
+  exact hout
 
-/-- A digest context's state, of MD5, that has been given `p`. -/
-def Md5StateOf (p : List U8) : high.digest.State → Prop
-  | .Fresh => p = []
-  | .Started (.Md5 h) => Md5Ctx p h.context
-  | _ => False
-
-/-- A digest context of MD5 that has been given `p`. -/
-def Md5CtxOf (p : List U8) (c : high.digest.Context) : Prop :=
-  c.algorithm = .MD5 ∧ Md5StateOf p c.state
-
-/-- `Context::new`. -/
-theorem md5_context_new_spec : high.digest.Context.new .MD5 ⦃ c => Md5CtxOf [] c ⦄ := by
-  simp [high.digest.Context.new, Md5CtxOf, Md5StateOf, WP.spec_ok]
-
-/-- `Context::update` adds `data` to what the context has been given, starting
-the hash on the first. -/
-theorem md5_context_update_spec (hr : RunsMd5) (p : List U8) (c : high.digest.Context)
-    (hc : Md5CtxOf p c) (data : Slice U8) :
-    high.digest.Context.update c data ⦃ c' => Md5CtxOf (p ++ data.val) c' ⦄ := by
-  obtain ⟨a, s⟩ := c
-  obtain ⟨rfl, hc⟩ := hc
-  unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [Md5StateOf] at hc
-  · subst hc
-    simp only [high.digest.Algorithm.start, high.digest.Hashing.start]
-    step with md5_variant_new_spec as ⟨c0, hc0⟩
-    simp only [high.digest.Md5Context.Insts.RindHighDigestVariant.state,
-      high.digest.Md5Context.Insts.RindHighHashHashContext.update, bind_ok]
-    step with md5_ctx_update_spec hr [] c0 data hc0 as ⟨c', hc'⟩
-    simpa [Md5CtxOf, Md5StateOf] using hc'
-  · simp only [high.digest.Md5Context.Insts.RindHighHashHashContext.update]
-    step with md5_ctx_update_spec hr p _ data hc as ⟨c', hc'⟩
-    simpa [Md5CtxOf, Md5StateOf] using hc'
-
-/-- `Context::finish` returns the digest of what the context has been given. -/
-theorem md5_context_finish_spec (hr : RunsMd5) (p : List U8) (c : high.digest.Context)
-    (hc : Md5CtxOf p c) :
-    high.digest.Context.finish c ⦃ d =>
-      outLen d.id = 16 ∧ digestBytes d = md5.hash (bv p) ⦄ := by
-  obtain ⟨a, s⟩ := c
-  obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [Md5StateOf] at hc
-  · subst hc
-    apply high.digest.Context.finish_fresh
-    apply WP.spec_mono (md5_digest_api_spec hr _)
-    rintro d ⟨h1, h2⟩
-    exact ⟨h1, by simpa using h2⟩
-  · have ⟨⟨e, he⟩, _⟩ := hr
-    unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
-    rw [he, bind_ok]
-    simp only [high.digest.Md5Context.Insts.RindHighHashHashContext.finish,
-      bind_ok, lift]
-    step with md5_ctx_finish_spec hr p _ hc as ⟨out, hout⟩
-    apply WP.spec_mono (digest_new_spec .Md5 (Array.to_slice out) (by simp [outLen, Slice.length]))
-    rintro d ⟨hd1, hd2⟩
-    exact ⟨by rw [hd1]; rfl, by rw [hd2, Array.val_to_slice, hout]⟩
-
-/-- Updating a context with each chunk in turn gives it their concatenation. -/
-theorem md5_context_updates_spec (hr : RunsMd5) (chunks : List (Slice U8))
-    (c : high.digest.Context) (p : List U8) (hc : Md5CtxOf p c) :
-    chunks.foldlM high.digest.Context.update c ⦃ c' =>
-      Md5CtxOf (p ++ chunks.flatMap (·.val)) c' ⦄ := by
-  induction chunks generalizing c p with
-  | nil =>
-    show (ok c : Result _) ⦃ c' => Md5CtxOf (p ++ []) c' ⦄
-    simpa [WP.spec_ok] using hc
-  | cons x xs ih =>
-    simp only [List.foldlM_cons, List.flatMap_cons]
-    step with md5_context_update_spec hr p c hc x as ⟨c', hc'⟩
-    apply WP.spec_mono (ih c' _ hc')
-    intro r hr
-    simpa [List.append_assoc] using hr
-
-/-- MD5 through a context: `Context::new`, an `update` with each of `chunks`
-in turn, and `finish` return RFC 1321's MD5 of their concatenation, for a
-message of any length. -/
 theorem md5_context_spec (hr : RunsMd5) (chunks : List (Slice U8)) :
-    (do
-      let c ← high.digest.Context.new .MD5
-      let c ← chunks.foldlM high.digest.Context.update c
-      high.digest.Context.finish c) ⦃ d =>
-      outLen d.id = 16 ∧ digestBytes d = md5.hash (bv (chunks.flatMap (·.val))) ⦄ := by
-  step with md5_context_new_spec as ⟨c, hc⟩
-  step with md5_context_updates_spec hr chunks c [] hc as ⟨c', hc'⟩
-  simpa using md5_context_finish_spec hr _ c' hc'
+    StreamResult Md5Algorithm chunks (fun bytes => bv bytes = md5.hash (bv (chunks.flatMap (·.val)))) := by
+  obtain ⟨e, he⟩ := hr.1
+  exact stream_result _ _ _ Md5Ctx rfl md5_ctx_new_spec
+    (fun m c b hc _ _ => md5_ctx_update_spec hr m c b hc)
+    (fun c hc => md5_ctx_finish_spec hr _ c hc) (by simp [he])
 
 end rind.x86_64

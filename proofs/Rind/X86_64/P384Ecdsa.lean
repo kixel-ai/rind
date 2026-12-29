@@ -1866,8 +1866,8 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St)
     (key : high.ecdsa.VerifyingKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
-    (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
+    (d : high.digest.RawDigest) (hd : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify P384C hinst key msg sig ⦃ r => ecdsaVerifyOutcome Q dg.val sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify
   step
@@ -2144,8 +2144,8 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 48#usize)
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
-    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.RawDigest) (hhash : hinst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P384C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.rfc6979_sign_with_random
@@ -2237,8 +2237,8 @@ theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
     {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 48#usize)
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
-    (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
+    (msg sig dg : Slice U8) (d : high.digest.RawDigest) (hhash : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.sign P384C hinst key msg sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill

@@ -402,17 +402,17 @@ def sha384E (msg : List U8) : Nat :=
 routine's contract, encodes `sha384E`'s integer. -/
 theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     ∃ d dg, Sha384Sig.HashInst.hash msg = ok d ∧
-      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 48) % n384 = sha384E msg.val := by
   obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.id = 48 ∧
       digestBytes d = sha384Bytes (bv msg.val) := by
     have h1 := (sha384_hashSpec hsha).hash_spec msg hm
     generalize Sha384Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
-  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.id ∧ bv dg.val = digestBytes d := by
     have h1 := digest_as_ref_spec d
-    generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
+    generalize high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
     cases r <;> simp_all
   refine ⟨d, dg, hd, hdg, ?_⟩
   have hdgv : dg.val = sha384 msg.val := by
@@ -660,8 +660,8 @@ theorem verifies_lt {Q : nist.Point} {e r s : Nat} (h : ecdsaP384Verifies Q e r 
 theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P384VerifyingKey)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
-    (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
+    (d : high.digest.RawDigest) (hd : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify_asn1 P384C hinst key msg sig ⦃ r =>
       ecdsaDerVerdict384 Q (beNat (dg.val.take 48) % n384) sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed high.ecdsa.der_to_fixed

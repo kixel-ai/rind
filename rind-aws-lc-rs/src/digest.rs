@@ -6,6 +6,8 @@
 
 use core::fmt;
 
+use rind::digest as typed;
+
 /// A hash function, chosen by one of this module's constants.
 pub struct Algorithm {
     /// The length of a digest, in bytes.
@@ -59,19 +61,6 @@ impl Algorithm {
     /// The length of a block the hash compresses at a time, in bytes.
     pub fn block_len(&self) -> usize {
         self.block_len
-    }
-
-    pub(crate) fn rind(&self) -> &'static rind::digest::Algorithm {
-        match self.id {
-            AlgorithmId::SHA1 => &rind::digest::legacy::SHA1,
-            AlgorithmId::SHA256 => &rind::digest::SHA256,
-            AlgorithmId::SHA384 => &rind::digest::SHA384,
-            AlgorithmId::SHA512 => &rind::digest::SHA512,
-            AlgorithmId::SHA512_256 => &rind::digest::SHA512_256,
-            AlgorithmId::SHA3_256 => &rind::digest::SHA3_256,
-            AlgorithmId::SHA3_384 => &rind::digest::SHA3_384,
-            AlgorithmId::SHA3_512 => &rind::digest::SHA3_512,
-        }
     }
 }
 
@@ -180,45 +169,17 @@ pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
     ctx.finish()
 }
 
-/// An in-progress hash computation; a clone forks it.
+/// An in-progress hash computation. A clone forks it.
 #[derive(Clone)]
 pub struct Context {
-    inner: rind::digest::Context,
+    inner: State,
     algorithm: &'static Algorithm,
-}
-
-impl Context {
-    /// Starts hashing with `algorithm`.
-    pub fn new(algorithm: &'static Algorithm) -> Self {
-        Self {
-            inner: rind::digest::Context::new(algorithm.rind()),
-            algorithm,
-        }
-    }
-
-    /// Adds `data` to the message.
-    pub fn update(&mut self, data: &[u8]) {
-        self.inner.update(data);
-    }
-
-    /// Returns the digest of the message.
-    pub fn finish(self) -> Digest {
-        Digest {
-            inner: self.inner.finish(),
-            algorithm: self.algorithm,
-        }
-    }
-
-    /// The algorithm this context hashes with.
-    pub fn algorithm(&self) -> &'static Algorithm {
-        self.algorithm
-    }
 }
 
 /// The output of a hash function.
 #[derive(Clone, Copy)]
 pub struct Digest {
-    inner: rind::digest::Digest,
+    pub(crate) inner: Output,
     algorithm: &'static Algorithm,
 }
 
@@ -227,17 +188,72 @@ impl Digest {
     pub fn algorithm(&self) -> &'static Algorithm {
         self.algorithm
     }
-
-    /// The rind digest, which rind signs and verifies.
-    pub(crate) fn signing(&self) -> &rind::digest::Digest {
-        &self.inner
-    }
 }
 
-impl AsRef<[u8]> for Digest {
-    fn as_ref(&self) -> &[u8] {
-        self.inner.as_ref()
-    }
+// The upstream API selects the hash at runtime. Keep that choice inside
+// the adapter and retain the caller's algorithm reference for accessors.
+macro_rules! hashes {
+    ($($id:ident => $hash:ident),+ $(,)?) => {
+        #[derive(Clone)]
+        enum State {
+            $($hash(typed::Context<$hash>)),+
+        }
+
+        #[derive(Clone, Copy)]
+        pub(crate) enum Output {
+            $($hash(typed::Digest<$hash>)),+
+        }
+
+        impl AsRef<[u8]> for Digest {
+            fn as_ref(&self) -> &[u8] {
+                match &self.inner {
+                    $(Output::$hash(d) => d.as_ref()),+
+                }
+            }
+        }
+
+        impl Context {
+            /// Starts hashing with `algorithm`.
+            pub fn new(algorithm: &'static Algorithm) -> Self {
+                let inner = match algorithm.id {
+                    $(AlgorithmId::$id => State::$hash(typed::Context::new())),+
+                };
+                Self { inner, algorithm }
+            }
+
+            /// Adds `data` to the message.
+            pub fn update(&mut self, data: &[u8]) {
+                match &mut self.inner {
+                    $(State::$hash(ctx) => ctx.update(data)),+
+                }
+            }
+
+            /// Returns the digest of the message.
+            pub fn finish(self) -> Digest {
+                let inner = match self.inner {
+                    $(State::$hash(ctx) => Output::$hash(ctx.finish())),+
+                };
+                Digest { inner, algorithm: self.algorithm }
+            }
+
+            /// The algorithm this context hashes with.
+            pub fn algorithm(&self) -> &'static Algorithm {
+                self.algorithm
+            }
+        }
+    };
+}
+
+use typed::{Sha3_256, Sha3_384, Sha3_512, Sha256, Sha384, Sha512, Sha512_256, legacy::Sha1};
+hashes! {
+    SHA1 => Sha1,
+    SHA256 => Sha256,
+    SHA384 => Sha384,
+    SHA512 => Sha512,
+    SHA512_256 => Sha512_256,
+    SHA3_256 => Sha3_256,
+    SHA3_384 => Sha3_384,
+    SHA3_512 => Sha3_512,
 }
 
 impl fmt::Debug for Digest {
