@@ -12,6 +12,7 @@
 # them.
 
 [repo]
+decisions = "orchestrator"
 task_cache = "public"
 cache = [
   "devShells.default",
