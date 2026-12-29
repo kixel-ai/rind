@@ -19,11 +19,6 @@
 #[unsafe(naked)]
 pub(crate) unsafe extern "C" fn vg_chacha20_init(state: *mut [u64; 96], key: *const [u8; 32], nonce: *const [u8; 16]) {
     core::arch::naked_asm!(
-        r".inst 0xf9400029,0xf940042a,0xf940082b,0xf9400c2c,0xf9000809,0xf9000c0a,0xf900100b,0xf900140c
-.inst 0x91000041,0xf9400029,0xf940042a,0xb940002b,0xf9001809,0xf9001c0a,0xd28f0cac,0xf2ac2e0c
-.inst 0xf2cc8dcc,0xf2e6640c,0xf900000c,0xd285a64c,0xf2af2c4c,0xf2ccae8c,0xf2ed640c,0xf900040c
-.inst 0xd2c0002d,0xcb0b01ad,0xd37ae5ad,0xf900400d,0xd2800009,0xd280000a,0xd280000b,0xd280000d
-.inst 0xd65f03c0
-.p2align 6",
+        include_str!("../chacha20/init.s"),
     )
 }
