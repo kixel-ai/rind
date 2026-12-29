@@ -36,4 +36,3 @@ The [pilot](https://github.com/kixel-ai/rind/pull/3130) moved `spki.rs` and the 
 ## Related
 
 - [Ground Rind-authored specs in publicly maintained upstream specs](/quest/m2/tcb/spec-grounding/README.md) - parent epic tracking `SPECS_AWAITING_GROUNDING` burn-down
-- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - documents the 2026-12-23 `Rind.Der.FunsExternal` carve-out this work aims to retire

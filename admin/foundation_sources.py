@@ -302,7 +302,7 @@ def listing(records, users, entries, sources, commit, root=ROOT):
 
     yield "# Foundations left to sign\n"
     yield (f"{len(order)} signatures, {reading(blocks, blocks, set())} lines of Lean to read. "
-           "[How signing works](/quest/m1/foundations/maintainer-review-current-checkmarks.md).\n")
+           "[How signing works](/CONTRIBUTING.md#signed-foundations).\n")
     yield ("Each block follows all it rests on, so ask of it only whether its own text says what its source does. "
            "An `opaque` stands for Rust that no proof can see inside, so compare only its type: "
            "a value after `:=` just shows Lean that the type has one.\n")
