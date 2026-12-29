@@ -27,9 +27,6 @@ def mlDsa (expansion secret : Nat) (b : Base) : List Block := [polys b expansion
 /-- The decoded polynomials of an ML-KEM or X-Wing key at `b`, `off` into it. -/
 def decoded (off size : Nat) (b : Base) : Block := { base := b ++ [off], size := .const size, align := 32 }
 
-/-- A decapsulation key's two copies: its own, and its encapsulation key's. -/
-def copies (off off' size : Nat) (b : Base) : List Block := [decoded off size b, decoded off' size b]
-
 /-- A value of `size` bytes in a block of its own, and the blocks it owns. -/
 def boxed (size : Nat) (inner : Base → List Block) (null : Bool := true) : List Block :=
   { base := [0], size := .const size, align := 8, null } :: inner [0]
@@ -55,18 +52,18 @@ def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
     ("kem_encapsulation_key_768", [decoded 1216 6144 []]),
     ("kem_encapsulation_key_1024", [decoded 1600 10240 []]),
     ("kem_encapsulation_key_xwing", [decoded 2464 6144 []]),
-    ("kem_decapsulation_key_512", copies 1704 2552 3072 []),
-    ("kem_decapsulation_key_768", copies 2472 3704 6144 []),
-    ("kem_decapsulation_key_1024", copies 3240 4856 10240 []),
-    ("kem_decapsulation_key_xwing", copies 2504 4984 6144 []),
+    ("kem_decapsulation_key_512", [decoded 1704 3072 []]),
+    ("kem_decapsulation_key_768", [decoded 2472 6144 []]),
+    ("kem_decapsulation_key_1024", [decoded 3240 10240 []]),
+    ("kem_decapsulation_key_xwing", [decoded 3752 6144 []]),
     ("box_encapsulation_key_ml_kem512", boxed 848 fun b => [decoded 832 3072 b]),
     ("box_encapsulation_key_ml_kem768", boxed 1232 fun b => [decoded 1216 6144 b]),
     ("box_encapsulation_key_ml_kem1024", boxed 1616 fun b => [decoded 1600 10240 b]),
     ("box_encapsulation_key_xwing", boxed 2480 fun b => [decoded 2464 6144 b]),
-    ("box_decapsulation_key_ml_kem512", boxed 2568 (copies 1704 2552 3072)),
-    ("box_decapsulation_key_ml_kem768", boxed 3720 (copies 2472 3704 6144)),
-    ("box_decapsulation_key_ml_kem1024", boxed 4872 (copies 3240 4856 10240)),
-    ("box_decapsulation_key_xwing", boxed 5000 (copies 2504 4984 6144))]
+    ("box_decapsulation_key_ml_kem512", boxed 1720 fun b => [decoded 1704 3072 b]),
+    ("box_decapsulation_key_ml_kem768", boxed 2488 fun b => [decoded 2472 6144 b]),
+    ("box_decapsulation_key_ml_kem1024", boxed 3256 fun b => [decoded 3240 10240 b]),
+    ("box_decapsulation_key_xwing", boxed 3768 fun b => [decoded 3752 6144 b])]
   (table.lookup e).getD []
 
 end Rind.Drop

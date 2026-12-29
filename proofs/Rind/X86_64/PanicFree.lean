@@ -315,33 +315,27 @@ FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
 decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
-    (hvgProbe : VgEncapsChecks ps) (bytes : Slice U8) :
+    (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (mlkem ps) bytes) := by
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps hvgProbe bytes
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
 key `DecapsulationKey::new` returns has its public key decoded, so needs
-nothing else. One that caches neither decoded public key, as VG's AVX-512
+nothing else. One without its decoded form, as VG's AVX-512
 key generation leaves it, takes the CPU checks decapsulation runs: past
 them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (sk : MlKemApi.DecapsulationKey ps) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
-    (hvgKey : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → VgKeyPairChecks ps)
+    (hvgKey : sk.public.key.decoded = none → VgKeyPairChecks ps)
     (c : MlKemPke.CtBytes ps) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (inst ps) sk c) := by
-  by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
-  · obtain ⟨hn1, hn2⟩ := hn
-    have hd := decapsulate_fips h hs h3 hmcdt ps sk hvgKey D hk c
-    by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
-            #v[(i : Byte)]) #v[(j : Byte)]).toList
-    · exact .of_spec (hd.1 fun _ _ => hH)
-    · exact .of_dspec (hd.2 hn1 hn2 hH)
-  · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
-      fun h1 h2 => hn ⟨h1, h2⟩
-    exact .of_spec ((decapsulate_fips h hs h3 hmcdt ps sk hvgKey D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
+  have hd := decapsulate_fips h hs h3 hmcdt ps sk hvgKey D hk c
+  refine Classical.byContradiction fun hpf => hpf (.of_spec (hd.1 ?_))
+  intro hn
+  by_contra hH
+  exact hpf (.of_dspec (hd.2 hn hH))
 
 end
 
@@ -366,11 +360,11 @@ theorem xwing_encapsulation_key_new_panic_free (h : Runs)
 /-- Decapsulating any ciphertext never panics, with a key its seed expands to. -/
 theorem xwing_decapsulate_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
-    (DkHolds : MlDecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : MlCiphertext → 𝔹 1088 → Prop)
+    (DkHolds : MlDecapKey → MlEncapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : MlCiphertext → 𝔹 1088 → Prop)
     (hc : CiphertextHolds CtHolds) (hd : DecapsHolds DkHolds CtHolds) (key : mid.xwing.DecapKey)
-    (sk : 𝔹 32) (hk : Expands (cpuX25519Base o) DkHolds key sk) (ek : mid.xwing.EncapKey)
+    (ek : mid.xwing.EncapKey) (sk : 𝔹 32) (hk : Expands (cpuX25519Base o) DkHolds key ek sk)
     (c : mid.xwing.Ciphertext) : PanicFree (XWing.inst.decapsulate () key ek c) :=
-  .of_spec (xwing_decapsulate h h3 hi DkHolds CtHolds hc hd key sk hk ek c)
+  .of_spec (xwing_decapsulate h h3 hi DkHolds CtHolds hc hd key ek sk hk c)
 
 end
 

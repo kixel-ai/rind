@@ -72,7 +72,7 @@ def sampleShapes (gcm : Block) (aes aead quic rsa : Nat) : List (String × Shape
   [("kem_message", { size := 32 }), ("two_wipes", { size := 96 }), ("ed25519", { size := 304 }), ("aes", { size := aes }),
    ("pbkdf2_secret", { size := 168 }), ("quic_header_protection_key", { size := quic }), ("rsa_key_pair", { size := rsa }),
    ("aead_key", { size := aead, blocks := [gcm] }), ("ml_dsa_key_pair_44", { size := 4016, blocks := mlDsa 1376 3960 [] }),
-   ("box_decapsulation_key_xwing", { size := 8, blocks := boxed 5000 (copies 2504 4984 6144) })]
+   ("box_decapsulation_key_xwing", { size := 8, blocks := boxed 5000 fun b => [decoded 2504 6144 b, decoded 4984 6144 b] })]
 
 /-- An HPKE private key, where the `free` of each box wipes another number of its bytes. -/
 def hpkeSample (d e : Nat) : Shape where

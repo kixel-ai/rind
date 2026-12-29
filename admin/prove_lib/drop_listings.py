@@ -77,10 +77,9 @@ def update(run):
         lake.lean_deps()
     # The listings and certificates change together or not at all, or `--check`
     # would pass on listings whose certificates never followed.
-    kept = run / "kept"
-    kept.mkdir()
+    # `certify` reads the old ones in `run` too, to explain what it refuses.
     for listing in LISTINGS:
-        shutil.copy(listing, kept)
+        shutil.copy(listing, run)
     try:
         python("admin/drop-listings", "write", asm.tools(), run)
         lake.build(["--log-level=error", "+Rind.Drop.Aarch64Entries", "+Rind.Drop.X86_64Entries"])
@@ -89,5 +88,5 @@ def update(run):
         python("admin/drop-listings", "certify", asm.tools(), run)
     except BaseException:
         for listing in LISTINGS:
-            shutil.copy(kept / listing.name, listing)
+            shutil.copy(run / listing.name, listing)
         raise

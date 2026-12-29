@@ -114,10 +114,10 @@ vg-checks-aarch64 = [
 vg-checks = [
   { delete = '(?: *\(hvg(?:Key|Probe) : [^()\n]*\))+' },
   { find = ' \(hvg(?:Key|Probe) : [^()\n]*\)', with = '' },
-  { text = "(fun hd he => vg_key_pair_checks ps (hvgKey hd he))", with = "(fun _ _ => vg_key_pair_checks ps)" },
-  { text = " (fun _ _ => hvgKey)", with = "" },
-  { find = '(^ *|, )(?:(?:fun _ _ => )?(?:kem\.)?hvg(?:Key|Probe), )+', with = '\1' },
-  { find = ', (?:fun _ _ => )?(?:kem\.)?hvg(?:Key|Probe),$', with = ',' },
+  { text = "(fun hd => vg_key_pair_checks ps (hvgKey hd))", with = "(fun _ => vg_key_pair_checks ps)" },
+  { text = " (fun _ => hvgKey)", with = "" },
+  { find = '(^ *|, )(?:(?:fun _ => )?(?:kem\.)?hvg(?:Key|Probe), )+', with = '\1' },
+  { find = ', (?:fun _ => )?(?:kem\.)?hvg(?:Key|Probe),$', with = ',' },
   { find = ' (?:kem\.)?hvg(?:Key|Probe)\b', with = '' },
 ]
 # SHA-3 supplies the AVX2 probe on x86_64. No other target probes for ML-DSA.

@@ -20,7 +20,7 @@ namespace rind.x86_64.XWingApi
 open XWing (arr arr_toList vec_eq KeyAs EncapsAs)
 open MlKemCoding (toVec)
 open MlKemSample (toVec_congr)
-open MlKemKem (EkHas vg_encaps_checks vg_encaps_hashed_checks)
+open MlKemKem (EkHas)
 open MlKemDecapKey (DkHolds keygen_holds_ek)
 open MlKemApi (operations params params_set)
 -- COPY-BEGIN x86_64
@@ -51,11 +51,11 @@ def ParseHalts (E : 𝔹 1184) : Prop :=
   ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
     Halts (Vector.append (Vector.append (slice E 1152 32) #v[(i : Byte)]) #v[(j : Byte)]).toList
 
-/-- The ML-KEM key holds the FIPS 203 decapsulation key `D`, which passes
+/-- The ML-KEM key and its encapsulation key hold the FIPS 203 decapsulation key `D`, which passes
 FIPS 203's input check and holds the encapsulation key `E`, whose matrix
 `SampleNTT` finishes sampling, so decapsulation needs no decoded form. -/
-def DecapAs (key : XWing.MlDecapKey) (E : 𝔹 1184) (D : 𝔹 2400) : Prop :=
-  DkHolds .ML_KEM_768 key D ∧ slice D 1152 1184 = E ∧ Decaps.KeyCheck .ML_KEM_768 D = true ∧ ParseHalts E
+def DecapAs (key : XWing.MlDecapKey) (ek : XWing.MlEncapKey) (E : 𝔹 1184) (D : 𝔹 2400) : Prop :=
+  DkHolds .ML_KEM_768 key ek D ∧ slice D 1152 1184 = E ∧ Decaps.KeyCheck .ML_KEM_768 D = true ∧ ParseHalts E
 
 /-- The ML-KEM-768 encapsulation key holds `E`, whose matrix `SampleNTT`
 finishes sampling, so encapsulation needs no decoded form. -/
@@ -96,17 +96,8 @@ private theorem expanded_keygen_div (h3 : RunsSha3)
   apply vec_eq
   simp [XWing.slice_toList, List.take_take]
 
-theorem public_holds (h : Runs) (hvg : ∃ o, mid.mlkem.vg_encaps_hashed (params .ML_KEM_768) = ok o) :
-    XWing.PublicHolds DecapAs EkAs := by
-  constructor
-  · intro dk E D ⟨hd, hE, _, hH⟩
-    rw [← hE] at hH ⊢
-    apply WP.spec_mono (MlKemApi.encapsulation_key_has h .ML_KEM_768 (params .ML_KEM_768)
-      (params_set .ML_KEM_768) hvg dk _ hd.ek)
-    intro ek he
-    exact ⟨he, hH⟩
-  · intro ek E he
-    exact (WP.spec_ok _).2 he.1.bytes
+theorem public_holds : XWing.PublicHolds DecapAs EkAs :=
+  ⟨fun _ _ _ _ ⟨hd, hE, _, hH⟩ => ⟨by rw [← hE]; exact hd.ek, hH⟩, fun _ _ he => (WP.spec_ok _).2 he.1.bytes⟩
 
 private theorem parse_eq (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (bytes : Std.Array U8 1184#usize) :
     (operations .ML_KEM_768).parse () bytes = mid.mlkem.EncapKey.parse_mitigated (params .ML_KEM_768) bytes :=
@@ -181,13 +172,13 @@ private theorem decaps_eq (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (dk : XWin
 theorem decaps_holds (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvgKey : VgKeyPairChecks .ML_KEM_768) :
     XWing.DecapsHolds DecapAs (fun c C => arr c = C) := by
-  intro dk E D c C ⟨hd, hE, hk, hH⟩ hc
-  change mid.mlkem.DecapKey.decaps (operations .ML_KEM_768) dk c ⦃ _ => _ ⦄
+  intro dk ek E D c C ⟨hd, hE, hk, hH⟩ hc
+  change mid.mlkem.DecapKey.decaps (operations .ML_KEM_768) dk ek c ⦃ _ => _ ⦄
   unfold mid.mlkem.DecapKey.decaps
   step with new_secret_spec h
   rw [decaps_eq hmcdt]
   rw [← hE] at hH
-  apply WP.spec_mono ((MlKemDecapKey.decaps_parsed_fips (simd h3) h3 .ML_KEM_768 _ (params_set .ML_KEM_768) dk
+  apply WP.spec_mono ((MlKemDecapKey.decaps_parsed_fips (simd h3) h3 .ML_KEM_768 _ (params_set .ML_KEM_768) dk ek
     (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 hvgKey)
     D hk hd c).1 (fun _ => hH))
   intro ss hss
@@ -203,7 +194,7 @@ variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 and caches its public key when `SampleNTT` finishes on all nine matrix inputs,
 and diverges without failing or panicking otherwise. -/
 theorem keygen (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvgKey : VgKeyPairChecks .ML_KEM_768)
-    (hvgProbe : VgEncapsChecks .ML_KEM_768) (hc : CurveIfma o)
+    (hc : CurveIfma o)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     ((∀ u, r = .Ok u → KeygenHalts (slice (expanded (toVec 32 out.val hout)) 0 32)) →
@@ -216,7 +207,7 @@ theorem keygen (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
       high.kem.DecapsulationKey.generate XWing.inst ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
-    exact XWing.generate_api DecapAs EkAs h h3 hc (public_holds h (vg_encaps_hashed_checks .ML_KEM_768 hvgProbe _ (params_set _)))
+    exact XWing.generate_api DecapAs EkAs h h3 hc public_holds
       r out hout hfill (fun u hu => expanded_keygen_holds h3 hmcdt hvgKey _ (hH u hu))
   · intro u hu hn
     subst hu
@@ -228,7 +219,7 @@ generation path when `SampleNTT` finishes on all nine matrix inputs; it diverges
 without failing or panicking otherwise. -/
 theorem from_seed (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvgKey : VgKeyPairChecks .ML_KEM_768)
-    (hvgProbe : VgEncapsChecks .ML_KEM_768) (hc : CurveIfma o)
+    (hc : CurveIfma o)
     (input : Slice U8) :
     ((∀ hl : input.length = 32, KeygenHalts (slice (expanded (toVec 32 input.val hl)) 0 32)) →
       high.kem.DecapsulationKey.from_seed XWing.inst input ⦃ res =>
@@ -239,7 +230,7 @@ theorem from_seed (h : Runs) (h3 : RunsSha3)
       high.kem.DecapsulationKey.from_seed XWing.inst input ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
-    apply XWing.from_seed_api DecapAs EkAs h h3 hc (public_holds h (vg_encaps_hashed_checks .ML_KEM_768 hvgProbe _ (params_set _)))
+    apply XWing.from_seed_api DecapAs EkAs h h3 hc public_holds
     intro seed hb
     apply expanded_keygen_holds h3 hmcdt hvgKey
     have hl : input.length = 32 := by rw [Slice.length, ← hb]; exact seed.property
@@ -365,7 +356,7 @@ theorem decapsulate (h : Runs) (h3 : RunsSha3)
   obtain ⟨c, rfl, hbytes⟩ := hp
   unfold high.kem.DecapsulationKey.decapsulate
   step with XWing.xwing_decapsulate h h3 hc DecapAs _ ciphertext_holds
-    (decaps_holds h h3 hmcdt hvgKey) key.key (arr seed) hk.expanded key.public.key c as ⟨ss, hss⟩
+    (decaps_holds h h3 hmcdt hvgKey) key.key key.public.key (arr seed) hk.expanded c as ⟨ss, hss⟩
   exact ⟨ss, rfl, by rw [hss]; congr 1; apply vec_eq; rw [arr_toList, arr_toList, hbytes, Std.Array.val_to_slice]⟩
 
 /-! ## Panic freedom
@@ -377,9 +368,9 @@ never panics. -/
 
 theorem from_seed_panic_free (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvgKey : VgKeyPairChecks .ML_KEM_768)
-    (hvgProbe : VgEncapsChecks .ML_KEM_768) (hc : CurveIfma o) (input : Slice U8) :
+    (hc : CurveIfma o) (input : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.from_seed XWing.inst input) := by
-  obtain ⟨h1, h2⟩ := from_seed (o := o) h h3 hmcdt hvgKey hvgProbe hc input
+  obtain ⟨h1, h2⟩ := from_seed (o := o) h h3 hmcdt hvgKey hc input
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hl
   by_contra hH
@@ -402,6 +393,6 @@ theorem decapsulate_panic_free (h : Runs) (h3 : RunsSha3)
   refine PanicFree.of_spec (P := fun _ => True) ?_
   unfold high.kem.DecapsulationKey.decapsulate
   step with XWing.xwing_decapsulate h h3 hc DecapAs _ ciphertext_holds
-    (decaps_holds h h3 hmcdt hvgKey) key.key (arr seed) hk.expanded _ _
+    (decaps_holds h h3 hmcdt hvgKey) key.key key.public.key (arr seed) hk.expanded _
 
 end rind.x86_64.XWingApi

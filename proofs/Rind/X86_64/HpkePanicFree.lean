@@ -183,7 +183,7 @@ theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : �
     intro vg hl key
     by_contra hn
     exact hp (.of_dspec (parse_pq_div ht (diverge vg hl key hn)))
-  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 hmcdt ps hvgKey hvgProbe b
+  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 hmcdt ps hvgKey b
     refine Classical.byContradiction fun hp => hp (.of_spec (load_pq h.1 ht (ret ?_)))
     intro seed he
     by_contra hn
@@ -198,9 +198,9 @@ theorem mlkem_decap_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : �
   · obtain ⟨ret, diverge⟩ := mlkem_decap_result (b := b) h hs h3 hmcdt ps hvgKey sk handle pub D hk hl
     by_contra hp
     have halts := ret (by
-      intro hd hu
+      intro hu
       by_contra hn
-      exact hp (setup_div h (diverge hd hu hn)))
+      exact hp (setup_div h (diverge hu hn)))
     obtain ⟨_, he, sh, ss, rfl, _, hs⟩ := returned halts
     exact hp (setup_ok h he hs)
   · obtain ⟨_, he, rfl⟩ := returned (mlkem_bad_length ps sk handle pub hl)
@@ -222,7 +222,7 @@ theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcd
     intro vg hl key
     by_contra hn
     exact hp (.of_dspec (parse_pq_div ht (diverge vg hl key hn)))
-  · obtain ⟨ret, diverge⟩ := XWingApi.from_seed h h3 hmcdt hvgKey hvgProbe hc b
+  · obtain ⟨ret, diverge⟩ := XWingApi.from_seed h h3 hmcdt hvgKey hc b
     refine Classical.byContradiction fun hp => hp (.of_spec (load_pq h.1 ht (ret ?_)))
     intro hl
     by_contra hn

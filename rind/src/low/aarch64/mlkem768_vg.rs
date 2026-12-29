@@ -163,7 +163,7 @@ mod tests {
         use crate::mid::mlkem::{DecapKey, MlKem768};
 
         let ek = *DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64])
-            .encapsulation_key()
+            .1
             .as_bytes();
         let mut h = Sha3_256Context::new();
         h.update(&ek);

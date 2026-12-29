@@ -324,9 +324,12 @@ fn mlkem<P: crate::mid::mlkem::Operations>() {
     // code, so a change that stalls this one picks another.
     // See UPSTREAM.md, "BINSEC stalls on some ML-KEM ciphertexts".
     let (_, ciphertext) = DecapKey::<P>::keygen_internal(&[1; 64])
-        .encapsulation_key()
+        .1
         .encaps_internal(Message([0x01; 32]));
-    checked(|| DecapKey::<P>::keygen_internal(&[1; 64]).decaps(&ciphertext));
+    checked(|| {
+        let (dk, ek) = DecapKey::<P>::keygen_internal(&[1; 64]);
+        dk.decaps(&ek, &ciphertext)
+    });
 }
 
 // ML-KEM-512 samples its key's noise with `eta1 = 3`, and ML-KEM-1024

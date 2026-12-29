@@ -87,7 +87,7 @@ pub trait Operations: Params {
     // hold, from what rind exports. Each takes an `Internal`, which only rind
     // can make.
     #[doc(hidden)]
-    fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self>;
+    fn keygen(_: Internal, seed: &[u8; 64]) -> Pair<Self>;
     #[doc(hidden)]
     fn decaps(
         _: Internal,
@@ -98,7 +98,7 @@ pub trait Operations: Params {
     #[doc(hidden)]
     fn parse(_: Internal, input: &Self::EncapKeyBytes) -> Result<EncapKey<Self>, Error>;
     #[doc(hidden)]
-    fn parse_decap_key(_: Internal, dk: &Self::DecapKeyBytes) -> Result<DecapKey<Self>, Error>;
+    fn parse_decap_key(_: Internal, dk: &Self::DecapKeyBytes) -> Result<Pair<Self>, Error>;
     #[doc(hidden)]
     fn encaps(_: Internal, key: &EncapKey<Self>, m: Message) -> (SharedSecret, Ciphertext<Self>);
 }
@@ -114,7 +114,7 @@ pub struct Internal(());
 macro_rules! operations {
     ($($set:ident),*) => {$(impl Operations for $set {
         #[inline(never)]
-        fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self> {
+        fn keygen(_: Internal, seed: &[u8; 64]) -> Pair<Self> {
             let _mcdt = low::Mcdt::enter();
             DecapKey::keygen_mitigated(seed)
         }
@@ -137,7 +137,10 @@ macro_rules! operations {
         }
 
         #[inline(never)]
-        fn parse_decap_key(_: Internal, dk: &Self::DecapKeyBytes) -> Result<DecapKey<Self>, Error> {
+        fn parse_decap_key(
+            _: Internal,
+            dk: &Self::DecapKeyBytes,
+        ) -> Result<Pair<Self>, Error> {
             let _mcdt = low::Mcdt::enter();
             DecapKey::parse_mitigated(dk)
         }
@@ -267,8 +270,8 @@ fn vg_encaps<P: Params>() -> Option<low::mlkem768_vg::Encaps> {
 }
 
 /// pyca/verified-garbage's encapsulation to a key whose hash is known, for
-/// ML-KEM-768 where it runs. Elsewhere, a key pair's public key keeps its
-/// decoded form, from which rind's is faster: see `low::mlkem768_vg`.
+/// ML-KEM-768 where it runs. Elsewhere, rind's is faster for a key that holds
+/// its decoded form: see `low::mlkem768_vg`.
 fn vg_encaps_hashed<P: Params>() -> Option<low::mlkem768_vg::EncapsHashed> {
     match P::K {
         3 => low::mlkem768_vg::EncapsHashed::check(),
@@ -304,27 +307,30 @@ fn vg_ran<T>(result: Option<T>) -> Option<T> {
     result
 }
 
-/// An ML-KEM decapsulation key: the fields of FIPS 203's encoding,
+/// An ML-KEM decapsulation key: the secret fields of FIPS 203's encoding,
 /// `dkPKE || ek || H(ek) || z`.
 ///
-/// One from rind's key generation decapsulates with rind's arithmetic, and
-/// its encapsulation key holds its decoded form, until
-/// [`Self::split_encapsulation_key`] moves it to the key it returns. One
-/// from VG's, where it runs, decapsulates with VG's routine, and its
-/// encapsulation key holds none.
+/// Its holder keeps the other two, once, in the [`EncapKey`] it comes with,
+/// which encoding and decapsulating with it take. One from rind's key
+/// generation decapsulates with rind's arithmetic, on the decoded form that
+/// encapsulation key holds. One from VG's, where it runs, decapsulates with
+/// VG's routine, and its encapsulation key holds none.
 #[doc(hidden)]
 pub struct DecapKey<P: Params> {
-    ek_pke: EncapKey<P>,
     dk_pke: Encoded<P>,
     z: [u8; 32],
 }
 
+/// A decapsulation key and the encapsulation key it came with, of which it
+/// holds no copy.
+type Pair<P> = (DecapKey<P>, EncapKey<P>);
+
 impl<P: Operations> DecapKey<P> {
-    /// Generate a random [`DecapKey`] (which contains the corresponding
-    /// [`EncapKey`]), and the seed `d || z` it came from.
+    /// Generate a random [`DecapKey`], its [`EncapKey`], and the seed
+    /// `d || z` they came from.
     ///
     /// This fails only if random material generation fails.
-    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {
+    pub(crate) fn generate() -> Result<(Pair<P>, [u8; 64]), Error> {
         let _entry = low::Entry::new_secret();
         let mut seed = [0u8; 64];
         SystemRandom.fill(&mut seed)?;
@@ -332,20 +338,14 @@ impl<P: Operations> DecapKey<P> {
     }
 
     /// FIPS 203's `ML-KEM.KeyGen_internal`, from the seed `d || z`.
-    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {
+    pub(crate) fn from_seed(seed: &[u8; 64]) -> Pair<P> {
         let _entry = low::Entry::new_secret();
         Self::keygen_internal(seed)
     }
 
-    /// Decapsulate ciphertext `c`, yielding a [`SharedSecret`].
-    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {
-        let _entry = low::Entry::new_secret();
-        P::decaps(Internal(()), self, &self.ek_pke, c)
-    }
-
-    /// [`Self::decaps`] of a key that [`Self::split_encapsulation_key`]
-    /// gave `ek`, which holds the decoded form it moved out of this key.
-    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
+    /// Decapsulate ciphertext `c`, yielding a [`SharedSecret`], with `ek`,
+    /// the encapsulation key this key came with.
+    pub(crate) fn decaps(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
         let _entry = low::Entry::new_secret();
         P::decaps(Internal(()), self, ek, c)
     }
@@ -355,70 +355,31 @@ impl<P: Operations> DecapKey<P> {
     /// `H(ek)` must be its encapsulation key's, and the modulus check, on
     /// its encapsulation key (section 7.2) and on its secret vector, whose
     /// every coefficient must be below q, as Wycheproof holds such a key to.
-    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {
+    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Pair<P>, Error> {
         let _entry = low::Entry::new_secret();
         P::parse_decap_key(Internal(()), dk)
     }
 
-    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {
+    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Pair<P> {
         P::keygen(Internal(()), seed)
     }
 }
 
 impl<P: Params> DecapKey<P> {
-    /// Wipes and frees the encapsulation key's decoded form, so that a
-    /// holder's drop can wipe the rest of the key's value.
-    pub(crate) fn free_decoded(&mut self) {
-        self.ek_pke.free_decoded();
-    }
-
-    /// Return the corresponding [`EncapKey`]: without its decoded form where
-    /// VG encapsulates given the hash, which needs none.
-    pub(crate) fn encapsulation_key(&self) -> EncapKey<P> {
-        let _entry = low::Entry::new_public();
-        match vg_encaps_hashed::<P>() {
-            Some(_) => EncapKey {
-                bytes: self.ek_pke.bytes.clone(),
-                h_ek: self.ek_pke.h_ek,
-                hashed: self.ek_pke.hashed,
-                decoded: None,
-            },
-            None => self.ek_pke.clone(),
-        }
-    }
-
-    /// [`Self::encapsulation_key`], but moving the decoded form, where the
-    /// returned key holds one, out of this key rather than copying it, so
-    /// that a key pair holds it once. Decapsulate with
-    /// [`Self::decaps_with`] and the returned key.
-    pub(crate) fn split_encapsulation_key(&mut self) -> EncapKey<P> {
-        let _entry = low::Entry::new_public();
-        let decoded = match vg_encaps_hashed::<P>() {
-            Some(_) => None,
-            None => self.ek_pke.decoded.take(),
-        };
-        EncapKey {
-            bytes: self.ek_pke.bytes.clone(),
-            h_ek: self.ek_pke.h_ek,
-            hashed: self.ek_pke.hashed,
-            decoded,
-        }
-    }
-
     /// FIPS 203's encoding of the key, `dkPKE || ek || H(ek) || z`, as VG's
-    /// decapsulation takes it.
+    /// decapsulation takes it, with `ek`, the encapsulation key it came with.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "K is 2, 3 or 4, so 384 * K + 32 fits in usize"
     )]
-    fn encode(&self) -> P::DecapKeyBytes {
+    fn encode(&self, encap: &EncapKey<P>) -> P::DecapKeyBytes {
         let mut out = P::DecapKeyBytes::filled(0);
         let (dk_pke, rest) = out.as_mut().split_at_mut(P::K * 384);
         let (ek, rest) = rest.split_at_mut(P::K * 384 + 32);
         let (h_ek, z) = rest.split_at_mut(32);
         dk_pke.copy_from_slice(self.dk_pke.as_ref().as_flattened());
-        ek.copy_from_slice(self.ek_pke.bytes.as_ref());
-        h_ek.copy_from_slice(&self.ek_pke.h_ek);
+        ek.copy_from_slice(encap.bytes.as_ref());
+        h_ek.copy_from_slice(&encap.h_ek);
         z.copy_from_slice(&self.z);
         out
     }
@@ -433,33 +394,35 @@ impl<P: Params> DecapKey<P> {
         clippy::unwrap_used,
         reason = "dk is 768 * K + 96 bytes, so ek is the 384 * K + 32 of EncapKeyBytes, and h_ek and z are 32 each"
     )]
-    fn decode(dk: &P::DecapKeyBytes, decode: bool) -> Self {
+    fn decode(dk: &P::DecapKeyBytes, decode: bool) -> Pair<P> {
         let (dk_pke, rest) = dk.as_ref().split_at(P::K * 384);
         let (ek, rest) = rest.split_at(P::K * 384 + 32);
         let (h_ek, z) = rest.split_at(32);
         let mut encoded = Encoded::<P>::filled([0; 384]);
         encoded.as_mut().as_flattened_mut().copy_from_slice(dk_pke);
         let bytes = P::EncapKeyBytes::from_slice(ek).unwrap();
-        Self {
-            ek_pke: EncapKey {
-                decoded: if decode {
-                    Some(Decoded::new(&bytes))
-                } else {
-                    None
-                },
-                bytes,
-                h_ek: h_ek.try_into().unwrap(),
-                hashed: true,
+        let encap = EncapKey {
+            decoded: if decode {
+                Some(Decoded::new(&bytes))
+            } else {
+                None
             },
+            bytes,
+            h_ek: h_ek.try_into().unwrap(),
+            hashed: true,
+        };
+        let key = Self {
             dk_pke: encoded,
             z: z.try_into().unwrap(),
-        }
+        };
+        (key, encap)
     }
 
-    /// FIPS 203's encoding of the key, `dkPKE || ek || H(ek) || z`.
-    pub(crate) fn as_bytes(&self) -> P::DecapKeyBytes {
+    /// FIPS 203's encoding of the key, `dkPKE || ek || H(ek) || z`, with
+    /// `ek`, the encapsulation key it came with.
+    pub(crate) fn as_bytes(&self, ek: &EncapKey<P>) -> P::DecapKeyBytes {
         let _entry = low::Entry::new_secret();
-        self.encode()
+        self.encode(ek)
     }
 
     /// Decode a key encoded as [`Self::as_bytes()`] encodes it, or `None` if
@@ -472,7 +435,7 @@ impl<P: Params> DecapKey<P> {
     /// ACVP's tests check this alone; a key from outside rind goes through
     /// [`Self::parse`].
     #[cfg(test)]
-    pub(crate) fn from_bytes(dk: &P::DecapKeyBytes) -> Option<Self> {
+    pub(crate) fn from_bytes(dk: &P::DecapKeyBytes) -> Option<Pair<P>> {
         let _entry = low::Entry::new_public();
         // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
         let _mcdt = low::Mcdt::enter();
@@ -484,7 +447,7 @@ impl<P: Params> DecapKey<P> {
         clippy::arithmetic_side_effects,
         reason = "K is 2, 3 or 4, so 384 * K + 32 fits in usize"
     )]
-    fn from_bytes_mitigated(dk: &P::DecapKeyBytes) -> Option<Self> {
+    fn from_bytes_mitigated(dk: &P::DecapKeyBytes) -> Option<Pair<P>> {
         let (_, rest) = dk.as_ref().split_at(P::K * 384);
         let (ek, rest) = rest.split_at(P::K * 384 + 32);
         let (h_ek, _) = rest.split_at(32);
@@ -502,7 +465,7 @@ impl<P: Params> DecapKey<P> {
         clippy::arithmetic_side_effects,
         reason = "K is 2, 3 or 4, so 384 * K fits in usize"
     )]
-    fn parse_mitigated(dk: &P::DecapKeyBytes) -> Result<Self, Error> {
+    fn parse_mitigated(dk: &P::DecapKeyBytes) -> Result<Pair<P>, Error> {
         // Only the harness needs a writable encoding. Keep the caller's
         // decapsulation key borrowed in ordinary builds.
         #[cfg(any(test, feature = "__ctgrind"))]
@@ -544,19 +507,20 @@ impl<P: Params> DecapKey<P> {
         clippy::unwrap_used,
         reason = "VG's 2400-byte key is ML-KEM-768's DecapKeyBytes, the only set VG runs for, and the 64-byte seed splits at 32 into two 32-byte halves"
     )]
-    fn keygen_mitigated(seed: &[u8; 64]) -> Self {
+    fn keygen_mitigated(seed: &[u8; 64]) -> Pair<P> {
         if let Some(vg) = vg_key_pair::<P>() {
             #[cfg(any(test, feature = "__ctgrind"))]
             let seed = &low::ct::into_secret(*seed);
             // `None` with probability below 2^-261: rind's arithmetic then
             // computes the same key.
             if let Some(dk) = vg_ran(vg.keygen(seed)) {
-                let mut key = Self::decode(&P::DecapKeyBytes::from_slice(&dk).unwrap(), false);
+                let (key, mut ek) =
+                    Self::decode(&P::DecapKeyBytes::from_slice(&dk).unwrap(), false);
                 // The encapsulation key and its hash are public, marked by
                 // value in the key itself: see `low::ct_binsec`.
-                key.ek_pke.bytes = low::ct::into_public(key.ek_pke.bytes.clone());
-                key.ek_pke.h_ek = low::ct::into_public(key.ek_pke.h_ek);
-                return key;
+                ek.bytes = low::ct::into_public(ek.bytes.clone());
+                ek.h_ek = low::ct::into_public(ek.h_ek);
+                return (key, ek);
             }
         }
 
@@ -570,47 +534,44 @@ impl<P: Params> DecapKey<P> {
 
         // 3. dk <- (dkPKE || ek || H(ek) || z)
         // 4. return (ek, dk)
-        Self {
+        let key = Self {
             dk_pke,
-            ek_pke,
             z: low::ct::into_secret(z.try_into().unwrap()),
-        }
+        };
+        (key, ek_pke)
     }
 
     /// [`Self::decaps`], under the caller's MXCSR mitigation, with `ek`,
-    /// this key's encapsulation key, whose decoded form serves where this
-    /// key's own has moved to it.
+    /// the encapsulation key it came with.
     fn decaps_mitigated(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
-        if let Some(decoded) = &self.ek_pke.decoded {
-            return self.decaps_rind(decoded, c);
-        }
         if let Some(decoded) = &ek.decoded {
-            return self.decaps_rind(decoded, c);
+            return self.decaps_rind(&ek.h_ek, decoded, c);
         }
         // A key VG generated, which VG's routine decapsulates where it runs.
-        let dk = self.encode();
         if let Some(vg) = vg_key_pair::<P>() {
             // Never `None`: VG's key generation sampled the same matrix
             // without reaching its bound. rind's arithmetic would compute the
             // same secret.
+            let dk = self.encode(ek);
             if let Some(k) = vg_ran(vg.decaps(vg_array(dk.as_ref()), vg_array(c.0.as_ref()))) {
                 return SharedSecret(k);
             }
         }
-        let key = Self::decode(&dk, true);
-        let Some(decoded) = &key.ek_pke.decoded else {
-            unreachable!("decoding with its decoded form holds it")
-        };
-        key.decaps_rind(decoded, c)
+        self.decaps_rind(&ek.h_ek, &Decoded::new(&ek.bytes), c)
     }
 
     /// FIPS 203's `ML-KEM.Decaps_internal`, on rind's arithmetic over
-    /// `decoded`, this key's encapsulation key's decoded form.
+    /// `decoded`, its encapsulation key's decoded form, given its hash `h_ek`.
     #[expect(
         clippy::unwrap_used,
         reason = "G's 64-byte output splits at 32 into two 32-byte halves"
     )]
-    fn decaps_rind(&self, decoded: &Decoded<P>, c: &Ciphertext<P>) -> SharedSecret {
+    fn decaps_rind(
+        &self,
+        h_ek: &[u8; 32],
+        decoded: &Decoded<P>,
+        c: &Ciphertext<P>,
+    ) -> SharedSecret {
         // Steps 1. - 4. are not relevant for us.
         // 5. m' <- K-PKE.Decrypt(dkPKE, c)
         let m_prime = self.kpke_decrypt(c);
@@ -618,7 +579,7 @@ impl<P: Params> DecapKey<P> {
         // 6. (K', r') <- G(m' || h)
         let mut g = sha3::Sha3_512Context::new();
         g.update(&m_prime.0);
-        g.update(&self.ek_pke.h_ek);
+        g.update(h_ek);
         let kr_prime = g.finish();
         let (k_prime, r_prime) = kr_prime.split_at(32);
         let mut k_prime = SharedSecret(k_prime.try_into().unwrap());
@@ -863,17 +824,14 @@ impl<P: Params> DecapKey<P> {
     }
 }
 
-// Wiped whole, so no byte of the key survives, padding included. The boxed
-// decoded form goes first, since the whole-value wipe nulls its pointer.
+// Wiped whole, so no byte of the key survives.
 impl<P: Params> Drop for DecapKey<P> {
     fn drop(&mut self) {
-        self.ek_pke.free_decoded();
         low::zeroise_value(self);
     }
 }
 
-// SAFETY: every `Params`' keys are byte arrays, `hashed` is false at zero, and a
-// decoded form that is not kept is `None`.
+// SAFETY: byte arrays.
 low::zeroable!(unsafe impl<P: Params> Zeroable for DecapKey<P>);
 
 /// An ML-KEM encapsulation key.
@@ -888,11 +846,9 @@ pub struct EncapKey<P: Params> {
     /// encapsulation hashes it. A flag, not an `Option`, so that the
     /// all-zero value a wipe leaves is a valid one.
     hashed: bool,
-    /// What rind's encryption multiplies by: `None` in a key VG parsed or
-    /// whose hash VG's encapsulation takes, in a decapsulation key that moved
-    /// it to its split-off encapsulation key, and once a key pair holding it
-    /// is wiped. Boxed, as ML-KEM-1024's is 10 KiB, so moving a key copies
-    /// little.
+    /// What rind's encryption multiplies by: `None` in a key VG generated or
+    /// parsed, and once a holder's drop frees it. Boxed, as ML-KEM-1024's is
+    /// 10 KiB, so moving a key copies little.
     decoded: Option<Box<Decoded<P>>>,
 }
 
@@ -1147,14 +1103,17 @@ impl<P: Params> EncapKey<P> {
     fn encaps_mitigated(&self, mut m: Message) -> (SharedSecret, Ciphertext<P>) {
         low::ct::secret_slice(&mut m.0);
 
-        if let Some(decoded) = &self.decoded {
-            return Self::encaps_rind(&self.h_ek, decoded, m);
-        }
+        // rind's arithmetic on a decoded form beats VG's routine that hashes
+        // the key, but not the one that takes the hash.
+        let vg = self.decoded.is_none() || vg_encaps_hashed::<P>().is_some();
         // `None` where VG does not run and, with probability below 2^-261,
         // where it does: rind's arithmetic then computes the same secret.
-        if let Some((k, c)) = vg_ran(self.encaps_vg(&m.0)) {
+        if vg && let Some((k, c)) = vg_ran(self.encaps_vg(&m.0)) {
             let c = P::CiphertextBytes::from_slice(&c).unwrap();
             return (SharedSecret(k), Ciphertext(low::ct::into_public(c)));
+        }
+        if let Some(decoded) = &self.decoded {
+            return Self::encaps_rind(&self.h_ek, decoded, m);
         }
         let decoded = Decoded::new(&self.bytes);
         Self::encaps_rind(&Self::hash(&self.bytes), &decoded, m)
@@ -1907,38 +1866,6 @@ mod tests {
         pub(super) static FORCE_FALLBACK: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     }
 
-    // Splitting a key pair moves its decoded form to the encapsulation key,
-    // where VG does not encapsulate to it, so the pair holds it once; both halves
-    // still encapsulate and decapsulate as the whole key does.
-    #[test]
-    fn split_moves_decoded() {
-        fn check<P: Operations>() {
-            let seed = core::array::from_fn(|i| i as u8);
-            let secret = |k: SharedSecret| low::ct::into_public(*k.as_ref());
-            let whole = DecapKey::<P>::keygen_internal(&seed);
-            let mut dk = DecapKey::<P>::keygen_internal(&seed);
-            let rind_keygen = dk.ek_pke.decoded.is_some();
-            let ek = dk.split_encapsulation_key();
-            assert_eq!(ek.as_bytes().as_ref(), whole.ek_pke.as_bytes().as_ref());
-            if vg_encaps_hashed::<P>().is_none() {
-                assert!(dk.ek_pke.decoded.is_none());
-                assert_eq!(ek.decoded.is_some(), rind_keygen);
-            } else {
-                assert!(ek.decoded.is_none());
-                assert_eq!(dk.ek_pke.decoded.is_some(), rind_keygen);
-            }
-            for i in 0..3u8 {
-                let (k, c) = ek.encaps_internal(Message([i; 32]));
-                let k = secret(k);
-                assert_eq!(secret(dk.decaps_with(&ek, &c)), k);
-                assert_eq!(secret(whole.decaps(&c)), k);
-            }
-        }
-        check::<MlKem512>();
-        check::<MlKem768>();
-        check::<MlKem1024>();
-    }
-
     // Where a VG routine reaches its `SampleNTT` bound, rind's arithmetic
     // computes the same key, ciphertext, and secret: for a key pair VG or
     // rind generated, an encapsulation key with its hash, and one VG parsed,
@@ -1949,33 +1876,29 @@ mod tests {
         let seed = core::array::from_fn(|i| i as u8);
         let m = || Message([0xa5; 32]);
         let secret = |k: SharedSecret| low::ct::into_public(*k.as_ref());
-        let dk = DecapKey::<MlKem768>::keygen_internal(&seed);
-        let ek = dk.encapsulation_key();
+        let (dk, ek) = DecapKey::<MlKem768>::keygen_internal(&seed);
         let parsed = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
         // Only VG's routines leave a key without its decoded form.
-        assert_eq!(
-            dk.ek_pke.decoded.is_none(),
-            vg_key_pair::<MlKem768>().is_some()
-        );
+        assert_eq!(ek.decoded.is_none(), vg_key_pair::<MlKem768>().is_some());
         assert_eq!(parsed.decoded.is_none(), vg_encaps::<MlKem768>().is_some());
         let (k, c) = ek.encaps_internal(m());
         let k = secret(k);
-        assert_eq!(secret(dk.decaps(&c)), k);
+        assert_eq!(secret(dk.decaps(&ek, &c)), k);
 
         FORCE_FALLBACK.set(true);
-        let rind = DecapKey::<MlKem768>::keygen_internal(&seed);
-        assert!(rind.ek_pke.decoded.is_some());
+        let (rind, rind_ek) = DecapKey::<MlKem768>::keygen_internal(&seed);
+        assert!(rind_ek.decoded.is_some());
         assert_eq!(
-            low::ct::into_public(rind.as_bytes()),
-            low::ct::into_public(dk.as_bytes())
+            low::ct::into_public(rind.as_bytes(&rind_ek)),
+            low::ct::into_public(dk.as_bytes(&ek))
         );
-        assert_eq!(rind.encapsulation_key().as_bytes(), ek.as_bytes());
+        assert_eq!(rind_ek.as_bytes(), ek.as_bytes());
         for ek in [&ek, &parsed] {
             let (k_ek, c_ek) = ek.encaps_internal(m());
             assert_eq!((secret(k_ek), c_ek.as_ref()), (k, c.as_ref()));
         }
-        assert_eq!(secret(dk.decaps(&c)), k);
-        assert_eq!(secret(rind.decaps(&c)), k);
+        assert_eq!(secret(dk.decaps(&ek, &c)), k);
+        assert_eq!(secret(rind.decaps(&rind_ek, &c)), k);
         FORCE_FALLBACK.set(false);
     }
 
@@ -1987,13 +1910,10 @@ mod tests {
     fn acvp_key_gen() {
         fn check<P: Operations>(group: &serde_json::Value) {
             for test in group.tests() {
-                let dk = DecapKey::<P>::keygen_internal(&acvp_seed(test));
+                let (dk, ek) = DecapKey::<P>::keygen_internal(&acvp_seed(test));
+                assert_eq!(ek.as_bytes().as_ref(), &test.hex("ek")[..]);
                 assert_eq!(
-                    dk.encapsulation_key().as_bytes().as_ref(),
-                    &test.hex("ek")[..]
-                );
-                assert_eq!(
-                    low::ct::into_public(dk.as_bytes()).as_ref(),
+                    low::ct::into_public(dk.as_bytes(&ek)).as_ref(),
                     &test.hex("dk")[..]
                 );
             }
@@ -2032,18 +1952,19 @@ mod tests {
                 let ciphertext = || Ciphertext::<P>::from_slice(&test.hex("c")).unwrap();
                 match (group.str("function"), group.str("keyFormat")) {
                     ("decapsulation", "seed") => {
-                        let dk = DecapKey::<P>::keygen_internal(&acvp_seed(test));
+                        let (dk, ek) = DecapKey::<P>::keygen_internal(&acvp_seed(test));
                         assert_eq!(
-                            low::ct::into_public(dk.as_bytes()).as_ref(),
+                            low::ct::into_public(dk.as_bytes(&ek)).as_ref(),
                             &test.hex("dk")[..]
                         );
                         assert_eq!(
-                            low::ct::into_public(*dk.decaps(&ciphertext()).as_ref()),
+                            low::ct::into_public(*dk.decaps(&ek, &ciphertext()).as_ref()),
                             &test.hex("k")[..]
                         );
                     }
                     ("decapsulation", "expanded") => {
-                        let k = dk().unwrap().decaps(&ciphertext());
+                        let (dk, ek) = dk().unwrap();
+                        let k = dk.decaps(&ek, &ciphertext());
                         assert_eq!(low::ct::into_public(*k.as_ref()), &test.hex("k")[..]);
                     }
                     ("decapsulationKeyCheck", "expanded") => {
@@ -2096,9 +2017,9 @@ mod tests {
     #[test]
     fn pairwise() {
         fn check<P: Operations>() {
-            let (d, _) = DecapKey::<P>::generate().unwrap();
-            let (ess, ct) = d.encapsulation_key().encaps().unwrap();
-            let dss = d.decaps(&ct);
+            let ((d, e), _) = DecapKey::<P>::generate().unwrap();
+            let (ess, ct) = e.encaps().unwrap();
+            let dss = d.decaps(&e, &ct);
             assert_eq!(low::ct::into_public(ess.0), low::ct::into_public(dss.0));
         }
         check::<MlKem512>();
@@ -2125,7 +2046,8 @@ mod tests {
         // coefficient q, with that key's hash: FIPS 203's section 7.3 checks
         // only the hash, and ByteDecode_12 reduces q to 0.
         fn check<P: Operations>() {
-            let mut dk = DecapKey::<P>::keygen_internal(&[0x5a; 64]).as_bytes();
+            let (dk, ek) = DecapKey::<P>::keygen_internal(&[0x5a; 64]);
+            let mut dk = dk.as_bytes(&ek);
             let dk = dk.as_mut();
             dk[P::K * 384] = 0x01;
             dk[P::K * 384 + 1] = (dk[P::K * 384 + 1] & 0xf0) | 0x0d;
@@ -2135,13 +2057,11 @@ mod tests {
             h.update(ek.as_ref());
             let h = h.finish();
             dk[P::K * 768 + 32..P::K * 768 + 64].copy_from_slice(&h);
-            let key =
+            let (_, ek) =
                 DecapKey::<P>::from_bytes(&P::DecapKeyBytes::from_slice(dk).unwrap()).unwrap();
-            assert_eq!(key.ek_pke.h_ek, h);
-            assert_eq!(
-                key.ek_pke.decoded.as_ref().unwrap().t_hat_coeffs.0.as_ref()[0].0[0],
-                0
-            );
+            assert_eq!(ek.h_ek, h);
+            let decoded = ek.decoded.as_ref().unwrap();
+            assert_eq!(decoded.t_hat_coeffs.0.as_ref()[0].0[0], 0);
         }
         check::<MlKem512>();
         check::<MlKem768>();
@@ -2215,35 +2135,36 @@ mod tests {
         use crate::low::ct_qemu;
 
         fn check<P: Operations>(seed: &[u8]) {
-            let dk = DecapKey::<P>::keygen_internal(&[0x5a; 64]);
+            let (dk, ek) = DecapKey::<P>::keygen_internal(&[0x5a; 64]);
             let m = Message(core::array::from_fn(|i| seed[i % seed.len()]));
-            let (_, c) = ct_qemu::traced(|| dk.ek_pke.encaps_internal(m));
-            ct_qemu::traced(|| dk.decaps(&c));
+            let (_, c) = ct_qemu::traced(|| ek.encaps_internal(m));
+            ct_qemu::traced(|| dk.decaps(&ek, &c));
             let mut c = c.0;
             c.as_mut()[0] ^= 1;
-            ct_qemu::traced(|| dk.decaps(&Ciphertext(c.clone())));
+            ct_qemu::traced(|| dk.decaps(&ek, &Ciphertext(c.clone())));
 
-            let dk = DecapKey::<P>::keygen_internal(&core::array::from_fn(|i| match i {
+            let (dk, ek) = DecapKey::<P>::keygen_internal(&core::array::from_fn(|i| match i {
                 ..32 => 0x5a,
                 _ => seed[i % seed.len()],
             }));
-            let (_, c) = dk.ek_pke.encaps_internal(Message([0xa5; 32]));
-            ct_qemu::traced(|| dk.decaps(&c));
+            let (_, c) = ek.encaps_internal(Message([0xa5; 32]));
+            ct_qemu::traced(|| dk.decaps(&ek, &c));
             let mut c = c.0;
             c.as_mut()[0] ^= 1;
-            ct_qemu::traced(|| dk.decaps(&Ciphertext(c.clone())));
+            ct_qemu::traced(|| dk.decaps(&ek, &Ciphertext(c.clone())));
 
-            let mut bytes = dk.as_bytes();
+            let mut bytes = dk.as_bytes(&ek);
             // Built in both runs, so each lays out the heap alike.
-            let other =
+            let (other, other_ek) =
                 DecapKey::<P>::keygen_internal(&core::array::from_fn(|i| seed[i % seed.len()]));
             if !ct_qemu::extreme() {
                 let dk_pke = P::K * 384;
-                bytes.as_mut()[..dk_pke].copy_from_slice(&other.as_bytes().as_ref()[..dk_pke]);
+                bytes.as_mut()[..dk_pke]
+                    .copy_from_slice(&other.as_bytes(&other_ek).as_ref()[..dk_pke]);
             }
-            let (_, c) = dk.ek_pke.encaps_internal(Message([0xa5; 32]));
-            let dk = ct_qemu::traced(|| DecapKey::<P>::parse(&bytes).unwrap());
-            ct_qemu::traced(|| dk.decaps(&c));
+            let (_, c) = ek.encaps_internal(Message([0xa5; 32]));
+            let (dk, ek) = ct_qemu::traced(|| DecapKey::<P>::parse(&bytes).unwrap());
+            ct_qemu::traced(|| dk.decaps(&ek, &c));
         }
 
         #[cfg(rind_backend = "aarch64")]
@@ -2339,19 +2260,17 @@ mod tests {
 
         low::force_vg_contracts();
         let parsed = EncapKey::<MlKem768>::from_bytes(
-            DecapKey::<MlKem768>::keygen_internal(&[1; 64])
-                .encapsulation_key()
-                .as_bytes(),
+            DecapKey::<MlKem768>::keygen_internal(&[1; 64]).1.as_bytes(),
         )
         .unwrap();
         low::ct_binsec::checked(|| {
-            let dk = DecapKey::<MlKem768>::keygen_internal(&into_secret([1; 64]));
-            assert!(dk.ek_pke.decoded.is_none(), "VG's key generation ran");
+            let (dk, ek) = DecapKey::<MlKem768>::keygen_internal(&into_secret([1; 64]));
+            assert!(ek.decoded.is_none(), "VG's key generation ran");
             FORCE_FALLBACK.set(fallback);
             let m = || Message(into_secret([2; 32]));
-            let (_, c) = dk.encapsulation_key().encaps_internal(m());
+            let (_, c) = ek.encaps_internal(m());
             core::hint::black_box(parsed.encaps_internal(m()));
-            let k = dk.decaps(&c);
+            let k = dk.decaps(&ek, &c);
             FORCE_FALLBACK.set(false);
             k
         });

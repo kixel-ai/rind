@@ -1775,13 +1775,13 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
 
-/-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
+/-- info: rind.portable.witness.kem.newPublic witnesses rind.portable.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newKey
+#check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newPublic
 
 /-- info: 'rind.portable.MlKemApi.encapsulation_key_new_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

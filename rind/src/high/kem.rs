@@ -55,14 +55,11 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     // that no other crate calls them. Each algorithm's compile in rind, not in
     // each generic caller, as `Operations`'s do.
     #[doc(hidden)]
-    fn generate(_: Internal) -> Result<(Self::DecapKey, Self::Seed), Error>;
+    fn generate(_: Internal) -> Result<(Pair<Self>, Self::Seed), Error>;
     #[doc(hidden)]
-    fn from_seed(_: Internal, seed: &Self::Seed) -> Self::DecapKey;
-    /// The key's encapsulation key, which may take what the key holds
-    /// decoded, so that a key pair holds it once: `decapsulate` takes it
-    /// back with the key.
-    #[doc(hidden)]
-    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey;
+    fn from_seed(_: Internal, seed: &Self::Seed) -> Pair<Self>;
+    /// `public` is the encapsulation key `key` was made with: `key` holds no
+    /// copy of it.
     #[doc(hidden)]
     fn decapsulate(
         _: Internal,
@@ -86,6 +83,10 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     #[doc(hidden)]
     fn free_decoded(_: Internal, key: &mut Self::EncapKey);
 }
+
+/// A decapsulation key and the encapsulation key it came with, of which it
+/// holds no copy.
+type Pair<A> = (<A as Algorithm>::DecapKey, <A as Algorithm>::EncapKey);
 
 /// An ML-KEM parameter set, [`MlKem512`], [`MlKem768`], or [`MlKem1024`]:
 /// the algorithms with FIPS 203's expanded decapsulation key, which X-Wing
@@ -128,16 +129,12 @@ impl<P: Operations> Algorithm for P {
     /// FIPS 203's `d || z`.
     type Seed = [u8; 64];
 
-    fn generate(_: Internal) -> Result<(Self::DecapKey, Self::Seed), Error> {
+    fn generate(_: Internal) -> Result<(Pair<Self>, Self::Seed), Error> {
         mlkem::DecapKey::generate()
     }
 
-    fn from_seed(_: Internal, seed: &Self::Seed) -> Self::DecapKey {
+    fn from_seed(_: Internal, seed: &Self::Seed) -> Pair<Self> {
         mlkem::DecapKey::from_seed(seed)
-    }
-
-    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey {
-        key.split_encapsulation_key()
     }
 
     fn decapsulate(
@@ -146,7 +143,7 @@ impl<P: Operations> Algorithm for P {
         public: &Self::EncapKey,
         ciphertext: &Self::Ciphertext,
     ) -> Self::SharedSecret {
-        key.decaps_with(public, ciphertext)
+        key.decaps(public, ciphertext)
     }
 
     fn parse_encapsulation_key(_: Internal, bytes: &[u8]) -> Result<Self::EncapKey, Error> {
@@ -183,25 +180,21 @@ impl Algorithm for XWing {
     type SharedSecret = xwing::SharedSecret;
     type Seed = [u8; xwing::SEED_LEN];
 
-    fn generate(_: Internal) -> Result<(Self::DecapKey, Self::Seed), Error> {
+    fn generate(_: Internal) -> Result<(Pair<Self>, Self::Seed), Error> {
         xwing::DecapKey::generate()
     }
 
-    fn from_seed(_: Internal, seed: &Self::Seed) -> Self::DecapKey {
+    fn from_seed(_: Internal, seed: &Self::Seed) -> Pair<Self> {
         xwing::DecapKey::from_seed(seed)
-    }
-
-    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey {
-        key.encapsulation_key()
     }
 
     fn decapsulate(
         _: Internal,
         key: &Self::DecapKey,
-        _: &Self::EncapKey,
+        public: &Self::EncapKey,
         ciphertext: &Self::Ciphertext,
     ) -> Self::SharedSecret {
-        key.decaps(ciphertext)
+        key.decaps(public, ciphertext)
     }
 
     fn parse_encapsulation_key(_: Internal, bytes: &[u8]) -> Result<Self::EncapKey, Error> {
@@ -250,12 +243,10 @@ struct SeedSlot<A: Algorithm> {
 low::zeroable!(unsafe impl<A: Algorithm> Zeroable for SeedSlot<A>);
 
 impl<A: Algorithm> DecapsulationKey<A> {
-    fn from_parts(mut key: A::DecapKey, seed: Option<A::Seed>) -> Self {
+    fn from_parts((key, public): Pair<A>, seed: Option<A::Seed>) -> Self {
         Self {
-            public: EncapsulationKey {
-                key: A::public_key(Internal(()), &mut key),
-            },
             key,
+            public: EncapsulationKey { key: public },
             seed: SeedSlot {
                 held: seed.is_some().into(),
                 bytes: match seed {
@@ -268,8 +259,8 @@ impl<A: Algorithm> DecapsulationKey<A> {
 
     /// Generates a decapsulation key from the system random source.
     pub fn generate() -> Result<Self, Error> {
-        let (key, seed) = A::generate(Internal(()))?;
-        Ok(Self::from_parts(key, Some(seed)))
+        let (pair, seed) = A::generate(Internal(()))?;
+        Ok(Self::from_parts(pair, Some(seed)))
     }
 
     /// Expands a seed into its key: 64 bytes for ML-KEM, FIPS 203's
@@ -335,7 +326,7 @@ impl<A: MlKem> DecapsulationKey<A> {
     /// Encodes the key as FIPS 203's expanded form, which [`Self::new`]
     /// parses.
     pub fn to_bytes(&self) -> DecapsulationKeyBytes<A> {
-        DecapsulationKeyBytes(self.key.as_bytes())
+        DecapsulationKeyBytes(self.key.as_bytes(&self.public.key))
     }
 }
 
@@ -679,7 +670,7 @@ mod tests {
         bytes
     }
 
-    fn keygen<A: Operations>(seed: &[u8]) -> mlkem::DecapKey<A> {
+    fn keygen<A: Operations>(seed: &[u8]) -> (mlkem::DecapKey<A>, mlkem::EncapKey<A>) {
         mlkem::DecapKey::keygen_internal(&seed.try_into().unwrap())
     }
 
@@ -865,18 +856,18 @@ mod tests {
                 |name: &str| format!("boringssl/crypto/mlkem/mlkem{}_{name}.txt", size::<A>());
 
             for test in tests(&file("keygen_tests")) {
-                let key = keygen::<A>(&test.bytes("seed"));
-                let public = key.encapsulation_key().as_bytes().clone();
+                let (key, ek) = keygen::<A>(&test.bytes("seed"));
+                let public = ek.as_bytes().clone();
                 assert_eq!(public.as_ref(), test.bytes("public_key"), "{test}");
-                let private = low::ct::into_public(key.as_bytes());
+                let private = low::ct::into_public(key.as_bytes(&ek));
                 assert_eq!(private.as_ref(), test.bytes("private_key"), "{test}");
             }
 
             for test in tests(&file("nist_keygen_tests")) {
-                let key = keygen::<A>(&[test.bytes("d"), test.bytes("z")].concat());
-                let public = key.encapsulation_key().as_bytes().clone();
+                let (key, ek) = keygen::<A>(&[test.bytes("d"), test.bytes("z")].concat());
+                let public = ek.as_bytes().clone();
                 assert_eq!(public.as_ref(), test.bytes("ek"), "{test}");
-                let private = low::ct::into_public(key.as_bytes());
+                let private = low::ct::into_public(key.as_bytes(&ek));
                 assert_eq!(private.as_ref(), test.bytes("dk"), "{test}");
             }
 
