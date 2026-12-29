@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fullReplay, type Report, report, staleProof } from "./benchmarks";
 import { html, lex } from "./markdown";
-import { auditMarkdown, llmProject } from "./pages";
+import { auditMarkdown, auditPages, llmProject } from "./pages";
 import { badge, badgeFor } from "./constant-time";
 import { freshness, type Replay, type Run, warning } from "./replay";
 import { read, root } from "./repo";
@@ -175,21 +175,32 @@ test("a Rind proof shows the last full replay commit", () => {
 	}
 });
 
-test("two rechecks that didn't pass demote Rind's ✓s and no other library's", { timeout: 30000 }, () => {
+test("replay failures keep audit pages and demote only Rind's ✓s after two failures", { timeout: 30000 }, () => {
 	const others = (r: Report) => r.verified.filter((v) => v.library !== "rind");
 	const rind = (r: Report) => r.verified.filter((v) => v.library === "rind").map((v) => v.status);
-	const before = rendered(stale);
-	expect(rind(before)).toEqual(rind(report));
-	for (const audit of before.audits) {
-		const page = auditMarkdown(audit, before.replay);
-		expect(page).toContain(warning(stale)!);
-		expect(page).toContain(stale.full!.commit);
-	}
-	const after = rendered(demoted);
-	expect(after.audits).toEqual([]);
+	const expectedPaths = auditPages.map(({ path }) => path);
+	expect(expectedPaths.length).toBeGreaterThan(0);
 	expect(others(report).some((v) => v.status === "full")).toBe(true);
-	expect(others(after)).toEqual(others(report));
-	expect(rind(after)).toEqual(rind(report).map((status) => (status === "full" ? "assumed" : status)));
+	for (const checked of [fresh, stale, demoted]) {
+		const data = rendered(checked);
+		expect(data.audits.map(({ slug }) => `/verified/${slug}`)).toEqual(expectedPaths);
+		expect(others(data)).toEqual(others(report));
+		expect(rind(data)).toEqual(rind(report).map((status) =>
+			checked.state === "demoted" && status === "full" ? "assumed" : status));
+		for (const audit of data.audits) {
+			const page = auditMarkdown(audit, data.replay);
+			const firstParagraph = page.split("\n\n")[1];
+			expect(page).toContain(checked.full!.commit);
+			if (checked.failed) {
+				expect(firstParagraph).toStartWith(`**${checked.state.toUpperCase()}.**`);
+				expect(firstParagraph).toContain(checked.failed.url);
+				expect(firstParagraph).toContain(checked.passed!.date);
+				expect(firstParagraph).toContain(checked.passed!.commit);
+			} else {
+				expect(firstParagraph).not.toMatch(/STALE|DEMOTED/);
+			}
+		}
+	}
 });
 
 test("the page says when the proofs last passed, and only what it knows", () => {

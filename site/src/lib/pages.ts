@@ -79,7 +79,7 @@ export const verifiedPage: Page = {
 
 // Render the same audit in Astro and in the standalone Markdown twin.
 export function auditMarkdown(a: verified.Audit, checked = verified.replay): string {
-	const stale = warning(checked);
+	const banner = warning(checked);
 	const lines = `${a.reviewed_loc} lines of human-reviewed Lean`;
 	const lean = (text: string) => {
 		const fence = "`".repeat(Math.max(3, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length + 1)));
@@ -87,8 +87,8 @@ export function auditMarkdown(a: verified.Audit, checked = verified.replay): str
 	};
 	return [
 		`# ${a.title}`,
+		...(banner ? [banner] : []),
 		a.awaiting ? `**Awaiting the maintainer’s signature.** ${lines} recorded so far. Unsigned foundations remain in this proof.` : `**${lines}** in the signed foundations.`,
-		...(stale ? [stale] : []),
 		a.claim,
 		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified/) describes ${a.scope}.`,
 		"## Replay",

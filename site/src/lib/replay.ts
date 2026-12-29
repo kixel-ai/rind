@@ -39,8 +39,8 @@ export function freshness(replay: Replay | null): string {
 	if (replay === null) return `This build of the site doesn’t know when Rind’s proofs were last rechecked. ${link("See the weekly runs", runs("weekly.yml"))} or ${link("nightly runs", runs("nightly.yml"))}.`;
 	const { state, failed } = replay;
 	if (state === "fresh" || failed === null) return `**Rechecked on schedule.** ${lastPassed(replay)}`;
-	if (state === "stale") return `**Stale.** A ${link("scheduled recheck", failed.url)} on ${failed.date} didn’t pass, and none since has cleared it. ${lastPassed(replay)}`;
-	return `**Rind’s ✓ marks show as ? for now.** At least two scheduled rechecks of its proofs didn’t pass, ${link("the latest", failed.url)} on ${failed.date}. The marks return once the proofs pass again. ${lastPassed(replay)}`;
+	if (state === "stale") return `**STALE.** A ${link("scheduled recheck", failed.url)} on ${failed.date} didn’t pass, and none since has cleared it. ${lastPassed(replay)}`;
+	return `**DEMOTED.** Rind’s ✓ marks show as ? after at least two scheduled rechecks didn’t pass, including ${link("the latest", failed.url)} on ${failed.date}. The marks return once the proofs pass again. ${lastPassed(replay)}`;
 }
 
 // The same, only where the rechecks count against the marks, for pages that show them in passing.
