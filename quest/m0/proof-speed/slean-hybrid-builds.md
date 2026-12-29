@@ -57,4 +57,4 @@ Implementation steps:
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof-speed epic
 - [Sync slean Lake cache through artifacts.kixel.quest and raise slean build concurrency](/quest/m0/proof-speed/slean-cache-and-concurrency.md) - follow-up cache sync and thread-budget tuning using this PR's measurements
-- [Update Lake and kernel replay memory sizing from measured 4-worker peaks](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - calibrates stock Lean's replay/build memory sizing
+- [Tighten Lean host-slot admission and memory caps](/quest/m0/proof-speed/tighten-lean-slot-admission-and-lifetime.md) - calibrates stock Lean's replay/build memory sizing and slot admission

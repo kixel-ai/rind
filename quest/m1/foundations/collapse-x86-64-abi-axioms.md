@@ -2,7 +2,7 @@
 
 ## Goal
 
-Collapse the per-family x86_64 ABI axioms (`sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi/<Family>.lean`, currently 22 plus remaining migrated families) into **one** audited Kraken axiom (`sysv_x86_64_call.kraken`) plus **one** quarantined ungrounded x86_64 axiom (`sysv_x86_64_call.ungrounded`) for AVX-512/VAES/IFMA families until grounded, shrinking the maintainer's x86_64 ABI axiom signing surface to 1–2 axioms.
+Collapse the per-family x86_64 ABI axioms (`sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi/<Family>.lean`, currently 23 plus remaining migrated families) into **one** audited Kraken axiom (`sysv_x86_64_call.kraken`) plus **one** quarantined ungrounded x86_64 axiom (`sysv_x86_64_call.ungrounded`) for AVX-512/VAES/IFMA families until grounded, shrinking the maintainer's x86_64 ABI axiom signing surface to 1–2 axioms.
 
 Non-goals: collapsing AArch64 `aapcs64_call.*` axioms (split into [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md)), changing 16-byte `ct_compare_16` assembly, weakening `#check_spec_boundary` satisfiability checks, or merging ungrounded `RindIsa`/VG x86_64 routines into the audited Kraken axiom.
 
@@ -26,7 +26,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit):
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - moves Kraken-coverable x86_64 families (Keccak, RSA Montgomery, ML-DSA, SHA-1, VPAES, etc.) onto `Kraken.Call` before collapse so `sysv_x86_64_call.ungrounded` holds only genuinely ungrounded AVX-512/VAES/IFMA families
 - [Migrate x86_64 Curve25519 and RSA VG FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-curve25519-and-rsa.md) - retires remaining x86_64 Curve25519 and RSA `*_ffi` axioms onto `CallDesc`
 - [Migrate x86_64 NIST curve and ML-KEM VG FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-nist-and-mlkem.md) - retires remaining x86_64 NIST and ML-KEM `*_ffi` axioms onto `CallDesc`
-- [Migrate x86_64 AES/VAES FFI axioms and VG satisfiability witnesses](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) - retires remaining x86_64 AES/VAES `*_ffi` and `VaesUpdate` axioms onto `CallDesc`
+- [Migrate x86_64 AES/VAES FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) - retires remaining x86_64 AES/VAES `*_ffi` and `VaesUpdate` axioms onto `CallDesc`
 
 ## Related
 

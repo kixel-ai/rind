@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fullReplay, type Report, proofId, proofNumber, report, staleProof } from "./benchmarks";
+import { axiomTotals, catalog, checkmarkGroups, foundationsPage, groupFoundations } from "./foundations";
 import { html, lex } from "./markdown";
 import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
 import { badge, badgeFor } from "./constant-time";
@@ -69,7 +70,7 @@ test("every full Rind proof has an audit with its kernel verdicts and signed sou
 		expect(coverage).toContain(`/verified/${audit.slug}`);
 		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
 		expect(audit.claim).toContain("entry checks must pass");
-		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting);
+		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting && (audit.total_count === 0 || audit.signed_count < audit.total_count));
 		expect(audit.theorems.length).toBeGreaterThan(0);
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
@@ -85,7 +86,7 @@ test("every full Rind proof has an audit with its kernel verdicts and signed sou
 			expect(t.statement).not.toContain(":= by");
 		}
 		for (const f of audit.foundations) {
-			expect(f.reviewer).toBeTruthy();
+			if (f.signed) expect(f.reviewer).toBeTruthy();
 			expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(f.source).toBeTruthy();
 			expect(page).toContain(f.source);
@@ -106,13 +107,84 @@ test("the target statement keeps hypotheses and nested assignments, and portable
 
 test("the signed declaration is verbatim even with a Markdown fence in its comment", () => {
 	const f = {
-		module: "Example", declaration: "value", category: "tiny-spec", lines: 5,
-		reviewer: "@reviewer", sha256: "1".repeat(64), date: "2026-12-20", justification: "Test",
-		source: "/-\n```\n-/\ndef value := 3", upstream: "https://example.com/pin",
+		name: "Example:value",
+		module: "Example",
+		declaration: "value",
+		targets: [],
+		category: "tiny-spec",
+		axiom: false,
+		signed: true,
+		lines: 5,
+		own_lines: 1,
+		reviewer: "@reviewer",
+		sha256: "1".repeat(64),
+		date: "2026-12-20",
+		justification: "Test",
+		source: "/-\n```\n-/\ndef value := 3",
+		sources: [],
+		upstream: "https://example.com/pin",
 	};
-	const page = auditMarkdown({ ...audits[0], foundations: [f], reviewed_loc: 1, awaiting: true });
+	const page = auditMarkdown({
+		...audits[0],
+		foundations: [f],
+		reviewed_loc: 1,
+		total_loc: 1,
+		signed_count: 1,
+		total_count: 1,
+		awaiting: true,
+	});
 	for (const field of [f.reviewer, f.sha256, f.date, f.category, f.upstream, f.source]) expect(page).toContain(field);
+	expect(page).not.toContain("Awaiting the maintainer’s signature.");
 	expect(html(lex(page))).toContain(f.source);
+});
+
+test("foundations group axioms first and expose the /foundations catalog cleanly", () => {
+	const axiom = {
+		name: "Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated",
+		module: "Rind.X86_64.Generated.S2nSha3",
+		declaration: "rind.x86_64.sha3_keccak_f1600_spec_generated",
+		targets: [],
+		category: "generated-hol-axiom",
+		axiom: true,
+		signed: false,
+		lines: 12,
+		own_lines: 10,
+		sha256: "2".repeat(64),
+		source: "axiom foo : True",
+		sources: [{ kind: "upstream" as const, label: "s2n-bignum", href: "https://example.com/s2n" }],
+	};
+	const shim = {
+		name: "Rind.*.FunsExternal:rind.*.core.slice.Slice.len",
+		module: "Rind.*.FunsExternal",
+		declaration: "rind.*.core.slice.Slice.len",
+		targets: ["Aarch64", "X86_64"],
+		category: "core-or-shim",
+		axiom: false,
+		signed: false,
+		lines: 3,
+		own_lines: 2,
+		sha256: "3".repeat(64),
+		source: "def len := 0",
+		sources: [{ kind: "rust" as const, label: "Slice::len (rind/src/lib.rs)", href: "https://github.com/kixel-ai/rind/blob/main/rind/src/lib.rs" }],
+	};
+	const grouped = groupFoundations([shim, axiom]);
+	expect(grouped.map((g) => g.category.id)).toEqual(["generated-hol-axiom", "core-or-shim"]);
+	expect(grouped[0].category.axiom).toBe(true);
+	expect(grouped[1].awaiting).toBe(1);
+
+	const md = foundationsPage.markdown();
+	expect(md).toContain("## Foundations behind proven operations");
+	expect(md).toContain("## Proof-tree axioms");
+	expect(md).toContain("### Unaudited axioms");
+	expect(md).toContain("## Other unaudited blockers");
+	expect(axiomTotals.all).toBeGreaterThan(0);
+	expect(axiomTotals.unaudited).toBeGreaterThan(0);
+	expect(catalog.unaudited_specs.length).toBeGreaterThan(0);
+	expect(catalog.computing_models.length).toBeGreaterThan(0);
+	expect(llmProject(md)).toBeUndefined();
+	if (checkmarkGroups.length > 0) {
+		expect(checkmarkGroups[0].category.axiom).toBe(true);
+	}
 });
 
 test("finds an LLM-generated project's name", () => {

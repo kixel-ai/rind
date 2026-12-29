@@ -17,7 +17,7 @@ proves the API's result against RFC 8439 on both paths.
 The closed ABI rule `aapcs64_call.vgchacha20` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.Aarch64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
-reads. The specs below take VG's contracts on Arm's Sail model as `StreamRuns`,
+reads. The specs below take VG's contracts on ArmPilot as `StreamRuns`,
 which `VgStreamAudit` supplies. VG's definitions of the state's key and keystream
 read only those 768 bytes, wherever they are (`Rind.VgChaCha20`'s
 `keyAt_congr`, `leftAt_congr`, and `restAt_congr`), so the specs state

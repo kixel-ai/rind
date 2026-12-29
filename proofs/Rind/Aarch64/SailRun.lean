@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.Sail
 
 /-!
-# Word-by-word Sail runs
+# Word-by-word ArmPilot runs
 
 `SailExec` lets a BL arrive through a silent linker veneer, so a lift
 through a call is only a matching-execution witness. Read without veneers
@@ -36,7 +36,7 @@ theorem Image.run_append {m n : Nat} {xs ys : List Addr}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq.symm
     exact ⟨w, fetch, d, ok, _, ih run, rfl⟩
 
-/-- Without veneers, a Sail execution is the machine's own run. -/
+/-- Without veneers, a `SailExec` execution is the machine's own run. -/
 theorem SailExec.run (h : SailExec im.direct a pcs z) : im.Runs a pcs z := by
   induction h with
   | nil => rfl
@@ -48,7 +48,7 @@ theorem SailExec.run (h : SailExec im.direct a pcs z) : im.Runs a pcs z := by
     rw [Image.Runs, List.length_append]
     exact Image.run_append left right
 
-/-- The machine's run is a Sail execution of its image, with or without veneers. -/
+/-- The machine's run is a `SailExec` execution of its image, with or without veneers. -/
 theorem Image.Runs.sail (h : im.Runs a pcs z) : SailExec im a pcs z := by
   induction pcs generalizing a with
   | nil =>
@@ -73,7 +73,7 @@ theorem Paired.mono {E F : Machine → List Addr → Machine → Prop} {P Q : St
   obtain ⟨pcs, data, x, y, v, w, e, e', rest⟩ := h
   exact ⟨pcs, data, x, y, v, w, f e, f e', rest⟩
 
-/-- Through a veneer-free image, paired Sail executions are the machines' own runs. -/
+/-- Through a veneer-free image, paired `SailExec` executions are the machines' own runs. -/
 theorem Paired.direct {P Q : State → Prop} (h : Paired (SailExec im.direct) a b P Q) :
     Paired im.Runs a b P Q :=
   h.mono SailExec.run

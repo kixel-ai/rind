@@ -8,7 +8,7 @@ public import Rind.Aarch64.Sha256HwAsm
 
 A SHA-1 or SHA-256 block function takes its state at x0, its blocks at x1 and
 their count at x2. The rule's bytes are here the words and blocks that the
-proofs read, on RindIsa's state and on Arm's Sail machine alike. -/
+proofs read, on RindIsa's state and on ArmPilot's machine alike. -/
 
 open Aeneas Aeneas.Std VG VG.AArch64 rind.abi rind.aarch64.model
 namespace rind.aarch64.shaCall

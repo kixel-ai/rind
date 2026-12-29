@@ -91,10 +91,10 @@ def capture(args, *, input=None, text=True, check=True, **options):
     """Run a command and return its standard output, less the last newlines
     where it is text."""
     process = start(args, stdout=subprocess.PIPE, stdin=subprocess.PIPE if input is not None else None, text=text, **options)
-    try:
-        output, _ = process.communicate(input)
-    finally:
-        status = finish(process)
+    # If a signal interrupts communicate, leave the child registered for
+    # stop_all. Waiting here would block the very cleanup that ends it.
+    output, _ = process.communicate(input)
+    status = finish(process)
     if check and status:
         raise Failed(f"{shown(args)} exited {status}", status)
     return output.rstrip("\n") if text else output
@@ -129,15 +129,16 @@ def stop_all():
     global stopping
     # A second signal must not end this between a worker's STOP and CONT,
     # which would leave it stopped and holding its lock.
-    for number in ENDING:
+    for number in (*ENDING, signal.SIGUSR1):
         signal.signal(number, lambda *_: None)
     with registry:
         stopping = True
+        processes = list(running)
     for child in children(os.getpid()):
         # The budget's process sees this run end.
         if budget is None or child != budget.pid:
             stop_tree(child)
-    for process in list(running):
+    for process in processes:
         process.wait()
 
 
@@ -288,7 +289,7 @@ def budget_minutes():
 
 def start_lean_budget():
     """Start that budget, once. At its end `admin/memory-budget --lean-budget`
-    stops this run's commands and signals it to exit 124, unlike a failed proof."""
+    signals this run to stop its commands and exit 124, unlike a failed proof."""
     global budget
     if budget:
         return

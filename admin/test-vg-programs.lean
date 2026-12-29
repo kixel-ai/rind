@@ -27,7 +27,7 @@ example : AvxIfma.vexRoutines.lookup "vg_x25519_exchange_ifma" =
   fail_if_success have : Cosim.ProgsX86_64.x86_64Routines.lookup symbol = some code := rfl
   rfl
 
--- Keep the registered run on Arm's Sail model tied to its exact program, stack and result.
+-- Keep the registered run on ArmPilot tied to its exact program, stack and result.
 open rind.aarch64 in
 example : seal_sve2_exec := by
   let claim := fun code stack post =>

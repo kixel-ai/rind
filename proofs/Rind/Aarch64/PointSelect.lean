@@ -19,8 +19,8 @@ derives a mask that is all ones exactly for an index from 1 to 16, copies
 row `index - 1` (row 0 for any other index) with s2n-bignum's
 `bignum_copy_row_from_table`, whose contract `Rind.Aarch64.S2nRsa` states,
 and masks the copy. P-521's, `bignum_aff_point_select_p521`, calls a naked
-NEON routine, whose proof is `Rind.Aarch64.PointSelectAsm`, lifted to Arm's
-Sail model in `Rind.Aarch64.PointSelectSail`, and whose call
+NEON routine, whose proof is `Rind.Aarch64.PointSelectAsm`, lifted to
+ArmPilot in `Rind.Aarch64.PointSelectSail`, and whose call
 `Rind.Aarch64.Aapcs64` describes. Both return row `index` of a
 16-row table, counting from 1, or zeros.
 -/

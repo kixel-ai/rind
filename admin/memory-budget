@@ -326,26 +326,8 @@ def on_stop(handle):
         signal.signal(number, lambda number, _: handle(number))
 
 
-def stop_tree(pid):
-    """End `pid` and its descendants, as `admin/prove`'s `stop_tree` does: each is
-    stopped before its children are listed, so none starts another."""
-    with suppress(ProcessLookupError):
-        os.kill(pid, signal.SIGSTOP)
-        for child in children(pid):
-            stop_tree(child)
-        os.kill(pid, signal.SIGTERM)
-        os.kill(pid, signal.SIGCONT)
-
-
-def children(pid):
-    listing = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
-    return [int(child) for child, parent in map(str.split, listing.splitlines()) if int(parent) == pid]
-
-
 def lean_budget(minutes, owner):
-    """Stop `owner`, this process's parent, `minutes` from now: signal it with
-    SIGUSR1, which it handles once the command it waits for has ended, and end its
-    other children."""
+    """Signal `owner`, this process's parent, after its Lean budget expires."""
     start = time.monotonic()
 
     def stopped(number):
@@ -361,10 +343,8 @@ def lean_budget(minutes, owner):
         if os.getppid() != owner:
             return
         time.sleep(1)
-    os.kill(owner, signal.SIGUSR1)
-    for child in children(owner):
-        if child != os.getpid():
-            stop_tree(child)
+    with suppress(ProcessLookupError):
+        os.kill(owner, signal.SIGUSR1)
 
 
 def main():

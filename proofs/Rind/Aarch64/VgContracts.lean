@@ -70,7 +70,7 @@ def Constant (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
 
-/-- The direct image has no linker veneer, so its Sail executions are the
+/-- The direct image has no linker veneer, so its ArmPilot executions are the
 machine's own word-by-word runs. -/
 def CorrectDirect (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a}, k.pre s → Related s a → Valid im tables s c.aarch64Depth → a.pc = p →

@@ -13,9 +13,10 @@ x86_64, which tests the CPU's features before each of 16 wipes, would
 otherwise have 4¹⁶ paths.
 
 `explore` knows no ISA. Each one supplies a symbolic step and proves `Sound`
-over its audited semantics, `rind.drop.aarch64` over sail-arm and
-`rind.drop.x86_64` over Kraken. Both machines run as Kraken's `Eventually`,
-which holds only if every outcome the semantics allows is covered.
+against its instruction model. `rind.drop.aarch64` uses Rind's unaudited
+ArmPilot model and `rind.drop.x86_64` uses Kraken. Both machines run
+as Kraken's `Eventually`, which holds only if every outcome the semantics
+allows is covered.
 -/
 
 namespace Rind.Drop

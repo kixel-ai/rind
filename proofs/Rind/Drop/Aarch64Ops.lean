@@ -13,10 +13,10 @@ import all ArmPilot.Scope
 @[expose] public section
 
 /-!
-# The instructions of release drop glue on Arm's Sail model
+# The instructions of release drop glue on ArmPilot
 
 A `Fun` is a function as the release ELF holds it: its words, and the
-relocations a linker resolves. Each `step_` theorem is what sail-arm's own
+relocations a linker resolves. Each `step_` theorem is what ArmPilot's
 decoder and `execute` do on one form of word, and `zero_bytes` what they do on
 the release wipe.
 -/
@@ -52,7 +52,7 @@ structure Linked (im : Image) (f : Fun) : Prop where
   address : ∀ i d name, AddressAt f.object i d name 0 → ∃ w w', AddressWords d (wordPc (im.symbols f.name) i) (im.symbols name) w w' ∧
     im.fetch (wordPc (im.symbols f.name) i) = some w ∧ im.fetch (wordPc (im.symbols f.name) (i + 1)) = some w'
 
-/-- One step of sail-arm on the word the image holds at the PC. -/
+/-- One ArmPilot step on the word the image holds at the PC. -/
 def trans (im : Image) (a : Machine) (post : Machine → Prop) : Prop :=
   ∃ w b, im.fetch a.pc = some w ∧ ArmPilot.step execute w a = some b ∧ post b
 

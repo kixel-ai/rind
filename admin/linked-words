@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the word-by-word Sail image obligations in one AArch64 release link.
+"""Check the word-by-word ArmPilot image obligations in one AArch64 release link.
 
 usage: admin/linked-words TOOLS INDEX RLIB LISTING VG OFFSETS DIR
 

@@ -20,7 +20,6 @@ from verified import load as load_verified_inventory
 import lean_copies
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
-    AWAITING_HUMAN_REVIEW,
     ENVIRONMENT,
     HUMAN_REVIEWED_FOUNDATIONS,
     INPUT_PRECONDITIONS,
@@ -1795,7 +1794,10 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
 if __name__ == "__main__":
     entries = load_verified_inventory(ROOT / "benchmarks/verified")
     roots = theorem_roots(entries)
-    signing = full_theorems(entries) - AWAITING_HUMAN_REVIEW
+    # Record foundations for every ✓, including theorems in AWAITING_HUMAN_REVIEW,
+    # so the site's audit pages and /foundations list every unsigned foundation
+    # verbatim and `admin/ledger` checks their sources before signing.
+    signing = full_theorems(entries)
     if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
         if sys.argv[1] == "--pass-inputs":
             # The pass key hashes regular files. Reject any other entries

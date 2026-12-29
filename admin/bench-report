@@ -110,10 +110,23 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import edited, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
-from lean_foundations import AUDITED_FOUNDATIONS, AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
+from lean_foundations import (
+    AUDITED_FOUNDATIONS,
+    AWAITING_HUMAN_REVIEW,
+    CATEGORIES,
+    COMPUTING_HAND_MODELS,
+    NON_TRIVIAL_HAND_MODELS,
+    SPECS_AWAITING_GROUNDING,
+    any_target,
+    lean_path,
+    lineages,
+    signature,
+    unsigned,
+)
 from lean_source import strip
 from verified import load as load_verified_inventory
 import constant_time
+import foundation_sources
 import hol_replays
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
@@ -1692,6 +1705,10 @@ TIER_ROWS = [
     ("rind-rustls small records", r"rustls-records/"),
 ]
 
+# Rows retired from weekly benchmarks. Drop an entry once no GitHub weekly run
+# still holds it.
+RETIRED_ROWS = (r"argon2id-", r"slhdsa-")
+
 RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
 RSA_KEY_GENERATION = r"rsa\d+-key-generation"
 
@@ -1980,6 +1997,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             e["hol_axioms"] = sorted({a for t in e["theorems"] for a in evidence[t].get("hol_axioms", [])})
             e["awaiting"] = not AWAITING_HUMAN_REVIEW.isdisjoint(e["theorems"])
             e["reviews"] = signed_foundations(e["theorems"], evidence, f"{shown_path(path)}: entry {i}")
+            e["awaiting_foundations"] = awaiting_foundations(e["theorems"], evidence)
         e["blockers"] = sorted(blockers)
         # The evidence says why better than prose that outlives it.
         if status_of(e) == "assumed" and blockers:
@@ -2089,6 +2107,95 @@ def signed_foundations(theorems, evidence, where):
         for key, record in sorted(found.items())
         if "stand_in" not in record
     }
+
+
+# Display order for the maintainer's foundation categories: axioms first, then
+# specifications, policies, contracts, and core/dispatch shims.
+FOUNDATION_CATEGORY_ORDER = (
+    ("generated-hol-axiom", "Generated HOL Light axioms"),
+    ("quoted-upstream-axiom", "Quoted upstream axioms"),
+    ("minimal-abi-axiom", "Minimal ABI axioms"),
+    ("transliterated-spec", "Transliterated specifications"),
+    ("tiny-spec", "Tiny specifications"),
+    ("api-policy", "API policies"),
+    ("routine-contract", "Routine contracts"),
+    ("core-or-shim", "Rust core models & dispatch shims"),
+)
+FOUNDATION_CATEGORY_RANK = {cat_id: i for i, (cat_id, _) in enumerate(FOUNDATION_CATEGORY_ORDER)}
+
+
+@functools.cache
+def _foundation_sources_table():
+    return foundation_sources.load()
+
+
+def _format_foundation_source(source):
+    """Turn one admin/foundation-sources.toml entry into a site link or note.
+    Rust sources link the file on main without a line fragment so site/inputs.txt
+    does not have to track every Rust file the shims quote."""
+    if m := foundation_sources.RUST.fullmatch(source):
+        return {
+            "kind": "rust",
+            "label": f"{m[2]} ({m[1]})",
+            "href": f"https://github.com/{REPO}/blob/main/{m[1]}",
+        }
+    if m := foundation_sources.STANDARD.fullmatch(source):
+        return {
+            "kind": "standard",
+            "label": source,
+            "href": foundation_sources.STANDARD_LINKS[m[1]].format(m[2], m[3], m[4]),
+        }
+    if m := foundation_sources.UPSTREAM.fullmatch(source):
+        return {
+            "kind": "upstream",
+            "label": f"{m[1]}, {m[2]} {m[3]}",
+            "href": source,
+        }
+    kind, _, why = source.partition(": ")
+    prefix = "Nothing upstream" if kind == "own" else "Source unknown"
+    return {"kind": "note", "label": f"{prefix}: {why}"}
+
+
+def awaiting_foundations(theorems, evidence):
+    """Non-stand-in foundations recorded for AWAITING_HUMAN_REVIEW theorems.
+    A foundation may already carry a valid maintainer signature, or still await
+    one. Returns an empty dict when no replay has listed them yet."""
+    found = {}
+    for name in theorems:
+        if name not in AWAITING_HUMAN_REVIEW:
+            continue
+        if "foundations" in evidence[name]:
+            found |= evidence[name]["foundations"]
+    if not found:
+        return {}
+    sources_table = _foundation_sources_table()
+    changed = edited(found)
+    out = {}
+    for key, record in sorted(found.items()):
+        if "stand_in" in record:
+            continue
+        module, _, declaration = key.partition(":")
+        canonical = foundation_sources.name_of(key, record)
+        suggested, raw_sources = sources_table.get(canonical, (None, []))
+        review_obj = None if changed else signature(key, record)[0]
+        base = {
+            "module": module,
+            "declaration": declaration,
+            "axiom": bool(record["axiom"]),
+            "sha256": record["sha256"],
+            "lines": record["lines"],
+            "source": record["source"],
+            "sources": [_format_foundation_source(s) for s in raw_sources],
+        }
+        if review_obj is not None:
+            review = {k: v for k, v in review_obj._asdict().items() if v}
+            out[key] = review | base | {"signed": True}
+        else:
+            out[key] = base | {
+                "category": suggested or ("generated-hol-axiom" if record["axiom"] else "core-or-shim"),
+                "signed": False,
+            }
+    return out
 
 
 def check_replays(entries, path, evidence):
@@ -3383,6 +3490,71 @@ def audit_slug(entry):
     return re.sub("[^a-z0-9]+", "-", f"{title}-{platform_of(entry)}".lower()).strip("-")
 
 
+def _own_loc(source):
+    return sum(bool(line.strip()) for line in strip(source, elab=True).splitlines())
+
+
+def _dedupe_audit_foundations(entry):
+    """Combine signed and awaiting foundations for one ✓ entry, collapsing
+    identical target copies by (canonical name, sha256) and ordering by
+    category (axioms first) then closure size."""
+    sources_table = _foundation_sources_table()
+    combined = {}
+    for key, item in entry.get("awaiting_foundations", {}).items():
+        combined[key] = item
+    for key, review in entry.get("reviews", {}).items():
+        is_axiom = CATEGORIES[review["category"]].axiom
+        canonical = key if is_axiom else any_target(key)
+        _, raw_sources = sources_table.get(canonical, (None, []))
+        combined[key] = review | {
+            "axiom": is_axiom,
+            "signed": True,
+            "sources": [_format_foundation_source(s) for s in raw_sources],
+        }
+
+    grouped = {}
+    for key, item in sorted(combined.items()):
+        is_axiom = bool(item.get("axiom", CATEGORIES[item["category"]].axiom))
+        canonical = key if is_axiom else any_target(key)
+        signed = bool(item["signed"])
+        # Keep signed and unsigned copies apart so an edited target copy never
+        # inherits another target's signature before the next replay.
+        at = (canonical, item["sha256"], signed)
+        target = None
+        if canonical != key and (m := re.match(r"Rind\.(\w+)\.", key)):
+            target = m[1]
+        if at not in grouped:
+            mod, _, decl = canonical.partition(":")
+            entry_item = {
+                "name": canonical,
+                "module": mod,
+                "declaration": decl,
+                "targets": [target] if target else [],
+                "category": item["category"],
+                "axiom": is_axiom,
+                "signed": signed,
+                "sha256": item["sha256"],
+                "lines": item["lines"],
+                "own_lines": _own_loc(item["source"]),
+                "source": item["source"],
+                "sources": item.get("sources", []),
+            }
+            for field in ("reviewer", "date", "justification", "upstream"):
+                if field in item:
+                    entry_item[field] = item[field]
+            grouped[at] = entry_item
+        else:
+            existing = grouped[at]
+            if target and target not in existing["targets"]:
+                existing["targets"].append(target)
+    for item in grouped.values():
+        item["targets"].sort()
+    return sorted(
+        grouped.values(),
+        key=lambda f: (FOUNDATION_CATEGORY_RANK.get(f["category"], 99), f["lines"], f["name"], f["targets"]),
+    )
+
+
 def proof_audit(entry, tracked, replay):
     roots = entry["theorems"]
     module, title, standard, specs = audit_spec(roots)
@@ -3396,6 +3568,9 @@ def proof_audit(entry, tracked, replay):
         for f in AUDITED_FOUNDATIONS:
             if f.repo + "/" in review.get("upstream", ""):
                 upstream.add(f.name)
+    foundations = _dedupe_audit_foundations(entry)
+    reviewed_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations if f["signed"]})
+    total_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations})
     platform = platform_of(entry)
     return {
         "title": f"{title} on {platform}",
@@ -3405,14 +3580,265 @@ def proof_audit(entry, tracked, replay):
                   "This claim excludes randomness, constant-time behavior and key wiping."),
         "scope": entry["proof"],
         "theorems": [audit_theorem(name, module, tracked) for name in roots],
-        "foundations": reviews,
+        "foundations": foundations,
         # Each review's lines already includes its dependencies. Count only
-        # the code in each distinct declaration in the union of roots here.
-        "reviewed_loc": sum(bool(line.strip()) for r in reviews for line in strip(r["source"]).splitlines()),
+        # the code in each distinct declaration text here.
+        "reviewed_loc": reviewed_loc,
+        "total_loc": total_loc,
+        "signed_count": sum(1 for f in foundations if f["signed"]),
+        "total_count": len(foundations),
         "awaiting": entry["awaiting"],
         "upstream": [audit_pins()[name] for name in sorted(upstream)],
         "replay": replay["full"] if replay else None,
         "hol_light": "used" if hol else "not used",
+    }
+
+
+_LEAN_IDENT = (
+    r"A-Za-z0-9_'.!?"
+    r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+    r"\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03b1-\u03ba\u03bc-\u03fb"
+    r"\u1d62-\u1d6a\u1f00-\u1ffe\u2080-\u2089\u2090-\u209c\u2100-\u214f\u2c7c"
+    r"\U0001d49c-\U0001d59f"
+)
+_AXIOM_KW = re.compile(rf"(?<![{_LEAN_IDENT}])axiom(?![{_LEAN_IDENT}])")
+
+def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
+    """Website-safe metadata for one checked ledger row. Never names
+    third-party LLM-generated proof projects on the website (AGENTS.md)."""
+    if restates == "Rust calls to Lean-verified assembly":
+        abi = "System V AMD64 (`CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call`)" if arch_slug == "x86_64" else (
+            "AAPCS64 (`CallDesc`, `Aarch64/Aapcs64`, and `Aarch64/Machine`)")
+        return (
+            0,
+            f"abi-{arch_slug}",
+            f"ABI call rules ({arch_label})",
+            f"Closed per-family call axioms connecting Rind's Rust wrappers to Lean-verified assembly under {abi}. "
+            "Each family is audited separately for register, stack, frame, and buffer disjointness premises.",
+        )
+    if "verified-garbage" in restates.lower() or "vendored assembly contracts" in restates.lower():
+        return (
+            1,
+            f"unaudited-ffi-{arch_slug}",
+            f"Unaudited assembly FFI contracts ({arch_label})",
+            "Generated FFI axioms derived from Rind's own unaudited Lean assembly proofs and LLM-authored instruction "
+            "models. Checked against compiled object bytes and ISA cosimulation, but every proof relying on them "
+            "stays at ? until refined against an audited ISA.",
+        )
+    if "AArch32 HOL Light" in restates:
+        return (
+            2,
+            f"hol-armv7-{arch_slug}",
+            "Rind's AArch32 HOL Light assembly axioms (armv7)",
+            "Generated axioms for Rind's own HOL Light proofs of AArch32 assembly. Statements and emitted Linux "
+            "object bytes are rechecked in CI, while the proofs and ARMv7 model remain Rind's own unaudited work.",
+        )
+    if "BoringSSL's AVX2 and AVX-512 AES-GCM" in restates:
+        return (
+            3,
+            f"vaes-update-{arch_slug}",
+            "AES-GCM AVX2 / AVX-512 update kernel axioms (x86_64)",
+            "Axioms bridging Rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update loops, "
+            "checked against emitted object bytes but resting on unaudited instruction models.",
+        )
+    if foundation == "mixed" and "HOL Light" in restates:
+        if arch_slug == "x86_64":
+            return (
+                0,
+                "hol-mixed-x86_64",
+                "s2n-bignum, mlkem-native & Rind HOL Light axioms (x86_64)",
+                "Generated from upstream s2n-bignum, mlkem-native, and Rind's own x86_64 HOL Light theorem statements "
+                "with `admin/hol-axioms`. Unmodified upstream theorems back ✓ proofs once signed; Rind-authored proofs stay at ?.",
+            )
+        return (
+            1,
+            f"hol-mixed-{arch_slug}",
+            f"s2n-bignum & mlkem-native HOL Light axioms ({arch_label})",
+            "Generated from upstream s2n-bignum and mlkem-native HOL Light theorem statements with `admin/hol-axioms`. "
+            "Unmodified upstream theorems back ✓ proofs once signed; Rind-modified routines stay at ?.",
+        )
+    if "fiat-crypto" in restates:
+        return (
+            0,
+            f"fiat-crypto-{arch_slug}",
+            f"fiat-crypto synthesis lemmas ({arch_label})",
+            "Hand-restated Lean axioms beside machine-checked quotes of MIT's fiat-crypto Coq-synthesized field arithmetic.",
+        )
+    if "Vale" in restates:
+        return (
+            1,
+            f"vale-{arch_slug}",
+            f"Vale / HACL* AES-GCM procedures ({arch_label})",
+            "Hand-restated Lean axioms beside machine-checked quotes of Project Everest's Vale AES-GCM procedures.",
+        )
+    if "SAW proof" in restates:
+        return (
+            2,
+            f"aws-lc-saw-{arch_slug}",
+            f"aws-lc-verification SAW SHA-512 proof ({arch_label})",
+            "Hand-restated Lean axiom beside a machine-checked quote of AWS's SAW proof of AVX SHA-512.",
+        )
+    if "NSym proof" in restates:
+        return (
+            3,
+            f"aws-lc-nsym-{arch_slug}",
+            f"aws-lc-verification NSym SHA-512 proof ({arch_label})",
+            "Hand-restated Lean axiom beside a machine-checked quote of AWS's NSym proof of scalar SHA-512.",
+        )
+    fail(f"admin/ledger: unrecognized {foundation} group {restates!r} on {arch_label}")
+
+
+@functools.cache
+def ledger_axiom_sections():
+    """Group the checked ledger's generated pages for the foundations catalog.
+
+    ``admin/ledger render --site`` is the authoritative inventory. Parsing its
+    rows here keeps the benchmark report and the site on the same checked data
+    after the ledger moved from committed Markdown files to generated shards.
+    """
+    base = f"https://github.com/{REPO}/blob/main/proofs/Rind/"
+    rendered = json.loads(subprocess.check_output(
+        [sys.executable, os.path.join(ROOT, "admin/ledger"), "render", "--site"],
+        cwd=ROOT, text=True,
+    ))
+    buckets = {"unaudited": [], "mixed": [], "audited": []}
+    labels = {"x86_64": "x86_64", "aarch64": "AArch64", "armv7": "armv7", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
+    for filename, markdown in sorted(rendered.items()):
+        page = filename.removesuffix(".md")
+        if page not in labels:
+            continue
+        lines = markdown.splitlines()
+        in_table = False
+        group_index = 0
+        for raw in lines:
+            line = raw.strip()
+            if line == "|---|---|---|---|":
+                in_table = True
+                continue
+            if not in_table:
+                continue
+            if not line.startswith("|"):
+                in_table = False
+                continue
+            cols = [c.strip() for c in line.strip("|").split("|")]
+            if len(cols) < 4 or cols[0] not in buckets:
+                continue
+            foundation, restates, listed, checked = cols[:4]
+            by_file = {}
+            for token in re.findall(r"`([^`]+)`", listed):
+                if "::" in token:
+                    mod_path, declaration = token.split("::", 1)
+                    rel = f"{mod_path}.lean"
+                    item = by_file.setdefault(rel, {"file": rel, "href": base + rel, "axioms": 0, "declarations": []})
+                    item["axioms"] += 1
+                    item["declarations"].append(declaration)
+                else:
+                    rel = f"{token}.lean"
+                    path = pathlib.Path(ROOT, "proofs/Rind", rel)
+                    if not path.is_file():
+                        fail(f"{shown_path(path)}: ledger references a missing Lean input")
+                    count = len(_AXIOM_KW.findall(strip(path.read_text(encoding="utf-8"), elab=True)))
+                    by_file[rel] = {"file": rel, "href": base + rel, "axioms": count}
+            items = [by_file[key] for key in sorted(by_file)]
+            if not items:
+                fail(f"admin/ledger: empty row for {restates!r} on {filename}")
+            order, gid, title, summary = _describe_ledger_group(foundation, page, labels[page], restates)
+            group_index += 1
+            group = {
+                "id": gid,
+                "title": title,
+                "arch": labels[page],
+                "foundation": foundation,
+                "axioms": sum(item["axioms"] for item in items),
+                "files": len(items),
+                "summary": summary,
+                "checked": checked,
+                "items": items,
+            }
+            buckets[foundation].append((order, page, group_index, group))
+    meta = (
+        ("unaudited", "Unaudited axioms blocking ? proofs", "Every axiom below keeps any proof that reaches it at ? until it is replaced, grounded in an audited ISA, or audited and signed."),
+        ("mixed", "Generated HOL Light axioms (mixed)", "Axioms mechanically translated from HOL Light theorem statements. Unmodified upstream proofs back ✓ entries once signed. Rind-authored or modified proofs stay at ?."),
+        ("audited", "Quoted upstream axioms", "Hand-restated Lean axioms beside machine-checked quotes of audited upstream proofs. Each still needs a maintainer signature before backing a ✓."),
+    )
+    sections = []
+    for key, title, lead in meta:
+        groups = [group for _, _, _, group in sorted(buckets[key], key=lambda item: item[:3])]
+        sections.append({"id": key, "title": title, "lead": lead,
+                         "axioms": sum(group["axioms"] for group in groups),
+                         "files": sum(group["files"] for group in groups), "groups": groups})
+    return sections
+
+
+def foundation_catalog(audits):
+    """Deduplicated ✓ foundations plus the grouped inventory of unaudited axioms
+    and other ? blockers across the proof tree."""
+    dedup = {}
+    for audit in audits:
+        ref = {"slug": audit["slug"], "title": audit.get("title", audit["slug"])}
+        for f in audit.get("foundations", []):
+            at = (f["name"], f["sha256"], bool(f.get("signed")))
+            if at not in dedup:
+                dedup[at] = {**f, "targets": list(f.get("targets", [])), "audits": [ref]}
+            else:
+                existing = dedup[at]
+                for target in f.get("targets", []):
+                    if target not in existing["targets"]:
+                        existing["targets"].append(target)
+                if not any(a["slug"] == ref["slug"] for a in existing["audits"]):
+                    existing["audits"].append(ref)
+    for item in dedup.values():
+        item["targets"].sort()
+        item["audits"].sort(key=lambda a: a["slug"])
+    checkmark = sorted(
+        dedup.values(),
+        key=lambda f: (FOUNDATION_CATEGORY_RANK.get(f["category"], 99), f["lines"], f["name"], f["targets"]),
+    )
+    base = f"https://github.com/{REPO}/blob/main/"
+    return {
+        "categories": [
+            {
+                "id": cat_id,
+                "title": cat_title,
+                "axiom": CATEGORIES[cat_id].axiom,
+                "max_lines": CATEGORIES[cat_id].lines,
+                "description": CATEGORIES[cat_id].what,
+            }
+            for cat_id, cat_title in FOUNDATION_CATEGORY_ORDER
+        ],
+        "checkmark_foundations": checkmark,
+        "checkmark_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark}),
+        "signed_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark if f["signed"]}),
+        "axiom_sections": ledger_axiom_sections(),
+        "unaudited_specs": [
+            {
+                "module": module,
+                "href": base + lean_path(module),
+                "standard": standard,
+                "definitions": list(names) if names is not None else None,
+            }
+            for module, (standard, names) in sorted(SPECS_AWAITING_GROUNDING.items())
+        ],
+        "computing_models": [
+            *[
+                {
+                    "label": key,
+                    "href": base + lean_path(key.partition(":")[0]),
+                    "kind": "declaration",
+                    "summary": what,
+                }
+                for key, what in sorted(COMPUTING_HAND_MODELS.items())
+            ],
+            *[
+                {
+                    "label": path.removeprefix("proofs/"),
+                    "href": base + path,
+                    "kind": "file",
+                    "summary": "Whole hand-modelled Rust/SIMD file computing on data; blocks ✓ until translated or proven.",
+                }
+                for path in sorted(NON_TRIVIAL_HAND_MODELS)
+            ],
+        ],
     }
 
 
@@ -3639,9 +4065,10 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
             }
             for e in verified
         ],
-        "audits": [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e],
+        "audits": (audits := [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e]),
         # What the maintainer signed for the entries above, by the names they list.
         "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
+        "foundation_catalog": foundation_catalog(audits),
         "constant_time": constant_time.site(checks),
         # Whether the proofs passed their scheduled rechecks, if this build asked.
         "replay": replay,
@@ -4254,6 +4681,8 @@ def load_run(paths):
             if lib is None:
                 continue
             key = "/".join("*" if p == lib else p for p in parts)
+            if any(re.match(pattern, key) for pattern in RETIRED_ROWS):
+                continue
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
             if "window" in r:
                 windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}

@@ -277,6 +277,12 @@ class Render(unittest.TestCase):
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
 
+    def test_retired_rows_exclude_live_benchmarks(self):
+        live = [pattern for _, pattern in br.TIER_ROWS] + [pattern for pattern, _ in br.UNRANKED]
+        for retired in br.RETIRED_ROWS:
+            for key in [*live, *br.OPERATIONS]:
+                self.assertIsNone(re.match(retired, key), (retired, key))
+
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()
         private = "verified-garbage"
@@ -987,6 +993,86 @@ class Verified(unittest.TestCase):
             self.assertIs(data["verified"][0]["awaiting_review"], True)
             with self.assertRaisesRegex(SystemExit, HOL_X25519):
                 self.load(self.entry(theorems='["rind.unlisted", "rind.signs"]'))
+
+    def test_awaiting_foundations_and_catalog(self):
+        # Awaiting ✓ entries surface their unsigned foundations for the site
+        # while non-awaiting ✓ entries still refuse unsigned foundations.
+        entry = self.entry(theorems='["rind.signs"]')
+        with mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()), \
+                self.assertRaisesRegex(SystemExit, HOL_X25519):
+            self.load(entry)
+        with mock.patch.object(br, "AWAITING_HUMAN_REVIEW", {"rind.signs"}), \
+                mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()):
+            table = self.load(entry)
+            # A changed dependency invalidates every stored signature in this
+            # theorem's evidence until replay records the new closure.
+            second = HOL_X25519 + "_dependency"
+            review = lean_foundations.Review("Rind.HolX25519", "rind.spec.hol.clamp", "transliterated-spec", "@kixelated", "2026-12-23", FOUNDATION["sha256"], "ok", "upstream")
+            with mock.patch.object(br, "edited", return_value={HOL_X25519: "changed"}), \
+                    mock.patch.object(br, "signature", return_value=(review, None)):
+                awaiting = br.awaiting_foundations(["rind.signs"], {"rind.signs": {"foundations": {HOL_X25519: FOUNDATION, second: FOUNDATION}}})
+            self.assertEqual({key: item["signed"] for key, item in awaiting.items()}, {HOL_X25519: False, second: False})
+            self.assertIn(HOL_X25519, table[0]["awaiting_foundations"])
+            item = table[0]["awaiting_foundations"][HOL_X25519]
+            self.assertFalse(item["signed"])
+            self.assertFalse(item["axiom"])
+            # Deduplication across targets collapses shared definitions.
+            dup_key_a = "Rind.Aarch64.FunsExternal:rind.aarch64.core.slice.Slice.len"
+            dup_key_x = "Rind.X86_64.FunsExternal:rind.x86_64.core.slice.Slice.len"
+            shared = {
+                "module": "Rind.X86_64.FunsExternal",
+                "declaration": "rind.x86_64.core.slice.Slice.len",
+                "category": "core-or-shim",
+                "axiom": False,
+                "signed": False,
+                "sha256": "7" * 64,
+                "lines": 2,
+                "source": "def len := 0",
+                "sources": [],
+            }
+            deduped = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len"},
+                    dup_key_x: shared,
+                },
+            })
+            self.assertEqual(len(deduped), 1)
+            self.assertEqual(deduped[0]["name"], "Rind.*.FunsExternal:rind.*.core.slice.Slice.len")
+            self.assertEqual(deduped[0]["targets"], ["Aarch64", "X86_64"])
+            # Copies with the same digest but different signature states stay
+            # separate in both per-audit and catalog views.
+            split = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len", "signed": False},
+                    dup_key_x: shared | {"signed": True, "reviewer": "@kixelated", "date": "2026-12-23", "justification": "ok"},
+                },
+            })
+            self.assertEqual([(f["targets"], f["signed"]) for f in split], [(["Aarch64"], False), (["X86_64"], True)])
+            split_catalog = br.foundation_catalog([
+                {"slug": "a", "title": "A", "foundations": [split[0]]},
+                {"slug": "b", "title": "B", "foundations": [split[1]]},
+            ])
+            self.assertEqual(
+                [(f["targets"], f["signed"]) for f in split_catalog["checkmark_foundations"]],
+                [(["Aarch64"], False), (["X86_64"], True)],
+            )
+            # Catalog carries grouped categories (axioms first), ledger axiom
+            # sections, and no banned LLM-generated project names.
+            table[0]["audit"] = {
+                "slug": "example",
+                "title": "Example",
+                "foundations": deduped,
+            }
+            catalog = br.site_data({}, None, table, [])["foundation_catalog"]
+            self.assertTrue(catalog["categories"][0]["axiom"])
+            self.assertEqual(len(catalog["categories"]), len(lean_foundations.CATEGORIES))
+            self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
+            self.assertTrue(all(s["axioms"] > 0 for s in catalog["axiom_sections"]))
+            self.assertEqual(len(catalog["checkmark_foundations"]), 1)
+            self.assertEqual(catalog["checkmark_foundations"][0]["audits"], [{"slug": "example", "title": "Example"}])
+            self.assertNotRegex(json.dumps(catalog), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
 
     def test_the_evidence_writes_the_note(self):
         def note(**fields):
@@ -1854,7 +1940,11 @@ class Gaps(unittest.TestCase):
             for i, (target, portable, tier) in enumerate(runs[int(cmd[3])]):
                 folder = pathlib.Path(cmd[cmd.index("--dir") + 1]) / f"bench-{i}"
                 folder.mkdir(parents=True)
-                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[{"id": "sha256/rind/64B", "ns": 1.0}])
+                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[
+                    {"id": "sha256/rind/64B", "ns": 1.0},
+                    {"id": "argon2id-16MiB-t1-p1/rind", "ns": 2, "window": {}, "clock_resolution_ns": 1},
+                    {"id": "slhdsa-sha2-128f-sign/rind", "ns": 3},
+                ])
                 (folder / "bench-results.json").write_text(json.dumps(saved))
             return subprocess.CompletedProcess(cmd, 0)
 
@@ -1865,6 +1955,9 @@ class Gaps(unittest.TestCase):
             br.weekly(None)
             saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
         self.assertEqual(saved["run"], 2)
+        self.assertNotIn("windows", saved["tiers"][0])
+        groups = br.site_data({}, saved, [], [])["tiers"]["groups"]
+        self.assertEqual(groups, [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
         self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
 
     def test_dispatched_tiers_are_the_legacy_rows(self):
@@ -1946,6 +2039,27 @@ class Gaps(unittest.TestCase):
                     self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
+
+    def test_gate_skips_retired_rows_but_refuses_unknown_ones(self):
+        def run(directory, operations):
+            path = directory / "bench-x" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": 10}, {"id": "sha256/ring/64B", "ns": 10}]
+            for op in operations:
+                results.extend([{"id": f"{op}/rind", "ns": 12}, {"id": f"{op}/aws-lc-rs", "ns": 10}])
+            saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", cpu="c", results=results)
+            path.write_text(json.dumps(saved))
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            run(now, [])
+            for current, previous in ((now, then), (then, now)):
+                args = argparse.Namespace(dir=current, previous=previous, scheduled=None)
+                run(then, ["argon2id-16MiB-t1-p1", "slhdsa-sha2-128f-sign"])
+                br.gate(args)
+                run(then, ["md6"])
+                with self.assertRaisesRegex(SystemExit, "weekly benchmark md6/.* matches neither"):
+                    br.gate(args)
 
     def test_refuses_an_entry_that_is_no_gap(self):
         for extra in [
