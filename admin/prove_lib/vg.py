@@ -10,7 +10,8 @@ from pathlib import Path
 
 from prove_lib import asm, host, isa, lake
 from prove_lib.host import OUT, Failed, capture, python, run
-from prove_lib.isa import BIN, VG
+from prove_lib.isa import BIN
+from prove_lib.lake import VG
 from prove_lib.replay import Certificates, arm_pilot
 
 DIR = OUT / "vg"
@@ -58,7 +59,7 @@ def main(options):
     # the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets VG's
     # contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's standard
     # axioms.
-    run(["lake", "build", "vg-cosim", "vg-print", "rind-asm", "AvxIfma"], cwd=VG)
+    lake.build(["vg-cosim", "vg-print", "rind-asm", "AvxIfma"], cwd=VG)
     lake.olean_audit(["AvxIfma:modules", "Cosim.Main", "Cosim.PrintMain"], cwd=VG)
     failed = False
     if arch == "x86_64":

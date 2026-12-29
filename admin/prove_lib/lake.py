@@ -17,27 +17,28 @@ from prove_lib import host
 from prove_lib.host import CACHE, OUT, ROOT, Failed, run, say, status_of
 
 PROOFS = Path("proofs")
+VG = PROOFS / "verified-garbage"
 LEAN_CACHE = ROOT / "admin/lean_cache.py"
 
 
-def build(targets, status=False, **options):
-    """Build `targets` in `proofs/`, returning the exit status if `status`.
+def build(targets, status=False, cwd=PROOFS, **options):
+    """Build `targets` in a proofs Lake workspace, returning the exit status if `status`.
 
     Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
     `RIND_PROVE_BUILD_THREADS` overrides for it, by default as many as fit in the
-    memory budget, which `admin/lean_cache.py` samples. Elaborating
+    memory budget, which `admin/lean_cache.py` samples for the parent workspace.
+    Standalone VG retains Lake's default unless given a thread count. Elaborating
     Rind.X86_64.MlDsaRoutines alone peaked at 15 GiB, Rind.Aarch64.MlKemDecapKey
     at 8.5, and most modules under 3; four at once peaked at 24 GiB. So one fits
     in 15 GiB, and each further one takes 4 more.
     """
-    return (status_of if status else run)([sys.executable, LEAN_CACHE, "build", *targets], cwd=PROOFS, **options)
+    return (status_of if status else run)([sys.executable, LEAN_CACHE, "build", *targets], cwd=cwd, **options)
 
 
 def lean(args, cwd=PROOFS, capture=False, **options):
-    """Run `lean` in a workspace's environment. Only the root workspace uses Rind's
-    shared Lake cache. Fixtures that deliberately fail and the separate VG
-    workspace call Lake directly."""
-    command = [sys.executable, LEAN_CACHE] if Path(cwd) == PROOFS else ["lake"]
+    """Recover empty artifacts for proofs/ and standalone VG. The spec workspace
+    and deliberately failing fixtures call Lake directly."""
+    command = [sys.executable, LEAN_CACHE] if Path(cwd).resolve() in {PROOFS.resolve(), VG.resolve()} else ["lake"]
     return (host.capture if capture else run)([*command, "env", "lean", *args], cwd=cwd, **options)
 
 

@@ -7,13 +7,12 @@ from __future__ import annotations
 import platform
 import re
 import sys
-from pathlib import Path
 
 from prove_lib import asm, host, lake
 from prove_lib.asm import Build
 from prove_lib.host import OUT, Failed, capture, python, run
+from prove_lib.lake import VG
 
-VG = Path("proofs/verified-garbage")
 BIN = VG / ".lake/build/bin"
 SHA1 = "rind::low::aarch64::sha1::sha1_block_data_order"
 
@@ -28,7 +27,7 @@ INPUTS = (
     "admin/drop-glue", "admin/drop-glue.rs", "admin/drop-glue-test", "admin/drop-cosim", "admin/drop-manifest",
     "rind/src/zeroize_on_drop.rs", "rind/src/high/signature/any.rs", "rind-tests/tests/zeroing.rs",
     "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/test-rust-mask",
-    "admin/olean-audit.lean", "admin/tcb-allowlist",
+    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/lean_cache.py",
 )
 
 
@@ -183,7 +182,7 @@ def rind_isa():
     host.hold("scratch")
     directory = host.fresh(OUT / "rind-isa")
     # All of `RindIsa`, so a contract no proven program imports yet builds too.
-    run(["lake", "build", "-q", "rind-asm", "vg-words", "RindIsa"], cwd=VG)
+    lake.build(["-q", "rind-asm", "vg-words", "RindIsa"], cwd=VG)
     # A later cold dependency build can clean the standalone VG outputs.
     lake.olean_audit(["RindIsa.Main", "Cosim.WordsMain"], cwd=VG)
     write(directory / "vg", capture([BIN / "vg-words"], text=False))

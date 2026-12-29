@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Checks out, into .tmp/upstream/<name>, the revision of the upstream that
+# Checks out, into a symlink at .tmp/upstream/<name>, the revision of the upstream that
 # `admin/import-<name>` pins as its REV, or for a fork rind vendors the base its
 # `RIND.md` names, or into .tmp/upstream/<name>@<rev> the revision `rev`,
-# fetching it shallowly unless a clean checkout of it is already there.
+# fetching it shallowly unless a clean checkout of it is already in the shared cache.
 #
 # Usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum | rattle> [rev]
 set -euo pipefail
@@ -35,22 +35,61 @@ if [[ -n "${2:-}" ]]; then
     dir=.tmp/upstream/$1@$2 rev=$2
 else
     dir=.tmp/upstream/$1
-    rev=$(sed -n 's/^'"$pin"' = "\([0-9a-f]\{40\}\)"$/\1/p; s/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' "$script")
+    rev=$(sed -n "s/^${pin} = \"\([0-9a-f]\{40\}\)\"\$/\1/p; s/^Base: \`\([0-9a-f]\{40\}\)\`\$/\1/p" "$script")
 fi
 if [[ -z "$rev" ]]; then
     echo "admin/upstream: $script pins no REV" >&2
     exit 1
 fi
-# A directory that is not its own repository resolves to rind's, whose git
-# directory is elsewhere; `--git-dir` names it the same way on every host,
-# where Windows' git spells `--show-toplevel` `D:/...` and bash `/d/...`.
-if [[ "$(git -C "$dir" rev-parse --git-dir 2>/dev/null)" != .git ||
-    "$(git -C "$dir" rev-parse HEAD)" != "$rev" ||
-    -n "$(git -C "$dir" status --porcelain --untracked-files=all --ignored)" ]]; then
-    rm -rf "$dir"
-    git init -q "$dir"
+[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "admin/upstream: invalid revision '$rev'" >&2; exit 2; }
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind/upstream
+mkdir -p "$cache"
+cache=$(realpath "$cache")
+key=$1@$rev
+entry=$cache/$key
+
+# Check the age under the same lock as publication. Never unlink a
+# lock another checkout could already have open.
+for stale in "$cache"/*@*; do
+    [[ -d $stale && ${stale##*/} != "$key" ]] || continue
+    (
+        flock -n 9 || exit 0
+        if [[ -d $stale && -n $(find "$stale" -maxdepth 0 -mtime +14 -print) ]]; then
+            rm -rf -- "$stale"
+        fi
+    ) 9>"$cache/.${stale##*/}.lock"
+done
+
+# A directory that is not its own repository could resolve to a parent.
+# Do not let Git refresh the index in a shared, read-only checkout.
+clean() {
+    local status
+    [[ ! -L $1 && -d $1/.git && $(git -C "$1" rev-parse HEAD) == "$rev" ]] &&
+        status=$(git --no-optional-locks -C "$1" status --porcelain --untracked-files=all --ignored) &&
+        [[ -z $status ]]
+}
+
+exec {lock_fd}>"$cache/.$key.lock"
+flock "$lock_fd"
+if ! clean "$entry"; then
+    partial=$cache/.$key.partial
+    rm -rf -- "$partial"
+    trap 'rm -rf -- "$partial"' EXIT
+    git init -q "$partial"
     # Upstream's bytes, which the checks compare, whatever core.autocrlf says.
-    git -C "$dir" config core.autocrlf false
-    git -C "$dir" fetch -q --depth 1 "$url" "$rev"
-    git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    git -C "$partial" config core.autocrlf false
+    git -C "$partial" fetch -q --depth 1 "$url" "$rev"
+    git -C "$partial" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    clean "$partial" || { echo "admin/upstream: expected a clean $key" >&2; exit 1; }
+    # Leave directories writable so a runner can clean its workspace cache.
+    find "$partial" -type f -exec chmod a-w {} +
+    rm -rf -- "$entry"
+    mv -- "$partial" "$entry"
+    trap - EXIT
+fi
+touch "$entry"
+mkdir -p "$(dirname "$dir")"
+if [[ ! -L "$dir" || "$(readlink "$dir")" != "$entry" ]]; then
+    rm -rf -- "$dir"
+    ln -s "$entry" "$dir"
 fi

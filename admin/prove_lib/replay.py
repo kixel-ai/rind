@@ -7,17 +7,15 @@ import os
 import platform
 import shutil
 import sys
-from pathlib import Path
 
 from prove_lib import host, lake
 from prove_lib.host import OUT, ROOT, Failed, run, say
-from prove_lib.lake import PROOFS
+from prove_lib.lake import PROOFS, VG
 
 REPLAY = ROOT / "admin/kernel-replay.lean"
 CACHE = ROOT / "admin/kernel-replay-cache.py"
 DEPENDENCIES = ROOT / "admin/lean_dependencies.py"
 FIXTURES = ROOT / "admin/kernel-replay-fixtures"
-VG = Path("proofs/verified-garbage")
 
 
 def write_lines(path, lines):
@@ -259,8 +257,8 @@ class Certificates:
         """
         if self.absent:
             # A scoped run misses nothing where its modules hold no certificate.
-            if allow_empty and not host.capture(["lake", "env", "lean", "--run", ROOT / "admin/check-bv-lrat.lean",
-                                                 "--scan", f"@{manifest}"], cwd=cwd):
+            if allow_empty and not lake.lean(["--run", ROOT / "admin/check-bv-lrat.lean", "--scan", f"@{manifest}"],
+                                             cwd=cwd, capture=True):
                 return
             self.missed = True
             say(f"no cake_lpr on this host, so {self.SKIPPED} are not checked")
@@ -278,8 +276,8 @@ def arm_pilot(options, certificates):
     # it fits comfortably at 2 GiB/worker past a 2 GiB base (keeping full 4-core
     # parallelism on 16 GiB hosted runners while capping high-core hosts at 4).
     jobs = host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(2, 2, 4))
-    run(["lake", "build", "ArmPilot"], cwd=VG,
-        env=dict(os.environ, LEAN_NUM_THREADS=str(host.count("RIND_PROVE_BUILD_THREADS", jobs))))
+    lake.build(["ArmPilot"], cwd=VG,
+               env=dict(os.environ, LEAN_NUM_THREADS=str(host.count("RIND_PROVE_BUILD_THREADS", jobs))))
     directory = host.fresh(ROOT / OUT / "arm-pilot")
     allowed = directory / "allowed"
     allowed.write_text("")

@@ -568,6 +568,7 @@
               pkgs.elan
               pkgs.git
               pkgs.python3
+              pkgs.flock
               debian-cross-tools
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -956,6 +957,7 @@
                 pkgs.git
                 pkgs.curl
                 pkgs.python3
+                pkgs.flock
               ]
               ++ pkgs.lib.optionals (system == "x86_64-linux") [
                 sde
@@ -1023,6 +1025,7 @@
                 (rust-stable.minimal.override { extensions = [ "rustfmt" ]; })
                 pkgs.git
                 pkgs.python3
+                pkgs.flock
                 # OpenSSL's perlasm.
                 pkgs.perl
                 debian-cross-tools

@@ -2,6 +2,7 @@
 """Test that scripts which make a repository of their own leave alone the one that
 GIT_DIR and its kin name, as they do in a Git hook."""
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import sys
@@ -72,16 +73,40 @@ class Outer(unittest.TestCase):
         source = self.scratch / "source"
         source.mkdir()
         git(source, "init", "-q")
-        git(source, "commit", "-qm", "upstream", "--allow-empty")
+        (source / "file").write_bytes(b"upstream\n")
+        git(source, "add", "file")
+        git(source, "commit", "-qm", "upstream")
         rev = git(source, "rev-parse", "HEAD")
+        bare = self.scratch / "source.git"
+        git(self.scratch, "clone", "-q", "--bare", str(source), str(bare))
         config = self.scratch / "gitconfig"
-        config.write_text(f'[url "{source.as_uri()}"]\n\tinsteadOf = https://github.com/aws/aws-lc\n')
-        # A copy, since it checks out below its own parent directory.
-        (self.scratch / "rind/admin").mkdir(parents=True)
-        script = self.scratch / "rind/admin/upstream"
-        script.write_text((ROOT / "admin/upstream").read_text())
-        self.run_apart(["bash", script, "aws-lc", rev], env={"GIT_CONFIG_GLOBAL": str(config)})
-        self.assertEqual(git(self.scratch / f"rind/.tmp/upstream/aws-lc@{rev}", "rev-parse", "HEAD"), rev)
+        config.write_text(f'[url "{bare.as_uri()}"]\n\tinsteadOf = https://github.com/aws/aws-lc\n')
+        cache = self.scratch / "cache"
+        env = {"GIT_CONFIG_GLOBAL": str(config), "XDG_CACHE_HOME": str(cache)}
+        entry = cache / f"rind/upstream/aws-lc@{rev}"
+
+        def checkout(name, *args):
+            admin = self.scratch / name / "admin"
+            admin.mkdir(parents=True, exist_ok=True)
+            script = admin / "upstream"
+            script.write_text((ROOT / "admin/upstream").read_text())
+            (admin / "import-aws-lc").write_text(f'REV = "{rev}"\n')
+            self.run_apart(["bash", script, "aws-lc", *args], env=env)
+            link = admin.parent / ".tmp/upstream" / (f"aws-lc@{rev}" if args else "aws-lc")
+            self.assertTrue(link.samefile(entry))
+            self.assertEqual(git(link, "rev-parse", "HEAD"), rev)
+            self.assertEqual((link / "file").read_bytes(), b"upstream\n")
+            self.assertFalse((link / "file").stat().st_mode & 0o222)
+
+        # Simultaneous cold callers share one fetch, even with different names
+        # in .tmp/upstream. Both a new worktree and a repeat then work offline.
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(checkout, "one", rev)
+            checkout("two")
+            first.result()
+        bare.rename(self.scratch / "offline")
+        checkout("one", rev)
+        checkout("three")
 
     def test_release_preview(self):
         # From the outer worktree itself, whose commits it does read.

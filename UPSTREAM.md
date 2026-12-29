@@ -248,7 +248,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Lake restores empty artifacts
 
 - **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
-- **Workaround:** On failure, `admin/lean_cache.py` unlinks empty Lean outputs in the checkout and retries once with a private cache. Shared objects and output records stay untouched.
+- **Workaround:** On failure, `admin/lean_cache.py` unlinks empty Lean outputs in the checkout and retries once with a private cache. Shared objects and output records stay untouched. The wrapper covers both `proofs/` and the standalone `verified-garbage` Lake workspace.
 - **Reported:** No upstream report from rind. [kixel-ai/rind#2199](https://github.com/kixel-ai/rind/issues/2199) tracks the local failure.
 - **Goes when:** Lake validates restored artifacts and repairs stale checkout links before reporting success.
 

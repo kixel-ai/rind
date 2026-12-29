@@ -1,4 +1,4 @@
-"""Retry a failed proofs/ Lake build or Lean check under admin/prove's checkout lock.
+"""Recover empty Lake artifacts in proofs/ and standalone verified-garbage.
 
 See "Lake restores empty artifacts" in UPSTREAM.md.
 """
@@ -15,7 +15,9 @@ import tempfile
 def libraries():
     manifest = json.loads(Path("lake-manifest.json").read_text(encoding="utf-8"))
     lib = Path(".lake/build/lib/lean")
-    yield manifest["name"], lib
+    # Lake quotes «verified-garbage» in manifests, but its cache records
+    # use the unquoted name even when VG is the root of the build.
+    yield manifest["name"].strip("«»"), lib
     for package in manifest["packages"]:
         name = package["name"].strip("«»")
         if package["type"] == "path":
@@ -61,6 +63,10 @@ def lake(args, env, stdout=None):
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     # Sample at build time, including after a failed Lean check.
     threads = env.get("RIND_PROVE_BUILD_THREADS") or env.get("LEAN_NUM_THREADS")
+    # Standalone VG has no Mathlib or MlDsaRoutines. Keep Lake's own default
+    # there, including on recovery, unless the caller sets a budget (ArmPilot).
+    if not threads and Path.cwd().name == "verified-garbage":
+        return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
         budget = Path(__file__).with_name("memory-budget")
         live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30

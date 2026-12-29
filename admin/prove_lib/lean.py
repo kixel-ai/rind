@@ -362,8 +362,6 @@ class Lean:
             if status == 3 and delta:
                 return "rerun"
             self.stale = bool(status)
-            if not status:
-                host.remove(graphs)
         elif self.due_verdicts():
             self.skipped.append("the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)")
         return None
@@ -385,6 +383,7 @@ class Lean:
             raise Failed("the affected proofs pass, but benchmarks/lean-proofs.json or a mark does not match them, as said above"
                          if self.changed else "")
         if self.changed:
+            host.remove(OUT / "changed-replay")
             say("the affected proofs pass (partial Lean check)")
 
     def refresh_summary(self):
@@ -487,6 +486,10 @@ def translate(modules=(), builds=(), full=True):
     tables.check(families)
     # Check the files written by the translation and copy steps before Lake runs.
     python("admin/lean-modules")
+    # Only Aeneas reads Charon's intermediates. The key and replay use its Lean
+    # output and templates, and the lean lock still excludes other translations.
+    for path in OUT.glob("*.llbc"):
+        path.unlink()
 
 
 def write_vectors():

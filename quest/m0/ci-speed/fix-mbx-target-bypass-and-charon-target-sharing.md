@@ -39,7 +39,3 @@ Implementation guidance:
 ## Hosts
 
 - linux - exercises `mbx` managed targets and Charon target seeding on Linux
-
-## Related
-
-- [Enable VG Lake artifact caching, share upstream clones, and prune prove scratch](/quest/m0/proof-speed/vg-lake-artifact-cache-and-prove-cleanup.md) - cleans remaining `.tmp/prove/` scratch and enables VG Lake caching
