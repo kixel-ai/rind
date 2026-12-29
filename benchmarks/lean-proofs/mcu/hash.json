@@ -1,5 +1,5 @@
 {
-  "checksum": "7abb7c246241e49c638eb57fd0c8a9acbacc6fa7ffa6370dc2941b9f5758b082",
+  "checksum": "5455eac6830defb568b9df4f5142c233361c47a43c30058ddc7d3e47c315f81b",
   "theorems": {
     "rind.mcu.context_sign_spec": {"assumes": [{"assumption": "rind.mcu.StreamOf", "by": ["rind.mcu.context_update_spec'"]}], "blockers": []},
     "rind.mcu.context_update_spec'": {"assumes": [{"assumption": "rind.mcu.StreamOf", "by": ["rind.mcu.context_update_spec'", "rind.mcu.context_with_key_spec"]}], "blockers": []},
@@ -11,8 +11,8 @@
     "rind.mcu.hmac_sha1_sign": {"assumes": [], "blockers": []},
     "rind.mcu.hmac_sha256_sign": {"assumes": [], "blockers": []},
     "rind.mcu.key_new_spec": {"assumes": [], "blockers": []},
-    "rind.mcu.md5_context_spec": {"assumes": [], "blockers": []},
-    "rind.mcu.md5_digest_api_spec": {"assumes": [], "blockers": []},
+    "rind.mcu.md5_context_spec": {"assumes": [], "blockers": [], "foundations": ["Rind.Core.Basic:core.slice.Slice.as_chunks", "Rind.Core.Basic:core.slice.SliceArray.as_flattened_mut", "Rind.Exec.HashSpec:rind.spec.blocks", "Rind.Exec.HashSpec:rind.spec.md5.F", "Rind.Exec.HashSpec:rind.spec.md5.G", "Rind.Exec.HashSpec:rind.spec.md5.H", "Rind.Exec.HashSpec:rind.spec.md5.H0", "Rind.Exec.HashSpec:rind.spec.md5.I", "Rind.Exec.HashSpec:rind.spec.md5.T", "Rind.Exec.HashSpec:rind.spec.md5.compress", "Rind.Exec.HashSpec:rind.spec.md5.fn", "Rind.Exec.HashSpec:rind.spec.md5.hash", "Rind.Exec.HashSpec:rind.spec.md5.op", "Rind.Exec.HashSpec:rind.spec.md5.ops", "Rind.Exec.HashSpec:rind.spec.md5.pad", "Rind.Exec.HashSpec:rind.spec.md5.words", "Rind.Exec.Prelude:BitVec.bytesLE", "Rind.Exec.Prelude:BitVec.packLE", "Rind.Exec.Prelude:rind.exec.Byte", "Rind.Hide:rind.hide", "Rind.Mcu.Blockwise:rind.mcu.bv", "Rind.Mcu.DigestApi:rind.mcu.StreamResult", "Rind.Mcu.FunsExternal:rind.mcu.low.entry.Entry.assert_held", "Rind.Mcu.FunsExternal:rind.mcu.low.entry.Entry.new_secret", "Rind.Mcu.FunsExternal:rind.mcu.low.generic.hide.hide", "Rind.Mcu.Md5:rind.mcu.Md5Algorithm", "Rind.Mcu.Md5:rind.mcu.RunsMd5", "Rind.Mcu.TypesExternal:rind.mcu.low.entry.Entry"]},
+    "rind.mcu.md5_digest_api_spec": {"assumes": [], "blockers": [], "foundations": ["Rind.Core.Basic:core.slice.Slice.as_chunks", "Rind.Core.Basic:core.slice.SliceArray.as_flattened_mut", "Rind.Exec.HashSpec:rind.spec.blocks", "Rind.Exec.HashSpec:rind.spec.md5.F", "Rind.Exec.HashSpec:rind.spec.md5.G", "Rind.Exec.HashSpec:rind.spec.md5.H", "Rind.Exec.HashSpec:rind.spec.md5.H0", "Rind.Exec.HashSpec:rind.spec.md5.I", "Rind.Exec.HashSpec:rind.spec.md5.T", "Rind.Exec.HashSpec:rind.spec.md5.compress", "Rind.Exec.HashSpec:rind.spec.md5.fn", "Rind.Exec.HashSpec:rind.spec.md5.hash", "Rind.Exec.HashSpec:rind.spec.md5.op", "Rind.Exec.HashSpec:rind.spec.md5.ops", "Rind.Exec.HashSpec:rind.spec.md5.pad", "Rind.Exec.HashSpec:rind.spec.md5.words", "Rind.Exec.Prelude:BitVec.bytesLE", "Rind.Exec.Prelude:BitVec.packLE", "Rind.Exec.Prelude:rind.exec.Byte", "Rind.Hide:rind.hide", "Rind.Mcu.Blockwise:rind.mcu.bv", "Rind.Mcu.FunsExternal:rind.mcu.low.entry.Entry.assert_held", "Rind.Mcu.FunsExternal:rind.mcu.low.entry.Entry.new_secret", "Rind.Mcu.FunsExternal:rind.mcu.low.generic.hide.hide", "Rind.Mcu.Md5:rind.mcu.Md5Algorithm", "Rind.Mcu.Md5:rind.mcu.RunsMd5", "Rind.Mcu.TypesExternal:rind.mcu.low.entry.Entry"]},
     "rind.mcu.sha1_context": {"assumes": [], "blockers": []},
     "rind.mcu.sha1_digest_spec": {"assumes": [], "blockers": []},
     "rind.mcu.sha1_hash": {"assumes": [], "blockers": []},

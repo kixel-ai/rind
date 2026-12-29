@@ -375,6 +375,23 @@
   "rind/src/low/aarch64/cpu.rs::HaveSha3::check",
   "rind/src/low/aarch64/cpu.rs::HaveSha3::check_fast",
 ]
+"Rind.*.DigestApi:rind.*.DigestResult" = [
+  "own: the one-shot digest, as `as_ref` reads it",
+  "rind/src/high/digest.rs::digest",
+  "rind/src/high/digest.rs::<Digest as AsRef>::as_ref",
+]
+"Rind.*.DigestApi:rind.*.StreamResult" = [
+  "own: a new context, updated with each chunk and finished, as `as_ref` reads it",
+  "rind/src/high/digest.rs::Context::new",
+  "rind/src/high/digest.rs::Context::update",
+  "rind/src/high/digest.rs::Context::finish",
+  "rind/src/high/digest.rs::<Digest as AsRef>::as_ref",
+]
+"Rind.*.Md5:rind.*.Md5Algorithm" = [
+  "own: a short name for the translated `Algorithm` instance of `Md5`",
+  "rind/src/high/digest.rs::Operations",
+  "rind/src/high/digest.rs::Algorithm",
+]
 "Rind.*.Md5:rind.*.RunsMd5" = [
   "own: that rind's entry guard and its check return, which no spec states",
   "rind/src/low/entry.rs::Entry::new_secret",
@@ -393,6 +410,28 @@
   "own: the same as `CurveIfma`, under the name x86_64's proofs share",
   "rind/src/low/aarch64/curve25519_ifma.rs::Curve25519Ifma::check",
 ]
+"Rind.*.Sha3:rind.*.Sha3Reset" = [
+  "own: `finish_reset` returns the hash and an empty context, through `Sha3Hashed`",
+  "rind/src/high/digest.rs::Context::new",
+  "rind/src/high/digest.rs::Context::update",
+  "rind/src/high/digest.rs::Context::finish_reset",
+  "rind/src/high/digest.rs::<Digest as AsRef>::as_ref",
+]
+"Rind.*.Sha3:rind.*.Sha3_256Algorithm" = [
+  "own: a short name for the translated `Algorithm` instance of `Sha3_256`",
+  "rind/src/high/digest.rs::Operations",
+  "rind/src/high/digest.rs::Algorithm",
+]
+"Rind.*.Sha3:rind.*.Sha3_384Algorithm" = [
+  "own: a short name for the translated `Algorithm` instance of `Sha3_384`",
+  "rind/src/high/digest.rs::Operations",
+  "rind/src/high/digest.rs::Algorithm",
+]
+"Rind.*.Sha3:rind.*.Sha3_512Algorithm" = [
+  "own: a short name for the translated `Algorithm` instance of `Sha3_512`",
+  "rind/src/high/digest.rs::Operations",
+  "rind/src/high/digest.rs::Algorithm",
+]
 "Rind.*.Sha3:rind.*.Sha3Hashed" = [
   "own: what a SHA-3 context holds, through `SpongeAbsorbed`",
   "rind/src/mid/sha3.rs::Sha3Context",
@@ -409,7 +448,7 @@
 "Rind.*.Sha3:rind.*.zeros" = "FIPS 202, section 4, Algorithm 8 step 5"
 "Rind.*.Sha:rind.*.digestBytes" = [
   "own: the bytes a digest's `as_ref` returns",
-  "rind/src/high/digest.rs::<Digest as AsRef>::as_ref",
+  "rind/src/high/digest.rs::<RawDigest as AsRef>::as_ref",
 ]
 "Rind.*.Sha:rind.*.outLen" = [
   "own: `Algorithm.output_len` as a number",
