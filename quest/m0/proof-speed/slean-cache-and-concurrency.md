@@ -11,6 +11,8 @@ Non-goals: mixing `slean` and stock Lean artifacts in the same cache scope, rais
 Decided 2026-12-28 (maintainer, `/quest-plan`):
 - ✅ Sync `slean`'s dedicated Lake cache through `artifacts.kixel.quest` under its own toolchain scope and calibrate `slean` build concurrency separately from stock Lean's multi-process formula (rejected: relying on `vjeux/slean-cdn` or keeping `slean` pinned to stock Lean's 4-thread cap).
 
+Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ hold this quest until Step 1 of [slean-hybrid-builds](/quest/m0/proof-speed/slean-hybrid-builds.md) (`#3139`) proves zero Mathlib rebuild under `SLEAN_CDN=0` and a large net wall-time win after accounting for the ~210-module stock checker-closure rebuilds (rejected: dropping both `slean` quests immediately; expanding cache sync before `#3139` proves net ROI).
+
 Evidence: on `azure-arm`, 16-thread `slean` peaked at `9.2 GiB` total tree RSS vs stock Lean's `17.6 GiB` because `slean` shares loaded environments inside one multi-threaded process instead of spawning separate `lean` processes.
 
 1. **Extend `admin/lake-cache-sync` for `slean`'s toolchain cache directory:**
@@ -32,4 +34,4 @@ Evidence: on `azure-arm`, 16-thread `slean` peaked at `9.2 GiB` total tree RSS v
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof-speed epic
 - [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - retires `admin/lake-cache-sync` once Lean 4.38 ships native on-demand caching
-- [Update Lake and kernel replay memory sizing from measured 4-worker peaks](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - governs stock Lean's `kernel-replay` worker budget
+- [Tighten Lean host-slot admission and memory caps](/quest/m0/proof-speed/tighten-lean-slot-admission-and-lifetime.md) - governs stock Lean's `kernel-replay` worker budget and slot admission

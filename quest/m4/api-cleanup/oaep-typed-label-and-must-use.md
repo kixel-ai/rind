@@ -11,7 +11,7 @@ Eliminate silent `(message, label)` / `(ciphertext, label)` argument swaps on RS
 
 All workspace callers, adapters, rustdoc examples, `docs/migrating/guide.md`, and RSA-OAEP Lean proofs pass.
 
-Non-goals: keeping raw `&[u8]` label overloads alongside `OaepLabel<'_>` (one way to do each job per `AGENTS.md`), changing `rind-aws-lc-rs`'s upstream `OaepPublicEncryptingKey`/`OaepPrivateDecryptingKey` API, or adding `#[must_use]` to `Result`-returning length-shrinking slice returns (handled separately in [in-place-open-must-use-slice](/quest/m4/api-cleanup/in-place-open-must-use-slice.md)).
+Non-goals: keeping raw `&[u8]` label overloads alongside `OaepLabel<'_>` (one way to do each job per `AGENTS.md`), changing `rind-aws-lc-rs`'s upstream `OaepPublicEncryptingKey`/`OaepPrivateDecryptingKey` API, or wrapping `Result<&'a mut [u8], Error>` decrypt returns in a custom slice newtype (dropped 2026-12-29).
 
 ## Plan
 
@@ -41,4 +41,3 @@ Implementation steps:
 
 - [Type ml_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - sibling typed-context pattern whose infallible `verifier(context)` relies on `#[must_use]` on `ml_dsa::Verifier`
 - [Type HPKE encapsulated keys, add detached-tag HPKE methods, and enforce #[must_use] on signatures and secrets](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) - covers one-shot signature and secret `#[must_use]` attributes
-- [Return a #[must_use] PlaintextSlice from length-shrinking in-place decrypt and unwrap APIs](/quest/m4/api-cleanup/in-place-open-must-use-slice.md) - covers `#[must_use]` on shortened in-place decryption slices

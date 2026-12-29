@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every public hostile-input parser and verification, decapsulation, agreement, AEAD open, and key-unwrap entry point that `rind` keeps has a Lean theorem over Aeneas's translation proving `PanicFree` (`Rind/PanicFree.lean`: `∀ e, f args ≠ .fail e`, ruling out every Aeneas failure constructor and allowing `Ok`, `Err`, and divergence) for every input of its translated parameter types, pinned in `Rind/<Arch>/Axioms.lean`, on every target that proves the entry point. Non-goal: the RSA and ECDSA verification calls [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177) covers, adapter crates outside `rind` and allocator OOM freedom.
+Every public hostile-input parser and verification, decapsulation, agreement, AEAD open, and key-unwrap entry point that `rind` keeps has a Lean theorem over Aeneas's translation proving `PanicFree` (`Rind/PanicFree.lean`: `∀ e, f args ≠ .fail e`, ruling out every Aeneas failure constructor and allowing `Ok`, `Err`, and divergence) for every input of its translated parameter types, witnessed in `Rind/<Arch>/Checks/*Witnesses.lean` and kernel-replayed, on every target that proves the entry point. Non-goal: the RSA and ECDSA verification calls [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177) covers, adapter crates outside `rind` and allocator OOM freedom.
 
 ## Plan
 
@@ -30,10 +30,16 @@ Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in re
 
 ### Remaining on aarch64
 
-All constituent PKCS#8 loaders on AArch64 (`Ed25519Keys`, `p{256,384,521}_ecdsa_from_pkcs8_panic_free`, `mldsa{44,65,87}_from_pkcs8_panic_free`, and `rsa_key_pair_from_pkcs8_panic_free` plus RSA-OAEP loaders) are already landed on `main` (and Ed448 / SLH-DSA were removed).
+All constituent PKCS#8 loaders on AArch64 (`Ed25519Witnesses`, `p{256,384,521}_ecdsa_from_pkcs8_panic_free`, `mldsa{44,65,87}_from_pkcs8_panic_free`, and `rsa_key_pair_from_pkcs8_panic_free` plus RSA-OAEP loaders) are already landed on `main` (and Ed448 / SLH-DSA were removed).
 
-- Copy the signing-key dispatcher (`AnyKey.lean` and `AnyKeyWitness.lean`) onto AArch64 and pin `rind::KeyPair::from_pkcs8` there too.
-- Pin the theorem in `Rind/Aarch64/Axioms.lean` (or its replacement after `retire-axioms-guard-msgs-monoliths`), run `just prove lean --changed` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
+Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ gate this remaining AArch64 slice on [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) (which makes `rind/src/high/signature/any.rs` Aeneas-translatable and deletes the 14 KB `AnyKey.lean` hand-model) so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly instead of copying `AnyKey.lean` right before `m1` deletes it.
+
+- Prove `rind::KeyPair::from_pkcs8` panic freedom on AArch64 directly over Aeneas's translation of `rind/src/high/signature/any.rs` (sharing or projecting the post-`monomorphic-ecdsa` proof from x86_64 via `proofs/copies.toml`).
+- Add the hypothesis witness in `proofs/Rind/Aarch64/Checks/PanicFreeWitnesses.lean` and `proofs/required-witnesses.txt` (or `benchmarks/verified/`), run `just prove lean --changed` with kernel replay and the compiled `.olean` audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
+
+## Required
+
+- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - retires `AnyKey.lean` so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly rather than copying the deleted hand-model
 
 ## Related
 

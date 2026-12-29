@@ -35,8 +35,10 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 - [Remaining AES mode specs are proven equal to audited ones](/quest/m2/tcb/spec-grounding/aes-modes.md) - owns SP 800-38A's CBC and CTR, which have no prepared citations
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with `CallDesc`
-- [Collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
+- [Collapse AArch64 per-family ABI axioms to one audited Sail axiom](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) - collapses AArch64 per-family ABI axioms down to one audited Sail rule
+- [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses x86_64 per-family ABI axioms down to audited Kraken / ungrounded rules
 - [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - eliminates asymmetric `*Dispatch.lean` models before signing
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - eliminates `AeadDispatch` and `QuicDispatch` before signing
-- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - eliminates `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` before signing
+- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - eliminates `DigestDispatch` and `DigestAlgorithm` before signing
+- [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - eliminates `HmacDispatch` before signing
 - [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no ABI axiom constructor is vacuous

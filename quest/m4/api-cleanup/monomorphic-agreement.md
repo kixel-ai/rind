@@ -45,4 +45,3 @@ Implementation steps:
 - [Type HPKE encapsulated keys, add detached-tag HPKE methods, and enforce #[must_use] on signatures and secrets](/quest/m4/api-cleanup/hpke-typing-and-must-use.md) - sibling `m4/api-cleanup` quest keeping `hpke` runtime-negotiated
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API
 - [Monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces](/quest/m4/api-cleanup/monomorphic-cipher-and-key-wrap.md) - sibling monomorphic `m4/api-cleanup` quest
-- [Restrict native agreement and HPKE peer keys to strict standard EC encodings](/quest/m4/api-cleanup/agreement-and-hpke-strict-encodings.md) - follow-up that tightens `PublicKey<A>::new` to uncompressed-only (`0x04`) and removes the temporary manual `0x04` checks in `rind-rustls` and `rind-ring`
