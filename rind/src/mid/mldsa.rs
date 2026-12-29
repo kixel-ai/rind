@@ -805,7 +805,7 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
     let _mcdt = low::Mcdt::enter();
     let mut rho = [0u8; SEED_LEN];
     rho.copy_from_slice(&sk[..SEED_LEN]);
-    #[cfg(any(test, feature = "__ctgrind"))]
+    #[cfg(any(test, rind_ctgrind))]
     let rho = low::ct::into_public(rho);
 
     let kl = const { P::K * P::L };

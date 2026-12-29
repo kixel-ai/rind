@@ -5,12 +5,11 @@
 #[cfg(target_os = "none")]
 use alloc::boxed::Box;
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 
 fn mark<T>(values: &mut [T], state: MemState) {
-    if cfg!(feature = "__ctgrind") && valgrind::running_mode() == RunningMode::Valgrind {
-        memcheck::mark_memory(values.as_mut_ptr().cast(), size_of_val(values), state).unwrap();
+    if running_on_valgrind() == RunningMode::Valgrind {
+        mark_memory(values.as_mut_ptr().cast(), size_of_val(values), state).unwrap();
     }
 }
 

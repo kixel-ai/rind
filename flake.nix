@@ -174,9 +174,7 @@
           # when the host cannot run it, which valgrind's JIT survives.
           # nixpkgs caches no valgrind for these targets, and its own pulls
           # in gdb and perl built for the target, so this one leaves them,
-          # and its self-tests, out. Valgrind's header is the same on every
-          # architecture, so crabgrind takes the host's rather than its own
-          # stub, whose requests do nothing.
+          # and its self-tests, out.
           ctgrind-shell =
             {
               target,
@@ -250,17 +248,11 @@
                 packages = base.packages ++ [ (if native then built else emulated) ];
                 env =
                   base.env
-                  // {
-                    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-                    VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
-                  }
                   # admin/ctgrind's longer hang bound for valgrind under qemu.
                   // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; }
-                  # rustc links a target without an OS itself. Only crabgrind's
-                  # requests need the C compiler, and ARMv7 instructions.
+                  # rustc links the bare-metal Thumb test binary itself.
                   // pkgs.lib.optionalAttrs static {
                     CARGO_TARGET_THUMBV6M_NONE_EABI_LINKER = "rust-lld";
-                    CFLAGS_thumbv6m_none_eabi = "-march=armv7-a -mfloat-abi=soft -fno-stack-protector";
                   };
               }
             );
@@ -968,18 +960,14 @@
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
-            # `admin/ctgrind` and the ctgrind workflow run in it. A separate
-            # shell keeps Valgrind's headers on the ctgrind path.
+            # `admin/ctgrind` and the ctgrind workflow run in it.
             ctgrind = mkDevShell {
               packages = [
                 rust-stable.minimal
                 pkgs.valgrind
                 pkgs.cargo-nextest
-                # crabgrind finds valgrind's headers through it.
-                pkgs.pkg-config
+                pkgs.jq
               ];
-
-              env.LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
             };
 
             # `just wasm` runs the portable backend's tests on wasm32-wasip2

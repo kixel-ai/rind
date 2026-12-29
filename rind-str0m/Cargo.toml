@@ -30,9 +30,6 @@ str0m = { version = "0.26", default-features = false }
 time = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does; otherwise they build as no-ops.
-crabgrind = { version = "0.4", default-features = false }
 rind-test-support = { path = "../rind-test-support" }
 str0m-aws-lc-rs = "0.7"
 # Reads the generated certificate's serial and validity.

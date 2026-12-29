@@ -8,8 +8,7 @@
 
 use std::num::NonZeroU32;
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 use rind_aws_lc_rs::aead::{self, quic};
 use rind_aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};
 use rind_aws_lc_rs::kem;
@@ -27,8 +26,8 @@ fn public<T: ?Sized>(value: &T) {
 }
 
 fn mark<T: ?Sized>(value: &T, state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
     }
 }
 

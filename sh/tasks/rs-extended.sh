@@ -28,21 +28,21 @@ task() {
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
-                # rind's `__ctgrind` hooks, and crabgrind's bindgen build
-                # dependency, which only ctgrind.yml otherwise builds. bindgen
-                # accepts syn and prettyplease releases that don't compile
-                # together, so a lockfile update can pair them. Its build
-                # script needs libclang. Use the workflow's minimal toolchain
-                # on Linux, which has no clippy. macOS has Xcode's libclang.
-                if [[ $(uname -s) == Linux ]]; then
-                    # Then the adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- bash -euo pipefail -c '
-                        cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
-                        sh/crates.sh adapter -- cargo check --features rind/__ctgrind --lib --test it --locked
-                    '
-                else
-                    run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
-                fi
+                # Compile the instrumentation on the host without starting Valgrind.
+                (
+                    source sh/rustflags.sh
+                    target=${CARGO_BUILD_TARGET:-host-tuple}
+                    if [[ $target == host-tuple ]]; then
+                        target=$(rustc --print host-tuple)
+                    fi
+                    append_rustflags "$target" --cfg=rind_ctgrind
+                    if [[ $(uname -s) == Linux ]]; then
+                        RUSTC_WORKSPACE_WRAPPER='' run cargo check -p rind -p rind-tests --lib --tests --locked
+                        RUSTC_WORKSPACE_WRAPPER='' run sh/crates.sh adapter -- cargo check --lib --test it --locked
+                    else
+                        run cargo clippy -p rind -p rind-tests --lib --tests --locked --profile test-fast -- --deny warnings
+                    fi
+                )
             fi
             # Doc tests need a library.
             # A plain assignment, so a failed query fails the task rather than

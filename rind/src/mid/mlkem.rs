@@ -468,7 +468,7 @@ impl<P: Params> DecapKey<P> {
     fn parse_mitigated(dk: &P::DecapKeyBytes) -> Result<Pair<P>, Error> {
         // Only the harness needs a writable encoding. Keep the caller's
         // decapsulation key borrowed in ordinary builds.
-        #[cfg(any(test, feature = "__ctgrind"))]
+        #[cfg(any(test, rind_ctgrind))]
         let dk = &{
             let mut dk = dk.clone();
             let (_, rest) = dk.as_mut().split_at_mut(P::K * 384);
@@ -509,7 +509,7 @@ impl<P: Params> DecapKey<P> {
     )]
     fn keygen_mitigated(seed: &[u8; 64]) -> Pair<P> {
         if let Some(vg) = vg_key_pair::<P>() {
-            #[cfg(any(test, feature = "__ctgrind"))]
+            #[cfg(any(test, rind_ctgrind))]
             let seed = &low::ct::into_secret(*seed);
             // `None` with probability below 2^-261: rind's arithmetic then
             // computes the same key.

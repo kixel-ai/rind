@@ -609,8 +609,7 @@ run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
 # other targets' builds, rind's feature sets, the doc tests,
-# and the docs. Its ctgrind check enters another dev shell, so the flake is an
-# input.
+# and the docs. The task uses the flake's pinned toolchain, so the flake is an input.
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
@@ -627,7 +626,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/rustflags.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 

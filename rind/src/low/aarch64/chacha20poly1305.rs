@@ -97,7 +97,7 @@ fn seal_runs_vg(len: usize) -> bool {
 /// and BINSEC the Rust around both VG opens in
 /// `ct_binsec_chacha20_poly1305_neon` and `ct_binsec_chacha20_poly1305_vg`.
 fn open_runs_vg(len: usize) -> bool {
-    !cfg!(feature = "__ctgrind") && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
+    !cfg!(rind_ctgrind) && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
 }
 
 fn seal_sve2(

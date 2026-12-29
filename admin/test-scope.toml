@@ -45,6 +45,7 @@ full = [
     "rind/src/low/inline_assembly_safety.rs",
     "rind/src/low/ct.rs",
     "rind/src/low/ct/",
+    "rind/src/low/ctgrind.rs",
     "rind/src/low/generic/ct_equal.rs",
     "rind/src/low/generic/reuse_cache.rs",
     "rind/src/low/generic/reuse_none.rs",

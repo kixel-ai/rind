@@ -24,7 +24,3 @@ Implementation:
 4. **Update proofs and verify**:
    - Update `proofs/Rind/Armv7/ChaCha20Poly1305.lean`, `proofs/Rind/Armv7/HaclPoly1305Block.lean`, and any portable Poly1305/ChaCha20 Lean modules referencing `libcrux_hacl_rs` paths so every theorem replays cleanly with zero new axioms or `HUMAN_REVIEWED_FOUNDATIONS` edits.
    - Run `just prove lean --changed` (and full `admin/prove lean` if `--changed` requests it), `just ci`, `just portable`, `just armv7`, `just wasm`, and `just powerset`.
-
-## Related
-
-- [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - complementary `rind` TCB and `cargo-vet` exemption cut

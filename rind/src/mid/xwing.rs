@@ -67,7 +67,7 @@ impl DecapKey {
     /// [`EncapKey`]: the draft's `expandDecapsulationKey`.
     pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> (Self, EncapKey) {
         let _entry = low::Entry::new_secret();
-        #[cfg(any(test, feature = "__ctgrind"))]
+        #[cfg(any(test, rind_ctgrind))]
         let seed = &low::ct::into_secret(*seed);
 
         // expanded = SHAKE256(sk, 96 * 8)
@@ -183,7 +183,7 @@ impl EncapKey {
     /// The draft's `EncapsulateDerand`, with its 64-byte `eseed`: ML-KEM's
     /// message, then X25519's ephemeral key.
     pub(crate) fn encaps_internal(&self, eseed: &[u8; ESEED_LEN]) -> (SharedSecret, Ciphertext) {
-        #[cfg(any(test, feature = "__ctgrind"))]
+        #[cfg(any(test, rind_ctgrind))]
         let eseed = low::ct::into_secret(*eseed);
         let mut m = [0u8; 32];
         m.copy_from_slice(&eseed[..32]);

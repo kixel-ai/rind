@@ -191,10 +191,7 @@ mod tests {
 
     // See UPSTREAM.md, "Valgrind models only MXCSR's rounding mode".
     #[test]
-    #[cfg_attr(
-        feature = "__ctgrind",
-        ignore = "valgrind models only MXCSR's rounding mode"
-    )]
+    #[cfg_attr(rind_ctgrind, ignore = "valgrind models only MXCSR's rounding mode")]
     fn holds_and_restores() {
         let before = mxcsr();
         assert_ne!(before, MITIGATED);
@@ -210,10 +207,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "__ctgrind",
-        ignore = "valgrind models only MXCSR's rounding mode"
-    )]
+    #[cfg_attr(rind_ctgrind, ignore = "valgrind models only MXCSR's rounding mode")]
     fn guard_follows_detection() {
         let before = mxcsr();
         let guard = Mcdt::enter();
@@ -229,10 +223,7 @@ mod tests {
     // status flag, on a CPU that needs the mitigation or not.
     #[test]
     #[cfg(rind_backend = "x86_64")]
-    #[cfg_attr(
-        feature = "__ctgrind",
-        ignore = "valgrind models only MXCSR's rounding mode"
-    )]
+    #[cfg_attr(rind_ctgrind, ignore = "valgrind models only MXCSR's rounding mode")]
     fn restoring_guard_undoes_a_change() {
         fn set(value: u32) {
             // SAFETY: loads MXCSR from a valid value, which the test restores.

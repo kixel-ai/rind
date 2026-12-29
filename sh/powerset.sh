@@ -22,14 +22,10 @@ for crate in "${crates[@]}"; do
     noops=()
     while read -r feature; do
         grep -rqE "feature *= *\"$feature\"" "$dir/src" "$dir"/build.rs 2>/dev/null || noops+=("$feature")
-    done < <(features 'select(.value == [] and (.key | startswith("__") | not))')
+    done < <(features 'select(.value == [])')
     args=()
     if ((${#noops[@]} > 1)); then
         args+=(--group-features "$(IFS=,; echo "${noops[*]}")")
     fi
-    # Features named `__*` are the workspace's own test hooks, such as
-    # `__ctgrind`, which no dependent turns on.
-    hidden=$(features 'select(.key | startswith("__"))' | paste -sd,)
-    [[ -z "$hidden" ]] || args+=(--exclude-features "$hidden")
     cargo hack clippy -p "$name" --feature-powerset "${args[@]}" --lib --locked -- --deny warnings
 done
