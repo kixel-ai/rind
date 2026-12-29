@@ -568,6 +568,9 @@ rind.armv7.chacha20_poly1305_open_separate_tag_panic_free
 rind.armv7.chacha20poly1305.check_counter_spec
 rind.armv7.chacha20poly1305.randomized_nonce_key_seal_append_tag
 rind.armv7.ctr_blocks_spec
+rind.armv7.digest_ctx_finish_spec
+rind.armv7.digest_ctx_new_spec
+rind.armv7.digest_ctx_update_spec
 rind.armv7.ecdsa_signing_pkcs8_panic_free
 rind.armv7.ecdsa_signing_scalar_panic_free
 rind.armv7.ecdsa_signing_sec1_panic_free
@@ -810,9 +813,6 @@ rind.armv7.sec1_decode_spec
 rind.armv7.sha1_compress_blocks_spec
 rind.armv7.sha1_hashSpec
 rind.armv7.sha256_compress_blocks_spec
-rind.armv7.sha256_context_finish
-rind.armv7.sha256_context_new
-rind.armv7.sha256_context_update
 rind.armv7.sha256_hashSpec
 rind.armv7.sha384_hashSpec
 rind.armv7.sha512_hashSpec
