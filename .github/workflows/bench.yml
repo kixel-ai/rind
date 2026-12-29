@@ -192,7 +192,7 @@ jobs:
             portable: true
             cpu: no-adx
             benches: --bench rsa_priv --bench rsa_pub --bench rsa_gen --bench p256 --bench p384 --bench p521 --bench x25519 --bench ed25519
-    runs-on: &timing-runner ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && (matrix.target == 'x86_64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async"]') || matrix.target == 'aarch64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async-arm64"]')) || matrix.runner }}
+    runs-on: &timing-runner ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && (matrix.target == 'x86_64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async","azure-x64"]') || matrix.target == 'aarch64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async-arm64"]')) || matrix.runner }}
     # The longest timing row on Dec 26 took 15m57s (run 51984721209).
     # Allow twice that for async dispatches. Preserve the six-hour default
     # for scheduled comparisons with multiple bases and hosted jobs where
@@ -205,7 +205,7 @@ jobs:
       ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
     defaults: &timing-defaults
       run:
-        shell: bash sh/bench-shell.sh {0}
+        shell: bash
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,6 +214,10 @@ jobs:
           fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
 
       - uses: ./.github/actions/slot-mbx
+
+      - name: Export the native benchmark shell
+        if: runner.environment == 'self-hosted'
+        run: sh/export-dev-shell.sh bench-native
 
       - name: Download the previous scheduled results for this tier
         if: github.event_name == 'schedule'

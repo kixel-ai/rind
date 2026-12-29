@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { type Build, buildMarkdown, buildTable, escapeCell, proofHref, proofId, proofMark, report } from "./benchmarks";
+import { type Build, buildMarkdown, buildTable, escapeCell, proofHref, proofId, proofMark, report, tierMarkdown, tiers } from "./benchmarks";
+
+test("CPU tiers explain which features the benchmarks disable", () => {
+	expect(tierMarkdown).toContain("no AVX-512");
+	expect(tierMarkdown).toContain("no SHA-3");
+	expect(tierMarkdown.includes("--cfg rind_portable")).toBe(tiers.columns.some((t) => t.tier === "portable"));
+	expect(tierMarkdown).not.toContain("The run below");
+});
 
 const common = {
 	date: "2026-12-01",

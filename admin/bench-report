@@ -2492,6 +2492,34 @@ def tier_columns(tiers):
     return sorted(base, key=lambda c: order[base[c]])
 
 
+def tier_features(timed):
+    """Explain the CPU tiers in both reports, including legacy tiers only on dispatches."""
+    lines = [
+        "The x86_64 tier uses every available feature. Its name includes the AES-GCM path (AVX-512 or VAES AVX2). "
+        "The no IFMA tier disables AVX-512 IFMA. The no AVX-512 tier disables all of AVX-512 but keeps VAES "
+        "and VPCLMULQDQ. The no ADX tier disables ADX and AVX-512 IFMA. The no AVX2 tier also disables AVX2, "
+        "BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ.",
+    ]
+    for name, features in [("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3")]:
+        if name in timed:
+            lines.append(f"The {name} tier also disables {features}.")
+    lines.append(
+        "The aarch64 tier uses the crypto extension. The no SHA-3 tier disables SHA-512, SHA-3, and SVE2. "
+        "The no crypto tier also disables the crypto extension."
+    )
+    if "armv7" in timed:
+        lines.append(
+            "The armv7 tiers use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
+            "The armv7 NEON tier disables the crypto extension."
+        )
+    if "portable" in timed:
+        lines.append(
+            "The portable tier times rind’s portable backend (`--cfg rind_portable`) against aws-lc’s C code "
+            "built without assembly. Ring has no such build."
+        )
+    return " ".join(lines)
+
+
 def tier_row(key):
     """The CPU-tier row a weekly benchmark belongs to, or None for one
     UNRANKED lists, refusing a benchmark in neither."""
@@ -4104,6 +4132,7 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
         data["tiers"] = {
             # The libraries any tier's fastest is drawn from.
             "rivals": ["rind", *BASELINES],
+            "features": tier_features(order),
             "run": tiers["run"],
             "url": tiers["url"],
             "date": tiers["date"][:10],
@@ -4448,26 +4477,10 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
         md += ["No weekly results yet.", ""]
     else:
         cpus = sorted({t["cpu"] for t in tiers["tiers"]})
-        # A scheduled run times no DISPATCHED tier.
-        timed = tier_columns(tiers)
-        legacy = "".join(f"; {name}: also {denies}" for name, denies in [
-            ("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3"),
-        ] if name in timed)
-        portable = (
-            " portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built "
-            "without assembly; ring has no such build."
-        ) if "portable" in timed else ""
         md += [
             (pathlib.Path(ROOT) / "benchmarks/tiers-intro.md").read_text(encoding="utf-8").strip(),
             "",
-            "Each column uses the CPU features allowed by `bench.yml`. The x86_64 column uses every feature "
-            "and names the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA column denies AVX-512 IFMA, "
-            "and no AVX-512 denies all of AVX-512 but keeps "
-            "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
-            f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
-            "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them. "
-            "The armv7 columns use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
-            f"The armv7 NEON column denies the crypto extension.{portable}",
+            tier_features(tier_columns(tiers)),
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
@@ -4727,6 +4740,13 @@ def run_tiers(directory):
     return {"tiers": load_run(paths)}
 
 
+def previous_gaps(directory):
+    """Only the previous schedule can contain tiers since retired from bench.yml."""
+    known = dict(TIERS)
+    tiers = run_tiers(directory)["tiers"]
+    return gaps_of({}, {"tiers": [t for t in tiers if (t["target"], t["portable"], t["tier"]) in known]})
+
+
 def scheduled_runs(fields):
     """The scheduled runs on main that may hold a bench: weekly.yml's, which
     also runs other suites, then bench.yml's own from before it did."""
@@ -4923,9 +4943,9 @@ def gate(args):
         previous = {}
         with tempfile.TemporaryDirectory() as directory:
             if previous_run(args.scheduled, directory):
-                previous = gaps_of({}, run_tiers(directory))
+                previous = previous_gaps(directory)
     elif args.previous:
-        previous = gaps_of({}, run_tiers(args.previous))
+        previous = previous_gaps(args.previous)
     entries, _ = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
     # Poly1305, has a measurement but no public comparison to gate on.

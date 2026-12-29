@@ -290,6 +290,7 @@ export interface Report {
 	tiers: {
 		// The libraries any tier's fastest is drawn from.
 		rivals: string[];
+		features: string;
 		run: number;
 		url: string;
 		date: string;
@@ -460,7 +461,7 @@ const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries
 
 const tierIntro = read("benchmarks/tiers-intro.md").trim();
 if (!tierIntro) throw new Error("Missing CPU tiers introduction");
-export const tierMarkdown = `${tierIntro} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
+export const tierMarkdown = `${tierIntro}\n\n${tiers.features}\n\nEach tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
 
 export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
