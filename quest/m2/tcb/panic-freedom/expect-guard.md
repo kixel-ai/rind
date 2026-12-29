@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/ledger` (and `admin/prove`) parses Rust attributes across `rind/src/` (handling multi-line and multi-lint `#[expect(...)]` attributes covering all ~710 `indexing_slicing` and `arithmetic_side_effects` sites, ~367 in `mid`/`high`), maps every covered site to a manifest entry whose Lean theorem is type-checked by Lean against either the `PanicFree` statement shape [parsers-and-entries](/quest/m2/tcb/panic-freedom/README.md) states (including the verification statics of [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177)) or a pinned caller-enforced precondition `Pre` (for internal helpers, checked by Lean at each caller), and fails CI whenever any new unchecked panic-lint `expect` is added to a translated module (ratcheting an explicit baseline allowlist for yet-undischarged translated sites and untranslated `low/` wrappers).
+`admin/ledger` (and `admin/prove`) parses Rust attributes across `rind/src/` (handling multi-line and multi-lint `#[expect(...)]` attributes covering all ~710 `indexing_slicing` and `arithmetic_side_effects` sites, ~367 in `mid`/`high`), maps every covered site to a manifest entry whose Lean theorem is type-checked by Lean against either the `PanicFree` statement shape [parsers-and-entries](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) states (including the verification statics of [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177)) or a pinned caller-enforced precondition `Pre` (for internal helpers, checked by Lean at each caller), and fails CI whenever any new unchecked panic-lint `expect` is added to a translated module (ratcheting an explicit baseline allowlist for yet-undischarged translated sites and untranslated `low/` wrappers).
 
 ## Plan
 
@@ -16,4 +16,4 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ add an automated CI guard ma
 
 ## Related
 
-- [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/README.md) - every translated public hostile-input entry point has already landed (only the AArch64 `AnyKey.lean` dispatcher hand-model for `rind/src/high/signature/any.rs`, which has zero `#[expect(clippy::...)]` sites, remains, and the baseline ratchet handles any remaining sites independently)
+- [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - every translated public hostile-input entry point has already landed (only the AArch64 `AnyKey.lean` dispatcher hand-model for `rind/src/high/signature/any.rs`, which has zero `#[expect(clippy::...)]` sites, remains, and the baseline ratchet handles any remaining sites independently)

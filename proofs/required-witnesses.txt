@@ -140,7 +140,6 @@ rind.aarch64.aes_ctr_new_spec
 rind.aarch64.aes_gcm_open_panic_free
 rind.aarch64.aes_gcm_open_separate_tag_panic_free
 rind.aarch64.aes_gcm_seal_append_tag_vec
-rind.aarch64.anyKey.from_pkcs8_panic_free
 rind.aarch64.bignumCmpLt.constant_time
 rind.aarch64.bignumDemont.constant_time
 rind.aarch64.bignumEq.constant_time

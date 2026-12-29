@@ -64,8 +64,6 @@ globs = [
   "Rind.Aarch64.AgreementApi",
   "Rind.Aarch64.AgreementKeyWitnesses",
   "Rind.Aarch64.AgreementWitnesses",
-  "Rind.Aarch64.AnyKey",
-  "Rind.Aarch64.AnyKeyWitness",
   "Rind.Aarch64.Blockwise",
   "Rind.Aarch64.Buffer",
   "Rind.Aarch64.ChaCha20",
