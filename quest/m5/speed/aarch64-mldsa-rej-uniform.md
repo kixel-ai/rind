@@ -55,4 +55,3 @@ Implementation steps:
 ## Related
 
 - [Refresh s2n-bignum for the December P-384 changes](/quest/m4/s2n-december.md) - touches `thirdparty/s2n-bignum` and `RIND.md` base commits
-- [Prove ML-DSA over its translated parameter-set impls](/quest/m1/foundations/mldsa-real-params-proofs.md) - sibling ML-DSA Lean proof work over the same public API theorems

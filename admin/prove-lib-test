@@ -292,8 +292,15 @@ def core.slice.iter.IterMut.Insts.CoreIterTraitsIteratorIterator (T : Type) := {
             normalize.without_iter_mut(self.ITER_MUT.replace("\n}\n", "\n  }\n" + "  x := 1\n" * 20 + "}\n"), dest)
 
     def test_byte_arrays(self):
-        self.assertEqual(normalize.name_byte_arrays("  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"),
-                         "  utilByteArraySigInst : mid.util.ByteArray Self_Sig\n  utilByteArrayPkInst : mid.util.ByteArray Self_Pk")
+        types = "  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"
+        impl = "  utilByteArrayInst := bytes 3\n  utilByteArrayInst := bytes 4\n}\n"
+        named = "  utilByteArraySigInst := bytes 3\n  utilByteArrayPkInst := bytes 4\n}\n"
+        self.assertEqual(normalize.name_byte_arrays(types, 3 * impl),
+                         ("  utilByteArraySigInst : mid.util.ByteArray Self_Sig\n  utilByteArrayPkInst : mid.util.ByteArray Self_Pk", 3 * named))
+        with self.assertRaisesRegex(Failed, "has 2 Params impls"):
+            normalize.name_byte_arrays(types, 2 * impl)
+        with self.assertRaisesRegex(Failed, "has 1 ByteArray bounds"):
+            normalize.name_byte_arrays(types, 3 * impl.replace("  utilByteArrayInst := bytes 4\n", ""))
 
     def test_agreement_leaves_the_base(self):
         text = """import Rind.Portable.FunsExternal

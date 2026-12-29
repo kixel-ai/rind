@@ -199,37 +199,11 @@ noncomputable section
 namespace rind.x86_64.anyKey
 
 open rind.x86_64.mldsa rind.x86_64.curve25519
-open rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
 
-abbrev Bytes := Std.Array U8
 abbrev Oid := rind.der.high.asn1.ObjectId
 
-/-- Typed entries in `POST_QUANTUM`, with the constant and byte-array
-invariants required by the corresponding monomorphic key loader. -/
-inductive Row where
-  | ml44 {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Bytes 1312#usize) (Bytes 2560#usize)
-      (Bytes 2420#usize))
-    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
-    (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst)
-  | ml65 {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Bytes 1952#usize) (Bytes 4032#usize)
-      (Bytes 3309#usize))
-    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
-    (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst)
-  | ml87 {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Bytes 2592#usize) (Bytes 4896#usize)
-      (Bytes 4627#usize))
-    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
-    (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst)
-
-def Row.oid : Row → Oid
-  | .ml44 .. => rind.der.mlDsa44Oid
-  | .ml65 .. => rind.der.mlDsa65Oid
-  | .ml87 .. => rind.der.mlDsa87Oid
+/-- An entry in `POST_QUANTUM`: a parameter set, by its translated impl. -/
+abbrev Row := MlDsaParams.Suite
 
 def erase {α : Type} (r : Result α) : Result Unit := do
   let _ ← r
@@ -243,18 +217,16 @@ private theorem erase_safe {α : Type} {r : Result α} (h : PanicFree r) : Panic
       exact False.elim (h e (by rw [fail_eq_vis]; congr 1; funext x; exact PEmpty.elim x))
   | _ => intro e; simp [erase]
 
-def Row.load (der : Slice U8) : Row → Result Unit
-  | .ml44 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
-  | .ml65 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
-  | .ml87 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
+def load (der : Slice U8) (row : Row) : Result Unit :=
+  erase (high.signature.ml_dsa.KeyPair.from_pkcs8 row.api der)
 
 private theorem row_safe (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (der : Slice U8) (row : Row) :
-    PanicFree (row.load der) := by
+    PanicFree (load der row) := by
   cases row with
-  | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
+  | s44 => exact erase_safe (mldsa44_from_pkcs8_panic_free h3 hmcdt h.1 der)
+  | s65 => exact erase_safe (mldsa65_from_pkcs8_panic_free h3 hmcdt h.1 der)
+  | s87 => exact erase_safe (mldsa87_from_pkcs8_panic_free h3 hmcdt h.1 der)
 
 open high.signature.ecdsa
 
@@ -286,7 +258,7 @@ def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.der.Alg
   else if id ∈ [rind.der.rsaEncryptionOid, rind.der.rsaesOaepOid, rind.der.eaRsaOid] then
     erase (high.signature.rsa.KeyPair.from_pkcs8 der)
   else match table.find? (fun row => decide (row.oid = id)) with
-    | some row => row.load der
+    | some row => load der row
     | none => ok ()
 
 def from_pkcs8 (table : List Row) (der : Slice U8) : Result Unit := do

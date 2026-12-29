@@ -15,7 +15,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaStream
 
-open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaParams MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignApi MlDsaLoad high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
@@ -29,7 +29,7 @@ structure Valid (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array
   bytes : bv (mid.mldsa.PublicKey.bytes kp.public).val = pk
   tr : bv (mid.mldsa.PublicKey.key kp.public).tr.val = pkTr pk
   stored : skTr sk = pkTr pk
-  owned : Owned P.midmldsaParamsInst (mid.mldsa.PublicKey.key kp.public).expanded
+  owned : Owned P.midmldsaOperationsInst.ParamsInst (mid.mldsa.PublicKey.key kp.public).expanded
     (mid.mldsa.PublicKey.bytes kp.public).to_slice
   signs : Signs kp p b sk
   matrix : ∃ Ahat, expandA p b (sk.take 32) = some Ahat
@@ -142,7 +142,7 @@ theorem sign_mu (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : Valid P kp p b seed pk sk) (hc : ctx.length ≤ 255) :
     ∃ M', ∃ μ : Std.Array U8 64#usize, formatPure (bv ctx.val) (message chunks) = some M' ∧
       bv μ.val = messageRep (skTr sk) M' ∧
-      sign P kp ctx chunks = mid.mldsa.KeyPair.sign_mu P.midmldsaParamsInst kp.pair μ := by
+      sign P kp ctx chunks = mid.mldsa.KeyPair.sign_mu P.midmldsaOperationsInst kp.pair μ := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨a, t, μ, M', ha, ht, hf, hm, hμ⟩ := representative h (Signer.mk kp)
     (Signer.update P) (by intros; rfl) (mid.mldsa.PublicKey.key kp.public).tr ctx chunks hc
@@ -155,21 +155,22 @@ theorem sign_mu (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
 
 /-- Verification uses the same public key, cache and representative as
 Algorithm 8, including early refusals for malformed signatures. -/
-theorem verify_mu (sig : Slice U8) (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    (hI : IsImpl P.midmldsaParamsInst) (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+theorem verify_mu (S : Suite) (key : S.Public) (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8)
+    (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hc : ctx.length ≤ 255) :
     ∃ M', ∃ μ : Std.Array U8 64#usize, formatPure (bv ctx.val) (message chunks) = some M' ∧
       bv μ.val = messageRep (pkTr (bv key.bytes.val)) M' ∧
-      verify P key ctx chunks sig =
-        mid.mldsa.verify_internal P.midmldsaParamsInst key.bytes.to_slice key.key.expanded μ sig := by
+      verify S.api key ctx chunks sig =
+        mid.mldsa.verify_internal S.api.midmldsaOperationsInst.ParamsInst key.bytes.to_slice key.key.expanded μ sig := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨a, t, μ, M', ha, ht, hf, hm, hμ⟩ := representative h (Verifier.mk key)
-    (Verifier.update P) (by intros; rfl) key.key.tr ctx chunks hc
+    (Verifier.update S.api) (by intros; rfl) key.key.tr ctx chunks hc
   refine ⟨M', μ, hm, by rw [hμ, htr], ?_⟩
   simp only [verify, PublicKey.verifier, mid.mldsa.PublicKey.hasher, ha, bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch, ht, Verifier.verify, mid.mldsa.PublicKey.verify_hashed,
-    utilByteArrayInst_publicKey, hI.pk.as_ref, Array.Insts.CoreConvertAsRefSlice,
-    Array.Insts.CoreConvertAsRefSlice.as_ref, mid.mldsa.VerifyingKey.verify_hashed, he, hf, hI.verify]
+    utilByteArrayInst_publicKey, S.impl.pk.as_ref, Array.Insts.CoreConvertAsRefSlice,
+    Array.Insts.CoreConvertAsRefSlice.as_ref, mid.mldsa.VerifyingKey.verify_hashed, he, hf, S.impl.verify]
   rfl
 
 /-- Uniqueness of the 64-byte representative. -/
@@ -184,20 +185,21 @@ private theorem mu_eq (h : RunsSha3) (tr : Std.Array U8 64#usize) (msg : Slice U
 
 /-- Whenever the concatenation fits a single slice, the entire result is
 one-shot signing's for the same random draw. -/
-theorem sign_eq (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hI : IsKeygen P.midmldsaParamsInst) (hl : 128 ≤ m.val)
+theorem sign_eq (S : Suite) (kp : S.Pair) (ctx : Slice U8) (chunks : List (Slice U8)) (h : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {p : Params} {b : Bounds} {seed : Option (List Byte)} {pk sk : List Byte}
-    (hk : Valid P kp p b seed pk sk) (msg : Slice U8) (hm : message chunks = bv msg.val)
+    (hk : Valid S.api kp p b seed pk sk) (msg : Slice U8) (hm : message chunks = bv msg.val)
     (hc : ctx.length ≤ 255) :
-    sign P kp ctx chunks = KeyPair.sign P kp ctx msg := by
-  obtain ⟨M', μ, hf, hμ, hs⟩ := sign_mu P kp ctx chunks h hent hk hc
+    sign S.api kp ctx chunks = KeyPair.sign S.api kp ctx msg := by
+  have hl : 128 ≤ S.sk.val := by cases S <;> decide
+  obtain ⟨M', μ, hf, hμ, hs⟩ := sign_mu S.api kp ctx chunks h hent hk hc
   rw [hm] at hf
   obtain ⟨tr, ht, ht'⟩ := eq_ok_of_spec (tr_of_spec kp.pair.secret_key.to_slice (by simp [Slice.length]; omega))
   have htr : bv tr.val = skTr sk := by
     rw [ht', Std.Array.val_to_slice, ← hk.signs.1, skTr, bv, bv, List.map_take, List.map_drop]
   obtain ⟨e, he⟩ := hent
   simp only [hs, KeyPair.sign, mid.mldsa.KeyPair.sign, mid.mldsa.KeyPair.mu, he, bind_ok,
-    key_pair_tr _ hI, ht, mu_eq ctx h tr msg M' μ hf (by rwa [htr]),
+    key_pair_tr _ S.gen.sk, ht, mu_eq ctx h tr msg M' μ hf (by rwa [htr]),
     core.result.Result.Insts.CoreOpsTry.branch]
   symm
   apply propagate
@@ -205,16 +207,17 @@ theorem sign_eq (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
 
 /-- For a valid context, the stream and one-shot verification agree on
 every signature. For longer contexts the constructor returns WrongLength. -/
-theorem verify_eq (sig : Slice U8) (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    (hI : IsImpl P.midmldsaParamsInst) (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+theorem verify_eq (S : Suite) (key : S.Public) (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8)
+    (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (msg : Slice U8) (hm : message chunks = bv msg.val) (hc : ctx.length ≤ 255) :
-    verify P key ctx chunks sig = PublicKey.verify P key ctx msg sig := by
-  obtain ⟨M', μ, hf, hμ, hv⟩ := verify_mu P key ctx chunks sig h hent hI htr hc
+    verify S.api key ctx chunks sig = PublicKey.verify S.api key ctx msg sig := by
+  obtain ⟨M', μ, hf, hμ, hv⟩ := verify_mu S key ctx chunks sig h hent htr hc
   rw [hm] at hf
   obtain ⟨e, he⟩ := hent
   unfold PublicKey.verify
-  rw [hv, public_key_verify_eq _ hI.pk]
+  rw [hv, public_key_verify_eq _ S.impl.pk]
   simp only [mid.mldsa.VerifyingKey.verify, he, bind_ok, mu_eq ctx h key.key.tr msg M' μ hf (by rwa [htr]),
-    core.result.Result.map_err_ok, core.result.Result.Insts.CoreOpsTry.branch, hI.verify]
+    core.result.Result.map_err_ok, core.result.Result.Insts.CoreOpsTry.branch, S.impl.verify]
 
 end rind.x86_64.MlDsaStream
