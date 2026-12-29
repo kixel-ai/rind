@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 75
     defaults:
       run:
-        shell: nix develop --command bash -eo pipefail {0}
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,9 +62,9 @@ jobs:
       - uses: ./.github/actions/nix
       - uses: ./.github/actions/slot-mbx
       # Realized alone, so a failed download is no test failure to
-      # sh/nightly-verdicts.sh.
+      # sh/nightly-verdicts.sh, and exported, so no later step enters it again.
       - name: Dev shell
-        run: 'true'
+        run: sh/export-dev-shell.sh
 
       # check.yml's nightly runs these three on x86_64 Linux.
       - name: Run tests (debug)
@@ -395,7 +395,10 @@ jobs:
       # sh/cross-i686-seccomp.sh fetches cross's seccomp profile at this
       # revision, so change them together.
       - name: Install cross
-        run: cargo install cross --locked --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cross
+          source: --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
 
       # See UPSTREAM.md, "cross's i686 Android image cannot run its binaries
       # natively".

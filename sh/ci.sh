@@ -38,7 +38,8 @@ fresh=
 if [[ -n "${CHECK_QUEUE:-}" ]]; then
     args+=(--fail-fast)
     # Quest uploads no pass under --no-local-cache, so the queue's own runner
-    # empties its disk cache below instead.
+    # drops the passes on its disk below instead. It keeps the dev shells
+    # Quest captured, which are keyed on their derivation and hold no pass.
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then fresh=1; else args+=(--no-local-cache); fi
 fi
 
@@ -92,6 +93,6 @@ if [[ -n "$query" ]]; then
 fi
 if [[ -n "$fresh" ]]; then
     cache=${XDG_CACHE_HOME:-$HOME/.cache}/quest
-    rm -rf "$cache/tasks" "$cache/dev-shell-env" "$cache/dev-shell-drv"
+    rm -rf "$cache/tasks"
 fi
 exec quest test "${args[@]}"

@@ -147,8 +147,9 @@ test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --json
 test $q --only wasm-fixture"
-# On the queue's runner it empties Quest's disk cache instead, so that Quest
-# uploads the passes, and only when it runs the tasks.
+# On the queue's runner it drops the passes on Quest's disk cache instead, so
+# that Quest uploads its own, and only when it runs the tasks. The captured
+# dev shells stay.
 mkdir -p cache/quest/{tasks,dev-shell-env,dev-shell-drv,gate}
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" --query >/dev/null 2>&1
 [[ -d cache/quest/tasks ]]
@@ -156,7 +157,7 @@ rm quest.calls
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test ${q% --no-local-cache} --json
 test ${q% --no-local-cache} --only rs"
-[[ "$(ls cache/quest)" == gate ]]
+[[ "$(LC_ALL=C ls cache/quest)" == $'dev-shell-drv\ndev-shell-env\ngate' ]]
 rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.

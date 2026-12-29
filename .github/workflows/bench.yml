@@ -255,12 +255,16 @@ jobs:
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
 
       # The swole flake.nix pins, which times the rows, built for the runner.
+      - name: Read swole's pin
+        id: swole
+        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
+        run: echo "rev=$(jq -er '.nodes.swole.locked.rev' flake.lock)" >>"$GITHUB_OUTPUT"
       - name: Install swole
         if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
-        run: |
-          rev=$(jq -r '.nodes.swole.locked.rev' flake.lock)
-          cargo install --locked --git https://github.com/kixel-ai/swole --rev "$rev" --root "$RUNNER_TEMP/swole" cargo-swole
-          echo "$RUNNER_TEMP/swole/bin" >>"$GITHUB_PATH"
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cargo-swole
+          source: --git https://github.com/kixel-ai/swole --rev ${{ steps.swole.outputs.rev }}
 
       # Hosted hardware can change under the same label. The personality
       # makes the kernel list the features the target's code sees, such as

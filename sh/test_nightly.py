@@ -97,7 +97,7 @@ class Callers(unittest.TestCase):
                     rows += [] if same else [dict(extra)]
                 for row in rows:
                     at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
-                    ran = [s["name"] for s in job["steps"] if s.get("run", "true") != "true" and ("if" not in s or evaluate(s["if"], at))]
+                    ran = [s["name"] for s in job["steps"] if "run" in s and not s["run"].startswith("sh/export-dev-shell.sh") and ("if" not in s or evaluate(s["if"], at))]
                     self.assertTrue(ran, (name, id, row))
                     found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
             return found
@@ -189,7 +189,7 @@ class Verdicts(unittest.TestCase):
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
         commands = {"Boot a simulator", "Cargo shim", "Dev shell",
-                    "Drop another mbx version's private state", "Install cross", "Install musl-gcc",
+                    "Drop another mbx version's private state", "Install musl-gcc",
                     "Install qemu-user's binfmt handlers", "Let i686 run natively"}
         found = set()
         for name in GATING:

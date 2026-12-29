@@ -171,3 +171,43 @@ for bad in "-s390x -- true" "ct-vartime" "ct-vartime cargo" "ct-vartime --" ".#x
         exit 1
     fi
 done
+
+# sh/export-dev-shell.sh hands a job's later steps what the shell changed: a
+# value of several lines whole, PATH in order, and no directory that
+# `nix develop` deletes as it exits.
+mkdir "$stubs/export"
+cat >"$stubs/export/nix" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1 $2 $3" == 'develop .#miri --command' ]] || exit 9
+shift 3
+export ADDED=$'two\nlines' CHANGED=new TMPDIR=/gone NIX_BUILD_TOP=/gone PATH="/shim:/tools:$PATH"
+exec "$@"
+EOF
+chmod +x "$stubs/export/nix"
+: >"$stubs/env"
+: >"$stubs/path"
+export_shell() {
+    CHANGED=old KEPT=same GITHUB_ENV=$stubs/env GITHUB_PATH=$stubs/path PATH="$stubs/export:$PATH" \
+        "$bash" "$root/sh/export-dev-shell.sh" "$1"
+}
+export_shell miri
+actual=$(sed -E 's/rind-dev-shell-[0-9]+/END/' "$stubs/env")
+for want in $'ADDED<<END\ntwo\nlines\nEND' $'CHANGED<<END\nnew\nEND'; do
+    [[ "$actual" == *"$want"* ]] || {
+        printf 'sh/export-dev-shell.sh wrote:\n%s\nwithout:\n%s\n' "$actual" "$want" >&2
+        exit 1
+    }
+done
+if grep -E '^(KEPT|TMPDIR|NIX_BUILD_TOP|PATH|PWD|SHLVL)<<' "$stubs/env" >&2; then
+    echo "sh/export-dev-shell.sh exported a variable it should leave out" >&2
+    exit 1
+fi
+[[ "$(tail -n 3 "$stubs/path")" == "$stubs/export"$'\n/tools\n/shim' ]] || {
+    printf 'sh/export-dev-shell.sh wrote PATH out of order:\n%s\n' "$(cat "$stubs/path")" >&2
+    exit 1
+}
+# A shell that fails to build fails the step.
+if export_shell broken; then
+    echo "sh/export-dev-shell.sh passed though nix develop failed" >&2
+    exit 1
+fi

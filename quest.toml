@@ -203,8 +203,6 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
-  "admin/audit-test",
-  "admin/git_env.py",
   "admin/bench-report",
   "admin/hol_replays.py",
   "admin/lean_axioms.py",
@@ -231,6 +229,21 @@ inputs = [
   "sh/tasks/audit.sh",
 ]
 run = "sh/dispatch.sh task audit"
+
+# The self-tests of admin/audit, on fixtures and the few files of the tree
+# they read, so most Rust and quest edits skip them. `audit` checks the tree.
+[tests.audit-test]
+tier = "pr"
+paths = [
+  "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
+  "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
+  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot",
+  "admin/sources.toml", "admin/upstream-licenses.toml",
+  "ALGORITHMS.md", "benchmarks/verified/", "Cargo.lock", "**/Cargo.toml", "rind*/README.md", "rind*/src/lib.rs", "admin/*/src/lib.rs",
+  "thirdparty/s2n-bignum/RIND.md",
+]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/audit-test.sh"]
+run = "sh/dispatch.sh task audit-test"
 
 # The names prose gives: UPSTREAM.md's citations, the docs' paths, and the
 # README's projects, which read every file, and the attributions a diff

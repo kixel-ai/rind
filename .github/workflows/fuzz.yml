@@ -98,7 +98,10 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install cargo fuzz
-        run: cargo install --locked cargo-fuzz --version 0.13.2
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cargo-fuzz
+          source: --version 0.13.2
 
       # For aws-lc's C and libFuzzer's C++.
       - name: Install the armhf toolchain

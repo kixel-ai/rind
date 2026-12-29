@@ -35,9 +35,11 @@ task() {
                 # script needs libclang. Use the workflow's minimal toolchain
                 # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
-                    # The adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/crates.sh adapter -- sh/subshell.sh ctgrind -- cargo check --features rind/__ctgrind --lib --test it --locked
+                    # Then the adapters as `admin/ctgrind adapters` builds them.
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- bash -euo pipefail -c '
+                        cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
+                        sh/crates.sh adapter -- cargo check --features rind/__ctgrind --lib --test it --locked
+                    '
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi

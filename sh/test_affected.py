@@ -90,6 +90,11 @@ class Selection(unittest.TestCase):
             "quest/m2/README.md", "benchmarks/verified/", "proofs/Rind/X86_64/Axioms.lean",
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
+        self.check("audit", ["quest/README.md", rust], ["admin/audit-test"])
+        self.check("audit-test", [
+            "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
+            "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh",
+        ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
             "admin/lean_foundations.py", "admin/ledger", proof,
