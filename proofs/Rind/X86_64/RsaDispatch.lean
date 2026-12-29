@@ -635,6 +635,14 @@ def high.signature.rsa.PublicKey.from_spki (der : Slice Std.U8) :
   | .Ok key => high.signature.rsa.PublicKey.from_key key
   | .Err e => ok (.Err e)
 
+/-- `PublicKey::from_spki` for OAEP's broader encryption OID policy. -/
+def high.signature.rsa.PublicKey.from_spki_encryption (der : Slice Std.U8) :
+    Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
+  let r ← high.rsa.VerifyingKey.from_spki_der_encryption der
+  match r with
+  | .Ok key => high.signature.rsa.PublicKey.from_key key
+  | .Err e => ok (.Err e)
+
 /-- `PublicKey::from_components`, with the components' `n` and `e`. -/
 def high.signature.rsa.PublicKey.from_components (n e : Slice Std.U8) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
@@ -662,6 +670,14 @@ def high.signature.rsa.KeyPair.new (key : high.rsa.SigningKey) :
 def high.signature.rsa.KeyPair.from_pkcs8 (der : Slice Std.U8) :
     Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
   let r ← high.rsa.SigningKey.from_pkcs8_der der
+  match r with
+  | .Ok key => high.signature.rsa.KeyPair.new key
+  | .Err e => ok (.Err e)
+
+/-- `KeyPair::from_pkcs8` for OAEP's broader encryption OID policy. -/
+def high.signature.rsa.KeyPair.from_pkcs8_encryption (der : Slice Std.U8) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let r ← high.rsa.SigningKey.from_pkcs8_der_encryption der
   match r with
   | .Ok key => high.signature.rsa.KeyPair.new key
   | .Err e => ok (.Err e)
@@ -950,6 +966,24 @@ theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.as
     exact load_from_components h hheld _ _ n e hx
   · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
+
+/-- `PublicKey::from_spki_encryption`, in full: refused unless `der` is RSA
+`SubjectPublicKeyInfo` DER, which `spkiComponents` decodes, and otherwise
+the `(N, E)` key it holds, refused only when that fails `KeyOk` or `E`
+takes more than eight bytes. -/
+theorem rsa_signature_from_spki_encryption_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.PublicKey.from_spki_encryption der ⦃ r => rsaLoadDer rind.der.spkiEncryptionComponents der.val r ⦄ := by
+  unfold high.signature.rsa.PublicKey.from_spki_encryption high.rsa.VerifyingKey.from_spki_der_encryption
+  step with new_public_spec h
+  unfold high.rsa.spki_components_encryption
+  step with rind.der.spki_components_encryption_spec der as ⟨x, hx⟩
+  rcases x with ⟨n, e⟩ | err
+  · simp only [componentsOfDer]
+    exact load_from_components h hheld _ _ n e hx
+  · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
+    exact ⟨_, rfl⟩
+
 
 /-- `PublicKey::from_pkcs1`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
 DER, which `pkcs1Components` decodes, and otherwise the `(N, E)` key it

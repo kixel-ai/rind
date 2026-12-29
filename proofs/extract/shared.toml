@@ -612,6 +612,8 @@ args = [
     "--start-from crate::high::rsa::VerifyingKey::from_components",
     "--start-from crate::high::rsa::VerifyingKey::from_pkcs1_der",
     "--start-from crate::high::rsa::VerifyingKey::from_spki_der",
+    "--start-from crate::high::rsa::VerifyingKey::from_spki_der_encryption",
+    "--start-from crate::high::rsa::VerifyingKey::from_spki_der_rsa_encryption",
     "--start-from crate::high::rsa::VerifyingKey::modulus_len_bits",
     "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha1",
     "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha256",
@@ -622,6 +624,8 @@ args = [
     "--start-from crate::high::rsa::VerifyingKey::verify_pss_sha512",
     "--opaque crate::high::rsa::pkcs1_components",
     "--opaque crate::high::rsa::spki_components",
+    "--opaque crate::high::rsa::spki_components_encryption",
+    "--opaque crate::high::rsa::spki_components_rsa_encryption",
     "--include crate::low::posint",
     "--include crate::low::ct::public_slice",
 ]

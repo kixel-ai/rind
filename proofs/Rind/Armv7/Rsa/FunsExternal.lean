@@ -32,6 +32,18 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
+/-- `rsa::spki_components_encryption`, `Rind.Der`'s. -/
+def high.rsa.spki_components_encryption (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components_encryption der
+  ok (componentsOfDer r)
+
+/-- `rsa::spki_components_rsa_encryption`, `Rind.Der`'s. -/
+def high.rsa.spki_components_rsa_encryption (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components_rsa_encryption der
+  ok (componentsOfDer r)
+
 def privateComponentsOfDer :
     core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
     core.result.Result high.rsa.Components error.Error
@@ -48,6 +60,18 @@ def high.rsa.private_components (der : Slice Std.U8) :
 def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
     Result (core.result.Result high.rsa.Components error.Error) := do
   let r ← rind.der.high.rsa.pkcs8_private_components der
+  ok (privateComponentsOfDer r)
+
+/-- `rsa::pkcs8_private_components_encryption`, `Rind.Der`'s. -/
+def high.rsa.pkcs8_private_components_encryption (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components_encryption der
+  ok (privateComponentsOfDer r)
+
+/-- `rsa::pkcs8_private_components_rsa_encryption`, `Rind.Der`'s. -/
+def high.rsa.pkcs8_private_components_rsa_encryption (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components_rsa_encryption der
   ok (privateComponentsOfDer r)
 
 /-- `Debug` for `asn1::Error`, reached only through `KeyFormatError`'s derived

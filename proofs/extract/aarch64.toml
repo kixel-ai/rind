@@ -116,6 +116,8 @@ args = [
     "--start-from crate::high::rsa::SigningKey::from_components",
     "--start-from crate::high::rsa::SigningKey::from_pkcs1_der",
     "--start-from crate::high::rsa::SigningKey::from_pkcs8_der",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs8_der_encryption",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs8_der_rsa_encryption",
     "--start-from crate::high::rsa::SigningKey::public_key",
     "--start-from crate::high::rsa::SigningKey::modulus_len_bytes",
     "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256",
@@ -132,6 +134,8 @@ args = [
     "--include crate::low::aarch64::rsa_vg::_::check",
     "--opaque crate::high::rsa::private_components",
     "--opaque crate::high::rsa::pkcs8_private_components",
+    "--opaque crate::high::rsa::pkcs8_private_components_encryption",
+    "--opaque crate::high::rsa::pkcs8_private_components_rsa_encryption",
 ]
 
 [[translation]]

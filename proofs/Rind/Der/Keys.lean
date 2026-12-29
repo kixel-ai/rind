@@ -1324,7 +1324,7 @@ an `RSAPublicKey` (`pkcs1Components`). -/
 def spkiComponents (l : List U8) : Option (List U8 × List U8) :=
   match readSpki l with
   | some ((a, p), k) =>
-    if a ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧ (p = none ∨ p = some .null) then
+    if a ∈ [rsaEncryptionOid, eaRsaOid] ∧ (p = none ∨ p = some .null) then
       pkcs1Components k
     else none
   | none => none
@@ -1334,6 +1334,52 @@ theorem spki_components_spec (bytes : Slice U8) :
       | .Ok p => spkiComponents bytes.val = some (p.1.val, p.2.val)
       | .Err _ => spkiComponents bytes.val = none ⦄ := by
   unfold high.rsa.spki_components
+  step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
+    spkiV bytes rfl (spki_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readSpki bytes.val = some (spkiV k) := hr
+    obtain ⟨⟨ka, kp⟩, kb⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with rsaEncryption_spec as ⟨o1, h1⟩
+    step with id_ea_rsa_spec as ⟨o3, h3⟩
+    subst h1 h3
+    step*
+    step with is_one_of_spec ka [rsaEncryptionOid, eaRsaOid] s
+      (by rw [s_post]; rfl) as ⟨b, hb⟩
+    subst hb
+    by_cases hm : ka ∈ [rsaEncryptionOid, eaRsaOid]
+    · simp only [hm, decide_true, ite_true]
+      rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV]
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV, anyV]
+      all_goals simp_all [spkiComponents, spkiV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp only [hm, decide_false, Bool.false_eq_true, ite_false]
+      simp_all [spkiComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hd : readSpki bytes.val = none := hr
+    simp [spkiComponents, hd]
+
+
+/-- `rsa::spki_components`: an RSA `SubjectPublicKeyInfo` (`rsaEncryption`,
+`id-RSAES-OAEP`, or `id-ea-rsa`, with NULL or absent parameters) whose key is
+an `RSAPublicKey` (`pkcs1Components`). -/
+def spkiEncryptionComponents (l : List U8) : Option (List U8 × List U8) :=
+  match readSpki l with
+  | some ((a, p), k) =>
+    if a ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧ (p = none ∨ p = some .null) then
+      pkcs1Components k
+    else none
+  | none => none
+
+theorem spki_components_encryption_spec (bytes : Slice U8) :
+    high.rsa.spki_components_encryption bytes ⦃ r => match r with
+      | .Ok p => spkiEncryptionComponents bytes.val = some (p.1.val, p.2.val)
+      | .Err _ => spkiEncryptionComponents bytes.val = none ⦄ := by
+  unfold high.rsa.spki_components_encryption
   step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
     spkiV bytes rfl (spki_parse_spec _) as ⟨r, hr⟩
   rcases r with k | e
@@ -1353,16 +1399,62 @@ theorem spki_components_spec (bytes : Slice U8) :
       rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩
       · simp only [high.asn1.BitString.as_octets, bind_ok]
         step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
-        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV]
+        rcases r2 with p | e2 <;> simp_all [spkiEncryptionComponents, spkiV]
       · simp only [high.asn1.BitString.as_octets, bind_ok]
         step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
-        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV, anyV]
-      all_goals simp_all [spkiComponents, spkiV, anyV,
+        rcases r2 with p | e2 <;> simp_all [spkiEncryptionComponents, spkiV, anyV]
+      all_goals simp_all [spkiEncryptionComponents, spkiV, anyV,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
     · simp only [hm, decide_false, Bool.false_eq_true, ite_false]
-      simp_all [spkiComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      simp_all [spkiEncryptionComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · have hd : readSpki bytes.val = none := hr
-    simp [spkiComponents, hd]
+    simp [spkiEncryptionComponents, hd]
+
+
+/-- `rsa::spki_components`: an RSA `SubjectPublicKeyInfo` (`rsaEncryption`,
+`id-RSAES-OAEP`, or `id-ea-rsa`, with NULL or absent parameters) whose key is
+an `RSAPublicKey` (`pkcs1Components`). -/
+def spkiRsaEncryptionComponents (l : List U8) : Option (List U8 × List U8) :=
+  match readSpki l with
+  | some ((a, p), k) =>
+    if a ∈ [rsaEncryptionOid] ∧ (p = none ∨ p = some .null) then
+      pkcs1Components k
+    else none
+  | none => none
+
+theorem spki_components_rsa_encryption_spec (bytes : Slice U8) :
+    high.rsa.spki_components_rsa_encryption bytes ⦃ r => match r with
+      | .Ok p => spkiRsaEncryptionComponents bytes.val = some (p.1.val, p.2.val)
+      | .Err _ => spkiRsaEncryptionComponents bytes.val = none ⦄ := by
+  unfold high.rsa.spki_components_rsa_encryption
+  step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
+    spkiV bytes rfl (spki_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readSpki bytes.val = some (spkiV k) := hr
+    obtain ⟨⟨ka, kp⟩, kb⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with rsaEncryption_spec as ⟨o1, h1⟩
+    subst h1
+    step*
+    step with is_one_of_spec ka [rsaEncryptionOid] s
+      (by rw [s_post]; rfl) as ⟨b, hb⟩
+    subst hb
+    by_cases hm : ka ∈ [rsaEncryptionOid]
+    · simp only [hm, decide_true, ite_true]
+      rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiRsaEncryptionComponents, spkiV]
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiRsaEncryptionComponents, spkiV, anyV]
+      all_goals simp_all [spkiRsaEncryptionComponents, spkiV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp only [hm, decide_false, Bool.false_eq_true, ite_false]
+      simp_all [spkiRsaEncryptionComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hd : readSpki bytes.val = none := hr
+    simp [spkiRsaEncryptionComponents, hd]
+
 
 /-- A computation that meets a post returns a value meeting it. -/
 private theorem spec_ok_exists {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m P) :
@@ -1440,11 +1532,11 @@ theorem private_components_spec (bytes : Slice U8) :
   · have hd : readRsaPriv bytes.val = none := hr
     simp [privateComponents, hd]
 
-/-- `rsa::pkcs8_private_components`: a PKCS#8 document of `rsaEncryption`,
-`id-RSAES-OAEP`, or `id-ea-rsa` with NULL parameters and no public key,
-whose private key is an `RSAPrivateKey` (`privateComponents`). -/
+/-- `rsa::pkcs8_private_components`: a PKCS#8 document of `rsaEncryption`
+or `id-ea-rsa` with NULL parameters and no public key, whose private key is
+an `RSAPrivateKey` (`privateComponents`). -/
 def pkcs8PrivateComponents (l : List U8) : Option RsaPrivV :=
-  match decodePkcs8 [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] (some .null) l with
+  match decodePkcs8 [rsaEncryptionOid, eaRsaOid] (some .null) l with
   | some k => if k.pub = none then privateComponents k.key else none
   | none => none
 
@@ -1453,6 +1545,39 @@ theorem pkcs8_private_components_spec (bytes : Slice U8) :
       | .Ok c => pkcs8PrivateComponents bytes.val = some (componentsV c)
       | .Err _ => pkcs8PrivateComponents bytes.val = none ⦄ := by
   unfold high.rsa.pkcs8_private_components
+  step with rsaEncryption_spec as ⟨o1, h1⟩
+  step with id_ea_rsa_spec as ⟨o3, h3⟩
+  subst h1 h3
+  step*
+  step with pkcs8_decode_spec bytes s (some (high.asn1.Any.Null ())) as ⟨r, hr⟩
+  have hs : s.val = [rsaEncryptionOid, eaRsaOid] := by rw [s_post]; rfl
+  rw [hs] at hr
+  rcases r with k | e
+  · obtain ⟨ats, hr⟩ := hr
+    obtain ⟨v2, ka, kk, o1⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rcases o1 with _ | pb
+    · simp [high.pkcs8.Key.v1_private_key]
+      step with private_components_spec kk as ⟨r2, hr2⟩
+      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponents, keyV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponents, keyV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp_all [pkcs8PrivateComponents, anyV]
+
+
+/-- `rsa::pkcs8_private_components_encryption`: a PKCS#8 document of
+`rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with NULL parameters and no
+public key, whose private key is an `RSAPrivateKey` (`privateComponents`). -/
+def pkcs8PrivateComponentsEncryption (l : List U8) : Option RsaPrivV :=
+  match decodePkcs8 [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] (some .null) l with
+  | some k => if k.pub = none then privateComponents k.key else none
+  | none => none
+
+theorem pkcs8_private_components_encryption_spec (bytes : Slice U8) :
+    high.rsa.pkcs8_private_components_encryption bytes ⦃ r => match r with
+      | .Ok c => pkcs8PrivateComponentsEncryption bytes.val = some (componentsV c)
+      | .Err _ => pkcs8PrivateComponentsEncryption bytes.val = none ⦄ := by
+  unfold high.rsa.pkcs8_private_components_encryption
   step with rsaEncryption_spec as ⟨o1, h1⟩
   step with id_RSAES_OAEP_spec as ⟨o2, h2⟩
   step with id_ea_rsa_spec as ⟨o3, h3⟩
@@ -1468,10 +1593,43 @@ theorem pkcs8_private_components_spec (bytes : Slice U8) :
     rcases o1 with _ | pb
     · simp [high.pkcs8.Key.v1_private_key]
       step with private_components_spec kk as ⟨r2, hr2⟩
-      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponents, keyV, anyV]
-    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponents, keyV, anyV,
+      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponentsEncryption, keyV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponentsEncryption, keyV, anyV,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · simp_all [pkcs8PrivateComponents, anyV]
+  · simp_all [pkcs8PrivateComponentsEncryption, anyV]
+
+
+/-- `rsa::pkcs8_private_components_rsa_encryption`: a PKCS#8 document
+of `rsaEncryption` with NULL parameters and no public key, whose private key
+is an `RSAPrivateKey` (`privateComponents`). -/
+def pkcs8PrivateComponentsRsaEncryption (l : List U8) : Option RsaPrivV :=
+  match decodePkcs8 [rsaEncryptionOid] (some .null) l with
+  | some k => if k.pub = none then privateComponents k.key else none
+  | none => none
+
+theorem pkcs8_private_components_rsa_encryption_spec (bytes : Slice U8) :
+    high.rsa.pkcs8_private_components_rsa_encryption bytes ⦃ r => match r with
+      | .Ok c => pkcs8PrivateComponentsRsaEncryption bytes.val = some (componentsV c)
+      | .Err _ => pkcs8PrivateComponentsRsaEncryption bytes.val = none ⦄ := by
+  unfold high.rsa.pkcs8_private_components_rsa_encryption
+  step with rsaEncryption_spec as ⟨o1, h1⟩
+  subst h1
+  step*
+  step with pkcs8_decode_spec bytes s (some (high.asn1.Any.Null ())) as ⟨r, hr⟩
+  have hs : s.val = [rsaEncryptionOid] := by rw [s_post]; rfl
+  rw [hs] at hr
+  rcases r with k | e
+  · obtain ⟨ats, hr⟩ := hr
+    obtain ⟨v2, ka, kk, o1⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rcases o1 with _ | pb
+    · simp [high.pkcs8.Key.v1_private_key]
+      step with private_components_spec kk as ⟨r2, hr2⟩
+      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponentsEncryption, keyV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponentsEncryption, keyV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp_all [pkcs8PrivateComponentsEncryption, anyV]
+
 
 /-! ## DER
 
@@ -1823,10 +1981,10 @@ whose contents are opaque octets: a `OneAsymmetricKey` of `rsaEncryption`,
 whose private key is the DER `RSAPrivateKey` of the integers it returns. -/
 theorem pkcs8PrivateComponents_der {l : List U8} {k : RsaPrivV}
     (h : pkcs8PrivateComponents l = some k) :
-    ∃ o, l = encOak o ∧ o.alg ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧
+    ∃ o, l = encOak o ∧ o.alg ∈ [rsaEncryptionOid, eaRsaOid] ∧
       o.params = some .null ∧ o.pub = none ∧ o.key = encRsaPriv k := by
   unfold pkcs8PrivateComponents at h
-  rcases hp : decodePkcs8 [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] (some .null) l with _ | o <;>
+  rcases hp : decodePkcs8 [rsaEncryptionOid, eaRsaOid] (some .null) l with _ | o <;>
     rw [hp] at h <;> simp only at h
   · simp at h
   split_ifs at h with hpub

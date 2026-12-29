@@ -109,7 +109,7 @@ def EncryptingKey.from_pkcs1 (a : OaepAlgorithm) (der : Slice U8) :=
   EncryptingKey.load a (high.signature.rsa.PublicKey.from_pkcs1 der)
 
 def EncryptingKey.from_spki (a : OaepAlgorithm) (der : Slice U8) :=
-  EncryptingKey.load a (high.signature.rsa.PublicKey.from_spki der)
+  EncryptingKey.load a (high.signature.rsa.PublicKey.from_spki_encryption der)
 
 def EncryptingKey.from_components (a : OaepAlgorithm) (n e : Slice U8) :=
   EncryptingKey.load a (high.signature.rsa.PublicKey.from_components n e)
@@ -130,7 +130,7 @@ def DecryptingKey.from_pkcs1 (a : OaepAlgorithm) (der : Slice U8) :=
   DecryptingKey.load a (high.signature.rsa.KeyPair.from_pkcs1 der)
 
 def DecryptingKey.from_pkcs8 (a : OaepAlgorithm) (der : Slice U8) :=
-  DecryptingKey.load a (high.signature.rsa.KeyPair.from_pkcs8 der)
+  DecryptingKey.load a (high.signature.rsa.KeyPair.from_pkcs8_encryption der)
 
 end high.oaep
 
@@ -200,8 +200,8 @@ theorem rsa_oaep_encrypting_from_pkcs1_spec (h : Runs) (held : low.entry.Entry.a
 
 theorem rsa_oaep_encrypting_from_spki_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (a : OaepAlgorithm) (der : Slice U8) :
-    EncryptingKey.from_spki a der ⦃ r => OaepPublicLoad a rind.der.spkiComponents der.val r ⦄ :=
-  oaep_public_load h a _ _ _ (rsa_signature_from_spki_load_spec h held der)
+    EncryptingKey.from_spki a der ⦃ r => OaepPublicLoad a rind.der.spkiEncryptionComponents der.val r ⦄ :=
+  oaep_public_load h a _ _ _ (rsa_signature_from_spki_encryption_load_spec h held der)
 
 theorem rsa_oaep_encrypting_from_components_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (a : OaepAlgorithm) (n e : Slice U8) :
@@ -272,9 +272,9 @@ theorem rsa_oaep_decrypting_from_pkcs8_spec (h : Runs) (held : low.entry.Entry.a
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
 -- COPY-END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
-    DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponents der.val r ⦄ :=
+    DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponentsEncryption der.val r ⦄ :=
 -- COPY-BEGIN x86_64
-  oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_spec h held hi hl der)
+  oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_encryption_spec h held hi hl der)
 -- COPY-END x86_64
 -- aarch64:   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_spec h held der)
 

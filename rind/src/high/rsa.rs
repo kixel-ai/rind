@@ -1907,7 +1907,8 @@ mod tests {
             Some(asn1::Any::Null(asn1::Null)),
         )
         .unwrap()
-        .private_key();
+        .v1_private_key()
+        .unwrap();
         let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
         let mut der = pkcs8.to_vec();
         mark(&mut der[start..start + inner.len()]);
