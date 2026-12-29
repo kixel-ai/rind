@@ -17,6 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import lean_cache
 from prove_lib import cache, extract, host, isa, lake, quotes, replay, tables
 from prove_lib.host import GENERATED, OUT, ROOT, Failed, capture, python, run, say, status_of
 from prove_lib.keys import Job, write
@@ -52,6 +53,19 @@ def main(options):
     lean = Lean(options)
     if lean.check_sources():
         lean.prove()
+
+
+def hold_lean_host_after_deps():
+    """Resolve Lake dependencies before waiting for a Lean host slot.
+
+    Release Lake before waiting for the slot, then take it again so heavy Lean
+    phases retain the established slot-then-Lake lock order.
+    """
+    host.hold("lake")
+    lake.lean_deps()
+    host.release("lake")
+    host.hold_lean_host()
+    host.hold("lake")
 
 
 class Lean:
@@ -241,9 +255,7 @@ class Lean:
     def prove_modules(self, sha1):
         """Build only the modules the caller named, and replay them if asked. Only a
         full run writes a key or summary."""
-        host.hold_lean_host()
-        host.hold("lake")
-        lake.lean_deps()
+        hold_lean_host_after_deps()
         self.build(sha1)
         if "Rind.X86_64.Kraken" in self.modules:
             kraken_bytes()
@@ -270,9 +282,7 @@ class Lean:
     def prove_all(self, sha1, then):
         """The whole check, or for `--changed` the steps `due` selects, over the
         modules in scope."""
-        host.hold_lean_host()
-        host.hold("lake")
-        lake.lean_deps()
+        hold_lean_host_after_deps()
         if self.due("pilot"):
             replay.arm_pilot(self.options, self.certificates)
         libraries, placed = [], []
@@ -296,18 +306,7 @@ class Lean:
         run([ROOT / "admin/spec-tests/check-core-models", "placement", *placed], cwd=PROOFS)
         if self.due("axioms"):
             assembly_axioms()
-        if self.due("vg"):
-            vg_bridges()
-        if self.due("hol"):
-            say("checking that a stronger statement does not follow from a generated axiom")
-            # Aeneas emits same-named instances in both targets' Types modules.
-            lake.lean([ROOT / "admin/test-hol-axioms.lean"])
-            lake.lean([ROOT / "admin/test-hol-axioms-aarch64.lean"])
-            say("evaluating armv7's generated ChaCha20, GHASH, and Poly1305 axioms on their wrappers' test vectors")
-            lake.lean([ROOT / "admin/test-hol-axioms-armv7.lean"])
-        if self.vectors:
-            say("checking x86_64 SIMD vectors")
-            lake.lean([ROOT / OUT / "SimdVectors.lean"])
+        self.post_build_checks()
         say("replaying Lean declarations")
         if self.changed:
             if self.due("fixtures"):
@@ -335,6 +334,27 @@ class Lean:
                 again.prove(then)
             return
         self.finish(then)
+
+    def post_build_checks(self):
+        checks = []
+        if self.due("vg"):
+            checks.append(vg_bridges)
+        if self.due("hol"):
+            # Aeneas emits same-named instances in both targets' Types modules.
+            say("checking generated HOL axioms and armv7 wrapper vectors")
+            for suffix in ("", "-aarch64", "-armv7"):
+                checks.append(lambda suffix=suffix: lake.lean(["-j", 1, ROOT / f"admin/test-hol-axioms{suffix}.lean"]))
+        if self.vectors:
+            say("checking x86_64 SIMD vectors")
+            checks.append(lambda: lake.lean(["-j", 1, ROOT / OUT / "SimdVectors.lean"]))
+        if not checks:
+            return
+        # Use Lake's build allowance (see lake.build). Under the Lake lock these
+        # checks only read the build, unless lean_cache must repair empty outputs.
+        slots = host.jobs_fitting(4, 11)
+        if min(slots, len(checks)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
+            slots = 1
+        host.each(slots, checks, lambda check: check())
 
     # ------------------------------------------------------------------ verdicts
 
@@ -553,11 +573,11 @@ def assembly_axioms():
 
 def vg_bridges():
     say("checking VG program bindings")
-    lake.lean([ROOT / "admin/test-vg-programs.lean"])
+    lake.lean(["-j", 1, ROOT / "admin/test-vg-programs.lean"])
     say("regenerating VG bridges from checked contracts")
     contracts, bridges = ROOT / OUT / "vg-contracts.jsonl", ROOT / OUT / "vg-bridges"
     host.remove(bridges)
     with open(contracts, "wb") as file:
-        lake.lean([ROOT / "admin/vg-contracts.lean"], stdout=file)
+        lake.lean(["-j", 1, ROOT / "admin/vg-contracts.lean"], stdout=file)
     with open(contracts, "rb") as file:
         run([ROOT / "admin/vg-bridges", bridges, "--check"], cwd=PROOFS, stdin=file)

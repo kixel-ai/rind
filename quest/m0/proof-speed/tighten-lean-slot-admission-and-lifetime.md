@@ -4,7 +4,7 @@
 
 Unlock higher concurrent local Lean agent throughput on shared Linux hosts (after `/quest/m0/proof-speed/kernel-replay-memory-admission.md` lands the 4-worker Lake/replay formula update) by superseding `sh/memory-cap.sh`'s `32G/40G/8G` defaults, `admin/memory-budget`'s `48 GiB / 16 CPUs` per-slot reservation, and `admin/prove_lib/host.py`'s hardcoded 8-slot ceiling with measurement-backed full and scoped `--changed` tiers — including safe escalation to a full-tier scope if a scoped run triggers `check_verdicts() == "rerun"`.
 
-Non-goals: weakening cgroup OOM protection, kernel replay, or `admin/memory-budget-test` invariants; narrowing `hold_lean_host()` or parallelizing post-build checks in `admin/prove_lib/lean.py` (split into [narrow-lean-slot-lifetime-and-parallel-checks](/quest/m0/proof-speed/narrow-lean-slot-lifetime-and-parallel-checks.md)); releasing the Lean slot before `check_verdicts()` without charging its memory; removing `sh/prove.sh`'s preflight checks added in `#3050`; or modifying `kixel-ai/quest`.
+Non-goals: weakening cgroup OOM protection, kernel replay, or `admin/memory-budget-test` invariants; narrowing `hold_lean_host()` or parallelizing post-build checks in `admin/prove_lib/lean.py`; releasing the Lean slot before `check_verdicts()` without charging its memory; removing `sh/prove.sh`'s preflight checks added in `#3050`; or modifying `kixel-ai/quest`.
 
 ## Plan
 
@@ -36,5 +36,4 @@ Implementation guidance:
 
 ## Related
 
-- [Narrow Lean host-slot lock lifetime and parallelize post-build checks](/quest/m0/proof-speed/narrow-lean-slot-lifetime-and-parallel-checks.md) - independent `admin/prove_lib/lean.py` lock-lifetime and parallel post-check speedup
 - [Split peak-RSS outlier Lean proof modules](/quest/m0/proof-speed/split-peak-rss-lean-modules.md) - lowers the 15 GiB single-worker peak so slot budgets can shrink further

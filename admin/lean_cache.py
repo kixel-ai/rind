@@ -12,31 +12,35 @@ import sys
 import tempfile
 
 
-def libraries():
-    manifest = json.loads(Path("lake-manifest.json").read_text(encoding="utf-8"))
+def libraries(workspace=Path(".")):
+    manifest = json.loads((workspace / "lake-manifest.json").read_text(encoding="utf-8"))
     lib = Path(".lake/build/lib/lean")
     # Lake quotes «verified-garbage» in manifests, but its cache records
     # use the unquoted name even when VG is the root of the build.
-    yield manifest["name"].strip("«»"), lib
+    yield manifest["name"].strip("«»"), workspace / lib
     for package in manifest["packages"]:
         name = package["name"].strip("«»")
         if package["type"] == "path":
             root = Path(package["dir"])
         else:
             root = Path(manifest["packagesDir"]) / name / (package["subDir"] or "")
-        tree = root / lib
+        tree = workspace / root / lib
         # Never unlink through a dependency pointing outside this checkout.
-        if tree.resolve().is_relative_to(Path.cwd()):
+        if tree.resolve().is_relative_to(workspace.resolve()):
             yield name, tree
+
+
+def empty_outputs(lib):
+    for path in lib.rglob("*"):
+        if path.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean")) and not path.stat().st_size:
+            yield path
 
 
 def unlink_empty():
     modules = set()
     cache = None
     for package, lib in libraries():
-        for path in lib.rglob("*"):
-            if not path.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean")) or path.stat().st_size:
-                continue
+        for path in empty_outputs(lib):
             stem = path.name.split(".", 1)[0]
             module = path.with_name(stem)
             modules.add("+" + ".".join(module.relative_to(lib).parts))

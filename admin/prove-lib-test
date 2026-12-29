@@ -4,6 +4,7 @@ and what admin/prove_lib does to the text it hands Lean. `admin/prove-bytes-test
 checks each result's key, and `admin/translation-cache-test` the cache."""
 
 import contextlib
+import fcntl
 from importlib.machinery import SourceFileLoader
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import cli, manifest, normalize, session
+from prove_lib import cli, host, lean, manifest, normalize, session
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -201,6 +202,76 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn(path.suffix, (".py", ""), path)
             self.assertTrue(path.suffix or path.name == "__pycache__", path)
         self.assertNotIn("<<", (ROOT / "admin/prove").read_text())
+
+
+class LeanSchedulingTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(host, "OUT", self.work))
+        self.enterContext(patch.object(host, "held", {}))
+        self.enterContext(patch.object(lean, "say"))
+
+    def tearDown(self):
+        for fd in host.held.values():
+            os.close(fd)
+
+    def test_a_slot_holder_can_take_lake_while_the_build_waits(self):
+        # Another command already owns the only slot. Probe with a separate
+        # descriptor so an inversion fails immediately instead of deadlocking.
+        def other_command():
+            with (self.work / "lake.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def lake_held(*args):
+            with self.assertRaises(BlockingIOError):
+                other_command()
+
+        def take_slot():
+            deps.assert_called_once()
+            other_command()
+
+        with patch.object(lean.lake, "lean_deps", side_effect=lake_held) as deps, \
+                patch.object(host, "hold_lean_host", side_effect=take_slot) as slot, \
+                patch.object(lean.lake, "build", side_effect=lake_held) as build:
+            lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
+            slot.assert_called_once()
+            build.assert_called_once()
+
+    def test_a_failing_post_build_check_stops_before_replay(self):
+        proof = lean.Lean(cli.parse(["lean", "Rind"]))
+        proof.checks = ["hol"]
+        failure = Failed("bad armv7 axiom", 9)
+
+        def check(args):
+            if args[-1].name == "test-hol-axioms-armv7.lean":
+                raise failure
+
+        with patch.object(lean, "hold_lean_host_after_deps"), patch.object(proof, "build"), patch.object(lean, "run"), \
+                patch.object(host, "jobs_fitting", return_value=2), patch.object(lean.lean_cache, "libraries", return_value=[]), \
+                patch.object(lean.lake, "lean", side_effect=check) as checks, patch.object(lean.replay, "kernel_replay") as replay, \
+                self.assertRaises(Failed) as raised:
+            proof.prove_all([], None)
+        self.assertIs(raised.exception, failure)
+        self.assertEqual(checks.call_count, 3)
+        replay.assert_not_called()
+
+    def test_only_serialize_checks_when_lake_may_repair_an_empty_output(self):
+        proof = lean.Lean(cli.parse(["lean"]))
+        proof.vectors = True
+        (self.work / "lake-manifest.json").write_text('{"name":"proofs","packages":[{"type":"path","dir":"dep","name":"dep"}]}')
+        artifact = self.work / "dep/.lake/build/lib/lean/Dep.olean"
+        artifact.parent.mkdir(parents=True)
+        for content, slots in [(b"built", 5), (b"", 1)]:
+            artifact.write_bytes(content)
+            with patch.object(lean, "PROOFS", self.work), patch.object(host, "jobs_fitting", return_value=5), \
+                    patch.object(host, "each", wraps=host.each) as each, patch.object(lean, "vg_bridges") as vg, \
+                    patch.object(lean.lake, "lean") as checks:
+                proof.post_build_checks()
+                self.assertEqual(each.call_args.args[0], slots)
+                vg.assert_called_once()
+                self.assertCountEqual([call.args[0][-1].name for call in checks.call_args_list],
+                                      ["test-hol-axioms.lean", "test-hol-axioms-aarch64.lean",
+                                       "test-hol-axioms-armv7.lean", "SimdVectors.lean"])
 
 
 class LeanTextTests(unittest.TestCase):
