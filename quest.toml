@@ -1,8 +1,9 @@
 # Each task runs `sh/dispatch.sh task NAME`, which holds every module's
 # commands. The pr tier is exactly the merge queue's set (queue-build.yml), so
 # a Kixel Quest merge queue's gate run adds nothing to it. `just ci` (sh/ci.sh)
-# adds the nightly tasks it names, and check.yml's nightly run takes every task
-# with --all and cached passes. Paths and inputs list everything a task reads, as
+# adds the nightly tasks it names, and check.yml runs --all with cached passes,
+# skipping the two pr checks included in their nightly counterparts.
+# Paths and inputs list everything a task reads, as
 # Quest keys a pass on them; a task that reads more than its paths say, or
 # reads the Git base or the network sets cache = false. Tasks using a
 # non-default shell may cache when they list the shell's inputs below.

@@ -113,6 +113,51 @@ class Callers(unittest.TestCase):
             full, nightly, weekly = (legs(name, tier) for tier in ("full", "nightly", "weekly"))
             self.assertEqual(nightly | weekly, full, name)
             self.assertEqual(nightly & weekly, set(), name)
+            if name == "build":
+                self.assertEqual({leg[-1] for leg in weekly if leg[0] == "i686-windows"},
+                                 {"Run tests (debug)", "Run doc tests (debug)", "Run tests (release)"})
+                for runner in ("windows-latest", "windows-11-arm", "macos-latest"):
+                    self.assertTrue(any(runner in leg for leg in nightly), runner)
+
+    def test_check_duplicates(self):
+        # Keep each skipped PR command in the corresponding unscoped task.
+        check = next(s["run"] for s in suite("check")["jobs"]["check"]["steps"] if s.get("name") == "Check")
+        covered = {"wasm-fixture": "wasm", "drop-listings": "drop-listings-full"}
+        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys())
+
+        def commands(name):
+            script = """
+                set -eu
+                run() { printf '%q ' "$@"; echo; }
+                link_target() { :; }
+                sh/crates.sh() { echo '-p adapter'; }
+                source "sh/tasks/$1.sh"
+                task "$2" "$1"
+            """
+            mode = "task" if name == "wasm-fixture" else "check"
+            return subprocess.check_output(["bash", "-c", script, "bash", name, mode], cwd=ROOT, text=True).splitlines()
+
+        for short, full in covered.items():
+            subset = commands(short)
+            self.assertTrue(subset)
+            self.assertEqual(subset, commands(full)[:len(subset)])
+
+    def test_check_cache_report(self):
+        report = next(s["run"] for s in suite("check")["jobs"]["check"]["steps"] if s.get("name") == "Cache report")
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary"
+            env = {"RUNNER_TEMP": directory, "GITHUB_STEP_SUMMARY": str(summary)}
+            (Path(directory) / "nix.log").touch()
+            (Path(directory) / "quest.log").write_text(
+                "rs | mbx[cache]: object cache: 7 hits, 12 misses, 125 not looked up; 0 B downloaded\n"
+                "cross | mbx[cache]: object cache: 0 hits, 11 misses, 405 not looked up, 144 bypassed; 0 B downloaded\n"
+                "wasm | mbx[cache]: 1 hits, 2 misses, 130 prefetched, 3 bypassed; 0 B downloaded\n"
+                "quest: cached (hit) format\nquest: ran rs:rind (1.0s)\n"
+            )
+            result = run(["bash", "-ec", report], {"mbx": "exit 1"}, env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("| mbx (3 logged sessions) | 8 compilations hit | 25 missed, 530 unconsulted, 147 bypassed |", summary.read_text())
+            self.assertIn("| quest task cache | 1 units hit | 1 units ran |", summary.read_text())
 
     def test_suites_run_only_when_called_or_dispatched(self):
         for name in GATING | WEEKLY["jobs"].keys():
@@ -179,6 +224,12 @@ class Verdicts(unittest.TestCase):
             "prove": (BASE, HEAD, "red", ms + 7000),
         })
 
+    def test_check_setup_is_inconclusive(self):
+        # The jobs API reports the composite step, not the steps inside it.
+        failed = {"check": "failure"}
+        self.assertEqual(self.markers([("check / Check", "failure", "Run ./.github/actions/slot-mbx")], failed), {})
+        self.assertEqual(self.markers([("check / Check", "failure", "Check")], failed)["check"][2], "red")
+
     def test_first_batch(self):
         got = self.markers([("extra / linux", "success", None)], {"extra": "success"}, {"extra": {"base": "root", "head": HEAD}})
         self.assertEqual(got["extra"][:3], ("root", HEAD, "green"))
@@ -188,8 +239,7 @@ class Verdicts(unittest.TestCase):
         script = (ROOT / "sh/nightly-verdicts.sh").read_text()
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
-        commands = {"Boot a simulator", "Cargo shim", "Dev shell",
-                    "Drop another mbx version's private state", "Install musl-gcc",
+        commands = {"Boot a simulator", "Dev shell", "Install musl-gcc",
                     "Install qemu-user's binfmt handlers", "Let i686 run natively"}
         found = set()
         for name in GATING:

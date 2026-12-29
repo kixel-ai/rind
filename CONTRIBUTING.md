@@ -97,8 +97,9 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
-nightly run selects the same matrix and reuses public Quest passes, as does
-the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run covers the same checks, running the browser fixture once in
+`wasm` and the drop checks once in `drop-listings-full`. It reuses public Quest
+passes, as does the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
@@ -347,7 +348,8 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 [Nightly](.github/workflows/nightly.yml) runs checks, lints,
 proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
 runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
-Miri, x86 CPU tests and a full proof run.
+Miri, x86 CPU tests and a full proof run. The 32-bit Windows build runs weekly
+and at release. Both 64-bit Windows targets and macOS run nightly.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 

@@ -4,8 +4,8 @@ permissions:
   contents: read
 
 # The unscoped backstop for the local `just ci`'s and the queue's diff-scoped
-# gate, and the one run of the tasks that gate leaves out: every quest.toml
-# task on main's head once a day, called by nightly.yml, rather than on each
+# gate, and the one run of the tasks that gate leaves out: the full quest.toml
+# suite on main's head once a day, called by nightly.yml, rather than on each
 # push, which the next push cancelled a quarter of the time. It reuses passes
 # through Kixel Quest's remote task cache, compilations through mbx (read-only
 # on GitHub-hosted runners), and the dev shells through nix.kixel.quest, and its
@@ -53,47 +53,21 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # public-async supplies mbx and its store, as queue-build.yml's `Build`
-      # says of its own slot, so these steps match its.
-      - name: Set up public-async's mbx
-        if: runner.environment != 'github-hosted'
-        id: mbx
-        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
-        with:
-          backend: local
-          empty-volume-fallback: false
-      - name: Drop another mbx version's private state
-        if: runner.environment != 'github-hosted'
-        env:
-          VERSION: ${{ steps.mbx.outputs.mbx-version }}
-        run: |
-          : "${VERSION:?the mbx action reported no version}"
-          stamp="$HOME/.cache/rind-mbx-versions$RUNNER_WORKSPACE"
-          if [ "$(cat "$stamp" 2>/dev/null)" != "$VERSION" ]; then
-            mbx clean --under "$RUNNER_WORKSPACE"
-            mkdir -p "${stamp%/*}"
-            printf '%s\n' "$VERSION" > "$stamp"
-          fi
-      - name: Cargo shim
-        if: runner.environment != 'github-hosted'
-        run: |
-          mbx setup --yes
-          shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
-          if [ ! -x "$shim" ]; then
-            echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
-            exit 1
-          fi
-          # The store outlives the job, so the cache report subtracts this.
-          mbx stats --json > "$RUNNER_TEMP/mbx-before.json"
+      - uses: ./.github/actions/slot-mbx
 
       # Realized alone, before the Rust cache's own `nix develop` would, so the
       # summary can tell substituted paths from built ones.
       - name: Dev shell
         run: |
           set -o pipefail
-          # setup-mbx and the cache report need jq outside the dev shell.
-          # shellcheck disable=SC2016 # Resolve jq inside the shell.
-          nix develop --command bash -c 'dirname "$(command -v jq)" >> "$GITHUB_PATH"' 2>&1 | tee "$RUNNER_TEMP/nix.log"
+          # Later steps use jq and awk outside the dev shell.
+          # shellcheck disable=SC2016 # Resolve both inside the shell.
+          nix develop --command bash -ec '
+            for tool in jq awk; do
+              path=$(command -v "$tool")
+              dirname "$path"
+            done >> "$GITHUB_PATH"
+          ' 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       # public-async keeps its own Cargo home, so an upload would only spend the
       # repository's Actions cache quota.
@@ -119,7 +93,10 @@ jobs:
           "$RUNNER_TEMP/quest/bin/quest" --version
           export PATH="$RUNNER_TEMP/quest/bin:$PATH"
           set -o pipefail
-          nix develop --command quest test --tier nightly --all 2>&1 | tee "$RUNNER_TEMP/quest.log"
+          # wasm starts with wasm-fixture's browser build. drop-listings-full
+          # checks the same listings as drop-listings with the full input set.
+          nix develop --command quest test --tier nightly --all --skip wasm-fixture --skip drop-listings \
+            2>&1 | tee "$RUNNER_TEMP/quest.log"
 
       - name: Cache report
         if: always()
@@ -133,20 +110,29 @@ jobs:
             fetched=$(grep -c "^copying path '/nix/store" "$nix_log" || true)
             built=$(grep -c "^building '/nix/store" "$nix_log" || true)
             echo "| Nix dev shell | ${fetched} paths substituted | ${built} derivations built |"
-            # Counts of the whole store, so on public-async they include any
-            # job that shared it meanwhile.
-            before="$RUNNER_TEMP/mbx-before.json"
-            [[ -s "$before" ]] || echo '{}' > "$before"
-            # A failed setup may leave jq missing, which must not fail this step
-            # too: sh/nightly-verdicts.sh would call that a red Check.
-            if command -v jq >/dev/null && stats=$(mbx stats --json 2>/dev/null); then
-              jq -r --slurpfile before "$before" '
-                (.savings.compilations // {}) as $now | ($before[0].savings.compilations // {}) as $was
-                | def n(k): ($now[k] // 0) - ($was[k] // 0);
-                "| mbx | \(n("hits")) compilations hit | \(n("misses")) missed, \(n("unconsulted")) unconsulted, \(n("bypasses")) bypassed |"' <<<"$stats"
-            fi
+            # Sum the sessions this job logged. Two mbx stats scans of the
+            # shared store took 13 minutes in run 52407705545.
             quest_log="$RUNNER_TEMP/quest.log"
-            hit=$(grep -c "^quest: cached (hit) " "$quest_log" || true)
-            ran=$(grep -c "^quest: ran " "$quest_log" || true)
-            echo "| quest task cache | ${hit} units hit | ${ran} units ran |"
+            # Setup can fail before Check starts. Leave its verdict to setup.
+            if [[ -f "$quest_log" ]]; then
+              awk -F ', ' '
+                /^quest: cached \(hit\) / { cached++ }
+                /^quest: ran / { ran++ }
+                sub(/^([^ ]+ +\| )?mbx\[cache\]: (object cache: )?/, "") && /^[0-9]+ hits, [0-9]+ misses/ {
+                  sessions++
+                  sub(/;.*/, "")
+                  for (i = 1; i <= NF; i++) {
+                    count = $i + 0
+                    sub(/^[0-9]+ /, "", $i)
+                    counts[$i] += count
+                  }
+                }
+                END {
+                  if (sessions)
+                    printf "| mbx (%d logged sessions) | %d compilations hit | %d missed, %d unconsulted, %d bypassed |\n",
+                      sessions, counts["hits"], counts["misses"], counts["not looked up"], counts["bypassed"]
+                  printf "| quest task cache | %d units hit | %d units ran |\n", cached, ran
+                }
+              ' "$quest_log"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
