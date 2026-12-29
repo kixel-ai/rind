@@ -68,6 +68,8 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 
 /-! No contract above states VG's own specification. -/
 
+#check_spec_boundary routines_grounded
+#check_spec_boundary obliviousCall
 #check_spec_boundary ct_compare_16
 #check_spec_boundary zero_bytes
 #check_spec_boundary bn_mul_mont_nohw

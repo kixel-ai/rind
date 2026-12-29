@@ -41,7 +41,7 @@ def leaves : List String :=
    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
    "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
-   "private", "sec1", "secret"]
+   "private", "rsa_plaintext", "sec1", "secret"]
 
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=

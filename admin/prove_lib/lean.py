@@ -113,7 +113,7 @@ class Lean:
         if self.due_verdicts():
             self.inputs = capture(["python3", DEPENDENCIES, "--inputs"])
         quotes.main()
-        python("admin/lean-modules")
+        self.witnesses = capture(["python3", "admin/lean-modules", "--witnesses"], text=False)
         self.find_skipped()
         return True
 
@@ -322,7 +322,10 @@ class Lean:
         say("auditing compiled .olean files for compiler overrides")
         if self.due("fixtures"):
             replay.olean_audit_fixtures()
-        lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist", f"@{replayed}"])
+        witnesses = ROOT / OUT / "witnesses"
+        witnesses.write_bytes(self.witnesses)
+        lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist",
+                   "--witnesses", witnesses, f"@{replayed}"])
         if self.check_verdicts(replayed) == "rerun":
             # Another target owns a dependent theorem. Rebuild once with all
             # statements, retaining the original diff for verdict attribution.

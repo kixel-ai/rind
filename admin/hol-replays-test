@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import tomllib
 import unittest
 from unittest import mock
 
@@ -19,6 +18,7 @@ import hol_replays as hr
 
 AXIOM = "rind.aarch64.bignum_eq_spec_generated"
 ENTRIES = hr.load_verified_inventory(hr.ROOT / "benchmarks/verified")
+EVIDENCE = hr.read_summary(hr.theorem_roots(ENTRIES), check_inputs=False)
 RECORDS = json.loads(hr.RECORDS.read_text())
 
 
@@ -31,7 +31,7 @@ def bench_report():
 
 class Refusals(unittest.TestCase):
     def refused(self, why, records=RECORDS, entries=ENTRIES):
-        found = hr.refusals(entries, records)
+        found = hr.refusals(entries, EVIDENCE, records)
         self.assertTrue(found)
         for message in found:
             self.assertRegex(message, why)
@@ -42,9 +42,8 @@ class Refusals(unittest.TestCase):
         self.assertIn(old, text)
         read_text, read_bytes = Path.read_text, Path.read_bytes
         edited = text.replace(old, new)
-        for cached in [hr.hol_light, hr.guards]:
-            cached.cache_clear()
-            self.addCleanup(cached.cache_clear)
+        hr.hol_light.cache_clear()
+        self.addCleanup(hr.hol_light.cache_clear)
         return mock.patch.multiple(
             Path,
             read_text=lambda self, *a, **k: edited if self == path else read_text(self, *a, **k),
@@ -52,7 +51,7 @@ class Refusals(unittest.TestCase):
         )
 
     def test_the_committed_marks_have_records(self):
-        self.assertEqual(hr.refusals(ENTRIES), [])
+        self.assertEqual(hr.refusals(ENTRIES, EVIDENCE), [])
 
     def test_missing_record(self):
         for name in RECORDS:
@@ -91,19 +90,21 @@ class Refusals(unittest.TestCase):
         with self.with_file(lean, "/-- ", "/-- Reworded. "):
             self.assertEqual(hr.record(entry), RECORDS[AXIOM])
 
-    def test_unguarded_theorem(self):
+    def test_unreplayed_theorem(self):
         entry = next(e for e in ENTRIES if e["library"] == "rind" and "status" not in e)
-        self.refused("rind.made_up has no `#print axioms` guard or `#bv_axioms` pin", RECORDS, [*ENTRIES, entry | {"theorems": ["rind.made_up"]}])
+        self.refused("rind.made_up has no kernel replay verdict", RECORDS, [*ENTRIES, entry | {"theorems": ["rind.made_up"]}])
 
-    def test_a_commented_out_guard_checks_nothing(self):
-        guard = "/-- info: 'rind.aarch64.x25519_agree' depends on axioms: "
-        with self.with_file(hr.ROOT / "proofs/Rind/Aarch64/Axioms.lean", guard, f"/- old:\n{guard}"):
-            self.refused("rind.aarch64.x25519_agree has no `#print axioms` guard|has no record|no ✓ reaches")
+    def test_use_the_verdict_under_review(self):
+        entry = [{"library": "rind", "theorems": ["rind.example"]}]
+        self.assertEqual(hr.refusals(entry, {"rind.example": {}}, {}), [])
+        for name, why in [(AXIOM, "has no record"), ("rind.unknown", "unknown HOL Light")]:
+            messages = hr.refusals(entry, {"rind.example": {"hol_axioms": [name]}}, {})
+            self.assertEqual(len(messages), 1)
+            self.assertIn(why, messages[0])
 
-    def test_bv_axioms_pins_count(self):
-        # Its pin spans three lines and names it without its namespace. It also
-        # lists SHA-256's axioms, which only armv7 generates from HOL Light.
-        self.assertEqual(hr.reached("rind.aarch64.pkcs1_sha256_verify"),
+    def test_exact_target_names(self):
+        # The SHA-256 axioms of the same short name are HOL only on ARMv7.
+        self.assertEqual(hr.reached("rind.aarch64.pkcs1_sha256_verify", EVIDENCE),
                          {f"rind.aarch64.bignum_{name}_spec_generated" for name in ["cmp_lt", "negmodinv_unchecked"]})
 
     def test_leftover_record(self):
@@ -111,7 +112,7 @@ class Refusals(unittest.TestCase):
 
     def test_only_a_full_mark_needs_records(self):
         entries = [e if e.get("status") else e | {"status": "assumed"} for e in ENTRIES]
-        self.assertEqual(hr.refusals(entries, {}), [])
+        self.assertEqual(hr.refusals(entries, EVIDENCE, {}), [])
 
     def test_the_report_refuses_the_mark(self):
         br = bench_report()

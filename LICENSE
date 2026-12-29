@@ -337,6 +337,14 @@ Archive of Formal Proofs <https://www.isa-afp.org>
   Copyright (c) 2004, contributing authors
   License: BSD-3-Clause.
 
+EverParse <https://github.com/project-everest/everparse>
+
+  What: proofs/Rind/EverParseDer.lean, a Lean transliteration of parts of
+  its src/ASN1 and src/lowparse at commit
+  de81a0f33893b61309ee78c583f47bf35b7648e8.
+  Copyright 2015--2019 INRIA and Microsoft Corporation
+  License: Apache-2.0. EverParse has no NOTICE file.
+
 ref-impl-simulation <https://github.com/Beneficial-AI-Foundation/ref-impl-simulation>
 
   What: proofs/Rind/Edwards.lean, the twisted Edwards group law from its

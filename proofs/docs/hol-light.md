@@ -26,9 +26,10 @@ hol-light` too.
 
 `admin/prove hol-light` also runs the s2n-bignum proof of every upstream
 theorem a ✓ in `benchmarks/verified/` reaches, so none rests on
-upstream's CI alone. `admin/hol_replays.py` finds them through the axioms each
-theorem's `#print axioms` guard or `#bv_axioms` pin in
-`Rind/<Arch>/Axioms.lean` lists. Each
+upstream's CI alone. `admin/hol_replays.py` reads each theorem's
+`hol_axioms` in `benchmarks/lean-proofs.json`. Kernel replay follows the
+compiled proof and statement to the generated axioms and records their
+fully qualified names. It omits the field for an empty set. Each
 proof file is one more proof of its target, `upstream_<file>`, over the fork's
 files and the objects assembled from its sources. The run translates the
 theorem it proved to Lean and fails unless that is the committed axiom.

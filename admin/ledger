@@ -46,9 +46,9 @@
 #   debug.skipKernelTC or Lean.trustCompiler. admin/prove audits the compiled
 #   .olean files against the same list, as admin/olean-audit.lean describes.
 #
-# This is a scan of the text, with comments and strings removed. The axioms a
-# theorem rests on, through every definition it uses, are
-# `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
+# This inventories sources. Kernel replay checks the compiled declarations
+# against proofs/allowed-axioms.jsonl and supplies the theorem dependencies
+# that admin/lean_dependencies.py records in benchmarks/lean-proofs.json.
 
 import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 

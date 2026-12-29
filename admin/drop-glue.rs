@@ -53,6 +53,7 @@ glue!(drop_aes_kek, SIZE_AES_KEK, rind::key_wrap::AesKek);
 glue!(drop_pbkdf2_secret, SIZE_PBKDF2_SECRET, rind::pbkdf2::Secret);
 glue!(drop_rsa_decrypting_key, SIZE_RSA_DECRYPTING_KEY, rind::rsa::DecryptingKey);
 glue!(drop_rsa_key_pair, SIZE_RSA_KEY_PAIR, rind::rsa::KeyPair);
+glue!(drop_rsa_plaintext, SIZE_RSA_PLAINTEXT, rind::rsa::Plaintext);
 glue!(drop_boxed_ml_dsa_44, SIZE_BOXED_ML_DSA_44, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>);
 glue!(drop_boxed_ml_dsa_65, SIZE_BOXED_ML_DSA_65, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>);
 glue!(drop_boxed_ml_dsa_87, SIZE_BOXED_ML_DSA_87, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>);

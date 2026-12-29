@@ -2,7 +2,7 @@
 
 ## Goal
 
-Coordinate `rind`'s pre-1.0 public API cleanup quests (`agreement-and-hpke-strict-encodings`, `cargo-features-std-alloc-wasm`, `ecdsa-strict-encodings-and-typed-scalar`, `hkdf-prk-safe-constructor`, `hpke-typing-and-must-use`, `in-place-open-must-use-slice`, `infallible-typed-seeds-and-remove-kem-message`, `ml-dsa-typed-context`, `monomorphic-agreement`, `monomorphic-cipher-and-key-wrap`, `oaep-typed-label-and-must-use`, `rsa-key-floors-and-oid-separation`, `rsa-oaep-plaintext-zeroing`, and `rsa-public-key-floor-and-pss-any-salt`) in parallel alongside the four monomorphic symmetric/ECDSA quests promoted to `m1/foundations/`.
+Coordinate `rind`'s pre-1.0 public API cleanup quests (`agreement-and-hpke-strict-encodings`, `cargo-features-std-alloc-wasm`, `ecdsa-strict-encodings-and-typed-scalar`, `hkdf-prk-safe-constructor`, `hpke-typing-and-must-use`, `in-place-open-must-use-slice`, `infallible-typed-seeds-and-remove-kem-message`, `ml-dsa-typed-context`, `monomorphic-agreement`, `monomorphic-cipher-and-key-wrap`, `oaep-typed-label-and-must-use`, `rsa-key-floors-and-oid-separation`, and `rsa-public-key-floor-and-pss-any-salt`) in parallel alongside the four monomorphic symmetric/ECDSA quests promoted to `m1/foundations/`.
 
 Non-goals: gating these independent child quests on the promoted `m1/foundations/` quests (the end-to-end closing verification sweep that waits on both sets lives in [verify-pre-1-0-api](/quest/m4/verify-pre-1-0-api.md)), changing adapter upstream APIs, or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 

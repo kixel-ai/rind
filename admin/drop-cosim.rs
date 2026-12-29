@@ -265,6 +265,7 @@ entries! {
     drop_pbkdf2_secret: rind::pbkdf2::Secret;
     drop_rsa_decrypting_key: rind::rsa::DecryptingKey;
     drop_rsa_key_pair: rind::rsa::KeyPair;
+    drop_rsa_plaintext: rind::rsa::Plaintext;
     drop_kem_message: rind::kem::Message;
     drop_ml_dsa_seed: rind::ml_dsa::Seed;
     drop_boxed_rsa_key_pair: rind::Boxed<rind::rsa::KeyPair>;
@@ -382,11 +383,11 @@ fn signatures(r: &mut Runner) {
     entry::drop_ed25519(r, "pkcs8", ed25519);
     entry::drop_rsa_key_pair(r, "-", rsa());
     entry::drop_boxed_rsa_key_pair(r, "-", rind::Boxed::new(rsa()));
-    entry::drop_rsa_decrypting_key(
-        r,
-        "-",
-        rind::rsa::DecryptingKey::from_pkcs1(&rind::rsa::OAEP_SHA256, RSA).unwrap(),
-    );
+    let decrypting =
+        rind::rsa::DecryptingKey::from_pkcs1(&rind::rsa::OAEP_SHA256, RSA).unwrap();
+    let ciphertext = decrypting.public_key().encrypt(b"message", b"").unwrap();
+    entry::drop_rsa_plaintext(r, "-", decrypting.decrypt(ciphertext.as_ref(), b"").unwrap());
+    entry::drop_rsa_decrypting_key(r, "-", decrypting);
 
     macro_rules! ml_dsa {
         ($set:ident, $key:ident, $boxed:ident, $variant:ident) => {

@@ -1954,7 +1954,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
-    check_replays(entries, path)
+    check_replays(entries, path, evidence)
     proof_url = f"https://github.com/{REPO}/blob/main/"
     for i, e in enumerate(entries, 1):
         if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
@@ -1975,6 +1975,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         if status_of(e) == "full" and blockers:
             fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
         if status_of(e) == "full":
+            e["hol_axioms"] = sorted({a for t in e["theorems"] for a in evidence[t].get("hol_axioms", [])})
             e["awaiting"] = not AWAITING_HUMAN_REVIEW.isdisjoint(e["theorems"])
             e["reviews"] = signed_foundations(e["theorems"], evidence, f"{shown_path(path)}: entry {i}")
         e["blockers"] = sorted(blockers)
@@ -2088,10 +2089,10 @@ def signed_foundations(theorems, evidence, where):
     }
 
 
-def check_replays(entries, path):
+def check_replays(entries, path, evidence):
     """Refuse a ✓ on an upstream HOL Light theorem whose proof
     `admin/prove hol-light` has no record of running on this checkout."""
-    if refused := hol_replays.refusals(entries):
+    if refused := hol_replays.refusals(entries, evidence):
         fail("\n".join(f"{shown_path(path)}: {why}" for why in refused))
 
 
@@ -3347,14 +3348,14 @@ def audit_theorem(name, module, tracked):
         variable, = re.findall(r"^variable \{o : .*\}$", text, re.M)
         statement = variable + "\n\n" + statement
     statement = statement.replace(origin, PROOF_DIRS[arch]).replace(origin.lower(), arch)
-    guard = lean_path(f"Rind.{PROOF_DIRS[arch]}.Axioms")
-    guards, _ = audit_source(guard)
-    match, = [m for m in hol_replays.GUARD.finditer(guards) if m[1] == name]
-    guard_line = guards.count("\n", 0, match.start()) + 1
+    # summary_text writes one fully qualified theorem per line.
+    summary = "benchmarks/lean-proofs.json"
+    verdict, = (i for i, row in enumerate(pathlib.Path(ROOT, summary).read_text().splitlines(), 1)
+                if row.lstrip().startswith(f'{json.dumps(name)}:'))
     base = f"https://github.com/{REPO}/blob/main/"
     return {
         "name": name, "module": target, "statement": statement,
-        "link": f"{base}{guard}#L{guard_line}",
+        "link": f"{base}{summary}#L{verdict}",
         "source": f"{base}{path}#L{line}",
         "template": source != target,
     }
@@ -3385,7 +3386,7 @@ def proof_audit(entry, tracked, replay):
     module, title, standard, specs = audit_spec(roots)
     upstream = {"Lean", "Mathlib", "Aeneas", "Charon"} | specs
     # check_replays has verified the committed evidence for every such axiom.
-    hol = set().union(*(hol_replays.reached(name) for name in roots))
+    hol = entry["hol_axioms"]
     if hol:
         upstream.update({"HOL Light", "s2n-bignum"})
     reviews = list(entry["reviews"].values())

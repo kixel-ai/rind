@@ -155,17 +155,19 @@ reduced replay RSS where `Generated.S2n*` imports dropped out.
   because the class carries no free type parameters, Lean 4.36 emits
   `linter.concreteInstances` (`The instance assumption [...] does not contain free variables`)
   on every declaration unless suppressed.
-- **Repository-wide blast radius.** Removing just these six axioms touches
-  **431 pinned theorems** (`#print axioms` and `#bv_axioms`) across
-  `proofs/Rind/Aarch64/Axioms.lean` and `proofs/Rind/X86_64/Axioms.lean`:
+- **Repository-wide blast radius.** The spike found **431 pinned theorems**
+  that depended on these six axioms in the former
+  [AArch64](https://github.com/kixel-ai/rind/blob/0d5610b7f3305c4d2c1ddcb3ca79a0a083e7ffaf/proofs/Rind/Aarch64/Axioms.lean)
+  and [x86_64](https://github.com/kixel-ai/rind/blob/0d5610b7f3305c4d2c1ddcb3ca79a0a083e7ffaf/proofs/Rind/X86_64/Axioms.lean)
+  inventories. The `#print axioms` and `#bv_axioms` counts included
   299 on `aarch64` (`bignum_eq` 160, `sha3_keccak_f1600` 131,
   `sha3_keccak_f1600_alt` 131, `curve25519_x25519base` 20,
   `curve25519_x25519` 16) and 132 on `x86_64` (`sha3_keccak_f1600` 132).
   Because `bignum_eq` and `sha3_keccak_f1600` sit beneath ML-KEM, ML-DSA,
   X-Wing, NIST curves, Ed25519, RSA, and panic-freedom proofs, refactoring
   live `✓` axioms forces churn across non-`✓` families too. For scale,
-  [`proofs/allowed-axioms.jsonl`](../proofs/allowed-axioms.jsonl) currently
-  holds 445 axioms across all five targets (194 `x86_64`, 132 `aarch64`, 86
+  [the allowlist at the time](https://github.com/kixel-ai/rind/blob/0d5610b7f3305c4d2c1ddcb3ca79a0a083e7ffaf/proofs/allowed-axioms.jsonl)
+  held 445 axioms across all five targets (194 `x86_64`, 132 `aarch64`, 86
   `armv7`, 22 `portable`, 11 `mcu`).
 - **Collision with `proofs/copies.toml`.** `Sha3.lean`, `X25519.lean`, and
   `X25519Agreement.lean` are written once under `Rind/X86_64/` and

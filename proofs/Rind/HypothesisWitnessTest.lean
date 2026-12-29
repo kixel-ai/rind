@@ -123,11 +123,6 @@ rind_external defined
 #guard_msgs in
 #check_witness noArguments using noArguments with [propext]
 
-set_option rind.requireWitness true in
-/-- error: missing hypothesis witness for rind.witness.test.incompatible -/
-#guard_msgs in
-#print axioms incompatible
-
 /-- error: missing hypothesis witness for rind.witness.noArguments -/
 #guard_msgs in
 #bv_axioms noArguments
@@ -137,12 +132,6 @@ set_option rind.requireWitness true in
 #bv_axioms noArguments propext
 
 end rind.witness.test
-
--- An imported theorem reads as an axiom across modules; it still needs a witness.
-set_option rind.requireWitness true in
-/-- error: missing hypothesis witness for rind.witness.noArguments -/
-#guard_msgs in
-#print axioms rind.witness.noArguments
 
 -- The reference occurs only in a structure field, not in the type of Post.
 namespace rind.witness.test
@@ -155,11 +144,12 @@ theorem indirect : Post := ⟨rfl⟩
 #guard_msgs in
 #check_witness indirect using rind.witness.noArguments
 
-/-- error: rind.witness.test.indirect depends on VG specification VG.Spec.Gcm.Block -/
-#guard_msgs in
-#check_spec_boundary indirect
+-- Even an unwitnessed contract exempt from the hypothesis check must
+-- reject a VG specification hidden in a field.
+theorem exempt (_ : False) : Post := ⟨rfl⟩
 
-/-- error: rind.witness.test.indirect depends on VG specification VG.Spec.Gcm.Block -/
+/-- error: rind.witness.test.exempt depends on VG specification VG.Spec.Gcm.Block -/
 #guard_msgs in
-#print axioms indirect
+#check_spec_boundary exempt
+
 end rind.witness.test

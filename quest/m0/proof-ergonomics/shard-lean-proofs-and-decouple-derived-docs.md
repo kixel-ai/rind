@@ -30,5 +30,4 @@ Implementation guidance:
 
 ## Related
 
-- [Retire Axioms.lean monoliths and 3,987 guard_msgs pins](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) - also reads/extends `benchmarks/lean-proofs*` (can land in either order)
 - [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - regenerates `docs/benchmarks.md` before minor releases

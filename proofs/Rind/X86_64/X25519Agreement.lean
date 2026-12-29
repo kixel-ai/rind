@@ -108,7 +108,7 @@ private theorem load_pkcs8_spec (h : Runs) (hi : CurveIfma o) (algorithm : high.
   unfold high.agreement.x25519_from_pkcs8 high.asn1.oid.id_X25519 high.pkcs8.decode_curve
   step with new_secret_spec h
   step with rind.der.id_X25519_spec as ⟨o, _⟩
-  step with rind.der.decode_curve_spec der _ as ⟨r⟩
+  step with rind.der.decode_curve_spec der _ as ⟨r, _⟩
   rcases r with ⟨scalar, pub⟩ | e
   · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
     step with from_bytes_spec h scalar as ⟨r, _⟩

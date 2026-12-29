@@ -499,6 +499,13 @@ with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() a
     kernel_replay(root, (directory, library), [m for m in fixtures if m != "Aeneas.Std"], unused=True)
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
     evidence, stated = evidence_of(root, roots, reviewed, audited_axioms())
+    for theorem, axiom in [("upstream", "bignum_eq_spec_generated"),
+                           ("localHol", "sha256_block_data_order_avx2_generated"),
+                           ("trustedAxiom", "bignum_cmp_lt_spec_generated")]:
+        assert evidence[qualified(theorem)]["hol_axioms"] == [qualified(axiom)]
+    assert "hol_axioms" not in evidence[qualified("nested")]
+    for invalid in [[], "bogus", ["bogus"], [qualified("bignum_eq_spec_generated")] * 2]:
+        assert not valid_evidence(evidence[qualified("upstream")] | {"hol_axioms": invalid})
     # What a replay writes, the offline checks must read back.
     if bad := [t for t, e in evidence.items() if not valid_evidence(e)]:
         raise SystemExit(f"evidence of {bad} is not what read_summary accepts")

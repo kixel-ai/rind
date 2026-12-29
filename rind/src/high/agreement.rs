@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use super::asn1::{self, Type};
+use super::asn1;
 use super::curve::{self, Curve, MAX_SCALAR_LEN};
 use super::pkcs8;
 use super::sec1;
@@ -427,21 +427,7 @@ macro_rules! montgomery_curve {
         // PKCS#8 v1 omits the public key.
         fn $encode<'a>(key: &$curve::PrivateKey, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
             let _entry = low::Entry::new_secret();
-            let mut private_key = [0u8; $len + 2];
-            let len = asn1::OctetString::new(&key.secret_bytes())
-                .encode(&mut private_key, 0)
-                .map_err(|_| Error::WrongLength)?;
-            let encoded = pkcs8::Key::construct(
-                #[expect(
-                    clippy::indexing_slicing,
-                    reason = "encode returns the bytes it wrote into private_key, so len fits"
-                )]
-                &private_key[..len],
-                None,
-                asn1::oid::$oid.clone(),
-                None,
-            )
-            .encode(output)?;
+            let encoded = pkcs8::encode_curve(&key.secret_bytes(), None, &asn1::oid::$oid, output)?;
             // The caller owns the encoding, as with the key's scalar.
             low::ct::public_slice(encoded);
             Ok(encoded)

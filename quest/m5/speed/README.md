@@ -18,6 +18,8 @@ Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap 
 - ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
 - ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 
+The [December mldsa-native comparison](../../../benchmarks/mldsa-native-december.md) found faster bare rejection sampling on x86_64 and AArch64. The transforms were close, and AArch64 norm checking was faster in isolation. [Issue #3175](https://github.com/kixel-ai/rind/issues/3175) tracks the AArch64 `rej_uniform` port and the end-to-end A/B needed to measure its impact on the published rows.
+
 Considered and left out, so don't raise them again without new evidence:
 
 - [Specializing AES-GCM dispatch by CPU tier and key size](/benchmarks/aead-key-ops.md). Short x86_64 seals improved, but key setup and drop slowed on every CPU tested and Apple silicon saw no consistent short-packet gain.

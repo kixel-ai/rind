@@ -3,7 +3,8 @@
 //! A public key's `SubjectPublicKeyInfo` (RFC 5280), which names its
 //! algorithm.
 
-use super::asn1::{self, Type, pkix};
+use super::asn1::der::{self, Algorithm};
+use super::asn1::{self, Tag};
 use crate::error::{Error, KeyFormatError};
 
 /// Decodes a `SubjectPublicKeyInfo` naming one of `algorithms` with
@@ -13,13 +14,23 @@ pub(crate) fn decode<'a>(
     algorithms: &[&asn1::ObjectId],
     parameters: Option<asn1::Any<'_>>,
 ) -> Result<&'a [u8], Error> {
-    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(der)?;
-    if !spki.algorithm.algorithm.is_one_of(algorithms)
-        || !asn1::same_any(spki.algorithm.parameters, parameters).1
-    {
+    let (algorithm, key) = match parse(der) {
+        Ok(spki) => spki,
+        Err(e) => return Err(KeyFormatError::Asn1(e).into()),
+    };
+    if !algorithm.oid.is_one_of(algorithms) || !asn1::same_any(algorithm.parameters, parameters).1 {
         return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
     }
-    Ok(spki.subjectPublicKey.as_octets())
+    Ok(key)
+}
+
+fn parse(der: &[u8]) -> Result<(Algorithm<'_>, &[u8]), asn1::Error> {
+    let (body, after) = der::read_seq(der)?;
+    let (algorithm, rest) = der::read_algorithm(body)?;
+    let (key, rest) = der::read_bit_string(Tag::BIT_STRING, rest)?;
+    der::end(rest)?;
+    der::end(after)?;
+    Ok((algorithm, key))
 }
 
 /// Encodes `key` as a `SubjectPublicKeyInfo` naming `algorithm` with
@@ -33,13 +44,23 @@ pub(crate) fn encode<'a>(
     parameters: Option<asn1::Any<'_>>,
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
-    let spki = pkix::SubjectPublicKeyInfo {
-        algorithm: pkix::AlgorithmIdentifier {
-            algorithm: algorithm.clone(),
-            parameters,
-        },
-        subjectPublicKey: asn1::BitString::new(key),
+    let algorithm = Algorithm {
+        oid: algorithm.clone(),
+        parameters,
     };
-    let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
-    output.get(..len).ok_or(Error::WrongLength)
+    match write(algorithm, key, output) {
+        Ok(len) => output.get(..len).ok_or(Error::WrongLength),
+        Err(_) => Err(Error::WrongLength),
+    }
 }
+
+fn write(algorithm: Algorithm<'_>, key: &[u8], out: &mut [u8]) -> Result<usize, asn1::Error> {
+    let (algorithm, body_len) = der::algorithm_body_len(algorithm);
+    let len = asn1::encoded_length_for(body_len).saturating_add(der::bit_string_len(key.len()));
+    let pos = der::write_seq(out, 0, len)?;
+    let pos = der::write_algorithm(out, pos, algorithm, body_len)?;
+    der::write_bit_string(out, pos, Tag::BIT_STRING, key)
+}
+
+#[cfg(test)]
+mod test;

@@ -76,32 +76,6 @@ opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt
   high.asn1.pkix.RSAPublicKey → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
-/-- `OneAsymmetricKey`'s `Type::encoded_len`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.pkix.OneAsymmetricKey → Result Std.Usize
-
-/-- `OneAsymmetricKey`'s `Type::encode_with_tag`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.pkix.OneAsymmetricKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `SetOf`'s `Type::encoded_len`. -/
-opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.SetOf → Result Std.Usize
-
-/-- `SetOf`'s `Type::encode_with_tag`. -/
-opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.SetOf → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `SetOf`'s derived `Debug`. -/
-opaque high.asn1.SetOf.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.SetOf → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
 /-- `BitString`'s `Type::encoded_len`. -/
 opaque high.asn1.BitString.Insts.RindHighAsn1Type.encoded_len
   : high.asn1.BitString → Result Std.Usize
@@ -224,28 +198,6 @@ opaque high.asn1.Any.Insts.CoreFmtDebug.fmt
 opaque high.asn1.pkix.AlgorithmIdentifier.Insts.CoreFmtDebug.fmt
   :
   high.asn1.pkix.AlgorithmIdentifier → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- `Pkcs8Version`'s `Type::encoded_len`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.pkix.Pkcs8Version → Result Std.Usize
-
-/-- `Pkcs8Version`'s `Type::encode_with_tag`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.pkix.Pkcs8Version → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `Pkcs8Version`'s derived `Debug`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.pkix.Pkcs8Version → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- `OneAsymmetricKey`'s derived `Debug`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.pkix.OneAsymmetricKey → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- `EcPrivateKey`'s `Type::encoded_len`. -/

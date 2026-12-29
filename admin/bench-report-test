@@ -767,8 +767,8 @@ EVIDENCE = {
 }
 
 
-# For a table of made-up theorems, which have no guards to look up.
-UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries: [])
+# Made-up theorems have no corresponding HOL replay records.
+UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries, evidence: [])
 
 
 class Verified(unittest.TestCase):
@@ -847,9 +847,9 @@ class Verified(unittest.TestCase):
         for ref in ("8d9629f8", "v1.0", "feature/branch"):
             with self.subTest(ref=ref), self.assertRaisesRegex(SystemExit, "full 40-hex commit SHA"):
                 self.load(self.entry(link=link("Sha3", ref)))
-        # Each target's own Axioms.lean is in the checkout.
-        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/Axioms.lean, which this checkout has"):
-            self.load(self.entry(arch='"portable"', link=link("Axioms"), copy='"Rind.Portable.Axioms"'))
+        # Each target's own WitnessMarks.lean is in the checkout.
+        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/WitnessMarks.lean, which this checkout has"):
+            self.load(self.entry(arch='"portable"', link=link("WitnessMarks"), copy='"Rind.Portable.WitnessMarks"'))
         with self.assertRaisesRegex(SystemExit, "copy is only for"):
             self.load(self.entry(link=link("Sha3"), copy='"Rind.Portable.Sha3"'))
 
