@@ -33,7 +33,3 @@ Implementation guidance:
 ## Required
 
 - [Update Lake and kernel replay memory sizing from measured 4-worker peaks](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - lands the 4-worker Lake/replay formula update first (keeping `32G/40G/8G`), after which this quest supersedes `sh/memory-cap.sh` and slot admission limits with fresh measurements
-
-## Related
-
-- [Split peak-RSS outlier Lean proof modules](/quest/m0/proof-speed/split-peak-rss-lean-modules.md) - lowers the 15 GiB single-worker peak so slot budgets can shrink further

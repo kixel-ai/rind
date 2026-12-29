@@ -289,8 +289,8 @@ to = "Aarch64"
 modules = [
   "AgreementKeyWitnesses", "AgreementWitnesses", "ChaChaApiWitnesses", "EcdsaPublicWitnesses", "Ed25519Witnesses",
   "HpkeConstructors", "HpkeHacl", "HpkePanicFree", "HpkeWitnesses", "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey",
-  "MlKemEncrypt", "MlKemKem", "MlKemKeygen", "MlKemKeygenRow", "MlKemPke", "MlKemPoly", "MlKemSample",
-  "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
+  "MlKemDecapKey.Decode", "MlKemEncrypt", "MlKemKem", "MlKemKeygen", "MlKemKeygen.Matrix", "MlKemKeygenRow",
+  "MlKemPke", "MlKemPoly", "MlKemSample", "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
 ]
 use = ["vg-checks-aarch64", "vg-checks", "sha512-bound"]
 
@@ -434,8 +434,8 @@ modules = [
 from = "X86_64"
 to = ["Portable", "Armv7"]
 modules = [
-  "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey", "MlKemEncrypt", "MlKemKem", "MlKemKeygen", "MlKemPke", "MlKemPoly",
-  "MlKemSample",
+  "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey", "MlKemDecapKey.Decode", "MlKemEncrypt", "MlKemKem", "MlKemKeygen",
+  "MlKemKeygen.Matrix", "MlKemPke", "MlKemPoly", "MlKemSample",
 ]
 use = ["vg-checks"]
 edits = [
