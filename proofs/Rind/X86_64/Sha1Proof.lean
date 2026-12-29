@@ -345,12 +345,6 @@ structure Post (s u : S) : Prop where
 /-- Only the three arguments and the stack pointer are public. -/
 def Pub (s s' : S) : Prop := ∀ r ∈ [Reg.rdi, .rsi, .rdx, .rsp], s.vg.gpr r = s'.vg.gpr r
 
-theorem Post.abi (h : Post s u) : ∀ r ∉ [Reg.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11],
-    u.vg.gpr r = s.vg.gpr r := by
-  intro r hr
-  apply h.saved
-  cases r <;> simp [calleeSaved] at hr ⊢
-
 theorem Pre.ready (h : Pre s) (e : Entered s u [stateAt (s.vg.gpr .rdi)]) : Ready u (count s) := by
   have hs : sha1.room ≤ (s.vg.gpr .rsp).toNat := by have := h.room; omega
   have ranges := slotsAt_range hs

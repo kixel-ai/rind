@@ -4,7 +4,7 @@
 
 Build an automated end-to-end `✓` red-team mutation test suite covering the full pipeline (`admin/hol-axioms`, `admin/prove-bytes`, `admin/apple-bytes`, `admin/lean_dependencies.py`, `admin/ledger`, and `admin/bench-report`) so every planted defect—wrong axiom, swapped arguments, corrupted spec, unreviewed shim, mismatched assembly bytes, unsatisfiable ABI constructor, or stale evidence—is mechanically refused a `✓`.
 
-Non-goals: running the axiom-consistency and Sail-Keccak spikes (split into [axiom-consistency-spike](/quest/m1/foundations/axiom-consistency-spike.md) and [sail-keccak-spike](/quest/m1/foundations/sail-keccak-spike.md) so both run immediately without waiting on [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)).
+Non-goals: running the axiom-consistency and Sail-Keccak spikes (both finished as no-go in [docs/axiom-consistency-spike.md](/docs/axiom-consistency-spike.md) and [docs/sail-keccak-spike.md](/docs/sail-keccak-spike.md)).
 
 ## Plan
 
@@ -30,8 +30,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 ## Required
 
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - supplies the `#check_spec_boundary` entry/output satisfiability checks exercised by mutation 4
-
-## Related
-
-- [Spike bundling live ✓ axioms into a concrete consistency structure](/quest/m1/foundations/axiom-consistency-spike.md) - sibling throwaway spike running in parallel without waiting on `abi-axiom-satisfiability`
-- [Spike proving aarch64 Keccak directly over ArmPilot Sail](/quest/m1/foundations/sail-keccak-spike.md) - sibling throwaway spike running in parallel without waiting on `abi-axiom-satisfiability`

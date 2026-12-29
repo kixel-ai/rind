@@ -543,7 +543,8 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
         expect(symbol, (x86, copies, pushed, extra, bound), (True, [], [], {}, None))
         for statement in callee["body"]:
             expect(symbol, re.findall(r"(\w+)=sym ([\w:]+)", statement), [(key, key) for key in aligns])
-        expect(symbol, aligned_statics(module, path, symbol), {program: {f"{path}::{k}": a for k, a in aligns.items()}})
+        expect(symbol, aligned_statics(module, path, symbol),
+               {program: {f"{path}::{k}": a for k, a in aligns.items()}} if aligns else {})
         operands += [(key, ("static", f"kraken.{held}.{key}", align)) for key, align in aligns.items()]
         fields = {"stack": str(stack), "clobbers": "kraken.volatile"}
         lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
@@ -580,9 +581,6 @@ class Linkage:
         self.run = None
         self.records = {}
         self.modules = set()
-        isa = "AArch64" if arch == "Aarch64" else arch
-        if (ROOT / f"proofs/verified-garbage/RindIsa/Proven/{isa}/{family}.lean").is_file():
-            self.modules.add(f"RindIsa.Proven.{isa}.{family}")
 
     def describe(self, name, module, call, premises=()):
         """Link one Rust call through its target's `CallDesc`."""
@@ -593,6 +591,9 @@ class Linkage:
             self.modules.add(f"Rind.X86_64.Release.{call.program.split('.')[1]}")
         else:
             self.modules.update([f"Rind.{self.arch}.{rule}", *(["Rind.X86_64.Registry"] if self.arch == "X86_64" else [])])
+            isa = "AArch64" if self.arch == "Aarch64" else self.arch
+            if (ROOT / f"proofs/verified-garbage/RindIsa/Proven/{isa}/{family}.lean").is_file():
+                self.modules.add(f"RindIsa.Proven.{isa}.{family}")
         if call.run.startswith("release"):
             self.modules.add(f"Rind.Aarch64.Release.{family}")
         ty = Call.RUNS[call.run][1]
@@ -693,9 +694,9 @@ def sha1(source):
     """Describe x86_64's integer SHA-1, whose code pushes five registers, reserves 72 bytes
     and aligns the stack to 64."""
     checks, call = function_call(rust.parse(source, "x86_64"), "rind::low::x86_64::sha1", "compress_nohw",
-                                 "sha1_block_data_order_nohw", stack=40 + 72 + 63, unsafe=True)
+                                 "sha1_block_data_order_nohw", stack=40 + 72 + 63, unsafe=True, kraken=("Sha1Nohw", {}))
     expect("compress_nohw", checks, [])
-    return call
+    return call, allowed(source, "compress_nohw", *ONE_BLOCK)
 
 
 def sha512(source):
@@ -740,7 +741,7 @@ def allowed(source, name, contract, premises):
     return premises
 
 
-# What an aarch64 SHA-1 or SHA-256 block function's caller promises.
+# What the caller of x86_64's scalar SHA-1, or of an aarch64 SHA-1 or SHA-256 block function, promises.
 ONE_BLOCK = "`blocks` must hold at least one whole block.", ["(hsome : 64 ≤ blocks.length)"]
 
 

@@ -5,7 +5,7 @@ public import Rind.Aarch64.MlDsa.Funs
 public import Rind.Loop
 public import Rind.Aarch64.MlDsaTables
 public import Rind.MlDsaRounding
-public import Rind.MlKemPacking
+public import Rind.MlDsaUnpack
 public import Rind.S2nMlDsa
 public import Rind.Spec.Bytes
 @[expose] public section
@@ -315,23 +315,9 @@ theorem polyzUnpack17_axiom (r : Coeffs) (b : Std.Array U8 576#usize) (t : Std.A
   WP.spec_mono (mldsa_polyz_unpack_17_generated r b t (by
       unfold rind.spec.leNat
       rw [ht]
-      decide)) fun r' h i hi => by
-    have hw := (h ((rind.spec.s2n.wordsOfNum 18 256 (rind.spec.leNat b.val)).map (BitVec.ofNat 18))
-      (by simp [rind.spec.s2n.wordsOfNum])
-      (by rw [rind.spec.s2n.map_toNat_ofNat_wordsOfNum]
-          exact rind.spec.s2n.leNat_eq_numOfWords _ 18 256 (by norm_num) (by simp))).1
-    have hd := rind.spec.s2n.numOfWords_eq_digit hw i
-    rw [rind.spec.s2n.getElem!_map_of_lt _ _ (by simp; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 < 2 ^ 18 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+      decide)) fun r' h =>
+    unpack_coeff 18 (2 ^ 17) (by decide) (by decide) (by decide) b.val (by simp) r'
+      (fun l hl he => (h l hl he).1)
 
 /-- `MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT`, likewise for 20-bit words.
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/mldsa_polyz_unpack_19.ml#L366 -/
@@ -342,23 +328,9 @@ theorem polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) (t : Std.A
   WP.spec_mono (mldsa_polyz_unpack_19_generated r b t (by
       unfold rind.spec.leNat
       rw [ht]
-      decide)) fun r' h i hi => by
-    have hw := (h ((rind.spec.s2n.wordsOfNum 20 256 (rind.spec.leNat b.val)).map (BitVec.ofNat 20))
-      (by simp [rind.spec.s2n.wordsOfNum])
-      (by rw [rind.spec.s2n.map_toNat_ofNat_wordsOfNum]
-          exact rind.spec.s2n.leNat_eq_numOfWords _ 20 256 (by norm_num) (by simp))).1
-    have hd := rind.spec.s2n.numOfWords_eq_digit hw i
-    rw [rind.spec.s2n.getElem!_map_of_lt _ _ (by simp; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
-      rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 < 2 ^ 20 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+      decide)) fun r' h =>
+    unpack_coeff 20 (2 ^ 19) (by decide) (by decide) (by decide) b.val (by simp) r'
+      (fun l hl he => (h l hl he).1)
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
 24-byte blocks, as it requires: it returns how many coefficients it kept and

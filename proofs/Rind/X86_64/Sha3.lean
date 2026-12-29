@@ -1939,6 +1939,180 @@ theorem shake_read_spec (h : RunsSha3) {R : Usize} (hR : 8 ≤ R.val ∧ R.val <
 
 /-! ### `Shake8x` -/
 
+/-- The bytes of one sponge, independent of the layout used by its backend. -/
+def spongeBytes8 (s : mid.sha3.States8) (j : Nat) : List Byte :=
+  match s with
+  | .Separate a => sbl (a.val[j]!).val
+  -- COPY-BEGIN x86_64
+  | .Interleaved v => stateBytes (keccakLanes.state (keccakLanes.bits v.lanes) j)
+  -- COPY-END x86_64
+
+-- COPY-BEGIN x86_64
+namespace keccakLanes
+
+open low.x86_64.sha3_keccak8_f1600
+
+/-- Reading the columns and laying them out in rows recovers every word. -/
+theorem grid_columns (v : Interleaved) :
+    v.lanes = grid 8#usize 25#usize (state (bits v.lanes)) := by
+  refine eq_grid fun k hk => eq_row fun j hj => ?_
+  rw [← bits_get _ hk hj, state, List.getElem!_eq_getElem?_getD (l := (List.range 25).map _),
+    List.getElem?_map, List.getElem?_range (show k < 25 from hk)]
+  rfl
+
+theorem store_words_spec (rows : Std.Array (Std.Array U64 8#usize) 25#usize)
+    (j : Usize) (hj : j.val < 8) (words : Slice (Std.Array U8 8#usize)) (hw : words.length ≤ 25) :
+    Interleaved.store_words words rows j ⦃ r => r.length = words.length ∧
+      ∀ i < words.length, bv (r.val[i]!).val = ((state (bits rows) j.val)[i]!).toLEBytes ⦄ := by
+  unfold Interleaved.store_words Interleaved.store_words_loop
+  apply loop.spec_decr_nat (fun x => words.length - x.1.start.val)
+    (fun x => x.1.start.val ≤ words.length ∧ x.1.end.val = words.length ∧
+      x.2.length = words.length ∧
+      ∀ i < x.1.start.val, bv (x.2.val[i]!).val = ((state (bits rows) j.val)[i]!).toLEBytes)
+  · rintro ⟨it, ls⟩ ⟨hs, he, hl, hst⟩
+    simp only at hs he hl hst ⊢
+    unfold Interleaved.store_words_loop.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
+      subst ho
+      have hen' : it'.end.val = it.end.val := by rw [hen]
+      have hi25 : it.start.val < 25 := by omega
+      step as ⟨row, hr⟩
+      step as ⟨x, hx⟩
+      step as ⟨a, ha⟩
+      step as ⟨ls', hls'⟩
+      refine ⟨by omega, by omega, by simp [Slice.length, hls']; exact hl, ?_, by omega⟩
+      intro i hi
+      rw [hls', Slice.set_val_eq, getElem!_list_set _ _ _ _ (by
+        have : ls.val.length = words.length := hl
+        omega)]
+      split
+      · subst i
+        rw [ha, state, getElem!_pos _ it.start.val (by simp; omega),
+          List.getElem_map, List.getElem_range, bits_get rows hi25 hj, hx, hr,
+          ← getElem!_pos rows.val _ (by simp; omega), ← getElem!_pos _ j.val (by simp; omega)]
+        simp [bv, Function.comp_def]
+      · exact hst i (by omega)
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      exact ⟨hl, fun i hi => hst i (by omega)⟩
+  · simp [Slice.length]
+
+/-- Only rate words are gathered. The capacity stays in the permutation's
+layout, as do the rate words needed for the next permutation. -/
+theorem store_spec (v : Interleaved) (j : Usize) (hj : j.val < 8)
+    (output : Slice U8) (h : output.length ≤ 200) (hm : output.length % 8 = 0) :
+    Interleaved.store v j output ⦃ r => r.length = output.length ∧
+      bv r.val = (stateBytes (state (bits v.lanes) j.val)).take output.length ⦄ := by
+  unfold Interleaved.store
+  step with as_chunks_mut_spec 8#usize output (by decide)
+    as ⟨words, tail, back, hlen, _, htail, hback⟩
+  have hk : words.length = output.length / 8 := hlen
+  have hlen8 : output.length = 8 * words.length := by omega
+  have ht : tail.val = [] := by
+    rw [htail, List.drop_eq_nil_of_le]
+    change output.length ≤ output.length / 8 * 8
+    omega
+  step with store_words_spec v.lanes j hj words (by omega) as ⟨ws, hwl, hwords⟩
+  let S := state (bits v.lanes) j.val
+  have hs : S.length = 25 := by simp [S, state]
+  have hwv : ws.val.length = words.length := hwl
+  have hL : bv (ws.val.flatMap (·.val)) = (stateBytes S).take output.length := by
+    have eq : ws.val.map (fun a => bv a.val) = (S.take words.length).map (·.toLEBytes) := by
+      apply List.ext_getElem (by simp [hwv, hs]; omega)
+      intro i h1 h2
+      simp only [List.length_map] at h1 h2
+      simp only [List.getElem_map, List.getElem_take]
+      have hi := hwords i (by omega)
+      rwa [getElem!_pos _ i h1, getElem!_pos _ i (by change i < S.length; omega)] at hi
+    have ht8 : stateBytes (S.take words.length) = (stateBytes S).take output.length := by
+      have hsbl := sbl_take (S.map (@UScalar.mk UScalarTy.U64)) words.length
+      simp only [sbl, List.map_take, List.map_map, Function.comp_def] at hsbl
+      rw [hlen8]
+      exact hsbl
+    rw [← ht8, bv, List.map_flatMap, List.flatMap_def]
+    simp only [stateBytes, rind.exec.bytesLE_eq, List.flatMap_def]
+    simp only [bv] at eq
+    rw [eq]
+  have hl : (ws.val.flatMap (·.val)).length = output.length := by
+    have e := congrArg List.length hL
+    simp only [bv, List.length_map, List.length_take, length_stateBytes, hs] at e
+    omega
+  have hb := hback ws tail (by rw [ht, List.append_nil, hl]; exact output.property)
+  exact ⟨by change (back (ws, tail)).val.length = _; rw [hb, ht, List.append_nil, hl],
+    by rw [hb, ht, List.append_nil, hL]⟩
+
+end keccakLanes
+open low.x86_64.sha3_keccak8_f1600
+
+theorem states8_separate_spec (s : mid.sha3.States8) :
+    mid.sha3.States8.separate s ⦃ a => ∀ j < 8, sbl (a.val[j]!).val = spongeBytes8 s j ⦄ := by
+  cases s with
+  | Separate a => exact (WP.spec_ok _).mpr fun _ _ => rfl
+  | Interleaved v =>
+    simp only [mid.sha3.States8.separate, Interleaved.separate]
+    rw [keccakLanes.grid_columns v]
+    refine WP.spec_mono (keccakLanes.deinterleave_spec _ _ (fun _ _ => by simp [keccakLanes.state]))
+      fun a ha j hj => congrArg stateBytes (ha j hj)
+-- COPY-END x86_64
+
+theorem states8_permute_spec (h : RunsSha3) (s : mid.sha3.States8) (n : Usize)
+    (hn : 1 ≤ n.val ∧ n.val ≤ 8) :
+    mid.sha3.States8.permute s n ⦃ r => ∀ j < n.val, spongeBytes8 r j = keccakF (spongeBytes8 s j) ⦄ := by
+  cases s with
+  | Separate a =>
+    simp only [mid.sha3.States8.permute]
+    step with keccak_nof8_f1600_spec h n hn a as ⟨r, hr⟩
+    exact fun j hj => sbl_states8 a r n.val hr j hj (by omega)
+  -- COPY-BEGIN x86_64
+  | Interleaved v =>
+    simp only [mid.sha3.States8.permute, Interleaved.permute]
+    rw [keccakLanes.grid_columns v]
+    step with keccakLanes.permute8_spec (keccakLanes.state (keccakLanes.bits v.lanes)) (fun _ _ => by simp [keccakLanes.state]) as ⟨r, hr⟩
+    intro j hj
+    simp only [spongeBytes8, hr]
+    rw [keccakLanes.state_grid _ (by simp; omega) (keccakLanes.length_keccak24 _),
+      keccakF, stateLanes_stateBytes _ (by simp [keccakLanes.state])]
+  -- COPY-END x86_64
+
+theorem states8_store_spec (s : mid.sha3.States8) (j : Usize) (hj : j.val < 8)
+    (out : Slice U8) (hl : out.length ≤ 200) (hm : out.length % 8 = 0) :
+    mid.sha3.States8.store s j out ⦃ r => r.length = out.length ∧
+      bv r.val = (spongeBytes8 s j.val).take out.length ⦄ := by
+  cases s with
+  | Separate a =>
+    simp only [mid.sha3.States8.store, spongeBytes8]
+    step as ⟨x, hx⟩
+    rw [hx, ← getElem!_pos]
+    exact store_bytes_spec _ out hl
+  -- COPY-BEGIN x86_64
+  | Interleaved v => exact keccakLanes.store_spec v j hj out hl hm
+  -- COPY-END x86_64
+
+theorem shake8x_from_states_spec (h : RunsSha3) (R : Usize)
+    (a : Std.Array (Std.Array U64 25#usize) 8#usize) (n : Usize) :
+    mid.sha3.Shake8x.from_states R a n ⦃ x => x.lanes = n ∧
+      ∀ j < 8, spongeBytes8 x.states j = sbl (a.val[j]!).val ⦄ := by
+  unfold mid.sha3.Shake8x.from_states mid.sha3.States8.new
+  -- COPY-BEGIN x86_64
+  obtain ⟨-, -, -, ⟨t, ht⟩⟩ := h
+  simp only [Interleaved.new, ht, bind_ok]
+  cases t with
+  | none => simp [spongeBytes8]
+  | some cpu =>
+    simp only
+    split
+    · step with keccakLanes.interleave_spec as ⟨v, hv⟩
+      intro j hj
+      simp only [spongeBytes8, hv]
+      rw [keccakLanes.state_grid _ hj (by simp)]
+    · simp [spongeBytes8]
+  -- COPY-END x86_64
+  -- aarch64: simp [spongeBytes8]
+  -- armv7: simp [spongeBytes8]
+  -- portable: simp [spongeBytes8]
+
 /-- The state of SHAKE at rate `R` on `M` once absorbed. -/
 abbrev shakeAbsorbed (R : Nat) (M : List Byte) : List Byte :=
   absorb R zeros (keccakPad R shakePad M)
@@ -1947,7 +2121,7 @@ abbrev shakeAbsorbed (R : Nat) (M : List Byte) : List Byte :=
 squeezed `k` blocks: the Keccak-f each lane owes yields block `k`. -/
 def Squeezing8 {R : Usize} (x : mid.sha3.Shake8x R) (M : Nat → List Byte) (k : Nat) : Prop :=
   1 ≤ x.lanes.val ∧ x.lanes.val ≤ 8 ∧
-    ∀ j < x.lanes.val, keccakF (sbl (x.states.val[j]!).val) = keccakF^[k] (shakeAbsorbed R.val (M j))
+    ∀ j < x.lanes.val, keccakF (spongeBytes8 x.states j) = keccakF^[k] (shakeAbsorbed R.val (M j))
 
 theorem shake8x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
     {LEN : Usize} (hLEN : LEN.val < R.val) (inputs : Slice (Std.Array U8 LEN)) (hn8 : inputs.length ≤ 8)
@@ -2014,7 +2188,7 @@ theorem shake8x_eight_together_spec (h : RunsSha3) (R : Usize) :
     ∃ b, mid.sha3.Shake8x.eight_together R = ok b := keccak8_together_spec h
 
 /-- `Shake8x::new` absorbs each input into its own lane. -/
-theorem shake8x_new_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
+theorem shake8x_new_spec (h : RunsSha3) (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
     {LEN : Usize} (hLEN : LEN.val < R.val) (inputs : Slice (Std.Array U8 LEN))
     (hn : 1 ≤ inputs.length ∧ inputs.length ≤ 8) :
     mid.sha3.Shake8x.new R inputs ⦃ x =>
@@ -2028,9 +2202,12 @@ theorem shake8x_new_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val
         List.replicate 8 (Std.Array.repeat 25#usize 0#u64) := rfl
       rw [this, getElem!_pos _ j (by simp; omega), List.getElem_replicate, sbl_zero])
     (fun j hj => absurd hj (by simp)) as ⟨st, hst⟩
-  refine ⟨hlen, by simp only; omega, by simp only; omega, fun j hj => ?_⟩
-  rw [Function.iterate_zero_apply]
-  exact hst j (by simp only at hj; omega)
+  refine WP.spec_mono (shake8x_from_states_spec h R st inputs.len) fun x hx => ?_
+  obtain ⟨hl, hb⟩ := hx
+  have hn' : x.lanes.val = inputs.length := by rw [hl, hlen]
+  refine ⟨hn', by omega, by omega, fun j hj => ?_⟩
+  rw [Function.iterate_zero_apply, hb j (by omega)]
+  exact hst j (by omega)
 
 /-- Block `k + b` of the sponge is the first `R` bytes of the state that has
 squeezed `k + b` blocks. -/
@@ -2052,9 +2229,9 @@ def ShakeOut8 {N : Usize} (out : Std.Array (Std.Array U8 N) 8#usize) (R : Nat)
     (bv (out.val[j]!).val).take (n j) = (sponge R shakePad (M j) (R * k + n j)).drop (R * k)
 
 theorem shake8x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
-    (a : Std.Array (Std.Array U64 25#usize) 8#usize) (M : Nat → List Byte) (lanes k : Nat)
+    (a : mid.sha3.States8) (M : Nat → List Byte) (lanes k : Nat)
     (hl : lanes ≤ 8) (b : Usize) (hb : R.val * b.val + R.val ≤ N.val)
-    (ha : ∀ j < lanes, sbl (a.val[j]!).val = keccakF^[k + b.val] (shakeAbsorbed R.val (M j)))
+    (ha : ∀ j < lanes, spongeBytes8 a j = keccakF^[k + b.val] (shakeAbsorbed R.val (M j)))
     (iter : core.ops.range.Range Usize) (out : Std.Array (Std.Array U8 N) 8#usize)
     (hs : iter.start.val ≤ lanes) (he : iter.end.val = lanes)
     (ho : ShakeOut8 out R.val M lanes k fun j =>
@@ -2074,7 +2251,6 @@ theorem shake8x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 2
       subst ho
       have hen' : it'.end.val = it.end.val := by rw [hen]
       have hj8 : it.start.val < 8 := by omega
-      step as ⟨a1, ha1⟩
       step as ⟨a2, back, ha2, hback⟩
       have hNmax : N.val ≤ Usize.max := by scalar_tac
       step with UScalar.mul_spec (x := b) (y := R) (by
@@ -2092,7 +2268,7 @@ theorem shake8x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 2
         (by simp only; scalar_tac) (by simp only; scalar_tac)
         as ⟨sl, back1, hsl, hsll, hback1⟩
       have hslR : sl.length = R.val := by rw [hsll, hi2', hi']; omega
-      step with store_bytes_spec a1 sl (by omega) as ⟨s1, hs1l, hs1⟩
+      step with states8_store_spec a it.start hj8 sl (by omega) (by omega) as ⟨s1, hs1l, hs1⟩
       refine ⟨by omega, by omega, ?_, by omega⟩
       intro j hj
       rw [hback, array_set_getElem! _ _ _ _ (by simp; omega)]
@@ -2110,7 +2286,7 @@ theorem shake8x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 2
         have key := take_setSlice! (bv (o.val[it.start.val]!).val) (bv s1.val) i.val (by
           rw [hl, hi']; simp [bv]; omega)
         rw [hl] at key
-        rw [show R.val * b.val + R.val = i.val + R.val by rw [hi'], key, hi', hj', hs1, hslR, ← getElem!_pos a.val _ (by simp; omega), ha _ hj, ← Nat.add_assoc,
+        rw [show R.val * b.val + R.val = i.val + R.val by rw [hi'], key, hi', hj', hs1, hslR, ha _ hj, ← Nat.add_assoc,
           sponge_block _ _ _ ⟨by omega, by omega⟩]
       · have e1 : (j < it'.start.val) = (j < it.start.val) := by
           apply propext; omega
@@ -2155,10 +2331,10 @@ theorem shake8x_squeeze_loop_spec (h : RunsSha3) {R N : Usize}
         rw [Nat.mul_comm R.val (N.val / R.val)] at this
         rw [Nat.mul_add, Nat.mul_one] at this; omega
       apply WP.spec_bind (Pₘ := fun a => ∀ j < lanes,
-        sbl (a.val[j]!).val = keccakF^[k + it.start.val] (shakeAbsorbed R.val (M j)))
-      · step with keccak_nof8_f1600_spec h st.lanes ⟨hl1, hl4⟩ st.states as ⟨r, hr⟩
+        spongeBytes8 a j = keccakF^[k + it.start.val] (shakeAbsorbed R.val (M j)))
+      · step with states8_permute_spec h st.states st.lanes ⟨hl1, hl4⟩ as ⟨r, hr⟩
         rename_i j hj
-        rw [sbl_states8 st.states r st.lanes.val hr j (by omega) (by omega), hsq j (by omega)]
+        rw [hr j (by omega), hsq j (by omega)]
       · intro a ha
         step with shake8x_squeeze_inner_spec hR a M lanes k (by omega) it.start hbN ha
           { start := 0#usize, «end» := st.lanes } o (by simp) hl (by

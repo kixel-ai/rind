@@ -28,5 +28,5 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ fix `#2552` and 
 ## Related
 
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms/README.md) - new `*Linked` families inherit the `#check_spec_boundary` satisfiability check
-- [Add end-to-end ✓ red-team mutation tests and run axiom-consistency and Sail-Keccak spikes](/quest/m1/foundations/checkmark-red-team-mutation-suite.md) - spikes bundling axioms into a single consistency structure
+- [Add end-to-end ✓ red-team mutation tests](/quest/m1/foundations/checkmark-red-team-mutation-suite.md) - exercises `#check_spec_boundary` satisfiability checks in its mutation suite
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - proves entry and output satisfiability once for every described call, which supplies most of the witnesses

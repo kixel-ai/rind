@@ -1,7 +1,10 @@
 module
 import all Rind.X86_64.Abi.Mont
+import all Rind.X86_64.Abi.MontNohw
 import all Rind.X86_64.Abi.RsaMont
 import Rind.X86_64.Boundary
+import Rind.X86_64.Kraken.Boundary
+import all Rind.X86_64.MontNohwBridge
 import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
@@ -21,11 +24,17 @@ theorem rind.x86_64.mont_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} 
     rind.x86_64.MontLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
+theorem rind.x86_64.montnohw_possible {α} [rind.abi.Layout α] {c : rind.x86_64.kraken.Call α} :
+    rind.x86_64.MontNohwLinked c → rind.x86_64.kraken.Possible c := by
+  -- The code names no symbol, so any name will do.
+  have ok : Rind.X86_64.Ground.links "" rind.x86_64.kraken.MontNohw.code = true := by decide +kernel
+  rintro ⟨⟩; exact Rind.X86_64.Ground.possible "" (by simp [rind.x86_64.montNohwCall]) ok
+
 -- The Montgomery products' timing depends on their pointers, width and RSP, and the powers' on `INC`'s address too.
 namespace rind.x86_64.montCall
 open VG
-theorem nohw_constant_time : ConstantTime asm.I montNohw.Pre mul4x.Pub
-    (registered_program% "rind::low::x86_64::mont::bn_mul_mont_nohw") := montNohw.bn_mul_mont_nohw_correct.2.1
+theorem nohw_timed : kraken.Timed kraken.MontNohw.code montNohw.Pre mul4x.Pub :=
+  ⟨_, _, montNohw.nohw_binds, Rind.X86_64.Ground.bn_mul_mont_nohw_oblivious⟩
 theorem mul4x_constant_time : ConstantTime asm.I mul4x.Pre mul4x.Pub
     (registered_program% "rind::low::x86_64::mont::bn_mul4x_mont") := mul4x.bn_mul4x_mont_correct.2.1
 theorem mulx4x_constant_time : ConstantTime asm.I mulx4x.Pre mulx4x.Pub
@@ -41,10 +50,11 @@ theorem powerx5_constant_time : ConstantTime asm.I powerx5.Pre powerx5.Pub
 end rind.x86_64.montCall
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mont using rind.x86_64.mont_possible
-  timed [rind.x86_64.montCall.nohw_constant_time, rind.x86_64.montCall.mul4x_constant_time,
-    rind.x86_64.montCall.mulx4x_constant_time, rind.x86_64.montCall.sqr8x_constant_time,
-    rind.x86_64.montCall.sqrx8x_constant_time, rind.x86_64.montCall.power5_constant_time,
-    rind.x86_64.montCall.powerx5_constant_time]
+  timed [rind.x86_64.montCall.mul4x_constant_time, rind.x86_64.montCall.mulx4x_constant_time,
+    rind.x86_64.montCall.sqr8x_constant_time, rind.x86_64.montCall.sqrx8x_constant_time,
+    rind.x86_64.montCall.power5_constant_time, rind.x86_64.montCall.powerx5_constant_time]
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.montnohw using rind.x86_64.montnohw_possible
+  timed [rind.x86_64.montCall.nohw_timed]
 #check_spec_boundary rind.x86_64.power5.bn_power5_correct
 #check_spec_boundary rind.x86_64.powerx5.bn_powerx5_correct
 

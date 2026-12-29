@@ -718,7 +718,7 @@ theorem sample_poly_cbd_spec (h : RunsSha3) (eta : Usize) (η : Η) (B : ℕ) (h
         step with cbd3_inputs_spec sigma n count (by omega) (by omega) { start := 0#usize, «end» := count } rfl rfl
           as ⟨inputs, hin⟩
         step as ⟨s, hsv, hsl⟩
-        step with shake8x_new_spec 136#usize (by decide) (LEN := 33#usize) (by decide) s ⟨by omega, by omega⟩
+        step with shake8x_new_spec h 136#usize (by decide) (LEN := 33#usize) (by decide) s ⟨by omega, by omega⟩
           as ⟨x, hxl, hx⟩
         apply WP.spec_bind (shake8x_squeeze_spec h (N := 272#usize) (by decide) (by decide) x _ 0 hx _)
         rintro ⟨x', samples⟩ ⟨-, -, hsq⟩

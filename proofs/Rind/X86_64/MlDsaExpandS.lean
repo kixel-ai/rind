@@ -864,7 +864,7 @@ theorem batches_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     have hMs : ∀ j < count.val, bv (sd.val[j]!).val = seedS (bv rho.val) (done1.val + j) := by
       intro j hj
       rw [hsv j hj, hseeds j (by omega)]
-    step with shake8x_new_spec 136#usize (by decide) (LEN := 66#usize) (by decide) sd
+    step with shake8x_new_spec h 136#usize (by decide) (LEN := 66#usize) (by decide) sd
       ⟨by rw [hsdl]; exact hc1.1, by rw [hsdl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
     step with shake8x_squeeze_spec h (N := 272#usize) (by decide) (by decide) xof _ 0 hx _
       as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
@@ -1100,7 +1100,7 @@ theorem batches_dspec (h : RunsSha3) {X PK SK Sig : Type}
     have hMs : ∀ j < count.val, bv (sd.val[j]!).val = seedS (bv rho.val) (done1.val + j) := by
       intro j hj
       rw [hsv j hj, hseeds j (by omega)]
-    step with shake8x_new_spec 136#usize (by decide) (LEN := 66#usize) (by decide) sd
+    step with shake8x_new_spec h 136#usize (by decide) (LEN := 66#usize) (by decide) sd
       ⟨by rw [hsdl]; exact hc1.1, by rw [hsdl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
     step with shake8x_squeeze_spec h (N := 272#usize) (by decide) (by decide) xof _ 0 hx _
       as ⟨xof1, buf1, hx1l, hx1, hbuf⟩

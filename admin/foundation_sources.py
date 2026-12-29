@@ -408,7 +408,7 @@ def graphs(theorems, before):
              "--workers=4", f"--skip-replay={manifest}", "--allowed-axioms=allowed-axioms.jsonl",
              f"--dependencies={GRAPHS / 'dependencies'}", f"--roots={named}", f"--describe={named}", f"@{manifest}")
         # Which stand-ins have the type Aeneas gives them, and so need no signature.
-        lean("lake", "env", "python3", ROOT / "admin/lean_dependencies.py", "--templates", GRAPHS / "dependencies")
+        lean("lake", "env", "python3", ROOT / "admin/lean_dependencies.py", "--templates", GRAPHS / "dependencies", f"--modules={manifest}")
         if state(theorems) != before:
             sys.exit("a proof, the Rust or a tool changed since the build began, so run it again")
         (GRAPHS / "state").write_text(before)

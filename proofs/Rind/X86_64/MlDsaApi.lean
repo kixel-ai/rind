@@ -73,13 +73,13 @@ macro_rules! params {
                 rnd: &[u8; RND_LEN],
             ) -> Result<Self::Signature, Error> {
                 let mut signature = Self::Signature::zeroed();
-                let mut scratch = Polys::new(const { 2 * $l + 2 * $k });
-                sign_internal::<Self>(
+                let mut scratch = [Poly::ZERO; 2 * $l + $k];
+                sign_internal::<Self, $k>(
                     sk,
                     expanded.polys(),
                     mu,
                     rnd,
-                    scratch.polys_mut(),
+                    &mut scratch,
                     signature.as_mut(),
                 )?;
                 Ok(signature)

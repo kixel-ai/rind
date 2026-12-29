@@ -54,6 +54,8 @@ use std::alloc::{GlobalAlloc, Layout, System, dealloc};
 struct HeapCheck;
 
 thread_local! {
+    /// Count short-lived allocations too, even when a call frees its scratch.
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
     /// Blocks allocated less blocks freed.
     static LIVE: Cell<isize> = const { Cell::new(0) };
     /// Whether a [`check_heap_wiped`] runs.
@@ -67,6 +69,7 @@ thread_local! {
 // SAFETY: every call goes to `System`, after only reading the block it frees.
 unsafe impl GlobalAlloc for HeapCheck {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.set(ALLOCATIONS.get().wrapping_add(1));
         LIVE.set(LIVE.get() + 1);
         // SAFETY: as the caller promises.
         unsafe { System.alloc(layout) }
@@ -187,14 +190,20 @@ fn ml_dsa() {
             let signing_key = KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
             check_zeroed_on_drop(Box::pin(signing_key));
         });
-        // The second verification keeps the public expansion. Drop frees
-        // it before wiping the whole in-place value.
+        // Neither signing nor the first (uncached) verification allocates.
+        let before = ALLOCATIONS.get();
         let signature = key.sign(b"", b"message").unwrap();
-        for _ in 0..2 {
+        assert_eq!(ALLOCATIONS.get(), before, "signing allocated");
+        let verify = || {
             key.public_key()
                 .verify(b"", b"message", signature.as_ref())
-                .unwrap();
-        }
+                .unwrap()
+        };
+        verify();
+        assert_eq!(ALLOCATIONS.get(), before, "uncached verification allocated");
+        // The second verification keeps the public expansion. Drop frees
+        // it before wiping the whole in-place value.
+        verify();
         check_zeroed_on_drop(Box::pin(key));
     }
     check::<MlDsa44>();

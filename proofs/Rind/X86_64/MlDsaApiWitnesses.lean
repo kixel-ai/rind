@@ -43,7 +43,7 @@ private def constants (n m s k l tau omega ct : Usize) (eta g2 : I32) (bits : U3
 
 variable {n m s : Usize}
 
-private def methods (p : Dict n m s) (scr : Usize) : Dict n m s :=
+private def methods (p : Dict n m s) (K scr : Usize) : Dict n m s :=
   { p with
     keygen := fun _ seed pk sk polys => do
       let (a, back) ← mid.mldsa.Polys.polys_mut polys
@@ -55,35 +55,34 @@ private def methods (p : Dict n m s) (scr : Usize) : Dict n m s :=
       ok (b, pk', back a')
     sign := fun _ sk expanded mu rnd => do
       let signature ← p.utilByteArraySignatureInst.zeroed
-      let scratch ← mid.mldsa.Polys.new scr
+      let scratch := Std.Array.repeat scr low.generic.mldsa_poly.MldsaPoly.ZERO
       let e ← mid.mldsa.Polys.polys expanded
-      let (sc, _) ← mid.mldsa.Polys.polys_mut scratch
       let (sg, back) ← p.utilByteArraySignatureInst.coreconvertAsMutSelfSliceU8Inst.as_mut signature
-      let (r, _, sg') ← mid.mldsa.sign_internal p sk e mu rnd sc sg
+      let (r, _, sg') ← mid.mldsa.sign_internal K p sk e mu rnd scratch.to_slice sg
       match r with
       | .Ok _ => ok (.Ok (back sg'))
       | .Err err => ok (.Err err)
     verify := fun _ key pk mu sig => mid.mldsa.verify_internal p pk key.expanded mu sig }
 
-private theorem impl (p : Dict n m s) (scr : Usize) (hb : IsBytes p.utilByteArrayPublicKeyInst) :
-    IsImpl (methods p scr) := by
+private theorem impl (p : Dict n m s) (K scr : Usize) (hb : IsBytes p.utilByteArrayPublicKeyInst) :
+    IsImpl (methods p K scr) := by
   refine ⟨hb, ?_⟩
   intros
   rfl
 
-private theorem gen (p : Dict n m s) (scr : Usize) (hb : IsBytes p.utilByteArraySecretKeyInst) :
-    IsKeygen (methods p scr) := by
+private theorem gen (p : Dict n m s) (K scr : Usize) (hb : IsBytes p.utilByteArraySecretKeyInst) :
+    IsKeygen (methods p K scr) := by
   refine ⟨hb, ?_⟩
   intros
   rfl
 
-private theorem load (p : Dict n m s) (scr : Usize) : IsLoad (methods p scr) := by
+private theorem load (p : Dict n m s) (K scr : Usize) : IsLoad (methods p K scr) := by
   constructor
   intros
   rfl
 
-private theorem sign (p : Dict n m s) (scr : Usize) (hb : IsBytes p.utilByteArraySignatureInst) :
-    IsSign (methods p scr) scr := by
+private theorem sign (p : Dict n m s) (K scr : Usize) (hb : IsBytes p.utilByteArraySignatureInst) :
+    IsSign (methods p K scr) K scr := by
   refine ⟨hb, ?_⟩
   intros
   rfl
@@ -115,7 +114,7 @@ abbrev SecretEntry := ∃ e, low.entry.Entry.new_secret = ok e
 abbrev Mcdt := ∃ g, low.mcdt.Mcdt.enter = ok g
 
 private abbrev p44 := methods (constants 1312#usize 2560#usize 2420#usize 4#usize 4#usize 39#usize 80#usize 32#usize
-  2#i32 95232#i32 17#u32) 16#usize
+  2#i32 95232#i32 17#u32) 4#usize 12#usize
 
 private abbrev alg44 := suite p44 (toStr "ML-DSA-44") rind.der.mlDsa44Oid
 
@@ -126,9 +125,9 @@ private theorem oid44 : MlDsaPkcs8.HasOid alg44 rind.der.high.asn1.oid.id_ml_dsa
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
   exact ⟨_, rfl, he⟩
 
-private theorem impl44 : IsImpl p44 := impl _ _ (bytesOk 1312#usize)
-private theorem gen44 : IsKeygen p44 := gen _ _ (bytesOk 2560#usize)
-private theorem load44 : IsLoad p44 := load _ _
+private theorem impl44 : IsImpl p44 := impl _ _ _ (bytesOk 1312#usize)
+private theorem gen44 : IsKeygen p44 := gen _ _ _ (bytesOk 2560#usize)
+private theorem load44 : IsLoad p44 := load _ _ _
 
 theorem spki44 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaSpki.from_spki_44 :=
   ⟨h, he, Unit, alg44, oid44, impl44.pk, empty, trivial⟩
@@ -186,7 +185,7 @@ theorem streamSafe44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
   exact ⟨h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 private abbrev p65 := methods (constants 1952#usize 4032#usize 3309#usize 6#usize 5#usize 49#usize 55#usize 48#usize
-  4#i32 261888#i32 19#u32) 22#usize
+  4#i32 261888#i32 19#u32) 6#usize 16#usize
 
 private abbrev alg65 := suite p65 (toStr "ML-DSA-65") rind.der.mlDsa65Oid
 
@@ -197,9 +196,9 @@ private theorem oid65 : MlDsaPkcs8.HasOid alg65 rind.der.high.asn1.oid.id_ml_dsa
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
   exact ⟨_, rfl, he⟩
 
-private theorem impl65 : IsImpl p65 := impl _ _ (bytesOk 1952#usize)
-private theorem gen65 : IsKeygen p65 := gen _ _ (bytesOk 4032#usize)
-private theorem load65 : IsLoad p65 := load _ _
+private theorem impl65 : IsImpl p65 := impl _ _ _ (bytesOk 1952#usize)
+private theorem gen65 : IsKeygen p65 := gen _ _ _ (bytesOk 4032#usize)
+private theorem load65 : IsLoad p65 := load _ _ _
 
 theorem spki65 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaSpki.from_spki_65 :=
   ⟨h, he, Unit, alg65, oid65, impl65.pk, empty, trivial⟩
@@ -257,7 +256,7 @@ theorem streamSafe65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
   exact ⟨h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 private abbrev p87 := methods (constants 2592#usize 4896#usize 4627#usize 8#usize 7#usize 60#usize 75#usize 64#usize
-  2#i32 261888#i32 19#u32) 30#usize
+  2#i32 261888#i32 19#u32) 8#usize 22#usize
 
 private abbrev alg87 := suite p87 (toStr "ML-DSA-87") rind.der.mlDsa87Oid
 
@@ -268,9 +267,9 @@ private theorem oid87 : MlDsaPkcs8.HasOid alg87 rind.der.high.asn1.oid.id_ml_dsa
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
   exact ⟨_, rfl, he⟩
 
-private theorem impl87 : IsImpl p87 := impl _ _ (bytesOk 2592#usize)
-private theorem gen87 : IsKeygen p87 := gen _ _ (bytesOk 4896#usize)
-private theorem load87 : IsLoad p87 := load _ _
+private theorem impl87 : IsImpl p87 := impl _ _ _ (bytesOk 2592#usize)
+private theorem gen87 : IsKeygen p87 := gen _ _ _ (bytesOk 4896#usize)
+private theorem load87 : IsLoad p87 := load _ _ _
 
 theorem spki87 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaSpki.from_spki_87 :=
   ⟨h, he, Unit, alg87, oid87, impl87.pk, empty, trivial⟩
@@ -549,7 +548,7 @@ theorem signMuReturns44 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, Unit, _, _, _, p44, set44, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 16#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 12#usize, by simp [polys, Slice.length],
     (Array.repeat 2420#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact44 (h : RunsSha3) (hm : Mcdt) :
@@ -558,7 +557,7 @@ theorem signMuExact44 (h : RunsSha3) (hm : Mcdt) :
     signMuReturns44 h hm
   exact ⟨runs, m, X, pk, sk, sig, p, hp, b, s, hs, ex, hold, ha, mu, rnd, sc, hsc, sg, hsg, none, trivial⟩
 
-private theorem signer44 : IsSign p44 16#usize := sign _ _ (bytesOk 2420#usize)
+private theorem signer44 : IsSign p44 4#usize 12#usize := sign _ _ _ (bytesOk 2420#usize)
 
 theorem signReturns44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_44_returns := by
@@ -619,7 +618,7 @@ theorem signMuReturns65 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, Unit, _, _, _, p65, set65, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 22#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 16#usize, by simp [polys, Slice.length],
     (Array.repeat 3309#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact65 (h : RunsSha3) (hm : Mcdt) :
@@ -628,7 +627,7 @@ theorem signMuExact65 (h : RunsSha3) (hm : Mcdt) :
     signMuReturns65 h hm
   exact ⟨runs, m, X, pk, sk, sig, p, hp, b, s, hs, ex, hold, ha, mu, rnd, sc, hsc, sg, hsg, none, trivial⟩
 
-private theorem signer65 : IsSign p65 22#usize := sign _ _ (bytesOk 3309#usize)
+private theorem signer65 : IsSign p65 6#usize 16#usize := sign _ _ _ (bytesOk 3309#usize)
 
 theorem signReturns65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_65_returns := by
@@ -689,7 +688,7 @@ theorem signMuReturns87 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, Unit, _, _, _, p87, set87, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 30#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 22#usize, by simp [polys, Slice.length],
     (Array.repeat 4627#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact87 (h : RunsSha3) (hm : Mcdt) :
@@ -698,7 +697,7 @@ theorem signMuExact87 (h : RunsSha3) (hm : Mcdt) :
     signMuReturns87 h hm
   exact ⟨runs, m, X, pk, sk, sig, p, hp, b, s, hs, ex, hold, ha, mu, rnd, sc, hsc, sg, hsg, none, trivial⟩
 
-private theorem signer87 : IsSign p87 30#usize := sign _ _ (bytesOk 4627#usize)
+private theorem signer87 : IsSign p87 8#usize 22#usize := sign _ _ _ (bytesOk 4627#usize)
 
 theorem signReturns87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_87_returns := by
