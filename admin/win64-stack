@@ -22,6 +22,9 @@ import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
+
+from prove_lib import cargo
 
 ADMIN = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -66,7 +69,7 @@ def main():
         sys.exit("usage: admin/win64-stack")
     os.chdir(os.path.dirname(ADMIN))
     tool = ct_vartime.objdump()
-    target_dir = "target/win64-stack"
+    target_dir = cargo.link_target(Path.cwd()) / "win64-stack"
     flags = f"{os.environ.get('RUSTFLAGS', '')} -Clink-dead-code".strip()
     ct_vartime.run(
         ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]

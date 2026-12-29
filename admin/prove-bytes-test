@@ -217,6 +217,7 @@ class ResultKeyTests(unittest.TestCase):
         self.baseline = self.keys()
         affected = {
             **dict.fromkeys(("__init__", "__main__", "cli", "host", "keys"), self.ALL),
+            "cargo": self.ALL,
             "asm": self.HOL_LIGHT | {"cosim", "bytes", "lean"},
             "hol": self.HOL_LIGHT | {"cosim", "bytes"},
             **dict.fromkeys(("hol_light", "hol_batch"), self.HOL_LIGHT),

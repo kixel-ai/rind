@@ -3,13 +3,16 @@ Lean, as `proofs/extract/*.toml` says, which `normalize` then installs."""
 
 from __future__ import annotations
 
+import fcntl
 import itertools
 import os
 import re
 import shutil
+import tempfile
+import time
 from pathlib import Path
 
-from prove_lib import cache, host, manifest, normalize
+from prove_lib import cache, cargo, host, manifest, normalize
 from prove_lib.host import DEVNULL, OUT, ROOT, Failed, capture, run
 
 
@@ -57,12 +60,97 @@ def in_turn(translations):
 def charon(translation, target, checking):
     """Write `<stem>.llbc`. The path is spelled as it always was, since Charon
     writes it into the file, which the translation's cache key hashes."""
-    environment = dict(os.environ, CARGO_TARGET_DIR=str(target / (translation.target_dir or translation.triple)))
+    builds, seeds = target
+    name = translation.target_dir or translation.triple
+    if not all(re.fullmatch(r"[a-zA-Z0-9_-]+", part) for part in (name, translation.triple)):
+        raise Failed(f"invalid Charon target directory or triple for {translation.name}")
+    directory, seed = builds / name, seeds / name
+    environment = dict(os.environ, CARGO_TARGET_DIR=str(directory))
     if translation.rustflags:
         environment["RUSTFLAGS"] = translation.rustflags
-    run(["charon", "cargo", "--preset=aeneas", *translation.charon(checking),
-         "--dest-file", f"{ROOT}/rind/../{OUT}/{translation.stem}.llbc",
-         "--", "-p", "rind", "--lib", "--target", translation.triple], cwd="rind", env=environment, stdin=DEVNULL)
+    # Cargo already serializes these builds within a checkout. Extend that
+    # exclusion through the snapshot, without holding a host lock over Charon.
+    with (builds / f".{name}.lock").open("a") as local:
+        fcntl.flock(local, fcntl.LOCK_EX)
+        if not directory.exists():
+            restore_seed(directory, seed, translation.triple)
+        run(["charon", "cargo", "--preset=aeneas", *translation.charon(checking),
+             "--dest-file", f"{ROOT}/rind/../{OUT}/{translation.stem}.llbc",
+             "--", "-p", "rind", "--lib", "--target", translation.triple], cwd="rind", env=environment, stdin=DEVNULL)
+        if not (seed / translation.triple / ".rind-seed-complete").exists():
+            publish_seed(directory, seed, translation.triple)
+
+
+def seed_lock(seed):
+    # Keep the lock inode stable across eviction and republication.
+    return seed.with_name(f".{seed.name}.lock").open("a")
+
+
+def restore_seed(directory, seed, triple):
+    """Give Cargo its own writable copy, never hard links to the seed."""
+    with seed_lock(seed) as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        if seed.is_dir() and (seed / triple / ".rind-seed-complete").exists():
+            os.utime(seed)
+            with tempfile.TemporaryDirectory(dir=directory.parent) as tmp:
+                copy = Path(tmp) / "copy"
+                run(["cp", "-a", "--reflink=auto", seed, copy])
+                copy.rename(directory)
+
+
+def publish_seed(directory, seed, triple):
+    """Atomically publish a dependency-only snapshot, retaining old triples.
+    Charon's pinned Cargo keeps each crate's outputs and fingerprints together
+    under debug/build/<crate>. Never transplant rind's artifacts or Cargo locks.
+    """
+    with seed_lock(seed) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (seed / triple / ".rind-seed-complete").exists():
+            return
+        with tempfile.TemporaryDirectory(dir=seed.parent, prefix=".tmp.") as tmp:
+            snapshot = Path(tmp) / "snapshot"
+            if seed.is_dir():
+                run(["cp", "-a", "--reflink=auto", seed, snapshot])
+            else:
+                snapshot.mkdir()
+            run(["cp", "-a", "--reflink=auto", f"{directory}/.", snapshot])
+            for path in sorted(snapshot.rglob("*"), key=lambda path: len(path.parts), reverse=True):
+                if (path.name in ("Cargo.lock", ".cargo-lock")
+                        or (path.name.startswith(".cargo-") and path.name.endswith("-lock"))
+                        or path.name == "rind"
+                        or path.name.startswith(("rind-", "librind"))):
+                    host.remove(path)
+            marker = snapshot / triple
+            marker.mkdir(parents=True, exist_ok=True)
+            (marker / ".rind-seed-complete").touch()
+            os.utime(snapshot)
+            old = seed.with_name(f".{seed.name}.old-{os.getpid()}")
+            host.remove(old)
+            had_old = seed.exists()
+            if had_old:
+                os.replace(seed, old)
+            try:
+                os.replace(snapshot, seed)
+            except BaseException:
+                if had_old:
+                    os.replace(old, seed)
+                raise
+            host.remove(old)
+
+
+def sweep_seeds(root):
+    """Drop seeds unused for 14 days. Skip any being copied or updated."""
+    cutoff = time.time() - 14 * 86400
+    for seed in root.glob("*/*"):
+        if seed.name.startswith(".") or not seed.is_dir():
+            continue
+        with seed_lock(seed) as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            if seed.is_dir() and seed.stat().st_mtime < cutoff:
+                host.remove(seed)
 
 
 def aeneas_options(translation):
@@ -105,20 +193,16 @@ def target_directory():
         raise Failed("cannot run charon: it is not on PATH", 127)
     version = capture(["rustc", "-vV"])
     key = host.sha256(f"{Path(charon_path).resolve(strict=True)}\n{version}\n")[:16]
-    prepare_target(key)
-    return ROOT / "target" / f"prove-{key}"
+    return prepare_target(key)
 
 
 def prepare_target(key):
-    """Remove the build directories of other toolchains, so they do not grow.
-    First let mbx restore an evicted target, before Charon overrides
-    CARGO_TARGET_DIR. Only direct, toolchain-keyed directories are removed."""
-    target = Path("target")
-    if target.is_symlink() and not target.exists():
-        environment = {name: value for name, value in os.environ.items() if name != "CARGO_TARGET_DIR"}
-        run(["mbx", "check", "-q", "-p", "rind", "--lib"], env=environment)
-    target.mkdir(exist_ok=True)
-    for directory in target.iterdir():
-        match = re.fullmatch(r"prove-([0-9a-f]{16})(-portable|-mcu)?", directory.name)
-        if match and match[1] != key and directory.is_dir() and not directory.is_symlink():
-            host.remove(directory)
+    """Keep each live build in its checkout. Only cold copies expire here,
+    since another invocation can still be using a different toolchain."""
+    builds = cargo.link_target(Path.cwd(), local=True) / f"prove-{key}"
+    builds.mkdir(parents=True, exist_ok=True)
+    root = host.CACHE / "charon-seed"
+    seeds = root / f"{key}-{host.sha256(Path('Cargo.lock').read_bytes())}"
+    seeds.mkdir(parents=True, exist_ok=True)
+    sweep_seeds(root)
+    return builds, seeds

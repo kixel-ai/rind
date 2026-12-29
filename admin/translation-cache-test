@@ -21,7 +21,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 
 import git_env
-from prove_lib import cache, extract, host, lake, lean
+from prove_lib import asm, cache, extract, host, lake, lean, manifest
 from prove_lib.cache import Cache
 from prove_lib.host import Failed
 
@@ -385,27 +385,104 @@ class Checkouts(Scratch):
 
 
 class BuildDirectories(Scratch):
-    def test_only_other_toolchains_directories_go(self):
-        """A plain checkout needs no mbx. Only an evicted link needs restoring."""
-        Path("bin").mkdir()
-        Path("bin/mbx").write_text("#!/usr/bin/env bash\nset -eu\n[[ -L target && ! -e target && ! -v CARGO_TARGET_DIR ]]\nmkdir managed\n")
-        Path("bin/mbx").chmod(0o755)
-        os.environ |= {"PATH": f"{self.work / 'bin'}:{os.environ['PATH']}", "CARGO_TARGET_DIR": str(self.work / "other")}
-        key, other = "0123456789abcdef", "fedcba9876543210"
-        extract.prepare_target(key)
-        Path("target").rmdir()
-        Path("target").symlink_to("managed")
-        extract.prepare_target(key)
-        kept = [Path("target", f"prove-{key}", name) for name in ("x86_64-unknown-linux-gnu", "portable", "mcu")]
-        for directory in (*kept, *(Path(str(path).replace(key, other)) for path in kept), Path(f"target/prove-{other}-mcu")):
-            directory.mkdir(parents=True)
-        for directory in (Path("target/provenance"), Path("target/prove-other")):
-            directory.mkdir()
-        Path("target/prove-1111111111111111").touch()
-        extract.prepare_target(key)
-        self.assertTrue(Path("target").is_symlink() and all(path.is_dir() for path in kept))
-        self.assertEqual({path.name for path in Path("target").iterdir()},
-                         {f"prove-{key}", "provenance", "prove-other", "prove-1111111111111111"})
+    def setUp(self):
+        super().setUp()
+        Path("Cargo.lock").write_text("locked")
+        cargo = self.work / "cargo"
+        cargo.write_text("""#!/usr/bin/env bash
+set -eu
+[[ "$*" == 'check -p rind --bins --locked' && ! -e target && ! -v CARGO_TARGET_DIR ]]
+[[ -L target ]] || ln -s managed target
+mkdir managed
+""")
+        cargo.chmod(0o755)
+        os.environ["PATH"] = f"{self.work}:{os.environ['PATH']}"
+
+    def test_fresh_and_evicted_targets_are_linked_before_writing(self):
+        builds, _ = extract.prepare_target("first")
+        self.assertTrue(Path("target").is_symlink())
+        self.assertTrue(builds.is_dir())
+        self.assertEqual(asm.Build("x86_64").target_dir, self.work / "target/prove-asm")
+        host.remove("managed")
+        os.environ["CARGO_TARGET_DIR"] = str(self.work / "shared")
+        first = asm.Build("x86_64").target_dir
+        self.assertEqual(first.parent, self.work / "shared/prove-asm")
+        os.chdir(host.fresh(self.work / "another"))
+        self.assertNotEqual(asm.Build("x86_64").target_dir, first)
+        os.chdir(self.work)
+        self.assertFalse(Path("target").exists())
+        # Charon must keep its own live directory even with a shared override.
+        builds, seeds = extract.prepare_target("first")
+        self.assertEqual(builds.resolve(), self.work / "managed/prove-first")
+        other, other_seeds = extract.prepare_target("second")
+        self.assertTrue(builds.is_dir() and other.is_dir())
+        self.assertNotEqual(seeds, other_seeds)
+        Path("Cargo.lock").write_text("updated")
+        self.assertNotEqual(seeds, extract.prepare_target("first")[1])
+
+    def test_seed_keeps_dependencies_and_each_checkout_runs_charon(self):
+        targets = builds, seeds = extract.prepare_target("toolchain")
+        portable = manifest.Translation("Portable", "portable", "x86_64", (), "--cfg rind_portable", "portable")
+        arm = manifest.Translation("Portable.Edwards32", "portable", "armv7", (), portable.rustflags, "portable")
+        native = manifest.Translation("X86_64", "x86_64", "x86_64", ())
+        seed = seeds / "portable"
+
+        def compile_crate(command, **options):
+            if command[0] != "charon":
+                return host.run(command, **options)
+            directory = Path(options["env"]["CARGO_TARGET_DIR"])
+            for base in (directory, directory / command[-1]):
+                host.write(base / "debug/build/dep/output", "dependency")
+                host.write(base / "debug/build/rind/output", "local")
+                host.write(base / "debug/.cargo-lock", "")
+            return None
+
+        with mock.patch.object(extract, "run", compile_crate):
+            for translation in (portable, arm, native):
+                extract.charon(translation, targets, ())
+        for triple in ("x86_64", "armv7"):
+            self.assertTrue((seed / triple / ".rind-seed-complete").exists())
+        self.assertFalse(any(path.name in ("Cargo.lock", ".cargo-lock")
+                             or path.name.startswith(".cargo-") and path.name.endswith("-lock")
+                             or path.name == "rind" or path.name.startswith(("rind-", "librind"))
+                             for path in seed.rglob("*")))
+        other = host.fresh(self.work / "another")
+        # Failure after restoration must propagate, even on a seed hit.
+        with mock.patch.object(extract, "run", side_effect=lambda cmd, **kw: host.run(cmd) if cmd[0] == "cp" else host.run(["false"])):
+            with self.assertRaises(Failed):
+                extract.charon(portable, (other, seeds), ())
+            with self.assertRaises(Failed):
+                extract.charon(native, (other, host.fresh(self.work / "cold")), ())
+        self.assertFalse(Path("cold/x86_64").exists())
+        for triple in ("x86_64", "armv7"):
+            path = Path(triple) / "debug/build/dep/output"
+            restored = other / "portable" / path
+            self.assertEqual(restored.read_text(), "dependency")
+            restored.write_text("changed")
+            self.assertEqual((seed / path).read_text(), "dependency")
+            self.assertEqual((builds / "portable" / path).read_text(), "dependency")
+
+    def test_sweep_spares_active_seeds_and_live_builds(self):
+        builds, seeds = extract.prepare_target("old")
+        seed = seeds / "mcu"
+        seed.mkdir()
+        os.utime(seed, (0, 0))
+        with extract.seed_lock(seed) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            extract.prepare_target("new")
+            self.assertTrue(seed.is_dir())
+        extract.prepare_target("new")
+        self.assertFalse(seed.exists())
+        self.assertTrue(builds.is_dir())
+
+    def test_published_seed_gets_a_fresh_age(self):
+        builds, seeds = extract.prepare_target("old")
+        directory = builds / "mcu"
+        host.write(directory / "debug/build/dep/output", "dependency")
+        os.utime(directory, (0, 0))
+        extract.publish_seed(directory, seeds / "mcu", "mcu")
+        extract.prepare_target("old")
+        self.assertEqual((seeds / "mcu/debug/build/dep/output").read_text(), "dependency")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 task() {
     case "$1:$2" in
         check:vartime)
+            link_target
             # No target scans every one.
             run sh/subshell.sh ct-vartime -- bash -euo pipefail -c 'admin/ct-vartime-test; admin/ct-vartime'
             ;;

@@ -778,6 +778,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
   "admin/ct-vartime-test",
   "admin/ct-vartime.toml",
   "thirdparty/",
@@ -805,6 +806,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
   "admin/win64-stack",
   "admin/win64-stack-test",
   "sh/subshell.sh",
@@ -864,6 +866,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/adapter-api",
+  "admin/prove_lib/cargo.py",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/adapters.sh"]
 run = "sh/dispatch.sh task adapters"

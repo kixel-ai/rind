@@ -208,11 +208,15 @@ for run in "task ledger-ratchet" "check --all"; do
     done
 done
 
-# On a fresh checkout, let mbx link target before either proof build can
+# On a fresh checkout, let mbx link target before a proof or fixture build can
 # create a plain directory there.
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash
-[[ "$*" == 'check -p rind --bins --locked' ]] && ln -s "$PWD/build" target
+if [[ "$*" == 'check -p rind --bins --locked' ]]; then
+    ln -s "$PWD/build" target
+else
+    [[ -L target && "$*" == *'--target-dir target' ]] && touch fixture-ran
+fi
 EOF
 cat >sh/subshell.sh <<'EOF'
 #!/usr/bin/env bash
@@ -224,6 +228,8 @@ for task in drop-listings drop-listings-full; do
     (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
     rm proof-ran target
 done
+(unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task fixtures)
+rm fixture-ran target
 
 # A task script is isolated in the affected map. Editing bench must not rerun
 # the Rust or ABI tasks, which only read their own script plus shared helpers.

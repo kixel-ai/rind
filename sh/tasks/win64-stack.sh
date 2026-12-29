@@ -4,6 +4,7 @@
 task() {
     case "$1:$2" in
         check:win64-stack)
+            link_target
             run sh/subshell.sh ct-vartime -- bash -euo pipefail -c 'admin/win64-stack-test; admin/win64-stack'
             ;;
         *)

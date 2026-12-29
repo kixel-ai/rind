@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from prove_lib import host
+from prove_lib import cargo, host
 from prove_lib.host import Failed, capture, run
 
 
@@ -272,9 +272,13 @@ VERSION = re.compile(r"^rind_[0-9]+_[0-9]+_[0-9]+_")
 class Build:
     """rind's release library for `arch` Linux with its assembly, in `out`."""
 
-    def __init__(self, arch, out=host.OUT):
+    def __init__(self, arch, out=None):
         self.arch = arch
-        self.target_dir = out / "asm"
+        if out is None:
+            cargo.link_target(Path.cwd())
+            self.target_dir = cargo.assembly(Path.cwd())
+        else:
+            self.target_dir = out / "asm"
         self.units = self.target_dir / f"{arch}-units"
         self.recorded = self.target_dir / f"{arch}-rlib"
         self.deps = self.target_dir / triple(arch) / "release/deps"

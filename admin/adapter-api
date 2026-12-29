@@ -59,8 +59,10 @@ import sys
 import tomllib
 from pathlib import Path
 
+from prove_lib import cargo
+
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT / "target" / "adapter-api"
+WORK = cargo.target(ROOT) / "adapter-api"
 
 # Keys that carry no API: locations, docs, ids replaced by paths, and the
 # children each listed separately under its own path.
@@ -867,6 +869,7 @@ def covers(pattern, path):
 
 
 def main():
+    cargo.link_target(ROOT)
     wanted = set(sys.argv[1:])
     meta = cargo_metadata("--no-deps")
     failed = False

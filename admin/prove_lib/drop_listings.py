@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import tempfile
 from pathlib import Path
 
-from prove_lib import asm, host, lake
+from prove_lib import asm, cargo, host, lake
 from prove_lib.asm import Build
 from prove_lib.host import ROOT, Failed, python
 from prove_lib.isa import drop_glue, drop_glue_object
@@ -38,7 +37,8 @@ def main(options):
         return
     host.hold("drops")
     asm.tools()
-    host.each(len(ARCHES), ARCHES, write_code)
+    builds = cargo.link_target(Path.cwd()) / "drop-listings"
+    host.each(len(ARCHES), ARCHES, lambda arch: write_code(arch, builds / arch))
     if options.drop_check:
         python("admin/drop-listings", "check", asm.tools(), DIR)
         return
@@ -53,8 +53,7 @@ def main(options):
     host.release_lean_host()
 
 
-def write_code(arch):
-    out = Path(os.environ.get("CARGO_TARGET_DIR") or "target") / "drop-listings" / arch
+def write_code(arch, out):
     (DIR / arch).mkdir(parents=True, exist_ok=True)
     build = Build(arch, out).make()
     drop_glue_object(build, out / "glue.o")

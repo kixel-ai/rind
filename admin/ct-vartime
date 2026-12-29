@@ -112,6 +112,9 @@
 # llvm-objdump and each target's standard library.
 
 import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tempfile, tomllib
+from pathlib import Path
+
+from prove_lib.cargo import link_target
 
 TARGETS = [
     "x86_64-unknown-linux-gnu",
@@ -518,6 +521,7 @@ def scan_flags(target):
 
 def build(targets):
     """Each target's rlibs: rind's, then every other crate's it links."""
+    root = link_target(Path.cwd()) / "ct-vartime"
     libs = {target: ([], []) for target in targets}
     # Each set of flags applies to the whole build, so each gets its own.
     groups = collections.defaultdict(list)
@@ -536,7 +540,7 @@ def build(targets):
         backend = group[0].partition("+")[2]
         dirname = (backend or "native") + ("-none" if "-none" in group[0] else "")
         cmd = ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]
-        cmd += ["--target-dir", "target/ct-vartime/" + dirname]
+        cmd += ["--target-dir", root / dirname]
         cmd += ["--message-format=json-render-diagnostics"]
         for target in group:
             cmd += ["--target", target.partition("+")[0]]
