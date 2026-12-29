@@ -29,4 +29,4 @@ Implementation steps:
 
 ## Related
 
-- [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-hardening-and-components.md) - splits `id-RSAES-OAEP` off `rind::rsa::{KeyPair, PublicKey}` while keeping permissive loading for `rind-aws-lc-rs` under `rind::rsa::legacy`
+- [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - splits `id-RSAES-OAEP` off `rind::rsa::{KeyPair, PublicKey}` while keeping permissive loading for `rind-aws-lc-rs` under `rind::rsa::legacy`

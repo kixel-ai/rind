@@ -130,6 +130,10 @@ Kernel-checked:
   prove every described call `Possible`. The `constant_time` theorem carries
   leakage to the words, which `#check_spec_boundary` requires of each call.
 
+## Waiting
+
+- kixel-ai/rind: https://github.com/kixel-ai/rind/pull/2779 lands on `main`, implementing conditions 1–3 in `proofs/sail-trial/` (`Sail.lean`, `Armv9/`, `Trial/Relation.lean`, `TRUST.md`). Check with `gh pr view 2779 --repo kixel-ai/rind --json state`.
+
 ## Related
 
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end

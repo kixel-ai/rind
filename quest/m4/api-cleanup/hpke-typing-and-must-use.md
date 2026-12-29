@@ -6,7 +6,7 @@ Close the remaining misuse gaps in `rind::hpke` and across non-`Result` cryptogr
 
 - Keep HPKE's RFC 9180 runtime-negotiated `Suite` descriptors, while replacing raw `enc: &[u8]` in `hpke::Recipient::new` and `hpke::Exporter::recipient` with `&hpke::EncapsulatedKey`, adding `EncapsulatedKey::from_bytes(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error>` so malformed or mismatched-KEM encapsulated keys are rejected at the type boundary.
 - Add `hpke::Sender::seal_in_place_separate_tag` and `hpke::Recipient::open_in_place_separate_tag` (matching `aead::Key`), and verify that `in_out.extend` grew `in_out.as_mut()` by `TAG_LEN` before committing the sequence number in `hpke::Sender::seal_in_place_append_tag`.
-- Mark every non-`Result` security-critical output type and producer with `#[must_use]`: `ed25519::Signature`, `ed25519::KeyPair::sign`, `ecdsa::Signature`, `rsa::Signature`, `kem::DecapsulationKey::decapsulate`, `kem::SharedSecret`, `agreement::SharedSecret`, and `hpke::EncapsulatedKey` (coordinating `aead::Tag`/`Sealer::finish` in [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and `digest::Digest`/`hmac::Tag` in [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md)).
+- Mark every non-`Result` security-critical output type and producer with `#[must_use]`: `ed25519::Signature`, `ed25519::KeyPair::sign`, `ecdsa::Signature`, `rsa::Signature`, `kem::DecapsulationKey::decapsulate`, `kem::SharedSecret`, `agreement::SharedSecret`, and `hpke::EncapsulatedKey` (coordinating `aead::Tag`/`Sealer::finish` in [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), `digest::Digest` in [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), and `hmac::Tag` in [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md)).
 
 All workspace callers, adapters, tests, `docs/migrating/guide.md`, and HPKE Lean proofs pass.
 
@@ -36,5 +36,5 @@ Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ keep `hpke` runtime-negotiat
 ## Related
 
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - adds `#[must_use]` on `aead::Tag`/`gcm::Tag`/`Sealer::finish` and `InOut` checks on `aead::*::seal_in_place_append_tag`
-- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - adds `#[must_use]` on `digest::Digest<H>` and `hmac::Tag<H>`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - adds `#[must_use]` on `digest::Digest<H>` and `hmac::Tag<H>`
 - [Monomorphic typed agreement API with cached parsed public keys](/quest/m4/api-cleanup/monomorphic-agreement.md) - sibling monomorphic curve-agreement cleanup in `agreement`

@@ -40,4 +40,4 @@ Implementation steps:
 
 ## Related
 
-- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - removing `vg_mcdt_enter` lets VG pruning sever the unused `Mcdt` proof module too
+- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs/README.md) - removing `vg_mcdt_enter` lets VG pruning sever the unused `Mcdt` proof module too

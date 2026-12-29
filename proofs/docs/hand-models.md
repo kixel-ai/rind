@@ -116,6 +116,6 @@ Nothing runs these, for the reason given:
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
-- **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
+- **[Their epic](/quest/m1/foundations/simd-to-asm/README.md) or its splits
   replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
   `GhashModel`.

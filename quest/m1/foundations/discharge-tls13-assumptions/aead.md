@@ -4,7 +4,7 @@
 
 Every pinned theorem behind x86_64's TLS 1.3 AES-GCM rows in `benchmarks/verified.toml` (`aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*`, `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*`) leaves no open assumption, without loosening the checker.
 
-Non-goals: retiring hand models (tracked in [thin-rust-hand-models](/quest/m1/foundations/thin-rust-hand-models.md) and [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md)).
+Non-goals: retiring hand models (tracked in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) and [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)).
 
 ## Plan
 
@@ -26,4 +26,3 @@ Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs.json` 
 ## Related
 
 - [Replace x86_64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - owns these proofs' code and also isolates `LazyVgKey`
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires the non-SIMD hand models these theorems reach

@@ -10,7 +10,7 @@ Shrink rind's trusted computing base, Lean proof tree, CI surface, and upstream 
 - Keep AES-192 APIs for `rind-aws-lc-rs` parity while extracting shared AES/GHASH lemmas and deleting the hand-maintained aarch64 8-way AES-192-GCM assembly and 192-only Lean proof modules, then delete the ten AArch64 `Rind.AArch64.Instr` forms left unused by `RindIsa`.
 - Retire `con-leche`, the `kixel-ai/nanoda` external-kernel fork, and all their CI/site dependents until `HUMAN_REVIEWED_FOUNDATIONS` is signed.
 
-Non-goals: weakening hot-tier `x86_64` or `aarch64` Lean proofs, dropping `verified-garbage` high-win hot-tier routines (handled by [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs.md)), removing Argon2id or SLH-DSA (already done in [kixel-ai/rind#3019](https://github.com/kixel-ai/rind/pull/3019) and [kixel-ai/rind#3020](https://github.com/kixel-ai/rind/pull/3020)), or dropping any of the eight published adapters.
+Non-goals: weakening hot-tier `x86_64` or `aarch64` Lean proofs, dropping `verified-garbage` high-win hot-tier routines (handled by [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)), removing Argon2id or SLH-DSA (already done in [kixel-ai/rind#3019](https://github.com/kixel-ai/rind/pull/3019) and [kixel-ai/rind#3020](https://github.com/kixel-ai/rind/pull/3020)), or dropping any of the eight published adapters.
 
 ## Plan
 

@@ -28,7 +28,7 @@ Implementation steps:
 3. **Armv7 proofs, HOL Light fork, and ledger:**
    - Delete the remaining armv7-only modules in `proofs/Rind/Armv7/`, `proofs/hol-light/armv7/`, `proofs/ledger/armv7.md`, `admin/hol-axioms-armv7`, `admin/hol-axioms-armv7.toml`, and `thirdparty/s2n-bignum/aarch32/` (updating `thirdparty/s2n-bignum/RIND.md`).
    - Remove `armv7` translation/check/replay entries from `admin/prove`, `admin/prove-bytes`, `admin/lean-modules`, `admin/lean-reviewed`, `admin/lean-translations`, `admin/lean_dependencies.py`, `admin/ledger`, `admin/regenerate`, `admin/import-aws-lc`, `admin/import-boringssl`, `admin/import-openssl`, and `benchmarks/verified.toml`.
-   - Note: removing `proofs/hol-light/armv7/sha{256,512}_armv4.ml` unblocks deleting `thirdparty/s2n-bignum/x86/proofs/utils/sha{256,512}_spec.ml` once [x86-sha2-kraken](/quest/m1/foundations/x86-sha2-kraken.md) finishes.
+   - Note: removing `proofs/hol-light/armv7/sha{256,512}_armv4.ml` unblocks deleting `thirdparty/s2n-bignum/x86/proofs/utils/sha{256,512}_spec.ml` once [x86-sha2-kraken](/quest/m1/foundations/x86-sha2-kraken/README.md) finishes.
 4. **CI, Nix shells, scripts, and docs:**
    - Delete `sh/armv7.sh`, `sh/armv7-tiers.sh`, `devShells.armv7`, and A32-assembly-only entries in `flake.nix`, `quest.toml`, `.github/workflows/prove.yml` (`hol-light-armv7`), `.github/workflows/bench.yml` (`armv7` rows), `.github/workflows/ctgrind.yml` (`armv7` and `armv7-qemu` jobs only), and `.github/workflows/fuzz.yml` (`replay-armv7`).
    - **Keep** `.github/workflows/ctgrind.yml`'s `armv6` job, `ctgrind-armv6` in `flake.nix`, and its `UPSTREAM.md` armhf Valgrind entries so 32-bit ARM retains constant-time memcheck coverage on the portable backend.
@@ -40,5 +40,5 @@ Implementation steps:
 ## Related
 
 - [Run build.yml's aarch64-linux-android tests natively without QEMU](/quest/m0/ci-diet/native-android-aarch64.md) - finishes [#2878](https://github.com/kixel-ai/rind/issues/2878) for 64-bit AArch64 Android without QEMU
-- [Prove x86_64 SHA-2 in Lean on Kraken](/quest/m1/foundations/x86-sha2-kraken.md) - no longer needs to keep `sha{256,512}_spec.ml` alive for armv7 HOL Light proofs
+- [Prove x86_64 SHA-2 in Lean on Kraken](/quest/m1/foundations/x86-sha2-kraken/README.md) - no longer needs to keep `sha{256,512}_spec.ml` alive for armv7 HOL Light proofs
 - [Run weekly bench.yml on azure-ci and azure-arm](/quest/m5/azure-bench-workflow.md) - no longer shares `bench.yml` with a Raspberry Pi armv7 runner

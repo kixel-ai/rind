@@ -27,6 +27,6 @@ Implementation steps:
 
 ## Related
 
-- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - trims `<20%` VG routines while this pilot tests replacing the mirror strategy for the ~6 kept families
+- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs/README.md) - trims `<20%` VG routines while this pilot tests replacing the mirror strategy for the ~6 kept families
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - supplies the `ArmPilot` release-word calling rule this pilot proves directly against
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - direct proofs against `HaclRfc8439` eliminate VG spec bridging altogether

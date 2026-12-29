@@ -2,20 +2,24 @@
 
 ## Goal
 
-No top-level Rind theorem or `benchmarks/verified.toml` proof depends on `proofs/verified-garbage/VerifiedGarbage/Spec/*` in its statement or trust base: every standard specification is owned as one minimal spec in Rind (grounded in verbatim vendored upstream Lean such as `Rind.SymCrypt.*`, or proven equal to a hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec` such as Vale FIPS 197 or eligible `tiny-spec`), and every VG routine theorem bridges via a Lean proof of spec equivalence.
+No top-level Rind theorem or `benchmarks/verified/` proof depends on `proofs/verified-garbage/VerifiedGarbage/Spec/*` in its statement or trust base: every standard specification is owned as one minimal spec in Rind (grounded in verbatim vendored upstream Lean such as `Rind.SymCrypt.*`, or proven equal to a hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec` such as Vale FIPS 197 or eligible `tiny-spec`), and every VG routine theorem bridges via a Lean proof of spec equivalence.
 
 ## Plan
 
-- Inventory every top-level Rind theorem that currently states its contract against a `VerifiedGarbage.Spec.*` definition (notably FIPS 204 / ML-DSA, plus any remaining AES, ChaCha20, Curve25519, NIST, RSA, SHA-2, PBKDF2, or ML-KEM bridges).
-- Replace direct references to `VerifiedGarbage.Spec.*` in top-level statements with Rind's single canonical spec per algorithm, preferring verbatim vendored upstream Lean specs (`microsoft/SymCrypt`'s `feature/verifiedcrypto` Lean specs for FIPS 202 SHA-3, FIPS 203 ML-KEM, and FIPS 197 AES/AES-GCM CLMUL) over LLM-transliterated non-Lean upstream specs (`Vale`'s FIPS 197, which requires hash-pinned maintainer sign-off under `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec`) or Rind-owned specs (which stay `?` until grounded or, if tiny, hash-pinned).
-- Prove `VG.Spec.X = Rind.Spec.X` in Lean inside the glue modules so VG's specs drop out of every top-level theorem's TCB completely (the Lean + `nanoda` kernels check the equivalence).
-- Verify through the compiled dependency manifest that zero top-level Rind theorem statements reference `VerifiedGarbage.Spec`.
+- Inventory every top-level Rind theorem that still reaches a `VerifiedGarbage.Spec.*` definition after [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms/README.md) converts the remaining 27 per-routine `*_ffi` axioms (3 on AArch64, 24 on x86_64) onto closed `CallDesc` ABI rules (every family already unified onto `aapcs64_call.vg*` or `sysv_x86_64_call.vg*` has zero `VerifiedGarbage.Spec` entries left in `benchmarks/lean-proofs.json`).
+- Replace any remaining direct references to `VerifiedGarbage.Spec.*` in top-level statements with Rind's single canonical spec per algorithm, preferring verbatim vendored upstream Lean specs (`microsoft/SymCrypt`'s `feature/verifiedcrypto` Lean specs for FIPS 202 SHA-3, FIPS 203 ML-KEM, and FIPS 197 AES/AES-GCM CLMUL) over LLM-transliterated non-Lean upstream specs (`Vale`'s FIPS 197, which requires hash-pinned maintainer sign-off under `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec`) or Rind-owned specs (which stay `?` until grounded or, if tiny, hash-pinned).
+- Prove `VG.Spec.X = Rind.Spec.X` in Lean inside the glue modules so VG's specs drop out of every top-level theorem's TCB completely.
+- Verify through the compiled dependency manifest (`benchmarks/lean-proofs.json`) that zero top-level Rind theorem statements or trusted axiom closures reference `VerifiedGarbage.Spec`.
 
-- ✅ [Maintainer](https://github.com/kixel-ai/rind/pull/2169#issuecomment-7787152657) — require VG-free public statements and trusted axiom types. Checked proofs may use VG. Coordinate with [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md). Rejected generating canonical FFI contracts here because the shared ABI axioms replace those contracts.
+- ✅ [Maintainer](https://github.com/kixel-ai/rind/pull/2169#issuecomment-7787152657) — require VG-free public statements and trusted axiom types. Checked proofs may use VG. Coordinate with [ABI unification](/quest/m1/foundations/unify-ffi-axioms/README.md). Rejected generating canonical FFI contracts here because the shared ABI axioms replace those contracts.
 
-## Waiting
+## Hosts
 
-- ABI unification worker: Wait for [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md) to replace all remaining trusted VG contracts (30 remaining per `unify-ffi-axioms.md`). Check the compiled axiom types again after the last conversion.
+- linux - Lean proof checking runs on Linux (`azure-x64` or `azure-arm`)
+
+## Required
+
+- [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms/README.md) - replaces the remaining 27 per-routine VG `*_ffi` contracts with closed `CallDesc` ABI rules so `VerifiedGarbage.Spec.*` leaves trusted axiom types before the final sweep
 
 ## Related
 

@@ -1,12 +1,20 @@
-# [L] Prune vendored VG proofs to owned high-win routines
+# Prune vendored VG proofs to owned high-win routines
 
 ## Goal
 
-`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning every VG routine whose non-VG audited `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within `AGENTS.md`'s 20% threshold), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in verdict-cache-and-streaming-replay automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
+`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning every VG routine whose non-VG audited `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within `AGENTS.md`'s 20% threshold), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
 
 Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA models used by `RindIsa`/`ArmPilot`, adding a bespoke VG-only verdict cache that bypasses `admin/kernel-replay.lean`, or leaving unbridged hand-restated VG axioms on kept routines.
 
 ## Plan
+
+Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into four independently landable `[M]` child quests that run in parallel:
+- [drop-aarch64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) — drop already-measured `<20%` AArch64 VG routines (no new benchmarks needed)
+- [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) — drop already-measured `<20%` x86_64 VG routines (no new benchmarks needed)
+- [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) — benchmark the unmeasured VG routines under the 20% bar on target hardware and drop any that miss 20%
+- [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) — prune up to 8,557 unused declarations from kept `VerifiedGarbage/` modules and record final cold/warm `admin/prove lean` times
+
+The historical measurements and decisions from Slices 1–10 below are shared reference evidence for all four child quests.
 
 Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Brainpool and P-224 from the retained curve modules, and removed the resulting unreachable VG modules. The implementation PR is https://github.com/kixel-ai/rind/pull/2363.
 

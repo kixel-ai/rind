@@ -1,4 +1,4 @@
-# [L] Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean
+# [S] Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean
 
 ## Goal
 
@@ -30,9 +30,12 @@ Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in re
 
 ### Remaining on aarch64
 
-- Once the constituent loaders are proven, copy the signing-key dispatcher and pin `rind::KeyPair::from_pkcs8` there too.
-- Pin each theorem in `Rind/Aarch64/Axioms.lean`, run `admin/prove lean --changed` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
+All constituent PKCS#8 loaders on AArch64 (`Ed25519Keys`, `p{256,384,521}_ecdsa_from_pkcs8_panic_free`, `mldsa{44,65,87}_from_pkcs8_panic_free`, and `rsa_key_pair_from_pkcs8_panic_free` plus RSA-OAEP loaders) are already landed on `main` (and Ed448 / SLH-DSA were removed).
 
-## Required
+- Copy the signing-key dispatcher (`AnyKey.lean` and `AnyKeyWitness.lean`) onto AArch64 and pin `rind::KeyPair::from_pkcs8` there too.
+- Pin the theorem in `Rind/Aarch64/Axioms.lean` (or its replacement after `retire-axioms-guard-msgs-monoliths`), run `just prove lean --changed` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
 
-- [RSA is proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - supplies the RSA entry-point theorems and the RSA branch of the signing-key dispatcher
+## Related
+
+- [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - already landed all AArch64 RSA entry-point and `rsa_key_pair_from_pkcs8_panic_free` theorems; only macOS rows and strict `✓` foundation audits remain there
+- [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - runs in parallel over already-landed entry points and baseline ratchet

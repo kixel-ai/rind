@@ -15,10 +15,6 @@ results and verify the first scheduled comparison.
   - `public` and `public-linux-arm64` merge-queue latency during concurrent `bench.yml` runs.
   - Any `benchmarks/gaps.toml` tier entries that close or open once x86_64 runs consistently on Intel Xeon 6973P-C (such as the AMD EPYC-only `aes*-kw-unwrap` gap) and aarch64 runs consistently on Cobalt 200.
 
-## Waiting
-
-- kixel-ai/rind: [Runner routing](https://github.com/kixel-ai/rind/pull/3117) must land before the two main dispatches can exercise the allowlist.
-
 ## Related
 
 - [Drop armv7 assembly, AArch32 HOL Light proofs, and armv7/Android ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - removes the `armv7` rows from `bench.yml`
