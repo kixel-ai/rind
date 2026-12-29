@@ -731,8 +731,9 @@ def reservation(cpus):
         sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         release_timer = f"{RESERVE_RELEASE_UNIT}.timer"
         if sudo("systemctl", "is-active", "--quiet", release_timer, check=False).returncode == 0:
-            # Restore an interrupted run before saving the slices' settings.
-            sudo("systemctl", "start", f"{RESERVE_RELEASE_UNIT}.service")
+            # Wait for the previous cleanup shell to exit before saving the
+            # slices' settings. A simple service starts before its command runs.
+            sudo("systemctl", "start", "--wait", f"{RESERVE_RELEASE_UNIT}.service")
             sudo("systemctl", "stop", "--quiet", release_timer)
 
         restrictions, drop_ins, masks = [], [], []

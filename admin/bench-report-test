@@ -1989,7 +1989,7 @@ class Reserve(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "reservation needs Linux's cgroups")
     def test_reservation_releases_its_constraints_on_exit_and_on_timer(self):
-        for release in ("exit", "timer", "new partition"):
+        for release in ("exit", "timer", "new partition", "interrupted"):
             with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
                 root = pathlib.Path(directory)
                 cgroups, runtime = root / "cgroups", root / "runtime"
@@ -2028,11 +2028,22 @@ class Reserve(unittest.TestCase):
                 timer = None
                 cleanup = None
                 restricted = {}
+                if release == "interrupted":
+                    # A killed collector left its mask and release timer behind.
+                    (cgroups / "user.slice/cpuset.cpus").write_text("0-3\n")
+                    (runtime / "user.slice.d/50-AllowedCPUs.conf").write_text("[Slice]\nAllowedCPUs=0-3\n")
 
                 def sudo(*command, **kwargs):
                     nonlocal timer, cleanup
                     if command[0] == "systemd-run":
                         timer = command[-3:]
+                    elif command[1] == "is-active":
+                        return subprocess.CompletedProcess(command, 0 if release == "interrupted" else 3)
+                    elif command[1] == "start":
+                        # A simple service can return from start before the shell runs.
+                        if "--wait" in command:
+                            (cgroups / "user.slice/cpuset.cpus").write_text("\n")
+                            (runtime / "user.slice.d/50-AllowedCPUs.conf").unlink()
                     elif command[0] == "sh":
                         cleanup = command
                         subprocess.run(command, env=env, check=True)
@@ -2042,7 +2053,7 @@ class Reserve(unittest.TestCase):
                         restricted[name] = cpus
                         (cgroups / name / "cpuset.cpus").write_text(cpus + "\n")
                         (runtime / f"{name}.d/50-AllowedCPUs.conf").write_text(f"[Slice]\n{setting}\n")
-                    return subprocess.CompletedProcess(command, 3 if command[1] == "is-active" else 0)
+                    return subprocess.CompletedProcess(command, 0)
 
                 with (
                     mock.patch.object(br, "CGROUP_ROOT", cgroups),
