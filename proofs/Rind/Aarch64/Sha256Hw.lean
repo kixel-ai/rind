@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.abi rind.aarch64.model
 # SHA-256's block function on AArch64
 
 `Sha256Sail` lifts the assembly theorems in `Sha256HwAsm` and
-`Sha256ScalarAsm` to Arm's Sail model, and `aapcs64_call.sha256` carries them
+`Sha256ScalarAsm` to ArmPilot, and `aapcs64_call.sha256` carries them
 to the Rust wrappers. Both routines compute s2n-bignum's
 `sha256_hash_blocks`, which `S2nSha256` proves implements FIPS 180-4.
 Each theorem also proves the trace depends only on the argument registers,

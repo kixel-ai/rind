@@ -4,7 +4,7 @@ public import Rind.Aarch64.PointSelectAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # P-521's comb row select on Arm's Sail model, from the loaded words through RET -/
+/-! # P-521's comb row select on ArmPilot, from the loaded words through RET -/
 
 open ArmPilot.Routine Rind.AArch64.PointSelect
 namespace rind.aarch64.pointSelect

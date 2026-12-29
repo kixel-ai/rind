@@ -56,7 +56,7 @@ def low.aarch64.sha512.aligned.is_aligned (bytes : Slice Std.U8) : Result Bool :
   ok (sha512.addressAligned bytes)
 
 /-! aws-lc's SHA-1 routines, behind their Rust wrappers. `Rind.Aarch64.Sha1Sail`
-proves both contracts on Arm's Sail model through `aapcs64_call.sha1`. -/
+proves both contracts on ArmPilot through `aapcs64_call.sha1`. -/
 
 opaque low.aarch64.sha1.compress_hw
   :

@@ -8,7 +8,7 @@ open ArmPilot ArmPilot.Routine VG
 abbrev W := BitVec 32
 abbrev R := Fin 31
 
-/-- Straight-line segments use Sail's decoded fields. Check the PC after each
+/-- Straight-line segments use ArmPilot's decoded fields. Check the PC after each
 instruction so a successful segment determines every instruction fetch. -/
 def line : List Fields → Machine → Option Machine
   | [], s => some s

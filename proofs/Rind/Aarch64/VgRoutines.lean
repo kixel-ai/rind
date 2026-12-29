@@ -42,7 +42,7 @@ import all Init.Util
 @[expose] public section
 
 /-! Every registered VG routine meets its contract, and leaks only its public
-inputs, in runs of Arm's Sail model from its loaded words. -/
+inputs, in ArmPilot runs from its loaded words. -/
 
 namespace ArmPilot.Routine.Linked
 open VG VG.AArch64 rind.vg.aarch64 rind.aarch64

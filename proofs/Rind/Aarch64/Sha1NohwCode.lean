@@ -4,7 +4,7 @@ public import Rind.Aarch64.Sha1NohwMemory
 @[expose] public section
 
 /-!
-The Sail decoding of the scalar SHA-1 routine's `words`, grouped as the proofs
+ArmPilot's decoding of the scalar SHA-1 routine's `words`, grouped as the proofs
 compose them.
 -/
 

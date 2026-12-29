@@ -870,7 +870,7 @@ def source_imports(root, proofs=ROOT / "proofs", made=None):
 
 
 def aead_aarch64(row, sym, method, op, program, binders, rust_args, result_ty, stack, layout, spec):
-    """An AArch64 AEAD call, run on Arm's Sail model, and its bridge."""
+    """An AArch64 AEAD call, run on ArmPilot, and its bridge."""
     opening = op == "open"
     view = "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize"
     onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
@@ -1083,7 +1083,7 @@ theorem {sym}_ffi (run : {method}_exec){binders}
 
 
 def stream_call(row, prefix, method, program, binders, rust_args, result_ty):
-    """An AArch64 stream-cipher call, run on Arm's Sail model."""
+    """An AArch64 stream-cipher call, run on ArmPilot."""
     initial = method == "init"
     args = ("[(0, .out 768), (1, .ref (bytes key)), (2, .ref (bytes nonce))]" if initial else
             "[(0, .refMut (bytes st)), (1, .refMut (bytes data)), (2, .imm (BitVec.ofNat 64 data.length))]")

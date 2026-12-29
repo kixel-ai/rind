@@ -5,7 +5,7 @@ public import Rind.Aarch64.VgListing
 @[expose] public section
 
 /-!
-# Running VG's contracts on Arm's Sail model
+# Running VG's contracts on ArmPilot
 
 `onSail` carries a registered contract from VG's instruction model to the
 machine, and `vgRuns` restates its result as `VgRuns`. `Source.functional`

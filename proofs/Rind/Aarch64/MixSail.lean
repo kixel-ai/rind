@@ -4,7 +4,7 @@ public import Rind.Aarch64.MixAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # The two inline mixed additions on Arm's Sail model, from the loaded words to the block's exit
+/-! # The two inline mixed additions on ArmPilot, from the loaded words to the block's exit
 
 The operands' addresses and the stack pointer are public. The coordinates are
 secret, so no fetched PC or data address depends on them. -/

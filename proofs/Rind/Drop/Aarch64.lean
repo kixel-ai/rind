@@ -4,13 +4,13 @@ import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
 /-!
-# Release drop glue on Arm's Sail model
+# Release drop glue on ArmPilot
 
-`step` runs one word of a `Fun` on symbolic registers. It reads the word with
-sail-arm's own decoder (`ArmPilot.dispatch`), so no other decoder is trusted,
-and refuses every form it does not list. `sound` proves it over sail-arm's
-`execute`. The code it calls is on the path too, but for the release wipe,
-which `zero_bytes` is about, and `__rust_dealloc`, whose contract is `Frees`.
+`step` runs one word of a `Fun` on symbolic registers. It uses
+`ArmPilot.dispatch` to decode the word and refuses every form it does not
+list. `sound` proves the step correct against `ArmPilot.execute`. It follows
+calls too, except for the release wipe (covered by `zero_bytes`) and
+`__rust_dealloc` (covered by `Frees`).
 -/
 
 namespace Rind.Drop.AArch64
