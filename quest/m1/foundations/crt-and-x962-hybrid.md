@@ -22,3 +22,5 @@ Decided 2026-12-25 (maintainer, `/quest-import`): ✅ add `CrtRelations` (`Rind.
 
 - [Maintainer signs X-Wing's spec](/quest/m2/tcb/spec-grounding/xwing.md) - same `tiny-spec` signing pattern
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs the other tiny specs
+- [Reject obsolete X9.62 hybrid EC points in native ECDSA and type KeyPair::from_scalar_and_public_key](/quest/m4/api-cleanup/ecdsa-strict-encodings-and-typed-scalar.md) - decouples default native ECDSA proofs from `x962Hybrid` by moving `0x06`/`0x07` hybrid decoding into `ecdsa::legacy` (`x962Hybrid` remains needed for the shipped legacy proofs)
+- [Restrict native agreement and HPKE peer keys to strict standard EC encodings](/quest/m4/api-cleanup/agreement-and-hpke-strict-encodings.md) - decouples default native ECDH and HPKE proofs from `x962Hybrid` by moving `0x06`/`0x07` hybrid decoding into `agreement::legacy` and `hpke::legacy` (`x962Hybrid` remains needed for the shipped legacy proofs)
