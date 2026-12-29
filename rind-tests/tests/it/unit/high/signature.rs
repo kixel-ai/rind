@@ -459,6 +459,26 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
     );
 }
 
+// A caller generic over the parameter set may rely on the auto traits of every
+// ML-DSA key and signature. Compiling it is the test.
+#[test]
+#[cfg(feature = "ml-dsa")]
+fn ml_dsa_generic_auto_traits() {
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+
+    fn all<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe>() {}
+    fn every<P: ParameterSet>() {
+        all::<ml_dsa::PublicKey<P>>();
+        all::<ml_dsa::KeyPair<P>>();
+        all::<ml_dsa::Signer<'_, P>>();
+        all::<ml_dsa::Verifier<'_, P>>();
+        all::<ml_dsa::Signature<P>>();
+    }
+    every::<MlDsa44>();
+    every::<MlDsa65>();
+    every::<MlDsa87>();
+}
+
 #[test]
 fn ecdsa_cloned_public_key_outlives_signer() {
     for signing in ECDSA_SIGNING {

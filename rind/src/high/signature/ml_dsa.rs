@@ -4,18 +4,23 @@
 //! type.
 
 use core::fmt;
+use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, Type, pkix};
 use crate::high::{pkcs8, spki};
 use crate::low;
-use crate::mid::mldsa::{self, MlDsa44, MlDsa65, MlDsa87, Params};
+use crate::mid::mldsa::{self, MlDsa44, MlDsa65, MlDsa87, Operations};
 
 /// An ML-DSA parameter set, as FIPS 204 standardises them: [`MlDsa44`],
 /// [`MlDsa65`], or [`MlDsa87`], which fixes the sizes of its keys and
 /// signatures.
-pub trait ParameterSet: Params {
+///
+/// [`PublicKey`], [`KeyPair`], [`Signer`], [`Verifier`] and [`Signature`]
+/// implement [`UnwindSafe`] and [`RefUnwindSafe`] for any `P: ParameterSet`.
+/// The trait itself imposes neither bound on `P`.
+pub trait ParameterSet: Operations {
     #[doc(hidden)]
     const ALGORITHM: Algorithm;
 }
@@ -424,6 +429,33 @@ impl<P: ParameterSet> fmt::Debug for Signature<P> {
         f.debug_tuple("Signature").field(&self.as_ref()).finish()
     }
 }
+
+// Every set's keys and signatures hold only owned data, whose one interior
+// mutability, a public key's kept expansion, is set whole or not at all, so a
+// panic leaves none half-changed behind a shared borrow. `Params` cannot say so
+// for a generic caller, since Aeneas translates no supertrait that is one of
+// these two. `Signer` and `Verifier` hold the keys below, so they have both.
+macro_rules! unwind_safe {
+    ($($type:ident),*) => {$(
+        impl<P: ParameterSet> UnwindSafe for $type<P> {}
+        impl<P: ParameterSet> RefUnwindSafe for $type<P> {}
+    )*};
+}
+unwind_safe!(PublicKey, KeyPair, Signature);
+
+// What the impls above claim holds of each set's own types, which carry no such
+// impl.
+const _: () = {
+    const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
+    macro_rules! held {
+        ($($set:ty),*) => {$(
+            unwind_safe::<mldsa::PublicKey<$set>>();
+            unwind_safe::<mldsa::KeyPair<$set>>();
+            unwind_safe::<<$set as mldsa::Params>::Signature>();
+        )*};
+    }
+    held!(MlDsa44, MlDsa65, MlDsa87);
+};
 
 /// An ML-DSA private key's 32-byte seed, wiped on drop.
 pub struct Seed([u8; mldsa::SEED_LEN]);

@@ -44,20 +44,10 @@ def without_doc(block):
 
 def target(types, funs, dest):
     """A target's own translation, or `ReuseCache`."""
-    files = {"Types": name_byte_arrays(types), "Funs": without_iter_mut(funs, dest)}
+    files = {"Types": types, "Funs": without_iter_mut(funs, dest)}
     if dest.name == "Portable":
         files["Funs"], files["Curves/Funs"] = split_agreement(files["Funs"])
     return files
-
-
-def name_byte_arrays(types):
-    """Aeneas names all three of ML-DSA's `Params` bounds on its encodings
-    `utilByteArrayInst`, which Lean refuses as duplicate fields, so name each
-    after its type. The translation still reads them by that name, which
-    `FunsExternal` resolves by the array's type.
-    See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields"."""
-    return re.sub(r"^  utilByteArrayInst : mid\.util\.ByteArray Self_([A-Za-z]*)$",
-                  r"  utilByteArray\1Inst : mid.util.ByteArray Self_\1", types, flags=re.M)
 
 
 ITER_MUT = re.compile(r"^/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> "
@@ -173,7 +163,8 @@ def family(translation, types, funs, base):
     opened below this family's, so a name the family leaves to it resolves there.
     """
     name = translation.part
-    types = name_byte_arrays(types)
+    if name == "MlDsa":
+        types, funs = name_byte_arrays(types, funs)
     if name in ("MlKem", "XWing", "Setup"):
         types, funs = name_algorithm_bounds(types, funs, name)
     files = {"Types": without_shared(translation, "Types", types, base), "Funs": without_shared(translation, "Funs", funs, base)}
@@ -186,6 +177,35 @@ def family(translation, types, funs, base):
         # `Edwards` does for `Edwards32`'s, and nothing reads this family's.
         files["Types"] = re.sub(r"^@\[discriminant [a-z0-9]*\]\n", "", files["Types"], flags=re.M)
     return files
+
+
+def name_byte_arrays(types, funs):
+    """Aeneas names all three of ML-DSA's `Params` bounds on its encodings
+    `utilByteArrayInst`, which Lean refuses as duplicate fields, so name each
+    after its type, in the structure and in each impl, which list them in one
+    order; Lean checks each impl's against its type. The generic code still reads
+    them by that name, which `FunsExternal` resolves by the array's type.
+    See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields"."""
+    names = []
+
+    def rename(match):
+        names.append(f"utilByteArray{match[1]}Inst")
+        return f"  {names[-1]} : mid.util.ByteArray Self_{match[1]}"
+
+    types = re.sub(r"^  utilByteArrayInst : mid\.util\.ByteArray Self_([A-Za-z]*)$", rename, types, flags=re.M)
+    impls = re.compile(r"(?:^  utilByteArrayInst := .*\n)+", re.M)
+
+    def impl(match):
+        fields = match[0].splitlines()
+        if len(fields) != len(names):
+            raise Failed(f"MlDsa/Funs.lean: a Params impl has {len(fields)} ByteArray bounds, not {len(names)}")
+        return "".join(f"{field.replace('utilByteArrayInst', name, 1)}\n" for name, field in zip(names, fields))
+
+    # ML-DSA-44's, -65's, and -87's.
+    funs, count = impls.subn(impl, funs)
+    if count != 3:
+        raise Failed(f"MlDsa/Funs.lean has {count} Params impls, not 3")
+    return types, funs
 
 
 def name_algorithm_bounds(types, funs, name):

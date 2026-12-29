@@ -17,7 +17,7 @@ Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong Ae
 Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
 Rind.Aarch64 FunsExternal GcmSealer GhashPmull Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeHacl
-Rind.Aarch64 KeccakDispatch KeyLoad Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaRoutines MlDsaSignApi MlDsaSignFips
+Rind.Aarch64 KeccakDispatch KeyLoad Md5 MlDsaKeyPair MlDsaKeygen MlDsaParams MlDsaRoutines MlDsaSignApi MlDsaSignFips
 Rind.Aarch64 MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
 Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agree P256Agreement P256Decompress
 Rind.Aarch64 P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Ecdsa
@@ -76,9 +76,9 @@ Rind.Mcu.Hash FunsExternal
 Rind.Mcu.Symmetric Funs Types TypesExternal
 Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
 Rind.Portable Blockwise ChaCha20 CipherConstants DerLink DigestAlgorithm DigestApi DigestDispatch Entry Funs
-Rind.Portable FunsExternal GcmSealer GhashFold Hkdf Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair
-Rind.Portable MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi
-Rind.Portable MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch
+Rind.Portable FunsExternal GcmSealer GhashFold Hkdf Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaKeyPair
+Rind.Portable MlDsaKeygen MlDsaNatural MlDsaParams MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips
+Rind.Portable MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch
 Rind.Portable RsaPublic Sha Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks Types
 Rind.Portable TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Aes Funs Types
@@ -100,8 +100,8 @@ Rind.X86_64 AesQuicDispatch AwsLc Blockwise ChaCha20 ChaCha20Cipher ChaCha20Poly
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Separate CipherBytes CipherConstants DerLink
 Rind.X86_64 DigestAlgorithm DigestApi DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Ifma Funs
 Rind.X86_64 FunsExternal GcmSealer GhashClmul Hkdf Hmac HmacApi
-Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeHacl KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaApi MlDsaKeyPair
-Rind.X86_64 MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaTables MlDsaVerify MlDsaVerifyFips
+Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeHacl KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaKeyPair
+Rind.X86_64 MlDsaKeygen MlDsaNatural MlDsaParams MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaTables MlDsaVerify MlDsaVerifyFips
 Rind.X86_64 MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly
 Rind.X86_64 MlKemRoutines MlKemTables P256 P256Agree P256Agreement P256Decompress P256Ecdsa P256Field
 Rind.X86_64 P256Signature P384 P384Agreement P384Decompress P384Ecdsa P384Keygen P384Signature P521

@@ -536,8 +536,8 @@ args = [
 # the verification API above them, from a public key's parsing, which hashes
 # it into `tr`, alone or from SPKI, to `mu`, the streaming signer and verifier, and the key pair
 # API's generation, signing, and expanded and PKCS#8 private key loading.
-# These are generic over the parameter set as
-# ML-KEM's are, down to each target's
+# These are generic over the parameter set, whose three impls are translated
+# too, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
@@ -554,8 +554,12 @@ args = [
     "--include crate::high::asn1::pkix::MlDsaPrivateKey",
     "--include crate::high::asn1::pkix::MlDsaSeedAndKey",
     "--include crate::mid::util::ByteArray",
+    "--include crate::mid::util::{impl crate::mid::util::ByteArray for _}",
     "--include crate::mid::rng",
     "--include crate::mid::sha3::SHAKE_256_R_BYTES",
+    # Each parameter set's impls, its `Operations`, `Params`, and arrays'
+    # `ByteArray` among them.
+    "--start-from {impl crate::high::signature::ml_dsa::ParameterSet for _}",
     "--start-from crate::mid::mldsa::keygen",
     "--start-from crate::mid::mldsa::public_key_from_secret",
     "--start-from crate::mid::mldsa::sign_internal",

@@ -318,8 +318,8 @@ to = "Aarch64"
 modules = [
   "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS", "MlDsaHints",
   "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaPack", "MlDsaPackZ", "MlDsaPanicFree",
-  "MlDsaPkcs8", "MlDsaSign", "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify",
-  "MlDsaVerifyFips", "MlDsaW1",
+  "MlDsaParams", "MlDsaPkcs8", "MlDsaSign", "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream",
+  "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
 ]
 use = ["mldsa-simd"]
 
@@ -450,8 +450,8 @@ to = ["Portable", "Armv7"]
 modules = [
   "MlDsa.FunsExternal", "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS",
   "MlDsaHints", "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaNatural", "MlDsaPack",
-  "MlDsaPackZ", "MlDsaPanicFree", "MlDsaPkcs8", "MlDsaPortable", "MlDsaPortableNtt", "MlDsaSign", "MlDsaSignApi",
-  "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
+  "MlDsaPackZ", "MlDsaPanicFree", "MlDsaParams", "MlDsaPkcs8", "MlDsaPortable", "MlDsaPortableNtt", "MlDsaSign",
+  "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
 ]
 use = ["mldsa-simd"]
 edits = [

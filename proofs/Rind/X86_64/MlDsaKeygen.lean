@@ -23,7 +23,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 namespace rind.x86_64
 
 open rind.x86_64.mldsa
-open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaParams MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
 open MlDsaBall MlDsaVerifyFips
 open Fin.CommRing rind.spec.s2n.mldsa
 
@@ -1010,38 +1010,35 @@ theorem keyGen_expandA (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
 /-- ML-DSA-44's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6), and leaves in
 `expanded` what `sign_internal` reads of the private key. -/
 theorem keygen_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1312) (hskl : sk.length = 2560) (hel : expanded.length = 28)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+    mid.mldsa.keygen params44 seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa44 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set h hmcdt params44 _ _ _ _ _ _ _ _ set44 (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa44 b rfl rfl (by decide) pkS skS hgen
 
 /-- ML-DSA-65's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6). -/
 theorem keygen_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1952) (hskl : sk.length = 4032) (hel : expanded.length = 47)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+    mid.mldsa.keygen params65 seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa65 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set h hmcdt params65 _ _ _ _ _ _ _ _ set65 (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa65 b rfl rfl (by decide) pkS skS hgen
 
 /-- ML-DSA-87's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6). -/
 theorem keygen_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 2592) (hskl : sk.length = 4896) (hel : expanded.length = 79)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+    mid.mldsa.keygen params87 seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa87 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set h hmcdt params87 _ _ _ _ _ _ _ _ set87 (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa87 b rfl rfl (by decide) pkS skS hgen
 
 end MlDsaKeygen

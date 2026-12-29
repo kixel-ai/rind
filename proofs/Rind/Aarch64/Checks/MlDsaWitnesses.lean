@@ -76,8 +76,10 @@ import all Rind.FunsExternal
 #check_witness rind.aarch64.MlDsaApi.verify_65_returns using rind.aarch64.witness.dsa.verifyReturns65
 #check_witness rind.aarch64.MlDsaApi.verify_87 using rind.aarch64.witness.dsa.verify87
 #check_witness rind.aarch64.MlDsaApi.verify_87_returns using rind.aarch64.witness.dsa.verifyReturns87
-#check_witness rind.aarch64.MlDsaApi.new_spec using rind.aarch64.witness.dsa.newKey
-#check_witness rind.aarch64.mldsa_public_key_new_panic_free using rind.aarch64.witness.dsa.newKey
+#check_witness rind.aarch64.MlDsaApi.new_44 using rind.aarch64.witness.dsa.newKey44
+#check_witness rind.aarch64.MlDsaApi.new_65 using rind.aarch64.witness.dsa.newKey65
+#check_witness rind.aarch64.MlDsaApi.new_87 using rind.aarch64.witness.dsa.newKey87
+#check_witness rind.aarch64.mldsa_public_key_new_panic_free using rind.aarch64.witness.dsa.newPanicFree
 #check_witness rind.aarch64.mldsa_public_key_from_spki_panic_free using rind.aarch64.witness.dsa.spkiPanicFree
 #check_witness rind.aarch64.mldsa44_verify_panic_free using rind.aarch64.witness.dsa.verifyReturns44
 #check_witness rind.aarch64.mldsa65_verify_panic_free using rind.aarch64.witness.dsa.verifyReturns65
