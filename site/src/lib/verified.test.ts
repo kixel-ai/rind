@@ -102,7 +102,9 @@ test("the target statement keeps hypotheses and nested assignments, and portable
 	expect(generate.statement).toEndWith("error.Error.RngFailed ⦄");
 	const portable = audits.find((a) => a.slug === "sha-3-portable")!;
 	expect(portable.hol_light).toBe("not used");
-	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt"]);
+	// Rind.Exec.Keccak transliterates s2n-bignum's keccak_spec.ml, so s2n-bignum
+	// appears in upstream while HOL Light stays absent.
+	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt", "s2n-bignum"]);
 });
 
 test("the signed declaration is verbatim even with a Markdown fence in its comment", () => {

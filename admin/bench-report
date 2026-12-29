@@ -117,6 +117,7 @@ from lean_foundations import (
     NON_TRIVIAL_HAND_MODELS,
     SPECS_AWAITING_GROUNDING,
     any_target,
+    exempt,
     lean_path,
     lineages,
     signature,
@@ -2129,7 +2130,7 @@ def signed_foundations(theorems, evidence, where):
             "source": record["source"],
         }
         for key, record in sorted(found.items())
-        if "stand_in" not in record
+        if not exempt(record)
     }
 
 
@@ -2196,7 +2197,7 @@ def awaiting_foundations(theorems, evidence):
     changed = edited(found)
     out = {}
     for key, record in sorted(found.items()):
-        if "stand_in" in record:
+        if exempt(record):
             continue
         module, _, declaration = key.partition(":")
         canonical = foundation_sources.name_of(key, record)
