@@ -121,11 +121,14 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 # `thumbv6m` has no count-leading-zeros instruction, so LLVM calls
 # `__clzsi2`, which branches on its operand, for `leading_zeros` and `ilog2`.
 [[public]]
-why = "Counts the leading zeros of the top word of a public RSA modulus, to shift it as division needs, for `PosInt::pub_montifier`."
+why = "Counts leading zeros of public RSA values, to shift them as division needs or size the public RSA exponent encoding."
 [public.functions]
 "<rind::low::posint::PosInt<128>>::pub_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 "rind::low::posint::mul_word_mod" = { "thumbv6m-none-eabi" = "calls __clzsi2 x6" }
 "<rind::mid::rsa_pub::RsaPublicKey>::public_op" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::rsa::VerifyingKey>::component_ranges" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::signature::rsa::PublicKey>::modulus" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::signature::rsa::PublicKey>::exponent" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 
 [[public]]
 why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."

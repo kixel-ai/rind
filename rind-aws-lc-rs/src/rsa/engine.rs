@@ -3,7 +3,6 @@
 use alloc::vec::Vec;
 
 use super::{RsaParameters, RsaSignaturePadding};
-use crate::der;
 use crate::digest::AlgorithmId;
 use crate::error::{KeyRejected, Unspecified, unspecified};
 use crate::refused::{self, Wanted};
@@ -11,7 +10,15 @@ use crate::refused::{self, Wanted};
 /// A public key rind validated.
 #[derive(Clone)]
 pub(crate) struct PublicEngine {
-    rind: rind::rsa::PublicKey,
+    pub(super) rind: rind::rsa::PublicKey,
+}
+
+/// Whether `der` starts with a `SubjectPublicKeyInfo` sequence.
+pub(super) const fn is_spki(der: &[u8]) -> bool {
+    matches!(
+        der,
+        [0x30, 0x81, _, 0x30, ..] | [0x30, 0x82, _, _, 0x30, ..] | [0x30, 0x00..=0x7f, 0x30, ..]
+    )
 }
 
 impl PublicEngine {
@@ -19,7 +26,7 @@ impl PublicEngine {
     /// with a modulus of 1024 to 8192 bits, refusing what AWS-LC's
     /// `RSA_check_key` does, such as an even modulus or an exponent of 1.
     pub(crate) fn from_der(der: &[u8]) -> Result<Self, KeyRejected> {
-        if der::is_spki(der) {
+        if is_spki(der) {
             rind::rsa::PublicKey::from_spki(der)
         } else {
             rind::rsa::PublicKey::from_pkcs1(der)
@@ -46,8 +53,7 @@ impl PublicEngine {
 
     /// The modulus's length in bits.
     pub(super) fn bits(&self) -> Result<u32, Unspecified> {
-        let (n, _) = der::rsa_public_key(self.pkcs1())?;
-        Ok(u32::try_from(der::bits(n))?)
+        Ok(u32::try_from(self.rind.modulus_bits())?)
     }
 
     /// Verifies `signature` over `message` with `params`, whose range the

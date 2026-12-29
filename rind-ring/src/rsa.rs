@@ -63,9 +63,7 @@ impl KeyPair {
     // lengths; ring refuses the rest, and an exponent below 65537, in this
     // order.
     fn new(key: rind::rsa::KeyPair) -> Result<Self, error::KeyRejected> {
-        // rind's encoding of a key it loaded always parses.
-        let public = PublicKey::new(key.public_key().as_ref())
-            .or(Err(error::KeyRejected::invalid_encoding()))?;
+        let public = PublicKey::new(key.public_key());
         // ring's floor counts the modulus's bytes, so it takes 2047 bits.
         if public.modulus_len() < 2048 / 8 {
             return Err(error::KeyRejected::too_small());
@@ -83,7 +81,7 @@ impl KeyPair {
         if p != want {
             return Err(error::KeyRejected::inconsistent_components());
         }
-        if want % 512 != 0 {
+        if !want.is_multiple_of(512) {
             return Err(error::KeyRejected::private_modulus_len_not_multiple_of_512_bits());
         }
         if q != want {
@@ -192,13 +190,12 @@ impl Drop for PublicKey {
 }
 
 impl PublicKey {
-    fn new(der: &[u8]) -> Result<Self, error::Unspecified> {
-        let (n, e) = der::rsa_public_key(der)?;
-        Ok(Self {
-            der: der.into(),
-            n: n.into(),
-            e: e.into(),
-        })
+    fn new(key: &rind::rsa::PublicKey) -> Self {
+        Self {
+            der: key.as_ref().into(),
+            n: key.modulus().into(),
+            e: key.exponent().into(),
+        }
     }
 
     /// The length of the modulus, in bytes.
@@ -206,7 +203,7 @@ impl PublicKey {
         self.n.len()
     }
 
-    // `der::rsa_public_key` returns the modulus without leading zero bytes.
+    // `rind::rsa::PublicKey` returns the modulus without leading zero bytes.
     fn modulus_bits(&self) -> usize {
         8 * self.n.len() - self.n.first().map_or(8, |top| top.leading_zeros() as usize)
     }

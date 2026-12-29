@@ -3093,7 +3093,6 @@ version = "12.1.0"
 dependencies = [
  "aws-lc-rs",
  "jsonwebtoken",
- "pkcs1",
  "rind",
  "rind-test-support",
  "serde_json",

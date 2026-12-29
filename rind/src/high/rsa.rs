@@ -165,6 +165,11 @@ impl VerifyingKey {
         Self::from_unsigned(n, e)
     }
 
+    /// The ranges of the normalized public components in the PKCS#1 encoding.
+    pub(crate) fn component_ranges(&self, der_len: usize) -> [usize; 4] {
+        self.0.component_ranges(der_len)
+    }
+
     /// Loads an RSA public key from its big-endian modulus and exponent,
     /// which may have leading zero bytes, as DER's do when the top bit is set.
     fn from_unsigned(n: &[u8], e: &[u8]) -> Result<Self, Error> {

@@ -49,8 +49,9 @@ impl PssOnly {
             return Err(malformed());
         };
         // `PublicEngine` would take another `SubjectPublicKeyInfo` here.
-        crate::der::rsa_public_key(key).or(Err(malformed()))?;
-        let key = PublicEngine::from_der(key)?;
+        let rind =
+            ::rind::rsa::PublicKey::from_pkcs1(key).map_err(|error| malformed().because(error))?;
+        let key = PublicEngine { rind };
         Ok(Self { key, params })
     }
 
@@ -74,10 +75,12 @@ impl PssOnly {
                 RsaPssSaltLength::Digest => hash.output_len,
                 RsaPssSaltLength::Custom(len) => usize::from(len),
                 RsaPssSaltLength::Max => {
-                    let (n, _) = crate::der::rsa_public_key(self.key.pkcs1())?;
                     // One bit less than the modulus, in whole bytes, less the
                     // hash and two bytes of padding.
-                    let encoded = crate::der::bits(n).saturating_sub(1).div_ceil(8);
+                    let encoded = usize::try_from(self.key.bits()?)
+                        .map_err(|_| Unspecified)?
+                        .saturating_sub(1)
+                        .div_ceil(8);
                     encoded.saturating_sub(hash.output_len).saturating_sub(2)
                 }
             };

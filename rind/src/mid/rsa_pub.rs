@@ -134,6 +134,28 @@ impl RsaPublicKey {
         self.bits
     }
 
+    /// The ranges of the modulus and exponent in the PKCS#1 encoding.
+    // The exponent is public, so its leading-zero count is allowed to branch.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "the validated key bounds keep every DER length and offset in range"
+    )]
+    pub(crate) fn component_ranges(&self, der_len: usize) -> [usize; 4] {
+        let modulus_length = self.modulus_len_bytes();
+        let exponent_bits = u64::BITS - self.e.leading_zeros();
+        let exponent_sign = usize::from(exponent_bits.is_multiple_of(8));
+        let exponent_length = exponent_bits.div_ceil(8) as usize + exponent_sign;
+        let exponent_end = der_len;
+        let exponent_start = exponent_end - exponent_length;
+        let modulus_end = exponent_start - 2;
+        [
+            modulus_end - modulus_length,
+            modulus_end,
+            exponent_start + exponent_sign,
+            exponent_end,
+        ]
+    }
+
     /// m = c ** e mod n
     ///
     /// Constant time in `c`, which is secret when encrypting or checking a
