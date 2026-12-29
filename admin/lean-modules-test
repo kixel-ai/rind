@@ -110,7 +110,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     # This fixture stops before translation and has no theorem inventory.
     shutil.copy2(ROOT / "admin/lean_dependencies.py", root / "admin/real_dependencies.py")
     write(root / "admin/lean_dependencies.py", """import sys
-from real_dependencies import INPUT_PATHSPECS, cargo_inputs
+from real_dependencies import INPUT_PATHSPECS, cargo_inputs, theorem_roots
 if __name__ == "__main__":
     assert sys.argv[1:] in (["--inputs"], ["--committed"])
     print("fixture")
@@ -125,6 +125,8 @@ if __name__ == "__main__":
     write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
+    write(root / "benchmarks/verified/aes.toml", "verified = []\n")
+    write(root / "proofs/required-witnesses.txt", "")
     # Stub the upstream quote checks, and stop at the first step past the checks of
     # the sources, the P-256 table generation.
     for script in ("import-fiat", "import-proof-quotes", "proof-quotes"):
@@ -182,7 +184,7 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/Unrelated.lean", "module\n/- /- nested -/\nimport Rind.Leaf\n-/\n")
     write(root / "proofs/Rind/Old.lean", "module\n")
     write(root / "proofs/Rind/User.lean", "module\nimport Rind.Old\n")
-    write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
+    write(root / "proofs/Rind/Aarch64/Checks/AgreementWitnesses.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
     write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
     write(root / "proofs/Rind/X86_64/AeadDispatch.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n")
@@ -196,10 +198,20 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\nimport Rind.Portable.Entry\n")
     copies()
     shutil.copy2(ROOT / ".gitignore", root)
-    git("add", "proofs", "admin")
+    git("add", "proofs", "admin", "benchmarks")
     git("commit", "-qm", "base")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert not affected("--changed")
+    # A new extra contract selects just its family. The list alone cannot
+    # substitute for the command, even with no surviving affected module.
+    extra = "proofs/required-witnesses.txt"
+    contract = root / "proofs/Rind/Mcu/Checks/HashWitnesses.lean"
+    write(root / extra, "rind.mcu.hash\n")
+    write(contract, "module\n#check_witness rind.mcu.hash using proof\n")
+    assert affected("--changed") == ["Rind.Mcu.Checks.HashWitnesses"]
+    contract.unlink()
+    refused(1, "missing hypothesis witness for rind.mcu.hash")
+    restore(extra)
     write(root / "proofs/Rind/Leaf.lean", "module\n-- edit\n")
     git("commit", "-qam", "edit")
     write(root / "proofs/Rind/New.lean", "module\nimport Rind.Mid\n")
@@ -218,10 +230,10 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n-- edit\n")
     selected = set(affected("--changed"))
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement"} <= selected
-    assert "Rind.Aarch64.Axioms" not in selected
+    assert "Rind.Aarch64.Checks.AgreementWitnesses" in selected
     # What a copy changes is selected though no copy exists on a cold checkout.
-    write(root / "proofs/Rind/Armv7/Axioms.lean", "module\nimport Rind.Armv7.Bignum\n")
-    write(root / "proofs/Rind/Mcu/Axioms.lean", "module\nimport Rind.Mcu.Bignum\n")
+    write(root / "proofs/Rind/Armv7/Checks/BignumWitnesses.lean", "module\nimport Rind.Armv7.Bignum\n")
+    write(root / "proofs/Rind/Mcu/Checks/BignumWitnesses.lean", "module\nimport Rind.Mcu.Bignum\n")
     write(root / "proofs/Rind/Portable/User.lean", "module\nimport Rind.Portable.MlKem.TypesExternal\n")
     git("add", "proofs")
     git("commit", "-qm", "copy fixtures")
@@ -229,7 +241,7 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/Portable/Bignum.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
     assert {"Rind.Armv7.Bignum", "Rind.Mcu.Bignum"} <= selected
-    assert {"Rind.Armv7.Axioms", "Rind.Mcu.Axioms"}.isdisjoint(selected)
+    assert {"Rind.Armv7.Checks.BignumWitnesses", "Rind.Mcu.Checks.BignumWitnesses"} <= selected
     write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
     assert "Rind.Armv7.MlKem.TypesExternal" in selected
@@ -674,6 +686,22 @@ if __name__ == "__main__":
         else:
             assert result.returncode == 1 and error in result.stderr, result
 
+    # Neither a comment nor an explicit boundary check proves joint satisfiability.
+    manifest = root / "benchmarks/verified/aes.toml"
+    before = manifest.read_text()
+    write(manifest, '[[verified]]\nlibrary = "rind"\ntheorems = ["rind.test.contract"]\n')
+    family = root / "proofs/Rind/Armv7/Checks/TestWitnesses.lean"
+    witness = "#check_witness rind.test.contract using proof"
+    write(family, f"module\n{witness}\n")
+    heartbeat()
+    write(family, f"module\n/-\n{witness}\n-/\n#check_spec_boundary rind.test.contract\n")
+    heartbeat(error="missing hypothesis witness for rind.test.contract")
+    write(manifest, before)
+    write(root / "proofs/required-witnesses.txt", "rind.test.contract\n")
+    heartbeat(error="missing hypothesis witness for rind.test.contract")
+    write(root / "proofs/required-witnesses.txt", "")
+    family.unlink()
+
     write(root / new_proof, "set_option maxHeartbeats 2000000 in\n")
     heartbeat()  # Untracked files are outside the budget check.
     git("add", new_proof)
@@ -823,15 +851,17 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     goals = "proofs/Rind/Goals.lean"
     goal_text = "module\nnamespace A\nsection\nend\ndef Term : Prop := True\nend A\nnamespace B\nsection\nend\ndef Term : Prop := True\nend B\n"
     write(root / goals, goal_text)
-    original = "module\nimport Rind.Goals\nnamespace Example\nopen A\ndef Alias := (Term)\ntheorem keep : True := trivial\ntheorem also : let x := (Alias); x := trivial\n"
+    original = "module\nimport Rind.Goals\nnamespace rind.example\nopen A\ndef Alias := (Term)\ntheorem keep : True := trivial\ntheorem also : let x := (Alias); x := trivial\n"
     copied_original = "module\nnamespace rind.x86_64\ntheorem copied : True := trivial\n"
     chacha_original = "module\nnamespace rind.x86_64\ndef Goal : Prop := True\ntheorem chacha20_poly1305_new : (Goal) := trivial\n"
     write(root / pinned, original)
     write(root / copied_pinned, copied_original)
     write(root / chacha_source, chacha_original)
-    pins = ["Example.keep", "Example.also", "rind.aarch64.copied", "rind.armv7.copied", "rind.aarch64.aes_gcm_new",
+    pins = ["rind.example.keep", "rind.example.also", "rind.aarch64.copied", "rind.armv7.copied", "rind.aarch64.aes_gcm_new",
             "rind.x86_64.chachaapi.chacha20_poly1305_new"]
-    write(root / "benchmarks/verified/aes.toml", f"[[verified]]\ntheorems = {json.dumps(pins)}\n")
+    write(root / "benchmarks/verified/aes.toml", f'[[verified]]\nlibrary = "rind"\ntheorems = {json.dumps(pins)}\n')
+    checks = "proofs/Rind/X86_64/Checks/TestWitnesses.lean"
+    write(root / checks, "module\n" + "".join(f"#check_witness {name} using proof\n" for name in pins))
 
     from lean_dependencies import summary_text
 
@@ -843,7 +873,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     # Start with no unrelated diffs from the extraction and heartbeat fixtures.
     git("add", "benchmarks", "proofs", "rind")
     git("commit", "-qm", "pinned theorems")
-    for old, new in (("namespace Example", "namespace Other"), ("theorem keep", "private theorem keep"),
+    for old, new in (("namespace rind.example", "namespace Other"), ("theorem keep", "private theorem keep"),
                      ("theorem keep", "theorem Nested.keep"), ("theorem keep", "theorem renamed")):
         write(root / pinned, original.replace(old, new))
         assert "verdicts-full" in select()["check"], new
@@ -907,18 +937,18 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     missing = subprocess.run([*check, "--changed", "HEAD"], cwd=root, capture_output=True, text=True)
     assert missing.returncode == 1 and "Rind.X86_64.ChaCha20Poly1305Api, which copy 3," in missing.stderr, missing
     restore(chacha_source)
-    record("Example.also")
+    record("rind.example.also")
     assert select()["policy"] == [snapshot]
     restore(snapshot)
     # A valid checksum is no evidence that the diff replays the edited entry.
     write(root / pinned, original.replace(":= trivial", ":= by trivial"))
-    record(*pins, changed=["Example.keep"])
+    record(*pins, changed=["rind.example.keep"])
     found = select()
-    assert found["check"] == ["verdicts-delta"] and found["refresh"] == ["Example.keep"], found
-    record(*pins, changed=["Example.keep", "rind.aarch64.copied"])
+    assert found["check"] == ["verdicts-delta"] and found["refresh"] == ["rind.example.keep"], found
+    record(*pins, changed=["rind.example.keep", "rind.aarch64.copied"])
     found = select()
     assert found["check"] == ["verdicts-full"] and not found["policy"], found
-    assert found["refresh"] == ["Example.keep", "rind.aarch64.copied"], found
+    assert found["refresh"] == ["rind.aarch64.copied", "rind.example.keep"], found
     record(*pins, inputs="1")
     assert select()["policy"] == [snapshot]
     record(*pins)
@@ -927,7 +957,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     assert select()["policy"] == [snapshot]
     write(root / snapshot, json.dumps(raw | {"extra": "out of band"}))
     assert select()["policy"] == [snapshot]
-    raw["theorems"]["Example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
+    raw["theorems"]["rind.example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
     write(root / snapshot, summary_text(raw["inputs"], raw["theorems"]))
     assert select()["policy"] == [snapshot]
     restore(pinned)

@@ -58,7 +58,7 @@ test("a shared entry lists each generated target", () => {
 	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
 });
 
-test("every full Rind proof has an audit with its target guards and signed source", () => {
+test("every full Rind proof has an audit with its kernel verdicts and signed source", () => {
 	const full = proofs.filter((p) => p.status === "full");
 	expect(audits.map((a) => a.index)).toEqual(full.map((p) => p.index));
 	expect(new Set(audits.map((a) => a.slug)).size).toBe(full.length);
@@ -74,9 +74,9 @@ test("every full Rind proof has an audit with its target guards and signed sourc
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
 			expect(t.module.split(".")[1].toLowerCase()).toBe(arch);
-			expect(t.link.toLowerCase()).toContain(`/proofs/rind/${arch}/axioms.lean#l`);
+			expect(t.link).toContain("/benchmarks/lean-proofs.json#L");
 			if (arch !== "x86_64") expect(t.link).not.toContain("X86_64/");
-			for (const [url, expected] of [[t.link, `'${t.name}'`], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
+			for (const [url, expected] of [[t.link, JSON.stringify(t.name)], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
 				const [file, line] = url.split("/blob/main/")[1].split("#L");
 				expect(read(file).split("\n")[Number(line) - 1]).toContain(expected);
 				expect(page).toContain(url);

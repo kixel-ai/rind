@@ -64,12 +64,17 @@ structure Checked where
   inspected : NameSet := {}
   deriving Inhabited
 
-initialize checked : EnvExtension Checked ← registerEnvExtension (pure {})
+-- Export only successful checks for olean-audit. An imported module's
+-- witnesses and traversal cache never discharge checks in this module.
+private initialize checked : SimplePersistentEnvExtension Name Checked ←
+  registerSimplePersistentEnvExtension {
+    name := `rind.witness.checked
+    addImportedFn := fun _ => {}
+    addEntryFn := fun s thm => { s with witnesses := s.witnesses.insert thm }
+  }
 
-register_option rind.requireWitness : Bool := {
-  defValue := false
-  descr := "require a checked hypothesis witness before each theorem's axiom pin in this module"
-}
+def hasWitness (env : Environment) (thm : Name) : Bool :=
+  (checked.getState env).witnesses.contains thm
 
 /-- Whether `c` is an axiom. Across modules an imported theorem or opaque
 constant reads as an axiom too, so this asks whether `c` depends on itself,
@@ -82,20 +87,6 @@ def isTheorem (c : Name) : MetaM Bool := do
   let info ← getConstInfo c
   if info.isTheorem then return true
   return info.isAxiom && !(← isAxiom c) && (← isProp info.type)
-
-@[command_elab Lean.Parser.Command.printAxioms]
-def checkAxiomPin : Command.CommandElab := fun stx => do
-  let `(#print axioms $id) := stx | throwUnsupportedSyntax
-  let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let state := checked.getState (← getEnv)
-  -- Direct axiom pins record the assumptions themselves. Some inventories
-  -- also pin theorems for which they do not yet require witnesses.
-  unless state.witnesses.contains decl || (← Command.liftCoreM (isAxiom decl)) do
-    if rind.requireWitness.get (← getOptions) then
-      throwErrorAt id "missing hypothesis witness for {decl}"
-    let inspected ← Command.liftCoreM <| checkSpecBoundary decl state.inspected
-    modifyEnv fun env => checked.setState env { state with inspected }
-  Command.elabPrintAxioms stx
 
 /-- Chase aliases of contracts such as `VG.ConstantTime`. Stop at the
 postcondition itself. The quantifiers implementing weakest preconditions,
@@ -141,9 +132,9 @@ partial def resultFields (e : Expr) : MetaM (Array Expr) := do
   unless args.size == info.numParams + info.numFields do throwError "unsaturated constructor {e}"
   return (← (args.extract info.numParams args.size).mapM resultFields).flatten
 
-/-- Unfold wrappers so the pin records the actual calls, successful return
+/-- Unfold wrappers to check the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/
-partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
+partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Unit := do
   let e ← whnf p
   let fn := e.getAppFn
   let args := e.getAppArgs
@@ -151,10 +142,10 @@ partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
     let pred := args[1]!
     let name := if pred.isLambda then pred.bindingName! else `result
     withLocalDeclD name args[0]! fun x => do
-      let body ← outsideFact (pred.beta #[x]) (vars.push x)
-      mkAppM ``Exists #[← mkLambdaFVars #[x] body]
+      outsideFact (pred.beta #[x]) (vars.push x)
   else if vars.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
-    return mkApp2 fn (← outsideFact args[0]!) (← outsideFact args[1]!)
+    outsideFact args[0]!
+    outsideFact args[1]!
   else
     let_expr Eq _ lhs rhs := e | throwError "expected an outside return fact at {e}"
     let some call := lhs.getAppFn.constName? | throwError "expected an opaque external check at {lhs}"
@@ -166,26 +157,25 @@ partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
     unless external || model.isSome do
       throwError "{call} is not marked by a witness command, so no witness may assume what it returns"
     -- Witness commands mark opaque declarations only. One reads as an axiom
-    -- unless the pin file imports its module with `import all`.
+    -- unless the witness file imports its module with `import all`.
     unless (← getConstInfo call) matches .opaqueInfo _ do
       let some mod ← findModuleOf? call | throwError "unknown module for {call}"
       throwError "import all {mod} so {call} retains its opaque definition"
     if vars.isEmpty then
-      if lhs.isConst && model.any rhs.getAppFn.isConstOf then return e
+      if lhs.isConst && model.any rhs.getAppFn.isConstOf then return
       -- Allocation success and refusal are both observable outside choices.
-      if external && (rhs.isConstOf ``true || rhs.isConstOf ``false) then return e
+      if external && (rhs.isConstOf ``true || rhs.isConstOf ``false) then return
     unless external do throwError "expected {call} to equal its model at {e}"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
     let fields ← resultFields result
     unless fields.size == vars.size && vars.all fields.contains do
       throwError "expected a return pattern binding exactly its existential fields at {e}"
-    return e
 
 declare_syntax_cat witness_axioms
 syntax " with " "[" ident,* "]" : witness_axioms
 
 /-- Check a named proof against the pinned theorem's actual binders. Any axiom
-beyond the theorem's pins and Lean's logic must be listed explicitly. -/
+beyond the theorem's dependencies and Lean's logic must be listed explicitly. -/
 elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)? :
     command => Command.liftTermElabM do
   let goal ← hypotheses id
@@ -193,9 +183,9 @@ elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)?
   let proof ← realizeGlobalConstNoOverloadWithInfo proofId
   let decl ← getConstInfo proof
   unless ← isTheorem proof do throwErrorAt proofId "expected a witness theorem"
-  let facts ← forallTelescope decl.type fun args result => do
+  forallTelescope decl.type fun args result => do
     unless ← isDefEq result goal do throwErrorAt proofId "witness does not establish the hypotheses of {thm}"
-    args.mapM fun arg => do
+    for arg in args do
       let ty ← inferType arg
       unless ← isProp ty do throwErrorAt proofId "witness takes a data argument of type {ty}"
       outsideFact ty
@@ -215,9 +205,7 @@ elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)?
   unless pinned.size == extra.size do throwErrorAt proofId "duplicate witness axiom pin"
   let state := checked.getState (← getEnv)
   let inspected ← checkSpecBoundary thm state.inspected
-  modifyEnv fun env => checked.setState env { witnesses := state.witnesses.insert thm, inspected }
-  let dependencies := if extra.isEmpty then m!"" else m!"; additional axioms: {extra.toList}"
-  logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}{dependencies}"
+  modifyEnv fun env => checked.addEntry (checked.setState env { state with inspected }) thm
 
 end
 

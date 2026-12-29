@@ -104,7 +104,7 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
   for thm in theorems do
     unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
 
-/-- Run once in each architecture's axiom audit, where all its rules are visible.
+/-- Run once in each architecture's `Boundary.Inventory`, which imports every exempt rule.
 A single family's boundary imports only the rules it checks. -/
 def checkExemptions (exempt : List Exemption) (rulePrefix : Name) : MetaM Unit := do
   for e in exempt do

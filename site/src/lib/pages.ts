@@ -101,7 +101,7 @@ export function auditMarkdown(a: verified.Audit, checked = verified.replay): str
 		] : []),
 		...a.theorems.flatMap((t) => [
 			`### \`${t.name}\``,
-			`[Target axiom check](${t.link}) · [${t.template ? "Shared template" : "Source"}](${t.source}) ${t.template ? "copied to" : "in"} \`${t.module}\``,
+			`[Kernel replay verdict](${t.link}) · [${t.template ? "Shared template" : "Source"}](${t.source}) ${t.template ? "copied to" : "in"} \`${t.module}\``,
 			lean(t.statement),
 		]),
 		"## Human-reviewed foundations",

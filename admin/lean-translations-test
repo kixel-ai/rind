@@ -182,7 +182,8 @@ with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: 
     modules, checks, builds, policy, _, _ = affected("HEAD")
 assert not policy and "verdicts-delta" in checks, (policy, checks)
 assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
-assert {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)
+assert "Rind.X86_64.Checks.GcmWitnesses" in modules
+assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)
 assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
         "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
 translated = translations(*modules, *builds)

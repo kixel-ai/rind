@@ -62,9 +62,9 @@ def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS
 
 def kernel_replay(options):
     """Replay the declarations of the modules the proofs build from this repository
-    through a fresh copy of Lean's kernel, as `admin/kernel-replay.lean` describes,
-    so the axioms `#print axioms` pins in each `Rind/<Arch>/Axioms.lean` rest on
-    what the kernel accepted, not on the environment elaboration built.
+    through a fresh copy of Lean's kernel, as `admin/kernel-replay.lean` describes.
+    Check the axiom allowlist and record dependencies from the declarations
+    the kernel accepted.
 
     Those modules are the default targets' (`Rind`'s), and those of `proofs/`'s
     other libraries and of the packages it requires by path (verified-garbage's)
@@ -196,6 +196,7 @@ OLEAN_REJECTED = (
     "ImplementedBy: implemented_by slow", "TrustCompiler: trusted uses Lean.trustCompiler",
     "Module: implemented_by slow", "Module: csimp useFast", "Module: extern external",
     "Module: specialized is not a theorem", "Module: export exported", "Module: init state", "Module: partial loop",
+    "Module: missing hypothesis witness for rind.test.contract",
     "Module: helper._unsafe_rec is reserved", "Module: impostor._unsafe_rec is reserved",
     "Module: unsafe Fake.ctorIdx._impl",
     "Module: nativeOne._native.native_decide.ax_", "Module: nativeTwo._native.decide.ax_",
@@ -213,6 +214,9 @@ def olean_audit_fixtures():
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
     if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
         raise Failed("the .olean audit rejected the pinned fixture", status)
+    witnesses = directory / "witnesses"
+    witnesses.write_text(f"{library}.Module rind.test.contract\n")
+    audit.extend(["--witnesses", witnesses])
     rejected = directory / "rejected"
     with open(rejected, "wb") as errors:
         status = fixture_lean(directory, [*audit, *(f"{library}.{name}" for name in ("ImplementedBy", "TrustCompiler", "Module"))],

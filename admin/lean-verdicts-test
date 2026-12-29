@@ -234,6 +234,8 @@ class Changed(unittest.TestCase):
             ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", within=["C"])]), "+ assumes P, proven by rind.prover, within C"),
             ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", parts=[needs("P", "rind.prover")])]), "assumes differ only in structure"),
             ("rind.other", proof("Rind.Old"), "+ blockers Rind.Old"),
+            ("rind.other", proof() | {"hol_axioms": ["rind.aarch64.bignum_eq_spec_generated"]},
+             "+ hol_axioms rind.aarch64.bignum_eq_spec_generated"),
             ("rind.prover", proof(), "- blockers Rind.Old"),
         ]:
             with self.subTest(line=line):
