@@ -462,7 +462,7 @@ copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA
 ChaCha20-Poly1305 seal and open, with the ChaCha20 and Poly1305 routines they call, its x86_64
 ChaCha20 from 65 bytes on AVX2 and AVX-512 VL, its aarch64 ChaCha20 from 192 bytes on SVE2
 and 256 bytes on NEON alone, its scrubbing x86_64 streaming Poly1305 update for AVX2 and AVX-512
-IFMA, which `aead::Sealer` runs on the whole blocks of a piece of 512 bytes or more, its
+IFMA, which `aead::Sealer` and associated data in more than one part run on the whole blocks of a piece of 512 bytes or more, its
 x86_64 X25519 and Ed25519 for AVX-512 IFMA, with the SHA-512 and field and point routines they
 call, and the X25519 exchange among them re-encoded for AVX-IFMA by
 `admin/avx-ifma`, its x86_64 RSA public operation and CRT for AVX-512 IFMA, with the

@@ -100,7 +100,7 @@ open rind.armv7
   with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #check_witness rind.armv7.aes_header_new using rind.armv7.witness.aes.headerNew
-#check_witness rind.armv7.aes_header_mask using rind.armv7.witness.aes.cipherBlock
+#check_witness rind.armv7.aes_header_mask using rind.armv7.witness.aes.headerMask
   with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #check_witness rind.armv7.mode_key_new using rind.armv7.witness.aes.modeNew

@@ -46,6 +46,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : ke
     sha3_keccak_f1600_spec_generated,
     sysv_x86_64_call.keccak,
     vg_mlkem768_check_ek_ffi]
+#check_witness rind.x86_64.XWing.xwing_parse_ciphertext using rind.x86_64.witness.xwingParseCiphertext
 #check_witness rind.x86_64.XWing.xwing_encapsulate using rind.x86_64.witness.xwingEncapsulate with [
     mlkem_basemul_k2_generated,
     mlkem_basemul_k3_generated,

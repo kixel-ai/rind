@@ -63,8 +63,8 @@ execution proofs. `just ci` checks that from the import lines
 
 The ordinary proofs take this execution evidence as `AeadRuns` only as far
 as `Seals` and `Opens`, and as `StreamRuns` only as far as each target's
-`chacha20_apply_keystream`, streaming sealer and, on x86_64, separate
-passes. Each target's generated `VgAeadAudit.lean` and `VgStreamAudit.lean`
+`chacha20_apply_keystream`, streaming sealer, associated data in parts and,
+on x86_64, separate passes. Each target's generated `VgAeadAudit.lean` and `VgStreamAudit.lean`
 match the programs to the registrations' `printed` proofs and apply their
 `functional` proofs. `ChaCha20Poly1305Audit.lean` and `ChaCha20Audit.lean`
 supply that evidence to the wrapper and dispatch theorems.

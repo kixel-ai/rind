@@ -7,9 +7,8 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The rind types the x86_64 translation leaves opaque.
-`Rind.X86_64.QuicDispatch` and `Rind.X86_64.DigestDispatch` model
-`ZeroableRef` and `Ops`, `Rind.X86_64.DigestAlgorithm` `Algorithm`, and
-`Rind.X86_64.SimdTypes` `__m128i`. -/
+`Rind.X86_64.DigestDispatch` models `ZeroableRef` and `Ops`,
+`Rind.X86_64.DigestAlgorithm` `Algorithm`, and `Rind.X86_64.SimdTypes` `__m128i`. -/
 
 namespace rind.x86_64
 

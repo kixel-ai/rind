@@ -47,7 +47,7 @@ and Dart callers to a maintained provider for their algorithms.
 
 | aws-lc-rs | rind |
 |---|---|
-| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static` |
+| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static`, but for `aead` and `aead::quic`, whose keys take the algorithm as a type, such as `aead::Key<Aes128Gcm>` |
 | A `&dyn SecureRandom` argument | none: rind draws through getrandom, from the system's random source by default (see [rand](#rand)) |
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
@@ -96,10 +96,10 @@ and Dart callers to a maintained provider for their algorithms.
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly |
+| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly. For an `aead` or `aead::quic` key, `alg` is the key's type: `prk.expand(info, PhantomData::<aead::Key<Aes128Gcm>>)` |
 | `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs |
-| your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
-| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the corresponding AEAD, QUIC, HMAC, or HKDF algorithm reference |
+| your own `KeyType` | none: it is sealed, for an `aead` or `aead::quic` key's `PhantomData`, or an `hmac` or `hkdf` algorithm |
+| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the AEAD or QUIC key's `PhantomData`, or the HMAC or HKDF algorithm reference |
 | `Salt::from(okm)` | none |
 | `Salt::algorithm()`, `Okm::len()`, `Algorithm::hmac_algorithm()` | none |
 
@@ -128,27 +128,28 @@ secret or associated data. PBKDF2 stays, for formats that call for it.
 
 | aws-lc-rs | rind |
 |---|---|
-| `LessSafeKey::new(UnboundKey::new(&alg, key)?)` | `Key::new(&alg, key)?` |
+| `LessSafeKey::new(UnboundKey::new(&AES_128_GCM, key)?)` | `Key::<Aes128Gcm>::new(key)`, with `key: &[u8; 16]`, so it cannot fail. For a key that arrives as a slice, `key.try_into()?` checks its length |
+| An algorithm picked at run time | an enum of your own over the `Key<A>`s you support, so the program links no others, and code generic over `A: Algorithm` below it |
 | ring's `LessSafeKey::clone` | `Key::clone`, which copies the expanded key and wipes the copy on its own drop. aws-lc-rs's `LessSafeKey` has no `clone`, but RustCrypto's AEADs and ring's key do, and code built on them, such as `hpke`, clones keys: without it, the caller would keep the key's bytes to expand it again |
-| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
-| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, aad, in_out)`, with `aad: &[u8]` |
-| `seal_in_place_separate_tag`, `open_in_place` | the same, with `aad: &[u8]` |
-| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, aad, Tag::try_from(tag)?, ciphertext)` |
+| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes. Where the protocol keeps no number, `NonceCounter::new(&iv)` counts from zero: `next()?` gives each nonce once, then fails with `Error::MessageLimitReached` |
+| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, with `aad: &[&[u8]]`, whose parts are authenticated as if joined, so a header in pieces needs no buffer |
+| `seal_in_place_separate_tag` | the same, with `aad: &[&[u8]]` |
+| `open_in_place(nonce, aad, in_out)` | `open_in_place(&nonce, &[aad], in_out)`, with the received nonce's `&[u8; 12]`: only sealing takes a `Nonce`, since only sealing must not repeat one |
+| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(&nonce, &[aad], Tag::try_from(tag)?, ciphertext)` |
 | `open_within(nonce, aad, in_out, range)` | `open_in_place` on the ciphertext's subslice, which leaves the plaintext there rather than moving it to the front |
-| `Aad::from(aad)`, `Aad::empty()` | `aad`, `&[]` |
+| `Aad::from(aad)`, `Aad::empty()` | `&[aad]`, `&[]` |
 | `Nonce::assume_unique_for_key` | the same |
 | `Nonce::try_assume_unique_for_key`, `Nonce::from` | `assume_unique_for_key`, given a `[u8; 12]` |
 | `Tag`, ring's `Tag::try_from` | `Tag`, from `TryFrom<&[u8]>`, failing with `Error::WrongLength` |
-| `Algorithm::{key_len, tag_len, nonce_len}` | the same |
-| `algorithm()` on each key | `Key::algorithm()` returns `&'static Algorithm` |
-| `NONCE_LEN`, `MAX_TAG_LEN` | `key.algorithm().nonce_len()` and `key.algorithm().tag_len()` give the lengths for that key |
-| `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the same |
+| `Algorithm::key_len` | `A::KEY_LEN`, of the `Algorithm` trait, and `A::KeyBytes` is an array of that length |
+| `Algorithm::{tag_len, nonce_len}`, `NONCE_LEN`, `MAX_TAG_LEN` | none: every nonce is 12 bytes and every tag 16 |
+| `algorithm()` on each key | none: it is the key's type |
+| `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the types `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm`, `ChaCha20Poly1305` |
 | `AES_128_GCM_SIV`, `AES_256_GCM_SIV` | none; open an issue if needed |
-| none | `Sealer::new(&key, nonce, aad)?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
-| none | `gcm::Key::new(&cipher::AES_128, key, TagLength::Full)?`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, with an `Iv` for the nonce: `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV |
+| none | `Sealer::new(&key, nonce, &[aad])?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
+| none | `gcm::Key::<Aes128Gcm>::new(key, TagLength::Full)`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, sealing with an `Iv` for the nonce, `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV, and opening with the IV's `&[u8]` |
 | `RandomizedNonceKey::new(&AES_256_GCM, key)`, with 96-bit random nonces | `RandomizedNonceKey::new(&key)`, XChaCha20-Poly1305 with 192-bit random nonces, which never collide in practice |
-| `RandomizedNonceKey::{seal_in_place_append_tag, open_in_place}` | the same, with the nonce a `RandomNonce` |
-| `RandomizedNonceKey::seal_in_place_separate_tag` | none |
+| `RandomizedNonceKey::{seal_in_place_append_tag, seal_in_place_separate_tag, open_in_place}` | the same, sealing with `aad: &[&[u8]]` and returning a `RandomNonce`, whose `as_bytes()` opening takes. `RandomNonce::try_from` reads a received one, failing with `Error::WrongLength`, and `open_in_place_separate_tag` opens against a tag kept apart |
 | `TlsRecordSealingKey`, `TlsRecordOpeningKey`, `TlsProtocolId` | `Key`, since rind checks no nonce rules |
 | `open_separate_gather`, `seal_in_place_scatter`, `seal_out_of_place_scatter`, `prepare_nonce`, `SealingKeyPreparedNonce`, `OpeningKeyPreparedNonce`, `seal_in_place` (deprecated) | none |
 | `chacha20_poly1305_openssh::{SealingKey, OpeningKey, KEY_LEN, TAG_LEN}` | none: only SSH transports use it, and rind has no SSH consumer |
@@ -157,10 +158,10 @@ secret or associated data. PBKDF2 stays, for formats that call for it.
 
 | aws-lc-rs | rind |
 |---|---|
-| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::new(&alg, key)`, `prk.expand(info, &alg)` |
+| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::<Aes128Gcm>::new(key)`, which cannot fail, and `prk.expand(info, PhantomData::<HeaderProtectionKey<Aes128Gcm>>)` |
 | `new_mask(sample)?` | `mask(&sample)`, which takes a `[u8; SAMPLE_LEN]` and cannot fail |
 | `Sample`, `Algorithm::sample_len()` | `[u8; SAMPLE_LEN]`, `SAMPLE_LEN` |
-| `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the same |
+| `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the packet key's `A::KEY_LEN`, `Aes128Gcm`, `Aes256Gcm`, `ChaCha20Poly1305`: one type names both of a suite's keys |
 | `HeaderProtectionKey::algorithm()` | none |
 
 ## cipher

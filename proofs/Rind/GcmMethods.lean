@@ -39,4 +39,54 @@ theorem methods_correct (d : Spec) (ctr : U32 → Slice U8 → Result (Slice U8)
   ⟨by decide, fun m c input hm hi => WP.spec_mono
     (hc c input (hi.trans_lt (by decide))) fun _ ho => ctr_output d m _ _ _ hm ho, hg⟩
 
+/-- The counter block of a nonce and a count, as GCM increments it. -/
+def counterQ (nonce : Std.Array U8 12#usize) (c : Nat) : Quad32 :=
+  reverseBytesQuad32 (leBytesToQuad32 (nonce.val.map (·.bv) ++ be32 c))
+
+theorem counterQ_add (nonce : Std.Array U8 12#usize) (c i : Nat) :
+    counterQ nonce ((c + i) % 2 ^ 32) = inc32 (counterQ nonce c) i := by
+  have hn : (nonce.val.map (·.bv)).length = 12 := by simp
+  rw [counterQ, ← inc32_nonce_counter _ hn, reverseBytesQuad32_involutive, counterQ]
+
+theorem be32_from_be_bytes (a : Std.Array U8 4#usize) :
+    be32 (core.num.U32.from_be_bytes a).val = a.val.map (·.bv) := by
+  have ha : (a.val.map (·.bv)).length = 4 := by simp
+  have hv : (core.num.U32.from_be_bytes a).val = ofBe (List.replicate 12 0 ++ a.val.map (·.bv)) := by
+    unfold core.num.U32.from_be_bytes
+    simp only [UScalar.val, BitVec.toNat_cast]
+    rw [toNat_fromBEBytes, ofBe_append]
+    simp [ofBe]
+  rw [hv, be32, be128_ofBe _ (by simp), List.drop_left' (by simp)]
+
+/-- A counter block's first 12 bytes are its nonce, and the last 4 its count. -/
+theorem counterQ_split (nonce : Std.Array U8 12#usize) (c : Std.Array U8 4#usize) (y : Bytes)
+    (h : nonce.val ++ c.val = y) :
+    counterQ nonce (core.num.U32.from_be_bytes c).val = reverseBytesQuad32 (leBytesToQuad32 (y.map (·.bv))) := by
+  rw [counterQ, be32_from_be_bytes, ← List.map_append, h]
+
+/-- SP 800-38A's CTR with a 32-bit count is GCTR from the same block. -/
+theorem aesCtr_gctr (alg : Algorithm) (key : List (BitVec 8)) (nonce : Std.Array U8 12#usize) (c : Nat)
+    (input : List (BitVec 8)) :
+    aesCtr alg key 32 (nonce.val.map (·.bv) ++ be32 c) input =
+      gctrEncrypt (counterQ nonce c) input alg (seqNat8ToSeqNat32LE key) := by
+  have hn : (nonce.val.map (·.bv)).length = 12 := by simp
+  apply eq_gctr _ _ _ _ _ (by simp [aesCtr])
+  intro i hi
+  rw [aesCtr, getElem!_range_map _ hi, be128_ctrBlock _ hn, aesBlock, leQuad32ToBytes_getElem! _ (by omega),
+    ksByte, counterQ, inc32_nonce_counter _ hn]
+
+/-- What a whole message needs of the key's two translated methods: the steps'
+contract under every nonce, and CTR from any counter over up to `cap` bytes,
+by the method for a public counter and the one for a secret counter. -/
+structure Whole (alg : Algorithm) (key : List (BitVec 8)) (cap : Nat)
+    (ctr secret : Std.Array U8 12#usize → U32 → Slice U8 → Result (Slice U8))
+    (ghash : Block → Slice Block → Result Block) : Prop where
+  steps : ∀ nonce aad, Correct ⟨alg, key, nonce, aad⟩ cap (ctr nonce) ghash
+  ctr : ∀ nonce (c : U32) (input : Slice U8), input.length < cap → ctr nonce c input ⦃ out =>
+    out.val.map (·.bv) =
+      gctrEncrypt (counterQ nonce c.val) (input.val.map (·.bv)) alg (seqNat8ToSeqNat32LE key) ⦄
+  secret : ∀ nonce (c : U32) (input : Slice U8), input.length < cap → secret nonce c input ⦃ out =>
+    out.val.map (·.bv) =
+      gctrEncrypt (counterQ nonce c.val) (input.val.map (·.bv)) alg (seqNat8ToSeqNat32LE key) ⦄
+
 end rind.gcm

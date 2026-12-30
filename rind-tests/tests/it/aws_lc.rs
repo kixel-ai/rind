@@ -5,8 +5,8 @@
 
 use rind::Error;
 use rind::aead::{
-    AES_128_GCM, AES_192_GCM, AES_256_GCM, Algorithm, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
-    RandomizedNonceKey, Tag, gcm,
+    Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce, RandomizedNonceKey,
+    Tag, gcm,
 };
 use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
 use rind::cipher::{
@@ -53,19 +53,34 @@ fn check_aes_gcm(
     tag: &[u8],
     valid: bool,
 ) {
+    let check = match key.len() {
+        16 => check_gcm::<Aes128Gcm>,
+        24 => check_gcm::<Aes192Gcm>,
+        32 => check_gcm::<Aes256Gcm>,
+        len => panic!("unexpected AES key length {len}"),
+    };
+    check(test, key, iv, aad, pt, ct, tag, valid);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_gcm<A: gcm::AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+    test: &Test,
+    key: &[u8],
+    iv: &[u8],
+    aad: &[u8],
+    pt: &[u8],
+    ct: &[u8],
+    tag: &[u8],
+    valid: bool,
+) {
     let Some(tag_length) = gcm_tag_length(tag.len()) else {
-        assert!(
-            gcm::Key::new(aes_algorithm(key), key, gcm::TagLength::Full).is_ok(),
-            "{test}"
-        );
         return;
     };
 
-    let ctx = gcm::Key::new(aes_algorithm(key), key, tag_length).unwrap();
-    let iv_ = || gcm::Iv::assume_unique_for_key(iv).unwrap();
+    let ctx = gcm::Key::<A>::new(&key.try_into().ok().unwrap(), tag_length);
     let mut got = ct.to_vec();
     let opened = ctx
-        .open_in_place_separate_tag(iv_(), aad, tag, &mut got)
+        .open_in_place_separate_tag(iv, &[aad], tag, &mut got)
         .map(|pt| pt.to_vec());
     match valid {
         true => assert_eq!(opened.as_deref(), Ok(pt), "{test}"),
@@ -74,7 +89,11 @@ fn check_aes_gcm(
     if valid {
         let mut got = pt.to_vec();
         let sealed = ctx
-            .seal_in_place_separate_tag(iv_(), aad, &mut got)
+            .seal_in_place_separate_tag(
+                gcm::Iv::assume_unique_for_key(iv).unwrap(),
+                &[aad],
+                &mut got,
+            )
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -82,20 +101,14 @@ fn check_aes_gcm(
     let (Ok(nonce), 16) = (<[u8; 12]>::try_from(iv), tag.len()) else {
         return;
     };
-    let algorithm: &Algorithm = match key.len() {
-        16 => &AES_128_GCM,
-        24 => &AES_192_GCM,
-        _ => &AES_256_GCM,
-    };
-    check_aead(test, algorithm, key, nonce, aad, pt, ct, tag, valid);
+    check_aead::<A>(test, key, nonce, aad, pt, ct, tag, valid);
 }
 
 /// Checks an `aead::Key` opens `ct` and `tag` to `pt`, and seals it back, or
 /// for an invalid test refuses it.
 #[allow(clippy::too_many_arguments)]
-fn check_aead(
+fn check_aead<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
     test: &Test,
-    algorithm: &'static Algorithm,
     key: &[u8],
     nonce: [u8; 12],
     aad: &[u8],
@@ -109,11 +122,10 @@ fn check_aead(
         assert_eq!(Tag::try_from(tag).err(), Some(Error::WrongLength), "{test}");
         return;
     }
-    let ctx = Key::new(algorithm, key).unwrap();
-    let nonce = || Nonce::assume_unique_for_key(nonce);
+    let ctx = Key::<A>::new(&key.try_into().ok().unwrap());
     let mut got = ct.to_vec();
     let opened = Tag::try_from(tag).and_then(|tag| {
-        ctx.open_in_place_separate_tag(nonce(), aad, tag, &mut got)
+        ctx.open_in_place_separate_tag(&nonce, &[aad], tag, &mut got)
             .map(|pt| pt.to_vec())
     });
     match valid {
@@ -126,7 +138,7 @@ fn check_aead(
     if valid {
         let mut got = pt.to_vec();
         let sealed = ctx
-            .seal_in_place_separate_tag(nonce(), aad, &mut got)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), &[aad], &mut got)
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -136,12 +148,12 @@ fn check_aead(
 // interface.
 #[test]
 fn aead() {
-    for (file, algorithm) in [
-        ("aes_128_gcm_tests.txt", &AES_128_GCM),
-        ("aes_192_gcm_tests.txt", &AES_192_GCM),
-        ("aes_256_gcm_tests.txt", &AES_256_GCM),
-        ("chacha20_poly1305_tests.txt", &CHACHA20_POLY1305),
-        ("xchacha20_poly1305_tests.txt", &CHACHA20_POLY1305),
+    for file in [
+        "aes_128_gcm_tests.txt",
+        "aes_192_gcm_tests.txt",
+        "aes_256_gcm_tests.txt",
+        "chacha20_poly1305_tests.txt",
+        "xchacha20_poly1305_tests.txt",
     ] {
         for test in tests(&format!("aws-lc/crypto/cipher_extra/test/{file}")) {
             let (key, nonce, aad) = (test.bytes("KEY"), test.bytes("NONCE"), test.bytes("AD"));
@@ -160,18 +172,18 @@ fn aead() {
                 let ctx = RandomizedNonceKey::new(&key.try_into().unwrap());
                 let nonce: [u8; 24] = nonce.try_into().unwrap();
                 let mut sealed = [&ct[..], &tag[..]].concat();
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened.as_deref(), Ok(&pt[..]), "{test}");
                 let mut sealed = [&ct[..], &tag[..]].concat();
                 *sealed.last_mut().unwrap() ^= 1;
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened, Err(Error::DecryptFailed), "{test}");
             } else {
                 let nonce: [u8; 12] = nonce.try_into().unwrap();
-                check_aead(&test, algorithm, &key, nonce, &aad, &pt, &ct, &tag, true);
+                check_aead::<ChaCha20Poly1305>(&test, &key, nonce, &aad, &pt, &ct, &tag, true);
                 let mut bad = tag.clone();
                 bad[0] ^= 1;
-                check_aead(&test, algorithm, &key, nonce, &aad, &pt, &ct, &bad, false);
+                check_aead::<ChaCha20Poly1305>(&test, &key, nonce, &aad, &pt, &ct, &bad, false);
             }
         }
     }

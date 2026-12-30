@@ -33,15 +33,14 @@ key serialization.
 -/
 
 namespace rind.x86_64.setup
--- armv7: open rind.armv7.chacha20poly1305 (JointInputs)
 
 /-- Base mode binds both contexts to the same suite ID and KEM transcript. -/
 def Ready (suite : high.hpke.Suite) (kem : high.hpke.Kem) (ss info : List Byte)
-    (holds : List Byte → aead.Key → Prop) (s : high.hpke.Sealing) (ex : high.hpke.Exporter) : Prop :=
+    (holds : List Byte → kdf.high.hpke.AeadKey → Prop) (s : high.hpke.Sealing) (ex : high.hpke.Exporter) : Prop :=
   let a := suite.kdf.hkdf
   let sid := hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val
   holds (scheduleKey (hmacOf a) (tagLen a) sid ss info
-    (symmetric.aead.Algorithm.key_len suite.aead.algorithm).val) s.key ∧
+    suite.aead.cipher.keyBytes) s.key ∧
   bv s.base_nonce.val = scheduleBaseNonce (hmacOf a) (tagLen a) sid ss info 12 ∧
   s.seq = 0#u64 ∧
   ExporterOf a sid (scheduleExporterSecret (hmacOf a) (tagLen a) sid ss info) ex
@@ -53,7 +52,7 @@ def ExportOnly (k : high.hpke.Kdf) (kem : high.hpke.Kem) (ss info : List Byte)
     (exportOnlySecret (hmacOf k.hkdf) (tagLen k.hkdf) kem.id.val k.id.val ss info) ex
 
 variable {suite : high.hpke.Suite} {kem : high.hpke.Kem} {ss : List Byte}
-  {info : Slice U8} {holds : List Byte → aead.Key → Prop}
+  {info : Slice U8} {holds : List Byte → kdf.high.hpke.AeadKey → Prop}
   {pk : high.hpke.PublicKey} {sk : high.hpke.PrivateKey}
   {enc : high.hpke.EncapsulatedKey} {wire : Slice U8}
 
@@ -68,9 +67,9 @@ conditional so a witness needs neither a successful nor a divergent KEM. -/
 theorem sender_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
     (pk : high.hpke.PublicKey) (info : Slice U8) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.EncapsulatedKey}
-        {holds : List Byte → kdf.aead.Key → Prop},
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
       RunsHmac k.hkdf →
-      HpkeAead aead.algorithm holds →
+      HpkeAead aead.cipher holds →
       info.length ≤ 2 ^ 56 →
       high.hpke.PublicKey.encapsulate pk ⦃ r =>
         ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄ →
@@ -125,7 +124,7 @@ theorem sender_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.
     simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, divergent hd, WP.dspec_div]
 
 theorem sender_new (hr : RunsHmac suite.kdf.hkdf)
-    (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
+    (ha : HpkeAead suite.aead.cipher holds) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PublicKey.encapsulate pk ⦃ r =>
       ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Sender.new suite pk info ⦃ r =>
@@ -137,9 +136,9 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
     (sk : high.hpke.PrivateKey) (enc : high.hpke.EncapsulatedKey) (info : Slice U8)
     (hkem : sk.public.kem.id = enc.kem.id) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
-        {holds : List Byte → kdf.aead.Key → Prop},
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
       RunsHmac k.hkdf →
-      HpkeAead aead.algorithm holds →
+      HpkeAead aead.cipher holds →
       info.length ≤ 2 ^ 56 →
       high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
@@ -217,7 +216,7 @@ theorem recipient_mismatch (he : ∃ e, low.entry.Entry.new_secret = ok e)
     high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
 
 theorem recipient_new (hr : RunsHmac suite.kdf.hkdf)
-    (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
+    (ha : HpkeAead suite.aead.cipher holds) (hi : info.length ≤ 2 ^ 56)
     (hkem : sk.public.kem.id = enc.kem.id)
     (hk : high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄) :
@@ -1003,7 +1002,7 @@ def suiteId (s : high.hpke.Suite) (k : high.hpke.Kem) :=
 
 def firstKey (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :=
   scheduleKey (hmacOf s.kdf.hkdf) (tagLen s.kdf.hkdf) (suiteId s k) ss info
-    (symmetric.aead.Algorithm.key_len s.aead.algorithm).val
+    s.aead.cipher.keyBytes
 
 def firstNonce (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :=
   computeNonce (scheduleBaseNonce (hmacOf s.kdf.hkdf) (tagLen s.kdf.hkdf) (suiteId s k) ss info 12)
@@ -1015,15 +1014,11 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len)
+    (hc : ∀ key k, holds key k → Cipher key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) k
       (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
-      if limit aad.length then r.1 = .Err .WrongLength ∧
-        r.2.1 = s ∧
-        r.2.2.length = buf.length + 16 ∧
-        List.take buf.length r.2.2.val = buf.val ∧
-        List.drop buf.length r.2.2.val = List.replicate 16 0#u8
+      if limit aad.length then r = (.Err .WrongLength, s, buf)
       else ∃ next : U64, next.val = 1 ∧ r.1 = .Ok () ∧
         r.2.1 = {s with sealing := {s.sealing with seq := next}} ∧
         r.2.2.length = buf.length + 16 ∧
@@ -1037,10 +1032,10 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (s : high.hpke.Recipient) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
+    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) (hbuf32 : buf.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len)
+    (hc : ∀ key k, holds key k → Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) k
       (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
@@ -1053,7 +1048,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
       else r.1 = .Err .DecryptFailed ∧ r.2.2 = s ⦄ := by
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
-  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 -/ (hc _ _ hk)
+  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 hbuf32 -/ (hc _ _ hk)
   simp only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add] at hop
   exact hop
 

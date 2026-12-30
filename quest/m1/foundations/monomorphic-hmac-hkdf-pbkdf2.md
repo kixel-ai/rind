@@ -16,7 +16,7 @@ Non-goals: keeping `&'static Algorithm` alongside the typed API (one way to do e
 
 ## Plan
 
-Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) runs immediately in parallel with [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and unblocks [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) directly.
+Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) runs immediately in parallel with monomorphic-aead and unblocks [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) directly.
 
 Decided 2026-12-24 (maintainer, `/quest-plan`):
 
@@ -25,7 +25,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan`):
 
 Amended 2026-12-25 (backlog cleanup):
 
-- ✅ Promote this quest and [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) from `m4/api-cleanup/` into `m1/foundations/` so `AeadDispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire directly in `m1` instead of holding `m1` TLS 1.3 `✓` rows behind `m4`.
+- ✅ Promote this quest and monomorphic-aead from `m4/api-cleanup/` into `m1/foundations/` so `AeadDispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire directly in `m1` instead of holding `m1` TLS 1.3 `✓` rows behind `m4`.
 
 Amended 2026-12-25 (maintainer, `/quest-plan`):
 
@@ -37,7 +37,7 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit):
 
 Amended 2026-12-29 (`/quest-import`, [#3157](https://github.com/kixel-ai/rind/issues/3157), culprit [PR #2659](https://github.com/kixel-ai/rind/pull/2659) `64f3ee349`):
 
-- ✅ Replace `update_parts`'s linear recursion in `rind/src/high/hkdf.rs` with halving recursion `(i, n/2)` / `(i + n/2, n - n/2)` proved via `rind.joinedRange` from `proofs/Rind/Parts.lean` (landed by [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) / [PR #2970](https://github.com/kixel-ai/rind/pull/2970)) inside this quest, bounding stack depth to `<= 64` frames for any `usize` part count while staying Aeneas-translatable under `AeneasVerif/aeneas#1186` and avoiding double 4-target Aeneas extraction (rejected: capping `info.len()`, waiting for `AeneasVerif/aeneas#1186`, or landing a standalone pre-monomorphic fix).
+- ✅ Replace `update_parts`'s linear recursion in `rind/src/high/hkdf.rs` with halving recursion `(i, n/2)` / `(i + n/2, n - n/2)` proved via `rind.joinedRange` from `proofs/Rind/Parts.lean` (landed by monomorphic-aead / [PR #2970](https://github.com/kixel-ai/rind/pull/2970)) inside this quest, bounding stack depth to `<= 64` frames for any `usize` part count while staying Aeneas-translatable under `AeneasVerif/aeneas#1186` and avoiding double 4-target Aeneas extraction (rejected: capping `info.len()`, waiting for `AeneasVerif/aeneas#1186`, or landing a standalone pre-monomorphic fix).
 Implementation steps:
 
 1. **HMAC trait and wiping (`rind/src/high/hmac.rs`):**
@@ -47,7 +47,7 @@ Implementation steps:
 2. **Direct monomorphic HKDF-Expand and safe `Prk` constructor (supersedes per-op `hmac::Ops` fast path):**
    - In `rind/src/high/hkdf.rs` and `rind/src/lib.rs`, make `Salt<H>` wrap `hmac::Key<H>` and `Prk<H>` wrap `hmac::Key<H>`, replace `Prk::<H>::new(&[u8])` with `pub fn from_uniform_bytes(bytes: &H::Output) -> Self` (adding a `compile_fail` doctest confirming `&[0u8; 16]` fails for `Sha256`), and export `rind::hkdf::legacy::prk_from_slice<H: Algorithm>(bytes: &[u8]) -> Prk<H>` for `rind-ring` / `rind-aws-lc-rs`'s `Prk::new_less_safe` parity (routing native callers `rind/src/high/hpke.rs` and `rind-rustls/src/hmac.rs` through `from_uniform_bytes`).
    - Compute each HKDF-Expand block in `Prk::<H>::expand_into` directly on a stack-local concrete `H::Context` initialized from `self.0.inner.resume()`, feeding previous block + `update_parts(info)` + `[counter]`, then finishing directly through `self.0.outer.finish_with(...)` — zero `hmac::Streaming` enum, zero `HmacKey` clone, zero indirect calls, and 100% Aeneas-translatable. Keep `write_blocks` bounded at `<= 255` recursive frames (`rind/src/high/hkdf.rs:101-120,128-145`), and replace `update_parts`'s linear recursion (`rind/src/high/hkdf.rs:158-180`) with halving recursion over `(i, n / 2)` and `(i + n / 2, n - n / 2)` (matching `rind/src/mid/util.rs`'s `total_len_from` from [PR #2970](https://github.com/kixel-ai/rind/pull/2970)) so stack depth is `<= 64` frames for any `usize` part count while staying Aeneas-translatable under `AeneasVerif/aeneas#1186` (`UPSTREAM.md:269`). Add debug-safe large-part-count tests (including 65,536 one-byte parts on a 2 MiB debug stack) and partition-parity tests (against a single joined slice, empty slices, and varied splits) in `rind/src/high/hkdf/test.rs`.
-   - Replace `hkdf::KeyType`'s value-taking `expand(info, key_type: L)` (and the temporary `PhantomData` AEAD bridge from [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md)) with `pub fn expand<K: KeyType>(&self, info: &[&[u8]]) -> K` where `KeyType: sealed::Sealed + Sized` has `const KEY_LEN: usize` and `fn from_bytes(_: Internal, bytes: &[u8]) -> Self`, implemented directly on all five output key types: `aead::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, `aead::RandomizedNonceKey`, `hmac::Key<H>`, and `hkdf::Prk<H>`.
+   - Replace `hkdf::KeyType`'s value-taking `expand(info, key_type: L)` (and the temporary `PhantomData` AEAD bridge from monomorphic-aead) with `pub fn expand<K: KeyType>(&self, info: &[&[u8]]) -> K` where `KeyType: sealed::Sealed + Sized` has `const KEY_LEN: usize` and `fn from_bytes(_: Internal, bytes: &[u8]) -> Self`, implemented directly on all five output key types: `aead::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, `aead::RandomizedNonceKey`, `hmac::Key<H>`, and `hkdf::Prk<H>`.
 3. **PBKDF2 and internal callers (`hpke`, `signature`, `mlkem`, `mldsa`):**
    - Make `pbkdf2::Secret<H: hmac::Algorithm>` generic over `H` (`pbkdf2::Secret::<Sha256>::new(secret)`).
    - Update `rind/src/high/hpke.rs` to dispatch its RFC 9180 `Kdf` internally onto `hkdf::Salt<Sha256/384/512>` / `hkdf::Prk<...>`, keeping HPKE's public API unchanged.
@@ -64,7 +64,6 @@ Implementation steps:
 ## Required
 
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces the shared `digest::Algorithm` hash markers (`Sha256`, `Sha384`, `Sha512`, `legacy::Sha1`) that `hmac::Algorithm` extends
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - makes `aead::Key<A>` and `aead::quic::HeaderProtectionKey<A>` monomorphic so `hkdf::Prk::<H>::expand<K: KeyType>(&self, info) -> K` drops its value parameter cleanly for all five output key types with zero coherence error
 
 ## Closes
 

@@ -432,17 +432,16 @@ mod quic_header_protection {
     impl VgMask {
         /// The mask for `key`, an AES one or else ChaCha20's, after checking it
         /// matches rind's.
-        fn new(algorithm: &'static rind::aead::quic::Algorithm, key: &[u8], aes: bool) -> Self {
+        fn new<A: rind::aead::quic::QuicAlgorithm>(key: &A::KeyBytes, aes: bool) -> Self {
             use verified_garbage::cipher::aes::AesEcb;
             let mut chacha = [0u8; 32];
-            chacha[..key.len()].copy_from_slice(key);
+            let bytes = key.as_ref();
+            chacha[..bytes.len()].copy_from_slice(bytes);
             let vg = Self {
-                aes: aes.then(|| AesEcb::new(key).unwrap()),
+                aes: aes.then(|| AesEcb::new(bytes).unwrap()),
                 chacha,
             };
-            let expect = rind::aead::quic::HeaderProtectionKey::new(algorithm, key)
-                .unwrap()
-                .mask(&SAMPLE);
+            let expect = rind::aead::quic::HeaderProtectionKey::<A>::new(key).mask(&SAMPLE);
             assert_eq!(vg.mask(), expect);
             vg
         }
@@ -463,7 +462,7 @@ mod quic_header_protection {
     }
 
     macro_rules! hp {
-        ($len:literal, $alg:ident, $aes:literal) => {
+        ($len:literal, $alg:ident, $rind:ident, $aes:literal) => {
             const KEY: [u8; $len] = [0; $len];
 
             fn ring_key() -> ring::aead::quic::HeaderProtectionKey {
@@ -485,20 +484,19 @@ mod quic_header_protection {
                 key.new_mask(&SAMPLE).unwrap()
             }
 
-            fn rind_key() -> Dit<rind::aead::quic::HeaderProtectionKey> {
-                Dit::hold(
-                    rind::aead::quic::HeaderProtectionKey::new(&rind::aead::quic::$alg, &KEY)
-                        .unwrap(),
-                )
+            fn rind_key() -> Dit<rind::aead::quic::HeaderProtectionKey<rind::aead::$rind>> {
+                Dit::hold(rind::aead::quic::HeaderProtectionKey::new(&KEY))
             }
 
             #[bench(setup = rind_key)]
-            fn rind(key: &Dit<rind::aead::quic::HeaderProtectionKey>) -> [u8; 5] {
+            fn rind(
+                key: &Dit<rind::aead::quic::HeaderProtectionKey<rind::aead::$rind>>,
+            ) -> [u8; 5] {
                 key.mask(&SAMPLE)
             }
 
             fn vg_key() -> Dit<VgMask> {
-                Dit::hold(VgMask::new(&rind::aead::quic::$alg, &KEY, $aes))
+                Dit::hold(VgMask::new::<rind::aead::$rind>(&KEY, $aes))
             }
 
             #[bench(setup = vg_key)]
@@ -512,21 +510,21 @@ mod quic_header_protection {
         use swole::bench;
 
         use super::*;
-        hp!(16, AES_128, true);
+        hp!(16, AES_128, Aes128Gcm, true);
     }
 
     mod aes256 {
         use swole::bench;
 
         use super::*;
-        hp!(32, AES_256, true);
+        hp!(32, AES_256, Aes256Gcm, true);
     }
 
     mod chacha20 {
         use swole::bench;
 
         use super::*;
-        hp!(32, CHACHA20, false);
+        hp!(32, CHACHA20, ChaCha20Poly1305, false);
     }
 }
 

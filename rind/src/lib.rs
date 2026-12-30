@@ -48,9 +48,10 @@
 //!
 //! Runtime dispatch can link algorithms the caller never selects. An
 //! X25519 exchange through [`agreement`] can link all four curves, and
-//! [`hpke`] with X25519 can also link ML-KEM and X-Wing. An RSA-OAEP key links
-//! OAEP with every hash, and [`rsa`] signing or verifying with an algorithm
-//! chosen at run time links every padding and hash.
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing, with all three of
+//! its AEADs. An RSA-OAEP key links OAEP with every hash, and [`rsa`] signing
+//! or verifying with an algorithm chosen at run time links every padding and
+//! hash.
 //!
 //! # What to expect
 //!
@@ -612,11 +613,13 @@ pub mod constant_time {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
+/// use core::marker::PhantomData;
+///
 /// use rind::{aead, hkdf, hmac};
 ///
 /// let prk = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"salt").extract(b"input key material");
 ///
-/// let aead_key = prk.expand(&[b"aead"], &aead::AES_256_GCM);
+/// let aead_key = prk.expand(&[b"aead"], PhantomData::<aead::Key<aead::Aes256Gcm>>);
 /// let hmac_key = prk.expand(&[b"hmac"], &hmac::HMAC_SHA256);
 ///
 /// let info: [&[u8]; 2] = [b"label", b"context"];
@@ -676,25 +679,32 @@ pub mod pbkdf2 {
 
 /// Authenticated encryption.
 ///
-/// An [`aead::Key`] is built from an algorithm constant and key bytes, and
-/// seals with the caller's nonces, which must never repeat under one key.
-/// [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's from an
-/// IV and a sequence number. An [`aead::RandomizedNonceKey`] picks its own.
+/// An [`aead::Key`] names its algorithm, takes key bytes of that algorithm's
+/// length, and seals with the caller's nonces, which must never repeat under
+/// one key. [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's
+/// from an IV and a sequence number, and an [`aead::NonceCounter`] keeps that
+/// number. An [`aead::RandomizedNonceKey`] picks its own nonces.
 ///
 /// ```
 /// use rind::aead::*;
 ///
-/// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
+/// let key = Key::<Aes128Gcm>::new(&[0x42; 16]);
 ///
 /// let mut in_out = b"hello".to_vec();
 /// // The IV comes from the key exchange, and each message takes the next number.
 /// let iv = [0x24; 12];
 /// let sequence = 0;
-/// key.seal_in_place_append_tag(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
-///     .unwrap();
+/// key.seal_in_place_append_tag(
+///     Nonce::from_sequence(&iv, sequence),
+///     &[b"header"],
+///     &mut in_out,
+/// )
+/// .unwrap();
 ///
+/// // The opener derives the same nonce.
+/// let nonce = Nonce::from_sequence(&iv, sequence);
 /// let plaintext = key
-///     .open_in_place(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
+///     .open_in_place(nonce.as_ref(), &[b"header"], &mut in_out)
 ///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```

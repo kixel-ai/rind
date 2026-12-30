@@ -863,7 +863,7 @@ def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDe
 
 /-- `expand_key` of a key of `alg`'s length holds its round keys and round
 count for aws-lc's AES-NI routines. -/
-private theorem expand_hw_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+theorem expand_hw_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     mid.aes.expand_key key ⦃ k => ∃ hw, k = .Hw hw ∧
       HwKeyIs alg (seqNat8ToSeqNat32LE (bvs key.val)) hw ∧ hwRounds hw = nr alg - 1 ⦄ := by

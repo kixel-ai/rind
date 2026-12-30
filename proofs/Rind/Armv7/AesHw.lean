@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.AesSpec
 public import Rind.Armv7.Generated.Aes
 public import Rind.Armv7.Aes.Funs
+public import Rind.Armv7.CipherBytes
 @[expose] public section
 open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n
@@ -40,9 +41,6 @@ stack pointer and caller's return address determine its trace through return
 namespace rind.armv7
 
 open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
-
-/-- Bytes as the specs take them. -/
-abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
 
 /-! ## The cipher is Vale's -/
 

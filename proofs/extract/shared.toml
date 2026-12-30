@@ -12,10 +12,10 @@
 # opaque. Only transliterated blocks need this. The naked-call wrappers themselves
 # are opaque, and hol-axioms follows their forwarding calls.
 #
-# A `[[translation]]` is named for the family of `proofs/copies.toml` it makes,
-# or `<target>.Kdf`, whose modules are the target's own. `siblings` names the
-# families of the target it is translated above, whose names it reads. Its
-# `namespace` is its name's unless given. Its triple is the file's unless given.
+# A `[[translation]]` is named for the family of `proofs/copies.toml` it makes.
+# `siblings` names the families of the target it is translated above, whose names
+# it reads. Its `namespace` is its name's unless given. Its triple is the file's
+# unless given.
 triple = "x86_64-unknown-linux-gnu"
 
 # The X25519 path, and aarch64's P-256 path, from `high::agreement`'s `Agree`
@@ -42,13 +42,12 @@ triple = "x86_64-unknown-linux-gnu"
 # separate-pass glue and Graviola's scalar Poly1305 are translated.
 # HChaCha20 runs over HACL*'s rounds.
 #
-# Aeneas cannot translate function pointers, through which
-# `HeaderProtectionKey` reaches each cipher's `Mask` impl, `digest::Context`
-# each hash's, and the ECDSA signature module's keys each algorithm's, so the
-# translation starts below that dispatch, and
-# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`, and
-# `EcdsaDispatch.lean` model it by hand. RSA's and OAEP's keys match on their
-# algorithm's enums instead, so theirs is translated.
+# Aeneas cannot translate function pointers, through which `digest::Context`
+# reaches each hash's impl, and the ECDSA signature module's keys each
+# algorithm's, so the translation starts below that dispatch, and
+# `proofs/Rind/X86_64/DigestDispatch.lean` and `EcdsaDispatch.lean` model it by
+# hand. The AEAD API picks its cipher by type, and RSA's and OAEP's keys match
+# on their algorithm's enums, so theirs is translated.
 # `digest::Algorithm` holds the digest API's, so it is opaque, and
 # `DigestAlgorithm.lean` models it.
 # SHA-1's and SHA-256's
@@ -134,11 +133,13 @@ args = [
     "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
     "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
     "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
-    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::encrypt",
-    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::decrypt",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::seal",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::open",
+    "--start-from crate::mid::chacha20poly1305::check_lengths",
+    "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
     "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
-    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt",
-    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::seal",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::open",
     "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}",
     "--include crate::low::portable::chacha20",
     "--include crate::low::generic::chacha20",
@@ -681,10 +682,26 @@ args = [
     "--start-from crate::high::oaep::DecryptingKey::decrypt",
 ]
 
-# Incremental AES-GCM's steps, over whichever `AesGcm` the target runs.
+# What both AEADs measure and pick apart associated data in several parts with.
+# Each cipher's family holds its own copy, since no name of theirs may be
+# ambiguous in `Symmetric`, which is above both and so names neither.
+[groups.aad_parts]
+args = [
+    "--include crate::mid::util::total_len",
+    "--include crate::mid::util::total_len_from",
+    "--include crate::mid::util::sole_part",
+]
+
+# AES-GCM's separate passes: its sealer's steps and its AEAD with associated
+# data in any number of parts, over whichever `AesGcm` the target runs.
 [groups.gcm_sealer]
 args = [
     "--include crate::mid::gcm_sealer",
+    "aad_parts",
+    "--start-from crate::mid::gcm_sealer::seal",
+    "--start-from crate::mid::gcm_sealer::open",
+    "--start-from crate::mid::gcm_sealer::seal_any",
+    "--start-from crate::mid::gcm_sealer::open_any",
     "--start-from crate::mid::gcm_sealer::State::new",
     "--start-from crate::mid::gcm_sealer::State::update",
     "--start-from crate::mid::gcm_sealer::State::finish",
@@ -703,6 +720,7 @@ args = [
     "--include crate::mid::aes_kw",
     "--include crate::low::generic::ctr",
     "--start-from crate::mid::aes::Aes::new",
+    "--start-from crate::mid::aes::Aes::expand",
     "--start-from crate::mid::aes::Aes::encrypt_block",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
@@ -734,14 +752,17 @@ args = [
     "--include crate::low::generic::chacha20",
     "--start-from crate::mid::chacha20::ChaCha20::new",
     "--start-from crate::mid::chacha20::ChaCha20::apply_keystream",
+    "aad_parts",
+    "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
     "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
-    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt",
-    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::seal",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::open",
     "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
     "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
     "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
-    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::encrypt",
-    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::decrypt",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::seal",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::open",
+    "--start-from crate::mid::chacha20poly1305::check_lengths",
 ]
 
 # Incremental ChaCha20-Poly1305's steps. Only the assembly targets' 64-bit
@@ -756,36 +777,51 @@ args = [
 [groups.symmetric]
 args = [
     "--include crate::aead",
-    "--start-from {impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}",
-    "--start-from {impl crate::aead::quic::Mask for crate::mid::aes::Aes}",
-    "--start-from crate::aead::quic::HeaderProtectionKey",
-    "--start-from crate::aead::quic::AlgorithmId",
-    "--start-from {impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}",
+    "--include crate::low::generic::zeroise::ZeroableBorrow",
+    "--include crate::low::generic::zeroise::_::new",
+    "--include crate::low::generic::zeroise::_::get",
+    "--include crate::mid::rng",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes192Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::ChaCha20Poly1305}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes192Gcm}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::ChaCha20Poly1305}",
     "--start-from crate::aead::Key",
-    "--start-from crate::aead::AlgorithmId",
-    "--start-from {impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
-    "--opaque crate::aead::quic::Masker",
-    "--opaque crate::aead::Algorithm",
-    "--opaque crate::aead::Expanded",
-    "--opaque crate::aead::Ops",
-]
-
-# The same AEAD and header-protection APIs with AES left opaque, so that what
-# ChaCha20's theorems state unfolds to no AES code or model. The AES sealer's
-# steps are named for `AeadDispatch`, which calls them.
-[groups.chacha_api]
-args = [
-    "symmetric",
-    "--opaque crate::mid::aes",
-    "--opaque crate::mid::aes_gcm",
-    "--opaque crate::mid::gcm_sealer",
-    "gcm_sealer",
+    "--start-from crate::aead::Sealer",
+    "--start-from crate::aead::RandomizedNonceKey",
+    "--start-from crate::aead::gcm::Key",
+    "--start-from crate::aead::quic::HeaderProtectionKey",
+    "--start-from crate::aead::_::new",
+    "--start-from crate::aead::_::expand",
+    "--start-from crate::aead::_::seal_in_place_separate_tag",
+    "--start-from crate::aead::_::seal_in_place_append_tag",
+    "--start-from crate::aead::_::open_in_place",
+    "--start-from crate::aead::_::open_in_place_separate_tag",
+    "--start-from crate::aead::_::update",
+    "--start-from crate::aead::_::finish",
+    "--start-from crate::aead::gcm::_::new",
+    "--start-from crate::aead::gcm::_::tag_len",
+    "--start-from crate::aead::gcm::_::seal_in_place_separate_tag",
+    "--start-from crate::aead::gcm::_::seal_in_place_append_tag",
+    "--start-from crate::aead::gcm::_::open_in_place",
+    "--start-from crate::aead::gcm::_::open_in_place_separate_tag",
+    "--start-from crate::aead::quic::_::new",
+    "--start-from crate::aead::quic::_::expand",
+    "--start-from crate::aead::quic::_::mask",
 ]
 
 # Only the assembly targets and armv7 model AEAD key derivation.
+# Reading each AEAD's key length lets their impls match `Symmetric`'s, which
+# `normalize.family` takes in their place.
 [groups.aead_key_from]
 args = [
     "--start-from crate::high::hkdf::aead_key",
+    "--include crate::aead::_::KEY_LEN",
 ]
 
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF, on the same
@@ -811,6 +847,10 @@ args = [
     "--start-from crate::high::hpke::Exporter::export",
     "--include crate::aead::Nonce",
     "--include crate::aead::_::from_sequence",
+    "--include crate::aead::NonceCounter",
+    "--include crate::aead::_::next",
+    "--start-from crate::aead::_::next",
+    "--include crate::aead::_::as_ref",
     "--opaque crate::high::agreement",
 ]
 
@@ -838,6 +878,7 @@ args = [
     "--include crate::high::hkdf::HKDF_SHA256",
     "--include crate::high::hkdf::HKDF_SHA384",
     "--include crate::high::hkdf::HKDF_SHA512",
+    "--include crate::aead::_::KEY_LEN",
     "--start-from crate::high::hpke::DHKEM_X25519_HKDF_SHA256",
     "--start-from crate::high::hpke::DHKEM_P256_HKDF_SHA256",
     "--start-from crate::high::hpke::DHKEM_P384_HKDF_SHA384",
@@ -897,6 +938,7 @@ args = [
     "--include crate::mid::aes_cbc",
     "--include crate::mid::aes_kw",
     "--start-from crate::mid::aes::Aes::new",
+    "--start-from crate::mid::aes::Aes::expand",
     "--start-from crate::mid::aes::Aes::encrypt_block",
     "--start-from crate::mid::aes::Aes::header_protection_mask",
     "--start-from crate::mid::aes::AesCtr::new",

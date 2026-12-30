@@ -91,4 +91,13 @@ opaque low.entry.Entry.assert_held : Result Unit := ok ()
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
+/-- What `zeroise` leaves in `v`, as `Rind.X86_64.FunsExternal` models it: no
+proof reads a slice after its wipe. -/
+opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
+
+/-- `zeroise`, which returns, as `Rind.X86_64.FunsExternal` models it. -/
+def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zeroise.Zeroable T)
+    (v : Slice T) : Result (Slice T) :=
+  ok (low.generic.zeroise.wiped v)
+
 end rind.mcu

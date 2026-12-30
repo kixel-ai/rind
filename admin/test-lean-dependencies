@@ -161,7 +161,9 @@ with tempfile.TemporaryDirectory() as directory:
 
 
 def git(cwd, *args):
-    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=cwd, check=True)
+    # A commit's detached maintenance would hold a lock file that copying the repository could then miss.
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false",
+                    "-c", "maintenance.auto=false", *args], cwd=cwd, check=True)
 
 
 # Compiled in order. Names decide provenance: `VerifiedGarbage.*` and the like
@@ -748,10 +750,10 @@ with lists(OMITTED_FROM_COPIES={"Rind.Armv7.P384Field": {points: "not a copy of 
 
 # A hand model that computes blocks alone among its module's definitions, in
 # every copy, whether or not the copy is on disk, and whatever is signed.
-model = "Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.fixtureXor"
+model = "Rind.X86_64.AeadApi:rind.x86_64.symmetric.aead.fixtureXor"
 with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
     for target in ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu"):
-        module = f"Rind.{target}.AeadDispatch:rind.{target.lower()}.symmetric.aead"
+        module = f"Rind.{target}.AeadApi:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
 count, xor = (f"Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.{name}" for name in ("fixtureCount", "fixtureXor"))

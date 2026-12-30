@@ -109,6 +109,7 @@ args = [
 
 [[translation]]
 name = "Armv7.Kdf"
+siblings = ["Aes", "ChaCha20", "Symmetric"]
 aeneas_defaults = true
 args = [
     "kdf",
@@ -127,6 +128,7 @@ args = [
     "--opaque crate::low::ct::opaque_u64",
     "--include crate::mid::aes_gcm",
     "--start-from crate::mid::aes::Aes::new",
+    "--start-from crate::mid::aes::Aes::expand",
     "--start-from crate::mid::aes::Aes::encrypt_block",
     "--start-from crate::mid::aes::expand_dec_key",
     "--include crate::mid::aes::copy_dec_key",
@@ -257,7 +259,7 @@ args = [
 
 [[translation]]
 name = "Armv7.Setup"
-siblings = ["Curves", "Kdf", "MlKem", "XWing"]
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "Aes", "ChaCha20", "Symmetric"]
 args = [
     "family",
     "setup",

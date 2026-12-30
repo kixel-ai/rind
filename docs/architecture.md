@@ -4,9 +4,11 @@ rind's API is its own, shaped so that misuse fails to compile rather than at
 run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
 - Many operations take a `&'static` reference to an algorithm, such as
-  `&aead::AES_128_GCM` or `&agreement::X25519`. In `kem` and `ml_dsa` the
-  parameter set is a type, as in `kem::DecapsulationKey<MlKem768>`, so a
-  ciphertext or key of one set fails to compile against another's.
+  `&digest::SHA256` or `&agreement::X25519`. In `aead`, `kem` and `ml_dsa` the
+  algorithm or parameter set is a type, as in `aead::Key<Aes128Gcm>` or
+  `kem::DecapsulationKey<MlKem768>`, so a key holds and links only its own
+  algorithm, takes key bytes of exactly its length, and a ciphertext or key of
+  one set fails to compile against another's.
 - Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
   `ml_dsa`, and `rsa`, with a `KeyPair`, a `PublicKey`, and a
   `Signature`, so a key of one algorithm cannot reach another's call.
@@ -29,10 +31,12 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   RSA matches on paddings and hashes. A call to sign or verify with a constant
   algorithm links only that one's code, and one whose algorithm is a variable
   links them all. rind-ring's algorithms are variables, so a program that
-  verifies with one of its RSA algorithms links about 47 KB more on x86_64 than
-  that one needs. An RSA-OAEP key holds its algorithm, so it always links OAEP
-  with all four hashes, about 40 KB more on x86_64 for a program that decrypts
-  with one.
+  verifies with one of its RSA algorithms links about 47 KB more on x86_64
+  than that one needs. One that seals with a single rind-ring AEAD, or masks
+  QUIC headers with one, can likewise link AES-GCM and ChaCha20-Poly1305 both,
+  where `rind::aead::Key<A>` links only `A`'s cipher. An RSA-OAEP key holds
+  its algorithm, so it always links OAEP with all four hashes, about 40 KB
+  more on x86_64 for a program that decrypts with one.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::SHA1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
@@ -53,7 +57,8 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 
 The modules:
 
-- `aead`: AES-GCM and ChaCha20-Poly1305 keys with caller nonces, a sealer
+- `aead`: AES-GCM and ChaCha20-Poly1305 keys with caller nonces, a counter
+  of those nonces, a sealer
   that takes one message's plaintext in pieces, AES-GCM
   keys with IVs of any length and truncated tags, as WebCrypto takes, an
   XChaCha20-Poly1305 key that picks random nonces, and QUIC header-protection

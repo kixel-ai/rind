@@ -155,15 +155,15 @@ COVERED = {
     "hkdf::(Prk|Salt|HKDF_SHA(256|384|512)|legacy::HKDF_SHA1)": ("HKDF",),
     "pbkdf2::(Secret|PBKDF2_HMAC_SHA(256|384|512)|legacy::PBKDF2_HMAC_SHA1)": ("PBKDF2",),
     "(hmac|hkdf|pbkdf2)::Algorithm|hkdf::KeyType": (NO_SECRET,),
-    "aead::AES_(128|192|256)_GCM": ("AES-GCM",),
-    "aead::CHACHA20_POLY1305": ("ChaCha20-Poly1305",),
+    "aead::Aes(128|192|256)Gcm": ("AES-GCM",),
+    "aead::ChaCha20Poly1305": ("ChaCha20-Poly1305",),
     "aead::(Key|Sealer)": ("AES-GCM", "ChaCha20-Poly1305"),
     "aead::RandomizedNonceKey": ("XChaCha20-Poly1305",),
-    "aead::(Algorithm|Nonce|RandomNonce|Tag)": (NO_SECRET,),
+    "aead::(Algorithm|Nonce|NonceCounter|RandomNonce|Tag)": (NO_SECRET,),
     "aead::gcm::Key": ("AES-GCM",),
-    "aead::gcm::(Iv|Tag|TagLength)": (NO_SECRET,),
-    "aead::quic::(HeaderProtectionKey|AES_128|AES_256|CHACHA20)": ("QUIC header protection",),
-    "aead::quic::(Algorithm|SAMPLE_LEN)": (NO_SECRET,),
+    "aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)": (NO_SECRET,),
+    "aead::quic::HeaderProtectionKey": ("QUIC header protection",),
+    "aead::quic::(QuicAlgorithm|SAMPLE_LEN)": (NO_SECRET,),
     "cipher::(Aes|AesCtr)": ("AES block",),
     "cipher::(AesCbcDecryptingKey|AesCbcEncryptingKey)": ("AES-CBC",),
     "cipher::ChaCha20": ("ChaCha20",),
@@ -217,9 +217,11 @@ def harness(name, checks=CHECKS):
 def exports(source, read, path=()):
     """Every public item of a module's `source`, as `module::Name`. `read` gives
     the source of the `pub mod name;` at a path. It refuses what could export
-    an item it cannot name: a glob, or a macro call."""
+    an item it cannot name: a glob, or a call of any macro but the module's own
+    that makes no public item."""
     tokens = re.findall(r"\w+!?|::|[{}()\[\];,*#]", strip_literals(source))
     found, i, where = [], 0, "::".join(path) or "rind"
+    private = {"zeroable!"}  # macros that make no public item
 
     def group(pos):
         """Just past the bracket that closes the one at `pos`."""
@@ -243,7 +245,7 @@ def exports(source, read, path=()):
         if tokens[i] == ";":
             i += 1
             continue
-        if tokens[i].endswith("!") and tokens[i] not in ("macro_rules!", "zeroable!"):
+        if tokens[i].endswith("!") and tokens[i] != "macro_rules!" and (tokens[i] not in private or "pub" in tokens[i : item(i)[0]]):
             raise Refused(f"{where} calls {tokens[i]}, whose items this cannot read")
         public = tokens[i] == "pub" and tokens[i + 1] != "("
         if public and tokens[i + 1] == "use":
@@ -255,8 +257,12 @@ def exports(source, read, path=()):
             i = end + 1
             continue
         end, body = item(i)
-        if tokens[i] == "macro_rules!" and "pub" in tokens[i:end]:
-            raise Refused(f"{where} has a macro of public items, which this cannot read")
+        if tokens[i] == "macro_rules!":
+            if "pub" in tokens[i:end]:
+                raise Refused(f"{where} has a macro of public items, which this cannot read")
+            # A macro it calls could still make one.
+            if {t for t in tokens[i + 1 : end] if t.endswith("!")} <= {"stringify!"}:
+                private.add(f"{tokens[i + 1]}!")
         if public:
             kinds = ("mod", "struct", "enum", "union", "trait", "fn", "static", "const", "type")
             # `const fn` and `static mut` name their item after the last keyword.

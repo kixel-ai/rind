@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.VaesUpdate
-public import Rind.X86_64.AeadDispatch
+public import Rind.X86_64.AesGcmApi
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -11,70 +11,86 @@ namespace rind.x86_64
 open rind.x86_64.aes rind.x86_64.symmetric
 open low.x86_64.aes_gcm_vaes
 
-/-- Separate-tag seal rejects invalid lengths and otherwise implements AES-GCM. -/
+/-- One part of associated data runs the kernels that read it from one slice. -/
+private theorem sole_one {parts : Slice (Slice U8)} {aad : Slice U8} (h : parts.val = [aad]) :
+    mid.util.sole_part parts ⦃ o => o = some aad ⦄ := by
+  unfold mid.util.sole_part
+  apply WP.spec_mono (sole_part_spec parts)
+  rintro (_ | s) ⟨hnone, hsome⟩
+  · have := hnone rfl; simp [h] at this
+  · obtain ⟨hs, -⟩ := hsome s rfl
+    rw [joined_one aad parts h] at hs
+    rw [Slice.ext _ _ hs]
+
+/-- Separate-tag seal under one slice of AAD rejects invalid lengths and
+otherwise implements AES-GCM. -/
 abbrev AesGcmSealSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad inout : Slice U8) : Prop :=
-    aead.Key.seal_in_place_separate_tag (.AesGcm g) nonce aad inout ⦃ r =>
+  ∀ {A : Type} {n : Usize} {I : aead.Algorithm A (Std.Array U8 n) mid.aes_gcm.AesGcm mid.gcm_sealer.State},
+    GcmAlgorithm I alg → ∀ parts : Slice (Slice U8), parts.val = [aad] →
+    aead.Key.seal_in_place_separate_tag I g nonce parts inout ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
       else
-        ∃ tag, r.1 = .Ok tag ∧ r.2.length = inout.length ∧
-          (bvs r.2.val, bvs tag.bytes.val) =
-            gcmEncrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) ⦄
+        ∃ tag : aead.Tag, r.1 = .Ok tag ∧ r.2.length = inout.length ∧
+          (bvs r.2.val, bvs tag.val) =
+            gcmEncrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄
 
 /-- Lift the mid-level encryption contract to the separate-tag AEAD API. -/
 theorem aes_gcm_seal_of_encrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad inout : Slice U8)
-    (hencrypt : ∀ tag, g.encrypt nonce.bytes aad inout tag ⦃ r =>
+    (hencrypt : ∀ tag, g.encrypt nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
       else
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
-          (bvs r.2.1.val, bvs r.2.2.val) = gcmEncrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) ⦄) :
+          (bvs r.2.1.val, bvs r.2.2.val) = gcmEncrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄) :
     AesGcmSealSpec g alg raw nonce aad inout := by
-  unfold AesGcmSealSpec
-  unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
-  apply WP.spec_bind (hencrypt _)
-  rintro ⟨r, out, tag⟩ hr
-  dsimp only at hr
+  intro A n I hI parts hp
+  refine key_seal I g nonce parts inout ?_
+  rw [hI.cipher]
+  change mid.gcm_sealer.seal g nonce parts inout _ ⦃ _ ⦄
+  unfold mid.gcm_sealer.seal
+  apply WP.spec_bind (sole_one hp)
+  rintro _ rfl
+  apply WP.spec_mono (hencrypt _)
+  intro r hr
+  unfold CipherSeals
   split at hr
-  · obtain ⟨rfl, rfl, rfl⟩ := hr
-    exact (WP.spec_ok _).2 (by rw [ite_eq_left (by assumption)]; exact ⟨rfl, rfl⟩)
-  · obtain ⟨rfl, hl, henc⟩ := hr
-    exact (WP.spec_ok _).2 (by rw [ite_eq_right (by assumption)]; exact ⟨⟨tag⟩, rfl, hl, henc⟩)
+  · rw [ite_eq_left (by assumption)]; exact ⟨hr.1, hr.2.1⟩
+  · rw [ite_eq_right (by assumption)]; exact hr
 
-/-- Separate-tag open implements AES-GCM and clears the buffer on authentication failure. -/
+/-- Separate-tag open under one slice of AAD implements AES-GCM and clears the
+buffer on authentication failure. -/
 abbrev AesGcmOpenSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) : Prop :=
-    aead.Key.open_in_place_separate_tag (.AesGcm g) nonce aad tag inout ⦃ r =>
-      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
+  ∀ {A : Type} {n : Usize} {I : aead.Algorithm A (Std.Array U8 n) mid.aes_gcm.AesGcm mid.gcm_sealer.State},
+    GcmAlgorithm I alg → ∀ parts : Slice (Slice U8), parts.val = [aad] →
+    aead.Key.open_in_place_separate_tag I g nonce parts tag inout ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 r.1 = inout
       else
-        let o := gcmDecrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) (bvs tag.bytes.val)
-        if o.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = o.1
-        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄
+        let o := gcmDecrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) (bvs tag.val)
+        if o.2 then ∃ p : Slice U8, r.1 = .Ok p ∧ bvs p.val = o.1 ∧ ∀ s, r.2 (.Ok s) = s
+        else r.1 = .Err .DecryptFailed ∧ (r.2 r.1).val = List.replicate inout.length 0#u8 ⦄
 
 /-- Lift the mid-level decryption contract to the separate-tag AEAD API. -/
 theorem aes_gcm_open_of_decrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
-    (hdecrypt : g.decrypt nonce.bytes aad inout tag.bytes ⦃ r =>
+    (hdecrypt : g.decrypt nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
       else
-        let o := gcmDecrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) (bvs tag.bytes.val)
+        let o := gcmDecrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) (bvs tag.val)
         if o.2 then r.1 = .Ok () ∧ bvs r.2.val = o.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄) :
     AesGcmOpenSpec g alg raw nonce aad tag inout := by
-  unfold AesGcmOpenSpec
-  unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
-  apply WP.spec_bind hdecrypt
-  rintro ⟨r, out⟩ hr
-  dsimp only at hr
-  split at hr
-  · obtain ⟨rfl, rfl⟩ := hr
-    exact (WP.spec_ok _).2 (by simp_all)
-  · split at hr <;> obtain ⟨rfl, hout⟩ := hr <;>
-      exact (WP.spec_ok _).2 (by simp_all)
+  intro A n I hI parts hp
+  refine key_open_separate I g nonce parts tag inout ?_
+  rw [hI.cipher]
+  change mid.gcm_sealer.open g nonce parts inout tag ⦃ _ ⦄
+  unfold mid.gcm_sealer.open
+  apply WP.spec_bind (sole_one hp)
+  rintro _ rfl
+  exact hdecrypt
 
 /-- Separate-tag sealing on the AVX2 tier from the naked encrypt update contract. -/
 theorem aes_gcm_seal_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -89,7 +105,7 @@ theorem aes_gcm_seal_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e
   aes_gcm_seal_of_encrypt ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad inout fun tag => by
     have hg : ClmulOf (.VaesAvx2 vaes vale) vaes.lowPowers := .inr (.inr ⟨vaes, vale, rfl, rfl⟩)
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
-      aes_gcm_encrypt_avx2 he alg _ hk _ vaes vale rfl hw ht nonce.bytes aad inout tag
+      aes_gcm_encrypt_avx2 he alg _ hk _ vaes vale rfl hw ht nonce aad inout tag
         (fun j0 y0 hy hin h => vaes_cipher_of_bulk true vaes hk alg _ hw _ j0 y0 hy inout
           (hbulk j0 hin h) (hg.hashes (small_toPoly _) ht))
 
@@ -109,7 +125,7 @@ theorem aes_gcm_open_separate_tag_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_
   aes_gcm_open_of_decrypt ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad tag inout (by
     have hg : ClmulOf (.VaesAvx2 vaes vale) vaes.lowPowers := .inr (.inr ⟨vaes, vale, rfl, rfl⟩)
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
-      aes_gcm_decrypt_avx2 he hheld alg _ hk _ vaes vale rfl hw hv ht nonce.bytes aad inout tag.bytes
+      aes_gcm_decrypt_avx2 he hheld alg _ hk _ vaes vale rfl hw hv ht nonce aad inout tag
         (fun j0 y0 hy hin h => vaes_cipher_of_bulk false vaes hk alg _ hw _ j0 y0 hy inout
           (hbulk j0 hin h) (hg.hashes (small_toPoly _) ht)))
 
@@ -126,7 +142,7 @@ theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok
     AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
   aes_gcm_seal_of_encrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout fun tag => by
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
-      aes_gcm_encrypt_avx512 he hk alg _ hw t ht htc nonce.bytes aad inout tag
+      aes_gcm_encrypt_avx512 he hk alg _ hw t ht htc nonce aad inout tag
         (fun j0 y0 hy hin h => vaes_cipher_of_bulk true t.vaes hk alg _ hw _ j0 y0 hy inout
           (hbulk j0 hin h) (avx512_hashes (small_toPoly _) ht htc))
 
@@ -144,7 +160,7 @@ theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.ne
     AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
   aes_gcm_open_of_decrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout (by
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
-      aes_gcm_decrypt_avx512 he hheld hk alg _ hw t ht htc nonce.bytes aad inout tag.bytes
+      aes_gcm_decrypt_avx512 he hheld hk alg _ hw t ht htc nonce aad inout tag
         (fun j0 y0 hy hin h => vaes_cipher_of_bulk false t.vaes hk alg _ hw _ j0 y0 hy inout
           (hbulk j0 hin h) (avx512_hashes (small_toPoly _) ht htc)))
 

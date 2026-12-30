@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.ChaChaApiWitnesses
+public import Rind.Mcu.PanicFree
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -52,55 +53,53 @@ theorem sealSpec : hypotheses_of% chacha20poly1305.seal_spec :=
 theorem openTag (hh : Held) : hypotheses_of% chacha20poly1305.open_spec :=
   ⟨hh, keyBytes, nonce, data, data, tag, trivial⟩
 
-theorem encrypt (he : Entry) : hypotheses_of% chacha20poly1305.encrypt_spec :=
-  ⟨he, ⟨keyBytes⟩, nonce, data, data, tag, by decide, trivial⟩
+private abbrev parts : Slice (Slice U8) := (Array.repeat 2#usize data).to_slice
 
-theorem decrypt (he : Entry) (hh : Held) : hypotheses_of% chacha20poly1305.decrypt_spec :=
-  ⟨he, hh, ⟨keyBytes⟩, nonce, data, data, tag, by decide, trivial⟩
+theorem sealsAad (he : Entry) : hypotheses_of% seals_aad := ⟨he, parts, 16, trivial⟩
 
-theorem xencrypt (he : Entry) : hypotheses_of% chacha20poly1305.xencrypt_spec :=
-  ⟨he, ⟨keyBytes⟩, xnonce, data, data, tag, by decide, trivial⟩
+theorem opensAad (he : Entry) (hh : Held) : hypotheses_of% opens_aad := ⟨he, hh, parts, 16, trivial⟩
 
-theorem xdecrypt (he : Entry) (hh : Held) : hypotheses_of% chacha20poly1305.xdecrypt_spec :=
-  ⟨he, hh, ⟨keyBytes⟩, xnonce, data, data, tag, by decide, trivial⟩
+theorem chachaSeal (he : Entry) : hypotheses_of% chacha20_poly1305_seal :=
+  chachaSealOfEmpty (seals he _ _)
 
-private theorem keyHolds :
-    chacha20poly1305.ChaChaKeyHolds (rind.spec.bvs keyBytes.val) (.ChaCha20Poly1305 ⟨keyBytes⟩) :=
-  ⟨⟨keyBytes⟩, rfl, rfl⟩
+theorem chachaAppend (he : Entry) : hypotheses_of% chacha20_poly1305_seal_append_tag :=
+  chachaSealAppendTagOfEmpty (seals he _ _)
 
-theorem chachaSeal (he : Entry) : hypotheses_of% chacha20poly1305.chacha20_poly1305_seal :=
-  ⟨he, _, _, keyHolds, ⟨nonce⟩, data, data, by decide, trivial⟩
+theorem chachaAppendVec (he : Entry) : hypotheses_of% chacha20_poly1305_seal_append_tag_vec :=
+  chachaSealVecOfEmpty (seals he _ _)
 
-private theorem room : 32 ≤ Usize.max := by
-  rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
+theorem chachaOpenTag (he : Entry) (hh : Held) : hypotheses_of% chacha20_poly1305_open_separate_tag :=
+  chachaOpenTagOfEmpty (opens he hh _ _)
 
-theorem chachaAppend (he : Entry) : hypotheses_of% chacha20poly1305.chacha20_poly1305_seal_append_tag := by
-  refine ⟨he, _, _, keyHolds, ⟨nonce⟩, data, alloc.vec.Vec U8, VecAsMut, VecExtend, buffer,
-    data, fun s => ⟨s⟩, vec_as_mut buffer, by decide, fun _ => True, ?_, trivial⟩
-  intro ct t hlen _
-  exact WP.spec_mono (chacha20poly1305.vec_extend_tag ct t 16 hlen room) fun _ _ => trivial
-
-theorem chachaOpenTag (he : Entry) (hh : Held) :
-    hypotheses_of% chacha20poly1305.chacha20_poly1305_open_separate_tag :=
-  ⟨he, hh, _, _, keyHolds, ⟨nonce⟩, data, ⟨tag⟩, data, by decide, trivial⟩
-
-theorem chachaOpen (he : Entry) (hh : Held) : hypotheses_of% chacha20poly1305.chacha20_poly1305_open :=
-  ⟨he, hh, _, _, keyHolds, ⟨nonce⟩, data, data, by decide, trivial⟩
+theorem chachaOpen (he : Entry) (hh : Held) : hypotheses_of% chacha20_poly1305_open :=
+  chachaOpenOfEmpty (opens he hh _ _)
 
 theorem randomAppend (he : Entry) (hf : getrandom.Returns 24#usize) :
-    hypotheses_of% chacha20poly1305.randomized_nonce_key_seal_append_tag := by
-  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  refine ⟨he, ⟨⟨keyBytes⟩⟩, data, alloc.vec.Vec U8, VecAsMut, VecExtend, buffer, data, fun s => ⟨s⟩,
-    vec_as_mut buffer, by decide, r, out, getrandom.fill_length hr, hr, fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro _ ct t _ _ hlen _
-  exact WP.spec_mono (chacha20poly1305.vec_extend_tag ct t 16 hlen room) fun _ _ => trivial
+    hypotheses_of% randomized_nonce_key_seal_append_tag :=
+  randomNonceAppendOfEmpty (seals he _ _) hf
 
 theorem randomAppendVec (he : Entry) (hf : getrandom.Returns 24#usize) :
-    hypotheses_of% chacha20poly1305.randomized_nonce_key_seal_append_tag_vec := by
-  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨he, ⟨⟨keyBytes⟩⟩, data, buffer, by decide, r, out, getrandom.fill_length hr, hr, trivial⟩
+    hypotheses_of% randomized_nonce_key_seal_append_tag_vec :=
+  randomNonceSealOfEmpty (seals he _ _) hf
 
-theorem randomOpen (he : Entry) (hh : Held) : hypotheses_of% chacha20poly1305.randomized_nonce_key_open :=
-  ⟨he, hh, ⟨⟨keyBytes⟩⟩, ⟨xnonce⟩, data, data, by decide, trivial⟩
+theorem randomSealTag (he : Entry) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_separate_tag :=
+  randomNonceSealTagOfEmpty (seals he _ _) hf
+
+theorem randomOpen (he : Entry) (hh : Held) : hypotheses_of% randomized_nonce_key_open :=
+  randomNonceOpenOfEmpty (opens he hh _ _)
+
+private abbrev holds : ChaChaKeyHolds (rind.spec.bvs keyBytes.val) ⟨keyBytes⟩ := rfl
+private abbrev oneData : ∀ p ∈ parts.val, p.length < 2 ^ 63 := by decide
+
+theorem chachaOpenPanicFree (he : Entry) (hh : Held) : hypotheses_of% chacha20_poly1305_open_panic_free :=
+  ⟨he, hh, _, ⟨keyBytes⟩, holds, nonce, parts, data, oneData, trivial⟩
+
+theorem chachaOpenTagPanicFree (he : Entry) (hh : Held) :
+    hypotheses_of% chacha20_poly1305_open_separate_tag_panic_free :=
+  ⟨he, hh, _, ⟨keyBytes⟩, holds, nonce, parts, tag, data, oneData, trivial⟩
+
+theorem randomOpenPanicFree (he : Entry) (hh : Held) : hypotheses_of% randomized_nonce_key_open_panic_free :=
+  ⟨he, hh, (⟨keyBytes⟩ : mid.xchacha20poly1305.XChaCha20Poly1305), xnonce, parts, data, oneData, trivial⟩
 
 end rind.mcu.witness

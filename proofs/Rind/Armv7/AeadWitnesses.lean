@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.PanicFree
-public import Rind.Armv7.AesQuicDispatch
+public import Rind.Armv7.ChaChaApiWitnesses
 public import Rind.Armv7.GcmSealer
 @[expose] public section
 open rind.armv7.symmetric rind.armv7.aes rind.armv7.chacha20
@@ -10,9 +10,9 @@ open Aeneas Aeneas.Std Result rind.vale
 namespace rind.armv7.witness
 
 private abbrev data := (Array.repeat 16#usize 0#u8).to_slice
-private abbrev nonce : aead.Nonce := ⟨Array.repeat 12#usize 0#u8⟩
-private abbrev tag : aead.Tag := ⟨Array.repeat 16#usize 0#u8⟩
-private abbrev iv : aead.gcm.Iv := ⟨(Array.repeat 12#usize 0#u8).to_slice⟩
+private abbrev nonce : aead.Nonce := Array.repeat 12#usize 0#u8
+private abbrev tag : aead.Tag := Array.repeat 16#usize 0#u8
+private abbrev iv : aead.gcm.Iv := (Array.repeat 12#usize 0#u8).to_slice
 private abbrev key := bvs data.val
 abbrev Held := low.entry.Entry.assert_held = ok ()
 
@@ -21,11 +21,23 @@ abbrev HwChecks := (∃ e, low.entry.Entry.new_secret = ok e) ∧
 
 -- One reachable hardware key suffices. Running the general constructor proof
 -- would also assume the assembly contracts of the other dispatch paths.
-private theorem keyReady (h : HwChecks) : ∃ k, KeyReady .AES_128 key k := by
+private theorem gcmReady (h : HwChecks) : ∃ g, GcmReady .AES_128 (seqNat8ToSeqNat32LE key) g := by
   obtain ⟨t, -⟩ := h.2
   obtain ⟨a, ha⟩ := WP.spec_exists (hw_new_spec .AES_128 data (Or.inl ⟨rfl, rfl⟩) t)
-  exact ⟨.AesGcm (.Hw a), rfl, .Hw a, rfl, hw_partsFor .AES_128 _ a ha⟩
+  exact ⟨.Hw a, hw_partsFor .AES_128 _ a ha⟩
 
+private theorem keyReady (h : HwChecks) :
+    ∃ k : mid.aes_gcm.AesGcm,
+      KeyReady .AES_128 key k :=
+  let ⟨g, hg⟩ := gcmReady h
+  ⟨g, rfl, hg⟩
+
+/-- HPKE's witnesses need some ready key, not which. -/
+theorem someKeyReady (h : HwChecks) : ∃ key k, KeyReady .AES_128 key k :=
+  ⟨_, keyReady h⟩
+
+private abbrev parts : Slice (Slice U8) := (Array.repeat 2#usize data).to_slice
+private abbrev key128 : Std.Array U8 16#usize := Array.repeat 16#usize 0#u8
 private abbrev buffer : alloc.vec.Vec U8 := ⟨data⟩
 
 private theorem maxBuffer : 32 ≤ Usize.max := by
@@ -35,144 +47,147 @@ theorem aesGcmNewSpec (h : RunsAesGcm) : hypotheses_of% aes_gcm_new_spec :=
   ⟨h, .AES_128, data, .inl ⟨rfl, rfl⟩, trivial⟩
 
 theorem aesGcmEncrypt (h : HwChecks) : hypotheses_of% aes_gcm_encrypt_spec := by
-  obtain ⟨_, _, g, _, hg⟩ := keyReady h
-  exact ⟨h.1, .AES_128, _, g, hg, nonce.bytes, data, data, tag.bytes, by decide, trivial⟩
+  obtain ⟨g, hg⟩ := gcmReady h
+  exact ⟨h.1, .AES_128, _, g, hg, nonce, data, data, tag, by decide, trivial⟩
 
 theorem aesGcmDecrypt (h : HwChecks) (held : Held) : hypotheses_of% aes_gcm_decrypt_spec := by
-  obtain ⟨_, _, g, _, hg⟩ := keyReady h
-  exact ⟨h.1, held, .AES_128, _, g, hg, nonce.bytes, data, data, tag.bytes, by decide, trivial⟩
+  obtain ⟨g, hg⟩ := gcmReady h
+  exact ⟨h.1, held, .AES_128, _, g, hg, nonce, data, data, tag, by decide, trivial⟩
 
 theorem aesGcmEncryptAny (h : HwChecks) : hypotheses_of% aes_gcm_encrypt_any_spec := by
-  obtain ⟨_, _, g, _, hg⟩ := keyReady h
+  obtain ⟨g, hg⟩ := gcmReady h
   exact ⟨h.1, .AES_128, _, g, hg, data, data, data, data, by decide, by decide, by decide, trivial⟩
 
 theorem aesGcmDecryptAny (h : HwChecks) (held : Held) : hypotheses_of% aes_gcm_decrypt_any_spec := by
-  obtain ⟨_, _, g, _, hg⟩ := keyReady h
+  obtain ⟨g, hg⟩ := gcmReady h
   exact ⟨h.1, held, .AES_128, _, g, hg, data, data, data, data, by decide, by decide, by decide, trivial⟩
 
 theorem aesGcmNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
-  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, trivial⟩
+  ⟨h, .AES_128, key128, trivial⟩
+
+private theorem partsLength : (joined parts).length < 2 ^ 32 := by decide
 
 theorem aesGcmSealer (h : RunsAesGcm) : hypotheses_of% aes_gcm_sealer :=
-  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, nonce, data, by decide, [data], trivial⟩
-
-theorem gcmNew (h : RunsAesGcm) : hypotheses_of% gcm_key_new :=
-  ⟨h, cipher.AES_128, .AES_128, .inl ⟨rfl, rfl⟩, .Full, data, trivial⟩
+  ⟨h, .AES_128, key128, nonce, parts, partsLength, [data], trivial⟩
 
 theorem aesGcmSeal (h : HwChecks) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, .AES_128, key, k, hk, nonce, data, data, by decide, trivial⟩
+  exact ⟨_, h.1, .AES_128, key, k, hk, nonce, parts, data, partsLength, by decide, trivial⟩
 
-private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (htag : tag.length ≤ 16) :
-    VecExtend.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) ⟨ct⟩ tag ⦃ _ => True ⦄ := by
-  rw [vec_extend]
-  unfold alloc.vec.Vec.extend_from_slice
-  have hfit : (⟨ct⟩ : alloc.vec.Vec U8).length + tag.length ≤ Usize.max := by
-    change ct.length + tag.length ≤ Usize.max
-    rw [hlen]
-    exact Nat.le_trans (Nat.add_le_add_left htag _) (maxBuffer)
-  rw [dite_eq_left hfit]
-  apply WP.spec_bind (List.clone_spec fun _ _ => rfl)
-  intro _ _
-  exact (WP.spec_ok _).2 trivial
+/-- A `Vec` grows by the zeros of up to a whole tag. -/
+private theorem grows (zeros : Slice U8) (hz : zeros.length ≤ 16) :
+    VecExtend.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) buffer zeros ⦃ g =>
+      ∃ grown back, VecAsMut.as_mut g = ok (grown, back) ∧ True ⦄ :=
+  WP.spec_mono (vec_grow buffer zeros
+    (Nat.le_trans (Nat.add_le_add_left hz _) (by first | exact maxBuffer | simpa [buffer, data, alloc.vec.Vec.length, Slice.length] using maxBuffer)))
+    fun _ ⟨g, b, h, _⟩ => ⟨g, b, h, trivial⟩
 
 theorem aesGcmAppend (h : HwChecks) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
-  refine ⟨h.1, .AES_128, key, k, hk, nonce, data, by decide, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ _ _ => True, ?_, trivial⟩
-  intro ct tag hlen
-  exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
+  exact ⟨_, h.1, .AES_128, key, k, hk, nonce, parts, alloc.vec.Vec U8, VecAsMut, VecExtend,
+    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, partsLength, by decide, fun _ _ => True,
+    fun zeros hz => grows zeros (by simp [Slice.length, hz]), trivial⟩
 
-theorem gcmSeal (h : HwChecks) : hypotheses_of% gcm_key_seal := by
+theorem aesGcmAppendVec (h : HwChecks) : hypotheses_of% aes_gcm_seal_append_tag_vec := by
   obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, by decide, data, data, by decide, trivial⟩
-
-theorem gcmAppend (h : HwChecks) : hypotheses_of% gcm_key_seal_append_tag := by
-  obtain ⟨k, hk⟩ := keyReady h
-  refine ⟨h.1, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, by decide, data, by decide, alloc.vec.Vec U8,
-    VecAsMut, VecExtend, buffer, data, fun s => ⟨s⟩, vec_as_mut buffer,
-    fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro ct tag _ hlen _ htag
-  refine extendTag ct tag hlen ?_
-  have ht := congrArg List.length htag
-  change (bvs tag.val).length = (List.take 16 _).length at ht
-  rw [List.length_take] at ht
-  simp only [bvs, List.length_map] at ht
-  exact ht.trans_le (Nat.min_le_left ..)
+  exact ⟨_, h.1, .AES_128, key, k, hk, nonce, parts, partsLength, buffer, by decide, trivial⟩
 
 theorem aesGcmOpen (h : HwChecks) (held : Held) : hypotheses_of% aes_gcm_open_panic_free := by
   obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, held, .AES_128, key, k, hk, nonce, data, data, by decide, trivial⟩
+  exact ⟨_, h.1, held, .AES_128, key, k, hk, nonce, parts, data, partsLength, by decide, trivial⟩
 
 theorem aesGcmOpenTag (h : HwChecks) (held : Held) :
     hypotheses_of% aes_gcm_open_separate_tag_panic_free := by
   obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, held, .AES_128, key, k, hk, nonce, data, by decide, tag, data, trivial⟩
+  exact ⟨_, h.1, held, .AES_128, key, k, hk, nonce, parts, tag, data, partsLength, by decide, trivial⟩
+
+private abbrev J := aead.Aes128Gcm.Insts.RindAeadGcmAesGcmAlgorithmArrayU816State
+private theorem gcm128 : GcmKeyAlgorithm J .AES_128 := aes_128_gcm
+
+private theorem customReady (h : HwChecks) :
+    ∃ k : aead.gcm.Key aead.Aes128Gcm (Std.Array U8 16#usize) mid.gcm_sealer.State,
+      KeyReady .AES_128 key k.key :=
+  let ⟨k, hk⟩ := keyReady h
+  ⟨⟨k, .Full⟩, hk⟩
+
+theorem gcmNew (h : RunsAesGcm) : hypotheses_of% gcm_key_new :=
+  ⟨_, _, _, _, h, gcm128, key128, .Full, trivial⟩
+
+theorem gcmSeal (h : HwChecks) : hypotheses_of% gcm_key_seal := by
+  obtain ⟨k, hk⟩ := customReady h
+  exact ⟨_, _, _, _, h.1, gcm128, key, k, hk, iv, by decide, by decide, parts, data, partsLength, by decide, trivial⟩
+
+theorem gcmAppend (h : HwChecks) : hypotheses_of% gcm_key_seal_append_tag := by
+  obtain ⟨k, hk⟩ := customReady h
+  exact ⟨_, _, _, _, h.1, gcm128, key, k, hk, iv, by decide, by decide, parts, alloc.vec.Vec U8, VecAsMut,
+    VecExtend, buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, partsLength, by decide, fun _ _ => True,
+    fun zeros hz => grows zeros (by simpa [Slice.length, hz] using tag_bytes_le _), trivial⟩
 
 theorem gcmOpen (h : HwChecks) (held : Held) : hypotheses_of% gcm_key_open_panic_free := by
-  obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, held, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, by decide, data, data, by decide, trivial⟩
+  obtain ⟨k, hk⟩ := customReady h
+  exact ⟨_, _, J, _, h.1, held, key, k, hk, iv, by decide, parts, data, partsLength, by decide, trivial⟩
 
 theorem gcmOpenTag (h : HwChecks) (held : Held) :
     hypotheses_of% gcm_key_open_separate_tag_panic_free := by
-  obtain ⟨k, hk⟩ := keyReady h
-  exact ⟨h.1, held, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, by decide, data, data, data, by decide, trivial⟩
+  obtain ⟨k, hk⟩ := customReady h
+  exact ⟨_, _, J, _, h.1, held, key, k, hk, iv, by decide, parts, data, data, partsLength, by decide,
+    trivial⟩
 
-abbrev Checks := (∃ e, low.entry.Entry.new_secret = ok e) ∧ Held ∧
-  ∃ o, low.arm.cpu.HaveNeon.check = ok o
+/-! ChaCha20-Poly1305, from `ChaChaApiWitnesses`' witnesses over no bytes. -/
 
-private abbrev chachaCipherKey : mid.chacha20poly1305.ChaCha20Poly1305 := ⟨Array.repeat 32#usize 0#u8⟩
+private abbrev none := (Array.repeat 0#usize 0#u8).to_slice
+private abbrev noPart : Slice (Slice U8) := (Array.make 1#usize [none]).to_slice
 
-private theorem live : chacha20poly1305.JointInputs data data := by
-  refine ⟨0, 16, 32, ?_⟩
-  unfold chacha20poly1305.disjoint
-  decide
+theorem sealsAad (h : RunsCipher) : hypotheses_of% seals_aad :=
+  ⟨h, noPart, 0, trivial⟩
 
-abbrev SealChecks := (∃ e, low.entry.Entry.new_secret = ok e) ∧
-  ∃ o, low.arm.cpu.HaveNeon.check = ok o
+theorem opensAad (h : RunsCipher) (held : Held) : hypotheses_of% opens_aad :=
+  ⟨h, held, noPart, 0, trivial⟩
 
-private theorem keyHolds :
-    chacha20poly1305.ChaChaKeyHolds (bvs chachaCipherKey.key.val) (.ChaCha20Poly1305 chachaCipherKey) :=
-  ⟨chachaCipherKey, rfl, rfl⟩
+-- The one-part path alone: `seals_aad` also proves the parts' passes, whose
+-- axioms no witness over one part needs.
+private theorem sealsNone (h : RunsCipher) : EmptySeal :=
+  ⟨h.1, fun _ key nonce inout hl _ => by
+    obtain ⟨_, _, ho⟩ := h
+    exact chacha20poly1305.seal_spec key nonce none inout ho
+      (chacha20poly1305.macData_fits _ _ (by rw [hl]; decide))⟩
 
-theorem chachaSeal (h : SealChecks) : hypotheses_of% chacha20poly1305.chacha20_poly1305_seal := by
-  obtain ⟨he, o, ho⟩ := h
-  exact ⟨he, o, ho, _, _, keyHolds, nonce, data, data, live, trivial⟩
+private theorem opensNone (h : RunsCipher) (held : Held) : EmptyOpen :=
+  ⟨h.1, fun _ key nonce inout tag hl _ => by
+    obtain ⟨_, _, ho⟩ := h
+    exact WP.spec_mono (chacha20poly1305.open_spec held key nonce none inout tag ho
+      (chacha20poly1305.macData_fits _ _ (by rw [hl]; decide)))
+      fun _ h => ⟨h.1, h.2.1, fun _ => h.2.2⟩⟩
 
-theorem chachaAppend (h : SealChecks) :
-    hypotheses_of% chacha20poly1305.chacha20_poly1305_seal_append_tag := by
-  obtain ⟨he, o, ho⟩ := h
-  refine ⟨he, o, ho, _, _, keyHolds, nonce, data, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, live, fun _ => True, ?_, trivial⟩
-  intro ct t hlen _
-  exact extendTag ct t.to_slice hlen (by simp [Slice.length])
+theorem chachaSeal (h : RunsCipher) : hypotheses_of% chacha20_poly1305_seal :=
+  chachaSealOfEmpty (sealsNone h)
 
-theorem randomAppend (h : SealChecks) (hf : getrandom.Returns 24#usize) :
-    hypotheses_of% chacha20poly1305.randomized_nonce_key_seal_append_tag := by
-  obtain ⟨he, o, ho⟩ := h
-  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  refine ⟨he, o, ho, ⟨⟨chachaCipherKey.key⟩⟩, data, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, live, r, out, getrandom.fill_length hr, hr,
-    fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro _ ct t _ _ hlen _
-  exact extendTag ct t.to_slice hlen (by simp [Slice.length])
+theorem chachaAppend (h : RunsCipher) : hypotheses_of% chacha20_poly1305_seal_append_tag :=
+  chachaSealAppendTagOfEmpty (sealsNone h)
 
-theorem randomAppendVec (h : SealChecks) (hf : getrandom.Returns 24#usize) :
-    hypotheses_of% chacha20poly1305.randomized_nonce_key_seal_append_tag_vec := by
-  obtain ⟨he, o, ho⟩ := h
-  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨he, o, ho, ⟨⟨chachaCipherKey.key⟩⟩, data, buffer, live, by decide, r, out, getrandom.fill_length hr, hr, trivial⟩
+theorem chachaAppendVec (h : RunsCipher) : hypotheses_of% chacha20_poly1305_seal_append_tag_vec :=
+  chachaSealVecOfEmpty (sealsNone h)
 
-theorem chachaOpen (h : Checks) : hypotheses_of% chacha20_poly1305_open_panic_free := by
-  obtain ⟨he, hh, o, ho⟩ := h
-  exact ⟨he, hh, o, ho, _, _, keyHolds, nonce, data, data, live, trivial⟩
+theorem chachaOpen (h : RunsCipher) (held : Held) : hypotheses_of% chacha20_poly1305_open_panic_free :=
+  chachaOpenOfEmpty (opensNone h held)
 
-theorem chachaOpenTag (h : Checks) : hypotheses_of% chacha20_poly1305_open_separate_tag_panic_free := by
-  obtain ⟨he, hh, o, ho⟩ := h
-  exact ⟨he, hh, o, ho, _, _, keyHolds, nonce, data, tag, data, live, trivial⟩
+theorem chachaOpenTag (h : RunsCipher) (held : Held) :
+    hypotheses_of% chacha20_poly1305_open_separate_tag_panic_free :=
+  chachaOpenTagOfEmpty (opensNone h held)
 
-theorem randomNonceOpen (h : Checks) : hypotheses_of% randomized_nonce_key_open_panic_free := by
-  obtain ⟨he, hh, o, ho⟩ := h
-  exact ⟨he, hh, o, ho, ⟨⟨chachaCipherKey.key⟩⟩, ⟨Array.repeat 24#usize 0#u8⟩, data, data, live, trivial⟩
+theorem randomAppend (h : RunsCipher) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_append_tag :=
+  randomNonceAppendOfEmpty (sealsNone h) hf
+
+theorem randomAppendVec (h : RunsCipher) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_append_tag_vec :=
+  randomNonceSealOfEmpty (sealsNone h) hf
+
+theorem randomSealTag (h : RunsCipher) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_separate_tag :=
+  randomNonceSealTagOfEmpty (sealsNone h) hf
+
+theorem randomNonceOpen (h : RunsCipher) (held : Held) : hypotheses_of% randomized_nonce_key_open_panic_free :=
+  randomNonceOpenOfEmpty (opensNone h held)
 
 end rind.armv7.witness

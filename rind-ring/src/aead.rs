@@ -6,13 +6,14 @@
 use core::fmt;
 use core::ops::RangeFrom;
 
+use rind::aead::Algorithm as _;
+
 use crate::{error, hkdf};
 
 pub mod quic;
 
 /// An AEAD algorithm, chosen by one of this module's statics.
 pub struct Algorithm {
-    rind: &'static rind::aead::Algorithm,
     id: AlgorithmId,
 }
 
@@ -24,20 +25,30 @@ enum AlgorithmId {
     CHACHA20_POLY1305,
 }
 
+impl AlgorithmId {
+    fn key_len(self) -> usize {
+        match self {
+            Self::AES_128_GCM => rind::aead::Aes128Gcm::KEY_LEN,
+            Self::AES_256_GCM => rind::aead::Aes256Gcm::KEY_LEN,
+            Self::CHACHA20_POLY1305 => rind::aead::ChaCha20Poly1305::KEY_LEN,
+        }
+    }
+}
+
 impl Algorithm {
     /// The length of a key, in bytes.
     pub fn key_len(&self) -> usize {
-        self.rind.key_len()
+        self.id.key_len()
     }
 
     /// The length of a tag, in bytes.
     pub fn tag_len(&self) -> usize {
-        self.rind.tag_len()
+        TAG_LEN
     }
 
     /// The length of a nonce, in bytes.
     pub fn nonce_len(&self) -> usize {
-        self.rind.nonce_len()
+        NONCE_LEN
     }
 }
 
@@ -64,19 +75,16 @@ impl hkdf::KeyType for &'static Algorithm {
 
 /// AES-128 in GCM mode.
 pub static AES_128_GCM: Algorithm = Algorithm {
-    rind: &rind::aead::AES_128_GCM,
     id: AlgorithmId::AES_128_GCM,
 };
 
 /// AES-256 in GCM mode.
 pub static AES_256_GCM: Algorithm = Algorithm {
-    rind: &rind::aead::AES_256_GCM,
     id: AlgorithmId::AES_256_GCM,
 };
 
 /// ChaCha20-Poly1305, from RFC 8439.
 pub static CHACHA20_POLY1305: Algorithm = Algorithm {
-    rind: &rind::aead::CHACHA20_POLY1305,
     id: AlgorithmId::CHACHA20_POLY1305,
 };
 
@@ -170,6 +178,62 @@ impl TryFrom<&[u8]> for Tag {
     }
 }
 
+/// An expanded key of the algorithm picked at runtime; each kind wipes itself on
+/// drop.
+#[derive(Clone)]
+enum Key {
+    Aes128Gcm(rind::aead::Key<rind::aead::Aes128Gcm>),
+    Aes256Gcm(rind::aead::Key<rind::aead::Aes256Gcm>),
+    ChaCha20Poly1305(rind::aead::Key<rind::aead::ChaCha20Poly1305>),
+}
+
+/// Runs `$body` with `$key` the concrete key inside `$self`.
+macro_rules! with_key {
+    ($self:expr, $key:ident => $body:expr) => {
+        match $self {
+            Key::Aes128Gcm($key) => $body,
+            Key::Aes256Gcm($key) => $body,
+            Key::ChaCha20Poly1305($key) => $body,
+        }
+    };
+}
+
+impl Key {
+    /// Expands `key`, failing unless it is `algorithm`'s key length.
+    fn new(algorithm: AlgorithmId, key: &[u8]) -> Result<Self, error::Unspecified> {
+        Ok(match algorithm {
+            AlgorithmId::AES_128_GCM => Self::Aes128Gcm(rind::aead::Key::new(key.try_into()?)),
+            AlgorithmId::AES_256_GCM => Self::Aes256Gcm(rind::aead::Key::new(key.try_into()?)),
+            AlgorithmId::CHACHA20_POLY1305 => {
+                Self::ChaCha20Poly1305(rind::aead::Key::new(key.try_into()?))
+            }
+        })
+    }
+
+    fn seal(
+        &self,
+        nonce: rind::aead::Nonce,
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<rind::aead::Tag, rind::Error> {
+        with_key!(self, key => key.seal_in_place_separate_tag(nonce, &[aad], in_out))
+    }
+
+    /// Opens `in_out`, or clears it when `tag` does not match.
+    fn open(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        tag: rind::aead::Tag,
+        in_out: &mut [u8],
+    ) -> Result<(), rind::Error> {
+        with_key!(self, key => {
+            key.open_in_place_separate_tag(nonce, &[aad], tag, in_out)
+                .map(|_| ())
+        })
+    }
+}
+
 /// A key not yet bound to a nonce sequence, for a [`SealingKey`], [`OpeningKey`], or [`LessSafeKey`].
 pub struct UnboundKey(LessSafeKey);
 
@@ -179,8 +243,7 @@ impl UnboundKey {
         algorithm: &'static Algorithm,
         key_bytes: &[u8],
     ) -> Result<Self, error::Unspecified> {
-        let key =
-            rind::aead::Key::new(algorithm.rind, key_bytes).map_err(|_| error::Unspecified)?;
+        let key = Key::new(algorithm.id, key_bytes)?;
         Ok(Self(LessSafeKey { key, algorithm }))
     }
 
@@ -211,7 +274,7 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for UnboundKey {
 /// A clone copies the expanded key. Each copy is wiped when it drops.
 #[derive(Clone)]
 pub struct LessSafeKey {
-    key: rind::aead::Key,
+    key: Key,
     algorithm: &'static Algorithm,
 }
 
@@ -238,10 +301,7 @@ impl LessSafeKey {
         let opened = in_out.get_mut(ciphertext).ok_or(error::Unspecified)?;
         let len = opened.len();
         let tag = rind::aead::Tag::try_from(&tag.0[..]).map_err(|_| error::Unspecified)?;
-        let opened = self
-            .key
-            .open_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), tag, opened)
-            .is_ok();
+        let opened = self.key.open(&nonce.0, aad.as_ref(), tag, opened).is_ok();
         if !opened {
             // As ring does, so a caller never reads unauthenticated bytes.
             in_out[..len].fill(0);
@@ -312,7 +372,7 @@ impl LessSafeKey {
     {
         let tag = self
             .key
-            .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
+            .seal(nonce.into_rind(), aad.as_ref(), in_out)
             .map_err(|_| error::Unspecified)?;
         Tag::try_from(tag.as_ref())
     }

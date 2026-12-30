@@ -154,6 +154,46 @@ fn non_growing_append_keeps_buffer_and_sequence() {
     assert_eq!(lost.0, vec![0; 16]);
 }
 
+#[test]
+// Catches the panic, which a `panic = "abort"` target such as wasm cannot.
+#[cfg(panic = "unwind")]
+fn panicking_append_seals_nothing() {
+    /// A buffer with no room for a tag, whose `extend` panics.
+    struct NoRoom(Vec<u8>);
+
+    impl AsMut<[u8]> for NoRoom {
+        fn as_mut(&mut self) -> &mut [u8] {
+            &mut self.0
+        }
+    }
+
+    impl<'a> Extend<&'a u8> for NoRoom {
+        fn extend<I: IntoIterator<Item = &'a u8>>(&mut self, _: I) {
+            panic!("no room for the tag");
+        }
+    }
+
+    let private_key = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
+    let suite = Suite {
+        kdf: &HKDF_SHA256,
+        aead: &AES_128_GCM,
+    };
+    let (enc, mut sender) = Sender::new(suite, private_key.public_key(), b"").unwrap();
+    let mut lost = NoRoom(vec![0; 16]);
+    let sealed = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+        sender.seal_in_place_append_tag(b"", &mut lost)
+    }));
+    assert!(sealed.is_err());
+
+    // Caller code runs before anything is encrypted, so the plaintext is
+    // whole and the next message, the first sealed, may take its nonce.
+    assert_eq!(lost.0, [0; 16]);
+    let mut next = vec![1; 16];
+    sender.seal_in_place_append_tag(b"", &mut next).unwrap();
+    let mut recipient = Recipient::new(suite, &private_key, &enc, b"").unwrap();
+    assert_eq!(opened(&mut recipient, b"", &next).unwrap(), [1; 16]);
+}
+
 #[cfg_attr(not(target_os = "none"), test)]
 pub(crate) fn secret_decapsulation() {
     // Under `admin/ctgrind`, nothing may branch on or index by the
@@ -244,15 +284,13 @@ fn debug_shows_no_secret() {
 
 #[test]
 fn debug_shows_public_values() {
-    // A suite's KDF and AEAD show as the algorithms they run.
     assert_eq!(
         format!("{HKDF_SHA384:?}"),
         format!("{:?}", hkdf::HKDF_SHA384)
     );
-    assert_eq!(
-        format!("{AES_256_GCM:?}"),
-        format!("{:?}", aead::AES_256_GCM)
-    );
+    assert_eq!(format!("{AES_128_GCM:?}"), "Aead(Aes128Gcm)");
+    assert_eq!(format!("{AES_256_GCM:?}"), "Aead(Aes256Gcm)");
+    assert_eq!(format!("{CHACHA20_POLY1305:?}"), "Aead(ChaCha20Poly1305)");
     let key = PublicKey::new(&DHKEM_X25519_HKDF_SHA256, &[1; 32]).unwrap();
     assert_eq!(
         format!("{key:?}"),

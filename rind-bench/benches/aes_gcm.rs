@@ -46,10 +46,19 @@ fn test_rc_aes256_gcm(key: &aes_gcm::Aes256Gcm, nonce: &[u8; 12], aad: &[u8], bu
     );
 }
 
-fn test_rind_aes_gcm(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
+fn test_rind_aes_gcm<A: rind::aead::Algorithm>(
+    key: &rind::aead::Key<A>,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    buf: &mut [u8],
+) {
     let _ = black_box(
-        key.seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
-            .unwrap(),
+        key.seal_in_place_separate_tag(
+            rind::aead::Nonce::assume_unique_for_key(*nonce),
+            &[aad],
+            buf,
+        )
+        .unwrap(),
     );
 }
 
@@ -73,18 +82,16 @@ impl<K> Seal<K> {
 
 /// verified-garbage's sealing key, after checking its ciphertext and tag
 /// match rind's.
-fn vg_seal(
-    key: &[u8],
-    ours: &'static rind::aead::Algorithm,
+fn vg_seal<A: rind::aead::Algorithm>(
+    key: &A::KeyBytes,
     row: Aead,
 ) -> Seal<verified_garbage::aead::aes_gcm::AesGcm> {
-    let vg = verified_garbage::aead::aes_gcm::AesGcm::new(key).unwrap();
+    let vg = verified_garbage::aead::aes_gcm::AesGcm::new(key.as_ref()).unwrap();
     let mut expect = row.size.zeros();
-    let tag = rind::aead::Key::new(ours, key)
-        .unwrap()
+    let tag = rind::aead::Key::<A>::new(key)
         .seal_in_place_separate_tag(
             rind::aead::Nonce::assume_unique_for_key(NONCE),
-            row.aad,
+            &[row.aad],
             &mut expect,
         )
         .unwrap();
@@ -98,13 +105,12 @@ fn vg_seal(
 }
 
 /// verified-garbage's opening key, after checking it opens what rind sealed.
-fn vg_open(
-    key: &[u8],
-    ours: &'static rind::aead::Algorithm,
+fn vg_open<A: rind::aead::Algorithm>(
+    key: &A::KeyBytes,
     row: Aead,
 ) -> Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])> {
-    let vg = verified_garbage::aead::aes_gcm::AesGcm::new(key).unwrap();
-    let mut open = Open::new(row, ours, key, |tag| (vg, tag));
+    let vg = verified_garbage::aead::aes_gcm::AesGcm::new(key.as_ref()).unwrap();
+    let mut open = Open::new::<A>(row, key, |tag| (vg, tag));
     restore(&mut open);
     let ((vg, tag), _, pt) = open.parts();
     vg.decrypt_in_place(&NONCE, row.aad, pt, tag).unwrap();
@@ -127,6 +133,7 @@ macro_rules! seal {
     (
         $len:literal,
         $alg:ident,
+        $rind:ident,
         $rustcrypto:ty,
         $test_rustcrypto:ident,
         $libcrux:ident,
@@ -168,7 +175,9 @@ macro_rules! seal {
 
             #[bench(setup = dit)]
             fn key(_: &Dit<()>) {
-                black_box(::rind::aead::Key::new(&::rind::aead::$alg, black_box(&KEY)).unwrap());
+                black_box(::rind::aead::Key::<::rind::aead::$rind>::new(black_box(
+                    &KEY,
+                )));
             }
         }
 
@@ -213,13 +222,13 @@ macro_rules! seal {
             $test_rustcrypto(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
-        fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
-            let key = ::rind::aead::Key::new(&::rind::aead::$alg, &KEY).unwrap();
+        fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key<::rind::aead::$rind>>> {
+            let key = ::rind::aead::Key::new(&KEY);
             Dit::hold(Seal::new(key, row))
         }
 
         #[bench(args = ROWS, setup = rind_seal)]
-        fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
+        fn rind(s: &mut Dit<Seal<::rind::aead::Key<::rind::aead::$rind>>>) {
             let s = &mut **s;
             test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
@@ -227,7 +236,7 @@ macro_rules! seal {
         fn verified_garbage_seal(
             row: Aead,
         ) -> Dit<Seal<::verified_garbage::aead::aes_gcm::AesGcm>> {
-            Dit::hold(vg_seal(&KEY, &::rind::aead::$alg, row))
+            Dit::hold(vg_seal::<::rind::aead::$rind>(&KEY, row))
         }
 
         #[bench(args = ROWS, setup = verified_garbage_seal)]
@@ -271,7 +280,7 @@ macro_rules! seal {
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         fn openssl_seal(row: Aead) -> Seal<ossl_aead::Sealer> {
-            Seal::new(ossl_aead::checked(&::rind::aead::$alg, &KEY, row).0, row)
+            Seal::new(ossl_aead::checked::<::rind::aead::$rind>(&KEY, row).0, row)
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -284,11 +293,11 @@ macro_rules! seal {
 
 /// Decrypting and verifying each size's ciphertext, as a receiver pays.
 macro_rules! open {
-    ($len:literal, $alg:ident) => {
+    ($len:literal, $alg:ident, $rind:ident) => {
         const KEY: [u8; $len] = [0; $len];
 
         fn aws_open(row: Aead) -> Open<(aws_lc_rs::aead::LessSafeKey, [u8; 16])> {
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| {
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
                 let key = aws_lc_rs::aead::UnboundKey::new(&aws_lc_rs::aead::$alg, &KEY).unwrap();
                 (aws_lc_rs::aead::LessSafeKey::new(key), tag)
             })
@@ -307,30 +316,27 @@ macro_rules! open {
             .unwrap();
         }
 
-        fn rind_open(row: Aead) -> Dit<Open<(rind::aead::Key, rind::aead::Tag)>> {
-            Dit::hold(Open::new(row, &rind::aead::$alg, &KEY, |tag| {
-                let key = rind::aead::Key::new(&rind::aead::$alg, &KEY).unwrap();
+        fn rind_open(
+            row: Aead,
+        ) -> Dit<Open<(rind::aead::Key<rind::aead::$rind>, rind::aead::Tag)>> {
+            Dit::hold(Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
+                let key = rind::aead::Key::new(&KEY);
                 (key, rind::aead::Tag::try_from(&tag[..]).unwrap())
             }))
         }
 
         #[bench(args = ROWS, setup = rind_open, before = restore_dit)]
-        fn rind(open: &mut Dit<Open<(rind::aead::Key, rind::aead::Tag)>>) {
+        fn rind(open: &mut Dit<Open<(rind::aead::Key<rind::aead::$rind>, rind::aead::Tag)>>) {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
-            key.open_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
-                aad,
-                *tag,
-                pt,
-            )
-            .unwrap();
+            key.open_in_place_separate_tag(black_box(&NONCE), &[aad], *tag, pt)
+                .unwrap();
         }
 
         fn verified_garbage_setup(
             row: Aead,
         ) -> Dit<Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>> {
-            Dit::hold(vg_open(&KEY, &rind::aead::$alg, row))
+            Dit::hold(vg_open::<rind::aead::$rind>(&KEY, row))
         }
 
         #[bench(args = ROWS, setup = verified_garbage_setup, before = restore_dit)]
@@ -342,9 +348,9 @@ macro_rules! open {
 
 /// The opening rows of the libraries that offer AES-128 and AES-256 alone.
 macro_rules! open_more {
-    ($len:literal, $alg:ident, $rustcrypto:ty, $libcrux:ident) => {
+    ($len:literal, $alg:ident, $rind:ident, $rustcrypto:ty, $libcrux:ident) => {
         fn ring_open(row: Aead) -> Open<(ring::aead::LessSafeKey, ring::aead::Tag)> {
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| {
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
                 let key = ring::aead::UnboundKey::new(&ring::aead::$alg, &KEY).unwrap();
                 (
                     ring::aead::LessSafeKey::new(key),
@@ -371,7 +377,7 @@ macro_rules! open_more {
 
         fn rustcrypto_open(row: Aead) -> Open<RustCrypto> {
             use aes_gcm::KeyInit;
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| {
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
                 (<$rustcrypto>::new_from_slice(&KEY).unwrap(), tag.into())
             })
         }
@@ -387,7 +393,7 @@ macro_rules! open_more {
 
         #[cfg(graviola)]
         fn graviola_open(row: Aead) -> Open<(graviola::aead::AesGcm, [u8; 16])> {
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| {
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
                 (graviola::aead::AesGcm::new(&KEY), tag)
             })
         }
@@ -401,7 +407,7 @@ macro_rules! open_more {
         }
 
         fn libcrux_open(row: Aead) -> Open<[u8; 16]> {
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| tag)
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| tag)
         }
 
         /// libcrux opens out of place, so it needs no copy, but takes
@@ -418,8 +424,8 @@ macro_rules! open_more {
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         fn openssl_open(row: Aead) -> Open<(ossl_aead::Opener, [u8; 16])> {
-            Open::new(row, &rind::aead::$alg, &KEY, |tag| {
-                (ossl_aead::checked(&::rind::aead::$alg, &KEY, row).1, tag)
+            Open::new::<rind::aead::$rind>(row, &KEY, |tag| {
+                (ossl_aead::checked::<::rind::aead::$rind>(&KEY, row).1, tag)
             })
         }
 
@@ -441,6 +447,7 @@ mod aes128_gcm {
     seal!(
         16,
         AES_128_GCM,
+        Aes128Gcm,
         aes_gcm::Aes128Gcm,
         test_rc_aes128_gcm,
         AesGcm128Key,
@@ -456,6 +463,7 @@ mod aes256_gcm {
     seal!(
         32,
         AES_256_GCM,
+        Aes256Gcm,
         aes_gcm::Aes256Gcm,
         test_rc_aes256_gcm,
         AesGcm256Key,
@@ -468,8 +476,8 @@ mod aes128_gcm_open {
 
     use super::*;
 
-    open!(16, AES_128_GCM);
-    open_more!(16, AES_128_GCM, aes_gcm::Aes128Gcm, AesGcm128Key);
+    open!(16, AES_128_GCM, Aes128Gcm);
+    open_more!(16, AES_128_GCM, Aes128Gcm, aes_gcm::Aes128Gcm, AesGcm128Key);
 }
 
 mod aes256_gcm_open {
@@ -477,8 +485,8 @@ mod aes256_gcm_open {
 
     use super::*;
 
-    open!(32, AES_256_GCM);
-    open_more!(32, AES_256_GCM, aes_gcm::Aes256Gcm, AesGcm256Key);
+    open!(32, AES_256_GCM, Aes256Gcm);
+    open_more!(32, AES_256_GCM, Aes256Gcm, aes_gcm::Aes256Gcm, AesGcm256Key);
 }
 
 /// AES-192-GCM, which only aws-lc-rs of the other libraries offers, both
@@ -514,7 +522,9 @@ mod aes192_gcm {
 
         #[bench(setup = dit)]
         fn key(_: &Dit<()>) {
-            black_box(::rind::aead::Key::new(&::rind::aead::AES_192_GCM, black_box(&KEY)).unwrap());
+            black_box(::rind::aead::Key::<::rind::aead::Aes192Gcm>::new(
+                black_box(&KEY),
+            ));
         }
     }
 
@@ -540,19 +550,19 @@ mod aes192_gcm {
         test_aws_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
-    fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
-        let key = ::rind::aead::Key::new(&::rind::aead::AES_192_GCM, &KEY).unwrap();
+    fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key<::rind::aead::Aes192Gcm>>> {
+        let key = ::rind::aead::Key::new(&KEY);
         Dit::hold(Seal::new(key, row))
     }
 
     #[bench(args = ROWS, setup = rind_seal)]
-    fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
+    fn rind(s: &mut Dit<Seal<::rind::aead::Key<::rind::aead::Aes192Gcm>>>) {
         let s = &mut **s;
         test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     fn verified_garbage_seal(row: Aead) -> Dit<Seal<::verified_garbage::aead::aes_gcm::AesGcm>> {
-        Dit::hold(vg_seal(&KEY, &::rind::aead::AES_192_GCM, row))
+        Dit::hold(vg_seal::<::rind::aead::Aes192Gcm>(&KEY, row))
     }
 
     #[bench(args = ROWS, setup = verified_garbage_seal)]
@@ -570,7 +580,7 @@ mod aes192_gcm_open {
 
     use super::*;
 
-    open!(24, AES_192_GCM);
+    open!(24, AES_192_GCM, Aes192Gcm);
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -582,13 +592,13 @@ mod dit_per_call {
 
         use super::*;
 
-        fn seal(row: Aead) -> Seal<rind::aead::Key> {
-            let key = rind::aead::Key::new(&rind::aead::AES_128_GCM, &[0; 16]).unwrap();
+        fn seal(row: Aead) -> Seal<rind::aead::Key<rind::aead::Aes128Gcm>> {
+            let key = rind::aead::Key::new(&[0; 16]);
             Seal::new(key, row)
         }
 
         #[bench(args = rind_bench_common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
-        fn rind(s: &mut Seal<rind::aead::Key>) {
+        fn rind(s: &mut Seal<rind::aead::Key<rind::aead::Aes128Gcm>>) {
             test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
     }

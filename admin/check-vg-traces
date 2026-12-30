@@ -322,12 +322,16 @@ def coverage_test():
     got = exports(source, lambda path: file)
     if got != ["Error", "A", "C", "sha::SHA9", "sha::legacy::OLD", "file::Key", "file::f", "file::B"]:
         sys.exit(f"admin/check-vg-traces: exports finds {got}")
-    for hidden in ("pub use high::*;", "pub use high::{sha::*};", "macro_rules! m { () => { pub struct S; } }", "algorithm!(SHA9);"):
+    for hidden in ("pub use high::*;", "pub use high::{sha::*};", "macro_rules! m { () => { pub struct S; } }", "algorithm!(SHA9);",
+                   "macro_rules! m { ($i:item) => { $i } }\nm!(pub struct S;);", "macro_rules! m { () => { other!(); } }\nm!();"):
         try:
             exports(hidden, None)
         except Refused:
             continue
         sys.exit(f"admin/check-vg-traces: exports accepts {hidden!r}")
+
+    if got := exports("macro_rules! m { ($t:ident) => { impl Name for $t { const NAME: &str = stringify!($t); } }; }\nm!(Sha9);", None):
+        sys.exit(f"admin/check-vg-traces: exports finds {got} in a macro of impls")
 
     nested = ["mod.rs", "rsa.rs", "rsa/test.rs", "signature/tests/a.rs", "signature/ecdsa/nonces.rs", "signature/sha9/mod.rs"]
     if (got := module_names(pathlib.PurePath("high", p) for p in nested)) != ["high/rsa", "high/signature/ecdsa/nonces", "high/signature/sha9"]:

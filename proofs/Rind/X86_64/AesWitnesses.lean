@@ -84,7 +84,7 @@ theorem aesNew (h : RunsAes) : hypotheses_of% aes_new :=
   ⟨h, .AES_128, cipher.AES_128, rfl, aesBytes, trivial⟩
 
 theorem aesHeaderNew (h : RunsAes) : hypotheses_of% aes_header_new :=
-  ⟨h, .AES_128, aead.quic.AES_128, Or.inl ⟨rfl, rfl⟩, aesBytes, trivial⟩
+  ⟨h, false, Array.repeat 16#usize 0#u8, trivial⟩
 
 theorem aesEncrypt (h : ∃ e, low.entry.Entry.new_secret = ok e) : hypotheses_of% aes_encrypt_block := by
   obtain ⟨k, hk⟩ := modeKey
@@ -92,7 +92,7 @@ theorem aesEncrypt (h : ∃ e, low.entry.Entry.new_secret = ok e) : hypotheses_o
 
 theorem aesHeaderMask (h : ∃ e, low.entry.Entry.new_secret = ok e) : hypotheses_of% aes_header_mask := by
   obtain ⟨k, hk⟩ := modeKey
-  exact ⟨h, .AES_128, keyBytes, k, hk, block, trivial⟩
+  exact ⟨.AES_128, h, false, keyBytes, k, hk, block, trivial⟩
 
 theorem aesModeNew (h : RunsAes) : hypotheses_of% expand_key_mode_spec :=
   ⟨h, .AES_128, aesBytes, by decide, trivial⟩

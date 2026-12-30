@@ -8,7 +8,7 @@ use crate::low::{AesHwKey, GhashTable, HaveCryptoExt, HaveNeon, NeonKey, NeonTab
 
 /// An AES-GCM key.
 #[derive(Clone)]
-pub(crate) enum AesGcm {
+pub enum AesGcm {
     Portable(Portable),
     /// armv7's NEON's, which the key picks when the CPU has it but not the
     /// crypto extension.
@@ -44,17 +44,6 @@ impl AesGcm {
         Self::Portable(Portable::new(copy_key))
     }
 
-    /// The AES key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        match self {
-            Self::Portable(key) => key.key.key_len(),
-            #[cfg(rind_backend = "arm")]
-            Self::Neon(key) => key.key.key_len(),
-            #[cfg(rind_backend = "arm")]
-            Self::Hw(key) => key.key.key_len(),
-        }
-    }
-
     /// XORs the AES-CTR keystream from counter block `nonce || counter`
     /// into `inout`, a block's worth per counter, and the last block's
     /// first bytes into a short tail.
@@ -70,6 +59,12 @@ impl AesGcm {
             #[cfg(rind_backend = "arm")]
             Self::Hw(key) => key.ctr(&ivec, inout),
         };
+    }
+
+    /// XORs keystream as [`Self::ctr`] does, from a counter that may be
+    /// secret: no path here depends on it.
+    pub(crate) fn ctr_from_secret(&self, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+        self.ctr(nonce, counter, inout);
     }
 
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.
@@ -234,7 +229,7 @@ impl AesGcm {
 /// Bitsliced AES and aws-lc's integer GHASH, for CPUs without the crypto
 /// extension. Both wipe themselves on drop.
 #[derive(Clone)]
-pub(crate) struct Portable {
+pub struct Portable {
     key: PortableAesKey,
     table: NohwTable,
 }
@@ -256,7 +251,7 @@ const CHUNK: usize = 3 * 1024;
 /// composed as aws-lc's `CRYPTO_gcm128_encrypt_ctr32` does on 32-bit ARM.
 #[cfg(rind_backend = "arm")]
 #[derive(Clone)]
-pub(crate) struct Arm<K, T> {
+pub struct Arm<K, T> {
     key: K,
     table: T,
 }

@@ -22,7 +22,7 @@ from prove_lib import cli, host, lean, manifest, normalize, replay, session, vg
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
-COPIES = '[families.X86_64]\n[families."X86_64.Ops"]\n[families."X86_64.Aes"]\nimports = ["X86_64.Ops"]\n'
+COPIES = '[families.X86_64]\n[families."X86_64.Kdf"]\n[families."X86_64.Ops"]\n[families."X86_64.Aes"]\nimports = ["X86_64.Ops"]\n'
 X86_64 = """
 triple = "x86_64"
 [groups.own]
@@ -57,7 +57,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(made["X86_64"].args, ("--start-from crate::a", "--include crate::base", "--opaque crate::low", "checking"))
         self.assertEqual(made["X86_64"].charon(["crate::w"]), [
             "--start-from", "crate::a", "--include", "crate::base", "--opaque", "crate::low", "--include", "crate::w"])
-        self.assertEqual((made["X86_64.Aes"].namespace, made["X86_64.Kdf"].family), ("rind.x86_64.aes", "X86_64"))
+        self.assertEqual((made["X86_64.Aes"].namespace, made["X86_64.Aes"].part), ("rind.x86_64.aes", "Aes"))
 
     def test_a_target_is_translated_before_what_reads_it(self):
         made = self.resolve()

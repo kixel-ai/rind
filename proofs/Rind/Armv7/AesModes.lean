@@ -1,7 +1,7 @@
 module
 public import Rind.Armv7.AesGcm
 public import Rind.Armv7.CtrBlocks
-public import Rind.Armv7.AesQuicDispatch
+public import Rind.Armv7.Symmetric.Funs
 public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice
@@ -12,11 +12,12 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 /-!
 # ARMv7 AES on every tier
 
-The translated AES block and QUIC header-protection operations compute FIPS
-197's cipher on a CPU with the crypto extension, whose routines
-`Rind.Armv7.AesHw` restates, on one with NEON but not the crypto extension,
-whose vpaes and bsaes routines `Rind.Armv7.AesNeon` restates, and on one with
-neither, whose bitsliced Rust `Rind.Armv7.AesSchedule` proves. The backend's CTR
+The translated AES block operations compute FIPS 197's cipher on a CPU with the
+crypto extension, whose routines `Rind.Armv7.AesHw` restates, on one with NEON
+but not the crypto extension, whose vpaes and bsaes routines
+`Rind.Armv7.AesNeon` restates, and on one with neither, whose bitsliced Rust
+`Rind.Armv7.AesSchedule` proves. `Rind.Armv7.AesQuic`, x86_64's copy, states QUIC
+header protection over them. The backend's CTR
 dispatcher and both CBC directions compose the assembly tiers' routines with
 the SP 800-38A byte specifications, NEON's CTR through the split
 `Rind.Armv7.AesGcm`'s `neon_ctr32_vale` proves, and NEON's CBC encryption
@@ -198,64 +199,30 @@ theorem aes_encrypt_block (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg :
   intro out hout
   exact (WP.spec_ok _).2 hout
 
-/-! ## The header-protection API, through the modelled dispatch -/
+/-- As `expand_key_mode_spec`, with the key's length, as `Rind.Armv7.AesQuic` takes it. -/
+theorem expand_key_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ :=
+  WP.spec_mono (expand_key_mode_spec h alg key hk) fun _ hm => ⟨by simpa using hk, hm⟩
 
-/-- An AES header-protection key is refused unless it is the algorithm's
-length, and otherwise holds FIPS 197's round keys for its bytes. -/
-theorem aes_header_new (h : RunsAes) (alg : Algorithm) (algorithm : aead.quic.Algorithm)
-    (halg : (algorithm = aead.quic.AES_128 ∧ alg = .AES_128) ∨
-      (algorithm = aead.quic.AES_256 ∧ alg = .AES_256))
-    (key : Slice U8) :
-    aead.quic.HeaderProtectionKey.new algorithm key ⦃ r =>
-      if key.length = 4 * nk alg then ∃ k, r = .Ok (.Aes k) ∧ AesIs alg (bvs key.val) k
-      else r = .Err .WrongLength ⦄ := by
-  have hnew : ∃ c : cipher.Algorithm, c.key_len.val = 4 * nk alg ∧ algorithm.new = (fun key => do
-      let r ← mid.aes.Aes.new c key
-      match r with
-      | .Ok a =>
-        let m ← aead.quic.Masker.new a
-        ok (.Ok (.Aes m))
-      | .Err e => ok (.Err e)) := by
-    rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨cipher.AES_128, rfl, rfl⟩
-    · exact ⟨cipher.AES_256, rfl, rfl⟩
-  obtain ⟨c, hc, hn⟩ := hnew
-  have hx : algorithm.new key ⦃ r =>
-      if key.length = 4 * nk alg then ∃ k, r = .Ok (.Aes k) ∧ AesIs alg (bvs key.val) k
-      else r = .Err .WrongLength ⦄ := by
-    rw [hn]
-    apply WP.spec_bind (aes_new h alg c hc key)
-    intro r hr
-    by_cases hk : key.length = 4 * nk alg
-    · rw [ite_eq_left hk] at hr
-      obtain ⟨k, rfl, hk'⟩ := hr
-      simp [aead.quic.Masker.new, WP.spec_ok, hk, hk']
-    · rw [ite_eq_right hk] at hr
-      subst hr
-      simp [WP.spec_ok, hk]
-  unfold aead.quic.HeaderProtectionKey.new
-  apply WP.spec_bind hx
-  intro r hr
-  rcases r with k | e <;> exact (WP.spec_ok _).2 hr
+theorem store_bytes (q : BitVec 128) : bvs (storeBytes q).val = leQuad32ToBytes q := by
+  rw [← bytes_of_load, load_store]
 
-/-- The AES mask is the first five bytes of the FIPS 197 cipher of the sample. -/
-theorem aes_header_mask (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k) (sample : Std.Array U8 16#usize) :
-    aead.quic.HeaderProtectionKey.mask (.Aes k) sample ⦃ mask =>
-      bvs mask.val = aesHeaderMask alg key (bvs sample.val) ⦄ := by
-  obtain ⟨e, he⟩ := he
-  unfold aead.quic.HeaderProtectionKey.mask aead.quic.Masker.mask
-  simp only [mid.aes.Aes.Insts.RindAeadQuicMask.mask]
-  unfold mid.aes.Aes.header_protection_mask low.ct.public_slice
-  simp only [he, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
-  step with mode_encrypt_block alg key k hk.2 sample as ⟨encrypted, henc⟩
-  step*
-  rw [aesHeaderMask, ← henc]
-  apply List.ext_getElem (by simp [Std.Array.make, bvs])
-  intro j hj _
-  have hj5 : j < 5 := by simpa [Std.Array.make, bvs] using hj
-  obtain rfl | rfl | rfl | rfl | rfl : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 := by omega
-  all_goals simp [Std.Array.make, bvs, i_post, i1_post, i2_post, i3_post, i4_post]
+private theorem eq_ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) :
+    ∃ v, m = ok v ∧ p v := by
+  cases m using Result.cases with
+  | ret v => exact ⟨v, rfl, (WP.spec_ok v).1 h⟩
+  | vis e k => exact ((WP.spec_vis e k).1 h).elim
+  | div => exact (WP.spec_div.1 h).elim
+
+/-- `mode_encrypt_block` as an equation. -/
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+    (b : Std.Array U8 16#usize) :
+    AesKey.encrypt_block k b =
+      ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by
+  obtain ⟨r, hr, h⟩ := eq_ok_of_spec (mode_encrypt_block alg key k hk.2 b)
+  have hinj : Function.Injective (fun x : U8 => x.bv) := fun x y h => by cases x; cases y; simp_all
+  exact hr.trans (congrArg ok (Std.Array.ext _ _
+    (List.map_injective_iff.2 hinj (h.trans (store_bytes _).symm))))
 
 /-- Backend block decryption replaces the input with FIPS 197's inverse cipher. -/
 theorem mode_decrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey)

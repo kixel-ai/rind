@@ -67,19 +67,29 @@ pub(crate) fn ct_qemu_aes_gcm() {
 
     let s = bytes::<600>();
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
-        traced(|| {
-            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
-            let mut msg = s[..MESSAGE].to_vec();
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-                .unwrap();
-            black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                    .is_ok(),
-            );
-        });
+    traced(|| seal_and_open(&Key::<Aes128Gcm>::new(&start(&s)), &s));
+    traced(|| seal_and_open(&Key::<Aes192Gcm>::new(&start(&s)), &s));
+    traced(|| seal_and_open(&Key::<Aes256Gcm>::new(&start(&s)), &s));
+}
+
+/// The first bytes of `s`, as a key's.
+fn start<const N: usize>(s: &[u8]) -> [u8; N] {
+    s[..N].try_into().unwrap()
+}
+
+/// Seals and opens a message with one part of associated data, and with two,
+/// which take separate passes over the cipher and its hash.
+fn seal_and_open<A: crate::aead::Algorithm>(key: &crate::aead::Key<A>, s: &[u8]) {
+    for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+        let nonce = crate::aead::Nonce::assume_unique_for_key([2; 12]);
+        let mut msg = s[..MESSAGE].to_vec();
+        let tag = key
+            .seal_in_place_separate_tag(nonce, aad, &mut msg)
+            .unwrap();
+        black_box(
+            key.open_in_place_separate_tag(&[2; 12], aad, tag, &mut msg)
+                .is_ok(),
+        );
     }
 }
 
@@ -97,26 +107,24 @@ pub(crate) fn ct_qemu_chacha20_poly1305() {
         key.apply_keystream(&[2; 12], 3, &mut s[..512 + MESSAGE].to_vec())
             .unwrap();
 
-        let key = Key::new(&CHACHA20_POLY1305, &s[..32]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = s[..MESSAGE].to_vec();
-        let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-            .unwrap();
-        black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                .is_ok(),
-        );
+        seal_and_open(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
         let key = RandomizedNonceKey::new(&s[..32].try_into().unwrap());
         let mut msg = s[..MESSAGE].to_vec();
-        let nonce = key.seal_in_place_append_tag(&[4; 21], &mut msg).unwrap();
-        black_box(key.open_in_place(nonce, &[4; 21], &mut msg).is_ok());
+        let nonce = key.seal_in_place_append_tag(&[&[4; 21]], &mut msg).unwrap();
+        black_box(
+            key.open_in_place(nonce.as_bytes(), &[&[4; 21]], &mut msg)
+                .is_ok(),
+        );
 
-        for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
-            let key = quic::HeaderProtectionKey::new(algorithm, &s[..algorithm.key_len()]);
-            black_box(key.unwrap().mask(&[2; quic::SAMPLE_LEN]));
+        fn mask<A: quic::QuicAlgorithm>(key: &quic::HeaderProtectionKey<A>) {
+            black_box(key.mask(&[2; quic::SAMPLE_LEN]));
         }
+        mask(&quic::HeaderProtectionKey::<Aes128Gcm>::new(&start(&s)));
+        mask(&quic::HeaderProtectionKey::<Aes256Gcm>::new(&start(&s)));
+        mask(&quic::HeaderProtectionKey::<ChaCha20Poly1305>::new(&start(
+            &s,
+        )));
     });
 }
 
@@ -364,14 +372,18 @@ pub(crate) fn ct_qemu_failures() {
 
     let s = bytes::<600>();
 
-    for algorithm in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = s[..MESSAGE].to_vec();
-        let tag = key.seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg);
-        msg.extend(flipped(tag.unwrap().as_ref()));
-        traced(|| assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err()));
+    fn refuse<A: Algorithm>(key: &Key<A>, s: &[u8]) {
+        for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+            let nonce = Nonce::assume_unique_for_key([2; 12]);
+            let mut msg = s[..MESSAGE].to_vec();
+            let tag = key.seal_in_place_separate_tag(nonce, aad, &mut msg);
+            msg.extend(flipped(tag.unwrap().as_ref()));
+            traced(|| assert!(key.open_in_place(&[2; 12], aad, &mut msg).is_err()));
+        }
     }
+    refuse(&Key::<Aes128Gcm>::new(&start(&s)), &s);
+    refuse(&Key::<Aes256Gcm>::new(&start(&s)), &s);
+    refuse(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
     for (algorithm, len) in [
         (&cipher::AES_128, 16),
@@ -428,46 +440,44 @@ pub(crate) fn ct_qemu_aead_pieces() {
 
     let s = bytes::<600>();
 
-    let algorithms = [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305];
-    for algorithm in algorithms {
-        traced(|| {
-            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = Nonce::assume_unique_for_key([2; 12]);
-            let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
-            let mut msg = s;
-            let mut rest = &mut msg[..];
-            for len in [1, 7, 16, 33, 300, 243] {
-                let (piece, after) = rest.split_at_mut(len);
-                sealer.update(piece).unwrap();
-                rest = after;
-            }
-            black_box(sealer.finish());
-            black_box(msg);
-        });
+    fn seal<A: Algorithm>(key: &Key<A>, s: &[u8; 600]) {
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
+        let mut sealer = Sealer::new(key, nonce, &[&[4; 5], &[4; 16]]).unwrap();
+        let mut msg = *s;
+        let mut rest = &mut msg[..];
+        for len in [1, 7, 16, 33, 300, 243] {
+            let (piece, after) = rest.split_at_mut(len);
+            sealer.update(piece).unwrap();
+            rest = after;
+        }
+        black_box(sealer.finish().as_ref());
+        black_box(msg);
     }
+    traced(|| seal(&Key::<Aes128Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<Aes192Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<Aes256Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s));
 
-    for (algorithm, len) in [
-        (&crate::cipher::AES_128, 16),
-        (&crate::cipher::AES_192, 24),
-        (&crate::cipher::AES_256, 32),
-    ] {
-        traced(|| {
-            use gcm::{Iv, Key, TagLength};
+    fn any_iv<A: gcm::AesGcmAlgorithm>(key: &A::KeyBytes, s: &[u8]) {
+        use gcm::{Iv, Key, TagLength};
 
-            for (iv, tag_len) in [
-                (&[2; 12][..], TagLength::Truncated96),
-                (&[2; 20], TagLength::Full),
-                (&[2; 8], TagLength::Truncated32),
-            ] {
-                let key = Key::new(algorithm, &s[..len], tag_len).unwrap();
-                let iv = || Iv::assume_unique_for_key(iv).unwrap();
+        for (iv, tag_len) in [
+            (&[2; 12][..], TagLength::Truncated96),
+            (&[2; 20], TagLength::Full),
+            (&[2; 8], TagLength::Truncated32),
+        ] {
+            let key = Key::<A>::new(key, tag_len);
+            for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+                let unique = Iv::assume_unique_for_key(iv).unwrap();
                 let mut msg = s[..MESSAGE].to_vec();
-                key.seal_in_place_append_tag(iv(), &[4; 21], &mut msg)
-                    .unwrap();
-                black_box(key.open_in_place(iv(), &[4; 21], &mut msg).is_ok());
+                key.seal_in_place_append_tag(unique, aad, &mut msg).unwrap();
+                black_box(key.open_in_place(iv, aad, &mut msg).is_ok());
             }
-        });
+        }
     }
+    traced(|| any_iv::<Aes128Gcm>(&start(&s), &s));
+    traced(|| any_iv::<Aes192Gcm>(&start(&s), &s));
+    traced(|| any_iv::<Aes256Gcm>(&start(&s), &s));
 }
 
 // Digests and HMACs of input in pieces, and contexts used again.
@@ -520,6 +530,8 @@ pub(crate) fn ct_qemu_streaming() {
 #[cfg_attr(not(target_os = "none"), test)]
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_hkdf_keys() {
+    use core::marker::PhantomData;
+
     use crate::hkdf::*;
     use crate::{aead, hmac};
 
@@ -529,9 +541,13 @@ pub(crate) fn ct_qemu_hkdf_keys() {
         for algorithm in [&legacy::HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
             let prk = Salt::new(algorithm, &s[..32]).extract(&s[32..64]);
             let prk = prk.expand(&[b"info", b"parts"], algorithm);
-            black_box(prk.expand(&[b"info"], &aead::AES_128_GCM));
-            black_box(prk.expand(&[b"info"], &aead::CHACHA20_POLY1305));
-            black_box(prk.expand(&[b"info"], &aead::quic::AES_256));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::Key<aead::Aes128Gcm>>));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::Key<aead::ChaCha20Poly1305>>));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::RandomizedNonceKey>));
+            black_box(prk.expand(
+                &[b"info"],
+                PhantomData::<aead::quic::HeaderProtectionKey<aead::Aes256Gcm>>,
+            ));
             black_box(prk.expand(&[b"info"], &hmac::HMAC_SHA384));
         }
     });

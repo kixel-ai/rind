@@ -27,7 +27,7 @@ CHECKED = ("x86_64", "aarch64")
 
 @dataclass(frozen=True)
 class Translation:
-    # The family of `proofs/copies.toml` it makes, or `<target>.Kdf`.
+    # The family of `proofs/copies.toml` it makes.
     name: str
     # The file that lists it.
     manifest: str
@@ -54,11 +54,6 @@ class Translation:
     def part(self):
         """The name below its target's, or nothing for the target's own."""
         return self.name.partition(".")[2]
-
-    @property
-    def family(self):
-        """The family of `proofs/copies.toml` that has its modules."""
-        return self.target if self.part == "Kdf" else self.name
 
     @property
     def stem(self):
@@ -174,13 +169,12 @@ def known(stem, table, names):
 def check_families(translations, families):
     """Fail unless `proofs/copies.toml` lists each translation, and each family's
     imports there reach the siblings that its translation reads."""
-    if odd := {translation.family for translation in translations.values()} ^ set(families):
+    if odd := set(translations) ^ set(families):
         raise Failed(f"{DIRECTORY} and {COPIES} differ on {', '.join(sorted(odd))}")
 
     def reached(family):
         found = {family}
         for name in [*families[family].get("imports", []), *families[family].get("over", [])]:
-            # `<target>.Kdf` is the target's.
             found |= {name} | (reached(name) if name in families else set())
         return found
 
@@ -188,7 +182,7 @@ def check_families(translations, families):
         siblings = {f"{translation.target}.{sibling}" for sibling in translation.siblings}
         if unmade := sorted(siblings - set(translations)):
             raise wrong(translation.manifest, f"puts {translation.name} above {', '.join(unmade)}, which it does not list")
-        if missed := sorted(siblings - reached(translation.family)):
+        if missed := sorted(siblings - reached(translation.name)):
             raise Failed(f"{COPIES} gives {translation.name} no import of {', '.join(missed)}")
 
 

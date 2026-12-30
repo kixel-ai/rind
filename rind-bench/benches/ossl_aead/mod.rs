@@ -138,22 +138,34 @@ impl<const SEAL: bool> Drop for Cipher<SEAL> {
     }
 }
 
-pub fn checked(alg: &'static rind::aead::Algorithm, key: &[u8], row: Aead) -> (Sealer, Opener) {
-    use rind::aead::{AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce};
-    let name = if ptr::eq(alg, &AES_128_GCM) {
-        c"AES-128-GCM"
-    } else if ptr::eq(alg, &AES_256_GCM) {
-        c"AES-256-GCM"
-    } else {
-        assert!(ptr::eq(alg, &CHACHA20_POLY1305));
-        c"ChaCha20-Poly1305"
-    };
-    let mut seal = Sealer::new(name, key);
-    let mut open = Opener::new(name, key);
+/// rind's algorithm, with OpenSSL's name for it.
+pub trait Named: rind::aead::Algorithm {
+    const OPENSSL: &'static CStr;
+}
+
+impl Named for rind::aead::Aes128Gcm {
+    const OPENSSL: &'static CStr = c"AES-128-GCM";
+}
+
+impl Named for rind::aead::Aes256Gcm {
+    const OPENSSL: &'static CStr = c"AES-256-GCM";
+}
+
+impl Named for rind::aead::ChaCha20Poly1305 {
+    const OPENSSL: &'static CStr = c"ChaCha20-Poly1305";
+}
+
+pub fn checked<A: Named>(key: &A::KeyBytes, row: Aead) -> (Sealer, Opener) {
+    use rind::aead::{Key, Nonce};
+    let mut seal = Sealer::new(A::OPENSSL, key.as_ref());
+    let mut open = Opener::new(A::OPENSSL, key.as_ref());
     let mut expected = row.size.zeros();
-    let tag = Key::new(alg, key)
-        .unwrap()
-        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(NONCE), row.aad, &mut expected)
+    let tag = Key::<A>::new(key)
+        .seal_in_place_separate_tag(
+            Nonce::assume_unique_for_key(NONCE),
+            &[row.aad],
+            &mut expected,
+        )
         .unwrap();
     let mut buf = row.size.zeros();
     let mut actual = seal.seal(&NONCE, row.aad, &mut buf);
