@@ -4,11 +4,11 @@
 
 Land the purely additive `rind` public API methods identified by the [C-ABI 1.0 API sufficiency audit](/quest/m4/c-abi/README.md) — with zero breaking changes to `rind` 1.0, zero compromise to `rind`'s misuse-resistant defaults, and full Lean proofs, drop-zeroing coverage, and `ctgrind` tests in the same PR:
 
-- **RSA digest signing/verifying & explicit prehashed ECDSA/RSA entrypoints:**
+- **RSA digest signing/verifying & raw-prehash ECDSA/RSA entrypoints:**
   - `rsa::KeyPair::sign_digest` and `rsa::PublicKey::verify_digest` taking typed `digest::Digest<H>` (for PKCS#1 v1.5 and PSS, plus `verify::legacy` SHA-1 digest verification) so streaming `EVP_DigestSignUpdate` / `EVP_DigestVerifyUpdate` hashes in constant memory instead of buffering the full message.
-  - Explicit opt-in prehashed digest entrypoints under `ecdsa::legacy::{sign_prehashed, verify_prehashed}` (taking `&<S::Hash as digest::Algorithm>::Output`) and `rsa::legacy::{sign_prehashed, verify_prehashed}` so OpenSSL 3 `EVP_PKEY_sign`/`EVP_PKEY_verify` and BoringSSL `ECDSA_sign`/`ECDSA_verify`/`ECDSA_*_p1363`/`RSA_sign`/`RSA_verify`/`RSA_*_pss_mgf1` can sign and verify caller-computed digests while keeping `digest::Digest<H>` free of raw `from_bytes` constructors.
+  - Caller-prehashed digest signing/verifying for ECDSA and RSA (`&<S::Hash as digest::Algorithm>::Output` / fixed-size hash arrays) per the settled `Maintainer:` decision in `## Waiting`, unblocking OpenSSL 3 `EVP_PKEY_sign`/`EVP_PKEY_verify` and BoringSSL `ECDSA_sign`/`ECDSA_verify`/`ECDSA_*_p1363`/`RSA_sign`/`RSA_verify`/`RSA_*_pss_mgf1` while keeping `digest::Digest<H>` free of raw `from_bytes` constructors.
 - **ML-DSA raw expanded secret-key import/export:**
-  - `ml_dsa::KeyPair::<P>::from_bytes(&[u8]) -> Result<Self, Error>` (FIPS 204 expanded secret key, matching `kem::DecapsulationKey::<A>::new`) and `ml_dsa::KeyPair::<P>::to_bytes(&self) -> ml_dsa::SecretKeyBytes<P>` (wiped on drop, `ZeroizeOnDrop`, matching `kem::DecapsulationKeyBytes<A>`), unblocking OpenSSL 3.5 `OSSL_PKEY_PARAM_PRIV_KEY` (`EVP_PKEY_get_raw_private_key`) and BoringSSL `MLDSA*_parse_private_key`/`marshal_private_key` without synthetic PKCS#8 round-trips.
+  - `ml_dsa::KeyPair::<P>::from_bytes(&[u8]) -> Result<Self, Error>` (FIPS 204 expanded secret key, matching `kem::DecapsulationKey::<A>::new`) and `ml_dsa::KeyPair::<P>::to_bytes(&self) -> ml_dsa::SecretKeyBytes<P>` (wiped on drop, `ZeroizeOnDrop`, matching `kem::DecapsulationKeyBytes<A>`), unblocking OpenSSL 3.5 `OSSL_PKEY_PARAM_PRIV_KEY` (`EVP_PKEY_get_raw_private_key`, a documented gap in deleted `rind-openssl`) and `rind-c` raw FIPS 204 expanded-key interop without synthetic PKCS#8 round-trips.
 - **RSA private-key export & OAEP component parity:**
   - `rsa::KeyPair::to_pkcs1(&self) -> encoding::Pkcs1` (or `rsa::Pkcs1`, wiped on drop) and `rsa::KeyPair::to_components(&self)` returning a drop-zeroed owned components struct exposing `(n, e, d, p, q, dp, dq, qi)` directly from `mid::rsa_priv::RsaPrivateKey::encode_components` so OpenSSL `keymgmt_export` and BoringSSL `RSA_get0_{key,factors,crt_params}` avoid re-parsing PKCS#8 DER.
   - `rsa::DecryptingKey::from_components(&OaepAlgorithm, &KeyPairComponents<impl AsRef<[u8]>>)` (and `rsa::EncryptingKey::modulus_len(&self) -> usize` for parity with `rsa::PublicKey`, complementing `modulus_bits`/`modulus`/`exponent` from [rsa-encrypting-key-modulus-and-ctgrind-fixes](/quest/m0/rsa-encrypting-key-modulus-and-ctgrind-fixes.md)).
@@ -17,13 +17,14 @@ Land the purely additive `rind` public API methods identified by the [C-ABI 1.0 
   - `Clone` on `aead::gcm::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, and `hkdf::Salt<H>` (for `EVP_CIPHER_CTX_copy` / `kdf_dupctx`).
   - Incremental AAD feeding on `aead::Sealer` (`AadSealer<'a, A>` typestate or `Sealer::start` + `update_aad(&mut self, aad: &[u8])` before first plaintext `update`, wiped on drop) so multi-chunk `EVP_EncryptUpdate(ctx, NULL, ..., aad)` runs in O(1) memory.
 
-Non-goals: any breaking change to `rind` 1.0 (`sh/semver.sh` must report zero breaks), adding raw `Digest::<H>::from_bytes` on `rind::digest::Digest`, exposing unauthenticated streaming AEAD decryption, or adding C/FFI code to `rind`.
+Non-goals: any breaking change to `rind` 1.0 (`sh/semver.sh` must report zero breaks), adding raw `Digest::<H>::from_bytes` on `rind::digest::Digest`, exposing unauthenticated streaming AEAD decryption, exposing external-`mu` ML-DSA, or adding C/FFI code to `rind`.
 
 ## Plan
 
 1. **RSA & ECDSA digest/prehashed APIs (`rind/src/high/{rsa.rs, signature/rsa.rs, signature/ecdsa.rs, lib.rs}`):**
    - Factor internal `SigningKey::{sign_pkcs1_digest, sign_pss_digest}` and `VerifyingKey::{verify_pkcs1_digest, verify_pss_digest}` in `rind/src/high/rsa.rs` so one-shot `sign`/`verify` simply hash and delegate to the digest helpers with zero duplicated padding logic.
-   - Expose typed `rsa::KeyPair::sign_digest` / `rsa::PublicKey::verify_digest` over `digest::Digest<H>` (preserving RSA's modulus-floor and `PssSaltLength` checks) and explicit `ecdsa::legacy::{sign_prehashed, verify_prehashed}` and `rsa::legacy::{sign_prehashed, verify_prehashed}` taking fixed-size `&H::Output` arrays with clear rustdoc explaining that callers own hashing with `H`.
+   - Expose typed `rsa::KeyPair::sign_digest` / `rsa::PublicKey::verify_digest` over `digest::Digest<H>` (preserving RSA's modulus-floor and `PssSaltLength` checks).
+   - Implement raw-prehash ECDSA/RSA entrypoints according to the settled `Maintainer:` decision in `## Waiting` (keeping `digest::Digest<H>` free of raw `from_bytes` in every option).
 2. **Key import/export & symmetric helpers (`rind/src/high/{signature/ml_dsa.rs, signature/rsa.rs, oaep.rs, signature/ecdsa.rs}`, `rind/src/aead/{mod.rs, gcm.rs, quic.rs}`, `rind/src/high/hkdf.rs`):**
    - Expose `ml_dsa::KeyPair::<P>::from_bytes` and `to_bytes() -> SecretKeyBytes<P>` over `mid::mldsa::KeyPair::{from_secret_key, secret_key}`, implementing whole-value `Drop` zeroing + `ZeroizeOnDrop`.
    - Expose `rsa::KeyPair::{to_pkcs1, to_components}` (backed by `SigningKey::to_pkcs1_der` and `RsaPrivateKey::encode_components`, wiping all private components on drop + `ZeroizeOnDrop`) and `rsa::DecryptingKey::from_components` (enforcing the 2048-bit floor).
@@ -38,6 +39,13 @@ Non-goals: any breaking change to `rind` 1.0 (`sh/semver.sh` must report zero br
 ## Hosts
 
 - linux - Aeneas extraction, Lean proof checking, `admin/drop-listings`, and `admin/ctgrind` run on Linux (`azure-x64` or `azure-arm`)
+
+## Waiting
+
+- Maintainer: How should `rind` expose caller-supplied raw-prehash signing and verifying for ECDSA and RSA (required by OpenSSL 3 `EVP_PKEY_sign`/`EVP_PKEY_verify`, `openssl speed ecdsa`, Python `cryptography`, and BoringSSL `ECDSA_sign`/`ECDSA_verify`/`ECDSA_*_p1363`/`RSA_sign`/`RSA_verify`/`RSA_*_pss_mgf1`)?
+  - Add public `ecdsa::legacy::{sign_prehashed, verify_prehashed}` and `rsa::legacy::{sign_prehashed, verify_prehashed}` taking fixed-size `&H::Output` arrays (Recommended) - unblocks OpenSSL 3 and BoringSSL C callers plus Rust HSM/PKCS#11 callers while keeping `digest::Digest<H>` free of raw `from_bytes` and isolating the footgun under `::legacy`
+  - Expose them only as `#[doc(hidden)]` workspace-internal helpers consumed by `rind-c` - keeps `rind`'s documented 1.x surface narrower, at the cost of coupling `rind-c` to private semver-exempt items and denying Rust callers the same prehashed escape hatch
+  - Refuse caller-prehashed signing and verifying altogether (as deleted `rind-openssl` did) - keeps `rind` strictly message/rind-digest only, at the cost of breaking OpenSSL `EVP_PKEY_sign`/`verify` (`openssl speed ecdsa`, Python `cryptography`) and BoringSSL's primary `ECDSA_sign`/`RSA_sign` C APIs
 
 ## Related
 
