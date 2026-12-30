@@ -397,8 +397,6 @@ vg kLoad cpu
 vg kLoad8 cpu
 vg kStore cpu
 vg kStore8 cpu
-vg ldmxcsr cpu
-vg lfence cpu
 vg mov cpu
 vg mov32 cpu
 vg movImm64 cpu
@@ -423,7 +421,6 @@ vg shiftCl.shl cpu
 vg shiftCl.shr cpu
 vg shiftx.shlx cpu
 vg shiftx.shrx cpu
-vg stmxcsr cpu
 vg store cpu
 vg store16 cpu
 vg store32 cpu

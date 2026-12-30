@@ -347,7 +347,7 @@ end A
         helper = "vg_chacha20_block"
         roots = IMPORTER["ROOTS"][arch]
         mine = BINDING["vendored"](arch)
-        calls = BINDING["vg_text"](VG, arch)
+        calls = BINDING["vg_text"](VG, arch, IMPORTER)
         covered = BINDING["covered_roots"](arch, ROOT / "proofs/Rind/Aarch64")
         # The existing explicit exceptions are permitted without any binding.
         BINDING["check_roots"](arch, roots, mine, covered)
