@@ -41,7 +41,7 @@ theorem vg_mlkem768_check_ek_spec (run : Contracts) (self : low.aarch64.mlkem768
   refine WP.spec_mono (aapcs64.Released.spec (statics := []) (aapcs64_call.vgmlkem (.check_ek self ek)) run.check_ek
     mlkem768_check_ek_released mlkem768_check_ek_tables rfl fun a h _ => ?_) ?_
   · refine h.plain (sig := checkEkSig) (leak := none) ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, -, rfl⟩
     have key := h.ref (r := .x0) (.head _)
@@ -77,7 +77,7 @@ private theorem call_encaps_spec (run : Contracts) (self : low.aarch64.mlkem768_
     run.encaps mlkem768_encaps_released mlkem768_encaps_tables rfl fun a h _ => ?_) ?_
   · refine h.consts (sig := encapsSig)
       (leak := some fun ek _ _ _ _ m => leakRho (ekRho mlKem768 (bytesAt m ek 1184))) ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     obtain ⟨hk, ret⟩ := abi.contents_pair ret (.inl (by simp))
@@ -96,7 +96,7 @@ private theorem call_encaps_h_spec (run : Contracts) (self : low.aarch64.mlkem76
     rw [abi.bytes_length, bytes_array] at hek hh
     refine e.consts (sig := encapsHSig)
       (leak := some fun ek _ _ _ _ _ m => leakRho (ekRho mlKem768 (bytesAt m ek 1184))) ⟨by decide, rfl, ?_, ?_⟩
-    · simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    · simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
       rfl
     · change bytesAt a.mem (a.gpr .x1) 32 = H (bytesAt a.mem (a.gpr .x0) 1184)
       exact hh.trans (hash.trans (congrArg H hek.symm))

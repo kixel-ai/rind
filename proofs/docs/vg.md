@@ -45,8 +45,9 @@ checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
 renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
-routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream and, on
-AArch64, SHA-512 and the two P-384 curve calls each use a family ABI
+routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream, on
+AArch64, SHA-512 and the two P-384 curve calls and, on x86_64,
+Poly1305 and the HMAC-SHA-384 and HMAC-SHA-512 key setups each use a family ABI
 rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
@@ -54,9 +55,13 @@ to the program, register and stack arguments, Rind memory layout, frame
 and result reads. On AArch64 it names the release build's words instead of the
 program, and `VgReleased.lean` has the kernel check that they are the program's. Each conditional theorem needs an execution of that
 program satisfying the checked contract. The family rules remain
-unaudited. `#check_spec_boundary` checks their types and, on aarch64, that
-`VgWitness.lean` proves their calls possible. It still exempts x86_64's from
-that theorem. The closed tables
+unaudited. `#check_spec_boundary` checks their types and that their calls are
+possible, which `VgWitness.lean` proves on AArch64 and
+`Rind/X86_64/Boundary/VgRoutines.lean` on x86_64. There each table describes its
+calls with `CallDesc.vg` or, when Rust pushes a seventh argument, `CallDesc.vg7`,
+both over VG's own model. `Rind/X86_64/VgCall.lean` turns VG's contract into what
+those rules ask. A routine may change only its buffers and stack in memory, and
+nothing of MXCSR. The closed tables
 import programs, layouts and contract definitions (`*Layout.lean`), never
 execution proofs. `just ci` checks that from the import lines
 (`admin/vg-bridges --imports`), and the full proof run from Lake's graph.
@@ -77,10 +82,11 @@ and on AArch64 SHA-512 and the P-384 programs and tables in
 `Rind/Aarch64/VgReleased.lean` and `RsaPrecompute.lean`, through them `VgRelease.lean` with the
 proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`), and VG's
 memory lemmas (`VerifiedGarbage.Proof.Framework`), which
-the ABI modules and their tables may not. `admin/prove lean` checks the latter
+the ABI modules and their tables may not. x86_64's import `Rind/X86_64/VgCall.lean`
+and through it `SysVProof.lean`, under the same limit. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of
 ordinary kernel replay. It compares the generated files in both directions,
-including obsolete bridges. `just ci` also keeps the registrations out of ordinary `Boundary` modules. On AArch64, `Boundary/VgReleased.lean` isolates the VG calling rules, all registered with timing theorems, so the other modules, `Boundary/Rsa.lean` among them, remain in the independent replay. `admin/ledger` rejects hand-written VG axioms.
+including obsolete bridges. `just ci` also keeps the registrations out of ordinary `Boundary` modules. `Boundary/VgReleased.lean` on AArch64 and `Boundary/VgRoutines.lean` on x86_64 isolate the VG calling rules, all registered with timing theorems, so the other modules, `Boundary/Rsa.lean` among them, remain in the independent replay. `admin/ledger` rejects hand-written VG axioms.
 
 Rust quotes pin dispatch, cache behavior and conversions. Dispatch
 variants share a bridge only when their contracts agree. Wrapper proofs

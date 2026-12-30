@@ -90,7 +90,7 @@ theorem vg_chacha20_apply_avx2_spec (runs : StreamRuns) (st : VgState) (t : low.
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data
+  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data hb
     (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx2 st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
@@ -116,7 +116,7 @@ theorem vg_chacha20_apply_avx512vl_spec (runs : StreamRuns) (st : VgState) (t : 
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data
+  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data hb
     (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx512vl st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩

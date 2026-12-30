@@ -30,5 +30,4 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit):
 ## Related
 
 - [Collapse AArch64 per-family ABI axioms to one audited Sail axiom](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) - sibling AArch64 ABI collapse running independently of x86_64
-- [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no collapsed ABI constructor is vacuous
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs the collapsed audited ABI axiom instead of 22+ per-family axioms

@@ -11,7 +11,7 @@ Non-goals: migrating x86_64 Curve25519/RSA or AES/VAES FFI axioms (owned by sibl
 1. **Migrate each family onto closed `SysV` `CallDesc` rules and `*Audit.lean` modules:**
    - Convert x86_64 VG P-256, P-384, and ML-KEM-768 onto `SysV` `CallDesc` via `admin/vg-bridges` / `admin/assembly-wrapper-bindings` (skipping any routine already deleted by [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) or [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md)).
    - Instantiate VG execution evidence inside `*Audit.lean` modules so `VerifiedGarbage.Spec.{EcKey,Weierstrass,P256,P384,Ecdsa,MlKem}*` drops out of the converted theorems' trusted axiom types.
-   - Add `#check_spec_boundary ... using *_possible` in each family's `Boundary/<Family>.lean` so zero new exemptions enter `CallBoundary.lean`.
+   - Pin VG calls with `#check_spec_boundary ... using *_possible` and their timing theorems in `X86_64/Boundary/VgRoutines.lean`. Keep other pins in `Boundary/<Family>.lean` and add no exemptions to `CallBoundary.lean`.
 2. **Retire replaced axioms and verify:**
    - Delete every retired `*_ffi` axiom from `proofs/allowed-axioms.jsonl` and `admin/ledger`.
    - Run `just prove lean --changed`, `admin/ledger check`, `admin/test-lean-dependencies`, and `just ci`.

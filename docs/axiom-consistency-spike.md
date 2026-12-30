@@ -107,14 +107,10 @@ kernel-replayed theorems (each using only
 
 Rind's existing `#check_spec_boundary ... using possible` check
 ([`proofs/Rind/CallBoundary.lean`](../proofs/Rind/CallBoundary.lean))
-already requires a `rind.abi.Possible` theorem for every non-exempt
-`*Linked` calling rule (`copyrow` included)—blocking `#2552`-class bugs
-without `avxPresent` vacuity traps, `numBits` hypotheses, or theorem
-parameterization. The remaining 16 exempt `x86_64` constructors across six
-families (`exemptions` in `proofs/Rind/CallBoundary.lean`: `vaescbc`,
-`vpaes`, `vgchacha20`, `vgchacha20poly1305`, `vghmac`, and `vgpoly1305`)
-are tracked to completion in
-`quest/m1/foundations/abi-axiom-satisfiability.md`.
+already requires a `rind.abi.Possible` theorem for every `*Linked` calling
+rule (`copyrow` included), and no rule is exempt. That blocks `#2552`-class
+bugs without `avxPresent` vacuity traps, `numBits` hypotheses, or theorem
+parameterization.
 
 ## Measurements
 

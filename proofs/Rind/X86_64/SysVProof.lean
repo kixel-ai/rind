@@ -2,6 +2,7 @@ module
 public import Rind.CallDescProof
 public import Rind.X86_64.SysV
 public import VerifiedGarbage.TCB.X86_64.Target
+import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
 /-! Every description has a possible entry state and a possible result. -/
@@ -41,7 +42,9 @@ private theorem part {p x : Addr} {i n size : Nat} (fit : i + n ≤ size) (small
   have := (x - p).isLt
   omega
 
-theorem entry_satisfiable : ∃ s, Entry d s := by
+/-- Some entry state also keeps the pushed arguments clear of what the code reads. -/
+theorem entry_apart : ∃ s, Entry d s ∧ ∀ r ∈ refs d.args s.vg.gpr ++ (refs d.statics s.vg.syms ++ refMuts d.statics s.vg.syms),
+    r.Disjoint ⟨s.vg.gpr .rsp + 8, 8 * d.pushed.length⟩ := by
   have returns (h : d.ret) : d.link = 8 := ite_eq_left (.inl h)
   have pushes (h : 0 < d.pushed.length) : d.link = 8 := ite_eq_left (.inr (List.ne_nil_of_length_pos h))
   obtain ⟨deep, shallow, aligned⟩ := d.depth_le
@@ -109,6 +112,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
   rw [writes] at apart shared bounds
   rw [reads] at shared bounds
   obtain ⟨apart, others⟩ := List.pairwise_cons.mp apart
+  have kept := apart
   have others := (List.pairwise_append.mp others).2.1
   have apart : ∀ w ∈ refMuts d.args gpr, (⟨f, size⟩ : Region).Disjoint w := fun w hw =>
     apart w (List.mem_append_right _ hw)
@@ -157,7 +161,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     have := (holds _ List.mem_cons_self).1
     change memoryBytes m f frame.length = _ at this
     rwa [len] at this
-  refine ⟨s, ⟨fun a ha => ?_, ?_, ?_⟩, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s, ⟨⟨fun a ha => ?_, ?_, ?_⟩, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun r hr x hx hx' => ?_⟩
   · change a.2.At m (gpr a.1)
     rw [arg a ha]
     exact holds (some (.inr a.1), a.2) (List.mem_cons_of_mem _ (List.mem_append_right _
@@ -237,6 +241,18 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
       rw [this.1, spn]
       omega
     · exact low (by simp [hr])
+  · change (⟨gpr .rsp + 8, _⟩ : Region).Contains x 1 at hx'
+    have some : 0 < d.pushed.length := by simp only [Region.Contains] at hx'; omega
+    have := pushes some
+    rw [rsp, show sp + 8 = f + BitVec.ofNat 64 (d.depth + 8) by simp only [sp, BitVec.add_assoc, BitVec.ofNat_add]; rfl] at hx'
+    have inside := (part (by omega) small hx').1
+    rcases List.mem_append.mp hr with hr | hr
+    · exact shared r (List.mem_append_right _ hr) _ List.mem_cons_self x hx inside
+    rcases List.mem_append.mp hr with hr | hr
+    · exact shared r (List.mem_append_left _ hr) _ List.mem_cons_self x hx inside
+    · exact kept r (List.mem_append_left _ hr) x inside hx
+
+theorem entry_satisfiable : ∃ s, Entry d s := (entry_apart d).imp fun _ h => h.1
 
 /-! ## What an entry state gives a proof -/
 
@@ -382,5 +398,93 @@ private theorem low_word (rdx rax : BitVec 64) : (rdx ++ rax).setWidth 32 = rax.
 theorem returned_i32 {rdx rax : BitVec 64} {v : Aeneas.Std.I32} :
     (Returns.read (rdx ++ rax) : Aeneas.Std.I32) = v ↔ rax.setWidth 32 = v.bv :=
   low_word rdx rax ▸ ⟨fun h => congrArg (·.bv) h, fun h => (Aeneas.Std.IScalar.eq_equiv_bv_eq ..).mpr h⟩
+
+end rind.x86_64.sysv
+
+/-! ## Calls of VG's programs -/
+
+namespace rind.x86_64.sysv
+open abi
+open asm (S)
+
+variable {α β : Type} [Layout β] {rust : Aeneas.Std.Result α} {code : Prog VG.X86_64.isa} {d : CallDesc β}
+  {value : β → Aeneas.Std.U32 → α} {masks : d.masks = true}
+
+theorem Entry.ofVg {s : S} (e : Entry d s) : Entry d (ofVg s.vg) :=
+  { e with stack := (Nat.add_le_add_right (Nat.zero_le _) _).trans e.stack }
+
+theorem vg_possible : (∃ s, (d.vg rust code value masks).entry s) ∧ ∀ s u, ∃ r, (d.vg rust code value masks).output s u r :=
+  ⟨(entry_satisfiable d).imp' (·.vg) fun _ e => e.ofVg, fun s u =>
+    (d.returned_satisfiable s.gpr u.mem).imp' (value · _) fun b h => ⟨b, h, rfl⟩⟩
+
+/-- Whatever `rax` holds can be pushed. -/
+theorem vg7_possible {one : d.pushed.length = 1} :
+    (∃ s, (d.vg7 rust code value masks one).entry s) ∧ ∀ s u, ∃ r, (d.vg7 rust code value masks one).output s u r := by
+  refine ⟨?_, fun s u => ((d.push _).returned_satisfiable (withSeventh s).gpr u.mem).imp' (value · _) fun b h => ⟨b, h, rfl⟩⟩
+  obtain ⟨s, e, clear⟩ := entry_apart d
+  obtain ⟨w, pushed⟩ := List.length_eq_one_iff.mp one
+  let p := s.vg.gpr .rax
+  let slot : Region := ⟨s.vg.gpr .rsp + 8, 8⟩
+  let t : VG.X86_64.State := { s.vg with mem := s.vg.mem.writeW slot.base p }
+  have read : seventh t = p := Mem.readW_writeW_self64 ..
+  have same : withSeventh t = t := by
+    have gpr : (fun r => if r = .rax then p else s.vg.gpr r) = s.vg.gpr := funext fun r => by
+      split
+      · subst r; rfl
+      · rfl
+    rw [withSeventh, read]
+    exact congrArg (fun g => { t with gpr := g }) gpr
+  have outside {b : Addr} {n : Nat} (h : (⟨b, n⟩ : Region).Disjoint slot) : memoryBytes t.mem b n = memoryBytes s.vg.mem b n :=
+    memoryBytes_congr fun x hx => (VG.Frame.refl [slot] s.vg.mem).writeW (List.mem_singleton_self _) p
+      (Region.contains_self _ _) x (by simpa using h x hx)
+  have before : d.constants s = (slot.base, .ref w.toLEBytes) :: d.statics.map (Prod.map s.vg.syms id) := by
+    simp [CallDesc.constants, pushed, slot]
+  have after : (d.push p).constants (ofVg t) = (slot.base, .ref p.toLEBytes) :: d.statics.map (Prod.map s.vg.syms id) := by
+    simp [CallDesc.constants, CallDesc.push, pushed, slot, ofVg, t]
+  have regions : refs ((d.push p).constants (ofVg t)) id = refs (d.constants s) id := by
+    rw [before, after]
+    simp only [refs, List.filterMap_cons, BitVec.toLEBytes_length]
+  have mine : slot ∈ refs (d.constants s) id := by simp [before, refs, slot, BitVec.toLEBytes_length]
+  have shared (r) (h : r ∈ refs d.args s.vg.gpr ++ (refs d.statics s.vg.syms ++ refMuts d.statics s.vg.syms)) : r.Disjoint slot := by
+    simpa [slot, pushed] using clear r h
+  have keep {q : Addr} {a : Arg} (held : a.At s.vg.mem q)
+      (ref : ∀ b al, a = .ref b al → (⟨q, b.length⟩ : Region).Disjoint slot)
+      (own : ∀ b al, a = .refMut b al → (⟨q, b.length⟩ : Region).Disjoint slot) : a.At t.mem q := by
+    cases a with
+    | ref b al => exact ⟨(outside (ref b al rfl)).trans held.1, held.2⟩
+    | refMut b al => exact ⟨(outside (own b al rfl)).trans held.1, held.2⟩
+    | _ => exact held
+  refine ⟨t, ?_⟩
+  change Entry (d.push (seventh t)) (ofVg (withSeventh t))
+  rw [read, same]
+  have f := e.ofVg
+  exact {
+    args := fun ⟨r, a⟩ ha => keep (e.args _ ha)
+      (fun b al h => shared _ (List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, ha, by rw [show a = _ from h]; rfl⟩)))
+      (fun b al h => (e.constant _ mine _ (List.mem_cons_of_mem _ (List.mem_filterMap.mpr ⟨_, ha, by rw [show a = _ from h]; rfl⟩))).symm)
+    owned := e.owned
+    shared := e.shared
+    stack := f.stack
+    rd := by rw [regions]; exact e.rd
+    wr := e.wr
+    same := e.same
+    constants := by
+      rw [after]
+      intro a ha
+      rcases List.mem_cons.mp ha with rfl | ha
+      · refine ⟨?_, Nat.mod_one _⟩
+        rw [BitVec.toLEBytes_length]
+        exact (read_bytes t.mem slot.base 8).symm.trans (congrArg BitVec.toLEBytes ((BitVec.setWidth_eq _).symm.trans read))
+      · have held := e.constants a (by rw [before]; exact List.mem_cons_of_mem _ ha)
+        obtain ⟨⟨n, c⟩, hc, rfl⟩ := List.mem_map.mp ha
+        exact keep held
+          (fun b al h => shared _ (List.mem_append_right _ (List.mem_append_left _
+            (List.mem_filterMap.mpr ⟨_, hc, by rw [show c = _ from h]; rfl⟩))))
+          (fun b al h => shared _ (List.mem_append_right _ (List.mem_append_right _
+            (List.mem_filterMap.mpr ⟨_, hc, by rw [show c = _ from h]; rfl⟩))))
+    constant := by rw [regions]; exact e.constant
+    ret := e.ret
+    sp16 := e.sp16
+    limit := e.limit }
 
 end rind.x86_64.sysv

@@ -205,5 +205,4 @@ Each `sysv_x86_64_call` axiom over `Rind.X86_64.SysV` runs a RindIsa program on 
 
 ## Related
 
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every ABI constructor carries entry and output satisfiability witnesses
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half alongside Kraken ISA grounding

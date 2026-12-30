@@ -134,8 +134,44 @@ def linked_modules(arch, family):
                 "Rind.Aarch64.Aapcs64Result", "Rind.Aarch64.Release.VgMlKem")
     if arch == "aarch64":
         return ("Rind.Abi", "Rind.CallLayout", *descriptors(arch)[family]["imports"])
-    layout = "Rind.ChaChaLeakage" if family == "VgChaCha20Poly1305" else "Rind.Leakage"
-    return ("Rind.Abi", "VerifiedGarbage.TCB.X86_64.Target", layout, *descriptors(arch)[family]["imports"])
+    return ("Rind.CallLayout", "Rind.X86_64.SysV", *descriptors(arch)[family]["imports"])
+
+
+def described(symbol, prefix, binders, result, rust, view, args, onto, value, *, stack=0, seventh=False):
+    """A Rust call of an x86_64 program. `value` makes the result from `out`,
+    the mutable buffers' final contents, and `r`, the `u32` the code returns.
+    `seventh` says that `rax` stands for the argument Rust pushes."""
+    if value.startswith("fun out r"):
+        require(returned("x86_64", symbol) == "u32", f"{symbol} returns no u32")
+    fields = [f"args := [{args}]", *[f"stack := {stack}"] * bool(stack), "clobbers := volatile", "low := true",
+              "high := true", "masks := true", "ret := true",
+              *["pushed := [0]"] * seventh, "limit := some (2 ^ 64)",
+              f"onto := fun _ _ => {onto} _ (by simp [contents, refMuts, memoryBytes]) }}"]
+    return f"""
+section
+open abi sysv
+def {prefix}_call {binders} :
+    abi.Call VG.X86_64.isa {result} :=
+  CallDesc.vg{"7" * seventh} (β := {view})
+    ({rust}) {prefix}_code {{
+      {(chr(10) + "      ").join(fields)}
+    {value}
+end
+"""
+
+
+def runs(prefix, stack, pre, post):
+    """What an x86_64 bridge takes of its program, which its audit proves."""
+    return f"""
+def {prefix}_exec : Prop :=
+  sysv.VgRuns {prefix}_code {stack} {pre}
+    {post}
+"""
+
+
+def member(i):
+    """The proof that a list has its `i`th element."""
+    return ".tail _ (" * i + ".head _" + ")" * i
 
 
 # The AArch64 P-384 calls: Rust receiver, VG program, the constant
@@ -498,10 +534,18 @@ end rind.aarch64
 """
 
 
+def vg_runs(prefix, source):
+    """The proof of `runs` from the registration of the printed x86_64 program."""
+    return f"""    have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "{source.split('.')[-1]}" =
+        some {prefix}_code := rfl
+    have code := Option.some.inj ({source}.printed.symm.trans printed)
+    exact .of (code ▸ {source}.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+"""
+
+
 def audit_module(arch, family, runs, evidence):
     """Close each execution premise with the registration of the printed program."""
     isa = "X86_64" if arch == "x86_64" else "AArch64"
-    roots = "Cosim.ProgsX86_64.x86_64Routines" if arch == "x86_64" else "Cosim.Progs.aarch64Routines"
     bridge = "VgChaCha20Poly1305" if family == "ChaCha20Poly1305" else f"Vg{family}"
     ready = "\nimport Rind.Aarch64.VgCallSail\nimport Rind.Aarch64.VgReady" if arch == "aarch64" else ""
     text = f"""module
@@ -521,13 +565,7 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
 """
             continue
         text += f"""  {field} := by
-    have printed : {roots}.lookup "{source.split('.')[-1]}" =
-        some {prefix}_code := rfl
-    have code := Option.some.inj ({source}.printed.symm.trans printed)
-    unfold {prefix}_exec
-    rw [← code]
-    exact {source}.functional
-"""
+{vg_runs(prefix, source)}"""
     return text + f"\nend rind.{arch}\n"
 
 
@@ -572,8 +610,9 @@ def check_program_imports(users):
             require(not name.startswith("Rind.X86_64."), f"{program} reaches {name}")
 
 
-# How a proof reads the aarch64 calling rule, whichever routine it calls.
-RULE_PROOFS = {f"Rind.Aarch64.{name}" for name in ("Asm", "ModelCallProof", "Aapcs64Proof", "Aapcs64ResultProof")}
+# How a proof reads a calling rule, whichever routine it calls.
+RULE_PROOFS = {f"Rind.Aarch64.{name}" for name in ("Asm", "ModelCallProof", "Aapcs64Proof", "Aapcs64ResultProof")} | {
+    "Rind.X86_64.SysVProof"}
 
 
 def check_interface_imports(root, imports):
@@ -595,11 +634,15 @@ def check_interface_imports(root, imports):
             require(name != prefix and not name.startswith(prefix + "."), f"proof import via {root}: {name}")
 
 
+# The one boundary per target that may reach VG's audited registrations, and the
+# module that its timing theorems read them through.
+TIMING_BRIDGES = {"Rind.Aarch64.Boundary.VgReleased": "Rind.Aarch64.VgRoutines",
+                  "Rind.X86_64.Boundary.VgRoutines": "Rind.X86_64.VgHmacCt"}
+
+
 def check_recheck_imports(root, imports):
     """Keep a boundary in the weekly independent-kernel check, which skips what reaches the audits (admin/prove)."""
-    # The release-word timing theorems use VG's audited registrations.
-    # Other boundaries must remain independent of the audit registry.
-    timing_bridge = root == "Rind.Aarch64.Boundary.VgReleased" and "Rind.Aarch64.VgRoutines" in imports
+    timing_bridge = TIMING_BRIDGES.get(root) in imports
     for name in imports:
         if name.split(".")[:2] == ["Rind", "VgAudit"]:
             require(timing_bridge, f"{root} reaches {name}, so no independent kernel checks it")
@@ -677,12 +720,9 @@ end
     result = "m t 16 = tag.val.map (·.bv)" if opening else "m' t 16 = r.1.val.map (·.bv)"
     ret = "∃ v : BitVec 32, r.1 = decide (v = 1) ∧\n        " if opening else ""
 
-    def at(i):
-        return ".tail _ (" * i + ".head _" + ")" * i
-
     if opening:
         last = f"""
-    have ht := h.ref (r := .x6) ({at(6)})
+    have ht := h.ref (r := .x6) ({member(6)})
     have hout := (abi.contents_one ret).symm
     rw [abi.bytes_length, bytes_array] at ht"""
     else:
@@ -713,20 +753,20 @@ theorem {sym}_ffi (run : {method}_exec){binders}
   have len {{x : BitVec 64}} {{n : Nat}} (h : x = BitVec.ofNat 64 n) (lt : n < 2 ^ 64) : x.toNat = n :=
     h ▸ Nat.mod_eq_of_lt lt
   refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run {method}_released {method}_tables rfl fun a h _ => ?_) ?_
-  · have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
-    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
+  · have h3 := len (h.value (r := .x3) ({member(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({member(5)})) (by omega)
     refine h.plain ⟨by decide, rfl, ?_, trivial⟩
     change [((⟨a.gpr .x0, _⟩ : VG.Region), false), (⟨a.gpr .x1, _⟩, false), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true),
       (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})] = [(⟨a.gpr .x0, _⟩, false), (⟨a.gpr .x1, _⟩, false),
       (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true), (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})]
     simp [h3, h5, VG.Elem.size]
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
-    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
-    have hk := h.ref (r := .x0) ({at(0)})
-    have hiv := h.ref (r := .x1) ({at(1)})
-    have had := h.ref (r := .x2) ({at(2)})
-    have hd := h.refMut (r := .x4) ({at(4)}){last}
+    have h3 := len (h.value (r := .x3) ({member(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({member(5)})) (by omega)
+    have hk := h.ref (r := .x0) ({member(0)})
+    have hiv := h.ref (r := .x1) ({member(1)})
+    have had := h.ref (r := .x2) ({member(2)})
+    have hd := h.refMut (r := .x4) ({member(4)}){last}
     rw [abi.bytes_length, bytes_array] at hk hiv
     simp only [bytes_slice, List.length_map] at had hd hout
     exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.gpr .x4, a.gpr .x6, a.mem, b.mem, a.gpr .x3, a.gpr .x5, h3, h5,
@@ -738,16 +778,14 @@ theorem {sym}_ffi (run : {method}_exec){binders}
 def poly1305(rows, arch):
     x86 = arch == "x86_64"
     isa = "X86_64" if x86 else "AArch64"
-    k, iv, a, an, d, n = [f"(s.gpr .{r})" for r in ("rdi", "rsi", "rdx", "rcx", "r8", "r9")]
-    tag_ptr = "(VG.X86_64.stackArg s 0)"
-    status = "(VG.X86_64.abi.ret u).setWidth 32"
     evidence = []
     target = ARCH[arch]
     linkage = ""
     constructors = []
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgChaCha20Poly1305Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
+public import Rind.{target}.Generated.VgChaCha20Poly1305Linked
+public import {"Rind.ChaChaLeakage" + chr(10) + "public import Rind.X86_64.VgCall" if x86 else "Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 @[expose] public section
 
@@ -792,14 +830,11 @@ open rind.{arch}.chacha20
             rust_args = (" t" if token else "") + " key nonce aad inout" + (" tag" if opening else "")
             binders = tok + """
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)""" + tag_arg
-            tag_input = f" ∧\n    memoryBytes s.mem {tag_ptr} 16 = tag.val.map (·.bv)" if opening else ""
-            readback = (f"r.1 = decide ({status} = 1)" if opening else
-                        f"memoryBytes u.mem {tag_ptr} 16 = r.1.val.map (·.bv)")
             layout = f"leakage.{post}Contract VG.{isa}.abi {stack}"
             evidence.append((method, row["source"]))
             constructors.append(f"""  | {method}{binders}
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgChaCha20Poly1305Linked ({method}_call{rust_args}{"" if x86 else " ha hm"})""")
+      VgChaCha20Poly1305Linked ({method}_call{rust_args} ha hm)""")
             if not x86:
                 spec = f"(VG.Spec.ChaCha20Poly1305.{post}Contract VG.AArch64.abi {stack})"
                 aead_linkage, aead_bridge = aead_aarch64(row, sym, method, op, program, binders, rust_args,
@@ -807,38 +842,44 @@ open rind.{arch}.chacha20
                 linkage += aead_linkage
                 text += aead_bridge
                 continue
+            bounds = """
+    (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64)"""
             linkage += f"""
 -- {row['source']}
 def {method}_code : VG.Prog VG.{isa}.isa := {program}
-
-def {method}_call{binders} :
-    abi.Call VG.{isa}.isa ({result_ty} × Slice U8) where
-  rust := low.{arch}.chacha20poly1305.{method}{rust_args}
-  code := {method}_code
-  entry := fun s => ({layout}).pre s ∧
-    {an}.toNat = aad.length ∧ {n}.toNat = inout.length ∧
-    memoryBytes s.mem {k} 32 = key.val.map (·.bv) ∧
-    memoryBytes s.mem {iv} 12 = nonce.val.map (·.bv) ∧
-    memoryBytes s.mem {a} aad.length = aad.val.map (·.bv) ∧
-    memoryBytes s.mem {d} inout.length = inout.val.map (·.bv){tag_input}
-  frame := VG.{isa}.abiPreserved
-  output := fun s u r => r.2.length = inout.length ∧
-    memoryBytes u.mem {d} inout.length = r.2.val.map (·.bv) ∧
-    {readback}
-"""
+""" + described(
+                sym, method, binders.lstrip() + bounds, f"({result_ty} × Slice U8)",
+                f"low.{arch}.chacha20poly1305.{method}{rust_args}",
+                "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize",
+                f"""(.rdi, .ref (bytes key)), (.rsi, .ref (bytes nonce)), (.rdx, .ref (bytes aad)),
+        (.rcx, .imm (BitVec.ofNat 64 aad.length)), (.r8, .refMut (bytes inout)),
+        (.r9, .imm (BitVec.ofNat 64 inout.length)), (.rax, {".ref (bytes tag)" if opening else ".out 16"})""",
+                "slice_onto inout" if opening else "slice_fixed_onto inout",
+                "fun out r => (decide (r = 1#u32), out)" if opening else "fun out _ => (out.2, out.1)",
+                stack=stack, seventh=True)
             # Check the actual ABI placement, including the seventh SysV argument on the stack.
+            bufs = ", ".join(f"(⟨{p}, {size}⟩, {own})" for p, size, own in (
+                ("s.gpr .rdi", "SIZE", "false"), ("s.gpr .rsi", "SIZE", "false"),
+                ("s.gpr .rdx", "(s.gpr .rcx).toNat * 1", "false"), ("s.gpr .r8", "(s.gpr .r9).toNat * 1", "true"),
+                ("sysv.seventh s", "SIZE", "false" if opening else "true")))
+            meant = bufs.replace("SIZE", "_").replace("(⟨s.gpr .rdi, _⟩", "((⟨s.gpr .rdi, _⟩ : VG.Region)", 1)
+            passed = re.sub(r"\(s\.gpr \.\w+\)\.toNat \* 1|SIZE", "_", bufs)
+            if opening:
+                last = f"""  have ht := e.shares ({member(6)})
+  have ho := (abi.contents_one ret).symm.trans (abi.flatMap_u8 _)
+  rw [abi.bytes_length] at ht
+  replace ht := ht.trans (abi.flatMap_u8 _)"""
+            else:
+                last = """  obtain ⟨ho, ht⟩ := abi.contents_pair ret (.inr (by simp))
+  replace ho := ho.symm.trans (abi.flatMap_u8 _)
+  replace ht := (abi.contents_one ht).symm.trans (abi.flatMap_u8 _)"""
             text += f"""
 example : leakage.{op}Sig = {row['sig']} := rfl
-example : VG.{isa}.abi.args ((leakage.{op}Sig.words 64).map (·.bits 64)) =
-    some (fun s => [{k}, {iv}, {a}, {an}, {d}, {n}, {tag_ptr}]) := rfl
-
-def {method}_exec : Prop :=
-  ∀ s, ({layout}).pre s → ∃ tr u,
-    VG.Exec VG.{isa}.isa {method}_code s tr u ∧ VG.{isa}.abiPreserved s u ∧
-    (VG.Spec.ChaCha20Poly1305.{post}Contract VG.{isa}.abi {stack}).post s u
-
-theorem {sym}_ffi (run : {method}_exec){binders}
-    (call : abi.Sound ({method}_call{rust_args})) :
+example : VG.{isa}.abi.args ((leakage.{op}Sig.words 64).map (·.bits 64)) = some (fun s =>
+    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.seventh s]) := rfl
+{runs(method, stack, f"({layout}).pre", f"(VG.Spec.ChaCha20Poly1305.{post}Contract VG.{isa}.abi {stack}).post")}
+theorem {sym}_ffi (run : {method}_exec){binders}{bounds}
+    (call : abi.Sound ({method}_call{rust_args} ha hm)) :
     low.{arch}.chacha20poly1305.{method}{rust_args} ⦃ r =>
       ∃ (k iv a d t : VG.Addr) (m m' : VG.Mem) (an n : BitVec 64),
         an.toNat = aad.length ∧ n.toNat = inout.length ∧
@@ -846,13 +887,26 @@ theorem {sym}_ffi (run : {method}_exec){binders}
         bytesAt m a aad.length = aad.val.map (·.bv) ∧ bytesAt m d inout.length = inout.val.map (·.bv) ∧
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt {result} ∧
         {ret}{row['post']} k iv a an d n t m m' {'v' if opening else '0'} ⦄ := by
-  refine call _ ?_
-  rintro s ⟨hp, ha, hn, hk, hiv, had, hd{', ht' if opening else ''}⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  rintro r ⟨_, hout, {'hv' if opening else 'ht'}⟩
-  exact ⟨{k}, {iv}, {a}, {d}, {tag_ptr}, s.mem, u.mem,
-    {an}, {n}, ha, hn, hk, hiv, had, hd, hout, ht, {status + ', hv, ' if opening else ''}post⟩
+  refine WP.spec_mono (sysv.CallDesc.vg7_spec call run fun s e => ?_) ?_
+  · have ha : (s.gpr .rcx).toNat = _ := e.size ({member(3)}) (by omega)
+    have hn : (s.gpr .r9).toNat = _ := e.size ({member(5)}) (by omega)
+    refine e.inputs .seventh rfl rfl rfl (sysv.area7 rfl rfl) rfl ?_ trivial
+    change [{meant}] =
+      [{passed}]
+    simp [ha, hn, VG.Elem.size]
+  rintro r ⟨s, u, out, e, post, ret, rfl⟩
+  have ha := e.size ({member(3)}) (by omega)
+  have hn := e.size ({member(5)}) (by omega)
+  have hk := e.shares ({member(0)})
+  have hiv := e.shares ({member(1)})
+  have had := e.shares ({member(2)})
+  have hd := e.lends ({member(4)})
+{last}
+  rw [abi.bytes_length] at hk hiv
+  simp only [abi.slice_length, abi.size_u8, Nat.one_mul] at had hd ho
+  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.seventh s, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
+    hk.trans (abi.flatMap_u8 _), hiv.trans (abi.flatMap_u8 _), had.trans (abi.flatMap_u8 _), hd.trans (abi.flatMap_u8 _),
+    ho, ht, {"_, decide_eq_decide.mpr sysv.returned_u32, " if opening else ""}post⟩
 """
     text += "\nstructure AeadRuns : Prop where\n"
     for method, _ in evidence:
@@ -889,7 +943,7 @@ end
 
 STREAM_INIT = """  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run PREFIX_released PREFIX_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hk := h.ref (r := .x1) (.tail _ (.head _))
@@ -929,7 +983,8 @@ def stream(rows, arch):
     state, ptr, size = [f"(s.gpr .{r})" for r in (("rdi", "rsi", "rdx") if x86 else ("x0", "x1", "x2"))]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgChaCha20Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
+public import Rind.{target}.Generated.VgChaCha20Linked
+public import {"Rind.X86_64.VgCall" if x86 else "Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
@@ -976,34 +1031,19 @@ open low.{arch}.chacha20 (VgState)
         evidence.append((method, prefix, row["source"]))
         bound = "" if initial else "\n      (hd : data.length < 2 ^ 63)"
         constructors.append(f"""  | {prefix}{binders}{bound} :
-      VgChaCha20Linked ({prefix}_call{rust_args}{"" if x86 or initial else " hd"})""")
-        if initial:
-            result_ty = "low.{a}.chacha20.VgState".format(a=arch)
-            entry = f"""({contract}).pre s ∧
-    memoryBytes s.mem {ptr} 32 = (key.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
-    memoryBytes s.mem {size} 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes"""
-            output = f"memoryBytes u.mem {state} 768 = r.val.map (·.bv)"
-        else:
-            result_ty = "(U32 × low.{a}.chacha20.VgState × Slice U8)".format(a=arch)
-            entry = f"""({contract}).pre s ∧ {size}.toNat = data.length ∧
-    memoryBytes s.mem {state} 768 = st.val.map (·.bv) ∧
-    memoryBytes s.mem {ptr} data.length = data.val.map (·.bv)"""
-            output = f"""r.2.2.length = data.length ∧
-    memoryBytes u.mem {state} 768 = r.2.1.val.map (·.bv) ∧
-    memoryBytes u.mem {ptr} data.length = r.2.2.val.map (·.bv) ∧
-    r.1.bv = (VG.{isa}.abi.ret u).setWidth 32"""
+      VgChaCha20Linked ({prefix}_call{rust_args}{"" if initial else " hd"})""")
+        view = f"low.{arch}.chacha20.VgState" + ("" if initial else " × Slice U8")
+        result_ty = view if initial else f"(U32 × {view})"
         linkage += stream_call(row, prefix, method, program, binders, rust_args, result_ty) if not x86 else f"""
 -- {row['source']}
 def {prefix}_code : VG.Prog VG.{isa}.isa := {program}
-
-def {prefix}_call{binders} :
-    abi.Call VG.{isa}.isa {result_ty} where
-  rust := low.{arch}.chacha20.VgState.{method}{rust_args}
-  code := {prefix}_code
-  entry := fun s => {entry}
-  frame := VG.{isa}.abiPreserved
-  output := fun s u r => {output}
-"""
+""" + described(
+            sym, prefix, binders.lstrip() + ("" if initial else " (hd : data.length < 2 ^ 63)"), result_ty,
+            f"low.{arch}.chacha20.VgState.{method}{rust_args}", view,
+            "(.rdi, .out 768), (.rsi, .ref (bytes key)), (.rdx, .ref (bytes nonce))" if initial else
+            "(.rdi, .refMut (bytes st)), (.rsi, .refMut (bytes data)), (.rdx, .imm (BitVec.ofNat 64 data.length))",
+            "Fixed.onto" if initial else "fixed_slice_onto data", "fun out _ => out" if initial else "fun out r => (r, out)",
+            stack=stack)
         text += f"""
 def {sym}_post : {row['sig']}.Post 64 :=
   {row['post'].replace(chr(10), chr(10)+'  ')}
@@ -1011,14 +1051,12 @@ def {sym}_post : {row['sig']}.Post 64 :=
 example : leakage.chacha20{op.capitalize()}Sig = {row['sig']} := rfl
 example : VG.{isa}.abi.args ((leakage.chacha20{op.capitalize()}Sig.words 64).map (·.bits 64)) =
     some (fun s => [{state}, {ptr}, {size}]) := rfl
-
-def {prefix}_exec : Prop :=
 """
-        text += f"""  ∀ s, ({contract}).pre s → ∃ tr u,
-    VG.Exec VG.{isa}.isa {prefix}_code s tr u ∧ VG.{isa}.abiPreserved s u ∧
-    (VG.Spec.ChaCha20.{op}Contract VG.{isa}.abi {stack}).post s u
-""" if x86 else f"""  VgRuns {prefix}_code {stack} ({contract}).pre
-    (VG.Spec.ChaCha20.{op}Contract VG.AArch64.abi {stack}).post
+        spec = f"(VG.Spec.ChaCha20.{op}Contract VG.{isa}.abi {stack}).post"
+        text += runs(prefix, stack, f"({contract}).pre", spec) if x86 else f"""
+def {prefix}_exec : Prop :=
+  VgRuns {prefix}_code {stack} ({contract}).pre
+    {spec}
 """
         if initial:
             text += f"""
@@ -1030,17 +1068,22 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState) (key : Std.Array U32 8#us
         bytesAt m iv 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ {sym}_post p k iv m m' 0 ⦄ := by
 """
-            text += STREAM_INIT.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
-  rintro s ⟨hp, hk, hiv⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  intro st' hst'
-  exact ⟨{state}, {ptr}, {size}, s.mem, u.mem, hk, hiv, hst', post⟩
+            text += STREAM_INIT.replace("PREFIX", prefix) if not x86 else f"""  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · refine e.inputs .same rfl rfl rfl rfl rfl ?_ trivial
+    simp [abi.buffers]
+    rfl
+  rintro r ⟨s, u, out, e, post, ret, rfl⟩
+  have hk := e.shares ({member(1)})
+  have hiv := e.shares ({member(2)})
+  have ho := (abi.contents_one ret).symm
+  rw [abi.bytes_length] at hk hiv
+  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.mem, u.mem, hk.trans (abi.flatMap_le _ _),
+    hiv.trans (abi.flatMap_le _ _), ho.trans (abi.flatMap_u8 _), post⟩
 """
         else:
             text += f"""
-theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8){"" if x86 else " (hd : data.length < 2 ^ 63)"}
-    (call : abi.Sound ({prefix}_call{rust_args}{"" if x86 else " hd"})) :
+theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8) (hd : data.length < 2 ^ 63)
+    (call : abi.Sound ({prefix}_call{rust_args} hd)) :
     VgState.{method}{rust_args} ⦃ r st' data' =>
       data'.length = data.length ∧
       ∃ (p d : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
@@ -1048,14 +1091,24 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8){""
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ bytesAt m d data.length = data.val.map (·.bv) ∧
         bytesAt m' d data.length = data'.val.map (·.bv) ∧ {sym}_post p d n m m' r.bv ⦄ := by
 """
-            text += STREAM_APPLY.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
-  rintro s ⟨hp, hn, hst, hd⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  rintro ⟨r, st', data'⟩ ⟨hl, hst', hd', hr⟩
-  refine ⟨hl, {state}, {ptr}, s.mem, u.mem, {size}, hn, hst, hst', hd, hd', ?_⟩
-  rw [hr]
-  exact post
+            text += STREAM_APPLY.replace("PREFIX", prefix) if not x86 else f"""  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · refine e.inputs .same rfl rfl rfl rfl rfl ?_ trivial
+    change [((⟨s.gpr .rdi, 96 * 8⟩ : VG.Region), true), (⟨s.gpr .rsi, (s.gpr .rdx).toNat * 1⟩, true)] =
+      [(⟨s.gpr .rdi, _⟩, true), (⟨s.gpr .rsi, _⟩, true)]
+    simpa using e.size ({member(2)}) (by omega)
+  rintro r ⟨s, u, out, e, post, ret, rfl⟩
+  have hst := e.lends ({member(0)})
+  have hdata := e.lends ({member(1)})
+  have hn := e.size ({member(2)}) (by omega)
+  obtain ⟨hst', hdata'⟩ := abi.contents_pair ret (.inl (by simp))
+  replace hst' := hst'.symm.trans (abi.flatMap_u8 _)
+  replace hdata' := (abi.contents_one hdata').symm.trans (abi.flatMap_u8 _)
+  rw [abi.bytes_length] at hst hst'
+  simp only [abi.slice_length, abi.size_u8, Nat.one_mul] at hdata hdata'
+  have size := congrArg List.length hdata'
+  rw [abi.memoryBytes_length, List.length_map] at size
+  exact ⟨size.symm, s.gpr .rdi, s.gpr .rsi, s.mem, u.mem, s.gpr .rdx, hn, hst.trans (abi.flatMap_u8 _), hst',
+    hdata.trans (abi.flatMap_u8 _), hdata', post⟩
 """
     text += "\nstructure StreamRuns : Prop where\n"
     for method, prefix, _ in evidence:
@@ -1072,6 +1125,7 @@ def poly1305_update(rows):
     text = f"""module
 {HEADER}
 public import Rind.X86_64.Generated.VgPoly1305Linked
+public import Rind.X86_64.VgCall
 public import VerifiedGarbage.Spec.Poly1305.Contract
 @[expose] public section
 
@@ -1083,8 +1137,7 @@ open rind.x86_64.chacha20
 example : leakage.poly1305UpdateSig = VG.Spec.Poly1305.updateSig := rfl
 example : VG.X86_64.abi.args ((leakage.poly1305UpdateSig.words 64).map (·.bits 64)) =
     some (fun s => [(s.gpr .rdi), (s.gpr .rsi), (s.gpr .rdx), (s.gpr .rcx)]) := rfl
-"""
-    linkage = """
+
 /-- The 128 bytes of VG's Poly1305 state each update wrapper passes,
 little-endian words: the accumulator's three, `r`'s two, then zeros. -/
 def poly1305_update_state (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize) : List (BitVec 8) :=
@@ -1093,8 +1146,17 @@ def poly1305_update_state (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize
 /-- The blocks' bytes, which each update wrapper passes flattened. -/
 def poly1305_update_blocks (blocks : Slice (Std.Array U8 16#usize)) : List (BitVec 8) :=
   (blocks.val.flatMap (·.val)).map (·.bv)
+
+private theorem state_bytes (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize) :
+    abi.bytes (h, r) ++ List.replicate 88 0 = poly1305_update_state h r := by
+  rw [poly1305_update_state, List.flatMap_append, List.flatMap_append]
+  exact congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) (abi.flatMap_le _ _) (abi.flatMap_le _ _)) (by decide +kernel)
+
+private theorem blocks_bytes (blocks : Slice (Std.Array U8 16#usize)) : abi.bytes blocks = poly1305_update_blocks blocks := by
+  rw [poly1305_update_blocks, List.map_flatMap]
+  exact List.flatMap_congr fun b _ => abi.flatMap_u8 b.val
 """
-    constructors, evidence = [], []
+    linkage, constructors, evidence = "", [], []
     for variant, token in (("ifma", "HaveIfmaForVgPoly1305"), ("avx2", "HaveAvx2")):
         method = f"update_{variant}"
         sym = f"vg_poly1305_{method}"
@@ -1123,49 +1185,48 @@ def poly1305_update_blocks (blocks : Slice (Std.Array U8 16#usize)) : List (BitV
         evidence.append((method, prefix, row["source"]))
         constructors.append(f"""  | {prefix} {binders}
       (hb : 16 * blocks.length < 2 ^ 63) :
-      VgPoly1305Linked ({prefix}_call t h r count blocks)""")
+      VgPoly1305Linked ({prefix}_call t h r count blocks hb)""")
         linkage += f"""
 -- {row['source']}
 def {prefix}_code : VG.Prog VG.X86_64.isa :=
   VG.Impl.Poly1305.X86_64.Fn.update .avx [] (VG.Impl.Poly1305.X86_64.Blocks.name .{variant})
     (VG.Impl.Poly1305.X86_64.Blocks.code .{variant})
-
-def {prefix}_call {binders} :
-    abi.Call VG.X86_64.isa (Std.Array U64 3#usize) where
-  rust := low.x86_64.poly1305.{method} t h r count blocks
-  code := {prefix}_code
-  entry := fun s => ({contract}).pre s ∧
-    s.gpr .rsi = count.bv ∧ (s.gpr .rcx).toNat = 16 * blocks.length ∧
-    memoryBytes s.mem (s.gpr .rdi) 128 = poly1305_update_state h r ∧
-    memoryBytes s.mem (s.gpr .rdx) (16 * blocks.length) = poly1305_update_blocks blocks
-  frame := VG.X86_64.abiPreserved
-  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 24 = (r.val.map (·.bv)).flatMap BitVec.toLEBytes
-"""
+""" + described(
+            sym, prefix, binders + " (hb : 16 * blocks.length < 2 ^ 63)", "(Std.Array U64 3#usize)",
+            f"low.x86_64.poly1305.{method} t h r count blocks",
+            # Rust reads three of the state's sixteen words back.
+            "Std.Array U64 3#usize × Vector (BitVec 8) 104",
+            """(.rdi, .refMut (bytes (h, r) ++ List.replicate 88 0)), (.rsi, .imm count.bv),
+        (.rdx, .ref (bytes blocks)), (.rcx, .imm (BitVec.ofNat 64 (16 * blocks.length)))""",
+            "Fixed.onto", "fun out _ => out.1", stack=160)
         text += f"""
 def {sym}_post : {row['sig']}.Post 64 :=
   {row['post']}
-
-def {prefix}_exec : Prop :=
-  ∀ s, ({contract}).pre s → ∃ tr u,
-    VG.Exec VG.X86_64.isa {prefix}_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
-    (VG.Spec.Poly1305.updateContract VG.X86_64.abi 160).post s u
-
-theorem {sym}_ffi (run : {prefix}_exec) {binders}
-    (call : abi.Sound ({prefix}_call t h r count blocks)) :
+{runs(prefix, 160, f"({contract}).pre", "(VG.Spec.Poly1305.updateContract VG.X86_64.abi 160).post")}
+theorem {sym}_ffi (run : {prefix}_exec) {binders} (hb : 16 * blocks.length < 2 ^ 63)
+    (call : abi.Sound ({prefix}_call t h r count blocks hb)) :
     low.x86_64.poly1305.{method} t h r count blocks ⦃ h' =>
       ∃ (p d : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
         n.toNat = 16 * blocks.length ∧ bytesAt m p 128 = poly1305_update_state h r ∧
         bytesAt m d (16 * blocks.length) = poly1305_update_blocks blocks ∧
         bytesAt m' p 24 = (h'.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
         {sym}_post p count.bv d n m m' 0 ⦄ := by
-  refine call _ ?_
-  rintro s ⟨hp, hc, hn, hst, hd⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  intro h' hh
-  refine ⟨s.gpr .rdi, s.gpr .rdx, s.mem, u.mem, s.gpr .rcx, hn, hst, hd, hh, ?_⟩
-  rw [← hc]
-  exact post
+  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · refine e.inputs .same rfl rfl rfl rfl rfl ?_ trivial
+    change [((⟨s.gpr .rdi, 16 * 8⟩ : VG.Region), true), (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false)] =
+      [(⟨s.gpr .rdi, _⟩, true), (⟨s.gpr .rdx, _⟩, false)]
+    simpa using e.size ({member(3)}) (by omega)
+  rintro _ ⟨s, u, out, e, post, ret, rfl⟩
+  have hst := e.lends ({member(0)})
+  have hc : s.gpr .rsi = _ := e.args _ ({member(1)})
+  have hd := e.shares ({member(2)})
+  have hn := e.size ({member(3)}) (by omega)
+  have ho : memoryBytes u.mem (s.gpr .rdi + BitVec.ofNat 64 0) 24 = (abi.bytes out.1 ++ abi.bytes out.2).take 24 :=
+    abi.range_held (abi.contents_one ret).symm (by simp)
+  rw [BitVec.add_zero, List.take_left' (by simp)] at ho
+  rw [show (abi.bytes (h, r) ++ List.replicate 88 (0 : BitVec 8)).length = 128 by simp, state_bytes] at hst
+  rw [abi.slice_length, blocks_bytes] at hd
+  exact ⟨s.gpr .rdi, s.gpr .rdx, s.mem, u.mem, s.gpr .rcx, hn, hst, hd, ho.trans (abi.flatMap_le _ _), hc ▸ post⟩
 """
     text += "\nstructure PolyRuns : Prop where\n"
     for method, prefix, _ in evidence:
@@ -1333,7 +1394,7 @@ theorem {name}_ffi (run : {name}_exec) {binders}
   refine WP.spec_mono (aapcs64.Released.spec (statics := {statics}) call run {name}_released {name}_tables rfl
     fun a h _ => ?_) ?_
   · refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hd := h.ref (r := .x1) (.tail _ (.head _))
@@ -1453,13 +1514,7 @@ HMAC_STACK = 3136
 def hmac_linkage(rows):
     """Close both x86_64 HMAC initializers through one ABI family. The programs
     take rind's initial hash values, so the closed table names no VG spec."""
-    text = f"""
-def hmacSig : VG.Sig where
-  params := [("inner", .array true .u8 192), ("outer", .array true .u8 192),
-    ("key", .slice false .u8 "key_len")]
-
-def hmacInputs := leakage.inputs VG.X86_64.abi {HMAC_STACK} hmacSig
-"""
+    text = ""
     constructors = []
     for bits, digest in HMAC:
         name = f"vg_hmac_sha{bits}_init_avx512"
@@ -1470,19 +1525,14 @@ def hmacInputs := leakage.inputs VG.X86_64.abi {HMAC_STACK} hmacSig
         text += f"""
 noncomputable def {name}_code : VG.Prog VG.X86_64.isa :=
   specialize_program% whnf (Cosim.ProgsX86_64.hmacInit "sha{bits}" {digest} ⟨spec.sha2.sha{bits}Iv.toArray, rfl⟩)
-
-noncomputable def {name}_call (t : low.x86_64.cpu.HaveFp16ForVgHmac)
-    (inner outer : HmacState) (key : Slice U8) : abi.Call VG.X86_64.isa (HmacState × HmacState) where
-  rust := low.x86_64.hmac_vg.init{bits} t inner outer key
-  code := {name}_code
-  entry := fun s => hmacInputs.pre s ∧ (s.gpr .rcx).toNat = key.length ∧
-    memoryBytes s.mem (s.gpr .rdx) key.length = key.val.map (·.bv)
-  frame := VG.X86_64.abiPreserved
-  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 192 = abi.bytes r.1 ∧
-    memoryBytes u.mem (s.gpr .rsi) 192 = abi.bytes r.2
-"""
+""" + described(
+            name, name, "(t : low.x86_64.cpu.HaveFp16ForVgHmac) (inner outer : HmacState) (key : Slice U8)\n"
+            "    (hk : key.length < 2 ^ 63)", "(HmacState × HmacState)", f"low.x86_64.hmac_vg.init{bits} t inner outer key",
+            "HmacState × HmacState", """(.rdi, .refMut (bytes inner)), (.rsi, .refMut (bytes outer)), (.rdx, .ref (bytes key)),
+        (.rcx, .imm (BitVec.ofNat 64 key.length))""", "Fixed.onto", "fun out _ => out", stack=HMAC_STACK
+        ).replace("\ndef ", "\nnoncomputable def ")
         constructors.append(f"""  | sha{bits} (t : low.x86_64.cpu.HaveFp16ForVgHmac) (inner outer : HmacState) (key : Slice U8)
-      (hk : key.length < 2 ^ 63) : VgHmacLinked ({name}_call t inner outer key)""")
+      (hk : key.length < 2 ^ 63) : VgHmacLinked ({name}_call t inner outer key hk)""")
     return text, constructors
 
 
@@ -1490,11 +1540,18 @@ def hmac(rows):
     text = f"""module
 {HEADER}
 public import Rind.X86_64.Generated.VgHmacLinked
+public import Rind.X86_64.VgCall
 public import VerifiedGarbage.Spec.Hmac.Generic
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64
+
+def hmacSig : VG.Sig where
+  params := [("inner", .array true .u8 192), ("outer", .array true .u8 192),
+    ("key", .slice false .u8 "key_len")]
+
+def hmacInputs := leakage.inputs VG.X86_64.abi {HMAC_STACK} hmacSig
 
 example : VG.X86_64.abi.args ((hmacSig.words 64).map (·.bits 64)) =
     some (fun s => [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx]) := rfl
@@ -1505,27 +1562,31 @@ example : VG.X86_64.abi.args ((hmacSig.words 64).map (·.bits 64)) =
 example : hmacSig = {rows["x86_64", name]["sig"]} := rfl
 """
         text += common(rows, "x86_64", [name], name)
-        text += f"""
-def {name}_exec : Prop :=
-  ∀ s, hmacInputs.pre s → ∃ tr u,
-    VG.Exec VG.X86_64.isa {name}_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
-    {name}_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem 0
-
+        text += f"""{runs(name, HMAC_STACK, "hmacInputs.pre", f"""fun s u =>
+      {name}_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem 0""")}
 theorem {name}_ffi (run : {name}_exec)
-    {{t : low.x86_64.cpu.HaveFp16ForVgHmac}} {{inner outer : HmacState}} {{key : Slice U8}}
-    (call : abi.Sound ({name}_call t inner outer key)) :
+    {{t : low.x86_64.cpu.HaveFp16ForVgHmac}} {{inner outer : HmacState}} {{key : Slice U8}} {{hk : key.length < 2 ^ 63}}
+    (call : abi.Sound ({name}_call t inner outer key hk)) :
     low.x86_64.hmac_vg.init{bits} t inner outer key ⦃ r =>
       ∃ (i o k : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
         VG.Spec.Sha256.bytesAt m k n.toNat = key.val.map (·.bv) ∧
         memoryBytes m' i 192 = abi.bytes r.1 ∧ memoryBytes m' o 192 = abi.bytes r.2 ∧
         {name}_post i o k n m m' 0 ⦄ := by
-  refine call _ ?_
-  rintro s ⟨hp, hn, hk⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  rintro r ⟨hi, ho⟩
-  rw [← hn] at hk
-  exact ⟨_, _, _, _, _, _, hk, hi, ho, post⟩
+  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · refine e.inputs .same rfl rfl rfl rfl rfl ?_ trivial
+    change [((⟨s.gpr .rdi, 192 * 1⟩ : VG.Region), true), (⟨s.gpr .rsi, 192 * 1⟩, true),
+      (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false)] =
+      [(⟨s.gpr .rdi, _⟩, true), (⟨s.gpr .rsi, _⟩, true), (⟨s.gpr .rdx, _⟩, false)]
+    simpa using e.size ({member(3)}) (by omega)
+  rintro r ⟨s, u, out, e, post, ret, rfl⟩
+  have hk := e.shares ({member(2)})
+  have hn := e.size ({member(3)}) (by omega)
+  obtain ⟨hi, ho⟩ := abi.contents_pair ret (.inl (by simp))
+  replace hi := hi.symm
+  replace ho := (abi.contents_one ho).symm
+  rw [abi.bytes_length] at hi ho
+  rw [abi.slice_length, abi.size_u8, Nat.one_mul, show key.val.length = _ from hn.symm] at hk
+  exact ⟨_, _, _, _, _, _, hk.trans (abi.flatMap_u8 _), hi, ho, post⟩
 """
     return text + "\nend rind.x86_64\n"
 
@@ -1540,7 +1601,6 @@ def hmac_audit():
         source = f"rind.vg.x86_64.{name}"
         runs += f"""
 theorem {name}_runs : {name}_exec := by
-  intro s hp
   have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "{name}" =
       some {name}_code := rfl
   have code := Option.some.inj ({source}.printed.symm.trans printed)
@@ -1551,7 +1611,7 @@ theorem {name}_runs : {name}_exec := by
     rfl
   have run := {source}.functional
   rw [code, contract] at run
-  exact run s hp
+  exact .of run (by decide +kernel) (by decide +kernel) (by decide +kernel)
 """
         closed += f"""
 theorem key_sha{bits}_closed (h : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
@@ -2043,6 +2103,8 @@ def check_sources(path, arch, rows):
         if path.stem in descriptors(arch) and module == f"Rind.{ARCH[arch]}.Generated.{path.stem}Linked":
             continue
         if arch == "aarch64" and module == "Rind.Aarch64.VgReleased":
+            continue
+        if arch == "x86_64" and path.stem in descriptors(arch) and module in ("Rind.X86_64.VgCall", "Rind.ChaChaLeakage"):
             continue
         if arch == "x86_64" and module == {
             "VgRsa": "Mathlib.Data.Nat.Digits.Defs",

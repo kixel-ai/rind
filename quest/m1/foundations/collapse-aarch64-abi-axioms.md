@@ -28,5 +28,4 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit):
 ## Related
 
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - sibling x86_64 ABI collapse
-- [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no collapsed ABI constructor is vacuous
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs the single collapsed AArch64 ABI axiom instead of 21 per-family axioms

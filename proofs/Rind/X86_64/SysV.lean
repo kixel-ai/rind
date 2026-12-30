@@ -110,6 +110,50 @@ equal every register. -/
 def CallDesc.usize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) : Call I Usize :=
   ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
 
+/-! ## VG's programs
+
+These run on VG's own state, which has no limit on the stack but address 0 and
+no opmask registers. VG's masked moves write `k1` without saying so, so a
+description must let the code change them. -/
+
+variable {β : Type} [Layout β]
+
+/-- VG's state as a description reads it. -/
+def ofVg (s : VG.X86_64.State) : S := { vg := s, lo := 0 }
+
+/-- Rust's `rust` runs VG's `code` as described. Its result is `value` of the
+buffers' final contents and of the `u32` that the code returns in `eax`. The
+generator refuses to read that `u32` when Rust declares no result. -/
+def CallDesc.vg (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (value : β → U32 → α)
+    (_ : d.masks = true := by rfl) : abi.Call VG.X86_64.isa α where
+  rust := rust
+  code := code
+  entry s := Entry d (ofVg s)
+  frame s u := Frame d (ofVg s) (ofVg u)
+  output s u r := ∃ b, d.Returned s.gpr u.mem b ∧ r = value b ⟨(u.gpr .rax).setWidth 32⟩
+
+/-- `d`, pushing `p`. -/
+def CallDesc.push (d : CallDesc β) (p : Addr) : CallDesc β :=
+  { d with pushed := d.pushed.map fun _ => p, room := by simpa using d.room }
+
+/-- The pointer that Rust pushes as a function's seventh argument. -/
+def seventh (s : VG.X86_64.State) : Addr := s.mem.readW (s.gpr .rsp + 8) 64
+
+/-- `s` with that pointer in `rax`, where `CallDesc.vg7` looks for it. -/
+def withSeventh (s : VG.X86_64.State) : VG.X86_64.State := s.setReg .rax (seventh s)
+
+/-- `CallDesc.vg` for a call whose seventh argument points to a buffer. `d`
+describes that buffer as `rax`'s, and has a word in `pushed` where Rust pushes
+its address. The code finds the address on the stack alone: this says nothing
+of what the machine's `rax` holds. -/
+def CallDesc.vg7 (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (value : β → U32 → α)
+    (masks : d.masks = true := by rfl) (_ : d.pushed.length = 1 := by rfl) : abi.Call VG.X86_64.isa α where
+  rust := rust
+  code := code
+  entry s := ((d.push (seventh s)).vg rust code value masks).entry (withSeventh s)
+  frame s := ((d.push (seventh s)).vg rust code value masks).frame (withSeventh s)
+  output s := ((d.push (seventh s)).vg rust code value masks).output (withSeventh s)
+
 end
 
 /-- Code whose Rust declaration returns `ρ` leaves it in the low bits of `rdx` and `rax`,
