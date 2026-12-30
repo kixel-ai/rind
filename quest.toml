@@ -201,7 +201,8 @@ run = "sh/dispatch.sh task versions"
 # matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
-# quests it links name gaps that finishing them closes.
+# quests it links name gaps that finishing them closes. admin/sail/provenance
+# must match the recipe and snapshot it was exported with.
 [tests.audit]
 tier = "pr"
 paths = ["ALGORITHMS.md", "docs/audit/overview.md", "admin/verified.py", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
@@ -226,6 +227,7 @@ inputs = [
   "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
+  "admin/sail/",
   "admin/prove-bytes",
   "admin/sync-acvp",
   "Cargo.toml",
@@ -244,7 +246,7 @@ tier = "pr"
 paths = [
   "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
   "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
-  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot",
+  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot", "admin/sail/",
   "admin/sources.toml", "admin/upstream-licenses.toml",
   "ALGORITHMS.md", "benchmarks/verified/", "Cargo.lock", "**/Cargo.toml", "rind*/README.md", "rind*/src/lib.rs", "admin/*/src/lib.rs",
   "thirdparty/s2n-bignum/RIND.md",

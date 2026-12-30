@@ -22,12 +22,15 @@
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
+# `check` also fails on an admin/sail/provenance that doesn't match the export
+# recipe and snapshot beside it. `fix` leaves it, since only a fresh export may
+# rewrite it.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
 # a workaround, the docs' backticked paths exist, and README.md names no
 # LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
-import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
+import fnmatch, importlib.machinery, importlib.util, itertools, linecache, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
 import lean_copies
 from verified import load as load_verified_inventory
@@ -238,8 +241,8 @@ def render_sources():
     return "\n".join(lines) + "\n"
 
 
-def load_bench_report():
-    loader = importlib.machinery.SourceFileLoader("bench_report", str(ROOT / "admin/bench-report"))
+def load_script(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     # Importing a script would leave its bytecode in admin/.
     before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
@@ -248,6 +251,31 @@ def load_bench_report():
     finally:
         sys.dont_write_bytecode = before
     return module
+
+
+def load_bench_report():
+    return load_script("bench_report", ROOT / "admin/bench-report")
+
+
+def sail_provenance_errors(root=ROOT):
+    """Whether admin/sail/provenance is what admin/import-sail derives, without its upstream."""
+    try:
+        # The recipe digest covers the importer's source, which `inspect` reads through this cache.
+        linecache.checkcache()
+        expected = load_script("import_sail", root / "admin/import-sail").expected_provenance(root=root)
+        actual = (root / "admin/sail/provenance").read_bytes()
+    except (OSError, ValueError) as e:
+        problem = f"cannot be checked ({e})"
+    else:
+        if actual == expected:
+            return []
+        lines = actual.splitlines(keepends=True)
+        stale = [line.rsplit(b" ", 1)[0].decode() for line in expected.splitlines(keepends=True) if line not in lines]
+        problem = f"is stale ({', '.join(stale) or 'extra or reordered lines'})"
+    return [
+        f"error: admin/sail/provenance {problem}; never edit it by hand. Re-export on Linux AArch64 with "
+        "`admin/upstream sail-arm && admin/sail-snapshot <sail-Linux-aarch64.tar.gz> --write`"
+    ]
 
 
 # The operations behind each row of ALGORITHMS.md's algorithm tables, as
@@ -663,6 +691,8 @@ def main():
                 if not (ROOT / link[1:]).is_file():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
+                sys.exit("\n".join(errors))
+            if errors := sail_provenance_errors():
                 sys.exit("\n".join(errors))
             if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))

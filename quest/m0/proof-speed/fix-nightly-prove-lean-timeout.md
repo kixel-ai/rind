@@ -9,11 +9,11 @@ Bring nightly `prove / lean` (`.github/workflows/nightly.yml` → `prove.yml` `m
 3. Persist already-verified per-module `lean.d` verdicts incrementally (or on timeout/failure before job cancellation) without ever publishing the top-level passing `lean-<hash>` key—so a mid-run failure or timeout never forces the next nightly run to start completely cold, while keeping `mode: full` (Sunday weekly) strictly uncached.
 4. Confirm a green scheduled `nightly.yml` run (`prove / lean` + `regenerate` green, `promote` no longer failing with `Incomplete nightly evidence`).
 
-Non-goals: weakening kernel replay, lowering `mode: full` (weekly) strictness, caching unverified modules or writing a top-level `lean-<hash>` verdict key for an incomplete run, fixing `admin/sail/provenance` (owned by [regenerate-sail-provenance](/quest/m0/regenerate-sail-provenance.md)), or changing local host-slot admission (`admin/memory-budget` / `sh/memory-cap.sh`, settled by [#3199](https://github.com/kixel-ai/rind/pull/3199)).
+Non-goals: weakening kernel replay, lowering `mode: full` (weekly) strictness, caching unverified modules or writing a top-level `lean-<hash>` verdict key for an incomplete run, fixing `admin/sail/provenance` (covered by [#3216](https://github.com/kixel-ai/rind/pull/3216)), or changing local host-slot admission (`admin/memory-budget` / `sh/memory-cap.sh`, settled by [#3199](https://github.com/kixel-ai/rind/pull/3199)).
 
 ## Plan
 
-Decided 2026-12-30 (maintainer, `/quest-plan` 24h PR audit): ✅ plan this dedicated `[M]` quest in `m0/proof-speed/` to resolve the 6-hour nightly `prove / lean` timeout (`#3209`) in parallel with [regenerate-sail-provenance](/quest/m0/regenerate-sail-provenance.md) (rejected: leaving `#3209` solely to long-running `slean`/slot quests while nightly fails every night).
+Decided 2026-12-30 (maintainer, `/quest-plan` 24h PR audit): ✅ plan this dedicated `[M]` quest in `m0/proof-speed/` to resolve the 6-hour nightly `prove / lean` timeout (`#3209`) in parallel with the [Sail provenance fix](https://github.com/kixel-ai/rind/pull/3216) (rejected: leaving `#3209` solely to long-running `slean`/slot quests while nightly fails every night).
 
 Evidence from nightly run [52610584145](https://github.com/kixel-ai/rind/actions/runs/52610584145) (2026-12-29, head `34336aef8`):
 - `prove / lean` ran on `azure-x64-kx-async-2` with `RIND_PROVE_BUILD_THREADS=4` and `LEAN_NUM_THREADS=3` (then budgeted at `11 + 4/thread` GiB for the build and `8 + 6/worker` for replay; `#3199` has since measured `6 + 3` and `8 + 3` on a local host and updated the comment, not the pins).
@@ -45,6 +45,6 @@ Implementation steps:
 
 ## Related
 
-- [Re-export Sail provenance and gate recipe drift in CI](/quest/m0/regenerate-sail-provenance.md) - fixes the companion `regenerate / regenerate` failure from `#3209`
+- [Re-export Sail provenance and gate recipe drift in CI](https://github.com/kixel-ai/rind/pull/3216) - fixes the companion `regenerate / regenerate` failure from `#3209`
 - [Pin slean and run hybrid slean builds with stock Lean replay](/quest/m0/proof-speed/slean-hybrid-builds.md) - cuts elaboration wall time further
 - [Verify scheduled replay and stable promotion for rind 0.6.0](/quest/m0/unwedge-rind-0-6-0-release.md) - unblocked once nightly turns green
