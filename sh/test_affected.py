@@ -24,6 +24,8 @@ TASKS_ONLY = matcher([
     "admin/*-test", "admin/audit-scope", "admin/bench-report", "admin/constant_time.py", "admin/replay_status.py",
     # What the maintainer compares each foundation with, which no proof reads.
     "admin/foundation-sources.toml", "admin/foundation_sources.py",
+    # The maintainer's signature over the foundations, which no proof reads.
+    "admin/verify_foundations_sig.py", "admin/foundations.*",
     # Where the ledger reads the audited foundations' pins from.
     "admin/audit",
     # Importers of code whose output prove.yml checks instead.
@@ -97,7 +99,8 @@ class Selection(unittest.TestCase):
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
-            "admin/lean_foundations.py", "admin/ledger", proof,
+            "admin/lean_foundations.py", "admin/foundations.sig", "admin/foundations.meta.json", "admin/foundations.allowed_signers",
+            "admin/foundations.rotation.sig", "admin/verify_foundations_sig.py", "admin/ledger", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])

@@ -184,23 +184,6 @@ function tierSummary(counts: Partial<Record<string, number>>): string {
 				))}
 			</section>
 		))}
-
-		{data.awaiting.length > 0 && (
-			<section class="algo" id="awaiting-signature">
-				<div class="algo-head">
-					<div>
-						<h2>Awaiting signature</h2>
-						<p class="algo-sub">
-							Legacy ✓ theorems predating the signing rule
-							(<a href={`${repoUrl}/blob/main/quest/m1/foundations/maintainer-review-current-checkmarks.md`}>tracking quest</a>).
-						</p>
-					</div>
-				</div>
-				<ul class="awaiting-list">
-					{data.awaiting.map((t) => <li><code>{t}</code></li>)}
-				</ul>
-			</section>
-		)}
 	</main>
 </Base>
 
@@ -538,10 +521,5 @@ function tierSummary(counts: Partial<Record<string, number>>): string {
 	}
 	.empty {
 		color: var(--muted);
-	}
-	.awaiting-list {
-		display: grid;
-		gap: 0.4rem;
-		padding-left: 1.25rem;
 	}
 </style>

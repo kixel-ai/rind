@@ -4,7 +4,7 @@
 
 CI fails, and the merge queue drops the PR, when `proofs/sail-trial/Armv9/` differs from what the Sail that `proofs/sail-trial/sail.nix` pins prints for the pinned Arm model. `admin/lean_foundations.py` lets a signature cover exactly the seven definitions of Arm's registers and memory that the aarch64 calling rules need, and still refuses every other declaration of an ISA model.
 
-Non-goals: signing anything, extending `AWAITING_HUMAN_REVIEW`, changing any mark, counting `Armv9/` as audited, or relaxing the rule on ISA models in general.
+Non-goals: signing anything, changing any mark, counting `Armv9/` as audited, or relaxing the rule on ISA models in general.
 
 ## Plan
 

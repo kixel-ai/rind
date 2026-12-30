@@ -198,7 +198,7 @@ flowchart TD
 
 - [Upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
   lists each foundation's pin and the file that records it. `admin/lean_foundations.py`
-  records the signatures and the older ✓s in `AWAITING_HUMAN_REVIEW` that predate the signature rule.
+  records the maintainer's reviews, and `admin/foundations.sig` is their SSH signature over them.
 - Source proofs trust rustc to compile the translated Rust correctly.
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
   selected compiled routines directly. The weekly rechecks and drop-glue

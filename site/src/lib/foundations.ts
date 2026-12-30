@@ -20,8 +20,6 @@ export interface FoundationGroup<T extends AuditFoundation = AuditFoundation> {
 	category: FoundationCategory;
 	slug: string;
 	items: T[];
-	signed: number;
-	awaiting: number;
 	loc: number;
 }
 
@@ -62,25 +60,19 @@ export function groupFoundations<T extends AuditFoundation>(
 		known.add(category.id);
 		const list = byCategory.get(category.id);
 		if (!list?.length) continue;
-		const signed = list.filter((f) => f.signed).length;
 		out.push({
 			category,
 			slug: headingSlug(category.title),
 			items: list,
-			signed,
-			awaiting: list.length - signed,
 			loc: distinctLoc(list),
 		});
 	}
 	for (const [id, list] of byCategory) {
 		if (known.has(id) || !list.length) continue;
-		const signed = list.filter((f) => f.signed).length;
 		out.push({
 			category: { id, title: id, axiom: list.some((f) => f.axiom), max_lines: 0, description: "" },
 			slug: headingSlug(id),
 			items: list,
-			signed,
-			awaiting: list.length - signed,
 			loc: distinctLoc(list),
 		});
 	}
@@ -112,28 +104,21 @@ export function foundationGroupsMarkdown(
 	const itemPrefix = "#".repeat(catDepth + 1);
 	const out: string[] = [];
 	for (const group of groups) {
-		const { category, items, signed, awaiting, loc } = group;
-		const statusBits = [
-			...(signed ? [`${signed} signed`] : []),
-			...(awaiting ? [`${awaiting} awaiting signature`] : []),
-		].join(", ");
+		const { category, items, loc } = group;
 		out.push(
 			`${catPrefix} ${category.title}`,
-			`${category.axiom ? "Axiom" : "Definition"} · ${items.length} ${items.length === 1 ? "declaration" : "declarations"} (${statusBits}) · ${loc} LOC.${category.description ? ` ${category.description[0].toUpperCase()}${category.description.slice(1)}.` : ""}`,
+			`${category.axiom ? "Axiom" : "Definition"} · ${items.length} ${items.length === 1 ? "declaration" : "declarations"} · ${loc} LOC.${category.description ? ` ${category.description[0].toUpperCase()}${category.description.slice(1)}.` : ""}`,
 		);
 		for (const f of items) {
-			const status = f.signed
-				? `Signed by **${f.reviewer}** on ${f.date}`
-				: "**Awaiting maintainer signature**";
 			const meta = [
-				`${status} · \`${f.category}\` · ${f.own_lines} LOC (${f.lines} with dependencies)`,
+				`Signed by **${f.reviewer}** on ${f.date} · \`${f.category}\` · ${f.own_lines} LOC (${f.lines} with dependencies)`,
 				`SHA-256 \`${f.sha256}\``,
 			];
 			const audits = showAudits ? (f as CatalogFoundation).audits : undefined;
 			if (audits?.length) {
 				meta.push(`Used by: ${audits.map((a) => link(a.title, `/verified/${a.slug}`)).join(", ")}`);
 			}
-			if (f.justification) meta.push(f.justification);
+			meta.push(f.justification);
 			if (f.upstream) meta.push(`Upstream pin: ${f.upstream}`);
 			if (f.sources.length) meta.push(`Compare with: ${f.sources.map(formatSourceMd).join(" · ")}`);
 			out.push(`${itemPrefix} ${foundationHeading(f)}`, ...meta, leanFence(f.source));
@@ -157,15 +142,11 @@ export const axiomSectionSlugs: Record<LedgerAxiomSection["id"], string> = {
 export const checkmarkGroups = groupFoundations<CatalogFoundation>(catalog.checkmark_foundations);
 export const checkmarkStats = (() => {
 	const total = catalog.checkmark_foundations.length;
-	const signed = catalog.checkmark_foundations.filter((f) => f.signed).length;
 	const axioms = catalog.checkmark_foundations.filter((f) => f.axiom).length;
 	return {
 		total,
-		signed,
-		awaiting: total - signed,
 		axioms,
 		loc: catalog.checkmark_loc,
-		signedLoc: catalog.signed_loc,
 	};
 })();
 
@@ -179,7 +160,7 @@ export const axiomTotals = {
 export const title = "Foundations";
 export const intro = [
 	"Every declaration of Rind’s own that today’s **✓** proofs rest on, plus the grouped inventory of unaudited axioms and models keeping **?** proofs short of **✓**.",
-	"A **✓** proof rests only on [audited upstream projects](/rigor#foundations) and on Rind’s own axioms, specifications, contracts, and dispatch shims below. Each declaration is pinned by a SHA-256 over itself and everything under it, so any edit voids its review. Declarations from proofs predating the signing rule are shown here as **awaiting signature** until reviewed.",
+	"A **✓** proof rests only on [audited upstream projects](/rigor#foundations) and on Rind’s own axioms, specifications, contracts, and dispatch shims below. Each declaration is pinned by a SHA-256 over itself and everything under it, so any edit voids its review.",
 ];
 
 export const foundationsPage: Page = {
@@ -197,14 +178,12 @@ export const foundationsPage: Page = {
 			out.push("No declarations recorded for current ✓ proofs.");
 		} else {
 			out.push(
-				`${checkmarkStats.total} distinct declarations across ${report.audits.length} published ✓ audits (${checkmarkStats.axioms} axioms, ${checkmarkStats.signed} signed, ${checkmarkStats.awaiting} awaiting signature, ${checkmarkStats.loc} lines of Lean). Grouped by category with axioms first.`,
+				`${checkmarkStats.total} distinct signed declarations across ${report.audits.length} published ✓ audits (${checkmarkStats.axioms} axioms, ${checkmarkStats.loc} lines of Lean). Grouped by category with axioms first.`,
 				table(
-					["Category", "Kind", "Signed", "Awaiting", "Total", "LOC"],
+					["Category", "Kind", "Declarations", "LOC"],
 					checkmarkGroups.map((g) => [
 						link(g.category.title, `#${g.slug}`),
 						g.category.axiom ? "Axiom" : "Definition",
-						String(g.signed),
-						String(g.awaiting),
 						String(g.items.length),
 						String(g.loc),
 					]),

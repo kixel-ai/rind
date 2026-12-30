@@ -12,4 +12,4 @@ Non-goal: a ✓ for X-Wing.
 
 ## Waiting
 
-- Maintainer (action): read the definitions and approve their hashes on a bot-opened PR. Check: `admin/ledger check` passes with `Rind.XWing` gone from `SPECS_AWAITING_GROUNDING`.
+- Maintainer (action): read the definitions and sign their hashes with `just sign-foundations`. Check: `admin/ledger check` passes with `Rind.XWing` gone from `SPECS_AWAITING_GROUNDING`.

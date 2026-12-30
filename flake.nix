@@ -705,6 +705,12 @@
                 jq
                 zstd
                 python3
+                # admin/verify_foundations_sig.py. Not all of openssh, whose
+                # `ssh` would replace the host's and may refuse its config.
+                (runCommand "ssh-keygen" { } ''
+                  mkdir -p $out/bin
+                  ln -s ${openssh}/bin/ssh-keygen $out/bin/
+                '')
                 # aws-lc-rs (dev-dependency, the differential-test oracle),
                 # libfuzzer-sys and both SSL benchmarks build C/C++.
                 rustPlatform.bindgenHook

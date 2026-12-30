@@ -87,6 +87,11 @@ prove *ARGS:
 foundations:
     sh/foundations.sh
 
+# Sign the foundation tables as the maintainer, after `just foundations` and reading the diff. Only @kixelated may run this.
+[no-exit-message]
+sign-foundations *ARGS:
+    python3 admin/verify_foundations_sig.py sign {{ARGS}}
+
 # Dispatch every scheduled workflow on the release PR (default: the open one), wait, and record the result on its head.
 release-check *ARGS:
     nix develop --command sh/release-check.sh {{ARGS}}

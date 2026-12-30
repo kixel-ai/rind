@@ -160,7 +160,7 @@ export interface FoundationSource {
 	href?: string;
 }
 
-// One deduplicated Rind-authored foundation behind a ✓ proof (signed or awaiting signature).
+// One deduplicated Rind-authored foundation behind a ✓ proof and its signature.
 export interface AuditFoundation {
 	name: string;
 	module: string;
@@ -168,7 +168,6 @@ export interface AuditFoundation {
 	targets: string[];
 	category: string;
 	axiom: boolean;
-	signed: boolean;
 	sha256: string;
 	// How much hand-written Lean it rests on, itself included.
 	lines: number;
@@ -176,9 +175,9 @@ export interface AuditFoundation {
 	own_lines: number;
 	source: string;
 	sources: FoundationSource[];
-	reviewer?: string;
-	date?: string;
-	justification?: string;
+	reviewer: string;
+	date: string;
+	justification: string;
 	upstream?: string;
 }
 
@@ -239,7 +238,6 @@ export interface FoundationCatalog {
 	categories: FoundationCategory[];
 	checkmark_foundations: CatalogFoundation[];
 	checkmark_loc: number;
-	signed_loc: number;
 	axiom_sections: LedgerAxiomSection[];
 	unaudited_specs: UnauditedSpec[];
 	computing_models: ComputingModel[];
@@ -263,10 +261,6 @@ export interface Audit {
 	theorems: AuditTheorem[];
 	foundations: AuditFoundation[];
 	reviewed_loc: number;
-	total_loc: number;
-	signed_count: number;
-	total_count: number;
-	awaiting: boolean;
 	upstream: { name: string; owner: string; pin: string; revision: string; link: string }[];
 	replay: { commit: string; date: string; url: string } | null;
 	hol_light: "used" | "not used";
@@ -318,8 +312,6 @@ export interface Report {
 		copy?: string | string[];
 		// The keys in `foundations` of what a ✓ rests on.
 		foundations?: string[];
-		// Whether a ✓ predates the maintainer's signatures and still awaits them.
-		awaiting_review?: boolean;
 	}[];
 	constant_time: ConstantTime;
 	replay: Replay | null;

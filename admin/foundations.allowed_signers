@@ -1,0 +1,3 @@
+# @kixelated's SSH signing key (https://api.github.com/users/kixelated/ssh_signing_keys).
+# Changing this file needs a signature by the key it replaces (CONTRIBUTING.md#signed-foundations).
+kixelated namespaces="rind-foundations" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAuEXpb6iIbLfOZXXDfkmg1FTS9vMTTkUvkaABI+1Bg6

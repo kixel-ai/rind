@@ -83,16 +83,10 @@ export const verifiedPage: Page = {
 export function auditMarkdown(a: verified.Audit, checked = verified.replay): string {
 	const banner = warning(checked);
 	const groups = groupFoundations(a.foundations);
-	const awaiting = a.awaiting && (a.total_count === 0 || a.signed_count < a.total_count);
-	const statusLine = awaiting
-		? (a.total_count > 0
-			? `**Awaiting the maintainer’s signature.** ${a.signed_count} of ${a.total_count} foundations signed (${a.reviewed_loc} of ${a.total_loc} LOC).`
-			: `**Awaiting the maintainer’s signature.** ${a.reviewed_loc} lines of human-reviewed Lean recorded so far. Unsigned foundations remain in this proof.`)
-		: `**${a.reviewed_loc} lines of human-reviewed Lean** across ${a.signed_count} signed foundations.`;
 	return [
 		`# ${a.title}`,
 		...(banner ? [banner] : []),
-		statusLine,
+		`**${a.reviewed_loc} lines of human-reviewed Lean** across ${a.foundations.length} signed foundations.`,
 		a.claim,
 		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified/) describes ${a.scope}.`,
 		"## Replay",
@@ -111,7 +105,7 @@ export function auditMarkdown(a: verified.Audit, checked = verified.replay): str
 		"## Rind foundations",
 		...(groups.length
 			? [
-				`${a.total_count} distinct ${a.total_count === 1 ? "declaration" : "declarations"} (${a.signed_count} signed, ${a.total_count - a.signed_count} awaiting signature, ${a.total_loc} LOC). Grouped by category with axioms first.`,
+				`${a.foundations.length} distinct signed ${a.foundations.length === 1 ? "declaration" : "declarations"} (${a.reviewed_loc} LOC). Grouped by category with axioms first.`,
 				...foundationGroupsMarkdown(groups, 3, false),
 			]
 			: ["No Rind-authored declarations are recorded for this proof."]),

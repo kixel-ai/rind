@@ -576,9 +576,10 @@ class Review(NamedTuple):
 # for an upstream theorem's axiom the Rust it speaks for and any quote beside
 # it, so changing any of that voids the entry. An entry may precede the ✓ that
 # needs it (maintainer, 2026-12-24), but its digest must be the one a committed
-# kernel replay found. Only a pull request @kixelated approves may add one
-# (CONTRIBUTING.md#signed-foundations). Never add, edit or re-hash an entry on
-# an agent's own judgment.
+# kernel replay found. admin/foundations.sig covers this table and the three
+# others admin/verify_foundations_sig.py names, so any change needs @kixelated to
+# run `just sign-foundations` (CONTRIBUTING.md#signed-foundations). Never add,
+# edit or re-hash an entry on an agent's own judgment.
 HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (
     # --- Generated HOL Light axioms (6) ---
     Review(
@@ -1810,14 +1811,8 @@ HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (
     ),
 )
 
-# Only this account's recorded GitHub approval of the bot's PR counts as a signature.
+# Whose key admin/foundations.allowed_signers pins.
 REVIEWERS = frozenset({"@kixelated"})
-
-# The theorems behind the ✓ entries that predate the signatures, which keep
-# their marks until the maintainer signs what they rest on. Only remove from
-# this list: every other ✓ needs its signatures first. It empties with
-# quest/m1/foundations/maintainer-review-current-checkmarks.md.
-AWAITING_HUMAN_REVIEW = frozenset()
 
 # Lean vendored from upstream, by module, with the digest of the file reviewed
 # against upstream's. Each file's header names its source, commit and changes.
@@ -1998,14 +1993,6 @@ def check_used(foundations, reviews=None):
         why = [signature(key, record, [r])[1] for key, record in foundations.items() if any_target(key) == any_target(r.key)]
         if all(why):
             raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is in no committed kernel replay, so run `just prove lean --changed`"))
-
-
-def check_awaiting(entries, awaiting=None):
-    """Refuse a theorem spared a signature that no ✓ needs, which would spare
-    whatever later takes its name."""
-    awaiting = AWAITING_HUMAN_REVIEW if awaiting is None else awaiting
-    if stale := sorted(awaiting - full_theorems(entries)):
-        raise ValueError(f"admin/lean_foundations.py's AWAITING_HUMAN_REVIEW names theorems behind no ✓, so remove them: {', '.join(stale)}")
 
 
 def check_vendored(root: Path):

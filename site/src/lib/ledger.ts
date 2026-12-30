@@ -92,7 +92,6 @@ export interface ReviewsData {
 	algorithms: number;
 	exempt_stand_ins: number;
 	exempt_aliases: number;
-	awaiting: string[];
 	groups: ReviewGroup[];
 }
 

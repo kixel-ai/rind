@@ -6,6 +6,7 @@ from itertools import product
 from pathlib import Path
 import io
 import json
+import os
 import random
 import re
 import runpy
@@ -22,11 +23,12 @@ import git_env
 import lean_foundations
 from lean_dependencies import audited_axioms, edited, hol_axioms, pin_originals, rust_binding, taken_files
 from lean_foundations import (
-    AWAITING_HUMAN_REVIEW, CATEGORIES, DER_EXTERNAL, DER_SHIMS, Review, check_awaiting, check_reviews, check_used, check_vendored,
+    CATEGORIES, DER_EXTERNAL, DER_SHIMS, Review, check_reviews, check_used, check_vendored,
     quoted_axioms, signature,
 )
 from lean_source import INTERPOLATED
 from s2n_fork import changed_files, forked
+import verify_foundations_sig
 
 git_env.clear()
 ROOT = Path(__file__).resolve().parent.parent
@@ -261,7 +263,7 @@ class RenderTests(unittest.TestCase):
         root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
+        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "verify_foundations_sig.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
         split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
@@ -366,7 +368,7 @@ class RenderTests(unittest.TestCase):
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
         self.enterContext(patch.dict(main.__globals__, DOCS=docs, AUDIT=audit, render=lambda: pages,
-                                    foundations_table=lambda: "| a table |"))
+                                    foundations_table=lambda: "| a table |", check_maintainer_signature=lambda: None))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
         self.enterContext(without("assembly-wrapper-bindings", "run", None))
 
@@ -465,36 +467,6 @@ class RenderTests(unittest.TestCase):
         (root / "pin").write_text(f"rev {'c' * 40}\n")
         with self.assertRaisesRegex(SystemExit, "Update A's bundled pin"):
             table([entry], root)
-
-    def test_awaiting_human_review_only_shrinks(self):
-        parse, check = LEDGER["awaiting_in"], LEDGER["check_ratchet"]
-        # The working file's list, read as the base's is.
-        source = (ROOT / LEDGER["RATCHETED"]).read_text()
-        self.assertEqual(parse(source), AWAITING_HUMAN_REVIEW)
-        self.assertEqual(parse("AWAITING_HUMAN_REVIEW = frozenset()"), frozenset())
-        self.assertEqual(parse("OTHER = 1"), frozenset())
-        with self.assertRaises(ValueError):
-            parse("AWAITING_HUMAN_REVIEW = frozenset(print('run'))")
-
-        root = scratch(self)
-        def git(*args):
-            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
-                           cwd=root, check=True, capture_output=True)
-        git("init", "-q")
-        path = root / LEDGER["RATCHETED"]
-        path.parent.mkdir()
-        # A base that would fail if it ran.
-        path.write_text('AWAITING_HUMAN_REVIEW = frozenset({"rind.a", "rind.b"})\nraise SystemExit("run")\n')
-        git("add", ".")
-        git("commit", "-qm", "base")
-        for awaiting in ({"rind.a", "rind.b"}, {"rind.b"}, set()):
-            check("HEAD", root, frozenset(awaiting))
-        # A swap keeps the count, and still adds one.
-        for awaiting in ({"rind.a", "rind.b", "rind.c"}, {"rind.a", "rind.c"}):
-            with self.subTest(awaiting=awaiting), self.assertRaisesRegex(SystemExit, r"may only shrink.*: rind\.c$"):
-                check("HEAD", root, frozenset(awaiting))
-        with self.assertRaisesRegex(SystemExit, "cannot read admin/lean_foundations.py at gone"):
-            check("gone", root, frozenset())
 
     def test_stale_non_trivial_hand_model_fails(self):
         check = LEDGER["check_non_trivial_hand_models"]
@@ -702,13 +674,6 @@ class SignatureTests(unittest.TestCase):
             with self.subTest(category=category), self.assertRaisesRegex(ValueError, "cannot be a|must be a core-or-shim"):
                 check_reviews([shim._replace(declaration=stand_ins[0], category=category, upstream=self.LINK)])
 
-    def test_only_a_marked_theorem_may_await_signature(self):
-        entry = {"library": "rind", "theorems": ["rind.a", "rind.b"]}
-        check_awaiting([entry], {"rind.a"})
-        for entries in ([], [entry | {"status": "assumed"}], [entry | {"theorems": ["rind.b"]}]):
-            with self.subTest(entries=entries), self.assertRaisesRegex(ValueError, "behind no ✓.*rind.a"):
-                check_awaiting(entries, {"rind.a"})
-
     def test_an_edit_voids_a_review_before_the_next_replay(self):
         root = scratch(self)
         original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Armv7/Own.lean"
@@ -821,15 +786,12 @@ class SignatureTests(unittest.TestCase):
 
     def test_page_shows_each_reviewed_text(self):
         page = LEDGER["reviews_page"]
-        awaiting = frozenset({"rind.aarch64.x25519_agree"})
-        self.assertIn("None yet.", page([], {}, awaiting))
-        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, awaiting))
-        text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}, ()))
+        self.assertIn("None yet.", page([], {}))
+        text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}))
         for shown in ("Reviewed by kixelated on 2026-12-23", "0" * 64, "It is Rust's.", "Upstream: Rust 1.90",
                       "Covers `Rind.Core.Basic:rind.core.min`, 1 lines", self.RECORD["source"]):
             self.assertIn(shown, text)
         self.assertNotIn("rind.other", text)
-        self.assertNotIn("Awaiting", text)
         data = LEDGER["reviews_data"]()
         self.assertEqual([g["name"] for g in data["groups"]], ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
         self.assertGreater(data["exempt_aliases"], 0)
@@ -857,6 +819,327 @@ class SignatureTests(unittest.TestCase):
         sampler = ("rind", "aarch64", "mldsa_rej_uniform_vartime_unchecked_generated")
         self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, {sampler})
         self.assertNotIn(sampler, names)
+
+
+class MaintainerSignatureTests(unittest.TestCase):
+    """admin/verify_foundations_sig.py, on a repository of its own signed by keys made here."""
+
+    VERIFIER = verify_foundations_sig.SELF
+    SOURCE, SIGNERS, META, SIGNATURE, ROTATION = (getattr(verify_foundations_sig, name) for name in (
+        "SOURCE", "SIGNERS", "META", "SIGNATURE", "ROTATION"))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.keys = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        for name in ("maintainer", "other"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", cls.keys / name], check=True)
+
+    def setUp(self):
+        # No key but these: never the agent of whoever runs the tests.
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("SSH_AUTH_SOCK", None)
+        self.root = scratch(self)
+        (self.root / "admin").mkdir()
+        self.git("init", "-q")
+        shutil.copy(ROOT / self.SOURCE, self.root / self.SOURCE)
+        self.before = self.commit()
+        shutil.copy(ROOT / self.VERIFIER, self.root / self.VERIFIER)
+        self.pin("maintainer")
+        self.write(self.META, '{"epoch": 1}\n')
+        self.sign()
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "c")
+        return self.git("rev-parse", "HEAD")
+
+    def read(self, path):
+        return (self.root / path).read_text()
+
+    def write(self, path, text):
+        (self.root / path).write_text(text)
+
+    def swap(self, old, new):
+        source = self.read(self.SOURCE)
+        self.assertEqual(source.count(old), 1, old)
+        self.write(self.SOURCE, source.replace(old, new))
+
+    def restore(self, commit=None):
+        self.git("reset", "-q", "--hard", commit or self.base)
+        self.git("clean", "-qfd")
+
+    def pin(self, name):
+        public = " ".join((self.keys / f"{name}.pub").read_text().split()[:2])
+        self.write(self.SIGNERS, f'kixelated namespaces="rind-foundations" {public}\n')
+
+    def sign(self, key="maintainer", *args, base="HEAD"):
+        return verify_foundations_sig.sign(self.root, self.keys / key, *args, base=base)
+
+    def forge(self, key, namespace="rind-foundations"):
+        """Any key's signature over this tree, without the helper's own checks."""
+        payload = verify_foundations_sig.state(verify_foundations_sig.tree(self.root)).payload
+        return subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", self.keys / key, "-n", namespace], input=payload, check=True,
+                              capture_output=True).stdout.decode()
+
+    def refused(self, why, base=None):
+        """The candidate's check, and the ratchet when it has a `base`, both as admin/ledger runs them."""
+        with self.assertRaisesRegex(SystemExit, f"^error: .*{why}"):
+            if base:
+                LEDGER["check_ratchet"](base, self.root)
+            else:
+                LEDGER["check_maintainer_signature"](self.root)
+
+    def test_accepts_what_the_maintainer_signed(self):
+        LEDGER["check_maintainer_signature"](self.root)
+        self.assertEqual(json.loads(self.read(self.META)), {"epoch": 1})
+        # The commit that adds the gate has nothing to follow.
+        for base in (self.before, self.base):
+            LEDGER["check_ratchet"](base, self.root)
+        # Comments and layout sign nothing.
+        self.swap("HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n", "HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n\n    # A note.\n")
+        LEDGER["check_ratchet"](self.base, self.root)
+        # Signing again raises the epoch, past the base's too.
+        self.sign()
+        self.assertEqual(json.loads(self.read(self.META)), {"epoch": 2})
+        self.write(self.META, '{"epoch": 1}\n')
+        self.sign()
+        self.assertEqual(json.loads(self.read(self.META)), {"epoch": 2})
+        LEDGER["check_ratchet"](self.base, self.root)
+
+    def test_refuses_an_unsigned_change_to_any_table(self):
+        tables = verify_foundations_sig.tables(self.read(self.SOURCE))
+        review = tables["HUMAN_REVIEWED_FOUNDATIONS"][0]
+        entry = "    Review('Rind.X', 'rind.x', 'tiny-spec', '@kixelated', '2026-12-29', '" + "0" * 64 + "', 'ok', 'RFC 1'),\n"
+        kraken = tables["PINNED_UPSTREAM"]["Kraken"]
+        module, digest = next(iter(tables["VENDORED_UPSTREAM"].items()))
+        start = "HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n"
+        for name, old, new in (
+            ("add a review", start, start + entry),
+            ("re-hash a review", f"'{review['sha256']}'", f"'{'0' * 64}'"),
+            ("edit a review", review["justification"], "Anything."),
+            ("add a foundation", "AUDITED_FOUNDATIONS = (\n", "AUDITED_FOUNDATIONS = (\n    Foundation('X', 'x', 'https://example.com', 'pin'),\n"),
+            ("edit a foundation", '"Lean FRO"', '"Anyone"'),
+            ("edit what a foundation interpolates", 'SHA = r"([0-9a-f]{40})"', 'SHA = r"(.*)"'),
+            ("add a vendored file", "VENDORED_UPSTREAM = {\n", 'VENDORED_UPSTREAM = {\n    "Rind.X": "0",\n'),
+            ("re-hash a vendored file", f'"{module}": "{digest}"', f'"{module}": "{"0" * 64}"'),
+            ("move a pin", kraken, "0" * 40),
+            ("add a pin", "PINNED_UPSTREAM = {", 'PINNED_UPSTREAM = {"X": "0", '),
+        ):
+            with self.subTest(name):
+                self.restore()
+                self.swap(old, new)
+                self.refused("does not match")
+                self.refused("does not match", self.base)
+                # Nor can a new epoch stand in for a signature.
+                self.write(self.META, '{"epoch": 2}\n')
+                self.refused("does not match", self.base)
+        # Signed, the same change passes.
+        self.sign()
+        LEDGER["check_ratchet"](self.base, self.root)
+
+    def test_refuses_to_guess_what_python_would_load(self):
+        original = self.read(self.SOURCE)
+        for code in (
+            "HUMAN_REVIEWED_FOUNDATIONS += (Review(),)",
+            "HUMAN_REVIEWED_FOUNDATIONS = ()",
+            "AUDITED_FOUNDATIONS: tuple = ()",
+            "if True:\n    AUDITED_FOUNDATIONS = ()",
+            "for PINNED_UPSTREAM in ({},):\n    pass",
+            "(VENDORED_UPSTREAM := {})",
+            "del PINNED_UPSTREAM",
+            "def f():\n    global HUMAN_REVIEWED_FOUNDATIONS",
+            "def HUMAN_REVIEWED_FOUNDATIONS():\n    pass",
+            "import json as VENDORED_UPSTREAM",
+            "from lean_axioms import *",
+            'VENDORED_UPSTREAM["Rind.X"] = "0"',
+            "VENDORED_UPSTREAM.update({})",
+            'VENDORED_UPSTREAM |= {"Rind.X": "0"}',
+            "alias = PINNED_UPSTREAM",
+            "alias = PINNED_UPSTREAM if True else {}",
+            "print(PINNED_UPSTREAM)",
+            'globals()["HUMAN_" + "REVIEWED_FOUNDATIONS"] = ()',
+            'sys.modules[__name__].x = "HUMAN_REVIEWED_FOUNDATIONS"',
+            'vars()["x"] = ()',
+            'exec("x = 1")',
+            'x = "PINNED_UPSTREAM"',
+            "import lean_foundations; lean_foundations.HUMAN_REVIEWED_FOUNDATIONS = ()",
+            "Review.key = None",
+            "class Review(NamedTuple):\n    module: str",
+            "SHA = '.*'",
+        ):
+            with self.subTest(code):
+                self.write(self.SOURCE, f"{original}\n{code}\n")
+                self.refused(rf"{self.SOURCE}:\d+: ")
+        for old, new in (
+            ("    module: str\n    declaration: str\n", "    declaration: str\n    module: str\n"),
+            ('    upstream: str = ""\n', '    upstream: str = "x"\n'),
+            ("class Review(NamedTuple):", "@functools.cache\nclass Review(NamedTuple):"),
+            ("AUDITED_FOUNDATIONS = (\n", "AUDITED_FOUNDATIONS = (\n    *(),\n"),
+            ('PINNED_UPSTREAM = {"Kraken": ', 'PINNED_UPSTREAM = {"Kraken": str() or '),
+            ('PINNED_UPSTREAM = {', 'PINNED_UPSTREAM = {**{}, '),
+            ('PINNED_UPSTREAM = {', 'PINNED_UPSTREAM = {"Kraken": "0", '),
+        ):
+            with self.subTest(new):
+                self.write(self.SOURCE, original)
+                self.swap(old, new)
+                self.refused(rf"{self.SOURCE}:\d+: ")
+        self.write(self.SOURCE, original.replace("PINNED_UPSTREAM", "OTHER"))
+        self.refused("does not define PINNED_UPSTREAM")
+        self.write(self.SOURCE, "(")
+        self.refused("cannot parse")
+        # Python would import either over the source.
+        for shadow in ("lean_foundations/__init__.py", "lean_foundations.abi3.so"):
+            with self.subTest(shadow):
+                self.restore()
+                (self.root / "admin" / shadow).parent.mkdir(exist_ok=True)
+                self.write(f"admin/{shadow}", "")
+                self.refused("would replace")
+
+    def test_ledger_refuses_tables_changed_after_loading(self):
+        for name, value in (("HUMAN_REVIEWED_FOUNDATIONS", lean_foundations.HUMAN_REVIEWED_FOUNDATIONS[1:]), ("PINNED_UPSTREAM", {})):
+            with self.subTest(name), patch.object(lean_foundations, name, value):
+                self.refused(f"loads another {name} than the maintainer signed")
+
+    def test_check_runs_it(self):
+        main = LEDGER["main"]
+        self.enterContext(patch.dict(main.__globals__, check_signatures=lambda: None, render=dict,
+                                     check_maintainer_signature=lambda: sys.exit("unsigned")))
+        with patch("sys.argv", ["ledger", "check"]), self.assertRaisesRegex(SystemExit, "unsigned"):
+            main()
+
+    def test_refuses_another_key_namespace_or_file(self):
+        good = self.read(self.SIGNATURE)
+        for name, signature in (
+            ("another key", self.forge("other")), ("another namespace", self.forge("maintainer", "git")), ("empty", ""), ("garbage", good[:80])
+        ):
+            with self.subTest(name):
+                self.write(self.SIGNATURE, signature)
+                self.refused("does not match")
+        self.write(self.SIGNATURE, good)
+        for epoch in ("{}", '{"epoch": 0}', '{"epoch": true}', '{"epoch": "1"}', '{"epoch": 1, "x": 1}', "[]", "x"):
+            with self.subTest(epoch):
+                self.write(self.META, epoch)
+                self.refused(f"{self.META} ")
+        self.restore()
+        public = self.read(self.SIGNERS)
+        for signers in ("", public * 2, public.replace("kixelated", "*"), public.replace(' namespaces="rind-foundations"', ""),
+                        public.replace("namespaces", "cert-authority,namespaces")):
+            with self.subTest(signers):
+                self.write(self.SIGNERS, signers)
+                self.refused("must pin one key")
+        for path in (self.SIGNATURE, self.META, self.SIGNERS, self.VERIFIER):
+            with self.subTest(missing=path):
+                self.restore()
+                (self.root / path).unlink()
+                self.refused(f"cannot read {path}", self.base)
+        self.restore()
+        with patch("subprocess.run", side_effect=FileNotFoundError("ssh-keygen")):
+            self.refused("cannot run ssh-keygen")
+
+    def test_refuses_a_replayed_signature(self):
+        signed = [self.SOURCE, self.META, self.SIGNATURE]
+        # The maintainer revokes a review, and a candidate brings it back whole.
+        start = self.read(self.SOURCE).index("    Review(\n")
+        end = self.read(self.SOURCE).index("    ),\n", start) + len("    ),\n")
+        self.write(self.SOURCE, self.read(self.SOURCE)[:start] + self.read(self.SOURCE)[end:])
+        self.sign()
+        LEDGER["check_ratchet"](self.base, self.root)
+        revoked = self.commit()
+        self.git("checkout", "-q", self.base, "--", *signed)
+        LEDGER["check_maintainer_signature"](self.root)
+        self.refused("epoch must pass 2, not be 1", revoked)
+        # The old signature does not cover a later epoch.
+        self.write(self.META, '{"epoch": 3}\n')
+        self.refused("does not match", revoked)
+        # Two signatures at one epoch do not follow each other either.
+        self.write(self.META, '{"epoch": 2}\n')
+        self.write(self.SIGNATURE, self.forge("maintainer"))
+        self.refused("epoch must pass 2, not be 2", revoked)
+        # And the same tables may not go back to an older epoch.
+        self.restore(revoked)
+        self.write(self.META, '{"epoch": 1}\n')
+        self.write(self.SIGNATURE, self.forge("maintainer"))
+        self.refused("may not fall from 2 to 1", revoked)
+
+    def test_refuses_a_new_key_the_old_one_did_not_sign(self):
+        self.pin("other")
+        self.write(self.META, '{"epoch": 2}\n')
+        self.write(self.SIGNATURE, self.forge("other"))
+        # It is consistent by itself, so only the base can refuse it.
+        verify_foundations_sig.check(self.root)
+        self.refused(f"cannot read {self.ROTATION}", self.base)
+        self.write(self.ROTATION, self.forge("other"))
+        self.refused("signature by the key .* does not match", self.base)
+        # Nor does the old key's signature of another state do.
+        self.write(self.ROTATION, self.git("show", f"{self.base}:{self.SIGNATURE}") + "\n")
+        self.refused("signature by the key .* does not match", self.base)
+        with self.assertRaises(verify_foundations_sig.Refused):
+            self.sign("other", self.keys / "other", base=self.base)
+        self.write(self.META, '{"epoch": 1}\n')
+        self.write(self.SIGNATURE, self.forge("other"))
+        self.write(self.ROTATION, self.forge("maintainer"))
+        self.refused("epoch must pass 1", self.base)
+        # Both keys together rotate it, and the next signature needs only the new one.
+        self.sign("other", self.keys / "maintainer", base=self.base)
+        LEDGER["check_ratchet"](self.base, self.root)
+        rotated = self.commit()
+        LEDGER["check_ratchet"](rotated, self.root)
+        self.sign("other", base=rotated)
+        self.assertFalse((self.root / self.ROTATION).exists())
+        LEDGER["check_ratchet"](rotated, self.root)
+
+    def queue(self, base):
+        """The merge queue's own step, with `nix shell` running its command here."""
+        workflow = (ROOT / ".github/workflows/queue-build.yml").read_text()
+        step = workflow.split("      - name: Check the foundation signature with the base's verifier\n        run: |\n")[1]
+        lines = step.splitlines()
+        script = "\n".join(line.removeprefix(" " * 10) for line in lines[:next(i for i, line in enumerate(lines) if not line.startswith(" " * 10))])
+        tools = scratch(self)
+        nix = tools / "nix"
+        nix.write_text('#!/bin/sh\nwhile [ "$1" != --command ]; do shift; done\nshift\nexec "$@"\n')
+        nix.chmod(0o755)
+        return subprocess.run([shutil.which("bash"), "-eo", "pipefail", "-c", script], cwd=self.root, capture_output=True, text=True, env=os.environ | {
+            "BASE": base, "RUNNER_TEMP": str(tools), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+
+    def test_the_queue_runs_the_bases_verifier(self):
+        # Before the step's checkout of the candidate runs any of its code.
+        workflow = (ROOT / ".github/workflows/queue-build.yml").read_text()
+        self.assertLess(workflow.index("- name: Check the foundation signature"), workflow.index("sh/ci.sh"))
+        self.assertEqual(self.queue(self.base).returncode, 0)
+        done = self.queue(self.before)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("predates", done.stdout)
+        self.assertNotEqual(self.queue("gone").returncode, 0)
+        # A candidate that edits its own checks away along with a table.
+        for name in ("ledger", "verify_foundations_sig.py", "json.py", "ast.py"):
+            self.write(f"admin/{name}", "#!/usr/bin/env python3\nraise SystemExit(0)\n")
+        self.write("json.py", "raise SystemExit(0)\n")
+        self.swap('"Lean FRO"', '"Anyone"')
+        self.commit()
+        own = subprocess.run([sys.executable, self.root / self.VERIFIER, "ratchet", self.base])
+        self.assertEqual(own.returncode, 0)
+        done = self.queue(self.base)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("does not match", done.stderr)
+        # Or its key and signature, consistently.
+        self.pin("other")
+        self.write(self.META, '{"epoch": 2}\n')
+        self.write(self.SIGNATURE, self.forge("other"))
+        self.commit()
+        self.assertIn(f"cannot read {self.ROTATION}", self.queue(self.base).stderr)
+        # Removing the gate fails, and a base with only part of it is no base from before it.
+        self.restore()
+        self.git("rm", "-q", self.VERIFIER)
+        partial = self.commit()
+        self.assertNotEqual(self.queue(self.base).returncode, 0)
+        self.assertNotEqual(self.queue(partial).returncode, 0)
+        self.restore()
+        self.refused("lacks admin/verify_foundations_sig.py", partial)
 
 
 class TcbTests(unittest.TestCase):

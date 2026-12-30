@@ -32,8 +32,8 @@ own, and needs the maintainer's signature in `admin/lean_foundations.py`'s
 `HUMAN_REVIEWED_FOUNDATIONS`, pinned to a SHA-256 of all it rests on
 (maintainer, 2026-12-22, [signed foundations](../../CONTRIBUTING.md#signed-foundations)).
 Only an `opaque` stand-in of exactly the type Aeneas gives it needs none. A
-signed entry is a foundation. `AWAITING_HUMAN_REVIEW` lists the theorems whose
-`✓`s predate that rule and keep their marks until signed.
+signed entry is a foundation. The maintainer's SSH signature covers both lists, so neither
+can change without another.
 
 `verified-garbage` is not a foundation on its own unless its instruction models
 are refined against an audited ISA and its specs are proven equivalent to

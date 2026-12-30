@@ -2120,9 +2120,8 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
 if __name__ == "__main__":
     entries = load_verified_inventory(ROOT / "benchmarks/verified")
     roots = theorem_roots(entries)
-    # Record foundations for every ✓, including theorems in AWAITING_HUMAN_REVIEW,
-    # so the site's audit pages and /foundations list every unsigned foundation
-    # verbatim and `admin/ledger` checks their sources before signing.
+    # Record what every ✓ rests on, so the site's audit pages and /foundations
+    # show it verbatim and `admin/ledger` checks its sources before signing.
     signing = full_theorems(entries)
     if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
         if sys.argv[1] == "--pass-inputs":

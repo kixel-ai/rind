@@ -34,7 +34,7 @@ import { repoUrl } from "../lib/repo";
 			<div class="stat">
 				<span class="value">{checkmarkStats.total}</span>
 				<span class="label">✓ foundations</span>
-				<span class="detail">{checkmarkStats.signed} signed · {checkmarkStats.awaiting} awaiting · {checkmarkStats.loc} LOC</span>
+				<span class="detail">signed by the maintainer · {checkmarkStats.loc} LOC</span>
 			</div>
 			<div class="stat">
 				<span class="value">{checkmarkStats.axioms}</span>
@@ -72,7 +72,7 @@ import { repoUrl } from "../lib/repo";
 			) : (
 				<>
 					<p class="lead">
-						{checkmarkStats.total} distinct declarations across {report.audits.length} published ✓ audits ({checkmarkStats.axioms} axioms, {checkmarkStats.signed} signed, {checkmarkStats.awaiting} awaiting signature, {checkmarkStats.loc} lines of Lean). Axioms appear first and expand by default; click any declaration to inspect its verbatim Lean, SHA-256 digest, and upstream comparison links.
+						{checkmarkStats.total} distinct signed declarations across {report.audits.length} published ✓ audits ({checkmarkStats.axioms} axioms, {checkmarkStats.loc} lines of Lean). Axioms appear first and expand by default; click any declaration to inspect its verbatim Lean, SHA-256 digest, and upstream comparison links.
 					</p>
 					<div class="scroll">
 						<table class="summary">
@@ -80,9 +80,7 @@ import { repoUrl } from "../lib/repo";
 								<tr>
 									<th scope="col">Category</th>
 									<th scope="col">Kind</th>
-									<th scope="col">Signed</th>
-									<th scope="col">Awaiting</th>
-									<th scope="col">Total</th>
+									<th scope="col">Declarations</th>
 									<th scope="col">LOC</th>
 								</tr>
 							</thead>
@@ -91,8 +89,6 @@ import { repoUrl } from "../lib/repo";
 									<tr>
 										<th scope="row"><a href={`#${g.slug}`}>{g.category.title}</a></th>
 										<td>{g.category.axiom ? "Axiom" : "Definition"}</td>
-										<td class="num">{g.signed}</td>
-										<td class="num">{g.awaiting}</td>
 										<td class="num">{g.items.length}</td>
 										<td class="num">{g.loc}</td>
 									</tr>
@@ -121,7 +117,7 @@ import { repoUrl } from "../lib/repo";
 							)}
 							<div class="cards">
 								{group.items.map((f) => (
-									<details class:list={["card", { signed: f.signed, awaiting: !f.signed }]} open={group.category.axiom}>
+									<details class="card" open={group.category.axiom}>
 										<summary>
 											<span class="decl">
 												<code>{f.name}</code>
@@ -129,22 +125,14 @@ import { repoUrl } from "../lib/repo";
 											</span>
 											<span class="badges">
 												<span class="loc">{f.own_lines} LOC</span>
-												<span class:list={["status", f.signed ? "signed" : "awaiting"]}>
-													{f.signed ? `Signed (${f.reviewer})` : "Awaiting signature"}
-												</span>
+												<span class="status">Signed ({f.reviewer})</span>
 											</span>
 										</summary>
 										<div class="card-body">
 											<dl class="meta">
 												<div>
 													<dt>Status</dt>
-													<dd>
-														{f.signed ? (
-															<>Signed by <strong>{f.reviewer}</strong> on {f.date}</>
-														) : (
-															<>Awaiting maintainer signature · suggested category <code>{f.category}</code></>
-														)}
-													</dd>
+													<dd>Signed by <strong>{f.reviewer}</strong> on {f.date}</dd>
 												</div>
 												<div>
 													<dt>Size</dt>
@@ -546,12 +534,7 @@ import { repoUrl } from "../lib/repo";
 		border-radius: 0.65rem;
 		background: var(--bg);
 		overflow: hidden;
-	}
-	.card.signed {
 		border-left: 3px solid var(--accent);
-	}
-	.card.awaiting {
-		border-left: 3px solid var(--warn);
 	}
 	.card > summary {
 		display: flex;
@@ -610,14 +593,8 @@ import { repoUrl } from "../lib/repo";
 		padding: 0.12rem 0.5rem;
 		border-radius: 999px;
 		font-size: 0.76rem;
-	}
-	.status.signed {
 		color: var(--accent);
 		border: 1px solid var(--accent);
-	}
-	.status.awaiting {
-		color: var(--warn);
-		border: 1px solid var(--warn);
 	}
 	.card-body {
 		padding: 0.9rem 1rem 1rem;

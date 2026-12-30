@@ -25,4 +25,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ gate the announc
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - every remaining hot tier of x86_64 and aarch64 proven, which is as far as the post's claim goes
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs
 - [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - finishes aarch64 hostile-input panic-freedom coverage behind Rind's `✓` Rust panic-freedom claim
-- [Delete dead AWAITING_HUMAN_REVIEW machinery and enforce cryptographic foundation signatures](/quest/m0/foundation-signature-gate.md) - ensures published `✓` foundation signatures are mechanically protected (the live-`✓` batch itself landed in [#3194](https://github.com/kixel-ai/rind/pull/3194))

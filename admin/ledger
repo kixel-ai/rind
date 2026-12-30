@@ -5,9 +5,9 @@
 # `check` builds every ledger page from Lean and verifies the table in
 # proofs/docs/trust-base.md against AUDITED_FOUNDATIONS and the files that
 # pin each. `fix` rewrites that table. `render --site` publishes the pages.
-# `ratchet` fails if AWAITING_HUMAN_REVIEW names a theorem it did not at BASE,
-# a commit, since that list may only shrink. It skips without a BASE. The ledger groups Lean axioms by the
-# source they restate, by file, but names by declaration each axiom whose
+# `ratchet` fails unless the maintainer's signature follows the one at BASE, a
+# commit, as admin/verify_foundations_sig.py describes. It skips without a BASE.
+# The ledger groups Lean axioms by the source they restate, by file, but names by declaration each axiom whose
 # upstream quotes `admin/prove quotes` checks. Each architecture has its own
 # file, so changes to different ones do not conflict. It also lists
 # the hand models of Rust Aeneas cannot translate from the quotes `admin/prove` checks.
@@ -36,7 +36,9 @@
 # - a malformed or forbidden signature in admin/lean_foundations.py, one whose
 #   digest is not what the kernel replay behind benchmarks/lean-proofs/
 #   found, as when anything under it changed, one over a text or Rust that
-#   changed since that replay, or an unsigned theorem behind no ✓;
+#   changed since that replay;
+# - admin/foundations.sig, unless it is the maintainer's SSH signature over that
+#   file's signed tables as committed and as Python loads them;
 # - a vendored upstream spec that is not the reviewed file, or a hand-written
 #   `Funs.lean` or `Types.lean`, which are Aeneas's translations of rind's Rust;
 # - in the proof trees, any @[implemented_by],
@@ -50,16 +52,17 @@
 # against proofs/allowed-axioms.jsonl and supplies the theorem dependencies
 # that admin/lean_dependencies.py records in benchmarks/lean-proofs/.
 
-import ast, bisect, collections, functools, json, pathlib, re, runpy, shutil, subprocess, sys, tomllib
+import bisect, collections, functools, json, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 
 import foundation_sources
+import lean_foundations
 import lean_registry
+import verify_foundations_sig
 from verified import load as load_verified_inventory
 from lean_axioms import load_allowed
 from lean_dependencies import audited_axioms, edited, read_summary, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
-    AWAITING_HUMAN_REVIEW,
     CATEGORIES,
     COMPUTING_HAND_MODELS,
     HUMAN_REVIEWED_FOUNDATIONS,
@@ -70,7 +73,6 @@ from lean_foundations import (
     TRUSTED_API_POLICIES,
     X86_OBSERVER,
     any_target,
-    check_awaiting,
     check_inventory,
     check_reviews,
     check_used,
@@ -100,7 +102,6 @@ HEADINGS = {
     "trust-base.md": "## Trust base",
 }
 FOUNDATIONS = ("<!-- admin/ledger foundations: begin -->", "<!-- admin/ledger foundations: end -->")
-RATCHETED = "admin/lean_foundations.py"
 LINK = "https://rind.kixel.me/rigor/ledger"
 BLOB = "https://github.com/kixel-ai/rind/blob/main/"
 
@@ -626,8 +627,7 @@ def render():
         "",
         *(f"- [`{path.removeprefix('proofs/')}`]({link(path)})" for path in sorted(NON_TRIVIAL_HAND_MODELS)),
     ]
-    pages["reviews.md"] = reviews_page(HUMAN_REVIEWED_FOUNDATIONS, foundations(), AWAITING_HUMAN_REVIEW,
-                                       grouped=reviews_data(HUMAN_REVIEWED_FOUNDATIONS, AWAITING_HUMAN_REVIEW))
+    pages["reviews.md"] = reviews_page(HUMAN_REVIEWED_FOUNDATIONS, foundations(), grouped=reviews_data())
     pages["compiled-code.md"] = tcb_inventory(allow)
     return {name: "\n".join(lines) + "\n" for name, lines in pages.items()}
 
@@ -658,7 +658,7 @@ def revision(foundation, patterns, root=ROOT):
         release, tool = foundation.bundled
         if rev != release:
             sys.exit(f"error: {foundation.pin} moved from {release} to {rev}. "
-                     f"Update {foundation.name}'s bundled pin in {RATCHETED} from the new release")
+                     f"Update {foundation.name}'s bundled pin in {verify_foundations_sig.SOURCE} from the new release")
         if not re.fullmatch(SHA, tool):
             sys.exit(f"error: invalid bundled revision for {foundation.name}")
         rev = tool
@@ -675,7 +675,7 @@ def foundations_table(audited=AUDITED_FOUNDATIONS, root=ROOT):
         rev = revision(f, patterns, root)
         url = "/".join(filter(None, (f.repo, "tree", rev, f.path)))
         short = rev[:12] if re.fullmatch("[0-9a-f]{40}", rev) else rev
-        pin = RATCHETED if f.bundled else f.pin
+        pin = verify_foundations_sig.SOURCE if f.bundled else f.pin
         lines.append(f"| {f.name.replace('*', chr(92) + '*')} | {f.owner} | [{short}]({url}) | `{pin}` | {f.note} |")
     return "\n".join(lines)
 
@@ -687,36 +687,6 @@ def with_foundations(text, table):
         sys.exit(f"error: proofs/docs/trust-base.md needs one {begin} before one {end}")
     head, rest = text.split(begin)
     return f"{head}{begin}\n\n{table}\n\n{end}{rest.split(end)[1]}"
-
-
-def awaiting_in(source):
-    """What AWAITING_HUMAN_REVIEW lists in a lean_foundations.py, parsed and never run."""
-    values = [node.value for node in ast.parse(source).body if isinstance(node, (ast.Assign, ast.AnnAssign))
-              for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
-              if isinstance(target, ast.Name) and target.id == "AWAITING_HUMAN_REVIEW"]
-    # Gone once every theorem is signed, so none may come back.
-    if not values:
-        return frozenset()
-    (value,) = values
-    if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "frozenset":
-        if not value.args:
-            return frozenset()
-        (value,) = value.args
-    return frozenset(ast.literal_eval(value))
-
-
-def check_ratchet(base, root=ROOT, awaiting=AWAITING_HUMAN_REVIEW):
-    """Fail if AWAITING_HUMAN_REVIEW names a theorem it did not at the commit `base`."""
-    shown = subprocess.run(["git", "show", f"{base}:{RATCHETED}"], cwd=root, capture_output=True, encoding="utf-8")
-    if shown.returncode:
-        sys.exit(f"error: cannot read {RATCHETED} at {base}: {shown.stderr.strip()}")
-    try:
-        before = awaiting_in(shown.stdout)
-    except (SyntaxError, ValueError) as e:
-        sys.exit(f"error: cannot read AWAITING_HUMAN_REVIEW at {base}: {e}")
-    if added := sorted(awaiting - before):
-        sys.exit("error: AWAITING_HUMAN_REVIEW may only shrink, so a new ✓ needs its signatures first. "
-                 f"Remove what this adds since {base[:12]}: {', '.join(added)}")
 
 
 def policies_page():
@@ -828,7 +798,7 @@ def _platform_of(entry):
     return " ".join(words)
 
 
-def reviews_data(reviews=HUMAN_REVIEWED_FOUNDATIONS, awaiting=AWAITING_HUMAN_REVIEW, *, entries=None, evidence=None):
+def reviews_data(reviews=HUMAN_REVIEWED_FOUNDATIONS, *, entries=None, evidence=None):
     """Structured signed foundations grouped by algorithm and trust tier, for
     both `reviews_page` (Markdown) and `/rigor/reviews` (HTML)."""
     entries = load_verified_inventory(VERIFIED) if entries is None else entries
@@ -921,7 +891,6 @@ def reviews_data(reviews=HUMAN_REVIEWED_FOUNDATIONS, awaiting=AWAITING_HUMAN_REV
         "algorithms": sum(1 for g in groups if g["slug"] not in ("shared", "pre-signed")),
         "exempt_stand_ins": sum(1 for r in records.values() if "stand_in" in r),
         "exempt_aliases": sum(1 for r in records.values() if "alias" in r),
-        "awaiting": sorted(awaiting),
         "groups": groups,
     }
 
@@ -951,7 +920,7 @@ def _render_review_md(r, covered, heading="##"):
     return lines
 
 
-def reviews_page(reviews, records, awaiting, grouped=None):
+def reviews_page(reviews, records, grouped=None):
     lines = [
         "# Signed foundations",
         "",
@@ -992,16 +961,6 @@ def reviews_page(reviews, records, awaiting, grouped=None):
                 "source": first["source"] if first else "",
             }
             lines += _render_review_md(item, list(covered.keys()), heading="##")
-    if awaiting:
-        lines += [
-            "",
-            "## Awaiting signature",
-            "",
-            "These theorems' ✓s predate the signatures and keep their marks until the maintainer "
-            "[signs what they rest on](https://github.com/kixel-ai/rind/blob/main/quest/m1/foundations/maintainer-review-current-checkmarks.md):",
-            "",
-            *(f"- `{t}`" for t in sorted(awaiting)),
-        ]
     return lines
 
 
@@ -1020,8 +979,28 @@ def check_signatures():
         if stale := edited(records):
             raise ValueError("signatures rest on " + "; ".join(f"{key}, which {why}" for key, why in stale.items())
                              + ". `just prove lean --changed` finds which still hold")
-        check_awaiting(load_verified_inventory(VERIFIED))
     except ValueError as e:
+        sys.exit(f"error: {e}")
+
+
+def check_maintainer_signature(root=ROOT):
+    """Refuse the signed tables unless the maintainer signed them, and they are
+    what Python loads, whatever else may have changed them."""
+    live = {name: [entry._asdict() for entry in getattr(lean_foundations, name)] for name in verify_foundations_sig.SEQUENCES}
+    live |= {name: getattr(lean_foundations, name) for name in verify_foundations_sig.MAPPINGS}
+    try:
+        signed = verify_foundations_sig.check(root)
+    except verify_foundations_sig.Refused as e:
+        sys.exit(f"error: {e}")
+    if changed := [name for name, table in signed.tables.items() if json.loads(json.dumps(live[name])) != table]:
+        sys.exit(f"error: {verify_foundations_sig.SOURCE} loads another {', '.join(changed)} than the maintainer signed")
+
+
+def check_ratchet(base, root=ROOT):
+    """Fail unless the maintainer's signature follows the one at the commit `base`."""
+    try:
+        verify_foundations_sig.ratchet(root, base)
+    except verify_foundations_sig.Refused as e:
         sys.exit(f"error: {e}")
 
 
@@ -1111,6 +1090,7 @@ def main():
             if sys.argv[1] == "render":
                 print(json.dumps(pages))
                 return
+            check_maintainer_signature()
             subprocess.run([sys.executable, ROOT / "admin/assembly-wrapper-bindings"], check=True)
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")

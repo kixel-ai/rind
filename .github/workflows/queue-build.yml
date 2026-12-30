@@ -79,6 +79,21 @@ jobs:
           base=$(git merge-base refs/remotes/origin/main HEAD)
           [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
           echo "BASE=$base" >> "$GITHUB_ENV"
+      # The maintainer's signature over what a ✓ may trust, checked by BASE's
+      # verifier with tools from BASE's lock, so a candidate cannot edit either.
+      # It runs before any of the candidate's code, which could change this job.
+      - name: Check the foundation signature with the base's verifier
+        run: |
+          verifier=admin/verify_foundations_sig.py
+          # A base from before the gate has none of these. One with any runs it, or fails.
+          gate=$(git ls-tree --name-only --full-tree "$BASE" -- "$verifier" admin/foundations.sig admin/foundations.allowed_signers)
+          if [[ -z "$gate" ]]; then
+            echo "::notice::$BASE predates $verifier, so only the candidate's own check applies."
+            exit 0
+          fi
+          git show "$BASE:$verifier" > "$RUNNER_TEMP/verify_foundations_sig.py"
+          nix shell --inputs-from "git+file://$PWD?rev=$BASE" nixpkgs#python3 nixpkgs#openssh --command \
+            python3 -I "$RUNNER_TEMP/verify_foundations_sig.py" --root "$PWD" ratchet "$BASE"
       # Both jobs inherit CHECK_QUEUE=1. Without host jq, leave task
       # selection to the dev shell and keep the usual setup.
       - &select-tasks

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Incrementally review and sign off in `HUMAN_REVIEWED_FOUNDATIONS` (via bot-opened PRs approved by `@kixelated` with no merge-queue App bypass, taking advantage of [PR #2702](https://github.com/kixel-ai/rind/pull/2702) allowing signatures before their `✓`s) the minimal retained non-upstream declarations reached by newly promotable hot-tier `✓` entries:
+Incrementally review and sign off in `HUMAN_REVIEWED_FOUNDATIONS` (via `just sign-foundations`, taking advantage of [PR #2702](https://github.com/kixel-ai/rind/pull/2702) allowing signatures before their `✓`s) the minimal retained non-upstream declarations reached by newly promotable hot-tier `✓` entries:
 - Eligible tiny standard specs prepared by [rind#2831](https://github.com/kixel-ai/rind/pull/2831) (RFC 9001 5-byte AES/ChaCha header masks, XChaCha over HACL*, RFC 8017 PKCS#1 v1.5 / OAEP, PBKDF2) and `Rind.ReuseCache.TypesExternal` (34 lines without comments, `loom`-checked).
 - [Aarch64 VPAES key predicates](/proofs/Rind/Aarch64/VpaesKeyIs.lean) `KeyIs` and `DecKeyIs`. Check them against the translated Rust constructors. They remain unsigned blockers pending this review per the [maintainer's decision](https://github.com/kixel-ai/rind/pull/2724#issuecomment-8112282901).
 - The two collapsed audited ABI calling-convention rules (`SysV` on Kraken and `Aapcs64` on Sail, ~100 LOC each, plus their ~8-line generated `CallDesc` descriptors) once [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) and [collapse-x86-64-abi-axioms](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) collapse them.
@@ -24,16 +24,15 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
   2. The minimal set of standard-library models `proofs/Rind/Core/` retains.
   3. The two collapsed audited ABI axioms (`aapcs64_call` over Sail, `sysv_x86_64_call.kraken` over Kraken) once [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) and [collapse-x86-64-abi-axioms](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) finish (never sign pre-collapse family axioms; an ABI axiom can be signed only once its type reaches audited ISA semantics alone).
   4. Curve25519's quoted fiat-crypto axioms: the 64-bit-limb ones in `Rind/Portable/Curve25519/{Fiat,FiatScalar}.lean`, and the 32-bit-limb ones in `Rind/Armv7/Curve25519/{Fiat,FiatScalar}.lean`, from which `admin/prove` makes the copies under `Portable/Edwards32` and `Mcu/Edwards`, with `Rind/Radix25519.lean`'s limb values. Nothing unaudited is left under the portable X25519 and Ed25519 entries but the signatures. armv7's own entries also wait on their HOL Light axioms, over rind's AArch32 model, too.
-- Open bot-authored PRs adding `@kixelated`'s accepted entries and committed kernel-replay digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` inspect each against its cited source and approve, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
+- Open PRs adding `@kixelated`'s accepted entries and committed kernel-replay digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` inspect each against its cited source and run `just sign-foundations`, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
 
 ## Waiting
 
-- Maintainer (action): inspect each incremental batch (prepared tiny specs, `Rind.ReuseCache.TypesExternal`, collapsed `SysV`/`Aapcs64` audited ABI rules, and remaining reached API policies, routine contracts, retained `Core.lean`, and generated HOL / quoted upstream axioms) and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on bot-opened PRs. Check: `admin/ledger check` passes with the signed hashes.
+- Maintainer (action): inspect each incremental batch (prepared tiny specs, `Rind.ReuseCache.TypesExternal`, collapsed `SysV`/`Aapcs64` audited ABI rules, and remaining reached API policies, routine contracts, retained `Core.lean`, and generated HOL / quoted upstream axioms) and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` by running `just sign-foundations` on their PRs. Check: `admin/ledger check` passes with the signed hashes.
 
 ## Related
 
 - [Remaining AES mode specs are proven equal to audited ones](/quest/m2/tcb/spec-grounding/aes-modes.md) - owns SP 800-38A's CBC and CTR, which have no prepared citations
-- [Delete dead AWAITING_HUMAN_REVIEW machinery and enforce cryptographic foundation signatures](/quest/m0/foundation-signature-gate.md) - replaces the bot-PR flow with offline cryptographic signing (`just sign-foundations`)
 - [Collapse AArch64 per-family ABI axioms to one audited Sail axiom](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) - collapses AArch64 per-family ABI axioms down to one audited Sail rule
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses x86_64 per-family ABI axioms down to audited Kraken / ungrounded rules
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - eliminates `AeadDispatch` and `QuicDispatch` before signing

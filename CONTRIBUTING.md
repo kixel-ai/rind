@@ -257,9 +257,7 @@ declaration and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
 and what none can. Editing a signed declaration, or anything under it, voids its
 signature, unless its recorded digest stays the same, as when only a comment or
 a variable's name changes. Agents prepare the list, but never sign, edit or
-re-hash an entry on their own judgment. The theorems in `AWAITING_HUMAN_REVIEW`
-had their ✓ before this rule, and keep it until signed: only remove from that
-list.
+re-hash an entry on their own judgment.
 
 List what is left to sign under today's ✓s, each beside its source:
 
@@ -281,17 +279,42 @@ To add a ✓:
    `admin/foundation-sources.toml`: a link to upstream at a full commit, the
    Rust it restates, or a standard's section. Write `unknown: <why>` if you
    can't confirm one.
-4. Leave the entry `assumed` until the maintainer signs them all. A signature
+4. Leave the entry `assumed` until the maintainer signs them all. An entry
    can land once `benchmarks/lean-proofs/` holds the declaration with that
    digest.
 
-A bot account must open any PR that adds, edits or re-hashes an entry in
-`HUMAN_REVIEWED_FOUNDATIONS` or extends `AWAITING_HUMAN_REVIEW`. GitHub does
-not let authors approve their own PRs. **The maintainer's signature is
-`@kixelated`'s recorded GitHub approval** of the proposed changes. Verify it
-before queueing the PR. The queue cannot substitute for that approval.
-The ledger still rejects additions to `AWAITING_HUMAN_REVIEW`. Ordinary edits
-to proof tooling, proofs and benchmark evidence need no signature.
+**The maintainer's signature is `@kixelated`'s SSH signature** in
+`admin/foundations.sig`, by the key `admin/foundations.allowed_signers` pins. It
+covers `HUMAN_REVIEWED_FOUNDATIONS`, `AUDITED_FOUNDATIONS`, `VENDORED_UPSTREAM`,
+`PINNED_UPSTREAM`, the pinned key, and the epoch in
+`admin/foundations.meta.json`. Comments and layout don't affect it. After
+reading a change to any of those, the maintainer runs this on the PR's branch
+and commits what it writes:
+
+```shell
+just sign-foundations
+```
+
+It raises the epoch and signs with the ssh-agent's copy of the pinned key, or
+with a private key file given as its argument. Sign again after merging a `main`
+that has a newer signature.
+
+`admin/ledger check` fails unless the signature matches.
+`admin/ledger ratchet <base>` also requires a higher epoch whenever anything
+signed changed, so an older signature can't return. The merge queue repeats
+both with the base's copy of `admin/verify_foundations_sig.py`, so a PR can't
+weaken its own check. No signature covers that verifier, the workflow, or the code that
+reads the tables, so review a change to any of them for what the next PR
+could then do. The verifier refuses fields it doesn't know, so teach it
+a new one in an earlier PR.
+
+To change the key, edit `admin/foundations.allowed_signers` and run
+`just sign-foundations`, which also signs with the old key into
+`admin/foundations.rotation.sig`. Pass key files as
+`just sign-foundations NEW --rotation-key OLD`. If the old key is lost, only the
+admin bypass can land a new one.
+
+Ordinary edits to proof tooling, proofs and benchmark evidence need no signature.
 
 Rind's ✓ covers functional correctness and panic freedom only. What checks an
 operation's constant time goes in `benchmarks/constant-time.toml`, whose

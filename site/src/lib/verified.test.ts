@@ -70,7 +70,6 @@ test("every full Rind proof has an audit with its kernel verdicts and signed sou
 		expect(coverage).toContain(`/verified/${audit.slug}`);
 		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
 		expect(audit.claim).toContain("entry checks must pass");
-		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting && (audit.total_count === 0 || audit.signed_count < audit.total_count));
 		expect(audit.theorems.length).toBeGreaterThan(0);
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
@@ -86,7 +85,7 @@ test("every full Rind proof has an audit with its kernel verdicts and signed sou
 			expect(t.statement).not.toContain(":= by");
 		}
 		for (const f of audit.foundations) {
-			if (f.signed) expect(f.reviewer).toBeTruthy();
+			expect(f.reviewer).toBeTruthy();
 			expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(f.source).toBeTruthy();
 			expect(page).toContain(f.source);
@@ -115,7 +114,6 @@ test("the signed declaration is verbatim even with a Markdown fence in its comme
 		targets: [],
 		category: "tiny-spec",
 		axiom: false,
-		signed: true,
 		lines: 5,
 		own_lines: 1,
 		reviewer: "@reviewer",
@@ -130,13 +128,8 @@ test("the signed declaration is verbatim even with a Markdown fence in its comme
 		...audits[0],
 		foundations: [f],
 		reviewed_loc: 1,
-		total_loc: 1,
-		signed_count: 1,
-		total_count: 1,
-		awaiting: true,
 	});
 	for (const field of [f.reviewer, f.sha256, f.date, f.category, f.upstream, f.source]) expect(page).toContain(field);
-	expect(page).not.toContain("Awaiting the maintainer’s signature.");
 	expect(html(lex(page))).toContain(f.source);
 });
 
@@ -148,7 +141,9 @@ test("foundations group axioms first and expose the /foundations catalog cleanly
 		targets: [],
 		category: "generated-hol-axiom",
 		axiom: true,
-		signed: false,
+		reviewer: "@reviewer",
+		date: "2026-12-20",
+		justification: "Test",
 		lines: 12,
 		own_lines: 10,
 		sha256: "2".repeat(64),
@@ -162,7 +157,9 @@ test("foundations group axioms first and expose the /foundations catalog cleanly
 		targets: ["Aarch64", "X86_64"],
 		category: "core-or-shim",
 		axiom: false,
-		signed: false,
+		reviewer: "@reviewer",
+		date: "2026-12-20",
+		justification: "Test",
 		lines: 3,
 		own_lines: 2,
 		sha256: "3".repeat(64),
@@ -172,7 +169,6 @@ test("foundations group axioms first and expose the /foundations catalog cleanly
 	const grouped = groupFoundations([shim, axiom]);
 	expect(grouped.map((g) => g.category.id)).toEqual(["generated-hol-axiom", "core-or-shim"]);
 	expect(grouped[0].category.axiom).toBe(true);
-	expect(grouped[1].awaiting).toBe(1);
 
 	const md = foundationsPage.markdown();
 	expect(md).toContain("## Foundations behind proven operations");

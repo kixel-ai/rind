@@ -111,7 +111,6 @@ if _ADMIN_DIR not in sys.path:
 from lean_dependencies import edited, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
-    AWAITING_HUMAN_REVIEW,
     CATEGORIES,
     COMPUTING_HAND_MODELS,
     NON_TRIVIAL_HAND_MODELS,
@@ -2020,9 +2019,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
         if status_of(e) == "full":
             e["hol_axioms"] = sorted({a for t in e["theorems"] for a in evidence[t].get("hol_axioms", [])})
-            e["awaiting"] = not AWAITING_HUMAN_REVIEW.isdisjoint(e["theorems"])
             e["reviews"] = signed_foundations(e["theorems"], evidence, f"{shown_path(path)}: entry {i}")
-            e["awaiting_foundations"] = awaiting_foundations(e["theorems"], evidence)
         e["blockers"] = sorted(blockers)
         # The evidence says why better than prose that outlives it.
         if status_of(e) == "assumed" and blockers:
@@ -2110,8 +2107,6 @@ def signed_foundations(theorems, evidence, where):
     the site shows it, refusing a ✓ on one that lacks a current one."""
     found = {}
     for name in theorems:
-        if name in AWAITING_HUMAN_REVIEW:
-            continue
         if "foundations" not in evidence[name]:
             fail(f"{where}: no replay has listed what {name} rests on; run `just prove lean --changed`")
         found |= evidence[name]["foundations"]
@@ -2179,48 +2174,6 @@ def _format_foundation_source(source):
     kind, _, why = source.partition(": ")
     prefix = "Nothing upstream" if kind == "own" else "Source unknown"
     return {"kind": "note", "label": f"{prefix}: {why}"}
-
-
-def awaiting_foundations(theorems, evidence):
-    """Non-stand-in foundations recorded for AWAITING_HUMAN_REVIEW theorems.
-    A foundation may already carry a valid maintainer signature, or still await
-    one. Returns an empty dict when no replay has listed them yet."""
-    found = {}
-    for name in theorems:
-        if name not in AWAITING_HUMAN_REVIEW:
-            continue
-        if "foundations" in evidence[name]:
-            found |= evidence[name]["foundations"]
-    if not found:
-        return {}
-    sources_table = _foundation_sources_table()
-    changed = edited(found)
-    out = {}
-    for key, record in sorted(found.items()):
-        if exempt(record):
-            continue
-        module, _, declaration = key.partition(":")
-        canonical = foundation_sources.name_of(key, record)
-        suggested, raw_sources = sources_table.get(canonical, (None, []))
-        review_obj = None if changed else signature(key, record)[0]
-        base = {
-            "module": module,
-            "declaration": declaration,
-            "axiom": bool(record["axiom"]),
-            "sha256": record["sha256"],
-            "lines": record["lines"],
-            "source": record["source"],
-            "sources": [_format_foundation_source(s) for s in raw_sources],
-        }
-        if review_obj is not None:
-            review = {k: v for k, v in review_obj._asdict().items() if v}
-            out[key] = review | base | {"signed": True}
-        else:
-            out[key] = base | {
-                "category": suggested or ("generated-hol-axiom" if record["axiom"] else "core-or-shim"),
-                "signed": False,
-            }
-    return out
 
 
 def check_replays(entries, path, evidence):
@@ -3549,31 +3502,14 @@ def _own_loc(source):
 
 
 def _dedupe_audit_foundations(entry):
-    """Combine signed and awaiting foundations for one ✓ entry, collapsing
-    identical target copies by (canonical name, sha256) and ordering by
+    """The signed foundations of one ✓ entry, collapsing identical target copies by (canonical name, sha256) and ordering by
     category (axioms first) then closure size."""
     sources_table = _foundation_sources_table()
-    combined = {}
-    for key, item in entry.get("awaiting_foundations", {}).items():
-        combined[key] = item
-    for key, review in entry.get("reviews", {}).items():
-        is_axiom = CATEGORIES[review["category"]].axiom
-        canonical = key if is_axiom else any_target(key)
-        _, raw_sources = sources_table.get(canonical, (None, []))
-        combined[key] = review | {
-            "axiom": is_axiom,
-            "signed": True,
-            "sources": [_format_foundation_source(s) for s in raw_sources],
-        }
-
     grouped = {}
-    for key, item in sorted(combined.items()):
-        is_axiom = bool(item.get("axiom", CATEGORIES[item["category"]].axiom))
+    for key, item in sorted(entry.get("reviews", {}).items()):
+        is_axiom = CATEGORIES[item["category"]].axiom
         canonical = key if is_axiom else any_target(key)
-        signed = bool(item["signed"])
-        # Keep signed and unsigned copies apart so an edited target copy never
-        # inherits another target's signature before the next replay.
-        at = (canonical, item["sha256"], signed)
+        at = (canonical, item["sha256"])
         target = None
         if canonical != key and (m := re.match(r"Rind\.(\w+)\.", key)):
             target = m[1]
@@ -3586,12 +3522,11 @@ def _dedupe_audit_foundations(entry):
                 "targets": [target] if target else [],
                 "category": item["category"],
                 "axiom": is_axiom,
-                "signed": signed,
                 "sha256": item["sha256"],
                 "lines": item["lines"],
                 "own_lines": _own_loc(item["source"]),
                 "source": item["source"],
-                "sources": item.get("sources", []),
+                "sources": [_format_foundation_source(s) for s in sources_table.get(canonical, (None, []))[1]],
             }
             for field in ("reviewer", "date", "justification", "upstream"):
                 if field in item:
@@ -3623,8 +3558,7 @@ def proof_audit(entry, tracked, replay):
             if f.repo + "/" in review.get("upstream", ""):
                 upstream.add(f.name)
     foundations = _dedupe_audit_foundations(entry)
-    reviewed_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations if f["signed"]})
-    total_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations})
+    reviewed_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations})
     platform = platform_of(entry)
     return {
         "title": f"{title} on {platform}",
@@ -3638,10 +3572,6 @@ def proof_audit(entry, tracked, replay):
         # Each review's lines already includes its dependencies. Count only
         # the code in each distinct declaration text here.
         "reviewed_loc": reviewed_loc,
-        "total_loc": total_loc,
-        "signed_count": sum(1 for f in foundations if f["signed"]),
-        "total_count": len(foundations),
-        "awaiting": entry["awaiting"],
         "upstream": [audit_pins()[name] for name in sorted(upstream)],
         "replay": replay["full"] if replay else None,
         "hol_light": "used" if hol else "not used",
@@ -3831,7 +3761,7 @@ def foundation_catalog(audits):
     for audit in audits:
         ref = {"slug": audit["slug"], "title": audit.get("title", audit["slug"])}
         for f in audit.get("foundations", []):
-            at = (f["name"], f["sha256"], bool(f.get("signed")))
+            at = (f["name"], f["sha256"])
             if at not in dedup:
                 dedup[at] = {**f, "targets": list(f.get("targets", [])), "audits": [ref]}
             else:
@@ -3862,7 +3792,6 @@ def foundation_catalog(audits):
         ],
         "checkmark_foundations": checkmark,
         "checkmark_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark}),
-        "signed_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark if f["signed"]}),
         "axiom_sections": ledger_axiom_sections(),
         "unaudited_specs": [
             {
@@ -4115,7 +4044,6 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
                 "link": e["link"],
                 **({"copy": e["copy"]} if "copy" in e else {}),
                 **({"foundations": list(e["reviews"])} if "reviews" in e else {}),
-                **({"awaiting_review": True} if e.get("awaiting") else {}),
             }
             for e in verified
         ],
