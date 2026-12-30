@@ -30,6 +30,7 @@ admin/replay_status.py
 ALGORITHMS.md
 benchmarks/constant-time.toml
 admin/lean_foundations.py
+admin/foundations.toml
 benchmarks/gaps.toml
 benchmarks/lean-proofs/
 proofs/docs/trust-base.md

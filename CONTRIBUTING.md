@@ -253,7 +253,7 @@ so a retired family's old file cannot survive.
 
 A ✓ still trusts some Lean that rind wrote. The maintainer reads each such
 declaration and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
-`admin/lean_foundations.py`, which says what needs a signature, what one covers,
+`admin/foundations.toml`. `admin/lean_foundations.py` says what needs a signature, what one covers,
 and what none can. Editing a signed declaration, or anything under it, voids its
 signature, unless its recorded digest stays the same, as when only a comment or
 a variable's name changes. Agents prepare the list, but never sign, edit or
@@ -285,17 +285,19 @@ To add a ✓:
 
 **The maintainer's signature is `@kixelated`'s SSH signature** in
 `foundations.sig`, by the key `admin/foundations.allowed_signers` beside it pins. It
-covers `HUMAN_REVIEWED_FOUNDATIONS`, `AUDITED_FOUNDATIONS`, `VENDORED_UPSTREAM`,
-`PINNED_UPSTREAM`, the pinned key, and the epoch in
-`admin/foundations.meta.json`. Comments and layout don't affect it. After
-reading a change to any of those, the maintainer runs this on the PR's branch
-and commits what it writes:
+covers `admin/foundations.toml`, which holds that table, `AUDITED_FOUNDATIONS`,
+`VENDORED_UPSTREAM` and `PINNED_UPSTREAM`, and also the pinned key,
+`admin/verify_foundations_sig.py`, and the epoch in
+`admin/foundations.meta.json`. Comments and layout in the tables don't affect
+it. After reading a change to any of those, and any to the `justfile`, whose
+recipe reaches the signing key, the maintainer runs this on the PR's branch and
+commits what it writes:
 
 ```shell
 just sign-foundations
 ```
 
-It raises the epoch and signs with the ssh-agent's copy of the pinned key, or
+It prints what changed since `main`, raises the epoch, and signs with the ssh-agent's copy of the pinned key, or
 with a private key file given as its argument. Sign again after merging a `main`
 that has a newer signature.
 
@@ -303,10 +305,9 @@ that has a newer signature.
 `admin/ledger ratchet <base>` also requires a higher epoch whenever anything
 signed changed, so an older signature can't return. The merge queue repeats
 both with the base's copy of `admin/verify_foundations_sig.py`, so a PR can't
-weaken its own check. No signature covers that verifier, the workflow, or the code that
-reads the tables, so review a change to any of them for what the next PR
-could then do. The verifier refuses fields it doesn't know, so teach it
-a new one in an earlier PR.
+weaken its own check, nor, unsigned, the verifier the next PR meets. No signature
+covers the workflow, or the code that reads the tables, so review a change to
+either for what the next PR could then do.
 
 To change the key, edit `admin/foundations.allowed_signers` and run
 `just sign-foundations`, which also signs with the old key into

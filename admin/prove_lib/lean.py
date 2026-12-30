@@ -35,7 +35,7 @@ INPUTS = (
     "admin/spec-tests/list-core-models.lean", "admin/kernel-replay.lean", "admin/kernel-replay-cache.py",
     "admin/kernel-replay-cache-test", "admin/kernel-replay-fixtures", "admin/check-bv-lrat", "admin/check-bv-lrat.lean",
     "admin/test-lean-dependencies", "admin/git_env.py", "admin/test-lean-cache", "admin/lean_cache.py", "admin/lean-reviewed",
-    DEPENDENCIES, "admin/lean_foundations.py", "admin/lean_axioms.py", "admin/lean_source.py",
+    DEPENDENCIES, "admin/lean_foundations.py", "admin/foundations.toml", "admin/lean_axioms.py", "admin/lean_source.py",
     "admin/olean-audit-fixtures", "admin/simd-vectors.rs", "admin/avx512-vectors.rs",
     "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings", "admin/kraken-objects",
     "admin/test-vg-programs.lean", "admin/vg-contracts.lean", "admin/vg-bridges", "admin/vg-binding", "admin/test-vg-binding",

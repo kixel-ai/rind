@@ -157,7 +157,7 @@ paths = [
   "admin/ct-binsec",
   "admin/ct-sde",
   "admin/import-vg",
-  "benchmarks/lean-proofs/", "benchmarks/verified/", "admin/lean_*.py", "admin/verified.py", "admin/hol-axioms*.toml",
+  "benchmarks/lean-proofs/", "benchmarks/verified/", "admin/lean_*.py", "admin/foundations.toml", "admin/verified.py", "admin/hol-axioms*.toml",
   "rind/src/",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vg-traces.sh"]
@@ -214,7 +214,7 @@ inputs = [
   "admin/lean_axioms.py",
   "admin/lean_copies.py",
   "admin/lean_dependencies.py",
-  "admin/lean_foundations.py",
+  "admin/lean_foundations.py", "admin/foundations.toml",
   "admin/prove_lib/",
   "proofs/extract/",
   "admin/lean_source.py",
@@ -242,7 +242,7 @@ run = "sh/dispatch.sh task audit"
 tier = "pr"
 paths = [
   "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
-  "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
+  "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py", "admin/foundations.toml",
   "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot",
   "admin/sources.toml", "admin/upstream-licenses.toml",
   "ALGORITHMS.md", "benchmarks/verified/", "Cargo.lock", "**/Cargo.toml", "rind*/README.md", "rind*/src/lib.rs", "admin/*/src/lib.rs",
@@ -451,7 +451,7 @@ paths = [
   "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
   "admin/bench-report", "admin/ledger", "admin/verify_foundations_sig.py", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
-  "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
+  "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/foundations.toml", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
@@ -504,7 +504,7 @@ run = "sh/dispatch.sh task vet"
 tier = "pr"
 paths = [
   "docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "admin/verified.py", ".github/workflows/prove.yml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/",
-  "admin/lean_foundations.py", "admin/verify_foundations_sig.py", "admin/foundations.allowed_signers", "admin/foundations.meta.json", "admin/foundations.sig",
+  "admin/lean_foundations.py", "admin/foundations.toml", "admin/verify_foundations_sig.py", "admin/foundations.allowed_signers", "admin/foundations.meta.json", "admin/foundations.sig",
 ]
 inputs = [
   ".gitignore",
@@ -521,7 +521,7 @@ inputs = [
   "admin/lean-reviewed",
   "admin/lean_axioms.py",
   "admin/lean_copies.py",
-  "admin/lean_foundations.py",
+  "admin/lean_foundations.py", "admin/foundations.toml",
   "admin/lean_registry.py",
   "admin/lean_source.py",
   "admin/import-fiat",
@@ -557,7 +557,7 @@ run = "sh/dispatch.sh task ledger"
 [tests.ledger-ratchet]
 tier = "pr"
 paths = [
-  "admin/lean_foundations.py", "admin/verify_foundations_sig.py", "admin/foundations.allowed_signers", "admin/foundations.meta.json", "admin/foundations.sig", "admin/foundations.rotation.sig",
+  "admin/lean_foundations.py", "admin/foundations.toml", "admin/verify_foundations_sig.py", "admin/foundations.allowed_signers", "admin/foundations.meta.json", "admin/foundations.sig", "admin/foundations.rotation.sig",
   "admin/ledger", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/",
 ]
 cache = false
@@ -569,7 +569,7 @@ run = "sh/dispatch.sh task ledger-ratchet"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/verify_foundations_sig.py", ".github/workflows/queue-build.yml", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/verify_foundations_sig.py", ".github/workflows/queue-build.yml", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/foundations.toml", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs/", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
@@ -585,7 +585,7 @@ run = "sh/dispatch.sh task ledger-test"
 tier = "pr"
 paths = [
   "proofs/hol-light/objects.txt", "thirdparty/s2n-bignum/", ".gitignore", "sh/memory-cap.sh", "sh/prove.sh", "sh/test-prove.sh",
-  "admin/prove", "admin/prove_lib/", "proofs/extract/", "admin/upstream", "admin/git_env.py", "admin/lean_*.py",
+  "admin/prove", "admin/prove_lib/", "proofs/extract/", "admin/upstream", "admin/git_env.py", "admin/lean_*.py", "admin/foundations.toml",
   "admin/check-quote.sh", "admin/check-quote-test", "admin/proof-quotes",
   "admin/translation-cache-test", "admin/prove-lib-test",
   "admin/vg-bytes",
@@ -699,7 +699,7 @@ paths = [
   "admin/replay_status.py",
   "ALGORITHMS.md",
   "benchmarks/constant-time.toml",
-  "admin/lean_foundations.py",
+  "admin/lean_foundations.py", "admin/foundations.toml",
   "proofs/docs/trust-base.md",
   "proofs/Rind/X86_64/X25519Agreement.lean",
   "proofs/Rind/X86_64/Md5.lean",

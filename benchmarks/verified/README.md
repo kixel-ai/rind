@@ -22,13 +22,13 @@ The marks hold for every library alike (maintainer, 2026-12-05 and 2026-12-06,
 
 A `✓` requires every foundation it trusts to be audited and publicly maintained
 with named human reviewers (maintainer, 2026-12-16 and 2026-12-22):
-`AUDITED_FOUNDATIONS` in `admin/lean_foundations.py` lists them, and
+`AUDITED_FOUNDATIONS` in `admin/foundations.toml` lists them, and
 [upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
 lists the revisions rind pins. A HOL Light theorem whose proof or routine rind's
 s2n-bignum fork changes is not upstream's.
 
 Everything else a `✓` theorem's statement or axioms rest on is Lean of rind's
-own, and needs the maintainer's signature in `admin/lean_foundations.py`'s
+own, and needs the maintainer's signature in `admin/foundations.toml`'s
 `HUMAN_REVIEWED_FOUNDATIONS`, pinned to a SHA-256 of all it rests on
 (maintainer, 2026-12-22, [signed foundations](../../CONTRIBUTING.md#signed-foundations)).
 Only an `opaque` stand-in of exactly the type Aeneas gives it needs none. A

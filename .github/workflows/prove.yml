@@ -86,6 +86,7 @@ on:
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
       - admin/lean_foundations.py
+      - admin/foundations.toml
       - admin/lean-reviewed
       - admin/test-lean-dependencies
       - admin/git_env.py

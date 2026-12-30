@@ -12,12 +12,12 @@ Decided 2026-12-25 (maintainer, `/quest-import`): ✅ allow `@kixelated` to read
 
 - Run independently of the [remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md); [rind#2702](https://github.com/kixel-ai/rind/pull/2702) already lets a signature precede its `✓`.
 - [rind#2831](https://github.com/kixel-ai/rind/pull/2831) did the preparation. It took `transcript` over an abstract PRF, deleted `seedBytes` for `shake256` and `deriveSeedInput`, and split `exportOnlySuiteId` and `exportOnlySecret` out of `ExportOnly`, whose claim about Rust state is now a routine contract. `admin/foundation-sources.toml` links each definition, and all it rests on, to its source. The largest closure is 41 of `tiny-spec`'s 100 lines, and the PR's description lists the digests.
-- Open a bot-authored PR that adds the signatures `@kixelated` accepts, as [signed foundations](/CONTRIBUTING.md#signed-foundations) describes, for `@kixelated` to approve.
+- Open a PR that adds the signatures `@kixelated` accepts, as [signed foundations](/CONTRIBUTING.md#signed-foundations) describes, for `@kixelated` to run `just sign-foundations` on.
 - Include `scalarValue` alongside `candidate` and `deriveNist`: `candidate` calls it for P-384 and P-521 too. It has left `SPECS_AWAITING_GROUNDING`, since `proofs/Rind/HaclHpke.lean` proves it equal to HACL*'s `nat_from_intseq_be` on every input, but still needs its signature. X25519 never uses it.
 
 ## Waiting
 
-- Maintainer (action): read the remaining short HPKE definitions in `proofs/Rind/Exec/HpkeSpec.lean` and `proofs/Rind/X86_64/HpkeConstructors.lean` against RFC 9180 and `draft-ietf-hpke-pq`, and approve their hashes in `HUMAN_REVIEWED_FOUNDATIONS` on the bot-authored PR this quest opens. Check: `admin/ledger check` passes with the signed HPKE entries gone from `SPECS_AWAITING_GROUNDING`.
+- Maintainer (action): read the remaining short HPKE definitions in `proofs/Rind/Exec/HpkeSpec.lean` and `proofs/Rind/X86_64/HpkeConstructors.lean` against RFC 9180 and `draft-ietf-hpke-pq`, and sign their hashes in `HUMAN_REVIEWED_FOUNDATIONS` by running `just sign-foundations` on the PR this quest opens. Check: `admin/ledger check` passes with the signed HPKE entries gone from `SPECS_AWAITING_GROUNDING`.
 
 ## Related
 

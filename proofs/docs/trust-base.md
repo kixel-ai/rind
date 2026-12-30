@@ -300,7 +300,7 @@ A ✓ may rest on them within the scope below, with one exception.
 **Arm ASL via Sail** is a source for Rind's unaudited AArch64 model, `ArmPilot`.
 No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold.
 
-`AUDITED_FOUNDATIONS` in [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
+`AUDITED_FOUNDATIONS` in [`admin/foundations.toml`](../../admin/foundations.toml)
 lists them, and `admin/ledger fix` renders the table with the revisions rind pins.
 
 <!-- admin/ledger foundations: begin -->
@@ -310,7 +310,7 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0) | `proofs/lean-toolchain` |  |
 | Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842) | `proofs/lake-manifest.json` | The revision Aeneas requires |
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
-| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
+| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/foundations.toml` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
 | Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
 | Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` | Source for unaudited `ArmPilot`. No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold. |
 | HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |

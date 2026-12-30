@@ -33,12 +33,12 @@
 # - an entry of admin/foundation-sources.toml, what the maintainer compares each
 #   foundation with, that is malformed, for a declaration that is gone, or whose
 #   source names nothing, and one that a ✓ or a signature covers, with none;
-# - a malformed or forbidden signature in admin/lean_foundations.py, one whose
+# - a malformed or forbidden review in admin/foundations.toml, one whose
 #   digest is not what the kernel replay behind benchmarks/lean-proofs/
 #   found, as when anything under it changed, one over a text or Rust that
 #   changed since that replay;
-# - admin/foundations.sig, unless it is the maintainer's SSH signature over that
-#   file's signed tables as committed and as Python loads them;
+# - admin/foundations.sig, unless it is the maintainer's SSH signature over
+#   admin/foundations.toml, which must be what admin/lean_foundations.py loads;
 # - a vendored upstream spec that is not the reviewed file, or a hand-written
 #   `Funs.lean` or `Types.lean`, which are Aeneas's translations of rind's Rust;
 # - in the proof trees, any @[implemented_by],
@@ -986,14 +986,22 @@ def check_signatures():
 def check_maintainer_signature(root=ROOT):
     """Refuse the signed tables unless the maintainer signed them, and they are
     what Python loads, whatever else may have changed them."""
-    live = {name: [entry._asdict() for entry in getattr(lean_foundations, name)] for name in verify_foundations_sig.SEQUENCES}
-    live |= {name: getattr(lean_foundations, name) for name in verify_foundations_sig.MAPPINGS}
+    def fields(entry):
+        # As the file spells it, without what it leaves to a default.
+        return {k: v for k, v in entry._asdict().items() if k not in entry._field_defaults or v != entry._field_defaults[k]}
+
+    live = {
+        "AUDITED_FOUNDATIONS": [fields(f) for f in lean_foundations.AUDITED_FOUNDATIONS],
+        "HUMAN_REVIEWED_FOUNDATIONS": [fields(r) for r in lean_foundations.HUMAN_REVIEWED_FOUNDATIONS],
+        "VENDORED_UPSTREAM": lean_foundations.VENDORED_UPSTREAM,
+        "PINNED_UPSTREAM": lean_foundations.PINNED_UPSTREAM,
+    }
     try:
         signed = verify_foundations_sig.check(root)
     except verify_foundations_sig.Refused as e:
         sys.exit(f"error: {e}")
     if changed := [name for name, table in signed.tables.items() if json.loads(json.dumps(live[name])) != table]:
-        sys.exit(f"error: {verify_foundations_sig.SOURCE} loads another {', '.join(changed)} than the maintainer signed")
+        sys.exit(f"error: admin/lean_foundations.py loads another {', '.join(changed)} than the maintainer signed")
 
 
 def check_ratchet(base, root=ROOT):

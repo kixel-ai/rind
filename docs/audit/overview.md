@@ -197,7 +197,7 @@ flowchart TD
 ```
 
 - [Upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
-  lists each foundation's pin and the file that records it. `admin/lean_foundations.py`
+  lists each foundation's pin and the file that records it. `admin/foundations.toml`
   records the maintainer's reviews, and `foundations.sig` beside it is their SSH signature over them.
 - Source proofs trust rustc to compile the translated Rust correctly.
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check

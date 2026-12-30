@@ -27,7 +27,7 @@ export interface Group {
 }
 
 // The audited foundations a ✓ may rest on, matching AUDITED_FOUNDATIONS in
-// admin/lean_foundations.py, grouped by what they supply.
+// admin/foundations.toml, grouped by what they supply.
 const foundations: Group[] = [
 	{
 		name: "Proof checkers",

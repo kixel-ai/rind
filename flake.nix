@@ -390,7 +390,7 @@
           # Rust to Lean, from Aeneas's nightly release, which ships the two
           # built together. Bump the tag, all three hashes, and `rust-charon`
           # with `proofs/lakefile.toml`'s Aeneas revision, and update the
-          # bundled Charon pair in `admin/lean_foundations.py` from the
+          # bundled Charon pair in `admin/foundations.toml` from the
           # release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
           # `target` is the release asset's `aeneas-<target>.tar.gz`.

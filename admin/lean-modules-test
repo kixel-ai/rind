@@ -92,7 +92,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
     shutil.copy2(ROOT / "admin/test-scope.toml", root / "admin")
-    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "foundations.toml", "verified.py", "s2n_fork.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
     shutil.copy(ROOT / "admin/lean_cache.py", root / "admin/lean_cache.py")
     shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))

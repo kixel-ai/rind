@@ -3,9 +3,10 @@
 
 Usage: verify_foundations_sig.py [--root DIR] check | ratchet BASE | sign [KEY] [--rotation-key KEY] [--base REF]
 
-`admin/foundations.sig` signs the four tables of `admin/lean_foundations.py`
-named in TABLES, `admin/foundations.allowed_signers`, which pins the
-maintainer's key, and the epoch in `admin/foundations.meta.json`.
+`admin/foundations.sig` signs the tables of `admin/foundations.toml`,
+`admin/foundations.allowed_signers`, which pins the maintainer's key, this file,
+so that no pull request can disarm it for the next, and the epoch in
+`admin/foundations.meta.json`.
 
 `check` verifies it. `ratchet` also compares with the commit BASE: a change to
 what is signed needs a higher epoch, so no older signature can return, and a
@@ -13,213 +14,52 @@ change of key also needs `admin/foundations.rotation.sig`, the same payload
 signed by the key BASE pins. `sign` is `just sign-foundations`.
 
 The merge queue runs BASE's copy of this file against the candidate, so it must
-stand alone and never run anything of the tree it checks: it parses the tables
-and evaluates only literals. What reads the tables is ordinary reviewed code,
-which no signature covers. See CONTRIBUTING.md#signed-foundations.
+stand alone and never run anything of the tree it checks. No signature covers
+the code that reads the tables. See CONTRIBUTING.md#signed-foundations.
 """
 
 import argparse
-import ast
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from typing import NamedTuple
 
 SELF = "admin/verify_foundations_sig.py"
-SOURCE = "admin/lean_foundations.py"
+SOURCE = "admin/foundations.toml"
 SIGNERS = "admin/foundations.allowed_signers"
 META = "admin/foundations.meta.json"
 SIGNATURE = "admin/foundations.sig"
 ROTATION = "admin/foundations.rotation.sig"
 # A BASE with any of these has the gate, so it must have them all.
-GATE = (SELF, SIGNERS, META, SIGNATURE)
+GATE = (SELF, SOURCE, SIGNERS, META, SIGNATURE)
 
 NAMESPACE = "rind-foundations"
 PRINCIPAL = "kixelated"
 # One key for one principal, so no pattern, authority or second key can widen it.
 SIGNER = re.compile(rf'{PRINCIPAL} namespaces="{NAMESPACE}" ((?:sk-)?(?:ssh|ecdsa)-[\w.@-]+ [A-Za-z0-9+/]+=*)')
 
-SEQUENCES = ("AUDITED_FOUNDATIONS", "HUMAN_REVIEWED_FOUNDATIONS")
-MAPPINGS = ("VENDORED_UPSTREAM", "PINNED_UPSTREAM")
-TABLES = SEQUENCES + MAPPINGS
-# The fields of each entry, with the default of those that have one. The source
-# must declare the same, or a signed value could move to another field.
-CLASSES = {
-    "Foundation": (("name",), ("owner",), ("repo",), ("pin",), ("pattern", None), ("note", ""), ("path", ""), ("agrees", None),
-                   ("only", None), ("bundled", None)),
-    "Review": (("module",), ("declaration",), ("category",), ("reviewer",), ("date",), ("sha256",), ("justification",), ("upstream", "")),
-}
-# The one name an entry may interpolate, and so signed wherever one does.
-CONSTANT = "SHA"
-PROTECTED = frozenset((*TABLES, *CLASSES, CONSTANT))
-# What could rebind a protected name without naming it, and more of the same
-# that ordinary variables share a name with.
-DYNAMIC = frozenset({"__builtins__", "__dict__", "__import__", "_getframe", "delattr", "eval", "exec", "globals", "locals", "setattr", "vars"})
-DYNAMIC_MEMBERS = DYNAMIC | {"import_module", "modules"}
+TABLES = {"AUDITED_FOUNDATIONS", "HUMAN_REVIEWED_FOUNDATIONS", "VENDORED_UPSTREAM", "PINNED_UPSTREAM"}
 
 
 class Refused(Exception):
     """Why the foundations are not signed."""
 
 
-def bindings(node):
-    """Every name `node` itself binds, or could rebind."""
-    match node:
-        case ast.Name(id=name, ctx=ast.Store() | ast.Del()):
-            return [name]
-        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.ClassDef(name=name) | ast.ExceptHandler(name=name):
-            return [name]
-        case ast.arg(arg=name) | ast.MatchAs(name=name) | ast.MatchStar(name=name) | ast.MatchMapping(rest=name):
-            return [name]
-        case ast.Global(names=names) | ast.Nonlocal(names=names):
-            return names
-        case ast.alias(name=name, asname=asname):
-            # `import a.b` binds `a`, and `*` anything.
-            return [asname or name.partition(".")[0]]
-        case ast.Attribute(attr=name):
-            # Another module's or class's, but this one could be imported again.
-            return [name]
-    return []
-
-
 def tables(source):
-    """The four tables, as JSON's types, read from the text of
-    admin/lean_foundations.py and never run. Refuses any other use of a
-    protected name that could change what they hold."""
+    """The four tables, from the text of admin/foundations.toml."""
     try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError) as e:
-        raise Refused(f"cannot parse {SOURCE}: {e}") from e
-
-    def refuse(node, why):
-        raise Refused(f"{SOURCE}:{getattr(node, 'lineno', '?')}: {why}")
-
-    # Each protected name's one definition, a statement of the module itself.
-    defined = {}
-    for node in tree.body:
-        match node:
-            case ast.Assign(targets=[ast.Name(id=name)]) | ast.AnnAssign(target=ast.Name(id=name), value=ast.expr()) | ast.ClassDef(name=name):
-                if name in PROTECTED and name not in defined:
-                    defined[name] = node
-    if missing := sorted(PROTECTED - defined.keys()):
-        raise Refused(f"{SOURCE} does not define {', '.join(missing)}")
-
-    for name, fields in CLASSES.items():
-        check_class(defined[name], fields, refuse)
-    match defined[CONSTANT].value if not isinstance(defined[CONSTANT], ast.ClassDef) else None:
-        case ast.Constant(value=str(constant)):
-            pass
-        case _:
-            refuse(defined[CONSTANT], f"{CONSTANT} must be a string")
-
-    # The uses of protected names that read a table or an entry's class.
-    allowed = {id(d if isinstance(d, ast.ClassDef) else d.targets[0] if isinstance(d, ast.Assign) else d.target) for d in defined.values()}
-
-    def value(node):
-        match node:
-            case ast.Constant(value=str() | None):
-                return node.value
-            case ast.Tuple(elts=items):
-                return [value(item) for item in items]
-            case ast.JoinedStr(values=parts):
-                return "".join(map(value, parts))
-            case ast.FormattedValue(value=ast.Name(id=name) as use, conversion=-1, format_spec=None) if name == CONSTANT:
-                allowed.add(id(use))
-                return constant
-        return refuse(node, "a signed table may hold only strings, tuples, None and its entries")
-
-    def entry(node, wanted):
-        match node:
-            case ast.Call(func=ast.Name(id=name) as use, args=args, keywords=keywords) if name == wanted:
-                allowed.add(id(use))
-            case _:
-                refuse(node, f"must be a {wanted}(...)")
-        fields = CLASSES[wanted]
-        if len(args) > len(fields):
-            refuse(node, f"has more fields than a {wanted}")
-        given = {field[0]: value(arg) for field, arg in zip(fields, args)}
-        for keyword in keywords:
-            if keyword.arg in given or keyword.arg not in {field[0] for field in fields}:
-                refuse(node, f"repeats a field, or gives one a {wanted} lacks")
-            given[keyword.arg] = value(keyword.value)
-        for field, *default in fields:
-            if field not in given:
-                if not default:
-                    refuse(node, f"gives no {field}")
-                given[field] = default[0]
-        return given
-
-    out = {}
-    for name, kind in zip(SEQUENCES, CLASSES):
-        body = getattr(defined[name], "value", None)
-        if not isinstance(body, ast.Tuple):
-            refuse(defined[name], f"{name} must be a tuple")
-        out[name] = [entry(item, kind) for item in body.elts]
-        # `HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...]`
-        if isinstance(defined[name], ast.AnnAssign):
-            allowed.update(id(n) for n in ast.walk(defined[name].annotation))
-    for name in MAPPINGS:
-        body = getattr(defined[name], "value", None)
-        if not isinstance(body, ast.Dict):
-            refuse(defined[name], f"{name} must be a dict")
-        out[name] = {}
-        for key, item in zip(body.keys, body.values):
-            if not isinstance(key, ast.Constant) or not isinstance(key.value, str) or key.value in out[name]:
-                refuse(item, f"{name}'s keys must be distinct strings")
-            if not isinstance(text := value(item), str):
-                refuse(item, f"{name}'s values must be strings")
-            out[name][key.value] = text
-
-    # A tuple cannot change, so reading one is safe. A dict can, through any
-    # alias, so allow only the reads that make none.
-    for node in ast.walk(tree):
-        match node:
-            case (ast.IfExp(body=ast.Name(id=name) as use) | ast.For(iter=ast.Name(id=name) as use)
-                  | ast.comprehension(iter=ast.Name(id=name) as use)) if name in SEQUENCES:
-                allowed.add(id(use))
-            case ast.Compare(ops=[ast.In() | ast.NotIn()], comparators=[ast.Name(id=name) as use]) if name in MAPPINGS:
-                allowed.add(id(use))
-            case ast.Call(func=ast.Attribute(value=ast.Name(id=name) as use, attr="items"), args=[], keywords=[]) if name in MAPPINGS:
-                allowed.add(id(use))
-            case ast.Call(func=ast.Name(id="frozenset"), args=[ast.Name(id=name) as use], keywords=[]) if name in MAPPINGS:
-                allowed.add(id(use))
-    for node in ast.walk(tree):
-        bound = bindings(node)
-        if "*" in bound:
-            refuse(node, "imports every name, which may replace a signed table")
-        named = {*bound, *([node.id] if isinstance(node, ast.Name) else [])}
-        if used := sorted(named & (DYNAMIC_MEMBERS if isinstance(node, (ast.Attribute, ast.alias)) else DYNAMIC)):
-            refuse(node, f"uses {used[0]}, which could change a signed table unseen")
-        if id(node) not in allowed and (used := sorted(named & PROTECTED)):
-            refuse(node, f"may change {used[0]}, which only its one signed definition may set")
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in PROTECTED:
-            refuse(node, f"names {node.value} in a string, which could change it unseen")
-    return out
-
-
-def check_class(node, fields, refuse):
-    """Refuse an entry's class unless it is a plain NamedTuple of `fields`."""
-    match node:
-        case ast.ClassDef(bases=[ast.Name(id="NamedTuple")], keywords=[], decorator_list=[]):
-            pass
-        case _:
-            refuse(node, "a signed entry's class must be a plain NamedTuple")
-    declared = []
-    for item in node.body:
-        match item:
-            case ast.AnnAssign(target=ast.Name(id=name), value=None):
-                declared.append((name,))
-            case ast.AnnAssign(target=ast.Name(id=name), value=ast.Constant(value=default)):
-                declared.append((name, default))
-            case ast.Expr(value=ast.Constant(value=str())) | ast.FunctionDef(name="key"):
-                pass
-            case _:
-                refuse(item, f"{node.name} may hold only its fields and `key`")
-    if tuple(declared) != fields:
-        refuse(node, f"{node.name}'s fields are not those {SELF} signs, so update both, the verifier first in a pull request of its own")
+        found = tomllib.loads(source)
+        json.dumps(found)
+    except (ValueError, TypeError) as e:
+        raise Refused(f"cannot read {SOURCE}: {e}") from e
+    if found.keys() != TABLES:
+        raise Refused(f"{SOURCE} must hold only {', '.join(sorted(TABLES))}")
+    return found
 
 
 class State(NamedTuple):
@@ -228,15 +68,17 @@ class State(NamedTuple):
     epoch: int
     signers: str
     tables: dict
+    # The digest of this file there.
+    verifier: str
 
     @property
     def payload(self):
-        """The bytes signed, which comments and layout in the source don't change."""
-        return (json.dumps({"epoch": self.epoch, "allowed_signers": self.signers, "tables": self.tables}, sort_keys=True, indent=1) + "\n").encode()
+        """The bytes signed, which comments and layout in the tables don't change."""
+        return (json.dumps({"epoch": self.epoch, "allowed_signers": self.signers, "tables": self.tables, "verifier": self.verifier}, sort_keys=True, indent=1) + "\n").encode()
 
     @property
     def content(self):
-        return self.signers, self.tables
+        return self.signers, self.tables, self.verifier
 
 
 def signing_key(signers):
@@ -256,7 +98,7 @@ def state(read):
     if not isinstance(meta, dict) or meta.keys() != {"epoch"} or type(meta["epoch"]) is not int or meta["epoch"] < 1:
         raise Refused(f'{META} must hold only a positive integer, as {{"epoch": 1}}')
     signing_key(signers := read(SIGNERS))
-    return State(meta["epoch"], signers, tables(read(SOURCE)))
+    return State(meta["epoch"], signers, tables(read(SOURCE)), hashlib.sha256(read(SELF).encode()).hexdigest())
 
 
 def verify(payload, signature, signers, what):
@@ -295,15 +137,8 @@ def git(root, *args):
 
 def check(root):
     """The State at `root`, refused unless the key it pins signed it."""
-    # Python would import a package or an extension module over the source.
-    stem = Path(SOURCE).stem
-    if shadows := sorted(p.name for p in (root / "admin").iterdir()
-                         if p.name.partition(".")[0] == stem and p.name != f"{stem}.py"):
-        raise Refused(f"admin/{shadows[0]} would replace {SOURCE}")
-    # A tree without one would leave the queue nothing to run on the next.
-    tree(root)(SELF)
     now = state(tree(root))
-    verify(now.payload, tree(root)(SIGNATURE), now.signers, f"{SIGNATURE}, the maintainer's signature on {SOURCE}'s tables,")
+    verify(now.payload, tree(root)(SIGNATURE), now.signers, f"{SIGNATURE}, the maintainer's signature on {SOURCE}, {SIGNERS} and {SELF},")
     return now
 
 
@@ -331,6 +166,22 @@ def ratchet(root, base):
         verify(now.payload, tree(root)(ROTATION), before.signers, f"{ROTATION}, the signature by the key {base[:12]} pins,")
 
 
+def show_changes(before, now):
+    """Print what the new signature adds to and removes from what `before` signed."""
+    if before is None:
+        print("no signature to compare with: this signs every entry")
+        return
+    for path, old, new in ((SIGNERS, before.signers, now.signers), (SELF, before.verifier, now.verifier)):
+        if old != new:
+            print(f"{path} changed")
+    for name in sorted(TABLES):
+        old, new = ({json.dumps(entry, sort_keys=True) for entry in (table if isinstance(table, list) else table.items())}
+                    for table in (before.tables[name], now.tables[name]))
+        for sign, entries in (("-", old - new), ("+", new - old)):
+            for entry in sorted(entries):
+                print(f"{sign} {name} {entry}")
+
+
 def make_signature(payload, public, key):
     """`payload` signed by the private key at `key`, else by the ssh-agent's for `public`."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -354,6 +205,7 @@ def sign(root, key=None, rotation_key=None, base="origin/main"):
     if signature.exists() or before:
         now = now._replace(epoch=max(now.epoch, before.epoch if before else 0) + 1)
     rotated = before is not None and before.signers != now.signers
+    show_changes(before, now)
     # Make and check every signature before writing any of them.
     made = make_signature(now.payload, signing_key(now.signers), key)
     verify(now.payload, made, now.signers, "the new signature")

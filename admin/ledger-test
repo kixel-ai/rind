@@ -263,7 +263,7 @@ class RenderTests(unittest.TestCase):
         root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "verify_foundations_sig.py", "s2n_fork.py"):
+        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "foundations.toml", "verified.py", "verify_foundations_sig.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
         split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
@@ -841,9 +841,9 @@ class MaintainerSignatureTests(unittest.TestCase):
         self.root = scratch(self)
         (self.root / "admin").mkdir()
         self.git("init", "-q")
-        shutil.copy(ROOT / self.SOURCE, self.root / self.SOURCE)
         self.before = self.commit()
-        shutil.copy(ROOT / self.VERIFIER, self.root / self.VERIFIER)
+        for path in (self.VERIFIER, self.SOURCE):
+            shutil.copy(ROOT / path, self.root / path)
         self.pin("maintainer")
         self.write(self.META, '{"epoch": 1}\n')
         self.sign()
@@ -901,7 +901,7 @@ class MaintainerSignatureTests(unittest.TestCase):
         for base in (self.before, self.base):
             LEDGER["check_ratchet"](base, self.root)
         # Comments and layout sign nothing.
-        self.swap("HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n", "HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n\n    # A note.\n")
+        self.write(self.SOURCE, "# A note.\n\n" + re.sub(r"(?m)^(\w+) = ", r"\1  =  ", self.read(self.SOURCE)))
         LEDGER["check_ratchet"](self.base, self.root)
         # Signing again raises the epoch, past the base's too.
         self.sign()
@@ -914,21 +914,21 @@ class MaintainerSignatureTests(unittest.TestCase):
     def test_refuses_an_unsigned_change_to_any_table(self):
         tables = verify_foundations_sig.tables(self.read(self.SOURCE))
         review = tables["HUMAN_REVIEWED_FOUNDATIONS"][0]
-        entry = "    Review('Rind.X', 'rind.x', 'tiny-spec', '@kixelated', '2026-12-29', '" + "0" * 64 + "', 'ok', 'RFC 1'),\n"
+        audited = tables["AUDITED_FOUNDATIONS"][0]
         kraken = tables["PINNED_UPSTREAM"]["Kraken"]
         module, digest = next(iter(tables["VENDORED_UPSTREAM"].items()))
-        start = "HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = (\n"
+        start = "# Lean vendored from upstream"
         for name, old, new in (
-            ("add a review", start, start + entry),
-            ("re-hash a review", f"'{review['sha256']}'", f"'{'0' * 64}'"),
+            ("add a review", start, '[[HUMAN_REVIEWED_FOUNDATIONS]]\nmodule = "Rind.X"\n' + start),
+            ("re-hash a review", f'"{review["sha256"]}"', f'"{"0" * 64}"'),
             ("edit a review", review["justification"], "Anything."),
-            ("add a foundation", "AUDITED_FOUNDATIONS = (\n", "AUDITED_FOUNDATIONS = (\n    Foundation('X', 'x', 'https://example.com', 'pin'),\n"),
-            ("edit a foundation", '"Lean FRO"', '"Anyone"'),
-            ("edit what a foundation interpolates", 'SHA = r"([0-9a-f]{40})"', 'SHA = r"(.*)"'),
-            ("add a vendored file", "VENDORED_UPSTREAM = {\n", 'VENDORED_UPSTREAM = {\n    "Rind.X": "0",\n'),
-            ("re-hash a vendored file", f'"{module}": "{digest}"', f'"{module}": "{"0" * 64}"'),
+            ("add a foundation", start, '[[AUDITED_FOUNDATIONS]]\nname = "X"\n' + start),
+            ("edit a foundation", f'"{audited["owner"]}"', '"Anyone"'),
+            ("loosen a foundation's pattern", audited["pattern"], ".*"),
+            ("add a vendored file", "[VENDORED_UPSTREAM]\n", '[VENDORED_UPSTREAM]\n"Rind.X" = "0"\n'),
+            ("re-hash a vendored file", f'"{module}" = "{digest}"', f'"{module}" = "{"0" * 64}"'),
             ("move a pin", kraken, "0" * 40),
-            ("add a pin", "PINNED_UPSTREAM = {", 'PINNED_UPSTREAM = {"X": "0", '),
+            ("add a pin", "[PINNED_UPSTREAM]\n", '[PINNED_UPSTREAM]\nX = "0"\n'),
         ):
             with self.subTest(name):
                 self.restore()
@@ -942,63 +942,18 @@ class MaintainerSignatureTests(unittest.TestCase):
         self.sign()
         LEDGER["check_ratchet"](self.base, self.root)
 
-    def test_refuses_to_guess_what_python_would_load(self):
+    def test_refuses_tables_it_cannot_sign(self):
         original = self.read(self.SOURCE)
-        for code in (
-            "HUMAN_REVIEWED_FOUNDATIONS += (Review(),)",
-            "HUMAN_REVIEWED_FOUNDATIONS = ()",
-            "AUDITED_FOUNDATIONS: tuple = ()",
-            "if True:\n    AUDITED_FOUNDATIONS = ()",
-            "for PINNED_UPSTREAM in ({},):\n    pass",
-            "(VENDORED_UPSTREAM := {})",
-            "del PINNED_UPSTREAM",
-            "def f():\n    global HUMAN_REVIEWED_FOUNDATIONS",
-            "def HUMAN_REVIEWED_FOUNDATIONS():\n    pass",
-            "import json as VENDORED_UPSTREAM",
-            "from lean_axioms import *",
-            'VENDORED_UPSTREAM["Rind.X"] = "0"',
-            "VENDORED_UPSTREAM.update({})",
-            'VENDORED_UPSTREAM |= {"Rind.X": "0"}',
-            "alias = PINNED_UPSTREAM",
-            "alias = PINNED_UPSTREAM if True else {}",
-            "print(PINNED_UPSTREAM)",
-            'globals()["HUMAN_" + "REVIEWED_FOUNDATIONS"] = ()',
-            'sys.modules[__name__].x = "HUMAN_REVIEWED_FOUNDATIONS"',
-            'vars()["x"] = ()',
-            'exec("x = 1")',
-            'x = "PINNED_UPSTREAM"',
-            "import lean_foundations; lean_foundations.HUMAN_REVIEWED_FOUNDATIONS = ()",
-            "Review.key = None",
-            "class Review(NamedTuple):\n    module: str",
-            "SHA = '.*'",
+        for text, why in (
+            ("(", "cannot read"),
+            (original + 'Kraken = "0"\n', "cannot read"),
+            (original + "Other = 2026-12-29\n", "cannot read"),
+            (original + '[OTHER]\nx = "0"\n', "must hold only"),
+            (original.replace("[PINNED_UPSTREAM]", "[OTHER]"), "must hold only"),
         ):
-            with self.subTest(code):
-                self.write(self.SOURCE, f"{original}\n{code}\n")
-                self.refused(rf"{self.SOURCE}:\d+: ")
-        for old, new in (
-            ("    module: str\n    declaration: str\n", "    declaration: str\n    module: str\n"),
-            ('    upstream: str = ""\n', '    upstream: str = "x"\n'),
-            ("class Review(NamedTuple):", "@functools.cache\nclass Review(NamedTuple):"),
-            ("AUDITED_FOUNDATIONS = (\n", "AUDITED_FOUNDATIONS = (\n    *(),\n"),
-            ('PINNED_UPSTREAM = {"Kraken": ', 'PINNED_UPSTREAM = {"Kraken": str() or '),
-            ('PINNED_UPSTREAM = {', 'PINNED_UPSTREAM = {**{}, '),
-            ('PINNED_UPSTREAM = {', 'PINNED_UPSTREAM = {"Kraken": "0", '),
-        ):
-            with self.subTest(new):
-                self.write(self.SOURCE, original)
-                self.swap(old, new)
-                self.refused(rf"{self.SOURCE}:\d+: ")
-        self.write(self.SOURCE, original.replace("PINNED_UPSTREAM", "OTHER"))
-        self.refused("does not define PINNED_UPSTREAM")
-        self.write(self.SOURCE, "(")
-        self.refused("cannot parse")
-        # Python would import either over the source.
-        for shadow in ("lean_foundations/__init__.py", "lean_foundations.abi3.so"):
-            with self.subTest(shadow):
-                self.restore()
-                (self.root / "admin" / shadow).parent.mkdir(exist_ok=True)
-                self.write(f"admin/{shadow}", "")
-                self.refused("would replace")
+            with self.subTest(text=text[-40:]):
+                self.write(self.SOURCE, text)
+                self.refused(why)
 
     def test_ledger_refuses_tables_changed_after_loading(self):
         for name, value in (("HUMAN_REVIEWED_FOUNDATIONS", lean_foundations.HUMAN_REVIEWED_FOUNDATIONS[1:]), ("PINNED_UPSTREAM", {})):
@@ -1032,7 +987,7 @@ class MaintainerSignatureTests(unittest.TestCase):
             with self.subTest(signers):
                 self.write(self.SIGNERS, signers)
                 self.refused("must pin one key")
-        for path in (self.SIGNATURE, self.META, self.SIGNERS, self.VERIFIER):
+        for path in (self.SIGNATURE, self.META, self.SIGNERS, self.VERIFIER, self.SOURCE):
             with self.subTest(missing=path):
                 self.restore()
                 (self.root / path).unlink()
@@ -1044,8 +999,8 @@ class MaintainerSignatureTests(unittest.TestCase):
     def test_refuses_a_replayed_signature(self):
         signed = [self.SOURCE, self.META, self.SIGNATURE]
         # The maintainer revokes a review, and a candidate brings it back whole.
-        start = self.read(self.SOURCE).index("    Review(\n")
-        end = self.read(self.SOURCE).index("    ),\n", start) + len("    ),\n")
+        start = self.read(self.SOURCE).index("[[HUMAN_REVIEWED_FOUNDATIONS]]")
+        end = self.read(self.SOURCE).index("[[HUMAN_REVIEWED_FOUNDATIONS]]", start + 1)
         self.write(self.SOURCE, self.read(self.SOURCE)[:start] + self.read(self.SOURCE)[end:])
         self.sign()
         LEDGER["check_ratchet"](self.base, self.root)
@@ -1115,8 +1070,13 @@ class MaintainerSignatureTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0)
         self.assertIn("predates", done.stdout)
         self.assertNotEqual(self.queue("gone").returncode, 0)
+        # One that only disarms the verifier the next candidate would meet.
+        self.write(self.VERIFIER, "raise SystemExit(0)\n")
+        self.commit()
+        self.assertIn("does not match", self.queue(self.base).stderr)
+        self.restore()
         # A candidate that edits its own checks away along with a table.
-        for name in ("ledger", "verify_foundations_sig.py", "json.py", "ast.py"):
+        for name in ("ledger", "verify_foundations_sig.py", "json.py", "tomllib.py"):
             self.write(f"admin/{name}", "#!/usr/bin/env python3\nraise SystemExit(0)\n")
         self.write("json.py", "raise SystemExit(0)\n")
         self.swap('"Lean FRO"', '"Anyone"')
@@ -1132,7 +1092,7 @@ class MaintainerSignatureTests(unittest.TestCase):
         self.write(self.SIGNATURE, self.forge("other"))
         self.commit()
         self.assertIn(f"cannot read {self.ROTATION}", self.queue(self.base).stderr)
-        # Removing the gate fails, and a base with only part of it is no base from before it.
+        # And removing it fails, while a base with only part of it is not one from before it.
         self.restore()
         self.git("rm", "-q", self.VERIFIER)
         partial = self.commit()
