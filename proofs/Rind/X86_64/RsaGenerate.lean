@@ -210,15 +210,6 @@ theorem rsa_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()
     exact hr key rfl
   · exact .ok (by simp)
 
-/-- `SigningKey::public_key` returns the public half of its key. -/
-private theorem generated_public (h : Runs) {s : Size} {key : high.rsa.SigningKey} (hk : Returned s key) :
-    high.rsa.SigningKey.public_key key ⦃ pk => GeneratedKeys s key pk ⦄ := by
-  unfold high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
-  step with new_public_spec h
-  step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
-  subst pk
-  exact hk
-
 /-- Every key pair `KeyPair::generate` returns is of a checked key. -/
 theorem rsa_key_pair_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
     (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild) (s : Size) :
@@ -237,8 +228,10 @@ theorem rsa_key_pair_generate_spec (h : Runs) (held : low.entry.Entry.assert_hel
     apply WP.spec_mono (rsa_key_pair_new_eq key hp (fun _ e => e ▸ hk.2.2.1))
     intro r hr
     rw [ite_eq_left (show 2048 ≤ n.size by have := s.bounds.1; omega)] at hr
-    obtain ⟨⟨_, _⟩, rfl, rfl, rfl⟩ := hr
+    obtain ⟨kp, rfl, rfl, he⟩ := hr
     rintro _ ⟨⟩
+    change GeneratedKeys s kp.key kp.public.key
+    rw [he]
     exact ⟨n, d, p, q, dp, dq, iq, hk, hn, hbounds⟩
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]

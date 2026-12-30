@@ -346,6 +346,11 @@ rind.aarch64.rsa_key_pair_from_pkcs1_panic_free
 rind.aarch64.rsa_key_pair_from_pkcs1_spec
 rind.aarch64.rsa_key_pair_from_pkcs8_panic_free
 rind.aarch64.rsa_key_pair_from_pkcs8_spec
+rind.aarch64.rsa_legacy_from_spki_oaep_load_spec
+rind.aarch64.rsa_legacy_key_pair_from_components_spec
+rind.aarch64.rsa_legacy_key_pair_from_pkcs1_spec
+rind.aarch64.rsa_legacy_key_pair_from_pkcs8_oaep_spec
+rind.aarch64.rsa_legacy_key_pair_from_pkcs8_spec
 rind.aarch64.rsa_oaep_decrypt_panic_free
 rind.aarch64.rsa_oaep_decrypt_spec
 rind.aarch64.rsa_oaep_decrypt_valid_spec
@@ -1471,6 +1476,11 @@ rind.x86_64.rsa_key_pair_from_pkcs1_panic_free
 rind.x86_64.rsa_key_pair_from_pkcs1_spec
 rind.x86_64.rsa_key_pair_from_pkcs8_panic_free
 rind.x86_64.rsa_key_pair_generate_spec
+rind.x86_64.rsa_legacy_from_spki_oaep_load_spec
+rind.x86_64.rsa_legacy_key_pair_from_components_spec
+rind.x86_64.rsa_legacy_key_pair_from_pkcs1_spec
+rind.x86_64.rsa_legacy_key_pair_from_pkcs8_oaep_spec
+rind.x86_64.rsa_legacy_key_pair_from_pkcs8_spec
 rind.x86_64.rsa_oaep_decrypt_panic_free
 rind.x86_64.rsa_oaep_decrypt_spec
 rind.x86_64.rsa_oaep_decrypt_valid_spec

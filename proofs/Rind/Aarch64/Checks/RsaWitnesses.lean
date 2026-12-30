@@ -158,6 +158,11 @@ private theorem discharge_rsaComponentsSafe (h : Runs) (held : low.entry.Entry.a
 #bv_witness rind.aarch64.rsa_key_pair_from_pkcs8_panic_free using discharge_rsaLoad
 #bv_witness rind.aarch64.rsa_key_pair_from_components_spec using discharge_rsaLoadComponents
 #bv_witness rind.aarch64.rsa_key_pair_from_components_panic_free using discharge_rsaLoadComponents
+#bv_witness rind.aarch64.rsa_legacy_key_pair_from_pkcs8_spec using discharge_rsaLoad
+#bv_witness rind.aarch64.rsa_legacy_key_pair_from_pkcs1_spec using discharge_rsaLoad
+#bv_witness rind.aarch64.rsa_legacy_key_pair_from_pkcs8_oaep_spec using discharge_rsaLoad
+#bv_witness rind.aarch64.rsa_legacy_key_pair_from_components_spec using discharge_rsaLoadComponents
+#bv_witness rind.aarch64.rsa_legacy_from_spki_oaep_load_spec using discharge_rsaLoad
 #bv_witness rind.aarch64.signing_key_from_pkcs1_der_spec using discharge_rsaLoad
 #bv_witness rind.aarch64.signing_key_from_pkcs8_der_spec using discharge_rsaLoad
 #check_witness rind.aarch64.signing_public_key_spec using rind.aarch64.witness.signingPublic

@@ -562,7 +562,8 @@ theorem rsa_key_pair_new_eq (key : high.rsa.SigningKey) {N E : Nat} {P : high.rs
       if 2048 ≤ N.size then ∃ kp, r = .Ok kp ∧ kp.key = key ∧ P kp.public.key
       else r = .Err (.KeyRejected .RsaTooSmall) ⦄ := by
   unfold high.signature.rsa.KeyPair.new
-  step with rsa_key_pair_new_unchecked_eq key hp as ⟨r, kp, rfl, hkey, hpk⟩
+  step with rsa_key_pair_new_unchecked_eq key hp as ⟨r, kp, hr, hkey, hpk⟩
+  subst hr
   have hl := hk _ hpk
   have hb := hl.1.2.2.2.2.2.2.2.2.2.2
   rw [hl.2.1] at hb
@@ -570,9 +571,9 @@ theorem rsa_key_pair_new_eq (key : high.rsa.SigningKey) {N E : Nat} {P : high.rs
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.signature.rsa.PublicKey.modulus_bits,
     high.rsa.VerifyingKey.modulus_len_bits, mid.rsa_pub.RsaPublicKey.modulus_len_bits, UScalar.lt_equiv, hm, hb]
   by_cases hmin : 2048 ≤ N.size
-  · simp only [if_pos hmin, if_neg (Nat.not_lt.mpr hmin), WP.spec_ok]
+  · simp only [ite_eq_left hmin, ite_eq_right (Nat.not_lt.mpr hmin), WP.spec_ok]
     exact ⟨kp, rfl, hkey, hpk⟩
-  · simp [if_neg hmin, if_pos (Nat.lt_of_not_le hmin), WP.spec_ok, core.convert.IntoFrom.into,
+  · simp [ite_eq_right hmin, ite_eq_left (Nat.lt_of_not_le hmin), WP.spec_ok,
       error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 /-- `KeyPair::new_unchecked` of a key that `PrivKeyIs` the integers `k` returns
@@ -594,10 +595,11 @@ theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.d
       else r = .Err (.KeyRejected .RsaTooSmall) ⦄ := by
   apply WP.spec_mono (rsa_key_pair_new_eq key (rsa_signing_public_key_spec h key k hk) fun _ hpk => hpk.1.2.2.1)
   intro r hr
-  split at hr
-  · obtain ⟨⟨key', pk⟩, rfl, rfl, hkp⟩ := hr
+  by_cases hmin : 2048 ≤ (beNat k.n).size
+  · simp only [ite_eq_left hmin] at hr ⊢
+    obtain ⟨⟨key', pk⟩, rfl, rfl, hkp⟩ := hr
     exact ⟨_, rfl, hkp⟩
-  · exact hr
+  · simpa only [ite_eq_right hmin] using hr
 
 /-- A DER key pair loads exactly when its decoding succeeds, its integers meet
 `CanLoad`, and its modulus has at least `floor` bits. It holds those integers
@@ -668,9 +670,10 @@ theorem rsa_key_pair_load (h : Runs) {decode : List U8 → Option rind.der.RsaPr
   refine rsa_key_pair_load_from (fun key v hv => ?_) hm k hok herr
   apply WP.spec_mono (rsa_key_pair_new_spec h key v hv)
   intro r hr
-  split at hr
-  · exact hr
-  · exact ⟨_, hr⟩
+  by_cases hmin : 2048 ≤ (beNat v.n).size
+  · simpa only [ite_eq_left hmin] using hr
+  · simp only [ite_eq_right hmin] at hr ⊢
+    exact ⟨_, hr⟩
 
 /-- `rsa_key_pair_load_from` of `KeyPair::new_unchecked`. -/
 theorem rsa_key_pair_load_unchecked (h : Runs) {decode : List U8 → Option rind.der.RsaPrivV} {der : List U8}
@@ -685,8 +688,7 @@ theorem rsa_key_pair_load_unchecked (h : Runs) {decode : List U8 → Option rind
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       k cf) ⦃ r => KeyPairLoadUnchecked decode der r ⦄ := by
   refine rsa_key_pair_load_from (fun key v hv => ?_) hm k hok herr
-  rw [if_pos (Nat.zero_le _)]
-  exact rsa_key_pair_new_unchecked_spec h key v hv
+  simpa only [Nat.zero_le, ite_true] using rsa_key_pair_new_unchecked_spec h key v hv
 
 /-- `KeyPair::from_pkcs8`, over what its signing key's loader returns. -/
 theorem rsa_key_pair_from_pkcs8_of (h : Runs) (der : Slice U8) {decode : List U8 → Option rind.der.RsaPrivV}
