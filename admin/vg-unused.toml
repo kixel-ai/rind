@@ -52,7 +52,8 @@ X86_64.Gather.Instance X86_64.OpenTo X86_64.Split.Correct X86_64.Split.FnCT"""
 "Proof.CmacAes" = "X86_64.UpdateCorrect"
 "Proof.Divstep" = "Word WordDef"
 "Proof.EcKey" = "X86_64.Lit X86_64.P384.LitAdx"
-"Proof.Ecdh" = "X86_64.Lit X86_64.P384.Contract X86_64.P384.LitIfma X86_64.P384.Verified"
+"Proof.Ecdh" = """
+X86_64.P384.Contract X86_64.P384.LitIfma X86_64.P384.Verified"""
 "Proof.Ecdsa" = """
 AArch64.Padd Contract Sign Verify.X86_64.Lit Verify.X86_64.LitAdx
 Verify.X86_64.LitErase Verify.X86_64.P384.JointErased Verify.X86_64.P384.JointLit X86_64.Lit
@@ -208,9 +209,6 @@ publicKey_scrubbed publicKey_spSafe"""
 pre_of_x post_of_x mulQP384Vec_eq mulQP384Vec_ok VecCode ecdh_ct_ifma ecdh_ct_avx2 vecCode_ifma
 vecCode_avx2 implies16 ecdh_patch16 ecdh_verified_vec exchangeIfma_codeSp exchangeIfma_scrubbed
 exchangeIfma_spSafe exchangeAvx2_codeSp exchangeAvx2_scrubbed exchangeAvx2_spSafe"""
-"Proof.Ecdh.X86_64.Verified" = """
-ecdh_x86 exchangeP256Erased exchangeP256Erased.lit ecdh_ct ecdh_verified exchange_codeSp
-exchange_scrubbed exchange_spSafe"""
 "Proof.Ecdh.X86_64.WinJac" = "recodeJ_lt"
 "Proof.Ecdh.X86_64.WinJacA" = "mulQJA_ok"
 "Proof.Ecdh.X86_64.Window" = "winXQ winMul_ok mulPow_ok"

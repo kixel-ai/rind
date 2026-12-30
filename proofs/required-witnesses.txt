@@ -1619,8 +1619,6 @@ rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct
 rind.x86_64.vg_ec_p256_public_key_adx_ct
 rind.x86_64.vg_ec_p384_public_key_avx2_ct
 rind.x86_64.vg_ec_p384_public_key_ct
-rind.x86_64.vg_ecdh_p256_adx_ct
-rind.x86_64.vg_ecdh_p256_ifma_ct
 rind.x86_64.vg_ecdsa_p256_verify_adx_ct
 rind.x86_64.vg_ecdsa_p256_verify_ifma_ct
 rind.x86_64.vg_ecdsa_p384_verify_avx2_ct

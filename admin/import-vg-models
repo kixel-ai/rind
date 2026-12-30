@@ -82,11 +82,9 @@ ROOTS = [
     "VerifiedGarbage.Spec.X25519.Contract",
     "VerifiedGarbage.Spec.Ed25519.KeyPair",
     "VerifiedGarbage.Spec.Ed25519.ExpandedSign",
-    # P-256's specs and the contracts of its public key, ECDH, and ECDSA
-    # verification, which proofs/Rind/X86_64/VgP256.lean's axioms restate:
-    # a re-pin that changes them shows the change in its diff.
+    # P-256's specs and the contracts of its public key and ECDSA
+    # verification.
     "VerifiedGarbage.Spec.EcKey.P256",
-    "VerifiedGarbage.Spec.Ecdh.P256",
     "VerifiedGarbage.Spec.Ecdsa.Verify.P256",
     # P-384's public key and ECDSA verification contracts, which
     # proofs/Rind/X86_64/VgP384.lean's axioms restate.
@@ -109,9 +107,6 @@ ROOTS = [
     "VerifiedGarbage.Impl.Zeroize.X86_64",
     "VerifiedGarbage.Spec.MlKem.Contract",
     "VerifiedGarbage.Spec.MlKem.EncapsH",
-    # x86_64 P-256 IFMA ECDH as emitted, including its cleanup.
-    # Rind.X86_64.VgP256Ct specializes this generator for the registered proof.
-    "VerifiedGarbage.Impl.Ecdh.P256.X86_64.Ifma",
     # AES-CBC's contracts, whose decryption contract
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
     # schedule of the equivalent inverse cipher, as rind's AES-NI keys hold it.
@@ -312,7 +307,6 @@ REGISTRATIONS = {
     "chacha20_poly1305": "ChaCha20Poly1305",
     "ec_p256": "EcP256",
     "ec_p384": "EcP384",
-    "ecdh_p256": "EcdhP256",
     "ecdsa_p256": "EcdsaP256",
     "ecdsa_p384": "EcdsaP384",
     "ed25519": "Ed25519",

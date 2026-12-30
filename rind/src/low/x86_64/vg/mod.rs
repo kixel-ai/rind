@@ -83,10 +83,6 @@ pub(crate) mod vg_ec_p384_public_key;
 #[rustfmt::skip]
 pub(crate) mod vg_ec_p384_public_key_avx2;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdh_p256_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_ecdh_p256_ifma;
-#[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify_ifma;
@@ -281,8 +277,6 @@ pub(crate) mod vg_p256_check_point_adx;
 pub(crate) mod vg_p256_comb_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_double_half_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_p256_ecdh_table_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_gtab_table;
 #[rustfmt::skip]

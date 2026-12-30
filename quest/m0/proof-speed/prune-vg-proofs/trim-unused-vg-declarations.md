@@ -4,7 +4,7 @@
 
 Remove unreachable declarations (up to ~8,557 declarations / ~86,810 lines across 1,079 kept modules measured after Slice 8 in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)) from `proofs/verified-garbage/VerifiedGarbage/`—choosing cleanly between scaling `admin/vg-unused.toml` vs taking ownership in `VgOwned/`—and record before/after module counts, `.lean` LOC, `.lake/build` `.olean` bytes, crates.io tarball size, and cold/warm `admin/prove lean` wall times.
 
-Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR #3176](https://github.com/kixel-ai/rind/pull/3176); remaining owned by [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) and [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md)), trusting VG as an axiom, or weakening `admin/vg-bytes` / `admin/ledger` checks.
+Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR #3176](https://github.com/kixel-ai/rind/pull/3176), x86_64 in [PR #3183](https://github.com/kixel-ai/rind/pull/3183), remaining owned by [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md)), trusting VG as an axiom, or weakening `admin/vg-bytes` / `admin/ledger` checks.
 
 ## Plan
 
@@ -22,5 +22,4 @@ Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR
 
 ## Required
 
-- [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - drop whole `<20%` x86_64 VG modules before pruning declarations inside kept modules
 - [Measure remaining unmeasured VG routines and drop any under 20%](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) - settle which VG modules stay before pruning declarations inside them

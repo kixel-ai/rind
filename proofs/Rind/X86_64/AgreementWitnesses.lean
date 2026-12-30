@@ -17,8 +17,8 @@ private abbrev peer := (Array.repeat 0#usize 0#u8).to_slice
 
 open agreementKeys
 
-theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
-  ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
+theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
+  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
 
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, peer, trivial⟩

@@ -81,10 +81,6 @@ theorem mlkemDecaps : ConstantTime X86_64.isa (decapsContract X86_64.abi 56).pre
     (decapsContract X86_64.abi 56).pub vg_mlkem768_decaps_avx512_code := vg_mlkem768_decaps_avx512_ct
 theorem p256PublicKey : ConstantTime X86_64.isa (publicKeyContract 32 (X86_64.abi.withConsts vg_p256_comb_consts) 16).pre
     (publicKeyContract 32 (X86_64.abi.withConsts vg_p256_comb_consts) 16).pub vg_p256_public_key_code := vg_ec_p256_public_key_adx_ct
-theorem p256EcdhAdx : ConstantTime X86_64.isa (exchangeContract X86_64.abi 8).pre
-    (exchangeContract X86_64.abi 8).pub vg_p256_ecdh_adx_code := vg_ecdh_p256_adx_ct
-theorem p256EcdhIfma : ConstantTime X86_64.isa (exchangeContract X86_64.abi 16).pre
-    (exchangeContract X86_64.abi 16).pub vg_p256_ecdh_ifma_code := vg_ecdh_p256_ifma_ct
 theorem p256VerifyAdx : ConstantTime X86_64.isa (verifyHashContract 32 (X86_64.abi.withConsts vg_p256v_comb_consts) 112).pre
     (verifyHashContract 32 (X86_64.abi.withConsts vg_p256v_comb_consts) 112).pub vg_p256_verify_adx_code := vg_ecdsa_p256_verify_adx_ct
 theorem p256VerifyIfma : ConstantTime X86_64.isa (verifyHashContract 32 (X86_64.abi.withConsts vg_p256v_comb_consts) 112).pre
@@ -111,7 +107,6 @@ end rind.x86_64
     rind.x86_64.vgTiming.mlkemEncapsAvx, rind.x86_64.vgTiming.mlkemEncapsAvx2, rind.x86_64.vgTiming.mlkemEncapsAvx512,
     rind.x86_64.vgTiming.mlkemEncapsH, rind.x86_64.vgTiming.mlkemKeygen, rind.x86_64.vgTiming.mlkemDecaps]
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgp256 using rind.x86_64.vgp256_possible
-  timed [rind.x86_64.vgTiming.p256PublicKey, rind.x86_64.vgTiming.p256EcdhAdx, rind.x86_64.vgTiming.p256EcdhIfma,
-    rind.x86_64.vgTiming.p256VerifyAdx, rind.x86_64.vgTiming.p256VerifyIfma]
+  timed [rind.x86_64.vgTiming.p256PublicKey, rind.x86_64.vgTiming.p256VerifyAdx, rind.x86_64.vgTiming.p256VerifyIfma]
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgp384 using rind.x86_64.vgp384_possible
   timed [rind.x86_64.vgTiming.p384PublicKey, rind.x86_64.vgTiming.p384PublicKeyAvx2, rind.x86_64.vgTiming.p384Verify]

@@ -345,7 +345,7 @@ pub(crate) fn force_rsa_form512(form512: bool) {
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519, Ed25519, and
-/// P-256 ECDH and ECDSA verification for AVX-512 IFMA run: AVX-512 F, VL, and
+/// P-256 ECDSA verification for AVX-512 IFMA run: AVX-512 F, VL, and
 /// IFMA, with AVX, AVX2, BMI1, BMI2, and ADX, the union of their `_FEATURES`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveIfmaForCurves(());

@@ -59,8 +59,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #check_witness rind.x86_64.p521_ecdsa_spki_panic_free using rind.x86_64.witness.p521EcdsaNew
 #check_witness rind.x86_64.p521_ecdsa_public_key_new_asn1 using rind.x86_64.witness.p521EcdsaNew
 #check_witness rind.x86_64.P256Base.tabulated using rind.x86_64.witness.assembly.tabulated
-#check_witness rind.x86_64.vg_ecdh_p256_ifma_ct using rind.x86_64.vg_ecdh_p256_ifma_ct.witness
-#check_witness rind.x86_64.vg_ecdh_p256_adx_ct using rind.x86_64.vg_ecdh_p256_adx_ct.witness
 #check_witness rind.x86_64.vg_ec_p256_public_key_adx_ct using rind.x86_64.vg_ec_p256_public_key_adx_ct.witness
 #check_witness rind.x86_64.vg_ecdsa_p256_verify_adx_ct using rind.x86_64.vg_ecdsa_p256_verify_adx_ct.witness
 #check_witness rind.x86_64.vg_ecdsa_p256_verify_ifma_ct using rind.x86_64.vg_ecdsa_p256_verify_ifma_ct.witness

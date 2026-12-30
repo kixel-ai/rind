@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 `diffie_hellman_spec` states P-256's shared secret in terms of `p256Pow`.
 The shared parsing and field proofs are in `P256Field`, and the agreement
 API's `p256_agree` over this is `Rind.X86_64.P256Agreement`'s. The 64-bit
-backends multiply plain coordinates with s2n-bignum or use verified-garbage.
+backends multiply plain coordinates with s2n-bignum.
 ARMv7 uses the Jacobian multiplier proved in `Rind.Armv7.P256Multiply`.
 -/
 
@@ -20,7 +20,7 @@ namespace rind.x86_64
 
 -- COPY-BEGIN x86_64
 /-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
-for ECDH and verification, and `check_public_key`, for the public key's
+for verification, and `check_public_key`, for the public key's
 derivation. Where one passes, P-256 runs VG's routine, whose contract
 `Rind.X86_64.VgP256` states, and otherwise rind's own; the theorems cover
 both. -/
@@ -76,39 +76,8 @@ theorem multiply_spec (_h : Runs) (pt : mid.p256.AffineMontPoint) (k : mid.p256.
       exact Prod.ext fe4_post fe5_post
 
 -- COPY-END assembly
--- COPY-BEGIN x86_64
-/-- `PrivateKey::vg_diffie_hellman`: pyca/verified-garbage's ECDH of a scalar
-below n with a point on the curve. -/
-theorem vg_diffie_hellman_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
-    (peer : mid.p256.PublicKey) (P : P256Point) (hk : wordsNat k.scalar.val < n256)
-    (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
-    mid.p256.PrivateKey.vg_diffie_hellman k vg peer ⦃ r =>
-      match p256Pow P (wordsNat k.scalar.val) with
-      | some (x, _) => ∃ s, r = .Ok s ∧ beNat s.val = x
-      | none => r = .Err .Fault ⦄ := by
-  unfold mid.p256.PrivateKey.vg_diffie_hellman mid.p256.Scalar.as_bytes
-  obtain ⟨hx, hy, hPe⟩ := hrep
-  step with u64x4_to_be_spec k.scalar as ⟨a, ha⟩
-  step with as_bytes_uncompressed_spec h peer.point hx hy as ⟨b, hb4, hbc⟩
-  have hcb : some (vgNist.coords vgP256.C b.val) = P := by
-    rw [← hPe]; exact congrArg some hbc
-  step with vg_p256_ecdh_spec vg a b as ⟨o, ho⟩
-  simp only [vgBytes, vgNist.ofBytes_bv, ha] at ho
-  rw [vgP256.exchange_eq _ hk b.val b.property hb4 (hcb ▸ hP), hcb] at ho
-  rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> rw [hq] at ho <;> simp only at ho
-  · subst ho; simp
-  · obtain ⟨out, rfl, hout⟩ := ho
-    simp only [WP.spec_ok]
-    refine ⟨out, rfl, ?_⟩
-    have hon : p256OnCurve (p256Pow P (wordsNat k.scalar.val)) := vgNist.pow_onCurve vgP256.curve_matches P hP _
-    rw [hq] at hon
-    show beNat out.val = x
-    rw [← vgNist.ofBytes_bv, hout,
-      vgNist.ofBytes_toBytes_lt _ _ (lt_trans hon.1 (by simp [p256]))]
-
--- COPY-END x86_64
 @[step]
-theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey) (P : P256Point)
+theorem diffie_hellman_spec (h : Runs) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey) (P : P256Point)
     (_hk : wordsNat k.scalar.val < n256) (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
     mid.p256.PrivateKey.diffie_hellman k peer ⦃ r =>
       match p256Pow P (wordsNat k.scalar.val) with
@@ -117,22 +86,6 @@ theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey
       | none => r = .Err .Fault ⦄ := by
   unfold mid.p256.PrivateKey.diffie_hellman low.ct.into_public
   step
--- COPY-BEGIN x86_64
-  obtain ⟨⟨t, ht⟩, -⟩ := hvg
-  simp only [ht, bind_ok]
-  rcases t with _ | vg
-  swap
-  · apply WP.spec_mono (vg_diffie_hellman_spec h vg k peer P _hk hP hrep)
-    intro r hr
-    rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr ⊢
-    · exact hr
-    · have hon : p256OnCurve (p256Pow P (wordsNat k.scalar.val)) := vgNist.pow_onCurve vgP256.curve_matches P hP _
-      rw [hq] at hon
-      simp only [hon, ↓reduceIte]
-      exact hr
-  simp only
--- COPY-END x86_64
-  -- not-x86_64: simp only [low.generic.p256_vg.P256.check, bind_ok]
   step with multiply_spec h _ _ P hP hrep as ⟨q, rx, ry, hz, hq⟩
   have hl : (q.xy.val).length = 8 := q.xy.property
   step as ⟨b, hb⟩

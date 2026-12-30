@@ -203,7 +203,7 @@ def _x86_curve_theorem(bits, op, prefix, ty, method, n, width, stack, tables):
     if op == "public_key":
         exec_def = runs(prefix, stack, f"(leakage.publicKeyContract {n} (VG.X86_64.abi.withConsts {tables}) {stack}).pre",
                         f"(VG.Spec.EcKey.P{bits}.inst.publicKeyContract (VG.X86_64.abi.withConsts {tables}) {stack}).post")
-    theorem = f"""
+        theorem = f"""
 theorem {prefix}_ffi (run : {prefix}_exec)
     (self : {ty}) (d : Std.Array U8 {n}#usize)
     (call : abi.Sound ({call} self d)) :
@@ -229,49 +229,6 @@ theorem {prefix}_ffi (run : {prefix}_exec)
     have ho'' : memoryBytes u.mem (s.gpr .rdi) {width} = out.1.val.map (·.bv) := by simpa using ho'.symm
     exact ⟨out.1, s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.mem, u.mem,
       (u.gpr .rax).setWidth 32, hd'', ho'', by
-        have hret : ((⟨(u.gpr .rax).setWidth 32⟩ : U32) = 1#u32) ↔ (u.gpr .rax).setWidth 32 = 1 := returned_u32
-        exact if_congr hret rfl rfl, post⟩
-"""
-    if op == "public_key":
-        return exec_def + theorem
-    if op == "ecdh":
-        exec_def = runs(prefix, stack, f"(leakage.exchangeContract VG.X86_64.abi {stack}).pre",
-                        f"(VG.Spec.Ecdh.Instance.exchangeContract VG.Spec.EcKey.P256.inst VG.X86_64.abi {stack} 1024).post")
-        theorem = f"""
-theorem {prefix}_ffi (run : {prefix}_exec)
-    (self : {ty}) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize)
-    (call : abi.Sound ({call} self d peer)) :
-    {method} self d peer ⦃ r =>
-      ∃ (out : Std.Array U8 32#usize) (o k q tmp : VG.Addr) (m m' : VG.Mem) (v : BitVec 32),
-        VG.Spec.EcKey.bytesAt m k VG.Spec.EcKey.P256.inst.curve.len = d.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m q (2 * VG.Spec.EcKey.P256.inst.curve.len + 1) = peer.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m' o VG.Spec.EcKey.P256.inst.curve.len = out.val.map (·.bv) ∧
-        r = (if v = 1 then some out else none) ∧ vg_p256_ecdh_post o k q tmp m m' v ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg_spec call run (fun s e => ?_)) ?_
-  · exact e.fixed (sig := VG.Spec.Ecdh.Instance.exchangeSig VG.Spec.EcKey.P256.inst)
-      (pre := Curry.const (fun _ => True) _) (ts := []) rfl rfl rfl rfl (by decide) rfl rfl (by
-        change [((⟨s.gpr .rdi, 32⟩ : VG.Region), true), (⟨s.gpr .rsi, 32⟩, false),
-          (⟨s.gpr .rdx, 65⟩, false), (⟨s.gpr .rcx, 8192⟩, true)] = _
-        simp [buffers]) trivial
-  · rintro _ ⟨s,u,out,e,post,ret,rfl⟩
-    have hd := e.shares (.tail _ (.head _))
-    have hq := e.shares (.tail _ (.tail _ (.head _)))
-    have ho := (abi.contents_pair ret (.inl (by simp))).1
-    have hd' := hd.trans (abi.flatMap_u8 d.val)
-    have hq' := hq.trans (abi.flatMap_u8 peer.val)
-    have ho' := (abi.flatMap_u8 out.1.val).symm.trans ho
-    change vg_p256_ecdh_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem _ at post
-    have hd'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rsi) 32 = d.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rsi) 32 = d.val.map (·.bv)
-      rw [abi.bytes_length] at hd'; exact hd'
-    have hq'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv)
-      rw [abi.bytes_length] at hq'; exact hq'
-    have ho'' : VG.Spec.EcKey.bytesAt u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv) := by
-      change memoryBytes u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv)
-      exact ho'.symm
-    exact ⟨out.1, s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.mem, u.mem,
-      (u.gpr .rax).setWidth 32, hd'', hq'', ho'', by
         have hret : ((⟨(u.gpr .rax).setWidth 32⟩ : U32) = 1#u32) ↔ (u.gpr .rax).setWidth 32 = 1 := returned_u32
         exact if_congr hret rfl rfl, post⟩
 """
@@ -329,8 +286,6 @@ X86_CURVES = {
     256: [
         ("public_key", "", "vg_ec_p256_public_key_adx", "VG.Impl.EcKey.X86_64.Fn.publicKeyP256Adx", 16,
          "vg_p256_comb_consts", None, None),
-        ("ecdh", "adx", "vg_ecdh_p256_adx", "VG.Impl.Ecdh.X86_64.Fn.exchangeP256Adx", 8, None, None, "HaveIfmaForCurves"),
-        ("ecdh", "ifma", "vg_ecdh_p256_ifma", "Cosim.ProgsX86_64.ecdhP256Ifma", 16, None, "HaveIfmaForCurves", None),
         ("verify", "adx", "vg_ecdsa_p256_verify_adx", """(VG.Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash 32 false
     VG.Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx 112)""", 112, "vg_p256v_comb_consts", None, "HaveIfmaForCurves"),
         ("verify", "ifma", "vg_ecdsa_p256_verify_ifma", """(VG.Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex 32 false
@@ -366,14 +321,13 @@ set_option maxRecDepth 100000
 noncomputable def vg_p{bits}_comb_consts := specialize_program% whnf {p}
 noncomputable def vg_p{bits}v_comb_consts := specialize_program% whnf {v}
 """
-    ecdh = f"public import VerifiedGarbage.Spec.Ecdh.P{bits}\n" if bits == 256 else ""
     bridge = f"""module
 {HEADER}
 public import Rind.X86_64.Generated.{family}Linked
 public import Rind.X86_64.VgCall
 public import Rind.Leakage
 public import VerifiedGarbage.Spec.EcKey.P{bits}
-{ecdh}public import VerifiedGarbage.Spec.Ecdsa.Verify.P{bits}
+public import VerifiedGarbage.Spec.Ecdsa.Verify.P{bits}
 @[expose] public section
 
 open Aeneas Aeneas.Std Result VG VG.X86_64 rind.abi rind.x86_64.sysv
@@ -383,8 +337,6 @@ namespace rind.x86_64
     shapes = {
         "public_key": (f"(d : Std.Array U8 {n}#usize)", "d", f"Std.Array U8 {width}#usize",
                        f"(.rdi, .out {width}), (.rsi, .ref (bytes d)), (.rdx, .out 8192)"),
-        "ecdh": (f"(d : Std.Array U8 {n}#usize) (peer : Std.Array U8 {width}#usize)", "d peer", f"Std.Array U8 {n}#usize",
-                 f"(.rdi, .out {n}), (.rsi, .ref (bytes d)), (.rdx, .ref (bytes peer)), (.rcx, .out 8192)"),
         "verify": (f"(pub : Std.Array U8 {width}#usize) (e : Std.Array U8 {n}#usize) (sig : Std.Array U8 {2 * n}#usize)",
                    "pub e sig", None, f"""(.rdi, .ref (bytes pub)), (.rsi, .ref (bytes e)), (.rdx, .imm (BitVec.ofNat 64 {n})),
         (.rcx, .ref (bytes sig)), (.r8, .out 8192)"""),
@@ -408,7 +360,7 @@ noncomputable def {prefix}_code : VG.Prog VG.X86_64.isa := specialize_program% w
       {family}Linked ({prefix}_call self {names})""")
         evidence.append((prefix, rows["x86_64", symbol]["source"]))
         bridge += _x86_curve_theorem(bits, op, prefix, ty, method, n, width, stack, tables)
-    artifacts = [f"{kind}P{bits}" for kind in (["Ecdh"] if bits == 256 else []) + ["Ec", "Ecdsa"]]
+    artifacts = [f"{kind}P{bits}" for kind in ["Ec", "Ecdsa"]]
     return bridge + "\nend rind.x86_64\n", x86_audit_module(family, artifacts, evidence), layout, constructors
 
 
@@ -2397,25 +2349,16 @@ def check_arguments(model, arch, rust, calls):
     elif model in ("VgP256", "VgP384"):
         once("ok==1}")
         if model == "VgP256":
-            require(text.count("(ct::into_public(ok)==1).then_some(out)}") == 2, "wrong P256 result")
+            require(text.count("(ct::into_public(ok)==1).then_some(out)}") == 1, "wrong P256 result")
             if x86:
-                once("let(o,s)=(&mutout,scratch.as_mut_ptr());")
                 once("let(p,s)=(e.as_ptr(),scratch.as_mut_ptr());")
-                once("ecdh(self.width(),d,peer)")
                 once("verify(self.width(),public,e,sig)")
-                ecdh = re.search(r"fnecdh\(width:[^)]*\)[^{]*\{", text)
                 verify = re.search(r"fnverify\(width:[^)]*\)[^{]*\{", text)
-                require(ecdh and verify, f"{model}: changed dispatch helpers")
-                ecdh = text[ecdh.end():]
+                require(verify, f"{model}: changed dispatch helper")
                 verify = text[verify.end():]
                 for sym in calls:
                     if "public_key" in sym:
                         once(f"{sym}(&mutout,d,scratch.as_mut_ptr())")
-                    elif "ecdh" in sym:
-                        once(f"{sym}(o,d,peer,s)")
-                        arm = "Ifma" if "ifma" in sym else "Adx"
-                        require(re.search(re.escape(f"Width::{arm}(_)=>{{") + r".*?" + re.escape(sym) + r"\(o,d,peer,s\)", ecdh),
-                                f"wrong dispatch for {sym}")
                     elif "verify" in sym:
                         once(f"{sym}(public,p,e.len(),sig,s)")
                         arm = "Ifma" if "ifma" in sym else "Adx"

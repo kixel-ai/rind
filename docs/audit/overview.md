@@ -338,7 +338,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
   declarations in a fresh kernel and checks their transitive axioms. This
   includes [rind's VG registrations](../../proofs/docs/vg.md#verified-garbages-models).
-  For each assembly root Lean binds the verified code to the program the
+  On x86_64, P-256 agreement uses s2n-bignum for scalar multiplication.
+  VG still provides P-256 public key derivation and ECDSA verification on
+  supported CPUs. For each assembly root Lean binds the verified code to the program the
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean

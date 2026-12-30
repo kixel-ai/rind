@@ -20,10 +20,6 @@ impl P256 {
         match self {}
     }
 
-    pub(crate) fn ecdh(self, _: &[u8; 32], _: &[u8; 65]) -> Option<[u8; 32]> {
-        match self {}
-    }
-
     pub(crate) fn verify(self, _: &[u8; 65], _: &[u8; 32], _: &[u8; 64]) -> bool {
         match self {}
     }

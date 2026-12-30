@@ -711,7 +711,6 @@ fn ct_binsec_vg_ec() {
         {
             let d = secret::<32>(1);
             black_box(p256.public_key(&d));
-            black_box(p256.ecdh(&d, &[2; 65]));
             black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
         }
         black_box(p384.public_key(&secret::<48>(1)));

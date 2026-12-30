@@ -269,13 +269,12 @@ p256-no-vg = [
 ]
 p256-no-vg-witnesses = [
   { find = ' \((?:hvg|hv256|hv|hc) : RunsP256\)', with = '' },
-  { in = ["p256Agree", "p256EcdsaVerify", "p256EcdsaNew", "p256EcdsaSha512Safe", "p256EcdsaLoad", "p256EcdsaGenerate", "p256EcdsaFromScalar", "p256EcdsaSign", "p256SigningPkcs8", "p256SigningSec1", "p256SigningScalar", "ecdsaSigningPkcs8", "ecdsaSigningSec1", "ecdsaSigningScalar", "dh_derive_p256", "derive_p256"], find = ', (?:hc|hv256|hv),', with = ',' },
+  { in = ["p256EcdsaVerify", "p256EcdsaNew", "p256EcdsaSha512Safe", "p256EcdsaLoad", "p256EcdsaGenerate", "p256EcdsaFromScalar", "p256EcdsaSign", "p256SigningPkcs8", "p256SigningSec1", "p256SigningScalar", "ecdsaSigningPkcs8", "ecdsaSigningSec1", "ecdsaSigningScalar", "dh_derive_p256", "derive_p256"], find = ', (?:hc|hv256|hv),', with = ',' },
   { in = "p256EcdsaNewAsn1", text = "p256EcdsaNew h hv hs", with = "p256EcdsaNew h hs" },
   { in = "derive_p256", text = " h hvg ", with = " h " },
   { find = '\| p256 hv ', with = '| p256 ' },
-  { in = "key_p256", text = "| p256 _ ", with = "| p256 " },
   { text = ".p256 hv ", with = ".p256 " },
-  { find = '(p256_(?:agree|generate) h) hv ', with = '\1 ' },
+  { find = '(p256_generate h) hv ', with = '\1 ' },
   { in = ["derive_p256", "sender_p256", "recipient_p256"], find = ' hv ', with = ' ' },
 ]
 
@@ -956,7 +955,6 @@ edits = [
   { find = ' \(hv(?:g(?:384)?)? : RunsP(?:256|384)\)', with = '' },
   { find = ' hvg(?:384)?$', with = '' },
   { find = '\| p(256|384) hv ', with = '| p\1 ' },
-  { text = ".p256 hv ", with = ".p256 " },
   { find = '_(agree|generate) h hv ', with = '_\1 h ' },
   { find = '(p[0-9]*_agree h) k x hx ', with = '\1 x ' },
 ]

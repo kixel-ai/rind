@@ -4,7 +4,6 @@ public import Rind.X86_64.Generated.VgP256Linked
 public import Rind.X86_64.VgCall
 public import Rind.Leakage
 public import VerifiedGarbage.Spec.EcKey.P256
-public import VerifiedGarbage.Spec.Ecdh.P256
 public import VerifiedGarbage.Spec.Ecdsa.Verify.P256
 @[expose] public section
 
@@ -25,20 +24,6 @@ def vg_p256_public_key_post : (VG.Spec.EcKey.P256.inst.publicKeySig).Post 64 :=
       r = 0 ∧
         VG.Spec.EcKey.bytesAt m' out (2 * VG.Spec.EcKey.P256.inst.curve.len + 1) =
           List.replicate (2 * VG.Spec.EcKey.P256.inst.curve.len + 1) 0
-
--- rind.vg.x86_64.vg_ecdh_p256_adx
--- rind.vg.x86_64.vg_ecdh_p256_ifma
-def vg_p256_ecdh_post : (VG.Spec.Ecdh.Instance.exchangeSig VG.Spec.EcKey.P256.inst).Post 64 :=
-  fun out d peer _scratch m m' r =>
-    match
-      VG.Spec.Ecdh.exchange VG.Spec.EcKey.P256.inst.curve
-        (VG.Spec.Weierstrass.ofBytes (VG.Spec.EcKey.bytesAt m d VG.Spec.EcKey.P256.inst.curve.len))
-        (VG.Spec.EcKey.bytesAt m peer (2 * VG.Spec.EcKey.P256.inst.curve.len + 1)) with
-    | some z => r = 1 ∧ VG.Spec.EcKey.bytesAt m' out VG.Spec.EcKey.P256.inst.curve.len = z
-    | none =>
-      r = 0 ∧
-        VG.Spec.EcKey.bytesAt m' out VG.Spec.EcKey.P256.inst.curve.len =
-          List.replicate VG.Spec.EcKey.P256.inst.curve.len 0
 
 -- rind.vg.x86_64.vg_ecdsa_p256_verify_adx
 -- rind.vg.x86_64.vg_ecdsa_p256_verify_ifma
@@ -84,88 +69,6 @@ theorem vg_p256_public_key_ffi (run : vg_p256_public_key_exec)
     have ho'' : memoryBytes u.mem (s.gpr .rdi) 65 = out.1.val.map (·.bv) := by simpa using ho'.symm
     exact ⟨out.1, s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.mem, u.mem,
       (u.gpr .rax).setWidth 32, hd'', ho'', by
-        have hret : ((⟨(u.gpr .rax).setWidth 32⟩ : U32) = 1#u32) ↔ (u.gpr .rax).setWidth 32 = 1 := returned_u32
-        exact if_congr hret rfl rfl, post⟩
-
-def vg_p256_ecdh_adx_exec : Prop :=
-  sysv.VgRuns vg_p256_ecdh_adx_code 8 (leakage.exchangeContract VG.X86_64.abi 8).pre
-    (VG.Spec.Ecdh.Instance.exchangeContract VG.Spec.EcKey.P256.inst VG.X86_64.abi 8 1024).post
-
-theorem vg_p256_ecdh_adx_ffi (run : vg_p256_ecdh_adx_exec)
-    (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize)
-    (call : abi.Sound (vg_p256_ecdh_adx_call self d peer)) :
-    low.x86_64.p256_vg.P256.ecdh self d peer ⦃ r =>
-      ∃ (out : Std.Array U8 32#usize) (o k q tmp : VG.Addr) (m m' : VG.Mem) (v : BitVec 32),
-        VG.Spec.EcKey.bytesAt m k VG.Spec.EcKey.P256.inst.curve.len = d.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m q (2 * VG.Spec.EcKey.P256.inst.curve.len + 1) = peer.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m' o VG.Spec.EcKey.P256.inst.curve.len = out.val.map (·.bv) ∧
-        r = (if v = 1 then some out else none) ∧ vg_p256_ecdh_post o k q tmp m m' v ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg_spec call run (fun s e => ?_)) ?_
-  · exact e.fixed (sig := VG.Spec.Ecdh.Instance.exchangeSig VG.Spec.EcKey.P256.inst)
-      (pre := Curry.const (fun _ => True) _) (ts := []) rfl rfl rfl rfl (by decide) rfl rfl (by
-        change [((⟨s.gpr .rdi, 32⟩ : VG.Region), true), (⟨s.gpr .rsi, 32⟩, false),
-          (⟨s.gpr .rdx, 65⟩, false), (⟨s.gpr .rcx, 8192⟩, true)] = _
-        simp [buffers]) trivial
-  · rintro _ ⟨s,u,out,e,post,ret,rfl⟩
-    have hd := e.shares (.tail _ (.head _))
-    have hq := e.shares (.tail _ (.tail _ (.head _)))
-    have ho := (abi.contents_pair ret (.inl (by simp))).1
-    have hd' := hd.trans (abi.flatMap_u8 d.val)
-    have hq' := hq.trans (abi.flatMap_u8 peer.val)
-    have ho' := (abi.flatMap_u8 out.1.val).symm.trans ho
-    change vg_p256_ecdh_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem _ at post
-    have hd'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rsi) 32 = d.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rsi) 32 = d.val.map (·.bv)
-      rw [abi.bytes_length] at hd'; exact hd'
-    have hq'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv)
-      rw [abi.bytes_length] at hq'; exact hq'
-    have ho'' : VG.Spec.EcKey.bytesAt u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv) := by
-      change memoryBytes u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv)
-      exact ho'.symm
-    exact ⟨out.1, s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.mem, u.mem,
-      (u.gpr .rax).setWidth 32, hd'', hq'', ho'', by
-        have hret : ((⟨(u.gpr .rax).setWidth 32⟩ : U32) = 1#u32) ↔ (u.gpr .rax).setWidth 32 = 1 := returned_u32
-        exact if_congr hret rfl rfl, post⟩
-
-def vg_p256_ecdh_ifma_exec : Prop :=
-  sysv.VgRuns vg_p256_ecdh_ifma_code 16 (leakage.exchangeContract VG.X86_64.abi 16).pre
-    (VG.Spec.Ecdh.Instance.exchangeContract VG.Spec.EcKey.P256.inst VG.X86_64.abi 16 1024).post
-
-theorem vg_p256_ecdh_ifma_ffi (run : vg_p256_ecdh_ifma_exec)
-    (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize)
-    (call : abi.Sound (vg_p256_ecdh_ifma_call self d peer)) :
-    low.x86_64.p256_vg.P256.ecdh self d peer ⦃ r =>
-      ∃ (out : Std.Array U8 32#usize) (o k q tmp : VG.Addr) (m m' : VG.Mem) (v : BitVec 32),
-        VG.Spec.EcKey.bytesAt m k VG.Spec.EcKey.P256.inst.curve.len = d.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m q (2 * VG.Spec.EcKey.P256.inst.curve.len + 1) = peer.val.map (·.bv) ∧
-        VG.Spec.EcKey.bytesAt m' o VG.Spec.EcKey.P256.inst.curve.len = out.val.map (·.bv) ∧
-        r = (if v = 1 then some out else none) ∧ vg_p256_ecdh_post o k q tmp m m' v ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg_spec call run (fun s e => ?_)) ?_
-  · exact e.fixed (sig := VG.Spec.Ecdh.Instance.exchangeSig VG.Spec.EcKey.P256.inst)
-      (pre := Curry.const (fun _ => True) _) (ts := []) rfl rfl rfl rfl (by decide) rfl rfl (by
-        change [((⟨s.gpr .rdi, 32⟩ : VG.Region), true), (⟨s.gpr .rsi, 32⟩, false),
-          (⟨s.gpr .rdx, 65⟩, false), (⟨s.gpr .rcx, 8192⟩, true)] = _
-        simp [buffers]) trivial
-  · rintro _ ⟨s,u,out,e,post,ret,rfl⟩
-    have hd := e.shares (.tail _ (.head _))
-    have hq := e.shares (.tail _ (.tail _ (.head _)))
-    have ho := (abi.contents_pair ret (.inl (by simp))).1
-    have hd' := hd.trans (abi.flatMap_u8 d.val)
-    have hq' := hq.trans (abi.flatMap_u8 peer.val)
-    have ho' := (abi.flatMap_u8 out.1.val).symm.trans ho
-    change vg_p256_ecdh_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem _ at post
-    have hd'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rsi) 32 = d.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rsi) 32 = d.val.map (·.bv)
-      rw [abi.bytes_length] at hd'; exact hd'
-    have hq'' : VG.Spec.EcKey.bytesAt s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv) := by
-      change memoryBytes s.mem (s.gpr .rdx) 65 = peer.val.map (·.bv)
-      rw [abi.bytes_length] at hq'; exact hq'
-    have ho'' : VG.Spec.EcKey.bytesAt u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv) := by
-      change memoryBytes u.mem (s.gpr .rdi) 32 = out.1.val.map (·.bv)
-      exact ho'.symm
-    exact ⟨out.1, s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.mem, u.mem,
-      (u.gpr .rax).setWidth 32, hd'', hq'', ho'', by
         have hret : ((⟨(u.gpr .rax).setWidth 32⟩ : U32) = 1#u32) ↔ (u.gpr .rax).setWidth 32 = 1 := returned_u32
         exact if_congr hret rfl rfl, post⟩
 

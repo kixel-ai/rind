@@ -338,11 +338,11 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 /-! ## Key agreement -/
 
 theorem p256_agree_panic_free
-    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+  .of_spec (p256_agree h key k hk hd peer)
 
 theorem p384_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
