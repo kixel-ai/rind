@@ -33,7 +33,6 @@ proofs/Rind/Aarch64/ChaCha20Poly1305OpenLoop.lean 2000000
 proofs/Rind/Aarch64/ChaCha20Poly1305OpenMain.lean 4000000
 proofs/Rind/Aarch64/ChaCha20Poly1305Sail.lean 4000000
 proofs/Rind/Aarch64/Generated/VgCurvePrograms.lean 4000000
-proofs/Rind/Aarch64/Generated/VgPbkdf2Linked.lean 4000000
 proofs/Rind/Aarch64/GhashNeonBlock.lean 3000000
 proofs/Rind/Aarch64/GhashNeonProduct.lean 5000000
 proofs/Rind/Aarch64/PointSelect.lean 4000000
@@ -44,9 +43,7 @@ proofs/Rind/Aarch64/Sha256Scalar.lean 2000000
 proofs/Rind/Aarch64/Sha256ScalarAbi.lean 1200000
 proofs/Rind/Aarch64/Sha256ScalarInput.lean 5000000
 proofs/Rind/Aarch64/VgCurveAudit.lean 4000000
-proofs/Rind/Aarch64/VgP256Ct.lean 4000000
 proofs/Rind/Aarch64/VgP384Ct.lean 4000000
-proofs/Rind/Aarch64/VgPbkdf2Ct.lean 4000000
 proofs/Rind/Aarch64/VgSha512Ct.lean 4000000
 proofs/Rind/Aarch64/Vpaes.lean 4000000
 proofs/Rind/Aarch64/VpaesBlocks.lean 2000000

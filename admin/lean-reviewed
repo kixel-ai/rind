@@ -19,7 +19,7 @@ Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch EcdsaDispatch Ecds
 Rind.Aarch64 FunsExternal GcmSealer GhashPmull Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeHacl
 Rind.Aarch64 KeccakDispatch KeyLoad Md5 MlDsaKeyPair MlDsaKeygen MlDsaParams MlDsaRoutines MlDsaSignApi MlDsaSignFips
 Rind.Aarch64 MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
-Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agree P256Agreement P256Decompress
+Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agreement P256Decompress
 Rind.Aarch64 P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Ecdsa
 Rind.Aarch64 P384Keygen P384Signature P521 P521Agreement P521Ecdsa P521Keygen P521Msm P521Signature
 Rind.Aarch64 QuicDispatch Rejection RsaApi RsaKey RsaPss RsaPublic S2nBignum S2nCurve25519 Sha Sha3 Sha512

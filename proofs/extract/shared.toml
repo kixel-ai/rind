@@ -65,8 +65,8 @@ triple = "x86_64-unknown-linux-gnu"
 # proof assumes, and `proofs/Rind/X86_64/P256Table.lean` what x86_64's
 # Booth driver, which is translated, reads, and each target's `P256Base.lean`
 # that its first row holds G to 32G, which ECDSA verification looks up.
-# P-256's glue around pyca/verified-garbage's routines is translated, down to
-# `low::<arch>::p256_vg`, whose checks and wrappers are opaque and whose
+# On x86_64, P-256's glue around pyca/verified-garbage's routines is translated,
+# down to `low::x86_64::p256_vg`, whose checks and wrappers are opaque and whose
 # routines `VgP256.lean` proves.
 # P-384's and P-521's comb tables are translated, which `P384Table.lean` and
 # `P521Table.lean` check.

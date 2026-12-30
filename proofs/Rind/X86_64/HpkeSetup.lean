@@ -1249,7 +1249,7 @@ theorem dh_derive_p256 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
 
 /-- DHKEM(P-384) derives the RFC scalar and its matching public key. -/
 theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
-    (h : Runs) (hvg : RunsP384) (ha : d.agreement = high.agreement.ECDH_P384)
+    (h : Runs) (hvg384 : RunsP384) (ha : d.agreement = high.agreement.ECDH_P384)
     (hn : d.scalar_len.val = 48) (hm : d.candidate_mask = some 255#u8)
     (hid : kem.id.val = 17) (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
     high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
@@ -1257,7 +1257,7 @@ theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   have load : LoadsScalar d.agreement d.scalar_len.val n384 p384Key := by
     rw [ha, hn]
     -- armv7: simp only [LoadsScalar, high.agreement.PrivateKey.from_scalar, P384.load_dispatch]
-    exact p384_from_scalar h hvg
+    exact p384_from_scalar h hvg384
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n384 p384Key load ikm hi
 

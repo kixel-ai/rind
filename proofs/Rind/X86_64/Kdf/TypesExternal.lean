@@ -23,11 +23,4 @@ abbrev aead.Key := rind.x86_64.symmetric.aead.Key
 abbrev aead.Tag := rind.x86_64.symmetric.aead.Tag
 -- COPY-END not-portable
 
--- COPY-BEGIN not-aarch64: aarch64 translates `mid::pbkdf2_vg`
-/-- `mid::pbkdf2_vg::Algorithm` and `Key`: PBKDF2 on pyca/verified-garbage's
-routine, which no CPU of this target runs. -/
-opaque mid.pbkdf2_vg.Algorithm : Type
-opaque mid.pbkdf2_vg.Key : Type
--- COPY-END not-aarch64
-
 end rind.x86_64.kdf

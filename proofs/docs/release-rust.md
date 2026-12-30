@@ -158,7 +158,7 @@ payload's offset are the certificate's.
   On x86_64 the paths wait for each other where the code loads `FEATURES`, and
   equal ones go on as one: RSA's glue tests that word before each of its 16
   wipes, which would make 4¹⁶ paths.
-  The AES, QUIC and PBKDF2 glue reads its enum's tag after a wipe has reached it, so the tag is
+  The AES and QUIC glue reads its enum's tag after a wipe has reached it, so the tag is
   zero and the path takes that branch alone. An AEAD key's is read as it was on
   entry on x86_64, so the path forks and each side records what it found of that
   byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.

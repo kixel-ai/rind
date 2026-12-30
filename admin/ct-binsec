@@ -200,7 +200,6 @@ VERIFY256 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 65), (1, 0, LEN), (3, 0, 64)])
 VERIFY384 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 97), (1, 0, LEN), (3, 0, 96)])
 # The modulus is public. The output holds its Montgomery values in words.
 PRECOMPUTE = ([1, LEN, 3, LEN, 5, LEN], [(0, "vg1 * 8")], [(2, 0, LEN)])
-PBKDF2 = ([1, LEN, 3, LEN, LEN, 6, LEN], [(5, LEN)], [])
 # Limit replacements to their wrapper regions. General API checks need
 # real results, e.g. agreement validates the point produced by ADX setup.
 HMAC = {
@@ -300,17 +299,8 @@ CONTRACTS = {
             "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3": ENCAPS_H,
         },
         "ct_binsec_vg_ec": {
-            "vg_ec_p256_public_key": P256,
-            "vg_ecdh_p256": ECDH,
-            "vg_ecdsa_p256_verify": VERIFY256,
             "vg_ec_p384_public_key": P384,
             "vg_ecdsa_p384_verify": VERIFY384,
-        },
-        "ct_binsec_pbkdf2_vg": {
-            "vg_pbkdf2_hmac_sha1_sha2": PBKDF2,
-            "vg_pbkdf2_hmac_sha256_sha2": PBKDF2,
-            "vg_pbkdf2_hmac_sha384_sha512": PBKDF2,
-            "vg_pbkdf2_hmac_sha512_sha512": PBKDF2,
         },
         "ct_binsec_sha512_vg": {"vg_sha512_compress_sha512": ([PTR, 2, LEN, PTR], [(0, 64)], [])},
         "ct_binsec_vg_rsa_precompute": {"vg_rsa_public_precompute": PRECOMPUTE},

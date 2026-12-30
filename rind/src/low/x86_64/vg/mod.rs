@@ -298,6 +298,9 @@ pub(crate) mod vg_mlkem_yconsts_table;
 pub(crate) mod vg_mlkem_zetas_avx512_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_check_point_adx;
+#[cfg(test)]
+#[rustfmt::skip]
+pub(crate) mod vg_p256_comb_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_double_half_adx;
 #[rustfmt::skip]

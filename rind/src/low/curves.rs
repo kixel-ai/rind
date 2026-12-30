@@ -120,7 +120,7 @@ cfg_if::cfg_if! {
         pub(crate) use super::aarch64::edwards25519_pdouble::edwards25519_pdouble;
         pub(crate) use super::aarch64::edwards25519_scalarmulbase::edwards25519_scalarmulbase;
         pub(crate) use super::generic::edwards25519_msm::edwards25519_msm;
-        pub(crate) use super::aarch64::p256_vg;
+        pub(crate) use super::generic::p256_vg;
         pub(crate) use super::aarch64::p384_vg;
         pub(crate) use super::aarch64::p256_montjadd::p256_montjadd;
         pub(crate) use super::aarch64::p256_montjdouble::p256_montjdouble;

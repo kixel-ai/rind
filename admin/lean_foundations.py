@@ -418,8 +418,6 @@ ENVIRONMENT = frozenset({
     "low.aarch64.cpu.HaveSve2.check",
     "low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check",
     "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
-    "low.aarch64.p256_vg.P256.check",
-    "low.aarch64.p256_vg.P256.check_public_key",
     "low.aarch64.p384_vg.MulBase.check",
     "low.aarch64.p384_vg.Verify.check",
     "low.arm.cpu.HaveCryptoExt.check",

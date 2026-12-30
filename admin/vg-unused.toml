@@ -27,7 +27,7 @@ X86_64.StreamTo"""
 "Impl.ChaCha20" = "X86_64.Ssse3"
 "Impl.CmacAes" = "Stream.X86_64 X86_64 X86_64.AesNi X86_64.Callee"
 "Impl.EcKey" = "Compressed.AArch64 Compressed.AArch64.Chain Compressed.AArch64.Decompress"
-"Impl.Ecdh" = "AArch64.WithMul P256.AArch64 P384.X86_64 P384.X86_64.Ifma"
+"Impl.Ecdh" = "AArch64.WithMul P384.X86_64 P384.X86_64.Ifma"
 "Impl.Ecdsa" = "P384.X86_64.Ifma Verify.P256.X86_64"
 "Impl.Ed25519" = """
 AArch64.Word BaseMultiples X86_64.PointAccumulate X86_64.PointAccumulateLoop X86_64.PointBatch
@@ -83,11 +83,10 @@ X86_64.Gather.Instance X86_64.OpenTo X86_64.Split.Correct X86_64.Split.FnCT"""
 Stream.X86_64.Call Stream.X86_64.Common X86_64.AesNi X86_64.Finalize X86_64.FinalizeCorrect
 X86_64.Subkeys X86_64.UpdateCorrect X86_64.Variant"""
 "Proof.Divstep" = "Word WordDef"
-"Proof.EcKey" = "AArch64.Lit X86_64.Lit X86_64.P384.LitAdx"
-"Proof.Ecdh" = """
-AArch64.Lit X86_64.Lit X86_64.P384.Contract X86_64.P384.LitIfma X86_64.P384.Verified"""
+"Proof.EcKey" = "X86_64.Lit X86_64.P384.LitAdx"
+"Proof.Ecdh" = "X86_64.Lit X86_64.P384.Contract X86_64.P384.LitIfma X86_64.P384.Verified"
 "Proof.Ecdsa" = """
-AArch64.Contract AArch64.Lit AArch64.Padd Contract Sign Verify.X86_64.Lit Verify.X86_64.LitAdx
+AArch64.Padd Contract Sign Verify.X86_64.Lit Verify.X86_64.LitAdx
 Verify.X86_64.LitErase Verify.X86_64.P384.JointErased Verify.X86_64.P384.JointLit X86_64.Lit
 X86_64.LitAdx X86_64.P384.Lit X86_64.P384.LitAdx X86_64.P384.LitAvx2 X86_64.P384.LitErase
 X86_64.P384.LitEraseAdx X86_64.P384.LitIfma X86_64.RspMxcsr"""
@@ -104,32 +103,27 @@ X86_64.ScrubSel X86_64.ScrubUp X86_64.ScrubUpFn X86_64.StackScratchWipe X86_64.S
 Contract OutOfPlaceContract Prepared16Contract PreparedContract X86_64.Cached.DecTo X86_64.Prepare16
 X86_64.PrepareAvx.Ok X86_64.PrepareAvx.Step X86_64.StitchR.OnePass X86_64.StitchToDec.Lit
 X86_64.StitchToDec.Loop"""
-"Proof.MdStream" = "Prefix"
 "Proof.MlKem" = """
 AArch64.Decaps AArch64.DecapsA AArch64.Kem16.Decaps AArch64.Kem16P.DecapsFinal AArch64.KgA
 AArch64.KgH.Correct AArch64.KgH.Final AArch64.KgH.Pair AArch64.MemTaint AArch64.Sample Compress1024
 X86_64.YNttLay"""
 "Proof.MlKem1024" = "AArch64.CompressEncode AArch64.DecodeDecompress X86_64.Top"
-"Proof.P256" = "EcdhJac.DbluCertificate EcdhJac.ZadduCertificate"
 "Proof.Poly1305" = "BlocksScratch Contract Radix26"
 "Proof.Rsa" = """
 Contract KeyMath X86_64.CTBase X86_64.CvCT X86_64.CvCTCode X86_64.CvCTMain X86_64.CvCheck
 X86_64.CvCode X86_64.CvFail X86_64.CvHead X86_64.CvLoad X86_64.CvMain X86_64.CvStore X86_64.InvLaw
 X86_64.Loops X86_64.Pieces X86_64.PrivCtx X86_64.PrivFrame"""
-"Proof.Sha1" = "AArch64.Shared Contract PostOut"
 "Proof.Sha256" = """
-AArch64.Shared Contract Digest PostOut Scratch X86_64.Contract X86_64.Lit X86_64.ShaNi.Compress
+Scratch X86_64.Contract X86_64.Lit X86_64.ShaNi.Compress
 X86_64.ShaNi.Spec X86_64.Stream.Md"""
 "Proof.Sha3" = "AArch64.Entry AArch64.Stream.Pad AArch64.Stream.Squeeze Contract Instances PostOut"
 "Proof.Sha512" = """
-AArch64.OneShot AArch64.Shared AArch64.Stream.Digest Digest PostOut Scratch X86_64.Avx2.Lit
+Digest Scratch X86_64.Avx2.Lit
 X86_64.Lit X86_64.Rolled.Lit X86_64.ShaNi.Compress X86_64.ShaNi.Lit X86_64.Stream.Digest"""
 "Proof.Siv" = "Spec"
 "Proof.Variants" = "AesGcm.X86_64.AesNiPclmulAvx AesGcm.X86_64.VaesVpclmul"
 "Proof.Weierstrass" = """
-AArch64.Forward.ArithmeticJacHead AArch64.JacWindowEntry AArch64.JacWindowSum
-AArch64.JointFixedDigit AArch64.JointFixedDigitTiming AArch64.NafArithmeticTiming AArch64.NafDigit
-AArch64.NafEntry AArch64.NafEntryTiming AArch64.PubNaf.Cache AArch64.PubNaf.Digit
+AArch64.PubNaf.Cache AArch64.PubNaf.Digit
 AArch64.PubNaf.DigitTiming AArch64.PubNaf.State AArch64.PubNaf.TableCoZ AArch64.PubNaf.Wide
 AArch64.PubNaf.WideInit AArch64.PubNaf.WidePrep AArch64.PubNaf.WideTiming
 AArch64.PubNaf.WindowTiming AArch64.WinJStep AArch64.Window CheckPointContract InverseContract
@@ -159,7 +153,6 @@ Ctr32.scalar Ctr32.scalarTo ExpandKey.scalar Blocks.encScalar Blocks.decScalar""
 sealCode openToW openToCodeP openToP sealGatherCode sealGatherW sealGatherCodeP sealGatherP"""
 "Impl.Bignum.X86_64.MontFn" = "mulBase"
 "Impl.ChaCha20.X86_64.Callee" = "Callee.ssse3"
-"Impl.EcKey.P256.AArch64" = "compressP256 decompressP256"
 "Impl.EcKey.P384.AArch64" = "compressP384 decompressP384"
 "Impl.Ecdh.P384.AArch64" = "AArch64.exchangeP384 Fn.exchangeP384"
 "Impl.Ecdh.X86_64" = "mulQJ4 exchangeJ4"
@@ -351,7 +344,6 @@ publicKeyP256Erased publicKeyP256Erased.lit pk_inlineOk pk_x86 pk_ct pk_verified
 publicKey_scrubbed publicKey_spSafe"""
 "Proof.Ecdh.AArch64.Main" = "exchangeWithWindow_ok exchange_ok"
 "Proof.Ecdh.AArch64.Window" = "winAddOk winMulWith_ok winMul_ok winPowWith_ok winPow_ok"
-"Proof.Ecdh.AArch64.WithMul" = "exchangeWith_eq' exchangeWithX_ok' exchangeWith_ok'"
 "Proof.Ecdh.X86_64.Main" = "exchange_ok"
 "Proof.Ecdh.X86_64.MulJ4" = "winMulJ_ok mulPowJ4_ok mulQJ4_ok"
 "Proof.Ecdh.X86_64.MulOk" = "mulQ_ok"
@@ -365,12 +357,9 @@ exchange_scrubbed exchange_spSafe"""
 "Proof.Ecdh.X86_64.WinJac" = "recodeJ_lt"
 "Proof.Ecdh.X86_64.WinJacA" = "mulQJA_ok"
 "Proof.Ecdh.X86_64.Window" = "winXQ winMul_ok mulPow_ok"
-"Proof.Ecdsa.AArch64.BoothContract" = "booth_sign_a64"
-"Proof.Ecdsa.AArch64.BoothTiming" = "booth_sign_ct"
 "Proof.Ecdsa.AArch64.CombLays" = "combAddOk"
 "Proof.Ecdsa.AArch64.Main" = "combCorrect stage₂ stage₄ signWith_ok signWith_keep sign_ok"
 "Proof.Ecdsa.AArch64.P384.Verified" = "sign_a64"
-"Proof.Ecdsa.AArch64.Verified" = "pre_of"
 "Proof.Ecdsa.Rfc6979.Bytes" = "rlenR bits2octets_short rlenQ"
 "Proof.Ecdsa.Verify.AArch64.JacPrefix" = "bits_combReady verifyPrefix_ok verify_public_ctWithWindow"
 "Proof.Ecdsa.Verify.AArch64.Main" = "verifyWithWindow_ok verify_ok"
@@ -488,12 +477,6 @@ keyGen1024_wiped keyGen1024_scrubbed keyGen1024_public keyGen1024_spSafe encapsH
 encapsH1024_scrubbed encapsH1024_public encapsH1024_spSafe encaps1024_wiped encaps1024_scrubbed
 encaps1024_public encaps1024_spSafe decaps1024_wiped decaps1024_scrubbed decaps1024_public
 decaps1024_spSafe"""
-"Proof.Pbkdf2.Md.AArch64.Hashes.Sha256" = "update_scrubbed finalize_scrubbed digest256_scrubbed"
-"Proof.Pbkdf2.Md.AArch64.Hashes.Sha512" = """
-Sha1.update_scrubbed Sha1.finalize_scrubbed digest_scrubbed finalize224_scrubbed digest224_scrubbed
-Sha224.variant Sha512.update_scrubbed Sha512.finalize_scrubbed digest512_scrubbed
-finalize384_scrubbed digest384_scrubbed finalize512_256_scrubbed digest512_256_scrubbed
-finalize512_224_scrubbed digest512_224_scrubbed"""
 "Proof.Pbkdf2.Md.X86_64.Hashes.Sha512" = """
 updFn finFn stream fin384Fn dig384Fn stream384 fin512_256Fn dig512_256Fn stream512_256 fin512_224Fn
 dig512_224Fn stream512_224 updFnS finFnS fin384FnS dig384FnS fin512_256FnS dig512_256FnS
@@ -506,8 +489,6 @@ Compress StreamFnS StreamFnS.scrubbed StreamFnS.spSafeFn StreamFns StreamFns2"""
 "Proof.Poly1305.X86_64.Frame" = "finalize_framed"
 "Proof.Poly1305.X86_64.Scrub" = "initOut finalizeOut init_scrubbed finalize_scrubbed"
 "Proof.Rsa.X86_64.CallMont" = "CallMont.base CallMont.lazyBase CallMont.lazyAdx"
-"Proof.Sha256.AArch64.Stream.Digest" = "shape224"
-"Proof.Sha256.AArch64.Variant" = "finalize224_verified"
 "Proof.Sha256.X86_64.Compress" = """
 Vars var_succ var_succ_zero round_ne₁ round_ne₂ round_ne₃ round_ok schedule_ok var_mem work_ne
 pubRegs_ne RInv rounds_ok ea_at preN_of pre_of Saved saved_bound Common LInv load_eq update_eq vars0
@@ -547,7 +528,6 @@ shani_ok scalar_verified192 shani_verified0"""
 "Proof.Sha512.X86_64.Variant" = "scalar shani"
 "Proof.Variants.AesCtr32.X86_64" = "scalar variants"
 "Proof.Variants.ChaCha20Xor.X86_64" = "ssse3 variants xorVariants"
-"Proof.Variants.MdHash.AArch64" = "sha224 sha224Sha2 sha224Variants variants hashes"
 "Proof.Weierstrass.PointFacts" = "dec_eq"
 "Proof.Weierstrass.X86_64.JointDoubler" = "jacDouble_doubler"
 "Proof.Weierstrass.X86_64.WinJNorm" = """

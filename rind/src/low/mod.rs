@@ -135,10 +135,12 @@ mod generic {
     // key generation and decapsulation, and every operation elsewhere.
     #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod mlkem768_vg;
-    // pyca/verified-garbage's P-256, P-384, and RSA `R² mod n` where they do
-    // not run: armv7 and the portable backend.
-    #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+    // pyca/verified-garbage's P-256 where it does not run: every backend but
+    // x86_64.
+    #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod p256_vg;
+    // pyca/verified-garbage's P-384 and RSA `R² mod n` where they do not run:
+    // armv7 and the portable backend.
     #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
     pub(crate) mod p384_vg;
     #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
@@ -147,10 +149,6 @@ mod generic {
     // backend but x86_64.
     #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod hmac_vg;
-    // pyca/verified-garbage's PBKDF2 where it does not run: every backend
-    // but aarch64's.
-    #[cfg(not(rind_backend = "aarch64"))]
-    pub(crate) mod pbkdf2_vg;
     // ML-KEM arithmetic for the portable backend and x86_64 CPUs without
     // AVX2.
     #[cfg(not(rind_backend = "aarch64"))]

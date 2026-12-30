@@ -166,7 +166,7 @@ end A
             root = pathlib.Path(tmp)
             expected = root / "new"
             expected.mkdir()
-            file = "VgP256.lean"
+            file = "VgP384.lean"
             original = (ROOT / "proofs/Rind/Aarch64/Generated" / file).read_text()
             (expected / file).write_text(original)
             (root / file).write_text(original)
@@ -262,27 +262,6 @@ end A
                 with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong HMAC contract"):
                     render(rows | {key: row | {field: "changed"}})
 
-    def test_pbkdf2_dispatch(self):
-        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-        render = bridges["pbkdf2_linkage"]
-        rows = {}
-        for variant, _, suffix, *_ in bridges["PBKDF2"]:
-            h = variant.lower()
-            rows["aarch64", f"vg_pbkdf2_hmac_{h}{suffix}"] = dict(sig="VG.Spec.Pbkdf2.pbkdf2Sig",
-                pre=f"VG.Spec.Pbkdf2.pbkdf2Pre VG.Spec.Hmac.{h}S 64", post=f"VG.Spec.Pbkdf2.pbkdf2Post VG.Spec.Hmac.{h}S 64")
-        rust = (ROOT / "rind/src/low/aarch64/pbkdf2_vg.rs").read_text()
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            path = pathlib.Path(tmp) / "aarch64/pbkdf2_vg.rs"
-            path.parent.mkdir()
-            render.__globals__["LOW"] = pathlib.Path(tmp)
-            path.write_text(rust)
-            render(rows)
-            for old, new in (("out.len() <= most", "out.len() < most"), ("salt.as_ptr()", "password.as_ptr()"), ("48,", "64,")):
-                self.assertIn(old, rust)
-                path.write_text(rust.replace(old, new, 1))
-                with self.assertRaisesRegex(SystemExit, "PBKDF2 dispatch"):
-                    render(rows)
-
     def test_pointer_swap(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         rust = (ROOT / "rind/src/low/x86_64/hmac_vg.rs").read_text()
@@ -365,17 +344,17 @@ end A
 
     def test_transitive_coverage_does_not_bind_root(self):
         arch = "aarch64"
-        sha512 = "vg_sha512_compress_sha512"
+        helper = "vg_chacha20_block"
         roots = IMPORTER["ROOTS"][arch]
         mine = BINDING["vendored"](arch)
         calls = BINDING["vg_text"](VG, arch)
         covered = BINDING["covered_roots"](arch, ROOT / "proofs/Rind/Aarch64")
         # The existing explicit exceptions are permitted without any binding.
         BINDING["check_roots"](arch, roots, mine, covered)
-        covered.remove(sha512)
-        self.assertIn(sha512, BINDING["reach"](calls, covered))
-        with self.assertRaisesRegex(SystemExit, f"roots lack a direct binding: {sha512}"):
-            BINDING["check_roots"](arch, roots, mine, covered)
+        self.assertIn(helper, BINDING["reach"](calls, covered))
+        self.assertNotIn(helper, covered)
+        with self.assertRaisesRegex(SystemExit, f"roots lack a direct binding: {helper}"):
+            BINDING["check_roots"](arch, [*roots, helper], mine, covered)
 
     def test_import_must_stay_in_scanned_tree(self):
         with tempfile.TemporaryDirectory(prefix="vg-imports-", dir=ROOT / ".tmp") as tmp:

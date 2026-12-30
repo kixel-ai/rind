@@ -51,14 +51,14 @@ example : chacha20_apply_neon_exec := by
 
 -- A curve run is tied to its program, comb table, stack frame and curve.
 open rind.aarch64 in
-example : vg_p256_verify_exec := by
+example : vg_p384_verify_exec := by
   let claim := fun code consts stack =>
-    VgRuns code stack (rind.leakage.verifyHashContract 32 (AArch64.abi.withConsts consts) stack).pre
-      (Spec.Ecdsa.P256.inst.verifyHashContract (AArch64.abi.withConsts consts) stack 1024).post
-  fail_if_success have : claim vg_p256_verify_code vg_p256_verify_consts 0 := vg_p256_verify_runs
-  fail_if_success have : claim vg_p256_verify_code vg_p256_public_key_consts 80 := vg_p256_verify_runs
-  fail_if_success have : claim vg_p256_public_key_code vg_p256_verify_consts 80 := vg_p256_verify_runs
-  exact (show claim vg_p256_verify_code vg_p256_verify_consts 80 from vg_p256_verify_runs)
+    VgRuns code stack (rind.leakage.verifyHashContract 48 (AArch64.abi.withConsts consts) stack).pre
+      (Spec.Ecdsa.P384.inst.verifyHashContract (AArch64.abi.withConsts consts) stack 1024).post
+  fail_if_success have : claim vg_p384_verify_code vg_p384_verify_consts 0 := vg_p384_verify_runs
+  fail_if_success have : claim vg_p384_verify_code vg_p384_public_key_consts 80 := vg_p384_verify_runs
+  fail_if_success have : claim vg_p384_public_key_code vg_p384_verify_consts 80 := vg_p384_verify_runs
+  exact (show claim vg_p384_verify_code vg_p384_verify_consts 80 from vg_p384_verify_runs)
 
 open rind.aarch64 in
 example : vg_p384_public_key_exec := by
@@ -66,9 +66,9 @@ example : vg_p384_public_key_exec := by
     VgRuns code 0 (rind.leakage.publicKeyContract len (AArch64.abi.withConsts consts) 0).pre
       (I.publicKeyContract (AArch64.abi.withConsts consts) 0).post
   let p384 := Spec.EcKey.P384.inst
-  fail_if_success have : claim vg_p384_public_key_code vg_p256_public_key_consts 48 p384 :=
+  fail_if_success have : claim vg_p384_public_key_code vg_p384_verify_consts 48 p384 :=
     vg_p384_public_key_runs
-  fail_if_success have : claim vg_p256_public_key_code vg_p384_public_key_consts 48 p384 :=
+  fail_if_success have : claim vg_p384_verify_code vg_p384_public_key_consts 48 p384 :=
     vg_p384_public_key_runs
   fail_if_success have : claim vg_p384_public_key_code vg_p384_public_key_consts 32 Spec.EcKey.P256.inst :=
     vg_p384_public_key_runs

@@ -27,10 +27,9 @@ PQ = re.compile(r"(^|/)mldsa")
 # ML-DSA kernels only signing and verifying run, not key loading.
 PQ_SIGN_ONLY = re.compile(r"mldsa_(decompose|poly_use_hint|polyz_unpack)|mldsa_pointwise\.rs$")
 
-# What a file under `rind/src/mid` or `rind/src/high` is for, by its stem.
+# What a file under `rind/src/high` is for, by its stem.
 # Anything not listed here is Phase 1: a primitive or encoding a TLS stack
 # reaches. The Phase 2 ones are reached by no TLS handshake.
-MID_PHASE2 = re.compile(r"^(portable/)?pbkdf2_vg\.rs$")
 HIGH_PHASE2 = re.compile(r"^(pbkdf2|hmac_drbg)(\.rs|/)")
 # The ML-DSA keys sit in Phase 1 whole, with the `mid` code that
 # expands and checks them, because their `from_pkcs8` loaders are methods inside
@@ -160,8 +159,6 @@ def classify(f):
             name = "/".join(rest[1:])
             if PQ.search(name):
                 return "1", "`mid`: ML-DSA keys, for their PKCS#8 loaders"
-            if MID_PHASE2.search(name):
-                return "2", "`mid`: KDFs"
             return "1", "`mid`: primitives and constructions"
         if rest[0] == "high":
             name = "/".join(rest[1:])

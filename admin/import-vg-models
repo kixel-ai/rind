@@ -92,9 +92,9 @@ ROOTS = [
     # proofs/Rind/X86_64/VgP384.lean's axioms restate.
     "VerifiedGarbage.Spec.EcKey.P384",
     "VerifiedGarbage.Spec.Ecdsa.Verify.P384",
-    # PBKDF2-HMAC's contracts, over VG's SHA-1, SHA-2, and HMAC specs, which
-    # proofs/Rind/VgPbkdf2.lean proves rind's.
-    "VerifiedGarbage.Spec.Pbkdf2.Generic",
+    # VG's SHA-1, SHA-2, and HMAC specs, which proofs/Rind/VgPbkdf2.lean proves
+    # equal to rind's for SHA-512, Ed25519, and x86_64 HMAC.
+    "VerifiedGarbage.Spec.Hmac.Generic",
     # aarch64 ChaCha20-Poly1305's seal and open: the code (`Prog`) of each
     # as VG registers it, the function as emitted with its cleanup, from
     # VG's `Impl/` and not its proofs, and the contracts checked
@@ -319,10 +319,6 @@ REGISTRATIONS = {
     "hmac_sha384": "HmacSha384",
     "hmac_sha512": "HmacSha512",
     "mlkem768": "MlKem",
-    "pbkdf2_hmac_sha1": "Pbkdf2Sha1",
-    "pbkdf2_hmac_sha256": "Pbkdf2Sha256",
-    "pbkdf2_hmac_sha384": "Pbkdf2Sha384",
-    "pbkdf2_hmac_sha512": "Pbkdf2Sha512",
     "poly1305_update": "Poly1305",
     "rsa_public_precompute": "Rsa",
     "x25519": "X25519",
@@ -401,8 +397,8 @@ def prune(module, data):
         if n != count:
             sys.exit(f"admin/import-vg-models: review the proof edits for {module} at {REV}")
 
-    # PBKDF2 needs the SHA descriptors, not RSA padding or the bundled MD5 variant.
-    if module in {"VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Hash", "VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Hash"}:
+    # PBKDF2/HMAC needs the SHA descriptors, not RSA padding or the bundled MD5 variant.
+    if module == "VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Hash":
         replace(r"^public import VerifiedGarbage\.Spec\.Mgf1$", "public import VgOwned.Spec.ShaHashes")
         replace(r"Spec\.Mgf1\.md5, ")
     if module == "VerifiedGarbage.Spec.Hmac":
@@ -417,12 +413,6 @@ def prune(module, data):
     if module == "VerifiedGarbage.Proof.Hmac.Scratch":
         replace(r"^import VerifiedGarbage\.Proof\.Md5\.Stream\n")
         replace(r"^theorem md5_local .*\n")
-    if module == "VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Hashes.Sha512":
-        replace(r"^(?:public|meta) import VerifiedGarbage\.(?:Proof|Spec)\.Md5\..*\n", count=6)
-        replace(r"(?s)^/-! ### `Pbkdf2\.Md\.AArch64\.Hashes\.Md5.*?^end VG\.Proof\.Pbkdf2\.Md\.AArch64\.Md5\n\nend\n\nend\n\n")
-    if module == "VerifiedGarbage.Proof.Variants.MdHash.AArch64":
-        replace(r"^def md5 : .*\n\n")
-        replace(r"^/-- The implementations of MD5, .*\ndef md5Variants .*\n\n")
 
     # Rind runs ML-KEM's encapsulation only with Keccak on FEAT_SHA3.
     if module in {"VerifiedGarbage.Proof.Variants.Keccak.AArch64", "VerifiedGarbage.Proof.Variants.KeccakX2.AArch64"}:

@@ -34,26 +34,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
     ),
     (
-        "aarch64/vg/vg_pbkdf2_hmac_sha1_sha2.rs",
-        "vg_pbkdf2_hmac_sha1_sha2",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha256_sha2.rs",
-        "vg_pbkdf2_hmac_sha256_sha2",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha384_sha512.rs",
-        "vg_pbkdf2_hmac_sha384_sha512",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha512_sha512.rs",
-        "vg_pbkdf2_hmac_sha512_sha512",
-        DISPATCHED,
-    ),
-    (
         "x86_64/mlkem768_vg.rs",
         "vg_keccak_squeeze_scratch_avx512",
         "a test, which only VG's key generation calls, by its own convention",

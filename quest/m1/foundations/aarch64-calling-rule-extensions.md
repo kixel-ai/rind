@@ -30,7 +30,6 @@ The old model gave every CPU SHA-3, SHA-512, SVE2 and the rest. #2779 narrowed t
 
 - A wrapper that takes a token gets that row, as SHA-1's, SHA-256's, SHA-512's and the SVE2 ChaCha20's do.
 - Some take none, such as AES's block functions, whose key type only a token builds. There the `# Safety` section must name the token as what the caller promises, which the generator matches word for word, as `allowed` already does for SHA-1's block count. This leaves the key types' layout alone.
-- `Pbkdf2` checks a token in each constructor and drops it, and its safe `derive` calls all four routines. Give each routine an `unsafe` wrapper with such a section. Its variants cannot hold the token instead, since the constructors return a `&'static Self`.
 - With neither, `features` stays empty. The proof then fails if the code uses an extension, so a forgotten check cannot pass.
 - The table is trusted text. Keep it in one place, and have the generator refuse a token `cpu.rs` does not define.
 

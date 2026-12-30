@@ -236,9 +236,7 @@ rind.aarch64.kdf.recipient_open_panic_free
 rind.aarch64.kdf.recipient_open_separate_spec
 rind.aarch64.kdf.schedule_spec
 rind.aarch64.kdf.sealing_step_spec
-rind.aarch64.kdf.secret_derive_spec
 rind.aarch64.kdf.secret_new_spec
-rind.aarch64.kdf.secret_verify_spec
 rind.aarch64.kdf.sender_seal_separate_spec
 rind.aarch64.kdf.shared_secret_dh_spec
 rind.aarch64.kdf.shared_secret_kem_spec
@@ -275,7 +273,6 @@ rind.aarch64.mlkem_encapsulation_key_new_panic_free
 rind.aarch64.mont_mul_spec
 rind.aarch64.mont_products
 rind.aarch64.mont_sqr_spec
-rind.aarch64.p256Vg
 rind.aarch64.p256_agree_panic_free
 rind.aarch64.p256_ecdsa_from_pkcs8_panic_free
 rind.aarch64.p256_ecdsa_from_scalar_and_public_key
@@ -333,7 +330,6 @@ rind.aarch64.p521_from_sec1_panic_free
 rind.aarch64.p521_signing_pkcs8_panic_free
 rind.aarch64.p521_signing_scalar_panic_free
 rind.aarch64.p521_signing_sec1_panic_free
-rind.aarch64.pbkdf2Runs
 rind.aarch64.pmull.ghash_table_new_spec
 rind.aarch64.poly_simd.Unbounded.mac_spec
 rind.aarch64.private_op_spec
@@ -446,18 +442,11 @@ rind.aarch64.vg_chacha20_poly1305_open_neon_ct
 rind.aarch64.vg_chacha20_poly1305_open_sve2_ct
 rind.aarch64.vg_chacha20_poly1305_seal_neon_ct
 rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct
-rind.aarch64.vg_ec_p256_public_key_ct
 rind.aarch64.vg_ec_p384_public_key_ct
-rind.aarch64.vg_ecdh_p256_ct
-rind.aarch64.vg_ecdsa_p256_verify_ct
 rind.aarch64.vg_ecdsa_p384_verify_ct
 rind.aarch64.vg_mlkem768_check_ek_ct
 rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct
 rind.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct
-rind.aarch64.vg_pbkdf2_hmac_sha1_sha2_ct
-rind.aarch64.vg_pbkdf2_hmac_sha256_sha2_ct
-rind.aarch64.vg_pbkdf2_hmac_sha384_sha512_ct
-rind.aarch64.vg_pbkdf2_hmac_sha512_sha512_ct
 rind.aarch64.vg_rsa_public_precompute_ct
 rind.aarch64.vg_sha512_compress_sha512_ct
 rind.aarch64.x25519_agree_panic_free
@@ -1042,6 +1031,7 @@ rind.portable.hmac_update_spec
 rind.portable.kdf.derive_spec
 rind.portable.kdf.expand_hmac_spec
 rind.portable.kdf.prk_new_fill
+rind.portable.kdf.secret_new_spec
 rind.portable.kdf.verify_spec
 rind.portable.mldsa44_from_pkcs8_panic_free
 rind.portable.mldsa44_from_secret_key_panic_free
@@ -1347,6 +1337,7 @@ rind.x86_64.kdf.recipient_open_separate_spec
 rind.x86_64.kdf.salt_extract_spec
 rind.x86_64.kdf.schedule_spec
 rind.x86_64.kdf.sealing_step_spec
+rind.x86_64.kdf.secret_new_spec
 rind.x86_64.kdf.sender_seal_separate_spec
 rind.x86_64.kdf.shared_secret_dh_spec
 rind.x86_64.kdf.shared_secret_kem_spec

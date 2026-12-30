@@ -1,7 +1,6 @@
 module
 public import Rind.Core.Fmt
 public import Rind.X86_64.Kdf.Types
--- aarch64: public import Rind.Aarch64.Kdf.AssemblyExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -25,33 +24,9 @@ opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.
   T → Result T
 -- COPY-END not-portable
 
--- COPY-BEGIN not-aarch64: aarch64 translates `mid::pbkdf2_vg`
-/-! PBKDF2 on pyca/verified-garbage's routine (`mid::pbkdf2_vg`), which no CPU
-of this target runs, left opaque. -/
-
-/-- `pbkdf2_vg::Key::new`. -/
-opaque mid.pbkdf2_vg.Key.new (algorithm : mid.pbkdf2_vg.Algorithm) (secret : Slice Std.U8) :
-    Result (Option mid.pbkdf2_vg.Key)
-
-/-- `pbkdf2_vg::Key::derive`. -/
-opaque mid.pbkdf2_vg.Key.derive (self : mid.pbkdf2_vg.Key)
-    (iterations : core.num.nonzero.NonZero Std.U32 core.num.niche_types.NonZeroU32Inner)
-    (salt out : Slice Std.U8) :
-    Result ((core.result.Result Unit error.Error) × (Slice Std.U8))
-
-/-- `pbkdf2_vg::Key::verify`. -/
-opaque mid.pbkdf2_vg.Key.verify (self : mid.pbkdf2_vg.Key)
-    (iterations : core.num.nonzero.NonZero Std.U32 core.num.niche_types.NonZeroU32Inner)
-    (salt previously_derived : Slice Std.U8) :
-    Result (Option (core.result.Result Unit error.Error))
-
-/-- `pbkdf2_vg::Key::key_bytes`. -/
-opaque mid.pbkdf2_vg.Key.key_bytes (self : mid.pbkdf2_vg.Key) : Result (Slice Std.U8)
-
 /-- `ZeroableRef::get`, which panics only on a wiped value, and only a drop
 wipes one: its value. -/
 def low.generic.zeroise.ZeroableRef.get {T : Type} (x : T) : Result T := ok x
--- COPY-END not-aarch64
 
 /-! The header and AEAD models, lifted into what this translation calls them
 in. Each lift is what the Rust does: `key_len` is pure.

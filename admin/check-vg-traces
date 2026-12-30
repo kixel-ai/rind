@@ -92,7 +92,6 @@ TRACED = {
             "vg_mlkem768_encaps_x2_sha3_keccak_sha3",
             "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
         ],
-        "high::pbkdf2::tests::ct_qemu_pbkdf2": ["vg_pbkdf2_hmac_sha384_sha512", "vg_pbkdf2_hmac_sha512_sha512"],
         "high::hmac::tests::ct_qemu_hmac_sha512_vg": ["vg_sha512_compress_sha512"],
     },
 }
@@ -110,10 +109,7 @@ CTGRIND = {
     },
     "aarch64": {
         "low::aarch64::chacha20::test::paths_match": ["vg_chacha20_init", "vg_chacha20_apply_neon"],
-        "high::agreement::tests::loads_in_constant_time": ["vg_ec_p256_public_key"],
-        "low::aarch64::p256_vg::tests::matches_wycheproof": ["vg_ecdh_p256"],
         "low::aarch64::p384_vg::tests::derives": ["vg_ec_p384_public_key"],
-        "high::pbkdf2::tests::secret_password": ["vg_pbkdf2_hmac_sha1_sha2", "vg_pbkdf2_hmac_sha256_sha2"],
     },
 }
 
@@ -123,7 +119,7 @@ PUBLIC = {
         "vg_mlkem768_check_ek", "vg_mlkem768_check_ek_avx2", "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma",
         "vg_ecdsa_p384_verify_avx2", "vg_ed25519_verify_avx2_ifma", "vg_rsa_public_precompute_adx",
     },
-    "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
+    "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
 }  # fmt: skip
 # Each routine whose trace was retired, by its leakage theorem, which
 # benchmarks/lean-proofs/ must record as resting on nothing unaudited.

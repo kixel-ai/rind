@@ -486,11 +486,10 @@ call, and the X25519 exchange and Ed25519 verification among them re-encoded for
 Montgomery product they call, its RSA `R² mod n` for a public modulus on x86_64 with BMI2 and
 ADX and on aarch64, its ML-KEM-768 encapsulation key check and encapsulation on x86_64 and on
 Apple's aarch64 cores with the SHA-3 instructions, and key generation and decapsulation on x86_64 with
-AVX-512, its aarch64 PBKDF2 over HMAC-SHA1 and HMAC-SHA256 with the crypto extension and over
-HMAC-SHA384 and HMAC-SHA512 with the SHA-512 instructions, its aarch64 SHA-384/512 block
+AVX-512, its aarch64 SHA-384/512 block
 function for the SHA-512 instructions, its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup for
-AVX-512 with AVX-512 FP16, and its P-256 public key derivation, ECDH, and ECDSA verification on
-x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its
+AVX-512 with AVX-512 FP16, its P-256 public key derivation, ECDH, and ECDSA verification on
+x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and its
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
 runs on Zen 5 for long messages, and its x86_64 AES-CTR with AVX2 and VAES, which rind runs
@@ -519,7 +518,7 @@ owns the code, and every rind proof resting on it is unaudited (?), never ✓, a
 routine's machine code meets its contract (RFC 8439's for ChaCha20-Poly1305, RFC 7748's and RFC
 8032's for X25519 and Ed25519, FIPS 203's for ML-KEM-768, SEC 1's, SP 800-56A's, and FIPS
 186-5's for P-256's public keys, ECDH, and ECDSA verification, SEC 1's and FIPS 186-5's for
-P-384's public keys and ECDSA verification, RFC 8018's for PBKDF2, FIPS 180-4's for the
+P-384's public keys and ECDSA verification, FIPS 180-4's for the
 SHA-384/512 block function, SP 800-38D's for AES-GCM, SP 800-38A's for AES-CTR and AES-CBC
 decryption), is memory safe, and takes the same branches and memory addresses whatever its
 secrets (but for whether ChaCha20-Poly1305's or AES-GCM's open authenticated, which their
@@ -548,16 +547,14 @@ Apple's aarch64 cores with the SHA-3 instructions, and key generation and decaps
 AVX-512), and uses its aarch64 SVE2 and NEON and its x86_64 AVX-512 IFMA ChaCha20-Poly1305's
 and proves rind's AEAD API around them, HChaCha20 over HACL*'s rounds included, which earns a
 ?, on aarch64 at every length with SVE2 and without it at the lengths the NEON routines run,
-and on x86_64 at the lengths that run the IFMA routines. It uses those of its P-256 routines
-and proves rind's P-256 ECDH and ECDSA around them, which earns a ?, and those of its P-384
+and on x86_64 at the lengths that run the IFMA routines. It uses those of its x86_64 P-256 routines
+and proves rind's x86_64 P-256 ECDH and ECDSA around them, which earns a ?, and those of its P-384
 routines and proves rind's P-384 key generation and ECDSA around them, which earns a ?. It
 uses that of its aarch64 SHA-384/512 block function, which is internal to VG, so its contract
 is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it,
 around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key
 setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be
-the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
-proves rind's key setup, derivation, and verification around them, whose hash of a secret past
-a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of
+the one `HmacKey::new` computes. It uses those of
 its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust

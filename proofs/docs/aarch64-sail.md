@@ -212,8 +212,8 @@ and attached callee. The standalone tool computes branch displacements,
 cold arm offsets and alignment without an assembler. `VgListing.lean` proves
 that this layout is the program. The release sections must match every word and
 every relocation by offset, type, target and addend. The
-fourteen read-only tables must contain the Lean constants. PBKDF2 and
-ML-KEM build their BLR dispatch tables on the stack and in registers.
+nine read-only tables must contain the Lean constants. ML-KEM builds its BLR
+dispatch tables on the stack and in registers.
 For each registration, the function addresses loaded must cover exactly
 its indirect alternatives. The word comparison checks the load, store
 and BLR instructions, including which address goes into each slot.
@@ -355,7 +355,7 @@ VG. They cover the AES instructions' blocks, key schedules, CTR and CBC,
 the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
 `R² mod n`, VPAES, one-pass AES-GCM, aws-lc's NEON ChaCha20-Poly1305, both GHASHes,
-SHA-1 and SHA-256, and VG's SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and
+SHA-1 and SHA-256, and VG's SHA-512, ChaCha20, ChaCha20-Poly1305, and
 P-384. Such a call is `CallDesc.call`,
 `CallDesc.callUsize` for the comparison, which returns a register, or
 `CallDesc.callWith` for VPAES calls that return a status or repeat a pointer,
@@ -380,8 +380,7 @@ statement is:
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the
 build. ADRP, ADD and BL, whose operands the linker fills in, are pieces of their
-own. An ADRP and ADD may load a table's address or a callee's, as PBKDF2 does for
-the functions it calls through a register.
+own. An ADRP and ADD may load a table's address or a callee's.
 
 [Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) turns the rule into the one a
 routine's proof needs. `Sound.sail` takes a function, `Sound.sailBlock` an inline

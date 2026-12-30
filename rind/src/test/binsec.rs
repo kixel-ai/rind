@@ -619,15 +619,19 @@ fn ct_binsec_chacha20_poly1305_neon() {
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_vg_ec() {
-    use crate::low::{p256_vg, p384_vg};
-    let p256 = p256_vg::P256::check().unwrap();
+    use crate::low::p384_vg;
+    #[cfg(rind_backend = "x86_64")]
+    let p256 = crate::low::p256_vg::P256::check().unwrap();
     let p384 = p384_vg::MulBase::check().unwrap();
     let verify = p384_vg::Verify::check().unwrap();
     checked(|| {
-        let d = secret::<32>(1);
-        black_box(p256.public_key(&d));
-        black_box(p256.ecdh(&d, &[2; 65]));
-        black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        #[cfg(rind_backend = "x86_64")]
+        {
+            let d = secret::<32>(1);
+            black_box(p256.public_key(&d));
+            black_box(p256.ecdh(&d, &[2; 65]));
+            black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        }
         black_box(p384.public_key(&secret::<48>(1)));
         black_box(verify.ecdsa_verify(&[2; 97], &[3; 48], &[4; 96]));
     });
