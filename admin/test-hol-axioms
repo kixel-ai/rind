@@ -1249,4 +1249,16 @@ def main():
         sys.exit(1)
 
 
+def flat_forward_tests():
+    callee = {"calling_conv": "sysv64", "unsafe": True, "vis": "", "ret": None}
+    ha.check_flat_forward("pilot", callee, ["res", "scalar"], ["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;4]", "res:*mut[u64;8],scalar:*const[u64;4]")
+    for args, signature in ((["scalar", "res"], "res:*mut[u64;8],scalar:*const[u64;4]"), (["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;8]")):
+        try:
+            ha.check_flat_forward("pilot", callee, args, ["res", "scalar"], signature, "res:*mut[u64;8],scalar:*const[u64;4]")
+        except ha.Untranslatable:
+            continue
+        raise SystemExit("flat wrapper negative test passed invalid forwarding")
+
+
+flat_forward_tests()
 main()

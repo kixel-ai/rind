@@ -189,6 +189,11 @@ def routines():
                             continue
                         assert source or not sourced, (file, line)
                         if source:
+                            if '#[unsafe(naked)]' in text:
+                                assert arch == "x86_64" and name == module == Path(source).name
+                                name += "_asm"
+                                assert f'unsafe extern "sysv64" fn {name}(' in text
+                                inline = False
                             yield arch, f"rind::low::{arch}::{module}::{name}", source, inline
                         source, inline, wrapper = None, True, None
 
@@ -753,6 +758,21 @@ def named(routine, path, name):
     return routine is None or routine in (name, path, fn, fn.removesuffix("_unchecked"))
 
 
+def compare_s2n(arch, path, source, code, data):
+    proof = proven(arch, source)
+    if not path.endswith("_asm"):
+        return compare(arch, proof, code, data)
+    # No changes to landing pads, local calls, displacements or returns.
+    if len(proof) != len(code):
+        raise Check(f"{len(code)} instructions instead of {len(proof)}")
+    for i, (p, r) in enumerate(zip(proof, code)):
+        if p.data != r.data:
+            raise Check(f"instruction {i}: {fmt(p)} proven, {fmt(r)} in rind")
+        if p.reloc or r.reloc:
+            relocated(i, p, r, data)
+    return set()
+
+
 def built_routines(out):
     """Each s2n-bignum routine whose code in rind's release build the check
     compares: not one LLVM may inline, whose inlined copies no symbol marks,
@@ -760,7 +780,7 @@ def built_routines(out):
     calls since it is never inlined. `admin/apple-bytes` compares one only
     Apple's build holds."""
     for arch, path, source, inline in routines():
-        if not inline and not os.path.exists(os.path.join(out, arch, os.path.basename(source) + ".absent")):
+        if not inline and (path.endswith("_asm") or not os.path.exists(os.path.join(out, arch, os.path.basename(source) + ".absent"))):
             yield arch, path, source
 
 
@@ -778,7 +798,7 @@ def inventory(out):
             cell += "; not in the Linux build"
         module, fn = path.split("::")[-2:]
         # A checking wrapper's routine, by the wrapper's name.
-        fn = fn.removesuffix("_unchecked")
+        fn = fn.removesuffix("_unchecked").removesuffix("_asm")
         cells.setdefault(fn if module == fn else f"{module}::{fn}", {})[arch] = cell
     rows = ["| Function | x86_64 | aarch64 |", "|---|---|---|"]
     for fn in sorted(cells):
@@ -820,6 +840,9 @@ def check_clobbers(routine=None):
     for arch, path, source, _ in routines():
         if not named(routine, path, os.path.basename(source)):
             continue
+        # Whole functions obey the ABI, checked by hol-axioms and asm_call!.
+        if path.endswith("_asm"):
+            continue
         try:
             if not clobbers(arch, path, source):
                 print(f"{arch} {os.path.basename(source)}: clobbers bounded only by the ABI")
@@ -842,7 +865,7 @@ def main():
             sys.exit(f"admin/prove-bytes: {error}")
         return
     if args == ["list"]:
-        rows = [(arch, "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
+        rows = [(arch, "s2n" if path.endswith("_asm") else "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
         rows += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
         rows += [
             (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
@@ -885,7 +908,7 @@ def main():
         base = os.path.join(out, arch, name)
         try:
             data = set()
-            diffs = compare(arch, proven(arch, source), built(arch, base + ".bin"), data)
+            diffs = compare_s2n(arch, path, source, built(arch, base + ".bin"), data)
             for _, sym in data:
                 if Path(base + ".bin.data", sym).read_bytes() != constant_data(source):
                     raise Check(f"{sym} differs from {source}.S's constant data")
