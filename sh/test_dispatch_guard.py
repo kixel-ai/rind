@@ -137,6 +137,8 @@ class Guard(unittest.TestCase):
             call = parsed(".github/workflows/weekly.yml")["jobs"][name]["with"]
             for event, ref in (("schedule", MAIN), ("workflow_dispatch", BRANCH), ("push", BRANCH)):
                 expected = whole if name != "bench" or event != "schedule" else whole - {"legacy"} | {"gate"}
+                if name == "ctgrind":
+                    expected = whole - {"build"}  # nightly.yml's.
                 self.assertEqual(self.ran(workflow, context("weekly", event, ref, **call)), expected, (name, event))
 
     def test_prove_on_push(self):
@@ -198,7 +200,7 @@ class Check(unittest.TestCase):
             ("prove", "        if: ${{ !inputs.mode &&", "        if: ${{ !inputs.called &&", "no step of"),
             ("ctgrind", "name: ctgrind\n", "name: constant time\n", None),
             ("fuzz", "&& format('-{0}', github.run_id)", "&& 'x'", "a run it refuses can cancel another"),
-            ("ctgrind", "(needs.select.result == 'skipped' ||", "(!inputs.jobs ||", "build can run after select fails"),
+            ("ctgrind", "(needs.select.result == 'skipped' &&", "(!inputs.jobs &&", "build can run after select fails"),
         ]:
             status, errors = self.check(name, old, new)
             self.assertEqual(status, 1 if error else 0, (name, old, errors))

@@ -82,4 +82,3 @@ All children are gated behind this epic's `## Required` prerequisites (hot-tier 
 
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - pre-1.0 API cleanup epic whose audit confirmed zero breaking C-ABI blockers
 - [Route GcmSealer through the existing stitched VAES and AArch64 PMULL kernels](/quest/m5/speed/gcm-sealer-stitched-kernels.md) - improves streaming AES-GCM throughput inherited by `rind-c` and `rind-openssl-provider`
-- [Promote deterministic CT checks and secret-path coverage off weekly-only](/quest/m0/ct-pr-and-nightly-gate.md) - CT manifest and nightly `ctgrind` infrastructure extended to C callers

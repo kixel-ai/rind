@@ -236,7 +236,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   replays the native corpus. The portable backend also replays its own corpus
   and fuzzes `kx`, `sign`, `verify`, `kem` and `symmetric_kdf` for three minutes each.
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
-- **ctgrind** (`admin/ctgrind`, weekly, in release builds) runs the unit tests under valgrind, failing on
+- **ctgrind** (`admin/ctgrind`, in release builds, nightly on x86_64 and aarch64
+  Linux, and weekly on their denied CPU tiers and the other targets) runs the
+  unit tests under valgrind, failing on
   a branch or address that depends on a marked secret. It sees only the paths
   the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
   SHA extensions, or ARM's crypto extension and SHA3; and it sees no
@@ -246,10 +248,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   secrets, so they see only a difference between those two, in the calls their
   tests mark.
 - **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
-  every value of its secrets at once, on x86_64, aarch64, and the portable
-  backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
-  AVX-512, or aarch64's crypto extension and SHA3, it
-  does not run on armv7, and its lifter misses a secret branch whose two
+  every value of its secrets at once, nightly on x86_64 and aarch64, and weekly
+  on the portable backend. No pull request runs it. Its public inputs are
+  fixed, it cannot decode AES-NI, VAES, AVX-512, or aarch64's crypto extension
+  and SHA3, it does not run on armv7, and its lifter misses a secret branch whose two
   sides are empty. Under `#[cfg(all(test, not(rind_ctgrind)))]`,
   `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
   `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
@@ -283,6 +285,12 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   time from the traces requires data-independent instruction timing.
   `admin/ct-binsec --check` checks the wrapper contracts.
   `admin/check-vg-traces` checks trace coverage and SDE shard assignments.
+- **The constant-time manifest** (`COVERED` in `admin/constant_time.py`), on
+  every pull request that changes rind, names the check of each item `rind`
+  exports and each module of `rind/src/{high,aead}`, or that it takes no
+  secret. A new one with no entry fails, and so does a deleted harness. It
+  shows that a check exists, not that it reaches every path: a new path in a
+  listed primitive still needs review.
 - **The Marvin timing test** (`admin/timing`, by hand on a quiet host) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical and times
   nothing else: rind schedules no dudect, whose noise on

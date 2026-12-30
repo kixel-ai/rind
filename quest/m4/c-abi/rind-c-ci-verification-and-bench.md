@@ -6,7 +6,7 @@ Put `rind-c` under the full scheduled CI, symbolic CT, sanitizer, release-ELF, f
 
 - **Symbolic & dynamic CT CI over C callers (`admin/ct-binsec`, `admin/ctgrind`, `admin/ct-vartime`):**
   - Add `admin/ct-binsec` symbolic constant-time harnesses covering `rind-c`'s secret-handling FFI entrypoints (tracing the C-to-Rust wrapper boundary on BINSEC-decodable paths and closing `AGENTS.md`'s `admin/ct-binsec` requirement for new secret-handling paths).
-  - Wire `rind-c/tests/ctgrind_c.c` (introduced in Waves 1–2, including its negative `rind_c_planted_leak` test) and `admin/ct-vartime` on release `librind_c.so` into `admin/ctgrind`, `admin/constant_time.py`'s CT coverage manifest (from [ct-pr-and-nightly-gate](/quest/m0/ct-pr-and-nightly-gate.md)), and `.github/workflows/ctgrind.yml`.
+  - Wire `rind-c/tests/ctgrind_c.c` (introduced in Waves 1–2, including its negative `rind_c_planted_leak` test) and `admin/ct-vartime` on release `librind_c.so` into `admin/ctgrind`, `admin/constant_time.py`'s CT coverage manifest (`COVERED`), and `.github/workflows/ctgrind.yml`.
 - **ASan + UBSan + LSan over C callers:**
   - Compile the `rind-c` C test suites with `clang -fsanitize=address,undefined -fno-omit-frame-pointer` linked against `-Zsanitizer=address` `librind_c` (`ASAN_OPTIONS=detect_leaks=1`), exercising every handle lifecycle (including `key_free` before and after streaming `Sealer`/`Signer`/`Verifier` free), hostile pointers/lengths/overlaps, and error paths with zero leaks, OOB/UAF, or C UB. Wire into `.github/workflows/sanitizers.yml`.
 - **Release-ELF drop-zeroing, symbol-allowlist, and header-drift gates:**
@@ -44,6 +44,5 @@ Non-goals: benchmarking or verifying `rind-openssl-provider` and `rind-libcrypto
 ## Related
 
 - [Proven C ABI, OpenSSL 3 provider, and BoringSSL drop-in](/quest/m4/c-abi/README.md) - epic specifying the C-ABI verification and benchmark bar
-- [Promote deterministic CT checks and secret-path coverage off weekly-only](/quest/m0/ct-pr-and-nightly-gate.md) - coordinates CT manifest and nightly `ctgrind`/`ct-binsec` CI
 - [Ship OpenSSL 3.5+ OSSL_PROVIDER backed by rind-c](/quest/m4/c-abi/openssl-3-provider.md) - parallel Wave 3 OpenSSL 3 provider
 - [Ship BoringSSL-compatible libcrypto hot-path drop-in backed by rind-c](/quest/m4/c-abi/boringssl-libcrypto-dropin.md) - parallel Wave 3 BoringSSL drop-in

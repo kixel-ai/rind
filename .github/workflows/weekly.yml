@@ -1,9 +1,9 @@
 name: weekly
 
-# The suites too long for nightly.yml, and the legs of `build` and `sanitizers`
-# it leaves out, each on its own cron through the
-# weekend (UTC). A failure alerts and holds no promotion. Each cron names one
-# job, whose `if:` repeats it (sh/test_nightly.py).
+# The suites too long for nightly.yml, and the legs of `build`, `ctgrind` and
+# `sanitizers` it leaves out, each on its own cron through the weekend (UTC).
+# A failure alerts and holds no promotion. Each cron names one job, whose
+# `if:` repeats it (sh/test_nightly.py).
 #
 # The crons start hours apart, since the suites on hosted runners share the
 # organization's cap of 60 jobs, and at a minute no other workflow's cron
@@ -51,6 +51,7 @@ jobs:
     uses: ./.github/workflows/ctgrind.yml
     with:
       called: true
+      tier: weekly
 
   bench:
     if: github.event.schedule == '23 12 * * 6' || inputs.suite == 'bench'

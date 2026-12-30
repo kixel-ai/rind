@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--exact] [filter...]
+# Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--jobs N] [--exact] [filter...]
 #        admin/ct-binsec --check
 #
 # The symbolic constant-time check (see `rind/src/low/ct_binsec.rs`). For
@@ -25,12 +25,16 @@
 # around it on a CPU without that routine's features, though not without
 # those of the code the region runs natively, such as P-256's ADX.
 #
+# Each region is a process of its own, so `--jobs` of them, 4 unless given,
+# run at once.
+#
 # Run it as `sh/subshell.sh binsec -- admin/ct-binsec`. `--check`, which
 # `just ci` runs, builds and explores nothing: it runs the self-tests and
 # compares `CONTRACTS` with the routines `admin/import-vg` imports and the
 # wrapper tests in rind's source.
 
 import argparse, functools, json, os, pathlib, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # What gdb runs in the test: stop at the region, make the thread's stack
 # readable, dump the process, record each value the region declassifies,
@@ -1126,16 +1130,37 @@ def findings(exe, core, log):
     return ["{} {}: {}".format(addr, what, w) for (addr, what), w in zip(found, where)]
 
 
+def report(exe, name, target, timeout):
+    """Checks `name`'s region, and returns whether its verdict is the one it
+    should have, and the lines that say so."""
+    with tempfile.TemporaryDirectory() as tmp:
+        start = time.monotonic()
+        verdict, log, core = check(exe, name, target, timeout, tmp)
+        stats = re.findall(r"\[checkct:info\] (.*)", log)
+        stats.append("{:.0f} s".format(time.monotonic() - start))
+        ok = verdict == ("insecure" if is_planted(name) else "secure")
+        lines = ["{} {}: {}; {}".format("ok  " if ok else "FAIL", name, verdict, "; ".join(stats))]
+        if not ok:
+            lines += ["    " + finding for finding in findings(exe, core, log)]
+            if verdict != "insecure":
+                lines += ["    " + line for line in log.splitlines()[-40:]]
+        return ok, lines
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", default=None)
     # A search cut short at this many seconds is incomplete, so it fails.
     parser.add_argument("--timeout", type=int, default=None)
+    # The CPUs of a hosted runner, and of one `quest gate` slot.
+    parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--exact", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("filter", nargs="*", default=[""])
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     test_umaxp()
     test_rip_relative_stubs()
     check_contracts()
@@ -1150,26 +1175,22 @@ def main():
     if all(is_planted(n) for n in names):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
 
-    failed = False
-    for name in names:
-        with tempfile.TemporaryDirectory() as tmp:
-            start = time.monotonic()
-            verdict, log, core = check(exe, name, target, args.timeout, tmp)
-            stats = re.findall(r"\[checkct:info\] (.*)", log)
-            stats.append("{:.0f} s".format(time.monotonic() - start))
-            if is_planted(name):
-                ok = verdict == "insecure"
-            else:
-                ok = verdict == "secure"
-            print("{} {}: {}; {}".format("ok  " if ok else "FAIL", name, verdict, "; ".join(stats)))
-            if not ok:
-                failed = True
-                for finding in findings(exe, core, log):
-                    print("    " + finding)
-                if verdict != "insecure":
-                    for line in log.splitlines()[-40:]:
-                        print("    " + line)
-    sys.exit(failed)
+    # Cached here once, rather than by every first thread at the same time.
+    disassembly(target, exe)
+    failed = 0
+    with ThreadPoolExecutor(args.jobs) as pool:
+        runs = [pool.submit(report, exe, name, target, args.timeout) for name in names]
+        try:
+            for run in as_completed(runs):
+                ok, lines = run.result()
+                failed += not ok
+                print("\n".join(lines))
+        except BaseException:
+            # `dump` exits on a region it cannot start: start no other.
+            pool.shutdown(cancel_futures=True)
+            raise
+    print(f"ct-binsec: {len(names) - failed} of {len(names)} regions as expected")
+    sys.exit(failed > 0)
 
 
 main()
