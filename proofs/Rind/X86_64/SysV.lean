@@ -61,6 +61,7 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
 /-- The registers a System V function may change. -/
 def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]
 
+section
 variable {α : Type} [Layout α] (d : CallDesc α)
 
 /-- What Rust leaves for the code in memory alone, each with its address. -/
@@ -108,5 +109,23 @@ only whether the result is zero: Lean allows a 32-bit `usize`, which cannot
 equal every register. -/
 def CallDesc.usize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) : Call I Usize :=
   ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
+
+end
+
+/-- Code whose Rust declaration returns `ρ` leaves it in the low bits of `rdx` and `rax`,
+`rdx` above `rax`. System V leaves the bits above `ρ`'s own unspecified, so `read` drops them. -/
+class Returns (ρ : Type) where
+  read : BitVec 128 → ρ
+
+instance : Returns Unit := ⟨fun _ => ()⟩
+instance {ty : UScalarTy} : Returns (UScalar ty) := ⟨fun x => ⟨x.setWidth ty.numBits⟩⟩
+instance {ty : IScalarTy} : Returns (IScalar ty) := ⟨fun x => ⟨x.setWidth ty.numBits⟩⟩
+
+/-- `CallDesc.call` for code that returns a `ρ` or writes a buffer Rust drops. Rust's result
+is `value` of the buffers' final contents and that `ρ`. -/
+def CallDesc.callWith {α β ρ : Type} [Layout β] [Returns ρ] (rust : Result α) (code : Prog I)
+    (d : CallDesc β) (value : β → ρ → α) : Call I α :=
+  ⟨rust, code, Entry d, Frame d, fun s u r =>
+    ∃ b, d.Returned s.vg.gpr u.vg.mem b ∧ r = value b (Returns.read (u.vg.gpr .rdx ++ u.vg.gpr .rax))⟩
 
 end rind.x86_64.sysv

@@ -137,5 +137,4 @@ Kernel-checked:
 ## Related
 
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over release words and `SailRun`/`SailBlock`/`CallsRun`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses

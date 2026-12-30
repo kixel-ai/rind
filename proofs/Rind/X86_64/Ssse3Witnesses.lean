@@ -102,7 +102,7 @@ private theorem layout : setup.Valid := by
       (fun | .rdi => 1024 | .rsi => 128 | .rdx => 4096 | .r8 => 48 | _ => 0) 0 0 i hi
   have limits : ∀ r ∈ setup.changes, 4096 ≤ r.base.toNat ∧ r.base.toNat + r.len ≤ 131072 := by
     decide +kernel
-  refine ⟨⟨⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, ?_, tab,
+  refine ⟨⟨⟨rfl, rfl⟩, by decide, rfl, ⟨240, le_rfl, by decide⟩, ⟨⟨4336, 4⟩, by decide, by decide⟩, ?_, tab,
     fun r hr => apart (limits r hr).1 (limits r hr).2⟩,
     ⟨⟨⟨by decide, by decide +kernel⟩,
       fun r hr => separate (limits r hr).1 (limits r hr).2 (by decide)⟩,

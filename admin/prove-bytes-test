@@ -789,6 +789,107 @@ class CallDescTests(unittest.TestCase):
             (open_, open_.replace("chacha20_poly1305_open", "chacha20_poly1305_seal")),
         ])
 
+    def test_vaes_init(self):
+        """BoringSSL's VAES GHASH initializers with aligned newtypes and const-generic static tables."""
+        check = self.sysv("VaesInit", ("aes_gcm_vaes",))
+        check("aes_gcm_vaes", "vaesInitAvx2", refused=[
+            ("unsafe fn init_avx2(", "fn init_avx2("),
+            ("htable: &mut Htable, h: &[u64; 2]) {\n    // SAFETY: The caller guarantees the initializer's CPU features. The\n    // table and the two input words are disjoint.\n    unsafe { asm_call!(unsafe extern \"sysv64\" gcm_init_vpclmulqdq_avx2",
+             "htable: &Htable, h: &[u64; 2]) {\n    // SAFETY: The caller guarantees the initializer's CPU features. The\n    // table and the two input words are disjoint.\n    unsafe { asm_call!(unsafe extern \"sysv64\" gcm_init_vpclmulqdq_avx2"),
+            ("gcm_init_vpclmulqdq_avx2(htable, h)", "gcm_init_vpclmulqdq_avx2(h, htable)"),
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(", "#[repr(C)]\n#[derive(Clone)]\nstruct Htable("),
+            ("#[repr(C, align(64))]\nstruct Table<const N: usize>([u64; N]);",
+             "#[repr(C)]\nstruct Table<const N: usize>([u64; N]);"),
+            ("struct Table<const N: usize>([u64; N]);", "struct Table<const N: usize>([usize; N]);"),
+            ("static AVX2_GFPOLY: Table<2> = Table(", "static AVX2_GFPOLY: [u64; 2] = ("),
+            ("gfpoly = AVX2_GFPOLY,", "gfpoly = OTHER,"),
+        ], changed=[
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(",
+             "#[repr(C, align(32))]\n#[derive(Clone)]\nstruct Htable(",
+             "(.rdi, .refMut (bytes htable) 32)"),
+            ("#[repr(C, align(64))]\nstruct Table<const N: usize>",
+             "#[repr(C, align(32))]\nstruct Table<const N: usize>",
+             'AVX2_GFPOLY", 32)'),
+        ])
+        check("aes_gcm_vaes", "vaesInitAvx512", refused=[
+            ("gcm_init_vpclmulqdq_avx512(htable, h)", "gcm_init_vpclmulqdq_avx2(htable, h)"),
+        ])
+
+    def test_vaes_cbc(self):
+        """VAES CBC decryption over cross-module key records, prefix pointer casts, and unobservable scratch."""
+        check = self.sysv("VaesCbc", ("aes_cbc", "aes", "curve25519_ifma"))
+        check("aes_cbc", "vaesDecrypt128", refused=[
+            ("fn vaes_decrypt_128(", "unsafe fn vaes_decrypt_128("),
+            ("use super::curve25519_ifma::Scratch;\n", ""),
+            ("let mut scratch = Scratch::<272>::new();", "let mut scratch = Scratch::<0>::new();"),
+            ("let mut scratch = Scratch::<272>::new();", "let mut scratch = Scratch::<273>::new();"),
+            ("let mut scratch = Scratch::<272>::new();",
+             "let mut scratch = Scratch::<272>::new();\n    let mut extra = Scratch::<272>::new();"),
+            ("    let mut scratch = Scratch::<272>::new();\n    // SAFETY: `key` is 256 readable bytes holding the equivalent inverse\n    // cipher's 10-round schedule in its first 176; `iv`, `blocks`, and\n    // `scratch` are distinct Rust objects of 16 bytes, `blocks.len()` blocks,\n    // and 2176 bytes. The token proves AVX, AES-NI, AVX2, and VAES.\n    unsafe {\n        asm_call!(unsafe extern \"sysv64\" aes_cbc_decrypt_vaes(\n            core::ptr::from_ref(key).cast(),\n            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),\n        ))\n    }",
+             "    let mut scratch = Scratch::<272>::new();\n    let mut extra = Scratch::<272>::new();\n    unsafe {\n        asm_call!(unsafe extern \"sysv64\" aes_cbc_decrypt_vaes(\n            core::ptr::from_ref(key).cast(),\n            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            extra.as_mut_ptr(),\n        ))\n    }"),
+            ("schedule: *const [u8; 240],", "schedule: *const [u8; 245],"),
+            ("schedule: *const [u8; 240],", "schedule: *mut [u8; 240],"),
+            ("            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),",
+             "            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len() + 1,\n            scratch.as_mut_ptr(),"),
+            ("            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),",
+             "            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            iv,"),
+            ("use super::aes::{AesDecKey, AesKey, AesKey128,", "use super::aes::{AesDecKey, AesKey,"),
+        ], changed=[
+            ("            10,\n            iv,", "            12,\n            iv,", "(.rsi, .imm 12)"),
+        ])
+        check("aes", "vaesDecrypt128", refused=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "#[repr(C)]\n#[derive(Clone)]\npub(crate) struct AesKey128 {"),
+            ("    unused: [u8; 64],\n    rounds: u32,", "    unused: [u8; 62],\n    rounds: u32,"),
+        ], changed=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "#[repr(C, align(32))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "(.rdi, .ref (bytes key) 32)"),
+        ])
+        check("curve25519_ifma", "vaesDecrypt128", refused=[
+            ("#[repr(C, align(64))]\npub(super) struct Scratch", "#[repr(C)]\npub(super) struct Scratch"),
+            ("Scratch<const N: usize>(MaybeUninit<[u64; N]>);", "Scratch<const N: usize>(MaybeUninit<[u32; N]>);"),
+            ("Self(MaybeUninit::uninit())", "Self(MaybeUninit::zeroed())"),
+        ], changed=[
+            ("#[repr(C, align(64))]\npub(super) struct Scratch",
+             "#[repr(C, align(32))]\npub(super) struct Scratch",
+             "(.r9, .out 2176 32)"),
+        ])
+
+    def test_vpaes_x86(self):
+        """x86_64 VPAES: returned `i32`, `repr(C)` key records, aliased pointers, and shared statics across callees."""
+        check = self.sysv("Vpaes", ("vpaes_x86_64",))
+        safety = "`key` must hold 16, 24 or 32 bytes, and `bits` be 8 times as many."
+        check("vpaes_x86_64", "vpaesSetEncryptKey", refused=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct VpaesKey {",
+             "#[repr(C)]\n#[derive(Clone)]\npub(crate) struct VpaesKey {"),
+            ("    rd_key: [u32; 60],\n    rounds: u32,\n}\n\nimpl VpaesKey",
+             "    rd_key: [u8; 242],\n    rounds: u32,\n}\n\nimpl VpaesKey"),
+            ("out: &mut VpaesKey) -> i32 {", "out: &mut VpaesKey) -> u32 {"),
+            (safety, safety.replace("8 times", "9 times")),
+            ("vpaes_routine!(vpaes_preheat() { vpaes_consts = VPAES_CONSTS });",
+             "vpaes_routine!(vpaes_preheat() { other = VPAES_CONSTS });"),
+            ('                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s"))\n                $(, $op = sym $sym)*,',
+             '                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s")),'),
+        ], changed=[
+            ("#[repr(C, align(64))]\nstruct Consts(", "#[repr(C, align(32))]\nstruct Consts(", 'VPAES_CONSTS", 32)]'),
+        ])
+        cbc = """            io,
+            io,
+            size_of_val(inout),
+            core::ptr::from_ref(key).cast(),
+            ivec,
+            1,"""
+        check("vpaes_x86_64", "vpaesCbcEncrypt", refused=[
+            (cbc, cbc.replace("io,\n            io,", "io,\n            ivec,")),
+            (cbc, cbc.replace("size_of_val(inout)", "size_of_val(key)")),
+            (cbc, cbc.replace("from_ref(key)", "from_ref(ivec)")),
+            ("/// `key.rounds` must be 9, 11 or 13.\n#[inline(always)]\nunsafe fn cbc_encrypt_asm(",
+             "/// `key.rounds` must be 9 or 11.\n#[inline(always)]\nunsafe fn cbc_encrypt_asm("),
+        ], changed=[
+            (cbc, cbc.replace("1,", "0,"), "(.r9, .imm32 0)"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.

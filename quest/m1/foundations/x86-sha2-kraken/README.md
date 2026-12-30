@@ -17,11 +17,10 @@ Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into three indepen
 - [sha512-avx2](/quest/m1/foundations/x86-sha2-kraken/sha512-avx2.md) — AVX2 SHA-512 (`sha512_block_data_order_avx2.ml`)
 
 Shared rules across all three children:
-- Ground every instruction against `AeneasVerif/kraken` (adding any missing instruction refinement alongside [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md) rather than blocking on the whole corpus), bind wrappers via `SysV` `CallDesc` ([generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)) with `#check_spec_boundary` satisfiability witnesses, and prove branch and address traces for each entry point.
+- Ground every instruction against `AeneasVerif/kraken` (adding any missing instruction refinement alongside [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md) rather than blocking on the whole corpus), bind wrappers via `SysV` `CallDesc` with `#check_spec_boundary` satisfiability witnesses, and prove branch and address traces for each entry point.
 - Whichever child lands last deletes the x86-only `#450` model extensions in `thirdparty/s2n-bignum` once no x86_64 SHA-2 HOL Light proof remains. Keep `x86/proofs/utils/sha{256,512}_spec.ml` while Armv7 HOL Light proofs still load them (until [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) lands).
 
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - shares Kraken instruction refinements in parallel
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `SysV` `CallDesc`
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses audited Kraken calls into one ABI axiom

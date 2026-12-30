@@ -16,12 +16,11 @@ Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into independently
 
 Shared rules from earlier stages (2026-12-17):
 - Pass execution evidence to each family's existing contract boundary and instantiate it in audit modules (`*Audit.lean`), keeping concrete VG registrations out of ordinary proofs.
-- Target the generic `CallDesc` descriptor from [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) rather than adding new bespoke `*Binding.lean` files.
+- Target the generic `CallDesc` descriptor rather than adding new bespoke `*Binding.lean` files.
 - Keep every family rule under `#check_spec_boundary` in its architecture's `Boundary/<Family>.lean` with entry and output satisfiability witnesses ([abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)), then retire each replaced assumption from `proofs/allowed-axioms.jsonl` and `admin/ledger`.
 
 ## Related
 
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - new migrated families use `CallDesc` instead of adding bespoke `*Binding.lean` files
 - [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - closes [#2552](https://github.com/kixel-ai/rind/issues/2552) and enforces entry and output satisfiability witnesses in `#check_spec_boundary`
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m2/verified/axiom-generation/README.md) - covers statement generation for remaining external-prover axioms
 - [Collapse AArch64 per-family ABI axioms to one audited Sail axiom](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) - collapses AArch64 ABI axioms once PR `#2779` lands

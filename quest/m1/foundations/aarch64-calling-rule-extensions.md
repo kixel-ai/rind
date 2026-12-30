@@ -59,5 +59,4 @@ The maintainer accepted the current text of the calling rules and asks for a new
 ## Related
 
 - [Check Sail's output in CI and let exactly seven CPU-state definitions be signed](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - the other leftover of [#2689](https://github.com/kixel-ai/rind/issues/2689), which it closes
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - owns `CallDesc` and its generator
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - the witnesses that must still hold

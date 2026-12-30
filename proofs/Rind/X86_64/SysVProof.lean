@@ -367,4 +367,20 @@ theorem usize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.
   · exact ⟨0#usize, iff_of_true rfl zero⟩
   · exact ⟨1#usize, iff_of_false (by simp) zero⟩
 
+theorem callWith_possible {α β ρ : Type} [Layout β] [Returns ρ] {d : CallDesc β} {rust : Aeneas.Std.Result α}
+    {code : Prog I} {value : β → ρ → α} :
+    (∃ s, (d.callWith rust code value).entry s) ∧ ∀ s u, ∃ r, (d.callWith rust code value).output s u r := by
+  refine ⟨entry_satisfiable d, fun s u => ?_⟩
+  obtain ⟨b, h⟩ := d.returned_satisfiable s.vg.gpr u.vg.mem
+  exact ⟨value b (Returns.read (u.vg.gpr .rdx ++ u.vg.gpr .rax)), b, h, rfl⟩
+
+private theorem low_word (rdx rax : BitVec 64) : (rdx ++ rax).setWidth 32 = rax.setWidth 32 := by
+  rw [← BitVec.setWidth_setWidth_of_le (x := rdx ++ rax) (show 32 ≤ 64 by decide), BitVec.setWidth_append]
+  simp
+
+/-- An `i32` that code returns is the low half of `rax`. -/
+theorem returned_i32 {rdx rax : BitVec 64} {v : Aeneas.Std.I32} :
+    (Returns.read (rdx ++ rax) : Aeneas.Std.I32) = v ↔ rax.setWidth 32 = v.bv :=
+  low_word rdx rax ▸ ⟨fun h => congrArg (·.bv) h, fun h => (Aeneas.Std.IScalar.eq_equiv_bv_eq ..).mpr h⟩
+
 end rind.x86_64.sysv

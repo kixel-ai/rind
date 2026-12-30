@@ -1,6 +1,7 @@
 module
 import all Rind.X86_64.Abi.Ghash
 import all Rind.X86_64.Abi.GhashClmul
+import all Rind.X86_64.Abi.VaesInit
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
 import all Rind.X86_64.AesGcmAvx512Asm
@@ -48,6 +49,23 @@ theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I P
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghashclmul using rind.x86_64.ghashclmul_possible
   timed [rind.x86_64.hashBlocks.hash_blocks_constant_time, rind.x86_64.keyPowers.key_powers_constant_time]
+
+theorem rind.x86_64.vaesinit_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.VaesInitLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+
+theorem rind.x86_64.gcm_init_avx2.constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I Pre Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2") :=
+  gcm_init_vpclmulqdq_avx2_correct.2.1
+
+theorem rind.x86_64.gcm_init_avx512.constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I Pre Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx512") :=
+  gcm_init_vpclmulqdq_avx512_correct.2.1
+
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vaesinit using rind.x86_64.vaesinit_possible
+  timed [rind.x86_64.gcm_init_avx2.constant_time_registered, rind.x86_64.gcm_init_avx512.constant_time_registered]
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.update

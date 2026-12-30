@@ -4,7 +4,7 @@
 
 Replace the remaining x86_64 AVX-512 AES-GCM (`_cipher_avx512`, `by16`, `_mul_tail`, `Counter512`, `RoundKeys512`, `round_keys_512`, `broadcast_block`), `aes_gcm_vaes.rs` SIMD wrappers (`cipher`, `update_{enc,dec}_{avx2,avx512}`, `State`, `add_to_counter`), and GHASH (512-bit loop and `load_partial`'s store in `rind/src/low/x86_64/ghash.rs`) `core::arch` SIMD intrinsics with proven assembly or Aeneas-translated wrappers bound via `SysV` `CallDesc` and `#check_spec_boundary` satisfiability witnesses; delete `proofs/Rind/X86_64/GhashModel.lean`, retire all AVX-512 and `aes_gcm_vaes.rs` definitions from `proofs/Rind/X86_64/AesGcmModel.lean` (deleting `AesGcmModel.lean` whole if both siblings have already retired its other definitions), and retire `LazyVgKey` / `VgAesGcmModel.lean` if not already deleted by [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) — keeping all published `docs/benchmarks.md` rows within `AGENTS.md`'s 20% threshold.
 
-Non-goals: AES-NI CTR/block Slice 4 and `#3038` cleanup (owned by [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md)), the SSSE3/bitsliced `composed` loop (owned by [x86-aes-gcm-composed](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md)), or retiring `VaesInitBinding.lean` (owned by [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)).
+Non-goals: AES-NI CTR/block Slice 4 and `#3038` cleanup (owned by [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md)) or the SSSE3/bitsliced `composed` loop (owned by [x86-aes-gcm-composed](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md)).
 
 ## Plan
 
@@ -26,4 +26,3 @@ Split from [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) on 20
 - [Replace x86_64 SSSE3/bitsliced composed AES-GCM loop](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md) - parallel `composed` loop sibling
 - [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - deletes `aes_gcm_vg.rs` and `VgAesGcmModel.lean` under the 20% bar
 - [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - coordinates `LazyVgKey`
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `SysV` `CallDesc` and retires `VaesInitBinding.lean`

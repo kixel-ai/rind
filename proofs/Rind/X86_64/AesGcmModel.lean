@@ -3,7 +3,6 @@ public import Aeneas
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
-public import Rind.X86_64.VaesInitBinding
 public import Rind.GhashSpec
 
 -- quote: rind/src/low/x86_64/aes_gcm.rs|fn counter_block(
