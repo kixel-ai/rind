@@ -78,7 +78,7 @@ fn key_pair_prime_lengths_match_ring() {
 
     for (path, ok) in KEYS {
         let der = read(path);
-        let pkcs8 = rind::rsa::KeyPair::from_pkcs1(&der)
+        let pkcs8 = rind::rsa::legacy::key_pair_from_pkcs1(&der)
             .unwrap()
             .to_pkcs8()
             .as_ref()
@@ -198,7 +198,7 @@ fn verification_floors_match_ring() {
 
     let mut verified = Vec::new();
     for (path, _) in KEYS {
-        let key = rind::rsa::KeyPair::from_pkcs1(&read(path)).unwrap();
+        let key = rind::rsa::legacy::key_pair_from_pkcs1(&read(path)).unwrap();
         let public = key.public_key().as_ref();
         let fields = components(&read(path));
         let (n, e) = (&fields[0], &fields[1]);
@@ -331,6 +331,30 @@ fn sha1_verification_matches_ring() {
         rind_ring::rsa::PublicKeyComponents { n, e }
             .verify(ours, b"message", &signature)
             .expect(name);
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn key_pair_pkcs8_refuses_oaep_as_ring_does() {
+    for der in [
+        &include_bytes!("../../../rind/src/high/rsa/rsa2047.der")[..],
+        &include_bytes!("../../../rind/src/high/rsa/rsa2048.der")[..],
+    ] {
+        let mut pkcs8 = rind::rsa::legacy::key_pair_from_pkcs1(der)
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec();
+        assert!(ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_ok());
+        assert!(rind_ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_ok());
+        assert_eq!(
+            &pkcs8[9..20],
+            &[6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1]
+        );
+        pkcs8[19] = 7;
+        assert!(ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_err());
+        assert!(rind_ring::rsa::KeyPair::from_pkcs8(&pkcs8).is_err());
     }
 }
 

@@ -35,6 +35,12 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
+/-- `rsa::spki_components_encryption`, `Rind.Der`'s. -/
+def high.rsa.spki_components_encryption (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components_encryption der
+  ok (componentsOfDer r)
+
 /-- `Debug` for `asn1::Error`, reached only through `KeyFormatError`'s derived
 `Debug`, which no proof calls. -/
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt

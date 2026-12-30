@@ -30,7 +30,8 @@ let store = object_store::gcp::GoogleCloudStorageBuilder::new()
 
 ## What rind cannot back
 
-Nothing: it computes every digest, HMAC, and signature object_store's `CryptoProvider` names.
+It computes every digest, HMAC, and signature object_store's `CryptoProvider` names.
+It refuses PKCS#8 signing keys that name the encryption-only `id-RSAES-OAEP` algorithm.
 
 ## WebAssembly
 

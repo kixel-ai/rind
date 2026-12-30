@@ -93,6 +93,24 @@ theorem rsa_verifying_key_from_spki_der_spec (h : Runs) (hheld : low.entry.Entry
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, rsaKeyLoad, hx]
 
+/-- `VerifyingKey::from_spki_der_encryption`, in full. -/
+theorem rsa_verifying_key_from_spki_der_encryption_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.rsa.VerifyingKey.from_spki_der_encryption der ⦃ r => rsaKeyLoad rind.der.spkiEncryptionComponents der.val r ⦄ := by
+  unfold high.rsa.VerifyingKey.from_spki_der_encryption
+  step with new_public_spec h
+  unfold high.rsa.spki_components_encryption
+  step with rind.der.spki_components_encryption_spec der as ⟨x, hx⟩
+  rcases x with ⟨n, e⟩ | err
+  · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
+    unfold rsaKeyLoad
+    rw [hx]
+    rcases r <;> exact hr
+  · simp [componentsOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, rsaKeyLoad, hx]
+
 /-- `VerifyingKey::from_pkcs1_der`, in full. -/
 theorem rsa_verifying_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) :
@@ -160,6 +178,15 @@ theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.as
     high.signature.rsa.PublicKey.from_spki der ⦃ r => rsaLoadDer rind.der.spkiComponents der.val r ⦄ := by
   unfold high.signature.rsa.PublicKey.from_spki
   refine rsa_public_key_load h (rsa_verifying_key_from_spki_der_spec h hheld der) _ (fun _ => rfl) fun _ => ?_
+  simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+
+/-- `rsa::legacy::public_key_from_spki_oaep`, in full: as `PublicKey::from_spki`,
+but its SPKI may also name `id-RSAES-OAEP`. -/
+theorem rsa_legacy_from_spki_oaep_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.legacy.public_key_from_spki_oaep der ⦃ r => rsaLoadDer rind.der.spkiEncryptionComponents der.val r ⦄ := by
+  unfold high.signature.rsa.legacy.public_key_from_spki_oaep
+  refine rsa_public_key_load h (rsa_verifying_key_from_spki_der_encryption_spec h hheld der) _ (fun _ => rfl) fun _ => ?_
   simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
 /-- `PublicKey::from_pkcs1`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`

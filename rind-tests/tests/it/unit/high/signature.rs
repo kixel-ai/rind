@@ -393,7 +393,7 @@ fn signatures_debug_as_bytes() {
 /// counted in whole bytes, as ring counts it.
 #[cfg_attr(not(target_os = "none"), test)]
 pub(crate) fn byte_floor_takes_a_modulus_a_bit_short() {
-    let key = rsa::KeyPair::from_pkcs1(include_bytes!(
+    let key = rsa::legacy::key_pair_from_pkcs1(include_bytes!(
         "../../../../../rind/src/high/rsa/rsa2047.der"
     ))
     .unwrap();
@@ -401,7 +401,7 @@ pub(crate) fn byte_floor_takes_a_modulus_a_bit_short() {
     let signature = key.sign(&rsa::sign::PKCS1_SHA256, b"message").unwrap();
     let public = key.public_key();
 
-    let bits = rsa::verify::PKCS1_SHA256.floor_in_bytes();
+    let bits = rsa::legacy::floor_in_bytes(&rsa::verify::PKCS1_SHA256);
     assert!(
         public
             .verify(&rsa::verify::PKCS1_SHA256, b"message", signature.as_ref())
@@ -575,12 +575,18 @@ fn rsa_built_algorithms_compare_by_value() {
     use rind::rsa::verify::legacy;
     use rind::rsa::{PssSaltLength, SigningAlgorithm, VerificationAlgorithm, sign, verify};
 
-    let floored = verify::PKCS1_SHA256.floor_in_bytes();
-    assert_eq!(floored, verify::PKCS1_SHA256.floor_in_bytes());
+    let floored = rind::rsa::legacy::floor_in_bytes(&verify::PKCS1_SHA256);
+    assert_eq!(
+        floored,
+        rind::rsa::legacy::floor_in_bytes(&verify::PKCS1_SHA256)
+    );
     assert_ne!(floored, verify::PKCS1_SHA256);
-    assert_ne!(floored, legacy::PKCS1_1024_SHA256.floor_in_bytes());
+    assert_ne!(
+        floored,
+        rind::rsa::legacy::floor_in_bytes(&legacy::PKCS1_1024_SHA256)
+    );
     // Flooring again changes nothing.
-    assert_eq!(floored.floor_in_bytes(), floored);
+    assert_eq!(rind::rsa::legacy::floor_in_bytes(&floored), floored);
 
     let custom = |len| VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(len));
     assert_eq!(custom(20), custom(20));

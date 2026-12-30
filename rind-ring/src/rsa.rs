@@ -13,18 +13,17 @@ pub struct KeyPair {
 }
 
 impl KeyPair {
-    /// Loads a PKCS#8 RSA private key, named `rsaEncryption`, `id-RSAES-OAEP`,
-    /// or `id-ea-rsa`.
+    /// Loads a PKCS#8 RSA private key named `rsaEncryption`.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, error::KeyRejected> {
         der::pkcs8_v1_only(pkcs8)?;
-        rind::rsa::KeyPair::from_pkcs8(pkcs8)
+        rind::rsa::legacy::key_pair_from_pkcs8(pkcs8)
             .map_err(error::KeyRejected::rind)
             .and_then(Self::new)
     }
 
     /// Loads a PKCS#1 `RSAPrivateKey`.
     pub fn from_der(input: &[u8]) -> Result<Self, error::KeyRejected> {
-        rind::rsa::KeyPair::from_pkcs1(input)
+        rind::rsa::legacy::key_pair_from_pkcs1(input)
             .map_err(error::KeyRejected::rind)
             .and_then(Self::new)
     }
@@ -54,7 +53,7 @@ impl KeyPair {
             dq: components.dQ.as_ref(),
             qi: components.qInv.as_ref(),
         };
-        rind::rsa::KeyPair::from_components(&components)
+        rind::rsa::legacy::key_pair_from_components(&components)
             .map_err(error::KeyRejected::rind)
             .and_then(Self::new)
     }
@@ -77,7 +76,7 @@ impl KeyPair {
         // ring sizes a key by its primes, each `ceil(n_bits / 2)` bits and a
         // multiple of 512, checking p's length, then its multiple, then q's.
         let want = public.modulus_bits().div_ceil(2);
-        let [p, q] = key.prime_bits();
+        let [p, q] = rind::rsa::legacy::prime_bits(&key);
         if p != want {
             return Err(error::KeyRejected::inconsistent_components());
         }
@@ -313,7 +312,7 @@ pub(crate) mod verification {
             #[doc = $doc]
             pub static $name: RsaParameters = RsaParameters {
                 // ring counts the modulus floor in whole bytes.
-                rind: &$rind.floor_in_bytes(),
+                rind: &rind::rsa::legacy::floor_in_bytes(&$rind),
                 id: stringify!($name),
                 unwind: core::marker::PhantomData,
             };

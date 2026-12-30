@@ -29,6 +29,12 @@ use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
 use crate::{once::OnceBox, rand, sealed};
 
+/// Refuses a modulus outside 2048 to 8192 bits, as aws-lc-rs does for its
+/// encryption-only public key.
+fn check_bits(bits: usize) -> Result<(), KeyRejected> {
+    refused::rsa_size(2048, bits).map_or(Ok(()), Err)
+}
+
 /// An RSA key size.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,11 +71,6 @@ impl KeySize {
     }
 }
 
-/// Refuses a modulus outside 2048 to 8192 bits, as aws-lc-rs does.
-fn check_bits(bits: usize) -> Result<(), KeyRejected> {
-    refused::rsa_size(2048, bits).map_or(Ok(()), Err)
-}
-
 /// An RSA private key and its public key, for signing.
 #[derive(Clone)]
 pub struct KeyPair {
@@ -80,34 +81,33 @@ pub struct KeyPair {
 impl sealed::Sealed for KeyPair {}
 
 impl KeyPair {
-    fn new(key: rind::rsa::KeyPair) -> Result<Self, KeyRejected> {
+    fn new(key: rind::rsa::KeyPair) -> Self {
         let public_key = key.public_key();
-        check_bits(public_key.modulus_bits())?;
         let public = PublicKey::from_rind(public_key);
-        Ok(Self {
+        Self {
             key: Arc::new(key),
             public,
-        })
+        }
     }
 
     /// Generates a key pair of `size` from the system random source.
     pub fn generate(size: KeySize) -> Result<Self, Unspecified> {
         let key = rind::rsa::KeyPair::generate(size.rind()).map_err(unspecified)?;
-        Ok(Self::new(key)?)
+        Ok(Self::new(key))
     }
 
     /// Loads a PKCS#8 v1 RSA private key.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
-        rind::rsa::KeyPair::from_pkcs8(pkcs8)
+        rind::rsa::legacy::key_pair_from_pkcs8_oaep(pkcs8)
             .map_err(|error| refused::pkcs8(Wanted::Rsa(2048), pkcs8).because(error))
-            .and_then(Self::new)
+            .map(Self::new)
     }
 
     /// Loads a PKCS#1 `RSAPrivateKey`.
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
         rind::rsa::KeyPair::from_pkcs1(input)
             .map_err(|error| refused::pkcs1_private(input).because(error))
-            .and_then(Self::new)
+            .map(Self::new)
     }
 
     /// Loads a private key from its big-endian integers, refusing one whose
@@ -136,7 +136,7 @@ impl KeyPair {
             let ::rind::rsa::PublicKeyComponents { n, e } = components.public_key;
             refused::rsa_components(n, e).because(error)
         })?;
-        Self::new(key)
+        Ok(Self::new(key))
     }
 
     /// Signs `msg` with `padding_alg` into `signature`, which must be

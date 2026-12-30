@@ -46,6 +46,11 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyRejected(pub(crate) KeyFormatError);
 
+impl KeyRejected {
+    /// A valid RSA private key below the signing API's 2048-bit minimum.
+    pub const RSA_TOO_SMALL: Self = Self(KeyFormatError::RsaTooSmall);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyFormatError {
     Asn1(crate::high::asn1::Error),
@@ -57,6 +62,7 @@ pub(crate) enum KeyFormatError {
     SmallOrder,
     ScalarOutOfRange,
     RsaModulus,
+    RsaTooSmall,
     RsaExponent,
     RsaPrimes,
     MultiPrimeRsa,
@@ -109,6 +115,7 @@ impl core::fmt::Display for KeyRejected {
                     "an RSA modulus that is negative, even, or of unsupported size"
                 )
             }
+            KeyFormatError::RsaTooSmall => write!(f, "an RSA signing key shorter than 2048 bits"),
             KeyFormatError::RsaExponent => {
                 write!(
                     f,

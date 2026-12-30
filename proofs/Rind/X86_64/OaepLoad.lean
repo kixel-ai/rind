@@ -8,8 +8,8 @@ open Aeneas Aeneas.Std Result rind.spec
 # Loading an RSAES-OAEP key
 
 What `EncryptingKey` and `DecryptingKey` load, over their translation,
-`Rind.X86_64.Rsa.Funs`: the RSA keys the signature API's loaders accept, but for
-a modulus under 2048 bits, each bound to its algorithm with its public key's
+`Rind.X86_64.Rsa.Funs`: the RSA keys the signature API's loaders accept, and
+those naming `id-RSAES-OAEP`, each bound to its algorithm with its public key's
 PKCS#1 DER written at load. That DER always fits its buffer, so
 `Buffer::encoded`'s `expect` never panics.
 -/
@@ -95,9 +95,9 @@ theorem rsa_oaep_encrypting_from_pkcs1_spec (h : Runs) (held : low.entry.Entry.a
 
 theorem rsa_oaep_encrypting_from_spki_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (a : OaepAlgorithm) (der : Slice U8) :
-    EncryptingKey.from_spki a der ⦃ r => OaepPublicLoad a rind.der.spkiComponents der.val r ⦄ := by
+    EncryptingKey.from_spki a der ⦃ r => OaepPublicLoad a rind.der.spkiEncryptionComponents der.val r ⦄ := by
   unfold EncryptingKey.from_spki
-  refine oaep_public_load h a (rsa_verifying_key_from_spki_der_spec h held der) _ (fun _ => rfl) fun _ => ?_
+  refine oaep_public_load h a (rsa_verifying_key_from_spki_der_encryption_spec h held der) _ (fun _ => rfl) fun _ => ?_
   simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
 /-- `EncryptingKey::from_components` of components whose bytes are `n` and
@@ -207,12 +207,12 @@ theorem rsa_oaep_decrypting_from_pkcs8_spec (h : Runs) (held : low.entry.Entry.a
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
 -- COPY-END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
-    DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponents der.val r ⦄ := by
+    DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponentsEncryption der.val r ⦄ := by
   unfold DecryptingKey.from_pkcs8
 -- COPY-BEGIN x86_64
-  refine oaep_private_load h a (rsa_signing_key_from_pkcs8_spec h held hi hl der) _ (fun _ => rfl) fun _ => ?_
+  refine oaep_private_load h a (rsa_signing_key_from_pkcs8_encryption_spec h held hi hl der) _ (fun _ => rfl) fun _ => ?_
 -- COPY-END x86_64
--- aarch64:   refine oaep_private_load h a (rsa_signing_key_from_pkcs8_spec h held der) _ (fun _ => rfl) fun _ => ?_
+-- aarch64:   refine oaep_private_load h a (rsa_signing_key_from_pkcs8_encryption_spec h held der) _ (fun _ => rfl) fun _ => ?_
   simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
 /-! ## Panic freedom for every key encoding, message and ciphertext -/

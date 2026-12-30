@@ -27,7 +27,7 @@ impl PublicEngine {
     /// `RSA_check_key` does, such as an even modulus or an exponent of 1.
     pub(crate) fn from_der(der: &[u8]) -> Result<Self, KeyRejected> {
         if is_spki(der) {
-            Self::loaded(der, rind::rsa::PublicKey::from_spki(der))
+            Self::loaded(der, rind::rsa::legacy::public_key_from_spki_oaep(der))
         } else {
             Self::from_pkcs1(der)
         }

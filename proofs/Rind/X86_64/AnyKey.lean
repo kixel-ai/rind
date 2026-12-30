@@ -164,7 +164,7 @@ impl KeyPair {
         if *id == oid::id_ed25519 {
             return Ok(Self::Ed25519(ed25519::KeyPair::from_pkcs8(der)?));
         }
-        if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
+        if id.is_one_of(&crate::high::rsa::key_algorithms!(signing)) {
             return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
         }
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
@@ -182,16 +182,26 @@ impl KeyPair {
 }
 
 macro_rules! key_algorithms {
-    () => {
+    (signing) => {
+        [
+            &$crate::high::asn1::oid::rsaEncryption,
+            &$crate::high::asn1::oid::id_ea_rsa,
+        ]
+    };
+    (encryption) => {
         [
             &$crate::high::asn1::oid::rsaEncryption,
             &$crate::high::asn1::oid::id_RSAES_OAEP,
             &$crate::high::asn1::oid::id_ea_rsa,
         ]
     };
+    (rsa_encryption) => {
+        [&$crate::high::asn1::oid::rsaEncryption]
+    };
 }
 
 ```
+
 -/
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -255,7 +265,7 @@ def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.der.Alg
   let id := a.oid
   if id = rind.der.ecPublicKeyOid then ec a.parameters der
   else if id = rind.der.ed25519Oid then erase (high.signature.ed25519.KeyPair.from_pkcs8 der)
-  else if id ∈ [rind.der.rsaEncryptionOid, rind.der.rsaesOaepOid, rind.der.eaRsaOid] then
+  else if id ∈ [rind.der.rsaEncryptionOid, rind.der.eaRsaOid] then
     erase (high.signature.rsa.KeyPair.from_pkcs8 der)
   else match table.find? (fun row => decide (row.oid = id)) with
     | some row => load der row

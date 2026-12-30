@@ -2,7 +2,7 @@
 
 ## Goal
 
-Coordinate `rind`'s pre-1.0 public API cleanup quests (`cargo-features-std-alloc-wasm`, `hpke-typing-and-must-use`, `infallible-typed-seeds-and-remove-kem-message`, `monomorphic-agreement`, `monomorphic-cipher-and-key-wrap`, `oaep-typed-label-and-must-use`, `rsa-key-floors-and-oid-separation`, and `rsa-public-key-floor-and-pss-any-salt`) in parallel alongside the four monomorphic symmetric/ECDSA quests promoted to `m1/foundations/`.
+Coordinate `rind`'s pre-1.0 public API cleanup quests (`cargo-features-std-alloc-wasm`, `hpke-typing-and-must-use`, `infallible-typed-seeds-and-remove-kem-message`, `monomorphic-agreement`, `monomorphic-cipher-and-key-wrap`, `oaep-typed-label-and-must-use`, and `rsa-public-key-floor-and-pss-any-salt`) in parallel alongside the four monomorphic symmetric/ECDSA quests promoted to `m1/foundations/`.
 
 Non-goals: gating these independent child quests on the promoted `m1/foundations/` quests (the end-to-end closing verification sweep that waits on both sets lives in [verify-pre-1-0-api](/quest/m4/verify-pre-1-0-api.md)), changing adapter upstream APIs, or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 

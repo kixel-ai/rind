@@ -16,6 +16,7 @@ open rind.x86_64
 #check_witness rind.x86_64.rsa_signature_from_spki_spec using rind.x86_64.witness.rsaSpki
 #check_witness rind.x86_64.rsa_signature_from_pkcs1_load_spec using rind.x86_64.witness.rsaLoad
 #check_witness rind.x86_64.rsa_signature_from_spki_load_spec using rind.x86_64.witness.rsaLoad
+#check_witness rind.x86_64.rsa_legacy_from_spki_oaep_load_spec using rind.x86_64.witness.rsaLoad
 #check_witness rind.x86_64.rsa_signature_from_components_spec using rind.x86_64.witness.rsaComponents
 #check_witness rind.x86_64.rsa_signature_from_components_panic_free using rind.x86_64.witness.rsaComponentsSafe
 #check_witness rind.x86_64.rsa_pkcs1_sha256_verify_spec using rind.x86_64.witness.rsaPkcs1
@@ -173,6 +174,13 @@ open rind.x86_64
   rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated]
 #check_witness rind.x86_64.rsa_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoadPrivate
 #check_witness rind.x86_64.rsa_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_legacy_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_legacy_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_legacy_key_pair_from_pkcs8_oaep_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_legacy_key_pair_from_components_spec using rind.x86_64.witness.rsaLoadComponents with [
+  rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated, rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated, rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated]
 #check_witness rind.x86_64.rsa2048_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoad2048
 #check_witness rind.x86_64.rsa2048_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoad2048Pkcs8
 #check_witness rind.x86_64.vg_rsa_public_precompute_adx_ct using rind.x86_64.vg_rsa_public_precompute_adx_ct.witness

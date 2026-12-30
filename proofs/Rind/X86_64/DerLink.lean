@@ -42,6 +42,7 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .SmallOrder => .SmallOrder
   | .ScalarOutOfRange => .ScalarOutOfRange
   | .RsaModulus => .RsaModulus
+  | .RsaTooSmall => .RsaTooSmall
   | .RsaExponent => .RsaExponent
   | .RsaPrimes => .RsaPrimes
   | .MultiPrimeRsa => .MultiPrimeRsa

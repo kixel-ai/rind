@@ -282,27 +282,21 @@ fn signer(algorithm: &SignatureAlgorithm) -> Result<Signer, Error> {
     })
 }
 
-/// Whether aws-lc, which rcgen's `aws_lc_rs` feature uses, takes the key: rind
-/// also loads a modulus of 2047 bits.
-fn rsa_floor(key: &RsaKeyPair) -> bool {
-    key.public_key().modulus_bits() >= 2048
-}
-
 /// Wraps a loaded RSA key, refusing a modulus under 2048 bits as aws-lc does.
 fn rsa_key(
     key: Result<RsaKeyPair, rind::Error>,
     padding: &'static RsaSigningAlgorithm,
 ) -> Result<Key, Error> {
     let key = key.map_err(rejected)?;
-    if !rsa_floor(&key) {
-        return Err(Error::RingKeyRejected("TooSmall".into()));
-    }
     Ok(Key::Rsa(Boxed::new(key), padding))
 }
 
 /// Keeps rind's reason for refusing a key, as rcgen does for its backends.
 fn rejected(err: rind::Error) -> Error {
     match err {
+        rind::Error::KeyRejected(rind::KeyRejected::RSA_TOO_SMALL) => {
+            Error::RingKeyRejected("TooSmall".into())
+        }
         rind::Error::KeyRejected(reason) => Error::RingKeyRejected(reason.to_string()),
         other => Error::RingKeyRejected(other.to_string()),
     }
@@ -382,7 +376,7 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
             Ok(rind::KeyPair::Ed25519(key)) => (Key::Ed25519(key), &PKCS_ED25519),
             Ok(rind::KeyPair::EcdsaP256(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P256_SHA256),
             Ok(rind::KeyPair::EcdsaP384(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P384_SHA384),
-            Ok(rind::KeyPair::Rsa(key)) if pkcs8 && rsa_floor(&key) => {
+            Ok(rind::KeyPair::Rsa(key)) if pkcs8 => {
                 (Key::Rsa(key, &rsa::sign::PKCS1_SHA256), &PKCS_RSA_SHA256)
             }
             // rcgen names P-521 only with its `aws_lc_rs` feature.
@@ -393,9 +387,7 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
                     (key, &PKCS_ECDSA_P256_SHA256)
                 } else if let Ok(key) = sec1(&ecdsa::sign::P384_SHA384_ASN1) {
                     (key, &PKCS_ECDSA_P384_SHA384)
-                } else if let (false, Some(key)) =
-                    (pkcs8, RsaKeyPair::from_pkcs1(der).ok().filter(rsa_floor))
-                {
+                } else if let (false, Ok(key)) = (pkcs8, RsaKeyPair::from_pkcs1(der)) {
                     let key = Key::Rsa(Boxed::new(key), &rsa::sign::PKCS1_SHA256);
                     (key, &PKCS_RSA_SHA256)
                 } else {
