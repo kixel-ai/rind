@@ -303,7 +303,7 @@ theorem hw_ctr_dispatch_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : k
   unfold low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32.ctr32
   dsimp only
   split
-  · simp only [low.x86_64.cpu.HaveVaesForVgAesCtr.check, bind_ok]
+  · simp only [low.x86_64.cpu.HaveVaesForAes.check, bind_ok]
     split
     · exact hw_ctr32_spec k ivec blocks hs hn
     · rename_i token _
@@ -487,6 +487,28 @@ theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x8
   have hU := usize_max_lt
   simpa only [he] using hw_ctr_dispatch_spec alg key hkey hw hwk hr ivec blocks (by omega)
 
+/-- `aes_ctr::apply_from_secret` is the same CTR mode, by a routine that takes
+no branch on the counter. -/
+theorem aes_ctr_apply_from_secret_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
+    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (hobj : inout.length < 2 ^ 63) :
+    low.x86_64.aes_ctr.apply_from_secret k nonce counter inout ⦃ r =>
+      bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
+  rcases hk with ⟨hkey, ⟨nk, rfl, h⟩ | ⟨vk, rfl, hv⟩ | ⟨hw, rfl, hwk, hr⟩⟩
+  · simp only [low.x86_64.aes_ctr.apply_from_secret]
+    apply Ctr32Is.apply (hobj := hobj)
+    exact fun iv bs _ _ => h.ctr32 iv bs
+  · simp only [low.x86_64.aes_ctr.apply_from_secret]
+    apply Ctr32Is.apply (hobj := hobj)
+    exact fun iv bs _ hb => hv.ctr32 iv bs hb
+  obtain ⟨hs, he⟩ := hw_key_schedule hwk hr
+  simp only [low.x86_64.aes_ctr.apply_from_secret]
+  apply Ctr32Is.apply (hobj := hobj)
+  intro ivec blocks hn _
+  have hU := usize_max_lt
+  simp only [low.x86_64.aes_ctr.FromSecret.Insts.RindLowGenericCtrCtr32.ctr32]
+  simpa only [he] using hw_ctr32_spec hw ivec blocks hs (by omega)
+
 private theorem flat_bvs (l : List (Std.Array U8 16#usize)) :
     l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) := by simp [bvs, List.map_flatMap]
 
@@ -541,7 +563,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
     exact cbc_decrypt_chain alg key _ hd blocks.val r.val (loadBytes iv.val) hl h
   simp only [low.x86_64.aes_cbc.decrypt]
   split
-  · simp only [low.x86_64.cpu.HaveVaesForAesCbc.check, bind_ok]
+  · simp only [low.x86_64.cpu.HaveVaesForAes.check, bind_ok]
     split
     · exact hlegacy
     · rename_i token _

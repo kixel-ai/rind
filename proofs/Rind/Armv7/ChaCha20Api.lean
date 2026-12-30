@@ -40,7 +40,8 @@ theorem le32_toLEBytes (x : BitVec 32) (N : List (BitVec 8)) :
 theorem check_counter_spec (counter : U32) (len : Usize) :
     mid.chacha20.check_counter counter len ⦃ r =>
       r = if counter.val + (len.val + 63) / 64 ≤ 2 ^ 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from counter : U64).val = counter.val :=
     core.convert.num.FromU64U32.from_val_eq counter

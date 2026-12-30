@@ -316,7 +316,8 @@ pub(super) fn random(run: &mut Run, pq: bool) {
             kdf: &hpke::HKDF_SHA256,
             aead,
         };
-        let mut receiver = hpke::Recipient::new(suite, &sk, &unhex(&enc), &info).unwrap();
+        let enc = hpke::EncapsulatedKey::from_bytes(sk.kem(), &unhex(&enc)).unwrap();
+        let mut receiver = hpke::Recipient::new(suite, &sk, &enc, &info).unwrap();
         let opened = receiver.open_in_place(&aad, &mut buf).unwrap();
         assert_eq!(opened, pt);
         run.check(

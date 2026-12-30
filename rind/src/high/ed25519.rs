@@ -3,8 +3,8 @@
 
 use crate::Error;
 use crate::error::KeyFormatError;
-use crate::high::asn1::{self, Type, pkix};
-use crate::high::pkcs8;
+use crate::high::asn1;
+use crate::high::{pkcs8, spki};
 use crate::low::{self, Entry, ct};
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::{ed25519, util};
@@ -20,22 +20,7 @@ impl Ed25519VerifyingKey {
     /// returned.  [`Error::WrongLength`] is returned if `output` is not sufficient
     /// to contain the full encoding.
     pub(crate) fn to_spki_der<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-        let pub_key_buffer = self.as_bytes();
-
-        let spki = pkix::SubjectPublicKeyInfo {
-            algorithm: pkix::AlgorithmIdentifier {
-                algorithm: asn1::oid::id_ed25519.clone(),
-                parameters: None,
-            },
-            subjectPublicKey: asn1::BitString::new(&pub_key_buffer[..]),
-        };
-
-        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "encode returns the bytes it wrote into output, so len <= output.len()"
-        )]
-        Ok(&output[..len])
+        spki::encode(&self.as_bytes(), &asn1::oid::id_ed25519, None, output)
     }
 
     /// Decode from the 32-byte Ed25519 public key encoding, refusing a point
@@ -49,7 +34,7 @@ impl Ed25519VerifyingKey {
         if has_small_order(bytes) {
             return Err(KeyFormatError::SmallOrder.into());
         }
-        ed25519::VerifyingKey::from_bytes(bytes).map(Self)
+        Ok(Self(ed25519::VerifyingKey::from_bytes(bytes)?))
     }
 
     /// Encode using compressed point encoding.
@@ -183,22 +168,18 @@ impl Ed25519SigningKey {
     ) -> Result<&'a [u8], Error> {
         let _entry = Entry::new_secret();
 
-        let mut private_key_buf = [0u8; 34];
-        let private_key_len = asn1::OctetString::new(self.0.as_seed_bytes())
-            .encode(&mut private_key_buf, 0)
-            .map_err(|_| Error::WrongLength)?;
-        assert_eq!(private_key_len, private_key_buf.len());
-
         let public_key = self.public_key().as_bytes();
 
-        match pkcs8::Key::construct(
-            &private_key_buf[..],
-            with_public_key.then_some(&public_key[..]),
-            asn1::oid::id_ed25519.clone(),
-            None,
-        )
-        .encode(output)
-        {
+        match pkcs8::encode_curve(
+            self.0.as_seed_bytes(),
+            if with_public_key {
+                Some(&public_key[..])
+            } else {
+                None
+            },
+            &asn1::oid::id_ed25519,
+            output,
+        ) {
             Ok(bytes) => {
                 ct::public_slice(bytes);
                 Ok(bytes)
@@ -210,9 +191,8 @@ impl Ed25519SigningKey {
     /// Load an Ed25519 private key from a 32-byte seed.
     pub(crate) fn from_bytes(seed: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        seed.try_into()
-            .map(|seed| Self(ed25519::SigningKey::from_seed(&seed)))
-            .map_err(|_| KeyFormatError::WrongLength.into())
+        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self(ed25519::SigningKey::from_seed(&seed)))
     }
 
     /// Return the 32-byte seed, still secret, which [`Self::from_bytes`] loads.

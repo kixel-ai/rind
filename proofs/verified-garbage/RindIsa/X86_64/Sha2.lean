@@ -3,7 +3,6 @@
 
 module
 public import RindIsa.X86_64
-public import VerifiedGarbage.Spec.Sha256
 public import VerifiedGarbage.Spec.Sha512
 @[expose] public section
 
@@ -34,10 +33,17 @@ def duplicate : List (BitVec 64) → List (BitVec 64)
 
 /-- SHA-256's round constants, byte swap and two half-vector shuffles. -/
 def table256 : List (BitVec 64) :=
-  duplicate (((List.range 32).map fun i =>
-    VG.Spec.Sha256.K (2*i+1) ++ VG.Spec.Sha256.K (2*i)) ++
-    [0x0405060700010203, 0x0c0d0e0f08090a0b, 0x0b0a090803020100, 0xffffffffffffffff,
-     0xffffffffffffffff, 0x0b0a090803020100])
+  duplicate
+    [0x71374491428a2f98, 0xe9b5dba5b5c0fbcf, 0x59f111f13956c25b, 0xab1c5ed5923f82a4,
+     0x12835b01d807aa98, 0x550c7dc3243185be, 0x80deb1fe72be5d74, 0xc19bf1749bdc06a7,
+     0xefbe4786e49b69c1, 0x240ca1cc0fc19dc6, 0x4a7484aa2de92c6f, 0x76f988da5cb0a9dc,
+     0xa831c66d983e5152, 0xbf597fc7b00327c8, 0xd5a79147c6e00bf3, 0x1429296706ca6351,
+     0x2e1b213827b70a85, 0x53380d134d2c6dfc, 0x766a0abb650a7354, 0x92722c8581c2c92e,
+     0xa81a664ba2bfe8a1, 0xc76c51a3c24b8b70, 0xd6990624d192e819, 0x106aa070f40e3585,
+     0x1e376c0819a4c116, 0x34b0bcb52748774c, 0x4ed8aa4a391c0cb3, 0x682e6ff35b9cca4f,
+     0x78a5636f748f82ee, 0x8cc7020884c87814, 0xa4506ceb90befffa, 0xc67178f2bef9a3f7,
+     0x0405060700010203, 0x0c0d0e0f08090a0b, 0x0b0a090803020100, 0xffffffffffffffff,
+     0xffffffffffffffff, 0x0b0a090803020100]
 
 /-- SHA-512's round constants and byte swap. -/
 def table512 : List (BitVec 64) :=

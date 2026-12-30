@@ -5,7 +5,7 @@ public import Rind.Aarch64.VpaesSetKey
 import all ArmPilot.Scope
 
 /-!
-# VPAES's callers on Arm's Sail model
+# VPAES's callers on ArmPilot
 
 VPAES key setup, the schedule core and both modes have fixed-trace runs for
 every input stream. Their emitted functions, and the one-block wrappers of
@@ -160,7 +160,7 @@ theorem vpaesSetKeyInputs (dec : Bool) (alg : rind.vale.Algorithm)
 
 open Rind.AArch64.Vpaes _root_.rind.aarch64.vpaes rind.aarch64.taint in
 /-- Both key setup directions return their own key schedules with the caller's
-DIT, and have identical Sail observations for public-equivalent inputs. -/
+DIT, and have identical ArmPilot observations for public-equivalent inputs. -/
 theorem vpaesSetKeySail {a b : Machine} {s s' : State} {alg : rind.vale.Algorithm}
     {kw kw' : Words} (dec : Bool) (caller : Loaded im (setKey dec) a.pc)
     (core : Loaded im scheduleCore (helperPc im "schedule_core")) (helpers : ScheduleHelpers im)
@@ -318,8 +318,8 @@ end Modes
 
 end ArmPilot.Routine
 
-/-! These model proofs use only Lean's logical axioms. The linked Sail
-proofs also use ArmPilot's bit-vector certificates. -/
+/-! These model proofs use only Lean's logical axioms. The proofs for
+linked code also use ArmPilot's bit-vector certificates. -/
 /-- info: 'ArmPilot.Routine.vpaesScheduleCoreRun' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesScheduleCoreRun

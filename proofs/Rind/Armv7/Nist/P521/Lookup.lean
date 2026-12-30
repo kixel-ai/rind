@@ -67,7 +67,7 @@ private def picked (t : Multiples) (d i : Nat) : Triple :=
 
 theorem nonzero_u8_spec (x : U8) :
     p521.nonzero_u8 x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
-  simp only [p521.nonzero_u8, core.num.U32.wrapping_neg, low.ct.opaque,
+  simp only [p521.nonzero_u8, u32_zero_sub, low.ct.opaque,
     U32.Insts.RindLowCtOpaque.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
   step as ⟨y, _, hy⟩
   have hh := hy.trans (nonzero_bit (core.convert.num.FromU32U8.from x).bv)

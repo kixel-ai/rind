@@ -9,7 +9,7 @@ failure. A Sunday failure clears after a Sunday replay, or after a nightly
 `keys`, Lean upload, or Bytes check actually runs.
 
 One outstanding failure marks Rind's ✓s stale. Two outstanding failures, or
-two in a row, demote them. The independent kernels never affect those marks.
+two in a row, demote them.
 """
 
 import json
@@ -128,18 +128,8 @@ def judge(runs):
     }
 
 
-def kernels(get):
-    """nanoda.yml's newest completed scheduled run on main, and its newest pass."""
-    path = f"{API}/workflows/nanoda.yml/runs?event=schedule&branch=main&per_page=1&status="
-    latest, passed = (get(path + status)["workflow_runs"] for status in ("completed", "success"))
-    return {
-        "latest": summary(latest[0]) | {"passed": latest[0]["conclusion"] == "success"} if latest else None,
-        "passed": summary(passed[0]) if passed else None,
-    }
-
-
 def fetch(get=gh):
-    return judge(history(get)) | {"kernels": kernels(get)}
+    return judge(history(get))
 
 
 if __name__ == "__main__":

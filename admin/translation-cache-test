@@ -1,177 +1,303 @@
-#!/usr/bin/env bash
-# Checks `cached` with a stand-in translator: runs that miss one key at once
-# translate it once and each get its output, a failed or killed run frees the
-# key, and another key translates while one is held. A shared store that refuses
-# a request is asked again, and fails the run if it goes on refusing. A run
-# without the writers' token only reads the store. Then checks what else
-# `admin/prove` takes from an earlier run: Lake's Git checkouts, and the
-# translations `lean --reuse-key` finds.
-set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-git_env=$(git rev-parse --local-env-vars)
-# shellcheck disable=SC2086
-unset $git_env
-source admin/translation-cache.sh
-mkdir -p .tmp
-work=$(mktemp -d "$PWD/.tmp/translation-cache.XXXXXXXX")
-server=
-trap '[[ -z $server ]] || kill "$server"; rm -rf "$work"' EXIT
-translations=$work/cache store='' store_token='' store_curl=()
-mkdir "$translations"
-mkfifo "$work/started" "$work/go"
-# Held open both ways, so a translator's read of `go` waits for a line rather
-# than for a writer, and the test's writes never wait for a reader.
-exec {go}<>"$work/go"
-# The next read can start while the previous translator still has its
-# writer open. Keep our own writer so that close cannot signal EOF before
-# the replacement announces itself.
-exec {started}<>"$work/started"
+#!/usr/bin/env python3
+"""Checks what `admin/prove` takes from an earlier run: Aeneas's translations, with
+a stand-in translator and a store on this host, Lake's Git checkouts, the
+translations `lean --reuse-key` finds, and Charon's build directories."""
 
-# Counts its run in `$work/<key>.runs`, says it started, then waits for a line
-# on `go` before writing `$1/out`. Its own process, as Aeneas is, so a killed
-# run leaves it running.
-cat >"$work/translate" <<'END'
-#!/usr/bin/env bash
-set -euo pipefail
-work=$(dirname "$0")
-echo >>"$work/$2.runs"
-echo >"$work/started"
-read -r _ <"$work/go"
-echo "translated $2" >"$1/out"
-END
-chmod +x "$work/translate"
-translate=$work/translate
-fail() {
-    echo >>"$work/$2.runs"
-    return 1
-}
-runs() {
-    (($(wc -l <"$work/$1.runs") == $2)) || {
-        echo "expected $2 translations of $1, got $(wc -l <"$work/$1.runs")" >&2
-        exit 1
-    }
-}
-# Whether another process can take the key's lock now.
-free() {
-    local fd status=0
-    exec {fd}>"$translations/$1.lock"
-    flock -n "$fd" || status=$?
-    exec {fd}>&-
-    return "$status"
-}
-
-# Two destinations miss one key: the second waits on the first's lock, then
-# unpacks its entry.
-cached same "$work/a" "$translate" "$work/a" same &
-a=$!
-read -r -u "$started" _
-if free same; then
-    echo "a translation leaves its key unlocked" >&2
-    exit 1
-fi
-cached same "$work/b" "$translate" "$work/b" same &
-b=$!
-# Meanwhile another key translates.
-cached other "$work/c" "$translate" "$work/c" other &
-c=$!
-read -r -u "$started" _
-echo >&"$go"
-echo >&"$go"
-wait "$a"
-wait "$b"
-wait "$c"
-runs same 1
-runs other 1
-diff -r "$work/a" "$work/b"
-grep -qx 'translated same' "$work/b/out"
-
-# A failed translation stores nothing and frees its key for the next run.
-if cached failed "$work/d" fail "$work/d" failed; then
-    echo "a failed translation succeeded" >&2
-    exit 1
-fi
-free failed || { echo "a failed translation holds its key" >&2; exit 1; }
-[[ ! -e $translations/failed.tar.gz ]]
-cached failed "$work/d" "$translate" "$work/d" failed &
-read -r -u "$started" _
-echo >&"$go"
-wait $!
-runs failed 2
-
-# A killed run frees its key though its translator lives on.
-cached killed "$work/e" "$translate" "$work/e" killed &
-read -r -u "$started" _
-kill -KILL $!
-{ wait $! || true; } 2>/dev/null
-free killed || { echo "a killed run's translator holds its key" >&2; exit 1; }
-echo >&"$go"
-cached killed "$work/f" "$translate" "$work/f" killed &
-read -r -u "$started" _
-echo >&"$go"
-wait $!
-runs killed 2
-grep -qx 'translated killed' "$work/f/out"
-
-# A run lists the directories its own translations wrote, from the cache too,
-# and nothing an earlier run or a failed translation left.
-out=$work/out
-mkdir "$out"
-rooted_hash() { sha256sum "$@"; }
-aeneas() {
-    [[ $1 != -version ]] || return 0
-    [[ $2 != -fail ]] || return 1
-    echo >>"$work/aeneas.runs"
-    echo translated >"${*: -2:1}/Funs.lean"
-}
-echo source >"$work/a.llbc"
-aeneas_cached aeneas "$work/a.llbc" "$out/earlier"
-start_translations
-aeneas_cached aeneas "$work/a.llbc" "$out/lean-a"
-if aeneas_cached aeneas "$work/a.llbc" "$out/lean-b" -fail; then
-    echo "a failed translation was listed" >&2
-    exit 1
-fi
-runs aeneas 1
-[[ $(<"$out/aeneas-wrote") == "$out/lean-a" && $(<"$out/lean-a/Funs.lean") == translated ]]
-
-# A shared store on this host. It logs each request to `$work/requests`, and
-# answers one with the next line of `$work/refuse/<method>-<key>`, a status and
-# a `Retry-After`, until that file has none left.
-cat >"$work/store.py" <<'END'
-import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, wait
+import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import multiprocessing
+import os
 from pathlib import Path
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import unittest
+from dataclasses import replace
+from unittest import mock
 
-work = Path(sys.argv[1])
+sys.dont_write_bytecode = True
+
+import git_env
+from prove_lib import asm, cache, extract, host, lake, lean, manifest, spec
+from prove_lib.cache import Cache
+from prove_lib.host import Failed
+
+git_env.clear()
+SCRATCH = host.ROOT / ".tmp"
+FORK = multiprocessing.get_context("fork")
+
+
+class Scratch(unittest.TestCase):
+    """Runs each test in a directory of its own, with nothing of this host's."""
+
+    def setUp(self):
+        SCRATCH.mkdir(exist_ok=True)
+        directory = TemporaryDirectory(prefix="translation-cache.", dir=SCRATCH)
+        self.addCleanup(directory.cleanup)
+        self.work = Path(directory.name)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.work)
+        environment = {name: value for name, value in os.environ.items() if name not in ("ARTIFACT_CACHE_URL", "CARGO_TARGET_DIR", "RIND_PROVE_NO_TRANSLATION_CACHE")}
+        environment |= {"XDG_CONFIG_HOME": str(self.work / "config"), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+        for patch in (mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(host, "CACHE", self.work / "cache"),
+                      mock.patch.object(lake, "CACHE", self.work / "cache")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+
+class Translations(Scratch):
+    def setUp(self):
+        super().setUp()
+        self.cache = Cache()
+        # The translator announces itself on one and waits for a byte on the other.
+        self.started, self.go = (Pipe(self) for _ in range(2))
+
+    def translate(self, key, dest):
+        """Counts its run, says it started, then waits before it writes. Its own
+        process, as Aeneas is, so a killed run leaves it running."""
+        script = 'echo >>"$1.runs"; printf . >&"$3"; head -c1 <&"$4" >/dev/null; echo "translated $1" >"$2/out"'
+        host.run(["bash", "-ec", script, "translate", key, dest, self.started.write, self.go.read],
+                 pass_fds=(self.started.write, self.go.read), isolated=True)
+
+    def get(self, key, dest):
+        self.cache.get(key, self.work / dest, lambda: self.translate(key, self.work / dest))
+
+    def worker(self, key, dest):
+        process = FORK.Process(target=self.get, args=(key, dest))
+        process.start()
+        self.addCleanup(process.kill)
+        return process
+
+    def runs(self, key):
+        return Path(f"{key}.runs").read_text().count("\n") if Path(f"{key}.runs").exists() else 0
+
+    def free(self, key):
+        """Whether another process can take the key's lock now."""
+        with open(self.cache.directory / f"{key}.lock", "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+
+    def finish(self, process):
+        process.join()
+        self.assertEqual(process.exitcode, 0)
+
+    def test_runs_that_miss_one_key_at_once_translate_it_once(self):
+        first = self.worker("same", "a")
+        self.started.take()
+        self.assertFalse(self.free("same"), "a translation leaves its key unlocked")
+        second = self.worker("same", "b")
+        # Meanwhile another key translates.
+        other = self.worker("other", "c")
+        self.started.take()
+        self.go.give(2)
+        for process in (first, second, other):
+            self.finish(process)
+        self.assertEqual((self.runs("same"), self.runs("other")), (1, 1))
+        self.assertEqual([Path(name, "out").read_text() for name in "abc"], ["translated same\n"] * 2 + ["translated other\n"])
+
+    def test_a_failed_translation_stores_nothing_and_frees_its_key(self):
+        def fail():
+            raise Failed("it failed")
+
+        with self.assertRaisesRegex(Failed, "it failed"):
+            self.cache.get("failed", self.work / "d", fail)
+        self.assertTrue(self.free("failed"))
+        self.assertFalse(self.cache.entry("failed").exists())
+        self.go.give(1)
+        self.get("failed", "d")
+        self.assertEqual(self.runs("failed"), 1)
+
+    def test_a_killed_run_frees_its_key_though_its_translator_lives_on(self):
+        run = self.worker("killed", "e")
+        self.started.take()
+        os.kill(run.pid, signal.SIGKILL)
+        run.join()
+        self.assertTrue(self.free("killed"), "a killed run's translator holds its key")
+        self.go.give(2)
+        self.get("killed", "f")
+        self.assertEqual(self.runs("killed"), 2)
+        self.assertEqual(Path("f/out").read_text(), "translated killed\n")
+
+    def test_a_damaged_entry_is_translated_again(self):
+        self.go.give(2)
+        self.get("damaged", "a")
+        self.cache.entry("damaged").write_text("not an archive")
+        self.get("damaged", "b")
+        self.assertEqual(self.runs("damaged"), 2)
+        self.assertEqual(Path("b/out").read_text(), "translated damaged\n")
+
+
+class Extractions(Scratch):
+    def setUp(self):
+        super().setUp()
+        host.OUT.mkdir(parents=True)
+        Path("target").mkdir()
+        Path("rind/src").mkdir(parents=True)
+        Path("proofs/extract").mkdir(parents=True)
+        Path(".cargo").mkdir()
+        Path("Cargo.toml").write_text("[profile.dev]\n")
+        Path("rind/Cargo.toml").write_text('[dependencies]\ndep = "1"\n')
+        Path("Cargo.lock").write_text('[[package]]\nname="dep"\nversion="1"\nchecksum="parent"\ndependencies=["child"]\n'
+                                     '[[package]]\nname="child"\nversion="1"\nchecksum="child"\n')
+        for path in ("rind/src/lib.rs", "rind/build.rs", "rind/README.md", "proofs/extract/x86_64.toml"):
+            Path(path).touch()
+        for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"):
+            os.environ.pop(name, None)
+        self.translation = manifest.Translation("X86_64", "x86_64", "x86_64-unknown-linux-gnu", ("checking",))
+        self.wrappers = {"x86_64": ["crate::one"]}
+        self.charon = self.enterContext(mock.patch.object(extract, "charon", side_effect=self.write_llbc))
+        self.enterContext(mock.patch.object(extract, "checking_wrappers", return_value=self.wrappers))
+        self.enterContext(mock.patch.object(extract.normalize, "install"))
+        self.enterContext(mock.patch.object(manifest, "load", side_effect=lambda: [self.translation]))
+        for name, script in (("charon", "exit 1"), ("rustc", "echo rustc"),
+                             ("aeneas", '[[ $1 != -version ]] || exit 0\n[[ $1 == -sequential ]]\n'
+                              'echo >>aeneas.runs\n[[ ! -e fail ]]\necho translated >"${*: -2:1}/Funs.lean"')):
+            Path(name).write_text(f"#!/usr/bin/env bash\nset -eu\n{script}\n")
+            Path(name).chmod(0o755)
+        os.environ.update(PATH=f"{self.work}:{os.environ['PATH']}", RIND_PROVE_TRANSLATIONS="1")
+
+    def write_llbc(self, translation, target, checking):
+        (host.OUT / f"{translation.stem}.llbc").write_text("same program")
+
+    def translate(self, expected_charon, expected_aeneas=1):
+        dest = host.OUT / "lean-x86_64"
+        host.remove(dest)
+        extract.translate({"X86_64"})
+        self.assertEqual(cache.WROTE.read_text(), f"{dest}\n")
+        self.assertEqual((dest / "Funs.lean").read_text(), "translated\n")
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
+        self.assertEqual(self.charon.call_count, expected_charon)
+        self.assertEqual(len(Path("aeneas.runs").read_text().splitlines()), expected_aeneas)
+
+    def test_rust_edits_miss_but_the_same_program_reuses_aeneas(self):
+        self.translate(1)
+        Path("proofs/Test.lean").write_text("-- edit")
+        self.translate(1)
+        runs = 1
+        for name, edit in (("Cargo.toml", "opt-level=1"), ("rind/Cargo.toml", "# changed"),
+                           ("rind/src/lib.rs", "// edit"), ("rind/build.rs", "// edit"),
+                           (".cargo/config.toml", "[build]")):
+            with self.subTest(name=name):
+                with Path(name).open("a") as file:
+                    print(edit, file=file)
+                runs += 1
+                self.translate(runs)
+
+        lock = Path("Cargo.lock")
+        lock.write_text(lock.read_text().replace('checksum="child"', 'checksum="changed"'))
+        self.translate(runs + 1)
+        lock.write_text(lock.read_text().replace('checksum="changed"', ''))
+        with self.assertRaisesRegex(Failed, "no checksum for child"):
+            extract.translate({"X86_64"})
+
+    def test_only_resolved_manifest_arguments_invalidate_the_translation(self):
+        self.translate(1)
+        Path("proofs/extract/mcu.toml").write_text("# unrelated edit")
+        Path("proofs/extract/x86_64.toml").write_text("# comment")
+        self.translate(1)
+        self.translation = replace(self.translation, args=("--include crate::extra",))
+        self.translate(2)
+
+    def test_command_and_environment_miss(self):
+        self.translate(1)
+        command = extract.charon_command(self.translation, self.wrappers["x86_64"], "@ROOT@")
+        command[command.index("--preset=aeneas")] = "--preset=changed"
+        with mock.patch.object(extract, "charon_command", return_value=command):
+            self.translate(2)
+        for runs, name in enumerate(("CHARON_OPTIONS", "RUSTC_BOOTSTRAP", "RUSTC_WRAPPER",
+                                     "RUSTC_WORKSPACE_WRAPPER", "CARGO_UNSTABLE_FEATURE"), 3):
+            with self.subTest(name=name):
+                os.environ[name] = "changed"
+                self.translate(runs)
+
+    def test_flags_and_wrappers(self):
+        self.translate(1)
+        os.environ["RUSTFLAGS"] = "--cfg changed"
+        self.translate(2)
+        os.environ["CARGO_ENCODED_RUSTFLAGS"] = "--cfg\x1fencoded"
+        self.translate(3)
+        os.environ["RUSTFLAGS"] = "--cfg ignored"
+        self.translate(3)
+        self.translation = replace(self.translation, rustflags="--cfg fixed")
+        self.translate(4)
+        os.environ["CARGO_ENCODED_RUSTFLAGS"] = ""
+        os.environ["CARGO_BUILD_RUSTFLAGS"] = "--cfg ignored"
+        os.environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"] = "--cfg ignored"
+        self.translate(4)
+        os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = "2"
+        self.translate(5)
+        self.wrappers["x86_64"].append("crate::two")
+        self.translate(6)
+        self.translation = replace(self.translation, recdepth=4096)
+        self.translate(7, 2)
+
+    def test_bypass_runs_both_translators_and_never_lists_a_failed_one(self):
+        self.translate(1)
+        os.environ["RIND_PROVE_NO_TRANSLATION_CACHE"] = "1"
+        self.translate(2, 2)
+        Path("fail").touch()
+        with self.assertRaises(Failed):
+            extract.translate({"X86_64"})
+        self.assertEqual(cache.WROTE.read_text(), "")
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
+
+    def test_source_change_during_charon_is_not_cached(self):
+        def edit(translation, target, checking):
+            self.write_llbc(translation, target, checking)
+            Path("rind/src/lib.rs").write_text("changed")
+        self.charon.side_effect = edit
+        with self.assertRaisesRegex(Failed, "Rust inputs changed"):
+            extract.translate({"X86_64"})
+        self.assertFalse(list(self.cache_files()))
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
+
+    def cache_files(self):
+        return (host.CACHE / "translations").glob("*.tar.gz")
+
+
+class Pipe:
+    def __init__(self, test):
+        self.read, self.write = os.pipe()
+        for fd in (self.read, self.write):
+            os.set_inheritable(fd, True)
+            test.addCleanup(os.close, fd)
+
+    def take(self):
+        os.read(self.read, 1)
+
+    def give(self, count):
+        os.write(self.write, b"." * count)
 
 
 class Store(BaseHTTPRequestHandler):
+    """Answers a request with the next of its refusals, a status, until it has none
+    left, and then as the shared store does."""
+
     def answer(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        name = self.path.rsplit("/", 1)[1]
-        request = f"{self.command}-{name.removesuffix('.tar.gz')}"
-        with open(work / "requests", "a") as log:
-            print(request, file=log)
-        refusals = work / "refuse" / request
-        lines = refusals.read_text().splitlines() if refusals.exists() else []
-        entry = work / "store" / name
-        reply = b""
-        if lines:
-            refusals.write_text("".join(f"{line}\n" for line in lines[1:]))
-            status, wait = lines[0].split()
-            self.send_response(int(status))
-            self.send_header("Retry-After", wait)
-            reply = b"refused"
+        key = self.path.rsplit("/", 1)[1].removesuffix(".tar.gz")
+        request, status, reply = f"{self.command} {key}", 404, b""
+        self.server.requests[request] += 1
+        self.server.paths.add(self.path)
+        if self.server.refusals[request]:
+            self.server.refusals[request] -= 1
+            status, reply = self.server.status[request], b"refused"
         elif self.command == "PUT":
-            authorized = self.headers["Authorization"] == "Bearer secret"
-            if authorized:
-                entry.write_bytes(body)
-            self.send_response(201 if authorized else 401)
-        elif entry.exists():
-            self.send_response(200)
-            reply = entry.read_bytes()
-        else:
-            self.send_response(404)
+            status = 201 if self.headers["Authorization"] == "Bearer secret" else 401
+            if status == 201:
+                self.server.entries[key] = body
+        elif key in self.server.entries:
+            status, reply = 200, self.server.entries[key]
+        self.send_response(status)
+        self.send_header("Retry-After", "1")
         self.send_header("Content-Length", str(len(reply)))
         self.end_headers()
         self.wfile.write(reply)
@@ -182,225 +308,373 @@ class Store(BaseHTTPRequestHandler):
         pass
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Store)
-print(server.server_port, flush=True)
-server.serve_forever()
-END
-mkdir "$work/store" "$work/refuse"
-mkfifo "$work/port"
-python3 "$work/store.py" "$work" >"$work/port" &
-server=$!
-read -r port <"$work/port"
-store=http://127.0.0.1:$port store_token=secret store_curl=(--noproxy '*')
-# Counts its run as `translate` does, without waiting.
-translate_now() {
-    echo >>"$work/$2.runs"
-    echo "translated $2" >"$1/out"
-}
-requests() {
-    grep -cx "$1" "$work/requests" || true
-}
-# Has the store refuse the next `$2` requests `$1` with status `$3`.
-refuse() {
-    local i
-    for ((i = 0; i < $2; i++)); do echo "$3 1"; done >"$work/refuse/$1"
-}
+class SharedStore(Scratch):
+    def setUp(self):
+        super().setUp()
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Store)
+        self.server.requests, self.server.refusals, self.server.status = Counter(), Counter(), {}
+        self.server.entries, self.server.paths = {}, set()
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        self.settings = self.work / "config/artifact-cache"
+        self.settings.mkdir(parents=True)
+        self.translated = Counter()
 
-# One refused read and one refused write cost a wait, not the run.
-refuse GET-transient 1 503
-refuse PUT-transient 1 503
-cached transient "$work/g" translate_now "$work/g" transient
-cmp "$work/store/transient.tar.gz" "$translations/transient.tar.gz"
-[[ $(requests GET-transient) == 2 && $(requests PUT-transient) == 2 ]]
-# Nor does a refused read of an entry another host stored translate it again.
-rm "$translations/transient.tar.gz"
-refuse GET-transient 1 503
-cached transient "$work/h" translate_now "$work/h" transient
-runs transient 1
-diff -r "$work/g" "$work/h"
+    def configure(self, url=False, token=False, named=""):
+        for name, text in (("url", f"{self.url}\n" if url else ""), ("token", "secret" if token else "")):
+            host.remove(self.settings / name)
+            if text:
+                (self.settings / name).write_text(text)
+        os.environ.pop("ARTIFACT_CACHE_URL", None)
+        if named:
+            os.environ["ARTIFACT_CACHE_URL"] = named
 
-# An outage that outlasts the retries, and a refusal that is not transient,
-# fail the run and say why. A refused read never reaches the translator, and a
-# refused write keeps the translation on this host. The waits here do not double,
-# to keep the test short.
-store_curl+=(--retry-delay 1)
-for status in 503 403; do
-    for method in GET PUT; do
-        refuse "$method-$method$status" 1000 "$status"
-        cached "$method$status" "$work/$method$status" translate_now "$work/$method$status" "$method$status" \
-            2>"$work/$method$status.err" &
-        declare "pid_$method$status=$!"
-    done
-done
-for status in 503 403; do
-    for method in GET PUT; do
-        key=$method$status pid=pid_$method$status verb=read
-        [[ $method == GET ]] || verb='write'
-        if wait "${!pid}"; then
-            echo "a store answering $status to every $method passed" >&2
-            exit 1
-        fi
-        grep -qxF "admin/prove: cannot $verb $store/rind/translations/$key.tar.gz, HTTP $status" "$work/$key.err"
-        free "$key" || { echo "a refused $method holds its key" >&2; exit 1; }
-    done
-    [[ ! -e $work/GET$status.runs && ! -e $translations/GET$status.tar.gz ]]
-    cached "PUT$status" "$work/i" translate_now "$work/i" "PUT$status"
-    runs "PUT$status" 1
-done
-(($(requests GET-GET503) > 1 && $(requests PUT-PUT503) > 1))
-[[ $(requests GET-GET403) == 1 && $(requests PUT-PUT403) == 1 ]]
+    def run_with(self, *keys, options=()):
+        """What a new run gets for `keys`, each in a directory of its own."""
+        run = Cache()
+        run.connect()
+        run.curl += options
+        for key in keys:
+            dest = self.work / f"got-{key}"
 
-# A run that `ARTIFACT_CACHE_URL` sends to the store reads what it has and
-# translates what it lacks, but writes nothing there, token or not, and keeps
-# both apart from this host's translations. So does a `url` file alone, but
-# that one's entries are the host's.
-export XDG_CONFIG_HOME=$work/config
-mkdir -p "$XDG_CONFIG_HOME/artifact-cache"
-unset ARTIFACT_CACHE_URL
-own=$translations url=$store
-# Prints the settings a run would use, after reading `$1` and translating `$2`.
-read_only() (
-    store='' store_token='' store_curl=()
-    artifact_cache || exit
-    artifact_cache || exit
-    cached "$1" "$work/read-$1" translate_now "$work/read-$1" "$1" || exit
-    cached "$2" "$work/read-$2" translate_now "$work/read-$2" "$2" || exit
-    echo "$translations"
-)
-printf secret >"$XDG_CONFIG_HOME/artifact-cache/token"
-rm "$own/transient.tar.gz"
-kept=$(ARTIFACT_CACHE_URL=$url/ read_only transient absent)
-[[ $kept == "$own-read-only" && -f $kept/transient.tar.gz && -f $kept/absent.tar.gz ]]
-[[ ! -e $own/transient.tar.gz && ! -e $own/absent.tar.gz && ! -e $work/store/absent.tar.gz ]]
-runs transient 1
-runs absent 1
-diff -r "$work/g" "$work/read-transient"
-[[ $(requests GET-absent) == 1 && $(requests PUT-absent) == 0 ]]
-rm "$XDG_CONFIG_HOME/artifact-cache/token"
-echo "$url" >"$XDG_CONFIG_HOME/artifact-cache/url"
-[[ $(read_only transient tokenless) == "$own" && -f $own/transient.tar.gz ]]
-runs transient 1
-[[ $(requests GET-tokenless) == 1 && $(requests PUT-tokenless) == 0 ]]
-# Nor does reading only excuse a store that fails, or a URL that is not one.
-refuse GET-unread 1 403
-if ARTIFACT_CACHE_URL=$url read_only unread unread 2>"$work/unread.err"; then
-    echo "a store refusing a read passed" >&2
-    exit 1
-fi
-grep -qF "cannot read $url/rind/translations/unread.tar.gz, HTTP 403" "$work/unread.err"
-[[ ! -e $work/unread.runs ]]
-for bad in http://example.com ftp://localhost artifacts.kixel.quest; do
-    if (ARTIFACT_CACHE_URL=$bad artifact_cache) 2>"$work/bad.err"; then
-        echo "ARTIFACT_CACHE_URL=$bad passed" >&2
-        exit 1
-    fi
-    grep -qF 'ARTIFACT_CACHE_URL holds neither' "$work/bad.err"
-done
-# With the token, a run writes.
-printf secret >"$XDG_CONFIG_HOME/artifact-cache/token"
-[[ $(read_only transient written) == "$own" && -f $work/store/written.tar.gz ]]
+            def translate(key=key, dest=dest):
+                self.translated[key] += 1
+                (dest / "out").write_text(f"translated {key}\n")
 
-eval "$(sed -n '/^lean_packages() {$/,/^}$/p; /^checkout_state() {$/,/^}$/p; /^reusable() {$/,/^}$/p' admin/prove)"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null XDG_CACHE_HOME=$work/xdg
-commit() {
-    git -C "$1" add -A
-    git -C "$1" -c user.name=t -c user.email=t@example.com commit -qm "$2"
-}
+            run.get(key, dest, translate)
+            self.assertEqual((dest / "out").read_text(), f"translated {key}\n")
+        return run.directory
 
-# A new checkout takes each repository Lake fetched for another, at the
-# manifest's revision and URL, without its build outputs or local edits, and
-# drops an entry that no longer checks out, for Lake to fetch again.
-git init -q "$work/dep"
-echo one >"$work/dep/Dep.lean"
-echo .lake >"$work/dep/.gitignore"
-commit "$work/dep" one
-rev=$(git -C "$work/dep" rev-parse HEAD)
-git init -q "$work"
-git -C "$work" remote add origin https://example.com/rind
-for tree in first second third; do
-    mkdir -p "$work/$tree/proofs/.lake/packages" "$work/$tree/out"
-    printf '{"packages": [{"type": "path", "name": "local"}, {"type": "git", "name": "«dep»", "url": "https://example.com/dep", "rev": "%s"}]}' \
-        "$rev" >"$work/$tree/proofs/lake-manifest.json"
-done
-packages() (
-    out=out
-    cd "$work/$1/proofs"
-    lean_packages "$2"
-)
-packages first restore
-[[ ! -e $work/first/proofs/.lake/packages/dep ]]
-git clone -q "$work/dep" "$work/first/proofs/.lake/packages/dep"
-mkdir "$work/first/proofs/.lake/packages/dep/.lake"
-echo edited >"$work/first/proofs/.lake/packages/dep/Dep.lean"
-packages first save
-packages second restore
-dep=$work/second/proofs/.lake/packages/dep
-[[ $(git -C "$dep" rev-parse HEAD) == "$rev" && $(git -C "$dep" remote get-url origin) == https://example.com/dep ]]
-[[ $(<"$dep/Dep.lean") == one && ! -e $dep/.lake && -z $(git -C "$dep" status --porcelain) ]]
-rm "$XDG_CACHE_HOME/rind/lake-packages/$rev.git/HEAD"
-packages third restore 2>"$work/packages.err"
-grep -qF 'so Lake fetches it' "$work/packages.err"
-[[ ! -e $work/third/proofs/.lake/packages/dep && ! -e $XDG_CACHE_HOME/rind/lake-packages/$rev.git ]]
-[[ $(git -C "$work" remote get-url origin) == https://example.com/rind ]]
+    def refuse(self, request, count, status):
+        self.server.refusals[request], self.server.status[request] = count, status
 
-# `lean --reuse-key` takes the last key's translations only for the very files
-# that run read, whether an edit is committed, staged, not yet, or a new file.
-(
-    cd "$work/dep"
-    git checkout -q .
-    out=.lake
-    mkdir .lake
-    if reusable; then
-        echo "a checkout without a key run is reusable" >&2
-        exit 1
-    fi
-    stamp() { echo "lean-0123 $(checkout_state)" >.lake/lean-reuse; }
-    stamp
-    reusable
-    echo generated >.lake/ignored
-    reusable
-    changed() {
-        if reusable; then
-            echo "$1 leaves a stale key run reusable" >&2
-            exit 1
-        fi
-    }
-    echo two >Dep.lean
-    changed "an edit"
-    git add Dep.lean
-    changed "a staged edit"
-    commit . two
-    changed "a commit"
-    stamp
-    reusable
-    echo new >New.lean
-    changed "a new file"
-)
+    def test_one_refusal_costs_a_wait_and_not_the_run(self):
+        self.configure(url=True, token=True)
+        self.refuse("GET transient", 1, 503)
+        self.refuse("PUT transient", 1, 503)
+        entries = self.run_with("transient")
+        entry = entries / "transient.tar.gz"
+        self.assertEqual(self.server.entries["transient"], entry.read_bytes())
+        self.assertEqual((self.server.requests["GET transient"], self.server.requests["PUT transient"]), (2, 2))
+        self.assertEqual(self.server.paths, {"/rind/translations/transient.tar.gz"})
+        # Nor does a refused read of an entry another host stored translate it again.
+        entry.unlink()
+        self.refuse("GET transient", 1, 503)
+        self.run_with("transient")
+        self.assertEqual(self.translated["transient"], 1)
 
-# A plain checkout needs no mbx. Only an evicted link needs restoring.
-cd "$work"
-mkdir bin
-cat >bin/mbx <<'END'
-#!/usr/bin/env bash
+    def test_an_outage_fails_the_run_and_says_why(self):
+        """As does a refusal that is not transient. A refused read never reaches the
+        translator, and a refused write keeps the translation on this host. The waits
+        here do not double, to keep the test short."""
+        self.configure(url=True, token=True)
+        errors, requests = {}, ["GET 503", "PUT 503", "GET 403", "PUT 403"]
+
+        def attempt(request):
+            method, status = request.split()
+            key = f"{method}{status}"
+            self.refuse(f"{method} {key}", 1000, int(status))
+            try:
+                self.run_with(key, options=["--retry-delay", "1"])
+            except Failed as error:
+                errors[request] = str(error)
+
+        workers = [threading.Thread(target=attempt, args=(request,)) for request in requests]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        for request in requests:
+            method, status = request.split()
+            key, verb = f"{method}{status}", "read" if method == "GET" else "write"
+            self.assertEqual(errors[request], f"cannot {verb} {self.url}/rind/translations/{key}.tar.gz, HTTP {status}")
+            self.assertEqual(self.translated[key], method == "PUT")
+            (self.assertGreater if status == "503" else self.assertEqual)(self.server.requests[f"{method} {key}"], 1)
+        self.run_with("PUT403", "PUT503")
+        self.assertEqual((self.translated["PUT403"], self.translated["PUT503"]), (1, 1))
+
+    def test_a_run_without_the_token_only_reads_the_store(self):
+        """One that `ARTIFACT_CACHE_URL` sends there writes nothing, token or not, and
+        keeps what it reads apart from this host's translations. So does a `url` file
+        alone, but that one's entries are the host's."""
+        self.configure(url=True, token=True)
+        own = self.run_with("shared")
+        (own / "shared.tar.gz").unlink()
+        self.configure(token=True, named=f"{self.url}/")
+        apart = self.run_with("shared", "absent")
+        self.assertEqual((own.name, apart.name), ("translations", "translations-read-only"))
+        self.assertEqual({path.name for path in apart.glob("*.gz")}, {"shared.tar.gz", "absent.tar.gz"})
+        self.assertEqual(list(own.glob("*.gz")), [])
+        self.assertEqual((self.translated["shared"], self.translated["absent"]), (1, 1))
+        self.configure(url=True)
+        self.assertEqual(self.run_with("shared", "tokenless"), own)
+        self.assertEqual(self.translated["shared"], 1)
+        for key in ("absent", "tokenless"):
+            self.assertEqual((self.server.requests[f"GET {key}"], self.server.requests[f"PUT {key}"]), (1, 0))
+
+    def test_bypass_reads_neither_local_nor_remote_entries(self):
+        self.configure(url=True, token=True)
+        entries = self.run_with("local", "remote")
+        (entries / "remote.tar.gz").unlink()
+        self.server.requests.clear()
+        os.environ["RIND_PROVE_NO_TRANSLATION_CACHE"] = "1"
+        self.run_with("local", "remote")
+        self.assertEqual(self.translated, {"local": 2, "remote": 2})
+        self.assertFalse(any(request.startswith("GET ") for request in self.server.requests))
+
+    def test_reading_only_excuses_no_failure(self):
+        self.configure(named=self.url)
+        self.refuse("GET unread", 1, 403)
+        with self.assertRaisesRegex(Failed, "cannot read .*/unread.tar.gz, HTTP 403"):
+            self.run_with("unread")
+        self.assertEqual(self.translated["unread"], 0)
+        for bad in ("http://example.com", "ftp://localhost", "artifacts.kixel.quest"):
+            self.configure(named=bad)
+            with self.assertRaisesRegex(Failed, "ARTIFACT_CACHE_URL holds neither"):
+                Cache().connect()
+
+
+def git(directory, *args):
+    return subprocess.run(["git", "-C", directory, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Checkouts(Scratch):
+    def setUp(self):
+        super().setUp()
+        git(".", "init", "-q", "dep")
+        Path("dep/Dep.lean").write_text("one\n")
+        Path("dep/.gitignore").write_text(".lake\n.tmp\n")
+        self.commit("one")
+
+    def commit(self, message):
+        git("dep", "add", "-A")
+        git("dep", "commit", "-qm", message)
+
+    def test_a_new_checkout_takes_what_lake_fetched_for_another(self):
+        """At the manifest's revision and URL, without its build outputs or local
+        edits. It drops an entry that no longer checks out, for Lake to fetch again."""
+        revision = git("dep", "rev-parse", "HEAD")
+        git(".", "init", "-q")
+        git(".", "remote", "add", "origin", "https://example.com/rind")
+        packages = [{"type": "path", "name": "local"},
+                    {"type": "git", "name": "«dep»", "url": "https://example.com/dep", "rev": revision}]
+        for tree in ("first", "second", "third"):
+            Path(tree).mkdir()
+            Path(tree, "lake-manifest.json").write_text(json.dumps({"packages": packages}))
+        first, second, third = (Path(tree, ".lake/packages/dep") for tree in ("first", "second", "third"))
+        lake.lean_packages("restore", Path("first"))
+        self.assertFalse(first.exists())
+        git(".", "clone", "-q", "dep", first)
+        (first / ".lake").mkdir()
+        (first / "Dep.lean").write_text("edited\n")
+        lake.lean_packages("save", Path("first"))
+        lake.lean_packages("restore", Path("second"))
+        self.assertEqual((git(second, "rev-parse", "HEAD"), git(second, "remote", "get-url", "origin")), (revision, "https://example.com/dep"))
+        self.assertEqual(((second / "Dep.lean").read_text(), git(second, "status", "--porcelain")), ("one\n", ""))
+        self.assertFalse((second / ".lake").exists())
+        kept = host.CACHE / f"lake-packages/{revision}.git"
+        (kept / "HEAD").unlink()
+        lake.lean_packages("restore", Path("third"))
+        self.assertFalse(third.exists() or kept.exists())
+        self.assertEqual(git(".", "remote", "get-url", "origin"), "https://example.com/rind")
+
+    def test_checkouts_share_kept_packages_at_once(self):
+        """None sweeps an entry another uses, or fails on one another keeps first."""
+        revision = git("dep", "rev-parse", "HEAD")
+        package = {"type": "git", "name": "dep", "url": "https://example.com/dep", "rev": revision}
+        trees = [Path(f"tree{number}") for number in range(4)]
+        for tree in trees:
+            tree.mkdir()
+            (tree / "lake-manifest.json").write_text(json.dumps({"packages": [package]}))
+            git(".", "clone", "-q", "dep", tree / ".lake/packages/dep")
+        with ThreadPoolExecutor(len(trees)) as pool:
+            list(pool.map(lambda tree: lake.lean_packages("save", tree), trees))
+            kept = host.CACHE / "lake-packages"
+            entry = kept / f"{revision}.git"
+            self.assertEqual([path.name for path in kept.iterdir() if path.suffix != ".lock"], [entry.name])
+            for tree in trees:
+                host.remove(tree / ".lake/packages/dep")
+            leftover = kept / ".tmp.killed"
+            leftover.mkdir()
+            for path in (entry, leftover):
+                os.utime(path, (0, 0))
+            with lake.entry_lock(entry):
+                restores = [pool.submit(lake.lean_packages, "restore", tree) for tree in trees]
+                self.assertFalse(wait(restores, timeout=0.5).done, "a restore read an entry another run held")
+                self.assertTrue(entry.is_dir())
+            for restore in restores:
+                restore.result()
+        self.assertFalse(leftover.exists())
+        for tree in trees:
+            self.assertEqual(git(tree / ".lake/packages/dep", "rev-parse", "HEAD"), revision)
+
+    def test_reuse_key_takes_only_the_files_the_key_read(self):
+        """Whether an edit is committed, staged, not yet, or a new file."""
+        os.chdir("dep")
+        lean.REUSE.parent.mkdir(parents=True)
+
+        def stamp():
+            lean.REUSE.write_text(f"lean-0123 {lean.checkout_state()}\n")
+            self.assertEqual(lean.reusable(), "lean-0123")
+
+        self.assertFalse(lean.reusable())
+        stamp()
+        Path(".tmp/ignored").write_text("generated\n")
+        self.assertTrue(lean.reusable())
+        Path("Dep.lean").write_text("two\n")
+        self.assertFalse(lean.reusable(), "an edit")
+        git(".", "add", "Dep.lean")
+        self.assertFalse(lean.reusable(), "a staged edit")
+        os.chdir("..")
+        self.commit("two")
+        os.chdir("dep")
+        self.assertFalse(lean.reusable(), "a commit")
+        stamp()
+        Path("New.lean").write_text("new\n")
+        self.assertFalse(lean.reusable(), "a new file")
+
+
+class BuildDirectories(Scratch):
+    def setUp(self):
+        super().setUp()
+        Path("Cargo.lock").write_text("locked")
+        cargo = self.work / "cargo"
+        cargo.write_text("""#!/usr/bin/env bash
 set -eu
-[[ -L target && ! -e target && ! -v CARGO_TARGET_DIR ]]
+[[ "$*" == 'check -p rind --bins --locked' && ! -e target && ! -v CARGO_TARGET_DIR ]]
+[[ -L target ]] || ln -s managed target
 mkdir managed
-END
-chmod +x bin/mbx
-export PATH="$work/bin:$PATH" CARGO_TARGET_DIR="$work/other"
-key=0123456789abcdef
-prepare_charon_target "$key"
-rmdir target
-ln -s managed target
-prepare_charon_target "$key"
-for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi portable mcu; do
-    mkdir -p "target/prove-$key/$triple" "target/prove-fedcba9876543210/$triple"
-    touch "target/prove-$key/$triple/reuse"
-done
-mkdir target/provenance target/prove-other
-touch target/prove-1111111111111111
-prepare_charon_target "$key"
-for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi; do
-    [[ -f target/prove-$key/$triple/reuse && ! -e target/prove-fedcba9876543210 ]]
-done
-[[ -L target && -d target/provenance && -d target/prove-other && -f target/prove-1111111111111111 ]]
+""")
+        cargo.chmod(0o755)
+        os.environ["PATH"] = f"{self.work}:{os.environ['PATH']}"
+
+    def test_fresh_and_evicted_targets_are_linked_before_writing(self):
+        builds, _ = extract.prepare_target("first")
+        self.assertTrue(Path("target").is_symlink())
+        self.assertTrue(builds.is_dir())
+        self.assertEqual(asm.Build("x86_64").target_dir, self.work / "target/prove-asm")
+        host.remove("managed")
+        os.environ["CARGO_TARGET_DIR"] = str(self.work / "shared")
+        first = asm.Build("x86_64").target_dir
+        self.assertEqual(first.parent, self.work / "shared/prove-asm")
+        os.chdir(host.fresh(self.work / "another"))
+        self.assertNotEqual(asm.Build("x86_64").target_dir, first)
+        os.chdir(self.work)
+        self.assertFalse(Path("target").exists())
+        # Charon must keep its own live directory even with a shared override.
+        builds, seeds = extract.prepare_target("first")
+        self.assertEqual(builds.resolve(), self.work / "managed/prove-first")
+        other, other_seeds = extract.prepare_target("second")
+        self.assertTrue(builds.is_dir() and other.is_dir())
+        self.assertNotEqual(seeds, other_seeds)
+        Path("Cargo.lock").write_text("updated")
+        self.assertNotEqual(seeds, extract.prepare_target("first")[1])
+
+    def test_spec_driver_links_the_default_target_and_respects_an_override(self):
+        with mock.patch.object(spec, "ROOT", self.work):
+            def directory(command, env):
+                return Path(env["CARGO_TARGET_DIR"])
+
+            self.assertEqual(spec.driver([], directory).resolve(), self.work / "managed")
+            host.remove("managed")
+            os.environ["CARGO_TARGET_DIR"] = "other"
+            self.assertEqual(spec.driver([], directory), self.work / "other")
+            self.assertFalse(Path("target").exists())
+
+    def test_failed_link_stops_the_proof(self):
+        Path("cargo").write_text("#!/usr/bin/env bash\nexit 23\n")
+        with self.assertRaisesRegex(Failed, "cargo check .* exited 23") as failed:
+            extract.prepare_target("toolchain")
+        self.assertEqual(failed.exception.status, 23)
+        self.assertFalse(Path("target").exists())
+
+    def test_manifest_selects_the_backend_despite_encoded_flags(self):
+        targets = extract.prepare_target("toolchain")
+        for translation in manifest.load():
+            if translation.name not in ("Portable", "Mcu"):
+                continue
+            with self.subTest(translation.name):
+                triple = translation.triple.upper().replace("-", "_")
+                inherited = ("CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", f"CARGO_TARGET_{triple}_RUSTFLAGS")
+                os.environ.update(dict.fromkeys(inherited, "--cfg=ignored"))
+                with mock.patch.object(extract, "run") as run, mock.patch.object(extract, "publish_seed"):
+                    extract.charon(translation, targets, ())
+                env = run.call_args.kwargs["env"]
+                self.assertEqual(env["RUSTFLAGS"], translation.rustflags)
+                self.assertTrue(set(inherited).isdisjoint(env))
+
+    def test_seed_keeps_dependencies_and_each_checkout_runs_charon(self):
+        targets = builds, seeds = extract.prepare_target("toolchain")
+        portable = manifest.Translation("Portable", "portable", "x86_64", (), "--cfg rind_portable", "portable")
+        arm = manifest.Translation("Portable.Edwards32", "portable", "armv7", (), portable.rustflags, "portable")
+        native = manifest.Translation("X86_64", "x86_64", "x86_64", ())
+        seed = seeds / "portable"
+
+        def compile_crate(command, **options):
+            if command[0] != "charon":
+                return host.run(command, **options)
+            directory = Path(options["env"]["CARGO_TARGET_DIR"])
+            for base in (directory, directory / command[-1]):
+                host.write(base / "debug/build/dep/output", "dependency")
+                host.write(base / "debug/build/rind/output", "local")
+                host.write(base / "debug/.cargo-lock", "")
+            return None
+
+        with mock.patch.object(extract, "run", compile_crate):
+            for translation in (portable, arm, native):
+                extract.charon(translation, targets, ())
+        for triple in ("x86_64", "armv7"):
+            self.assertTrue((seed / triple / ".rind-seed-complete").exists())
+        self.assertFalse(any(path.name in ("Cargo.lock", ".cargo-lock")
+                             or path.name.startswith(".cargo-") and path.name.endswith("-lock")
+                             or path.name == "rind" or path.name.startswith(("rind-", "librind"))
+                             for path in seed.rglob("*")))
+        other = host.fresh(self.work / "another")
+        # Failure after restoration must propagate, even on a seed hit.
+        with mock.patch.object(extract, "run", side_effect=lambda cmd, **kw: host.run(cmd) if cmd[0] == "cp" else host.run(["false"])):
+            with self.assertRaises(Failed):
+                extract.charon(portable, (other, seeds), ())
+            with self.assertRaises(Failed):
+                extract.charon(native, (other, host.fresh(self.work / "cold")), ())
+        self.assertFalse(Path("cold/x86_64").exists())
+        for triple in ("x86_64", "armv7"):
+            path = Path(triple) / "debug/build/dep/output"
+            restored = other / "portable" / path
+            self.assertEqual(restored.read_text(), "dependency")
+            restored.write_text("changed")
+            self.assertEqual((seed / path).read_text(), "dependency")
+            self.assertEqual((builds / "portable" / path).read_text(), "dependency")
+
+    def test_sweep_spares_active_seeds_and_live_builds(self):
+        builds, seeds = extract.prepare_target("old")
+        seed = seeds / "mcu"
+        seed.mkdir()
+        leftovers = [seeds / ".mcu.old-123", seeds / ".tmp.abandoned"]
+        for path in leftovers:
+            path.mkdir()
+        os.utime(seed, (0, 0))
+        with extract.seed_lock(seed) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            extract.prepare_target("new")
+            self.assertTrue(seed.is_dir())
+            self.assertTrue(all(path.exists() for path in leftovers))
+        extract.prepare_target("new")
+        self.assertFalse(seeds.exists())
+        self.assertFalse(seed.exists())
+        self.assertTrue(builds.is_dir())
+
+    def test_published_seed_gets_a_fresh_age(self):
+        builds, seeds = extract.prepare_target("old")
+        directory = builds / "mcu"
+        host.write(directory / "debug/build/dep/output", "dependency")
+        os.utime(directory, (0, 0))
+        extract.publish_seed(directory, seeds / "mcu", "mcu")
+        extract.prepare_target("old")
+        self.assertEqual((seeds / "mcu/debug/build/dep/output").read_text(), "dependency")
+
+
+if __name__ == "__main__":
+    unittest.main()

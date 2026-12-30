@@ -1,6 +1,6 @@
 module
 public import Rind.Armv7.Nist.Funs
-public import Rind.Spec
+public import Rind.Spec.Nist
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

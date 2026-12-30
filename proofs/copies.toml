@@ -1,0 +1,1738 @@
+# The Lean modules nobody writes by hand. `admin/lean-copies` checks this file
+# and writes the copies under `proofs/.generated/`, beside what Aeneas
+# translates; `admin/lean_copies.py` says what each marker in a source means.
+#
+# A copy is its source with the target renamed, `X86_64` to `Aarch64` and
+# `x86_64` to `aarch64`, so what a rule lists is only what else differs. An edit
+# replaces `find`, a Python regular expression that matches within a line, or
+# the literal `text`, with `with`, or drops each line `delete` matches whole. `on`
+# keeps it to lines that match, and `in` to declarations. Edits run in order,
+# before the renaming, so they name what the source does. `{From}`, `{To}`, and
+# `{Target}` stand for the rule's namespaces and the target's, and `{from}`,
+# `{to}`, and `{target}` for each in lower case.
+
+# The targets that have what each tag marks, beside `<target>` and
+# `not-<target>`.
+[tags]
+# Calls the assembly that only the 64-bit SIMD backends have.
+assembly = ["X86_64", "Aarch64"]
+# RSA's private keys, which the verify-only backends lack.
+signing = ["X86_64", "Aarch64", "Armv7"]
+# Shares aarch64's private-key arithmetic.
+arm = ["Aarch64", "Armv7"]
+# Calls the assembly that needs each slice shorter than 2^63 bytes, as every
+# Rust slice is (`Rind.X86_64.Kraken.Call` says why).
+bound = ["X86_64"]
+# Runs `low::generic` where the 64-bit SIMD backends run assembly.
+generic = ["Armv7", "Portable", "Mcu"]
+
+# What Aeneas translates, each family in the namespace of its name: the families
+# whose translations it needs, and the modules it writes, `Types` and `Funs`
+# unless listed. Each imports the `TypesExternal` or `FunsExternal` beside it, but
+# for a family `over` others, which imports their translations instead. Only a
+# family whose externals link `Der`'s decoders needs it.
+[families]
+"Der" = {}
+"ReuseCache" = {}
+"X86_64" = {}
+"X86_64.MlKem" = { imports = ["X86_64"] }
+"X86_64.MlDsa" = { imports = ["X86_64", "Der", "ReuseCache"] }
+"X86_64.Rsa" = { imports = ["X86_64", "Der"] }
+"X86_64.AesOps" = { imports = ["X86_64"], modules = ["Types", "Funs", "KeyBits"] }
+"X86_64.Aes" = { imports = ["X86_64.AesOps"] }
+"X86_64.ChaCha20" = { imports = ["X86_64"] }
+"X86_64.Symmetric" = { imports = ["X86_64.Aes", "X86_64.ChaCha20"] }
+"X86_64.Kdf" = { imports = ["X86_64.Symmetric"] }
+"X86_64.Curve25519" = { imports = ["X86_64", "Der"] }
+"X86_64.Nist" = { imports = ["X86_64", "Der", "ReuseCache"] }
+"X86_64.XWing" = { imports = ["X86_64.MlKem", "X86_64.Curve25519"] }
+"X86_64.Curves" = { imports = ["X86_64.Curve25519", "X86_64.Nist"] }
+"X86_64.Setup" = { imports = ["X86_64.XWing", "X86_64.Kdf", "X86_64.Curves"], over = ["X86_64.Curves", "X86_64.Kdf", "X86_64.MlKem", "X86_64.XWing", "X86_64.AesOps", "X86_64.Aes", "X86_64.ChaCha20", "X86_64.Symmetric"] }
+"Aarch64" = {}
+"Aarch64.MlKem" = { imports = ["Aarch64"] }
+"Aarch64.MlDsa" = { imports = ["Aarch64", "Der", "ReuseCache"] }
+"Aarch64.Rsa" = { imports = ["Aarch64", "Der"] }
+"Aarch64.Aes" = { imports = ["Aarch64"] }
+"Aarch64.ChaCha20" = { imports = ["Aarch64"] }
+"Aarch64.Symmetric" = { imports = ["Aarch64.Aes", "Aarch64.ChaCha20"] }
+"Aarch64.Kdf" = { imports = ["Aarch64.Symmetric"] }
+"Aarch64.Curve25519" = { imports = ["Aarch64", "Der"] }
+"Aarch64.Nist" = { imports = ["Aarch64", "Der", "ReuseCache"] }
+"Aarch64.XWing" = { imports = ["Aarch64.MlKem", "Aarch64.Curve25519"] }
+"Aarch64.Curves" = { imports = ["Aarch64.Curve25519", "Aarch64.Nist"] }
+"Aarch64.Setup" = { imports = ["Aarch64.XWing", "Aarch64.Kdf", "Aarch64.Curves"], over = ["Aarch64.Curves", "Aarch64.Kdf", "Aarch64.MlKem", "Aarch64.XWing", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric"] }
+"Armv7" = {}
+"Armv7.Nist" = { imports = ["Armv7", "Der", "ReuseCache"] }
+"Armv7.Rsa" = { imports = ["Armv7", "Der"] }
+"Armv7.Curve25519" = { imports = ["Armv7", "Der"] }
+"Armv7.Curves" = { imports = ["Armv7.Curve25519", "Armv7.Nist"] }
+"Armv7.Aes" = { imports = ["Armv7"] }
+"Armv7.ChaCha20" = { imports = ["Armv7"] }
+"Armv7.Symmetric" = { imports = ["Armv7.Aes", "Armv7.ChaCha20"] }
+"Armv7.Kdf" = { imports = ["Armv7.Symmetric"] }
+"Armv7.MlKem" = { imports = ["Armv7"] }
+"Armv7.MlDsa" = { imports = ["Armv7", "Der", "ReuseCache"] }
+"Armv7.XWing" = { imports = ["Armv7.MlKem", "Armv7.Curve25519"] }
+"Armv7.Setup" = { imports = ["Armv7.XWing", "Armv7.Kdf", "Armv7.Curves"], over = ["Armv7.Curves", "Armv7.Kdf", "Armv7.MlKem", "Armv7.XWing", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric"] }
+# `Curves.Funs` holds the agreement API, whose key loader alone needs `Der`.
+"Portable" = { modules = ["Types", "Funs", "Curves.Funs"] }
+"Portable.Aes" = { imports = ["Portable"] }
+"Portable.Symmetric" = { imports = ["Portable.Aes"] }
+"Portable.Kdf" = { imports = ["Portable.Symmetric"] }
+"Portable.Rsa" = { imports = ["Portable", "Der"] }
+"Portable.MlDsa" = { imports = ["Portable", "Der", "ReuseCache"] }
+"Portable.MlKem" = { imports = ["Portable"] }
+# The portable backend's X25519 is in its base translation.
+"Portable.XWing" = { imports = ["Portable.MlKem"] }
+"Portable.Edwards" = { imports = ["Portable", "Der"] }
+"Portable.Edwards32" = { imports = ["Portable", "Der"] }
+"Mcu" = {}
+"Mcu.Aes" = { imports = ["Mcu"] }
+"Mcu.Symmetric" = { imports = ["Mcu.Aes"] }
+"Mcu.Edwards" = { imports = ["Mcu", "Der"] }
+"Mcu.Rsa" = { imports = ["Mcu", "Der"] }
+
+# The tables s2n-bignum's theorems assume, which `admin/prove` writes from its
+# HOL Light sources.
+[tables]
+modules = [
+  "Rind.X86_64.MlKemTables",
+  "Rind.X86_64.MlDsaTables",
+  "Rind.Aarch64.MlKemTables",
+  "Rind.Aarch64.MlDsaTables",
+]
+
+# ------------------------------------------------------------- Shared edits
+
+[edits]
+# Only x86_64 asks its CPU about VG's ML-KEM beyond what SHA-3 asks. On aarch64
+# the three helpers without a SHA-3 premise take it from their callers.
+vg-checks-aarch64 = [
+  { in = ["vg_encaps_checks", "vg_encaps_hashed_checks", "encaps_vg_spec"], text = "(hvgProbe : VgEncapsChecks ps)", with = "(h3 : RunsSha3)" },
+  { find = '(encaps(?:Hashed)?_check) hvgProbe$', with = '\1 h3.2.2.1' },
+  { find = '((?:vg_encaps(?:_hashed)?_checks|encaps_vg_spec) (?:ps|\.ML_KEM_768)) hvgProbe\b', with = '\1 ‹RunsSha3›' },
+]
+# Drop its premises from binders, applications, and witness tuples.
+vg-checks = [
+  { delete = '(?: *\(hvg(?:Key|Probe) : [^()\n]*\))+' },
+  { find = ' \(hvg(?:Key|Probe) : [^()\n]*\)', with = '' },
+  { text = "(fun hd => vg_key_pair_checks ps (hvgKey hd))", with = "(fun _ => vg_key_pair_checks ps)" },
+  { text = " (fun _ => hvgKey)", with = "" },
+  { find = '(^ *|, )(?:(?:fun _ => )?(?:kem\.)?hvg(?:Key|Probe), )+', with = '\1' },
+  { find = ', (?:fun _ => )?(?:kem\.)?hvg(?:Key|Probe),$', with = ',' },
+  { find = ' (?:kem\.)?hvg(?:Key|Probe)\b', with = '' },
+]
+# SHA-3 supplies the AVX2 probe on x86_64. No other target probes for ML-DSA.
+mldsa-simd = [
+  { text = " (hcpu : MlDsaRoutines.Simd)", with = "" },
+  { find = ' hcpu\b', with = '' },
+  { find = ' h\.mldsa\b', with = '' },
+]
+# x86_64's IFMA check, which every other target's RSA lacks.
+rsa-ifma = [
+  { text = " (hifma : IfmaCheckReturns)", with = "" },
+  { text = " hifma ", with = " " },
+]
+rsa-window = [{ text = "low.x86_64.mont_exp.bits", with = "low.posint.window_bits" }]
+# The base translation of the portable Rust holds the ChaCha20 that x86_64's
+# `Symmetric` family is above.
+base-chacha = [
+  { text = "Rind.X86_64.ChaCha20.", with = "Rind.X86_64." },
+  { delete = 'open rind\.x86_64\.chacha20' },
+  { on = '^open ', find = ' rind\.x86_64\.chacha20$', with = '' },
+  { find = 'rind\.x86_64\.chacha20\b', with = 'rind.x86_64' },
+]
+# The CPU check that picks armv7's routine is NEON's, where x86_64's is IFMA's.
+neon = [
+  { text = "low.x86_64.curve25519_ifma.Curve25519Ifma", with = "low.arm.cpu.HaveNeon" },
+  { find = 'CurveIfma(?:Ladder)?', with = 'NeonCheck' },
+]
+# The `Aes` family holds these keys everywhere but x86_64.
+aes-family = [
+  { find = '^(namespace|end) rind\.x86_64(?:\.aes)?(\.witness)?$', with = '\1 rind.{to}.aes\2' },
+  { delete = 'open rind\.x86_64\.aes' },
+  { text = "low.x86_64.", with = "low.portable." },
+]
+# One `AesGcm` proves what x86_64's `AesGcmAead` and `AesGcmAny` do.
+one-gcm = [{ find = '^public import Rind\.X86_64\.AesGcm(?:Aead|Any)$', with = 'public import Rind.X86_64.AesGcm' }]
+# `Vec`'s `extend` model tracks no capacity, and growth can ask for twice the old
+# one, so a 32-bit target's `Vec` theorems bound the result by 2^30 bytes, within
+# `isize::MAX`, and the AEADs' `room_32` gives back the bound that replaces.
+aead-vec-32 = [
+  { text = "(hroom : in_out.length + 16 ≤ Usize.max)", with = "(hroom : in_out.length + 16 ≤ 2 ^ 30)" },
+  { text = "exact hroom)", with = "exact room_32 hroom)" },
+  { text = "`Vec<u8>` with room for the tag", with = "`Vec<u8>` whose tag fits in 2^30 bytes" },
+]
+cbc-vec-32 = [
+  { text = "/-- When the padded vector fits Rust's object-size bound, encryption returns", with = "/-- When the padded vector is at most 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity, encryption returns" },
+  { in = "aes_cbc_encrypt_vec_spec", find = '(\(hroom : .*) ≤ Usize\.max / 2\)', with = '\1 ≤ 2 ^ 30)' },
+  { in = "aes_cbc_encrypt_vec_spec", find = '^  unfold .*', with = '  have hmax : 2 ^ 32 - 1 ≤ Usize.max := by\n    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h]\n  replace hroom : in_out.val.length + (16 - in_out.val.length % 16) ≤ Usize.max / 2 := by omega\n\g<0>' },
+]
+# A single ECDSA message must also fit armv7's borrowed SHA-2 slice.
+ecdsa-message-32 = [
+  { text = "msg.length ≤ maxInput", with = "msg.length ≤ min maxInput (2 ^ 32 - 1)" },
+  { find = '\.hash_spec msg hm$', with = '.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)' },
+]
+# A 32-bit target's ChaCha20-Poly1305 seals in separate passes, none of them
+# VG's stream cipher, over `ChaChaSeals.lean`'s proofs of what each runs.
+chacha-parts-32 = [
+  { text = " (streams : StreamRuns)", with = "" },
+  { find = ' streams\b', with = '' },
+  { text = "low.x86_64.chacha20poly1305", with = "low.generic.chacha20poly1305" },
+  { find = 'ChaChaSealerApi$', with = 'ChaChaSeals' },
+  { delete = 'public import .*ChaChaDispatchWitnesses' },
+]
+# armv7 passes the digest's length in a 32-bit register. HMAC and PSS both
+# discharge that premise from the same 64-byte bound.
+ct-equal-32 = [
+  { find = '\((ct_equal_spec hh? s (?:t|other))\)', with = '(\1 (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.id; omega))' },
+]
+# The generic backend never enters verified-garbage. Its field arithmetic takes
+# reduced operands, and its variable-base multiplication uses the same Rust
+# affine conversion as x86_64's generator multiplication.
+nist-armv7 = [
+  { find = ' \(hvg(?:256|384)? : RunsP(?:256|384)\)', with = '' },
+  { find = ' hvg(?:256|384)? ', with = ' ' },
+  { find = 'Rind\.X86_64\.S2nNist$', with = 'Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert\npublic import Rind.Armv7.Curve25519' },
+  { find = 'Rind\.X86_64\.VgP256$', with = 'Rind.Armv7.P256Multiply' },
+  { find = '^public import Rind\.X86_64\.EcdsaDispatch$', with = '\g<0>\npublic import Rind.Armv7.P256Scalar' },
+  { find = '^public import Rind\.X86_64\.P384(?:Keygen)?$', with = 'public import Rind.Armv7.P384\npublic import Rind.Armv7.P384Scalar' },
+  { in = "fe_negate_spec", text = "feNat a ≤ p256", with = "feNat a < p256" },
+  { on = '^    step with fe_negate_spec ', text = "exact hYl.le", with = "exact hYl" },
+  { find = '^public import Rind\.X86_64\.P256Mont$', with = '\g<0>\npublic import Rind.Armv7.Nist.Mux' },
+  { find = '^public import Rind\.P521Group$', with = '\g<0>\npublic import Rind.Armv7.Nist.P521.Operations' },
+]
+# The agreement API's `match` also reaches X25519, whose fiat-crypto foundations
+# the NIST curves' theorems should not rest on. `AgreementApi` proves that
+# `match` runs the key's curve alone, so armv7 states them over that curve's code.
+nist-agreement-armv7 = [
+  { find = 'high\.agreement\.PrivateKey\.generate high\.agreement\.ECDH_P(256|384|521)', with = 'high.agreement.PrivateKey.generate_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1' },
+  { find = 'high\.agreement\.PrivateKey\.from_scalar high\.agreement\.ECDH_P(256|384|521) b', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Scalar b)' },
+  { find = 'high\.agreement\.PrivateKey\.from_pkcs8 high\.agreement\.ECDH_P(256|384|521) der', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Pkcs8 der)' },
+  { find = 'high\.agreement\.PrivateKey\.from_sec1 high\.agreement\.ECDH_P(256|384|521) der', with = 'high.agreement.PrivateKey.load_on high.curve.P\1.Insts.RindHighAgreementAgreePrivateKey high.agreement.ECDH_P\1 (.Sec1 der)' },
+  { delete = '  rw \[.*P(?:256|384|521)\.(?:generate|load|agree)_dispatch.*' },
+]
+nist-agree-armv7 = [
+  { in = ["p256_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_panic_free"], text = " (key : high.agreement.PrivateKey)", with = "" },
+  { in = ["p256_agree", "p256_agree_panic_free", "p384_agree", "p384_agree_panic_free", "p521_agree", "p521_agree_panic_free"], find = ' \(hk : key\.«private» = \.P(?:256|384|521) k\)', with = '' },
+  { in = ["p256_agree", "p256_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { in = ["p384_agree", "p384_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { in = ["p521_agree", "p521_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
+  { find = '\((p(?:256|384|521)_agree) h key k hk ', with = '(\1 h k ' },
+]
+# The MCU's 26-bit Poly1305 under armv7's names, beside its HACL* one.
+poly26 = [
+  { find = '^public import Rind\.Mcu\.Funs$', with = 'public import Rind.Armv7.ChaCha20.Funs' },
+  { find = 'Rind\.Mcu\.Poly1305(Radix|Words|Reduce|Block|Tag|Blocks)$', with = 'Rind.Armv7.Poly26\1' },
+  { find = 'rind\.mcu\.poly$', with = 'rind.armv7.poly26' },
+  { find = '^open low\.generic\.poly1305_32$', with = 'open rind.armv7.chacha20\n\g<0>' },
+  { find = '\b(Blockwise\.[a-mo-z])', with = 'rind.armv7.chacha20.low.generic.blockwise.\1' },
+]
+# X-Wing over the portable backend's X25519, which has no dispatch.
+xwing-portable = [
+  { delete = 'variable \{o : [^}\n]*\}' },
+  { delete = '.*have hbase : CurveIfma.*' },
+  { find = ' \(h[ibc] : CurveIfma(?:Ladder)? o\)', with = '' },
+  { text = " (o := o)", with = "" },
+  { find = ' h h3 (?:hb |hbase )?h[ic] ', with = ' h h3 ' },
+  { find = '(_spec h) h[ib] ', with = '\1 ' },
+  { text = "(cpuX25519Base o)", with = "(rfcx25519 · 9)" },
+  { text = "cpuX25519 o", with = "rfcx25519" },
+]
+# X25519 and Ed25519 over fiat-crypto: every target runs the same Rust above its
+# point routines, so Ed25519's proofs are x86_64's without its routes.
+ed25519-fiat = [
+  { delete = 'public import Rind\.X86_64\.Ed25519Msm' },
+  { text = " (hi : NoCurveIfma)", with = "" },
+  { find = ' hs hi\b', with = ' hs' },
+  { text = "Msm.msm_point_spec h ", with = "msm_point_spec " },
+]
+# Without x86_64's `bound` on each slice, SHA-512's own bounds the message.
+sha512-bound = [
+  { text = "msg.length < 2 ^ 63", with = "msg.length + 64 < 2 ^ 64" },
+  { text = "for messages under 2⁶³ bytes", with = "for messages under 2⁶⁴ - 64 bytes" },
+]
+# A 32-bit limb's words in Curve25519's arithmetic.
+limb-32 = [
+  { find = 'core\.num\.U64\.(wrapping_sub|MIN)', with = 'core.num.U32.\1' },
+  { text = "U64.Insts.RindLowCtOpaque", with = "U32.Insts.RindLowCtOpaque" },
+  { text = "opaque_u64", with = "opaque_u32" },
+  { text = "UScalar.cast .U64", with = "UScalar.cast .U32" },
+]
+
+# Only x86_64 runs VG's P-256 routines.
+p256-no-vg = [
+  { delete = 'public import Rind\.X86_64\.VgP256$' },
+  { find = ' \(hvg(?:256)? : RunsP256\)', with = '' },
+  { find = ' hvg(?:256)? ', with = ' ' },
+  { in = "dh_derive_p256", text = "p256_from_scalar h hvg", with = "p256_from_scalar h" },
+]
+p256-no-vg-witnesses = [
+  { find = ' \((?:hvg|hv256|hv|hc) : RunsP256\)', with = '' },
+  { in = ["p256Agree", "p256EcdsaVerify", "p256EcdsaNew", "p256EcdsaSha512Safe", "p256EcdsaLoad", "p256EcdsaGenerate", "p256EcdsaFromScalar", "p256EcdsaSign", "p256SigningPkcs8", "p256SigningSec1", "p256SigningScalar", "ecdsaSigningPkcs8", "ecdsaSigningSec1", "ecdsaSigningScalar", "dh_derive_p256", "derive_p256"], find = ', (?:hc|hv256|hv),', with = ',' },
+  { in = "p256EcdsaNewAsn1", text = "p256EcdsaNew h hv hs", with = "p256EcdsaNew h hs" },
+  { in = "derive_p256", text = " h hvg ", with = " h " },
+  { find = '\| p256 hv ', with = '| p256 ' },
+  { in = "key_p256", text = "| p256 _ ", with = "| p256 " },
+  { text = ".p256 hv ", with = ".p256 " },
+  { find = '(p256_(?:agree|generate) h) hv ', with = '\1 ' },
+  { in = ["derive_p256", "sender_p256", "recipient_p256"], find = ' hv ', with = ' ' },
+]
+
+# ------------------------------------------------------------------ aarch64
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AgreementApi",
+  "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaParts", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
+  "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
+  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
+  "GcmKey", "GcmParts", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
+  "HmacApi", "HmacDispatch", "Hpke", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses",
+  "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
+  "MlKemTail", "MlKemWitnesses", "Naf", "Nist.FunsExternal", "Nist.TypesExternal", "NistAfp", "NistBytes", "NistField",
+  "P256Decompress", "P256Field", "P256Hacl",
+  "P256Mont", "P384", "P384Agreement", "P384AgreementKeyLoad", "P384Decompress", "P384Ecdsa",
+  "P384Keygen", "P384Signature", "P384Table", "P521", "P521Agreement", "P521AgreementKeyLoad", "P521Ecdsa",
+  "P521KeyLoad", "P521Keygen", "P521Signature", "P521Table", "Pbkdf2", "Poly1305Finish", "Poly1305Scalar",
+  "Poly1305Unbounded", "Rfc6979", "Rng", "Sha", "Sha3", "Sha3Witnesses", "Sha512",
+  "Sha512Context", "VgHmac", "X25519", "X25519Agreement", "X25519Bytes", "XWing", "XWing.FunsExternal",
+  "XWing.TypesExternal",
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "EcdsaPanicFree", "EcdsaPublicKey", "HpkeSetup", "KeyLoad",
+  "P256", "P256Agree", "P256Agreement", "P256AgreementKeyLoad", "P256Ecdsa", "P256Signature",
+]
+use = ["p256-no-vg"]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["RngWitnesses"]
+edits = [
+  { find = ' \(hc : RunsP256\)', with = '' },
+  { in = ["p256Generate", "p256FromScalar"], text = "⟨h, hc, ", with = "⟨h, " },
+]
+
+# Only x86_64's updates run VG's Poly1305 routines, whose executions it takes as
+# `polys`.
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["ChaChaKeyed", "ChaChaSealer", "ChaChaSealerApi", "ChaChaState"]
+edits = [
+  { text = " (polys : poly_simd.RunsPoly)", with = "" },
+  { find = ' polys\b', with = '' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "AgreementKeyWitnesses", "ChaChaApiWitnesses", "Ed25519Witnesses",
+  "HpkePanicFree", "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey",
+  "MlKemDecapKey.Decode", "MlKemEncrypt", "MlKemKem", "MlKemKeygen", "MlKemKeygen.Matrix", "MlKemKeygenRow",
+  "MlKemPke", "MlKemPoly", "MlKemSample", "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
+]
+use = ["vg-checks-aarch64", "vg-checks", "sha512-bound"]
+edits = [
+  { text = 'public import Rind.X86_64.VgMlKem', with = 'public import Rind.Aarch64.VgMlKemAudit' },
+  { text = 'vg_mlkem768_check_ek_spec vg', with = 'vg_mlkem768_check_ek_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_spec vg', with = 'vg_mlkem768_encaps_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_hashed_spec vg', with = 'vg_mlkem768_encaps_hashed_spec contracts vg' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["AgreementWitnesses", "EcdsaPublicWitnesses", "HpkeConstructors", "HpkeHacl", "HpkeWitnesses"]
+use = ["vg-checks-aarch64", "vg-checks", "sha512-bound", "p256-no-vg-witnesses"]
+
+# aarch64 calls P-521's field routines and Ed25519's point routines directly, in
+# place of x86_64's BMI2/ADX dispatch.
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["P521Msm"]
+edits = [{ find = 'bignum_(mul|sqr)_p521_mux_spec _hr ', with = 'bignum_\1_p521_spec ' }]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["Ed25519", "Ed25519Keys", "Ed25519Msm", "Ed25519Naf", "Ed25519Verify"]
+use = ["sha512-bound"]
+edits = [
+  { find = 'low\.x86_64\.adx_mux\.edwards25519_(epadd|epdouble|pdouble) ', with = 'low.aarch64.edwards25519_\1.edwards25519_\1 ' },
+  { find = 'edwards25519_(epadd|epdouble|pdouble)_mux_spec h ', with = 'edwards25519_\1_spec ' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS", "MlDsaHints",
+  "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaPack", "MlDsaPackZ", "MlDsaPanicFree",
+  "MlDsaParams", "MlDsaPkcs8", "MlDsaSign", "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream",
+  "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
+]
+use = ["mldsa-simd"]
+
+# aarch64 runs its own `bn_mul_mont` products, with pyca/verified-garbage's
+# `R² mod n` on every CPU. Its key loading carries that execution's proof
+# alongside the entry guard. Only the public key constructor separates the two.
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "RsaBytes", "RsaDer", "RsaApi", "RsaIfma", "RsaKey", "RsaLoad", "RsaOaep", "OaepApi", "OaepLoad",
+  "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaPss", "RsaPublic", "RsaSign", "RsaVerify", "RsaWindow",
+]
+use = ["rsa-window", "rsa-ifma"]
+edits = [
+  { on = '^theorem .*: Runs\) \(', text = "low.entry.Entry.assert_held = ok ()", with = "RsaLoadChecks" },
+  { in = "pub_precompute_spec", text = "(hrun : Runs)", with = "(hrun : Runs) (run : RsaPrecomputeExec)" },
+  { text = "step with rsa_vg_precompute_spec vg", with = "step with rsa_vg_precompute_spec run vg" },
+  { text = "rw [hpc] at hW", with = "rw [rsaPrecompute_eq, hpc] at hW" },
+  { in = "rsa_public_key_new_spec", text = "simp only [h, bind_ok]", with = "simp only [h.1, bind_ok]" },
+  { text = "step with pub_precompute_spec hrun ", with = "step with pub_precompute_spec hrun h.2 " },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["RsaWitnesses"]
+edits = [
+  { on = '^theorem .*: Runs\) \(held :', text = "low.entry.Entry.assert_held = ok ()", with = "RsaLoadChecks" },
+  { text = "Rind.X86_64.PanicFree", with = "Rind.X86_64.Rsa" },
+]
+
+# Both Arm targets use the same generic CTR loop and tail. aarch64's routines
+# take any Rust object's length, armv7's only one below 2^32 bytes.
+[[copy]]
+from = "Armv7"
+to = "Aarch64"
+modules = ["CtrBlocks"]
+edits = [
+  { on = 'hobj : ', text = "< 2 ^ 32", with = "< 2 ^ 63" },
+  { text = "Armv7.AesHw", with = "Armv7.AesKey" },
+]
+
+# ----------------------------------------------------- The portable backend
+
+# Its hash, HMAC, KDF, and header-protection proofs are over its own block
+# functions' contracts, in `Sha512Entry.lean` and `ShaBlocks.lean`.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = [
+  "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestAlgorithm", "DigestApi", "DigestDispatch",
+  "HashWitnesses", "Hkdf", "Hmac", "HmacApi", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "Md5", "Pbkdf2",
+  "Sha", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context",
+]
+use = ["base-chacha"]
+edits = [{ text = "Rind.X86_64.AwsLc", with = "Rind.Portable.Sha512Entry" }]
+
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["CtEqual", "DerLink", "GhashWide", "HmacDispatch", "VgHmac"]
+drop = ["sec1"]
+
+# The block proofs need only the entry checks. Neither assumes an opaque SHA-1.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["Sha256Witnesses"]
+edits = [
+  { find = ' = ok \(\) ∧$', with = ' = ok ()' },
+  { text = "⟨h.1, h.2.1, h.2.2⟩", with = "⟨h.1, h.2⟩" },
+]
+
+# ML-KEM and ML-DSA run the generic arithmetic directly on every target without
+# an assembly backend's: the four-way sampler at every rank, and neither
+# interleaved keygen nor VG encapsulation.
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Armv7"]
+modules = [
+  "MlKemCbd", "MlKemCoding", "MlKemGeneric", "MlKemPortable", "MlKemPortableBytes", "MlKemPortableMul",
+  "MlKemPortableNtt", "MlKemTail",
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Armv7"]
+modules = [
+  "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey", "MlKemDecapKey.Decode", "MlKemEncrypt", "MlKemKem", "MlKemKeygen",
+  "MlKemKeygen.Matrix", "MlKemPke", "MlKemPoly", "MlKemSample",
+]
+use = ["vg-checks"]
+edits = [
+  { find = '^public import Rind\.X86_64\.S2nBignum$', with = 'public import Rind.X86_64.Entry' },
+  # `RunsSha3` checks no CPU feature after the entry guard.
+  { to = "Portable", find = '(ct_equal_word_spec|reduced_spec hv ps P hP) h\.2\.1', with = '\1 h.2' },
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Armv7"]
+modules = [
+  "MlDsa.FunsExternal", "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS",
+  "MlDsaHints", "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaNatural", "MlDsaPack",
+  "MlDsaPackZ", "MlDsaPanicFree", "MlDsaParams", "MlDsaPkcs8", "MlDsaPortable", "MlDsaPortableNtt", "MlDsaSign",
+  "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
+]
+use = ["mldsa-simd"]
+edits = [
+  { text = "low.x86_64.mldsa.", with = "low.generic.mldsa_poly." },
+  { to = "Portable", find = '(ct_equal(?:_word)?_spec) h\.2\.1', with = '\1 h.2' },
+]
+
+# armv7's ML-KEM and ML-DSA are the portable backend's Rust, so it takes the
+# portable families' boundaries, their routines' and dispatch's proofs, and the
+# entry guards' `Runs`.
+[[copy]]
+from = "Portable"
+to = "Armv7"
+modules = [
+  "Entry", "MlDsa.AssemblyExternal", "MlDsa.TypesExternal", "MlDsaRoutines", "MlKem", "MlKem.FunsExternal",
+  "MlKem.TypesExternal", "MlKemLayout", "MlKemRoutines",
+]
+
+# The bitsliced AES is one Rust file everywhere, in four lanes on a target whose
+# every CPU has 128-bit vectors, as x86_64's do, and in one on the 32-bit Arm
+# targets. Only x86_64's keys rebuild the schedule for each call. The keys that
+# hold it are `low::portable::aes`'s, on every other target.
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Armv7", "Mcu"]
+modules = [
+  "AesNohw", "AesNohwBlocks", "AesNohwCbc", "AesNohwCipher", "AesNohwCtr", "AesNohwKey", "AesNohwLanes", "AesNohwRound",
+]
+edits = [
+  { text = "low.x86_64.aes_nohw", with = "low.portable.aes_nohw" },
+  { to = ["Armv7", "Mcu"], find = '^(scoped notation "batch" => )8$', with = '\g<1>2' },
+]
+
+[[copy]]
+from = "Portable"
+to = ["Armv7", "Mcu"]
+modules = ["AesSchedule", "AesScheduleWitnesses"]
+
+# The cipher and key-wrap APIs over those keys are x86_64's, in the `Aes`
+# family's namespace, but for the key setup `Rind/Portable/AesKey.lean` proves.
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Mcu"]
+modules = ["AesCipher", "AesKw", "CipherConstants", "KwWitnesses"]
+use = ["aes-family"]
+
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["AesModesApi"]
+use = ["aes-family"]
+
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["AesModesApi"]
+use = ["cbc-vec-32", "aes-family"]
+
+# The integer GHASH translates one key and fold everywhere, over x86_64's word
+# product on 64-bit targets and armv7's on 32-bit ones.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["GhashNohw"]
+edits = [
+  { text = "Rind.X86_64.AesOps.Funs", with = "Rind.Portable.Aes.Funs" },
+  { find = '^(namespace|end) rind\.x86_64$', with = '\1 rind.portable.aes' },
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Mcu"]
+modules = ["GhashFold"]
+edits = [
+  { find = '^(namespace|end) rind\.x86_64\.integer$', with = '\1 rind.{to}.aes' },
+  { text = "low.x86_64", with = "low.portable" },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["GhashFold"]
+edits = [
+  { find = '^namespace rind\.x86_64\.integer$', with = 'namespace rind.armv7\nopen rind.armv7.aes' },
+  { text = "rind.x86_64.integer", with = "rind.armv7" },
+  { text = "low.x86_64", with = "low.portable" },
+]
+
+[[copy]]
+from = "Armv7"
+to = "Mcu"
+modules = ["GhashNohw"]
+edits = [
+  { delete = 'open rind\.armv7\.aes' },
+  { find = '^(namespace|end) rind\.armv7$', with = '\1 rind.mcu.aes' },
+  { text = "# armv7's", with = "# The MCUs'" },
+]
+
+# AES-GCM is armv7's without its assembly tiers. Those take lengths in 32 bits,
+# so armv7 bounds its IV and AAD by 2^32 bytes. The integer code has no such
+# limit, so its copies take any length the API does, below 2^61 bytes.
+[[copy]]
+from = "Armv7"
+to = ["Portable", "Mcu"]
+modules = ["AesGcm"]
+edits = [
+  { delete = 'open rind\.armv7\.aes' },
+  { find = '^(namespace|end) rind\.armv7$', with = '\1 rind.{to}.aes' },
+  { find = '^public import Rind\.Armv7\.AesSchedule$', with = 'public import Rind.{To}.AesKey' },
+  { find = '^    simp only \[GcmReady\] at hg$', with = '\g<0>\n    replace hg := portable_partsFor _ _ _ hg' },
+  { find = '^open low\.portable\.aes_nohw ', with = 'open rind.{to}.low.portable.aes_nohw ' },
+  { text = " as ⟨res, ", with = " as ⟨res1, res2, " },
+  { find = 'obtain ⟨(tg|tag|want), out⟩ := res$', with = "rename' res1 => \\1, res2 => out" },
+  { find = ' \(h(?:iv|aad)32 : (?:iv|aad)\.length < 2 \^ 32\)', with = '' },
+  { find = ' h(?:iv|aad)32\b', with = ' (by omega)' },
+  { text = "length < 2 ^ 32", with = "length < 2 ^ 61" },
+  { text = "ct_equal_spec hheld _ _ (by simp)", with = "ct_equal_spec hheld _ _" },
+  { text = "ct_equal_spec hheld s tag (by rw [hs2, Slice.len_val]; omega)", with = "ct_equal_spec hheld s tag" },
+]
+
+[[copy]]
+from = "Armv7"
+to = ["Portable", "Mcu"]
+modules = ["GcmBackend"]
+edits = [
+  { text = "length < 2 ^ 32", with = "length < 2 ^ 61" },
+  { find = '(Correct d|Whole alg key) \(2 \^ 32\)', with = '\1 (2 ^ 61)' },
+]
+
+# The portable backend's `Symmetric` family has x86_64's shape. The AES-GCM API
+# and sealer files are over `AesGcm`'s copy, which proves under x86_64's names
+# what x86_64's `AesGcmAead` and `AesGcmAny` do.
+[[copy]]
+from = "Armv7"
+to = ["Portable", "Mcu"]
+modules = ["Symmetric.FunsExternal", "Symmetric.TypesExternal"]
+edits = [{ text = "Rind.Armv7.ChaCha20.", with = "Rind.Armv7." }]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Mcu"]
+modules = ["AeadApi", "AeadVec", "AesQuic", "GcmKey", "GcmParts", "GcmSealer", "GcmState"]
+use = ["base-chacha", "one-gcm"]
+
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["AesGcmApi"]
+use = ["one-gcm"]
+
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["AesGcmApi"]
+use = ["one-gcm", "aead-vec-32"]
+forbid = 'hroom : .*Usize\.max'
+
+# RSA verification runs the same generic bignum routines and proofs over each
+# target's own Montgomery products. None has x86_64's IFMA or VG
+# precomputation. The Mcu's copies take the eager PKCS#1 encoding of a target
+# without `rind_lazy_der`.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+use = ["rsa-ifma"]
+
+# ------------------------------------------------ 32-bit microcontrollers
+
+# The Rust paths are the portable backend's, over `Rind/Mcu/`'s own rolled
+# SHA-512 proof.
+[[copy]]
+from = "Portable"
+to = "Mcu"
+modules = [
+  "AesKey", "AesModesLow", "AesModesWitnesses", "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "CtEqual",
+  "CtEqualBindings", "DigestAlgorithm", "DigestApi", "DigestDispatch", "Entry", "GcmPanicFree", "GcmWitnesses",
+  "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Md5", "Sha", "Sha1Compress", "Sha256Compress",
+  "Sha256Witnesses", "Sha512", "Sha512Context", "VgHmac",
+]
+
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["ChaCha20Generic"]
+use = ["base-chacha"]
+
+# The 26-bit Poly1305 calls none of VG's routines, and HChaCha20 is the rolled
+# one.
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = [
+  "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApiWitnesses", "ChaChaKeyed", "ChaChaParts", "ChaChaState",
+  "CipherBytes",
+]
+use = ["aead-vec-32", "chacha-parts-32", "base-chacha"]
+edits = [
+  { text = " (polys : poly_simd.RunsPoly)", with = "" },
+  { find = ' polys\b', with = '' },
+  { text = "low.x86_64.chacha20.", with = "low.portable.chacha20." },
+]
+forbid = 'hroom : .*Usize\.max'
+
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["DerLink", "RsaDer"]
+drop = ["sec1"]
+
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+use = ["rsa-ifma"]
+edits = [{ find = 'Rind\.X86_64\.PanicFree$', with = 'Rind.X86_64.RsaPanicFree' }]
+
+# A target without 64-bit pointers takes the top-bit borrows.
+[[copy]]
+from = "Armv7"
+to = "Mcu"
+modules = ["Rsa.Borrow"]
+
+[[copy]]
+from = "Portable"
+to = ["Armv7", "Mcu"]
+modules = ["Bignum"]
+
+# `low::generic::mont` over 32-bit limbs, whose lemmas over `List U32`
+# `Rind.Mcu.Limbs` states.
+[[copy]]
+from = "Portable"
+to = "Mcu"
+modules = ["Mont"]
+limb32 = true
+edits = [
+  { find = '\bRind\.Portable\.Bignum\b', with = 'Rind.Mcu.Limbs' },
+  { find = '\bwordsNat', with = 'words32Nat' },
+  { find = '\bsub_chain_step\b', with = 'sub_chain_step32' },
+  { find = '\bfrom_u128_', with = 'from_wide_' },
+]
+
+# ------------------------------------------------------------------- armv7
+
+# Its agreement model and its ChaCha20, X25519, AEAD, header-protection, and hash
+# proofs are x86_64's. SHA-512's context is over
+# `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
+# backend's is. Its compares are its own `CtEqual.lean`, over its generated
+# axioms.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = [
+  "AeadApi", "AeadVec", "AgreementApi", "AgreementKeyWitnesses", "Blockwise", "ChaCha20",
+  "ChaChaQuic", "ChaChaWitnesses", "CipherConstants", "DerDecode", "DerLink", "DigestAlgorithm", "DigestDispatch",
+  "Hkdf", "Hmac", "HmacDispatch", "Kdf.FunsExternal", "Kdf.TypesExternal", "Md5", "NistKeyWitnesses",
+  "P384Table", "Rfc6979", "Rng", "Sha", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
+  "X25519Agreement", "X25519Bytes",
+]
+use = ["neon"]
+edits = [{ text = "Rind.X86_64.AwsLc", with = "Rind.Armv7.Sha512Entry" }]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["HmacApi"]
+use = ["ct-equal-32"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["Sha3"]
+edits = [{ text = "Rind.X86_64.KeccakDispatch", with = "Rind.Armv7.Keccak8" }]
+
+# armv7 and portable both split eight states into two groups of four.
+[[copy]]
+from = "Portable"
+to = "Armv7"
+modules = ["KeccakDispatch"]
+as = "Keccak8"
+only = ["keccak8"]
+head = """
+module
+public import Rind.Armv7.KeccakDispatch
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec
+namespace rind.armv7
+"""
+tail = """
+end rind.armv7
+"""
+
+# armv7's ladder is over `Rind.Armv7.Curve25519`'s dispatch where x86_64's is
+# over s2n-bignum's.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["X25519"]
+use = ["neon"]
+edits = [{ text = "Rind.X86_64.S2nCurve25519", with = "Rind.Armv7.Curve25519" }]
+
+# `Rind.Armv7.AesGcm` proves under x86_64's names what x86_64's `AesGcmAead` and
+# `AesGcmAny` do, and `Rind.Armv7.AesModes` what its `AesCipher` does.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["AesGcmApi", "AesQuic", "GcmKey", "GcmParts", "GcmSealer", "GcmState"]
+use = ["one-gcm", "aead-vec-32"]
+edits = [
+  { find = '^public import Rind\.X86_64\.AesCipher$', with = 'public import Rind.X86_64.AesModes' },
+  { text = "expand_key_mode_spec h alg key hk", with = "expand_key_spec h alg key hk" },
+]
+forbid = 'hroom : .*Usize\.max'
+
+# ChaCha20-Poly1305 checks for NEON and takes 32-bit lengths, and armv7's own
+# `ChaChaKeyed.lean` lays out its cipher's state.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = [
+  "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApiWitnesses", "ChaChaParts", "ChaChaState", "CipherBytes",
+]
+use = ["aead-vec-32", "chacha-parts-32"]
+forbid = 'hroom : .*Usize\.max'
+
+# armv7 without NEON runs the MCU's 26-bit Poly1305 for associated data in
+# parts, over its ChaCha20 family's translation, and never the one-shot MAC.
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Radix"]
+as = "Poly26Radix"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Words"]
+as = "Poly26Words"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Reduce"]
+as = "Poly26Reduce"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Block"]
+as = "Poly26Block"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Tag"]
+as = "Poly26Tag"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Blocks"]
+as = "Poly26Blocks"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Stream"]
+as = "Poly26Stream"
+use = ["poly26"]
+
+# The CTR and CBC APIs over `Rind/Armv7/AesModes.lean`, which covers every tier,
+# proves `expand_dec_key_spec` itself, and calls x86_64's `AesIs` and `AesDecIs`
+# `ModeKeyIs` and `ModeDecKeyIs`: its own `AesIs` is the block cipher's. armv7's
+# assembly takes its input's length in 32 bits, so its buffers are under 2^32
+# bytes rather than at most `isize::MAX`.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["AesModesApi"]
+use = ["cbc-vec-32"]
+edits = [
+  { text = "≤ Usize.max / 2", with = "< 2 ^ 32" },
+  { text = "at most `isize::MAX` bytes", with = "under 2^32 bytes" },
+  { find = "`hobj` is Rust's$", with = '`hobj` is the 32-bit' },
+  { find = '^bound on any object, `isize::MAX` bytes, which the VAES routine needs to fit$', with = 'length the assembly takes, which every slice on a 32-bit target meets though' },
+  { find = '^beside its other buffers\. -/$', with = 'the model of `usize` does not say so. -/' },
+  { find = '^public import Rind\.X86_64\.AesModesLow$', with = 'public import Rind.Armv7.AesModes' },
+  { text = "low.x86_64.", with = "low.arm." },
+  { find = '\bAesIs\b', with = 'ModeKeyIs' },
+  { find = '\bAesDecIs\b', with = 'ModeDecKeyIs' },
+  { text = "expand_dec_key_spec h alg key hk", with = "expand_dec_key_spec alg key hk h.2" },
+]
+
+# HPKE with a DHKEM, with each caller's slice under the 32-bit length the hash
+# and AEAD APIs take, and without X-Wing, which armv7 does not prove.
+# A sealed `Vec` is bounded by 2^30 bytes, as `aead-vec-32` bounds one.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["HkdfAead", "Hpke", "HpkeConstructors", "HpkeSetup", "XWing.FunsExternal", "XWing.TypesExternal"]
+use = ["neon"]
+edits = [
+  { text = "≤ 2 ^ 56", with = "< 2 ^ 32" },
+  { text = "buf.length + 16 ≤ Usize.max) {", with = "buf.length + 16 ≤ 2 ^ 30) {" },
+  { find = '\(room : buf\.length \+ 16 ≤ Usize\.max\)$', with = '(room : buf.length + 16 ≤ 2 ^ 30)' },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ ", with = "(fun len => aad.length + len + 200 ≤ 2 ^ 32 ∧ " },
+  { find = ' \(hv(?:g(?:384)?)? : RunsP(?:256|384)\)', with = '' },
+  { find = ' hvg(?:384)?$', with = '' },
+  { find = '\| p(256|384) hv ', with = '| p\1 ' },
+  { text = ".p256 hv ", with = ".p256 " },
+  { find = '_(agree|generate) h hv ', with = '_\1 h ' },
+  { find = '(p[0-9]*_agree h) k x hx ', with = '\1 x ' },
+]
+forbid = 'Usize\.max\) \{|2 \^ 56\) |2 \^ 63|RunsP(?:256|384)'
+
+# --------------------------------------------------------------- armv7's RSA
+
+# ARMv7's Montgomery products are proven at every width a loaded key has, from
+# the NEON check each hash's premise already says returns (`Armv7/Mont.lean`),
+# so its verification theorems do not take `MontProducts`.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["RsaBytes", "RsaIfma", "RsaKey", "RsaPublic"]
+use = ["rsa-ifma"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["RsaPss", "RsaVerify"]
+use = ["rsa-ifma", "ct-equal-32"]
+edits = [
+  { in = ["verify_pkcs1_sha1_spec", "verify_pkcs1_sha256_spec", "verify_pss_sha1_spec", "verify_pss_sha256_spec"], text = " hP ", with = " (mont_products hb.neon hinv.2.1) " },
+  { in = ["verify_pkcs1_sha384_spec", "verify_pkcs1_sha512_spec", "verify_pss_sha384_spec", "verify_pss_sha512_spec"], text = " hP ", with = " (mont_products hs.2.2 hinv.2.1) " },
+  { in = ["verify_pkcs1_sha1_spec", "verify_pkcs1_sha256_spec", "verify_pkcs1_sha384_spec", "verify_pkcs1_sha512_spec", "verify_pss_sha1_spec", "verify_pss_sha256_spec", "verify_pss_sha384_spec", "verify_pss_sha512_spec"], text = " (hP : MontProducts key.nInt.used.val)", with = "" },
+]
+
+# armv7 signs with the same private-key arithmetic: aarch64's window over its
+# own masked gather and products, and x86_64's Montgomery-domain exit. It has
+# none of pyca/verified-garbage's `R² mod n`.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["RsaApi", "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaSign", "RsaWindow"]
+use = ["rsa-window", "rsa-ifma"]
+edits = [
+  { text = "(mont_products _)", with = "(mont_products hc (by omega))" },
+  { find = 'mont_products p3\.used\.val$', with = 'mont_products hc (k := p3.used.val) (by rw [hp3u]; omega)' },
+  { find = '^public import Rind\.X86_64\.Buffer$', with = 'public import Rind.Armv7.RsaSignatureBuffer' },
+  { delete = ' *\(hP : MontProducts \(\(N\.size \+ 63\) / 64\)\)' },
+  { text = " (hP : MontProducts ((N.size + 63) / 64))", with = "" },
+  { text = " (by rw [hused, ← hN]; exact hN ▸ hP)", with = "" },
+]
+
+# Loading runs Montgomery products, whose NEON check returns.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["RsaLoad"]
+use = ["rsa-window", "rsa-ifma"]
+edits = [
+  { text = "(hheld : low.entry.Entry.assert_held = ok ())", with = "(hheld : low.entry.Entry.assert_held = ok ()) (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t)" },
+  { text = " h hheld ", with = " h hheld hc " },
+]
+
+[[copy]]
+from = "Aarch64"
+to = "Armv7"
+modules = ["RsaExp"]
+
+# The RSA family translates its own Buffer, beside the NIST family's.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["Buffer"]
+as = "RsaSignatureBuffer"
+edits = [
+  { text = "Rind.X86_64.Funs", with = "Rind.Armv7.Rsa.Funs" },
+  { find = '^(namespace|end) rind\.x86_64$', with = '\g<0>.rsa' },
+]
+
+# Its Montgomery contracts and 32-bit slice bounds are checked in
+# `Armv7/Checks/RsaWitnesses.lean`.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["RsaWitnesses"]
+edits = [{ text = "Rind.X86_64.PanicFree", with = "Rind.X86_64.Rsa" }]
+
+# armv7 runs the MCUs' 32-bit routines around its assembly products. It does not
+# compile `mont_mul` or the Karatsuba product under it. The names stay in their
+# own namespace, beside those of the assembly contract's proof.
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Limbs"]
+edits = [
+  { find = '^(namespace|end) rind\.mcu$', with = '\g<0>.limb32' },
+  { text = "# The MCU's", with = "# armv7's" },
+]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Mont"]
+as = "LimbMont"
+drop = ["mont-mul"]
+edits = [{ find = '^(namespace|end) rind\.mcu$', with = '\g<0>.limb32' }]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["RsaMont"]
+as = "LimbWords"
+only = ["limbs"]
+head = """
+module
+public import Rind.Armv7.Bignum
+public import Rind.Armv7.LimbMont
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa
+
+namespace rind.armv7.limb32
+
+"""
+tail = """
+end rind.armv7.limb32
+"""
+
+# ------------------------------------------------------- armv7's NIST curves
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = [
+  "EcdsaDispatch", "KeyLoad", "NistAfp", "NistField", "P256", "P256Affine", "P256Agree", "P256Decompress", "P256Ecdsa",
+  "P256Field", "P256Hacl", "P256Mont", "P384Decompress", "P384Ecdsa",
+]
+use = ["nist-armv7"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["EcdsaPublicKey", "P256Signature", "P384Signature", "P521Signature"]
+use = ["nist-armv7", "ecdsa-message-32"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["EcdsaPanicFree"]
+use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7", "ecdsa-message-32"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P256Agreement", "P256AgreementKeyLoad", "P384AgreementKeyLoad"]
+use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7"]
+
+# P-384's variable-base multiplication needs the scalar bound that generation
+# and private-key loading guarantee.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P384Agreement"]
+use = ["nist-armv7", "nist-agreement-armv7", "nist-agree-armv7"]
+edits = [
+  { find = '^(theorem agree_spec .*|    \(peer : Slice U8\)) :$', with = '\1 (hs : wordsNat k.scalar.val < n384) :' },
+  { on = 'step with diffie_hellman_spec ', text = " as ", with = " hs as " },
+  { find = '^  exact agree_spec .*', with = '\g<0> hs' },
+]
+
+# The NIST family owns the NAF code and Buffer.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["Buffer", "Naf"]
+edits = [
+  { find = '^public import Rind\.X86_64\.Funs$', with = 'public import Rind.Armv7.Nist.Funs' },
+  { find = '^namespace rind\.x86_64$', with = 'namespace rind.armv7\nopen rind.armv7.nist' },
+]
+
+# armv7's low proof requires the scalar bound already available at the shared
+# mid-level interface. Both targets use the 43-row table.
+[[copy]]
+from = "Aarch64"
+to = "Armv7"
+modules = ["P256Base"]
+edits = [
+  { find = '^public import Rind\.Aarch64\.P256Table$', with = '\g<0>\npublic import Rind.Armv7.Nist.Base' },
+  { text = "(_hk : wordsNat", with = "(hk : wordsNat" },
+  { find = '^  step\*$', with = '  step with p256_scalarmulbase_spec _ k _ tabulated hk as ⟨xy1, xy1_post⟩\n  step*' },
+  { text = "xy1_post _ p256OnCurve_G tabulated", with = "xy1_post" },
+]
+
+[[copy]]
+from = "Aarch64"
+to = "Armv7"
+modules = ["P256KeyCheck", "P384KeyCheck", "P521KeyCheck"]
+
+# The two limb32 backends use the same row algorithms and scalar reduction.
+# Replay the proof scripts on P-384's own translation, with twelve limbs, four
+# more unrolled rows, and n_384's low-word inverse.
+[[copy]]
+from = "Armv7.Nist"
+to = "Armv7.Nist.P384"
+modules = ["Encoded", "Montgomery", "OrderOps", "Scalar", "Square", "Wide"]
+omit = ["fe_opp"]
+rename = { "Rind.Armv7.Nist." = "Rind.Armv7.Nist.P384." }
+edits = [
+  { find = 'rind\.armv7\.nist$', with = 'rind.armv7.nist.P384' },
+  { find = '^namespace .*', with = '\g<0>\nset_option exponentiation.threshold 768' },
+  { delete = 'local instance : Fact n256\.Prime.*' },
+  { text = "Rind.N256Prime", with = "Rind.P384Group" },
+  { text = "prime_n256", with = "n384_prime" },
+  { find = '([a-z])256', with = '\g<1>384' },
+  { find = '\b256\b', with = '384' },
+  { find = '\b512\b', with = '768' },
+  { find = '\bLimbs\b', with = 'Limbs384' },
+  { find = '\b8\b', with = '12' },
+  { find = '\b16\b', with = '24' },
+  { find = '\b15\b', with = '23' },
+  { text = "eight", with = "twelve" },
+  { text = "length = 4", with = "length = 6" },
+  { text = "len = 4#usize", with = "len = 6#usize" },
+  { text = "3993025615", with = "3901742149" },
+  { text = "p384_mul.subtract_if_above", with = "p384.subtract_if_above" },
+  { text = "r_post, t7_post", with = "r_post, t11_post, t10_post, t9_post, t8_post, t7_post" },
+  { text = "i7_post, hy", with = "i7_post, i8_post, i9_post, i10_post, i11_post, hy" },
+  { text = "rw [limbPrefix_succ _ 7", with = "rw [limbPrefix_succ _ 11 (by simp), limbPrefix_succ _ 10 (by simp),\n      limbPrefix_succ _ 9 (by simp), limbPrefix_succ _ 8 (by simp),\n      limbPrefix_succ _ 7" },
+  { text = "< 7)", with = "< 11)" },
+  { text = "triangle x a 7", with = "triangle x a 11" },
+  { text = "tail_digit x 7", with = "tail_digit x 11" },
+  { find = '^  step as ⟨t7, h7⟩$', with = '\g<0>\n  step as ⟨t8, h8⟩\n  step as ⟨t9, h9⟩\n  step as ⟨t10, h10⟩\n  step as ⟨t11, h11⟩' },
+  { text = "double_loop t7", with = "double_loop t11" },
+  { text = "finish_double t7", with = "finish_double t11" },
+  { text = "triangle_done x t7 h7", with = "triangle_done x t11 h11" },
+]
+
+# Both curves use the same Jacobian formulas. P-384 calls selectznz directly,
+# and keeps each coordinate in six words at the API boundary.
+[[copy]]
+from = "Armv7.Nist"
+to = "Armv7.Nist.P384"
+modules = ["Coordinates", "Group", "Jacobian"]
+omit = ["select_point_spec"]
+rename = { "Rind.Armv7.Nist." = "Rind.Armv7.Nist.P384.", "rind.armv7.nist" = "rind.armv7.nist.P384" }
+edits = [
+  { text = "256", with = "384" },
+  { find = '\bLimbs\b', with = 'Limbs384' },
+  { text = "P384Point", with = "rind.spec.nist.Point" },
+  { text = "select_words_spec f x y hf", with = "fiat_p384_selectznz_spec _ f x y hf" },
+  { text = "[p384OfJacobian,", with = "[rind.spec.nist.ofJacobian," },
+  { text = "p384OfJacobian ", with = "rind.spec.nist.ofJacobian p384 " },
+  { text = "tripleNat", with = "tripleNat6" },
+  { text = "pairNat", with = "pairNat6" },
+  { text = "three arrays of eight", with = "three arrays of twelve" },
+  { text = "U64 12#usize", with = "U64 18#usize" },
+  { text = "U64 8#usize", with = "U64 12#usize" },
+  { find = '4 \* ([km])', with = '6 * \1' },
+  { text = "take 4", with = "take 6" },
+  { text = "k < 4", with = "k < 6" },
+  { text = ".length = 4", with = ".length = 6" },
+  { text = "[_,_,_,_]", with = "[_,_,_,_,_,_]" },
+  { find = '^  step as ⟨d, hd⟩$', with = '\g<0>\n  step as ⟨o4, ho4⟩\n  step as ⟨e, he⟩\n  step as ⟨o5, ho5⟩\n  step as ⟨f, hf⟩' },
+  { text = "hl, ha, hb, hc, hd]", with = "hl, ha, hb, hc, hd, he, hf]" },
+  { text = "ho1, ho2, ho3, ho]", with = "ho1, ho2, ho3, ho4, ho5, ho]" },
+]
+
+# Both variable-base multipliers use the same Booth digit and byte padding. The
+# ninth word moves the top window to bit 520. P-521's nonzero_u8 uses a 32-bit
+# value barrier and gets its own proof in P521/Lookup.
+[[copy]]
+from = "Armv7.Nist"
+to = "Armv7.Nist.P521"
+modules = ["Booth"]
+omit = ["nonzero_u8_spec"]
+rename = {}
+edits = [
+  { text = "Rind.P384Comb", with = "Rind.P521Comb" },
+  { text = "Rind.Armv7.Nist.Coordinates", with = "Rind.Armv7.Nist.P521.Pack" },
+  { find = 'rind\.armv7\.nist$', with = 'rind.armv7.nist.P521' },
+  { text = "comb384", with = "comb521" },
+  { text = "P-384", with = "P-521" },
+  { text = "p256_montjscalarmul", with = "p521_jscalarmul" },
+  { text = "p256.", with = "p521." },
+  { text = "33#usize", with = "73#usize" },
+  { text = "hi : i < 32", with = "hi : i < 72" },
+  { text = "b ≤ 254", with = "b ≤ 519" },
+  { text = "w.val ≤ 51", with = "w.val ≤ 104" },
+  { in = "padded_spec", find = '\b4\b', with = '9' },
+  { in = "padded_spec", find = '\b32\b', with = '72' },
+  { in = "padded_spec", text = "hk4", with = "hk9" },
+]
+
+# P-521 has the same field representation and nine-word byte encoding. Public
+# sums stay in Solinas limbs on this backend, so it drops the word-based point
+# addition and uses the low contracts proved against the translation.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521Msm"]
+edits = [
+  { find = '^public import Rind\.X86_64\.S2nNist$', with = 'public import Rind.Armv7.Nist.P521.Multiply' },
+  { find = '^open Aeneas .*', with = '\g<0>\nopen rind.armv7.nist.P521 (bignum_mul_p521_spec bignum_sqr_p521_spec bignum_neg_p521_spec)' },
+  { text = "_p521_mux_spec _hr ", with = "_p521_spec " },
+  { text = " in s2n-bignum's Jacobian coordinates", with = " in Jacobian coordinates" },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["NistBytes", "P521KeyLoad", "P521Table"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521Agreement", "P521AgreementKeyLoad"]
+use = ["nist-agreement-armv7", "nist-agree-armv7"]
+
+# The raw mixed formula needs finite points. The caller selects the affine input
+# when the Jacobian accumulator is infinity.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521Keygen"]
+edits = [
+  { find = '^public import Rind\.X86_64\.P521Select$', with = 'public import Rind.Armv7.Nist.Mux' },
+  { in = "lookup_comb_spec", text = "(h : Runs)", with = "(_h : Runs)" },
+  { text = "p521_aff_select h ", with = "nist.P521.select_row " },
+  { text = "step with bignum_eq_spec as", with = "step with bignum_eq_spec fz.to_slice (Array.repeat 9#usize 0#u64).to_slice (by simp) as" },
+  { text = "  · exact ha P1 P2 h1 h2 hne", with = "  · exact ha P1 P2 h1 h2 (by intro hn; exact (hinf.mpr ((jrep_none_iff pt P1 h1).mp hn)) hi) hne" },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521"]
+edits = [
+  { text = "over the assembly contracts", with = "over the 32-bit field and point proofs" },
+  { text = "step with bignum_add_p521_spec ", with = "step with nist.P521.bignum_add_p521_spec " },
+  { find = '^(  step with from_affine_spec pt P hrep as ⟨jp, hjp⟩\n)  step as ⟨a, ha⟩\n  exact ha P hP hjp$', with = '\1  step with nist.P521.p521_jscalarmul_spec _ k jp.xyz hP hjp as ⟨a, ha⟩\n  exact ha' },
+]
+
+# The variable-base multiplier needs the shared affine conversion and key
+# decoding before it can discharge the agreement contract, which needs the
+# scalar bound guaranteed by generation and private-key loading.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P384"]
+as = "P384Field"
+drop = ["agreement"]
+edits = [{ find = '^public import Rind\.X86_64\.S2nNist$', with = 'public import Rind.Armv7.Nist.P384.Coordinates\npublic import Rind.Armv7.Nist.P384.Invert\npublic import Rind.Armv7.Curve25519' }]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P384"]
+only = ["agreement"]
+head = """
+module
+public import Rind.Armv7.Nist.P384.Multiply
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec rind.armv7.nist
+namespace rind.armv7
+namespace P384
+"""
+tail = """
+end P384
+end rind.armv7
+"""
+edits = [
+  { find = '^(    \(P : nist\.Point\).*peer\.point\.xy\.val.*) :$', with = '\1 (hs : wordsNat k.scalar.val < n384) :' },
+  { on = 'step with multiply_spec ', text = " as ", with = " hs as " },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P384Keygen"]
+edits = [
+  { find = ' \(hvg : RunsP384\)', with = '' },
+  { find = '^public import Rind\.X86_64\.P384$', with = 'public import Rind.Armv7.P384Field' },
+  { find = '^public import Rind\.X86_64\.P384Select$', with = 'public import Rind.Armv7.Nist.P384.Row' },
+  { find = 'Rind\.X86_64\.VgP384$', with = 'Rind.Armv7.Nist.Mux' },
+  { in = "lookup_comb_spec", text = "(h : Runs)", with = "(_h : Runs)" },
+  { text = "p384_aff_select h ", with = "nist.P384.bignum_aff_point_select_p384_rows16 " },
+  { in = "fe_negate_spec", text = "feNat a ≤ p384", with = "feNat a < p384" },
+  { on = '^theorem maybe_negate_y_spec ', text = "≤ p384", with = "< p384" },
+  { on = 'step with maybe_negate_y_spec ', text = "exact Nat.zero_le _", with = "exact p384_pos" },
+  { on = 'step with maybe_negate_y_spec ', text = "(le_of_lt hy)", with = "hy" },
+]
+
+# The scalar APIs have the same shape and require reduced operands.
+[[copy]]
+from = "Armv7"
+to = "Armv7"
+modules = ["P256Scalar"]
+as = "P384Scalar"
+rename = {}
+edits = [
+  { text = "Rind.Armv7.Nist.OrderOps", with = "Rind.Armv7.Nist.P384.OrderOps" },
+  { find = '^open Aeneas.*', with = '\g<0>\nopen rind.armv7.nist.P384' },
+  { find = '^namespace .*', with = '\g<0>\nset_option exponentiation.threshold 768' },
+  { text = "256", with = "384" },
+  { text = "four-word", with = "six-word" },
+  { text = "4#usize", with = "6#usize" },
+  { text = "12#usize", with = "18#usize" },
+]
+
+[[copy]]
+from = "Armv7"
+to = "Armv7"
+modules = ["P256Scalar"]
+as = "P521Scalar"
+rename = {}
+edits = [
+  { text = "Rind.Armv7.Nist.OrderOps", with = "Rind.Armv7.Nist.P521.OrderOps" },
+  { find = '^open Aeneas.*', with = '\g<0>\nopen rind.armv7.nist.P521' },
+  { find = '^namespace .*', with = '\g<0>\nset_option exponentiation.threshold 768' },
+  { text = "2 ^ 256", with = "2 ^ 576" },
+  { text = "256", with = "521" },
+  { text = "four-word", with = "nine-word" },
+  { text = "4#usize", with = "9#usize" },
+  { text = "12#usize", with = "27#usize" },
+]
+
+# The common NAF, signing, and point checks come before armv7's two walks. The
+# public accumulator crosses into words only once.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521Ecdsa"]
+as = "P521EcdsaBase"
+drop = ["reuse-cache", "scalars", "twin-multiply", "verification"]
+edits = [
+  { find = '^public import Rind\.X86_64\.P521Keygen$', with = '\g<0>\npublic import Rind.Armv7.P521Scalar' },
+  { text = "CURVE_ORDER_val'", with = "CURVE_ORDER_val" },
+  { find = '^  step as ⟨c1, hc1⟩$', with = '  step with scalar_demont_spec c (by rw [hc]; exact hlt _) as ⟨c1, hc1⟩' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["P521Ecdsa"]
+only = ["verification"]
+head = """
+module
+public import Rind.Armv7.P521Walk
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec rind.armv7.nist
+open rind.armv7.Naf (nafVal nafDigit nafVal_drop)
+set_option exponentiation.threshold 600
+namespace rind.armv7
+namespace P521
+local notation "C" => p521Curve.Point
+
+"""
+tail = """
+end P521
+
+end rind.armv7
+"""
+edits = [
+  { in = "jac_add_spec", text = "(hne : P1 ≠ P2)", with = "(hp : P1 ≠ none) (hq : P2 ≠ none) (hne : P1 ≠ P2)" },
+  { in = "jac_add_spec", text = "step as ⟨r, hr⟩", with = "step with nist.P521.add_spec_points _ pt.xyz q.xyz h1 h2 hp hq hne as ⟨r, hr⟩" },
+  { in = "jac_add_spec", find = 'exact hr P1 P2 .*', with = 'exact hr' },
+  { find = '^.*step with jac_add_spec _hr jmp p2.*', with = '\g<0>\n        (smul_ne_none Y hord _ (by omega) (by omega)) (smul_ne_none Y hord _ (by omega) (by omega))' },
+  { find = '^.*apply WP\.spec_mono \(jac_add_spec hr a b.*', with = '\g<0>\n    (smul_ne_none Y hord _ (sliceScalar_bound _ (by omega)).1 (sliceScalar_bound _ (by omega)).2)\n    (smul_ne_none Y hord _ (by positivity) hdiff.2.1)' },
+  { in = "sliced_multiply_spec", text = "step with infinity_spec as ⟨zero, hz⟩", with = "simp only [low.generic.limb32.p521.PublicSum.infinity, bind_ok]" },
+  { in = "sliced_multiply_spec", find = 'have hz.* : jrep \(twin X Y 0 0\) zero', with = "have hz' : tracks (partialSum X Y 0 0) none" },
+  { in = "sliced_multiply_spec", text = "simpa [twin, nist.fromM] using hz", with = "simpa [partialSum, tracks] using nist.P521.infinity" },
+  { in = "sliced_multiply_spec", text = "ht zero 0", with = "ht none 0" },
+  { in = "sliced_multiply_spec", text = "apply WP.spec_mono (columns_spec", with = "apply WP.spec_bind (columns_spec" },
+  { in = "sliced_multiply_spec", text = "change jrep (twin", with = "change tracks (partialSum" },
+  { in = "sliced_multiply_spec", text = "rwa [hv, generator_zero _ hg] at hq", with = "rw [hv, generator_zero _ hg] at hq\n  step with nist.P521.Accumulates.into_words hq as ⟨w, hw⟩\n  exact hw" },
+  { find = '^  step as ⟨u1, hu1⟩$', with = '  step with scalar_demont_spec s3 (by rw [hs3]; exact hlt _) as ⟨u1, hu1⟩' },
+  { find = '^  step as ⟨u2, hu2⟩$', with = '  step with scalar_demont_spec s5 (by rw [hs5]; exact hlt _) as ⟨u2, hu2⟩' },
+  { in = ["add_slice_digit_spec", "tooth_loop_spec", "add_tooth_spec", "columns_spec"], text = ": mid.p521.JacobianPoint)", with = ": low.generic.limb32.p521.PublicSum)" },
+  { in = ["add_slice_digit_spec", "tooth_loop_spec", "add_tooth_spec", "columns_spec"], text = "mid.p521.JacobianPoint.public_add_", with = "mid.p521.PublicSum.public_add_" },
+  { in = ["add_slice_digit_spec", "tooth_loop_spec", "add_tooth_spec", "columns_spec"], text = "jrep (twin", with = "tracks (partialSum" },
+  { in = ["add_slice_digit_spec", "tooth_loop_spec", "add_tooth_spec", "columns_spec"], find = '^( *)rw \[nist\.fromM_add, ', with = '\1simp only [partialSum] at hr1\n\1rw [' },
+  { in = ["add_slice_digit_spec", "tooth_loop_spec", "add_tooth_spec", "columns_spec"], text = "step with is_infinity_spec res _ hres", with = "step with nist.P521.Accumulates.is_infinity hres" },
+]
+
+# ---------------------------------------------- X25519, X-Wing, and Ed25519
+
+# Portable X25519 has one ladder and one comb, in its base translation, so it
+# takes no dispatch.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["X25519", "X25519Agreement", "X25519Bytes"]
+edits = [
+  { delete = 'variable \{o :.*' },
+  { text = "Rind.X86_64.S2nCurve25519", with = "Rind.Portable.Curve25519" },
+  { find = ' \(hi : CurveIfma(?:Ladder)? o\)', with = '' },
+  { text = " h hi ", with = " h " },
+  { text = " (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma)", with = "" },
+  { text = "x25519Key o", with = "x25519Key" },
+  { find = 'cpuX25519Base o (\([^()\n]*\)|d)', with = 'rfcx25519 \1 9' },
+  { text = "cpuX25519 o", with = "rfcx25519" },
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.Portable.Funs" },
+  { on = '^open ', find = ' rind\.x86_64\.(?:curve25519|curves)\b', with = '' },
+]
+
+# The witnesses need neither a NEON check nor a dispatch choice.
+[[copy]]
+from = "Armv7"
+to = "Portable"
+modules = ["X25519Witnesses"]
+edits = [
+  { text = " (hc : ∃ o, NeonCheck o)", with = "" },
+  { delete = '.*obtain ⟨o, ho⟩ := hc.*' },
+  { text = "⟨o, h, ho, ", with = "⟨h, " },
+  { text = "⟨none, ⟨.X25519", with = "⟨⟨.X25519" },
+  { on = '^open ', find = ' rind\.armv7\.(?:curve25519|curves)\b', with = '' },
+  { delete = 'open' },
+]
+
+# Portable X-Wing drops the assembly dispatch's parameters. Only the
+# target-independent little-endian byte lemmas need Ed25519.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["XWing", "XWing.FunsExternal", "XWing.TypesExternal"]
+use = ["xwing-portable"]
+edits = [
+  { text = "Rind.X86_64.Ed25519", with = "Rind.Ed25519" },
+  { find = 'Rind\.X86_64\.Curve25519\.(Types|Funs)', with = 'Rind.Portable.\1' },
+  { find = ' rind\.x86_64\.curve25519$', with = '' },
+]
+
+# fiat-crypto's routines are opaque, so what calls them is noncomputable.
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["XWingApi"]
+use = ["vg-checks", "xwing-portable"]
+edits = [
+  { find = '^@\[expose\] public section$', with = '\g<0>\nnoncomputable section' },
+  { text = " hmcdt hc input", with = " hmcdt input" },
+]
+
+# Every translation of the curve runs low::portable::bignum_eq for all-zero
+# rejection.
+[[copy]]
+from = "Armv7"
+to = "Portable"
+modules = ["CtEqual"]
+as = "BignumEq"
+only = ["bignum-eq"]
+head = """
+module
+public import Rind.Portable.CtEqual
+import Mathlib.Data.Nat.Digits.Lemmas
+import Mathlib.Data.LawfulXor.Basic
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec
+
+namespace rind.portable
+
+"""
+tail = """
+end rind.portable
+"""
+
+[[copy]]
+from = "Portable"
+to = ["Portable.Edwards32", "Mcu.Edwards"]
+modules = ["BignumEq"]
+rename = { "Rind.Portable" = "Rind.{Target}", "rind.portable" = "rind.{to}" }
+edits = [{ find = '^public import Rind\.Portable\.CtEqual$', with = 'public import Rind.{To}.Funs\n\g<0>' }]
+
+# The curve's translation holds its own copies of `low::generic`'s words. A
+# borrow without 64-bit pointers is the top bit's.
+[[copy]]
+from = "Portable.Rsa"
+to = "Portable.Edwards"
+modules = ["Borrow"]
+edits = [{ find = '^(namespace|end) rind\.portable$', with = '\1 rind.{to}' }]
+
+[[copy]]
+from = "Armv7.Rsa"
+to = ["Armv7.Curve25519", "Portable.Edwards32", "Mcu.Edwards"]
+modules = ["Borrow"]
+edits = [{ find = '^(namespace|end) rind\.armv7$', with = '\1 rind.{to}' }]
+
+[[copy]]
+from = "Portable"
+to = ["Armv7.Curve25519", "Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"]
+modules = ["Bignum"]
+drop = ["negmodinv"]
+rename = {}
+edits = [
+  { text = "Rind.Portable.Rsa.Borrow", with = "Rind.{To}.Borrow" },
+  { find = ' rind\.portable\.rsa$', with = '' },
+  { find = '^(namespace|end) rind\.portable$', with = '\1 rind.{to}' },
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Armv7.Curve25519", "Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"]
+modules = ["Ed25519Naf", "Naf"]
+edits = [
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.X86_64.Funs" },
+  { find = ' rind\.x86_64\.curve25519$', with = '' },
+  { text = "low.generic.edwards25519_msm.", with = "low.portable.curve25519." },
+]
+
+# The arithmetic's proofs are `Rind/Portable/Curve25519/`'s, over 64-bit limbs.
+[[copy]]
+from = "Portable.Curve25519"
+to = ["Portable.Edwards32.Curve25519", "Mcu.Edwards.Curve25519"]
+modules = ["Comb", "CombTable", "Decode", "Field", "Hooks", "Msm", "OddTable", "Point", "Scalar", "Select"]
+use = ["limb-32"]
+rename = {}
+edits = [
+  { text = "Rind.Portable.Curve25519.", with = "Rind.{To}." },
+  { text = "Rind.Portable.X25519Bytes", with = "Rind.{Up}.Bytes" },
+  { text = "Rind.Portable.Edwards.", with = "Rind.{Up}." },
+  { text = "Rind.Portable.Entry", with = "Rind.{Target}.Entry" },
+  { find = '^open rind\.portable\.low\.portable\.curve25519 ', with = 'open ' },
+  { find = 'rind\.portable(?:\.edwards)?(?!\w)', with = 'rind.{up}' },
+]
+
+[[copy]]
+from = "Portable.Curve25519"
+to = "Armv7.Curve25519"
+modules = ["Comb", "CombTable", "Decode", "Field", "Hooks", "Ladder", "Msm", "OddTable", "Point", "Scalar", "Select"]
+use = ["limb-32"]
+rename = {}
+edits = [
+  { text = "Rind.Portable.Curve25519.", with = "Rind.{To}." },
+  { text = "Rind.Portable.X25519Bytes", with = "Rind.Armv7.X25519Bytes" },
+  { text = "Rind.Portable.Edwards.", with = "Rind.{To}." },
+  { text = "Rind.Portable.Entry", with = "Rind.Armv7.Entry" },
+  { find = '^open rind\.portable\.low\.portable\.curve25519 ', with = 'open ' },
+  { find = 'rind\.portable(?:\.edwards)?', with = 'rind.{to}' },
+]
+
+# `admin/lean_foundations.py` counts these copies of the contracts
+# `admin/proof-quotes` checks as quoted too.
+[[copy]]
+from = "Armv7.Curve25519"
+to = ["Portable.Edwards32.Curve25519", "Mcu.Edwards.Curve25519"]
+modules = ["Fiat", "FiatScalar", "Mont"]
+rename = { "Rind.Armv7.Curve25519" = "Rind.{To}", "rind.armv7.curve25519" = "rind.{up}" }
+edits = [{ text = "Rind.Armv7.Curve25519.Funs", with = "Rind.{Up}.Funs" }]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable.Edwards32", "Mcu.Edwards"]
+modules = ["X25519Bytes"]
+as = "Bytes"
+rename = { "Rind.X86_64" = "Rind.{Target}", "rind.x86_64" = "rind.{to}" }
+edits = [
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.{To}.Funs" },
+  { find = ' rind\.x86_64\.curve25519$', with = '' },
+  { find = '\Amodule\n', with = 'module\npublic import Rind.{To}.BignumEq\n' },
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"]
+modules = ["Ed25519", "Ed25519Keys", "Ed25519Verify", "Ed25519Witnesses", "HalfSize"]
+omit = ["u64_size"]
+use = ["ed25519-fiat", "sha512-bound"]
+rename = { "Rind.X86_64" = "Rind.{To}", "rind.x86_64" = "rind.{to}", "x86_64" = "{target}" }
+edits = [
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.{To}.Funs" },
+  { to = "Portable.Edwards", text = "Rind.X86_64.S2nCurve25519", with = "Rind.Portable.Curve25519.Hooks" },
+  { to = ["Portable.Edwards32", "Mcu.Edwards"], text = "Rind.X86_64.S2nCurve25519", with = "Rind.{To}.Curve25519.Hooks" },
+  { find = 'Rind\.X86_64\.(Funs|Sha512)$', with = 'Rind.{Target}.\1' },
+  { find = 'Rind\.X86_64\.X25519(?:Bytes)?$', with = 'Rind.{To}.Bytes' },
+  { find = ' rind\.x86_64\.curve25519$', with = ' rind.{to}' },
+]
+
+# armv7's SHA-512 takes slices a 32-bit address space holds.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["Ed25519", "Ed25519Keys", "Ed25519Verify", "Ed25519Witnesses", "HalfSize"]
+omit = ["u64_size"]
+use = ["ed25519-fiat"]
+edits = [
+  { text = "Rind.X86_64.Curve25519.Funs", with = "Rind.Armv7.Curve25519.Funs" },
+  { text = "Rind.X86_64.S2nCurve25519", with = "Rind.Armv7.Curve25519.Hooks" },
+  { find = 'Rind\.X86_64\.X25519(?:Bytes)?$', with = 'Rind.Armv7.X25519Bytes' },
+  { find = 'msg\.length (?:\+ 64 < 2 \^ 64|< 2 \^ 63)', with = "msg.length < 2 ^ 32" },
+  { text = "2⁶³ bytes", with = "2³² bytes" },
+  { text = "x1.length + x2.length + x3.length < 2 ^ 64", with = "x1.length < 2 ^ 32 ∧ x2.length < 2 ^ 32 ∧ x3.length < 2 ^ 32" },
+  { on = 'context_update_spec', find = ' (\(by .*\)) as ', with = ' \1 \1 as ' },
+  { find = '^public import Rind\.Armv7\.X25519Bytes$', with = '\g<0>\npublic import Rind.Armv7.CtEqual' },
+]
+
+# ------------------------------------------------------- Composed modules
+
+# What the fiat-crypto translations of Ed25519 leave opaque, as armv7's do.
+[[compose]]
+to = "Portable.Edwards"
+module = "FunsExternal"
+head = """
+module
+public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
+public import Rind.{To}.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result
+namespace rind.{to}
+
+"""
+parts = [
+  { from = "Armv7.FunsExternal", only = ["zeroise-value", "wiped"] },
+  { from = "Armv7.Curve25519.FunsExternal", only = ["scalar"] },
+]
+tail = """
+end rind.{to}
+"""
+
+[[compose]]
+to = "Portable.Edwards32"
+module = "FunsExternal"
+head = """
+module
+public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
+public import Rind.{To}.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result
+namespace rind.{to}
+
+"""
+parts = [
+  { from = "Armv7.FunsExternal", only = ["zeroise-value", "wiped"] },
+  { from = "Armv7.Curve25519.FunsExternal", only = ["field", "scalar"] },
+]
+tail = """
+end rind.{to}
+"""
+
+[[compose]]
+to = "Mcu.Edwards"
+module = "FunsExternal"
+head = """
+module
+public import Rind.{Target}.Funs
+public import Rind.{Target}.DerLink
+public import Rind.{To}.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result
+namespace rind.{to}
+
+"""
+parts = [
+  { from = "Armv7.FunsExternal", only = ["wiped"] },
+  { from = "Armv7.Curve25519.FunsExternal", only = ["field", "scalar"] },
+]
+tail = """
+end rind.{to}
+"""
+
+[[compose]]
+to = ["Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"]
+module = "TypesExternal"
+head = """
+module
+public import Rind.{Target}.Types
+"""
+
+[[compose]]
+to = "Portable.Edwards"
+module = "Bytes"
+head = """
+module
+public import Rind.Portable.X25519Bytes
+public import Rind.Portable.BignumEq
+"""
+
+# ----------------------------------------------------------- Declarations
+
+# What a copy's declarations are called, where its rule renames them by more
+# than the target: in the `copies` that match, `with` replaces `find`.
+# `admin/lean_foundations.py` finds a signed declaration's copies by it.
+
+# The portable backend's Rust keeps its own path in every target.
+[[declarations]]
+copies = 'Rind\.(Armv7|Mcu)\..+'
+find = '\.low\.(armv7|mcu)\.'
+with = '.low.portable.'
+
+[[declarations]]
+copies = 'Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)'
+find = '^(rind\.\w+)\.'
+with = '\1.aes.'
+
+[[declarations]]
+copies = 'Rind\.(Portable|Mcu)\.GhashFold'
+find = '\.integer\.'
+with = '.aes.'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.GhashFold'
+find = '\.integer\.'
+with = '.'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.Nist\.P384\..+'
+find = '^rind\.armv7\.nist\.'
+with = 'rind.armv7.nist.P384.'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.Nist\.P521\..+'
+find = '^rind\.armv7\.nist\.'
+with = 'rind.armv7.nist.P521.'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)'
+find = '256'
+with = '384'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.P521Scalar'
+find = '256'
+with = '521'
+
+# Curve25519's copies live in the namespace of the translation they are over.
+[[declarations]]
+copies = 'Rind\.(Portable|Mcu)\.Edwards\..+'
+find = '^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:curve25519|rsa)\.)?'
+with = 'rind.\1.edwards.'
+
+[[declarations]]
+copies = 'Rind\.Portable\.Edwards32\..+'
+find = '^rind\.portable\.(?:(?:edwards|curve25519|rsa)\.)?'
+with = 'rind.portable.edwards32.'
+
+[[declarations]]
+copies = 'Rind\.Armv7\.Curve25519\..+'
+find = '^rind\.armv7\.(?!curve25519\.)(?:rsa\.)?'
+with = 'rind.armv7.curve25519.'

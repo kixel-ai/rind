@@ -12,7 +12,7 @@ open low.generic.limb32
 
 theorem mask_spec (p : U64) :
     p384.mask_nonzero p ⦃ m => m = if p.val ≠ 0 then ~~~ 0#u64 else 0#u64 ⦄ := by
-  simp only [p384.mask_nonzero, core.num.U64.wrapping_neg, low.ct.opaque,
+  simp only [p384.mask_nonzero, u64_zero_sub, low.ct.opaque,
     U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, lift, bind_ok]
   step as ⟨i, _, hi⟩
   have h : i.bv = if p.val = 0 then 0#64 else 1#64 := by

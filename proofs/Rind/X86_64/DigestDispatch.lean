@@ -1,5 +1,17 @@
 module
 public import Rind.X86_64.Funs
+
+-- quote: rind/src/high/digest.rs|pub fn digest(
+-- quote: rind/src/high/digest.rs|impl Context {
+-- quote: rind/src/high/digest.rs|impl State {
+-- quote: rind/src/high/digest.rs|struct Hashing<
+-- quote: rind/src/high/digest.rs|struct Ops<
+-- quote: rind/src/high/digest.rs|impl<C: Variant> Hashing<C> {
+-- quote: rind/src/high/digest.rs|fn one_shot<
+-- quote: rind/src/high/digest.rs|trait Variant:
+
+-- quote-all: rind/src/high/digest.rs|\bOps\b
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -179,14 +191,12 @@ def high.digest.Hashing.finish {C : Type} (VariantInst : high.digest.Variant C)
     (self : high.digest.Hashing C) : Result high.digest.Digest :=
   VariantInst.hashHashContextInst.finish self.context
 
--- BEGIN other digests
 /-- `one_shot::<C>`. -/
 def high.digest.one_shot {C : Type} (VariantInst : high.digest.Variant C) (data : Slice Std.U8) :
     Result high.digest.Digest := do
   let context ← VariantInst.NEW
   let context ← VariantInst.hashHashContextInst.update context data
   VariantInst.hashHashContextInst.finish context
--- END other digests
 
 /-- The hash each static holds as `id`. -/
 def high.digest.Algorithm.id : high.digest.Algorithm → high.digest.Id
@@ -223,12 +233,9 @@ def high.digest.Algorithm.hash (algorithm : high.digest.Algorithm) (data : Slice
       let output ← mid.sha2.Sha512State.finish_with initial data
       let truncated ← mid.sha2.Sha512_256Context.truncate output
       high.digest.Digest.new .Sha512_256 (Array.to_slice truncated)
--- BEGIN other digests
   | .SHA3_256 => high.digest.one_shot high.digest.Sha3_256Context.Insts.RindHighDigestVariant data
   | .SHA3_384 => high.digest.one_shot high.digest.Sha3_384Context.Insts.RindHighDigestVariant data
   | .SHA3_512 => high.digest.one_shot high.digest.Sha3_512Context.Insts.RindHighDigestVariant data
--- END other digests
-  -- armv7: | _ => fail .panic
 
 /-! `hash` writes the SHA-384 and SHA-512 arms as `Hash::hash`'s body, because
 `Hash.hash.default` takes the whole `Hash` instance. That instance also holds
@@ -253,12 +260,9 @@ def high.digest.Algorithm.start :
   | .SHA512 => high.digest.Hashing.start high.hash.Sha512Context.Insts.RindHighDigestVariant
   | .SHA512_256 =>
     high.digest.Hashing.start high.digest.Sha512_256Context.Insts.RindHighDigestVariant
--- BEGIN other digests
   | .SHA3_256 => high.digest.Hashing.start high.digest.Sha3_256Context.Insts.RindHighDigestVariant
   | .SHA3_384 => high.digest.Hashing.start high.digest.Sha3_384Context.Insts.RindHighDigestVariant
   | .SHA3_512 => high.digest.Hashing.start high.digest.Sha3_512Context.Insts.RindHighDigestVariant
--- END other digests
-  -- armv7: | _ => fun _ => fail .panic
 
 /-- `digest`. -/
 def high.digest.digest (algorithm : high.digest.Algorithm) (data : Slice Std.U8) :
@@ -292,7 +296,6 @@ def high.digest.State.update (self : high.digest.State) (algorithm : high.digest
     let hashing ← high.digest.Hashing.update
       high.digest.Sha512_256Context.Insts.RindHighDigestVariant hashing data
     ok (.Started (.Sha512_256 hashing))
--- BEGIN other digests
   | .Started (.Sha3_256 hashing) => do
     let hashing ← high.digest.Hashing.update
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant hashing data
@@ -305,8 +308,6 @@ def high.digest.State.update (self : high.digest.State) (algorithm : high.digest
     let hashing ← high.digest.Hashing.update
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant hashing data
     ok (.Started (.Sha3_512 hashing))
--- END other digests
-  -- armv7: | _ => fail .panic
 
 /-- `State::finish`. -/
 def high.digest.State.finish (self : high.digest.State) (algorithm : high.digest.Algorithm) :
@@ -325,15 +326,12 @@ def high.digest.State.finish (self : high.digest.State) (algorithm : high.digest
     high.digest.Hashing.finish high.hash.Sha512Context.Insts.RindHighDigestVariant hashing
   | .Started (.Sha512_256 hashing) =>
     high.digest.Hashing.finish high.digest.Sha512_256Context.Insts.RindHighDigestVariant hashing
--- BEGIN other digests
   | .Started (.Sha3_256 hashing) =>
     high.digest.Hashing.finish high.digest.Sha3_256Context.Insts.RindHighDigestVariant hashing
   | .Started (.Sha3_384 hashing) =>
     high.digest.Hashing.finish high.digest.Sha3_384Context.Insts.RindHighDigestVariant hashing
   | .Started (.Sha3_512 hashing) =>
     high.digest.Hashing.finish high.digest.Sha3_512Context.Insts.RindHighDigestVariant hashing
--- END other digests
-  -- armv7: | _ => fail .panic
 
 /-- `Context::new`. -/
 def high.digest.Context.new (algorithm : high.digest.Algorithm) : Result high.digest.Context :=

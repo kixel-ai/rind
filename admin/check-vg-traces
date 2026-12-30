@@ -2,19 +2,25 @@
 
 # Usage: admin/check-vg-traces [--self-test]
 #
-# Checks constant-time trace coverage for pyca/verified-garbage routines and
-# Intel SDE workflow coverage:
+# Checks the constant-time coverage of what rind exports, of the
+# pyca/verified-garbage routines, and of the Intel SDE workflow:
+# - every item rind exports, and every module of `rind/src/high` and
+#   `rind/src/aead`, has a live check in `admin/constant_time.py`'s COVERED, or
+#   takes no secret, and `benchmarks/constant-time.toml` cites that check where
+#   a benchmark times it;
 # - every routine `admin/import-vg` lists is covered by an existing
 #   `ct_sde_*`/`ct_qemu_*` test in TRACED, by `admin/ctgrind` in CTGRIND, by
 #   PUBLIC (takes only public inputs), or retired in GROUNDED;
 # - every test named in TRACED or CTGRIND exists in `rind/src`;
 # - every GROUNDED retirement is backed by a theorem in
-#   `benchmarks/lean-proofs.json` with no blockers or assumptions;
+#   `benchmarks/lean-proofs/` with no blockers or assumptions;
 # - every `ct_sde_*` test in `rind/src` (excluding planted-leak fixtures) is
 #   matched by exactly one shard of `.github/workflows/ctgrind.yml`'s
 #   `x86_64-sde` matrix.
 
-import json
+from constant_time import PUBLIC as PUBLIC_OPERATIONS, Refused, cited_checks, coverage_errors, exports, module_names, strip_literals, surface
+from lean_dependencies import read_summary, theorem_roots
+from verified import load as load_verified_inventory
 import pathlib
 import re
 import runpy
@@ -38,11 +44,6 @@ TRACED = {
         "low::x86_64::chacha20::tests::ct_sde_chacha20": ["vg_chacha20_apply_avx512vl"],
         "low::x86_64::chacha20poly1305::tests::ct_sde_chacha20poly1305": ["vg_chacha20_poly1305_seal_ifma", "vg_chacha20_poly1305_open_ifma"],
         "low::x86_64::poly1305::test::ct_sde_poly1305": ["vg_poly1305_update_ifma"],
-        "low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg": [
-            "vg_aes_gcm_prepare_vpclmul_avx512",
-            "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512",
-            "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
-        ],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_encaps": ["vg_mlkem768_encaps_avx512", "vg_mlkem768_encaps_h_avx512"],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_keygen": ["vg_mlkem768_keygen_avx512"],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_decaps": ["vg_mlkem768_decaps_avx512"],
@@ -86,7 +87,6 @@ TRACED = {
             "vg_mlkem768_encaps_x2_sha3_keccak_sha3",
             "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
         ],
-        "high::pbkdf2::tests::ct_qemu_pbkdf2": ["vg_pbkdf2_hmac_sha384_sha512", "vg_pbkdf2_hmac_sha512_sha512"],
         "high::hmac::tests::ct_qemu_hmac_sha512_vg": ["vg_sha512_compress_sha512"],
     },
 }
@@ -104,10 +104,7 @@ CTGRIND = {
     },
     "aarch64": {
         "low::aarch64::chacha20::test::paths_match": ["vg_chacha20_init", "vg_chacha20_apply_neon"],
-        "high::agreement::tests::loads_in_constant_time": ["vg_ec_p256_public_key"],
-        "low::aarch64::p256_vg::tests::matches_wycheproof": ["vg_ecdh_p256"],
         "low::aarch64::p384_vg::tests::derives": ["vg_ec_p384_public_key"],
-        "high::pbkdf2::tests::secret_password": ["vg_pbkdf2_hmac_sha1_sha2", "vg_pbkdf2_hmac_sha256_sha2"],
     },
 }
 
@@ -117,35 +114,21 @@ PUBLIC = {
         "vg_mlkem768_check_ek", "vg_mlkem768_check_ek_avx2", "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma",
         "vg_ecdsa_p384_verify_avx2", "vg_ed25519_verify_avx2_ifma", "vg_rsa_public_precompute_adx",
     },
-    "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
+    "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
 }  # fmt: skip
 # Each routine whose trace was retired, by its leakage theorem, which
-# benchmarks/lean-proofs.json must record as resting on nothing unaudited.
+# benchmarks/lean-proofs/ must record as resting on nothing unaudited.
 GROUNDED = {"x86_64": {}, "aarch64": {}}
-
-
-# One alternation, so each token starts at its own leftmost delimiter and a
-# `//` inside a string, or a quote inside a comment or char literal, is inert.
-LEXEME = re.compile(
-    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
-    r'|(?P<literal>r(?P<hashes>#*)".*?"(?P=hashes)|"(?:\\.|[^"\\])*"|\'(?:\\.[^\']*|[^\'\\])\')',
-    re.S,
-)
-
-
-def strip_literals(text):
-    """`text` with each comment a space and each string or char literal empty,
-    so only code's own braces, items, and attributes remain."""
-    return LEXEME.sub(lambda m: " " if m.lastgroup == "comment" else '""', text)
 
 
 def test_paths(text):
     """The module path of each `#[test]` in the Rust source `text`, as
     `mod::fn`, with a test a macro defines counted under each module it is
     invoked in, and a `$name` module it declares named by the invocation's
-    argument."""
+    argument. It leaves out a test of admin/ct-binsec, ct-qemu, or ct-sde
+    without its `#[ignore]`: they list only ignored tests, so none runs it."""
     tokens = re.findall(r"\$?[A-Za-z_][A-Za-z0-9_]*|[{}()\[\]!#;,]", strip_literals(text))
-    macros, found, stack, marked, i = {}, set(), [], False, 0
+    macros, found, stack, marked, ignored, i = {}, set(), [], False, False, 0
 
     def group(pos):
         depth = 0
@@ -162,6 +145,7 @@ def test_paths(text):
             end = group(i + 1)
             attribute = tokens[i + 2 : end - 1]
             marked |= attribute == ["test"] or attribute[:1] == ["cfg_attr"] and attribute[-3:] == [",", "test", ")"]
+            ignored |= attribute[:1] == ["ignore"]
             i = end
         elif tok == "mod" and tokens[i + 2 : i + 3] == ["{"]:
             stack.append(("mod", tokens[i + 1]))
@@ -172,13 +156,13 @@ def test_paths(text):
             i += 4
         elif tok == "{":
             stack.append(("other", None))
-            marked = False
+            marked = ignored = False
             i += 1
         elif tok == "}":
             stack.pop()
-            marked = False
+            marked = ignored = False
             i += 1
-        elif tok == "fn" and marked:
+        elif tok == "fn" and marked and (ignored or not re.match(r"ct_(binsec|qemu|sde)_", tokens[i + 1])):
             mods = [n for kind, n in stack if kind == "mod"]
             macro = next((n for kind, n in stack if kind == "macro"), None)
             if macro is None:
@@ -186,7 +170,7 @@ def test_paths(text):
             else:
                 depth = [k for k, (kind, _) in enumerate(stack) if kind == "macro"][0]
                 macros[macro].append(([n for kind, n in stack[depth:] if kind == "mod"], tokens[i + 1]))
-            marked = False
+            marked = ignored = False
             i += 2
         elif (
             tok in macros
@@ -203,7 +187,7 @@ def test_paths(text):
             i = end
         else:
             if tok == ";":
-                marked = False
+                marked = ignored = False
             i += 1
     return found
 
@@ -303,13 +287,16 @@ def self_test():
         ('#[test]\nfn a() { let _ = r#"// "x"#; }\n#[test]\nfn b() { let _ = \'"\'; }\n#[test]\nfn c() {}', {"a", "b", "c"}),
         ('// "\n#[test]\nfn a() {}\n/* " */\n#[test]\nfn b() { let _ = "}"; }', {"a", "b"}),
         ('#[test]\nfn a() { let _ = "/* "; }\n#[test]\nfn b() { let _ = " */"; }', {"a", "b"}),
-        ('macro_rules! m { ($n:ident) => { mod $n { #[test] fn ct_sde_t() {} } }; }\nmod tests { m!(sub); }', {"tests::sub::ct_sde_t"}),
+        ('macro_rules! m { ($n:ident) => { mod $n { #[test] #[ignore = "x"] fn ct_sde_t() {} } }; }\nmod tests { m!(sub); }', {"tests::sub::ct_sde_t"}),
+        ("#[ignore]\n#[test]\nfn ct_qemu_a() {}\n#[test]\nfn ct_qemu_b() {}", {"ct_qemu_a"}),
         ('#[cfg_attr(not(x = "y"), test)]\n#[cfg_attr(not(x = "y"), ignore = "z")]\npub(crate) fn a() {}\n#[cfg_attr(x, inline)]\nfn b() {}', {"a"}),
     ]
     for source, want in parser_checks:
         got = test_paths(source)
         if got != want:
             sys.exit(f"admin/check-vg-traces: parser check failed: found {sorted(got)}, not {sorted(want)}")
+
+    coverage_test()
 
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
@@ -319,6 +306,71 @@ def self_test():
         child.write_text("", encoding="utf-8")
         if module_parts(child, root) != ["low", "parent", "tests"]:
             sys.exit("admin/check-vg-traces: #[path] module_parts check failed")
+
+
+def coverage_test():
+    """Exports, and COVERED tables, that the coverage check must refuse, and ones it must not."""
+    source = """
+        //! pub fn doc() {}
+        pub use error::{Error, inner::{A, B as C}};
+        mod private { pub struct Hidden; }
+        #[cfg(feature = "x")]
+        pub mod sha { pub use crate::high::sha::SHA9; pub mod legacy { pub static OLD: [u8; 2] = [b'{', 0]; } }
+        pub mod file;
+    """
+    file = "pub struct Key(u8); impl Key { pub fn new() {} } pub(crate) fn no() {} pub const fn f() -> u8 { 1 } pub use a::B;"
+    got = exports(source, lambda path: file)
+    if got != ["Error", "A", "C", "sha::SHA9", "sha::legacy::OLD", "file::Key", "file::f", "file::B"]:
+        sys.exit(f"admin/check-vg-traces: exports finds {got}")
+    for hidden in ("pub use high::*;", "pub use high::{sha::*};", "macro_rules! m { () => { pub struct S; } }", "algorithm!(SHA9);",
+                   "macro_rules! m { ($i:item) => { $i } }\nm!(pub struct S;);", "macro_rules! m { () => { other!(); } }\nm!();"):
+        try:
+            exports(hidden, None)
+        except Refused:
+            continue
+        sys.exit(f"admin/check-vg-traces: exports accepts {hidden!r}")
+
+    if got := exports("macro_rules! m { ($t:ident) => { impl Name for $t { const NAME: &str = stringify!($t); } }; }\nm!(Sha9);", None):
+        sys.exit(f"admin/check-vg-traces: exports finds {got} in a macro of impls")
+
+    nested = ["mod.rs", "rsa.rs", "rsa/test.rs", "signature/tests/a.rs", "signature/ecdsa/nonces.rs", "signature/sha9/mod.rs"]
+    if (got := module_names(pathlib.PurePath("high", p) for p in nested)) != ["high/rsa", "high/signature/ecdsa/nonces", "high/signature/sha9"]:
+        sys.exit(f"admin/check-vg-traces: module_names finds {got}")
+
+    harness = "#[test]\n#[ignore]\nfn ct_binsec_sha9() {}"
+    checks = {"SHA-9": "sha9"}
+    public = {name: (name,) for name in PUBLIC_OPERATIONS}
+    covered = {"Error": ("NO_SECRET",), "sha::SHA(8|9)": ("SHA-9",), **public}
+    items = ["Error", "sha::SHA8", "sha::SHA9", *public]
+
+    def errors(items=items, covered=covered, text=harness, cited=("SHA-9",), unbenchmarked=()):
+        return coverage_errors(items, test_paths(text), cited, lambda _: text, covered, checks, unbenchmarked)
+
+    for label, found, want in [
+        ("covered exports", errors(), 0),
+        ("a check no benchmark reaches", errors(cited=(), unbenchmarked=("SHA-9",)), 0),
+        ("a new export", errors([*items, "sha::SHA10"]), 1),
+        ("a new module", errors([*items, "high/sha10"]), 1),
+        ("an export that is gone", errors([i for i in items if i != "sha::SHA8"]), 1),
+        ("an export named twice", errors(covered=covered | {"sha::SHA9": ("SHA-9",)}), 1),
+        ("a pattern a new export could match", errors(covered=covered | {"sha::\\w+": ("SHA-9",)}), 1),
+        ("an export with no check", errors(covered=covered | {"sha::SHA(8|9)": ()}), 2),
+        ("a check that does not exist", errors(covered=covered | {"Error": ("SHA-1",)}), 1),
+        ("a secret that takes none", errors(covered=covered | {"Error": ("NO_SECRET", "SHA-9")}), 1),
+        ("a deleted harness", errors(text=""), 1),
+        ("a harness commented out", errors(text="// #[test] #[ignore] fn ct_binsec_sha9() {}\n"), 1),
+        ("a harness that is no test", errors(text="#[ignore] fn ct_binsec_sha9() {}"), 1),
+        ("a harness its runner does not list", errors(text="#[ignore] fn f() {} #[test] fn ct_binsec_sha9() {}"), 1),
+        ("a check the table does not cite", errors(cited=()), 1),
+        ("an unbenchmarked check the table cites", errors(unbenchmarked=("SHA-9",)), 1),
+    ]:
+        if len(found) != want:
+            sys.exit(f"admin/check-vg-traces: {label}: {found}, not {want} errors")
+
+    # rind itself, with an algorithm nobody covered.
+    planted = [*surface(), "aead::AES_256_GCM_SIV"]
+    if not any(error.startswith("aead::AES_256_GCM_SIV has no constant-time check") for error in coverage_errors(planted, set(), set(), lambda _: "")):
+        sys.exit("admin/check-vg-traces: accepts an AEAD that nothing in COVERED names")
 
 
 def main():
@@ -337,8 +389,9 @@ def main():
     errors = trace_errors(
         runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"],
         paths,
-        json.loads((ROOT / "benchmarks/lean-proofs.json").read_text(encoding="utf-8"))["theorems"],
+        read_summary(theorem_roots(load_verified_inventory(ROOT / "benchmarks/verified")), check_inputs=False),
     )
+    errors.extend(coverage_errors(surface(), paths, cited_checks(), lambda file: (ROOT / file).read_text(encoding="utf-8")))
     rows = sde_matrix_rows((ROOT / ".github/workflows/ctgrind.yml").read_text(encoding="utf-8"))
     ct_sde = runpy.run_path(str(ROOT / "admin/ct-sde"))
     if sorted(rows) != sorted(ct_sde["SHARDS"]):

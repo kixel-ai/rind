@@ -16,7 +16,7 @@ mod standard;
 standard!(
     aes128_gcm,
     aes128_gcm_open,
-    AES_128_GCM,
+    Aes128Gcm,
     EVP_aead_aes_128_gcm,
     16,
     GCM_ROWS
@@ -25,7 +25,7 @@ standard!(
 standard!(
     aes192_gcm,
     aes192_gcm_open,
-    AES_192_GCM,
+    Aes192Gcm,
     EVP_aead_aes_192_gcm,
     24,
     GCM_ROWS
@@ -34,7 +34,7 @@ standard!(
 standard!(
     aes256_gcm,
     aes256_gcm_open,
-    AES_256_GCM,
+    Aes256Gcm,
     EVP_aead_aes_256_gcm,
     32,
     GCM_ROWS

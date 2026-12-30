@@ -21,8 +21,6 @@ export interface Replay {
 	full: Run | null;
 	// The newest that didn't pass and that no later one has cleared.
 	failed: Run | null;
-	// nanoda and con-leche's own weekly run.
-	kernels: { latest: (Run & { passed: boolean }) | null; passed: Run | null };
 }
 
 const runs = (workflow: string) => `${repoUrl}/actions/workflows/${workflow}`;
@@ -41,8 +39,8 @@ export function freshness(replay: Replay | null): string {
 	if (replay === null) return `This build of the site doesn’t know when Rind’s proofs were last rechecked. ${link("See the weekly runs", runs("weekly.yml"))} or ${link("nightly runs", runs("nightly.yml"))}.`;
 	const { state, failed } = replay;
 	if (state === "fresh" || failed === null) return `**Rechecked on schedule.** ${lastPassed(replay)}`;
-	if (state === "stale") return `**Stale.** A ${link("scheduled recheck", failed.url)} on ${failed.date} didn’t pass, and none since has cleared it. ${lastPassed(replay)}`;
-	return `**Rind’s ✓ marks show as ? for now.** At least two scheduled rechecks of its proofs didn’t pass, ${link("the latest", failed.url)} on ${failed.date}. The marks return once the proofs pass again. ${lastPassed(replay)}`;
+	if (state === "stale") return `**STALE.** A ${link("scheduled recheck", failed.url)} on ${failed.date} didn’t pass, and none since has cleared it. ${lastPassed(replay)}`;
+	return `**DEMOTED.** Rind’s ✓ marks show as ? after at least two scheduled rechecks didn’t pass, including ${link("the latest", failed.url)} on ${failed.date}. The marks return once the proofs pass again. ${lastPassed(replay)}`;
 }
 
 // The same, only where the rechecks count against the marks, for pages that show them in passing.
@@ -52,12 +50,3 @@ export const warning = (replay: Replay | null): string | undefined =>
 // The run that makes Rind's ✓s stale, if one does.
 export const staleRun = (replay: Replay | null): Run | undefined =>
 	replay?.state === "stale" ? (replay.failed ?? undefined) : undefined;
-
-// What nanoda's own runs have shown, in Markdown.
-export function kernels(replay: Replay | null): string {
-	if (!replay?.kernels.latest) return `${link("See its runs", runs("nanoda.yml"))}`;
-	const { latest, passed } = replay.kernels;
-	if (latest.passed) return `Its ${link("latest run", latest.url)}, on ${latest.date}, passed`;
-	const before = passed === null ? "It hasn’t passed yet" : `It last ${link("passed", passed.url)} on ${passed.date}`;
-	return `${before}: its ${link("latest run", latest.url)}, on ${latest.date}, didn’t`;
-}

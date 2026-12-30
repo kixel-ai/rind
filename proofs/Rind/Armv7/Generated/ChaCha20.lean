@@ -5,8 +5,8 @@ module
 public import Rind.Armv7.ChaCha20.FunsExternal
 public import Rind.BytesLayout
 public import Rind.S2nChaCha20Poly1305
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.armv7

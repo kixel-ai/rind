@@ -1,7 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20Linked
 public import Rind.Aarch64.Generated.VgChaCha20Poly1305Linked
-public import Rind.Aarch64.Generated.VgP256Linked
 public import Rind.Aarch64.Generated.VgP384Linked
 public import Rind.Aarch64.Generated.VgSha512Linked
 public import Rind.Aarch64.VgRelease
@@ -18,7 +17,7 @@ A table's check lists the tables its contract reads, then those its program does
 
 open ArmPilot.Routine
 namespace rind.aarch64
-open aapcs64 (Released Tables)
+open aapcs64 (OneBody Released Tables)
 
 theorem sha512_released : Released release.vg.vg_sha512_compress_sha512 sha512_compress_code :=
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
@@ -52,18 +51,6 @@ theorem open_sve2_released : Released release.vg.vg_chacha20_poly1305_open_sve2 
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
 theorem open_sve2_tables : Tables [] ([] ++ vgTables open_sve2_code) :=
   .of [] rfl (by decide +kernel)
-theorem vg_p256_public_key_released : Released release.vg.vg_ec_p256_public_key vg_p256_public_key_code :=
-  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
-theorem vg_p256_public_key_tables : Tables release.vg.vg_ec_p256_public_key.statics (vg_p256_public_key_consts ++ vgTables vg_p256_public_key_code) :=
-  .of [("VG_P256_COMB", release.vg.VG_P256_COMB)] rfl (by decide +kernel)
-theorem vg_p256_ecdh_released : Released release.vg.vg_ecdh_p256 vg_p256_ecdh_code :=
-  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
-theorem vg_p256_ecdh_tables : Tables [] ([] ++ vgTables vg_p256_ecdh_code) :=
-  .of [] rfl (by decide +kernel)
-theorem vg_p256_verify_released : Released release.vg.vg_ecdsa_p256_verify vg_p256_verify_code :=
-  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
-theorem vg_p256_verify_tables : Tables release.vg.vg_ecdsa_p256_verify.statics (vg_p256_verify_consts ++ vgTables vg_p256_verify_code) :=
-  .of [("VG_P256_GTAB", release.vg.VG_P256_GTAB)] rfl (by decide +kernel)
 theorem vg_p384_public_key_released : Released release.vg.vg_ec_p384_public_key vg_p384_public_key_code :=
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
 theorem vg_p384_public_key_tables : Tables release.vg.vg_ec_p384_public_key.statics (vg_p384_public_key_consts ++ vgTables vg_p384_public_key_code) :=

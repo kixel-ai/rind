@@ -22,9 +22,7 @@ whatever it returns, for some such bounds. `keyGen_loads` shows that every key
 key.
 
 `unpack_eta` is `BitUnpack(·, η, η)` (Algorithm 19), which `skDecode` applies
-to `s₁` and `s₂`. As in `MlDsaApi`, the parameter sets' `Params` impls are
-hand models, whose quote check covers `public_key_from_secret` too: `IsLoad`
-states it.
+to `s₁` and `s₂`.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
@@ -33,7 +31,7 @@ namespace rind.x86_64
 
 open rind.x86_64.mldsa
 
-open rind.Loop MlDsaRoutines MlDsaPack MlDsaKeygen MlDsaVerify MlDsaComputeT MlDsaExpand MlDsaVerifyFips
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaKeygen MlDsaParams MlDsaVerify MlDsaComputeT MlDsaExpand MlDsaVerifyFips
   MlDsaApi MlDsaKeyPair
 open Fin.CommRing rind.spec.s2n.mldsa
 
@@ -973,15 +971,6 @@ theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt
 
 /-! ## Loading a key pair -/
 
-/-- `P`'s `public_key_from_secret` is `public_key_from_secret` over the key's
-polynomials, as `params!` writes it. -/
-structure IsLoad {X Sig : Type} {n m : Usize}
-    (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig) : Prop where
-  load : ∀ sk pk polys, P.public_key_from_secret () sk pk polys = do
-    let (s, back) ← mid.mldsa.Polys.polys_mut polys
-    let (b, pk1, s1) ← mid.mldsa.public_key_from_secret P sk pk s
-    ok (b, pk1, back s1)
-
 /-- `secret_key_len`: `ρ`, `K` and `tr`, then `s₁ ‖ s₂` and `t₀` packed. -/
 theorem secret_key_len_set {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L EP : Usize)
     (hK : P.K = ok K) (hL : P.L = ok L) (hEP : P.ETA_PACKED = ok EP) (hKv : K.val ≤ 8) (hLv : L.val ≤ 7)
@@ -1013,14 +1002,14 @@ def Loaded {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n)
 otherwise keeps it with the polynomials and public key
 `public_key_from_secret` writes, refusing it if its checks fail. -/
 theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P) (hm : 128 ≤ m.val)
-    (hS : mid.mldsa.secret_key_len P = ok m) (E : Usize) (hE : mid.mldsa.secret_expansion_len P = ok E)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (hpk : IsBytes P.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P) (hm : 128 ≤ m.val)
+    (hS : mid.mldsa.secret_key_len P.ParamsInst = ok m) (E : Usize) (hE : mid.mldsa.secret_expansion_len P.ParamsInst = ok E)
     (sk : Slice U8) (pkS : List Byte) (V : Prop) (Q : Slice Coeffs → Prop)
     (hld : sk.length = m.val → ∀ (sk' pk : Slice U8) (expanded : Slice Coeffs), sk'.val = sk.val → pk.length = n.val →
-      expanded.length = E.val → mid.mldsa.public_key_from_secret P sk' pk expanded ⦃ r =>
+      expanded.length = E.val → mid.mldsa.public_key_from_secret P.ParamsInst sk' pk expanded ⦃ r =>
         bv r.2.1.val = pkS ∧ r.2.1.length = pk.length ∧ (r.1 = true ↔ V) ∧ (r.1 = true → Q r.2.2) ⦄) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded P sk pkS V Q res ⦄ := by
+    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded P.ParamsInst sk pkS V Q res ⦄ := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨c, hc, hco⟩ := MlDsaVerify.Owned.new
   unfold mid.mldsa.KeyPair.from_secret_key
@@ -1049,7 +1038,7 @@ theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     obtain ⟨hr1, hr2, hr3, hr4⟩ := hr
     simp only [uncurry_apply_pair, bind_ok] at hr1 hr2 hr3 hr4 ⊢
     have hpk1 : pk1.length = n.val := by rw [hr2]; simp [Slice.length]
-    simp only [dite_eq_left hpk1, key_pair_tr P hI]
+    simp only [dite_eq_left hpk1, key_pair_tr P.ParamsInst hI.sk]
     have hskv : sk.val.length = m.val := hl
     refine WP.spec_bind (tr_of_spec _ ?_) fun a ha => ?_
     · simp [Slice.length, hskv]; omega
@@ -1077,26 +1066,26 @@ theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
 /-- `from_secret_key_spec` from a parameter set's constants. -/
 theorem load_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
-    (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P.ParamsInst K L TAU OM CT ETA G2 bits)
+    (hpk : IsBytes P.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : ETA.val = 2 ∨ ETA.val = 4)
     (hn : n.val = 32 + 320 * K.val)
     (hm : m.val = 128 + 32 * bitlen (2 * ETA.val.toNat) * (L.val + K.val) + 416 * K.val)
     (p : Params) (b : Bounds) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = ETA.val.toNat)
     (sk : Slice U8) (Ahat : List (List Poly)) (hA : expandA p b ((bv sk.val).take 32) = some Ahat) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res =>
-      Loaded P sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val)) (Holds p b (bv sk.val)) res ⦄ := by
-  obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
+      Loaded P.ParamsInst sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val)) (Holds p b (bv sk.val)) res ⦄ := by
+  obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P.ParamsInst ETA hP.ETA hEv)
   have hEP := hP.ETA_PACKED.trans hEPd
   have hEP8 : EP.val ≤ 128 := by
     rw [hEPv]; rcases hEv with h2 | h2 <;> rw [h2] <;> decide
-  obtain ⟨E, hE, hEv'⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L hKv (by omega))
-  obtain ⟨M, hM, hMv⟩ := eq_ok_of_spec (secret_key_len_set P K L EP hP.K hP.L hEP hKv (by omega) hEP8)
+  obtain ⟨E, hE, hEv'⟩ := eq_ok_of_spec (secret_expansion_len_set P.ParamsInst _ _ hP.K hP.L hKv (by omega))
+  obtain ⟨M, hM, hMv⟩ := eq_ok_of_spec (secret_key_len_set P.ParamsInst K L EP hP.K hP.L hEP hKv (by omega) hEP8)
   obtain rfl : M = m := UScalar.eq_of_val_eq (by rw [hMv, hm, hEPv])
   have hm128 : 128 ≤ M.val := by omega
   refine from_secret_key_spec hent P hpk hI hL hm128 hM E hE sk _ _ _ fun hsl sk' pk ex hsk' hpkl hel => ?_
-  have hspec := public_key_from_secret_spec h hmcdt P K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
+  have hspec := public_key_from_secret_spec h hmcdt P.ParamsInst K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
     (by rw [show sk'.length = sk.length by simp [Slice.length, hsk'], hsl, hMv])
     (by rw [hpkl, hn]) (by rw [hel, hEv']; ring) p b hpk' hpl hpη Ahat (by rw [hsk']; exact hA)
   rw [hsk'] at hspec
@@ -1109,37 +1098,31 @@ and its public key `pkEncode(ρ, t₁)` with the `tr` that `sk` stores, for any
 bounds within which `ExpandA(ρ)` finishes. -/
 theorem from_secret_key_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
-    (hP : Is87 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) (b : Bounds) (Ahat : List (List Poly))
     (hA : expandA mlDsa87 b ((bv sk.val).take 32) = some Ahat) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded P sk (pkOfSk mlDsa87 Ahat (bv sk.val))
+    mid.mldsa.KeyPair.from_secret_key ops87 sk ⦃ res => Loaded params87 sk (pkOfSk mlDsa87 Ahat (bv sk.val))
       (SkValid mlDsa87 Ahat (bv sk.val)) (Holds mlDsa87 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set h hmcdt hent ops87 _ _ _ _ _ _ _ _ set87 impl87.pk gen87 load87 (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa87 b rfl rfl (by decide) sk Ahat hA
 
 /-- ML-DSA-65's, as `from_secret_key_87`, of 4032 bytes. -/
 theorem from_secret_key_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
-    (hP : Is65 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) (b : Bounds) (Ahat : List (List Poly))
     (hA : expandA mlDsa65 b ((bv sk.val).take 32) = some Ahat) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded P sk (pkOfSk mlDsa65 Ahat (bv sk.val))
+    mid.mldsa.KeyPair.from_secret_key ops65 sk ⦃ res => Loaded params65 sk (pkOfSk mlDsa65 Ahat (bv sk.val))
       (SkValid mlDsa65 Ahat (bv sk.val)) (Holds mlDsa65 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set h hmcdt hent ops65 _ _ _ _ _ _ _ _ set65 impl65.pk gen65 load65 (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa65 b rfl rfl (by decide) sk Ahat hA
 
 /-- ML-DSA-44's, as `from_secret_key_87`, of 2560 bytes. -/
 theorem from_secret_key_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
-    (hP : Is44 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) (b : Bounds) (Ahat : List (List Poly))
     (hA : expandA mlDsa44 b ((bv sk.val).take 32) = some Ahat) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded P sk (pkOfSk mlDsa44 Ahat (bv sk.val))
+    mid.mldsa.KeyPair.from_secret_key ops44 sk ⦃ res => Loaded params44 sk (pkOfSk mlDsa44 Ahat (bv sk.val))
       (SkValid mlDsa44 Ahat (bv sk.val)) (Holds mlDsa44 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set h hmcdt hent ops44 _ _ _ _ _ _ _ _ set44 impl44.pk gen44 load44 (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa44 b rfl rfl (by decide) sk Ahat hA
 
 /-- The private key `ML-DSA.KeyGen_internal(ξ)` writes passes the checks, and
@@ -1287,12 +1270,12 @@ theorem public_key_from_secret_diverges (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.
 /-- `KeyPair::from_secret_key` does not return on a private key of the right
 length when `public_key_from_secret` does not return on it. -/
 theorem from_secret_key_diverges (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
-    (hS : mid.mldsa.secret_key_len P = ok m) (E : Usize) (hE : mid.mldsa.secret_expansion_len P = ok E)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (hpk : IsBytes P.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    (hS : mid.mldsa.secret_key_len P.ParamsInst = ok m) (E : Usize) (hE : mid.mldsa.secret_expansion_len P.ParamsInst = ok E)
     (sk : Slice U8) (hl : sk.length = m.val)
     (hdiv : ∀ (sk' pk : Slice U8) (expanded : Slice Coeffs), sk'.val = sk.val → pk.length = n.val →
-      expanded.length = E.val → mid.mldsa.public_key_from_secret P sk' pk expanded ⦃ _ => False ⦄div) :
+      expanded.length = E.val → mid.mldsa.public_key_from_secret P.ParamsInst sk' pk expanded ⦃ _ => False ⦄div) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ _ => False ⦄div := by
   obtain ⟨e, he⟩ := hent
   unfold mid.mldsa.KeyPair.from_secret_key
@@ -1322,33 +1305,33 @@ unless `sk` is `m` bytes, and otherwise what `load_set` says for some bounds
 within which `ExpandA(ρ)` finishes. -/
 theorem load_set_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
-    (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P.ParamsInst K L TAU OM CT ETA G2 bits)
+    (hpk : IsBytes P.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : ETA.val = 2 ∨ ETA.val = 4)
     (hn : n.val = 32 + 320 * K.val)
     (hm : m.val = 128 + 32 * bitlen (2 * ETA.val.toNat) * (L.val + K.val) + 416 * K.val)
     (p : Params) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = ETA.val.toNat) (sk : Slice U8) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res =>
       (sk.length = m.val → ∃ b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded P sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val)) (Holds p b (bv sk.val)) res) ∧
+        Loaded P.ParamsInst sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val)) (Holds p b (bv sk.val)) res) ∧
       (sk.length ≠ m.val → res = .Err (.KeyRejected .WrongLength)) ⦄div := by
   by_cases hex : ∃ b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat
   · obtain ⟨b, Ahat, hA⟩ := hex
     exact WP.dspec_mono (WP.spec_dspec _ _ _ (load_set h hmcdt hent P K L TAU OM CT ETA G2 bits hP hpk hI hL
       hKv hLv hEv hn hm p b hpk' hpl hpη sk Ahat hA)) fun _ hres => ⟨fun _ => ⟨b, Ahat, hA, hres⟩, hres.2⟩
   push Not at hex
-  obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
+  obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P.ParamsInst ETA hP.ETA hEv)
   have hEP := hP.ETA_PACKED.trans hEPd
   have hEP8 : EP.val ≤ 128 := by
     rw [hEPv]; rcases hEv with h2 | h2 <;> rw [h2] <;> decide
-  obtain ⟨E, hE, hEv'⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L hKv (by omega))
-  obtain ⟨M, hM, hMv⟩ := eq_ok_of_spec (secret_key_len_set P K L EP hP.K hP.L hEP hKv (by omega) hEP8)
+  obtain ⟨E, hE, hEv'⟩ := eq_ok_of_spec (secret_expansion_len_set P.ParamsInst _ _ hP.K hP.L hKv (by omega))
+  obtain ⟨M, hM, hMv⟩ := eq_ok_of_spec (secret_key_len_set P.ParamsInst K L EP hP.K hP.L hEP hKv (by omega) hEP8)
   obtain rfl : M = m := UScalar.eq_of_val_eq (by rw [hMv, hm, hEPv])
   by_cases hl : sk.length = M.val
   · refine WP.dspec_mono (from_secret_key_diverges hent P hpk hI hL hM E hE sk hl
       fun sk' pk ex hsk' hpkl hel => ?_) fun _ hf => hf.elim
-    refine public_key_from_secret_diverges h hmcdt P K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
+    refine public_key_from_secret_diverges h hmcdt P.ParamsInst K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
       (by rw [show sk'.length = sk.length by simp [Slice.length, hsk'], hl, hMv])
       (by rw [hpkl, hn]) (by rw [hel, hEv']; ring) p hpk' hpl hpη ?_
     rw [hsk']
@@ -1362,43 +1345,37 @@ a private key `sk` of other than 4896 bytes, and otherwise does what
 it assumes no bounds. -/
 theorem from_secret_key_87_returns (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
-    (hP : Is87 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res =>
+    mid.mldsa.KeyPair.from_secret_key ops87 sk ⦃ res =>
       (sk.length = 4896 → ∃ b Ahat, expandA mlDsa87 b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded P sk (pkOfSk mlDsa87 Ahat (bv sk.val)) (SkValid mlDsa87 Ahat (bv sk.val))
+        Loaded params87 sk (pkOfSk mlDsa87 Ahat (bv sk.val)) (SkValid mlDsa87 Ahat (bv sk.val))
           (Holds mlDsa87 b (bv sk.val)) res) ∧
       (sk.length ≠ 4896 → res = .Err (.KeyRejected .WrongLength)) ⦄div :=
-  load_set_returns h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide)
+  load_set_returns h hmcdt hent ops87 _ _ _ _ _ _ _ _ set87 impl87.pk gen87 load87 (by decide) (by decide) (by decide)
     (by decide) (by decide) mlDsa87 rfl rfl (by decide) sk
 
 /-- ML-DSA-65's, as `from_secret_key_87_returns`, of 4032 bytes. -/
 theorem from_secret_key_65_returns (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
-    (hP : Is65 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res =>
+    mid.mldsa.KeyPair.from_secret_key ops65 sk ⦃ res =>
       (sk.length = 4032 → ∃ b Ahat, expandA mlDsa65 b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded P sk (pkOfSk mlDsa65 Ahat (bv sk.val)) (SkValid mlDsa65 Ahat (bv sk.val))
+        Loaded params65 sk (pkOfSk mlDsa65 Ahat (bv sk.val)) (SkValid mlDsa65 Ahat (bv sk.val))
           (Holds mlDsa65 b (bv sk.val)) res) ∧
       (sk.length ≠ 4032 → res = .Err (.KeyRejected .WrongLength)) ⦄div :=
-  load_set_returns h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide)
+  load_set_returns h hmcdt hent ops65 _ _ _ _ _ _ _ _ set65 impl65.pk gen65 load65 (by decide) (by decide) (by decide)
     (by decide) (by decide) mlDsa65 rfl rfl (by decide) sk
 
 /-- ML-DSA-44's, as `from_secret_key_87_returns`, of 2560 bytes. -/
 theorem from_secret_key_44_returns (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
-    (hP : Is44 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
     (sk : Slice U8) :
-    mid.mldsa.KeyPair.from_secret_key P sk ⦃ res =>
+    mid.mldsa.KeyPair.from_secret_key ops44 sk ⦃ res =>
       (sk.length = 2560 → ∃ b Ahat, expandA mlDsa44 b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded P sk (pkOfSk mlDsa44 Ahat (bv sk.val)) (SkValid mlDsa44 Ahat (bv sk.val))
+        Loaded params44 sk (pkOfSk mlDsa44 Ahat (bv sk.val)) (SkValid mlDsa44 Ahat (bv sk.val))
           (Holds mlDsa44 b (bv sk.val)) res) ∧
       (sk.length ≠ 2560 → res = .Err (.KeyRejected .WrongLength)) ⦄div :=
-  load_set_returns h hmcdt hent P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide)
+  load_set_returns h hmcdt hent ops44 _ _ _ _ _ _ _ _ set44 impl44.pk gen44 load44 (by decide) (by decide) (by decide)
     (by decide) (by decide) mlDsa44 rfl rfl (by decide) sk
 
 end MlDsaLoad

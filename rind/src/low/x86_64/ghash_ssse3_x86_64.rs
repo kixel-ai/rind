@@ -39,23 +39,24 @@ impl Ssse3Table {
         // Multiplying by x three times gives the multiples for single bits,
         // and their sums the rest.
         let mut multiples = [[0u64; 2]; 16];
-        for i in [8, 4, 2, 1] {
-            multiples[i] = v;
+        for i in 0..4usize {
+            multiples[8 >> i] = v;
             v = times_x(v);
         }
         for i in 3..16usize {
-            multiples[i] = xor(multiples[i & (i - 1)], multiples[i & i.wrapping_neg()]);
+            multiples[i] = xor(
+                multiples[i & (i - 1)],
+                multiples[i & 0usize.wrapping_sub(i)],
+            );
         }
 
         let mut rows = [[0u8; 16]; 16];
-        for (j, [hi, lo]) in multiples.into_iter().enumerate() {
-            for (i, b) in hi
-                .to_le_bytes()
-                .into_iter()
-                .chain(lo.to_le_bytes())
-                .enumerate()
-            {
-                rows[i][j] = b;
+        for j in 0..16 {
+            let [hi, lo] = multiples[j];
+            let (hi, lo) = (hi.to_le_bytes(), lo.to_le_bytes());
+            for i in 0..8 {
+                rows[i][j] = hi[i];
+                rows[i + 8][j] = lo[i];
             }
         }
         Self(rows)

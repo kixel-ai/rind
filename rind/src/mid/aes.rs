@@ -24,6 +24,12 @@ impl Aes {
         Ok(Self(expand_key(key)))
     }
 
+    /// Expands `key`, which the caller has checked is 16, 24, or 32 bytes.
+    pub(crate) fn expand(key: &[u8]) -> Self {
+        let _entry = Entry::new_secret();
+        Self(expand_key(key))
+    }
+
     /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         self.0.key_len()
@@ -120,9 +126,9 @@ impl AesCtr {
             };
             let (segment, next) = rest.split_at_mut(len);
             let bytes = block.to_be_bytes();
-            let (nonce, counter) = bytes.split_first_chunk::<12>().unwrap();
+            let (nonce, counter) = bytes.split_at(12);
             let counter = u32::from_be_bytes(counter.try_into().unwrap());
-            low::aes_ctr::apply(&self.key, nonce, counter, segment);
+            low::aes_ctr::apply(&self.key, nonce.try_into().unwrap(), counter, segment);
 
             let counter = block.wrapping_add(segment_blocks.into());
             block = (block & !counter_mask) | (counter & counter_mask);

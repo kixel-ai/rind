@@ -143,8 +143,8 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(rindForm (.ldpDPost .v0 .v1 8)).isOk
 #guard !(rindForm (.stpDPre .v0 .v1 0)).isOk
 #guard !(rindForm (.ldpQ .v0 .v1 .x2 (-1040))).isOk
-#guard !(rindForm (.stpQPost .v0 .v1 .x2 1024)).isOk
-#guard !(rindForm (.stpZr .x0 7)).isOk
+#guard !(rindForm (.ldpQPost .v0 .v1 .x2 1024)).isOk
+#guard !(rindForm (.stpD .v0 .v1 7)).isOk
 #guard !(rindForm (.ld1 0 .b16 .v0 .x1 false)).isOk
 #guard !(rindForm (.st1 5 .b16 .v0 .x1 true)).isOk
 #guard !(vgForm (.alloc 24)).isOk

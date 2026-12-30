@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Generated.HolLight
+public import Rind.Loop
 @[expose] public section
 
 /-!
@@ -15,40 +16,55 @@ namespace rind.armv7
 
 open low.arm.keccak1600_armv4 keccakInt
 
--- A function item leaves the closure unchanged. The array map's left fold
--- therefore calls the same conversion in the same order as List.mapM.
-private theorem map_lanes {T U : Type} (inst : core.ops.function.FnMut (T → Result U) T U)
-    (a : Std.Array T 25#usize) (f : T → Result U)
-    (call : ∀ x, inst.call_mut f x = (do let y ← f x; ok (y, f)))
-    (ys : List U) (h : a.val.mapM f = ok ys) :
-    core.array.Array.map inst a f ⦃ r => r.val = ys ⦄ := by
-  have fold (xs : List T) (acc : List U) (zs : List U) (hz : xs.mapM f = ok zs) :
-      xs.foldlM (m := Result) (fun (l, g) x => do
-        let (y, g) ← inst.call_mut g x
-        ok (l ++ [y], g)) (acc, f) = ok (acc ++ zs, f) ∧ zs.length = xs.length := by
-    induction xs generalizing acc zs with
-    | nil =>
-      change ok [] = ok zs at hz
-      rw [Result.ok.injEq] at hz
-      subst zs
-      rw [List.append_nil]
-      exact ⟨rfl, rfl⟩
-    | cons x xs ih =>
-      rw [List.mapM_cons] at hz
-      cases hx : f x <;> simp only [hx, bind_tc_ok] at hz
-      all_goals try (simp at hz; done)
-      cases ht : xs.mapM f <;> simp only [ht, bind_tc_ok, pure_tc_eq] at hz
-      all_goals try (simp at hz; done)
-      rename_i y tail
-      change ok (y :: tail) = ok zs at hz
-      rw [Result.ok.injEq] at hz
-      subst zs
-      obtain ⟨hf, hl⟩ := ih (acc ++ [y]) tail ht
-      simp [List.foldlM_cons, call, hx, hf, hl]
-  obtain ⟨hf, hl⟩ := fold a.val [] ys h
-  unfold core.array.Array.map
-  rw [hf, bind_ok]
-  simp [hl]
+/-- Element `i` of a list a function maps without failing is its value there. -/
+private theorem mapM_getElem {T U : Type} (f : T → Result U) (xs : List T) (ys : List U)
+    (h : xs.mapM f = ok ys) : ∃ hl : ys.length = xs.length, ∀ i (hi : i < xs.length), f xs[i] = ok ys[i] := by
+  induction xs generalizing ys with
+  | nil =>
+    change ok [] = ok ys at h
+    rw [Result.ok.injEq] at h
+    subst ys
+    exact ⟨rfl, by simp⟩
+  | cons x xs ih =>
+    rw [List.mapM_cons] at h
+    cases hx : f x <;> simp only [hx, bind_tc_ok] at h
+    all_goals try (simp at h; done)
+    cases ht : xs.mapM f <;> simp only [ht, bind_tc_ok, pure_tc_eq] at h
+    all_goals try (simp at h; done)
+    rename_i y tail
+    change ok (y :: tail) = ok ys at h
+    rw [Result.ok.injEq] at h
+    subst ys
+    obtain ⟨hl, hf⟩ := ih tail ht
+    refine ⟨by simp [hl], fun i hi => ?_⟩
+    cases i with
+    | zero => exact hx
+    | succ i => exact hf i (by simpa using hi)
+
+/-- A loop that converts each lane in turn writes what mapping them gives. -/
+private theorem map_lanes {T U : Type} [Inhabited U] (f : T → Result U) (a : Std.Array T 25#usize)
+    (ys : List U) (h : a.val.mapM f = ok ys)
+    (body : core.ops.range.Range Usize × Std.Array U 25#usize →
+      Result (ControlFlow (core.ops.range.Range Usize × Std.Array U 25#usize) (Std.Array U 25#usize)))
+    (hbody : ∀ it out, body (it, out) = (do
+      let (o, it1) ← core.iter.range.IteratorRange.next core.iter.range.StepUsize it
+      match o with
+      | none => ok (.done out)
+      | some i =>
+        let x ← Array.index_usize a i
+        let y ← f x
+        let out1 ← Array.update out i y
+        ok (.cont (it1, out1))))
+    (out : Std.Array U 25#usize) :
+    loop body ({ start := 0#usize, «end» := 25#usize }, out) ⦃ r => r.val = ys ⦄ := by
+  obtain ⟨hl, hf⟩ := mapM_getElem f a.val ys h
+  have hy : ys.length = 25 := by rw [hl]; simp
+  apply WP.spec_mono (rind.Loop.map_loop_spec f a (fun i y => y = ys[i]!)
+    (fun i hi => by rw [hf i hi, WP.spec_ok, getElem!_pos]) body hbody out)
+  intro r hr
+  apply List.ext_getElem (by simp [hy])
+  intro i hi hi'
+  rw [← getElem!_pos r.val i hi, hr i (by simpa using hi), getElem!_pos ys i hi']
 
 private theorem pair_eq (p : Std.Array U32 2#usize) (x : BitVec 64)
     (h : p.val[0]!.bv = (splitLane x).1 ∧ p.val[1]!.bv = (splitLane x).2) :
@@ -64,9 +80,8 @@ private theorem pair_eq (p : Std.Array U32 2#usize) (x : BitVec 64)
 /-- The Rust integer permutation, including both lane maps. -/
 theorem permute_int_spec (a : Std.Array U64 25#usize) :
     permute_int a ⦃ r => lanes r = keccak 24 (lanes a) ⦄ := by
-  unfold permute_int
-  apply WP.spec_bind (map_lanes P.Insts.CoreOpsFunctionFnMutTupleU64ArrayU322 a
-    interleave (fun _ => rfl) _ (interleave_state a))
+  unfold permute_int permute_int_loop0 permute_int_loop1
+  apply WP.spec_bind (map_lanes interleave a _ (interleave_state a) _ (fun _ _ => rfl) _)
   intro s hs
   apply WP.spec_bind (permute_interleaved_spec_generated s (lanes a) (by
     intro j hj
@@ -84,8 +99,7 @@ theorem permute_int_spec (a : Std.Array U64 25#usize) :
   have decode := deinterleave_keccak a
   rw [← out] at decode
   cases he : t.val.mapM deinterleave <;> simp [he] at decode
-  apply WP.spec_mono (map_lanes P.Insts.CoreOpsFunctionFnMutTupleArrayU322U64 t
-    deinterleave (fun _ => rfl) _ he)
+  apply WP.spec_mono (map_lanes deinterleave t _ he _ (fun _ _ => rfl) _)
   intro r hr
   exact (congrArg (List.map (fun x : U64 => x.bv)) hr).trans decode.1
 

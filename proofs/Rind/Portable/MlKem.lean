@@ -65,8 +65,8 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (h3 : RunsSha3)
   obtain ⟨hs, -, -⟩ := portable_dispatch ps
   have hd := decapsulate_fips h hs h3 hmcdt ps sk D hk c
   refine Classical.byContradiction fun hpf => hpf (.of_spec (hd.1 ?_))
-  intro hn1 hn2
+  intro hn
   by_contra hH
-  exact hpf (.of_dspec (hd.2 hn1 hn2 hH))
+  exact hpf (.of_dspec (hd.2 hn hH))
 
 end rind.portable

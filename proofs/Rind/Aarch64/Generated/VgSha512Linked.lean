@@ -4,7 +4,7 @@ public import Rind.Abi
 public import Rind.CallLayout
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Release.VgSha512
-public import Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Hash.FunsExternal
 public import VerifiedGarbage.Impl.Sha512.AArch64
 public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 @[expose] public section

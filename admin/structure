@@ -2,7 +2,8 @@
 #
 # This script analyses the structure of rind to ensure there are no references
 # from rind::low to rind::mid, or rind::mid to rind::high, no `target_arch`
-# outside rind::low, and no idiom that Aeneas mistranslates (admin/aeneas-lint).
+# outside rind::low, and no idiom that Aeneas mistranslates (admin/aeneas-lint),
+# and that rind and its adapters turn on Clippy's panic lints (admin/panic-lints).
 #
 # `admin/structure source` stops after the passes over the source text, which
 # build nothing: quest.toml's `structure-source`, which the merge queue runs.
@@ -69,14 +70,11 @@ fi
 )
 
 # Outside low, code gates on build.rs's `rind_backend`, never on `target_arch`,
-# which a forced portable build does not change. The one exception is lib.rs's
-# crate attribute, since `feature` takes effect only at the crate root.
+# which a forced portable build does not change.
 (
   cd "$(dirname "$0")/.."
   files=$(find rind/src -path rind/src/low -prune -o -name '*.rs' -print | sort)
   awk '
-    FILENAME == "rind/src/lib.rs" &&
-      $0 == "#![cfg_attr(target_arch = \"xtensa\", feature(asm_experimental_arch))]" { next }
     /target_arch/ {
       printf "ERROR: %s:%d names target_arch outside low: %s\n", FILENAME, FNR, $0 > "/dev/stderr"
       errors++
@@ -90,6 +88,9 @@ fi
 
 # Rust that Aeneas cannot translate, or translates wrongly.
 "$(dirname "$0")/aeneas-lint"
+
+# Clippy enforces the panic lints only where a crate's root turns them on.
+"$(dirname "$0")/panic-lints"
 
 if [ "${1:-}" = source ]; then exit; fi
 

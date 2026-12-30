@@ -33,7 +33,6 @@ proofs/Rind/Aarch64/ChaCha20Poly1305OpenLoop.lean 2000000
 proofs/Rind/Aarch64/ChaCha20Poly1305OpenMain.lean 4000000
 proofs/Rind/Aarch64/ChaCha20Poly1305Sail.lean 4000000
 proofs/Rind/Aarch64/Generated/VgCurvePrograms.lean 4000000
-proofs/Rind/Aarch64/Generated/VgPbkdf2Linked.lean 4000000
 proofs/Rind/Aarch64/GhashNeonBlock.lean 3000000
 proofs/Rind/Aarch64/GhashNeonProduct.lean 5000000
 proofs/Rind/Aarch64/PointSelect.lean 4000000
@@ -44,9 +43,7 @@ proofs/Rind/Aarch64/Sha256Scalar.lean 2000000
 proofs/Rind/Aarch64/Sha256ScalarAbi.lean 1200000
 proofs/Rind/Aarch64/Sha256ScalarInput.lean 5000000
 proofs/Rind/Aarch64/VgCurveAudit.lean 4000000
-proofs/Rind/Aarch64/VgP256Ct.lean 4000000
 proofs/Rind/Aarch64/VgP384Ct.lean 4000000
-proofs/Rind/Aarch64/VgPbkdf2Ct.lean 4000000
 proofs/Rind/Aarch64/VgSha512Ct.lean 4000000
 proofs/Rind/Aarch64/Vpaes.lean 4000000
 proofs/Rind/Aarch64/VpaesBlocks.lean 2000000
@@ -82,7 +79,6 @@ proofs/Rind/Armv7/Nist/P521/Multiply.lean 1200000
 proofs/Rind/Keccak.lean 4000000
 proofs/Rind/Mcu/ChaCha20Poly1305.lean 2000000
 proofs/Rind/Mcu/Poly1305Block.lean 1200000
-proofs/Rind/Mcu/Poly1305Split.lean 1600000
 proofs/Rind/Mcu/Poly1305Tag.lean 1400000
 proofs/Rind/Mcu/Sha512Rolled.lean 4000000
 proofs/Rind/MlDsaSeed44/Row0.lean 3000000
@@ -198,7 +194,6 @@ proofs/Rind/X86_64/Powerx5Square.lean 8000000
 proofs/Rind/X86_64/Powerx5Tail.lean 4000000
 proofs/Rind/X86_64/RsaExp.lean 1200000
 proofs/Rind/X86_64/RsaOaep.lean 4000000
-proofs/Rind/X86_64/RsaOaepApi.lean 2000000
 proofs/Rind/X86_64/RsaPadding.lean 2000000
 proofs/Rind/X86_64/RsaPrivKey.lean 2000000
 proofs/Rind/X86_64/RsazExp.lean 2500000
@@ -284,7 +279,6 @@ proofs/Rind/X86_64/Sqrx8xShiftBlocks.lean 8000000
 proofs/Rind/X86_64/Sqrx8xTriChunks.lean 8000000
 proofs/Rind/X86_64/Sqrx8xTriProof.lean 4000000
 proofs/Rind/X86_64/Ssse3Witnesses.lean 4000000
-proofs/Rind/X86_64/VgAesGcmCt.lean 4000000
 proofs/Rind/X86_64/VgCurve25519Ct.lean 4000000
 proofs/Rind/X86_64/VgHmacCt.lean 4000000
 proofs/Rind/X86_64/VgMlKem768Ct.lean 4000000

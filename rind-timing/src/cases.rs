@@ -11,8 +11,6 @@
 //! On a mobile Zen 5 (family 1Ah model 24h), rind's dispatch takes these to:
 //!
 //! - AES-GCM, 1347 bytes: BoringSSL's `aes_gcm_{enc,dec}_update_vaes_avx512`.
-//! - AES-GCM, 9216 bytes: `vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512`
-//!   and `vg_aes_gcm_open_prepared_vaes_vpclmul_avx512`.
 //! - ChaCha20-Poly1305: `vg_chacha20_poly1305_open_ifma`.
 //! - X25519: `vg_x25519_exchange_ifma`.
 //! - Ed25519: `vg_ed25519_sign_expanded_avx2_ifma`.
@@ -23,6 +21,7 @@
 //! Left out are key generation and encapsulation, whose secrets come from the
 //! system, and RSA-OAEP decryption, which `admin/timing marvin` times.
 
+use rind::aead::{Aes128Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305};
 use rind::kem::{self, MlKem768};
 use rind::{aead, agreement, ed25519, rsa};
 
@@ -64,18 +63,14 @@ pub fn all() -> Vec<Case> {
         )
     })];
 
-    for (name, algorithm) in [
-        ("aes-128-gcm", &aead::AES_128_GCM),
-        ("aes-256-gcm", &aead::AES_256_GCM),
-    ] {
-        // 1347 bytes leaves a partial final block, and 9216 is where VG's
-        // kernel takes over (`VG_FROM` in rind/src/low/x86_64/aes_gcm.rs).
-        cases.push(seal::<1347>(name, algorithm));
-        cases.push(open::<1347>(name, algorithm));
-        cases.push(seal::<9216>(name, algorithm));
-        cases.push(open::<9216>(name, algorithm));
-    }
-    cases.push(open::<1347>("chacha20-poly1305", &aead::CHACHA20_POLY1305));
+    // 1347 bytes leaves a partial final block.
+    cases.extend([
+        seal::<Aes128Gcm, 1347>("aes-128-gcm"),
+        open::<Aes128Gcm, 1347>("aes-128-gcm"),
+        seal::<Aes256Gcm, 1347>("aes-256-gcm"),
+        open::<Aes256Gcm, 1347>("aes-256-gcm"),
+        open::<ChaCha20Poly1305, 1347>("chacha20-poly1305"),
+    ]);
 
     cases.push(case("x25519/agree", |config| {
         let generate = || agreement::PrivateKey::generate(&agreement::X25519).unwrap();
@@ -147,24 +142,16 @@ pub fn all() -> Vec<Case> {
 }
 
 /// Sealing one `N`-byte plaintext, under the key as the secret.
-fn seal<const N: usize>(name: &str, algorithm: &'static aead::Algorithm) -> Case {
+fn seal<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>, const N: usize>(name: &str) -> Case {
     case(format!("{name}/seal-{N}"), move |config| {
         let plaintext = random::<N>();
         run(
             config,
-            &secrets(algorithm.key_len()),
-            |secret| {
-                let key = aead::Key::new(algorithm, secret).unwrap();
-                // Makes what a key keeps from its first long message, such as
-                // VG's context, before the timed one.
-                let mut buf = plaintext;
-                key.seal_in_place_separate_tag(nonce(), AAD, &mut buf)
-                    .unwrap();
-                key
-            },
+            &secrets(A::KEY_LEN),
+            |secret| aead::Key::<A>::new(&secret[..].try_into().ok().unwrap()),
             |key| {
                 let mut buf = plaintext;
-                key.seal_in_place_separate_tag(nonce(), AAD, &mut buf)
+                key.seal_in_place_separate_tag(nonce(), &[AAD], &mut buf)
                     .unwrap()
             },
         )
@@ -173,32 +160,34 @@ fn seal<const N: usize>(name: &str, algorithm: &'static aead::Algorithm) -> Case
 
 /// Opening the sealing of one `N`-byte plaintext, under the key as the
 /// secret.
-fn open<const N: usize>(name: &str, algorithm: &'static aead::Algorithm) -> Case {
+fn open<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>, const N: usize>(name: &str) -> Case {
     case(format!("{name}/open-{N}"), move |config| {
         let plaintext = random::<N>();
         run(
             config,
-            &secrets(algorithm.key_len()),
+            &secrets(A::KEY_LEN),
             |secret| {
-                let key = aead::Key::new(algorithm, secret).unwrap();
+                let key = aead::Key::<A>::new(&secret[..].try_into().ok().unwrap());
                 let mut ciphertext = plaintext.to_vec();
                 let tag = key
-                    .seal_in_place_separate_tag(nonce(), AAD, &mut ciphertext)
+                    .seal_in_place_separate_tag(nonce(), &[AAD], &mut ciphertext)
                     .unwrap();
                 (key, ciphertext, tag)
             },
             |(key, ciphertext, tag)| {
                 let mut buf = [0; N];
                 buf.copy_from_slice(ciphertext);
-                key.open_in_place_separate_tag(nonce(), AAD, *tag, &mut buf)
+                key.open_in_place_separate_tag(&NONCE, &[AAD], *tag, &mut buf)
                     .unwrap()[0]
             },
         )
     })
 }
 
+const NONCE: [u8; 12] = [7; 12];
+
 fn nonce() -> aead::Nonce {
-    aead::Nonce::assume_unique_for_key([7; 12])
+    aead::Nonce::assume_unique_for_key(NONCE)
 }
 
 /// `ciphertext` with one byte changed.

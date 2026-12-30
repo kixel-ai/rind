@@ -324,9 +324,9 @@ theorem try_from_le_bytes_spec (x : Std.Array U8 32#usize) :
       if leNat x.val < n25519 then ∃ s, o = some s ∧ wordsNat s.val = leNat x.val else o = none ⦄ := by
   unfold mid.ed25519.Scalar.try_from_le_bytes
   step*
-  rw [s1_post, s2_post, Array.val_to_slice, Array.val_to_slice, s_post, wordsNat_ORDER] at i_post
-  simp only [core.bool.Bool.then_some]
-  split_ifs at i_post with hlt <;> simp_all
+  all_goals
+    rw [s1_post, s2_post, Array.val_to_slice, Array.val_to_slice, s_post, wordsNat_ORDER] at i_post
+    split_ifs at i_post with hlt <;> simp_all
 
 /-! ## Verification, `mid::ed25519::VerifyingKey` -/
 
@@ -420,7 +420,7 @@ def HoldsPoint (vk : mid.ed25519.VerifyingKey) (P : EdPoint) : Prop :=
   ∃ pt, vk.path = .Rind pt ∧ pairNat pt.val = edModEncodePair P
 
 open Classical in
-theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (bytes : Slice U8) :
+theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (bytes : Slice U8) :
     mid.ed25519.VerifyingKey.from_bytes bytes ⦃ r =>
       if bytes.length = 32 then
         if edValidEncode (leNat bytes.val) then
@@ -438,9 +438,9 @@ theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha 
     rw [ha'] at hr1
     split_ifs at hr1 ⊢ with hv
     · obtain ⟨pt, rfl, hpt⟩ := hr1
-      -- BEGIN ifma
-      rw [hi, ha]
-      -- END ifma
+      -- COPY-BEGIN assembly
+      rw [hi]
+      -- COPY-END assembly
       simp [core.result.Result.Insts.CoreOpsTry.branch, HoldsPoint, ha', hpt]
     · subst hr1
       simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -551,18 +551,19 @@ theorem high_from_bytes_of (h : Runs) (Q : mid.ed25519.VerifyingKey → Prop) (b
       simp only [hl, ↓reduceIte] at hr
       split_ifs at hr ⊢ with hv
       · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-        simp [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleVerifyingKeyEd25519VerifyingKey.call_once,
-          high.ed25519.Ed25519VerifyingKey.constructor, hvb, hvp]
+        simp [core.result.Result.Insts.CoreOpsTry.branch, hvb, hvp]
       · subst hr
-        simp [core.result.Result.map]
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · simp only [hb, hl, false_and, decide_false, Bool.false_eq_true, ↓reduceIte, ne_eq, not_false_eq_true]
     step with hmid as ⟨r, hr⟩
     simp only [hl, ↓reduceIte] at hr
     subst hr
-    simp [core.result.Result.map]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 open Classical in
-theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (bytes : Slice U8) :
+theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (bytes : Slice U8) :
     high.ed25519.Ed25519VerifyingKey.from_bytes bytes ⦃ r =>
       if bytes.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat bytes.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -570,7 +571,7 @@ theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha
         ∃ vk, r = .Ok vk ∧ (mid.ed25519.VerifyingKey.bytes vk).val = bytes.val ∧
           HoldsPoint vk (edDecode (leNat bytes.val))
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ :=
-  high_from_bytes_of h (fun vk => HoldsPoint vk (edDecode (leNat bytes.val))) bytes (mid_from_bytes_spec h hs hi ha bytes)
+  high_from_bytes_of h (fun vk => HoldsPoint vk (edDecode (leNat bytes.val))) bytes (mid_from_bytes_spec h hs hi bytes)
 
 /-! ## Signing, `mid::ed25519::SigningKey` -/
 
@@ -579,13 +580,13 @@ theorem edClamp_lt (n : Nat) : edClamp n < 2 ^ 255 := by unfold edClamp; omega
 theorem mod_order_lt (n : Nat) : n % n25519 < 2 ^ 255 := (Nat.mod_lt n (by decide)).trans (by decide)
 
 @[step]
-theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
+theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- generic: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.UnreducedScalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.UnreducedScalar.base_mul
   step*
 
 @[step]
-theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
+theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- generic: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.Scalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.Scalar.base_mul
   step*
@@ -628,10 +629,10 @@ theorem from_seed_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : S
   unfold mid.ed25519.SigningKey.from_seed mid.ed25519.SigningKey.from_seed_rind low.ct.into_public
     low.ct.into_secret
   simp only [bind_ok]
-  -- BEGIN ifma
+  -- COPY-BEGIN assembly
   rw [hi]
   simp only [bind_ok]
-  -- END ifma
+  -- COPY-END assembly
   step with context_new_spec as ⟨c, hc⟩
   step as ⟨s1, hs1⟩
   step with context_update_spec hs _ c [] s1 hc (by simp [Slice.length, hs1]) /- bound -/ (by simp [Slice.length, hs1]) /- end -/ as ⟨c1, hc1⟩
@@ -652,9 +653,9 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
     mid.ed25519.SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨-, hke, hkb, pt, hpath, -⟩ := hk
   unfold mid.ed25519.SigningKey.sign
-  -- BEGIN path
+  -- COPY-BEGIN assembly
   rw [hpath]
-  -- END path
+  -- COPY-END assembly
   unfold mid.ed25519.SigningKey.sign_rind low.ct.into_public mid.ed25519.SigningKey.impl.verifying_key
     mid.ed25519.VerifyingKey.as_bytes mid.ed25519.Scalar.to_le_bytes
   step as ⟨sc, hsc⟩
@@ -664,13 +665,13 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
   step as ⟨s1, hs1⟩
   step with ed25519_digest_spec hs s msg s1 (by simp [Slice.length, hs0, hs1] at *; omega) /- bound -/ (by simp [Slice.length, hs0]) hm (by simp [Slice.length, hs1]) /- end -/ as ⟨rh, hrh⟩
   step as ⟨rw', hrw⟩
-  -- BEGIN slice
+  -- COPY-BEGIN assembly
   step as ⟨s2, hs2⟩
-  -- END slice
+  -- COPY-END assembly
   step as ⟨r, hr⟩
-  -- BEGIN slice
+  -- COPY-BEGIN assembly
   rw [hs2, Array.val_to_slice] at hr
-  -- END slice
+  -- COPY-END assembly
   have hrlt : wordsNat r.val < 2 ^ 255 := hr ▸ mod_order_lt _
   step as ⟨rb, hrb⟩
   step with compress_bytes_spec rb _ hrb as ⟨sr, hsr⟩
@@ -765,10 +766,8 @@ theorem high_seed_from_bytes_of (h : Runs) (P : mid.ed25519.SigningKey → List 
   · simp only [hl, ↓reduceIte]
     rcases r with a | e
     · obtain ⟨ha, -⟩ := hr
-      simp only [core.result.Result.map,
-        high.ed25519.Ed25519SigningKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleArrayU832Ed25519SigningKey.call_once]
+      simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       step with hfs a as ⟨k, hk⟩
-      simp only [core.result.Result.map_err]
       rw [ha] at hk
       simp [hk]
     · exact absurd hl hr
@@ -776,9 +775,10 @@ theorem high_seed_from_bytes_of (h : Runs) (P : mid.ed25519.SigningKey → List 
     rcases r with a | e
     · have := a.property
       exact absurd (by simp_all [Slice.length]) hl
-    · simp [core.result.Result.map, core.result.Result.map_err,
-        high.ed25519.Ed25519SigningKey.from_bytes.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once,
-        core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+        high.ed25519.Ed25519SigningKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 theorem high_seed_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : Slice U8) :
     high.ed25519.Ed25519SigningKey.from_bytes seed ⦃ r =>

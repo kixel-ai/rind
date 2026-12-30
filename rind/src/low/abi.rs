@@ -122,11 +122,6 @@ impl Arg for [u8; 8] {
 
 /// CPU feature tokens, which are zero-sized, so the Rust ABI passes nothing.
 #[cfg(target_arch = "x86_64")]
-impl Arg for crate::low::x86_64::cpu::HaveSha1 {
-    fn pass(self, _: &mut Words) {}
-}
-
-#[cfg(target_arch = "x86_64")]
 impl Arg for crate::low::x86_64::cpu::HaveSha256 {
     fn pass(self, _: &mut Words) {}
 }

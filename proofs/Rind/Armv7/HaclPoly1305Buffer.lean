@@ -1,5 +1,6 @@
 module
-public import Rind.Spec
+public import Rind.Exec.Rfc8439
+public import Rind.ExecBytes
 @[expose] public section
 
 namespace rind.armv7.hacl

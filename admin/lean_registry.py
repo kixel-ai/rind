@@ -1,4 +1,4 @@
-"""Join the assembly elaborator's imported family lists to rind-asm's release inventory."""
+"""Join the program lists that `Rind.X86_64.Registry` reads to rind-asm's release inventory."""
 
 from collections import Counter
 from pathlib import Path
@@ -11,7 +11,7 @@ ISA = ROOT / "proofs/verified-garbage/RindIsa"
 
 
 def inventory(isa=ISA):
-    """Require exactly the family lists the elaborator can see, without filters or overrides."""
+    """Require exactly the family lists that the registry can see, without filters or overrides."""
     paths = {}
     top = strip((isa / "Proven.lean").read_text())
     for arch in ("AArch64", "X86_64"):
@@ -42,18 +42,16 @@ def inventory(isa=ISA):
     return paths
 
 
-MACRO = r"\bregistered_(?:sail_program|sail_block|program|statics)%|\bassembly_call%"
-TOKEN = re.compile(rf"{MACRO}|#assembly_axiom")
-REFERENCE = re.compile(rf'(?:{MACRO}|#assembly_axiom(?:\s+"[^"]*"){{3}})\s+"(rind::low::[\w:]+)"')
+TOKEN = re.compile(r"\bregistered_(?:program|statics)%")
+REFERENCE = re.compile(rf'{TOKEN.pattern}\s+"(rind::low::[\w:]+)"')
 
 
-def check(isa=ISA, bindings=None, listing=None):
+def check(isa=ISA, bindings=ROOT / "proofs/Rind", listing=None):
     paths = inventory(isa)
-    if bindings is None:
-        bindings = (ROOT / "proofs/Rind").rglob("*.lean")
-    for file in bindings:
+    for file in bindings.rglob("*.lean"):
         source = file.read_text()
-        if not TOKEN.search(source):
+        # A test names what the elaborator refuses.
+        if not TOKEN.search(source) or file.name.endswith("Test.lean"):
             continue
         references = REFERENCE.findall(source)
         if len(references) != len(TOKEN.findall(strip(source))):

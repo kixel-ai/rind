@@ -1,13 +1,19 @@
 # Platforms
 
 rind has assembly for `aarch64`, `x86_64`, and little-endian 32-bit
-`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust. CI tests Linux (glibc
-and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
-Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
-`armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, partly under qemu. CI builds for
-iOS devices and the `x86_64` iOS simulator without running them. Builds for
-`x86_64` macOS are untested.
+`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust.
+
+## CI target coverage
+
+CI tests Linux (glibc and musl) and Windows on `x86_64` and `aarch64`, macOS on
+`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android
+on `aarch64`, `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86` (all but the `x86`
+ones under qemu), Linux on `armv7` (partly under qemu), and WebAssembly
+(`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown` in Node). CI
+builds for `aarch64` iOS devices without running them. Builds for `x86_64`
+macOS and the `x86_64` iOS simulator are untested.
+
+## Backends and CPU tiers
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -62,8 +68,8 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
   [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
-  Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
-  its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
+  Arrow Lake, X25519 runs [verified-garbage]'s AVX-512 IFMA routine re-encoded
+  for it, except on macOS. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
@@ -74,9 +80,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](https://github.com/kixel-ai/rind/pull/1727),
-  so the exception is limited to 44h. On AMD's Zen 5,
-  AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages. With
+  so the exception is limited to 44h. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
   [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while
@@ -104,20 +108,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Rust as Thumb-2, so the compares' proofs (see
   [proofs/README.md](../proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
-
-- An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
-  on Unix and Windows targets with `std` and compare-and-swap: a use racing
-  another thread's encoding spins until it is done, rind's one wait. On
-  bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
-  it at load.
-- Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
-  unstable, are unsupported: rind calls imported naked/assembly routines
-  (`aws-lc`, `verified-garbage`, `BoringSSL`, `OpenSSL`, `HACL*`/Vale,
-  `s2n-bignum` where `bti c` is stripped, and rind's own naked routines)
-  through function pointers, and their text, as rind imports it, holds no
-  `endbr64` or `bti` landing pad. `admin/import-aws-lc` and the other importers
-  should keep landing-pad markers once either flag stabilizes.
-
 - Every other architecture, big-endian `aarch64` and `arm`, whose assembly
   assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
   `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
@@ -165,12 +155,30 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   1.101), whose 128-bit products take one or two multiply instructions, and
   on 32-bit limbs elsewhere, where a 128-bit product would be a library call.
 
-A backend requires only what its target enables at compile time, so rind runs
-on every CPU its target does; every other feature only picks a faster path.
-On x86_64 and aarch64, a release build for a CPU with a feature, such as one
-with `-C target-cpu=icelake-server`, links no code for the CPUs without it,
-so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
-4.5 MB there.
+## Build and runtime behavior
+
+- **Compile-time CPU features and binary size.** A backend requires only what
+  its target enables at compile time, so rind runs on every CPU its target
+  does; every other feature only picks a faster path. On x86_64 and aarch64, a
+  release build for a CPU with a feature, such as one with
+  `-C target-cpu=icelake-server`, links no code for the CPUs without it, so it
+  is smaller: a rustls client over rind-rustls drops from 5.4 MB to 4.5 MB
+  there.
+- **Lazy RSA DER encoding.** An RSA public key encodes its PKCS#1 DER on first
+  use, into a `WaitOnce`, on Unix and Windows targets with `std` and
+  compare-and-swap: a use racing another thread's encoding spins until it is
+  done, rind's one wait. On bare-metal targets, ESP-IDF, QNX and the other
+  real-time OSes, it encodes it at load.
+- **CFI and BTI.** Builds with `-Z cf-protection=branch` or
+  `-Z branch-protection=bti`, both unstable, are unsupported: rind calls
+  imported naked/assembly routines (`aws-lc`, `verified-garbage`, `BoringSSL`,
+  `OpenSSL`, `HACL*`/Vale, `s2n-bignum` where `bti c` is stripped, and rind's
+  own naked routines) through function pointers, and their text, as rind
+  imports it, holds no `endbr64` or `bti` landing pad. `admin/import-aws-lc`
+  and the other importers should keep landing-pad markers once either flag
+  stabilizes.
+
+## Bare-metal and `no_std` targets
 
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
@@ -225,13 +233,16 @@ for `x86_64-unknown-none`. Without an OS:
   nothing, since there are no threads to count guards per: on aarch64 each
   call sets DIT itself where the target enables `+dit`.
 
+## Constant-time hardware assumptions
+
 rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
 the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
-`aead::Sealer` or with `--cfg rind_poly1305_32`), which
+`aead::Sealer`, for associated data in more than one part, or with
+`--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
 plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
 either have no `umull` or end it early, and the same `mul`s
@@ -339,12 +350,11 @@ one-shot calls still use HACL*'s Poly1305 by default.
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305
   ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).
-- Xtensa: Cadence and Espressif publish no instruction timing for the
-  ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
-  same time for every operand. The 26-bit Poly1305 runs there on them, and
-  `admin/esp32s3-poly1305` checks that it calls no multiply or division
-  routine and branches on no secret, as LLVM's add of two `u64`s there
-  would, on its carry.
+- Xtensa, such as Espressif's ESP32-S3: rind refuses to build there (a
+  `compile_error!`). The esp LLVM lowers an add of two `u64`s to two 32-bit
+  adds and a branch on the low half's carry, seen in esp rustc 1.97.0.0, so
+  Poly1305's sums of secret products would branch on the secret. Espressif's
+  RISC-V chips with the M extension are not affected.
 - 32-bit `arm` before ARMv7: Intel's XScale (ARMv5TE), whose `mul`, `umull`,
   and `smull` terminate early by the top bits of their second operand
   ([XScale] Table 10-6), and ARMv4T's ARM7TDMI and ARM9TDMI ([BearSSL ctmul]).
@@ -381,7 +391,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
   with AVX2 or AVX-512, verified-garbage's AVX2 and AVX-512 IFMA Poly1305
-  updates (`aead::Sealer`), its AVX2 P-384 public key derivation and ECDSA
+  updates (`aead::Sealer`, and associated data in more than one part), its AVX2 P-384 public key derivation and ECDSA
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then

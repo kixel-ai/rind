@@ -9,7 +9,7 @@ pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], ind
     // Derive all-ones exactly when the one-based index is in range. The
     // arithmetic is branchless so malformed indices cannot affect control flow.
     let index64 = u64::from(index);
-    let nonzero_mask = 0u64.wrapping_sub((index64 | index64.wrapping_neg()) >> 63);
+    let nonzero_mask = 0u64.wrapping_sub((index64 | 0u64.wrapping_sub(index64)) >> 63);
     let le_mask = 0u64.wrapping_sub(1 ^ (16u64.wrapping_sub(index64) >> 63));
     let mask = opaque(nonzero_mask & le_mask);
     let safe_idx = u64::from(index.wrapping_sub(1)) & mask;

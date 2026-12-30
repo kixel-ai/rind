@@ -16,6 +16,9 @@ pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u
     }
 }
 
+// No path here depends on the counter, so a secret one takes the same.
+pub(crate) use self::apply as apply_from_secret;
+
 // Each kernel XORs keystream into `count` 128-byte chunks from `chunks`,
 // eight counter blocks at a time, and requires at least one. Round key i stays in v(17 + i) across
 // chunks, except keys 0 and 1: they reload each chunk into v17 and v18,

@@ -21,7 +21,7 @@ imported = [
 # s2n-bignum is under rind's.
 narrower = [
   "HACL\\*", "hacl-star", "SymCrypt", "cryptol-specs", "Crypto_Standards", "mirror-afp-devel",
-  "Archive of Formal Proofs", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
+  "Archive of Formal Proofs", "everparse", "EverParse", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
   "[Oo]pen(SSL|ssl)", "libsodium", "mlkem-native", "mldsa-native", "secp256k1", "libcrux", "[Rr]attle",
   "verified-garbage", "dalek", "Vale",
 ]
@@ -74,6 +74,13 @@ copyright = [
   "(here A Whitley and Stefan Berghofer)",
 ]
 files = ["proofs/Rind/AfpSec1.lean"]
+
+[[source]]
+# proofs/Rind/EverParseDer.lean transliterates parts of EverParse's src/ASN1 and
+# src/lowparse.
+license = "Apache-2.0"
+copyright = ["Copyright 2015--2019 INRIA and Microsoft Corporation"]
+files = ["proofs/Rind/EverParseDer.lean"]
 
 [[source]]
 # arm/aws_lc/vpaes-armv7.s.
@@ -286,13 +293,6 @@ copyright = [
   "Copyright 2008-2014 Nikhil Swamy and Microsoft Research",
 ]
 files = ["proofs/Rind/Hacl/RsaPss.lean"]
-
-[[source]]
-# Rattle's definitions, assembled by admin/import-proof-quotes, and the
-# instruction arms the theorems over them quote.
-license = "Apache-2.0"
-copyright = ["Copyright 2026 Anthropic PBC"]
-files = ["proofs/Rind/X86_64/Rattle.lean", "proofs/Rind/X86_64/RattleMatch.lean"]
 
 [[source]]
 license = "ISC"
@@ -892,6 +892,11 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP256.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP384.lean",
+  "rind/src/low/x86_64/p256_scalarmul*.s",
+  "rind/src/low/x86_64/p384_montjscalarmul*.s",
+  "rind/src/low/x86_64/p521_jscalarmul*.s",
+  "rind/src/low/x86_64/curve25519_x25519base*.s",
+  "rind/src/low/x86_64/edwards25519_scalarmulbase*.s",
 ]
 
 [[source]]

@@ -87,7 +87,7 @@
 # arithmetic and stack slot, the shape a select on a secret bit lowers to
 # without a conditional move (`secret_branches` says what it takes as
 # secret). An instruction it does not model fails the proof. It checks
-# `tag`, not `finish`, as `admin/esp32s3-poly1305` does: `finish` branches
+# `tag`, not `finish`: `finish` branches
 # on the public length of the last block, then calls `blocks` and `tag`. The
 # planted branch, on the mask `bit - 1` of a loaded bit, must be rejected.
 # The `+branch` row runs only that branch proof, on `riscv32imac`, whose
@@ -111,7 +111,11 @@
 # Run it as `sh/subshell.sh ct-vartime -- admin/ct-vartime`, whose shell has
 # llvm-objdump and each target's standard library.
 
-import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
+import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tempfile, tomllib
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from prove_lib.cargo import link_target
 
 TARGETS = [
     "x86_64-unknown-linux-gnu",
@@ -518,23 +522,53 @@ def scan_flags(target):
 
 def build(targets):
     """Each target's rlibs: rind's, then every other crate's it links."""
+    root = link_target(Path.cwd()) / "ct-vartime"
     libs = {target: ([], []) for target in targets}
     # Each set of flags applies to the whole build, so each gets its own.
     groups = collections.defaultdict(list)
     for target in targets:
         groups[tuple(scan_flags(target))].append(target)
-    for flags, group in groups.items():
+    # Each builds in a directory of its own, so they run side by side. One
+    # jobserver with a token for each CPU bounds them together, and gives what
+    # a small group frees to the native one, which holds most targets.
+    scratch = tempfile.TemporaryDirectory()
+    fifo = os.path.join(scratch.name, "jobs")
+    os.mkfifo(fifo)
+    tokens = os.open(fifo, os.O_RDWR)
+    os.write(tokens, b"+" * (getattr(os, "process_cpu_count", os.cpu_count)() or 1))
+
+    def cargo(flags, group):
         backend = group[0].partition("+")[2]
         dirname = (backend or "native") + ("-none" if "-none" in group[0] else "")
         cmd = ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]
-        cmd += ["--target-dir", "target/ct-vartime/" + dirname]
+        cmd += ["--target-dir", root / dirname]
         cmd += ["--message-format=json-render-diagnostics"]
-        triples = [t.partition("+")[0] for t in group]
-        for triple in triples:
-            cmd += ["--target", triple]
+        for target in group:
+            cmd += ["--target", target.partition("+")[0]]
         rustflags = [os.environ.get("RUSTFLAGS", ""), "--cfg rind_vartime_planted", *flags]
         env = dict(os.environ, RUSTFLAGS=" ".join(rustflags).strip())
-        for line in run(cmd, env=env).splitlines():
+        env["CARGO_MAKEFLAGS"] = "-j --jobserver-auth=fifo:" + fifo
+        # A jobserver's client always runs one job without asking, so Cargo
+        # holds a token for it.
+        token = os.read(tokens, 1)
+        try:
+            return dirname, subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=env)
+        finally:
+            os.write(tokens, token)
+
+    with scratch, concurrent.futures.ThreadPoolExecutor(max_workers=len(groups)) as pool:
+        builds = list(pool.map(cargo, groups.keys(), groups.values()))
+    os.close(tokens)
+    # Printed whole and in order, so no two builds' errors interleave.
+    failed = []
+    for dirname, built in builds:
+        sys.stderr.write(built.stderr)
+        if built.returncode:
+            failed.append(dirname)
+    if failed:
+        sys.exit("ct-vartime: the {} build failed".format(", ".join(failed)))
+    for (_, built), group in zip(builds, groups.values()):
+        for line in built.stdout.splitlines():
             js = json.loads(line)
             if js.get("reason") != "compiler-artifact":
                 continue

@@ -69,6 +69,7 @@ pub(crate) mod ct_binsec;
     rind_backend = "portable"
 ))]
 pub(crate) mod ct_qemu;
+pub(crate) mod ctgrind;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -134,10 +135,12 @@ mod generic {
     // key generation and decapsulation, and every operation elsewhere.
     #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod mlkem768_vg;
-    // pyca/verified-garbage's P-256, P-384, and RSA `R² mod n` where they do
-    // not run: armv7 and the portable backend.
-    #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+    // pyca/verified-garbage's P-256 where it does not run: every backend but
+    // x86_64.
+    #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod p256_vg;
+    // pyca/verified-garbage's P-384 and RSA `R² mod n` where they do not run:
+    // armv7 and the portable backend.
     #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
     pub(crate) mod p384_vg;
     #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
@@ -146,10 +149,6 @@ mod generic {
     // backend but x86_64.
     #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod hmac_vg;
-    // pyca/verified-garbage's PBKDF2 where it does not run: every backend
-    // but aarch64's.
-    #[cfg(not(rind_backend = "aarch64"))]
-    pub(crate) mod pbkdf2_vg;
     // ML-KEM arithmetic for the portable backend and x86_64 CPUs without
     // AVX2.
     #[cfg(not(rind_backend = "aarch64"))]
@@ -188,8 +187,8 @@ mod generic {
     pub(crate) mod poly1305;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
-    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
-    // in pieces can pass, the sealer's. Every backend's tests check it.
+    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed in
+    // pieces can pass, the separate passes'. Every backend's tests check it.
     #[cfg(any(
         rind_poly1305_32,
         rind_backend = "arm",
@@ -359,7 +358,7 @@ pub(crate) mod abi;
 // the PROT_NONE mappings it faults on.
 // See UPSTREAM.md, "Valgrind on ARM does not fault guard pages".
 #[cfg(test)]
-#[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
+#[cfg(all(unix, not(rind_ctgrind), not(miri)))]
 mod guard_pages;
 
 // The portable backend, which armv7 builds on, and what both run alike.

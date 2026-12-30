@@ -7,16 +7,23 @@ unaudited until a proof shows the spec equal to an audited one, as
 `admin/bench-report` marks a theorem stated in one ? at best, however many
 vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs the
 maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
-[the ledger](../ledger/reviews.md) lists.
+[the ledger](https://rind.kixel.me/rigor/reviews) lists.
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
+What is said below of the code rind's build emits holds for its Linux ELF builds, which
+`admin/prove-bytes` and the drop-glue proofs read, and for the assembly in its Mach-O ones that
+`admin/apple-bytes` checks against them. It never holds for Windows' PE/COFF builds, whose object
+code nothing compares with the proofs. On Windows x86_64 the AVX2 SHA-256 and SHA-512 are OpenSSL's Win64 flavor, which no
+proof covers, so there `admin/win64-stack` checks only that the assembly keeps off the memory below
+the stack pointer.
+
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  the models in `Rind/Core.lean`.
+  the models in `Rind/Core/`.
 - That each hand model computes what the Rust it quotes does. They add no
-  axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
+  axiom. Those that [compute on data](https://rind.kixel.me/rigor/computing-hand-models) keep
   a theorem at ?.
-- That the [API policies](../ledger/policies.md) accept the inputs they should:
+- That the [API policies](https://rind.kixel.me/rigor/policies) accept the inputs they should:
   each limit there cites its source.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler: each call adds an axiom that the compiled LRAT checker
@@ -46,7 +53,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
   X25519-base routine contracts on x86_64 and aarch64 and
   `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's
-  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608), which their axioms read as
+  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608), which their axioms read as
   Lean's `rind.spec.rfcx25519 k q`, which runs HOL Light's ladder and
   divides in `ZMod`, where HOL Light's `inverse_mod` makes a choice.
   `rind.spec.hol.rfcx25519_eq` in
@@ -54,11 +61,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   for all numbers, so what stays trusted is that
   [`Rind/HolX25519.lean`](../Rind/HolX25519.lean) transliterates `rfcx25519`,
   the definition of the `purex25519` it applies,
-  [`purex25519_def`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L349), and the
-  [`montgomery_xzdouble` and `montgomery_xzdiffadd`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29)
+  [`purex25519_def`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L349), and the
+  [`montgomery_xzdouble` and `montgomery_xzdiffadd`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/xzprojective.ml#L29)
   that defines its ladder with, over `integer_mod_ring p_25519` with the
   operations
-  [`INTEGER_MOD_RING_CLAUSES`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16974) states.
+  [`INTEGER_MOD_RING_CLAUSES`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/Library/ringtheory.ml#L22226) states.
   HOL Light proves, as its theorem `purex25519`, that this is the
   x-coordinate of the scalar multiple over the field's extension by the
   square root of 2, whose points cover curve25519 and its twist.
@@ -76,7 +83,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   [`EDWARDS25519_GROUP`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/edwards25519.ml#L92)
   does. A function a proof must compute, such as `group_pow p256_group`, is
   its HOL Light definition, transliterated, rather than opaque, so `nist.add`,
-  `nist.pow`, and `nist.inv` in `Rind/Spec.lean` are trusted to be
+  `nist.pow`, and `nist.inv` in `Rind/Spec/Nist.lean` are trusted to be
   `weierstrass_add`, `group_pow`, and `ring_inv` on each NIST curve's group,
   and `edMul` and `edPow` in `Rind/Ed25519.lean` `edwards_add` and
   `group_pow` on `edwards25519_group`.
@@ -143,6 +150,13 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
   with the number, curve and root definitions they use, for P-384 and P-521.
   `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
+- That `Rind/EverParseDer.lean` transliterates the DER parsers of EverParse's
+  [ASN1*](https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1)
+  and its `subjectPublicKeyInfo`, with the LowParse combinators they use.
+  `Rind/Der/X690.lean` proves rind's SPKI reader for Ed25519 and X25519 equal
+  to it, below 65536 bytes, and their PKCS#8 reader equal to RFC 5958's schema
+  over it. That schema is rind's own, since EverParse has none. No ✓ counts on
+  either yet: `Rind.Der` still awaits grounding for its other readers.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
@@ -150,7 +164,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `Rind/Exec/ChaCha.lean`'s `headerProtectionMask`, `hchacha20` and `xchacha`,
   each a line or two that `Rind/HaclRfc8439.lean` also states over those
   functions, transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03, which HACL*
-  does not specify; that `Rind/Spec.lean`'s ECDSA transliterates FIPS 186-5, and
+  does not specify; that `Rind/Spec/Nist.lean`'s ECDSA transliterates FIPS 186-5, and
   `Rind/Ed25519.lean` transliterates the HOL Light group and s2n-bignum's
   encoding and decoding of edwards25519 points, whose `ed25519_decode` picks
   by Hilbert's choice as Lean's `Classical.epsilon` does. `Rind/HaclEd25519.lean`
@@ -204,51 +218,44 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
-- For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
+- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak, AVX2 RSA
+  products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305, SSSE3 and AVX SHA-256,
+  VPAES, VAES key setup and VAES CBC,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
-  GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
+  NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
+  VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
+  ChaCha20, ChaCha20-Poly1305, Poly1305 and HMAC-SHA-2 key setups, which run on VG's own model, and both targets'
   mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
+  `Rind/X86_64/SysV.lean` (including `CallDesc.callWith` for a returned integer
+  or dropped local scratch), or `Rind/Aarch64/Machine.lean`,
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
   repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands, and `admin/vg-bridges` for `R² mod n`, which takes the returned type
+  operands, and `admin/vg-bridges` for VG's routines, which takes the returned type
   from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
+- The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
+  set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
+  virtual address layout. For every read and write range in the entry state,
+  the base address plus its byte length must be strictly below `2 ^ 63`.
+  This is a platform assumption that the Rust types alone cannot establish.
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
-  with the release build through `admin/aarch64-words`.
-- For x86_64 scalar SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
-  calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
+  with the release build through `admin/aarch64-words`. The rule covers a link whose
+  calls between these routines use no veneer, which `admin/linked-words` checks of
+  rind's own link.
+- For x86_64 scalar SHA-1, SHA-256 and SHA-512 and the scalar Montgomery product,
+  `Rind/X86_64/Kraken/Call.lean` states how Rust calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
   `admin/lean_foundations.py`.
-- For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
-  with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
-  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
-  proves that every call their rules admit has an entry state and a result. They cover a
-  link whose calls between VG's routines use no veneer, which `admin/linked-words`
-  checks of rind's own link.
-  The other calls keep the bindings below until they move to `CallDesc`.
-- For the wrapper axioms under `Generated/`, that the quoted Rust call runs
-  the byte-checked program with the binding's ABI and argument and result
-  layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit
-  conditions and matches them against the binding before substituting the
-  arguments and result for the typed memory observations. The binding
-  assumes Rust's borrow and ABI give the required separation, stack, and
-  regions at entry. `admin/prove lean` checks the Rust quotes and the
-  calls' ABI and symbols against the callees' signatures.
-  `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. It also checks, by
-  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
-  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
-  it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. The statement
-  for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
+- `admin/assembly-wrapper-bindings` also checks, by name and not in Lean, that
+  only `new` makes the `VpaesKey` that aarch64's AES, AES-GCM and HPKE theorems
+  speak of. The statement for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build where present. Apple omits scalar SHA-256.
   On other non-Apple AArch64 targets, the contract relies
@@ -256,7 +263,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
-  code, as for `benchmarks/verified.toml`'s other entries, except where a
+  code, as for `benchmarks/verified/`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build
   emits. For those, HOL
   Light's kernel and s2n-bignum's instruction models, as for s2n-bignum's
@@ -277,10 +284,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   restore CPU state, and computes nothing an output
   depends on.
 - For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
-  does on the ESP32-S3. Charon cannot build an Xtensa target without
-  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
-  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
-  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+  does on the other 32-bit portable targets. `admin/prove` translates
+  `Rind/Mcu/` from that target with the portable backend and its 26-bit
+  Poly1305 forced on, which only `aead::Sealer` ships on 32-bit targets. These
+  proofs do not reach wasm32's SHA-256, or the 16-bit half products
+  `rind_mul16` builds that Poly1305's limb products from.
 
 A theorem about translated Rust states the result, not the timing. So the
 RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
@@ -305,18 +313,15 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
 | Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
 | Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` |  |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` | Source for unaudited `ArmPilot`. No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold. |
 | HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |
 | s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0) | `thirdparty/s2n-bignum/RIND.md` | Not a theorem whose proof or routine rind's fork changes, which the pin's file lists |
-| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c) | `admin/import-mlkem-native` |  |
+| mlkem-native | Post-Quantum Cryptography Alliance | [7665bc06b6a3](https://github.com/pq-code-package/mlkem-native/tree/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613) | `admin/import-mlkem-native` |  |
 | HACL\* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) | `admin/import-hacl` |  |
 | fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) | `admin/import-fiat` |  |
 | aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80) | `admin/import-proof-quotes` |  |
 | SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be) | `proofs/Rind/SymCrypt/*.lean` | Its Lean specs, each file held to its digest in `admin/lean_foundations.py` |
 | Archive of Formal Proofs | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys) | `proofs/Rind/AfpSec1.lean` | Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit |
+| EverParse | Project Everest | [de81a0f33893](https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1) | `proofs/Rind/EverParseDer.lean` | Only `src/ASN1`, over `src/lowparse`, and only at this commit |
 
 <!-- admin/ledger foundations: end -->
-
-[nanoda](https://github.com/kixel-ai/nanoda) and
-[con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on
-a schedule. No ✓ rests on them.

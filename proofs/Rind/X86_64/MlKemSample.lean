@@ -2,9 +2,9 @@ module
 public import Rind.X86_64.MlKemEncrypt
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.MlKemTail
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.MlKemSample8x
--- END x86_64
+-- COPY-END x86_64
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -595,7 +595,7 @@ theorem singles_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize) (
     rw [this] at hs'
     exact ⟨hl', hs'⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-! ## x86_64's eight-way sampler
 
 On x86_64, a rank-4 matrix runs `sample_poly_ntt_8x`: eight-way AVX-512
@@ -608,20 +608,20 @@ def Shake128Out8 (output : Std.Array (Std.Array U8 504#usize) 8#usize) (M : Nat 
     (n : Nat → Nat) : Prop :=
   ∀ j < 8, (bv (output.val[j]!).val).take (n j) = squeeze 168 (n j) (shake128Absorbed (M j))
 
-theorem shake128_8x_squeeze_loop0_spec (M : Nat → List Byte)
+theorem shake128_8x_squeeze_loop_spec (M : Nat → List Byte)
     (inputs : Std.Array (Std.Array U8 40#usize) 8#usize) (hin : MlKemSample8x.Inputs8 inputs M)
     (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 8#usize)
     (hs : iter.start.val ≤ 8) (he : iter.end.val = 8)
     (ha : ∀ j < iter.start.val, keccakF (sbl (a.val[j]!).val) = shake128Absorbed (M j)) :
-    mid.sha3.shake128_8x_squeeze_loop0 iter inputs a ⦃ r =>
+    mid.sha3.shake128_8x_squeeze_loop iter inputs a ⦃ r =>
       ∀ j < 8, keccakF (sbl (r.val[j]!).val) = shake128Absorbed (M j) ⦄ := by
-  unfold mid.sha3.shake128_8x_squeeze_loop0
+  unfold mid.sha3.shake128_8x_squeeze_loop
   apply loop.spec_decr_nat (fun x => 8 - x.1.start.val)
     (fun x => x.1.start.val ≤ 8 ∧ x.1.end.val = 8 ∧
       ∀ j < x.1.start.val, keccakF (sbl (x.2.val[j]!).val) = shake128Absorbed (M j))
   · rintro ⟨it, st⟩ ⟨hs, he, hst⟩
     simp only at hs he hst ⊢
-    unfold mid.sha3.shake128_8x_squeeze_loop0.body
+    unfold mid.sha3.shake128_8x_squeeze_loop.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
       subst ho
@@ -653,106 +653,6 @@ theorem shake128_8x_squeeze_loop0_spec (M : Nat → List Byte)
       simpa [hN'] using hst
   · exact ⟨hs, he, ha⟩
 
-theorem shake128_8x_squeeze_inner_spec (states : Std.Array (Std.Array U64 25#usize) 8#usize)
-    (M : Nat → List Byte) (b : Usize) (hb : b.val < 3)
-    (hx : ∀ j < 8, sbl (states.val[j]!).val = keccakF^[b.val] (shake128Absorbed (M j)))
-    (iter : core.ops.range.Range Usize) (output : Std.Array (Std.Array U8 504#usize) 8#usize)
-    (hs : iter.start.val ≤ 8) (he : iter.end.val = 8)
-    (ho : Shake128Out8 output M fun j => 168 * b.val + if j < iter.start.val then 168 else 0) :
-    mid.sha3.shake128_8x_squeeze_loop1_loop0 iter output states b ⦃ r =>
-      Shake128Out8 r M fun _ => 168 * b.val + 168 ⦄ := by
-  unfold mid.sha3.shake128_8x_squeeze_loop1_loop0
-  apply loop.spec_decr_nat (fun y => 8 - y.1.start.val)
-    (fun y => y.1.start.val ≤ 8 ∧ y.1.end.val = 8 ∧
-      Shake128Out8 y.2 M fun j => 168 * b.val + if j < y.1.start.val then 168 else 0)
-  · rintro ⟨it, out⟩ ⟨hs, he, hst⟩
-    simp only at hs he hst ⊢
-    unfold mid.sha3.shake128_8x_squeeze_loop1_loop0.body
-    by_cases hlt : it.start.val < it.end.val
-    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
-      subst ho
-      have hen' : it'.end.val = it.end.val := by rw [hen]
-      step with shake128_r_bytes as ⟨i, hi⟩
-      step as ⟨start, hstart⟩
-      step as ⟨st, hst_⟩
-      step as ⟨a1, back, ha1, hback⟩
-      step as ⟨i1, hi1⟩
-      step with Array.index_mut_SliceIndexRangeUsizeSlice.step a1 { start, «end» := i1 }
-        (by simp only; scalar_tac) (by simp only; scalar_tac) as ⟨sl, back1, hsl, hsll, hback1⟩
-      have hstart' : start.val = 168 * b.val := by rw [hstart, hi, Nat.mul_comm]
-      have hsl168 : sl.length = 168 := by omega
-      step with store_bytes_spec st sl (by omega) as ⟨s1, hs1l, hs1⟩
-      refine ⟨by omega, by omega, ?_, by omega⟩
-      intro j hj
-      rw [hback, array_set_getElem! _ _ _ _ (by simp; omega)]
-      have hj' := hst j hj
-      split
-      · subst_vars
-        rw [hst']
-        simp only [show it.start.val < it.start.val + 1 by omega, ite_true,
-          show ¬ it.start.val < it.start.val by omega, ite_false, Nat.add_zero] at hj' ⊢
-        have hl : (bv s1.val).length = 168 := by
-          simp only [bv, List.length_map]; rw [show s1.val.length = s1.length from rfl, hs1l]
-          omega
-        have hl' : (bv (out.val[it.start.val]'(by simp; omega)).val).length = 504 := by simp [bv]
-        rw [hback1, bv_setSlice!, show (168 * b.val + 168) = start.val + (bv s1.val).length by omega,
-          take_setSlice! _ _ _ (by rw [hl, hl']; omega), hstart',
-          ← getElem!_pos out.val _ (by simp; omega), hj', hl, squeeze_append 168 b.val 168 (by omega),
-          hs1, hsl168, ← hx it.start.val hj, squeeze_block 168 168 _ (le_refl _) (by simp),
-          ← getElem!_pos states.val _ (by simp; omega)]
-      · have e1 : (j < it'.start.val) = (j < it.start.val) := by
-          apply propext; omega
-        simp only [e1]
-        exact hj'
-    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      intro j hj
-      have := hst j hj
-      simp only [show j < it.start.val by omega, ite_true] at this
-      exact this
-  · exact ⟨hs, he, ho⟩
-
-theorem shake128_8x_squeeze_loop1_spec (h : RunsSha3) (M : Nat → List Byte)
-    (iter : core.ops.range.Range Usize) (output : Std.Array (Std.Array U8 504#usize) 8#usize)
-    (states : Std.Array (Std.Array U64 25#usize) 8#usize)
-    (hs : iter.start.val ≤ 3) (he : iter.end.val = 3)
-    (hx : ∀ j < 8, keccakF (sbl (states.val[j]!).val) = keccakF^[iter.start.val] (shake128Absorbed (M j)))
-    (ho : Shake128Out8 output M fun _ => 168 * iter.start.val) :
-    mid.sha3.shake128_8x_squeeze_loop1 iter output states ⦃ r =>
-      Shake128Out8 r.1 M (fun _ => 504) ∧
-        ∀ j < 8, keccakF (sbl (r.2.val[j]!).val) = keccakF^[3] (shake128Absorbed (M j)) ⦄ := by
-  unfold mid.sha3.shake128_8x_squeeze_loop1
-  apply loop.spec_decr_nat (fun y => 3 - y.1.start.val)
-    (fun y => y.1.start.val ≤ 3 ∧ y.1.end.val = 3 ∧
-      (∀ j < 8, keccakF (sbl (y.2.2.val[j]!).val) = keccakF^[y.1.start.val] (shake128Absorbed (M j))) ∧
-      Shake128Out8 y.2.1 M fun _ => 168 * y.1.start.val)
-  · rintro ⟨it, out, st⟩ ⟨hs, he, hst, hout⟩
-    simp only at hs he hst hout ⊢
-    unfold mid.sha3.shake128_8x_squeeze_loop1.body
-    by_cases hlt : it.start.val < it.end.val
-    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
-      subst ho
-      have hen' : it'.end.val = it.end.val := by rw [hen]
-      step with keccak_nof8_f1600_spec h 8#usize (by decide) st as ⟨st1, hst1⟩
-      have hst1' : ∀ j < 8, sbl (st1.val[j]!).val = keccakF^[it.start.val] (shake128Absorbed (M j)) := by
-        intro j hj
-        rw [sbl_states8 st st1 8 hst1 j hj hj, hst j hj]
-      step with shake128_8x_squeeze_inner_spec st1 M it.start (by omega) hst1'
-        { start := 0#usize, «end» := 8#usize } out (by simp) (by simp)
-        (by intro j hj; simpa using hout j hj) as ⟨out1, hout1⟩
-      refine ⟨by omega, by omega, ?_, ?_, by omega⟩
-      · intro j hj
-        rw [hst1' j hj, hst', Function.iterate_succ_apply']
-      · rw [hst', Nat.mul_succ]; exact hout1
-    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      have h3 : it.start.val = 3 := by omega
-      rw [h3] at hst hout
-      exact ⟨hout, hst⟩
-  · exact ⟨hs, he, hx, ho⟩
-
 /-- `shake128_8x_squeeze` writes the first 504 bytes of each of eight SHAKE128
 inputs, and returns the sponges having squeezed those three blocks. -/
 theorem shake128_8x_squeeze_spec (h : RunsSha3) (M : Nat → List Byte)
@@ -761,26 +661,33 @@ theorem shake128_8x_squeeze_spec (h : RunsSha3) (M : Nat → List Byte)
     mid.sha3.shake128_8x_squeeze inputs output ⦃ r =>
       ∀ j < 8, bv (r.2.val[j]!).val = shake128 (M j) 504 ∧ Squeezing (r.1.val[j]!) shakePad (M j) 3 ⦄ := by
   unfold mid.sha3.shake128_8x_squeeze
-  step with shake128_8x_squeeze_loop0_spec M inputs hin { start := 0#usize, «end» := 8#usize }
+  step with shake128_8x_squeeze_loop_spec M inputs hin { start := 0#usize, «end» := 8#usize }
     (Std.Array.repeat 8#usize (Std.Array.repeat 25#usize 0#u64)) (by simp) (by simp)
     (fun j hj => absurd hj (by simp)) as ⟨st1, hst1⟩
-  step with shake128_8x_squeeze_loop1_spec h M { start := 0#usize, «end» := 3#usize } output st1
-    (by simp) (by simp) (by simpa using hst1) (by intro j hj; simp [squeeze]) as ⟨out1, st2, hout1, hst2⟩
+  step with shake8x_from_states_spec h 168#usize st1 8#usize as ⟨batch, hl, hbatch⟩
+  have hsq : Squeezing8 batch M 0 := by
+    refine ⟨by rw [hl]; decide, by rw [hl]; decide, fun j hj => ?_⟩
+    rw [hl] at hj
+    rw [hbatch j hj, Function.iterate_zero_apply]
+    exact hst1 j hj
+  step with shake8x_squeeze_spec h (by decide) (by decide) batch M 0 hsq output
+    as ⟨batch', out1, hl', hsq', hout1⟩
+  step with states8_separate_spec batch'.states as ⟨st2, hst2⟩
+  rw [hl] at hl'
   simp only [mid.sha3.SqueezingSponge.new, bind_ok]
   step as ⟨a1, ha1⟩; step as ⟨a2, ha2⟩; step as ⟨a3, ha3⟩; step as ⟨a4, ha4⟩
   step as ⟨a5, ha5⟩; step as ⟨a6, ha6⟩; step as ⟨a7, ha7⟩; step as ⟨a8, ha8⟩
   intro j hj
   refine ⟨?_, ?_⟩
-  · have := hout1 j hj
-    rw [List.take_of_length_le (by simp [bv])] at this
-    rw [this]; rfl
+  · have := hout1 j (by rw [hl]; exact hj)
+    simpa [shake128] using this
   · unfold Squeezing
     have hsp : (Std.Array.make 8#usize
         [{ s := a1 }, { s := a2 }, { s := a3 }, { s := a4 }, { s := a5 }, { s := a6 }, { s := a7 }, { s := a8 }] :
         Std.Array (mid.sha3.SqueezingSponge 168#usize) 8#usize).val[j]!.s = st2.val[j]! := by
       interval_cases j <;> simp_all
-    rw [hsp]
-    exact hst2 j hj
+    rw [hsp, hst2 j hj]
+    exact hsq'.2.2 j (by rw [hl']; exact hj)
 
 theorem sample_poly_ntt_8x_loop_spec (hv : Simd) (h : RunsSha3) (M : ℕ → List Byte) (hH : ∀ j < 8, Halts (M j))
     (samples : Std.Array (Std.Array U8 504#usize) 8#usize)
@@ -994,7 +901,7 @@ theorem samples8x (hv : Simd) (h : RunsSha3) : MlKemSample8x.Samples8x := by
       · have := ha5 (p - 4) (by omega)
         rwa [show 4 + (p - 4) = p by omega] at this
 
--- END x86_64
+-- COPY-END x86_64
 
 /-- `sample_ntt` writes each polynomial of a `k` by `k` matrix, row by row,
 or of its transpose: those `SampleNTT` gives, as SHAKE128's first 256
@@ -1017,7 +924,7 @@ theorem sample_ntt_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize)
     · exact ⟨4#usize, rfl, rfl⟩
   obtain ⟨kk, hrank, hkv⟩ := hrank
   simp only [hrank, bind_ok]
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   by_cases h4 : k = 4
   · subst h4
     have hkk : kk = 4#usize := UScalar.eq_of_val_eq hkv
@@ -1025,7 +932,7 @@ theorem sample_ntt_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize)
     exact MlKemSample8x.sample_ntt_8x_spec (samples8x hv h) rho transposed hH out 0#u8 0#u8 0#usize
       ⟨hl, by simp, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
   rw [ite_eq_right (fun h4' => by subst h4'; simp at hkv; omega)]
-  -- END x86_64
+  -- COPY-END x86_64
   have hk' : 0 < kk.val ∧ kk.val ≤ 4 := by rw [hkv]; omega
   step with batches_spec hv h rho transposed kk hk' (by rw [hkv]; exact hH) out 0#u8 0#u8 0#usize
     ⟨by rw [hkv]; exact hl, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
@@ -1054,7 +961,7 @@ theorem sample_ntt_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize
     · exact ⟨4#usize, rfl, rfl⟩
   obtain ⟨kk, hrank, hkv⟩ := hrank
   simp only [hrank, bind_ok]
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   by_cases h4 : k = 4
   · subst h4
     have hkk : kk = 4#usize := UScalar.eq_of_val_eq hkv
@@ -1062,7 +969,7 @@ theorem sample_ntt_dspec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize
     exact MlKemSample8x.sample_ntt_8x_dspec (samples8x hv h) rho transposed out 0#u8 0#u8 0#usize
       ⟨hl, by simp, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩
   rw [ite_eq_right (fun h4' => by subst h4'; simp at hkv; omega)]
-  -- END x86_64
+  -- COPY-END x86_64
   have hk' : 0 < kk.val ∧ kk.val ≤ 4 := by rw [hkv]; omega
   refine WP.dspec_bind (batches_dspec hv h rho transposed kk hk' out 0#u8 0#u8 0#usize
     ⟨by rw [hkv]; exact hl, by simp, by simp, by simp, fun p hp => absurd hp (by simp)⟩) ?_

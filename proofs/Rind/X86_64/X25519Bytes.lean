@@ -171,11 +171,5 @@ theorem le_slice_to_u64x4_spec (s : Slice U8) :
       if s.length = 32 then ∃ w, o = some w ∧ wordsNat w.val = leNat s.val else o = none ⦄ := by
   unfold mid.util.little_endian_slice_to_u64x4
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 end rind.x86_64

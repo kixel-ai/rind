@@ -40,8 +40,8 @@ instructions change neither, and no other is allowed. -/
 def allowed : Directive → Bool
   | .label _ => true
   | .instr (.regular _ _ op) => match op with
-    | .mov .. | .lea .. | .push .. | .add .. | .sub .. | .cmp .. | .and .. | .xor .. | .shl .. | .shr .. | .ror ..
-    | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. => true
+    | .mov .. | .lea .. | .push .. | .add .. | .adc .. | .sub .. | .sbb .. | .neg .. | .dec .. | .mul .. | .imul ..
+    | .cmp .. | .and .. | .or .. | .xor .. | .shl .. | .shr .. | .rol .. | .ror .. | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. => true
     | _ => false
   | _ => false
 

@@ -1,6 +1,12 @@
 module
+public import Rind.Armv7.DerLink
 public import Rind.Armv7.Funs
 public import Rind.Armv7.Rsa.Types
+
+-- quote: rind/src/low/arm/mont.rs|unsafe fn mul_nohw(
+-- quote: rind/src/low/arm/mont.rs|unsafe fn mul_neon(
+-- quote: rind/src/low/generic/wait_once.rs|    pub(crate) const fn new(placeholder: T)
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.armv7.rsa
 set_option linter.dupNamespace false
@@ -86,3 +92,23 @@ opaque low.arm.mont.mul_neon :
   low.arm.cpu.HaveNeon → Slice U64 → Slice U64 → Slice U64 → Slice U64 → U64 → Usize → Result (Slice U64)
 
 end rind.armv7
+
+namespace rind.armv7.rsa
+
+/-- `WaitOnce::new`, an empty cell holding `placeholder`:
+
+```rust
+    pub(crate) const fn new(placeholder: T) -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: UnsafeCell::new(placeholder),
+        }
+    }
+
+```
+-/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
+
+end rind.armv7.rsa

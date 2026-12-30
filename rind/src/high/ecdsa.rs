@@ -397,7 +397,9 @@ impl<C: Curve> VerifyingKey<C> {
     /// Create a `VerifyingKey` by decoding an X9.62 uncompressed point.
     pub(crate) fn from_x962_uncompressed(encoded: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_public();
-        C::PublicKey::from_x962_uncompressed(encoded).map(|public_key| Self { public_key })
+        Ok(Self {
+            public_key: C::PublicKey::from_x962_uncompressed(encoded)?,
+        })
     }
 
     /// Verify an ECDSA fixed-length signature.

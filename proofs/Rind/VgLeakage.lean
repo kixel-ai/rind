@@ -1,4 +1,5 @@
 module
+public import Rind.ChaChaLeakage
 public import Rind.Leakage
 public import Rind.VgMlKemSpec
 public import Rind.VgChaCha20Poly1305

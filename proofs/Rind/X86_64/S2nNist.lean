@@ -2,8 +2,7 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nNist
-public import Rind.X86_64.Generated.Affine
-public import Rind.X86_64.Generated.Affinex
+public import Rind.X86_64.AffineBridge
 public import Rind.Nist
 import Rind.X86_64.MixAddBridge
 import Rind.X86_64.MixAddSameX
@@ -437,8 +436,8 @@ theorem p256_point_add_affine_spec (h : Runs) (p1 : Std.Array U64 12#usize) (p2 
   unfold low.x86_64.ecp_nistz256.p256_point_add_affine
   simp only [ho, bind_ok]
   cases o with
-  | none => exact affine_spec_generated p1 p2
-  | some token => exact affinex_spec_generated p1 p2 token
+  | none => exact affine.affine_spec p1 p2
+  | some token => exact affine.affinex_spec p1 p2 token
 
 /-! ### P-384 -/
 

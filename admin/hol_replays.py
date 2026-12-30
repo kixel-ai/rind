@@ -7,7 +7,7 @@ Usage: admin/hol_replays.py program <dir> <arch>
 
 `admin/hol-axioms` restates upstream's theorems as Lean axioms after loading
 their proof files with `prove` admitting every goal, so it reads statements
-and proves none. For each of those axioms a ✓ in `benchmarks/verified.toml`
+and proves none. For each of those axioms a ✓ in `benchmarks/verified/`
 reaches, `admin/prove hol-light` runs upstream's proof itself. `program` writes
 one HOL Light program per proof file, `<dir>/<arch>/upstream_<proof>.ml`, with
 the evidence its pass gives beside it, and prints their names. `check`, given
@@ -26,9 +26,8 @@ That file holds, for each axiom, its proof file and theorems and two digests:
 
 `admin/bench-report` calls `refusals`, which needs neither HOL Light nor Lean:
 it refuses a ✓ reaching an axiom whose record is missing or no longer matches
-the checkout. The axioms a theorem reaches are those its `#print axioms` guard
-or `#bv_axioms` pin in `proofs/Rind/<Arch>/Axioms.lean` lists, which
-`admin/prove lean` checks.
+the checkout. Kernel replay records the generated HOL axioms each pinned
+theorem reaches in the checked Lean summary.
 """
 
 import functools
@@ -39,19 +38,14 @@ import json
 from pathlib import Path
 import re
 import sys
-import tomllib
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verified import load as load_verified_inventory
+
+from lean_dependencies import read_summary, theorem_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 FORK = ROOT / "thirdparty/s2n-bignum"
 RECORDS = ROOT / "benchmarks/hol-replays.json"
-# Lean checks the message only where `#guard_msgs` precedes the command.
-GUARD = re.compile(
-    r"/-- info: '(\S+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms) -/\n"
-    r"#guard_msgs in\n#print axioms \S+$", re.M)
-# `#bv_axioms` prints nothing, so the full name of the theorem it checks comes
-# from the witness it requires, whose guard prints it.
-PIN = re.compile(r"^#bv_axioms (\S+)(.*(?:\n[ \t]+\S.*)*)", re.M)
-WITNESS = re.compile(r"^/-- info: \S+\s+witnesses\s+([^\s;]+)", re.M)
 OBJECT = re.compile(r'"((?:arm|x86)/[A-Za-z0-9_/]+)\.(?:o|obj)"')
 
 
@@ -83,24 +77,14 @@ def full_theorems(entries):
     return found
 
 
-@functools.cache
-def guards():
-    """The axioms each pinned Lean theorem reaches, by the names its pin uses."""
-    found = {}
-    for path in sorted((ROOT / "proofs/Rind").glob("*/Axioms.lean")):
-        # A pin inside a block comment checks nothing.
-        text = re.sub(r"/-(?!-).*?-/", "", path.read_text(encoding="utf-8"), flags=re.S)
-        for theorem, axioms in GUARD.findall(text):
-            found.setdefault(theorem, set()).update(re.findall(r"[^\s,]+", axioms))
-        witnessed = set(WITNESS.findall(text))
-        for name, axioms in PIN.findall(text):
-            # Lean refuses a name that fits two open namespaces, so it is the
-            # least nested one.
-            fits = [w for w in witnessed if f".{w}".endswith(f".{name}")]
-            fits = [w for w in fits if w.count(".") == min(f.count(".") for f in fits)]
-            if len(fits) == 1:
-                found.setdefault(fits[0], set()).update(axioms.split())
-    return found
+def reached(theorem, evidence):
+    """Only a replayed theorem can say it depends on no HOL axiom."""
+    if theorem not in evidence:
+        raise Mismatch(f"{theorem} has no kernel replay verdict")
+    names = set(evidence[theorem].get("hol_axioms", []))
+    if unknown := names - generated_axioms().keys():
+        raise Mismatch(f"{theorem} reaches unknown HOL Light axioms: {sorted(unknown)}")
+    return names
 
 
 @functools.cache
@@ -108,18 +92,6 @@ def generated_axioms():
     """Each axiom `admin/hol-axioms` generates, by its full Lean name."""
     hol = generator()
     return {f"rind.{hol.entry_arch(e)}.{e['name']}": e for e in hol.manifest()["axiom"]}
-
-
-def reached(theorem):
-    """The generated HOL Light axioms a Lean theorem reaches. A pin gives a name
-    in full or relative to its own target's namespace, or to any where the
-    theorem names no target with such axioms."""
-    if theorem not in guards():
-        raise Mismatch(f"{theorem} has no `#print axioms` guard or `#bv_axioms` pin in proofs/Rind/<Arch>/Axioms.lean")
-    target = theorem.split(".")[1]
-    elsewhere = target not in {name.split(".")[1] for name in generated_axioms()}
-    return {name for name in generated_axioms() for printed in guards()[theorem]
-            if name == printed or name.endswith(f".{printed}") and (elsewhere or name.split(".")[1] == target)}
 
 
 def proof_files(proof):
@@ -170,8 +142,8 @@ def record(entry):
     }
 
 
-def refusals(entries, records=None):
-    """Why each ✓ among `verified.toml`'s entries that rests on an unreplayed
+def refusals(entries, evidence, records=None):
+    """Why each ✓ among `benchmarks/verified/`'s entries that rests on an unreplayed
     HOL Light axiom is refused. Rind's own HOL Light theorems never have a
     record: their specs are unaudited, so none can carry a ✓."""
     if records is None:
@@ -179,7 +151,7 @@ def refusals(entries, records=None):
     out, needed = [], set()
     for theorem, i in full_theorems(entries).items():
         try:
-            names = reached(theorem)
+            names = reached(theorem, evidence)
         except Mismatch as e:
             out.append(f"entry {i}: {e}")
             continue
@@ -214,10 +186,10 @@ def unit_name(proof):
 def units(arch):
     """The upstream proofs under a ✓ on `arch`, each with its axioms' names and
     manifest entries."""
-    with (ROOT / "benchmarks/verified.toml").open("rb") as f:
-        theorems = full_theorems(tomllib.load(f)["verified"])
+    entries = load_verified_inventory(ROOT / "benchmarks/verified")
+    evidence = read_summary(theorem_roots(entries), check_inputs=False)
     found = {}
-    for name in sorted(set().union(*map(reached, theorems))):
+    for name in sorted({n for t in full_theorems(entries) for n in reached(t, evidence)}):
         entry = generated_axioms()[name]
         if name.split(".")[1] == arch and not entry.get("rind"):
             found.setdefault(unit_name(entry["file"]), {})[name] = entry

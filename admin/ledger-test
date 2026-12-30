@@ -4,6 +4,7 @@
 from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
+import io
 import json
 import random
 import re
@@ -242,13 +243,28 @@ class RenderTests(unittest.TestCase):
         self.enterContext(without("proof-quotes", "check_output", ""))
         return render
 
+    def test_missing_hand_model_quote_fails(self):
+        root = scratch(self)
+        path = root / "proofs/Rind/X86_64/Missing.lean"
+        path.parent.mkdir(parents=True)
+        path.write_text("module\n")
+        hand_models = LEDGER["hand_models"]
+        with patch.dict(hand_models.__globals__, {
+            "ROOT": root,
+            "COMPUTING_HAND_MODELS": {"Rind.X86_64.Missing": "missing"},
+        }):
+            with self.assertRaisesRegex(SystemExit, r"Rust-backed hand models lack -- quote: directives: .*Missing\.lean"):
+                hand_models()
+
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
         root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
+        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
+        shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
+        split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",
             "rind/build.rs": "fn main() {}\n",
@@ -259,6 +275,7 @@ class RenderTests(unittest.TestCase):
             "proofs/Rind/HashSpec.lean": "public import Rind.Exec.HashSpec\n",
             "proofs/Rind/Exec/Sha2Test.lean": "theorem ok : True := trivial\n",
             "proofs/Rind/Aarch64/Aapcs64Result.lean": "def result := true\n",
+            **{f"proofs/Rind/{name}.lean": "def model := true\n" for name in split},
             "proofs/Rind/X86_64/Kraken/Compare.lean": "theorem ok : True := trivial\n",
         }.items():
             path = root / name
@@ -270,7 +287,7 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Lean `axiom` declarations: 1 in 1 files. `sorry`: 0.", table)
         files = subprocess.check_output([*command, "files", "1"], text=True)
         for kind, names in [
-            ("Lean TCB: hand models", ("Foundations/Isa/Observer", "Rind/Exec/HashSpec", "Rind/Aarch64/Aapcs64Result")),
+            ("Lean TCB: hand models", ("Foundations/Isa/Observer", "Rind/Exec/HashSpec", "Rind/Aarch64/Aapcs64Result", *split)),
             ("Lean: proofs", ("Rind/HashSpec", "Rind/Exec/Sha2Test", "Kraken/Compare")),
         ]:
             for name in names:
@@ -348,7 +365,7 @@ class RenderTests(unittest.TestCase):
         docs.mkdir()
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
-        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
         self.enterContext(without("assembly-wrapper-bindings", "run", None))
@@ -374,13 +391,13 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "foundations are stale"):
             run("check")
         run("fix")
-        for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
-                           ("retired.md", lambda p: p.write_text("retired\n"))]:
-            with self.subTest(page=name):
-                edit(ledger / name)
-                with self.assertRaisesRegex(SystemExit, "ledger/ is stale"):
-                    run("check")
-                run("fix")
+        self.assertFalse(ledger.exists())
+        with patch.object(sys, "argv", ["ledger", "render", "--site"]), patch("sys.stdout", new_callable=io.StringIO) as out:
+            main()
+            self.assertEqual(json.loads(out.getvalue()), pages)
+        # check must still build and validate the pages, even with no snapshots.
+        with patch.dict(main.__globals__, render=unittest.mock.Mock(side_effect=SystemExit("bad evidence"))):
+            with self.assertRaisesRegex(SystemExit, "bad evidence"):
                 run("check")
         audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
@@ -549,7 +566,7 @@ class RenderTests(unittest.TestCase):
 class SignatureTests(unittest.TestCase):
     """What the maintainer signs, which admin/test-lean-dependencies tests against compiled Lean."""
 
-    SHIM = Review("Rind.Core", "rind.core.min", "core-or-shim", "@kixelated", "2026-12-23", "0" * 64, "It is Rust's.")
+    SHIM = Review("Rind.Core.Basic", "rind.core.min", "core-or-shim", "@kixelated", "2026-12-23", "0" * 64, "It is Rust's.")
     RECORD = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def rind.core.min := 0"}
     LINK = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1850"
     # A declaration each category may name.
@@ -559,7 +576,7 @@ class SignatureTests(unittest.TestCase):
         "minimal-abi-axiom": ("Rind.Aarch64.Abi.MlDsa", "rind.aarch64.aapcs64_call.mldsa"),
         "transliterated-spec": ("Rind.HolX25519", "rind.spec.hol.ladder"),
         "tiny-spec": ("Rind.Exec.Aes", "rind.vale.aesHeaderMask"),
-        "core-or-shim": ("Rind.Core", "rind.core.min"),
+        "core-or-shim": ("Rind.Core.Basic", "rind.core.min"),
         "api-policy": ("Rind.X86_64.RsaKey", "rind.x86_64.KeyOk"),
         "routine-contract": ("Rind.X86_64.Sha3", "rind.x86_64.Sha3Hashed"),
     }
@@ -641,7 +658,7 @@ class SignatureTests(unittest.TestCase):
             self.KEYS["minimal-abi-axiom"],
             # VG's contract and an instruction's meaning, which rind wrote.
             ("Rind.X86_64.VgP256Public", "rind.x86_64.vg_p256_verify_ffi"),
-            ("Rind.X86_64.RattleMatch", "rind.x86_64.vpmadd52"),
+            ("Rind.X86_64.VaesRound", "rind.x86_64.vaes.aesenc_eq"),
             # Beside a quote, or a quote's name elsewhere.
             ("Rind.X86_64.ValeAesGcm", "rind.x86_64.another_spec"),
             ("Rind.X86_64.AwsLc", "rind.x86_64.counter_block_spec"),
@@ -694,11 +711,11 @@ class SignatureTests(unittest.TestCase):
 
     def test_an_edit_voids_a_review_before_the_next_replay(self):
         root = scratch(self)
-        original, copy, rust = "proofs/Rind/X86_64/Policy.lean", "proofs/Rind/Aarch64/Policy.lean", "proofs/Rind/Armv7/Own.lean"
+        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Armv7/Own.lean"
         for path in (original, copy, rust):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text("namespace rind.x86_64\ndef KeyOk := 1\ndef asX86_64 := KeyOk\n")
-        copied = {"Rind.Aarch64.Policy:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
+        copied = {"Rind.Aarch64.RsaKey:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
         own = {"Rind.Armv7.Own:rind.armv7.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
         tracked = [original, rust]
         self.assertEqual(edited(copied | own, root, tracked), {})
@@ -740,7 +757,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(edited(found, root, [original]), {})
         (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 3 ∧\n  True\n")
         self.assertEqual(edited(found, root, [original]).keys(), {key})
-        # Its own line in admin/lean-copies says which of two files it copies.
+        # Its rule in proofs/copies.toml says which of two files it copies.
         other = "proofs/Rind/X86_64/P384Field.lean"
         (root / other).write_text("def HashSpec := 1\n")
         named = {key: self.RECORD | {"source": "def HashSpec := 1"}}
@@ -771,13 +788,13 @@ class SignatureTests(unittest.TestCase):
         check = LEDGER["check_signatures"]
         check()
         with patch.dict(check.__globals__, check_used=lambda records: check_used(records, [self.SHIM])), \
-                self.assertRaisesRegex(SystemExit, "Rind.Core:rind.core.min, reviewed 2026-12-23, is in no committed kernel replay"):
+                self.assertRaisesRegex(SystemExit, "Rind.Core.Basic:rind.core.min, reviewed 2026-12-23, is in no committed kernel replay"):
             check()
         # An edit to what is signed, or to what that rests on, voids it before
         # the next replay, ✓ or not.
         signed = self.SHIM._replace(declaration="core.slice.Slice.as_chunks")
-        core = (ROOT / "proofs/Rind/Core.lean").read_text()
-        under = "Rind.Core:core.result.Result.map"
+        core = (ROOT / "proofs/Rind/Core/Basic.lean").read_text()
+        under = "Rind.Core.Basic:core.slice.Slice.first"
         texts = {key: core[core.index(f"def {key.partition(':')[2]} "):].partition("\n\n")[0] for key in (signed.key, under)}
         for edited_key in (None, signed.key, under):
             records = {key: self.RECORD | {"source": text + " id" * (key == edited_key)} for key, text in texts.items()}
@@ -804,14 +821,19 @@ class SignatureTests(unittest.TestCase):
 
     def test_page_shows_each_reviewed_text(self):
         page = LEDGER["reviews_page"]
-        self.assertIn("None yet.", page([], {}, AWAITING_HUMAN_REVIEW))
-        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, AWAITING_HUMAN_REVIEW))
+        awaiting = frozenset({"rind.aarch64.x25519_agree"})
+        self.assertIn("None yet.", page([], {}, awaiting))
+        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, awaiting))
         text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}, ()))
         for shown in ("Reviewed by kixelated on 2026-12-23", "0" * 64, "It is Rust's.", "Upstream: Rust 1.90",
-                      "Covers `Rind.Core:rind.core.min`, 1 lines", self.RECORD["source"]):
+                      "Covers `Rind.Core.Basic:rind.core.min`, 1 lines", self.RECORD["source"]):
             self.assertIn(shown, text)
         self.assertNotIn("rind.other", text)
         self.assertNotIn("Awaiting", text)
+        data = LEDGER["reviews_data"]()
+        self.assertEqual([g["name"] for g in data["groups"]], ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
+        self.assertGreater(data["exempt_aliases"], 0)
+        self.assertEqual(data["axioms"], 6)
 
     def test_excludes_what_upstream_never_proved(self):
         fork, _ = changed_files((ROOT / "thirdparty/s2n-bignum/RIND.md").read_text())
@@ -830,8 +852,11 @@ class SignatureTests(unittest.TestCase):
                 self.assertFalse(audited(entry, fork | {file}))
         names = {n for _, n in audited_axioms()}
         self.assertIn(name, names)
-        # The fork changes no proof or routine an axiom cites.
-        self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, set())
+        # Only awslabs/s2n-bignum#500's sampler cites a proof or routine the
+        # fork changes, so it is unaudited until upstream merges it.
+        sampler = ("rind", "aarch64", "mldsa_rej_uniform_vartime_unchecked_generated")
+        self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, {sampler})
+        self.assertNotIn(sampler, names)
 
 
 class TcbTests(unittest.TestCase):
@@ -950,52 +975,6 @@ end VG"""
         self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
 
 
-class SecondSourceTests(unittest.TestCase):
-    """`admin/ledger check` refuses a second-source match whose theorem or forms are gone."""
-
-    def problems(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted", rev=None, **options):
-        source = LEDGER["SECOND_SOURCES"][0]._replace(matches=((theorem, forms, kind),))
-        return LEDGER["second_source_problems"]([source._replace(rev=rev or source.rev)], **options)
-
-    def test_recorded_matches_pass(self):
-        self.assertEqual(LEDGER["second_source_problems"](), [])
-
-    def test_refuses_what_does_not_match(self):
-        for change, why in [
-            ({"rev": "0" * 40}, "does not cite"),
-            ({"theorem": "rind.x86_64.rattle.no_such_theorem"}, "no_such_theorem is gone"),
-            ({"theorem": "rind.x86_64.elsewhere.vpmadd52_ymm"}, "is gone"),
-            ({"forms": ("vg vop.no_such_form",)}, "which the x86_64 inventory lacks"),
-            ({"kind": "rewritten"}, "not copied or adapted"),
-        ]:
-            with self.subTest(change=change):
-                problems = self.problems(**change)
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn(why, problems[0])
-
-    def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
-        root, source = scratch(self), LEDGER["SECOND_SOURCES"][0]
-        imported, match_file = root / source.imported, root / "proofs/Rind/X86_64/Match.lean"
-        imported.parent.mkdir(parents=True)
-        imported.write_text(f"-- {source.url} at {source.rev}\n")
-        theorem = "theorem vpmadd52_ymm : True := trivial\n"
-        for text, gone in (
-            # Both the namespace and the theorem exist in the file, but in different scopes.
-            ("namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
-             f"namespace rind.x86_64.other\n{theorem}end rind.x86_64.other\n", True),
-            # Theorem placed after closing the namespace.
-            (f"namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n{theorem}", True),
-            # Private theorem in the right namespace is not a public match.
-            (f"namespace rind.x86_64.rattle\nprivate {theorem}end rind.x86_64.rattle\n", True),
-            (f"namespace rind.x86_64\nnamespace rattle\n{theorem}end rattle\nend rind.x86_64\n", False),
-            (f"namespace rind.x86_64.rattle\nnamespace sub\nend sub\n{theorem}end rind.x86_64.rattle\n", False),
-        ):
-            with self.subTest(text=text):
-                match_file.write_text(text)
-                problems = self.problems(root=root, inventory={"vg vop.vpmadd52luq.l256": "cpu"})
-                self.assertEqual(["is gone" in p for p in problems], [True] * gone, problems)
-
-
 class X86InventoryTests(unittest.TestCase):
     """`admin/x86-inventory` checks forms on every host and records CPU or SDE only on update."""
 
@@ -1102,29 +1081,30 @@ make! {
     def test_checks_each_source(self):
         check = LEDGER["check_foundation_sources"]
         check()
-        shim, rust = "Rind.Core:core.result.Result.map", "rind/src/low/ct.rs::is_zero"
-        for key, category, sources, why in [
-            ("Rind.Core:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
-            ("Rind.Gone:core.result.Result.map", "core-or-shim", [rust], "is declared nowhere"),
-            ("Rind.Aarch64.Generated.S2nBignum:rind.aarch64.gone_spec_generated", "generated-hol-axiom", [rust], "is declared nowhere"),
-            ("Rind.Aarch64.Md5:rind.aarch64.RunsMd5", "routine-contract", [rust], "should leave its target open, as Rind.*.Md5:rind.*.RunsMd5"),
-            (shim, "shim", [rust], "unknown category 'shim'"),
-            (shim, "generated-hol-axiom", [rust], "cannot be a generated-hol-axiom"),
-            (shim, "core-or-shim", [], "lists no source"),
-            (shim, "core-or-shim", ["rind/src/low/ct.rs::is_one"], "names no is_one in rind/src/low/ct.rs"),
-            (shim, "core-or-shim", ["rind/src/low/gone.rs::is_zero"], "names no file rind/src/low/gone.rs"),
-            (shim, "core-or-shim", ["https://github.com/rust-lang/rust/blob/main/library/core/src/option.rs#L1"], "is no link to a line at a full commit"),
-            (shim, "core-or-shim", ["RFC 1321"], "is no link"),
-            (shim, "core-or-shim", ["unknown:"], "is no link"),
-            (shim, "core-or-shim", [f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-"], "is no link"),
-        ]:
-            with self.subTest(key=key, sources=sources), self.assertRaisesRegex(SystemExit, re.escape(why)):
-                check({key: (category, sources)})
-        # Lean calls a private one by its module too.
-        check({"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract": ("routine-contract", [rust])})
-        for source in (rust, "RFC 7748, section 5", "FIPS 202, appendix B.2, Table 6", "own: a name", "unknown: nobody looked",
-                       f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-L2"):
-            check({shim: ("core-or-shim", [source])})
+        shim, rust = "Rind.Core.Basic:core.slice.Slice.first", "rind/src/low/ct.rs::is_zero"
+        with patch.dict(check.__globals__, foundations=lambda: {}):
+            for key, category, sources, why in [
+                ("Rind.Core.Basic:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
+                ("Rind.Gone:core.result.Result.map", "core-or-shim", [rust], "is declared nowhere"),
+                ("Rind.Aarch64.Generated.S2nBignum:rind.aarch64.gone_spec_generated", "generated-hol-axiom", [rust], "is declared nowhere"),
+                ("Rind.Aarch64.Md5:rind.aarch64.RunsMd5", "routine-contract", [rust], "should leave its target open, as Rind.*.Md5:rind.*.RunsMd5"),
+                (shim, "shim", [rust], "unknown category 'shim'"),
+                (shim, "generated-hol-axiom", [rust], "cannot be a generated-hol-axiom"),
+                (shim, "core-or-shim", [], "lists no source"),
+                (shim, "core-or-shim", ["rind/src/low/ct.rs::is_one"], "names no is_one in rind/src/low/ct.rs"),
+                (shim, "core-or-shim", ["rind/src/low/gone.rs::is_zero"], "names no file rind/src/low/gone.rs"),
+                (shim, "core-or-shim", ["https://github.com/rust-lang/rust/blob/main/library/core/src/option.rs#L1"], "is no link to a line at a full commit"),
+                (shim, "core-or-shim", ["RFC 1321"], "is no link"),
+                (shim, "core-or-shim", ["unknown:"], "is no link"),
+                (shim, "core-or-shim", [f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-"], "is no link"),
+            ]:
+                with self.subTest(key=key, sources=sources), self.assertRaisesRegex(SystemExit, re.escape(why)):
+                    check({key: (category, sources)})
+            # Lean calls a private one by its module too.
+            check({"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract": ("routine-contract", [rust])})
+            for source in (rust, "RFC 7748, section 5", "FIPS 202, appendix B.2, Table 6", "own: a name", "unknown: nobody looked",
+                           f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-L2"):
+                check({shim: ("core-or-shim", [source])})
         record = {"axiom": False}
         with patch.dict(check.__globals__, foundations=lambda: {"Rind.Aarch64.Md5:rind.aarch64.RunsMd5": record}):
             check()
@@ -1145,8 +1125,8 @@ make! {
         with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):
             modules("rind.armv7.gone", "rind.armv7.md5_digest_api_spec")
         # Every theorem that could become a ✓, so that one doing so breaks no list.
-        with (ROOT / "benchmarks/verified.toml").open("rb") as f:
-            pinned = {t for entry in tomllib.load(f)["verified"] for t in entry.get("theorems", [])}
+        from verified import load as load_verified_inventory
+        pinned = {t for entry in load_verified_inventory(ROOT / "benchmarks/verified") for t in entry.get("theorems", [])}
         self.assertTrue(modules(*pinned))
 
     @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")
@@ -1175,9 +1155,13 @@ make! {
         self.enterContext(patch("shutil.rmtree", reset_locked))
         foundation_sources.graphs(theorems, foundation_sources.state(theorems))
         self.assertEqual(kept.read_text(), foundation_sources.state(theorems))
-        # Aeneas's own types, which spare a stand-in, are read once the graphs are.
+        # Aeneas's own types, which spare a stand-in, are read once the graphs are,
+        # scoped to the modules this build produced so unbuilt translations don't fail.
         self.assertIn("--workers=4", lean[-2])
-        self.assertEqual(lean[-1][-2:], ["--templates", str(root / "foundations/dependencies")])
+        self.assertEqual(
+            lean[-1][-3:],
+            ["--templates", str(root / "foundations/dependencies"), f"--modules={root / 'foundations/modules'}"],
+        )
         with patch.object(foundation_sources, "declare_templates", lambda: "reads them another way"):
             self.assertNotEqual(kept.read_text(), foundation_sources.state(theorems))
         with self.assertRaisesRegex(SystemExit, "changed since the build began"):
@@ -1190,7 +1174,7 @@ make! {
         report = root / "report"
         (root / "state").write_text("built")
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root, LIST=report))
-        key = "Rind.Core:core.result.Result.map"
+        key = "Rind.Core.Basic:core.slice.Slice.first"
         record = dict(axiom=False, signed=False, sha256="0" * 64, lines=1, source="def a := 1", theorems=[])
         for states in (["changed"], ["built", "changed"], ["built", "built"]):
             with self.subTest(states=states), patch.object(foundation_sources, "state", side_effect=states), \

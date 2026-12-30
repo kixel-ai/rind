@@ -1,0 +1,399 @@
+triple = "x86_64-unknown-linux-gnu"
+
+# The quote-checked composed GCM model calls translated block operations
+# and CTR. AesOps sits below that model and Aes above it.
+[groups.x86_aes]
+args = [
+    "--include crate::low::x86_64::aes",
+    "--opaque crate::low::x86_64::aes::HwKey::as_aes_key",
+    "--opaque crate::low::x86_64::aes::HwDecKey::as_aes_key",
+    "--opaque crate::low::x86_64::aes::load_stored",
+    "--include crate::low::x86_64::vpaes_x86_64",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::encrypt_block",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::ctr32",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::cbc_encrypt",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::new",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::decrypt_block",
+    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::cbc_decrypt",
+    "--opaque crate::low::x86_64::vpaes_x86_64::set_encrypt_key_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::set_decrypt_key_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::encrypt_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::decrypt_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::ctr32_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::cbc_encrypt_asm",
+    "--opaque crate::low::x86_64::vpaes_x86_64::cbc_decrypt_asm",
+    "--include crate::low::x86_64::aes_nohw",
+    "--include crate::low::x86_64::aes_ctr",
+    "--opaque crate::low::x86_64::aes_ctr::hw_ctr32",
+    "--opaque crate::low::x86_64::aes_ctr::vg_ctr128",
+    "--opaque crate::low::x86_64::aes::HwKey::vg_schedule",
+    "--opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks",
+]
+
+# GHASH over every x86_64 table, which that model also calls. Its assembly
+# and its 512-bit loops stay opaque.
+[groups.x86_ghash]
+args = [
+    "--include crate::low::x86_64::ghash",
+    "--opaque crate::low::x86_64::ghash::hash_blocks",
+    "--opaque crate::low::x86_64::ghash::key_powers",
+    "--opaque crate::low::x86_64::ghash::store_vector",
+    "--opaque {crate::low::x86_64::ghash::GhashTableAvx512}::new",
+    "--opaque crate::low::x86_64::ghash::_::by16",
+    "--include crate::low::x86_64::ghash_nohw",
+    "--include crate::low::x86_64::ghash_ssse3_x86_64",
+    "--opaque crate::low::x86_64::ghash_ssse3_x86_64::ghash_call",
+    "--include crate::low::x86_64::aes_gcm_vaes",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::_::cipher",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::init_avx2",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::init_avx512",
+    "--include crate::low::x86_64::aes_gcm_avx",
+    "--opaque crate::low::x86_64::aes_gcm_avx::counter_block",
+    "--opaque crate::low::x86_64::aes_gcm_avx::aead",
+]
+
+# The interleaved Keccak states' assembly, which `KeccakLanesBridge` proves.
+[groups.keccak_lanes]
+args = [
+    "--include crate::low::x86_64::sha3_keccak_lanes",
+    "--opaque crate::low::x86_64::sha3_keccak_lanes::permute8",
+    "--opaque crate::low::x86_64::sha3_keccak_lanes::interleave",
+    "--opaque crate::low::x86_64::sha3_keccak_lanes::deinterleave",
+]
+
+[[translation]]
+name = "X86_64.AesOps"
+# The block models and their proofs define methods on the translated key types.
+namespace = "rind.x86_64"
+args = [
+    "family",
+    "--start-from crate::low::x86_64::vpaes_x86_64::key_bits",
+    "x86_ghash",
+    "--start-from crate::low::x86_64::ghash::ClmulTable::new",
+    "--start-from crate::low::x86_64::ghash::Ghash::new",
+    "--start-from crate::low::x86_64::ghash::Ghash::add",
+    "--start-from crate::low::x86_64::ghash::Ghash::add_lengths",
+    "--start-from crate::low::x86_64::ghash::Ghash::tag",
+    "--start-from crate::low::x86_64::ghash::store_partial",
+    "--start-from crate::low::x86_64::aes_gcm_vaes::_::powers",
+    "--start-from crate::low::x86_64::aes::HwKey::round_keys",
+    "x86_aes",
+    "--include crate::low::generic::ctr",
+    "--start-from crate::low::x86_64::aes_ctr::apply",
+    "--start-from crate::low::x86_64::ghash_nohw::NohwTable::new",
+    "--start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash",
+    "--start-from {impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}",
+]
+
+[[translation]]
+name = "X86_64"
+args = [
+    "hashes",
+    "assembly",
+    "checking",
+    "--start-from crate::low::x86_64::bignum_modadd::bignum_modadd",
+    "--start-from crate::low::x86_64::bignum_demont::bignum_demont",
+    "--start-from crate::low::x86_64::bignum_modinv::bignum_modinv",
+    "--start-from crate::low::x86_64::bignum_modsub::bignum_modsub",
+    "--start-from crate::low::x86_64::bignum_montmul::bignum_montmul",
+    "--start-from crate::low::x86_64::bignum_mux::bignum_mux",
+    "--start-from crate::mid::sha3::shake128_8x_squeeze",
+    "--start-from crate::mid::sha3::shake128_keygen_row_noise",
+    "--start-from crate::mid::sha3::shake128_keygen_row_hash",
+    "--include crate::low::x86_64::sha512::sha512_compress_blocks",
+    "--include crate::low::x86_64::sha256::sha256_compress_blocks_avx",
+    "--include crate::low::x86_64::sha256::sha256_compress_blocks_ssse3",
+    "--include crate::low::x86_64::sha256::sha256_compress_blocks_nohw",
+    "--include crate::low::x86_64::sha256::sha256_finish_shaext",
+    "--include crate::low::x86_64::sha256::Padded",
+    "--include crate::low::x86_64::sha256::padded",
+    "--include crate::low::x86_64::sha256::ended",
+    "--include crate::low::x86_64::sha1_mux",
+    "--opaque crate::low::x86_64::sha1_mux::path",
+    "--include crate::low::x86_64::sha1::sha1_compress_blocks_nohw",
+    "--include crate::low::x86_64::sha256_mux",
+    "--opaque crate::low::x86_64::sha256_mux::path",
+    "--include crate::low::x86_64::sha512::Path",
+    "--opaque crate::low::x86_64::sha512::path",
+    "--include crate::low::x86_64::hmac_vg",
+    "--opaque crate::low::x86_64::hmac_vg::init384",
+    "--opaque crate::low::x86_64::hmac_vg::init512",
+    "--include crate::low::x86_64::sha3_keccak4_f1600_shim",
+    "--include crate::low::x86_64::sha3_keccak_nof4_f1600",
+    "--include crate::low::x86_64::sha3_keccak8_f1600",
+    "keccak_lanes",
+    "--include crate::low::generic::keccak8",
+]
+
+[[translation]]
+name = "X86_64.MlKem"
+args = [
+    "family",
+    "mlkem",
+    "checking",
+    "--include crate::low::generic::mlkem",
+    "--start-from crate::low::generic::mlkem::mlkem_compress_d4",
+    "--start-from crate::low::generic::mlkem::mlkem_compress_d5",
+    "--start-from crate::low::generic::mlkem::mlkem_compress_d10",
+    "--start-from crate::low::generic::mlkem::mlkem_compress_d11",
+    "--include crate::low::generic::mlkem_poly",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::low::x86_64::mlkem",
+    "--opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE",
+    "--start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek",
+    "--start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps",
+    "--start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen",
+    "--start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps",
+    "--start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed",
+]
+
+[[translation]]
+name = "X86_64.XWing"
+siblings = ["MlKem", "Curve25519"]
+args = [
+    "family",
+    "xwing",
+]
+
+[[translation]]
+name = "X86_64.MlDsa"
+args = [
+    "family",
+    "mldsa",
+    "--include crate::low::x86_64::mldsa",
+]
+
+[[translation]]
+name = "X86_64.Rsa"
+args = [
+    "family",
+    "rsa",
+    "rsa_private",
+    "checking",
+    "--include crate::low::x86_64::rsa_ifma::RsaIfma",
+    "--include crate::low::x86_64::rsa_ifma::_::check",
+    "--include crate::low::x86_64::rsa_ifma::IfmaCrt",
+    "--start-from crate::low::x86_64::rsa_ifma::IfmaCrt::crt",
+    "--include crate::low::x86_64::rsa_vg::Precompute",
+    "--include crate::low::x86_64::rsa_vg::_::check",
+    "--include crate::low::x86_64::mont::mont_mul",
+    "--include crate::low::x86_64::mont::mont_sqr",
+    "--include crate::low::x86_64::mont::karatsuba_mul",
+    "--include crate::low::x86_64::mont::karatsuba_sqr",
+    "--include crate::low::x86_64::mont::redc_8n",
+    "--include crate::low::x86_64::mont::nohw",
+    "--include crate::low::x86_64::mont::mul4x",
+    "--include crate::low::x86_64::mont::sqr8x",
+    "--opaque crate::low::x86_64::mont::nohw_call",
+    "--opaque crate::low::x86_64::mont::mul4x_call",
+    "--opaque crate::low::x86_64::mont::mulx4x_call",
+    "--opaque crate::low::x86_64::mont::sqr8x_call",
+    "--opaque crate::low::x86_64::mont::sqrx8x_call",
+    "--include crate::high::asn1",
+    "--opaque crate::high::asn1::_::fmt",
+    "--opaque crate::high::asn1::pkix::_::fmt",
+    "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
+    "--start-from crate::high::rsa::SigningKey::generate",
+    "--start-from crate::high::signature::rsa::KeyPair::generate",
+    "--start-from crate::high::oaep::DecryptingKey::generate",
+    "--opaque crate::mid::rsa_priv::generate::is_prime",
+    "--start-from crate::mid::rsa_priv::RsaPrivateKey::new",
+    "--start-from crate::mid::rsa_priv::RsaPrivateKey::private_op",
+    "--start-from crate::high::rsa::SigningKey::from_components",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs1_der",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs8_der",
+    "--start-from crate::high::rsa::SigningKey::public_key",
+    "--start-from crate::high::rsa::SigningKey::modulus_len_bytes",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha256",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha384",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha512",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--start-from crate::high::rsa::VerifyingKey::encrypt_oaep",
+    "--start-from crate::high::rsa::SigningKey::decrypt_oaep",
+    "--include crate::high::oaep",
+    "--start-from {impl core::convert::AsRef for crate::high::oaep::Ciphertext}",
+    "--start-from {impl core::convert::AsRef for crate::high::oaep::Plaintext}",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::rsa::Signature}",
+    "--opaque crate::high::rsa::private_components",
+    "--opaque crate::high::rsa::pkcs8_private_components",
+    "--include crate::low::x86_64::mont_exp",
+    "--opaque crate::low::x86_64::mont_exp::power5_call",
+    "--opaque crate::low::x86_64::mont_exp::powerx5_call",
+    "--include crate::low::x86_64::rsaz",
+    "--include crate::low::x86_64::rsa_ifma::_::runs",
+    "--include crate::low::x86_64::rsa_ifma::_::new",
+    "--include crate::low::x86_64::rsa_ifma::_::try_new",
+    "--include crate::low::x86_64::rsa_ifma::_::precompute",
+    "--opaque crate::low::x86_64::rsaz::storage_crosses_page",
+    "--opaque crate::low::x86_64::rsaz::norm2red",
+    "--opaque crate::low::x86_64::rsaz::red2norm",
+    "--opaque crate::low::x86_64::rsaz::scatter",
+    "--opaque crate::low::x86_64::rsaz::gather",
+    "--opaque crate::low::x86_64::rsaz::mul_call",
+    "--opaque crate::low::x86_64::rsaz::mul_self_call",
+    "--opaque crate::low::x86_64::rsaz::mul_by_call",
+    "--opaque crate::low::x86_64::rsaz::sqr_call",
+    "--opaque crate::low::x86_64::rsaz::sqr_by_call",
+]
+
+[[translation]]
+name = "X86_64.Aes"
+siblings = ["AesOps"]
+args = [
+    "family",
+    "aes",
+    "x86_aes",
+    "--start-from crate::low::x86_64::aes::AesDecKey::new",
+    "--start-from crate::low::x86_64::aes::AesDecKey::decrypt_block",
+    "--include crate::low::x86_64::aes_cbc",
+    "--opaque crate::low::x86_64::aes_cbc::hw_encrypt",
+    "--opaque crate::low::x86_64::aes_cbc::hw_decrypt",
+    "--opaque crate::low::x86_64::aes_cbc::vaes_decrypt_128",
+    "--opaque crate::low::x86_64::aes_cbc::vaes_decrypt_192",
+    "--opaque crate::low::x86_64::aes_cbc::vaes_decrypt_256",
+    "--opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes",
+    "--opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt",
+    "--opaque crate::low::x86_64::aes::HwKey::round_keys_512",
+    "--opaque crate::low::x86_64::aes::RoundKeys512",
+    "x86_ghash",
+    "--include crate::low::x86_64::aes_gcm",
+    "--opaque crate::low::x86_64::aes_gcm::counter_block",
+    "--opaque crate::low::x86_64::aes_gcm::short",
+    "--opaque crate::low::x86_64::aes_gcm::composed",
+    "--opaque crate::low::x86_64::aes_gcm::by8",
+    "--opaque crate::low::x86_64::aes_gcm::_cipher_avx512",
+    "--opaque crate::low::x86_64::aes_gcm::Counter",
+    "--opaque crate::low::x86_64::aes_gcm::Counter512",
+]
+
+[[translation]]
+name = "X86_64.ChaCha20"
+args = [
+    "family",
+    "chacha20",
+    "chacha20_sealer",
+    "--include crate::low::generic::poly1305",
+    "--include crate::low::x86_64::poly1305",
+    "--start-from crate::low::x86_64::poly1305::Unbounded::new",
+    "--start-from crate::low::x86_64::poly1305::Unbounded::add_bytes",
+    "--start-from crate::low::x86_64::poly1305::Unbounded::finish",
+    "--opaque crate::low::x86_64::poly1305::update_ifma",
+    "--opaque crate::low::x86_64::poly1305::update_avx2",
+    "--include crate::low::x86_64::chacha20poly1305::seal",
+    "--include crate::low::x86_64::chacha20poly1305::open",
+    "--include crate::low::x86_64::chacha20poly1305::one_pass",
+    "--include crate::low::x86_64::chacha20poly1305::Data",
+    "--opaque crate::low::x86_64::chacha20poly1305::seal_avx2_call",
+    "--opaque crate::low::x86_64::chacha20poly1305::open_avx2_call",
+    "--opaque crate::low::x86_64::chacha20poly1305::seal_sse_call",
+    "--opaque crate::low::x86_64::chacha20poly1305::open_sse_call",
+    "--include crate::low::generic::chacha20poly1305",
+    "--include crate::low::x86_64::chacha20",
+    "--opaque crate::low::x86_64::chacha20::VgState",
+    "--opaque crate::low::x86_64::chacha20::_::uninit",
+    "--opaque crate::low::x86_64::chacha20::_::init",
+    "--opaque crate::low::x86_64::chacha20::_::apply_avx2",
+    "--opaque crate::low::x86_64::chacha20::_::apply_avx512vl",
+    "--opaque crate::low::x86_64::chacha20::cipher_ssse3_4x",
+]
+
+[[translation]]
+name = "X86_64.Symmetric"
+siblings = ["AesOps", "Aes", "ChaCha20"]
+args = [
+    "family",
+    "symmetric",
+]
+
+[[translation]]
+name = "X86_64.Curve25519"
+args = [
+    "family",
+    "curve25519",
+    "checking",
+    "--include crate::low::x86_64::adx_mux::curve25519_x25519",
+    "--include crate::low::x86_64::adx_mux::curve25519_x25519base",
+    "--include crate::low::x86_64::curve25519_ifma::_::clone",
+    "--include crate::low::x86_64::curve25519_avx_ifma::_::clone",
+    "--include crate::low::x86_64::adx_mux::edwards25519_decode",
+    "--include crate::low::x86_64::adx_mux::edwards25519_scalarmulbase",
+    "--include crate::low::x86_64::adx_mux::bignum_madd_n25519",
+    "--include crate::low::x86_64::adx_mux::bignum_mul_p25519",
+    "--include crate::low::x86_64::adx_mux::edwards25519_msm",
+    "--include crate::low::x86_64::adx_mux::edwards25519_epadd",
+    "--include crate::low::x86_64::adx_mux::edwards25519_epdouble",
+    "--include crate::low::x86_64::adx_mux::edwards25519_pdouble",
+]
+
+[[translation]]
+name = "X86_64.Nist"
+# Lean's code generator needs well over the usual 8192 for P-384's 3840-word
+# comb: below that the translation still builds, with the comb and its callers
+# silently noncomputable.
+recdepth = 32768
+args = [
+    "family",
+    "nist",
+    "checking",
+    "--include crate::low::x86_64::adx_mux::p256_montjadd",
+    "--include crate::low::x86_64::adx_mux::p256_montjdouble",
+    "--include crate::low::x86_64::adx_mux::p256_montjmixadd",
+    "--include crate::low::x86_64::adx_mux::bignum_demont_p256",
+    "--include crate::low::x86_64::adx_mux::bignum_montmul_p256",
+    "--include crate::low::x86_64::adx_mux::bignum_montsqr_p256",
+    "--include crate::low::x86_64::adx_mux::bignum_tomont_p256",
+    "--include crate::low::x86_64::adx_mux::p256_scalarmul",
+    "--include crate::low::x86_64::adx_mux::bignum_demont_p384",
+    "--include crate::low::x86_64::adx_mux::bignum_montmul_p384",
+    "--include crate::low::x86_64::adx_mux::bignum_montsqr_p384",
+    "--include crate::low::x86_64::adx_mux::bignum_tomont_p384",
+    "--include crate::low::x86_64::adx_mux::p384_montjadd",
+    "--include crate::low::x86_64::adx_mux::p521_jdouble",
+    "--include crate::low::x86_64::adx_mux::p521_jmixadd",
+    "--include crate::low::x86_64::adx_mux::bignum_mul_p521",
+    "--include crate::low::x86_64::adx_mux::bignum_sqr_p521",
+    "--include crate::low::x86_64::adx_mux::p384_montjdouble",
+    "--include crate::low::x86_64::adx_mux::p384_montjmixadd",
+    "--include crate::low::x86_64::adx_mux::p384_montjscalarmul",
+    "--include crate::low::x86_64::adx_mux::p521_jscalarmul",
+    "--opaque crate::low::x86_64::p384_vg",
+    "--include crate::low::x86_64::adx_mux::bignum_mod_n521",
+    "--include crate::low::x86_64::adx_mux::p521_jadd",
+    "--include crate::low::x86_64::bignum_point_select",
+]
+
+[[translation]]
+name = "X86_64.Curves"
+siblings = ["Curve25519", "Nist"]
+args = [
+    "family",
+    "curves",
+]
+
+[[translation]]
+name = "X86_64.Kdf"
+siblings = ["AesOps", "Aes", "ChaCha20", "Symmetric"]
+aeneas_defaults = true
+args = [
+    "kdf",
+    "aead_key_from",
+    "hpke",
+]
+
+[[translation]]
+name = "X86_64.Setup"
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "AesOps", "Aes", "ChaCha20", "Symmetric"]
+args = [
+    "family",
+    "setup",
+    "setup_bytes",
+]

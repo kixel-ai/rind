@@ -115,7 +115,7 @@ theorem wordsNat_mod (l : List U64) (hl : 0 < l.length) (w : Nat) (hw : w ≤ 64
 @[step]
 theorem bit_spec (k : Slice U64) (i : Usize) :
     low.generic.naf.bit k i ⦃ r => r.val = ((wordsNat k.val / 2 ^ i.val % 2 : Nat) : Int) ⦄ := by
-  unfold low.generic.naf.bit Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr
+  unfold low.generic.naf.bit
   rw [wordsNat_bit]
   step as ⟨i1, hi1⟩
   simp only [core.slice.Slice.get, core.slice.index.Usize.get, bind_ok, Slice.getElem?_Usize_eq, hi1]

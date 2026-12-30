@@ -42,19 +42,21 @@ task() {
             # A target with no `std` for each architecture rind has assembly
             # for; x86_64's, which disables SSE2, runs the portable backend.
             # Without an OS getrandom has no source but the one its caller
-            # supplies, which a library build need not link. Built as well as
-            # linted, since codegen can fail where a check passes, as LLVM does
+            # supplies, which a library build need not link. Built with
+            # clippy as the compiler, which lints and generates code in one
+            # pass, since codegen can fail where a check passes, as LLVM does
             # on x86_64-unknown-none given a function that enables AVX2.
             local rustflags='--cfg getrandom_backend="custom"'
             # The last two have no compare-and-swap, on 32-bit Arm and RISC-V
             # (docs/platforms.md).
-            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
-                thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
-                RUSTFLAGS="$rustflags" \
-                    run cargo clippy -p rind --lib --locked --target "$target" -- --deny warnings
-                RUSTFLAGS="$rustflags --deny warnings" \
-                    run cargo build -p rind --lib --locked --target "$target"
-            done
+            (
+                clippy_wrapper
+                for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
+                    thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
+                    RUSTFLAGS="$rustflags --deny warnings" \
+                        run cargo build -p rind --lib --locked --target "$target"
+                done
+            )
             # Exercise the refusal without installing a second RISC-V target.
             # An unrelated build failure must not count as the expected error.
             if RUSTFLAGS='--cfg getrandom_backend="custom" -Ctarget-feature=-m' \

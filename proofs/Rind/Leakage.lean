@@ -1,5 +1,4 @@
 module
-public import Rind.Spec
 public import Rind.MemoryBytes
 public import VerifiedGarbage.TCB.Artifact
 public import Rind.Sha3
@@ -111,14 +110,6 @@ def openSig : Sig where
     ("aad", .slice false .u8 "aad_len"), ("data", .slice true .u8 "len"),
     ("tag", .array false .u8 16)]
   ret := some .u32
-
-def openLeak (pb : Nat) : Curry (openSig.words pb) (Mem → List Nat) :=
-  fun key nonce aad al data len tag m =>
-    [if (spec.chacha20poly1305.open (bytes m key 32) (bytes m nonce 12) (bytes m aad al.toNat)
-        (bytes m data len.toNat) (bytes m tag 16)).2 then 1 else 0]
-
-def openZeroContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
-  inputs A stack openSig (leak := some (openLeak A.ptrBits))
 
 def chacha20InitSig : Sig where
   params := [("state", .array true .u64 96), ("key", .array false .u8 32),

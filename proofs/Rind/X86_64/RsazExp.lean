@@ -3,7 +3,7 @@ public import Rind.X86_64.RsazWindow
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
-open rind.x86_64.rsa.low.x86_64.rsaz rind.x86_64.rsazBinding
+open rind.x86_64.rsa.low.x86_64.rsaz
 
 namespace rind.x86_64.rsaz
 set_option exponentiation.threshold 4200

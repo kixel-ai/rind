@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std rind.spec VG.Spec.Weierstrass
 /-!
 # pyca/verified-garbage's P-256 is rind's
 
-VG's P-256 (`VG.Spec.P256.curve`) is rind's (`Rind/Spec.lean`), so
+VG's P-256 (`VG.Spec.P256.curve`) is rind's (`Rind/Spec/Nist.lean`), so
 `Rind/VgNist.lean`'s proofs that VG's points, keys, and ECDSA verification
 are rind's hold of it; and its ECDH, which only P-256 takes from VG, is
 `p256Pow`'s x-coordinate.

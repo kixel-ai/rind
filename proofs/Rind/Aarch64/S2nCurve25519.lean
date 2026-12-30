@@ -1,4 +1,6 @@
 module
+public import Rind.Aarch64.Curve25519.AssemblyExternal
+public import Rind.Spec.X25519
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Ed25519
@@ -122,11 +124,6 @@ def CurveIfma (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
 /-- X25519 and Ed25519 run s2n-bignum's routines and rind's glue, as they do
 on every aarch64 CPU, which lacks the x86_64 AVX-512 IFMA routines. -/
 def NoCurveIfma : Prop := CurveIfma none
-
-/-- The check for x86_64's AVX-IFMA X25519 and Ed25519 verification returned
-`none`, as it does on every aarch64 CPU, so Ed25519 verification runs
-s2n-bignum's routines and rind's glue, as on x86_64 where `NoAvxIfma` holds. -/
-def NoAvxIfma : Prop := low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
 
 /-- `CurveIfma o` alone: x86_64's X25519 agreement also reads the AVX-IFMA
 check where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder

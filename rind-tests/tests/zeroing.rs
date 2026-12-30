@@ -43,6 +43,7 @@
 //!     that only initialized half of that space.
 
 use core::cell::Cell;
+use core::marker::PhantomData;
 use core::mem::size_of;
 use core::ops::Deref;
 use core::pin::Pin;
@@ -50,23 +51,26 @@ use core::ptr;
 use std::alloc::{GlobalAlloc, Layout, System, dealloc};
 
 /// Counts, for [`check_heap_wiped`], the heap blocks each thread holds, and
-/// those a drop under [`check_span_zeroed_on_drop`] frees without wiping.
+/// those a call under [`frees_unwiped`] frees without wiping.
 struct HeapCheck;
 
 thread_local! {
+    /// Count short-lived allocations too, even when a call frees its scratch.
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
     /// Blocks allocated less blocks freed.
     static LIVE: Cell<isize> = const { Cell::new(0) };
     /// Whether a [`check_heap_wiped`] runs.
     static HEAP: Cell<bool> = const { Cell::new(false) };
-    /// Whether a checked value's drop runs.
+    /// Whether a call under [`frees_unwiped`] runs.
     static DROPPING: Cell<bool> = const { Cell::new(false) };
-    /// How many blocks such a drop freed unwiped, and the last one's size.
+    /// How many blocks such a call freed unwiped, and the last one's size.
     static UNWIPED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
 }
 
 // SAFETY: every call goes to `System`, after only reading the block it frees.
 unsafe impl GlobalAlloc for HeapCheck {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.set(ALLOCATIONS.get().wrapping_add(1));
         LIVE.set(LIVE.get() + 1);
         // SAFETY: as the caller promises.
         unsafe { System.alloc(layout) }
@@ -92,9 +96,8 @@ static ALLOCATOR: HeapCheck = HeapCheck;
 
 /// Runs `f`, which makes a value and checks it with [`check_zeroed_on_drop`],
 /// and checks that the value's drop wiped every heap block it freed and that
-/// `f` frees every block it allocates: a key's state kept on the heap, such as
-/// a context made on first use, is wiped and freed, not leaked, however the
-/// key is held.
+/// `f` frees every block it allocates: what a key keeps on the heap is wiped
+/// and freed, not leaked, however the key is held.
 fn check_heap_wiped(f: impl FnOnce()) {
     // The first print on a thread allocates the buffer the test harness
     // captures it in, which outlives `f`.
@@ -108,6 +111,52 @@ fn check_heap_wiped(f: impl FnOnce()) {
     f();
     HEAP.set(false);
     assert_eq!(LIVE.get(), live, "the value leaked heap blocks");
+}
+
+/// Runs `f`, and returns what it returns, how many heap blocks it freed
+/// unwiped, and the last one's size. It sees them only while [`HEAP`] is set.
+fn frees_unwiped<R>(f: impl FnOnce() -> R) -> (R, usize, usize) {
+    UNWIPED.set((0, 0));
+    DROPPING.set(true);
+    let result = f();
+    DROPPING.set(false);
+    let (unwiped, size) = UNWIPED.get();
+    (result, unwiped, size)
+}
+
+/// Runs `op` and checks that it wiped every heap block it freed, and that it
+/// leaves none allocated: what it returns must hold no heap.
+fn check_scratch_wiped<R>(op: impl FnOnce() -> R) -> R {
+    let mut result = None;
+    check_heap_wiped(|| {
+        let (value, unwiped, size) = frees_unwiped(op);
+        assert_eq!(
+            unwiped, 0,
+            "the call freed heap blocks it did not wipe, the last {size} bytes"
+        );
+        result = Some(value);
+    });
+    result.unwrap()
+}
+
+/// [`check_scratch_wiped`] sees scratch freed as it was used, so a clean
+/// result means something. The count is compared, not a panic caught, since
+/// wasm aborts on panic.
+#[test]
+fn detects_unwiped_scratch() {
+    let scratch = |wipe: bool| {
+        // ML-DSA-87's signing scratch, `Polys`: 30 polynomials.
+        let mut polys = std::hint::black_box(vec![[1i32; 256]; 30].into_boxed_slice());
+        if wipe {
+            polys.fill([0; 256]);
+            std::hint::black_box(&mut polys);
+        }
+    };
+    check_heap_wiped(|| {
+        let ((), unwiped, size) = frees_unwiped(|| scratch(false));
+        assert_eq!((unwiped, size), (1, 30 * 1024));
+    });
+    check_scratch_wiped(|| scratch(true));
 }
 
 #[test]
@@ -128,6 +177,8 @@ fn rsa_oaep() {
         include_bytes!("../../rind/src/high/rsa/rsa8192.der"),
     )
     .unwrap();
+    let ciphertext = key.public_key().encrypt(b"plaintext", b"").unwrap();
+    check_zeroed_on_drop(Box::pin(key.decrypt(ciphertext.as_ref(), b"").unwrap()));
     check_zeroed_on_drop(Box::pin(key));
 }
 
@@ -187,14 +238,23 @@ fn ml_dsa() {
             let signing_key = KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
             check_zeroed_on_drop(Box::pin(signing_key));
         });
+        // Signing keeps its secret polynomials on the heap, and wipes them.
+        let before = ALLOCATIONS.get();
+        let signature =
+            check_scratch_wiped(|| key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap());
+        assert_ne!(ALLOCATIONS.get(), before, "signing scratch left the heap");
+        // The first (uncached) verification allocates nothing.
+        let before = ALLOCATIONS.get();
+        let verify = || {
+            key.public_key()
+                .verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+                .unwrap()
+        };
+        verify();
+        assert_eq!(ALLOCATIONS.get(), before, "uncached verification allocated");
         // The second verification keeps the public expansion. Drop frees
         // it before wiping the whole in-place value.
-        let signature = key.sign(b"", b"message").unwrap();
-        for _ in 0..2 {
-            key.public_key()
-                .verify(b"", b"message", signature.as_ref())
-                .unwrap();
-        }
+        verify();
         check_zeroed_on_drop(Box::pin(key));
     }
     check::<MlDsa44>();
@@ -308,9 +368,12 @@ fn mlkem() {
             .decapsulate(&ciphertext);
         check_zeroed_on_drop(Box::pin(decapsulated));
         let seed = key.to_seed().unwrap();
-        check_zeroed_on_drop(Box::pin(
-            DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap(),
-        ));
+        // A key keeps its decoded public key in a block of its own.
+        check_heap_wiped(|| {
+            let key = DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap();
+            check_zeroed_on_drop(Box::pin(key.public_key().clone()));
+            check_zeroed_on_drop(Box::pin(key));
+        });
         check_zeroed_on_drop(Box::pin(seed));
         check_zeroed_on_drop(Box::pin(key));
     }
@@ -323,9 +386,11 @@ fn mlkem() {
     macro_rules! expanded {
         ($($set:ty),*) => {$(
             let bytes = DecapsulationKey::<$set>::generate().unwrap().to_bytes();
-            check_zeroed_on_drop(Box::pin(
-                DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
-            ));
+            check_heap_wiped(|| {
+                check_zeroed_on_drop(Box::pin(
+                    DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
+                ));
+            });
             check_zeroed_on_drop(Box::pin(bytes));
         )*};
     }
@@ -358,15 +423,15 @@ fn hpke() {
             let (enc, sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             check_zeroed_on_drop(Box::pin(sender));
             check_zeroed_on_drop(Box::pin(
-                Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap(),
+                Recipient::new(suite, &key, &enc, b"info").unwrap(),
             ));
-            // A long message makes the state some CPUs keep for long messages.
+            // No message, however long, leaves state on the heap.
             check_heap_wiped(|| {
                 let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
                 let mut message = vec![0u8; 16384];
                 sender.seal_in_place_append_tag(b"", &mut message).unwrap();
                 check_zeroed_on_drop(Box::pin(sender));
-                let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+                let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
                 recipient.open_in_place(b"", &mut message).unwrap();
                 check_zeroed_on_drop(Box::pin(recipient));
             });
@@ -375,7 +440,7 @@ fn hpke() {
             let (enc, exporter) = Exporter::sender(kdf, key.public_key(), b"info").unwrap();
             check_zeroed_on_drop(Box::pin(exporter));
             check_zeroed_on_drop(Box::pin(
-                Exporter::recipient(kdf, &key, enc.as_ref(), b"info").unwrap(),
+                Exporter::recipient(kdf, &key, &enc, b"info").unwrap(),
             ));
         }
         check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));
@@ -394,8 +459,16 @@ fn hkdf() {
         let info: &[&[u8]] = &[b"info"];
         check_zeroed_on_drop(Box::pin(prk.expand(info, algorithm)));
         check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::hmac::HMAC_SHA256)));
-        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::AES_256_GCM)));
-        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::quic::CHACHA20)));
+        check_zeroed_on_drop(Box::pin(
+            prk.expand(info, PhantomData::<rind::aead::Key<rind::aead::Aes256Gcm>>),
+        ));
+        check_zeroed_on_drop(Box::pin(prk.expand(
+            info,
+            PhantomData::<rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>>,
+        )));
+        check_zeroed_on_drop(Box::pin(
+            prk.expand(info, PhantomData::<rind::aead::RandomizedNonceKey>),
+        ));
         check_zeroed_on_drop(Box::pin(Prk::new(algorithm, &[0xff; 32])));
         check_zeroed_on_drop(Box::pin(prk));
         check_zeroed_on_drop(Box::pin(salt));
@@ -430,68 +503,89 @@ fn pbkdf2() {
     }
 }
 
+/// A key of `A`'s length with every bit set.
+fn aead_key<A: rind::aead::Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() -> A::KeyBytes {
+    [0xff; 32][..A::KEY_LEN].try_into().ok().unwrap()
+}
+
 #[test]
 fn aead() {
-    use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
-        Sealer,
-    };
+    use rind::aead::*;
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
-        assert_eq!(key.algorithm(), algorithm);
+    fn check<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let bytes = aead_key::<A>();
+        let key = Key::<A>::new(&bytes);
         check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
-        // A long message makes the state some CPUs keep for long messages,
-        // such as Zen 5's verified-garbage key context, which a clone copies
-        // into a block of its own.
+        // No message, however long, leaves state on the heap.
         check_heap_wiped(|| {
-            let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+            let key = Key::<A>::new(&bytes);
             let nonce = Nonce::assume_unique_for_key([0; 12]);
-            key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
+            let _ = key
+                .seal_in_place_separate_tag(nonce, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key.clone()));
             check_zeroed_on_drop(Box::pin(key));
         });
-    }
-    check_zeroed_on_drop(Box::pin(RandomizedNonceKey::new(&[0xffu8; 32])));
 
-    // A sealer mid-block, holding unused keystream and a partial block.
-    for algorithm in [&AES_128_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        // A sealer mid-block, holding unused keystream and a partial block.
+        let key = Key::<A>::new(&bytes);
         let nonce = Nonce::assume_unique_for_key([0xff; 12]);
-        let mut sealer = Sealer::new(&key, nonce, &[0xff; 3]).unwrap();
+        let mut sealer = Sealer::new(&key, nonce, &[&[0xff; 3]]).unwrap();
         // 1045 bytes runs x86_64's vector Poly1305 update (from 512 bytes)
         // while still leaving unused keystream and a partial block.
         sealer.update(&mut [0xff; 1045]).unwrap();
         check_zeroed_on_drop(Box::pin(sealer));
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
 
-    use rind::aead::gcm::{self, TagLength};
-    use rind::cipher;
-    for (algorithm, len) in [
-        (&cipher::AES_128, 16),
-        (&cipher::AES_192, 24),
-        (&cipher::AES_256, 32),
-    ] {
-        let key = &[0xffu8; 32][..len];
-        let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
-        check_zeroed_on_drop(Box::pin(key));
+    let randomized = RandomizedNonceKey::new(&[0xffu8; 32]);
+    check_zeroed_on_drop(Box::pin(randomized.clone()));
+    check_zeroed_on_drop(Box::pin(randomized));
+
+    // Its next sequence number is past 0, so it has bits to wipe too.
+    let mut nonces = NonceCounter::new(&[0xff; 12]);
+    nonces.next().unwrap();
+    check_zeroed_on_drop(Box::pin(nonces));
+}
+
+#[test]
+fn aead_gcm() {
+    use rind::aead::gcm::*;
+    use rind::aead::{Aes128Gcm, Aes192Gcm, Aes256Gcm};
+
+    fn check<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let bytes = aead_key::<A>();
+        let key = || Key::<A>::new(&bytes, TagLength::Truncated32);
+        check_zeroed_on_drop(Box::pin(key()));
         check_heap_wiped(|| {
-            let key = &[0xffu8; 32][..len];
-            let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
-            let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
-            key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
+            let key = key();
+            let iv = Iv::assume_unique_for_key(&[0; 12]).unwrap();
+            let _ = key
+                .seal_in_place_separate_tag(iv, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key));
         });
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+}
 
-    use rind::aead::quic::{AES_128, AES_256, CHACHA20, HeaderProtectionKey};
-    for algorithm in [&AES_128, &AES_256, &CHACHA20] {
-        let key = &[0xffu8; 32][..algorithm.key_len()];
-        check_zeroed_on_drop(Box::pin(HeaderProtectionKey::new(algorithm, key).unwrap()));
+#[test]
+fn aead_quic() {
+    use rind::aead::quic::*;
+    use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
+
+    fn check<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        check_zeroed_on_drop(Box::pin(HeaderProtectionKey::<A>::new(&aead_key::<A>())));
     }
+    check::<Aes128Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
 }
 
 #[test]
@@ -558,13 +652,7 @@ fn check_span_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>, at: usize, le
     let addr = Box::into_raw(unsafe { Pin::into_inner_unchecked(value) });
 
     // SAFETY: We obtained `addr` by unwrapping a valid `Box<T>`, so it is aligned and non-null.
-    DROPPING.set(true);
-    UNWIPED.set((0, 0));
-    unsafe {
-        ptr::drop_in_place(addr);
-    }
-    DROPPING.set(false);
-    let (unwiped, size) = UNWIPED.get();
+    let ((), unwiped, size) = frees_unwiped(|| unsafe { ptr::drop_in_place(addr) });
     assert_eq!(
         unwiped, 0,
         "the drop freed heap blocks it did not wipe, the last {size} bytes"

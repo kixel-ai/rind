@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.RsaOaepLoad
+public import Rind.Aarch64.OaepLoad
 import Rind.Aarch64.VgCallSail
 import Rind.Aarch64.VgReady
 import all Rind.VgAudit.Artifacts.Rsa.AArch64

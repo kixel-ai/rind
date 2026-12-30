@@ -1,7 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::SetOf;
 #[cfg(feature = "ml-dsa")]
 use super::{Error, OctetString, Parser, Tag, Type};
 
@@ -28,22 +27,6 @@ asn1_struct! {
 
 asn1_enum! {
     Version ::= INTEGER { two_prime(0), multi(1) }
-}
-
-// PKCS#8 v2, RFC5958
-asn1_struct! {
-    OneAsymmetricKey ::= SEQUENCE {
-        version                   Pkcs8Version,
-        privateKeyAlgorithm       AlgorithmIdentifier REF,
-        privateKey                OCTET STRING,
-        // skipped, as aws-lc does
-        attributes [0]            SetOf REF,
-        publicKey [1]             BIT STRING
-    }
-}
-
-asn1_enum! {
-    Pkcs8Version ::= INTEGER { Pkcs8v1(0), Pkcs8v2(1) }
 }
 
 asn1_struct! {
@@ -90,7 +73,7 @@ asn1_struct! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::high::asn1::{Any, Error, Null, OctetString, Parser, Type, oid};
+    use crate::high::asn1::{Any, Error, Null, Parser, Type, oid};
 
     #[test]
     fn parse_public_key() {
@@ -111,56 +94,6 @@ mod tests {
         assert_eq!(key.encoded_len(), data.len());
         truncation_check::<RSAPrivateKey<'_>>(data);
         roundtrip_check::<RSAPrivateKey<'_>>(data);
-    }
-
-    #[test]
-    fn parse_pkcs8_key() {
-        let data = include_bytes!("testdata/nistp256-p8.bin");
-        truncation_check::<OneAsymmetricKey<'_>>(data);
-        roundtrip_check::<OneAsymmetricKey<'_>>(data);
-
-        let key = OneAsymmetricKey::parse(&mut Parser::new(data)).unwrap();
-        assert_eq!(key.version, Pkcs8Version::Pkcs8v1);
-        assert_eq!(key.privateKeyAlgorithm.algorithm, oid::id_ecPublicKey);
-        assert_eq!(
-            key.privateKeyAlgorithm.parameters,
-            Some(Any::ObjectId(oid::id_prime256v1.clone()))
-        );
-
-        truncation_check::<EcPrivateKey<'_>>(key.privateKey.octets);
-        roundtrip_check::<EcPrivateKey<'_>>(key.privateKey.octets);
-    }
-
-    #[test]
-    fn parse_pkcs8_v2_key() {
-        let data = include_bytes!("testdata/ed25519-p8v2.bin");
-        truncation_check::<OneAsymmetricKey<'_>>(data);
-        roundtrip_check::<OneAsymmetricKey<'_>>(data);
-
-        let key = OneAsymmetricKey::parse(&mut Parser::new(data)).unwrap();
-        assert_eq!(key.version, Pkcs8Version::Pkcs8v2);
-        assert_eq!(key.privateKeyAlgorithm.algorithm, oid::id_ed25519);
-        assert_eq!(key.privateKeyAlgorithm.parameters, None,);
-
-        truncation_check::<OctetString<'_>>(key.privateKey.octets);
-        roundtrip_check::<OctetString<'_>>(key.privateKey.octets);
-    }
-
-    #[test]
-    fn parse_pkcs8_v2_key_with_attributes() {
-        // RFC 8410's example.
-        let data = hex::decode(
-            "3072020101300506032b657004220420d4ee72dbf913584ad5b6d8f1f769f8ad3afe7c28cbf1d4fbe097a8\
-             8f44755842a01f301d060a2a864886f70d01090914310f0c0d437572646c652043686169727381210019bf\
-             44096984cdfe8541bac167dc3b96c85086aa30b6b6cb0c5c38ad703166e1",
-        )
-        .unwrap();
-        truncation_check::<OneAsymmetricKey<'_>>(&data);
-        roundtrip_check::<OneAsymmetricKey<'_>>(&data);
-
-        let key = OneAsymmetricKey::from_bytes(&data).unwrap();
-        assert!(key.attributes.0.is_some());
-        assert_eq!(key.publicKey.0.as_ref().unwrap().as_octets().len(), 32);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 module
 public import Rind.X86_64.RsaBytes
--- BEGIN rsa_vg
+-- COPY-BEGIN assembly
 public import Rind.X86_64.VgRsa
--- END rsa_vg
+-- COPY-END assembly
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -25,7 +25,7 @@ namespace rind.x86_64
 
 open rind.x86_64.rsa
 
--- BEGIN rsa_vg
+-- COPY-BEGIN assembly
 /-! ## `VG.Spec.Rsa`'s encodings, as rind's -/
 
 theorem vg_os2ip_map_bv (l : List U8) : VG.Spec.Rsa.os2ip (l.map (·.bv)) = beNat l :=
@@ -110,7 +110,7 @@ theorem vg_toWords_wordsNat (l : List U64) : VG.Spec.Rsa.toWords (wordsNat l) l.
       rw [show 64 * (i + 1) = 64 + 64 * i by ring, pow_add, ← Nat.div_div_eq_div_mul]
       congr 1
       rw [Nat.add_mul_div_left _ _ (by norm_num), Nat.div_eq_of_lt (by simpa using a.hBounds), Nat.zero_add]
--- END rsa_vg
+-- COPY-END assembly
 
 /-! ## `to_bytes_fixed` and `from_secret_bytes` -/
 
@@ -218,7 +218,7 @@ theorem to_bytes_fixed_spec {N : Usize} (self : low.posint.PosInt N) (out : Slic
   exact to_bytes_fixed_loop_spec self out out.len hN _ rfl (by simp) out
     ⟨rfl, rfl, by simp [beNat, leNat, Nat.mod_one]⟩
 
--- BEGIN secret bytes
+-- COPY-BEGIN signing
 /-- Setting word `q` adds its change, at its place. -/
 theorem wordsNat_set (l : List U64) (q : Nat) (v : U64) (hq : q < l.length) :
     wordsNat (l.set q v) + l[q].val * 2 ^ (64 * q) = wordsNat l + v.val * 2 ^ (64 * q) := by
@@ -331,8 +331,8 @@ theorem from_secret_bytes_loop2_spec {N : Usize} (bytes : Slice U8) (len : Usize
       ring
   · exact ⟨hend, hstart, rfl, hinv⟩
 
--- END secret bytes
--- BEGIN rsa_vg
+-- COPY-END signing
+-- COPY-BEGIN assembly
 /-- `from_secret_bytes` reads big-endian bytes no wider than its words as the
 number they encode, in `⌈len / 8⌉` words. -/
 theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
@@ -348,12 +348,12 @@ theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
     { start := 0#usize, «end» := Slice.len bytes } rfl (by simp)
     { words := Array.repeat 128#usize 0#u64, used := 0#usize }
     (by rw [Array.repeat_val, wordsNat_replicate_zero]; simp [beNat, leNat]) as ⟨r1, hu, hv⟩
-  unfold core.num.Usize.div_ceil
+  rw [div_ceil_eq]
   simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, hv⟩
   rw [UScalar.ofNatCore_val_eq]
   simp
--- END rsa_vg
+-- COPY-END assembly
 
 /-- The modulus's length in bytes is RFC 8017's `k`. -/
 theorem modulus_len_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key) :
@@ -372,7 +372,7 @@ theorem lt_octetLen (N x : Nat) (hx : x < N) : x < 256 ^ octetLen N := by
     _ ≤ 2 ^ (8 * octetLen N) := Nat.pow_le_pow_right (by norm_num) (by unfold octetLen; omega)
     _ = 256 ^ octetLen N := by rw [pow_mul]; norm_num
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- `RsaIfma::check`'s CPU check returns, whichever features it finds. -/
 def IfmaCheckReturns : Prop := ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok t
 
@@ -550,7 +550,7 @@ theorem public_op_ifma_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv k
     · rw [lowWords, wordsNat_take_mod, hmv', hs5, hs4v, he, Nat.mod_eq_of_lt (lt_trans hR hNw)]
   · exfalso; omega
 
--- END x86_64
+-- COPY-END x86_64
 
 /-- RSAVP1: `public_op` raises `c` to the public exponent modulo the
 modulus, or refuses a `c` not below it. -/
@@ -595,7 +595,7 @@ theorem public_op_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key)
         wordsNat (lowWords c c.used) := by
       simp only [lowWords]; rw [wordsNat_take_mod, hcw]
       exact Nat.mod_eq_of_lt (lt_trans hlt hNR)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     -- With the exponent 65537 and a 2048-, 3072-, or 4096-bit modulus, on a
     -- CPU with AVX-512 IFMA, pyca/verified-garbage's public operation.
     step with modulus_len_bytes_spec key hinv as ⟨kb, hkb⟩
@@ -607,7 +607,7 @@ theorem public_op_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key)
       apply WP.spec_mono (public_op_ifma_spec key hinv ifma he' hk' _ (by rw [hcw]; exact hlt))
       rintro r ⟨m, rfl, hmu, hmv⟩
       exact ⟨hlt, hmu, by rw [hmv, hcw]⟩
-    -- END x86_64
+    -- COPY-END x86_64
     step with key_montifier_spec key hk as ⟨pi, hpi⟩
     subst hpi
     -- Otherwise, square-and-multiply.
@@ -671,7 +671,7 @@ theorem public_op_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv 
   have hsz1 := Nat.size_le.mpr hNw
   have hsz2 := Nat.lt_size.mpr htop
   have hk1024 : out.length ≤ 1024 := by rw [hout, octetLen]; omega
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   -- With the exponent 65537 and a 2048-, 3072-, or 4096-bit modulus, on a
   -- CPU with AVX-512 IFMA, pyca/verified-garbage's public operation.
   step with rsa_ifma_check_spec k key.e hifma as ⟨o, ho⟩
@@ -684,7 +684,7 @@ theorem public_op_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv 
     rw [hN] at hr
     rw [he']
     exact ⟨hl, hr⟩
-  -- END x86_64
+  -- COPY-END x86_64
   -- Otherwise, `public_op` on the number `x` encodes.
   have hxl : x.val.length ≤ 1024 := by have : x.length = x.val.length := rfl; omega
   step with posint_from_bytes_spec x (beNat_lt_8192 _ hxl) as ⟨r, c, hr, hcu, hcz, hcv, _⟩

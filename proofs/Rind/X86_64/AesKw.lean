@@ -1,6 +1,7 @@
 module
 public import Rind.AesKw
 public import Rind.PanicFree
+public import Rind.Loop
 public import Rind.X86_64.AesCipher
 public import Rind.X86_64.CtEqual
 @[expose] public section
@@ -57,7 +58,7 @@ theorem dec_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : low.x86_64.aes.
     low.x86_64.aes.AesDecKey.decrypt_block k b ⦃ out => bvs out.val = aesBlockDecrypt alg key (bvs b.val) ⦄ := by
   rw [aes_decrypt alg key k hk b, WP.spec_ok, store_bytes]; rfl
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- `expand_copy` passes `AesKey::new` its key unchanged. -/
 theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
     mid.aes.expand_copy n key = low.x86_64.aes.AesKey.new key := by
@@ -85,7 +86,7 @@ theorem enc_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (
     low.x86_64.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   rw [← expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   exact expand_key_mode_spec h alg key hk
--- END assembly
+-- COPY-END assembly
 
 /-- The KEK holds the key bytes `kek`, which `alg` sizes. -/
 def KekIs (alg : Algorithm) (kek : List (BitVec 8)) (self : mid.aes_kw.AesKek) : Prop :=
@@ -152,10 +153,8 @@ theorem wrap_pass_loop_spec {alg : Algorithm} {key : List (BitVec 8)} {aes : mid
       subst ho
       step*
       step with enc_bytes hk a2 as ⟨out, hout⟩
-      have h8 : (8#usize : Usize).val ≤ out.to_slice.length := by simp
-      simp only [lift, bind_ok, core.slice.Slice.first_chunk, core.slice.Slice.last_chunk, h8,
-        core.option.Option.unwrap, Result.ofOption]
-      simp only [↓reduceDIte, bind_ok]
+      rw [rind.Loop.take_array (by simp)]
+      simp only [rind.Loop.drop_array (show (8#usize : Usize).val + (8#usize : Usize).val = (16#usize : Usize).val from rfl)]
       step*
       have hi : it.start.val < n := by omega
       have hl : s2.length = n := by simp [s2_post, hn]
@@ -182,7 +181,7 @@ theorem wrap_pass_loop_spec {alg : Algorithm} {key : List (BitVec 8)} {aes : mid
       rw [← hf, this, Nat.sub_self, List.range'_zero, List.foldl_nil]
   · exact ⟨hs, he, hn, ht, rfl⟩
 
--- Private, since `AesGcmAny` proves the same under this name and `Axioms` imports both.
+-- Private, since `AesGcmAny` proves the same under this name.
 private theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
   have := x.hBounds
   rcases System.Platform.numBits_eq with h | h <;> simp only [UScalarTy.numBits, h] at this <;> omega
@@ -283,10 +282,8 @@ theorem unwrap_pass_loop_spec {alg : Algorithm} {key : List (BitVec 8)} {aes : l
       have ht1' : (1#u64 : U64).val ≤ t.val := by simp; omega
       step as ⟨t1, ht1⟩
       step with dec_bytes hk b as ⟨b1, hb1⟩
-      have h8 : (8#usize : Usize).val ≤ b1.to_slice.length := by simp
-      simp only [lift, bind_ok, core.slice.Slice.first_chunk, core.slice.Slice.last_chunk, h8,
-        core.option.Option.unwrap, Result.ofOption]
-      simp only [↓reduceDIte, bind_ok]
+      rw [rind.Loop.take_array_copy (by simp)]
+      simp only [rind.Loop.drop_array (show (8#usize : Usize).val + (8#usize : Usize).val = (16#usize : Usize).val from rfl)]
       step*
       have hi2' : i2.val = n - 1 - it.start.val := by simp only [Slice.len_val] at hi1; omega
       have hl : s2.length = n := by simp [s2_post, hn]
@@ -947,15 +944,16 @@ theorem kek_unwrap_padded_spec (h : RunsAes) (hheld : low.entry.Entry.assert_hel
       simp only [core.result.Result.unwrap, bind_ok]
       step with dec_bytes hdk arr as ⟨blk, hblk⟩
       step*
-      subst key2 s2
-      have h8' : (8#usize : Usize).val ≤ blk.to_slice.length := by simp
-      simp only [core.slice.Slice.first_chunk, h8', ↓reduceDIte, core.option.Option.unwrap, Result.ofOption,
-        bind_ok, WP.spec_ok]
-      refine ⟨by rw [s1_post1]; simp [hk8], ?_⟩
+      rcases r1 with aiv | ⟨⟩
+      swap
+      · exact absurd s2_post1 r1_post
+      obtain ⟨haiv, -⟩ := r1_post
+      simp only [bind_ok, WP.spec_ok]
+      refine ⟨by rw [key2_post, s1_post1]; simp [hk8], ?_⟩
       have h1 : (bvs wrapped.val).length / 8 - 1 = 1 := by rw [hwl, hw16]
       simp only [kwpDec, h1, ite_true]
-      rw [← harr, ← hblk, s1_post]
-      simp [bvs, List.map_take, List.map_drop]
+      rw [← harr, ← hblk, key2_post, s1_post, haiv, s2_post]
+      simp [bvs, List.slice, List.map_take, List.map_drop]
     · rename_i h8k
       have hk8 : key.length ≠ 8 := by
         intro h'; apply h8k; apply UScalar.eq_of_val_eq; rw [Slice.len_val, h']; rfl
@@ -982,12 +980,9 @@ theorem kek_unwrap_padded_spec (h : RunsAes) (hheld : low.entry.Entry.assert_hel
   · rintro ⟨key1, aiv⟩ ⟨hl1, hdec⟩
     simp only at hl1 hdec
     simp only [Std.uncurry]
-    have h4 : (4#usize : Usize).val ≤ aiv.to_slice.length := by simp
-    simp only [lift, bind_ok, core.slice.Slice.last_chunk, core.option.Option.unwrap,
-      Result.ofOption, opaque_u64]
-    rw [dite_eq_left_of_eq_true (eq_true h4)]
-    simp only [bind_ok]
-    set a := Std.Array.from (List.drop (aiv.to_slice.length - (4#usize : Usize).val) aiv.to_slice.val) _ with ha
+    rw [rind.Loop.drop_array (show (4#usize : Usize).val + (4#usize : Usize).val = (8#usize : Usize).val from rfl)]
+    simp only [lift, bind_ok, opaque_u64]
+    set a : Std.Array U8 4#usize := Std.Array.from (aiv.val.drop (4#usize : Usize).val) _ with ha
     set claimed := core.convert.num.FromU64U32.from (core.num.U32.from_be_bytes a) with hclaimed
     step as ⟨bad, hbad, hbad'⟩
     step as ⟨i12, hi12⟩

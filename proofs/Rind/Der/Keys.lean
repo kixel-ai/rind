@@ -297,13 +297,6 @@ theorem octets_spec (p : high.asn1.Parser) (tag : U8) :
   step with take_spec p tag as ⟨r, p1, h1⟩
   rcases r with ⟨tg, body⟩ | e <;> simp_all [Reads]
 
-theorem setof_spec (p : high.asn1.Parser) (tag : U8) :
-    high.asn1.SetOf.Insts.RindHighAsn1Type.parse_with_tag p tag
-      ⦃ x => Reads (readTlv tag) (·.elements.val) p.input.val x ⦄ := by
-  unfold high.asn1.SetOf.Insts.RindHighAsn1Type.parse_with_tag
-  step with take_spec p tag as ⟨r, p1, h1⟩
-  rcases r with ⟨tg, body⟩ | e <;> simp_all [Reads]
-
 theorem bits_spec (p : high.asn1.Parser) (tag : U8) :
     high.asn1.BitString.Insts.RindHighAsn1Type.parse_with_tag p tag
       ⦃ x => Reads (readBits tag) (·.octets.val) p.input.val x ⦄ := by
@@ -337,6 +330,28 @@ theorem null_spec (p : high.asn1.Parser) :
     · simp [core.slice.Slice.is_empty, Slice.length, hb, Reads, readNull, h1]
   · simp_all [Reads, readNull]
 
+/-- `ObjectId::from_contents`: at most 16 octets, kept as given. -/
+theorem from_contents_spec (body : Slice U8) :
+    high.asn1.ObjectId.from_contents body ⦃ r => match r with
+      | .Ok o => body.val.length ≤ 16 ∧ o = mkOid body.val
+      | .Err _ => ¬ body.val.length ≤ 16 ⦄ := by
+  unfold high.asn1.ObjectId.from_contents
+  step as ⟨s, back, hs, hback⟩
+  simp only [core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeToUsizeSlice.get_mut]
+  have hsl : s.val = List.replicate 16 0#u8 := by simp [hs]
+  by_cases hl : body.val.length ≤ 16
+  · have hl' : (Slice.len body).val ≤ s.length := by simp [Slice.length, hsl, hl]
+    simp only [hl', ↓reduceIte, bind_ok, core.slice.Slice.copy_from_slice]
+    have hslen : s.val.length = 16 := by simp [hsl]
+    have hc : ∀ h, (Slice.from (List.take body.val.length s.val) h).len = body.len := by
+      intro h; apply UScalar.eq_of_val_eq; simp [hslen, hl]
+    simp [hback, Array.from_slice]
+    simp only [hc, ↓reduceIte, bind_ok]
+    simp [hslen]
+    exact ⟨hl, (mkOid_eq hl _ _ (by rw [Array.from_val, hsl, setSlice_zeros hl]) (by simp)).symm⟩
+  · have hl' : ¬ body.val.length ≤ s.val.length := by simp [hsl, hl]
+    simp [hl', hl]
+
 theorem oid_spec (p : high.asn1.Parser) :
     high.asn1.Type.parse.default high.asn1.ObjectId.Insts.RindHighAsn1Type p
       ⦃ x => Reads readOid id p.input.val x ⦄ := by
@@ -346,21 +361,8 @@ theorem oid_spec (p : high.asn1.Parser) :
   rcases r with ⟨tg, body⟩ | e
   · simp only at h1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step as ⟨s, back, hs, hback⟩
-    simp only [core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeToUsizeSlice.get_mut]
-    have hsl : s.val = List.replicate 16 0#u8 := by simp [hs]
-    by_cases hl : body.val.length ≤ 16
-    · have hl' : (Slice.len body).val ≤ s.length := by simp [Slice.length, hsl, hl]
-      simp only [hl', ↓reduceIte, bind_ok, core.slice.Slice.copy_from_slice]
-      have hslen : s.val.length = 16 := by simp [hsl]
-      simp [hback, Array.from_slice, Reads, readOid, h1, hl]
-      have hc : ∀ h, (Slice.from (List.take body.val.length s.val) h).len = body.len := by
-        intro h; apply UScalar.eq_of_val_eq; simp [hslen, hl]
-      simp only [hc, ↓reduceIte, bind_ok]
-      simp [hslen]
-      exact mkOid_eq hl _ _ (by rw [Array.from_val, hsl, setSlice_zeros hl]) (by simp)
-    · have hl' : ¬ body.val.length ≤ s.val.length := by simp [hsl, hl]
-      simp [hl', Reads, readOid, h1, hl]
+    step with from_contents_spec body as ⟨r, hr⟩
+    rcases r <;> simp_all [Reads, readOid]
   · simp_all [Reads, readOid]
 
 theorem int_spec (p : high.asn1.Parser) :
@@ -456,22 +458,6 @@ theorem algid_spec (p : high.asn1.Parser) :
     · simp_all [Reads, readAlgId]
   · simp_all [Reads, readAlgId]
 
-theorem ctx_implicit_spec {T α : Type} (ID : U8) (inst : high.asn1.Type T)
-    (R : List U8 → Option (α × List U8)) (f : T → α) (tag : U8) (p : high.asn1.Parser)
-    (hi : inst.parse_with_tag p tag ⦃ x => Reads R f p.input.val x ⦄) :
-    high.asn1.Context.Insts.RindHighAsn1Type.parse_with_tag ID false inst p tag
-      ⦃ x => Reads (readCtx tag R) (fun c => Option.map f c.1) p.input.val x ⦄ := by
-  unfold high.asn1.Context.Insts.RindHighAsn1Type.parse_with_tag
-  simp only [high.asn1.Parser.peek_tag, core.slice.Slice.first, bind_ok]
-  rcases hp : p.input.val with _ | ⟨b, l⟩
-  · simp [Reads, readCtx, hp]
-  · by_cases hb : tag = b
-    · subst hb
-      simp [List.head?, high.asn1.Tag.acceptable]
-      step with hi as ⟨r, p1, h1⟩
-      rcases r <;> simp_all [Reads, readCtx]
-    · simp [List.head?, high.asn1.Tag.acceptable, hb, Reads, readCtx, Ne.symm hb, hp]
-
 theorem ctx_explicit_spec {T α : Type} (ID : U8) (inst : high.asn1.Type T)
     (R : List U8 → Option (α × List U8)) (f : T → α) (tag : U8) (p : high.asn1.Parser)
     (hi : ∀ q : high.asn1.Parser, inst.parse q ⦃ x => Reads R f q.input.val x ⦄) :
@@ -510,28 +496,6 @@ theorem ctx_tag_ecpk_pub :
   unfold high.asn1.Context.Insts.RindHighAsn1Type.TAG
   simp [high.asn1.Tag.context, high.asn1.Tag.CONTEXT_SPECIFIC, high.asn1.Tag.CONSTRUCTED, lift]
   decide
-
-theorem ctx_tag_oak_attrs :
-    high.asn1.Context.Insts.RindHighAsn1Type.TAG 0#u8 false high.asn1.SetOf.Insts.RindHighAsn1Type
-      = ok 0xa0#u8 := by
-  unfold high.asn1.Context.Insts.RindHighAsn1Type.TAG
-  simp only [high.asn1.Tag.context, high.asn1.Tag.constructed, high.asn1.Tag.CONTEXT_SPECIFIC,
-    high.asn1.Tag.CONSTRUCTED, high.asn1.SetOf.Insts.RindHighAsn1Type.TAG, high.asn1.Tag.SET, lift,
-    bind_ok, Bool.false_eq_true, ↓reduceIte]
-  split
-  · simp_all +decide
-  · simp +decide
-
-theorem ctx_tag_oak_pub :
-    high.asn1.Context.Insts.RindHighAsn1Type.TAG 1#u8 false high.asn1.BitString.Insts.RindHighAsn1Type
-      = ok 0x81#u8 := by
-  unfold high.asn1.Context.Insts.RindHighAsn1Type.TAG
-  simp only [high.asn1.Tag.context, high.asn1.Tag.constructed, high.asn1.Tag.CONTEXT_SPECIFIC,
-    high.asn1.Tag.CONSTRUCTED, high.asn1.BitString.Insts.RindHighAsn1Type.TAG,
-    high.asn1.Tag.BIT_STRING, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  split
-  · simp_all +decide
-  · simp +decide
 
 theorem into_usize_loop_spec (c : Slice U8) (it : core.ops.range.Range Usize) (v : Usize)
     (hs : it.start.val ≤ c.val.length) (he : it.end.val = c.val.length)
@@ -656,34 +620,6 @@ theorem readEnum_eq {vals : List Nat} (hv : ∀ n ∈ vals, n < 2) {l c t : List
       exact hne _ _ (by rw [this])
     · rfl
 
-theorem pkcs8ver_spec (p : high.asn1.Parser) :
-    high.asn1.Type.parse.default high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type p
-      ⦃ x => Reads (readEnum [0, 1])
-        (fun v => match v with | .Pkcs8v1 => 0 | .Pkcs8v2 => 1) p.input.val x ⦄ := by
-  simp only [high.asn1.Type.parse.default, high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.TAG,
-    bind_ok, high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.parse_with_tag]
-  have hi := integer_parse_spec p
-  simp only [high.asn1.Integer.Insts.RindHighAsn1Type.TAG] at hi
-  step with hi as ⟨r, p1, h1⟩
-  rcases r with i | e
-  · simp only at h1
-    have he := readEnum_eq (vals := [0, 1]) (by simp) h1
-    have hm := readInt_minimal h1
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with into_usize_spec i as ⟨r2, h2⟩
-    rcases r2 with v | e
-    · obtain ⟨hn, hv⟩ := h2
-      simp only [bind_ok]
-      split <;> rename_i hval <;> simp_all [Reads]
-    · have : ¬ (isNeg i.twos_complement.val = false ∧ beNat i.twos_complement.val ∈ [0, 1]) := by
-        rintro ⟨hn, hc⟩
-        have hs := small_int hm hn (by simp at hc; omega)
-        rcases h2 with h2 | h2
-        · rw [hn] at h2; exact Bool.false_ne_true h2
-        · rw [hs] at h2; simp at h2
-      simp_all [Reads]
-  · simp_all [Reads, readEnum]
-
 theorem ecver_spec (p : high.asn1.Parser) :
     high.asn1.Type.parse.default high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type p
       ⦃ x => Reads (readEnum [1]) (fun _ => 1) p.input.val x ⦄ := by
@@ -760,49 +696,6 @@ theorem ecpk_parse_spec (p : high.asn1.Parser) :
       · simp_all [Reads, readEcPkT]
     · simp_all [Reads, readEcPkT]
   · simp_all [Reads, readEcPkT]
-
-/-- What rind keeps of a `OneAsymmetricKey`. -/
-def oakV (k : high.asn1.pkix.OneAsymmetricKey) : OakV :=
-  ⟨match k.version with | .Pkcs8v1 => 0 | .Pkcs8v2 => 1, k.privateKeyAlgorithm.algorithm,
-    k.privateKeyAlgorithm.parameters.map anyV, k.privateKey.octets.val,
-    k.attributes.1.map (·.elements.val), k.publicKey.1.map (·.octets.val)⟩
-
-theorem oak_parse_spec (p : high.asn1.Parser) :
-    high.asn1.Type.parse.default high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type p
-      ⦃ x => Reads readOakT oakV p.input.val x ⦄ := by
-  simp only [high.asn1.Type.parse.default,
-    high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.TAG, high.asn1.Tag.SEQUENCE, bind_ok]
-  simp only [high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.parse_with_tag,
-    high.asn1.Parser.descend]
-  step with take_spec p 48#u8 as ⟨x1, h1⟩
-  obtain ⟨r, p1⟩ := x1
-  rcases r with ⟨tg, body⟩ | e
-  · simp only at h1
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.asn1.Parser.new]
-    step with pkcs8ver_spec { input := body } as ⟨r2, p2, h2⟩
-    rcases r2 with v | e
-    · step with algid_spec p2 as ⟨r3, p3, h3⟩
-      rcases r3 with ai | e
-      · step with octets_default_spec p3 as ⟨r4, p4, h4⟩
-        rcases r4 with o | e
-        · simp only [high.asn1.Type.parse.default, ctx_tag_oak_attrs, bind_ok]
-          step with ctx_implicit_spec 0#u8 high.asn1.SetOf.Insts.RindHighAsn1Type (readTlv 0xa0#u8)
-            (·.elements.val) 0xa0#u8 p4 (setof_spec p4 0xa0#u8) as ⟨r5, p5, h5⟩
-          rcases r5 with c | e
-          · obtain ⟨co, u⟩ := c
-            simp only [ctx_tag_oak_pub, bind_ok]
-            step with ctx_implicit_spec 1#u8 high.asn1.BitString.Insts.RindHighAsn1Type
-              (readBits 0x81#u8) (·.octets.val) 0x81#u8 p5 (bits_spec p5 0x81#u8) as ⟨r6, p6, h6⟩
-            rcases r6 with pb | e
-            · obtain ⟨po, u'⟩ := pb
-              rcases hp6 : p6.input.val with _ | ⟨y, ys⟩ <;>
-                simp_all [high.asn1.Parser.check_end, high.asn1.Parser.left, Reads, readOakT, oakV]
-            · simp_all [Reads, readOakT]
-          · simp_all [Reads, readOakT]
-        · simp_all [Reads, readOakT]
-      · simp_all [Reads, readOakT]
-    · simp_all [Reads, readOakT]
-  · simp_all [Reads, readOakT]
 
 /-- What rind keeps of a `SubjectPublicKeyInfo`. -/
 def spkiV (k : high.asn1.pkix.SubjectPublicKeyInfo) :
@@ -944,6 +837,258 @@ theorem rsa_priv_parse_spec (p : high.asn1.Parser) :
     · simp_all [Reads, readRsaPrivT]
   · simp_all [Reads, readRsaPrivT]
 
+/-! ## The slice cursor
+
+`asn1::der`'s functions, which `spki` and `pkcs8` read their containers with,
+make of their input what the same readers do. -/
+
+theorem read_octet_string_spec (input : Slice U8) :
+    high.asn1.der.read_octet_string input ⦃ x => Takes (readTlv 4#u8) (·.val) input.val x ⦄ := by
+  simp only [high.asn1.der.read_octet_string, high.asn1.Tag.OCTET_STRING]
+  exact read_tlv_spec 4#u8 input
+
+theorem read_seq_spec (input : Slice U8) :
+    high.asn1.der.read_seq input ⦃ x => Takes (readTlv 48#u8) (·.val) input.val x ⦄ := by
+  simp only [high.asn1.der.read_seq, high.asn1.Tag.SEQUENCE]
+  exact read_tlv_spec 48#u8 input
+
+theorem end_eq (rest : Slice U8) :
+    high.asn1.der.end rest = ok (if rest.val = [] then .Ok () else .Err .UnexpectedTrailingData) := by
+  unfold high.asn1.der.end
+  rcases h : rest.val with _ | ⟨b, t⟩ <;> simp [core.slice.Slice.is_empty, Slice.length, h]
+
+theorem read_bit_string_spec (tag : U8) (input : Slice U8) :
+    high.asn1.der.read_bit_string tag input
+      ⦃ x => Takes (readBits tag) (·.val) input.val x ⦄ := by
+  unfold high.asn1.der.read_bit_string
+  step with read_tlv_spec tag input as ⟨r, h⟩
+  rcases r with ⟨c, rest⟩ | e
+  · simp only [Takes] at h
+    rcases hc : c.val with _ | ⟨b, t⟩
+    · simp [split_first_nil hc, core.option.Option.ok_or, Takes, readBits, h, hc]
+    · obtain ⟨s, hs, hsv⟩ := split_first_cons hc
+      by_cases hb : b.val = 0 <;>
+        simp [hs, core.option.Option.ok_or, Takes, readBits, h, hc, hb, hsv]
+  · simp_all [Takes, readBits]
+
+theorem read_int_spec (input : Slice U8) :
+    high.asn1.der.read_int input ⦃ x => Takes readInt (·.val) input.val x ⦄ := by
+  simp only [high.asn1.der.read_int, high.asn1.Tag.INTEGER]
+  step with read_tlv_spec 2#u8 input as ⟨r, h⟩
+  rcases r with ⟨c, rest⟩ | e
+  · simp only [Takes] at h
+    rcases hc : c.val with _ | ⟨a, _ | ⟨b, t⟩⟩
+    · simp [split_first_nil hc, core.option.Option.ok_or, Takes, readInt, h, hc, minimalInt]
+    · obtain ⟨s, hs, hsv⟩ := split_first_cons hc
+      simp [hs, core.option.Option.ok_or, core.slice.Slice.first, hsv, Takes, readInt, h, hc,
+        minimalInt]
+    · obtain ⟨s, hs, hsv⟩ := split_first_cons hc
+      have hi : high.asn1.der.sign_octet b = ok (if b.val < 128 then 0#u8 else 255#u8) := by
+        unfold high.asn1.der.sign_octet
+        by_cases hb : b.val < 128 <;> simp [hb]
+      have ha : a = (if b.val < 128 then 0#u8 else 255#u8) ↔
+          a.val = (if b.val < 128 then 0 else 255) := by
+        constructor
+        · rintro rfl; split_ifs <;> rfl
+        · intro h; apply UScalar.eq_of_val_eq; rw [h]; split_ifs <;> rfl
+      by_cases hc' : a.val = (if b.val < 128 then 0 else 255) <;>
+        simp [hs, core.option.Option.ok_or, core.slice.Slice.first, hsv, hi, ha, hc', Takes, readInt,
+          h, hc, minimalInt]
+  · simp_all [Takes, readInt]
+
+theorem read_oid_spec (input : Slice U8) :
+    high.asn1.der.read_oid input ⦃ x => Takes readOid id input.val x ⦄ := by
+  simp only [high.asn1.der.read_oid, high.asn1.Tag.OBJECT_ID]
+  step with read_tlv_spec 6#u8 input as ⟨r, h⟩
+  rcases r with ⟨c, rest⟩ | e
+  · simp only [Takes] at h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with from_contents_spec c as ⟨r, hr⟩
+    rcases r <;> simp_all [Takes, readOid]
+  · simp_all [Takes, readOid]
+
+theorem read_any_spec (input : Slice U8) :
+    high.asn1.der.read_any input ⦃ x => Takes readAny anyV input.val x ⦄ := by
+  simp only [high.asn1.der.read_any, high.asn1.Tag.NULL, high.asn1.Tag.BIT_STRING]
+  rcases hp : input.val with _ | ⟨b, l⟩
+  · simp [split_first_nil hp, core.option.Option.ok_or, Takes, readAny]
+  · obtain ⟨s, hs, hsv⟩ := split_first_cons hp
+    simp [hs, core.option.Option.ok_or]
+    split
+    · step with read_tlv_spec 5#u8 input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e
+      · rcases hc : c.val with _ | ⟨x, t⟩ <;>
+          simp_all +decide [Takes, readAny, readNull, anyV]
+      · simp_all +decide [Takes, readAny, readNull]
+    · step with read_int_spec input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e <;> simp_all +decide [Takes, readAny, anyV]
+    · step with read_octet_string_spec input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e <;> simp_all +decide [Takes, readAny, anyV]
+    · step with read_bit_string_spec 3#u8 input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e <;> simp_all +decide [Takes, readAny, anyV]
+    · step with read_oid_spec input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e <;> simp_all +decide [Takes, readAny, anyV]
+    · have e5 : b ≠ 5#u8 := by rintro rfl; simp_all +decide
+      have e2 : b ≠ 2#u8 := by rintro rfl; simp_all +decide
+      have e4 : b ≠ 4#u8 := by rintro rfl; simp_all +decide
+      have e3 : b ≠ 3#u8 := by rintro rfl; simp_all +decide
+      have e6 : b ≠ 6#u8 := by rintro rfl; simp_all +decide
+      simp [Takes, readAny, e5, e2, e4, e3, e6]
+
+/-- What rind keeps of an `AlgorithmIdentifier`. -/
+def algV (a : high.asn1.der.Algorithm) : high.asn1.ObjectId × Option AnyV :=
+  (a.oid, a.parameters.map anyV)
+
+theorem read_algorithm_spec (input : Slice U8) :
+    high.asn1.der.read_algorithm input ⦃ x => Takes readAlgId algV input.val x ⦄ := by
+  unfold high.asn1.der.read_algorithm
+  step with read_seq_spec input as ⟨r, h⟩
+  rcases r with ⟨body, after⟩ | e
+  · simp only [Takes] at h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with read_oid_spec body as ⟨r, h2⟩
+    rcases r with ⟨o, rest⟩ | e
+    · simp only [Takes] at h2
+      rcases hr : rest.val with _ | ⟨y, ys⟩
+      · simp_all [core.slice.Slice.is_empty, Slice.length, Takes, readAlgId, readOptAny, algV]
+      · simp [hr]
+        step with read_any_spec rest as ⟨r, h3⟩
+        rcases r with ⟨a, rest'⟩ | e
+        · simp only [bind_ok, end_eq]
+          rcases hr' : rest'.val with _ | ⟨z, zs⟩ <;>
+            simp_all [Takes, readAlgId, readOptAny, algV]
+        · simp_all [Takes, readAlgId, readOptAny]
+    · simp_all [Takes, readAlgId]
+  · simp_all [Takes, readAlgId]
+
+theorem spki_read_spec (der : Slice U8) :
+    high.spki.parse der ⦃ r => match r with
+      | .Ok (a, k) => readSpki der.val = some (algV a, k.val)
+      | .Err _ => readSpki der.val = none ⦄ := by
+  simp only [high.spki.parse, high.asn1.Tag.BIT_STRING]
+  step with read_seq_spec der as ⟨r, h⟩
+  rcases r with ⟨body, after⟩ | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with read_algorithm_spec body as ⟨r, h2⟩
+    rcases r with ⟨a, rest⟩ | e
+    · simp only [bind_ok]
+      step with read_bit_string_spec 3#u8 rest as ⟨r, h3⟩
+      rcases r with ⟨k, rest'⟩ | e
+      · simp only [bind_ok, end_eq]
+        rcases hr' : rest'.val with _ | ⟨z, zs⟩ <;> rcases ha : after.val with _ | ⟨y, ys⟩ <;>
+          simp_all [Takes, readSpki, whole, readSpkiT]
+      · simp_all [Takes, readSpki, whole, readSpkiT]
+    · simp_all [Takes, readSpki, whole, readSpkiT]
+  · simp_all [Takes, readSpki, whole, readSpkiT]
+
+theorem attributes_eq : high.pkcs8.ATTRIBUTES = 0xa0#u8 := by
+  simp only [high.pkcs8.ATTRIBUTES, high.asn1.Tag.CONTEXT_SPECIFIC, high.asn1.Tag.CONSTRUCTED]
+  decide
+
+theorem public_key_eq : high.pkcs8.PUBLIC_KEY = 0x81#u8 := by
+  simp only [high.pkcs8.PUBLIC_KEY, high.asn1.Tag.CONTEXT_SPECIFIC]
+  decide
+
+theorem read_version_spec (input : Slice U8) :
+    high.pkcs8.read_version input
+      ⦃ x => Takes (readEnum [0, 1]) (fun v2 => if v2 then 1 else 0) input.val x ⦄ := by
+  unfold high.pkcs8.read_version
+  step with read_int_spec input as ⟨r, h⟩
+  rcases r with ⟨c, rest⟩ | e
+  · simp only [Takes] at h
+    have hm := readInt_minimal h
+    rcases hc : c.val with _ | ⟨b, t⟩
+    · simp [hc, minimalInt] at hm
+    · obtain ⟨s, hs, hsv⟩ := split_first_cons hc
+      by_cases hb : 1 < b.val
+      · have h0 : ¬ (b.val = 0 ∨ b.val = 1) := by omega
+        rcases t with _ | ⟨y, ys⟩ <;>
+          simp [hs, core.option.Option.ok_or, hb, Takes, readEnum, h, hc, h0]
+      · have hb' : b.val = 0 ∨ b.val = 1 := by omega
+        rcases t with _ | ⟨y, ys⟩
+        · rcases hb' with h0 | h1
+          · have : b = 0#u8 := UScalar.eq_of_val_eq h0
+            simp_all [core.option.Option.ok_or, core.slice.Slice.is_empty, Slice.length, Takes, readEnum]
+          · have : b = 1#u8 := UScalar.eq_of_val_eq h1
+            simp_all [core.option.Option.ok_or, core.slice.Slice.is_empty, Slice.length, Takes, readEnum]
+        · simp [hs, core.option.Option.ok_or, hb, core.slice.Slice.is_empty, Slice.length, hsv, Takes,
+            readEnum, h, hc]
+  · simp_all [Takes, readEnum]
+
+theorem skip_attributes_spec (input : Slice U8) :
+    high.pkcs8.skip_attributes input ⦃ r => match r with
+      | .Ok rest => ∃ ats, readCtx 0xa0#u8 (readTlv 0xa0#u8) input.val = some (ats, rest.val)
+      | .Err _ => readCtx 0xa0#u8 (readTlv 0xa0#u8) input.val = none ⦄ := by
+  unfold high.pkcs8.skip_attributes
+  simp only [attributes_eq, core.slice.Slice.first, bind_ok]
+  rcases hp : input.val with _ | ⟨b, l⟩
+  · simp [readCtx, hp]
+  · by_cases hb : b = 0xa0#u8
+    · subst hb
+      simp only [List.head?_cons, ↓reduceIte]
+      step with read_tlv_spec 0xa0#u8 input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e <;> simp_all [Takes, readCtx]
+    · simp [hb, readCtx, hp]
+
+theorem read_public_key_spec (input : Slice U8) :
+    high.pkcs8.read_public_key input ⦃ r => match r with
+      | .Ok pub => readCtx 0x81#u8 (readBits 0x81#u8) input.val = some (pub.map (·.val), [])
+      | .Err _ => ∀ pub, readCtx 0x81#u8 (readBits 0x81#u8) input.val ≠ some (pub, []) ⦄ := by
+  unfold high.pkcs8.read_public_key
+  simp only [public_key_eq, core.slice.Slice.first, bind_ok]
+  rcases hp : input.val with _ | ⟨b, l⟩
+  · simp [readCtx]
+  · by_cases hb : b = 0x81#u8
+    · subst hb
+      simp only [List.head?_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      step with read_bit_string_spec 0x81#u8 input as ⟨r, h⟩
+      rcases r with ⟨c, rest⟩ | e
+      · rcases hr : rest.val with _ | ⟨y, ys⟩ <;> simp_all [end_eq, Takes, readCtx]
+      · simp_all [Takes, readCtx]
+    · have hb' : ¬ b.val = (0x81#u8).val := fun h => hb (UScalar.eq_of_val_eq h)
+      simp [hb, readCtx]
+
+/-- What rind keeps of a `OneAsymmetricKey` whose attributes, which it skips,
+are `ats`. -/
+def keyV (k : high.pkcs8.Key) (ats : Option (List U8)) : OakV :=
+  ⟨if k.v2 then 1 else 0, k.algorithm.oid, k.algorithm.parameters.map anyV, k.private_key.val,
+    ats, k.public_key.map (·.val)⟩
+
+theorem pkcs8_read_spec (der : Slice U8) :
+    high.pkcs8.read der ⦃ r => match r with
+      | .Ok k => ∃ ats, readOak der.val = some (keyV k ats)
+      | .Err _ => readOak der.val = none ⦄ := by
+  unfold high.pkcs8.read
+  step with read_seq_spec der as ⟨r, h⟩
+  rcases r with ⟨body, after⟩ | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with read_version_spec body as ⟨r, h1⟩
+    rcases r with ⟨v2, r1⟩ | e
+    · simp only [bind_ok]
+      step with read_algorithm_spec r1 as ⟨r, h2⟩
+      rcases r with ⟨a, r2⟩ | e
+      · simp only [bind_ok]
+        step with read_octet_string_spec r2 as ⟨r, h3⟩
+        rcases r with ⟨key, r3⟩ | e
+        · simp only [bind_ok]
+          step with skip_attributes_spec r3 as ⟨r, h4⟩
+          rcases r with r4 | e
+          · obtain ⟨ats, h4⟩ := h4
+            simp only [bind_ok]
+            step with read_public_key_spec r4 as ⟨r, h5⟩
+            rcases r with pub | e
+            · simp only [bind_ok, end_eq]
+              rcases ha : after.val with _ | ⟨y, ys⟩ <;>
+                simp_all [Takes, readOak, whole, readOakT, algV, keyV]
+            · simp only at h5
+              rcases hc : readCtx 0x81#u8 (readBits 0x81#u8) r4.val with _ | ⟨pb, _ | ⟨z, zs⟩⟩ <;>
+                simp_all [Takes, readOak, whole, readOakT, algV]
+          · simp_all [Takes, readOak, whole, readOakT, algV]
+        · simp_all [Takes, readOak, whole, readOakT, algV]
+      · simp_all [Takes, readOak, whole, readOakT]
+    · simp_all [Takes, readOak, whole, readOakT]
+  · simp_all [Takes, readOak, whole, readOakT]
+
 /-! ## Key decoders -/
 
 theorem into_key_err (e : error.KeyFormatError) :
@@ -1007,12 +1152,6 @@ theorem same_any_spec (a b : Option high.asn1.Any) :
   · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
   · step with oid_eq_spec as ⟨r, hr⟩; simp [hr]
 
-theorem pkcs8_version_eq (a : high.asn1.pkix.Pkcs8Version) :
-    high.asn1.pkix.Pkcs8Version.Insts.CoreCmpPartialEqPkcs8Version.eq a .Pkcs8v1 =
-      ok (match a with | .Pkcs8v1 => true | .Pkcs8v2 => false) := by
-  cases a <;> simp [high.asn1.pkix.Pkcs8Version.Insts.CoreCmpPartialEqPkcs8Version.eq,
-    high.asn1.pkix.Pkcs8Version.read_discriminant]
-
 theorem oid_clone_spec (o : high.asn1.ObjectId) :
     high.asn1.ObjectId.Insts.CoreCloneClone.clone o ⦃ o' => o' = o ⦄ := by
   unfold high.asn1.ObjectId.Insts.CoreCloneClone.clone
@@ -1029,23 +1168,30 @@ def decodePkcs8 (algs : List high.asn1.ObjectId) (params : Option AnyV) (l : Lis
     if (k.version = 0 → k.pub = none) ∧ k.alg ∈ algs ∧ k.params = params then some k else none
   | none => none
 
+theorem pkcs8_parse_spec (der : Slice U8) :
+    high.pkcs8.Key.parse der ⦃ r => match r with
+      | .Ok k => ∃ ats, readOak der.val = some (keyV k ats)
+      | .Err _ => readOak der.val = none ⦄ := by
+  unfold high.pkcs8.Key.parse
+  step with pkcs8_read_spec der as ⟨r, hr⟩
+  rcases r with k | e
+  · simpa using hr
+  · simpa [error.Error.Insts.CoreConvertFromKeyFormatError.from] using hr
+
 theorem pkcs8_decode_spec (slice : Slice U8) (algorithms : Slice high.asn1.ObjectId)
     (parameters : Option high.asn1.Any) :
     high.pkcs8.Key.decode slice algorithms parameters ⦃ r => match r with
-      | .Ok k => decodePkcs8 algorithms.val (parameters.map anyV) slice.val = some (oakV k)
+      | .Ok k => ∃ ats, decodePkcs8 algorithms.val (parameters.map anyV) slice.val = some (keyV k ats)
       | .Err _ => decodePkcs8 algorithms.val (parameters.map anyV) slice.val = none ⦄ := by
   unfold high.pkcs8.Key.decode
-  step with decode_key_reads high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type readOakT oakV
-    slice rfl (oak_parse_spec _) as ⟨r, hr⟩
+  step with pkcs8_parse_spec slice as ⟨r, hr⟩
   rcases r with k | e
-  · have hd : readOak slice.val = some (oakV k) := hr
-    obtain ⟨kv, ⟨ka, kp⟩, kk, ⟨o, u⟩, ⟨o1, u1⟩⟩ := k
-    cases u
-    cases u1
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, pkcs8_version_eq]
-    cases kv <;> cases o1 <;>
+  · obtain ⟨ats, hd⟩ := hr
+    obtain ⟨v2, ⟨ka, kp⟩, kk, pub⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    cases v2 <;> cases pub <;>
       simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
-    any_goals (simp [decodePkcs8, hd, oakV]; done)
+    on_goal 2 => simp [decodePkcs8, hd, keyV]
     all_goals
       step with is_one_of_spec ka algorithms.val algorithms rfl as ⟨b, hb⟩
       subst hb
@@ -1054,11 +1200,10 @@ theorem pkcs8_decode_spec (slice : Slice U8) (algorithms : Slice high.asn1.Objec
         step with same_any_spec kp parameters as ⟨r, hr⟩
         subst_vars
         by_cases hp : r.map anyV = parameters.map anyV
-        · simp [hp, decodePkcs8, hd, oakV, hm]
-        · simp [hp, decodePkcs8, hd, oakV, hm]
-      · simp [hm, decodePkcs8, hd, oakV]
-  · have hd : readOak slice.val = none := hr
-    simp [decodePkcs8, hd]
+        · simp [hp, decodePkcs8, hd, keyV, hm]
+        · simp [hp, decodePkcs8, hd, keyV, hm]
+      · simp [hm, decodePkcs8, hd, keyV]
+  · simp [decodePkcs8, hr]
 
 /-- `sec1::decode`: an `ECPrivateKey` naming `curve` or no curve, as its
 private key's octets and its public key's, if it has one. -/
@@ -1111,16 +1256,14 @@ theorem sec1_decode_pkcs8_spec (der : Slice U8) (curve : high.asn1.ObjectId) :
   have hs : s.val = [ecPublicKeyOid] := by rw [s_post, hoi]; rfl
   rw [hs, hoi1] at hr
   rcases r with k | e
-  · obtain ⟨kv, ka, kk, ⟨o, u⟩, ⟨o1, u1⟩⟩ := k
-    cases u
-    cases u1
+  · obtain ⟨ats, hr⟩ := hr
+    obtain ⟨v2, ka, kk, o1⟩ := k
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rcases o1 with _ | pb
-    · simp [high.pkcs8.Key.v1_private_key, high.pkcs8.Key.private_key,
-        high.asn1.OctetString.as_octets]
-      step with sec1_decode_spec kk.octets curve as ⟨r2, hr2⟩
-      rcases r2 with d | e2 <;> simp_all [decodeSec1Pkcs8, oakV, anyV]
-    · simp_all [high.pkcs8.Key.v1_private_key, decodeSec1Pkcs8, oakV, anyV,
+    · simp [high.pkcs8.Key.v1_private_key]
+      step with sec1_decode_spec kk curve as ⟨r2, hr2⟩
+      rcases r2 with d | e2 <;> simp_all [decodeSec1Pkcs8, keyV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, decodeSec1Pkcs8, keyV, anyV,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · simp_all [decodeSec1Pkcs8, anyV]
 
@@ -1138,12 +1281,9 @@ theorem spki_decode_spec (der : Slice U8) (algorithms : Slice high.asn1.ObjectId
       | .Ok s => decodeSpki algorithms.val (parameters.map anyV) der.val = some s.val
       | .Err _ => decodeSpki algorithms.val (parameters.map anyV) der.val = none ⦄ := by
   unfold high.spki.decode
-  step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
-    spkiV der rfl (spki_parse_spec _) as ⟨r, hr⟩
-  rcases r with k | e
-  · have hd : readSpki der.val = some (spkiV k) := hr
-    obtain ⟨⟨ka, kp⟩, kb⟩ := k
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  step with spki_read_spec der as ⟨r, hd⟩
+  rcases r with ⟨⟨ka, kp⟩, kb⟩ | e
+  · simp only at hd
     step with is_one_of_spec ka algorithms.val algorithms rfl as ⟨b, hb⟩
     subst hb
     by_cases hm : ka ∈ algorithms.val
@@ -1151,11 +1291,11 @@ theorem spki_decode_spec (der : Slice U8) (algorithms : Slice high.asn1.ObjectId
       step with same_any_spec kp parameters as ⟨r, hr⟩
       subst hr
       by_cases hp : kp.map anyV = parameters.map anyV
-      · simp [hp, decodeSpki, hd, spkiV, hm, high.asn1.BitString.as_octets]
-      · simp [hp, decodeSpki, hd, spkiV, hm, error.Error.Insts.CoreConvertFromKeyFormatError.from]
-    · simp [hm, decodeSpki, hd, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · have hd : readSpki der.val = none := hr
-    simp [decodeSpki, hd]
+      · simp [hp, decodeSpki, hd, algV, hm]
+      · simp [hp, decodeSpki, hd, algV, hm, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [hm, decodeSpki, hd, algV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp only at hd
+    simp [decodeSpki, hd, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 /-- `rsa::pkcs1_components`: an `RSAPublicKey`'s modulus and public exponent,
 neither negative. -/
@@ -1322,16 +1462,14 @@ theorem pkcs8_private_components_spec (bytes : Slice U8) :
   have hs : s.val = [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] := by rw [s_post]; rfl
   rw [hs] at hr
   rcases r with k | e
-  · obtain ⟨kv, ka, kk, ⟨o, u⟩, ⟨o1, u1⟩⟩ := k
-    cases u
-    cases u1
+  · obtain ⟨ats, hr⟩ := hr
+    obtain ⟨v2, ka, kk, o1⟩ := k
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rcases o1 with _ | pb
-    · simp [high.pkcs8.Key.v1_private_key, high.pkcs8.Key.private_key,
-        high.asn1.OctetString.as_octets]
-      step with private_components_spec kk.octets as ⟨r2, hr2⟩
-      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponents, oakV, anyV]
-    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponents, oakV, anyV,
+    · simp [high.pkcs8.Key.v1_private_key]
+      step with private_components_spec kk as ⟨r2, hr2⟩
+      rcases r2 with c | e2 <;> simp_all [pkcs8PrivateComponents, keyV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, pkcs8PrivateComponents, keyV, anyV,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · simp_all [pkcs8PrivateComponents, anyV]
 
@@ -1823,24 +1961,34 @@ theorem ml_dsa_parse_spec (p : high.asn1.Parser) :
         have e48 : b ≠ 48#u8 := by rintro rfl; simp_all +decide
         simp_all [Reads, readMlDsa]
 
-/-- RFC 8410's inner OCTET STRING is a second, complete DER document. -/
+/-- `pkcs8::decode_curve`: a PKCS#8 document of RFC 8410's algorithm `oid`,
+with absent parameters, whose private key is a second, complete DER document,
+an OCTET STRING: its octets, and the public key's, if there is one. -/
+def decodeCurve (oid : high.asn1.ObjectId) (l : List U8) : Option (List U8 × Option (List U8)) :=
+  match decodePkcs8 [oid] none l with
+  | some k => (whole (readTlv 4#u8) k.key).map (·, k.pub)
+  | none => none
+
 theorem decode_curve_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
-    high.pkcs8.decode_curve der oid ⦃ _ => True ⦄ := by
+    high.pkcs8.decode_curve der oid ⦃ r => match r with
+      | .Ok (k, pub) => decodeCurve oid der.val = some (k.val, pub.map (·.val))
+      | .Err _ => decodeCurve oid der.val = none ⦄ := by
   unfold high.pkcs8.decode_curve
-  step as ⟨s, _⟩
-  step with pkcs8_decode_spec der s none as ⟨r, _⟩
+  step as ⟨s, hs⟩
+  step with pkcs8_decode_spec der s none as ⟨r, hr⟩
+  have h : s.val = [oid] := by rw [hs]; rfl
+  rw [h] at hr
   rcases r with k | e
-  · obtain ⟨kv, ka, kk, ⟨attrs, u⟩, ⟨pub, u'⟩⟩ := k
-    cases u
-    cases u'
-    cases pub <;>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.pkcs8.Key.into_parts,
-        high.asn1.BitString.as_octets, high.asn1.OctetString.as_octets, uncurry_apply_pair]
-    all_goals
-      step with decode_key_reads high.asn1.OctetString.Insts.RindHighAsn1Type (readTlv 4#u8)
-        (·.octets.val) kk.octets rfl (octets_default_spec _) as ⟨r2, _⟩
-      rcases r2 <;> simp
-  · simp
+  · obtain ⟨ats, hr⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.pkcs8.Key.into_parts,
+      uncurry_apply_pair, high.pkcs8.read_curve_private_key]
+    step with read_octet_string_spec k.private_key as ⟨r2, h2⟩
+    rcases r2 with ⟨c, rest⟩ | e
+    · simp only [bind_ok, end_eq]
+      rcases hc : rest.val with _ | ⟨y, ys⟩ <;>
+        simp_all [decodeCurve, keyV, Takes, whole, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp_all [decodeCurve, keyV, Takes, whole, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp_all [decodeCurve]
 
 theorem ml_dsa_decode_pkcs8_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
     high.signature.ml_dsa.decode_pkcs8 der oid ⦃ r => match r with
@@ -1852,16 +2000,12 @@ theorem ml_dsa_decode_pkcs8_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
   have h : s.val = [oid] := by rw [hs]; rfl
   rw [h] at hr
   rcases r with k | e
-  · obtain ⟨kv, ka, kk, ⟨attrs, u⟩, ⟨pub, u'⟩⟩ := k
-    cases u
-    cases u'
-    cases pub <;>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.pkcs8.Key.into_parts,
-        high.asn1.BitString.as_octets, high.asn1.OctetString.as_octets, uncurry_apply_pair]
-    all_goals
-      step with decode_key_reads high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type readMlDsa mlDsaV
-        kk.octets rfl (ml_dsa_parse_spec _) as ⟨r2, hr2⟩
-      rcases r2 <;> simp_all [decodeMlDsa, oakV]
+  · obtain ⟨ats, hr⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.pkcs8.Key.into_parts,
+      uncurry_apply_pair]
+    step with decode_key_reads high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type readMlDsa mlDsaV
+      k.private_key rfl (ml_dsa_parse_spec _) as ⟨r2, hr2⟩
+    rcases r2 <;> simp_all [decodeMlDsa, keyV]
   · simp_all [decodeMlDsa]
 
 /-- Inner DER bytes, independent of the outer PKCS#8 version and attributes. -/

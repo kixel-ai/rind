@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.GhashFold
+public import Rind.Core.Num
 import Rind.Aes
 @[expose] public section
 
@@ -60,30 +61,44 @@ theorem xor_spec (a b : Pair) :
 abbrev Multiples := Std.Array Pair 16#usize
 
 /-- Collect the four single-bit multiples. -/
-private def seed (j : Nat) (acc v : BitVec 128) : List Usize → BitVec 128
+private def seed (j : Nat) (acc v : BitVec 128) : List Nat → BitVec 128
   | [] => acc
-  | i :: is => seed j (if i.val = j then v else acc) (next v) is
+  | i :: is => seed j (if i = j then v else acc) (next v) is
 
-private theorem seed_spec (is : List Usize) (v : Pair) (a : Multiples)
-    (hb : ∀ i ∈ is, i.val < 16) :
-    Ssse3Table.new_loop0 ⟨is⟩ v a ⦃ m =>
-      ∀ j < 16, block m.val[j]! = seed j (block a.val[j]!) (block v) is ⦄ := by
+private theorem seed_spec (v : Pair) (a : Multiples) :
+    Ssse3Table.new_loop0 ⟨0#usize, 4#usize⟩ v a ⦃ m =>
+      ∀ j < 16, block m.val[j]! = seed j (block a.val[j]!) (block v) [8, 4, 2, 1] ⦄ := by
   unfold Ssse3Table.new_loop0
-  apply loop.spec_decr_nat (fun x => x.1.rest.length)
-    (fun x => (∀ i ∈ x.1.rest, i.val < 16) ∧ ∀ j < 16,
-      seed j (block x.2.2.val[j]!) (block x.2.1) x.1.rest = seed j (block a.val[j]!) (block v) is)
-  · rintro ⟨⟨_ | ⟨i, rest⟩⟩, w, m⟩ ⟨hi, hm⟩ <;> simp only at hi hm ⊢
-    · simp only [Ssse3Table.new_loop0.body,
-        core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next, bind_ok, uncurry_apply_pair, WP.spec_ok]
-      exact hm
-    · simp only [Ssse3Table.new_loop0.body, core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next,
-        bind_ok, List.forall_mem_cons] at hi ⊢
+  apply loop.spec_decr_nat (fun x => 4 - x.1.start.val)
+    (fun x => x.1.end.val = 4 ∧ x.1.start.val ≤ 4 ∧ ∀ j < 16,
+      seed j (block x.2.2.val[j]!) (block x.2.1) ([8, 4, 2, 1].drop x.1.start.val) =
+        seed j (block a.val[j]!) (block v) [8, 4, 2, 1])
+  · rintro ⟨it, w, m⟩ ⟨he, hs, hm⟩
+    simp only at he hs hm ⊢
+    unfold Ssse3Table.new_loop0.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      have hnb : it.start.val < System.Platform.numBits := by
+        rcases System.Platform.numBits_eq with h | h <;> omega
+      step as ⟨i1, hi1, _⟩
+      have hi : [8, 4, 2, 1].drop it.start.val = i1.val :: [8, 4, 2, 1].drop it'.start.val ∧ i1.val < 16 := by
+        have : it.start.val < 4 := by omega
+        rw [hi1, hst]
+        generalize it.start.val = n at this ⊢
+        interval_cases n <;> decide
       step*
-      refine ⟨hi.2, ?_, by simp⟩
+      refine ⟨by rw [hen]; exact he, by omega, ?_, by omega⟩
       intro j hj
-      rw [← hm j hj, seed, a_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), v1_post]
+      rw [← hm j hj, hi.1, seed, a_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), v1_post]
       split <;> rfl
-  · exact ⟨hb, fun _ _ => rfl⟩
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      intro j hj
+      rw [← hm j hj, show it.start.val = 4 by omega]
+      rfl
+  · exact ⟨rfl, by simp, fun _ _ => rfl⟩
 
 /-- The multiple selected by a nibble, with the x⁰ coefficient at bit 3. -/
 def multiple (h : BitVec 128) (i : Nat) : BitVec 128 :=
@@ -123,7 +138,8 @@ private theorem sums_spec (h : BitVec 128) (a : Multiples)
       have hl : ready it.start.val i2.val := by rw [hi2, UScalar.val_and, hi1]; exact hleft
       have hlb : i2.val < 16 := by unfold ready at hl; omega
       step as ⟨l, hll⟩
-      simp only [core.num.Usize.wrapping_neg, bind_ok]
+      rw [rind.usize_zero_sub, show lift (⟨-it.start.bv⟩ : Usize) = ok ⟨-it.start.bv⟩ from rfl]
+      simp only [bind_ok]
       step as ⟨i4, hi4, _⟩
       have hr : ready it.start.val i4.val := by
         rw [hi4, UScalar.val_and]
@@ -156,69 +172,68 @@ private theorem sums_spec (h : BitVec 128) (a : Multiples)
 def bytes (v : Pair) : List U8 :=
   (core.num.U64.to_le_bytes v.val[0]!).val ++ (core.num.U64.to_le_bytes v.val[1]!).val
 
-private abbrev Half := core.array.iter.IntoIter U8 8#usize
-private abbrev Chain := core.iter.adapters.chain.Chain Half Half
-private abbrev halfIter := core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator U8 8#usize
-
-private def pending (c : Chain) : List U8 :=
-  (c.first.map (·.rest)).getD [] ++ c.second.rest
-
-private theorem chain_next (c : Chain) :
-    ∃ o c', core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next
-      halfIter halfIter c = ok (o, c') ∧
-      pending c = o.toList ++ pending c' ∧ (o = none → pending c = []) := by
-  rcases c with ⟨_ | ⟨_ | ⟨b, bs⟩⟩, ⟨_ | ⟨d, ds⟩⟩⟩ <;>
-    simp [core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next,
-      core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next, pending]
-
-private theorem column_spec (j : Usize) (hj : j.val < 16) (c : Chain)
-    (hs : (pending c).length = 16) (t : Ssse3Table) :
-    Ssse3Table.new_loop2_loop0 ⟨c, 0#usize⟩ t j ⦃ out =>
+private theorem column_spec (j : Usize) (hj : j.val < 16) (hi lo : Std.Array U8 8#usize) (t : Ssse3Table) :
+    Ssse3Table.new_loop2_loop0 ⟨0#usize, 8#usize⟩ t j hi lo ⦃ out =>
       ∀ i < 16, ∀ k < 16, out.val[i]!.val[k]! =
-        if j.val = k then (pending c)[i]! else t.val[i]!.val[k]! ⦄ := by
+        if j.val = k then (hi.val ++ lo.val)[i]! else t.val[i]!.val[k]! ⦄ := by
   unfold Ssse3Table.new_loop2_loop0
-  apply loop.spec_decr_nat (fun x => (pending x.1.iter).length)
-    (fun x => x.1.count.val ≤ 16 ∧ pending x.1.iter = (pending c).drop x.1.count.val ∧
-      ∀ i < 16, ∀ k < 16, x.2.val[i]!.val[k]! =
-        if j.val = k ∧ i < x.1.count.val then (pending c)[i]! else t.val[i]!.val[k]!)
-  · rintro ⟨⟨it, n⟩, rows⟩ ⟨hn, hi, hr⟩
-    simp only at hn hi hr ⊢
-    obtain ⟨o, it', hnext, hp, he⟩ := chain_next it
+  have hl8 : hi.val.length = 8 := hi.property
+  have ll8 : lo.val.length = 8 := lo.property
+  apply loop.spec_decr_nat (fun x => 8 - x.1.start.val)
+    (fun x => x.1.end.val = 8 ∧ x.1.start.val ≤ 8 ∧ ∀ i < 16, ∀ k < 16, x.2.val[i]!.val[k]! =
+      if j.val = k ∧ (i < x.1.start.val ∨ 8 ≤ i ∧ i < 8 + x.1.start.val) then (hi.val ++ lo.val)[i]!
+        else t.val[i]!.val[k]!)
+  · rintro ⟨it, rows⟩ ⟨he, hs, hr⟩
+    simp only at he hs hr ⊢
     unfold Ssse3Table.new_loop2_loop0.body
-    simp only [core.iter.adapters.enumerate.IteratorEnumerate.next,
-      hnext, bind_ok, uncurry_apply_pair]
-    cases o with
-    | none =>
-      have h := congrArg List.length (hi.symm.trans (he rfl))
-      simp only [List.length_drop, hs, List.length_nil] at h
-      simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
-      intro i hi k hk
-      simp only [hr i hi k hk, show i < n.val by omega, and_true]
-    | some b =>
-      have h := congrArg List.length (hi.symm.trans hp)
-      simp only [List.length_drop, hs, List.length_append, Option.toList_some, List.length_singleton] at h
-      have hlt : n.val < 16 := by omega
-      step*
-      have hnl : n.val < (pending c).length := by omega
-      have hc := hi.symm.trans hp
-      rw [List.drop_eq_getElem_cons hnl, Option.toList_some, List.singleton_append,
-        List.cons.injEq] at hc
-      refine ⟨by omega, by rw [x_post, hc.2], ?_, by simp [hp]⟩
-      intro i hi k hk
-      rw [index_mut_back_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), x_post]
-      split
-      · rename_i hi'
-        subst i
-        rw [a1_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega),
-          getElem!_pos (pending c) n.val hnl, hc.1]
-        simp only [Nat.lt_succ_self, and_true]
-        split
-        · rfl
-        · rw [a_post, ← getElem!_pos, hr _ hlt k hk, ite_eq_right (by omega)]
-      · rw [hr i hi k hk]
-        congr 1
-        apply propext
-        omega
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      have h8 : it.start.val < 8 := by omega
+      step as ⟨h, hh⟩
+      step with Array.index_mut_usize_spec rows it.start (by simp; omega) as ⟨r, back, hr1, hback⟩
+      step as ⟨r1, hr1'⟩
+      step as ⟨l, hl⟩
+      step as ⟨i3, hi3⟩
+      step with Array.index_mut_usize_spec (back r1) i3 (by simp; omega) as ⟨q, back', hq, hback'⟩
+      step as ⟨q1, hq1⟩
+      refine ⟨by rw [hen]; exact he, by omega, ?_, by omega⟩
+      have hh' : (hi.val ++ lo.val)[it.start.val]! = h := by
+        rw [List.getElem!_append_left _ _ _ (by omega), hh, getElem!_pos]
+      have hl' : (hi.val ++ lo.val)[it.start.val + 8]! = l := by
+        rw [List.getElem!_append_right _ _ _ (by omega), hl, getElem!_pos _ _ (by omega)]
+        simp [hl8]
+      intro i hi' k hk
+      have hrow (i) (hi : i < 16) : (back r1).val[i]! = if it.start.val = i then r1 else rows.val[i]! := by
+        rw [hback, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
+      rw [hback', Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), hi3]
+      by_cases e : it.start.val + 8 = i
+      · subst e
+        rw [ite_eq_left rfl, hq1, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), hl']
+        by_cases ek : j.val = k
+        · rw [ite_eq_left ek, ite_eq_left ⟨ek, by omega⟩]
+        · rw [ite_eq_right ek, ite_eq_right (by tauto), hq, ← getElem!_pos, hi3, hrow _ (by omega),
+            ite_eq_right (by omega), hr _ (by omega) k hk, ite_eq_right (by tauto)]
+      · rw [ite_eq_right e, hrow i hi']
+        by_cases e2 : it.start.val = i
+        · subst e2
+          rw [ite_eq_left rfl, hr1', Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), hh']
+          by_cases ek : j.val = k
+          · rw [ite_eq_left ek, ite_eq_left ⟨ek, by omega⟩]
+          · rw [ite_eq_right ek, ite_eq_right (by tauto), hr1, ← getElem!_pos, hr _ hi' k hk,
+              ite_eq_right (by tauto)]
+        · rw [ite_eq_right e2, hr i hi' k hk]
+          congr 1
+          apply propext
+          omega
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      intro i hi' k hk
+      rw [hr i hi' k hk]
+      congr 1
+      apply propext
+      omega
   · simp
 
 /-- Each column is the little-endian byte representation of one multiple. -/
@@ -227,41 +242,36 @@ def TableFor (h : BitVec 128) (t : Ssse3Table) : Prop :=
 
 private theorem transpose_spec (h : BitVec 128) (a : Multiples)
     (ha : ∀ j < 16, block a.val[j]! = multiple h j) (t : Ssse3Table) :
-    Ssse3Table.new_loop2 ⟨⟨a.val⟩, 0#usize⟩ t ⦃ out => TableFor h out ⦄ := by
+    Ssse3Table.new_loop2 ⟨0#usize, 16#usize⟩ a t ⦃ out => TableFor h out ⦄ := by
   unfold Ssse3Table.new_loop2
-  apply loop.spec_decr_nat (fun x => x.1.iter.rest.length)
-    (fun x => x.1.count.val ≤ 16 ∧ x.1.iter.rest = a.val.drop x.1.count.val ∧
-      ∀ j < x.1.count.val, ∀ i < 16, x.2.val[i]!.val[j]! = (bytes a.val[j]!)[i]!)
-  · rintro ⟨⟨⟨_ | ⟨v, vs⟩⟩, n⟩, rows⟩ ⟨hn, hv, hr⟩ <;> simp only at hn hv hr ⊢
-    · have h' := congrArg List.length hv
-      simp at h'
-      simp only [Ssse3Table.new_loop2.body, core.iter.adapters.enumerate.IteratorEnumerate.next,
-        core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next, bind_ok, uncurry_apply_pair, WP.spec_ok]
-      exact fun j hj => ⟨_, ha j hj, hr j (by omega)⟩
-    · have h' := congrArg List.length hv
-      simp at h'
-      have hlt : n.val < 16 := by omega
-      rw [List.drop_eq_getElem_cons (by simp; omega), List.cons.injEq] at hv
-      simp only [Ssse3Table.new_loop2.body, core.iter.adapters.enumerate.IteratorEnumerate.next,
-        core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next, bind_ok, uncurry_apply_pair]
-      step as ⟨n', hn'⟩
-      step as ⟨lo, hlo⟩
+  apply loop.spec_decr_nat (fun x => 16 - x.1.start.val)
+    (fun x => x.1.end.val = 16 ∧ x.1.start.val ≤ 16 ∧
+      ∀ j < x.1.start.val, ∀ i < 16, x.2.val[i]!.val[j]! = (bytes a.val[j]!)[i]!)
+  · rintro ⟨it, rows⟩ ⟨he, hs, hr⟩
+    simp only at he hs hr ⊢
+    unfold Ssse3Table.new_loop2.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      step as ⟨v, hv⟩
       step as ⟨hi, hhi⟩
-      simp only [lift, bind_ok, Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter,
-        core.iter.traits.iterator.Iterator.chain.default, core.iter.traits.iterator.Iterator.enumerate.trait_default,
-        core.iter.traits.iterator.Iterator.enumerate.default]
-      let col : Chain := ⟨some ⟨(core.num.U64.to_le_bytes lo).val⟩, ⟨(core.num.U64.to_le_bytes hi).val⟩⟩
-      step with column_spec n hlt col (by simp [pending, col]) rows as ⟨out, hout⟩
-      refine ⟨by omega, by rw [hn', hv.2], ?_, by simp⟩
+      step as ⟨lo, hlo⟩
+      simp only [lift, bind_ok]
+      step with column_spec it.start (by omega) (core.num.U64.to_le_bytes hi) (core.num.U64.to_le_bytes lo) rows
+        as ⟨out, hout⟩
+      refine ⟨by rw [hen]; exact he, by omega, ?_, by omega⟩
       intro j hj i hi'
       rw [hout i hi' j (by omega)]
       split
       · rename_i e
         subst j
-        rw [getElem!_pos a.val n.val (by simp; omega), ← hv.1, bytes, getElem!_pos v.val 0 (by simp),
-          getElem!_pos v.val 1 (by simp), ← hlo, ← hhi]
-        rfl
+        rw [getElem!_pos a.val it.start.val (by simp; omega), ← hv, bytes, getElem!_pos v.val 0 (by simp),
+          getElem!_pos v.val 1 (by simp), ← hhi, ← hlo]
       · exact hr j (by omega) i hi'
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+      subst ho
+      simp only [WP.spec_ok]
+      exact fun j hj => ⟨_, ha j hj, hr j (by omega)⟩
   · simp
 
 /-- Rust's constructor transposes exactly the sixteen four-bit multiples
@@ -273,9 +283,7 @@ theorem table_new_spec (h : Std.Array U8 16#usize) (cpu : low.x86_64.cpu.HaveSss
   step as ⟨i, hi⟩
   step as ⟨i1, _, hi1⟩
   step as ⟨i2, hi2⟩
-  simp only [Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter, bind_ok, Std.Array.make_val,
-    core.iter.traits.iterator.Iterator.enumerate.trait_default, core.iter.traits.iterator.Iterator.enumerate.default]
-  step with seed_spec [8#usize, 4#usize, 2#usize, 1#usize] _ _ (by simp) as ⟨a, ha⟩
+  step with seed_spec as ⟨a, ha⟩
   have hv : block (Std.Array.make 2#usize [i, i2]) = blockBE h.val := by
     have h1' : h1.bv = blockBE h.val := by rw [hh, fromBE_blockBE]
     simp only [block, Std.Array.make_val, List.getElem!_eq_getElem?_getD, List.getElem?_cons_succ,

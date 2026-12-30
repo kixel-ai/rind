@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Negative and historical-row tests for the sharded verified inventory."""
+from pathlib import Path
+import json
+import tempfile
+import unittest
+
+from verified import load
+
+
+class VerifiedInventory(unittest.TestCase):
+    def row(self, **extra):
+        row = {
+            "library": "rind",
+            "operations": ["x25519-ecdh"],
+            "arch": "x86_64",
+            "os": "linux",
+            "cpu": ["avx2"],
+            "since": "a" * 40,
+        }
+        row.update(extra)
+        return "[[verified]]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in row.items())
+
+    def test_duplicate_full_tuple_across_shards_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a.toml").write_text(self.row())
+            (root / "b.toml").write_text(self.row())
+            with self.assertRaisesRegex(ValueError, "duplicate verified entry"):
+                load(root)
+
+    def test_distinct_since_and_os_rows_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a.toml").write_text(self.row())
+            (root / "b.toml").write_text(self.row(since="b" * 40, os="macos"))
+            self.assertEqual(len(load(root)), 2)
+
+    def test_explicit_order_is_the_tie_break(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a.toml").write_text(self.row(_order=1000, note="old") + self.row(_order=3000, since="b" * 40, note="later"))
+            (root / "b.toml").write_text(self.row(_order=1500, since="c" * 40, note="inserted") + self.row(_order=2000, since="d" * 40, note="between") + self.row(since="e" * 40, note="new"))
+            self.assertEqual([row["note"] for row in load(root)], ["old", "inserted", "between", "later", "new"])
+
+
+if __name__ == "__main__":
+    unittest.main()

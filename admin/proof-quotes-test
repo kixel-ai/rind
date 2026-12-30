@@ -4,7 +4,6 @@
 from pathlib import Path
 import re
 import runpy
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -162,43 +161,6 @@ class QuoteTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "do-prove.saw's SAW verification setting"):
                 check()
 
-    def test_rattle_quotes(self):
-        check = CHECK["check_rattle"]
-        module = Path(f"proofs/Rind/{CHECK['RATTLE_MODULE']}.lean")
-        for before, after, error in (
-            ("runTernary .b64 v fun", "runTernary .b32 v fun", "quote differs"),
-            ("zipLanes3 64 (fun old a b => old +", "zipLanes3 64 (fun old a b => a +", "vpmadd52 applying Rattle's function"),
-            ("zipLanes 128 (fun state key", "zipLanes 64 (fun state key", "aes applying Rattle's function"),
-        ):
-            with self.subTest(before=before):
-                (self.root / module).write_bytes((ROOT / module).read_bytes())
-                with patch.dict(check.__globals__, {"ROOT": self.root}):
-                    check()
-                    self.replace(module, before, after)
-                    with self.assertRaisesRegex(ValueError, error):
-                        check()
-
-    def test_rattle_excerpts(self):
-        importer = runpy.run_path(str(ROOT / "admin/import-proof-quotes"))
-        main = importer["main"]
-        excerpts = self.root / "rattle"
-        shutil.copytree(CHECK["RATTLE"], excerpts)
-        module = self.root / "Rattle.lean"
-        module.write_bytes(importer["RATTLE_MODULE"].read_bytes())
-
-        def check():
-            argv = ["import-proof-quotes", "--check", "--output-dir", str(self.root), "rattle"]
-            with patch.dict(main.__globals__, {"RATTLE_MODULE": module}), patch("sys.argv", argv):
-                main()
-
-        check()
-        self.replace("Rattle.lean", "| .low => 0", "| .low => 1")
-        with self.assertRaisesRegex(ValueError, "Rattle.lean differs from the excerpts"):
-            check()
-        self.replace("rattle/VecShape.lean.txt", "| .low => 0", "| .low => 1")
-        with self.assertRaisesRegex(ValueError, "differs from SHA256SUMS"):
-            check()
-
     def test_ledger_detects_unlisted_escaped_axiom(self):
         ledger = self.ledger
         files = self.lean
@@ -254,41 +216,62 @@ class QuoteTests(unittest.TestCase):
 
 
 class HandModelQuotes(unittest.TestCase):
-    """A quote takes the first item its text starts, which need not be the one
-    the model means, so an edit to that one must change what is quoted."""
+    """Inline item declarations fail when their Rust source changes."""
 
-    def check(self, function, files, edited):
-        script = (ROOT / "admin/check-hand-model-quotes").read_text()
-        body = re.search(rf"^{function}\(\) {{\n.*?^}}$", script, re.M | re.S)[0]
+    def fixture(self, source, fence):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        sources = {file: (ROOT / file).read_text() for file in files}
+        (root / "proofs/Rind/X86_64").mkdir(parents=True)
+        (root / "rind/src").mkdir(parents=True)
+        (root / "rind/src/source.rs").write_text(source)
+        (root / "proofs/Rind/X86_64/Model.lean").write_text(
+            "module\n-- quote: rind/src/source.rs|fn f(\n\n/-!\n```rust\n" + fence + "\n```\n-/\n"
+        )
+        return root
 
-        def quote(changed):
-            for file, text in (sources | changed).items():
-                (root / file).parent.mkdir(parents=True, exist_ok=True)
-                (root / file).write_text(text)
-            return subprocess.check_output(
-                [shutil.which("bash"), "-c", f'source "$1"\n{body}\n{function}', "_", ROOT / "admin/check-quote.sh"], cwd=root, text=True)
+    def test_mismatched_item_fails(self):
+        source = "fn f() {\n    1\n}\n"
+        root = self.fixture(source, source)
+        check = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))["check"]
+        check(root)
+        (root / "rind/src/source.rs").write_text(source.replace("1", "2"))
+        with self.assertRaisesRegex(SystemExit, "Rust quotes differ"):
+            check(root)
 
-        committed = quote({})
-        for start in edited(sources[files[0]]):
-            text = sources[files[0]]
-            line = text.index("\n", start) + 1
-            with self.subTest(item=text[start:line], line=text.count("\n", 0, start) + 1):
-                self.assertNotEqual(quote({files[0]: text[:line] + "// edited\n" + text[line:]}), committed)
+    def test_fence_without_directive_fails(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "proofs/Rind/X86_64").mkdir(parents=True)
+        (root / "proofs/Rind/X86_64/Model.lean").write_text("module\n/-!\n```rust\nfn f() {}\n```\n-/\n")
+        check = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))["check"]
+        with self.assertRaisesRegex(SystemExit, "Rust fences lack"):
+            check(root)
 
-    def test_every_barrier(self):
-        def edited(text):
-            found = [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)]
-            self.assertTrue(found)
-            return found
+    def test_quote_all_count_fails(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "proofs/Rind/X86_64").mkdir(parents=True)
+        (root / "rind/src").mkdir(parents=True)
+        source = "fn f() {}\n"
+        (root / "rind/src/source.rs").write_text(source)
+        (root / "proofs/Rind/X86_64/Model.lean").write_text(
+            "module\n-- quote-all: rind/src/source.rs|fn f\\(\n\n/-!\n```rust\n" + source + "```\n-/\n"
+        )
+        check = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))["check"]
+        check(root)
+        (root / "rind/src/source.rs").write_text(source + source)
+        with self.assertRaisesRegex(SystemExit, "quote-all"):
+            check(root)
 
-        self.check("barrier_items", ["rind/src/low/ct.rs"], edited)
-
-    def test_the_key_vg_reads(self):
-        # `HwDecKey` has an `as_aes_key` too, above this one.
-        self.check("vg_aes_ctr_items", ["rind/src/low/x86_64/aes.rs", "rind/src/low/x86_64/aes_ctr.rs"],
-                   lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))])
+    def test_scoped_item_selects_later_match(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "proofs/Rind/X86_64").mkdir(parents=True)
+        (root / "rind/src").mkdir(parents=True)
+        source = "impl A {\n    fn f() {\n        1;\n    }\n}\nimpl B {\n    fn f() {\n        2;\n    }\n}\n"
+        (root / "rind/src/source.rs").write_text(source)
+        checker = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))
+        first = checker["_item"](source, "    fn f(", "from:impl B {")
+        (root / "proofs/Rind/X86_64/Model.lean").write_text(
+            "module\n-- quote: rind/src/source.rs|scope: from:impl B {|    fn f(\n\n/-!\n```rust\n" + first + "```\n-/\n"
+        )
+        checker["check"](root)
 
 
 if __name__ == "__main__":

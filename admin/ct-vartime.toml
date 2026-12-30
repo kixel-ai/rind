@@ -47,7 +47,7 @@ why = "The length check and step_by iterator divide only the public output lengt
 "riscv32imac-unknown-none-elf" = "divu, remu"
 
 [[public]]
-function = "<rind::high::pbkdf2::Rind>::verify"
+function = "<rind::high::pbkdf2::Secret>::verify"
 why = "The length check and step_by iterator divide only the public stored-key length by the selected hash's public tag length; neither operand comes from the password or stored-key bytes. Retains the formally verified implementation."
 [public.holds]
 "x86_64-unknown-linux-gnu" = "div x4"
@@ -103,10 +103,10 @@ why = "Finds the limb the last block's padding bit falls in, its length in bits 
 [[public]]
 why = "Divides a buffer's length by the size of an element, block, or row, to count a loop's passes or check its bounds. The lengths are public; nothing the buffer holds is divided."
 [public.functions]
+"<rind::high::digest::Sha3_384Context as rind::high::hash::HashContext>::update" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<false>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<true>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
-"<rind::mid::sha3::Sponge<104, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
@@ -121,11 +121,14 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 # `thumbv6m` has no count-leading-zeros instruction, so LLVM calls
 # `__clzsi2`, which branches on its operand, for `leading_zeros` and `ilog2`.
 [[public]]
-why = "Counts the leading zeros of the top word of a public RSA modulus, to shift it as division needs, for `PosInt::pub_montifier`."
+why = "Counts leading zeros of public RSA values, to shift them as division needs or size the public RSA exponent encoding."
 [public.functions]
 "<rind::low::posint::PosInt<128>>::pub_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 "rind::low::posint::mul_word_mod" = { "thumbv6m-none-eabi" = "calls __clzsi2 x6" }
 "<rind::mid::rsa_pub::RsaPublicKey>::public_op" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::rsa::VerifyingKey>::component_ranges" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::signature::rsa::PublicKey>::modulus" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"<rind::high::signature::rsa::PublicKey>::exponent" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 
 [[public]]
 why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."

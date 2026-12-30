@@ -147,7 +147,6 @@ impl AesCbcDecryptingKey {
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
-        clippy::unwrap_used,
         reason = "blocks was checked nonempty, i < 16 indexes the last block, and `bad` is zero only for pad 1 to 16, at most in_out.len()"
     )]
     pub fn decrypt<'a>(&self, iv: &[u8; 16], in_out: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
@@ -161,7 +160,7 @@ impl AesCbcDecryptingKey {
         }
         aes_cbc::decrypt(&self.key, iv, blocks);
 
-        let last = blocks.last().unwrap();
+        let last = &blocks[blocks.len() - 1];
         // Hidden once, so no mask below folds into a branch on it.
         let pad = low::ct::opaque(last[15]);
         // Bad if `pad` is 0 or over 16, or any of the last `pad` bytes is not

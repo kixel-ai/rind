@@ -1,6 +1,6 @@
 module
 public import Rind.MlKemCoding
-public import Rind.Spec
+public import Rind.Spec.Bytes
 @[expose] public section
 
 /-!

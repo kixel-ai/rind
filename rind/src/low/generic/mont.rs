@@ -424,14 +424,21 @@ fn sqr_limbs(z: &mut [Limb], x: &[Limb], scratch: &mut [Limb]) {
     add_middle(z, d, h, 1);
 }
 
+/// The `i`th limb of `x`, or zero beyond its length.
+fn limb(x: &[Limb], i: usize) -> Limb {
+    match x.get(i) {
+        Some(&limb) => limb,
+        None => 0,
+    }
+}
+
 /// `z := |x - y|` over `z`'s length, which `x` and `y` fit, returning one
 /// where `x < y` and zero otherwise.
 #[expect(clippy::indexing_slicing, reason = "i < z.len() in both loops")]
 fn abs_diff(z: &mut [Limb], x: &[Limb], y: &[Limb]) -> Limb {
     let mut borrow = 0;
     for i in 0..z.len() {
-        let x = x.get(i).copied().unwrap_or(0);
-        let y = y.get(i).copied().unwrap_or(0);
+        let (x, y) = (limb(x, i), limb(y, i));
         (z[i], borrow) = sub_borrow(x, y, borrow);
     }
     let borrow = ct::opaque(borrow);
@@ -464,7 +471,7 @@ fn add_middle(z: &mut [Limb], d: &mut [Limb], h: usize, negative: Limb) {
     let flip = Limb::wrapping_sub(0, negative);
     let mut carry = Wide::from(negative);
     for i in 0..d.len() {
-        let z2 = z.get(2 * h + i).copied().unwrap_or(0);
+        let z2 = limb(z, 2 * h + i);
         let s = Wide::from(z[i])
             .wrapping_add(Wide::from(z2))
             .wrapping_add(Wide::from(d[i] ^ flip))
@@ -639,7 +646,7 @@ fn neg_inverse(m: Limb) -> Limb {
     for _ in 0..NEWTON_STEPS {
         inv = inv.wrapping_mul(Limb::wrapping_sub(2, m.wrapping_mul(inv)));
     }
-    inv.wrapping_neg()
+    Limb::wrapping_sub(0, inv)
 }
 
 /// `bignum_cmp_lt` for limbs of one length.
@@ -712,7 +719,7 @@ mod mul_add2_tests {
     fn add_row(acc: &mut [Limb], row: &[Limb], m: Limb, at: usize) {
         let mut carry: Wide = 0;
         for (i, a) in acc[at..].iter_mut().enumerate() {
-            let y = row.get(i).copied().unwrap_or(0);
+            let y = limb(row, i);
             let s = mul_add_limb(m, y, *a, carry);
             *a = s as Limb;
             carry = s >> Limb::BITS;

@@ -131,13 +131,18 @@ fn sha512_compress_block(state: &mut [u64; 8], block: &[u8; 128]) {
     state[7] = state[7].wrapping_add(h);
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "each split's first part is 128 bytes, as a block is"
+)]
 pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(128));
 
     // Not a `for` over `as_chunks`, whose loop Aeneas cannot translate.
     let mut rest = blocks;
-    while let Some((block, tail)) = rest.split_first_chunk::<128>() {
-        sha512_compress_block(state, block);
+    while rest.len() >= 128 {
+        let (block, tail) = rest.split_at(128);
+        sha512_compress_block(state, block.try_into().unwrap());
         rest = tail;
     }
 }

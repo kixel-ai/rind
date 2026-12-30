@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! pyca/verified-garbage's AVX-512 IFMA X25519 ladder and Ed25519
-//! verification, re-encoded for AVX-IFMA by `admin/avx-ifma`, for CPUs that
-//! have IFMA in its VEX encoding and no AVX-512, such as Arrow Lake.
+//! pyca/verified-garbage's AVX-512 IFMA X25519 ladder, re-encoded for
+//! AVX-IFMA by `admin/avx-ifma`, for CPUs that have IFMA in its VEX encoding
+//! and no AVX-512, such as Arrow Lake.
 //!
 //! These are not VG's bytes. The transform re-encodes each EVEX instruction
 //! on ymm registers as its VEX form, one for one, and where VG's ladder holds
@@ -19,24 +19,19 @@
 //!
 //! `proofs/verified-garbage/AvxIfma/` proves the exchange meets VG's X25519
 //! contract, functional and constant-time, from VG's Lean theorem of its own
-//! code; verification renames nothing, so it is VG's code with VEX encodings,
-//! which VG's theorem covers. `admin/prove vg` checks these functions are the
+//! code. `admin/prove vg` checks these functions are the
 //! code those proofs are about, byte for byte, and cosimulates each VEX
 //! instruction against VG's model. `admin/ct-sde` also checks the ladder's
 //! trace under an Arrow Lake model, as `admin/ctgrind` never takes the tier
 //! (valgrind hides AVX-IFMA from `cpuid`), and the tests check them against
-//! s2n-bignum, rind's own Ed25519, aws-lc-rs, and Wycheproof.
+//! s2n-bignum, aws-lc-rs, and Wycheproof.
 
-pub(crate) mod vg_ed25519_verify_avx2_ifma;
-pub(crate) mod vg_ed25519_verify_equation_ifma;
 pub(crate) mod vg_x25519_exchange_ifma;
 pub(crate) mod vg_x25519_ifma;
 
 #[cfg(test)]
 mod tests {
-    const SOURCES: [&str; 4] = [
-        include_str!("vg_ed25519_verify_avx2_ifma.rs"),
-        include_str!("vg_ed25519_verify_equation_ifma.rs"),
+    const SOURCES: [&str; 2] = [
         include_str!("vg_x25519_exchange_ifma.rs"),
         include_str!("vg_x25519_ifma.rs"),
     ];

@@ -12,8 +12,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 from two words, behind the wrapper `mul_mont`, and s2n-bignum's `bignum_montmul`
 and `bignum_montsqr` below two words, which `MontArgs` excludes. The Lean theorem
 `rind.aarch64.bn.bn_mul_mont_sail` joins the generic, four-limb and
-eight-limb square paths from dispatch through return, as runs of Arm's Sail
-model from every machine loaded with the routine's words.
+eight-limb square paths from dispatch through return, as ArmPilot runs
+from every machine loaded with the routine's words.
 `Rind.Aarch64.RsaMontBridge` applies the `aapcs64_call.rsamont` rule to it.
 `admin/prove bytes` checks the graph against the Linux release
 build and compares Apple's separately aligned copy to the same bytes.

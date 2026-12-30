@@ -1,9 +1,9 @@
 module
 public import Rind.X86_64.AesNohwBlocks
 public import Rind.GcmSpec
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.AesModesSpec
--- END x86_64
+-- COPY-END x86_64
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow rind.vale rind.simd rind.modes
 set_option linter.dupNamespace false
@@ -278,7 +278,7 @@ theorem ScheduleIs.ctr32 (h : ScheduleIs alg kw s) (J : Quad32) (ivec : Block)
       · exact hc' i e
       · rw [ht' _ (by omega), hn', Nat.add_sub_cancel' (by omega)]
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- AES-NI and GCM count the same low word in opposite byte orders. -/
 theorem counter_rev (J : Quad32) (i : Nat) :
     aesCtr32Block (reverseBytesQuad32 J) i = reverseBytesQuad32 (inc32 J i) := by
@@ -301,6 +301,6 @@ theorem KeyIs.ctr32 {k : NohwKey} (h : KeyIs alg kw k) (ivec : Block) (blocks : 
   · refine WP.spec_bind h.schedule fun s hs => WP.spec_mono (hs.ctr32 _ ivec hiv blocks) fun r hr => ?_
     rw [hiv]
     simpa only [counter_rev] using hr
--- END x86_64
+-- COPY-END x86_64
 
 end rind.x86_64.low.x86_64.aes_nohw

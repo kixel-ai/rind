@@ -1,0 +1,11 @@
+{
+  "checksum": "02f704b64c1b62d776333f86ed35fd2c6734ca4e4a3d67918aa509962b12b99e",
+  "theorems": {
+    "rind.mcu.edwards.ed25519_from_seed_and_public_key": {"assumes": [], "blockers": []},
+    "rind.mcu.edwards.ed25519_generate": {"assumes": [], "blockers": []},
+    "rind.mcu.edwards.ed25519_key_pair_public_key": {"assumes": [{"assumption": "rind.mcu.edwards.KeyPairOf", "by": ["rind.mcu.edwards.ed25519_from_seed_and_public_key", "rind.mcu.edwards.ed25519_generate"]}], "blockers": []},
+    "rind.mcu.edwards.ed25519_key_pair_verify": {"assumes": [{"assumption": "rind.mcu.edwards.KeyPairOf", "by": ["rind.mcu.edwards.ed25519_from_seed_and_public_key", "rind.mcu.edwards.ed25519_generate"]}], "blockers": []},
+    "rind.mcu.edwards.ed25519_public_key_new": {"assumes": [], "blockers": []},
+    "rind.mcu.edwards.ed25519_sign": {"assumes": [{"assumption": "rind.mcu.edwards.KeyPairOf", "by": ["rind.mcu.edwards.ed25519_from_seed_and_public_key", "rind.mcu.edwards.ed25519_generate"]}], "blockers": []}
+  }
+}

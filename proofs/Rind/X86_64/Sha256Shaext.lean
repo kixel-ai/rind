@@ -23,7 +23,7 @@ The theorems' hypotheses hold for every call the functions allow: `K`'s type ali
 16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than
 2^64 bytes hold fewer than 2^58 blocks; and `finish_padded`'s safety contract bounds the lane
 count by 4 and has the message hold the lanes the block reads. The generator checks the registers each
-function passes and that the digest contains the bytes of xmm2 followed by those of xmm1.
+function passes and that `finish_padded` returns the local array its block stores the digest in.
 
 The padding around the finish's block is plain Rust, which `admin/prove` translates and this
 file proves: `padded_spec` gives the lanes `padded` and `ended` build, `shaextPadded_bytes`
@@ -189,7 +189,8 @@ theorem ended_spec (part : Slice U8) (h : part.length < 8) :
   rcases l with _ | ⟨p0, _ | ⟨p1, _ | ⟨p2, _ | ⟨p3, _ | ⟨p4, _ | ⟨p5, _ | ⟨p6, _ | ⟨p7, l⟩⟩⟩⟩⟩⟩⟩⟩
   all_goals simp at hlen
   all_goals
-    try simp [core.slice.Slice.split_first_chunk, core.slice.Slice.first, Slice.length, hl, bv, le64]
+    try simp [core.slice.Slice.split_at, core.array.TryFromArrayCopySlice.try_from, core.result.Result.unwrap,
+      core.slice.Slice.first, Slice.length, hl, bv, le64]
     try simp only [lift, core.convert.num.FromU64U32.from, core.convert.num.FromU64U8.from,
       core.convert.num.FromU64U16.from, bind_ok]
     try step*

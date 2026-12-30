@@ -10,7 +10,7 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # From the calling rule to our instruction model
 
-The rule names Arm's machine, the words of the release build and registers by
+The rule names ArmPilot's machine, the words of the release build and registers by
 number. Proofs about a routine read RindIsa's state. `Sound.sail` and
 `Sound.sailBlock` give such a proof the rule it needs once the kernel has
 compared the program it is about with the release words, and `Sound.words` one

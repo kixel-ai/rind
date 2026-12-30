@@ -1,4 +1,6 @@
 module
+public import Rind.Core.Fmt
+public import Rind.Armv7.DerLink
 public import Rind.Armv7.Funs
 public import Rind.Armv7.Nist.Types
 @[expose] public section

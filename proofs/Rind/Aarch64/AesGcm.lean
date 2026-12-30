@@ -115,7 +115,7 @@ theorem tagged_from_short_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : 
   have hS := short.short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout hlen.1 hlen.2
   have h16 : ¬ (16#usize : Usize).val = 0 := by decide
   unfold low.aarch64.aes_gcm.tagged_from
-  cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, bind_ok, core.num.Usize.div_ceil, h16,
+  cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, bind_ok, div_ceil_eq, h16,
     _root_.dite_false] at hshort ⊢
   all_goals
     step as ⟨i4, hi4⟩

@@ -2,9 +2,9 @@ module
 public import Rind.X86_64.P256Ecdsa
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
--- BEGIN x86_64
+-- COPY-BEGIN not-armv7
 public import Rind.X86_64.VgHmac
--- END x86_64
+-- COPY-END not-armv7
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -146,11 +146,11 @@ private theorem sha384_zeroed :
       high.digest.Digest.zeroed]⟩
 
 /-- P-384's nonce generator, over SHA-384. -/
--- BEGIN x86_64
+-- COPY-BEGIN not-armv7
 theorem drbg_sha384 (h : RunsHmac512) :
     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
   drbg_spec (sha384_hashSpec h.sha512) (key_sha384_spec h) (by decide) sha384_zeroed _ (by decide)
--- END x86_64
+-- COPY-END not-armv7
 -- armv7: theorem drbg_sha384 (h : RunsSha512) :
 -- armv7:     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
 -- armv7:   drbg_spec (sha384_hashSpec h)
@@ -167,11 +167,11 @@ private theorem sha512_zeroed :
       high.digest.Digest.zeroed]⟩
 
 /-- P-521's nonce generator, over SHA-512. -/
--- BEGIN x86_64
+-- COPY-BEGIN not-armv7
 theorem drbg_sha512 (h : RunsHmac512) :
     Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
   drbg_spec (sha512_hashSpec h.sha512) (key_sha512_spec h) (by decide) sha512_zeroed _ (by decide)
--- END x86_64
+-- COPY-END not-armv7
 -- armv7: theorem drbg_sha512 (h : RunsSha512) :
 -- armv7:     Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
 -- armv7:   drbg_spec (sha512_hashSpec h)

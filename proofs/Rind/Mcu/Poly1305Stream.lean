@@ -25,6 +25,7 @@ theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :
 
 end rind.mcu
 
+-- COPY-BEGIN not-armv7
 namespace rind.mcu.chacha20poly1305
 
 noncomputable def macRun (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8) :
@@ -53,6 +54,7 @@ def Poly1305Mac : Prop :=
         (chacha20poly1305.macData (bvs aad.val) (bvs ct.val)) ⦄
 
 end rind.mcu.chacha20poly1305
+-- COPY-END not-armv7
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
@@ -154,8 +156,7 @@ theorem short_spec (p : Poly1305) (b : ByteBlock) (r : Limbs) (a : Nat) (tail : 
     p.blocks (Std.Array.make 1#usize [b]).to_slice 0#u32 ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a (bvs tail)) ⦄ := by
   apply encoded_spec _ _ _ _ _ _ h
-  · simp [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val]; scalar_tac
-  · simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using enc
+  simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using enc
 
 /-- Finalizing after any sequence of updates returns RFC 8439's tag. -/
 theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming key msg p) :
@@ -214,7 +215,7 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
 
 /-- Only the first copy can extend an existing partial block. -/
 theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
-    b.add_leading s ⦃ rest b' =>
+    Blockwise.add_leading b s ⦃ rest b' =>
       b'.used.val ≤ 16 ∧ (b'.used.val = 0 ∨ b'.used.val = 16 ∨ rest.length = 0) ∧
       pending b' ++ rest.val = pending b ++ s.val ⦄ := by
   unfold Blockwise.add_leading
@@ -238,7 +239,7 @@ theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
 
 theorem trailing_spec (b : Buffer) (tail : Slice U8) (hu : b.used.val < 16)
     (hs : tail.length < 16) (hz : b.used.val = 0 ∨ tail.length = 0) :
-    b.add_trailing tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
+    Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
   unfold Blockwise.add_trailing
   step*
   refine ⟨by scalar_tac,?_⟩
@@ -260,8 +261,7 @@ theorem one_block (p : Poly1305) (b : ByteBlock) (r : Limbs) (a : Nat) (h : Hash
     p.blocks (Std.Array.make 1#usize [b]).to_slice 16777216#u32 ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a (bvs b.val)) ⦄ := by
   simpa [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val] using
-    blocks_spec p (Std.Array.make 1#usize [b]).to_slice r a h (by
-      simp [Std.Array.to_slice, Std.Array.make, Std.Array.from_val, Slice.from_val]; scalar_tac)
+    blocks_spec p (Std.Array.make 1#usize [b]).to_slice r a h
 
 theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     (hs : Streaming key msg p) :
@@ -276,7 +276,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   have hmsg : msg = pre ++ bvs (pending b) ++ bvs rest.val := by
     simp only [msg, bvs, List.append_assoc, ← List.map_append, hinput]
   let flush : Result Poly1305 := do
-    let (o,b') ← b.take
+    let (o,b') ← Blockwise.take b
     match o with
     | none => ok {p with bw := b'}
     | some t =>
@@ -313,7 +313,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     let (blocks, tail) ← core.slice.Slice.as_chunks 16#usize rest
     let flag ← 1#u32 <<< 24#i32
     let q' ← q.blocks blocks flag
-    let bw ← q'.bw.add_trailing tail
+    let bw ← Blockwise.add_trailing q'.bw tail
     ok {q' with bw}
   suffices (Aeneas.Std.bind flush finishUpdate) ⦃ out => Streaming key msg out ⦄ by
     unfold flush Blockwise.take finishUpdate at this
@@ -325,12 +325,8 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   apply WP.spec_bind (as_chunks_spec 16#usize (by decide) rest)
   rintro ⟨blocks,tail⟩ ⟨heq,htail⟩
   have ht : tail.length = rest.length % 16 := htail
-  have bound : (blocks.val.flatMap (·.val)).length ≤ Usize.max := by
-    have := rest.property
-    rw [← heq,List.length_append] at this
-    omega
   simp only [uncurry_apply_pair, shift, bind_ok]
-  apply WP.spec_bind (blocks_spec q blocks r _ hq bound)
+  apply WP.spec_bind (blocks_spec q blocks r _ hq)
   rintro q' ⟨hqb',hqs',hh'⟩
   apply WP.spec_bind (trailing_spec _ tail (by rw [hqb']; exact hqu) (by omega) (by rw [hqb']; omega))
   rintro bw ⟨hbw,hbwv⟩
@@ -354,6 +350,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
       rw [hnil,List.append_eq_nil_iff] at heq
       simp [chunk,bvs,heq.1,heq.2]
 
+-- COPY-BEGIN not-armv7
 /-- The six updates stream exactly the RFC MAC input including its padding and lengths. -/
 theorem mac_spec : rind.mcu.chacha20poly1305.Poly1305Mac := by
   intro key aad padA ct padC lenA lenC ha hc hla hlc
@@ -375,5 +372,6 @@ theorem mac_spec : rind.mcu.chacha20poly1305.Poly1305Mac := by
   rw [List.nil_append,ha,hc,hla,hlc] at h₆
   simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq]
   exact finish_spec p₆ _ _ h₆
+-- COPY-END not-armv7
 
 end rind.mcu.poly

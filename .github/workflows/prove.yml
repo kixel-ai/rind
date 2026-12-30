@@ -12,7 +12,7 @@ name: prove
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
 # Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
-# under the key that `result_key` in `admin/prove` computes from their
+# under the key that `admin/prove_lib/keys.py` computes from their
 # inputs, saved only on main. A caller's `mode` says how far to trust them:
 #
 # - `push` (nightly.yml): runs only the cached checks, looks each key up, and
@@ -75,10 +75,12 @@ on:
       - admin/test-scope.toml
       - admin/lean-heartbeats-allowlist
       - admin/lean-copies
+      - admin/lean_copies.py
       - admin/lean-translations
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
+      - admin/kernel-replay-fixtures/**
       - admin/lean_source.py
       - admin/lean_registry.py
       - admin/lean_axioms.py
@@ -91,7 +93,7 @@ on:
       - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
-      - benchmarks/lean-proofs.json
+      - benchmarks/lean-proofs/**
       - admin/spec-tests/check-core-models
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
@@ -111,10 +113,10 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
-      - admin/limb32-proof
+      - admin/prove_lib/**
       - admin/check-quote.sh
-      - admin/check-hand-model-quotes
-      - admin/translation-cache.sh
+      - admin/proof-quotes-hand-models
+      - admin/verified.py
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-fiat
@@ -134,7 +136,7 @@ on:
       - admin/hol_replays.py
       - admin/s2n_fork.py
       - admin/test-hol-axioms
-      - benchmarks/verified.toml
+      - benchmarks/verified/**
       - admin/upstream
       - admin/import-mlkem-native
       - admin/import-vg
@@ -159,7 +161,6 @@ on:
       # See PROOF_DOCS in admin/lean_dependencies.py.
       - '!proofs/README.md'
       - '!proofs/docs/*.md'
-      - '!proofs/ledger/*.md'
 
 permissions:
   contents: read
@@ -573,6 +574,7 @@ jobs:
       # Only `push` mode and branch dispatches read public translations.
       # `full`, `strict` and dispatches on main translate from source.
       ARTIFACT_CACHE_URL: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && 'https://artifacts.kixel.quest' || '' }}
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -582,7 +584,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       # The two kx-async runners share 64 GiB with mq-async. Budget at most
-      # 27 GiB per Lean job (11 + 4 per build thread, 8 + 6 per replay
+      # 18 GiB per Lean job (6 + 3 per build thread, 8 + 3 per replay
       # worker, 1 + 1 per translation). Hosted jobs size to their own memory.
       - name: Limit concurrent Lean work
         if: runner.environment == 'self-hosted'
@@ -601,9 +603,9 @@ jobs:
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
-      # A cached verdict skips replay. Never upload a previous run's file.
+      # A cached verdict skips replay. Never upload a previous run's shards.
       - name: Clear the previous Lean summary
-        run: rm -f .tmp/prove/kernel-replay/lean-proofs.json
+        run: rm -rf .tmp/prove/kernel-replay/lean-proofs
 
       - uses: ./.github/actions/prove
         with:
@@ -613,10 +615,10 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # A run that failed only since a verdict differs has the right ones.
-        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != '' }}
+        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs/**') != '' }}
         with:
           name: lean-proofs
-          path: .tmp/prove/kernel-replay/lean-proofs.json
+          path: .tmp/prove/kernel-replay/lean-proofs/**
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -686,6 +688,8 @@ jobs:
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    env:
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

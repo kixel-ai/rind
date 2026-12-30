@@ -54,27 +54,13 @@ structure Exemption where
   calls : Nat
   reason : String
 
-private def descriptor := "`generic-abi-descriptor` proves it once for every `CallDesc` call"
-private def generated := "`unify-ffi-axioms` proves it for the calls `admin/vg-bridges` generates"
-
 /-- Every rule still without that theorem. Only remove lines: name the theorem
 after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
-def exemptions : List Exemption := [
-  ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vaescbc, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20poly1305, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.chacha20poly1305, 2, descriptor⟩]
+def exemptions : List Exemption := []
 
-/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
-calls of the closed relation `family` that a `CallModel` builds to that too.
+/-- Refuse a call of the closed relation `family` that a `CallModel` builds and
+no constant-time theorem covers.
 One of `theorems` must make the model's claim about the call's own program, as
 the registry writes it: unfolding two programs to compare them takes seconds. -/
 def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := withoutExporting do
@@ -109,7 +95,7 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
   for thm in theorems do
     unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
 
-/-- Run once in each architecture's axiom audit, where all its rules are visible.
+/-- Run once in each architecture's `Boundary.Inventory`, which imports every exempt rule.
 A single family's boundary imports only the rules it checks. -/
 def checkExemptions (exempt : List Exemption) (rulePrefix : Name) : MetaM Unit := do
   for e in exempt do

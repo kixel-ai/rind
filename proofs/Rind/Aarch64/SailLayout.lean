@@ -3,7 +3,7 @@ public import ArmPilot.Address
 public import ArmPilot.Forward
 public import ArmPilot.Generated.Execute
 
-/-! Loaded code and the Sail machine's own run over it, without the lifts
+/-! Loaded code and ArmPilot's run over it, without the lifts
 that relate those runs to the models. -/
 
 @[expose] public section
@@ -66,7 +66,7 @@ its symbol. -/
 structure LoadedCalls (im : Image) (c : Prog isa) (p : Addr) : Prop extends LinkedCode im c p where
   callee : ∀ x ∈ c.calls, LinkedCode im x.2 (im.symbols x.1)
 
-/-- `n` steps of the Sail machine from `a`, each executing the word the image
+/-- `n` ArmPilot steps from `a`, each executing the word the image
 holds at the current PC, with the PCs it fetched. -/
 def Image.run (im : Image) : Nat → Machine → Option (List Addr × Machine)
   | 0, a => some ([], a)

@@ -22,7 +22,7 @@ impl PublicKey {
     /// Parses a public key from its 32 bytes, refusing one off the curve or
     /// of small order, which verifies signatures nobody made.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        Ed25519VerifyingKey::from_bytes(bytes).map(Self)
+        Ok(Self(Ed25519VerifyingKey::from_bytes(bytes)?))
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names
@@ -56,6 +56,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// An Ed25519 signature: 64 bytes.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature([u8; 64]);
 
@@ -144,6 +145,7 @@ impl KeyPair {
     }
 
     /// Signs `message`.
+    #[must_use = "use the signature"]
     pub fn sign(&self, message: &[u8]) -> Signature {
         Signature(self.key.sign(message))
     }

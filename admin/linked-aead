@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Check that a program which seals with ChaCha20-Poly1305 alone links no AES
+# or GHASH code, since `aead::Key<A>` names its algorithm.
+#
+# Usage: admin/linked-aead [cargo build args...]
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+fixture=admin/build-cost-fixtures/rind/Cargo.toml
+target=${CARGO_TARGET_DIR:-target}
+cargo build --release --manifest-path "$fixture" --target-dir "$target" \
+    --bins --example chacha20_poly1305_sealer "$@"
+
+# rind's AES and GHASH functions and tables in the program at $1.
+aes() {
+    nm --defined-only -S -C "$1" | grep -iE 'rind.*(aes|gcm|ghash)|(aes|gcm|ghash).*rind' || true
+}
+
+# The fixture's own program seals with AES-GCM, so a pattern that finds
+# nothing there would pass anything.
+if [[ -z $(aes "$target/release/build-cost-rind") ]]; then
+    echo "admin/linked-aead: found no AES symbols in a program that seals with AES-GCM" >&2
+    exit 1
+fi
+linked=$(aes "$target/release/examples/chacha20_poly1305_sealer")
+if [[ -n $linked ]]; then
+    echo "admin/linked-aead: a ChaCha20-Poly1305 program links AES code:" >&2
+    echo "$linked" >&2
+    exit 1
+fi
+echo "admin/linked-aead: a ChaCha20-Poly1305 program links no AES code"

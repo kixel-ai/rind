@@ -1,15 +1,26 @@
 module
-public import Aeneas
-public import Rind.Mcu.DerLink
+public import Rind.Core.Basic
+public import Rind.Core.Num
+public import Rind.Core.Random
 public import Rind.Hide
-public import Rind.Mcu.WordCast
+public import Rind.Mcu.Types
+public import Rind.Mcu.Hash.FunsExternal
+
+-- quote: rind/src/low/ct.rs|        fn opaque_u32(mut v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u64(mut v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u64(v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u32(v:
+-- quote: rind/src/low/ct.rs|scope: from:        fn opaque_u32(v:|        fn opaque_u64(v:
+
+-- quote-all: rind/src/low/ct.rs|fn opaque_u(32|64)\(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
+
 set_option linter.dupNamespace false
 
 /-!
-The functions the translation for 32-bit microcontrollers leaves opaque,
-beside Poly1305's word cast, which `Rind.Mcu.WordCast` models. No proof
+The functions the translation for 32-bit microcontrollers leaves opaque. No proof
 assumes anything about them beyond what each theorem takes as a hypothesis.
 
 The value barriers below, `low::ct::opaque`'s, are identities written by hand,
@@ -80,15 +91,13 @@ opaque low.entry.Entry.assert_held : Result Unit := ok ()
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-! SHA-3, whose sponge this translation leaves out. -/
+/-- What `zeroise` leaves in `v`, as `Rind.X86_64.FunsExternal` models it: no
+proof reads a slice after its wipe. -/
+opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
 
-opaque mid.sha3.Sha3Context.new
-  (R : Std.Usize) (OUT : Std.Usize) : Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.update {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Slice Std.U8 → Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.finish {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Result (Array Std.U8 OUT)
+/-- `zeroise`, which returns, as `Rind.X86_64.FunsExternal` models it. -/
+def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zeroise.Zeroable T)
+    (v : Slice T) : Result (Slice T) :=
+  ok (low.generic.zeroise.wiped v)
 
 end rind.mcu

@@ -40,6 +40,10 @@ private def fixture (pub : mid.rsa_pub.RsaPublicKey) (len wide bits : Usize) (p 
     p_bits := bits
     q_bits := bits }
 
+/-- `key`, whose PKCS#1 DER nothing has asked for yet. -/
+private def unencoded (key : high.rsa.VerifyingKey) : high.signature.rsa.PublicKey :=
+  ⟨key, ⟨⟨⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩, Std.Array.empty U64⟩⟩
+
 /-! ## RSA-2048 -/
 
 private abbrev p : Nat := rind.spec.rsa.prime1024P
@@ -66,7 +70,7 @@ private theorem inv2048 : PrivKeyInv privateKey := by
   refine ⟨loaded2048.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     decide +kernel
 
-private theorem pair2048 : RsaKeyPairOf ⟨privateKey, ⟨publicKey⟩⟩ n 5 d p q (d % (p - 1)) (d % (q - 1)) iqmp := by
+private theorem pair2048 : RsaKeyPairOf ⟨privateKey, unencoded publicKey⟩ n 5 d p q (d % (p - 1)) (d % (q - 1)) iqmp := by
   refine ⟨inv2048, rfl, loaded2048, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold rind.spec.rsa.CrtRelations; decide +kernel
 
@@ -95,7 +99,7 @@ private theorem inv4096 : PrivKeyInv wideKey := by
   refine ⟨loaded4096.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     decide +kernel
 
-private theorem pair4096 : RsaKeyPairOf ⟨wideKey, ⟨widePublic⟩⟩ nWide 5 dWide pWide qWide (dWide % (pWide - 1))
+private theorem pair4096 : RsaKeyPairOf ⟨wideKey, unencoded widePublic⟩ nWide 5 dWide pWide qWide (dWide % (pWide - 1))
     (dWide % (qWide - 1)) iqmpWide := by
   refine ⟨inv4096, rfl, loaded4096, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold rind.spec.rsa.CrtRelations; decide +kernel
@@ -114,6 +118,13 @@ theorem signPss2048 (h : Runs) (hc : HashChecks) (hf : getrandom.Returns 32#usiz
     hypotheses_of% rsa2048_pss_sha256_sign_spec := by
   obtain ⟨_, hb, rest⟩ := sign2048 h hc
   exact ⟨h, hb, hf, rest⟩
+
+theorem signPssWith (h : Runs) (hc : HashChecks) (hf : getrandom.Returns 20#usize) :
+    hypotheses_of% rsa_pss_with_sign_spec := by
+  have hb := sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2
+  exact ⟨h, .sha256, RsaHash.pssSpec256 hb, .Custom 20#u16, 20#usize, hf, hb.neon, _, _, _, _, _, _, _, _, _,
+    pair2048, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime, Or.inl rfl, rfl, empty,
+    by decide, by decide, trivial⟩
 
 theorem sign4096 (h : Runs) (hc : HashChecks) : hypotheses_of% rsa4096_pkcs1_sha256_sign_spec :=
   ⟨h, sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2, _, _, _, _, _, _, _, _, _, pair4096,

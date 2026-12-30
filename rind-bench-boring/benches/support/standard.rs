@@ -11,11 +11,10 @@ macro_rules! standard {
             pub(super) fn setup(row: Aead) -> Input {
                 let mut input = (key(), row, row.size.zeros());
                 let mut expected = row.size.zeros();
-                let tag = rind::aead::Key::new(&rind::aead::$alg, &[0; $len])
-                    .unwrap()
+                let tag = rind::aead::Key::<rind::aead::$alg>::new(&[0; $len])
                     .seal_in_place_separate_tag(
                         rind::aead::Nonce::assume_unique_for_key(NONCE),
-                        row.aad,
+                        &[row.aad],
                         &mut expected,
                     )
                     .unwrap();
@@ -44,9 +43,8 @@ macro_rules! standard {
             use super::*;
             type Input = Open<(aead::Key, [u8; 16])>;
             fn setup(row: Aead) -> Input {
-                let mut input = Open::new(row, &rind::aead::$alg, &[0; $len], |tag| {
-                    ($seal::key(), tag)
-                });
+                let mut input =
+                    Open::new::<rind::aead::$alg>(row, &[0; $len], |tag| ($seal::key(), tag));
                 restore(&mut input);
                 boringssl(&mut input);
                 assert!(input.parts().2.iter().all(|&x| x == 0));

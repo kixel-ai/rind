@@ -17,12 +17,12 @@ builds the digest API's SHA-512 family on this. `admin/prove` writes the
 aarch64, portable, and armv7 proofs from this file by renaming the target.
 On armv7, Ed25519 also hashes through this context.
 -/
--- BEGIN bound
+-- COPY-BEGIN bound
 
 /-! `Rind.X86_64.Kraken.Call` states x86_64's block call, so here each slice is
 one Rust can hold. `admin/prove` strips what that adds from the other targets'
 copies, by these markers. -/
--- END bound
+-- COPY-END bound
 
 namespace rind.x86_64
 
@@ -107,12 +107,12 @@ theorem finish_with_spec (h : RunsSha512) (self : mid.sha2.Sha512State) (message
     · have : blocks.val = [] := List.eq_nil_of_length_eq_zero (by simp_all [Slice.length])
       simp [this]
     ·
-      -- BEGIN bound
+      -- COPY-BEGIN bound
       have hfit : blocks.length < 2 ^ 63 := by
         have := congrArg List.length blocks_post1
         simp only [Slice.length, List.length_append] at this hsl ⊢
         omega
-      -- END bound
+      -- COPY-END bound
       -- armv7: have hfit : blocks.length < 2 ^ 32 := by
       -- armv7:   have := congrArg List.length blocks_post1
       -- armv7:   simp only [Slice.length, List.length_append] at this hsl ⊢
@@ -122,14 +122,14 @@ theorem finish_with_spec (h : RunsSha512) (self : mid.sha2.Sha512State) (message
   step as ⟨a1, a1_post⟩
   step with pad_spec (N := 128#usize) (L := 16#usize) rest a1 (by simp) (by scalar_tac) (by simp)
     (by simpa using blocks_post2) as ⟨s, _, s_post⟩
-  -- BEGIN bound
+  -- COPY-BEGIN bound
   have hfit : s.length < 2 ^ 63 := by
     have hr : rest.length + 1 + 16 ≤ 256 := by simpa using blocks_post2
     have hz := padZeros_lt 128 16 rest.length (by decide)
     simp only [Slice.length, s_post, List.length_append, List.length_singleton,
       List.length_replicate, show a1.val.length = 16 from a1.property] at hr hz ⊢
     omega
-  -- END bound
+  -- COPY-END bound
   -- armv7: have hfit : s.length < 2 ^ 32 := by
   -- armv7:   have hr : rest.length + 1 + 16 ≤ 256 := by simpa using blocks_post2
   -- armv7:   have hz := padZeros_lt 128 16 rest.length (by decide)
@@ -220,18 +220,18 @@ theorem context_update_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
   -- armv7:   (Sha512Absorbed iv) (2 ^ 64 - 1) (2 ^ 32 - 1)
   -- armv7:   (fun p s b hs hm hb hbs => sha512_update_blocks_spec h iv p s b hs hm (by omega) (by omega))
   -- armv7:   m c.blockwise bytes c.state hc (by decide) (by omega) (by decide) (by omega) as ⟨bw, s', h'⟩
-  -- BEGIN x86_64
-  -- BEGIN bound
+  -- COPY-BEGIN not-armv7
+  -- COPY-BEGIN bound
   step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
     (Sha512Absorbed iv) (2 ^ 64 - 1) (2 ^ 63 - 1)
     (fun p s b hs hm hb hbs => sha512_update_blocks_spec h iv p s b hs hm (by omega) (by omega))
     m c.blockwise bytes c.state hc (by decide) (by omega) (by decide) (by omega) as ⟨bw, s', h'⟩
-  -- END bound
-  -- unbound: step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
-  -- unbound:   (Sha512Absorbed iv) (2 ^ 64 - 1) Usize.max
-  -- unbound:   (fun p s b hs hm hb _ => sha512_update_blocks_spec h iv p s b hs hm (by omega))
-  -- unbound:   m c.blockwise bytes c.state hc (by decide) (by omega) (by scalar_tac) bytes.property as ⟨bw, s', h'⟩
-  -- END x86_64
+  -- COPY-END bound
+  -- not-x86_64: step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
+  -- not-x86_64:   (Sha512Absorbed iv) (2 ^ 64 - 1) Usize.max
+  -- not-x86_64:   (fun p s b hs hm hb _ => sha512_update_blocks_spec h iv p s b hs hm (by omega))
+  -- not-x86_64:   m c.blockwise bytes c.state hc (by decide) (by omega) (by scalar_tac) bytes.property as ⟨bw, s', h'⟩
+  -- COPY-END not-armv7
   exact h'
 
 /-! ## Starting and finishing contexts -/
@@ -255,12 +255,12 @@ theorem context_finish_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
   obtain ⟨hu, q, ⟨hh, hn⟩, hqm⟩ := hc
   unfold mid.sha2.Sha512Context.finish
   step with buffered_spec c.blockwise hu as ⟨s, hs⟩
-  -- BEGIN bound
+  -- COPY-BEGIN bound
   have hsl : s.length < 2 ^ 63 := by
     simp only [Slice.length, hs, List.length_take]
     have hused : c.blockwise.used.val ≤ 128 := by simpa using hu
     omega
-  -- END bound
+  -- COPY-END bound
   -- armv7: have hsl : s.length < 2 ^ 32 := by
   -- armv7:   simp only [Slice.length, hs, List.length_take]
   -- armv7:   have hused : c.blockwise.used.val ≤ 128 := by simpa using hu

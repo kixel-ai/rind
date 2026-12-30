@@ -512,36 +512,21 @@ theorem expand_hmac_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List
   intro key hkey
   rwa [hbv] at hkey
 
-/-- The header-protection key that `HeaderProtectionKey::new` gives ChaCha20 for
-32 bytes holds them, as `chacha20_new` states: the translation's wrapper refuses
-nothing that `new` accepts, and panics where `new` refuses. -/
-theorem header_new_spec (key : Slice U8) (hk : key.length = 32) :
-    aead.quic.HeaderProtectionKey.new rind.x86_64.symmetric.aead.quic.CHACHA20 key ⦃ r =>
-      ∃ c : mid.chacha20.ChaCha20, r = .Ok (.ChaCha20 c) ∧ c.key.val = key.val ⦄ := by
-  unfold aead.quic.HeaderProtectionKey.new
-  apply WP.spec_bind (rind.x86_64.chacha20_new key)
-  intro r hr
-  rw [ite_eq_left hk] at hr
-  obtain ⟨c, rfl, hc⟩ := hr
-  exact (WP.spec_ok _).mpr ⟨c, rfl, hc⟩
-
 /-- `aead::quic::HeaderProtectionKey` from `Prk::expand` keys ChaCha20 with
 the 32 bytes of HKDF-Expand. -/
 theorem expand_chacha_header_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
     (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
-    high.hkdf.Prk.expand RindHighHkdfKeyTypeHeaderProtectionKey k info rind.x86_64.symmetric.aead.quic.CHACHA20 ⦃ key =>
-      ∃ c : mid.chacha20.ChaCha20, key = .ChaCha20 c ∧
-        bv c.key.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
-  have hkl : (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20).val = 32 := rfl
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ RindHighHkdfKeyTypeHeaderProtectionKey rind.x86_64.symmetric.aead.quic.CHACHA20
-    (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20) 32 rfl hkl (by decide)
+    high.hkdf.Prk.expand (QuicKeyType ChaChaQuic) k info () ⦃ key =>
+      bv (headerKeyBytes key) = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
+  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ (QuicKeyType ChaChaQuic) () 32#usize 32
+    (by simp only [QuicKeyType.key_len, global_simps]) rfl (by decide)
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
-  apply WP.spec_bind (header_new_spec bytes1 (by rw [hl1]))
-  rintro r ⟨c, rfl, hc⟩
-  unfold core.result.Result.expect
-  exact (WP.spec_ok _).mpr ⟨c, rfl, by rw [hc]; exact hbv⟩
+  simp only [QuicKeyType.from_bytes]
+  apply WP.spec_mono (rind.x86_64.chacha20_expand bytes1 hl1)
+  intro key hc
+  rw [hc]
+  exact hbv
 
 /-- `high::hkdf::Prk` from `Prk::expand` keys the PRK, which is HMAC's key,
 under `a` with the `tag_len` bytes of HKDF-Expand. -/

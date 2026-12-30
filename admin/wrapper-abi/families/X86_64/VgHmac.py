@@ -1,8 +1,7 @@
 imports = [
-    "Rind.CallDesc",
     "Rind.Exec.Sha2",
     "Rind.Program",
-    "Rind.X86_64.FunsExternal",
+    "Rind.X86_64.Hash.FunsExternal",
     "Cosim.ProgsX86_64Roots",
 ]
 audit = "VgHmacAudit"

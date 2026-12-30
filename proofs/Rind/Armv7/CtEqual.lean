@@ -86,7 +86,7 @@ that are the values they pass on. -/
 @[step]
 theorem is_zero_spec (x : U64) :
     low.ct.is_zero x ⦃ r => r.val = if x.val = 0 then 1 else 0 ⦄ := by
-  simp only [low.ct.is_zero, core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+  simp only [low.ct.is_zero, u64_zero_sub, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
     low.ct.opaque_u64, lift, bind_ok]
   step as ⟨i3, _, hi3⟩
   have h : (i3 ^^^ 1#u64).bv = if x.bv = 0#64 then 1#64 else 0#64 := by
@@ -169,6 +169,7 @@ theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
   · simp only [he, ite_true] at hw; simp only [he, decide_true, decide_eq_true_eq]; scalar_tac
   · simp only [he, ite_false] at hw; simp only [he, decide_false, decide_eq_false_iff_not]; scalar_tac
 
+-- COPY-BEGIN bignum-eq
 /-- The bitwise-or of a difference into an accumulator is zero exactly when
 both are. -/
 theorem or_xor_eq_zero (d a b : U64) : (d ||| (a ^^^ b)) = 0#u64 ↔ d = 0#u64 ∧ a = b := by
@@ -203,7 +204,7 @@ theorem bignum_eq_loop_spec (x y : Slice U64) (hl : x.length = y.length)
     · obtain ⟨rfl, hst⟩ := ho
       have hx : rg.start.val < x.val.length := by simp only [Slice.length] at he; omega
       have hy : rg.start.val < y.val.length := by simp only [Slice.length] at he hl; omega
-      simp only [core.slice.Slice.get, core.slice.index.Usize.get, core.option.OptionShared0T.copied,
+      simp only [low.portable.bignum_eq.word, core.slice.Slice.get, core.slice.index.Usize.get,
         core.option.Option.unwrap_or, bind_ok, lift, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hx,
         List.getElem?_eq_getElem hy, WP.spec_ok]
       refine ⟨by rw [he']; exact he, by omega, ?_, by omega⟩
@@ -258,5 +259,6 @@ theorem bignum_eq_spec (x y : Slice U64) (hl : x.length = y.length) :
         List.getElem?_eq_none (by simp only [Slice.length] at hj hl; omega)]
   · rintro h j -
     rw [h]
+-- COPY-END bignum-eq
 
 end rind.armv7

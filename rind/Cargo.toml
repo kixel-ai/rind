@@ -1,6 +1,6 @@
 [package]
 name = "rind"
-version = "0.6.0"
+version = "0.5.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
@@ -16,28 +16,25 @@ exclude = ["proptest-regressions/**"]
 # One target per backend: x86_64, aarch64, and i686 for the portable one.
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
-features = ["zeroize"]
+all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.rind]
 role = "core"
 
 [features]
-# Every algorithm. `rind::KeyPair::from_pkcs8` links each signing algorithm
-# built in, so a dependent that never loads these keys leaves them out with
-# `default-features = false`. Every other algorithm is linked only when the
-# program names it, and so has no feature.
+# `rind::KeyPair::from_pkcs8` links every enabled signing algorithm.
+# A dependent that never loads ML-DSA keys can omit it with
+# `default-features = false`.
 default = ["ml-dsa"]
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
 ml-dsa = []
 # zeroize's `ZeroizeOnDrop` on every type that wipes itself on drop.
 zeroize = ["dep:zeroize"]
-__ctgrind = ["dep:crabgrind"]
 
 [dependencies]
 cfg-if = "1"
 getrandom = "0.4"
-crabgrind = { version = "0.4", optional = true }
 zeroize = { version = "1.9", default-features = false, optional = true }
 
 # The portable backend, which armv7 builds on: libcrux's portable Rust, with
@@ -82,6 +79,7 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_abi_check)",
+  "cfg(rind_ctgrind)",
   # Distinguishes the AEAD and HMAC KeyType impls in Aeneas.
   "cfg(rind_kdf)",
   # Lets an optimised build honour `RIND_CPU_DISABLE_*`, for benches and ctgrind.

@@ -4,6 +4,7 @@ public import Rind.Abi
 public import Rind.CallLayout
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Release.VgChaCha20
+public import Rind.ChaChaLeakage
 public import Rind.Aarch64.ChaCha20.FunsExternal
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 @[expose] public section

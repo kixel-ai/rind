@@ -5,11 +5,11 @@ module
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
 public import Rind.S2nMlDsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.MlDsaTables
 public import Rind.X86_64.Rejection
-@[expose] public section
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.x86_64

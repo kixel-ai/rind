@@ -20,7 +20,7 @@
 # items need a feature, or whose README links outside its own folder, which
 # breaks on crates.io and docs.rs.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
-# algorithm tables, which benchmarks/verified.toml's entries for rind decide,
+# algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
@@ -28,6 +28,9 @@
 # LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
+
+import lean_copies
+from verified import load as load_verified_inventory
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALGORITHMS = ROOT / "ALGORITHMS.md"
@@ -45,17 +48,10 @@ SHA = r"([0-9a-f]{40})"
 REV = rf'^REV = "{SHA}"$'
 
 # Each pin: the upstream, what rind takes from it at that pin, the file that
-# pins it, and the pattern whose group is the pin there. A file's second pin
-# adds its name after a `#`.
+# pins it, and the pattern whose group is the pin there.
 PINS = [
     ("aws-lc", "copied and ported code", "admin/import-aws-lc", REV),
     ("aws-lc-verification", "SAW and NSym SHA-512 proof excerpts", "admin/import-proof-quotes", REV),
-    (
-        "Rattle",
-        "Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with",
-        "admin/import-proof-quotes#RATTLE_REV",
-        rf'^RATTLE_REV = "{SHA}"$',
-    ),
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs", "admin/import-hacl", REV),
@@ -100,7 +96,6 @@ CRATES = {
 
 
 def pin(path, pattern):
-    path = path.partition("#")[0]
     found = re.findall(pattern, (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
         sys.exit(f"error: {path} has {len(found)} lines matching {pattern}, not one")
@@ -131,7 +126,7 @@ def bindgen_syn_errors(packages):
                     errors.append(
                         f"error: Cargo.lock resolves bindgen 0.73.2 against syn {ver}; "
                         "bindgen 0.73.2 passes syn::File to prettyplease 0.2 (which expects syn 2), "
-                        "breaking --features __ctgrind (https://github.com/rust-lang/rust-bindgen/issues/3448). "
+                        "breaking boring-sys (https://github.com/rust-lang/rust-bindgen/issues/3448). "
                         "Keep bindgen 0.73.2 on syn 2.* in Cargo.lock until rust-bindgen#3448 lands."
                     )
     return errors
@@ -142,7 +137,7 @@ def crates():
     manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text(encoding="utf-8"))
     tables = [manifest.get("dependencies", {})]
     tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
-    # An optional dependency is behind a feature: crabgrind, ctgrind's only.
+    # Dependencies such as zeroize are linked only when their feature is enabled.
     names = sorted({n for t in tables for n, s in t.items() if not (isinstance(s, dict) and s.get("optional"))})
     lock = load_lock()
     (rind,) = [p for p in lock if p["name"] == "rind"]
@@ -207,7 +202,7 @@ def render_pins():
         "|---|---|---|---|",
     ]
     for name, what, path, pattern in PINS:
-        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path.partition('#')[0]}` | {what} |")
+        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path}` | {what} |")
     for name, version in crates():
         if name not in CRATES:
             sys.exit(f"error: admin/audit's CRATES does not say what rind takes from {name}")
@@ -230,7 +225,7 @@ def render_sources():
         lines.extend(["", f"### {source['name']}", ""])
         if "pin" in source:
             path = source["pin"]
-            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path.partition('#')[0]})")
+            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path})")
         if "license_from" in source:
             license = licenses[source["license_from"]] + source.get("license_note", "")
         else:
@@ -256,7 +251,7 @@ def load_bench_report():
 
 
 # The operations behind each row of ALGORITHMS.md's algorithm tables, as
-# patterns over the names benchmarks/verified.toml uses, by the part of the row
+# patterns over the names benchmarks/verified/ uses, by the part of the row
 # they are. A part with no pattern is one no entry can name, so a mark on the
 # rest of its row says which parts it covers.
 HASHES = {f"SHA-{n}": n for n in (256, 384, 512)}
@@ -423,7 +418,7 @@ def render_algorithms(text, marks):
 
 
 def load_marks():
-    return Marks(tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"])
+    return Marks(load_verified_inventory(ROOT / "benchmarks/verified"))
 
 
 def replace(text, markers, table):
@@ -502,7 +497,7 @@ UNSAFE = [
     ),
     (
         "rind/src/low/",
-        "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and "
+        "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `ctgrind`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
     ),
@@ -622,6 +617,8 @@ def upstream_errors(root):
 
 def doc_path_errors(root):
     files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    # Docs name a generated Lean module as the sources do, whichever directory it is written to.
+    files |= {f"proofs/{lean_copies.path_of(module)}" for module in lean_copies.Manifest(root).generated}
     known = files | {parent.as_posix() for name in files for parent in pathlib.PurePath(name).parents}
     missing = {}
     for doc in sorted(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *(f":(glob){doc}" for doc in DOCS))):

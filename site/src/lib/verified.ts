@@ -1,9 +1,9 @@
 // The coverage page's data: which operations run Rind's proven code on which
 // of the benchmark hosts. `admin/bench-report render --site` matches
-// benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
+// benchmarks/verified/'s proofs to the hosts, beside the benchmarks page's
 // data, so the rule is written once, in Python, and the page only draws it.
 import type { Audit, Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
-import { commitUrl, fullReplay, proofId, proofNumber, report, staleProof } from "./benchmarks";
+import { auditFor, commitUrl, fullReplay, proofHref as benchmarkHref, proofId, proofNumber, report, staleProof } from "./benchmarks";
 import * as ct from "./constant-time";
 import { link } from "./markdown";
 import { freshness, type Run, staleRun } from "./replay";
@@ -62,12 +62,8 @@ export const proofs: Proof[] = report.verified.flatMap((p, index) => {
 	return [{ ...p, index, stale: staleProof(index), replay: fullReplay(index), proof: copies ? `${file}, copied to ${copies}` : file }];
 });
 export const audits = report.audits;
-const auditByIndex = new Map(audits.map((audit) => [audit.index, audit]));
-export const auditFor = (index: number) => auditByIndex.get(index);
-export const proofHref = (index: number) => {
-	const audit = auditFor(index);
-	return audit ? `/verified/${audit.slug}` : `#${proofId(index)}`;
-};
+export { auditFor };
+export const proofHref = (index: number) => benchmarkHref(index, "");
 const byIndex = new Map(proofs.map((p) => [p.index, p]));
 // Rind's proof at an index in the report's `verified`.
 function proofAt(index: number): Proof {
@@ -184,7 +180,7 @@ export const summaryColumns = (
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
-export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified.toml`;
+export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified/`;
 export const benchmarksMd = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
 // A host's column heading.
@@ -193,11 +189,11 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Coverage";
 export const intro = [
-	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
+	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations) and the [foundations and axiom inventory](/foundations).`,
 	"**Rind’s ✓ means correct results and no panics.** It doesn’t cover constant time, which each cell shows on its own line as CT, or [wiping keys](/side-channels).",
 	rule,
 	ct.rule,
-	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
+	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. No mark covers Windows, whose PE/COFF builds nothing checks against the proofs. See the [proof inventory](${verifiedToml}).`,
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
@@ -264,8 +260,8 @@ export function markdown(): string {
 		proofsLead,
 		proofs
 			.map(
-				(p, i) =>
-					`${i + 1}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph}${p.replay ? ` ${link(p.replay.commit.slice(0, 9), commitUrl(p.replay.commit))}` : ""}${p.stale ? ` ${link("stale", p.stale.url)}` : ""} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, auditFor(p.index) ? proofHref(p.index) : p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
+				(p) =>
+					`${proofNumber(p.index)}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph}${p.replay ? ` ${link(p.replay.commit.slice(0, 9), commitUrl(p.replay.commit))}` : ""}${p.stale ? ` ${link("stale", p.stale.url)}` : ""} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, auditFor(p.index) ? proofHref(p.index) : p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
 			)
 			.join("\n"),
 	);

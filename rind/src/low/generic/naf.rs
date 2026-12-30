@@ -42,7 +42,7 @@ pub(crate) fn public_naf<const W: u32>(k: &[u64], digits: &mut [i8]) {
 /// cannot place.
 fn bit(k: &[u64], i: usize) -> i32 {
     match k.get(i / 64) {
-        Some(word) => ((word >> (i % 64)) & 1) as i32,
+        Some(&word) => ((word >> (i % 64)) & 1) as i32,
         None => 0,
     }
 }

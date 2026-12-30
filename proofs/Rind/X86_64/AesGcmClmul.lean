@@ -332,7 +332,7 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
       r = storeBytes (aesEncrypt alg kw (loadBytes y0.val)) ⦄ := by
     rw [hw_encrypt_block hk alg kw hkey, WP.spec_ok]
   unfold low.x86_64.aes_gcm.tagged_from
-  simp only [hg.clmul, bind_ok, core.num.Usize.div_ceil, show ¬ (16#usize : Usize).val = 0 by decide,
+  simp only [hg.clmul, bind_ok, div_ceil_eq, show ¬ (16#usize : Usize).val = 0 by decide,
     _root_.dite_false]
   split
   rename_i hm
@@ -551,14 +551,6 @@ theorem aes_gcm_decrypt_avx2_vale (he : ∃ e, low.entry.Entry.new_secret = ok e
   | Aes192 k => exact hkey.2.1.elim
   | Aes128 k | Aes256 k => exact ⟨_, kernel, ho.trans (ite_eq_left ⟨rfl, haad, hin⟩), hkey⟩
 
-/-- `seal` and `open` run pyca/verified-garbage's AES-GCM only on the AVX-512
-tier, so never on a by8 table. -/
-theorem vg_by8 (key : low.x86_64.aes.AesKey) (g : low.x86_64.ghash.GhashTable)
-    (t : low.x86_64.ghash.Clmul) (hg : By8Of g t) (len : Usize) :
-    low.x86_64.aes_gcm.vg key g len ⦃ o => o = none ⦄ := by
-  unfold low.x86_64.aes_gcm.vg
-  rcases hg with rfl | ⟨a, rfl⟩ <;> cases key <;> step*
-
 theorem bvs_beq (a b : List U8) : (bvs a == bvs b) = decide (a = b) := by
   have hinj : Function.Injective (fun x : U8 => x.bv) := by
     intro x y h; cases x; cases y; simp_all
@@ -616,7 +608,6 @@ theorem aes_gcm_encrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (alg : Algorithm) (kw : List (BitVec 32)) (key : low.x86_64.aes.AesKey) (gh : low.x86_64.ghash.GhashTable)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hv : low.x86_64.aes_gcm.vale true key gh aad inout ⦃ o => o = none ⦄)
-    (hvg : low.x86_64.aes_gcm.vg key gh inout.len ⦃ o => o = none ⦄)
     (hfrom : aad.length < 2 ^ 61 → inout.length < 2 ^ 61 → TaggedFromSpec true key alg kw gh nonce aad inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨key, gh⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -636,9 +627,6 @@ theorem aes_gcm_encrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact (WP.spec_ok _).2 (by simp_all)
   · simp only [hl, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Std.bind_assoc]
     apply WP.spec_bind hv
-    rintro _ rfl
-    simp only [Std.bind_assoc]
-    apply WP.spec_bind hvg
     rintro _ rfl
     apply WP.spec_bind (tagged_seal_of key alg kw gh nonce aad inout (hfrom (by omega) (by omega)))
     rintro ⟨tg, out⟩ ⟨hl', h⟩
@@ -665,7 +653,7 @@ theorem aes_gcm_encrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg
   obtain ⟨key, gh⟩ := g
   simp only at hkey hgt hv
   subst hkey
-  apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) gh nonce aad inout tag hv (vg_by8 _ _ _ hgt _)
+  apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) gh nonce aad inout tag hv
   exact fun haad hin y0 hy => tagged_from_spec true hk alg kw hhk t ht gh hgt _ y0 hy aad inout haad hin
 
 /-- For the tagged open branch, check the tag and clear the buffer on failure. -/
@@ -674,7 +662,6 @@ theorem aes_gcm_decrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (alg : Algorithm) (kw : List (BitVec 32)) (key : low.x86_64.aes.AesKey) (gh : low.x86_64.ghash.GhashTable)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hv : low.x86_64.aes_gcm.vale false key gh aad inout ⦃ o => o = none ⦄)
-    (hvg : low.x86_64.aes_gcm.vg key gh inout.len ⦃ o => o = none ⦄)
     (hfrom : aad.length < 2 ^ 61 → inout.length < 2 ^ 61 → TaggedFromSpec false key alg kw gh nonce aad inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨key, gh⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -696,9 +683,6 @@ theorem aes_gcm_decrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact (WP.spec_ok _).2 (by simp_all)
   simp only [hl, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Std.bind_assoc]
   apply WP.spec_bind hv
-  rintro _ rfl
-  simp only [Std.bind_assoc]
-  apply WP.spec_bind hvg
   rintro _ rfl
   simp only [Std.bind_assoc]
   step with tagged_open_of key alg kw gh nonce aad inout (hfrom (by omega) (by omega)) as ⟨res, hl, h⟩
@@ -740,7 +724,7 @@ theorem aes_gcm_decrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨key, gh⟩ := g
   simp only at hkey hgt hv
   subst hkey
-  apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) gh nonce aad inout tag hv (vg_by8 _ _ _ hgt _)
+  apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) gh nonce aad inout tag hv
   exact fun haad hin y0 hy => tagged_from_spec false hk alg kw hhk t ht gh hgt _ y0 hy aad inout haad hin
 
 /-- AVX2 sealing from by-8 and the long-message wrapper contract. -/
@@ -761,7 +745,6 @@ theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) _ nonce aad inout tag
   · apply WP.spec_mono (vale_avx2_select true hk vaes kernel aad inout)
     cases hk <;> simp
-  · exact (WP.spec_ok _).2 rfl
   · intro haad hmsg y0 hy
     have hc : ClmulOf (.VaesAvx2 vaes kernel) t := .inr (.inr ⟨vaes, kernel, rfl, hl⟩)
     have hw := hc.hw (small_toPoly _) ht
@@ -800,7 +783,6 @@ theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
       | Aes192 k => exact ho
       | Aes128 k | Aes256 k =>
         exact ho.trans (ite_eq_right (fun ⟨_, ha, hi⟩ => hv ⟨ha, by rw [hkey.1]; decide, hi⟩))
-    · exact (WP.spec_ok _).2 rfl
     · intro haad hmsg y0 hy
       have hc : ClmulOf (.VaesAvx2 vaes kernel) t := .inr (.inr ⟨vaes, kernel, rfl, hl⟩)
       have hw := hc.hw (small_toPoly _) ht

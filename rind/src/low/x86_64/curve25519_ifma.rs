@@ -19,7 +19,7 @@
 
 use core::mem::MaybeUninit;
 
-use super::cpu::HaveIfmaForCurve25519;
+use super::cpu::HaveIfmaForCurves;
 use super::vg;
 use crate::low;
 
@@ -41,11 +41,11 @@ impl<const N: usize> Scratch<N> {
 
 /// Proof that the CPU runs VG's X25519 and Ed25519 for AVX-512 IFMA.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Curve25519Ifma(HaveIfmaForCurve25519);
+pub(crate) struct Curve25519Ifma(HaveIfmaForCurves);
 
 impl Curve25519Ifma {
     pub(crate) fn check() -> Option<Self> {
-        HaveIfmaForCurve25519::check().map(Self)
+        HaveIfmaForCurves::check().map(Self)
     }
 
     /// `X25519(scalar, point)` (RFC 7748 section 5) into `res`, each

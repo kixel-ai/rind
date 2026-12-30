@@ -29,7 +29,7 @@ def parsed(path):
 PROVE = parsed(WORKFLOW)
 JOBS = PROVE["jobs"]
 ACTION = parsed(".github/actions/prove/action.yml")["runs"]["steps"]
-TOKEN = re.compile(r"\s*('(?:[^']|'')*'|&&|\|\||[!=]=|[!(),]|[\w.-]+)")
+TOKEN = re.compile(r"\s*('(?:[^']|'')*'|\['[^']*'\]|&&|\|\||[!=]=|[!(),]|[\w.-]+)")
 
 
 def evaluate(expression, context):
@@ -50,8 +50,10 @@ def evaluate(expression, context):
         "format": str.format,
         "hashFiles": lambda path: context.get(f"hashFiles {path}", ""),
     }
+    # A property of what a function returned, `.name` or `['name']`.
+    member = lambda t: f".get({t[1:] if t[0] == '.' else t[2:-2]!r}, '')" if t[0] in ".[" else None
     text = "".join(
-        python.get(t) or (repr(t[1:-1]) if t[0] == "'" else t if t in functions else f"get({t!r})") for t in tokens
+        python.get(t) or member(t) or (repr(t[1:-1]) if t[0] == "'" else t if t in functions else f"get({t!r})") for t in tokens
     )
     # `not` binds looser than `==` in Python, so only a negation of an operand is safe.
     assert not re.search(r"not get\('[^']*'\)[!=]=", text), text

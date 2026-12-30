@@ -9,7 +9,7 @@
 //! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
 //! The `core` section, in the `models` group, compares the standard-library
-//! models of `proofs/Rind/Core.lean` with a Rust oracle in `core_models`,
+//! models of `proofs/Rind/Core/` with a Rust oracle in `core_models`,
 //! which this crate builds with
 //! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
 //! Charon toolchain; `check-core-models` lists the models it skips, which
@@ -72,16 +72,10 @@ const MODELS: &[&str] = &[
 
 /// Requests served by the executable of the portable translation. Aeneas names
 /// some instances alike in every target's, so each links apart.
-const PORTABLE_MODELS: &[&str] = &[
-    "digest-model",
-    "hmac-model",
-    "hkdf-model",
-    "pbkdf2-model",
-    "hp-model",
-];
+const PORTABLE_MODELS: &[&str] = &["digest-model", "hmac-model", "hkdf-model", "pbkdf2-model"];
 
 /// Requests served by the executable of the microcontroller's translation.
-const MCU_MODELS: &[&str] = &["aead-model", "gcm-model", "xchacha-model", "rsa-model"];
+const MCU_MODELS: &[&str] = &["rsa-model"];
 
 /// A compiled Lean executable that answers requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

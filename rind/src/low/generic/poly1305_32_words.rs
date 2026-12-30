@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! `poly1305_32`'s aligned word load, in a file of its own: that file's debug
-//! checks may not sit beside `unsafe` (`low::tests`).
+//! An aligned word load for `poly1305_32`, which no target runs: only its
+//! tests and `admin/spec-tests`, which compares it with its Lean model
+//! (`proofs/Rind/Mcu/WordCast.lean`), compile it.
 
-/// `bytes` as words, when it starts on a word and is whole words: Xtensa has
-/// no misaligned load, so a block loads as words only then. Where `bytes`
-/// starts is public. Not `align_to`, which is a call to `align_offset` at
-/// opt-level s, and `admin/esp32s3-poly1305` refuses calls in `blocks`.
+/// `bytes` as words, when it starts on a word and is whole words.
 #[inline(always)]
 pub(super) fn aligned(bytes: &[u8]) -> Option<&[u32]> {
     if (address(bytes) | bytes.len()) & 3 != 0 {
@@ -16,7 +14,7 @@ pub(super) fn aligned(bytes: &[u8]) -> Option<&[u32]> {
     Some(unsafe { words(bytes) })
 }
 
-/// Where `bytes` starts, apart so Aeneas translates `aligned` around it.
+/// Where `bytes` starts.
 #[inline(always)]
 fn address(bytes: &[u8]) -> usize {
     bytes.as_ptr().addr()

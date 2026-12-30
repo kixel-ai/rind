@@ -213,7 +213,7 @@ theorem neg_inverse_spec (m : U32) (hodd : m.val % 2 = 1) :
     (fun i (a : U32) => (2 : Int) ^ min (5 * 2 ^ i) 32 ∣ (m.val : Int) * a.val - 1)
     _ ?_ _ _ rfl (by simp) ?_)
   · intro a ha
-    unfold core.num.U32.wrapping_neg
+    simp only [lift, bind_ok, u32_zero_sub]
     simp only [WP.spec_ok]
     have hlt : a.val < 2 ^ 32 := a.hBounds
     show (m.val * (-a.bv : BitVec 32).toNat + 1) % 2 ^ 32 = 0

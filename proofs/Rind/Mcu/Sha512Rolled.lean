@@ -2,6 +2,7 @@ module
 public import Rind.Mcu.Blockwise
 public import Rind.Sha2Lemmas
 public import Rind.Sha2Rounds
+public import Rind.Loop
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -252,23 +253,24 @@ theorem sha512_rolled_compress_blocks_spec (state : Std.Array U64 8#usize) (bloc
   unfold low.generic.sha512_rolled.sha512_compress_blocks
   step*
   unfold low.generic.sha512_rolled.sha512_compress_blocks_loop
-  apply loop.spec_decr_nat (fun p => p.1.length)
-    (fun p => p.1.length % 128 = 0 ∧ compress p.2.val p.1.val = compress state.val blocks.val)
-  · rintro ⟨rest, st⟩ ⟨hr, hc⟩
+  apply loop.spec_decr_nat (fun p => p.2.length)
+    (fun p => p.2.length % 128 = 0 ∧ compress p.1.val p.2.val = compress state.val blocks.val)
+  · rintro ⟨st, rest⟩ ⟨hr, hc⟩
     simp only at hr hc ⊢
     unfold low.generic.sha512_rolled.sha512_compress_blocks_loop.body
-    unfold core.slice.Slice.split_first_chunk
+    simp only [ge_iff_le, UScalar.le_equiv, Slice.len_val]
     split
     · rename_i h
-      simp only [bind_ok]
+      step with core.slice.Slice.split_at.spec as ⟨block, tail, hbl, htl, hb, ht⟩
+      rw [rind.Loop.try_from_shared hbl]
+      simp only [core.result.Result.unwrap, bind_ok]
       step with block_spec as ⟨st', hst'⟩
-      have hrl : rest.val.length = rest.length := rfl
       have h128 : (128#usize).val = 128 := rfl
       refine ⟨?_, ?_, ?_⟩
-      · simp only [Slice.length, Slice.from_val, List.length_drop, h128] at hr h ⊢; omega
+      · rw [htl]; omega
       · rw [← hc, compress_block st.val rest.val (by simpa [Slice.length] using h), hst']
-        simp only [Slice.from_val, Std.Array.from_val, h128]
-      · simp only [Slice.length, Slice.from_val, List.length_drop, h128] at h ⊢; omega
+        simp only [Std.Array.from_val, hb, ht, h128]
+      · simp only [htl]; omega
     · rename_i h
       simp only [bind_ok, WP.spec_ok]
       have h0 : rest.val = [] := List.eq_nil_of_length_eq_zero (by

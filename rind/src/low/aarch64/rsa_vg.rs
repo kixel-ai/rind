@@ -9,7 +9,7 @@
 //!
 //! VG proves it correct in Lean against its `Spec`'s
 //! `publicPrecomputeContract`, and `proofs/Rind/Aarch64/VgCallSail.lean`
-//! carries the proof to Arm's Sail model of the instructions.
+//! carries the proof to ArmPilot, rind's unaudited AArch64 model.
 
 use core::mem::MaybeUninit;
 

@@ -29,15 +29,21 @@ theorem sha512_256_initial_spec :
 
 theorem sha384_truncate_spec (a : Std.Array U8 64#usize) :
     mid.sha2.Sha384Context.truncate a ⦃ t => t.val = a.val.take 48 ⦄ := by
-  have ha : (a.val).length = 64 := a.property
-  simp [mid.sha2.Sha384Context.truncate, core.slice.Slice.first_chunk, lift, Array.to_slice, ha,
-    core.option.Option.unwrap]
+  unfold mid.sha2.Sha384Context.truncate mid.sha2.Sha384Context.OUTPUT_SZ
+  step as ⟨s, hs, hl⟩
+  step as ⟨r, hr⟩
+  rcases r with t | ⟨⟩
+  · simpa [core.result.Result.unwrap, hs, List.slice] using hr.1
+  · exact absurd hl hr
 
 theorem sha512_256_truncate_spec (a : Std.Array U8 64#usize) :
     mid.sha2.Sha512_256Context.truncate a ⦃ t => t.val = a.val.take 32 ⦄ := by
-  have ha : (a.val).length = 64 := a.property
-  simp [mid.sha2.Sha512_256Context.truncate, core.slice.Slice.first_chunk, lift, Array.to_slice, ha,
-    core.option.Option.unwrap]
+  unfold mid.sha2.Sha512_256Context.truncate mid.sha2.Sha512_256Context.OUTPUT_SZ
+  step as ⟨s, hs, hl⟩
+  step as ⟨r, hr⟩
+  rcases r with t | ⟨⟩
+  · simpa [core.result.Result.unwrap, hs, List.slice] using hr.1
+  · exact absurd hl hr
 
 /-- A digest's bytes are the value it was built from, at its algorithm's length. -/
 theorem digest_new_as_ref' (alg : high.digest.Id) (v : Slice U8)
@@ -359,10 +365,10 @@ shorter than 2^32 bytes. -/
 theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorithm)
     (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length < 2 ^ 64)
--- BEGIN bound
+-- COPY-BEGIN bound
     -- As every Rust slice is: `rind.x86_64.kraken.CallDesc` says why it is stated.
     (size : ∀ b ∈ chunks, b.length < 2 ^ 63)
--- END bound
+-- COPY-END bound
     /- armv7: (h32 : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
     (do
       let c ← high.digest.Context.new algorithm
@@ -399,12 +405,12 @@ def sha512Bytes (m : List Byte) : List Byte := bv (sha512 (ofBv m))
 /-- SHA-384 over spec bytes, as `HashSpec` takes a hash. -/
 def sha384Bytes (m : List Byte) : List Byte := bv (sha384 (ofBv m))
 
--- BEGIN bound
+-- COPY-BEGIN bound
 /-- Rust can hold any input a hash takes. -/
 theorem maxInput_slice {p m : Nat} (h : p + m ≤ maxInput) : m < 2 ^ 63 := by
   unfold maxInput at h; simp only [U64.max_eq] at h; omega
 
--- END bound
+-- COPY-END bound
 theorem absorbed_initial (iv : List U64) (s : mid.sha2.Sha512State) (hh : s.h.val = iv)
     (hn : s.nblocks.val = 0) : Sha512Absorbed iv [] s := by
   simp [Sha512Absorbed, hh, hn]
@@ -415,9 +421,9 @@ theorem absorbed_update_blocks_spec (h : RunsSha512) (iv : List U64) (P : List U
     mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s b ⦃ s' =>
       Sha512Absorbed iv (P ++ b.val) s' ⦄ := by
   obtain ⟨hh, hn⟩ := hs
-  -- BEGIN bound
+  -- COPY-BEGIN bound
   have size := maxInput_slice hm
-  -- END bound
+  -- COPY-END bound
   unfold maxInput at hm
   simp only [U64.max_eq, Slice.length] at hm hb
   apply WP.spec_mono (update_blocks_spec h s b hb (by simp only [Slice.length]; omega) /- bound -/ size /- end -/ /- armv7: h32 -/)

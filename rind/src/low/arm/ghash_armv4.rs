@@ -39,7 +39,7 @@ core::arch::global_asm!(
 /// `u128 Htable[16]`, the only one they use, and the token that built it.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct NeonTable {
+pub struct NeonTable {
     htable: [u64; 2],
     token: HaveNeon,
 }

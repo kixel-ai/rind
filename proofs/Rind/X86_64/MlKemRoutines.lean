@@ -1,10 +1,16 @@
 module
-import Rind.X86_64.Generated.S2nMlKem
 public import Rind.X86_64.Rejection
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemTables
 public import Rind.S2nMlKem
 public import Rind.MlKemPacking
+
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d4(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d5(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d10(
+-- quote: rind/src/low/x86_64/mlkem_compress.rs|pub(crate) fn mlkem_compress_d11(
+import Rind.X86_64.Generated.S2nMlKem
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -21,7 +27,7 @@ AVX2 layout, and rejection sampling, rind's fork of s2n-bignum's, whose
 `thirdparty/s2n-bignum/RIND.md` records the load and output range fixes,
 for reduction and 12-bit packing, and
 mlkem-native's, at the revision
-`admin/import-mlkem-native` imports (e03f864b), for ciphertext compression.
+`admin/import-mlkem-native` imports (7665bc06), for ciphertext compression.
 Each theorem's preconditions on memory hold for every call from safe Rust: a
 `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and each array of coefficients
@@ -443,7 +449,7 @@ private theorem compress_bounds (a : MlkemPoly)
   exact ha i hi
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468 -/
+https://github.com/pq-code-package/mlkem-native/blob/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468 -/
 theorem mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d4 r a ⦃ r' =>
@@ -452,7 +458,7 @@ theorem mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
     simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d5_avx2_asm.ml#L739 -/
+https://github.com/pq-code-package/mlkem-native/blob/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d5_avx2_asm.ml#L739 -/
 theorem mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d5 r a ⦃ r' =>
@@ -461,7 +467,7 @@ theorem mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
     simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml#L934 -/
+https://github.com/pq-code-package/mlkem-native/blob/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml#L934 -/
 theorem mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d10 r a ⦃ r' =>
@@ -470,7 +476,7 @@ theorem mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d11_avx2_asm.ml#L1001 -/
+https://github.com/pq-code-package/mlkem-native/blob/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d11_avx2_asm.ml#L1001 -/
 theorem mlkem_compress_d11_axiom (r : Std.Array U8 352#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d11 r a ⦃ r' =>

@@ -125,6 +125,7 @@ def build_cost(mode):
 VERIFIED = [
     {
         "library": "rind",
+        "id": "x25519-status",
         "operations": ["x25519-ecdh"],
         "arch": "x86_64",
         "cpu": ["adx"],
@@ -133,6 +134,7 @@ VERIFIED = [
     },
     {
         "library": "rind",
+        "id": "aes256-test",
         "operations": ["aes256-gcm/*"],
         "arch": "x86_64",
         "cpu": ["!vaes"],
@@ -142,6 +144,7 @@ VERIFIED = [
     {"library": "ring", "operations": ["x25519-ecdh"], "proof": "any-arch proof", "link": "https://example.com/any"},
     {
         "library": "rind",
+        "id": "x25519-arm-test",
         "operations": ["x25519-ecdh"],
         "arch": "aarch64",
         "os": "linux",
@@ -221,9 +224,34 @@ class Render(unittest.TestCase):
             {"AES-256-GCM seal, 16 KB, rind on desktop", "X25519, rind on nixos", "X25519, ring on mini", "X25519, ring on nixos"},
         )
 
+    def test_coverage_follows_the_record(self):
+        full = next(e for e in br.load_verified() if e.get("id") == "sha3-x86-64")
+        tracked = set(br.output(["git", "-C", br.ROOT, "ls-files", "proofs"]).splitlines())
+        audit = br.proof_audit(full, tracked, None)
+        assumed = VERIFIED[0] | {"status": "assumed", "note": "n"}
+        partial = VERIFIED[1] | {"status": "partial", "note": "n"}
+        for entries in ([full, assumed], [partial, full, assumed], [assumed, partial, full]):
+            md = br.report(hosts(), None, entries, [])[br.REPORT]
+            data = br.site_data(hosts(), None, [e | {"audit": audit} if e is full else e for e in entries], [])
+            self.assertEqual([(a["slug"], data["verified"][a["index"]]["id"]) for a in data["audits"]],
+                             [("sha-3-x86-64", "sha3-x86-64")])
+            for e, row in zip(entries, data["verified"], strict=True):
+                self.assertEqual((row["link"], row["id"]), (e["link"], e["id"]))
+                target = "/sha-3-x86-64" if e is full else "#" + e["id"]
+                line, = [line for line in md.splitlines() if f"[Source]({e['link']})" in line]
+                self.assertIn(f"[Coverage](https://rind.kixel.me/verified{target})", line)
+
+    def test_audit_pages_have_distinct_addresses(self):
+        full = next(e for e in br.load_verified() if e.get("id") == "sha3-x86-64")
+        twin = full | {"id": "sha3-twin"}
+        with self.assertRaisesRegex(SystemExit, "sha3-x86-64 and sha3-twin share the audit page /verified/sha-3-x86-64"):
+            br.report(hosts(), None, [full, twin], [])
+        # Only a ✓ has a page.
+        br.report(hosts(), None, [full, twin | {"status": "assumed", "note": "n"}], [])
+
     def test_marks_each_status(self):
         verified = [
-            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
+            {"library": "rind", "id": "x25519-status", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
             {"library": "ring", "operations": ["x25519-ecdh"], "status": "partial", "note": "glue", "proof": "r", "link": "l"},
         ]
         titles = squares(br.overview_svg(hosts(), verified, "light"))
@@ -231,11 +259,11 @@ class Render(unittest.TestCase):
             self.assertEqual([t[-1] for t in re.findall(rf"X25519, {lib} on nixos:.*; .", "\n".join(titles))], [mark])
         md = br.report(hosts(), None, verified, [])[br.REPORT]
         self.assertIn("| X25519 | **30.00 µs** ? | unchecked | - | 33.00 µs ◐ | 300.00 µs |", md)
-        self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#proof-1) |", md)
+        self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#x25519-status) |", md)
 
     def test_shows_the_strongest_mark_that_holds(self):
-        partial = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"}
-        full = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": ["adx"], "proof": "f", "link": "l"}
+        partial = {"library": "rind", "id": "x25519-partial", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"}
+        full = {"library": "rind", "id": "x25519-full", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": ["adx"], "proof": "f", "link": "l"}
         nixos = hosts()["nixos"]
         for table in [[partial, full], [full, partial]]:
             self.assertIs(br.proof_for(table, "rind", "x25519-ecdh", nixos), full)
@@ -256,6 +284,12 @@ class Render(unittest.TestCase):
         self.assertNotIn("verified-garbage", json.dumps(data))
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
+
+    def test_retired_rows_exclude_live_benchmarks(self):
+        live = [pattern for _, pattern in br.TIER_ROWS] + [pattern for pattern, _ in br.UNRANKED]
+        for retired in br.RETIRED_ROWS:
+            for key in [*live, *br.OPERATIONS]:
+                self.assertIsNone(re.match(retired, key), (retired, key))
 
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()
@@ -580,27 +614,30 @@ class Render(unittest.TestCase):
         self.assertIn("verified-garbage", warnings[0])
         self.assertNotIn("verified-garbage", br.report(hosts(), tiers, VERIFIED, [])[br.REPORT])
 
-    def test_swole_v4_windows_reach_the_report_and_weekly_gate(self):
+    def test_swole_v6_windows_reach_the_report_and_weekly_gate(self):
         names = ["a.rs::x25519_ecdh::rind", "a.rs::x25519_ecdh::ring"]
         metrics = {name: {"time (cpu)": {"value": 10 + i}} for i, name in enumerate(names)}
         windows = [{"window": "sample"}, {"window": "call", "reasons": ["output_drop"]}]
-        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1.25,
+        report = {"mode": "bench", "schema_version": 6, "clock_resolution_ns": 1.25, "clock_overhead_ns": 0,
                   "fingerprint": "cpu",
                   "benchmarks": {name: {"windows": {"head": w}, "head": {"time": {"unit": "ns", "value": 10 + i}}}
                                  for i, (name, w) in enumerate(zip(names, windows))}}
         with tempfile.TemporaryDirectory() as d:
             folder = pathlib.Path(d) / "bench-x"
             folder.mkdir()
-            path, detail = folder / "times.json", folder / "v4.json"
+            path, detail = folder / "times.json", folder / "v6.json"
             path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
             detail.write_text(json.dumps(report))
             rows = br.swole_times(path, detail)
             self.assertEqual([r["ns"] for r in rows], [10, 11])
             self.assertEqual(rows[1]["clock_resolution_ns"], 1.25)
+            self.assertEqual(rows[1]["clock_overhead_ns"], 0)
             self.assertEqual(rows[1]["window"], windows[1])
             saved = {"target": "x86_64-unknown-linux-gnu", "portable": False, "tier": "",
                      "cpu": "c", "avx512": True, "results": rows}
             (folder / "bench-results.json").write_text(json.dumps(saved))
+            evidence = br.load_run([folder / "bench-results.json"])[0]["windows"]["x25519-ecdh/*"]["ring"]
+            self.assertEqual(evidence, windows[1] | {"clock_resolution_ns": 1.25, "clock_overhead_ns": 0})
             args = type("Args", (), {"dir": d, "previous": None, "scheduled": None})
             with io.StringIO() as output, contextlib.redirect_stdout(output):
                 br.gate(args)
@@ -617,21 +654,91 @@ class Render(unittest.TestCase):
             # Names alone cannot distinguish two runs of the same suite.
             stale = copy.deepcopy(report)
             stale["benchmarks"][names[1]]["head"]["time"]["value"] = 12
-            for bad in [stale, dict(report, fingerprint="other"), dict(report, schema_version=3),
+            for bad in [stale, dict(report, fingerprint="other"), dict(report, schema_version=4),
                         dict(report, benchmarks={}),
                         dict(report, clock_resolution_ns=0)]:
                 detail.write_text(json.dumps(bad))
                 with self.assertRaises(SystemExit):
                     br.swole_times(path, detail)
 
+    def test_invalid_v6_reports(self):
+        name, base = "a.rs::sha256::rind[64B]", "a" * 40
+        side = {"time": {"value": 10, "unit": "ns"}}
+        bounds = dict(value=1, lower=.99, upper=1.01, unit="head/base")
+        change = dict(bounds, verdict="unchanged")
+        row = dict(head=side, windows={"head": {"window": "sample"}})
+        report = dict(mode="bench", schema_version=6, clock_resolution_ns=1, clock_overhead_ns=0,
+                      fingerprint="cpu", benchmarks={name: row})
+
+        def paired(data):
+            def bench(cmd, check):
+                pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(data))
+
+            with mock.patch.object(br.subprocess, "run", bench), mock.patch.object(br, "_is_ancestor", return_value=True):
+                return list(br.paired_changes(base, [name], []))
+
+        invalid = [None, -1, True, "1", float("nan"), float("inf"), -float("inf"), 10 ** 400]
+        with tempfile.TemporaryDirectory() as tmp:
+            metrics, detail = pathlib.Path(tmp, "times.json"), pathlib.Path(tmp, "report.json")
+            metrics.write_text(json.dumps({"samples": [{"metrics": {name: {"time (cpu)": {"value": 10}}}}]}))
+            pair = dict(row, base=side, change=change)
+            for field, values in [("schema_version", [4, 5, 7, 6.0]), ("mode", ["sim"]),
+                                  ("clock_resolution_ns", [0, *invalid]), ("clock_overhead_ns", invalid)]:
+                for bad in [dict(report, **{field: x}) for x in values] + [{k: v for k, v in report.items() if k != field}]:
+                    detail.write_text(json.dumps(bad))
+                    with self.subTest(field=field, value=bad.get(field)), self.assertRaises(SystemExit):
+                        br.swole_times(metrics, detail)
+                    with self.subTest(field=field, value=bad.get(field)), self.assertRaises(SystemExit):
+                        paired(dict(bad, base=base, benchmarks={name: pair}))
+            for value in invalid:
+                bad = dict(row, head={"time": {"value": value, "unit": "ns"}})
+                detail.write_text(json.dumps(dict(report, benchmarks={name: bad})))
+                with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "head time"):
+                    br.swole_times(metrics, detail)
+
+        def compare(entry):
+            return paired(dict(report, base=base, benchmarks={name: entry}))
+
+        self.assertEqual(compare(pair), [("sha256/rind/64B", change)])
+        with self.assertRaisesRegex(SystemExit, "unexpected paired report"):
+            paired(dict(report, base="b" * 40, benchmarks={name: pair}))
+        for entry in [None, {}, {"head": None}, dict(row, change=change), dict(pair, base=None),
+                      dict(pair, head=None), dict(row, base=side)]:
+            with self.subTest(entry=entry), self.assertRaises(SystemExit):
+                compare(entry)
+        timer = dict(verdict="unresolved", reason="timer_changed")
+        bad_changes = [None, {}, dict(bounds, verdict="unknown"), dict(change, reason="mixed_window"),
+                       dict(bounds, verdict="unresolved"), dict(bounds, verdict="unresolved", reason="unknown"),
+                       dict(change, lower=1.01), dict(change, upper=.99), dict(change, unit="ns")]
+        for field in bounds:
+            bad_changes.append(dict(timer, **{field: bounds[field]}))
+            bad_changes.append({k: v for k, v in change.items() if k != field})
+        for field in ("value", "lower", "upper"):
+            bad_changes.extend(dict(change, **{field: x}) for x in [0, *invalid])
+        for reason in ("mixed_window", "short_per_call_window", "throughput_changed"):
+            bad_changes.append(dict(timer, reason=reason))
+        for bad in bad_changes:
+            with self.subTest(change=bad), self.assertRaises(SystemExit):
+                compare(dict(pair, change=bad))
+
+    def test_load_run_keeps_old_window_rows_without_clock_overhead(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "bench-results.json"
+            path.write_text(json.dumps({"target": "x", "results": [
+                {"id": "sha256/rind/64B", "ns": 1, "window": {"window": "sample"},
+                 "clock_resolution_ns": 2},
+            ]}))
+            windows = br.load_run([path])[0]["windows"]
+            self.assertEqual(windows["sha256/*/64B"]["rind"], {"window": "sample", "clock_resolution_ns": 2})
+
     def test_report_preserves_integer_own_time_before_metrics_rounding(self):
         name = "a.rs::handshake::rind"
         metrics = {name: {"own time (cpu)": {"value": 123460}}}
         entry = {"windows": {"head": {"window": "own"}}, "head": {"time": {"unit": "ns", "value": 123456}}}
-        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1,
+        report = {"mode": "bench", "schema_version": 6, "clock_resolution_ns": 1, "clock_overhead_ns": 2,
                   "fingerprint": "cpu", "benchmarks": {name: entry}}
         with tempfile.TemporaryDirectory() as d:
-            path, detail = pathlib.Path(d) / "times.json", pathlib.Path(d) / "v4.json"
+            path, detail = pathlib.Path(d) / "times.json", pathlib.Path(d) / "v6.json"
             path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
             detail.write_text(json.dumps(report))
             self.assertEqual(br.swole_times(path, detail)[0]["ns"], 123460)
@@ -703,6 +810,32 @@ class Render(unittest.TestCase):
 
 
 class Cleanup(unittest.TestCase):
+    def test_only_the_markdown_tables_can_lag_a_proof_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            doc, readme, svg = (str(root / n) for n in ("report.md", "README.md", "overview.svg"))
+            files = {doc: "new", readme: "new", svg: "new", br.SITE_DATA: "{}"}
+            args = argparse.Namespace(collection=None, check=True, snapshot=False, site=False)
+            for path in (doc, readme, svg):
+                pathlib.Path(path).write_text("new")
+            with mock.patch.multiple(br, REPORT=doc, REPORT_DIR=directory, DATA_DIR=directory,
+                                     load_verified=lambda **kw: [], load_hosts=lambda *_: {"host": {}},
+                                     load_constant_time=lambda: {}, load_gaps=lambda *_: [], report=lambda *_: files.copy()):
+                pathlib.Path(doc).write_text("old")
+                br.render(args)
+                args.snapshot = True
+                with self.assertRaisesRegex(SystemExit, "report.md"):
+                    br.render(args)
+                args.snapshot = False
+                for path in (readme, svg):
+                    pathlib.Path(path).write_text("old")
+                    with self.assertRaisesRegex(SystemExit, pathlib.Path(path).name):
+                        br.render(args)
+                    pathlib.Path(path).write_text("new")
+                pathlib.Path(doc).unlink()
+                with self.assertRaisesRegex(SystemExit, "report.md"):
+                    br.render(args)
+
     def check(self, name):
         """`render --check` with no results, beside a file `name`."""
         with tempfile.TemporaryDirectory() as d:
@@ -747,8 +880,8 @@ EVIDENCE = {
 }
 
 
-# For a table of made-up theorems, which have no guards to look up.
-UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries: [])
+# Made-up theorems have no corresponding HOL replay records.
+UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries, evidence: [])
 
 
 class Verified(unittest.TestCase):
@@ -772,7 +905,37 @@ class Verified(unittest.TestCase):
             "link": '"https://example.com"',
         }
         base.update(fields)
+        if base["library"] == '"rind"':
+            self.serial = getattr(self, "serial", 0) + 1
+            base.setdefault("id", f'"fixture-{self.serial}"')
         return "[[verified]]\n" + "".join(f"{k} = {v}\n" for k, v in base.items() if v is not None)
+
+    def test_coverage_ids(self):
+        for fields, message in [
+            ({"id": None}, "require id"),
+            ({"library": '"ring"', "id": '"other"'}, "only valid for Rind"),
+            *[({"id": value}, "lowercase kebab-case") for value in ['"Upper"', '"a_b"', '"a--b"', '""', "5"]],
+            ({"id": '"proof-007"'}, "legacy"),
+            *[({"id": json.dumps(name)}, "reserved") for name in (
+                "coverage", "legend", "summary", "operations", "proofs",
+                "record-protection", "encrypted-clienthello-and-quic", "tls-13-with-rustls", "other-algorithms",
+            )],
+        ]:
+            with self.subTest(fields=fields), self.assertRaisesRegex(SystemExit, message):
+                self.load(self.entry(**fields))
+        with tempfile.TemporaryDirectory() as directory:
+            for arch in ("portable", "aarch64"):
+                pathlib.Path(directory, arch + ".toml").write_text(self.entry(id='"shared"', arch=json.dumps(arch)))
+            with self.assertRaisesRegex(SystemExit, "duplicate id shared"):
+                br.load_verified(directory)
+
+    def test_arm_pilot_scope(self):
+        qualified = "rind's unaudited ArmPilot slice of Arm's Sail model"
+        self.load(self.entry(proof=json.dumps(qualified)))
+        for claim in ("on Arm's Sail model", "on Arm’s Sail model through rind's unaudited lift",
+                      f"on {qualified}, then on Arm's Sail model"):
+            with self.subTest(claim=claim), self.assertRaisesRegex(SystemExit, "unaudited ArmPilot"):
+                self.load(self.entry(proof=json.dumps(claim)))
 
     def test_current_proof_links(self):
         base = f"https://github.com/{br.REPO}/blob/main/proofs/Rind/"
@@ -784,7 +947,7 @@ class Verified(unittest.TestCase):
         def link(file, commit="main"):
             return f'"https://github.com/{br.REPO}/blob/{commit}/proofs/Rind/X86_64/{file}.lean"'
 
-        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"')
+        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"', status='"assumed"', note='"fixture"')
         self.assertIn("copied to `Rind.Portable.Sha3`", br.report(hosts(), None, self.load(named), [])[br.REPORT])
         for status in ['"full"', '"assumed"', '"partial"']:
             for copy in [None, '"Rind.Armv7.Sha3"', '"Rind.Portable.Sha1"']:
@@ -795,14 +958,14 @@ class Verified(unittest.TestCase):
         # An entry over several of its target's translations names each's copy.
         with self.assertRaisesRegex(SystemExit, r'needs copy = \["Rind.Portable.Edwards.Ed25519Verify", "Rind.Portable.Edwards32.Ed25519Verify"\]'):
             self.load(self.entry(arch='"portable"', link=link("Ed25519Verify"), theorems='["rind.portable.edwards.a", "rind.portable.edwards32.a"]'))
-        with self.assertRaisesRegex(SystemExit, "does not generate Rind.Portable.Abi.Affine"):
+        with self.assertRaisesRegex(SystemExit, "copies.toml does not make Rind.Portable.Abi.Affine"):
             self.load(self.entry(arch='"portable"', link=link("Abi/Affine"), copy='"Rind.Portable.Abi.Affine"'))
         for ref in ("8d9629f8", "v1.0", "feature/branch"):
             with self.subTest(ref=ref), self.assertRaisesRegex(SystemExit, "full 40-hex commit SHA"):
                 self.load(self.entry(link=link("Sha3", ref)))
-        # Each target's own Axioms.lean is in the checkout.
-        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/Axioms.lean, which this checkout has"):
-            self.load(self.entry(arch='"portable"', link=link("Axioms"), copy='"Rind.Portable.Axioms"'))
+        # Each target's own WitnessMarks.lean is in the checkout.
+        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/WitnessMarks.lean, which this checkout has"):
+            self.load(self.entry(arch='"portable"', link=link("WitnessMarks"), copy='"Rind.Portable.WitnessMarks"'))
         with self.assertRaisesRegex(SystemExit, "copy is only for"):
             self.load(self.entry(link=link("Sha3"), copy='"Rind.Portable.Sha3"'))
 
@@ -915,6 +1078,86 @@ class Verified(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, HOL_X25519):
                 self.load(self.entry(theorems='["rind.unlisted", "rind.signs"]'))
 
+    def test_awaiting_foundations_and_catalog(self):
+        # Awaiting ✓ entries surface their unsigned foundations for the site
+        # while non-awaiting ✓ entries still refuse unsigned foundations.
+        entry = self.entry(theorems='["rind.signs"]')
+        with mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()), \
+                self.assertRaisesRegex(SystemExit, HOL_X25519):
+            self.load(entry)
+        with mock.patch.object(br, "AWAITING_HUMAN_REVIEW", {"rind.signs"}), \
+                mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()):
+            table = self.load(entry)
+            # A changed dependency invalidates every stored signature in this
+            # theorem's evidence until replay records the new closure.
+            second = HOL_X25519 + "_dependency"
+            review = lean_foundations.Review("Rind.HolX25519", "rind.spec.hol.clamp", "transliterated-spec", "@kixelated", "2026-12-23", FOUNDATION["sha256"], "ok", "upstream")
+            with mock.patch.object(br, "edited", return_value={HOL_X25519: "changed"}), \
+                    mock.patch.object(br, "signature", return_value=(review, None)):
+                awaiting = br.awaiting_foundations(["rind.signs"], {"rind.signs": {"foundations": {HOL_X25519: FOUNDATION, second: FOUNDATION}}})
+            self.assertEqual({key: item["signed"] for key, item in awaiting.items()}, {HOL_X25519: False, second: False})
+            self.assertIn(HOL_X25519, table[0]["awaiting_foundations"])
+            item = table[0]["awaiting_foundations"][HOL_X25519]
+            self.assertFalse(item["signed"])
+            self.assertFalse(item["axiom"])
+            # Deduplication across targets collapses shared definitions.
+            dup_key_a = "Rind.Aarch64.FunsExternal:rind.aarch64.core.slice.Slice.len"
+            dup_key_x = "Rind.X86_64.FunsExternal:rind.x86_64.core.slice.Slice.len"
+            shared = {
+                "module": "Rind.X86_64.FunsExternal",
+                "declaration": "rind.x86_64.core.slice.Slice.len",
+                "category": "core-or-shim",
+                "axiom": False,
+                "signed": False,
+                "sha256": "7" * 64,
+                "lines": 2,
+                "source": "def len := 0",
+                "sources": [],
+            }
+            deduped = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len"},
+                    dup_key_x: shared,
+                },
+            })
+            self.assertEqual(len(deduped), 1)
+            self.assertEqual(deduped[0]["name"], "Rind.*.FunsExternal:rind.*.core.slice.Slice.len")
+            self.assertEqual(deduped[0]["targets"], ["Aarch64", "X86_64"])
+            # Copies with the same digest but different signature states stay
+            # separate in both per-audit and catalog views.
+            split = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len", "signed": False},
+                    dup_key_x: shared | {"signed": True, "reviewer": "@kixelated", "date": "2026-12-23", "justification": "ok"},
+                },
+            })
+            self.assertEqual([(f["targets"], f["signed"]) for f in split], [(["Aarch64"], False), (["X86_64"], True)])
+            split_catalog = br.foundation_catalog([
+                {"slug": "a", "title": "A", "foundations": [split[0]]},
+                {"slug": "b", "title": "B", "foundations": [split[1]]},
+            ])
+            self.assertEqual(
+                [(f["targets"], f["signed"]) for f in split_catalog["checkmark_foundations"]],
+                [(["Aarch64"], False), (["X86_64"], True)],
+            )
+            # Catalog carries grouped categories (axioms first), ledger axiom
+            # sections, and no banned LLM-generated project names.
+            table[0]["audit"] = {
+                "slug": "example",
+                "title": "Example",
+                "foundations": deduped,
+            }
+            catalog = br.site_data({}, None, table, [])["foundation_catalog"]
+            self.assertTrue(catalog["categories"][0]["axiom"])
+            self.assertEqual(len(catalog["categories"]), len(lean_foundations.CATEGORIES))
+            self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
+            self.assertTrue(all(s["axioms"] > 0 for s in catalog["axiom_sections"]))
+            self.assertEqual(len(catalog["checkmark_foundations"]), 1)
+            self.assertEqual(catalog["checkmark_foundations"][0]["audits"], [{"slug": "example", "title": "Example"}])
+            self.assertNotRegex(json.dumps(catalog), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
+
     def test_the_evidence_writes_the_note(self):
         def note(**fields):
             return self.load(self.entry(status='"assumed"', **fields))[0]["note"]
@@ -949,33 +1192,35 @@ class Verified(unittest.TestCase):
         self.assertNotIn("dit-per-call", text)
 
     def test_replay_writes_even_an_unchanged_summary(self):
-        from lean_dependencies import summary_text, write_summary
+        from lean_dependencies import load_summary, save_summary, write_summary
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             replay = root / "kernel-replay"
             replay.mkdir()
             inputs, reasons = "a" * 64, {"rind.ok": evidence()}
-            summary = root / "lean-proofs.json"
-            summary.write_text(summary_text(inputs, reasons))
+            summary = root / "lean-proofs"
+            save_summary(summary, inputs, reasons)
             with mock.patch("lean_dependencies.SUMMARY", summary):
                 write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
-                self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+                self.assertEqual(load_summary(replay / summary.name), load_summary(summary))
                 # A verdict that differs fails, and still leaves the right ones to upload.
                 changed = {"rind.ok": evidence("Unaudited")}
                 with self.assertRaisesRegex(SystemExit, "differs from replay"):
                     write_summary(replay / "dependencies", set(changed), inputs, changed, strict_inputs=False)
-                self.assertEqual((replay / summary.name).read_text(), summary_text(inputs, changed))
+                self.assertEqual(load_summary(replay / summary.name), (inputs, changed))
 
     @UNREPLAYED
     def test_refresh_lean(self):
-        from lean_dependencies import checksum
+        from lean_dependencies import load_summary, summary_files
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             verified = root / "verified.toml"
             verified.write_text(self.entry())
-            target = root / "lean-proofs.json"
+            target = root / "lean-proofs"
+            target.mkdir()
+            marker = target / "old.json"
             run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
                        event="schedule", path=".github/workflows/prove.yml", conclusion="success")
             nightly = dict(run, path=".github/workflows/nightly.yml")
@@ -1007,7 +1252,8 @@ class Verified(unittest.TestCase):
                 if problem == "download":
                     raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
                 if problem != "missing":
-                    (pathlib.Path(cmd[-1]) / target.name).write_text(json.dumps(body))
+                    for name, content in body.items():
+                        (pathlib.Path(cmd[-1]) / name).write_text(content)
                 return ""
 
             with mock.patch.multiple(br, VERIFIED=verified, REPORT_DIR=directory, output=gh), \
@@ -1015,15 +1261,15 @@ class Verified(unittest.TestCase):
                 for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
                     inputs = ("b" if problem == "inputs" else "a") * 64
                     reasons = {"rind.other" if problem == "roots" else "rind.ok":
-                               evidence("Unaudited") if problem == "verdict" else evidence(foundations=[])}
-                    body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+                               evidence("Unaudited") if problem == "verdict" else evidence(foundations={})}
+                    body = summary_files(inputs, reasons)
                     if problem == "checksum":
-                        body["checksum"] = "0" * 64
-                    target.write_text("original")
+                        body["shared.json"] = body["shared.json"].replace('"checksum": "', '"checksum": "0')
+                    marker.write_text("original")
                     with self.subTest(problem=problem):
                         if problem == "valid":
                             br.refresh_lean(None)
-                            self.assertEqual(json.loads(target.read_text()), body)
+                            self.assertEqual(summary_files(*load_summary(target)), body)
                         else:
                             message = {
                                 "checksum": "invalid Lean evidence",
@@ -1033,33 +1279,33 @@ class Verified(unittest.TestCase):
                             }[problem]
                             with self.assertRaisesRegex(SystemExit, message):
                                 br.refresh_lean(None)
-                            self.assertEqual(target.read_text(), "original")
-                target.write_text("original")
-                for problem, message in [("download", "download failed"), ("missing", "no regular")]:
+                            self.assertEqual(marker.read_text(), "original")
+                marker.write_text("original")
+                for problem, message in [("download", "download failed"), ("missing", "invalid Lean evidence")]:
                     with self.subTest(problem=problem), self.assertRaisesRegex(SystemExit, message):
                         br.refresh_lean(None)
-                    self.assertEqual(target.read_text(), "original")
+                    self.assertEqual(marker.read_text(), "original")
                 problem = "valid"
                 for mismatch in [{"id": 8}, {"head_sha": "b" * 40}, {"head_sha": None}, {"status": "in_progress"}]:
                     with self.subTest(mismatch=mismatch), mock.patch.dict(run, mismatch):
-                        target.write_text("original")
+                        marker.write_text("original")
                         with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
                             br.refresh_lean(None)
-                        self.assertEqual(target.read_text(), "original")
+                        self.assertEqual(marker.read_text(), "original")
                 # The proofs passed when rerun, though the batch's lints failed.
                 chosen = 8
                 jobs[8] += [("prove / lean", "success", 2), ("prove / vg", "skipped", 1), ("lints / clippy", "failure", 1)]
                 with mock.patch.dict(nightly, conclusion="failure"):
                     br.refresh_lean(None)
-                self.assertEqual(json.loads(target.read_text()), body)
-                target.write_text("original")
+                self.assertEqual(summary_files(*load_summary(target)), body)
+                marker.write_text("original")
                 artifacts.clear()
                 with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
                     br.refresh_lean(None)
-                self.assertEqual(target.read_text(), "original")
+                self.assertEqual(marker.read_text(), "original")
 
     def test_summary_binds_sources_generators_and_results(self):
-        from lean_dependencies import checksum, input_digest, read_summary
+        from lean_dependencies import checksum, input_digest, read_summary, save_summary
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -1079,25 +1325,28 @@ class Verified(unittest.TestCase):
                             '[[package]]\nname="dup"\nversion="1"\nsource="registry+a"\n'
                             '[[package]]\nname="dup"\nversion="1"\nsource="registry+b"\nchecksum="b"\n')
             # The translations include sub's items, which rind reaches through foo.
-            prove = root / "admin/prove"
-            prove.parent.mkdir()
-            prove.write_text("charon --include sub::Choice --include '{impl core::X for crate::Y}'")
-            summary = root / "summary.json"
+            extraction = root / "proofs/extract/shared.toml"
+            extraction.parent.mkdir(parents=True)
+            extraction.write_text('[[translation]]\nargs = ["--include sub::Choice", "--include {impl core::X for crate::Y}"]\n')
+            summary = root / "summary"
             reasons = {"rind.ok": evidence(), "rind.bad": evidence("VerifiedGarbage.Spec", assumes=[RUNS])}
             with mock.patch.multiple("lean_dependencies", ROOT=root, SUMMARY=summary):
-                body = {"inputs": input_digest(reasons), "theorems": reasons}
-                body["checksum"] = checksum([body["inputs"], reasons])
-                summary.write_text(json.dumps(body))
+                inputs = input_digest(reasons)
+                save_summary(summary, inputs, reasons)
+                shard = summary / "shared.json"
+                original_shard = shard.read_text()
+                body = json.loads(original_shard)
                 manifest.write_text(manifest.read_text().replace('version = "1"', 'version = "2"'))
                 lock.write_text(lock.read_text().replace('version="1"', 'version="2"', 1)
                                 .replace('name="dev"\nversion="2"', 'name="dev"\nversion="3"')
                                 .replace('name="wasm"\nversion="1"', 'name="wasm"\nversion="2"'))
                 (root / "benchmarks").mkdir()
-                (root / "benchmarks/verified.toml").write_text("# wording")
+                (root / "benchmarks/verified").mkdir()
+                (root / "benchmarks/verified/fixture.toml").write_text("# wording")
                 self.assertEqual(read_summary(set(reasons)), reasons)
                 with self.assertRaises(ValueError):
                     read_summary({"rind.ok"})
-                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/lean-reviewed",
+                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/prove_lib/lean.py", "admin/lean-reviewed",
                              "admin/lean_foundations.py", "admin/prove-bytes"]:
                     f = root / path
                     f.parent.mkdir(exist_ok=True, parents=True)
@@ -1125,10 +1374,13 @@ class Verified(unittest.TestCase):
                 # Neither edited evidence nor a malformed one with a true checksum passes.
                 for bad, sign in [(evidence(), False), (None, True), ({"blockers": []}, True),
                                   (evidence(assumes=["RunsX"]), True), (evidence(""), True)]:
-                    reasons["rind.bad"] = bad
+                    # Preserve the canonical layout, so only the checksum
+                    # or the row's schema can explain a rejection.
+                    rows = reasons | {"rind.bad": bad}
+                    text = original_shard.replace(json.dumps(reasons["rind.bad"], sort_keys=True), json.dumps(bad, sort_keys=True))
                     if sign:
-                        body["checksum"] = checksum([body["inputs"], reasons])
-                    summary.write_text(json.dumps(body))
+                        text = text.replace(body["checksum"], checksum(["shared.json", rows, inputs, {}]))
+                    shard.write_text(text)
                     for check_inputs in [True, False]:
                         with self.subTest(bad=bad, check_inputs=check_inputs), self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
                             read_summary(set(reasons), check_inputs=check_inputs)
@@ -1682,7 +1934,8 @@ class Gaps(unittest.TestCase):
             folder.mkdir(parents=True)
             gate = type("Args", (), dict(dir=folder.parent, previous=None, scheduled=42))
 
-            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=(), moved=(), release="1", unresolved=None):
+            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=(), moved=(), release="1",
+                     unresolved=None, inconclusive=(), faster=()):
                 calls = {}
 
                 def bench(cmd, check):
@@ -1693,17 +1946,30 @@ class Gaps(unittest.TestCase):
                     self.assertEqual(cmd[cmd.index("--") + 1:], ["-p", "rind-bench", *cargo])
                     selected = pathlib.Path(cmd[cmd.index("--benchmarks") + 1]).read_text().splitlines()
                     calls[base] = sorted(selected)
-                    # Raw changes disagree with the suite verdict in both directions.
-                    rows = {name: {"change": {"value": 1.02, "verdict": "slower"} if name in slow else
-                                   {"value": 1.3, "verdict": "unchanged"}} for name in selected if name not in omitted}
-                    for name, reason in (unresolved or {}).items():
-                        if name in rows:
-                            rows[name] = {"change": {"verdict": "unresolved", "reason": reason}}
-                    for name in moved:
-                        if name in rows:
-                            rows[name] = {"head": {"time": {"value": 10}}}
+                    side = {"time": {"value": 10, "unit": "ns"}}
+                    rows = {}
+                    for name in selected:
+                        if name in omitted:
+                            continue
+                        if name in moved:
+                            rows[name] = {"head": side}
+                            continue
+                        change = dict(value=1, lower=.99, upper=1.01, unit="head/base", verdict="unchanged")
+                        if name in (unresolved or {}):
+                            reason = unresolved[name]
+                            if reason == "timer_changed":
+                                change = {}
+                            change.update(verdict="unresolved", reason=reason)
+                        elif name in inconclusive:
+                            change.update(verdict="inconclusive", value=1.03, upper=1.04)
+                        elif name in slow:
+                            change.update(verdict="slower", value=1.03, lower=1.025, upper=1.04)
+                        elif name in faster:
+                            change.update(verdict="faster", value=.96, lower=.95, upper=.97)
+                        rows[name] = dict(base=side, head=side, change=change)
                     pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(
-                        dict(mode="bench", base=base, benchmarks=rows)))
+                        dict(mode="bench", schema_version=6, clock_resolution_ns=1,
+                             clock_overhead_ns=2, base=base, benchmarks=rows)))
 
                 saved.update(commit=head, cpu="EPYC", avx512=avx512)
                 (folder / "bench-results.json").write_text(json.dumps(saved))
@@ -1728,6 +1994,19 @@ class Gaps(unittest.TestCase):
 
             both = [short, long]
             self.assertIn("first observation", week(b, {a: both}, [short]))
+            pending = {a: [short], b: [long]}
+            held = week(c, pending, inconclusive=[short], unresolved={long: "throughput_changed"})
+            self.assertIn("Inconclusive comparison", held)
+            self.assertIn("throughput_changed", held)
+            self.assertNotIn("Rind slowdown", held)
+            history = json.loads((folder / "history.json").read_text())
+            self.assertEqual(history["inconclusive"], {br.bench_id(short): dict(base=a, ratio=1.03, lower=.99, upper=1.04)})
+            self.assertEqual(history["unresolved"], {
+                br.bench_id(long): dict(base=b, reason="throughput_changed", ratio=1, lower=.99, upper=1.01)})
+            self.assertEqual(history["references"]["1"][history["column"]][br.bench_id(short)], dict(base=a, first=b))
+            self.assertIn("timer_changed", week(e, pending, unresolved={short: "timer_changed"}, inconclusive=[long]))
+            history = json.loads((folder / "history.json").read_text())
+            self.assertEqual(history["unresolved"], {br.bench_id(short): dict(base=a, reason="timer_changed")})
             held = week(d, {a: [short], b: [long]},
                         unresolved={short: "mixed_window", long: "short_per_call_window"})
             self.assertIn("mixed_window", held)
@@ -1746,7 +2025,7 @@ class Gaps(unittest.TestCase):
             gaps.write_text(decision)
             self.assertIn("first observation", week(e, {b: [short], d: [long]}, [short]))
             week(f, {b: [short], e: [long]}, [short], fails=True)
-            week(a, {b: [short], f: [long]})  # Recovery releases the reference.
+            week(a, {b: [short], f: [long]}, faster=[short])  # Recovery releases the reference.
             self.assertIn("first observation", week(c, {a: both}, [short]))
             week(d, {}, release="2")  # No cross-release builds.
             with self.assertRaisesRegex(SystemExit, "report"):
@@ -1772,7 +2051,11 @@ class Gaps(unittest.TestCase):
             for i, (target, portable, tier) in enumerate(runs[int(cmd[3])]):
                 folder = pathlib.Path(cmd[cmd.index("--dir") + 1]) / f"bench-{i}"
                 folder.mkdir(parents=True)
-                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[{"id": "sha256/rind/64B", "ns": 1.0}])
+                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[
+                    {"id": "sha256/rind/64B", "ns": 1.0},
+                    {"id": "argon2id-16MiB-t1-p1/rind", "ns": 2, "window": {}, "clock_resolution_ns": 1},
+                    {"id": "slhdsa-sha2-128f-sign/rind", "ns": 3},
+                ])
                 (folder / "bench-results.json").write_text(json.dumps(saved))
             return subprocess.CompletedProcess(cmd, 0)
 
@@ -1783,6 +2066,11 @@ class Gaps(unittest.TestCase):
             br.weekly(None)
             saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
         self.assertEqual(saved["run"], 2)
+        self.assertNotIn("windows", saved["tiers"][0])
+        tiers = br.site_data({}, saved, [], [])["tiers"]
+        self.assertNotIn("rind_portable", tiers["features"])
+        self.assertNotIn("SSE2", tiers["features"])
+        self.assertEqual(tiers["groups"], [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
         self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
 
     def test_dispatched_tiers_are_the_legacy_rows(self):
@@ -1864,6 +2152,57 @@ class Gaps(unittest.TestCase):
                     self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
+
+    def test_gate_skips_retired_tiers_only_in_the_previous_run(self):
+        def save(directory, target, ns):
+            path = directory / f"bench-{target}" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": ns}, {"id": "sha256/ring/64B", "ns": 10}]
+            path.write_text(json.dumps(dict(target=target, portable=False, tier="", cpu="c", results=results)))
+
+        arm = "armv7-unknown-linux-gnueabihf"
+        x86 = "x86_64-unknown-linux-gnu"
+        # Simulate the first schedule after armv7 leaves the matrix.
+        active = [(key, name) for key, name in br.TIERS if key[0] != arm]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(
+            br, "TIERS", active
+        ):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            gaps = pathlib.Path(tmp, "gaps.toml")
+            gaps.touch()
+            save(now, x86, 12)
+            save(then, x86, 10)
+            save(then, arm, 12)
+            args = argparse.Namespace(dir=now, previous=then, scheduled=None)
+            with mock.patch.object(br, "GAPS", gaps):
+                br.gate(args)
+                save(then, x86, 12)
+                with self.assertRaisesRegex(SystemExit, "1 gaps over"):
+                    br.gate(args)
+                args.dir, args.previous = then, now
+                with self.assertRaisesRegex(SystemExit, f"unknown tier: {arm}"):
+                    br.gate(args)
+
+    def test_gate_skips_retired_rows_but_refuses_unknown_ones(self):
+        def run(directory, operations):
+            path = directory / "bench-x" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": 10}, {"id": "sha256/ring/64B", "ns": 10}]
+            for op in operations:
+                results.extend([{"id": f"{op}/rind", "ns": 12}, {"id": f"{op}/aws-lc-rs", "ns": 10}])
+            saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", cpu="c", results=results)
+            path.write_text(json.dumps(saved))
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            run(now, [])
+            for current, previous in ((now, then), (then, now)):
+                args = argparse.Namespace(dir=current, previous=previous, scheduled=None)
+                run(then, ["argon2id-16MiB-t1-p1", "slhdsa-sha2-128f-sign"])
+                br.gate(args)
+                run(then, ["md6"])
+                with self.assertRaisesRegex(SystemExit, "weekly benchmark md6/.* matches neither"):
+                    br.gate(args)
 
     def test_refuses_an_entry_that_is_no_gap(self):
         for extra in [
@@ -1951,7 +2290,7 @@ class Platform(unittest.TestCase):
             )
 
     def test_names_a_file_alike_on_every_host(self):
-        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified.toml")
+        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified")
         outside = os.path.join(os.path.dirname(br.ROOT), "gaps.toml")
         self.assertEqual(br.shown_path(outside), outside)
 
@@ -2069,7 +2408,7 @@ class Demote(unittest.TestCase):
 
 def proof(operations, arch, cpu=(), **more):
     """One of rind's verified entries."""
-    return {"library": "rind", "operations": [operations], "arch": arch, "proof": "p", "link": "l", **({"cpu": list(cpu)} if cpu else {}), **more}
+    return {"library": "rind", "id": "test-" + operations.replace("/", "-"), "operations": [operations], "arch": arch, "proof": "p", "link": "l", **({"cpu": list(cpu)} if cpu else {}), **more}
 
 
 class Comparison(unittest.TestCase):
@@ -2319,10 +2658,9 @@ class Replay(unittest.TestCase):
     NIGHT = ("lean", "bytes", "cosim")
     NIGHT_KEYS = ("keys", *NIGHT)
 
-    def fetch(self, *runs, kernels=(), times=None, retry=None, running=False):
+    def fetch(self, *runs, times=None, retry=None, running=False):
         """What replay_status makes of `runs`, oldest first, each its jobs and
-        those that failed, and whether it reused a verdict, and of nanoda.yml's
-        `kernels`, by conclusion."""
+        those that failed, and whether it reused a verdict, by conclusion."""
         records = {"weekly.yml": [], "nightly.yml": []}
         jobs = {}
         for i, (names, failed, *reused) in enumerate(runs):
@@ -2343,16 +2681,8 @@ class Replay(unittest.TestCase):
                 jobs[i].append({"name": f"prove / {name}", "run_attempt": 1, "conclusion": end, "steps": steps})
             if retry:
                 jobs[i].insert(0, {"name": retry, "run_attempt": 2, "conclusion": "success", "steps": []})
-        others = [
-            {"head_sha": "f" * 40, "created_at": f"2026-12-{i + 1:02}T14:23:00Z", "html_url": f"https://example.com/k{i}", "conclusion": c}
-            for i, c in enumerate(kernels)
-        ]
 
         def get(path):
-            if "/nanoda.yml/" in path:
-                self.assertIn("branch=main", path)
-                wanted = [r for r in others if not path.endswith("=success") or r["conclusion"] == "success"]
-                return {"workflow_runs": wanted[::-1][:1]}
             if "/workflows/" in path:
                 self.assertIn("event=schedule&branch=main", path)
                 self.assertNotIn("status=completed", path)
@@ -2452,7 +2782,7 @@ class Replay(unittest.TestCase):
 
     def test_names_the_passing_and_failing_runs(self):
         sunday, night, bad = (self.SUNDAY, ()), (self.NIGHT, (), "cached"), (self.NIGHT, self.NIGHT)
-        got = self.fetch(sunday, night, bad, kernels=["failure"])
+        got = self.fetch(sunday, night, bad)
         self.assertEqual(got["full"], {"commit": f"{0:040x}", "date": "2026-12-01", "url": "https://example.com/0"})
         self.assertEqual(got["passed"]["url"], "https://example.com/1")
         self.assertEqual(got["failed"]["url"], "https://example.com/2")
@@ -2466,21 +2796,16 @@ class Replay(unittest.TestCase):
         # Nor does a reused verdict count as the last pass after one.
         after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
         self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
-        self.assertIsNone(got["kernels"]["passed"])
-        self.assertFalse(got["kernels"]["latest"]["passed"])
-        kernels = self.fetch(sunday, kernels=["success", "failure"])["kernels"]
-        self.assertEqual((kernels["passed"]["url"], kernels["latest"]["url"]), ("https://example.com/k0", "https://example.com/k1"))
-        self.assertEqual(self.fetch(sunday)["kernels"], {"latest": None, "passed": None})
 
     def test_demotes_only_rinds_ticks(self):
-        verified = [*VERIFIED, {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
+        verified = [*VERIFIED, {"library": "rind", "id": "aes-vaes", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
                                 "status": "partial", "note": "n", "proof": "p", "link": "https://example.com/p"}]
         sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
         fresh, stale, demoted = (self.fetch(sunday, *[bad] * n) for n in range(3))
 
         def shown(replay):
             entries = br.apply_replay(verified, replay)
-            data = json.loads(br.report(hosts(), None, entries, [], replay=replay)[br.SITE_DATA])
+            data = br.site_data(hosts(), None, entries, [], replay=replay)
             marks = {}
             for host in data["hosts"]:
                 for libs in host["proofs"].values():
@@ -2504,9 +2829,40 @@ class Replay(unittest.TestCase):
         # The table the entries came from keeps its marks.
         self.assertNotIn("status", verified[0])
 
+    def test_site_keeps_audit_records_when_replay_fails(self):
+        sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.multiple(
+            br,
+            DATA_DIR=directory,
+            load_verified=mock.Mock(side_effect=lambda **_: copy.deepcopy(VERIFIED)),
+            load_hosts=mock.Mock(return_value=hosts()),
+            load_gaps=mock.Mock(return_value=[]),
+            load_constant_time=mock.Mock(return_value=[]),
+            proof_audit=mock.Mock(side_effect=lambda entry, *_: {"slug": entry["proof"]}),
+        ):
+            def render(files):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    br.render(argparse.Namespace(collection=None, site=True, replay=files))
+                return out.getvalue().splitlines()
+
+            replays = [self.fetch(sunday, *[bad] * failures) for failures in range(3)]
+            files = [pathlib.Path(directory, f"{replay['state']}.json") for replay in replays]
+            alone = []
+            for failures, (replay, file) in enumerate(zip(replays, files)):
+                file.write_text(json.dumps(replay), encoding="utf-8")
+                with self.subTest(state=replay["state"]):
+                    [line] = render([file])
+                    alone.append(line)
+                    data = json.loads(line)
+                    self.assertEqual([audit["index"] for audit in data["audits"]], [0, 1, 3])
+                    expected = "assumed" if failures == 2 else "full"
+                    self.assertEqual(data["verified"][0]["status"], expected)
+            # One process renders each as its own would, whatever came before it.
+            self.assertEqual(render(files[::-1]), alone[::-1])
+
     def test_only_the_site_takes_a_recheck(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay="replay.json"))
+            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay=["replay.json"]))
 
 
 if __name__ == "__main__":

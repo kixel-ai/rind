@@ -126,6 +126,7 @@ EQ = theorem("BIGNUM_EQ_SUBROUTINE_CORRECT")
 MUX = theorem("BIGNUM_MUX_SUBROUTINE_CORRECT")
 REDUCE = theorem("MLKEM_REDUCE_SUBROUTINE_CORRECT")
 UNPACK = theorem("MLDSA_POLYZ_UNPACK_17_CORRECT")
+FINISH = theorem("SHA256_FINISH_SHAEXT_CORRECT_WORDS")
 READS_NUMBER = applies("=", 2, lambda a: ha.app(a[0], "bignum_from_memory", 2) is not None)
 
 
@@ -165,6 +166,36 @@ def one_argument(key, i, j):
     """The `j`th C argument for the `i`th throughout, so the wrapper would
     have to pass one value twice."""
     return edited(key, lambda th: arguments(th)[i], lambda t, th: arguments(th)[j])
+
+
+def var_in(th, name):
+    return find(th, var(name))
+
+
+def halves(th):
+    """The conjuncts giving the 16-byte halves of the digest `finish_padded` stores."""
+    found = []
+    find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and (r := ha.app(a[0], "read", 2)) is not None
+         and (m := ha.app(r[0], ":>", 2)) is not None and ha.app(m[1], "bytes128", 1) is not None and found.append(t))
+    return found
+
+
+def second_store(th):
+    """The address of the digest's second half."""
+    return find(halves(th)[1], applies("word_add", 2))
+
+
+def last_conjunct(th):
+    first_half, second_half = halves(th)
+    return find(th, applies("/\\", 2, lambda a: a == [first_half, second_half]))
+
+
+def swapped_halves(stmts):
+    th = stmts[FINISH]
+    values = [ha.app(half, "=", 2)[1] for half in halves(th)]
+    for half, value in zip(halves(th), reversed(values)):
+        th = replace(th, half, ("A", half[1], value))
+    stmts[FINISH] = th
 
 
 def short_read(key):
@@ -835,6 +866,20 @@ CASES = [
     ("a range at twice its slice's own length", twice_own_length(MUX), "at 2 times its own length, which holds only of an empty slice"),
     ("an AArch64 range at twice its slice's own length", twice_own_length(theorem("BIGNUM_MUX_CORRECT", "aarch64")),
      "at 2 times its own length, which holds only of an empty slice"),
+    # The digest is only what the block stores in the wrapper's local.
+    ("a digest stored over an argument", edited(FINISH, second_store, lambda t, th: replace(t, var_in(th, "digest"), var_in(th, "state"))),
+     "unknown vector store"),
+    ("a digest whose halves are stored at one address", edited(FINISH, second_store, lambda t, th: replace(t, ("N", 16), ("N", 0))),
+     "unknown vector store"),
+    ("a digest whose halves overlap", edited(FINISH, second_store, lambda t, th: replace(t, ("N", 16), ("N", 8))),
+     "do not cover digest exactly"),
+    ("a digest missing its second half", edited(FINISH, last_conjunct, lambda t, th: ha.app(t, "/\\", 2)[0]),
+     "do not cover digest exactly"),
+    ("a digest with its halves swapped", swapped_halves, "expected consecutive projections"),
+    ("a finish that may write the state",
+     edited(FINISH, first(applies("bytes", 1, lambda a: (p := ha.app(a[0], ",", 2)) is not None and var("digest")(p[0]))),
+            lambda t, th: replace(t, var_in(th, "digest"), var_in(th, "state"))),
+     "which is not a `&mut` argument's"),
     # A range at another slice's length is still `x`'s, a `&` input.
     ("a frame writing a `&` slice at another slice's length",
      edited(MUX, first(applies("bignum", 1, lambda a: (p := ha.app(a[0], ",", 2)) is not None and var("z")(p[0]))),
@@ -1135,12 +1180,12 @@ def main():
     bad |= run_checks(generator_checks(stmts, base))
     for body, ret, want in WRAPPERS:
         bad |= wrapper_fails(body, ret, want)
-    # The SHA-256 digest must contain both register outputs, in order.
-    for halves in ("b, a", "a, a"):
-        body = ('let (a, b): (__m128i, __m128i);\n'
-                'unsafe { core::arch::asm!("nop", out("xmm2") a, out("xmm1") b); }\n'
-                f'unsafe {{ core::mem::transmute::<[__m128i; 2], [u8; 32]>([{halves}]) }}')
-        bad |= wrapper_fails(body, "[u8; 32]", "distinct register outputs in order", inline=True)
+    # The SHA-256 digest must be the local the block fills, returned as it left it.
+    for returned in ("[0; 32]", "d[..].try_into().unwrap()", "{ d[0] = 0; d }"):
+        body = ('let mut d = [0; 32];\n'
+                'unsafe { core::arch::asm!("nop", in("rdi") d.as_mut_ptr()); }\n'
+                f'{returned}')
+        bad |= wrapper_fails(body, "[u8; 32]", "return of a fresh local byte array", inline=True)
     for decl in ("fn", "pub(crate) unsafe fn"):
         bad |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
@@ -1204,4 +1249,16 @@ def main():
         sys.exit(1)
 
 
+def flat_forward_tests():
+    callee = {"calling_conv": "sysv64", "unsafe": True, "vis": "", "ret": None}
+    ha.check_flat_forward("pilot", callee, ["res", "scalar"], ["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;4]", "res:*mut[u64;8],scalar:*const[u64;4]")
+    for args, signature in ((["scalar", "res"], "res:*mut[u64;8],scalar:*const[u64;4]"), (["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;8]")):
+        try:
+            ha.check_flat_forward("pilot", callee, args, ["res", "scalar"], signature, "res:*mut[u64;8],scalar:*const[u64;4]")
+        except ha.Untranslatable:
+            continue
+        raise SystemExit("flat wrapper negative test passed invalid forwarding")
+
+
+flat_forward_tests()
 main()

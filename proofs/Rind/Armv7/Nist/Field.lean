@@ -61,7 +61,7 @@ theorem nonzero_spec (x : Limbs) (hx : eval256 x < p256) :
       r.val = if eval256 x = 0 then 0 else 1 ⦄ := by
   unfold low.generic.limb32.p256.nonzero
   step with fiat_p256_nonzero_spec _ x hx as ⟨any, ha⟩
-  simp only [core.num.U32.wrapping_neg, low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque,
+  simp only [u32_zero_sub, low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque,
     U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
   rw [show core.num.U32.BITS - 1#u32 = ok 31#u32 from rfl, bind_ok]
   step as ⟨hi, _, hhi⟩

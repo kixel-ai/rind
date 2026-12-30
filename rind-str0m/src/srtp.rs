@@ -1,6 +1,6 @@
 use std::fmt;
 
-use rind::aead::{self, Nonce, Tag};
+use rind::aead::{Aes128Gcm, Aes256Gcm, Algorithm, Key, Nonce, Tag};
 use rind::cipher::{self, Aes, AesCtr};
 use str0m::crypto::{
     AeadAes128GcmCipher, AeadAes256GcmCipher, Aes128CmSha1_80Cipher, CryptoError, SrtpProvider,
@@ -66,13 +66,13 @@ impl SupportedAes128CmSha1_80 for RindSrtp {
 
 impl SupportedAeadAes128Gcm for RindSrtp {
     fn create_cipher(&self, key: [u8; 16], _encrypt: bool) -> Box<dyn AeadAes128GcmCipher> {
-        Box::new(Gcm::new(&aead::AES_128_GCM, &key))
+        Box::new(Gcm::<Aes128Gcm>(Key::new(&key)))
     }
 }
 
 impl SupportedAeadAes256Gcm for RindSrtp {
     fn create_cipher(&self, key: [u8; 32], _encrypt: bool) -> Box<dyn AeadAes256GcmCipher> {
-        Box::new(Gcm::new(&aead::AES_256_GCM, &key))
+        Box::new(Gcm::<Aes256Gcm>(Key::new(&key)))
     }
 }
 
@@ -118,20 +118,15 @@ impl Aes128CmSha1_80Cipher for Cm {
 }
 
 /// AES-GCM, keyed for one SRTP or SRTCP direction.
-struct Gcm(aead::Key);
+struct Gcm<A: Algorithm>(Key<A>);
 
-impl fmt::Debug for Gcm {
+impl<A: Algorithm> fmt::Debug for Gcm<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Gcm").finish_non_exhaustive()
     }
 }
 
-impl Gcm {
-    /// str0m passes the profile's key length.
-    fn new(algorithm: &'static aead::Algorithm, key: &[u8]) -> Self {
-        Self(aead::Key::new(algorithm, key).expect("str0m passes the profile's key length"))
-    }
-
+impl<A: Algorithm> Gcm<A> {
     /// Writes the ciphertext then the tag into `output`.
     fn seal(
         &self,
@@ -147,7 +142,7 @@ impl Gcm {
         ciphertext.copy_from_slice(input);
         let tag = self
             .0
-            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), aad, ciphertext)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), &[aad], ciphertext)
             .map_err(|e| CryptoError::Other(format!("AES-GCM failed: {e:?}")))?;
         tag_out.copy_from_slice(tag.as_ref());
         Ok(())
@@ -172,24 +167,14 @@ impl Gcm {
             .ok_or_else(|| CryptoError::Other("AES-GCM output too short".into()))?;
         plaintext.copy_from_slice(ciphertext);
 
-        // str0m splits the AAD only for unencrypted SRTCP.
-        let joined;
-        let aad = match aads {
-            [aad] => aad,
-            _ => {
-                joined = aads.concat();
-                joined.as_slice()
-            }
-        };
-
         self.0
-            .open_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), aad, tag, plaintext)
+            .open_in_place_separate_tag(iv, aads, tag, plaintext)
             .map_err(|e| CryptoError::Other(format!("AES-GCM failed: {e:?}")))?;
         Ok(ciphertext.len())
     }
 }
 
-impl AeadAes128GcmCipher for Gcm {
+impl AeadAes128GcmCipher for Gcm<Aes128Gcm> {
     fn encrypt(
         &mut self,
         iv: &[u8; 12],
@@ -211,7 +196,7 @@ impl AeadAes128GcmCipher for Gcm {
     }
 }
 
-impl AeadAes256GcmCipher for Gcm {
+impl AeadAes256GcmCipher for Gcm<Aes256Gcm> {
     fn encrypt(
         &mut self,
         iv: &[u8; 12],

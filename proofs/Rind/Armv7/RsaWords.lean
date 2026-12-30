@@ -42,6 +42,13 @@ private theorem pad_get (l : List U64) (n j : Nat) (hj : j < n) : (pad l n)[j]? 
     simp only [ite_eq_left_iff]
     omega
 
+/-- `bignum_eq`'s `word`: the `i`th word of `x`, or zero past its end. -/
+private theorem word_eq (x : Slice U64) (i : Usize) :
+    low.portable.bignum_eq.word x i = ok (x.val[i.val]?.getD 0#u64) := by
+  simp only [low.portable.bignum_eq.word, core.slice.Slice.get, core.slice.index.Usize.get, bind_ok,
+    Slice.getElem?_Usize_eq]
+  cases x.val[i.val]? <;> rfl
+
 private theorem eq_loop_any (x y : Slice U64) (n : Usize) :
     low.portable.bignum_eq.bignum_eq_loop { start := 0#usize, «end» := n } x y 0#u64 ⦃ d =>
       d = 0#u64 ↔ ∀ j < n.val, x.val[j]?.getD 0#u64 = y.val[j]?.getD 0#u64 ⦄ := by
@@ -62,13 +69,9 @@ private theorem eq_loop_any (x y : Slice U64) (n : Usize) :
     simp only [hlt, ite_true, Option.some.injEq] at hop
     obtain ⟨hi, hstep⟩ := hop
     subst i
-    simp only [core.slice.Slice.get, core.slice.index.Usize.get, core.option.OptionShared0T.copied, bind_ok, lift,
-      Slice.getElem?_Usize_eq, WP.spec_ok]
+    simp only [word_eq, bind_ok, lift, WP.spec_ok]
     refine ⟨by rw [hend]; exact he, hstep, by omega, ?_⟩
     rw [hstep, or_xor_eq_zero, hd]
-    have hu : ∀ o : Option U64, core.option.Option.unwrap_or o 0#u64 = o.getD 0#u64 := by
-      intro o; cases o <;> rfl
-    rw [hu, hu]
     constructor
     · rintro ⟨h1, h2⟩ j hj
       rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
@@ -193,7 +196,7 @@ private theorem nonzero_bit (x : BitVec 64) :
 @[step]
 theorem bignum_nonzero_spec (x : U64) :
     low.generic.bignum.nonzero x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
-  simp only [low.generic.bignum.nonzero, core.num.U64.wrapping_neg, lift, bind_ok, opaque_eq]
+  simp only [low.generic.bignum.nonzero, u64_zero_sub, lift, bind_ok, opaque_eq]
   step as ⟨hi, _, hhi⟩
   have hh : hi.bv = if x.val = 0 then 0#64 else 1#64 := hhi.trans (nonzero_bit x.bv)
   have h := congrArg BitVec.toNat hh

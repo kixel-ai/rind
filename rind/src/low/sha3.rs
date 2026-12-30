@@ -6,7 +6,7 @@ cfg_if::cfg_if! {
         pub(crate) use super::x86_64::sha3_keccak_f1600::sha3_keccak_f1600;
         pub(crate) use super::x86_64::sha3_keccak4_f1600_shim::sha3_keccak4_f1600;
         pub(crate) use super::x86_64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
-        pub(crate) use super::x86_64::sha3_keccak8_f1600::sha3_keccak_nof8_f1600;
+        pub(crate) use super::x86_64::sha3_keccak8_f1600::{Interleaved, sha3_keccak_nof8_f1600};
         #[cfg(feature = "ml-dsa")]
         pub(crate) use super::x86_64::sha3_keccak8_f1600::keccak8_together;
     } else if #[cfg(rind_backend = "aarch64")] {

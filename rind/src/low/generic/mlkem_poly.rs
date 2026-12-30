@@ -160,7 +160,7 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
     for i in 0..64 {
         let zeta = ZETAS[64 + i];
         x.0[2 * i] = fqmul(a.0[4 * i + 1], zeta);
-        x.0[2 * i + 1] = fqmul(a.0[4 * i + 3], zeta.wrapping_neg());
+        x.0[2 * i + 1] = fqmul(a.0[4 * i + 3], 0i16.wrapping_sub(zeta));
     }
 }
 

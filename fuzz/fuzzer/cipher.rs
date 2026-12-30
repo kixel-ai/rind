@@ -143,16 +143,25 @@ pub(super) fn check(input: Input) {
             key,
             sample,
         } => {
-            use rind::aead::quic as ours;
-            let (chacha, algorithm, theirs) = match algorithm {
-                Quic::Aes128 => (false, &ours::AES_128, &quic::AES_128),
-                Quic::Aes256 => (false, &ours::AES_256, &quic::AES_256),
-                Quic::ChaCha20 => (true, &ours::CHACHA20, &quic::CHACHA20),
+            use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+            use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
+            fn mask<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+                key: &[u8; 32],
+                sample: &[u8; 16],
+            ) -> [u8; 5] {
+                let key = key[..A::KEY_LEN].try_into().ok().unwrap();
+                HeaderProtectionKey::<A>::new(&key).mask(sample)
+            }
+            let (chacha, mask, theirs) = match algorithm {
+                Quic::Aes128 => (false, mask::<Aes128Gcm>(&key, &sample), &quic::AES_128),
+                Quic::Aes256 => (false, mask::<Aes256Gcm>(&key, &sample), &quic::AES_256),
+                Quic::ChaCha20 => (
+                    true,
+                    mask::<ChaCha20Poly1305>(&key, &sample),
+                    &quic::CHACHA20,
+                ),
             };
-            let key = &key[..algorithm.key_len()];
-            let mask = ours::HeaderProtectionKey::new(algorithm, key)
-                .unwrap()
-                .mask(&sample);
+            let key = &key[..theirs.key_len()];
             let wanted = quic::HeaderProtectionKey::new(theirs, key)
                 .unwrap()
                 .new_mask(&sample)

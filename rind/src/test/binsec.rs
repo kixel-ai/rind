@@ -25,44 +25,87 @@ fn secret<const N: usize>(fill: u8) -> [u8; N] {
 // software AES, `malloc`, or a hash's buffering.
 const MESSAGE: usize = 75;
 
+/// Associated data in one part, which the one-shot kernels take.
+const AAD: &[&[u8]] = &[&[4; 21]];
+
+/// The same length in two parts, which take separate passes over the cipher
+/// and its hash. The split falls inside a block, so the hash buffers.
+const AAD_PARTS: &[&[u8]] = &[&[4; 5], &[4; 16]];
+
+/// Seals and opens a message of `len` bytes.
+fn seal_and_open<A: crate::aead::Algorithm>(key: &crate::aead::Key<A>, aad: &[&[u8]], len: usize) {
+    let nonce = crate::aead::Nonce::assume_unique_for_key([2; 12]);
+    let mut msg = secret::<MESSAGE>(3);
+    let msg = &mut msg[..len];
+    let tag = key.seal_in_place_separate_tag(nonce, aad, msg).unwrap();
+    black_box(
+        key.open_in_place_separate_tag(&[2; 12], aad, tag, msg)
+            .is_ok(),
+    );
+}
+
+fn aes_gcm(aad: &[&[u8]]) {
+    use crate::aead::*;
+
+    seal_and_open(&Key::<Aes128Gcm>::new(&secret(1)), aad, MESSAGE);
+    seal_and_open(&Key::<Aes192Gcm>::new(&secret(1)), aad, MESSAGE);
+    seal_and_open(&Key::<Aes256Gcm>::new(&secret(1)), aad, MESSAGE);
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_aes_gcm() {
-    use crate::aead::*;
+    checked(|| aes_gcm(AAD));
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_aad_parts() {
+    checked(|| aes_gcm(AAD_PARTS));
+}
+
+// GCM hashes an IV of another length under the key, so the counter the
+// cipher starts from is secret.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_any_iv() {
+    use crate::aead::{Aes256Gcm, gcm};
 
     checked(|| {
-        for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
-            let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
+        let key = gcm::Key::<Aes256Gcm>::new(&secret(1), gcm::TagLength::Truncated96);
+        for aad in [AAD, AAD_PARTS] {
+            let iv = gcm::Iv::assume_unique_for_key(&[2; 17]).unwrap();
             let mut msg = secret::<MESSAGE>(3);
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-                .unwrap();
+            let tag = key.seal_in_place_separate_tag(iv, aad, &mut msg).unwrap();
             black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+                key.open_in_place_separate_tag(&[2; 17], aad, tag.as_ref(), &mut msg)
                     .is_ok(),
             );
         }
     });
 }
 
+fn chacha20_poly1305(aad: &[&[u8]], len: usize) {
+    let key = crate::aead::Key::<crate::aead::ChaCha20Poly1305>::new(&secret(1));
+    seal_and_open(&key, aad, len);
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_chacha20_poly1305() {
-    use crate::aead::*;
+    checked(|| chacha20_poly1305(AAD, length(MESSAGE)));
+}
 
+// Only a partial block, only whole ones, and both: each way the separate
+// passes end a message. BINSEC cannot explore every length through the
+// buffer the last one takes in a scheduled run's time.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_aad_parts() {
     checked(|| {
-        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = secret::<MESSAGE>(3);
-        let msg = &mut msg[..length(MESSAGE)];
-        let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], msg)
-            .unwrap();
-        black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, msg)
-                .is_ok(),
-        );
+        for len in [MESSAGE - 64, 64, MESSAGE] {
+            chacha20_poly1305(AAD_PARTS, len);
+        }
     });
 }
 
@@ -76,12 +119,12 @@ fn ct_binsec_chacha20_poly1305_sealer() {
     use crate::aead::*;
 
     checked(|| {
-        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let key = Key::<ChaCha20Poly1305>::new(&secret(1));
         let nonce = Nonce::assume_unique_for_key([2; 12]);
-        let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
+        let mut sealer = Sealer::new(&key, nonce, &[&[4; 21]]).unwrap();
         sealer.update(&mut secret::<1024>(3)).unwrap();
         sealer.update(&mut secret::<1089>(5)).unwrap();
-        black_box(sealer.finish());
+        black_box(sealer.finish().as_ref());
     });
 }
 
@@ -97,42 +140,49 @@ fn ct_binsec_chacha20_poly1305_vg() {
 
     crate::low::force_vg_contracts();
     checked(|| {
-        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
+        let key = Key::<ChaCha20Poly1305>::new(&secret(1));
+        let nonce = secret::<12>(2);
+        let unique = Nonce::assume_unique_for_key(nonce);
         let aad = &secret::<21>(4);
         let mut msg = secret::<MESSAGE>(3);
         let msg = &mut msg[..length(MESSAGE)];
-        let tag = key.seal_in_place_separate_tag(nonce(), aad, msg).unwrap();
+        let tag = key.seal_in_place_separate_tag(unique, &[aad], msg).unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), aad, tag, msg)
+            key.open_in_place_separate_tag(&nonce, &[aad], tag, msg)
                 .is_ok(),
         );
     });
 }
 
+fn xchacha20_poly1305(aad: &[&[u8]]) {
+    let key = crate::aead::RandomizedNonceKey::new(&secret::<32>(1));
+    let mut msg = secret::<MESSAGE>(3).to_vec();
+    let nonce = key.seal_in_place_append_tag(aad, &mut msg).unwrap();
+    black_box(key.open_in_place(nonce.as_bytes(), aad, &mut msg).is_ok());
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_xchacha20_poly1305() {
-    use crate::aead::*;
+    checked(|| xchacha20_poly1305(AAD));
+}
 
-    checked(|| {
-        let key = RandomizedNonceKey::new(&secret::<32>(1));
-        let mut msg = secret::<MESSAGE>(3).to_vec();
-        let nonce = key.seal_in_place_append_tag(&[4; 21], &mut msg).unwrap();
-        black_box(key.open_in_place(nonce, &[4; 21], &mut msg).is_ok());
-    });
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_xchacha20_poly1305_aad_parts() {
+    checked(|| xchacha20_poly1305(AAD_PARTS));
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_quic_header_protection() {
     use crate::aead::quic::*;
+    use crate::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
 
     checked(|| {
-        for algorithm in [&AES_128, &AES_256, &CHACHA20] {
-            let key = HeaderProtectionKey::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]);
-            key.unwrap().mask(&[2; SAMPLE_LEN]);
-        }
+        HeaderProtectionKey::<Aes128Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
+        HeaderProtectionKey::<Aes256Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
+        HeaderProtectionKey::<ChaCha20Poly1305>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
     });
 }
 
@@ -324,9 +374,12 @@ fn mlkem<P: crate::mid::mlkem::Operations>() {
     // code, so a change that stalls this one picks another.
     // See UPSTREAM.md, "BINSEC stalls on some ML-KEM ciphertexts".
     let (_, ciphertext) = DecapKey::<P>::keygen_internal(&[1; 64])
-        .encapsulation_key()
+        .1
         .encaps_internal(Message([0x01; 32]));
-    checked(|| DecapKey::<P>::keygen_internal(&[1; 64]).decaps(&ciphertext));
+    checked(|| {
+        let (dk, ek) = DecapKey::<P>::keygen_internal(&[1; 64]);
+        dk.decaps(&ek, &ciphertext)
+    });
 }
 
 // ML-KEM-512 samples its key's noise with `eta1 = 3`, and ML-KEM-1024
@@ -356,7 +409,8 @@ fn ct_binsec_ed25519() {
 
     checked(|| {
         let key = KeyPair::from_seed(&[1; 32]).unwrap();
-        key.sign(&secret::<40>(2))
+        let signature = key.sign(&secret::<40>(2));
+        black_box(signature.as_ref());
     });
 }
 
@@ -503,7 +557,7 @@ fn mldsa<P: crate::ml_dsa::ParameterSet>() {
 
     checked(|| {
         let key = KeyPair::<P>::from_seed(&secret::<32>(1)).unwrap();
-        black_box(key.sign(&[], &[2; 40]).is_ok());
+        black_box(key.sign(Context::EMPTY, &[2; 40]).is_ok());
     });
 }
 
@@ -560,7 +614,7 @@ fn ct_binsec_hpke() {
         for (kem, len, public_key, enc, message) in &sent {
             let mut out = [0; 32];
             let key = PrivateKey::from_bytes(kem, &secret::<32>(KEY)[..*len]).unwrap();
-            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            let mut recipient = Recipient::new(suite, &key, enc, b"info").unwrap();
             black_box(
                 recipient
                     .open_in_place(b"aad", &mut message.clone())
@@ -574,6 +628,17 @@ fn ct_binsec_hpke() {
                 .seal_in_place_append_tag(b"aad", &mut message)
                 .unwrap();
             sender.export(b"context", &mut out).unwrap();
+            let (enc, mut sender) = Sender::new(suite, &public_key, b"info").unwrap();
+            let mut detached = secret::<MESSAGE>(3).to_vec();
+            let tag = sender
+                .seal_in_place_separate_tag(b"aad", &mut detached)
+                .unwrap();
+            let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
+            black_box(
+                recipient
+                    .open_in_place_separate_tag(b"aad", tag, &mut detached)
+                    .is_ok(),
+            );
         }
     });
 }
@@ -585,15 +650,16 @@ fn ct_binsec_hpke() {
 fn ct_binsec_chacha20_poly1305_neon() {
     use crate::aead::*;
     checked(|| {
-        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
+        let key = Key::<ChaCha20Poly1305>::new(&secret(1));
+        let nonce = secret::<12>(2);
+        let unique = Nonce::assume_unique_for_key(nonce);
         let aad = &secret::<21>(4);
         let mut msg = secret::<641>(3);
         let tag = key
-            .seal_in_place_separate_tag(nonce(), aad, &mut msg)
+            .seal_in_place_separate_tag(unique, &[aad], &mut msg)
             .unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), aad, tag, &mut msg)
+            key.open_in_place_separate_tag(&nonce, &[aad], tag, &mut msg)
                 .is_ok(),
         );
     });
@@ -604,15 +670,19 @@ fn ct_binsec_chacha20_poly1305_neon() {
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_vg_ec() {
-    use crate::low::{p256_vg, p384_vg};
-    let p256 = p256_vg::P256::check().unwrap();
+    use crate::low::p384_vg;
+    #[cfg(rind_backend = "x86_64")]
+    let p256 = crate::low::p256_vg::P256::check().unwrap();
     let p384 = p384_vg::MulBase::check().unwrap();
     let verify = p384_vg::Verify::check().unwrap();
     checked(|| {
-        let d = secret::<32>(1);
-        black_box(p256.public_key(&d));
-        black_box(p256.ecdh(&d, &[2; 65]));
-        black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        #[cfg(rind_backend = "x86_64")]
+        {
+            let d = secret::<32>(1);
+            black_box(p256.public_key(&d));
+            black_box(p256.ecdh(&d, &[2; 65]));
+            black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        }
         black_box(p384.public_key(&secret::<48>(1)));
         black_box(verify.ecdsa_verify(&[2; 97], &[3; 48], &[4; 96]));
     });

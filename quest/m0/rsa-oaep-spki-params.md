@@ -21,7 +21,7 @@ Implementation steps:
    - Keep `pkcs8_private_components` (`rind/src/high/rsa.rs:552-555`) requiring `NULL` parameters as AWS-LC's `rsa_priv_decode` does.
 2. Update rustdoc on `rind/src/high/oaep.rs:181-183` (`EncryptingKey::from_spki`) and `rind/src/high/rsa.rs:60-64`, `docs/migrating/guide.md:379-380`, and `rind-aws-lc-rs/README.md` to state the per-OID parameter rules.
 3. Update existing tests that currently pin the refusal — flip the `id-RSAES-OAEP, default RSAES-OAEP-params` case in `spki_forms_agree` (`rind-tests/tests/crosschecks_rsa.rs:1024-1029`) and remove the `id-RSAES-OAEP` exclusion (value `7`) and its comment at `rind-aws-lc-rs/tests/it/rsa_pss_keys.rs:456-460` — and add unit and differential tests against `aws-lc-rs` covering RFC 4055 `id-RSAES-OAEP` SPKIs (empty `SEQUENCE {}`, SHA-256/384/512 `RSAES-OAEP-params`, absent parameters) and `id-ea-rsa` SPKIs with an `INTEGER` `KeySize` across `rind::rsa::EncryptingKey::from_spki`, `rind_aws_lc_rs::rsa::PublicEncryptingKey::from_der`, and `rind_aws_lc_rs::rsa::PublicKey::from_der`.
-4. Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaOaepLoad`, `Der/Keys`) on Linux; verify with `just prove lean --changed` and `just ci`.
+4. Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `OaepLoad`, `Der/Keys`) on Linux; verify with `just prove lean --changed` and `just ci`.
 
 ## Hosts
 
@@ -29,4 +29,4 @@ Implementation steps:
 
 ## Related
 
-- [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-hardening-and-components.md) - splits `id-RSAES-OAEP` off `rind::rsa::{KeyPair, PublicKey}` while keeping permissive loading for `rind-aws-lc-rs` under `rind::rsa::legacy`
+- [Harden rind::rsa 2048-bit key floors and id-RSAES-OAEP OID separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - splits `id-RSAES-OAEP` off `rind::rsa::{KeyPair, PublicKey}` while keeping permissive loading for `rind-aws-lc-rs` under `rind::rsa::legacy`

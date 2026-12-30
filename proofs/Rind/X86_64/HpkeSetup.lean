@@ -1,5 +1,4 @@
 module
-public import Rind.Iter
 public import Rind.Bytes
 public import Rind.X86_64.Hpke
 public import Rind.X86_64.X25519Agreement
@@ -8,9 +7,13 @@ public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
--- BEGIN assembly
+
+-- quote: rind/src/high/agreement.rs|    fn decode_spki<
+-- quote: rind/src/high/agreement.rs|    pub fn from_spki(algorithm:
+
+-- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
--- END assembly
+-- COPY-END assembly
 -- armv7: public import Rind.Armv7.MlKemCoding
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
@@ -30,15 +33,14 @@ key serialization.
 -/
 
 namespace rind.x86_64.setup
--- armv7: open rind.armv7.chacha20poly1305 (JointInputs)
 
 /-- Base mode binds both contexts to the same suite ID and KEM transcript. -/
 def Ready (suite : high.hpke.Suite) (kem : high.hpke.Kem) (ss info : List Byte)
-    (holds : List Byte → aead.Key → Prop) (s : high.hpke.Sealing) (ex : high.hpke.Exporter) : Prop :=
+    (holds : List Byte → kdf.high.hpke.AeadKey → Prop) (s : high.hpke.Sealing) (ex : high.hpke.Exporter) : Prop :=
   let a := suite.kdf.hkdf
   let sid := hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val
   holds (scheduleKey (hmacOf a) (tagLen a) sid ss info
-    (symmetric.aead.Algorithm.key_len suite.aead.algorithm).val) s.key ∧
+    suite.aead.cipher.keyBytes) s.key ∧
   bv s.base_nonce.val = scheduleBaseNonce (hmacOf a) (tagLen a) sid ss info 12 ∧
   s.seq = 0#u64 ∧
   ExporterOf a sid (scheduleExporterSecret (hmacOf a) (tagLen a) sid ss info) ex
@@ -50,9 +52,9 @@ def ExportOnly (k : high.hpke.Kdf) (kem : high.hpke.Kem) (ss info : List Byte)
     (exportOnlySecret (hmacOf k.hkdf) (tagLen k.hkdf) kem.id.val k.id.val ss info) ex
 
 variable {suite : high.hpke.Suite} {kem : high.hpke.Kem} {ss : List Byte}
-  {info : Slice U8} {holds : List Byte → aead.Key → Prop}
+  {info : Slice U8} {holds : List Byte → kdf.high.hpke.AeadKey → Prop}
   {pk : high.hpke.PublicKey} {sk : high.hpke.PrivateKey}
-  {enc : high.hpke.Enc} {wire : Slice U8}
+  {enc : high.hpke.EncapsulatedKey} {wire : Slice U8}
 
 theorem divergent {α : Type} {m : Result α} (h : m ⦃ _ => False ⦄div) : m = .div := by
   cases m with
@@ -64,16 +66,16 @@ theorem divergent {α : Type} {m : Result α} (h : m ⦃ _ => False ⦄div) : m 
 conditional so a witness needs neither a successful nor a divergent KEM. -/
 theorem sender_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
     (pk : high.hpke.PublicKey) (info : Slice U8) :
-    (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.Enc}
-        {holds : List Byte → kdf.aead.Key → Prop},
+    (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.EncapsulatedKey}
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
       RunsHmac k.hkdf →
-      HpkeAead aead.algorithm holds →
+      HpkeAead aead.cipher holds →
       info.length ≤ 2 ^ 56 →
       high.hpke.PublicKey.encapsulate pk ⦃ r =>
         ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄ →
       high.hpke.Sender.new ⟨k, aead⟩ pk info ⦃ r =>
         ∃ s, r = .Ok (enc, s) ∧ Ready ⟨k, aead⟩ kem ss (bv info.val) holds s.sealing s.exporter ⦄) ∧
-    (∀ {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.Enc},
+    (∀ {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.EncapsulatedKey},
       RunsHmac k.hkdf →
       info.length ≤ 2 ^ 56 →
       high.hpke.PublicKey.encapsulate pk ⦃ r =>
@@ -122,7 +124,7 @@ theorem sender_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.
     simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, divergent hd, WP.dspec_div]
 
 theorem sender_new (hr : RunsHmac suite.kdf.hkdf)
-    (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
+    (ha : HpkeAead suite.aead.cipher holds) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PublicKey.encapsulate pk ⦃ r =>
       ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Sender.new suite pk info ⦃ r =>
@@ -131,36 +133,41 @@ theorem sender_new (hr : RunsHmac suite.kdf.hkdf)
 
 /-- Both recipient paths propagate rejection and divergence before scheduling. -/
 theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
-    (sk : high.hpke.PrivateKey) (wire : Slice U8) (info : Slice U8) :
+    (sk : high.hpke.PrivateKey) (enc : high.hpke.EncapsulatedKey) (info : Slice U8)
+    (hkem : sk.public.kem.id = enc.kem.id) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
-        {holds : List Byte → kdf.aead.Key → Prop},
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
       RunsHmac k.hkdf →
-      HpkeAead aead.algorithm holds →
+      HpkeAead aead.cipher holds →
       info.length ≤ 2 ^ 56 →
-      high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+      high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
-      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info ⦃ r =>
+      high.hpke.Recipient.new ⟨k, aead⟩ sk enc info ⦃ r =>
         ∃ s, r = .Ok s ∧ Ready ⟨k, aead⟩ kem ss (bv info.val) holds s.sealing s.exporter ⦄) ∧
     (∀ {kem : high.hpke.Kem} {ss : List Byte},
       RunsHmac k.hkdf →
       info.length ≤ 2 ^ 56 →
-      high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+      high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
-      high.hpke.Exporter.recipient k sk wire info ⦃ r =>
+      high.hpke.Exporter.recipient k sk enc info ⦃ r =>
         ∃ ex, r = .Ok ex ∧ ExportOnly k kem ss (bv info.val) ex ⦄) ∧
     (∀ (aead : high.hpke.Aead) (e : error.Error),
-      high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e) →
-      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info = ok (.Err e) ∧
-      high.hpke.Exporter.recipient k sk wire info = ok (.Err e)) ∧
+      high.hpke.PrivateKey.decapsulate sk enc.enc = ok (.Err e) →
+      high.hpke.Recipient.new ⟨k, aead⟩ sk enc info = ok (.Err e) ∧
+      high.hpke.Exporter.recipient k sk enc info = ok (.Err e)) ∧
     (∀ (aead : high.hpke.Aead),
-      high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div →
-      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info ⦃ _ => False ⦄div ∧
-      high.hpke.Exporter.recipient k sk wire info ⦃ _ => False ⦄div) := by
+      high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ _ => False ⦄div →
+      high.hpke.Recipient.new ⟨k, aead⟩ sk enc info ⦃ _ => False ⦄div ∧
+      high.hpke.Exporter.recipient k sk enc info ⦃ _ => False ⦄div) := by
+  have henc : high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = ok enc.enc := rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro aead kem ss holds hr ha hi hk
     obtain ⟨e, he⟩ := hr.1
     unfold high.hpke.Recipient.new
     simp only [he, bind_ok]
+    simp [high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
+    simp [henc]
     apply WP.spec_bind hk
     rintro _ ⟨sh, rfl, hs⟩
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
@@ -171,6 +178,9 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
     obtain ⟨e, he⟩ := hr.1
     unfold high.hpke.Exporter.recipient
     simp only [he, bind_ok]
+    simp [high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
+    simp [henc]
     apply WP.spec_bind hk
     rintro _ ⟨sh, rfl, hs⟩
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
@@ -178,20 +188,41 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
     exact fun ex h => (WP.spec_ok _).mpr ⟨ex, rfl, h⟩
   · intro aead e hk
     obtain ⟨_, he⟩ := he
-    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hk,
+    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem, henc, hk,
+      high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · intro aead hd
     obtain ⟨_, he⟩ := he
-    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, divergent hd, WP.dspec_div]
+    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem, henc,
+      high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
+      divergent hd, WP.dspec_div]
+
+/-- A typed encapsulation for another KEM is rejected before decapsulation. -/
+theorem recipient_mismatch (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (suite : high.hpke.Suite) (sk : high.hpke.PrivateKey)
+    (enc : high.hpke.EncapsulatedKey) (info : Slice U8)
+    (hkem : sk.public.kem.id ≠ enc.kem.id) :
+    high.hpke.Recipient.new suite sk enc info = ok (.Err .Unsupported) ∧
+    high.hpke.Exporter.recipient suite.kdf sk enc info = ok (.Err .Unsupported) := by
+  obtain ⟨e, he⟩ := he
+  have hkem' : (↑sk.public.kem.id : Nat) ≠ ↑enc.kem.id := by
+    intro h
+    exact hkem (UScalar.eq_of_val_eq h)
+  simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem',
+    high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+    high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
 
 theorem recipient_new (hr : RunsHmac suite.kdf.hkdf)
-    (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
-    (hk : high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+    (ha : HpkeAead suite.aead.cipher holds) (hi : info.length ≤ 2 ^ 56)
+    (hkem : sk.public.kem.id = enc.kem.id)
+    (hk : high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄) :
-    high.hpke.Recipient.new suite sk wire info ⦃ r =>
+    high.hpke.Recipient.new suite sk enc info ⦃ r =>
       ∃ s, r = .Ok s ∧ Ready suite kem ss (bv info.val) holds s.sealing s.exporter ⦄ :=
-  (recipient_result hr.1 suite.kdf sk wire info).1 suite.aead hr ha hi hk
+  (recipient_result hr.1 suite.kdf sk enc info hkem).1 suite.aead hr ha hi hk
 
 /-- Export-only sender setup preserves the KEM output and derives only an exporter. -/
 theorem export_sender (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf) (hi : info.length ≤ 2 ^ 56)
@@ -203,11 +234,12 @@ theorem export_sender (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf) (hi : info.leng
 
 /-- Export-only recipient setup binds the exporter to the decapsulated secret. -/
 theorem export_recipient (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf) (hi : info.length ≤ 2 ^ 56)
-    (hk : high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+    (hkem : sk.public.kem.id = enc.kem.id)
+    (hk : high.hpke.PrivateKey.decapsulate sk enc.enc ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄) :
-    high.hpke.Exporter.recipient k sk wire info ⦃ r =>
+    high.hpke.Exporter.recipient k sk enc info ⦃ r =>
       ∃ ex, r = .Ok ex ∧ ExportOnly k kem ss (bv info.val) ex ⦄ :=
-  (recipient_result hr.1 k sk wire info).2.1 hr hi hk
+  (recipient_result hr.1 k sk enc info hkem).2.1 hr hi hk
 
 /-- Errors during encapsulation reach both sender entry points unchanged. -/
 theorem sender_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -218,10 +250,11 @@ theorem sender_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 /-- Rejected wire inputs never reach either recipient key schedule. -/
 theorem recipient_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (e : error.Error) (hk : high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e)) :
-    high.hpke.Recipient.new suite sk wire info = ok (.Err e) ∧
-    high.hpke.Exporter.recipient suite.kdf sk wire info = ok (.Err e) :=
-  (recipient_result he suite.kdf sk wire info).2.2.1 suite.aead e hk
+    (e : error.Error) (hkem : sk.public.kem.id = enc.kem.id)
+    (hk : high.hpke.PrivateKey.decapsulate sk enc.enc = ok (.Err e)) :
+    high.hpke.Recipient.new suite sk enc info = ok (.Err e) ∧
+    high.hpke.Exporter.recipient suite.kdf sk enc info = ok (.Err e) :=
+  (recipient_result he suite.kdf sk enc info hkem).2.2.1 suite.aead e hk
 
 /-! ## Agreement public keys -/
 
@@ -586,7 +619,7 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
       raw.length ≤ 2 ^ 56 →
       own.length ≤ 2 ^ 56 →
       high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ ⦃ r =>
-        ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem
+        ∃ sh, r = .Ok (⟨kem, own⟩, sh) ∧ SharedSecretOf kem
           (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv raw.val)
             (bv own.val ++ bv remote.val)) sh ⦄) ∧
     (∀ e, high.agreement.PrivateKey.generate d.agreement = ok (.Err e) →
@@ -598,7 +631,8 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     apply WP.spec_bind hg
     rintro _ rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PublicKey.encapsulate_dh,
-      high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
+      high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
+      high.hpke.EncapsulatedKey.new, low.generic.zeroise.ZeroableRef.new]
     apply WP.spec_bind hp
     rintro _ rfl
     apply WP.spec_bind ha
@@ -610,7 +644,9 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     rintro _ rfl
     apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hown hrm)
     intro sh h
-    simp only [public_key_clone, bind_ok, WP.spec_ok]
+    simp only [high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from,
+      bind_ok, WP.spec_ok]
     exact ⟨sh, rfl, h⟩
   · intro e hg
     simp [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
@@ -627,12 +663,12 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (ho : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄)
     (hraw : raw.length ≤ 2 ^ 56) (hown : own.length ≤ 2 ^ 56) (hrm : remote.length ≤ 2 ^ 56) :
     high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ ⦃ r =>
-      ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem
+      ∃ sh, r = .Ok (⟨kem, own⟩, sh) ∧ SharedSecretOf kem
         (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv raw.val)
           (bv own.val ++ bv remote.val)) sh ⦄ :=
   (dh_encap_result (kem := kem) d hr peer remote hp hrm).1 k own raw secret hg ha hs ho hraw hown
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-! ## Post-quantum KEMs -/
 
 /-- A key as `Encap` boxes it, with its KEM. -/
@@ -678,9 +714,7 @@ theorem pq_encap_dispatch (h : PublicHandle A ek sender) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ = high.hpke.encapsulate A kem ek := by
   simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
     low.generic.zeroise.ZeroableRef.get, bind_ok]
-  cases h <;> refine (unboxed _ _).trans (rewrapped _ _ fun r => ?_) <;>
-    rcases r with ⟨_, _⟩ | _ <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  cases h <;> refine (unboxed _ _).trans ?_ <;> rfl
 
 /-- A post-quantum key's decapsulation is its KEM's. -/
 theorem pq_decap_dispatch (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
@@ -689,11 +723,11 @@ theorem pq_decap_dispatch (h : PrivateHandle A dk recipient) (pub : high.hpke.Pu
     low.generic.zeroise.ZeroableRef.get, bind_ok]
   cases h <;> exact unboxed _ _
 
-theorem pq_ciphertext (b : Slice U8) :
-    high.hpke.Enc.kem b = ok (.Kem b) ∧
-    high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref (.Kem b) = ok b :=
+theorem pq_ciphertext (kem : high.hpke.Kem) (b : Slice U8) :
+    high.hpke.Enc.new b = ok b ∧
+    high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref ⟨kem, b⟩ = ok b :=
   by
-    simp [high.hpke.Enc.kem, core.convert.IntoFrom.into, BoxSlice.Insts.CoreConvertFromShared0Slice.from,
+    simp [high.hpke.Enc.new, core.convert.IntoFrom.into, BoxSlice.Insts.CoreConvertFromShared0Slice.from,
       high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref]
 
 theorem pq_encap_result (h : PublicHandle A ek sender) :
@@ -703,7 +737,7 @@ theorem pq_encap_result (h : PublicHandle A ek sender) :
         ∃ c s, r = .Ok (c, s) ∧ high.kem.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref A c ⦃ b => b = ct ⦄ ∧
           high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A s ⦃ b => b = raw ⦄ ⦄ →
       high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r =>
-        ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄) ∧
+        ∃ sh, r = .Ok (⟨kem, ct⟩, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄) ∧
     (high.kem.EncapsulationKey.encapsulate A ek ⦃ _ => False ⦄div →
       high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ _ => False ⦄div) ∧
     (∀ e, high.kem.EncapsulationKey.encapsulate A ek ⦃ r => r = .Err e ⦄ →
@@ -711,14 +745,15 @@ theorem pq_encap_result (h : PublicHandle A ek sender) :
   refine ⟨?_, ?_, ?_⟩
   · intro ct raw hr hk
     have hp : high.hpke.encapsulate A kem ek ⦃ r =>
-        ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
+        ∃ sh, r = .Ok (⟨kem, ct⟩, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
       unfold high.hpke.encapsulate
       apply WP.spec_bind hk
       rintro _ ⟨c, s, rfl, hc, hs⟩
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       apply WP.spec_bind hc
       rintro _ rfl
-      simp only [(pq_ciphertext _).1, bind_ok]
+      simp only [(pq_ciphertext kem _).1, bind_ok]
+      simp only [high.hpke.EncapsulatedKey.new, low.generic.zeroise.ZeroableRef.new, bind_ok]
       apply WP.spec_bind hs
       rintro _ rfl
       apply WP.spec_bind (shared_secret_kem_spec kem _ hr)
@@ -741,7 +776,7 @@ theorem pq_encap (h : PublicHandle A ek sender) (ct raw : Slice U8) (hr : raw.le
       ∃ c s, r = .Ok (c, s) ∧ high.kem.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref A c ⦃ b => b = ct ⦄ ∧
         high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A s ⦃ b => b = raw ⦄ ⦄) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r =>
-      ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ :=
+      ∃ sh, r = .Ok (⟨kem, ct⟩, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ :=
   (pq_encap_result (kem := kem) h).1 ct raw hr hk
 
 theorem pq_decap_result (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
@@ -958,7 +993,7 @@ theorem dh_private (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (private_bytes b hb)
   intro out hout
   exact (WP.spec_ok _).mpr (WP.spec_mono hout fun _ h => h ▸ hp)
--- END assembly
+-- COPY-END assembly
 
 /-! ## The first message and export -/
 
@@ -967,7 +1002,7 @@ def suiteId (s : high.hpke.Suite) (k : high.hpke.Kem) :=
 
 def firstKey (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :=
   scheduleKey (hmacOf s.kdf.hkdf) (tagLen s.kdf.hkdf) (suiteId s k) ss info
-    (symmetric.aead.Algorithm.key_len s.aead.algorithm).val
+    s.aead.cipher.keyBytes
 
 def firstNonce (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :=
   computeNonce (scheduleBaseNonce (hmacOf s.kdf.hkdf) (tagLen s.kdf.hkdf) (suiteId s k) ss info 12)
@@ -979,7 +1014,7 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len)
+    (hc : ∀ key k, holds key k → Cipher key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) k
       (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
@@ -997,10 +1032,10 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (s : high.hpke.Recipient) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
+    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) (hbuf32 : buf.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len)
+    (hc : ∀ key k, holds key k → Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) k
       (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
@@ -1013,7 +1048,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
       else r.1 = .Err .DecryptFailed ∧ r.2.2 = s ⦄ := by
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
-  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 -/ (hc _ _ hk)
+  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 hbuf32 -/ (hc _ _ hk)
   simp only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add] at hop
   exact hop
 
@@ -1070,18 +1105,21 @@ def LoadsScalar (alg : high.agreement.Algorithm) (n order : Nat)
       else key = .Err (.KeyRejected .ScalarOutOfRange)
     else key = .Err (.KeyRejected .WrongLength) ⦄
 
-private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+/-- The search from counter `i` tries each candidate through 255 and stops at the first valid scalar. -/
+private theorem derive_nist_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
     (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
     (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
-    (load : LoadsScalar alg n.val order holds) (i : U8) :
-    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
-      (l, k, n, mask, alg) i ⦃ r => r.2 = (l, k, n, mask, alg) ∧
-        Option.Rel (fun sk key => holds (scalarValue sk) key)
-          (candidate (hmacOf a) (tagLen a) id n.val order prk i.val) r.1 ⦄ := by
-  unfold high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
-  simp only [lift, bind_ok, low.generic.zeroise.ZeroableRef.get]
+    (load : LoadsScalar alg n.val order holds) (c : Nat) (i : U8) (hc : i.val + c = 255) :
+    high.hpke.derive_nist alg l k i n mask ⦃ r =>
+      match (List.range' i.val (c + 1)).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk) with
+      | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
+      | none => r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
+  induction c using Nat.strong_induction_on generalizing i with
+  | _ c ih =>
+  rw [high.hpke.derive_nist]
+  simp only [lift, bind_ok]
   apply WP.spec_bind (labels_expand_scalar_spec a hr _ l hl _ k hk _ _ n mask
     (by simp [Slice.length]) (by simp [Slice.length]) hn)
   intro bytes hv
@@ -1093,8 +1131,6 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   have he : bv s.val = bv (bytes.val.take n.val) := by
     rw [hs]; simp [List.slice, Array.val_to_slice]
   have hi : BitVec.ofNat 8 i.val = i.bv := by change BitVec.ofNat 8 i.bv.toNat = i.bv; simp
-  unfold candidate
-  simp only [hi]
   have hsk : bv s.val =
       (let raw := labeledExpand (hmacOf a) (tagLen a) (kemSuiteId id) prk
         (ascii ['c','a','n','d','i','d','a','t','e']) [i.bv] n.val
@@ -1103,45 +1139,47 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     split
     · rfl
     · exact full_mask _
-  rw [← hsk, scalarValue_bv]
+  have hcand : candidate (hmacOf a) (tagLen a) id n.val order prk i.val =
+      if 0 < beNat s.val ∧ beNat s.val < order then some (bv s.val) else none := by
+    unfold candidate
+    simp only [hi]
+    rw [← hsk, scalarValue_bv]
+  rw [List.range'_succ, List.findSome?_cons, hcand]
   split at h
   · rename_i hvalid
     obtain ⟨key, rfl, hkey⟩ := h
-    simp only [ite_eq_left hvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
-    exact ⟨rfl, Option.Rel.some (by rwa [scalarValue_bv])⟩
+    simp only [ite_eq_left hvalid, WP.spec_ok]
+    exact ⟨key, rfl, by rwa [scalarValue_bv]⟩
   · rename_i hinvalid
     subst r
-    simp only [ite_eq_right hinvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
-    exact ⟨rfl, Option.Rel.none⟩
+    simp only [ite_eq_right hinvalid]
+    have hadd := U8.checked_add_bv_spec i 1#u8
+    cases c with
+    | zero =>
+      rcases h : U8.checked_add i 1#u8 with _ | x
+      · simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      · simp only [h] at hadd; scalar_tac
+    | succ c =>
+      rcases h : U8.checked_add i 1#u8 with _ | x
+      · simp only [h] at hadd; scalar_tac
+      · simp only [h] at hadd
+        have hx : x.val = i.val + 1 := by scalar_tac
+        have := ih c (by omega) x (by omega)
+        rwa [hx] at this
 
-/-- The translated iterator stops at the first valid scalar, including counter 255. -/
+/-- The recursion stops at the first valid scalar, including counter 255. -/
 theorem derive_nist_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
     (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
     (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
     (load : LoadsScalar alg n.val order holds) :
-    high.hpke.derive_nist alg l k n mask ⦃ r =>
+    high.hpke.derive_nist alg l k 0#u8 n mask ⦃ r =>
       match (List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk) with
       | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
       | none => r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
-  unfold high.hpke.derive_nist
-  simp only [low.generic.zeroise.ZeroableRef.new, bind_ok]
-  step with core.ops.range.RangeInclusive.new_spec as ⟨r, hs, he, hx⟩
-  step with find_map_u8_spec
-    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey
-    (l, k, n, mask, alg) _ _ (candidate_spec a hr id order l hl prk k hk n hn mask hm alg holds load) r
-    as ⟨o, it, ho⟩
-  rw [hx, hs, he] at ho
-  have h : Option.Rel (fun sk key => holds (scalarValue sk) key)
-      ((List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk)) o := by
-    simpa [List.range_eq_range', core.num.U8.MAX, U8.rMax] using ho
-  generalize (List.range 256).findSome? _ = result at h ⊢
-  simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from,
-    bind_ok]
-  cases h with
-  | none => simp [core.option.Option.ok_or]
-  | some hkey => simp [core.option.Option.ok_or, hkey]
+  rw [List.range_eq_range']
+  exact derive_nist_from_spec a hr id order l hl prk k hk n hn mask hm alg holds load 255 0#u8 rfl
 
 /-- DeriveKeyPair returns the matching agreement keys or exhausts all 256 counters. -/
 def Derived (d : high.hpke.DhKem) (holds : Nat → high.agreement.PrivateKey → Prop)
@@ -1206,7 +1244,7 @@ theorem dh_derive_p256 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
 
 /-- DHKEM(P-384) derives the RFC scalar and its matching public key. -/
 theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
-    (h : Runs) (hvg : RunsP384) (ha : d.agreement = high.agreement.ECDH_P384)
+    (h : Runs) (hvg384 : RunsP384) (ha : d.agreement = high.agreement.ECDH_P384)
     (hn : d.scalar_len.val = 48) (hm : d.candidate_mask = some 255#u8)
     (hid : kem.id.val = 17) (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
     high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
@@ -1214,7 +1252,7 @@ theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   have load : LoadsScalar d.agreement d.scalar_len.val n384 p384Key := by
     rw [ha, hn]
     -- armv7: simp only [LoadsScalar, high.agreement.PrivateKey.from_scalar, P384.load_dispatch]
-    exact p384_from_scalar h hvg
+    exact p384_from_scalar h hvg384
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n384 p384Key load ikm hi
 

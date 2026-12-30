@@ -8,6 +8,7 @@
 
 use alloc::boxed::Box;
 use core::fmt;
+use core::mem::ManuallyDrop;
 
 use super::agreement;
 use super::digest::Digest;
@@ -42,8 +43,9 @@ enum Kind {
 /// Runs `$dh` with `$d` bound to a DHKEM's description, or `$pq` with `$A`
 /// naming a post-quantum KEM.
 ///
-/// Its callers are `#[inline]` and the KEMs `const`, so a binary links only
-/// the KEMs it names.
+/// Inlining lets the compiler fold this match for a known KEM. Sender
+/// and recipient setup still dispatch on `Encap` and `Decap`, so a DHKEM
+/// can link ML-KEM and X-Wing too.
 macro_rules! with_kind {
     ($kem:expr, |$d:ident| $dh:expr, |$A:ident| $pq:expr) => {{
         // A copy, since Aeneas cannot read a reference out of a borrowed enum.
@@ -251,12 +253,33 @@ pub static HKDF_SHA512: Kdf = Kdf {
 /// The AEAD a suite seals with (RFC 9180 section 7.3).
 pub struct Aead {
     id: u16,
-    algorithm: &'static aead::Algorithm,
+    cipher: Cipher,
+}
+
+/// Which [`aead::Algorithm`] an [`Aead`] is.
+#[derive(Clone, Copy, Debug)]
+enum Cipher {
+    Aes128Gcm,
+    Aes256Gcm,
+    ChaCha20Poly1305,
+}
+
+impl Cipher {
+    /// The length of a key, in bytes.
+    fn key_len(self) -> usize {
+        use aead::Algorithm;
+
+        match self {
+            Self::Aes128Gcm => aead::Aes128Gcm::KEY_LEN,
+            Self::Aes256Gcm => aead::Aes256Gcm::KEY_LEN,
+            Self::ChaCha20Poly1305 => aead::ChaCha20Poly1305::KEY_LEN,
+        }
+    }
 }
 
 impl fmt::Debug for Aead {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.algorithm.fmt(f)
+        f.debug_tuple("Aead").field(&self.cipher).finish()
     }
 }
 
@@ -271,19 +294,19 @@ impl Eq for Aead {}
 /// AES-128-GCM.
 pub static AES_128_GCM: Aead = Aead {
     id: 0x0001,
-    algorithm: &aead::AES_128_GCM,
+    cipher: Cipher::Aes128Gcm,
 };
 
 /// AES-256-GCM.
 pub static AES_256_GCM: Aead = Aead {
     id: 0x0002,
-    algorithm: &aead::AES_256_GCM,
+    cipher: Cipher::Aes256Gcm,
 };
 
 /// ChaCha20-Poly1305.
 pub static CHACHA20_POLY1305: Aead = Aead {
     id: 0x0003,
-    algorithm: &aead::CHACHA20_POLY1305,
+    cipher: Cipher::ChaCha20Poly1305,
 };
 
 /// The export-only AEAD identifier, which an [`Exporter`]'s key schedule
@@ -371,33 +394,39 @@ impl DhKem {
                 )]
                 agreement::PrivateKey::from_scalar(self.agreement, &bytes[..self.scalar_len])?
             }
-            Some(mask) => derive_nist(self.agreement, labels, prk, self.scalar_len, mask)?,
+            Some(mask) => derive_nist(self.agreement, &labels, &prk, 0, self.scalar_len, mask)?,
         };
         Ok(self.pair(key))
     }
 }
 
+/// The key of the first candidate from `counter` on that is below the group
+/// order, as RFC 9180 section 7.1.3's DeriveKeyPair searches from zero.
+///
+/// Recursive, 256 calls at most, since Aeneas translates no loop with
+/// [`Labels`]' nested borrow in scope.
 fn derive_nist(
     agreement: &'static agreement::Algorithm,
-    labels: Labels,
-    prk: Prk,
+    labels: &Labels,
+    prk: &Prk,
+    counter: u8,
     len: usize,
     mask: u8,
 ) -> Result<agreement::PrivateKey, Error> {
+    let bytes = labels.expand_scalar(prk, b"candidate", &[counter], len, mask);
     // Whether a candidate is below the group order is public, as for an
     // ECDSA nonce: a rejected one says nothing of the one kept.
-    // Capture the descriptor as a handle so Aeneas can end the closure borrow.
-    let agreement = low::ZeroableRef::new(agreement);
-    (0..=u8::MAX)
-        .find_map(move |counter| {
-            let bytes = labels.expand_scalar(&prk, b"candidate", &[counter], len, mask);
-            #[expect(
-                clippy::indexing_slicing,
-                reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
-            )]
-            agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]).ok()
-        })
-        .ok_or(KeyFormatError::ScalarOutOfRange.into())
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+    )]
+    if let Ok(key) = agreement::PrivateKey::from_scalar(agreement, &bytes[..len]) {
+        return Ok(key);
+    }
+    match counter.checked_add(1) {
+        Some(next) => derive_nist(agreement, labels, prk, next, len, mask),
+        None => Err(KeyFormatError::ScalarOutOfRange.into()),
+    }
 }
 
 /// A post-quantum KEM's place in [`Decap`] and [`Encap`].
@@ -710,25 +739,24 @@ impl PublicKey {
         let shared = ephemeral.agree(peer.as_ref())?;
         let enc = ephemeral.public_key();
         let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), enc.as_ref(), peer.as_ref());
-        Ok((EncapsulatedKey(Enc::Dh(enc.clone())), secret))
+        Ok((EncapsulatedKey::new(kem, Enc::new(enc.as_ref())), secret))
     }
 
     /// `Encap` (RFC 9180 section 4.1): a fresh shared secret and its
     /// encapsulation.
     fn encapsulate(&self) -> Result<(EncapsulatedKey, SharedSecret), Error> {
         let kem = self.kem();
-        let (enc, secret) = match &self.key {
+        match &self.key {
             Encap::Dh(peer, dh) => {
                 let dh = dh.get();
                 let ephemeral = agreement::PrivateKey::generate(dh.agreement)?;
-                return self.encapsulate_dh(peer, dh, &ephemeral);
+                self.encapsulate_dh(peer, dh, &ephemeral)
             }
-            Encap::MlKem512(key) => encapsulate(kem, key.get())?,
-            Encap::MlKem768(key) => encapsulate(kem, key.get())?,
-            Encap::MlKem1024(key) => encapsulate(kem, key.get())?,
-            Encap::XWing(key) => encapsulate(kem, key.get())?,
-        };
-        Ok((EncapsulatedKey(enc), secret))
+            Encap::MlKem512(key) => encapsulate(kem, key.get()),
+            Encap::MlKem768(key) => encapsulate(kem, key.get()),
+            Encap::MlKem1024(key) => encapsulate(kem, key.get()),
+            Encap::XWing(key) => encapsulate(kem, key.get()),
+        }
     }
 }
 
@@ -736,10 +764,10 @@ impl PublicKey {
 fn encapsulate<A: kem::Algorithm>(
     kem: &'static Kem,
     key: &kem::EncapsulationKey<A>,
-) -> Result<(Enc, SharedSecret), Error> {
+) -> Result<(EncapsulatedKey, SharedSecret), Error> {
     let (ciphertext, secret) = key.encapsulate()?;
     Ok((
-        Enc::kem(ciphertext.as_ref()),
+        EncapsulatedKey::new(kem, Enc::new(ciphertext.as_ref())),
         SharedSecret::kem(kem, secret.as_ref()),
     ))
 }
@@ -766,29 +794,89 @@ impl fmt::Debug for PublicKey {
 }
 
 /// The encapsulated key a sender sends with its messages, `enc` in RFC 9180.
+#[must_use]
 #[derive(Clone)]
-pub struct EncapsulatedKey(Enc);
-
-/// A DHKEM's ephemeral public key, or a post-quantum KEM's ciphertext, boxed
-/// so a DHKEM's stays small.
-#[derive(Clone)]
-enum Enc {
-    Dh(agreement::PublicKey),
-    Kem(Box<[u8]>),
+pub struct EncapsulatedKey {
+    kem: low::ZeroableRef<Kem>,
+    enc: Enc,
 }
 
+/// An encapsulated key's wire encoding.
+#[derive(Clone)]
+struct Enc(Box<[u8]>);
+
 impl Enc {
-    fn kem(ciphertext: &[u8]) -> Self {
-        Self::Kem(ciphertext.into())
+    fn new(wire: &[u8]) -> Self {
+        Self(wire.into())
+    }
+}
+
+impl EncapsulatedKey {
+    fn new(kem: &'static Kem, enc: Enc) -> Self {
+        Self {
+            kem: low::ZeroableRef::new(kem),
+            enc,
+        }
+    }
+
+    /// Parses an encapsulated key for `kem` from its wire encoding.
+    ///
+    /// The encoding is checked at this boundary, and the KEM is retained so
+    /// that a key cannot be passed to a recipient for a different KEM.
+    /// DHKEM accepts the compressed and hybrid SEC 1 forms that the
+    /// underlying agreement parser accepts, while preserving the received
+    /// bytes for the HPKE transcript. A malformed DHKEM point or a
+    /// post-quantum ciphertext of the wrong length returns
+    /// [`Error::KeyRejected`].
+    pub fn from_bytes(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
+        let kind = kem.kind;
+        let enc = match kind {
+            Kind::Dh(dh) => Self::parse_dh(dh, bytes)?,
+            Kind::MlKem512 => Self::parse_mlkem512(bytes)?,
+            Kind::MlKem768 => Self::parse_mlkem768(bytes)?,
+            Kind::MlKem1024 => Self::parse_mlkem1024(bytes)?,
+            Kind::XWing => Self::parse_xwing(bytes)?,
+        };
+        Ok(Self::new(kem, enc))
+    }
+
+    fn parse_dh(dh: &'static DhKem, bytes: &[u8]) -> Result<Enc, Error> {
+        agreement::PublicKey::new(dh.agreement, bytes).map(|_| Enc::new(bytes))
+    }
+
+    fn parse_mlkem512(bytes: &[u8]) -> Result<Enc, Error> {
+        kem::Ciphertext::<kem::MlKem512>::new(bytes)
+            .map(|_| Enc::new(bytes))
+            .map_err(|_| Error::from(KeyFormatError::WrongLength))
+    }
+
+    fn parse_mlkem768(bytes: &[u8]) -> Result<Enc, Error> {
+        kem::Ciphertext::<kem::MlKem768>::new(bytes)
+            .map(|_| Enc::new(bytes))
+            .map_err(|_| Error::from(KeyFormatError::WrongLength))
+    }
+
+    fn parse_mlkem1024(bytes: &[u8]) -> Result<Enc, Error> {
+        kem::Ciphertext::<kem::MlKem1024>::new(bytes)
+            .map(|_| Enc::new(bytes))
+            .map_err(|_| Error::from(KeyFormatError::WrongLength))
+    }
+
+    fn parse_xwing(bytes: &[u8]) -> Result<Enc, Error> {
+        kem::Ciphertext::<kem::XWing>::new(bytes)
+            .map(|_| Enc::new(bytes))
+            .map_err(|_| Error::from(KeyFormatError::WrongLength))
+    }
+
+    /// Returns the KEM this encapsulated key belongs to.
+    pub fn kem(&self) -> &'static Kem {
+        self.kem.get()
     }
 }
 
 impl AsRef<[u8]> for EncapsulatedKey {
     fn as_ref(&self) -> &[u8] {
-        match &self.0 {
-            Enc::Dh(key) => key.as_ref(),
-            Enc::Kem(ciphertext) => ciphertext,
-        }
+        &self.enc.0
     }
 }
 
@@ -829,12 +917,28 @@ impl Sender {
         Self { sealing, exporter }
     }
 
+    /// Encrypts `in_out` in place under the next sequence number and returns
+    /// the tag separately.
+    pub fn seal_in_place_separate_tag(
+        &mut self,
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<aead::Tag, Error> {
+        let _entry = low::Entry::new_secret();
+        let (nonce, next) = self.sealing.step()?;
+        let tag = self
+            .sealing
+            .key
+            .seal_in_place_separate_tag(nonce, aad, in_out)?;
+        self.sealing.seq = next;
+        Ok(tag)
+    }
+
     /// Encrypts `in_out` in place under the next sequence number and appends
     /// the tag.
     ///
-    /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged and the
-    /// sequence number where it was, past the AEAD's limits (see
-    /// [`aead::Key::seal_in_place_separate_tag`]), and with
+    /// Fails with [`Error::WrongLength`], leaving the sequence number where it
+    /// was, as [`aead::Key::seal_in_place_append_tag`] does, and with
     /// [`Error::MessageLimitReached`] after 2^64 - 1 messages.
     pub fn seal_in_place_append_tag<InOut>(
         &mut self,
@@ -846,13 +950,12 @@ impl Sender {
     {
         let _entry = low::Entry::new_secret();
         let (nonce, next) = self.sealing.step()?;
-        let tag = self
-            .sealing
+        // This calls `in_out`'s code, which may panic, only before it seals, so
+        // a panic never leaves a nonce that sealed to be used again.
+        self.sealing
             .key
-            .seal_in_place_separate_tag(nonce, aad, in_out.as_mut())?;
-        // Commit before calling user code: a panic in extend must not reuse a nonce.
+            .seal_in_place_append_tag(nonce, aad, in_out)?;
         self.sealing.seq = next;
-        in_out.extend(tag.as_ref());
         Ok(())
     }
 
@@ -865,14 +968,12 @@ impl Sender {
     }
 }
 
-// SAFETY: all-zero is a valid AEAD key, as `aead::Key`'s drop requires, a valid
+// SAFETY: all-zero is a valid AEAD key, as `AeadKey` says, a valid
 // HMAC key in the exporter's `Prk`, and plain bytes and integers otherwise.
 low::zeroable!(unsafe impl Zeroable for Sender);
 
 impl Drop for Sender {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }
@@ -905,13 +1006,40 @@ impl Recipient {
     pub fn new(
         suite: Suite,
         private_key: &PrivateKey,
-        enc: &[u8],
+        enc: &EncapsulatedKey,
         info: &[u8],
     ) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let secret = private_key.decapsulate(enc)?;
+        if private_key.kem().id != enc.kem().id {
+            return Err(Error::Unsupported);
+        }
+        let secret = private_key.decapsulate(enc.as_ref())?;
         let (sealing, exporter) = schedule(suite, &secret, info);
         Ok(Self { sealing, exporter })
+    }
+
+    /// Decrypts and verifies `in_out` against a separate tag, returning the
+    /// plaintext at its front.
+    pub fn open_in_place_separate_tag<'a>(
+        &mut self,
+        aad: &[u8],
+        tag: aead::Tag,
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        let _entry = low::Entry::new_secret();
+        match self.sealing.step() {
+            Ok((nonce, next)) => {
+                let result =
+                    self.sealing
+                        .key
+                        .open_in_place_separate_tag(nonce.as_ref(), aad, tag, in_out);
+                if result.is_ok() {
+                    self.sealing.seq = next;
+                }
+                result
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Decrypts and verifies `in_out`, the next message's ciphertext followed
@@ -928,7 +1056,7 @@ impl Recipient {
         let _entry = low::Entry::new_secret();
         match self.sealing.step() {
             Ok((nonce, next)) => {
-                let result = self.sealing.key.open_in_place(nonce, aad, in_out);
+                let result = self.sealing.key.open_in_place(nonce.as_ref(), aad, in_out);
                 if result.is_ok() {
                     self.sealing.seq = next;
                 }
@@ -952,8 +1080,6 @@ low::zeroable!(unsafe impl Zeroable for Recipient);
 
 impl Drop for Recipient {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }
@@ -995,11 +1121,14 @@ impl Exporter {
     pub fn recipient(
         kdf: &'static Kdf,
         private_key: &PrivateKey,
-        enc: &[u8],
+        enc: &EncapsulatedKey,
         info: &[u8],
     ) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let secret = private_key.decapsulate(enc)?;
+        if private_key.kem().id != enc.kem().id {
+            return Err(Error::Unsupported);
+        }
+        let secret = private_key.decapsulate(enc.as_ref())?;
         Ok(Self::schedule(kdf, &secret, info))
     }
 
@@ -1041,11 +1170,109 @@ impl fmt::Debug for Exporter {
     }
 }
 
+/// A context's AEAD key, whose algorithm its [`Suite`] names at run time.
+//
+// All-zero is the `Aes128Gcm` variant with an all-zero key, which `aead::Key`'s
+// drop requires to be valid.
+#[allow(
+    clippy::allow_attributes,
+    clippy::large_enum_variant,
+    reason = "fires only where the AES-GCM table is large, and boxing it would allocate per context"
+)]
+#[repr(u8)]
+enum AeadKey {
+    Aes128Gcm(aead::Key<aead::Aes128Gcm>),
+    Aes256Gcm(aead::Key<aead::Aes256Gcm>),
+    ChaCha20Poly1305(aead::Key<aead::ChaCha20Poly1305>),
+}
+
+impl AeadKey {
+    /// Expands `key`, which the caller has checked is `cipher`'s length.
+    fn expand(cipher: Cipher, key: &[u8]) -> Self {
+        match cipher {
+            Cipher::Aes128Gcm => Self::Aes128Gcm(aead::Key::expand(key)),
+            Cipher::Aes256Gcm => Self::Aes256Gcm(aead::Key::expand(key)),
+            Cipher::ChaCha20Poly1305 => Self::ChaCha20Poly1305(aead::Key::expand(key)),
+        }
+    }
+
+    fn seal_in_place_append_tag<InOut>(
+        &self,
+        nonce: aead::Nonce,
+        aad: &[u8],
+        in_out: &mut InOut,
+    ) -> Result<(), Error>
+    where
+        InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
+    {
+        match self {
+            Self::Aes128Gcm(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+        }
+    }
+
+    fn seal_in_place_separate_tag(
+        &self,
+        nonce: aead::Nonce,
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<aead::Tag, Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+        }
+    }
+
+    fn open_in_place_separate_tag<'a>(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        tag: aead::Tag,
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.open_in_place_separate_tag(nonce, &[aad], tag, in_out),
+            Self::Aes256Gcm(key) => key.open_in_place_separate_tag(nonce, &[aad], tag, in_out),
+            Self::ChaCha20Poly1305(key) => {
+                key.open_in_place_separate_tag(nonce, &[aad], tag, in_out)
+            }
+        }
+    }
+
+    fn open_in_place<'a>(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.open_in_place(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.open_in_place(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.open_in_place(nonce, &[aad], in_out),
+        }
+    }
+}
+
 /// A context's AEAD key and nonce state.
+///
+/// All-zero is an all-zero `AeadKey` and plain bytes and an integer. The key's
+/// own drop would only wipe, by its algorithm, part of what this one does;
+/// `ManuallyDrop` skips it.
 struct Sealing {
-    key: aead::Key,
+    key: ManuallyDrop<AeadKey>,
     base_nonce: [u8; NONCE_LEN],
     seq: u64,
+}
+
+// SAFETY: all-zero is valid, as `Sealing` says.
+low::zeroable!(unsafe impl Zeroable for Sealing);
+
+impl Drop for Sealing {
+    fn drop(&mut self) {
+        low::zeroise_value(self);
+    }
 }
 
 impl Sealing {
@@ -1186,13 +1413,13 @@ impl KeySchedule {
 fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Exporter) {
     let labels = Labels::hpke(secret.kem, suite.kdf, suite.aead.id);
     let schedule = KeySchedule::new(&labels, secret, info);
-    let algorithm = suite.aead.algorithm;
+    let cipher = suite.aead.cipher;
     let mut key = [0u8; 32];
     #[expect(
         clippy::indexing_slicing,
         reason = "every AEAD's key is at most 32 bytes"
     )]
-    let key = &mut key[..algorithm.key_len()];
+    let key = &mut key[..cipher.key_len()];
     let mut base_nonce = [0u8; NONCE_LEN];
     labels
         .expand(&schedule.secret, b"key", schedule.context(), b"", key)
@@ -1207,7 +1434,7 @@ fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Expor
         )
         .expect("a nonce is shorter than one hash output");
     let sealing = Sealing {
-        key: aead::Key::new(algorithm, key).expect("the AEAD's key length"),
+        key: ManuallyDrop::new(AeadKey::expand(cipher, key)),
         base_nonce,
         seq: 0,
     };
@@ -1473,7 +1700,7 @@ mod tests {
             let mut m: [u8; 32] = m.try_into().map_err(|_| Error::WrongLength)?;
             let (ciphertext, secret) = kem::Message::from_random_bytes(&mut m).encapsulate(key);
             Ok((
-                EncapsulatedKey(Enc::kem(ciphertext.as_ref())),
+                EncapsulatedKey::new(kem, Enc::new(ciphertext.as_ref())),
                 SharedSecret::kem(kem, secret.as_ref()),
             ))
         }
@@ -1495,7 +1722,7 @@ mod tests {
                 let eseed = ikm_e.try_into().map_err(|_| Error::WrongLength)?;
                 let (ciphertext, secret) = key.get().encapsulate_with(&eseed);
                 Ok((
-                    EncapsulatedKey(Enc::kem(ciphertext.as_ref())),
+                    EncapsulatedKey::new(kem, Enc::new(ciphertext.as_ref())),
                     SharedSecret::kem(kem, secret.as_ref()),
                 ))
             }
@@ -1595,7 +1822,8 @@ mod tests {
                 };
                 assert_eq!(enc.as_ref(), v.enc);
                 exports(&|c, out| exporter.export(c, out));
-                let recipient = Exporter::recipient(kdf, &loaded, &v.enc, &v.info).unwrap();
+                let enc = EncapsulatedKey::from_bytes(kem, &v.enc).unwrap();
+                let recipient = Exporter::recipient(kdf, &loaded, &enc, &v.info).unwrap();
                 exports(&|c, out| recipient.export(c, out));
                 continue;
             };
@@ -1603,7 +1831,8 @@ mod tests {
             let suite = Suite { kdf, aead };
             let (enc, mut sender) = sender_with(suite, &public_key, &v.ikm_e, &v.info).unwrap();
             assert_eq!(enc.as_ref(), v.enc);
-            let mut recipient = Recipient::new(suite, &loaded, &v.enc, &v.info).unwrap();
+            let enc = EncapsulatedKey::from_bytes(kem, &v.enc).unwrap();
+            let mut recipient = Recipient::new(suite, &loaded, &enc, &v.info).unwrap();
             for e in &v.encryptions {
                 let mut ct = e.pt.clone();
                 sender.seal_in_place_append_tag(&e.aad, &mut ct).unwrap();
@@ -1681,7 +1910,8 @@ mod tests {
                 let _entry = low::Entry::new_secret();
                 Sender::schedule(suite, &secret, &v.info)
             };
-            let mut recipient = Recipient::new(suite, &loaded, &v.enc, &v.info).unwrap();
+            let enc = EncapsulatedKey::from_bytes(kem, &v.enc).unwrap();
+            let mut recipient = Recipient::new(suite, &loaded, &enc, &v.info).unwrap();
             for e in &v.encryptions {
                 let mut ct = e.pt.clone();
                 sender.seal_in_place_append_tag(&e.aad, &mut ct).unwrap();
@@ -1907,6 +2137,7 @@ mod tests {
                 v.name
             );
             let (info, ikm_e, enc) = (h(v.info), h(v.ikm_e), h(v.enc));
+            let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
 
             let private_key = PrivateKey::derive(kem, &h(v.ikm_r)).unwrap();
             assert_eq!(
@@ -1923,9 +2154,9 @@ mod tests {
             let (sent, secret) = encapsulate_with(&public_key, &ikm_e).unwrap();
             let received = {
                 let _entry = low::Entry::new_secret();
-                loaded.decapsulate(&enc).unwrap()
+                loaded.decapsulate(enc.as_ref()).unwrap()
             };
-            assert_eq!(sent.as_ref(), enc, "{}", v.name);
+            assert_eq!(sent.as_ref(), enc.as_ref(), "{}", v.name);
             assert_eq!(public(secret.as_ref()), h(v.shared_secret), "{}", v.name);
             assert_eq!(public(received.as_ref()), h(v.shared_secret), "{}", v.name);
             let Some(base_nonce) = v.base_nonce else {
@@ -2118,8 +2349,7 @@ mod tests {
                         if !test.sk_rm.is_empty() {
                             let private_key = PrivateKey::from_bytes(kem, &test.sk_rm).unwrap();
                             let mut recipient =
-                                Recipient::new(suite, &private_key, enc.as_ref(), &test.info)
-                                    .unwrap();
+                                Recipient::new(suite, &private_key, &enc, &test.info).unwrap();
                             assert_eq!(opened(&mut recipient, &test.aad, &ct).unwrap(), test.pt);
                         }
                     }
@@ -2146,7 +2376,8 @@ mod tests {
                     "{name} {}",
                     test.id
                 );
-                let result = Recipient::new(suite, &private_key, &test.enc, &test.info)
+                let result = EncapsulatedKey::from_bytes(kem, &test.enc)
+                    .and_then(|enc| Recipient::new(suite, &private_key, &enc, &test.info))
                     .and_then(|mut recipient| opened(&mut recipient, &test.aad, &test.ct));
                 match (test.result, result) {
                     (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(pt)) => {
@@ -2179,8 +2410,8 @@ mod tests {
             for (suite, test) in wycheproof_hpke(name) {
                 assert_eq!(test.result, ExpectedResult::Valid, "{name} {}", test.id);
                 let private_key = PrivateKey::from_bytes(kem, &test.sk_rm).unwrap();
-                let mut recipient =
-                    Recipient::new(suite, &private_key, &test.enc, &test.info).unwrap();
+                let enc = EncapsulatedKey::from_bytes(kem, &test.enc).unwrap();
+                let mut recipient = Recipient::new(suite, &private_key, &enc, &test.info).unwrap();
                 for d in &test.decryptions {
                     assert_eq!(recipient.sealing.seq, d.seq, "{name} {}", test.id);
                     match (d.result, opened(&mut recipient, &d.aad, &d.ct)) {
@@ -2220,8 +2451,7 @@ mod tests {
             );
             for suite in suites() {
                 let (enc, mut sender) = Sender::new(suite, public_key, b"info").unwrap();
-                let mut recipient =
-                    Recipient::new(suite, &private_key, enc.as_ref(), b"info").unwrap();
+                let mut recipient = Recipient::new(suite, &private_key, &enc, b"info").unwrap();
                 for message in [&b""[..], b"one", &[7; 1000]] {
                     let mut in_out = message.to_vec();
                     sender
@@ -2241,8 +2471,7 @@ mod tests {
                 );
 
                 let (enc, exporter) = Exporter::sender(suite.kdf, public_key, b"info").unwrap();
-                let other =
-                    Exporter::recipient(suite.kdf, &private_key, enc.as_ref(), b"info").unwrap();
+                let other = Exporter::recipient(suite.kdf, &private_key, &enc, b"info").unwrap();
                 assert_eq!(
                     exported(|out| exporter.export(b"", out), 0),
                     exported(|out| other.export(b"", out), 0),
@@ -2281,11 +2510,16 @@ mod tests {
             let mut hybrid = point.to_vec();
             hybrid[0] = 6 | (point[point.len() - 1] & 1);
             for enc in [compressed(point), hybrid] {
-                assert!(PublicKey::new(kem, &enc).is_err());
+                let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
                 let mut sender = {
                     let _entry = low::Entry::new_secret();
-                    let secret =
-                        SharedSecret::dh(kem, dh.kdf, shared.as_ref(), &enc, pk_rm.as_ref());
+                    let secret = SharedSecret::dh(
+                        kem,
+                        dh.kdf,
+                        shared.as_ref(),
+                        enc.as_ref(),
+                        pk_rm.as_ref(),
+                    );
                     Sender::schedule(suite, &secret, b"info")
                 };
                 let mut sealed = b"message".to_vec();
@@ -2294,13 +2528,62 @@ mod tests {
                 let mut recipient = Recipient::new(suite, &private_key, &enc, b"info").unwrap();
                 assert_eq!(opened(&mut recipient, b"", &sealed).unwrap(), b"message");
                 // Its uncompressed form is another `enc`.
-                let mut recipient = Recipient::new(suite, &private_key, point, b"info").unwrap();
+                let point = EncapsulatedKey::from_bytes(kem, point).unwrap();
+                let mut recipient = Recipient::new(suite, &private_key, &point, b"info").unwrap();
                 assert_eq!(
                     opened(&mut recipient, b"", &sealed),
                     Err(Error::DecryptFailed)
                 );
             }
         }
+    }
+
+    #[test]
+    fn rejects_mismatched_encapsulated_key() {
+        let p256 = PrivateKey::generate(&DHKEM_P256_HKDF_SHA256).unwrap();
+        let x25519 = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
+        let suite = Suite {
+            kdf: &HKDF_SHA256,
+            aead: &AES_128_GCM,
+        };
+        let (enc, _) = Sender::new(suite, x25519.public_key(), b"").unwrap();
+        assert_eq!(
+            Recipient::new(suite, &p256, &enc, b"").unwrap_err(),
+            Error::Unsupported
+        );
+        assert_eq!(
+            Exporter::recipient(&HKDF_SHA256, &p256, &enc, b"").unwrap_err(),
+            Error::Unsupported
+        );
+    }
+
+    #[test]
+    fn non_growing_append_does_not_seal_or_advance() {
+        struct NoGrow(Vec<u8>);
+
+        impl AsMut<[u8]> for NoGrow {
+            fn as_mut(&mut self) -> &mut [u8] {
+                &mut self.0
+            }
+        }
+
+        impl<'a> Extend<&'a u8> for NoGrow {
+            fn extend<I: IntoIterator<Item = &'a u8>>(&mut self, _: I) {}
+        }
+
+        let key = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
+        let suite = Suite {
+            kdf: &HKDF_SHA256,
+            aead: &AES_128_GCM,
+        };
+        let (_, mut sender) = Sender::new(suite, key.public_key(), b"").unwrap();
+        let mut bad = NoGrow(b"message".to_vec());
+        assert_eq!(
+            sender.seal_in_place_append_tag(b"", &mut bad),
+            Err(Error::WrongLength)
+        );
+        assert_eq!(bad.0, b"message");
+        assert_eq!(sender.sealing.seq, 0);
     }
 
     #[test]
@@ -2321,8 +2604,13 @@ mod tests {
             long.push(0);
             for bad in [&bytes[..bytes.len() - 1], &long, &[]] {
                 rejected(PublicKey::new(kem, bad).map(|_| ()));
-                rejected(Recipient::new(suite, &private_key, bad, b"").map(|_| ()));
-                rejected(Exporter::recipient(&HKDF_SHA256, &private_key, bad, b"").map(|_| ()));
+                rejected(
+                    EncapsulatedKey::from_bytes(kem, bad)
+                        .and_then(|enc| Recipient::new(suite, &private_key, &enc, b"").map(|_| ())),
+                );
+                rejected(EncapsulatedKey::from_bytes(kem, bad).and_then(|enc| {
+                    Exporter::recipient(&HKDF_SHA256, &private_key, &enc, b"").map(|_| ())
+                }));
             }
             let candidate_mask = dh(kem).map(|dh| dh.candidate_mask);
             if candidate_mask.is_some_and(|mask| mask.is_some()) {
@@ -2334,7 +2622,10 @@ mod tests {
                 let mut off_curve = bytes.to_vec();
                 off_curve[public_len(kem) - 1] ^= 1;
                 rejected(PublicKey::new(kem, &off_curve).map(|_| ()));
-                rejected(Recipient::new(suite, &private_key, &off_curve, b"").map(|_| ()));
+                rejected(
+                    EncapsulatedKey::from_bytes(kem, &off_curve)
+                        .and_then(|enc| Recipient::new(suite, &private_key, &enc, b"").map(|_| ())),
+                );
 
                 rejected(PrivateKey::from_bytes(kem, &vec![0; kem.private_len]).map(|_| ()));
                 rejected(PrivateKey::from_bytes(kem, &vec![0xff; kem.private_len]).map(|_| ()));
@@ -2344,7 +2635,10 @@ mod tests {
                 let public_key = PublicKey::new(kem, &small_order).unwrap();
                 rejected(Sender::new(suite, &public_key, b"").map(|_| ()));
                 rejected(Exporter::sender(&HKDF_SHA256, &public_key, b"").map(|_| ()));
-                rejected(Recipient::new(suite, &private_key, &small_order, b"").map(|_| ()));
+                rejected(
+                    EncapsulatedKey::from_bytes(kem, &small_order)
+                        .and_then(|enc| Recipient::new(suite, &private_key, &enc, b"").map(|_| ())),
+                );
             } else {
                 // Every coefficient of ML-KEM's key is 4095, at or above q.
                 rejected(PublicKey::new(kem, &vec![0xff; bytes.len()]).map(|_| ()));
@@ -2363,7 +2657,7 @@ mod tests {
             aead: &AES_256_GCM,
         };
         let (enc, mut sender) = Sender::new(suite, private_key.public_key(), b"").unwrap();
-        let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"").unwrap();
+        let mut recipient = Recipient::new(suite, &private_key, &enc, b"").unwrap();
         sender.sealing.seq = u64::MAX - 1;
         recipient.sealing.seq = u64::MAX - 1;
 

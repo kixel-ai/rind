@@ -1,5 +1,6 @@
 module
-public import Rind.Spec
+public import Rind.Exec.Rfc8439
+public import Rind.ExecBytes
 public import VerifiedGarbage.TCB.X86_64.Sse
 public import Mathlib.Tactic
 public import Std.Tactic.BVDecide
@@ -26,7 +27,7 @@ take the diagonals, and `diagV` that round then the rows turned back.
 So a block of rounds runs symbolically on rows that are any 128-bit values,
 and only `colV_rows` and `diagV_rows` take a row as its four words
 (`ofDwords`), to show that the two halves are RFC 8439's column and
-diagonal rounds (`Rind/Spec.lean`), `innerBlock` between them.
+diagonal rounds (`Rind/Exec/Rfc8439.lean`), `innerBlock` between them.
 -/
 
 namespace rind.x86_64.chacha20poly1305asm

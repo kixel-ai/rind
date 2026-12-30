@@ -2,31 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 cfg_if::cfg_if! {
-    if #[cfg(feature = "__ctgrind")] {
-        use crabgrind::{memcheck, valgrind};
+    if #[cfg(rind_ctgrind)] {
+        use super::ctgrind::{self, RunningMode};
         use core::mem::size_of_val;
 
         #[inline]
         pub(crate) fn secret_slice<T>(v: &mut [T]) {
-            if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-                memcheck::mark_memory(
-                    v.as_mut_ptr().cast(),
-                    size_of_val(v),
-                    memcheck::MemState::Undefined,
-                )
-                .expect("it fails only outside valgrind, which the mode check rules out");
+            if let RunningMode::Valgrind = ctgrind::running_on_valgrind() {
+                ctgrind::make_mem_undefined(v.as_mut_ptr().cast(), size_of_val(v))
+                    .expect("it fails only outside memcheck, which admin/ctgrind runs");
             }
         }
 
         #[inline]
         pub(crate) fn public_slice<T>(v: &mut [T]) {
-            if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-                memcheck::mark_memory(
-                    v.as_mut_ptr().cast(),
-                    size_of_val(v),
-                    memcheck::MemState::Defined,
-                )
-                .expect("it fails only outside valgrind, which the mode check rules out");
+            if let RunningMode::Valgrind = ctgrind::running_on_valgrind() {
+                ctgrind::make_mem_defined(v.as_mut_ptr().cast(), size_of_val(v))
+                    .expect("it fails only outside memcheck, which admin/ctgrind runs");
             }
         }
 
@@ -118,7 +110,7 @@ pub(crate) fn flag(bit: u64) -> bool {
 /// result hidden so LLVM cannot read either as a comparison.
 #[inline(always)]
 pub(crate) fn is_zero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63) ^ 1)
+    opaque(((x | opaque(0u64.wrapping_sub(x))) >> 63) ^ 1)
 }
 
 /// A word [`opaque`] can hide.
@@ -273,18 +265,16 @@ pub(crate) fn public_bytes(bytes: &[u8]) -> Box<[u8]> {
     copy
 }
 
-#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg(all(test, rind_ctgrind))]
 #[test]
 fn marks_follow_copies() {
-    use crabgrind::{memcheck, valgrind};
-
-    if valgrind::running_mode() != valgrind::RunningMode::Valgrind {
+    if ctgrind::running_on_valgrind() != RunningMode::Valgrind {
         return;
     }
 
     fn shadow(bytes: [u8; 8]) -> [u8; 8] {
         let mut bits = [0; 8];
-        memcheck::vbits(bytes.as_ptr().cast(), &mut bits).unwrap();
+        ctgrind::get_vbits(bytes.as_ptr().cast(), &mut bits).unwrap();
         bits
     }
 

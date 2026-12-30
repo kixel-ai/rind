@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that each routine a verified.toml row's proof covers is, in rind's
+"""Checks that each routine a benchmarks/verified/ row's proof covers is, in rind's
 Apple build, the bytes of rind's Linux build whatever the layout, or that the
 row says it is not.
 
@@ -9,7 +9,7 @@ Usage: admin/apple-bytes check [--no-build]
 
 `admin/prove bytes`, `admin/prove hol-light`, and `admin/vg-bytes` check that
 rind's Linux build holds the instructions each proof is about, and
-`benchmarks/verified.toml` marks a row `os = "linux"` where nothing checks the
+`benchmarks/verified/` marks a row `os = "linux"` where nothing checks the
 Mach-O object the macOS build emits. This builds rind's release library for
 each architecture's Apple target as `admin/prove` builds it for Linux,
 `cargo rustc --lib --release -C codegen-units=16`, reads both builds' objects
@@ -62,10 +62,13 @@ import subprocess
 import sys
 import tomllib
 
-# admin/prove-bytes has no .py name to cache bytecode under.
+sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
+from verified import load as load_verified_inventory
+from prove_lib import cargo
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, ".tmp", "prove")
+ASM = cargo.assembly(Path(ROOT))
 ARCHES = ("x86_64", "aarch64")
 LINUX = {a: f"{a}-unknown-linux-gnu" for a in ARCHES}
 APPLE = {a: f"{a}-apple-darwin" for a in ARCHES}
@@ -199,9 +202,10 @@ def vg_routines(arch, linux_idx):
 
 def build(triple):
     """Builds rind's release library for `triple`, as `admin/prove` does for
-    Linux, and extracts its codegen units to `<out>/asm/<triple>-units`."""
+    Linux, and extracts its codegen units beside the build."""
+    cargo.link_target(Path(ROOT))
     out = subprocess.run(
-        ["cargo", "rustc", "-q", "-p", "rind", "--lib", "--release", "--target", triple, "--target-dir", os.path.join(OUT, "asm"),
+        ["cargo", "rustc", "-q", "-p", "rind", "--lib", "--release", "--target", triple, "--target-dir", ASM,
          "--message-format=json-render-diagnostics", "--", "--emit=asm", "-C", "codegen-units=16"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
     rlibs = [f for line in out.splitlines() for m in [json.loads(line)]
@@ -209,7 +213,7 @@ def build(triple):
              for f in m["filenames"] if f.endswith(".rlib")]
     if len(rlibs) != 1:
         sys.exit(f"admin/apple-bytes: cargo reported {len(rlibs)} rind rlibs for {triple}")
-    units = os.path.join(OUT, "asm", f"{triple}-units")
+    units = os.path.join(ASM, f"{triple}-units")
     shutil.rmtree(units, ignore_errors=True)
     os.makedirs(units)
     subprocess.run([os.path.join(tools_dir(), "llvm-ar"), "x", "--output", units, rlibs[0]], check=True)
@@ -218,7 +222,6 @@ def build(triple):
 def index(triple):
     """Maps each defined function's demangled path to [(object, symbol)]."""
     found = {}
-    units = os.path.join(OUT, "asm", f"{triple}-units")
     for obj in units_of(triple):
         names = demangled(obj)
         for _, section, _, name in symbols(obj):
@@ -228,7 +231,7 @@ def index(triple):
 
 
 def units_of(triple):
-    units = os.path.join(OUT, "asm", f"{triple}-units")
+    units = os.path.join(ASM, f"{triple}-units")
     return sorted(os.path.join(units, f) for f in os.listdir(units) if f.endswith(".rcgu.o"))
 
 
@@ -503,7 +506,7 @@ def resolve(obj, target, offset):
 def assembly(triple, obj, sym):
     """The lines of rustc's assembly for the function `sym`, from its label to
     its end, and the alignment written before the label."""
-    asm = os.path.join(OUT, "asm", triple, "release", "deps", os.path.basename(obj)[:-2] + ".s")
+    asm = os.path.join(ASM, triple, "release", "deps", os.path.basename(obj)[:-2] + ".s")
     lines = open(asm, errors="replace").read().splitlines()
     try:
         start = lines.index(sym + ":")
@@ -637,7 +640,7 @@ def extract(arch, triple, kind, path, found):
     if path not in found:
         return None
     if len(found[path]) > 1:
-        sys.exit(f"admin/apple-bytes: {path} is defined {len(found[path])} times in the {triple} build; admin/prove's rind_symbol refuses that too")
+        sys.exit(f"admin/apple-bytes: {path} is defined {len(found[path])} times in the {triple} build; admin/prove refuses that too")
     obj, sym = found[path][0]
     apple = "apple" in triple
     own = 1
@@ -665,8 +668,7 @@ ROW_FIELDS = ("arch", "cpu", "operations", "os", "proof")
 
 @functools.cache
 def all_rows():
-    with open(os.path.join(ROOT, "benchmarks", "verified.toml"), "rb") as f:
-        toml = tomllib.load(f)["verified"]
+    toml = load_verified_inventory(os.path.join(ROOT, "benchmarks", "verified"))
     return tuple({k: r[k] for k in ROW_FIELDS if k in r} for r in toml if r.get("library") == "rind" and r.get("arch") in ARCHES)
 
 
@@ -747,7 +749,7 @@ def proven(arch, path, app):
         return "differs", "only in the Apple build, and it has relocations, which this compares only with Linux's"
     pb = prove_bytes()
     try:
-        pb.compare(arch, pb.proven(arch, outlined()[arch, path]), [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
+        pb.compare_s2n(arch, path, outlined()[arch, path], [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
     except pb.Check as e:
         return "differs", f"only in the Apple build, and not its proof's bytes: {e}"
     if app["fragile"]:

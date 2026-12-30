@@ -1,7 +1,6 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.ChaCha20Api
-public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Armv7.HaclPoly1305Buffer
 @[expose] public section
@@ -22,10 +21,6 @@ theorem chachaCipher : hypotheses_of% chacha.cipher_spec :=
 
 theorem chachaCipherOtk : hypotheses_of% chacha.cipher_otk_spec :=
   ⟨zeroCipher, by decide, trivial⟩
-
-theorem chachaCheckCounter : hypotheses_of% chacha20poly1305.check_counter_spec :=
-  ⟨empty, empty, by
-    simp [chacha20poly1305.MacFits, chacha20poly1305.macData, chacha20poly1305.pad16, U32.max_eq], trivial⟩
 
 theorem polyMacAfterBlocks : hypotheses_of% hacl.mac_after_blocks :=
   ⟨[], [], [], rfl, trivial⟩
@@ -50,7 +45,7 @@ theorem keystream (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨o, ho⟩ := hn
   exact ⟨he, o, ho, ⟨keyBytes⟩, Array.repeat 12#usize 0#u8, 0#u32, empty, by decide, trivial⟩
 
-theorem hChaCha : hypotheses_of% chacha.hchacha20_spec :=
+theorem hChaCha : hypotheses_of% hchacha20_spec :=
   ⟨keyBytes, Array.repeat 16#usize 0#u8, trivial⟩
 
 end rind.armv7.witness

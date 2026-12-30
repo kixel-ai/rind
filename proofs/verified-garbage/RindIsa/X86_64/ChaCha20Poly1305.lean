@@ -606,7 +606,7 @@ def polyMulx : List Instr :=
 
 namespace SealAvx2
 
-/-- rind's prologue: aws-lc's entry, but for saving `r9`, adding `extra_in`'s length, and testing `ia32cap`. -/
+/-- rind's prologue: aws-lc's entry, but for saving `r9` and adding `extra_in`'s length. -/
 def prologue : List Instr :=
   [.push .rbp,
    .push .rbx,
@@ -2171,7 +2171,7 @@ def sealAvx2 : Prog isa :=
 
 namespace OpenAvx2
 
-/-- rind's prologue: aws-lc's entry, but for saving `r9` and testing `ia32cap`. -/
+/-- rind's prologue: aws-lc's entry, but for saving `r9`. -/
 def prologue : List Instr :=
   [.push .rbp,
    .push .rbx,
@@ -3624,7 +3624,7 @@ def openAvx2 : Prog isa :=
 
 namespace SealSse
 
-/-- rind's prologue: aws-lc's entry, but for saving `r9`, adding `extra_in`'s length, and testing `ia32cap`. -/
+/-- rind's prologue: aws-lc's entry, but for saving `r9` and adding `extra_in`'s length. -/
 def prologue : List Instr :=
   [.push .rbp,
    .push .rbx,
@@ -3639,8 +3639,8 @@ def prologue : List Instr :=
    .vg (.store (m .rbp 32) .r8),
    .vg (.store (m .rbp 40) .rbx)]
 
-/-- aws-lc's `entry+1`. -/
-def entry_1 : List Instr :=
+/-- aws-lc's `entry`. -/
+def entry0 : List Instr :=
   [.vg (.alu .cmp .rbx (.imm 128))]
 
 /-- aws-lc's `seal_sse_128`. -/
@@ -3692,8 +3692,8 @@ def upTo128Rounds_1 : List Instr :=
    .movdqaStore (m .rbp 16) .xmm6,
    .vg (.mov .r8 (.reg .r8))]
 
-/-- aws-lc's `entry+2`. -/
-def entry_2 : List Instr :=
+/-- aws-lc's `entry+1`. -/
+def entry0_1 : List Instr :=
   [.xload .movdqa .xmm0 (.sym (k 0)),
    .vg (.movdquLoad .xmm4 (m .r9 0)),
    .vg (.movdquLoad .xmm8 (m .r9 16)),
@@ -4470,7 +4470,7 @@ def sealSse : Prog isa :=
   open SealSse in
   seqs
     [.block prologue,
-    .block entry_1,
+    .block entry0,
     .ite (.be) -- seal_sse_128
       (seqs
          [.block upTo128,
@@ -4481,7 +4481,7 @@ def sealSse : Prog isa :=
            [.block upTo128Rounds_1,
            PolyHashAd.prog]])
       (seqs
-         [.block entry_2,
+         [.block entry0_1,
          .loop
            (.block initRounds)
            (.vg .ne),
@@ -4608,7 +4608,7 @@ def sealSse : Prog isa :=
 
 namespace OpenSse
 
-/-- rind's prologue: aws-lc's entry, but for saving `r9` and testing `ia32cap`. -/
+/-- rind's prologue: aws-lc's entry, but for saving `r9`. -/
 def prologue : List Instr :=
   [.push .rbp,
    .push .rbx,
@@ -4623,8 +4623,8 @@ def prologue : List Instr :=
    .vg (.store (m .rbp 32) .r8),
    .vg (.store (m .rbp 40) .rbx)]
 
-/-- aws-lc's `entry+1`. -/
-def entry_1 : List Instr :=
+/-- aws-lc's `entry`. -/
+def entry0 : List Instr :=
   [.vg (.alu .cmp .rbx (.imm 128))]
 
 /-- aws-lc's `open_sse_128`. -/
@@ -4698,8 +4698,8 @@ def upTo128XorHash_1 : List Instr :=
    x (.bin .movdqa .xmm6 .xmm10),
    x (.bin .movdqa .xmm10 .xmm14)]
 
-/-- aws-lc's `entry+2`. -/
-def entry_2 : List Instr :=
+/-- aws-lc's `entry+1`. -/
+def entry0_1 : List Instr :=
   [.xload .movdqa .xmm0 (.sym (k 0)),
    .vg (.movdquLoad .xmm4 (m .r9 0)),
    .vg (.movdquLoad .xmm8 (m .r9 16)),
@@ -5534,7 +5534,7 @@ def openSse : Prog isa :=
   open OpenSse in
   seqs
     [.block prologue,
-    .block entry_1,
+    .block entry0,
     .ite (.be) -- open_sse_128
       (seqs
          [.block upTo128,
@@ -5554,7 +5554,7 @@ def openSse : Prog isa :=
                    .block upTo128XorHash])
                 (.vg .ae))]])
       (seqs
-         [.block entry_2,
+         [.block entry0_1,
          .loop
            (.block initRounds)
            (.vg .ne),

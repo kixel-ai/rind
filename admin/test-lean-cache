@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Lake's hard-link restore and Lean's actual import on a disposable cache."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from prove_lib import lake
 
 wrapper = Path(__file__).resolve().with_name("lean_cache.py")
 with tempfile.TemporaryDirectory() as directory:
@@ -113,3 +116,31 @@ public abbrev value := 42
     result = run(sys.executable, wrapper, *args)
     assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
     assert dep_link.stat().st_size and not obj.stat().st_size
+
+    # Standalone VG shares a build tree with its parent. Exercise the proof
+    # driver's routing and check the record named by the recovery diagnostic.
+    vg = root / "proofs/verified-garbage"
+    vg.mkdir(parents=True)
+    shutil.copy(wrapper.parents[1] / "proofs/verified-garbage/lakefile.toml", vg)
+    (vg / "RindIsa").mkdir()
+    (vg / "RindIsa/Fixture.lean").write_text("module\npublic abbrev fixture := 17\n")
+    (vg / "Check.lean").write_text("import RindIsa.Fixture\nexample : fixture = 17 := rfl\n")
+    with contextlib.chdir(root):
+        lake.build(["+RindIsa.Fixture"], cwd=lake.VG, env=env)
+        lib = vg / ".lake/build/lib/lean/RindIsa"
+        data = json.loads((lib / "Fixture.trace").read_text())
+        obj = cache / "artifacts" / data["outputs"]["o"][0]
+        record = cache / "outputs/verified-garbage" / (data["depHash"] + ".json")
+        original = record.read_bytes()
+        shutil.rmtree(vg / ".lake/build")
+        obj.chmod(0o600)
+        obj.write_bytes(b"")
+        lake.build(["+RindIsa.Fixture"], cwd=lake.VG, env=env)
+        link = lib / "Fixture.olean"
+        assert obj.samefile(link)
+        with tempfile.TemporaryFile() as errors:
+            lake.lean(["Check.lean"], cwd=lake.VG, env=env, stderr=errors)
+            errors.seek(0)
+            log = errors.read().decode()
+        assert str(record) in log and str(obj) in log and log.count("retrying") == 1, log
+        assert link.stat().st_size and not obj.stat().st_size and record.read_bytes() == original

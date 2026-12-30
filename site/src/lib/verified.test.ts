@@ -3,13 +3,14 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fullReplay, type Report, report, staleProof } from "./benchmarks";
+import { proofHref as benchmarkHref, fullReplay, type Report, proofId, proofNumber, report, staleProof } from "./benchmarks";
+import { axiomTotals, catalog, checkmarkGroups, foundationsPage, groupFoundations } from "./foundations";
 import { html, lex } from "./markdown";
-import { auditMarkdown, llmProject } from "./pages";
+import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
 import { badge, badgeFor } from "./constant-time";
-import { freshness, kernels, type Replay, type Run, warning } from "./replay";
+import { freshness, type Replay, type Run, warning } from "./replay";
 import { read, root } from "./repo";
-import { audits, auditFor, markdown, hosts, marks, progress, proofs, sections, show } from "./verified";
+import { audits, auditFor, markdown, hosts, marks, progress, proofHref, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -23,6 +24,21 @@ test("a proof's cell shows its status's mark", () => {
 		expect(shown.label).toStartWith(marks[status].meaning);
 		expect(shown.title.includes("Not a ✓")).toBe(status !== "full");
 	}
+});
+
+test("proof IDs stay separate from visual numbering", () => {
+	const coverage = markdown();
+	for (const [position, { index }] of proofs.entries()) {
+		const id = report.verified[index].id;
+		const audit = auditFor(index);
+		expect(proofNumber(index)).toBe(position + 1);
+		expect(proofId(index)).toBe(id);
+		expect(coverage).toContain(`${position + 1}. <a id="${id}"></a>`);
+		expect(proofHref(index)).toBe(audit ? `/verified/${audit.slug}` : `#${id}`);
+	}
+	const links = twin({ path: "/", title: "", answers: "", markdown: () =>
+		"[coverage](/verified#x25519-portable) [audit](/verified/sha-3-portable)" });
+	expect(links).toContain("[coverage](/verified.md#x25519-portable) [audit](/verified/sha-3-portable.md)");
 });
 
 // A link into the repository shows its file, not the entry's own words, which
@@ -43,7 +59,7 @@ test("a shared entry lists each generated target", () => {
 	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
 });
 
-test("every full Rind proof has an audit with its target guards and signed source", () => {
+test("every full Rind proof has an audit with its kernel verdicts and signed source", () => {
 	const full = proofs.filter((p) => p.status === "full");
 	expect(audits.map((a) => a.index)).toEqual(full.map((p) => p.index));
 	expect(new Set(audits.map((a) => a.slug)).size).toBe(full.length);
@@ -54,14 +70,14 @@ test("every full Rind proof has an audit with its target guards and signed sourc
 		expect(coverage).toContain(`/verified/${audit.slug}`);
 		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
 		expect(audit.claim).toContain("entry checks must pass");
-		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting);
+		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting && (audit.total_count === 0 || audit.signed_count < audit.total_count));
 		expect(audit.theorems.length).toBeGreaterThan(0);
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
 			expect(t.module.split(".")[1].toLowerCase()).toBe(arch);
-			expect(t.link.toLowerCase()).toContain(`/proofs/rind/${arch}/axioms.lean#l`);
+			expect(t.link).toMatch(/\/benchmarks\/lean-proofs\/[a-z0-9_]+\/[a-z0-9]+\.json#L\d+$/);
 			if (arch !== "x86_64") expect(t.link).not.toContain("X86_64/");
-			for (const [url, expected] of [[t.link, `'${t.name}'`], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
+			for (const [url, expected] of [[t.link, JSON.stringify(t.name)], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
 				const [file, line] = url.split("/blob/main/")[1].split("#L");
 				expect(read(file).split("\n")[Number(line) - 1]).toContain(expected);
 				expect(page).toContain(url);
@@ -70,7 +86,7 @@ test("every full Rind proof has an audit with its target guards and signed sourc
 			expect(t.statement).not.toContain(":= by");
 		}
 		for (const f of audit.foundations) {
-			expect(f.reviewer).toBeTruthy();
+			if (f.signed) expect(f.reviewer).toBeTruthy();
 			expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(f.source).toBeTruthy();
 			expect(page).toContain(f.source);
@@ -86,18 +102,91 @@ test("the target statement keeps hypotheses and nested assignments, and portable
 	expect(generate.statement).toEndWith("error.Error.RngFailed ⦄");
 	const portable = audits.find((a) => a.slug === "sha-3-portable")!;
 	expect(portable.hol_light).toBe("not used");
-	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt"]);
+	// Rind.Exec.Keccak transliterates s2n-bignum's keccak_spec.ml, so s2n-bignum
+	// appears in upstream while HOL Light stays absent.
+	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt", "s2n-bignum"]);
 });
 
 test("the signed declaration is verbatim even with a Markdown fence in its comment", () => {
 	const f = {
-		module: "Example", declaration: "value", category: "tiny-spec", lines: 5,
-		reviewer: "@reviewer", sha256: "1".repeat(64), date: "2026-12-20", justification: "Test",
-		source: "/-\n```\n-/\ndef value := 3", upstream: "https://example.com/pin",
+		name: "Example:value",
+		module: "Example",
+		declaration: "value",
+		targets: [],
+		category: "tiny-spec",
+		axiom: false,
+		signed: true,
+		lines: 5,
+		own_lines: 1,
+		reviewer: "@reviewer",
+		sha256: "1".repeat(64),
+		date: "2026-12-20",
+		justification: "Test",
+		source: "/-\n```\n-/\ndef value := 3",
+		sources: [],
+		upstream: "https://example.com/pin",
 	};
-	const page = auditMarkdown({ ...audits[0], foundations: [f], reviewed_loc: 1, awaiting: true });
+	const page = auditMarkdown({
+		...audits[0],
+		foundations: [f],
+		reviewed_loc: 1,
+		total_loc: 1,
+		signed_count: 1,
+		total_count: 1,
+		awaiting: true,
+	});
 	for (const field of [f.reviewer, f.sha256, f.date, f.category, f.upstream, f.source]) expect(page).toContain(field);
+	expect(page).not.toContain("Awaiting the maintainer’s signature.");
 	expect(html(lex(page))).toContain(f.source);
+});
+
+test("foundations group axioms first and expose the /foundations catalog cleanly", () => {
+	const axiom = {
+		name: "Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated",
+		module: "Rind.X86_64.Generated.S2nSha3",
+		declaration: "rind.x86_64.sha3_keccak_f1600_spec_generated",
+		targets: [],
+		category: "generated-hol-axiom",
+		axiom: true,
+		signed: false,
+		lines: 12,
+		own_lines: 10,
+		sha256: "2".repeat(64),
+		source: "axiom foo : True",
+		sources: [{ kind: "upstream" as const, label: "s2n-bignum", href: "https://example.com/s2n" }],
+	};
+	const shim = {
+		name: "Rind.*.FunsExternal:rind.*.core.slice.Slice.len",
+		module: "Rind.*.FunsExternal",
+		declaration: "rind.*.core.slice.Slice.len",
+		targets: ["Aarch64", "X86_64"],
+		category: "core-or-shim",
+		axiom: false,
+		signed: false,
+		lines: 3,
+		own_lines: 2,
+		sha256: "3".repeat(64),
+		source: "def len := 0",
+		sources: [{ kind: "rust" as const, label: "Slice::len (rind/src/lib.rs)", href: "https://github.com/kixel-ai/rind/blob/main/rind/src/lib.rs" }],
+	};
+	const grouped = groupFoundations([shim, axiom]);
+	expect(grouped.map((g) => g.category.id)).toEqual(["generated-hol-axiom", "core-or-shim"]);
+	expect(grouped[0].category.axiom).toBe(true);
+	expect(grouped[1].awaiting).toBe(1);
+
+	const md = foundationsPage.markdown();
+	expect(md).toContain("## Foundations behind proven operations");
+	expect(md).toContain("## Proof-tree axioms");
+	expect(md).toContain("### Unaudited axioms");
+	expect(md).toContain("## Other unaudited blockers");
+	expect(axiomTotals.all).toBeGreaterThan(0);
+	expect(axiomTotals.unaudited).toBeGreaterThan(0);
+	expect(catalog.unaudited_specs.length).toBeGreaterThan(0);
+	expect(catalog.computing_models.length).toBeGreaterThan(0);
+	expect(llmProject(md)).toBeUndefined();
+	if (checkmarkGroups.length > 0) {
+		expect(checkmarkGroups[0].category.axiom).toBe(true);
+	}
 });
 
 test("finds an LLM-generated project's name", () => {
@@ -131,21 +220,23 @@ const replay = (state: Replay["state"], failures: number): Replay => ({
 	passed: run(2),
 	full: run(1),
 	failed: failures ? run(2 + failures) : null,
-	kernels: { latest: null, passed: null },
 });
 const fresh = replay("fresh", 0);
 const stale = replay("stale", 1);
 const demoted = replay("demoted", 2);
 
-// The report as a build after those rechecks reads it.
-function rendered(state: Replay): Report {
+// The reports as builds after those rechecks read them. One process renders them
+// all, since a render's cost is checking the proof tree, which no recheck changes.
+function rendered(states: Replay[]): Report[] {
 	const dir = mkdtempSync(path.join(tmpdir(), "rind-replay-"));
 	try {
-		const file = path.join(dir, "replay.json");
-		writeFileSync(file, JSON.stringify(state));
-		return JSON.parse(
-			execFileSync("python3", ["admin/bench-report", "render", "--site", "--replay", file], { cwd: root, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY }),
-		);
+		const replays = states.flatMap((state) => {
+			const file = path.join(dir, `${state.state}.json`);
+			writeFileSync(file, JSON.stringify(state));
+			return ["--replay", file];
+		});
+		const lines = execFileSync("python3", ["admin/bench-report", "render", "--site", ...replays], { cwd: root, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY });
+		return lines.trimEnd().split("\n").map((line) => JSON.parse(line));
 	} finally {
 		rmSync(dir, { recursive: true });
 	}
@@ -176,21 +267,39 @@ test("a Rind proof shows the last full replay commit", () => {
 	}
 });
 
-test("two rechecks that didn't pass demote Rind's ✓s and no other library's", { timeout: 30000 }, () => {
+test("replay failures keep audit pages and demote only Rind's ✓s after two failures", { timeout: 30000 }, () => {
 	const others = (r: Report) => r.verified.filter((v) => v.library !== "rind");
 	const rind = (r: Report) => r.verified.filter((v) => v.library === "rind").map((v) => v.status);
-	const before = rendered(stale);
-	expect(rind(before)).toEqual(rind(report));
-	for (const audit of before.audits) {
-		const page = auditMarkdown(audit, before.replay);
-		expect(page).toContain(warning(stale)!);
-		expect(page).toContain(stale.full!.commit);
+	const expectedPaths = auditPages.map(({ path }) => path);
+	for (const slug of ["x25519-aarch64", "md5-any-architecture", "sha-3-x86-64", "sha-3-aarch64", "sha-3-portable"]) {
+		expect(expectedPaths).toContain(`/verified/${slug}`);
 	}
-	const after = rendered(demoted);
-	expect(after.audits).toEqual([]);
 	expect(others(report).some((v) => v.status === "full")).toBe(true);
-	expect(others(after)).toEqual(others(report));
-	expect(rind(after)).toEqual(rind(report).map((status) => (status === "full" ? "assumed" : status)));
+	const states = [fresh, stale, demoted];
+	const reports = rendered(states);
+	expect(reports.map((data) => data.replay)).toEqual(states);
+	for (const [i, checked] of states.entries()) {
+		const data = reports[i];
+		expect(data.audits.map(({ slug }) => `/verified/${slug}`)).toEqual(expectedPaths);
+		expect(others(data)).toEqual(others(report));
+		expect(rind(data)).toEqual(rind(report).map((status) =>
+			checked.state === "demoted" && status === "full" ? "assumed" : status));
+		for (const audit of data.audits) {
+			expect(data.verified[audit.index].id).toBe(proofId(audit.index));
+			expect(benchmarkHref(audit.index, "", data)).toBe(`/verified/${audit.slug}`);
+			const page = auditMarkdown(audit, data.replay);
+			const firstParagraph = page.split("\n\n")[1];
+			expect(page).toContain(checked.full!.commit);
+			if (checked.failed) {
+				expect(firstParagraph).toStartWith(`**${checked.state.toUpperCase()}.**`);
+				expect(firstParagraph).toContain(checked.failed.url);
+				expect(firstParagraph).toContain(checked.passed!.date);
+				expect(firstParagraph).toContain(checked.passed!.commit);
+			} else {
+				expect(firstParagraph).not.toMatch(/STALE|DEMOTED/);
+			}
+		}
+	}
 });
 
 test("the page says when the proofs last passed, and only what it knows", () => {
@@ -201,14 +310,6 @@ test("the page says when the proofs last passed, and only what it knows", () => 
 	expect(freshness(demoted)).toContain("[the latest](https://example.com/4)");
 	expect(freshness(null)).not.toContain("passed");
 	expect([null, fresh, stale, demoted].map((state) => warning(state) !== undefined)).toEqual([false, false, true, true]);
-});
-
-test("nanoda is never said to pass before it has", () => {
-	const failed = { latest: { ...run(2), passed: false }, passed: null };
-	expect(kernels({ ...fresh, kernels: failed })).toStartWith("It hasn’t passed yet");
-	expect(kernels({ ...fresh, kernels: { ...failed, passed: run(1) } })).toStartWith("It last [passed](https://example.com/1)");
-	expect(kernels({ ...fresh, kernels: { latest: { ...run(2), passed: true }, passed: run(2) } })).toEndWith("passed");
-	for (const unknown of [null, fresh]) expect(kernels(unknown)).not.toContain("passed");
 });
 
 test("constant time has its own badge, apart from the proof mark", () => {

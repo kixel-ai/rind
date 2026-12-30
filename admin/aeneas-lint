@@ -2,7 +2,7 @@
 """Refuse Rust idioms that Aeneas cannot translate, or translates wrongly.
 
 UPSTREAM.md describes each one. The scan covers rind/src/mid/, rind/src/high/,
-and every module an extraction in admin/prove starts from or includes, but no
+and every module an extraction of proofs/extract/ starts from or includes, but no
 `#[cfg(test)]` code. Code the translation never reads may keep an idiom under
 
     // aeneas-lint: allow(<rule>, reason = "...")
@@ -15,6 +15,10 @@ from functools import cache
 from pathlib import Path
 import re
 import sys
+
+sys.dont_write_bytecode = True
+
+from prove_lib import manifest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,7 +35,7 @@ RULES = {
         "apply it directly, `Some(Self(value?))`"),
     "first-chunk-as-function": (
         "Aeneas cannot translate `<[T]>::first_chunk` passed as a function",
-        "call it directly, or copy into an array"),
+        "`try_into` a slice of `N` elements, or copy into an array"),
     "public-comparison": (
         "Aeneas types a comparison by its use",
         "compare in a helper that returns `bool`"),
@@ -310,22 +314,13 @@ def module_file(root, parts):
 
 
 def translated(root):
-    """The files admin/prove's extractions start from or include."""
-    prove = source_text(root / "admin/prove")
-    variables = dict(re.findall(r"\b([A-Za-z_]\w*)=((?:crate|[A-Za-z_]\w*)::[\w:]+)", prove))
-    arguments = re.findall(r"--(?:start-from|include)\s+('[^']*'|\"[^\"]*\"|\S+)", prove)
-    paths = set()
-    expanded_arguments = []
-    for argument in arguments:
-        argument = argument.strip("'\"")
-        argument = variables.get(argument.removeprefix("$"), argument)
-        expanded_arguments.append(argument)
-        for path in re.findall(r"\bcrate::([\w:]+)", argument):
-            paths.add(path)
+    """The files the extractions of proofs/extract/ start from or include."""
+    arguments = [flag for flag in manifest.flags(root) if flag.startswith(("--start-from ", "--include "))]
+    paths = {path for argument in arguments for path in re.findall(r"\bcrate::([\w:]+)", argument)}
     # Resolve each translated path once. A prefix with a more specific path
     # below it is already covered by that path's module subtree.
     descendants = set()
-    for argument in expanded_arguments:
+    for argument in arguments:
         for path in re.findall(r"\bcrate::([\w:]+)", argument):
             parts = [part for part in path.split("::") if part]
             descendants.update("::".join(parts[:index]) for index in range(1, len(parts)))
@@ -369,7 +364,7 @@ def scanned(root):
     source_text.cache_clear()
     files = translated(root)
     if not files:
-        raise ValueError("found no extraction targets in admin/prove")
+        raise ValueError("found no extraction targets in proofs/extract")
     for layer in ("mid", "high"):
         files.update((root / "rind/src" / layer).rglob("*.rs"))
     tests = test_files(files)

@@ -4,13 +4,19 @@
 //! which rind's other tests reach only through its own choice of variant and,
 //! for verification on either curve, only until a key's multiples are ready.
 
-use super::{ExpectedResult, wycheproof, wycheproof_groups};
+#[cfg(rind_backend = "x86_64")]
+use super::wycheproof;
+use super::{ExpectedResult, wycheproof_groups};
+#[cfg(rind_backend = "x86_64")]
 use crate::low::ct;
-use crate::mid::sha2::{Sha256Context, Sha384Context};
+#[cfg(rind_backend = "x86_64")]
+use crate::mid::sha2::Sha256Context;
+use crate::mid::sha2::Sha384Context;
 
 /// Checks `ecdh`, given a private key and a peer's X9.62 uncompressed point,
 /// against Wycheproof's P-256 ECDH vectors with such points, with the
 /// private key secret for `admin/ctgrind`.
+#[cfg(rind_backend = "x86_64")]
 pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>) {
     #[derive(serde::Deserialize)]
     struct Test {
@@ -53,6 +59,7 @@ pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>
 /// Checks `verify`, given an X9.62 uncompressed public key, a SHA-256 hash,
 /// and a fixed-length signature, against Wycheproof's P-256 ECDSA vectors
 /// with SHA-256.
+#[cfg(rind_backend = "x86_64")]
 pub(crate) fn check_verify(verify: impl Fn(&[u8; 65], &[u8; 32], &[u8; 64]) -> bool) {
     check_verify_vectors("ecdsa_secp256r1_sha256_p1363_test.json", verify, |msg| {
         let mut hash = Sha256Context::new();

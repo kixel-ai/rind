@@ -4,7 +4,7 @@ public import Rind.X86_64.RsaWindow
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
-open rind.x86_64.rsa.low.x86_64.rsaz rind.x86_64.rsazBinding
+open rind.x86_64.rsa.low.x86_64.rsaz
 
 namespace rind.x86_64.rsaz
 set_option exponentiation.threshold 2100
@@ -100,7 +100,7 @@ theorem doubles (hf : Modulus f m) (t : Token) (tbl : Table) (z : Red) (j : U32)
     (hd : 0 < d) (odd : d % 2 = 1) (hfill : Filled m x tbl d) (l : Nat) (hj : j.val = d*2^l)
     (hp : Power m x (j.val/2) z)
     (done : ∀ k < l, d*2^k < 32 → Has m x tbl (d*2^k)) (hl : 0 < l) :
-    mod_exp_loop1_loop0 t tbl f.m z f._token f.n0 j ⦃ r => Filled m x r.1 (d+2) ⦄ := by
+    mod_exp_loop1_loop0 t tbl f.m z f.token f.n0 j ⦃ r => Filled m x r.1 (d+2) ⦄ := by
   unfold mod_exp_loop1_loop0
   apply loop.spec_decr_nat (fun st => 32 - st.2.2.val)
     (fun st => Filled m x st.1 d ∧ Power m x (st.2.2.val/2) st.2.1 ∧
@@ -149,7 +149,7 @@ theorem doubles (hf : Modulus f m) (t : Token) (tbl : Table) (z : Red) (j : U32)
 /-- Every odd index starts one chain. Its predecessor belongs to an earlier chain. -/
 theorem odds (hf : Modulus f m) (t : Token) (tbl : Table) (z base : Red)
     (hb : Power m x 1 base) (rows : Filled m x tbl 3) :
-    mod_exp_loop1 t tbl f.m z base f._token f.n0 3#u32 ⦃ r => ∀ i < 32, Has m x r.1 i ⦄ := by
+    mod_exp_loop1 t tbl f.m z base f.token f.n0 3#u32 ⦃ r => ∀ i < 32, Has m x r.1 i ⦄ := by
   unfold mod_exp_loop1
   apply loop.spec_decr_nat (fun st => 32 - st.2.2.val)
     (fun st => 3 ≤ st.2.2.val ∧ st.2.2.val % 2 = 1 ∧ Filled m x st.1 st.2.2.val)
@@ -180,7 +180,7 @@ theorem odds (hf : Modulus f m) (t : Token) (tbl : Table) (z base : Red)
 
 theorem first_chain (hf : Modulus f m) (t : Token) (tbl : Table) (z : Red)
     (hz : Power m x 2 z) (h0 : Has m x tbl 0) (h1 : Has m x tbl 1) (h2 : Has m x tbl 2) :
-    mod_exp_loop0 t tbl f.m z f._token f.n0 4#u32 ⦃ r => Filled m x r.1 3 ⦄ := by
+    mod_exp_loop0 t tbl f.m z f.token f.n0 4#u32 ⦃ r => Filled m x r.1 3 ⦄ := by
   have rows : Filled m x tbl 1 := by
     intro d hd k _
     rw [show d = 0 by omega, zero_mul]

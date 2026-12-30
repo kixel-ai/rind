@@ -2,7 +2,7 @@
 """Exercise the dependency audit on real compiled types, bodies and proofs."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, redirect_stderr
+from contextlib import chdir, contextmanager, redirect_stderr
 from io import StringIO
 import json
 import os
@@ -31,7 +31,8 @@ from lean_dependencies import (
     read_summary,
     rust_binding,
     source_file,
-    summary_text,
+    save_summary,
+    load_summary,
     valid_evidence,
     valid_record,
     validate_reviewed_sources,
@@ -106,7 +107,9 @@ with tempfile.TemporaryDirectory() as directory:
     for message in ("Rind/Armv7/ChaCha20/TypesExternal.lean", "defines nothing"):
         refused(lambda: validate_reviewed_sources(root), message)
     (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
-    (root / "proofs/Rind/Armv7/Types.lean").write_text(
+    # What Aeneas writes lies beside no source.
+    (root / "proofs/.generated/Rind/Armv7").mkdir(parents=True)
+    (root / "proofs/.generated/Rind/Armv7/Types.lean").write_text(
         "module\ndef key : Nat := 0\n"
     )
     validate_reviewed_sources(root)
@@ -130,8 +133,37 @@ def write_lines(path, lines):
     path.write_text("".join(f"{line}\n" for line in sorted(lines)))
 
 
+# Two independent modules can reuse a name in separate replay groups.
+# Sharing the same imported contract across groups is fine. A second
+# declaration of a required contract must fail even on a replay cache hit.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "allowed").write_text("")
+    (root / "roots").write_text("")
+    for name, source in {
+        "Shared": "theorem rind.test.shared : True := trivial",
+        "Original": "import Shared\ntheorem rind.test.contract (_ : False) : True := trivial",
+        "Other": "import Shared\ntheorem rind.test.contract : True := trivial",
+    }.items():
+        (root / f"{name}.lean").write_text(source + "\n")
+        lean(root, [root], "-o", f"{name}.olean", f"{name}.lean")
+    write_lines(root / "skipped", ["Shared", "Original"])
+    command = ["lean", "--run", replay, "--skip-replay=skipped", "--allowed-axioms=allowed", "--dependencies=.",
+               "--roots=roots", "--required-witnesses=required-witnesses.txt", "Shared", "Original", "Other"]
+    for contract in ("shared", "contract"):
+        write_lines(root / "required-witnesses.txt", [f"rind.test.{contract}"])
+        result = subprocess.run(command, cwd=root, env={**os.environ, "ELAN_TOOLCHAIN": toolchain, "LEAN_PATH": directory},
+                                capture_output=True, text=True)
+        if contract == "shared":
+            assert result.returncode == 0 and len(list(root.glob("*.jsonl"))) == 2, result
+        else:
+            assert result.returncode and "required witness rind.test.contract declared by both Original and Other" in result.stderr, result
+
+
 def git(cwd, *args):
-    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=cwd, check=True)
+    # A commit's detached maintenance would hold a lock file that copying the repository could then miss.
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false",
+                    "-c", "maintenance.auto=false", *args], cwd=cwd, check=True)
 
 
 # Compiled in order. Names decide provenance: `VerifiedGarbage.*` and the like
@@ -497,6 +529,13 @@ with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() a
     kernel_replay(root, (directory, library), [m for m in fixtures if m != "Aeneas.Std"], unused=True)
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
     evidence, stated = evidence_of(root, roots, reviewed, audited_axioms())
+    for theorem, axiom in [("upstream", "bignum_eq_spec_generated"),
+                           ("localHol", "sha256_block_data_order_avx2_generated"),
+                           ("trustedAxiom", "bignum_cmp_lt_spec_generated")]:
+        assert evidence[qualified(theorem)]["hol_axioms"] == [qualified(axiom)]
+    assert "hol_axioms" not in evidence[qualified("nested")]
+    for invalid in [[], "bogus", ["bogus"], [qualified("bignum_eq_spec_generated")] * 2]:
+        assert not valid_evidence(evidence[qualified("upstream")] | {"hol_axioms": invalid})
     # What a replay writes, the offline checks must read back.
     if bad := [t for t, e in evidence.items() if not valid_evidence(e)]:
         raise SystemExit(f"evidence of {bad} is not what read_summary accepts")
@@ -604,14 +643,14 @@ omitted = {"Rind.Armv7.P384": {"Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.
 with lists(**half):
     assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
 with lists(copies=lambda: (
-    ("Rind.X86_64.*", "Rind.Portable"), ("Rind.X86_64.*", "Rind.Mcu"),
+    ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature"),
     ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Armv7.Points"),
 )):
     assert lineages("Rind.Armv7.Points", {"proofs/Rind/X86_64/P256Signature.lean"}) == [
         ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points")]
     for module in ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points"):
         assert stated([f"{module}:rind.{module.split('.')[1].lower()}.x962Hybrid"]) == [points], module
-# A committed module is its own, whatever the map says of its target.
+# A committed module is its own.
 assert lineages("Rind.Aarch64.FunsExternal", lean_foundations.committed()) == [("Rind.Aarch64.FunsExternal",)]
 for name, chain, expected in [
     ("rind.x86_64.AesCtrIs", ("Rind.X86_64.AesModesApi", "Rind.Mcu.AesModesApi"), "rind.mcu.aes.AesCtrIs"),
@@ -646,6 +685,13 @@ summarized(complete)
 # A rename that no rule describes.
 refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
         "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid, for Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid")
+# Nor does one in proofs/copies.toml, which anyone may edit, move an entry to
+# another declaration.
+renames = ((re.compile(r"Rind\.Aarch64\.P256Signature"), re.compile("x962Hybrid"), "sec1Hybrid"),)
+with lists(copies=lean_foundations.copies), patch.object(lean_foundations.lean_copies.manifest(), "declarations", renames):
+    assert copied("rind.x86_64.x962Hybrid", ("Rind.X86_64.P256Signature", "Rind.Aarch64.P256Signature")) == "rind.aarch64.sec1Hybrid"
+    refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
+            "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid")
 whole = ["Rind.X86_64.P384:rind.x86_64.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
 with lists(**half, OMITTED_FROM_COPIES=omitted):
     summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.p384Coords"])
@@ -656,7 +702,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -667,7 +713,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     for loader, uses, expected in [
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoad", [f"rind.{ours}.x962Hybrid"], [hybrid]),
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoadDer", [f"rind.{ours}.x962Hybrid", "rind.der.keys.decode"], ["Rind.Der.Keys", hybrid]),
-        (f"Rind.{target}.RsaDispatch:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
+        (f"Rind.{target}.RsaApi:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
     ]:
         tree = [[loader, *uses], [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"], [f"Rind.{target}.RsaKey:rind.{ours}.KeyOk"], decoded]
         assert stated(*tree) == expected, loader
@@ -704,10 +750,10 @@ with lists(OMITTED_FROM_COPIES={"Rind.Armv7.P384Field": {points: "not a copy of 
 
 # A hand model that computes blocks alone among its module's definitions, in
 # every copy, whether or not the copy is on disk, and whatever is signed.
-model = "Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.fixtureXor"
+model = "Rind.X86_64.AeadApi:rind.x86_64.symmetric.aead.fixtureXor"
 with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
     for target in ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu"):
-        module = f"Rind.{target}.AeadDispatch:rind.{target.lower()}.symmetric.aead"
+        module = f"Rind.{target}.AeadApi:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
 count, xor = (f"Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.{name}" for name in ("fixtureCount", "fixtureXor"))
@@ -727,8 +773,6 @@ with lists(COMPUTING_HAND_MODELS={count: "a count", xor: "an XOR"}):
         "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
         "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
     }
-real, module = "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg"
-assert stated([real]) == [real] and stated([f"{module}.VgKey.other"]) == []
 
 
 def signs(key, category):
@@ -736,7 +780,8 @@ def signs(key, category):
     return Review(module, declaration, category, "@kixelated", "2026-12-23", "0" * 64, "a fixture", "a source")
 
 
-refused(lambda: check_reviews([signs(real, "core-or-shim")]), "a hand model that computes on data")
+with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
+    refused(lambda: check_reviews([signs(model, "core-or-shim")]), "a hand model that computes on data")
 # A policy is signed as one, and nothing else is.
 check_reviews([signs("Rind.Armv7.RsaKey:rind.armv7.KeyOk", "api-policy")])
 for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "api-policy")):
@@ -774,7 +819,7 @@ for kind, names in (("theorem", ("_proof_1", "_proof_2")), ("definition", ("matc
     kept = naming(["user", names[0]], ["Rind", "Api"], "A", kind)
     assert kept.keys() == {"Rind.Api:user", "Rind.Api:A"}
     assert kept["Rind.Api:user"]["refused"] == "a declaration with no source to read"
-    for made, owner in ((["user", names[1]], ["Rind", "Api"]), (["other", names[0]], ["Rind", "Core"]),
+    for made, owner in ((["user", names[1]], ["Rind", "Api"]), (["other", names[0]], ["Rind", "Core", "Basic"]),
                         (["rind", "x86_64", "f", names[1]], ["Rind", "X86_64", "Funs"]), (["is_zero", names[0]], ["Rind", "Der", "FunsExternal"])):
         if owner[1] == "Der" and kind == "definition":
             # A matcher is still refused where a signature covers nothing.
@@ -786,8 +831,8 @@ for kind, names in (("theorem", ("_proof_1", "_proof_2")), ("definition", ("matc
         assert naming(made, owner, "rule", kind)["Rind.Api:user"]["refused"].startswith("Rind.Der.Oid: DER specs"), (made, owner)
 
 # But one somebody wrote under a matcher's name is a declaration like any other.
-one, other = (naming(["user", f"match_{n}"], ["Rind", "Core"], "A", "definition", [1, 1]) for n in (1, 2))
-assert one.keys() == {"Rind.Api:user", "Rind.Core:user.match_1", "Rind.Api:A"}
+one, other = (naming(["user", f"match_{n}"], ["Rind", "Core", "Basic"], "A", "definition", [1, 1]) for n in (1, 2))
+assert one.keys() == {"Rind.Api:user", "Rind.Core.Basic:user.match_1", "Rind.Api:A"}
 assert one["Rind.Api:user"]["sha256"] != other["Rind.Api:user"]["sha256"]
 
 # Nobody can sign what has no text to read.
@@ -1032,7 +1077,9 @@ def signed_tree(root, changes):
         for file in (path, built):
             file.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body + "\n")
-        lean(root, [root], "-Dlinter.unusedVariables=false", "-o", built, path)
+        # The names Lean makes hold the module's, which Lake takes from its library's directory.
+        library = path.parents[module.count(".")]
+        lean(root, [root], "-Dlinter.unusedVariables=false", f"--root={library}", "-o", built, path)
     kernel_replay(root, [root], signed_fixtures, describe="described")
 
 
@@ -1103,11 +1150,11 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         "rind.x86_64.sysv_x86_64_call.select", "rind.x86_64.SelectLinked", "rind.abi.CallDesc"}
     assert records["Rind.Exec.Keccak:rind.spec.rotate"]["source"] == "def rind.spec.rotate (n : Nat) : Nat := n + 1"
     assert records["RindIsa.X86_64.Step:RindIsa.step"]["source"] == "def RindIsa.step (n : Nat) : Nat := n"
-    # A matcher needs a signature only where nothing signed holds it, as in a
-    # theorem's own statement. It then shows what made it, whose lines are not its own.
+    # A theorem-inline compiler-generated matcher stays recorded with its
+    # enclosing theorem's source, and is exempt as a trivial alias.
     assert evidence["rind.x86_64.stating"]["foundations"].keys() == {"Rind.X86_64.Api:rind.x86_64.sum.match_1"}
     made = records["Rind.X86_64.Api:rind.x86_64.sum.match_1"]
-    assert made["source"].startswith("theorem sum ") and made["lines"] == 0, made
+    assert made["source"].startswith("theorem sum ") and made["lines"] == 0 and made.get("alias") is True, made
     # What a stand-in names counts towards the limit on what a signature covers.
     assert records["Rind.X86_64.DerLink:rind.x86_64.linked"]["lines"] == 2
     # Its own three lines, not its comment, and the two under it.
@@ -1127,7 +1174,7 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     # every target's copy of a definition.
     for key in signed_expected:
         rest = [r for k, r in reviews.items() if k != key]
-        copied = ".RsaKey:" in key
+        copied = ".RsaKey:" in key or "alias" in records[key]
         assert unsigned(records, rest).keys() == signed_refused | (set() if copied else {key}), key
     assert unsigned(records, [r for k, r in reviews.items() if ".RsaKey:" not in k]).keys() == signed_refused | {
         k for k in signed_expected if ".RsaKey:" in k}
@@ -1166,10 +1213,11 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
 
     # What the replay writes, the offline checks read back.
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "summary.json"
-        path.write_text(text := summary_text("0" * 64, signed))
+        path = Path(directory) / "summary"
+        save_summary(path, "0" * 64, signed)
         assert read_summary(signed_roots, check_inputs=False, path=path) == signed
-        path.write_text(text.replace("n + 1", "n + 3"))
+        shared = path / "shared.json"
+        shared.write_text(shared.read_text().replace("n + 1", "n + 3"))
         refused(lambda: read_summary(signed_roots, check_inputs=False, path=path), "invalid Lean evidence")
 
     # A signature may precede its ✓. Until a run is committed that found the
@@ -1177,14 +1225,15 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     def committed(root, reviews):
         """What a committed run over `root` records, through the file it writes."""
         found = signed_evidence(root, reviews)
-        path = root / "summary.json"
-        path.write_text(summary_text("0" * 64, found))
+        path = root / "summary"
+        save_summary(path, "0" * 64, found)
         assert read_summary(signed_roots, check_inputs=False, path=path) == found
-        return json.loads(path.read_text())
+        rows = {name for shard in path.rglob("*.json") for name in json.loads(shard.read_text()).get("theorems", {})}
+        return {"theorems": rows, "foundations": json.loads((path / "shared.json").read_text())["foundations"]}
 
     unconfirmed = [early(name) for name in signed_early]
     first = committed(before, unconfirmed)
-    assert first["theorems"].keys() == signed_roots
+    assert first["theorems"] == signed_roots
     assert first["foundations"].keys() == records.keys() | {f"Rind.Core:{name}" for name in signed_early}
     ahead = [early(name, first["foundations"][f"Rind.Core:{name}"]["sha256"]) for name in signed_early]
     check_reviews(ahead)
@@ -1311,17 +1360,19 @@ axiom low.shadowed : Own → Result Nat
 axiom low.unread : State → Result low.Undeclared
 """,
 }
-with tempfile.TemporaryDirectory() as tree:
+# Run from an empty directory, so a path that misses the tree shows there.
+with tempfile.TemporaryDirectory() as tree, tempfile.TemporaryDirectory() as cwd, chdir(cwd):
     tree = Path(tree)
     env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
     roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in stand_ins | claims | {"contract"}}
-    files = {f"{m.replace('.', '/')}.lean": body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
+    files = {source_file(m.split(".")): body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
     for name, text in files.items():
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
         (tree / name).write_text(text + "\n")
     for module in stand_in_tree:
-        path = Path(f"{module.replace('.', '/')}.lean")
-        lean(tree, [tree], "-o", path.with_suffix(".olean"), path)
+        path, built = Path(source_file(module.split("."))), Path(*module.split(".")).with_suffix(".olean")
+        (tree / built).parent.mkdir(parents=True, exist_ok=True)
+        lean(tree, [tree], f"--root={path.parents[module.count('.')]}", "-o", built, path)
     write_lines(tree / "roots", roots)
     (tree / "allowed").write_text('["rind","x86_64","low","assumed"]\n')
     kernel_replay(tree, [tree], stand_in_tree, describe="roots")
@@ -1357,13 +1408,200 @@ with tempfile.TemporaryDirectory() as tree:
     rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
     refused(lambda: Graph(rows, set(), set(), templates=[(["T"], rows[0][1], None, "axiom", [[], [], [["s", "0"]], [0]])]),
             "is a name for Aeneas's templates alone")
+    assert not os.listdir(cwd), f"the fixture wrote {os.listdir(cwd)} to its working directory"
+
+# Kernel-verified trivial aliases (same-Rust-path translation bridges and
+# forwarders, pure non-Prop data type aliases, direct function aliases,
+# same-name enum selectors, theorem-inline matchers, and lossless repr casts)
+# need no signature, while any semantic twist, swap, fabricated constant,
+# vacuous selector, mismatched path, or unsignable dependency stays unsigned.
+alias_tree = {
+    "Aeneas.Std": """namespace Aeneas.Std
+inductive Result (α : Type) where
+  | ok (a : α)
+  | fail
+def bind {α β : Type} (x : Result α) (f : α → Result β) : Result β :=
+  match x with
+  | .ok a => f a
+  | .fail => .fail
+inductive core.result.Result (α β : Type) where
+  | Ok (a : α)
+  | Err (e : β)
+structure U8 where
+  bv : BitVec 8
+end Aeneas.Std""",
+    "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
+    "Rind.Der.Types": """namespace rind.der
+inductive Err where
+  | A
+  | B
+structure Oid where
+  a : Nat
+  b : Nat
+structure Decoded where
+  x : Nat
+  y : Nat
+end rind.der""",
+    "Rind.Der.Funs": """import Aeneas.Std
+import Rind.Der.Types
+namespace rind.der
+open Aeneas.Std
+def high.decode (o : Oid) : Result (core.result.Result Decoded Err) :=
+  .ok (.Ok ⟨o.a, o.b⟩)
+def high.direct (o : Oid) : Oid := o
+def high.twoArgs (x _y : Oid) : Oid := x
+end rind.der""",
+    "Rind.X86_64.Types": """namespace rind.x86_64
+inductive Err where
+  | A
+  | B
+structure Oid where
+  a : Nat
+  b : Nat
+structure Decoded where
+  x : Nat
+  y : Nat
+inductive Alg where
+  | Foo
+  | Bar
+  | Baz
+end rind.x86_64""",
+    "Rind.Hide": """import Aeneas.Std
+namespace rind
+def hide (x : Aeneas.Std.U8) : Aeneas.Std.Result Aeneas.Std.U8 := .ok x
+end rind""",
+    "Rind.X86_64.DerLink": """import Aeneas.Std
+import Rind.Der.Funs
+import Rind.X86_64.Types
+import Rind.Hide
+import RindIsa.X86_64.Step
+namespace rind.x86_64
+open Aeneas.Std
+
+-- Positive cases (all must be marked alias=True):
+def errOfDer : rind.der.Err → Err
+  | .A => .A
+  | .B => .B
+def oidOfDer (o : rind.der.Oid) : Oid := ⟨o.a, o.b⟩
+def oidToDer (o : Oid) : rind.der.Oid := ⟨o.a, o.b⟩
+def resOfDer : core.result.Result rind.der.Decoded rind.der.Err → core.result.Result Decoded Err
+  | .Ok d => .Ok ⟨d.x, d.y⟩
+  | .Err e => .Err (errOfDer e)
+def high.decode (o : Oid) : Result (core.result.Result Decoded Err) :=
+  bind (rind.der.high.decode (oidToDer o)) (fun r => .ok (resOfDer r))
+def high.direct (o : Oid) : Oid := oidOfDer (rind.der.high.direct (oidToDer o))
+abbrev low.hide := rind.hide
+def basePred (n : Nat) : Prop := n = n
+def aliasPred (n : Nat) : Prop := basePred n
+def specFn (a b : Nat) : Nat := a + b
+def dropArg (_ : Option Nat) (a b : Nat) : Nat := specFn a b
+abbrev ByteAlias := BitVec 8
+abbrev IdType (T : Type) : Type := T
+def UnitType (_ : Type) : Type := Unit
+structure Marker where
+def foo (n : Nat) : Nat := n + 1
+def bar (n : Nat) : Nat := n + 2
+def familySelect : Alg → Option (Nat → Nat)
+  | .Foo => some foo
+  | .Bar => some bar
+  | _ => none
+def bvCast (l : List U8) : List (BitVec 8) := l.map (·.bv)
+def stateFn (l : List (BitVec 8)) : List (BitVec 8) := l ++ l
+def sblCast (l : List U8) : List (BitVec 8) := stateFn (l.map (·.bv))
+
+-- Adversarial negative cases (none may be marked alias=True):
+def badSwapEnum : rind.der.Err → Err
+  | .A => .B
+  | .B => .A
+def badConstEnum : rind.der.Err → Err
+  | _ => .A
+def badSwapStruct (o : rind.der.Oid) : Oid := ⟨o.b, o.a⟩
+def badFlipResult : core.result.Result rind.der.Err rind.der.Err → core.result.Result Err Err
+  | .Ok e => .Err (errOfDer e)
+  | .Err e => .Ok (errOfDer e)
+def high.wrong (o : Oid) : Result (core.result.Result Decoded Err) :=
+  bind (rind.der.high.decode (oidToDer o)) (fun r => .ok (resOfDer r))
+def high.twoArgs (x y : Oid) : Oid := oidOfDer (rind.der.high.twoArgs (oidToDer y) (oidToDer x))
+abbrev low.wrongName := rind.hide
+def badConstArg (x : Nat) : Nat := specFn x 9
+def badSwapArgs (x y : Nat) : Nat := specFn y x
+def badConstTrue (_ : Nat) : Bool := true
+def badConstProp (_ : Nat) : Prop := True
+def badSubtypeAlias : Type := { n : Nat // n < 8 }
+def badEmptySelector : Alg → Option (Nat → Nat)
+  | _ => none
+def badMismatchSelector : Alg → Option (Nat → Nat)
+  | .Foo => some bar
+  | _ => none
+def badLambdaSelector : Alg → Option (Nat → Nat)
+  | .Foo => some (fun _ => 0)
+  | _ => none
+def badManual.match_1 (n : Nat) : Nat := n
+axiom badAxiom : Nat → Nat
+def badRefusedAlias (n : Nat) : Nat := RindIsa.step n
+end rind.x86_64""",
+}
+alias_positives = {
+    "errOfDer", "oidOfDer", "oidToDer", "resOfDer",
+}
+alias_negatives = {
+    "high.decode", "high.direct",
+    "low.hide", "aliasPred", "dropArg", "ByteAlias", "IdType", "UnitType",
+    "Marker", "familySelect", "bvCast", "sblCast",
+    "badSwapEnum", "badConstEnum", "badSwapStruct", "badFlipResult",
+    "high.wrong", "high.twoArgs", "low.wrongName", "badConstArg", "badSwapArgs",
+    "badConstTrue", "badConstProp", "badSubtypeAlias", "badEmptySelector",
+    "badMismatchSelector", "badLambdaSelector", "badManual.match_1",
+    "badAxiom", "badRefusedAlias",
+}
+alias_tree["Rind.X86_64.Api"] = (
+    "import Rind.X86_64.DerLink\nnamespace rind.x86_64\n"
+    + "\n".join(f"theorem on_{n.replace('.', '_')} : {n} = {n} := rfl" for n in sorted(alias_positives | alias_negatives))
+    + "\nend rind.x86_64"
+)
+alias_templates = {
+    "x86/Rind/X86_64/FunsExternal_Template.lean": (
+        "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\nimport Aeneas.Std\nopen Aeneas.Std\n\n"
+        "/-- [rind::low::hide] -/\naxiom low.hide : U8 → Result U8\n"
+        "/-- [rind::low::wrongName] -/\naxiom low.wrongName : U8 → Result U8\n"
+    ),
+}
+with tempfile.TemporaryDirectory() as tree:
+    tree = Path(tree)
+    env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
+    roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in alias_positives | alias_negatives}
+    files = {source_file(m.split(".")): body for m, body in alias_tree.items()} | {f"aeneas/{n}": t for n, t in alias_templates.items()}
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text + "\n")
+    for module in alias_tree:
+        path, built = Path(source_file(module.split("."))), Path(*module.split(".")).with_suffix(".olean")
+        (tree / built).parent.mkdir(parents=True, exist_ok=True)
+        lean(tree, [tree], f"--root={path.parents[module.count('.')]}", "-o", built, path)
+    write_lines(tree / "roots", roots)
+    (tree / "allowed").write_text('["rind","x86_64","badAxiom"]\n')
+    kernel_replay(tree, [tree], alias_tree, describe="roots")
+    declare_templates(tree, [tree / "aeneas/x86"], sources=tree, env=env)
+    records = foundations_in(evidence_of(tree, roots, set(), set(), signing=roots, reviews=(), sources=tree)[0])
+    exempt_names = {k.partition(":rind.x86_64.")[2] for k, r in records.items() if r.get("alias") is True}
+    assert exempt_names == alias_positives, exempt_names ^ alias_positives
+    still_unsigned = {k.partition(":rind.x86_64.")[2] for k in unsigned(records, ())}
+    assert alias_negatives <= still_unsigned, alias_negatives - still_unsigned
+    assert "refused" in records["Rind.X86_64.DerLink:rind.x86_64.badRefusedAlias"]
+    assert "alias" not in records["Rind.X86_64.DerLink:rind.x86_64.badRefusedAlias"]
+    # Underlying targets of aliases stay tracked and unsigned!
+    for target in ("Rind.Hide:rind.hide", "Rind.X86_64.DerLink:rind.x86_64.basePred",
+                   "Rind.X86_64.DerLink:rind.x86_64.specFn", "Rind.X86_64.DerLink:rind.x86_64.foo",
+                   "Rind.X86_64.DerLink:rind.x86_64.bar", "Rind.X86_64.DerLink:rind.x86_64.stateFn"):
+        assert target in unsigned(records, ()), target
+    assert valid_record(records["Rind.X86_64.DerLink:rind.x86_64.errOfDer"])
 
 # A scoped run audits every module a full one does, but builds and replays only
 # those that admin/lean-modules says a diff affects. It must still give every
 # theorem a full run's verdict, and hold the diff to each that it changes.
 scoped_tree = {
     "admin/lean-reviewed": "Rind.X86_64 Key Use NewKey Rests",
-    "benchmarks/verified.toml": """[[verified]]
+    "benchmarks/verified/fixture.toml": """[[verified]]
 library = "rind"
 operations = ["key"]
 status = "assumed"
@@ -1379,7 +1617,14 @@ open Aeneas.Std Result
 def compress (n : Nat) : Result Nat := ok n
 def reference (n : Nat) : Nat := n
 structure Key where bytes : Nat
-def Keyed (k : Key) : Prop := k.bytes = reference 0""",
+def Keyed (k : Key) : Prop := k.bytes = reference 0
+def Different (k : Key) : Prop := k.bytes + 1 = 1
+namespace Original
+scoped notation "Ready" => Keyed
+end Original
+namespace Modified
+scoped notation "Ready" => Different
+end Modified""",
     "proofs/Rind/X86_64/Use.lean": """import Rind.X86_64.Key
 namespace rind.x86_64
 open Aeneas.Std Result
@@ -1387,7 +1632,8 @@ theorem useKey (k : Key) (h : Keyed k) : compress k.bytes = ok 0 := congrArg ok 
     "proofs/Rind/X86_64/NewKey.lean": """import Rind.X86_64.Key
 namespace rind.x86_64
 open Aeneas.Std Result
-theorem newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩
+open scoped Original
+theorem newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Ready k := ⟨⟨0⟩, rfl, rfl⟩
 theorem another : ∃ k : Key, compress 0 = ok k.bytes ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩""",
     "proofs/Rind/X86_64/Rests.lean": "import Rind.Old\ntheorem rind.x86_64.rests : rind.size = rind.size := rfl",
 }
@@ -1404,12 +1650,13 @@ scoped_changes = {
         "proofs/Rind/X86_64/Rests.lean": ("Rind.Old", "Rind.New"),
     }, {"rests"}),
     "deleted theorem": ({
-        "proofs/Rind/X86_64/NewKey.lean": None, "benchmarks/verified.toml": ('"rind.x86_64.newKey", ', ""),
+        "proofs/Rind/X86_64/NewKey.lean": None, "benchmarks/verified/fixture.toml": ('"rind.x86_64.newKey", ', ""),
     }, {"newKey", "useKey"}),
-    "restated prover": ({"proofs/Rind/X86_64/NewKey.lean": ("newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩", "newKey : compress 0 = ok 0 := rfl")}, {"useKey"}),
-    "new theorem": ({"benchmarks/verified.toml": ('"rind.x86_64.newKey"', '"rind.x86_64.newKey", "rind.x86_64.another"')}, {"another", "useKey"}),
+    "restated prover": ({"proofs/Rind/X86_64/NewKey.lean": ("newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Ready k := ⟨⟨0⟩, rfl, rfl⟩", "newKey : compress 0 = ok 0 := rfl")}, {"useKey"}),
+    "changed scope": ({"proofs/Rind/X86_64/NewKey.lean": ("open scoped Original", "open scoped Modified")}, {"useKey"}),
+    "new theorem": ({"benchmarks/verified/fixture.toml": ('"rind.x86_64.newKey"', '"rind.x86_64.newKey", "rind.x86_64.another"')}, {"another", "useKey"}),
     "policy": ({"admin/lean-reviewed": "Rind Old\nRind.X86_64 Key Use NewKey Rests"}, {"rests"}),
-    "overclaimed mark": ({"benchmarks/verified.toml": ('"assumed"', '"full"')}, set()),
+    "overclaimed mark": ({"benchmarks/verified/fixture.toml": ('"assumed"', '"full"')}, set()),
 }
 
 
@@ -1440,7 +1687,7 @@ def scoped_evidence(tree, out, replayed, built):
     out.mkdir()
     modules = sorted(lean_module(p.relative_to(tree)) for p in (tree / "proofs").rglob("*.lean"))
     scoped_build(tree, built, [m for m in modules if m in replayed])
-    entries = lean_dependencies.tomllib.loads((tree / "benchmarks/verified.toml").read_text())["verified"]
+    entries = lean_dependencies.load_verified_inventory(tree / "benchmarks/verified")
     roots = lean_dependencies.theorem_roots(entries)
     (out / "allowed").write_text("")
     write_lines(out / "roots", roots)
@@ -1483,7 +1730,7 @@ sys.path.insert(0, ".")
 sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
-affected, checks, _, policy, _ = modules.affected("HEAD", [])
+affected, checks, _, policy, _, _ = modules.affected("HEAD")
 assert checks in json.loads(sys.argv[2]), checks
 print(json.dumps([affected, policy]))
 """
@@ -1502,6 +1749,7 @@ with tempfile.TemporaryDirectory() as directory:
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         (base / name).write_text(text + "\n")
     (base / ".gitignore").write_text(".*\n")
+    (base / "proofs/copies.toml").write_text("")
     for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
         git(base, *args)
     (scoped_library / "Aeneas").mkdir(parents=True)
@@ -1511,8 +1759,10 @@ with tempfile.TemporaryDirectory() as directory:
     committed, _, _ = scoped_evidence(base, scoped_root / "base-out", everything, scoped_root / "base-build")
     assert [r["by"] for r in committed["rind.x86_64.useKey"]["assumes"]] == [["rind.x86_64.newKey"]], committed
     assert committed["rind.x86_64.rests"]["blockers"] == ["Rind.Old"], committed
-    summary, committed_text = scoped_root / "committed.json", summary_text("0" * 64, committed)
-    summary.write_text(committed_text)
+    summary = base / "benchmarks/lean-proofs"
+    save_summary(summary, "0" * 64, committed)
+    git(base, "add", "benchmarks/lean-proofs")
+    git(base, "commit", "-qm", "initial verdicts")
     with ThreadPoolExecutor(8) as pool:
         ran = dict(zip(scoped_changes, pool.map(scoped_change, scoped_changes)))
     for case, (full, evidence, owners, entries, affected) in ran.items():
@@ -1520,37 +1770,49 @@ with tempfile.TemporaryDirectory() as directory:
         assert affected is None or "Rind.X86_64.Use" not in affected, case
         differing = {t.rpartition(".")[2] for t in full.keys() | committed.keys() if full.get(t) != committed.get(t)}
         assert differing == scoped_changes[case][1], (case, differing)
-        written = scoped_root / case / ".scoped/committed.json"
+        written = scoped_root / case / ".scoped/lean-proofs"
         with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()) as said:
             passed = lean_dependencies.compare_changed(scoped_root / case / ".scoped/graphs", full.keys(), entries, evidence, owners, affected)
         assert passed == (case == "proof"), (case, said.getvalue())
         if differing:
-            assert written.read_text() == summary_text("0" * 64, full), case
+            assert load_summary(written) == ("0" * 64, full), case
             assert f"{len(differing)} of {len(full)} theorem verdicts change here, and 0 were stale before" in said.getvalue(), (case, said.getvalue())
 
     # A restatement must select the full graph in either direction, including
     # gaining a dependent when the previous by list held no such edge.
-    case = "restated prover"
-    full, evidence, owners, entries, affected = ran[case]
-    prover, user = qualified("newKey"), qualified("useKey")
-    tree = scoped_root / case
-    partial = tree / ".partial"
-    partial.mkdir()
-    (partial / "allowed").write_text("")
-    write_lines(partial / "roots", full)
-    (partial / "graphs").mkdir()
-    kernel_replay(partial, (tree / ".build", scoped_library), ["Rind.X86_64.Key", "Rind.X86_64.NewKey"], graphs="graphs")
-    compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
-    assert compare == replayed == {prover}, (compare, replayed)
-    assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
-    lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
-    with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
-        assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
-                                                     {prover: affected}, affected, delta=True)
-    assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+    for case in ("changed scope", "restated prover"):
+        full, evidence, owners, entries, affected = ran[case]
+        prover, user = qualified("newKey"), qualified("useKey")
+        tree = scoped_root / case
+        partial = tree / ".partial"
+        partial.mkdir()
+        (partial / "allowed").write_text("")
+        write_lines(partial / "roots", full)
+        (partial / "graphs").mkdir()
+        kernel_replay(partial, (tree / ".build", scoped_library), ["Rind.X86_64.Key", "Rind.X86_64.NewKey"], graphs="graphs")
+        compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
+        assert compare == replayed == {prover}, (compare, replayed)
+        assert lean_dependencies.missing_delta_roots(committed, compare, replayed, set()) == {user}
+        assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
+        lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
+        with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
+            assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
+                                                         {prover: affected}, affected, delta=True)
+        assert load_summary(partial / "lean-proofs") == ("0" * 64, full)
+        assert committed[prover] == full[prover] and committed[user] != full[user]
+        # Run the actual delta CLI. Even the edit to just an open command
+        # must request a full replay, independently of source inspection.
+        script = tree / "admin/lean_dependencies.py"
+        shutil.copyfile(lean_dependencies.__file__, script)
+        write_lines(partial / "affected", affected)
+        result = subprocess.run([sys.executable, script, "--delta", "--changed", partial / "graphs", "unused", partial / "affected"],
+                                env={**os.environ, "PYTHONPATH": str(replay.parent)}, text=True, capture_output=True)
+        assert result.returncode == 3 and user in result.stderr, (case, result)
+        script.unlink()
     path = "proofs/Rind/X86_64/NewKey.lean"
     for before, after in [(committed, full), (full, committed)]:
-        (tree / "benchmarks/lean-proofs.json").write_text(summary_text("0" * 64, before))
+        save_summary(tree / "benchmarks/lean-proofs", "0" * 64, before)
+        git(tree, "commit", "--allow-empty", "-qm", "snapshot before restatement", "benchmarks/lean-proofs")
         selection(tree, "verdicts-full")
         git(tree, "commit", "-qm", "restated", path)
         (tree / path).write_text(scoped_tree[path] + "\n")

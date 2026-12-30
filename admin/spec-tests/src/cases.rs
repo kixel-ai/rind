@@ -135,12 +135,6 @@ pub const SECTIONS: &[Section] = &[
         hand::run(run, "digest-model")
     }),
     ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
-    ("aead-model", "models", |run| hand::run(run, "aead-model")),
-    ("gcm-model", "models", |run| hand::run(run, "gcm-model")),
-    ("xchacha-model", "models", |run| {
-        hand::run(run, "xchacha-model")
-    }),
-    ("hp-model", "models", |run| hand::run(run, "hp-model")),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "models", crate::core_models::run),
@@ -954,14 +948,18 @@ fn chacha_random(run: &mut Run) {
     }
     for op in ["chacha20poly1305", "chacha20poly1305-s2n"] {
         for _ in 0..run.random {
-            let k = run.rng.bytes(32);
+            let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
             let n: [u8; 12] = run.rng.bytes(12).try_into().unwrap();
             let a = run.rng.message(100);
             let m = run.rng.message(1000);
             let mut c = m.clone();
-            let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &k).unwrap();
+            let key = rind::aead::Key::<rind::aead::ChaCha20Poly1305>::new(&k);
             let t = key
-                .seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(n), &a, &mut c)
+                .seal_in_place_separate_tag(
+                    rind::aead::Nonce::assume_unique_for_key(n),
+                    &[&a],
+                    &mut c,
+                )
                 .unwrap();
             aead_random(run, op, &k, &n, &a, &m, &c, t.as_ref());
         }
@@ -981,18 +979,17 @@ fn chacha_random(run: &mut Run) {
 fn xchacha_seal(k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24], Vec<u8>) {
     let mut c = msg.to_vec();
     let n = rind::aead::RandomizedNonceKey::new(k)
-        .seal_in_place_append_tag(aad, &mut c)
+        .seal_in_place_append_tag(&[aad], &mut c)
         .unwrap();
     (n.as_ref().try_into().unwrap(), c)
 }
 
 fn hp_chacha_random(run: &mut Run) {
     for _ in 0..run.random {
-        let k = run.rng.bytes(32);
+        let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
         let s: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-        let mask = rind::aead::quic::HeaderProtectionKey::new(&rind::aead::quic::CHACHA20, &k)
-            .unwrap()
-            .mask(&s);
+        let mask =
+            rind::aead::quic::HeaderProtectionKey::<rind::aead::ChaCha20Poly1305>::new(&k).mask(&s);
         run.check(
             Rind,
             "random",
@@ -1080,16 +1077,15 @@ fn aes_random(run: &mut Run) {
 
 fn hp_aes_random(run: &mut Run) {
     for _ in 0..run.random {
-        let (alg, len) = if run.rng.below(2) == 0 {
-            (&rind::aead::quic::AES_128, 16)
-        } else {
-            (&rind::aead::quic::AES_256, 32)
-        };
+        use rind::aead::quic::HeaderProtectionKey;
+        use rind::aead::{Aes128Gcm, Aes256Gcm};
+        let len = [16, 32][run.rng.below(2)];
         let k = run.rng.bytes(len);
         let s: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-        let mask = rind::aead::quic::HeaderProtectionKey::new(alg, &k)
-            .unwrap()
-            .mask(&s);
+        let mask = match len {
+            16 => HeaderProtectionKey::<Aes128Gcm>::new(k[..].try_into().unwrap()).mask(&s),
+            _ => HeaderProtectionKey::<Aes256Gcm>::new(k[..].try_into().unwrap()).mask(&s),
+        };
         run.check(Rind, "random", &["hp-aes", &hex(&k), &hex(&s)], &hex(&mask));
     }
 }
@@ -1262,21 +1258,29 @@ fn gcm_stream_case(
     from: crate::From,
     StreamInput { key, iv, aad, a, b }: StreamInput<'_>,
 ) {
-    use rind::aead;
-    let algorithm = match key.len() {
-        16 => &aead::AES_128_GCM,
-        24 => &aead::AES_192_GCM,
-        32 => &aead::AES_256_GCM,
-        _ => unreachable!(),
-    };
-    let expanded = aead::Key::new(algorithm, key).unwrap();
-    let mut sealer =
-        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), aad).unwrap();
+    use rind::aead::{Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, Key, Nonce, Sealer};
+    fn seal<A: Algorithm>(
+        key: &A::KeyBytes,
+        iv: [u8; 12],
+        aad: &[u8],
+        pieces: [&mut [u8]; 2],
+    ) -> String {
+        let key = Key::<A>::new(key);
+        let mut sealer = Sealer::new(&key, Nonce::assume_unique_for_key(iv), &[aad]).unwrap();
+        for piece in pieces {
+            sealer.update(piece).unwrap();
+        }
+        hex(sealer.finish().as_ref())
+    }
     let mut ciphertext = [a, b].concat();
     let (first, second) = ciphertext.split_at_mut(a.len());
-    sealer.update(first).unwrap();
-    sealer.update(second).unwrap();
-    let tag = hex(sealer.finish().as_ref());
+    let pieces = [first, second];
+    let tag = match key.len() {
+        16 => seal::<Aes128Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        24 => seal::<Aes192Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        32 => seal::<Aes256Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        _ => unreachable!(),
+    };
     let c = hex(&ciphertext);
     let m = hex(&[a, b].concat());
     // The two AES-NI paths and the composed one each seal and open what
@@ -1305,18 +1309,28 @@ fn gcm_random(run: &mut Run) {
         let a = run.rng.message(100);
         let m = run.rng.message(1000);
         let mut c = m.clone();
-        let key =
-            rind::aead::gcm::Key::new(cipher_alg(k.len()), &k, rind::aead::gcm::TagLength::Full)
-                .unwrap();
-        let t = key
-            .seal_in_place_separate_tag(
-                rind::aead::gcm::Iv::assume_unique_for_key(&iv).unwrap(),
-                &a,
-                &mut c,
-            )
-            .unwrap();
-        aead_random(run, "aes-gcm", &k, &iv, &a, &m, &c, t.as_ref());
+        let t = match k.len() {
+            16 => gcm_seal::<rind::aead::Aes128Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+            24 => gcm_seal::<rind::aead::Aes192Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+            _ => gcm_seal::<rind::aead::Aes256Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+        };
+        aead_random(run, "aes-gcm", &k, &iv, &a, &m, &c, &t);
     }
+}
+
+/// `text` sealed in place under any IV, and its full tag.
+fn gcm_seal<A: rind::aead::gcm::AesGcmAlgorithm>(
+    key: &A::KeyBytes,
+    iv: &[u8],
+    aad: &[u8],
+    text: &mut [u8],
+) -> Vec<u8> {
+    use rind::aead::gcm::{Iv, Key, TagLength};
+    Key::<A>::new(key, TagLength::Full)
+        .seal_in_place_separate_tag(Iv::assume_unique_for_key(iv).unwrap(), &[aad], text)
+        .unwrap()
+        .as_ref()
+        .to_vec()
 }
 
 fn aes_modes(run: &mut Run) {
@@ -3383,18 +3397,19 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
     }
     let ctx = run.rng.message(256);
     let msg = run.rng.message(1000);
-    let sig = key.sign(&ctx, &msg).unwrap();
+    let ctx = rind::ml_dsa::Context::new(&ctx).unwrap();
+    let sig = key.sign(ctx, &msg).unwrap();
     let mut bad = sig.as_ref().to_vec();
     let at = run.rng.below(bad.len());
     bad[at] ^= 1 << run.rng.below(8);
     // The spec must accept rind's signature, and match rind's verdict on
     // the copy with a bit flipped.
-    if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
+    if key.public_key().verify(ctx, &msg, sig.as_ref()).is_err() {
         run.fail(format!(
             "random: rind refused its own ML-DSA-{set} signature"
         ));
     }
-    let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
+    let bad_want = match key.public_key().verify(ctx, &msg, &bad) {
         Ok(()) => "1",
         Err(_) => "0",
     };
@@ -3408,7 +3423,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 &pk,
                 &hex(s),
                 "external",
-                &hex(&ctx),
+                &hex(ctx.as_bytes()),
                 &hex(&msg),
             ],
             want,

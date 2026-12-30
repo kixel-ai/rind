@@ -134,9 +134,9 @@ theorem sha256_finish_with_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.
   unfold mid.sha2.Sha256State.finish_with
   step with sha256_length_spec P s message.len hn (by rw [hml]; omega) as ⟨l, bits, hbits, hl⟩
   simp only [hb.held, bind_ok]
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ as ⟨r, hr⟩
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ hsl as ⟨r, hr⟩
   rw [hr, sha256Finished, hl, pad_bv P message.val bits hP (by rw [hbits, hml]),
     sha256.hash, rind.exec.bytesBE_eq]
@@ -164,9 +164,9 @@ theorem sha256_update_blocks_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha
   -- the nonempty case runs the block function, the empty one does not.
   all_goals first
   | rw [he, bind_ok]
-    -- BEGIN x86_64
+    -- COPY-BEGIN not-armv7
     step with sha256_block_spec hb s.h blk hl as ⟨a, ha⟩
-    -- END x86_64
+    -- COPY-END not-armv7
     -- armv7: step with sha256_block_spec hb s.h blk hl hsl as ⟨a, ha⟩
     step*
     have hi3 : i3.val = blk.length / 64 := by
@@ -216,13 +216,13 @@ theorem sha256_ctx_update_spec (hb : Sha256Blocks) (p : List U8) (c : mid.sha2.S
     (hlen : p.length + bytes.length ≤ maxInput) :
     mid.sha2.Sha256Context.update c bytes ⦃ c' => Sha256Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.sha2.Sha256Context.update
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   step with update_spec (N := 64#usize)
     mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha256Absorbed maxInput Usize.max
     (fun p s b hs hl hb' _ => sha256_update_blocks_spec hb p s b hs hl
       (by unfold maxInput at hb'; omega))
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: step with update_spec (N := 64#usize)
   -- armv7:   mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha256Absorbed maxInput (2 ^ 32 - 1)
   -- armv7:   (fun p s b hs hl hb' hs' => sha256_update_blocks_spec hb p s b hs hl (by omega)
@@ -238,9 +238,9 @@ theorem sha256_ctx_finish_spec (hb : Sha256Blocks) (p : List U8) (c : mid.sha2.S
   step with buffered_spec c.blockwise hu as ⟨m, hm⟩
   have hpl : q.length + m.length = p.length := by
     rw [← hqp]; simp only [Slice.length, hm, List.length_append]
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   have := sha256_finish_with_spec hb q c.state m hq (by unfold maxInput at hlen; omega)
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: have hbuf : m.length < 2 ^ 32 := by
   -- armv7:   have : (c.blockwise.buffer.val.take c.blockwise.used.val).length ≤ 64 := by simp
   -- armv7:   simp only [Slice.length, hm] at this ⊢
@@ -374,7 +374,7 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.initial]
     step with sha256_new_spec as ⟨s, hs⟩
     exact hs
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   update_blocks := fun p s b hs hl hm => by
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.update_blocks]
     step with sha256_update_blocks_spec hb p s b hs hl (by unfold maxInput at hm; omega) as ⟨s', h⟩
@@ -383,7 +383,7 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.finish_with,
       high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID]
     step with sha256_finish_with_spec hb p s m hs (by unfold maxInput at hm; omega) as ⟨r, hr⟩
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: update_blocks := fun p s b hs hl hm hsl => by
   -- armv7:   simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.update_blocks]
   -- armv7:   step with sha256_update_blocks_spec hb p s b hs hl hsl (by unfold maxInput at hm; omega) as ⟨s', h⟩
@@ -404,12 +404,12 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.resume]
     step with sha256_resume_spec p _ hs as ⟨c, hc⟩
     exact hc
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   update := fun p c b hc hm => by
     simp only [high.hash.Sha256Context.Insts.RindHighHashHashContext.update]
     step with sha256_ctx_update_spec hb p c b hc hm as ⟨c', h⟩
     exact h
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: update := fun p c b hc hm hsl => by
   -- armv7:   simp only [high.hash.Sha256Context.Insts.RindHighHashHashContext.update]
   -- armv7:   step with sha256_ctx_update_spec hb p c b hc hsl hm as ⟨c', h⟩
@@ -541,12 +541,12 @@ theorem sha1_ctx_update_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1C
     (hlen : p.length + bytes.length ≤ maxInput) :
     mid.sha1.Sha1Context.update c bytes ⦃ c' => Sha1Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.sha1.Sha1Context.update
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   step with update_spec (N := 64#usize)
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput Usize.max
     (fun p s b hs hl hb' _ => sha1_update_blocks_spec hb p s b hs hl hb')
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: step with update_spec (N := 64#usize)
   -- armv7:   mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput (2 ^ 32 - 1)
   -- armv7:   (fun p s b hs hl hb' hs' => sha1_update_blocks_spec hb p s b hs hl (by omega) hb')
@@ -561,9 +561,9 @@ theorem sha1_ctx_finish_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1C
   step with buffered_spec c.blockwise hu as ⟨m, hm⟩
   have hpl : q.length + m.length = p.length := by
     rw [← hqp]; simp only [Slice.length, hm, List.length_append]
-  -- BEGIN x86_64
+  -- COPY-BEGIN not-armv7
   have := sha1_finish_with_spec hb q c.state m hq (by unfold maxInput at hlen; omega)
-  -- END x86_64
+  -- COPY-END not-armv7
   -- armv7: have hbuf : m.length < 2 ^ 32 := by
   -- armv7:   have : (c.blockwise.buffer.val.take c.blockwise.used.val).length ≤ 64 := by simp
   -- armv7:   simp only [Slice.length, hm] at this ⊢

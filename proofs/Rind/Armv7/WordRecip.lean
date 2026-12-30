@@ -345,9 +345,9 @@ theorem wide_mul_val (x y : U64) :
 theorem neg_mul_bind {β : Type} (b x : U64) (m D : Nat) (hD : b.val * x.val + D = m * 2 ^ 64) (hlt : D < 2 ^ 64)
     (f : U64 → Result β) (P : β → Prop) (h : ∀ d : U64, d.val = D → f d ⦃ P ⦄) :
     (do let p ← lift (core.num.U64.wrapping_mul b x)
-        let d ← core.num.U64.wrapping_neg p
+        let d ← lift (core.num.U64.wrapping_sub 0#u64 p)
         f d) ⦃ P ⦄ := by
-  simp only [lift, bind_ok, core.num.U64.wrapping_neg]
+  simp only [lift, bind_ok, u64_zero_sub]
   apply h
   show (-(core.num.U64.wrapping_mul b x).bv : BitVec 64).toNat = D
   rw [BitVec.toNat_neg, show (core.num.U64.wrapping_mul b x).bv.toNat = b.val * x.val % 2 ^ 64 by
@@ -367,7 +367,7 @@ theorem stage1 (a : U64) (ha : 2 ^ 63 ≤ a.val) (f : U64 → U64 → Result β)
       let i1 ← lift (562949953421311#u64 ^^^ i)
       let x ← i1 >>> 32#i32
       let i2 ← lift (core.num.U64.wrapping_mul b x)
-      let d ← core.num.U64.wrapping_neg i2
+      let d ← lift (core.num.U64.wrapping_sub 0#u64 i2)
       let i3 ← d >>> 49#i32
       let t ← lift (core.num.U64.wrapping_mul i3 i3)
       let i4 ← d >>> 34#i32
@@ -450,7 +450,7 @@ theorem stage2 (b x1 : U64) (hb1 : 2 ^ 47 ≤ b.val) (hb2 : b.val ≤ 2 ^ 48) (s
     (h : ∀ x2 : U64, b.val * x2.val ≤ 2 ^ 80 → (2 ^ 80 - b.val * x2.val) * 10 ^ 8 ≤ 137 * 2 ^ 80 → f x2 ⦃ P ⦄) :
     (do
       let i10 ← lift (core.num.U64.wrapping_mul b x1)
-      let i11 ← core.num.U64.wrapping_neg i10
+      let i11 ← lift (core.num.U64.wrapping_sub 0#u64 i10)
       let i12 ← i11 >>> 24#i32
       let i13 ← lift (core.num.U64.wrapping_mul i12 x1)
       let d2 ← i13 >>> 24#i32
@@ -490,7 +490,7 @@ theorem stage3 (b x2 : U64) (hb1 : 2 ^ 47 + 1 ≤ b.val) (hb2 : b.val ≤ 2 ^ 48
     (h : ∀ x3 : U64, b.val * x3.val ≤ 2 ^ 111 → (2 ^ 111 - b.val * x3.val) * 10 ^ 13 ≤ 19 * 2 ^ 111 → f x3 ⦃ P ⦄) :
     (do
       let i15 ← lift (core.num.U64.wrapping_mul b x2)
-      let i16 ← core.num.U64.wrapping_neg i15
+      let i16 ← lift (core.num.U64.wrapping_sub 0#u64 i15)
       let i17 ← i16 >>> 32#i32
       let i18 ← lift (core.num.U64.wrapping_mul i17 x2)
       let d3 ← i18 >>> 17#i32

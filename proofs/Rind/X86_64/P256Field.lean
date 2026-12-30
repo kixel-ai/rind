@@ -147,12 +147,6 @@ theorem be_slice_to_u64x4_spec (s : Slice U8) :
       if s.length = 32 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val else o = none ⦄ := by
   unfold mid.util.big_endian_slice_to_u64x4
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 theorem be_any_size_32_spec (s : Slice U8) (h : s.length = 32) :
     mid.util.big_endian_slice_any_size_to_u64x4 s ⦃ o =>
@@ -290,24 +284,24 @@ theorem mont_mul_spec (_h : Runs) (a b : mid.p256.FieldElement) (ha : feNat a < 
   unfold mid.p256.FieldElement.mont_mul mid.p256.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN product bound
+-- COPY-BEGIN assembly
   exact a_post (le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha hb)
     (Nat.mul_le_mul_right _ (le_of_lt p256_lt))))
 
--- END product bound
+-- COPY-END assembly
 @[step]
 theorem mont_sqr_spec (_h : Runs) (a : mid.p256.FieldElement) (ha : feNat a < p256) :
     mid.p256.FieldElement.mont_sqr a ⦃ r => feNat r = p256RInv * feNat a ^ 2 % p256 ⦄ := by
   unfold mid.p256.FieldElement.mont_sqr mid.p256.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
--- BEGIN square bound
+-- COPY-BEGIN assembly
   exact a_post (by
     rw [pow_two]
     exact le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha ha)
       (Nat.mul_le_mul_right _ (le_of_lt p256_lt))))
 
--- END square bound
+-- COPY-END assembly
 @[step]
 theorem point_x_spec (pt : mid.p256.AffineMontPoint) :
     mid.p256.AffineMontPoint.x pt ⦃ fe => fe.val = pt.xy.val.take 4 ⦄ := by

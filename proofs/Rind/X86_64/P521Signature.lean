@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 The `p521_ecdsa_*` theorems state what the signature API's `ecdsa` module
 returns for `P521_SHA512_FIXED`, and verifies for `P521_SHA512_ASN1`, whose
-DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA,
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec.Nist`'s ECDSA,
 through the dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-512 as
 `Rind.X86_64.Sha512` states it. A signing key checks its public key as
 `Rind.X86_64.P521KeyCheck` states. The proof is `Rind.X86_64.P384Signature`'s
@@ -592,11 +592,11 @@ in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
 theorem p521_ecdsa_sign (h : Runs)
     (hfill : getrandom.Returns 16#usize)
--- BEGIN vg
--- BEGIN x86_64
+-- COPY-BEGIN assembly
+-- COPY-BEGIN x86_64
     (hmac : RunsHmac512)
--- END x86_64
--- END vg
+-- COPY-END x86_64
+-- COPY-END assembly
   -- aarch64: (hsha : RunsSha512)
   -- armv7: (hsha : RunsSha512)
     (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
@@ -609,12 +609,12 @@ theorem p521_ecdsa_sign (h : Runs)
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
--- BEGIN vg
--- BEGIN x86_64
+-- COPY-BEGIN assembly
+-- COPY-BEGIN x86_64
   have hsha := hmac.sha512
   have hdrbg := drbg_sha512 hmac
--- END x86_64
--- END vg
+-- COPY-END x86_64
+-- COPY-END assembly
   -- aarch64: have hdrbg := drbg_sha512 hsha
   -- armv7: have hdrbg := drbg_sha512 hsha
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha512_spec hsha msg hm

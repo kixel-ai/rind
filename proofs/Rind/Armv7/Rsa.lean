@@ -1,7 +1,7 @@
 module
 public import Rind.PanicFree
 public import Rind.Armv7.Mont -- So `admin/lean-modules` sees this edge.
-public import Rind.Armv7.RsaDispatch
+public import Rind.Armv7.RsaApi
 public import Rind.Armv7.RsaLoad
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa
@@ -109,9 +109,13 @@ theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks
     (message signature : Slice U8) (hm : message.length ≤ maxInput) (hm32 : message.length < 2 ^ 32) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha256 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
       signature) :=
   ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk message signature hm hm32),
+    fun salt => .of_spec (rsa_pss_sha256_salt_verify_spec h hb pk N E hk salt message signature hm hm32),
     .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk message signature hm hm32)⟩
 
 theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
@@ -121,16 +125,22 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
       signature) :=
-  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk message signature hm hm32),
-    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk message signature hm hm32)⟩
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk message signature hm hm32),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk message signature hm hm32)⟩
 
 theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
     (message signature : Slice U8) (hm : message.length ≤ maxInput) (hm32 : message.length < 2 ^ 32) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha384 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha512 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
@@ -140,7 +150,9 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA512 message signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk message signature hm hm32),
+    fun salt => .of_spec (rsa_pss_sha384_salt_verify_spec h hs pk N E hk salt message signature hm hm32),
     .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk message signature hm hm32),
+    fun salt => .of_spec (rsa_pss_sha512_salt_verify_spec h hs pk N E hk salt message signature hm hm32),
     .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk message signature hm hm32),
     .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk message signature hm hm32),
     .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk message signature hm hm32),

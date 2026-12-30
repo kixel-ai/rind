@@ -1,0 +1,1 @@
+The weekly `bench` workflow times x86_64 on Azure’s Xeon 6973P-C and aarch64 on Azure’s Cobalt 200. Earlier snapshots and branch runs use GitHub-hosted runners. Each tier limits the CPU features available to the libraries as specified in `bench.yml`.

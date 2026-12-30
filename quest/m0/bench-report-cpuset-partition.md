@@ -24,7 +24,7 @@ Culprit PR: [kixel-ai/rind#1103](https://github.com/kixel-ai/rind/pull/1103) (`8
 
 ### Implementation steps
 
-Keep diffs tightly localized to `admin/bench-report` lines 595–728 and `run()`'s reservation setup to avoid merge conflicts with open PRs touching other parts of `admin/bench-report`. Note that `.github/CODEOWNERS:30` owns `/admin/bench-report @kixelated`, so the implementation PR will require `@kixelated` review per `CONTRIBUTING.md#signed-foundations` (and should record `quest pr caused-by` against PR [#1103](https://github.com/kixel-ai/rind/pull/1103)).
+Keep diffs tightly localized to `admin/bench-report` lines 595–728 and `run()`’s reservation setup to avoid merge conflicts with other work on `admin/bench-report`. Record `quest pr caused-by` against PR [#1103](https://github.com/kixel-ai/rind/pull/1103).
 
 1. **Intersect candidates with `/sys/fs/cgroup/cpuset.cpus.effective`:**
    - Add a helper reading `/sys/fs/cgroup/cpuset.cpus.effective` via `parse_cpu_list(...)` (falling back or failing clearly if absent/unreadable on Linux).

@@ -33,7 +33,7 @@ theorem rsaz_1024_red2norm_avx2 :
     Returns {} RsazRed2Norm.prog rsaz_red2norm.PreAny
       (fun s t => rsaz_red2norm.Post s t (s.vg.gpr .rdi) (s.vg.gpr .rsi)) :=
   returns (by decide +kernel) rfl ⟨fun _ ⟨a, b, h⟩ => ⟨a, b, { h with }⟩, fun _ h => { h with }⟩
-    (start := rsazStart [⟨1024, 288⟩] [⟨0, 128⟩])
+    (start := rsazStart [⟨1024, 320⟩] [⟨0, 128⟩])
     ⟨⟨0, 1024, rfl, rfl, by decide, by decide, .inl (by decide), .head _, .head _, by decide +kernel⟩,
       by decide +kernel⟩ (leaf rfl) (by decide +kernel)
     (fun s ⟨norm, red, h⟩ =>

@@ -1,4 +1,4 @@
-## HOL Light proofs
+# HOL Light proofs
 
 `hol-light/<arch>/` holds rind's own [HOL Light](https://hol-light.github.io/)
 proofs of the `asm!` blocks it runs, for routines whose published proofs do
@@ -22,13 +22,14 @@ those proofs and the proofs that load them, and `admin/prove --fast hol-light
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
-### Replayed upstream proofs
+## Replayed upstream proofs
 
 `admin/prove hol-light` also runs the s2n-bignum proof of every upstream
-theorem a ✓ in `benchmarks/verified.toml` reaches, so none rests on
-upstream's CI alone. `admin/hol_replays.py` finds them through the axioms each
-theorem's `#print axioms` guard or `#bv_axioms` pin in
-`Rind/<Arch>/Axioms.lean` lists. Each
+theorem a ✓ in `benchmarks/verified/` reaches, so none rests on
+upstream's CI alone. `admin/hol_replays.py` reads each theorem's
+`hol_axioms` in `benchmarks/lean-proofs/`. Kernel replay follows the
+compiled proof and statement to the generated axioms and records their
+fully qualified names. It omits the field for an empty set. Each
 proof file is one more proof of its target, `upstream_<file>`, over the fork's
 files and the objects assembled from its sources. The run translates the
 theorem it proved to Lean and fails unless that is the committed axiom.
@@ -49,7 +50,7 @@ file the proof reads or the dev shell changes. Only the fork's proofs can run
 this way, so a ✓ that reached one of mlkem-native's, as none does, would be
 refused.
 
-### Axioms generated from HOL Light
+## Axioms generated from HOL Light
 
 `admin/hol-axioms` restates each HOL Light theorem about a routine as a Lean
 axiom about its Rust wrapper, in `Rind/<Arch>/Generated/`. Its docstring gives
@@ -70,11 +71,11 @@ fails if a committed axiom differs. What this trusts:
 proofs. To refresh it, run `admin/prove hol-light <arch>` for every cited proof,
 then copy `.tmp/prove/hol-light/<arch>-statements.json` over it.
 
-### Developing a proof
+## Developing a proof
 
 To develop one of rind's, `sh/subshell.sh hol-light -- admin/prove session
-<arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
-loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
+<arch> [<file>]` starts a HOL Light session, on x86_64 Linux, in which a
+proof loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
 load path, in the directory
 holding the object code the proofs read. Given a file, such as

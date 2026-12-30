@@ -1,12 +1,12 @@
 module
-public import Rind.Core
+public import Rind.Core.Basic
 public import Rind.Der.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The functions the DER translation, `Rind.Der.Funs`, leaves opaque: the
-encoding methods and encoded lengths of the `Type` impls it reaches, and their `Debug` impls, which no decoding calls. `Rind.Core`
+encoding methods and encoded lengths of the `Type` impls it reaches, and their `Debug` impls, which no decoding calls. `Rind.Core.Basic`
 models the standard library the decoding calls. -/
 
 namespace rind.der
@@ -52,7 +52,7 @@ opaque high.asn1.pkix.EcdsaSigValue.Insts.CoreFmtDebug.fmt :
 
 /-- `core::option::Option<T>`'s derived `Debug`. -/
 opaque core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type} (fmtDebugInst : core.fmt.Debug T) :
+  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
   Option T → core.fmt.Formatter → Result ((core.result.Result Unit
     core.fmt.Error) × core.fmt.Formatter)
 
@@ -75,32 +75,6 @@ opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt
   :
   high.asn1.pkix.RSAPublicKey → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- `OneAsymmetricKey`'s `Type::encoded_len`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.pkix.OneAsymmetricKey → Result Std.Usize
-
-/-- `OneAsymmetricKey`'s `Type::encode_with_tag`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.pkix.OneAsymmetricKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `SetOf`'s `Type::encoded_len`. -/
-opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.SetOf → Result Std.Usize
-
-/-- `SetOf`'s `Type::encode_with_tag`. -/
-opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.SetOf → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `SetOf`'s derived `Debug`. -/
-opaque high.asn1.SetOf.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.SetOf → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
 
 /-- `BitString`'s `Type::encoded_len`. -/
 opaque high.asn1.BitString.Insts.RindHighAsn1Type.encoded_len
@@ -224,28 +198,6 @@ opaque high.asn1.Any.Insts.CoreFmtDebug.fmt
 opaque high.asn1.pkix.AlgorithmIdentifier.Insts.CoreFmtDebug.fmt
   :
   high.asn1.pkix.AlgorithmIdentifier → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- `Pkcs8Version`'s `Type::encoded_len`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encoded_len
-  : high.asn1.pkix.Pkcs8Version → Result Std.Usize
-
-/-- `Pkcs8Version`'s `Type::encode_with_tag`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encode_with_tag
-  :
-  high.asn1.pkix.Pkcs8Version → Slice Std.U8 → Std.Usize → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
-
-/-- `Pkcs8Version`'s derived `Debug`. -/
-opaque high.asn1.pkix.Pkcs8Version.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.pkix.Pkcs8Version → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- `OneAsymmetricKey`'s derived `Debug`. -/
-opaque high.asn1.pkix.OneAsymmetricKey.Insts.CoreFmtDebug.fmt
-  :
-  high.asn1.pkix.OneAsymmetricKey → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- `EcPrivateKey`'s `Type::encoded_len`. -/

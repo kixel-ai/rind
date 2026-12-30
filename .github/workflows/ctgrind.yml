@@ -1,17 +1,33 @@
 name: ctgrind
 
-# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
+# nightly.yml and weekly.yml call it: see CONTRIBUTING.md, "Scheduled
+# workflows". Nightly runs valgrind and BINSEC on what native Linux x86_64 and
+# aarch64 ship; weekly runs the rest, such as the denied CPU tiers, the
+# emulated targets, and the other build profiles.
 on:
   workflow_call:
     inputs:
       called:
         type: boolean
         default: true
-  # A dispatch runs every job the weekly run does, unless `jobs` names some,
+      ref:
+        description: Commit to test; empty tests the run's own.
+        type: string
+        default: ""
+      tier:
+        description: Legs to run, nightly or weekly for that schedule's share, or full for all.
+        type: string
+        default: full
+  # A dispatch runs every job of its tier, unless `jobs` names some,
   # such as `-f jobs='x86_64-sde:rest armv7:no-neon'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
     inputs:
+      tier:
+        description: Legs to run where `jobs` names none
+        type: choice
+        default: full
+        options: [full, nightly, weekly]
       jobs:
         description: Job IDs to run, space-separated, each optionally narrowed to rows as `job:value,...`; empty runs all
         type: string
@@ -96,7 +112,7 @@ jobs:
   # are what ships.
   build:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'weekly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
     strategy:
       # One row's failure would cancel the others and hide theirs.
       fail-fast: false
@@ -112,6 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -144,7 +161,7 @@ jobs:
   x86_64-portable:
     name: x86_64-portable (${{ matrix.cpu }})
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -164,6 +181,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -186,7 +204,7 @@ jobs:
   portable:
     name: portable (${{ matrix.limb }}-bit limbs)
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,6 +215,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -213,12 +232,13 @@ jobs:
   # instead. This builds the tests once for every shard.
   x86_64-sde-build:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -240,7 +260,7 @@ jobs:
   x86_64-sde:
     name: x86_64-sde (${{ matrix.shard }})
     needs: [select, x86_64-sde-build]
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -251,6 +271,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -270,12 +291,13 @@ jobs:
   # without it run. The denial takes `--cfg rind_cpu_disable`, as above.
   aarch64-portable:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -310,7 +332,7 @@ jobs:
   armv7:
     name: armv7 (${{ matrix.suite }})
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
       # One suite's failure says nothing about the others.
       fail-fast: false
@@ -329,6 +351,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Install stable toolchain
@@ -372,7 +395,7 @@ jobs:
   # differs, which valgrind's armhf build cannot load.
   armv6:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     steps:
@@ -385,6 +408,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -411,12 +435,13 @@ jobs:
   # runner that executes AArch32.
   thumbv6m:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -429,12 +454,13 @@ jobs:
   # instead, as `x86_64-sde` does with SDE.
   armv7-qemu:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -451,12 +477,13 @@ jobs:
   # whether the tag matched.
   aarch64-qemu:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -472,12 +499,13 @@ jobs:
   portable-qemu:
     name: portable-qemu (i686)
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -499,12 +527,16 @@ jobs:
       fail-fast: false
       matrix:
         backend: [x86_64, portable, aarch64]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
+        exclude: >-
+          ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec ||
+          fromJSON(needs.select.result == 'skipped' && inputs.tier == 'nightly' && '[{"backend": "portable"}]' ||
+          needs.select.result == 'skipped' && inputs.tier == 'weekly' && '[{"backend": "x86_64"}, {"backend": "aarch64"}]' || '[]') }}
     runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -530,7 +562,7 @@ jobs:
   profile:
     name: profile (${{ matrix.profile }})
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -545,6 +577,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix

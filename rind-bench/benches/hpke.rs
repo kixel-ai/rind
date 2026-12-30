@@ -61,7 +61,8 @@ fn interop() {
     let private_key = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
     let rind_public = private_key.public_key().as_ref().to_vec();
     let rind_open = |enc: &[u8], mut ciphertext: Vec<u8>| {
-        let mut recipient = Recipient::new(rind_suite(), &private_key, enc, INFO).unwrap();
+        let enc = rind::hpke::EncapsulatedKey::from_bytes(&DHKEM_X25519_HKDF_SHA256, enc).unwrap();
+        let mut recipient = Recipient::new(rind_suite(), &private_key, &enc, INFO).unwrap();
         assert_eq!(
             recipient.open_in_place(AAD, &mut ciphertext).unwrap(),
             MESSAGE
@@ -132,7 +133,10 @@ mod hpke_x25519_setup_sender {
 
     #[bench(setup = rind_input)]
     fn rind(private_key: &Dit<rind::hpke::PrivateKey>) {
-        black_box(rind::hpke::Sender::new(rind_suite(), private_key.public_key(), INFO).unwrap());
+        let (enc, sender) =
+            rind::hpke::Sender::new(rind_suite(), private_key.public_key(), INFO).unwrap();
+        black_box(enc.as_ref());
+        black_box(sender);
     }
 
     fn rustcrypto_input() -> <RcKem as hpke::Kem>::PublicKey {
@@ -177,9 +181,7 @@ mod hpke_x25519_setup_recipient {
     #[bench(setup = rind_input)]
     fn rind(input: &Dit<(rind::hpke::PrivateKey, rind::hpke::EncapsulatedKey)>) {
         let (private_key, enc) = &**input;
-        black_box(
-            rind::hpke::Recipient::new(rind_suite(), private_key, enc.as_ref(), INFO).unwrap(),
-        );
+        black_box(rind::hpke::Recipient::new(rind_suite(), private_key, enc, INFO).unwrap());
     }
 
     fn rustcrypto_input() -> (
@@ -316,8 +318,7 @@ mod hpke_x25519_aes128_gcm_open {
         sender
             .seal_in_place_append_tag(AAD, &mut ciphertext)
             .unwrap();
-        let recipient =
-            rind::hpke::Recipient::new(rind_suite(), &private_key, enc.as_ref(), INFO).unwrap();
+        let recipient = rind::hpke::Recipient::new(rind_suite(), &private_key, &enc, INFO).unwrap();
         (rind::cpu::Dit::hold(), recipient, ciphertext)
     }
 

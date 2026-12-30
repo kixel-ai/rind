@@ -41,7 +41,7 @@ def gX : Nat := 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2
 /-- `g_y`. -/
 def gY : Nat := 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5
 
-/-- HACL*'s constants are the ones `Rind.Spec` states its P-256 group over. -/
+/-- HACL*'s constants are the ones `Rind.Spec.Nist` states its P-256 group over. -/
 theorem constants_eq : prime = p256 ∧ order = n256 ∧ bCoeff = b256 ∧ p256G = some (gX, gY) := by
   simp only [prime, p256, order, n256, bCoeff, b256, p256G, gX, gY]; decide
 
@@ -124,7 +124,7 @@ namespace rind.spec.hacl
 open rind.spec
 
 /-- For a private key in [1, n), as `SigningKeyOf` holds of every loaded key,
-HACL*'s signature is `Rind.Spec`'s for a nonce in [1, n) whose r and s are
+HACL*'s signature is `Rind.Spec.Nist`'s for a nonce in [1, n) whose r and s are
 nonzero: exactly what the P-256 signing proofs show of every signature rind
 returns. -/
 theorem ecdsaSign_some_iff (d k e r s : Nat) (hd : 0 < d) (hdn : d < n256) :
@@ -348,7 +348,7 @@ namespace rind.spec.hacl
 open Aeneas Aeneas.Std
 open rind.spec rind.hacl
 
-/-! ## HACL*'s bytes are `Rind.Spec`'s -/
+/-! ## HACL*'s bytes are `Rind.Spec.Nist`'s -/
 
 /-- Rust's bytes as HACL*'s. -/
 abbrev bytes (b : List U8) : List (BitVec 8) := b.map (·.bv)
@@ -400,7 +400,7 @@ theorem natToIntseqBe_beNat (b : List U8) (k : Nat) (h : b.length = k) :
   have := natTo_natFrom (bytes b)
   rwa [natFromIntseqBe_bytes, List.length_map, h] at this
 
-/-! ## HACL*'s affine points are `Rind.Spec`'s -/
+/-! ## HACL*'s affine points are `Rind.Spec.Nist`'s -/
 
 theorem curveRhs (x : Nat) :
     fadd (fadd (fmul (fmul x x) x) (fmul aCoeff x)) bCoeff = (x ^ 3 + (p256 - 3) * x + b256) % p256 := by

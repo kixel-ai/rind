@@ -483,23 +483,20 @@ theorem cbd3_write_spec (sigma : Std.Array U8 32#usize) (first : ℕ) (done coun
       step as ⟨poly, hpoly⟩
       have hsal : (Slice.len sa).val = sa.length := by rw [Slice.len_val]
       have hsbl : (Slice.len sb).val = sb.length := by rw [Slice.len_val]
-      have h192 : ∀ x : Std.Array U8 272#usize, (192#usize : Usize).val ≤ (Array.to_slice x).length := fun x => by
-        simp [Slice.length, x.property]
       split
       · rename_i hlt'
         step as ⟨x, hx⟩
-        simp only [lift, bind_ok, core.slice.Slice.first_chunk, h192 x, ↓reduceDIte, core.option.Option.unwrap,
-          Result.ofOption]
+        rw [rind.Loop.take_array (by simp)]
         step as ⟨mp, back, hmp, hback⟩
         step with sample_cbd3_spec (η := η₃) rfl _ mp as ⟨mp1, hmp1⟩
         have hpt : Holds (-3) 3 256 mp1.val (cbd η₃ sigma (first + poly.val)) := by
-          have hal : (Array.to_slice x).val.length = 272 := by simp [x.property]
-          have hp := prf_eq (η := η₃) sigma (first + poly.val) ((Array.to_slice x).val.take 192)
+          have hal : x.val.length = 272 := x.property
+          have hp := prf_eq (η := η₃) sigma (first + poly.val) (x.val.take 192)
             (by rw [List.length_take, hal]; rfl)
             (by
-              rw [Std.Array.val_to_slice, hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
+              rw [hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
               exact hs _ (by omega))
-          simp only [Std.Array.from_val] at hmp1
+          simp only [Std.Array.from_val, show (192#usize : Usize).val = 192 from rfl] at hmp1
           unfold cbd
           rw [← hp]
           exact hmp1
@@ -533,19 +530,18 @@ theorem cbd3_write_spec (sigma : Std.Array U8 32#usize) (first : ℕ) (done coun
             have : poly.val < i3.val := hlt2
             omega
           step as ⟨x, hx⟩
-          simp only [lift, bind_ok, core.slice.Slice.first_chunk, h192 x, ↓reduceDIte, core.option.Option.unwrap,
-            Result.ofOption]
+          rw [rind.Loop.take_array (by simp)]
           step as ⟨i5, hi5⟩
           step as ⟨mp, back, hmp, hback⟩
           step with sample_cbd3_spec (η := η₃) rfl _ mp as ⟨mp1, hmp1⟩
           have hpt : Holds (-3) 3 256 mp1.val (cbd η₃ sigma (first + poly.val)) := by
-            have hal : (Array.to_slice x).val.length = 272 := by simp [x.property]
-            have hp := prf_eq (η := η₃) sigma (first + poly.val) ((Array.to_slice x).val.take 192)
+            have hal : x.val.length = 272 := x.property
+            have hp := prf_eq (η := η₃) sigma (first + poly.val) (x.val.take 192)
               (by rw [List.length_take, hal]; rfl)
               (by
-                rw [Std.Array.val_to_slice, hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
+                rw [hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
                 exact hs _ (by omega))
-            simp only [Std.Array.from_val] at hmp1
+            simp only [Std.Array.from_val, show (192#usize : Usize).val = 192 from rfl] at hmp1
             unfold cbd
             rw [← hp]
             exact hmp1
@@ -574,20 +570,19 @@ theorem cbd3_write_spec (sigma : Std.Array U8 32#usize) (first : ℕ) (done coun
             have : ¬ poly.val < i3.val := hge2
             omega
           step as ⟨x, hx⟩
-          simp only [lift, bind_ok, core.slice.Slice.first_chunk, h192 x, ↓reduceDIte, core.option.Option.unwrap,
-            Result.ofOption]
+          rw [rind.Loop.take_array (by simp)]
           step as ⟨i5, hi5⟩
           step as ⟨i7, hi7⟩
           step as ⟨mp, back, hmp, hback⟩
           step with sample_cbd3_spec (η := η₃) rfl _ mp as ⟨mp1, hmp1⟩
           have hpt : Holds (-3) 3 256 mp1.val (cbd η₃ sigma (first + poly.val)) := by
-            have hal : (Array.to_slice x).val.length = 272 := by simp [x.property]
-            have hp := prf_eq (η := η₃) sigma (first + poly.val) ((Array.to_slice x).val.take 192)
+            have hal : x.val.length = 272 := x.property
+            have hp := prf_eq (η := η₃) sigma (first + poly.val) (x.val.take 192)
               (by rw [List.length_take, hal]; rfl)
               (by
-                rw [Std.Array.val_to_slice, hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
+                rw [hx, ← getElem!_pos, bv, List.map_take, ← bv, hpoly, ← Nat.add_assoc]
                 exact hs _ (by omega))
-            simp only [Std.Array.from_val] at hmp1
+            simp only [Std.Array.from_val, show (192#usize : Usize).val = 192 from rfl] at hmp1
             unfold cbd
             rw [← hp]
             exact hmp1
@@ -723,7 +718,7 @@ theorem sample_poly_cbd_spec (h : RunsSha3) (eta : Usize) (η : Η) (B : ℕ) (h
         step with cbd3_inputs_spec sigma n count (by omega) (by omega) { start := 0#usize, «end» := count } rfl rfl
           as ⟨inputs, hin⟩
         step as ⟨s, hsv, hsl⟩
-        step with shake8x_new_spec 136#usize (by decide) (LEN := 33#usize) (by decide) s ⟨by omega, by omega⟩
+        step with shake8x_new_spec h 136#usize (by decide) (LEN := 33#usize) (by decide) s ⟨by omega, by omega⟩
           as ⟨x, hxl, hx⟩
         apply WP.spec_bind (shake8x_squeeze_spec h (N := 272#usize) (by decide) (by decide) x _ 0 hx _)
         rintro ⟨x', samples⟩ ⟨-, -, hsq⟩

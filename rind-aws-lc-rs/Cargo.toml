@@ -86,20 +86,17 @@ dev-tests-only = []
 legacy-des = []
 non-fips = ["aws-lc-sys"]
 prebuilt-nasm = []
-ring-io = ["alloc"]
-ring-sig-verify = []
+ring-io = ["dep:untrusted", "alloc"]
+ring-sig-verify = ["dep:untrusted"]
 test_logging = []
 unstable = []
 
 [dependencies]
-rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
-untrusted = "0.7.1"
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+untrusted = { version = "0.7.1", optional = true }
 zeroize = "1.9"
 
 [dev-dependencies]
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does; otherwise they build as no-ops.
-crabgrind = { version = "0.4", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
 # RustCrypto's ECDH, the differential reference that shares no code with rind.
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }

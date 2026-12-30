@@ -10,7 +10,6 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64
 
 theorem vg_hmac_sha384_init_avx512_runs : vg_hmac_sha384_init_avx512_exec := by
-  intro s hp
   have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_hmac_sha384_init_avx512" =
       some vg_hmac_sha384_init_avx512_code := rfl
   have code := Option.some.inj (rind.vg.x86_64.vg_hmac_sha384_init_avx512.printed.symm.trans printed)
@@ -21,10 +20,9 @@ theorem vg_hmac_sha384_init_avx512_runs : vg_hmac_sha384_init_avx512_exec := by
     rfl
   have run := rind.vg.x86_64.vg_hmac_sha384_init_avx512.functional
   rw [code, contract] at run
-  exact run s hp
+  exact .of run (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem vg_hmac_sha512_init_avx512_runs : vg_hmac_sha512_init_avx512_exec := by
-  intro s hp
   have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_hmac_sha512_init_avx512" =
       some vg_hmac_sha512_init_avx512_code := rfl
   have code := Option.some.inj (rind.vg.x86_64.vg_hmac_sha512_init_avx512.printed.symm.trans printed)
@@ -35,7 +33,7 @@ theorem vg_hmac_sha512_init_avx512_runs : vg_hmac_sha512_init_avx512_exec := by
     rfl
   have run := rind.vg.x86_64.vg_hmac_sha512_init_avx512.functional
   rw [code, contract] at run
-  exact run s hp
+  exact .of run (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem hmacVg : RunsHmacVg := hmac_vg_spec vg_hmac_sha384_init_avx512_runs vg_hmac_sha512_init_avx512_runs
 

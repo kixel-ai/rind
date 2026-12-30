@@ -1,5 +1,9 @@
 module
 public import Rind.X86_64.Rsa.AssemblyExternal
+
+-- quote: rind/src/low/generic/wait_once.rs|    pub(crate) const fn new(placeholder: T)
+-- quote: rind/src/low/x86_64/rsaz.rs|fn storage_crosses_page(
+
 @[expose] public section
 
 /-! The functions the x86_64 RSA translation leaves opaque, which it reaches
@@ -12,6 +16,22 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 namespace rind.x86_64.rsa
+
+/-- `WaitOnce::new`, an empty cell holding `placeholder`:
+
+```rust
+    pub(crate) const fn new(placeholder: T) -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: UnsafeCell::new(placeholder),
+        }
+    }
+
+```
+-/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
 
 /- The encoder's Type instances carry Debug, which encoding never calls. -/
 opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :

@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Exercise admin/lean_copies.py's markers, rules, and checks on manifests of their own."""
+
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import git_env
+
+git_env.clear()
+sys.dont_write_bytecode = True
+
+import lean_copies
+from lean_copies import CopyError, Manifest
+
+ROOT = Path(__file__).resolve().parents[1]
+LAKEFILE = f'name = "proofs"\n[[lean_lib]]\nname = "{lean_copies.LIBRARY}"\nsrcDir = ".generated"\nglobs = [\n]\n'
+SOURCE = "module\nnamespace rind.x86_64\ntheorem a : True := trivial\nend rind.x86_64\n"
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.write("proofs/lakefile.toml", LAKEFILE)
+
+    def write(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text)
+
+    def made(self, manifest, **sources):
+        """A manifest over sources, each named by its path under proofs/Rind/ with `__` for `/`."""
+        self.write("proofs/copies.toml", manifest)
+        for name, text in sources.items():
+            self.write(f"proofs/Rind/{name.replace('__', '/')}.lean", text)
+        return Manifest(self.root)
+
+    def copy(self, source, rule="", to="Aarch64", more=""):
+        """What a rule makes of X86_64's `A`, once the whole manifest passes its checks."""
+        made = self.made(f'{more}\n[[copy]]\nfrom = "X86_64"\nto = "{to}"\nmodules = ["A"]\n{rule}\n', X86_64__A=source)
+        made.check()
+        return made.render(f"Rind.{to}.A")
+
+    def refused(self, message, *args, **kwargs):
+        with self.assertRaisesRegex(CopyError, message):
+            self.copy(*args, **kwargs)
+
+
+class Markers(Fixture):
+    def test_keeps_what_the_target_has(self):
+        source = ("-- COPY-BEGIN x86_64\nintel\n-- COPY-END x86_64\n/- COPY-BEGIN aarch64: why\narm\nCOPY-END aarch64 -/\n"
+                  "-- aarch64: line\n-- armv7: other\nf /- aarch64: x -/ y\nf /- x86_64 -/ g /- end -/ h\nboth\n")
+        self.assertEqual(self.copy(source), "-- COPY-BEGIN aarch64: why\narm\n-- COPY-END aarch64\n"
+                                            "line\n-- armv7: other\nf x y\nf h\nboth\n")
+
+    def test_a_tag_names_several_targets(self):
+        tags = '[tags]\nsigning = ["X86_64", "Aarch64"]\n'
+        source = "-- COPY-BEGIN signing\nsign\n-- COPY-END signing\n-- not-x86_64: rest\n"
+        self.assertIn("sign\n", self.copy(source, more=tags))
+        self.assertEqual(self.copy(source, more=tags, to="Mcu"), "rest\n")
+
+    def test_a_section_inside_another_follows_its_own_tag(self):
+        source = "-- COPY-BEGIN not-mcu\na\n-- COPY-BEGIN x86_64\nb\n-- COPY-END x86_64\n-- COPY-END not-mcu\nc\n"
+        self.assertEqual(self.copy(source, to="Mcu"), "c\n")
+        dormant = "/- COPY-BEGIN aarch64\na\n-- aarch64: b\nCOPY-END aarch64 -/\n"
+        self.assertEqual(self.copy(dormant), "-- COPY-BEGIN aarch64\na\nb\n-- COPY-END aarch64\n")
+
+    def test_refuses_a_marker_that_says_nothing_definite(self):
+        for message, source in [
+            (r"A.lean:2: COPY-BEGIN x86_64 is never closed", "a\n-- COPY-BEGIN x86_64\nb\n"),
+            (r"A.lean:1: COPY-END x86_64 without a COPY-BEGIN", "-- COPY-END x86_64\n"),
+            (r"A.lean:3: COPY-END armv7 closes COPY-BEGIN x86_64 \(.*A.lean:1\)", "-- COPY-BEGIN x86_64\na\n-- COPY-END armv7\n"),
+            (r"A.lean:3: COPY-END x86_64 must be written `-- COPY-END x86_64`", "-- COPY-BEGIN x86_64\na\nCOPY-END x86_64 -/\n"),
+            (r"A.lean:3: COPY-END armv7 must be written `COPY-END armv7 -/`", "/- COPY-BEGIN armv7\na\n-- COPY-END armv7\n"),
+            # The remark's colon, the tag's case, and the markers from before `COPY-`.
+            (r"malformed copy marker", "-- COPY-BEGIN x86_64 why\na\n-- COPY-END x86_64\n"),
+            (r"malformed copy marker", "-- COPY-BEGIN X86_64\na\n-- COPY-END X86_64\n"),
+            (r"malformed copy marker", "--COPY-BEGIN x86_64\na\n--COPY-END x86_64\n"),
+            (r"malformed copy marker", "-- BEGIN x86_64\na\n-- END x86_64\n"),
+            (r"and its `/- end -/` do not match", "f /- x86_64 -/ g\n"),
+            (r"and its `/- end -/` do not match", "f g /- end -/\n"),
+            # A section that is live, or not, where its own file says otherwise.
+            (r"X86_64 lacks `aarch64`, so its text must be a comment", "-- COPY-BEGIN aarch64\na\n-- COPY-END aarch64\n"),
+            (r"X86_64 has `x86_64`, so its text must not be a comment", "-- x86_64: a\n"),
+            (r"no rule names its section `poin-ts`", "-- COPY-BEGIN poin-ts\na\n-- COPY-END poin-ts\n"),
+        ]:
+            with self.subTest(source=source):
+                self.refused(message, source)
+
+    def test_reports_every_bad_file_at_once(self):
+        made = self.made("", X86_64__A="-- COPY-BEGIN x86_64\n", X86_64__B="-- COPY-END x86_64\n")
+        with self.assertRaisesRegex(CopyError, r"A\.lean:1.*\n.*B\.lean:1"):
+            made.check()
+
+    def test_prose_is_no_marker(self):
+        source = "/-- `BEGIN` and END of a buffer: x86_64 -/\n-- The END of it.\n-- Note: prose\n"
+        self.assertEqual(self.copy(source), source.replace("x86_64", "aarch64"))
+
+
+class Rules(Fixture):
+    def test_renames_the_target(self):
+        self.assertEqual(self.copy("import Rind.X86_64.B\nnamespace rind.x86_64\n"), "import Rind.Aarch64.B\nnamespace rind.aarch64\n")
+
+    def test_cuts_named_sections(self):
+        source = "a\n-- COPY-BEGIN points\nb\n-- COPY-END points\nc\n"
+        self.assertEqual(self.copy(source, 'drop = ["points"]'), "a\nc\n")
+        self.assertEqual(self.copy(source, 'only = ["points"]\nhead = "import Rind.{To}.B\\n"\ntail = "end\\n"'), "import Rind.Aarch64.B\nb\nend\n")
+
+    def test_omits_a_declaration_with_its_docstring(self):
+        source = "def a := 1\n\n/-- Two\nlines. -/\n@[simp] theorem b : True :=\n  trivial\n\ntheorem b.c : True := trivial\n"
+        self.assertEqual(self.copy(source, 'omit = ["b"]'), "def a := 1\n\ntheorem b.c : True := trivial\n")
+
+    def test_edits_in_order(self):
+        source = "theorem a : f x := g\n\ntheorem b : f x := g\nopen f\nh\n"
+        edits = """use = ["shared"]
+edits = [
+  { in = "b", text = "f x", with = "f (y)" },
+  { on = '^open ', find = '\\bf$', with = '\\g<0> {To}' },
+  { delete = 'h' },
+  { to = "Mcu", text = "nothing", with = "here" },
+]"""
+        self.assertEqual(self.copy(source, edits, more='[edits]\nshared = [{ text = "g", with = "k" }]'),
+                         "theorem a : f x := k\n\ntheorem b : f (y) := k\nopen f Aarch64\n")
+
+    def test_refuses_a_rule_that_does_nothing(self):
+        for rule in ('edits = [{ text = "gone", with = "" }]', 'edits = [{ delete = "gone" }]', 'drop = ["gone"]', 'only = ["gone"]',
+                     'omit = ["gone"]', 'edits = [{ in = "gone", text = "a", with = "b" }]'):
+            with self.subTest(rule=rule):
+                self.refused("changes nothing", SOURCE, rule)
+        self.refused("tags.signing marks nothing", SOURCE, more='[tags]\nsigning = ["X86_64"]')
+
+    def test_refuses_what_a_copy_must_not_say(self):
+        self.refused("still says `low.x86_64`", "low.x86_64\n", "rename = {}\nforbid = 'low\\.x86_64'")
+        self.refused("matches across lines", "a\n\nb\n", "edits = [{ find = 'a[^z]*b', with = '' }]")
+
+    def test_refuses_a_malformed_manifest(self):
+        for message, manifest in [
+            ("unknown table copies", "[[copies]]\n"),
+            ("has unknown form", '[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["A"]\nform = 1\n'),
+            ("needs `find` or `text`", '[edits]\na = [{ find = "a" }]\n'),
+            ("no edits.gone", '[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["A"]\nuse = ["gone"]\n'),
+            ("both make Rind.Mcu.A", '[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["A"]\n' * 2),
+            ("several entries make Rind.Mcu.A", '[families]\nMcu = { modules = ["A"] }\n[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["A"]\n'),
+            ("a name only Aeneas's translations may have", '[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["Funs"]\n'),
+            ("a name only Aeneas's translations may have", '[[compose]]\nto = "Mcu"\nmodule = "Extra.Types"\nhead = "module\\n"\nparts = []\n'),
+            ("imports Base, which is no family", '[families]\nMcu = { imports = ["Base"] }\n'),
+            ("is over Base, which Aeneas does not translate", '[families]\nMcu = { over = ["Base"] }\n'),
+            ("tags.mcu is not a new tag", '[tags]\nmcu = ["Mcu"]\n'),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(CopyError, re.escape(message)):
+                self.made(manifest, X86_64__A=SOURCE)
+        cycle = '[[copy]]\nfrom = "Mcu"\nto = "Armv7"\nmodules = ["A"]\n[[copy]]\nfrom = "Armv7"\nto = "Mcu"\nmodules = ["A"]\n'
+        with self.assertRaisesRegex(CopyError, "is copied from itself"):
+            self.made(cycle).check()
+        with self.assertRaisesRegex(CopyError, r"Rind.X86_64.Gone, which copy 1, X86_64.Gone to Mcu reads, does not exist"):
+            self.made('[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["Gone"]\n').check()
+
+    def test_composes_a_module_of_sections(self):
+        part = "x\n-- COPY-BEGIN {0}\n{0}\n-- COPY-END {0}\n"
+        made = self.made('[[compose]]\nto = "Mcu"\nmodule = "All"\nhead = "module\\n"\nparts = [{ from = "B", only = ["b"] }, { from = "A", only = ["a"] }]\n',
+                         A=part.format("a"), B=part.format("b"))
+        made.check()
+        self.assertEqual(made.render("Rind.Mcu.All"), "module\nb\na\n")
+        self.assertEqual(made.copies(), ())
+
+    def test_a_copy_of_a_copy(self):
+        manifest = ('[[copy]]\nfrom = "Portable"\nto = "Mcu"\nmodules = ["A"]\n'
+                    '[[copy]]\nfrom = "X86_64"\nto = "Portable"\nmodules = ["A"]\n')
+        made = self.made(manifest, X86_64__A="namespace rind.x86_64\n-- mcu: m\n-- portable: p\n")
+        made.check()
+        self.assertEqual(made.render("Rind.Mcu.A"), "namespace rind.mcu\nm\np\n")
+
+    def test_narrows_limbs(self):
+        source = """def r (x : U64) (y : U128) : opaque_u64 := 2 ^ 64 * 2 ^ 128 + x64 + limb64.f
+-- COPY-BEGIN limb64
+only64
+-- COPY-END limb64
+-- COPY-BEGIN block
+4 limbs
+-- COPY-END block
+  -- limb32: thirty-two
+  sixty-four
+-- limb32+ added
+"""
+        self.assertEqual(self.copy(source, "limb32 = true", to="Mcu"),
+                         "def r (x : U32) (y : U64) : opaque_u32 := 2 ^ 32 * 2 ^ 64 + x64 + limb32.f\n8 limbs\n  thirty-two\nadded\n")
+        self.refused("replaces nothing", "-- limb32: a\n", "limb32 = true", to="Mcu")
+
+
+class Tools(Fixture):
+    MANIFEST = '[families]\nMcu = {}\n[[copy]]\nfrom = "X86_64"\nto = "Mcu"\nmodules = ["A", "B"]\n'
+
+    def setUp(self):
+        super().setUp()
+        for script in ("lean-copies", "lean_copies.py", "lean_source.py"):
+            self.write(f"admin/{script}", (ROOT / "admin" / script).read_text())
+        self.made(self.MANIFEST, X86_64__A=SOURCE, X86_64__B=SOURCE)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+
+    def tool(self, *args, error=None):
+        ran = subprocess.run([sys.executable, "admin/lean-copies", *args], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0 if error is None else 1, ran)
+        if error:
+            self.assertIn(error, ran.stderr)
+        return ran.stdout
+
+    def generated(self):
+        return sorted(path.relative_to(self.root / "proofs/.generated").as_posix() for path in (self.root / "proofs/.generated").rglob("*.lean"))
+
+    def test_lists_exactly_what_it_makes(self):
+        self.tool(error="does not list exactly the modules proofs/copies.toml makes; run `admin/lean-copies --fix`")
+        self.tool("--fix")
+        self.tool()
+        self.assertIn('globs = [\n  "Rind.Mcu.A",\n  "Rind.Mcu.B",\n  "Rind.Mcu.Funs",\n  "Rind.Mcu.Types",\n]\n', (self.root / "proofs/lakefile.toml").read_text())
+        self.assertEqual(self.tool("--families"), "Mcu\n")
+        self.assertEqual(self.tool("--print", "Rind.Mcu.A"), SOURCE.replace("x86_64", "mcu"))
+        self.tool("--print", "Rind.Mcu.Funs", error="no rule in proofs/copies.toml makes Rind.Mcu.Funs")
+
+    def test_writes_only_what_changed_and_drops_what_nothing_makes(self):
+        self.tool("--fix")
+        funs, stale = "proofs/.generated/Rind/Mcu/Funs.lean", "proofs/.generated/Rind/Armv7/A.lean"
+        self.write(funs, "-- Aeneas's\n")
+        self.write(stale, "module\n")
+        self.tool("--write")
+        self.assertEqual(self.generated(), ["Rind/Mcu/A.lean", "Rind/Mcu/B.lean", "Rind/Mcu/Funs.lean"])
+        self.assertEqual((self.root / funs).read_text(), "-- Aeneas's\n")
+        paths = [self.root / f"proofs/.generated/Rind/Mcu/{name}.lean" for name in "AB"]
+        before = [path.stat().st_mtime_ns for path in paths]
+        self.write("proofs/Rind/X86_64/B.lean", SOURCE + "-- edit\n")
+        self.tool("--write")
+        after = [path.stat().st_mtime_ns for path in paths]
+        self.assertEqual(before[0], after[0])
+        self.assertNotEqual(before[1], after[1])
+
+    def test_writes_nothing_past_a_bad_marker(self):
+        self.tool("--fix")
+        self.write("proofs/Rind/X86_64/B.lean", "-- COPY-BEGIN x86_64\n")
+        self.tool("--write", error="COPY-BEGIN x86_64 is never closed")
+        self.assertEqual(self.generated(), [])
+
+    def test_prunes_only_an_older_checkouts_copies(self):
+        """Lake reads whichever of two files for one module it finds, so none may lie among the sources."""
+        self.tool("--fix")
+        self.write("proofs/Rind/Mcu/Own.lean", "module\n")
+        for name in "AB":
+            self.write(f"proofs/Rind/Mcu/{name}.lean", "module\n")
+        subprocess.run(["git", "add", "proofs/Rind/Mcu/B.lean"], cwd=self.root, check=True)
+        self.tool(error="proofs/Rind/Mcu/A.lean: is a module proofs/copies.toml makes, but lies among the sources (2 such files)")
+        self.tool("--prune")
+        self.assertEqual(sorted(path.name for path in (self.root / "proofs/Rind/Mcu").iterdir()), ["B.lean", "Own.lean"])
+        # Kept, since it may be a proof nobody has added yet.
+        self.assertEqual([path.read_text() for path in self.root.glob(".tmp/lean-copies-*/proofs/Rind/Mcu/A.lean")], ["module\n"])
+        self.tool(error="proofs/Rind/Mcu/B.lean: is a module")
+
+
+if __name__ == "__main__":
+    unittest.main()

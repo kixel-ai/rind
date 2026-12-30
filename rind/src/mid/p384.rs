@@ -216,7 +216,8 @@ impl PrivateKey {
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        Scalar::from_bytes_checked(bytes).map(|scalar| Self {
+        let scalar = Scalar::from_bytes_checked(bytes)?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }

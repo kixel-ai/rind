@@ -27,7 +27,6 @@ pub(super) mod mlkem;
 pub(super) mod p256;
 pub(super) mod p384;
 pub(super) mod p521;
-pub(super) mod pbkdf2_vg;
 pub(super) mod rng;
 pub(super) mod rsa_key_size;
 pub(super) mod rsa_priv;

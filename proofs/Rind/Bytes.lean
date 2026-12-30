@@ -1,9 +1,10 @@
 module
-public import Rind.Spec
+public import Rind.Spec.Bytes
+public import Rind.ExecBytes
 @[expose] public section
 open Aeneas Aeneas.Std
 
-/-! How Rust's little-endian byte conversions relate to the numbers in `Rind.Spec`. -/
+/-! How Rust's little-endian byte conversions relate to the numbers in `Rind.Spec.Bytes`. -/
 
 namespace rind.spec
 

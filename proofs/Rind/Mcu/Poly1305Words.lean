@@ -27,14 +27,6 @@ theorem clamp (a b c d : BitVec 32) :
   dsimp only [digits]
   bv_decide
 
-/-- One Xtensa word addition with the carry out for the next word. -/
-theorem add_halves (w s c : BitVec 32) (hc : c ≤ 1) :
-    let lo := (w &&& 0xffff) + (s &&& 0xffff) + c
-    let hi := (w >>> 16) + (s >>> 16) + (lo >>> 16)
-    let sum := (w.setWidth 64 + s.setWidth 64 + c.setWidth 64)
-    hi >>> 16 ≤ 1 ∧ ((hi >>> 16) ++ ((lo &&& (0xffff : BitVec 32)) ||| (hi <<< 16))) = sum := by
-  bv_decide
-
 /-- The four words selected by the mask in `tag`, starting with the low word. -/
 def packed (a b c d e : BitVec 32) : BitVec 32 × BitVec 32 × BitVec 32 × BitVec 32 :=
     let g0 := a + 5

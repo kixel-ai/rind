@@ -22,19 +22,12 @@ private theorem byteValue (i : BitVec 8) :
   bv_decide
 
 theorem movi_refines (d : VReg) :
-    Refines execute (.vop (.movi0 d)) ∧ RindRefines execute (.moviZero8 d) ∧
+    Refines execute (.vop (.movi0 d)) ∧
     ∀ i, RindRefines execute (.moviB d i) := by
-  obtain ⟨full, half, byte⟩ := movi_words d
-  refine ⟨?_, ?_, fun i => ?_⟩
+  obtain ⟨full, byte⟩ := movi_words d
+  refine ⟨?_, fun i => ?_⟩
   · apply simd_refines (d := d) (value := fun _ => 0) full rfl (fun _ => rfl)
     intro s a h
-    simp only [execute, run, moviFields, decode_movi_advsimd_aarch64_instrs_vector_logical, vec_nat]
-    rfl
-  · apply half.refines rfl
-    intro s a t h ok
-    simp only [Rind.AArch64.exec, Option.some.injEq] at ok
-    subst t
-    refine ⟨_, ?_, liftResult h (h.setV d ((0#128).setWidth 2048))⟩
     simp only [execute, run, moviFields, decode_movi_advsimd_aarch64_instrs_vector_logical, vec_nat]
     rfl
   · apply (byte i).refines rfl

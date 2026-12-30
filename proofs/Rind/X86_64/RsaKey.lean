@@ -1045,7 +1045,7 @@ theorem pub_montifier_spec (self : RsaInt) (hk2 : 2 ≤ self.used.val) (hk : sel
   exact Nat.eq_of_mul_eq_mul_right (by positivity) hr'
 
 
--- BEGIN rsa_vg
+-- COPY-BEGIN assembly
 /-- A list whose words are `toWords x` holds `x` modulo its width. -/
 theorem wordsNat_of_toWords (l : List U64) (x : Nat)
     (h : l.map (·.bv) = VG.Spec.Rsa.toWords x l.length) : wordsNat l = x % 2 ^ (64 * l.length) := by
@@ -1071,9 +1071,9 @@ theorem wordsNat_of_toWords (l : List U64) (x : Nat)
     rw [wordsNat_cons, ih _ hl', ha', List.length_cons,
       show 64 * (l.length + 1) = 64 + 64 * l.length by ring, pow_add, Nat.mod_mul]
 
--- END rsa_vg
+-- COPY-END assembly
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 /-- `Precompute::check` returns, on a CPU whose BMI2 and ADX check returns. -/
 theorem precompute_check_spec (hrun : Runs) (bits : Usize) :
     low.x86_64.rsa_vg.Precompute.check bits ⦃ _ => True ⦄ := by
@@ -1085,7 +1085,7 @@ theorem precompute_check_spec (hrun : Runs) (bits : Usize) :
     simp only [ht, bind_ok]
     cases t <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
--- END x86_64
+-- COPY-END x86_64
 -- aarch64: /-- `Precompute::check` returns a token on every aarch64 CPU. -/
 -- aarch64: theorem precompute_check_spec (_hrun : Runs) (bits : Usize) :
 -- aarch64:     low.aarch64.rsa_vg.Precompute.check bits ⦃ _ => True ⦄ := by
@@ -1215,8 +1215,8 @@ theorem pub_precompute_spec (hrun : Runs) (pre : Slice U64) (n : Slice U8) (bits
     · rw [hfin, List.take_left' hs1l, hs1v, hpv]
     · rw [hfin, List.drop_left' hs1l, hs4v, hm, hpv, hpw]
   · rename_i vg
-    -- portable: cases vg
-    -- BEGIN rsa_vg
+    -- generic: cases vg
+    -- COPY-BEGIN assembly
     have hk : VG.Spec.Rsa.lenValid n.length := by unfold VG.Spec.Rsa.lenValid; omega
     have hpw : pre.length = VG.Spec.Rsa.precomputedWords n.length := by
       unfold VG.Spec.Rsa.precomputedWords VG.Spec.Rsa.modulusWords; omega
@@ -1245,7 +1245,7 @@ theorem pub_precompute_spec (hrun : Runs) (pre : Slice U64) (n : Slice U8) (bits
     · rw [wordsNat_of_toWords _ _ (by rw [hlt]; exact h1), hlt, Nat.mod_eq_of_lt hNw]
     · rw [wordsNat_of_toWords _ _ (by rw [hld]; exact h2), hld,
         Nat.mod_eq_of_lt (lt_trans (Nat.mod_lt _ hNpos) hNw)]
-    -- END rsa_vg
+    -- COPY-END assembly
 
 /-- What RSA key loading accepts, as numbers: an odd modulus of 1017 to
 8192 bits and an odd exponent above one and below `2^33`. -/

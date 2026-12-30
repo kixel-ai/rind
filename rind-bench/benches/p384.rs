@@ -167,7 +167,7 @@ mod p384_ecdh {
 
         let peer = PublicKey::from_sec1_bytes(PUBLIC_KEY).unwrap();
         let secret = our_private_key.diffie_hellman(&peer);
-        black_box(secret);
+        black_box(secret.raw_secret_bytes());
     }
 
     #[bench(setup = dit)]
@@ -178,7 +178,7 @@ mod p384_ecdh {
         black_box(our_public_key);
 
         let secret = our_private_key.agree(PUBLIC_KEY).unwrap();
-        black_box(secret);
+        black_box(secret.as_ref());
     }
 
     #[bench(setup = vg_peer)]
@@ -573,7 +573,7 @@ mod p384_ecdsa_sign {
 
     #[bench(setup = rind_key)]
     fn rind(signing_key: &Dit<rind::ecdsa::KeyPair>) {
-        black_box(signing_key.sign(MESSAGE).unwrap());
+        black_box(signing_key.sign(MESSAGE).unwrap().as_ref());
     }
 
     // verified-garbage signs deterministically (RFC 6979), where rind hedges its nonce.
@@ -664,7 +664,7 @@ mod p384_ecdsa_sign_digest {
     #[bench(setup = rind_input)]
     fn rind(input: &Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)>) {
         let (signing_key, digest) = &**input;
-        black_box(signing_key.sign_digest(digest).unwrap());
+        black_box(signing_key.sign_digest(digest).unwrap().as_ref());
     }
 
     fn vg_input() -> (
@@ -719,7 +719,7 @@ mod p384_ecdh_stored {
 
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::agreement::PrivateKey>) {
-        black_box(key.agree(PUBLIC_KEY).unwrap());
+        black_box(key.agree(PUBLIC_KEY).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<(

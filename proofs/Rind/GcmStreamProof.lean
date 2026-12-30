@@ -186,23 +186,69 @@ inductive Ready (d : Spec) (s : Cursor) : Bytes → Prop
       (block : s.block = pending ++ unused) (size : pending.length + unused.length = 16)
       (stream : Stream d (16 + (full ++ pending).length) unused) : Ready d s (full ++ pending)
 
-/-- The AAD's whole blocks, then its padded tail if any, start the message. -/
-theorem start (b : Bytes) {xi xi' : Block}
-    (hx : poly xi = hash d 0 (d.aad.take (16 * (d.aad.length / 16))))
-    (hy : if d.aad.drop (16 * (d.aad.length / 16)) = [] then xi' = xi
-      else poly xi' = hash d (poly xi) (pad (d.aad.drop (16 * (d.aad.length / 16))))) :
-    Ready d ⟨2, xi', b⟩ [] := by
-  let n := 16 * (d.aad.length / 16)
-  have hal : (d.aad.take n).length % 16 = 0 := by
+/-- The hashed AAD starts the message. -/
+theorem start {xi : Block} (hx : poly xi = hash d 0 d.aad) (b : Bytes) : Ready d ⟨2, xi, b⟩ [] :=
+  .whole ⟨rfl, rfl, by rw [digest, hash_nil, hx]⟩
+
+/-- Bytes hash as their whole blocks and then their padded tail, if any. -/
+theorem hash_split (z : P) (b : Bytes) :
+    hash d z b = if b.drop (16 * (b.length / 16)) = [] then hash d z (b.take (16 * (b.length / 16)))
+      else hash d (hash d z (b.take (16 * (b.length / 16)))) (pad (b.drop (16 * (b.length / 16)))) := by
+  have hal : (b.take (16 * (b.length / 16))).length % 16 = 0 := by
     rw [List.length_take_of_le (by omega)]; omega
-  have ht : (d.aad.drop n).length < 16 := by rw [List.length_drop]; omega
-  have he : hash d 0 d.aad = hash d (poly xi) (d.aad.drop n) := by
-    rw [hx, ← hash_append _ _ _ _ hal, List.take_append_drop]
-  refine .whole ⟨rfl, rfl, ?_⟩
-  simp only [digest, hash_nil, he]
-  split at hy
-  · rename_i e; rw [hy, e, hash_nil]
-  · rename_i e; rw [hy, hash_pad _ ht e]
+  conv_lhs => rw [← List.take_append_drop (16 * (b.length / 16)) b, hash_append _ _ _ _ hal]
+  split
+  · rename_i h; rw [h, hash_nil]
+  · rename_i h; rw [hash_pad _ (by rw [List.length_drop]; omega) h]
+
+/-- `xi` has hashed the whole blocks of `b`, and `block` holds its tail of `used` bytes, padded. -/
+def Hashing (d : Spec) (b : Bytes) (xi : Block) (block : Bytes) (used : Nat) : Prop :=
+  ∃ whole tail, b = whole ++ tail ∧ whole.length % 16 = 0 ∧ tail.length = used ∧ used < 16 ∧
+    poly xi = hash d 0 whole ∧ (used ≠ 0 → block = pad tail)
+
+/-- A part that ends within the block the last one ended in only extends it. -/
+theorem Hashing.short {xi : Block} {block part : Bytes} {used : Nat} (h : Hashing d b xi block used)
+    (hu : used ≠ 0) (hs : used + part.length < 16) :
+    Hashing d (b ++ part) xi (block.take used ++ part ++ block.drop (used + part.length)) (used + part.length) := by
+  obtain ⟨w, t, rfl, hw, ht, -, hx, hb⟩ := h
+  refine ⟨w, t ++ part, by simp, hw, by simp [ht], hs, hx, fun _ => ?_⟩
+  rw [hb hu, pad, List.take_left' ht, List.drop_append, pad, List.length_append, ht,
+    List.drop_eq_nil_of_le (by omega), List.nil_append, List.drop_replicate]
+  congr 2; omega
+
+/-- A part that completes the block hashes it, and leaves the rest of the part at a boundary. -/
+theorem Hashing.full {xi xi' : Block} {block part : Bytes} {used : Nat} (h : Hashing d b xi block used)
+    (hu : used ≠ 0) (hp : 16 - used ≤ part.length)
+    (hx' : poly xi' = hash d (poly xi) (block.take used ++ part.take (16 - used) ++ block.drop 16)) :
+    Hashing d (b ++ part.take (16 - used)) xi' [] 0 := by
+  obtain ⟨w, t, rfl, hw, ht, hl, hx, hb⟩ := h
+  have hd : block.drop 16 = [] := List.drop_eq_nil_of_le (by rw [hb hu, length_pad (by omega)])
+  have hk : block.take used = t := by rw [hb hu, pad, List.take_left' ht]
+  refine ⟨w ++ (t ++ part.take (16 - used)), [], by simp, ?_, rfl, by omega, ?_, by simp⟩
+  · simp only [List.length_append, List.length_take, ht]; omega
+  · rw [hx', hd, hk, List.append_nil, hx, hash_append _ _ _ _ hw]
+
+/-- Whole blocks and a tail from a boundary. -/
+theorem Hashing.blocks {xi xi' : Block} {block part : Bytes} (h : Hashing d b xi block 0)
+    (hx' : poly xi' = hash d (poly xi) (part.take (16 * (part.length / 16)))) :
+    Hashing d (b ++ part) xi' (pad (part.drop (16 * (part.length / 16))))
+      (part.drop (16 * (part.length / 16))).length := by
+  obtain ⟨w, t, rfl, hw, ht, -, hx, -⟩ := h
+  obtain rfl := List.eq_nil_of_length_eq_zero ht
+  refine ⟨w ++ part.take (16 * (part.length / 16)), _, by simp, ?_, rfl, ?_, ?_, fun _ => rfl⟩
+  · simp only [List.length_append, List.length_take]; omega
+  · rw [List.length_drop]; omega
+  · rw [hx', hx, hash_append _ _ _ _ hw]
+
+/-- The last padded tail, if any, completes the hash. -/
+theorem Hashing.done {xi xi' : Block} {block : Bytes} {used : Nat} (h : Hashing d b xi block used)
+    (hz : used = 0 → xi' = xi) (hx' : used ≠ 0 → poly xi' = hash d (poly xi) block) :
+    poly xi' = hash d 0 b := by
+  obtain ⟨w, t, rfl, hw, ht, hl, hx, hb⟩ := h
+  rw [hash_append _ _ _ _ hw]
+  by_cases hu : used = 0
+  · rw [hz hu, hx, List.eq_nil_of_length_eq_zero (ht.trans hu), hash_nil]
+  · rw [hx' hu, hb hu, hx, hash_pad _ (by omega) (List.ne_nil_of_length_pos (by omega))]
 
 /-- A message at a block boundary keeps no live stream. -/
 theorem Ready.boundary (hs : Ready d s c) (h : c.length % 16 = 0) : Boundary d s c := by
@@ -311,20 +357,18 @@ theorem Ready.flush (hs : Ready d s c) (xi : Block)
     rw [hx (by omega), digest, hash_append _ _ _ _ ha, hxi, hash_pad _ hshort (List.ne_nil_of_length_pos hp)]
     rfl
 
-private theorem length_block (a m : Nat) (hm : m ≤ limit) :
+private theorem length_block (a m : Nat) (hm : m < 2 ^ 61) :
     padBlocks (lengths a m).val =
       [insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * a) 1) (8 * m) 0] := by
-  rw [pad_one (by simp), lengths, blockBE_to_be, ← lengths_eq _ _ (by unfold limit at hm; omega)]
+  rw [pad_one (by simp), lengths, blockBE_to_be, ← lengths_eq _ _ (by omega)]
   have e (n : Nat) : BitVec.ofNat 128 (8 * n) = BitVec.ofNat 128 n <<< 3 := by
     rw [BitVec.shiftLeft_eq_mul_twoPow, Nat.mul_comm, BitVec.ofNat_mul]; rfl
   rw [e, e, ← BitVec.shiftLeft_add]
 
-/-- Hashing the lengths after the message, then masking with counter one,
-gives one-shot GCM's tag. -/
-theorem tag (hm : c.length ≤ limit) {xi y : Block} {out : Bytes} (hx : poly xi = digest d c)
-    (hy : poly y = hash d (poly xi) (lengths d.aad.length c.length).val) (ho : Output d 0 y.val out) :
-    out.map (·.bv) =
-      gctrEncrypt d.j (leQuad32ToBytes (gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)))) d.alg d.kw := by
+/-- Hashing the lengths after the message gives `gcm_hash`. -/
+theorem tag_hash (hm : c.length < 2 ^ 61) {xi y : Block} (hx : poly xi = digest d c)
+    (hy : poly y = hash d (poly xi) (lengths d.aad.length c.length).val) :
+    y.val.map (·.bv) = leQuad32ToBytes (gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv))) := by
   have he : reverseBytesQuad32 (blockBE y.val) = gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)) := by
     apply gcmHash_eq
     change poly y = _
@@ -332,7 +376,14 @@ theorem tag (hm : c.length ≤ limit) {xi y : Block} {out : Bytes} (hx : poly xi
     simp only [digest, hash, length_block _ _ hm, List.map_singleton, ghashPoly_cons, ghashPoly_nil,
       List.map_append, ghashPoly_append]
   rw [blockBE, reverseBytesQuad32_involutive] at he
-  rw [Output.gctr (off := 0) ho, inc32_zero, ← he, loadBytes,
-    leQuad32ToBytes_leBytesToQuad32' _ (by simp)]
+  rw [← he, loadBytes, leQuad32ToBytes_leBytesToQuad32' _ (by simp)]
+
+/-- Hashing the lengths after the message, then masking with counter one,
+gives one-shot GCM's tag. -/
+theorem tag (hm : c.length ≤ limit) {xi y : Block} {out : Bytes} (hx : poly xi = digest d c)
+    (hy : poly y = hash d (poly xi) (lengths d.aad.length c.length).val) (ho : Output d 0 y.val out) :
+    out.map (·.bv) =
+      gctrEncrypt d.j (leQuad32ToBytes (gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)))) d.alg d.kw := by
+  rw [Output.gctr (off := 0) ho, inc32_zero, tag_hash (by unfold limit at hm; omega) hx hy]
 
 end rind.gcm

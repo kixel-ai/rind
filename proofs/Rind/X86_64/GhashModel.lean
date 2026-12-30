@@ -3,6 +3,15 @@ public import Aeneas
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.Simd
 public import Rind.GhashSpec
+
+-- quote: rind/src/low/x86_64/ghash.rs|fn store_vector(
+-- quote: rind/src/low/x86_64/ghash.rs|impl GhashTableAvx512 {
+-- quote: rind/src/low/x86_64/ghash.rs|pub(crate) fn _mul16(
+-- quote: rind/src/low/x86_64/ghash.rs|pub(crate) fn _mul_tail(
+-- quote: rind/src/low/x86_64/ghash.rs|const TERNARY_XOR:
+-- quote: rind/src/low/x86_64/ghash.rs|const BYTESWAP:
+-- quote: rind/src/low/x86_64/ghash.rs|const GF128_POLY_LO:
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -27,13 +36,9 @@ fn store_vector(block: __m128i) -> [u8; 16] {
 
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
-        let vaes = VaesKernel::avx512(h, token);
-        let zen5 = token.is_zen5();
-        let vg = zen5.then_some(LazyVgKey::with(token.vg_anywhere()));
         Self {
-            vaes,
-            vg,
-            zen5,
+            vaes: VaesKernel::avx512(h, token),
+            zen5: token.is_zen5(),
             token,
         }
     }

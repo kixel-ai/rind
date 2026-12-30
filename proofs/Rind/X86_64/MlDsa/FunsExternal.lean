@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Alloc
 public import Rind.X86_64.MlDsa.AssemblyExternal
 -- The slice inequality's lemma unfolds the trait default's unexposed body.
 import all Aeneas.Std.Core.Cmp
@@ -10,10 +11,23 @@ set_option linter.dupNamespace false
 reaches as the target's translation, `Rind.X86_64.FunsExternal`, and
 `Rind.X86_64.MlDsa.AssemblyExternal` define them, in the namespace above its
 own: SHA-3, random sources, constant-time compare and wipes, and the
-polynomial routines. Here is the `ByteArray` trait-clause selector that
-disambiguates ML-DSA's `Params` bounds. -/
+polynomial routines. Here are the parameter sets' OIDs, which `Rind.Der`
+translates, and the `ByteArray` trait-clause selector that disambiguates
+ML-DSA's `Params` bounds. -/
 
 namespace rind.x86_64.mldsa
+
+def high.asn1.oid.id_ml_dsa_44 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_ml_dsa_44
+  ok (oidOfDer r)
+
+def high.asn1.oid.id_ml_dsa_65 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_ml_dsa_65
+  ok (oidOfDer r)
+
+def high.asn1.oid.id_ml_dsa_87 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_ml_dsa_87
+  ok (oidOfDer r)
 
 /-- Aeneas's explicit slice inequality, which this translation spells out and
     `admin/prove` drops for the target's dictionary, is that dictionary's

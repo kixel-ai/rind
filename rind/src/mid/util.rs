@@ -10,6 +10,53 @@
     )
 )]
 
+use crate::Error;
+
+/// The total length of `parts`, in bytes, failing with [`Error::WrongLength`]
+/// if it overflows, as it can when they overlap.
+pub(crate) fn total_len(parts: &[&[u8]]) -> Result<usize, Error> {
+    total_len_from(parts, 0, parts.len(), 0)
+}
+
+/// `total` and the lengths of the `n` parts from `i` on.
+///
+/// It recurses, since Aeneas translates no loop with a slice of borrows in
+/// scope, and halves `n` each time, so that no number of parts overflows the
+/// stack.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i + n <= parts.len()"
+)]
+fn total_len_from(parts: &[&[u8]], i: usize, n: usize, total: usize) -> Result<usize, Error> {
+    if n > 1 {
+        let half = n / 2;
+        match total_len_from(parts, i, half, total) {
+            Ok(total) => total_len_from(parts, i + half, n - half, total),
+            Err(e) => Err(e),
+        }
+    } else if n == 1 {
+        match total.checked_add(parts[i].len()) {
+            Some(total) => Ok(total),
+            None => Err(Error::WrongLength),
+        }
+    } else {
+        Ok(total)
+    }
+}
+
+/// The concatenation of `parts`, if at most one part holds it, so that
+/// nothing need join them.
+#[inline]
+#[expect(clippy::indexing_slicing, reason = "parts.len() is 1")]
+pub(crate) fn sole_part<'a>(parts: &[&'a [u8]]) -> Option<&'a [u8]> {
+    match parts.len() {
+        0 => Some(&[]),
+        1 => Some(parts[0]),
+        _ => None,
+    }
+}
+
 macro_rules! little_endian {
     ([u64; $N:literal], $fn_array_to:ident, $fn_slice_to:ident, $fn_to_bytes:ident) => {
         #[expect(clippy::indexing_slicing, reason = "ir < N, the length of r")]
@@ -27,7 +74,9 @@ macro_rules! little_endian {
             reason = "not every width's slice conversion has a caller"
         )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
-            let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
+            let Ok(as_array) = bytes.try_into() else {
+                return None;
+            };
             Some($fn_array_to(&as_array))
         }
 
@@ -87,7 +136,9 @@ macro_rules! big_endian {
             reason = "not every width's slice conversion has a caller"
         )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
-            let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
+            let Ok(as_array) = bytes.try_into() else {
+                return None;
+            };
             Some($fn_array_to(&as_array))
         }
 
@@ -163,18 +214,8 @@ big_endian!(
 /// which Aeneas's Lean would resolve to the trait inside `mid::util`: see
 /// UPSTREAM.md, "Aeneas's Lean resolves a Rust item named `Array` to itself".
 #[cfg(feature = "ml-dsa")]
-// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait ByteArray:
-    Clone
-    + core::fmt::Debug
-    + AsRef<[u8]>
-    + AsMut<[u8]>
-    + Send
-    + Sync
-    + Unpin
-    + core::panic::UnwindSafe
-    + core::panic::RefUnwindSafe
-    + 'static
+    Clone + core::fmt::Debug + AsRef<[u8]> + AsMut<[u8]> + Send + Sync + Unpin + 'static
 {
     /// Every byte zero.
     #[doc(hidden)]

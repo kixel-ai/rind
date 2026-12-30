@@ -24,7 +24,15 @@ task() {
             while read -r name version; do
                 [[ -z "$name" ]] || args+=(--exclude "$name")
             done <<<"$own"
-            run sh/subshell.sh msrv -- cargo check "${args[@]}" --locked
+            # Then rind and rind-rustls on each other backend, in the same
+            # shell. i686 has only the portable one.
+            # shellcheck disable=SC2016 # The inner shell expands these.
+            run sh/subshell.sh msrv -- bash -euo pipefail -c '
+                cargo check "$@" --locked
+                for target in aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do
+                    cargo check -p rind -p rind-rustls --lib --locked --target "$target"
+                done
+            ' msrv "${args[@]}"
             # One check per declared version. cargo keys its outputs by rustc
             # version, so these share target/ with the check above without
             # rebuilding each other's.
@@ -32,11 +40,6 @@ task() {
             for version in "${versions[@]}"; do
                 mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
                 run sh/subshell.sh "msrv-${version//./_}" -- cargo check "${args[@]}" --locked
-            done
-            # rind and rind-rustls on each other backend. i686 has only the
-            # portable one.
-            for target in aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do
-                run sh/subshell.sh msrv -- cargo check -p rind -p rind-rustls --lib --locked --target "$target"
             done
             ;;
         *)

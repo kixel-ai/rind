@@ -4,6 +4,7 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Sha2Lemmas
+public import Rind.Loop
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -14,7 +15,7 @@ aws-lc-verification's NSym proof that aws-lc's `sha512_block_data_order_nohw`
 computes `sha512_block_data_order_array_spec`, at the revision rind's README
 cites (79730247), restated as an axiom about the opaque Rust wrapper
 `compress_aligned` around rind's copy of that routine. rind copies it from aws-lc
-3368c472, whose imported `sha512-armv8.pl` instructions match the proven c21d40da's.
+99ba0591, whose imported `sha512-armv8.pl` instructions match the proven c21d40da's.
 
 aws-lc-verification's SAW proof of the C assumes that spec on aarch64 and its
 NSym proof discharges it, with the caveats its README lists: NSym's spec of
@@ -196,24 +197,25 @@ axiom compress_aligned_spec (state : Std.Array U64 8#usize) (blocks : low.aarch6
 block in turn, through its aligned copy. -/
 theorem compress_nohw_loop_spec (rest : Slice U8) (state : Std.Array U64 8#usize)
     (hm : rest.length % 128 = 0) :
-    low.aarch64.sha512.compress_nohw_loop rest state ⦃ r => r.val = compress state.val rest.val ⦄ := by
+    low.aarch64.sha512.compress_nohw_loop state rest ⦃ r => r.val = compress state.val rest.val ⦄ := by
   unfold low.aarch64.sha512.compress_nohw_loop
-  apply loop.spec_decr_nat (fun x => x.1.length)
-    (fun x => x.1.length % 128 = 0 ∧ compress x.2.val x.1.val = compress state.val rest.val)
-  · rintro ⟨r, s⟩ ⟨hr, hc⟩
+  apply loop.spec_decr_nat (fun x => x.2.length)
+    (fun x => x.2.length % 128 = 0 ∧ compress x.1.val x.2.val = compress state.val rest.val)
+  · rintro ⟨s, r⟩ ⟨hr, hc⟩
     simp only at hr hc
     unfold low.aarch64.sha512.compress_nohw_loop.body
-    unfold core.slice.Slice.split_first_chunk
+    simp only [ge_iff_le, UScalar.le_equiv, Slice.len_val]
     by_cases hl : (128#usize).val ≤ r.length
-    · simp only [dite_eq_left hl, low.aarch64.sha512.aligned.Block.new,
-        low.aarch64.sha512.aligned.Block.aligned]
-      step
+    · simp only [ite_eq_left hl, low.aarch64.sha512.aligned.Block.new, low.aarch64.sha512.aligned.Block.aligned]
+      step with core.slice.Slice.split_at.spec as ⟨block, tail, hbl, htl, hb, ht⟩
+      rw [rind.Loop.try_from_copy _ hbl]
+      simp only [core.result.Result.unwrap, lift, bind_ok]
       have h128 : 128 ≤ r.val.length := by simpa [Slice.length] using hl
       step with compress_aligned_spec as ⟨s', hs'⟩
       simp_all [Slice.length]
       refine ⟨by omega, ?_, by omega⟩
       rw [← compress_append _ _ _ (by simp; omega), List.take_append_drop, hc]
-    · simp only [dite_eq_right hl]
+    · simp only [ite_eq_right hl]
       have : r.val = [] := by
         apply List.eq_nil_of_length_eq_zero
         simp [Slice.length] at hl hr; omega

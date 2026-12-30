@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use core::marker::PhantomData;
+
 use rind::{
-    aead::{self, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, Nonce, quic},
+    aead::{self, Aes128Gcm, Aes192Gcm, Aes256Gcm, ChaCha20Poly1305, Nonce, quic},
     hkdf::{legacy::*, *},
     hmac,
 };
@@ -87,10 +89,11 @@ fn keys_match_filled_bytes() {
     let prk = Salt::new(&HKDF_SHA256, b"salt").extract(b"secret");
     let info: [&[u8]; 2] = [b"label", b"context"];
 
-    for algorithm in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let mut bytes = vec![0u8; algorithm.key_len()];
-        prk.fill(&info, &mut bytes).unwrap();
-        let seal = |key: aead::Key| {
+    fn aead<A: aead::Algorithm<KeyBytes: TryFrom<Vec<u8>>>>(prk: &Prk, info: &[&[u8]]) {
+        let mut bytes = vec![0u8; A::KEY_LEN];
+        prk.fill(info, &mut bytes).unwrap();
+        let bytes = A::KeyBytes::try_from(bytes).ok().unwrap();
+        let seal = |key: aead::Key<A>| {
             key.seal_in_place_separate_tag(
                 Nonce::assume_unique_for_key([0; 12]),
                 &[],
@@ -99,21 +102,39 @@ fn keys_match_filled_bytes() {
             .unwrap()
         };
         assert_eq!(
-            seal(prk.expand(&info, algorithm)).as_ref(),
-            seal(aead::Key::new(algorithm, &bytes).unwrap()).as_ref(),
+            seal(prk.expand(info, PhantomData::<aead::Key<A>>)).as_ref(),
+            seal(aead::Key::new(&bytes)).as_ref(),
         );
     }
+    aead::<Aes128Gcm>(&prk, &info);
+    aead::<Aes192Gcm>(&prk, &info);
+    aead::<Aes256Gcm>(&prk, &info);
+    aead::<ChaCha20Poly1305>(&prk, &info);
 
-    for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
-        let mut bytes = vec![0u8; algorithm.key_len()];
-        prk.fill(&info, &mut bytes).unwrap();
-        let key = prk.expand(&info, algorithm);
+    fn header<A: quic::QuicAlgorithm<KeyBytes: TryFrom<Vec<u8>>>>(prk: &Prk, info: &[&[u8]]) {
+        let mut bytes = vec![0u8; A::KEY_LEN];
+        prk.fill(info, &mut bytes).unwrap();
+        let bytes = A::KeyBytes::try_from(bytes).ok().unwrap();
+        let key = prk.expand(info, PhantomData::<quic::HeaderProtectionKey<A>>);
         assert_eq!(
             key.mask(&[7; 16]),
-            quic::HeaderProtectionKey::new(algorithm, &bytes)
-                .unwrap()
-                .mask(&[7; 16]),
+            quic::HeaderProtectionKey::<A>::new(&bytes).mask(&[7; 16]),
         );
+    }
+    header::<Aes128Gcm>(&prk, &info);
+    header::<Aes256Gcm>(&prk, &info);
+    header::<ChaCha20Poly1305>(&prk, &info);
+
+    // Its nonce is random, so each key opens what the other sealed.
+    let mut bytes = [0u8; 32];
+    prk.fill(&info, &mut bytes).unwrap();
+    let derived = prk.expand(&info, PhantomData::<aead::RandomizedNonceKey>);
+    let filled = aead::RandomizedNonceKey::new(&bytes);
+    for [seal, open] in [[&derived, &filled], [&filled, &derived]] {
+        let mut sealed = b"message".to_vec();
+        let nonce = seal.seal_in_place_append_tag(&[], &mut sealed).unwrap();
+        let opened = open.open_in_place(nonce.as_bytes(), &[], &mut sealed);
+        assert_eq!(opened.unwrap(), b"message");
     }
 
     for algorithm in [
@@ -147,11 +168,13 @@ pub(crate) fn secret_ikm() {
         chained.fill(&info, &mut bytes).unwrap();
         let mut loaded = [0u8; 100];
         Prk::new(algorithm, ikm).fill(&info, &mut loaded).unwrap();
-        let aead_key = prk.expand(&info, &AES_256_GCM);
+        let aead_key = prk.expand(&info, PhantomData::<aead::Key<Aes256Gcm>>);
         let aead_tag = aead_key
             .seal_in_place_separate_tag(Nonce::assume_unique_for_key([0; 12]), &[], &mut [])
             .unwrap();
-        let mask = prk.expand(&info, &quic::AES_128).mask(&[7; 16]);
+        let mask = prk
+            .expand(&info, PhantomData::<quic::HeaderProtectionKey<Aes128Gcm>>)
+            .mask(&[7; 16]);
         let hmac_key = prk.expand(&info, &hmac::HMAC_SHA256);
         let hmac_tag = hmac::sign(&hmac_key, b"message");
         (

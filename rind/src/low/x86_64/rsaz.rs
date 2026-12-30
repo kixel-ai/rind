@@ -148,7 +148,7 @@ fn mod_exp(
     norm2red(token, base, x);
     norm2red(token, r2_red, rr);
     let rsaz = Routines {
-        _token: token,
+        token,
         m: m_red,
         n0,
     };
@@ -214,7 +214,7 @@ fn mod_exp(
 /// The Montgomery products, modulo `m` in RSAZ's form, with `n0` as
 /// `-m^-1 mod 2^64`.
 struct Routines<'a> {
-    _token: HaveAvx2,
+    token: HaveAvx2,
     m: &'a Red,
     n0: u64,
 }
@@ -222,62 +222,90 @@ struct Routines<'a> {
 impl Routines<'_> {
     /// `r = a * b / R`.
     fn mul(&self, r: &mut Red, a: &Red, b: &Red) {
-        self.mul_raw(r, a, b);
+        mul_call(self.token, r, a, b, self.m, self.n0);
     }
 
     /// `r = r * b / R`.
     fn mul_by(&self, r: &mut Red, b: &Red) {
-        let r: *mut Red = r;
-        self.mul_raw(r, r, b);
+        mul_by_call(self.token, r, b, self.m, self.n0);
     }
 
     /// `r = r * r / R`.
     fn mul_self(&self, r: &mut Red) {
-        let r: *mut Red = r;
-        self.mul_raw(r, r, r);
-    }
-
-    /// `r = a * b / R`, where `a` and `b` may be `r`, as aws-lc calls it.
-    fn mul_raw(&self, r: *mut Red, a: *const Red, b: *const Red) {
-        // SAFETY: each pointer is to 40 words, which the routine reads and
-        // writes, and it takes `a` and `b` as `r` too, as aws-lc calls it;
-        // the token proves the AVX2 it uses.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" rsaz_1024_mul_avx2(r.cast(), a.cast(), b.cast(), self.m.as_ptr(), self.n0))
-        };
+        mul_self_call(self.token, r, self.m, self.n0);
     }
 
     /// `r = a` squared `count` times, each over `R`.
     fn sqr(&self, r: &mut Red, a: &Red, count: i32) {
-        self.sqr_raw(r, a, count);
+        // SAFETY: `mod_exp` passes a positive `count`.
+        unsafe { sqr_call(self.token, r, a, self.m, self.n0, count) };
     }
 
     /// `r = r` squared `count` times, each over `R`.
     fn sqr_by(&self, r: &mut Red, count: i32) {
-        let r: *mut Red = r;
-        self.sqr_raw(r, r, count);
+        // SAFETY: as `sqr`.
+        unsafe { sqr_by_call(self.token, r, self.m, self.n0, count) };
     }
+}
 
-    fn sqr_raw(&self, r: *mut Red, a: *const Red, count: i32) {
-        // SAFETY: as `mul_raw`, and `count` is positive.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" rsaz_1024_sqr_avx2(r.cast(), a.cast(), self.m.as_ptr(), self.n0, count))
-        };
+// Each wrapper is a single call that passes its own parameters, so that
+// `admin/assembly-wrapper-bindings` can describe it to Lean.
+
+fn mul_call(_: HaveAvx2, r: &mut Red, a: &Red, b: &Red, m: &Red, n0: u64) {
+    // SAFETY: each pointer is to 40 words, which the routine reads and
+    // writes; the token proves AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_mul_avx2(r.as_mut_ptr(), a.as_ptr(), b.as_ptr(), m.as_ptr(), n0))
     }
+}
+
+fn mul_by_call(_: HaveAvx2, r: &mut Red, b: &Red, m: &Red, n0: u64) {
+    let r = r.as_mut_ptr();
+    // SAFETY: as `mul_call`, and the routine takes `a` as `r` too, as aws-lc
+    // calls it.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_mul_avx2(r, r, b.as_ptr(), m.as_ptr(), n0))
+    }
+}
+
+fn mul_self_call(_: HaveAvx2, r: &mut Red, m: &Red, n0: u64) {
+    let r = r.as_mut_ptr();
+    // SAFETY: as `mul_by_call`, and the routine takes `b` as `r` too.
+    unsafe { asm_call!(unsafe extern "sysv64" rsaz_1024_mul_avx2(r, r, r, m.as_ptr(), n0)) }
+}
+
+/// # Safety
+///
+/// `count` must be positive.
+unsafe fn sqr_call(_: HaveAvx2, r: &mut Red, a: &Red, m: &Red, n0: u64, count: i32) {
+    // SAFETY: as `mul_call`, and the caller ensures that `count` is positive.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" rsaz_1024_sqr_avx2(r.as_mut_ptr(), a.as_ptr(), m.as_ptr(), n0, count))
+    }
+}
+
+/// # Safety
+///
+/// `count` must be positive.
+unsafe fn sqr_by_call(_: HaveAvx2, r: &mut Red, m: &Red, n0: u64, count: i32) {
+    let r = r.as_mut_ptr();
+    // SAFETY: as `sqr_call`, and the routine takes `a` as `r` too, as aws-lc
+    // calls it.
+    unsafe { asm_call!(unsafe extern "sysv64" rsaz_1024_sqr_avx2(r, r, m.as_ptr(), n0, count)) }
 }
 
 fn norm2red(_: HaveAvx2, red: &mut Red, norm: &[u64; 16]) {
     // SAFETY: reads 16 words and writes 40, and the token proves AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" rsaz_1024_norm2red_avx2(red.as_mut_ptr(), norm.as_ptr()))
-    };
+    }
 }
 
 fn red2norm(_: HaveAvx2, norm: &mut [u64; 16], red: &Red) {
     // SAFETY: reads 40 words and writes 16, and the token proves AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" rsaz_1024_red2norm_avx2(norm.as_mut_ptr(), red.as_ptr()))
-    };
+    }
 }
 
 /// Stores `val` as `table[i]`, for a public `i` below 32.
@@ -288,7 +316,7 @@ fn scatter(_: HaveAvx2, table: &mut Table, val: &Red, i: u32) {
     // AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" rsaz_1024_scatter5_avx2(table.0.as_mut_ptr(), val.as_ptr(), i))
-    };
+    }
 }
 
 /// Loads `table[i]` into `val`, for a secret `i` below 32, reading every
@@ -298,7 +326,7 @@ fn gather(_: HaveAvx2, val: &mut Red, table: &Table, i: u32) {
     // is, and writes 40 words; the token proves AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" rsaz_1024_gather5_avx2(val.as_mut_ptr(), table.0.as_ptr(), i))
-    };
+    }
 }
 
 /// The limb mask, which the products load.

@@ -1,9 +1,14 @@
-"""What checks each operation's constant time on each benchmark host, for
-`admin/bench-report`, which shows it beside Rind's proof marks.
+"""What checks each operation's constant time.
 
-benchmarks/constant-time.toml holds the statuses. `load` refuses one whose
-cited harness, Lean theorem, or ALGORITHMS.md routine is missing. Mapping
-all the routines an operation uses to that evidence remains a manual review.
+benchmarks/constant-time.toml holds each benchmark's status, which
+`admin/bench-report` shows beside Rind's proof marks. `load` refuses one whose
+cited harness, Lean theorem, or ALGORITHMS.md routine is missing.
+
+COVERED holds what checks each primitive rind exports, benchmarked or not.
+`coverage_errors`, which `admin/check-vg-traces` runs on every change to rind,
+refuses an export or a module of rind/src/high or rind/src/aead that no entry
+names, and one whose harness is gone. Mapping all the routines an operation
+uses to that evidence remains a manual review.
 """
 
 import fnmatch
@@ -61,7 +66,17 @@ CHECKS = {
     "RSA signing and key generation": "rsa2048_sign rsa2048_pss",
     "Key encodings": ("rind/src/high/signature/any.rs", "low::ct::secret_slice("),
     "HPKE": "hpke",
+    "AES-CBC": "aes_cbc",
+    "AES key wrap": "aes_kw",
+    "HMAC-DRBG": ("rind/src/high/hmac_drbg.rs", "fn ct_qemu_hmac_drbg("),
+    "PBKDF2": "pbkdf2",
+    "RSA-OAEP decryption": "rsa2048_oaep",
+    "Constant-time comparison": "constant_time_verify",
 }
+
+# The checks of what docs/benchmarks.md times no operation of, so that
+# benchmarks/constant-time.toml cannot cite them.
+UNBENCHMARKED = {"AES-CBC", "AES key wrap", "HMAC-DRBG", "PBKDF2", "RSA-OAEP decryption", "Constant-time comparison"}
 
 # Verification and public-key parsing take only public inputs. Match the
 # operation too, so a signing row cannot borrow a verification label.
@@ -72,13 +87,287 @@ PUBLIC = {
     "ML-DSA verification": ("mldsa*-verify",),
 }
 
+# What checks each item rind exports, as `module::Name`, and each module of
+# rind/src/high and rind/src/aead, as `high/name`: names in CHECKS or PUBLIC,
+# or NO_SECRET. A type that holds a secret, such as a key, takes the checks of
+# the algorithms that use it. Each pattern spells its names out, so that a new
+# algorithm fails until someone says what checks it: add its harness to
+# rind/src/test/binsec.rs, and its name to CHECKS. Where BINSEC cannot decode
+# the assembly, it also needs a `ct_sde` or `ct_qemu` trace, which
+# admin/check-vg-traces requires of verified-garbage's routines.
+NO_SECRET = "NO_SECRET"
+ECDH = "ECDH P-256, P-384, P-521"
+MLKEM = "ML-KEM-512, ML-KEM-768, ML-KEM-1024"
+RSA_SIGNING = "RSA signing and key generation"
+KEY_PAIRS = ("ECDSA signing", "Ed25519 signing", "ML-DSA signing", RSA_SIGNING, "Key encodings")
+COVERED = {
+    "Error|KeyRejected": (NO_SECRET,),
+    "Boxed|KeyPair": KEY_PAIRS,
+    # The marks themselves, and documentation.
+    "__ctgrind::(MemState|RequestError|RunningMode|get_vbits|make_mem_defined|make_mem_undefined|mark_memory|running_on_valgrind)": (NO_SECRET,),
+    "doc::inline_assembly_safety": (NO_SECRET,),
+    "cpu::(Dit|has_aes_hardware)": (NO_SECRET,),
+    # Copies out what the operating system returns.
+    "rand::fill": (NO_SECRET,),
+    "constant_time::verify": ("Constant-time comparison",),
+    "encoding::(Pkcs8|Sec1)": ("Key encodings",),
+    "encoding::Spki": (NO_SECRET,),
+    "agreement::X25519": ("X25519",),
+    "agreement::ECDH_P(256|384|521)": (ECDH,),
+    "agreement::(PrivateKey|Scalar|SharedSecret)": ("X25519", ECDH, "Key encodings"),
+    "agreement::(Algorithm|PublicKey)": (NO_SECRET,),
+    "kem::MlKem(512|768|1024)": (MLKEM, "SHA-3"),
+    "kem::XWing": ("X-Wing", MLKEM, "X25519", "SHA-3"),
+    "kem::(DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|Seed|SharedSecret)": (MLKEM, "X-Wing"),
+    "kem::(Algorithm|Ciphertext|MlKem)": (NO_SECRET,),
+    "hpke::(AES_128_GCM|AES_256_GCM)": ("HPKE", "AES-GCM"),
+    "hpke::CHACHA20_POLY1305": ("HPKE", "ChaCha20-Poly1305"),
+    "hpke::DHKEM_X25519_HKDF_SHA256": ("HPKE", "X25519", "HKDF"),
+    "hpke::(DHKEM_P256_HKDF_SHA256|DHKEM_P384_HKDF_SHA384|DHKEM_P521_HKDF_SHA512)": ("HPKE", ECDH, "HKDF"),
+    "hpke::HKDF_SHA(256|384|512)": ("HPKE", "HKDF"),
+    "hpke::ML_KEM_(512|768|1024)": ("HPKE", MLKEM),
+    "hpke::MLKEM768_X25519": ("HPKE", "X-Wing"),
+    "hpke::(Exporter|PrivateKey|PrivateKeyBytes|Recipient|Sender)": ("HPKE",),
+    "hpke::(Aead|EncapsulatedKey|Kdf|Kem|PublicKey|Suite)": (NO_SECRET,),
+    "rsa::(KeyPair|KeyPairComponents)": (RSA_SIGNING, "Key encodings"),
+    "rsa::sign::(PKCS1|PSS)_SHA(256|384|512)": (RSA_SIGNING,),
+    "rsa::(DecryptingKey|EncryptingKey|Plaintext)|rsa::OAEP_SHA(256|384|512)|rsa::legacy::OAEP_SHA1": ("RSA-OAEP decryption",),
+    "rsa::verify::(PKCS1|PSS)_SHA(256|384|512)|rsa::verify::PSS_SHA(256|384|512)_ANY_SALT": ("RSA verification",),
+    "rsa::verify::legacy::(PKCS1_1024_SHA1|PKCS1_1024_SHA256|PKCS1_1024_SHA512|PKCS1_3072_SHA384|PKCS1_SHA1)": ("RSA verification",),
+    "rsa::(Ciphertext|KeySize|OaepAlgorithm|PssSaltLength|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
+    "rsa::PublicKey": ("RSA verification",),
+    "ecdsa::(KeyPair|Scalar)": ("ECDSA signing", "Key encodings"),
+    "ecdsa::sign::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)": ("ECDSA signing",),
+    "ecdsa::PublicKey|ecdsa::verify::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)": ("ECDSA verification",),
+    "ecdsa::(Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
+    "ed25519::(KeyPair|Seed)": ("Ed25519 signing",),
+    "ed25519::PublicKey": ("Ed25519 verification",),
+    "ed25519::Signature": (NO_SECRET,),
+    "ml_dsa::(KeyPair|Seed|Signer|MlDsa(44|65|87))": ("ML-DSA signing", "SHA-3"),
+    "ml_dsa::(PublicKey|Verifier)": ("ML-DSA verification",),
+    "ml_dsa::(Context|ParameterSet|Signature)": (NO_SECRET,),
+    # One harness, ct_binsec_digest, runs every hash, MD5 and SHA-1 among them.
+    "digest::SHA3_(256|384|512)": ("SHA-3",),
+    "digest::(SHA(256|384|512|512_256)|legacy::(MD5|SHA1))": ("SHA-2",),
+    "digest::(Context|digest)": ("SHA-2", "SHA-3"),
+    "digest::(Algorithm|Digest)": (NO_SECRET,),
+    "hmac::(Context|Key|Tag|sign|verify|HMAC_SHA(256|384|512)|legacy::HMAC_SHA1)": ("HMAC",),
+    "hkdf::(Prk|Salt|HKDF_SHA(256|384|512)|legacy::HKDF_SHA1)": ("HKDF",),
+    "pbkdf2::(Secret|PBKDF2_HMAC_SHA(256|384|512)|legacy::PBKDF2_HMAC_SHA1)": ("PBKDF2",),
+    "(hmac|hkdf|pbkdf2)::Algorithm|hkdf::KeyType": (NO_SECRET,),
+    "aead::Aes(128|192|256)Gcm": ("AES-GCM",),
+    "aead::ChaCha20Poly1305": ("ChaCha20-Poly1305",),
+    "aead::(Key|Sealer)": ("AES-GCM", "ChaCha20-Poly1305"),
+    "aead::RandomizedNonceKey": ("XChaCha20-Poly1305",),
+    "aead::(Algorithm|Nonce|NonceCounter|RandomNonce|Tag)": (NO_SECRET,),
+    "aead::gcm::Key": ("AES-GCM",),
+    "aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)": (NO_SECRET,),
+    "aead::quic::HeaderProtectionKey": ("QUIC header protection",),
+    "aead::quic::(QuicAlgorithm|SAMPLE_LEN)": (NO_SECRET,),
+    "cipher::(Aes|AesCtr)": ("AES block",),
+    "cipher::(AesCbcDecryptingKey|AesCbcEncryptingKey)": ("AES-CBC",),
+    "cipher::ChaCha20": ("ChaCha20",),
+    "key_wrap::AesKek": ("AES key wrap",),
+    # The key sizes the AES modes take, which run nothing themselves.
+    "cipher::(Algorithm|CbcIv)|key_wrap::Mode|(cipher|key_wrap)::AES_(128|192|256)": (NO_SECRET,),
+    "high/agreement": ("X25519", ECDH),
+    "high/(asn1|asn1/der|asn1/oid|asn1/pkix|pkcs8|sec1)": ("Key encodings",),
+    "high/(curve|ecdsa|signature/ecdsa)": ("ECDSA signing", ECDH),
+    "high/(ed25519|signature/ed25519)": ("Ed25519 signing",),
+    "high/signature/ml_dsa": ("ML-DSA signing",),
+    "high/(rsa|signature/rsa)": (RSA_SIGNING,),
+    "high/(signature|signature/any)": KEY_PAIRS,
+    "high/(oaep|pkcs1)": ("RSA-OAEP decryption", RSA_SIGNING),
+    "high/spki": (NO_SECRET,),
+    "high/(digest|hash)": ("SHA-2", "SHA-3"),
+    "high/hmac": ("HMAC",),
+    "high/hmac_drbg": ("HMAC-DRBG",),
+    "high/hkdf": ("HKDF",),
+    "high/pbkdf2": ("PBKDF2",),
+    "high/kem": (MLKEM, "X-Wing"),
+    "high/hpke": ("HPKE",),
+    "high/constant_time": ("Constant-time comparison",),
+    "aead/gcm": ("AES-GCM",),
+    "aead/quic": ("QUIC header protection",),
+}
 
-def harness(name):
-    check = CHECKS[name]
+# One alternation, so each token starts at its own leftmost delimiter and a
+# `//` inside a string, or a quote inside a comment or char literal, is inert.
+LEXEME = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r'|(?P<literal>r(?P<hashes>#*)".*?"(?P=hashes)|"(?:\\.|[^"\\])*"|\'(?:\\.[^\']*|[^\'\\])\')',
+    re.S,
+)
+
+
+def strip_literals(text):
+    """`text` with each comment a space and each string or char literal empty,
+    so only code's own braces, items, and attributes remain."""
+    return LEXEME.sub(lambda m: " " if m.lastgroup == "comment" else '""', text)
+
+
+def harness(name, checks=CHECKS):
+    check = checks[name]
     if isinstance(check, str):
         return BINSEC, [f"fn ct_binsec_{test}(" for test in check.split()]
     path, marker = check
     return path, [marker]
+
+
+def exports(source, read, path=()):
+    """Every public item of a module's `source`, as `module::Name`. `read` gives
+    the source of the `pub mod name;` at a path. It refuses what could export
+    an item it cannot name: a glob, or a call of any macro but the module's own
+    that makes no public item."""
+    tokens = re.findall(r"\w+!?|::|[{}()\[\];,*#]", strip_literals(source))
+    found, i, where = [], 0, "::".join(path) or "rind"
+    private = {"zeroable!"}  # macros that make no public item
+
+    def group(pos):
+        """Just past the bracket that closes the one at `pos`."""
+        depth = 0
+        while True:
+            depth += (tokens[pos] in "{([") - (tokens[pos] in "})]")
+            pos += 1
+            if depth == 0:
+                return pos
+
+    def item(pos):
+        """The end of the item at `pos`, and where its `{}` body starts, if it has one."""
+        while tokens[pos] not in (";", "{"):
+            pos = group(pos) if tokens[pos] in "([" else pos + 1
+        return (group(pos), pos + 1) if tokens[pos] == "{" else (pos + 1, None)
+
+    while i < len(tokens):
+        if tokens[i] == "#":
+            i = group(i + 1)
+            continue
+        if tokens[i] == ";":
+            i += 1
+            continue
+        if tokens[i].endswith("!") and tokens[i] != "macro_rules!" and (tokens[i] not in private or "pub" in tokens[i : item(i)[0]]):
+            raise Refused(f"{where} calls {tokens[i]}, whose items this cannot read")
+        public = tokens[i] == "pub" and tokens[i + 1] != "("
+        if public and tokens[i + 1] == "use":
+            end = tokens.index(";", i)
+            if "*" in tokens[i:end]:
+                raise Refused(f"{where} has a glob `pub use`: name each item")
+            # A name ends its path where a `,`, `}`, or `;` follows it, renamed or not.
+            found += ["::".join([*path, t]) for t, after in zip(tokens[i:end], tokens[i + 1 : end + 1]) if re.match(r"\w", t) and after in ",};"]
+            i = end + 1
+            continue
+        end, body = item(i)
+        if tokens[i] == "macro_rules!":
+            if "pub" in tokens[i:end]:
+                raise Refused(f"{where} has a macro of public items, which this cannot read")
+            # A macro it calls could still make one.
+            if {t for t in tokens[i + 1 : end] if t.endswith("!")} <= {"stringify!"}:
+                private.add(f"{tokens[i + 1]}!")
+        if public:
+            kinds = ("mod", "struct", "enum", "union", "trait", "fn", "static", "const", "type")
+            # `const fn` and `static mut` name their item after the last keyword.
+            at = next(k for k in range(i + 1, end) if tokens[k] in kinds and tokens[k + 1] not in (*kinds, "unsafe", "extern", "mut"))
+            inner = (*path, tokens[at + 1])
+            if tokens[at] != "mod":
+                found.append("::".join(inner))
+            elif body is None:
+                found += exports(read(inner), read, inner)
+            else:
+                found += exports(" ".join(tokens[body : end - 1]), read, inner)
+        i = end
+    return found
+
+
+def surface(root=ROOT):
+    """Everything COVERED must name: what rind exports, and its modules above `mid`."""
+    src = root / "rind/src"
+    found = exports(
+        (src / "lib.rs").read_text(encoding="utf-8"), lambda path: src.joinpath(*path).with_suffix(".rs").read_text(encoding="utf-8")
+    )
+    return found + module_names(p.relative_to(src) for top in ("high", "aead") for p in (src / top).rglob("*.rs"))
+
+
+def module_names(paths):
+    """The module of each source file, at any depth, but for the tests', which
+    hold no secret-handling code of rind's, and `high/mod.rs`, which only
+    declares the others."""
+    modules = [p.parent if p.stem == "mod" else p.with_suffix("") for p in paths]
+    return sorted(m.as_posix() for m in modules if len(m.parts) > 1 and not {"test", "tests"} & set(m.parts))
+
+
+def coverage_errors(items, tests, cited, source, covered=COVERED, checks=CHECKS, unbenchmarked=UNBENCHMARKED):
+    """What `covered` lacks for `items`, `surface`'s names: `tests` is every
+    live test's module path, `cited` the checks benchmarks/constant-time.toml
+    names, and `source` reads a file."""
+    errors = []
+    owners = {item: [] for item in items}
+    used = set()
+    for pattern, names in covered.items():
+        if re.search(r"[.*+?\\\[{]", pattern):
+            errors.append(f"COVERED's `{pattern}` must spell its names out, or a new one could match it")
+            continue
+        matched = [item for item in items if re.fullmatch(pattern, item)]
+        # Each name it spells out must exist, not only some.
+        gone = [name for name in spelled(pattern) if name not in owners]
+        errors += [f"COVERED names {name}, which rind does not have" for name in gone]
+        for item in matched:
+            owners[item].append(pattern)
+        if not names or NO_SECRET in names and names != (NO_SECRET,):
+            errors.append(f"COVERED's `{pattern}` needs its checks, or NO_SECRET alone")
+        for name in set(names) - {NO_SECRET}:
+            if name not in checks and name not in PUBLIC:
+                errors.append(f"COVERED's `{pattern}` names no check {name}")
+            used.add(name)
+    for item, patterns in owners.items():
+        if not patterns:
+            errors.append(
+                f"{item} has no constant-time check: add its harness to {BINSEC}, or the test that covers it, "
+                "and name it in admin/constant_time.py's CHECKS and COVERED, or say there that it takes NO_SECRET"
+            )
+        elif len(patterns) > 1:
+            errors.append(f"COVERED names {item} {len(patterns)} times")
+    errors += [f"COVERED uses no {name}" for name in sorted((checks.keys() | PUBLIC.keys()) - used)]
+    for name in checks:
+        file, markers = harness(name, checks)
+        try:
+            text = strip_literals(source(file))
+        except FileNotFoundError:
+            text = ""
+        for marker in markers:
+            # A harness commented out, or that its runner does not list, checks nothing.
+            test = re.fullmatch(r"fn (\w+)\(", marker)
+            if marker not in text or test and not any(t.split("::")[-1] == test[1] for t in tests):
+                errors.append(f"{file} has no live `{marker.removesuffix('(')}` to check {name} (admin/ct-* run only tests marked #[ignore])")
+        if (name in cited) == (name in unbenchmarked):
+            errors.append(
+                f"{TABLE} cites {name}, so UNBENCHMARKED must not list it" if name in cited else
+                f"{TABLE} has no entry for {name}: add one, or list it in UNBENCHMARKED if docs/benchmarks.md times nothing it checks"
+            )
+    return errors
+
+
+def spelled(pattern):
+    """The names a pattern of literals, `|`, and groups matches."""
+    depth, parts = 0, [""]
+    for c in pattern:
+        depth += (c == "(") - (c == ")")
+        if c == "|" and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += c
+    if len(parts) > 1:
+        return [name for part in parts for name in spelled(part)]
+    if "(" not in pattern:
+        return [pattern]
+    start = pattern.index("(")
+    end = next(i for i in range(start, len(pattern)) if pattern[: i + 1].count("(") == pattern[: i + 1].count(")") > 0)
+    return [pattern[:start] + a + b for a in spelled(pattern[start + 1 : end]) for b in spelled(pattern[end + 1 :])]
+
+
+def cited_checks(root=ROOT):
+    """The checks benchmarks/constant-time.toml's entries name."""
+    with open(root / TABLE, "rb") as f:
+        return {name for e in tomllib.load(f)["constant_time"] for name in e["primitives"]}
 
 
 def audited(text):

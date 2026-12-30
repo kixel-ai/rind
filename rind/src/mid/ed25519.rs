@@ -80,9 +80,6 @@ impl SigningKey {
                 &self.verifying_key.bytes,
                 msg,
             )),
-            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-            Path::Rind(_) | Path::AvxIfma(_) => self.sign_rind(msg),
-            #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
             Path::Rind(_) => self.sign_rind(msg),
         }
     }
@@ -151,10 +148,8 @@ pub(crate) struct VerifyingKey {
 
 /// What a key verifies and signs on, picked once from the CPU: on x86_64
 /// with AVX-512 IFMA, pyca/verified-garbage's whole operations, which take
-/// the encoded key; with AVX-IFMA alone, its verification re-encoded for
-/// that, for a key loaded from its bytes, since a signing key holds `Rind`
-/// there; otherwise rind's own arithmetic, on the decoded point.
-/// aarch64 has the variants too, which it never builds, so the two targets'
+/// the encoded key; otherwise rind's own arithmetic, on the decoded point.
+/// aarch64 has the variant too, which it never builds, so the two targets'
 /// code, and the proofs `admin/prove` writes from one for the other, match.
 ///
 /// `repr(u8)` puts `Rind` at tag zero, so all-bits-zero is a valid value,
@@ -165,8 +160,6 @@ enum Path {
     Rind(EdwardsPoint) = 0,
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     Ifma(low::Curve25519Ifma),
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-    AvxIfma(low::Curve25519AvxIfma),
 }
 
 impl VerifyingKey {
@@ -186,13 +179,6 @@ impl VerifyingKey {
                 path: Path::Ifma(ifma),
             });
         }
-        #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-        if let Some(avx_ifma) = low::Curve25519AvxIfma::check() {
-            return Ok(Self {
-                bytes: *bytes,
-                path: Path::AvxIfma(avx_ifma),
-            });
-        }
         Ok(Self {
             bytes: *bytes,
             path: Path::Rind(point),
@@ -204,8 +190,6 @@ impl VerifyingKey {
         let ok = match &self.path {
             #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
             Path::Ifma(ifma) => ifma.ed25519_verify(&self.bytes, msg, sig),
-            #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-            Path::AvxIfma(avx_ifma) => avx_ifma.ed25519_verify(&self.bytes, msg, sig),
             Path::Rind(point) => self.verify_rind(point, sig, msg),
         };
         match ok {
@@ -445,7 +429,11 @@ impl Scalar {
     fn try_from_le_bytes(x: &[u8; 32]) -> Option<Self> {
         let s = util::little_endian_to_u64x4(x);
 
-        (low::bignum_cmp_lt(&s, &ORDER) != 0).then_some(Self(s))
+        if low::bignum_cmp_lt(&s, &ORDER) != 0 {
+            Some(Self(s))
+        } else {
+            None
+        }
     }
 
     /// Reduce a 512-bit little-endian scalar modulo [`ORDER`].
@@ -567,39 +555,6 @@ mod test {
             }
             assert!(vk.verify(&sigs[0], &msg).is_ok());
 
-            msg.push(rng.next::<1>()[0]);
-        }
-    }
-
-    /// On a CPU with AVX-IFMA and no AVX-512, the re-encoded VG verdicts
-    /// against rind's own, for the same signatures as `ifma_matches_rind`.
-    #[test]
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-    fn avx_ifma_matches_rind() {
-        let _entry = low::Entry::new_public();
-        if low::Curve25519Ifma::check().is_some() || low::Curve25519AvxIfma::check().is_none() {
-            return;
-        }
-        let mut rng = TestRng::new(202611181);
-        let mut msg = vec![];
-        for round in 0..300 {
-            let seed = rng.next::<32>();
-            let rind = SigningKey::from_seed_rind(&seed);
-            let sig = rind.sign_rind(&msg);
-            let vk = VerifyingKey::from_bytes(&rind.verifying_key.bytes).unwrap();
-            assert!(matches!(vk.path, Path::AvxIfma(_)));
-            let Path::Rind(point) = &rind.verifying_key.path else {
-                unreachable!()
-            };
-            let sigs = mutations(sig, round);
-            for (i, sig) in sigs.iter().enumerate() {
-                assert_eq!(
-                    vk.verify(sig, &msg).is_ok(),
-                    vk.verify_rind(point, sig, &msg),
-                    "{round} {i} {sig:x?}"
-                );
-            }
-            assert!(vk.verify(&sigs[0], &msg).is_ok());
             msg.push(rng.next::<1>()[0]);
         }
     }

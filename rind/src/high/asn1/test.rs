@@ -46,7 +46,6 @@ fn encoding_starts_within_the_output() {
 #[test]
 fn constructed_values_refuse_short_outputs() {
     let explicit = Context::<0, true, OctetString<'_>>::from(OctetString::new(&[1, 2]));
-    let set = SetOf::from_bytes(&[0x31, 0x02, 0x05, 0x00]).unwrap();
     let sequence = pkix::EcdsaSigValue {
         r: Integer::new(&[1]),
         s: Integer::new(&[2]),
@@ -60,7 +59,6 @@ fn constructed_values_refuse_short_outputs() {
         assert_eq!(out, encoding);
     }
     check(explicit, &[0xa0, 0x04, 0x04, 0x02, 1, 2]);
-    check(set, &[0x31, 0x02, 0x05, 0x00]);
     check(sequence, &[0x30, 0x06, 0x02, 0x01, 1, 0x02, 0x01, 2]);
 }
 

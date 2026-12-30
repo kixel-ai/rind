@@ -6,8 +6,8 @@ public import Rind.Armv7.Aes.FunsExternal
 public import Rind.Armv7.AesSpec
 public import Rind.S2nGcm
 public import Rind.S2nGcmAe
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.armv7

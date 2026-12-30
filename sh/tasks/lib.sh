@@ -196,6 +196,7 @@ module license \
 module vg-traces tools='python3' check
 module audit \
     tools='python3 git' check fix
+module audit-test tools='python3 git' check
 module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.

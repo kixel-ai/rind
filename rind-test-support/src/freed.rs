@@ -1,5 +1,5 @@
-//! A global allocator that hands back a copy of each block freed while it
-//! runs an operation, for the zeroing tests to judge.
+//! A global allocator that implements allocation failure and freed-block
+//! recording for tests.
 //!
 //! It records only on the thread that asked, so the rest of the test binary,
 //! and tests running beside it, allocate as they would under `System`.
@@ -19,14 +19,19 @@ thread_local! {
     /// is made, so the record's own allocations are not recorded.
     static RECORDING: Cell<bool> = const { Cell::new(false) };
     static FREED: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    static FAIL_NEXT: Cell<bool> = const { Cell::new(false) };
 }
 
 pub struct Record;
 
-// SAFETY: forwards every call to `System`, and only reads a block it is
-// about to free; the module documentation explains what that read risks.
+// SAFETY: returns null for the selected allocation failure and otherwise
+// forwards to `System`. For recording it only reads a block it is about
+// to free. The module documentation explains what that read risks.
 unsafe impl GlobalAlloc for Record {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if FAIL_NEXT.try_with(Cell::take).unwrap_or(false) {
+            return std::ptr::null_mut();
+        }
         // SAFETY: the caller's contract, passed on.
         unsafe { System.alloc(layout) }
     }
@@ -46,6 +51,29 @@ unsafe impl GlobalAlloc for Record {
         // SAFETY: the caller's contract, passed on.
         unsafe { System.dealloc(ptr, layout) }
     }
+}
+
+/// Runs `op` with its first allocation failing on this thread.
+#[allow(
+    dead_code,
+    reason = "only the AWS-LC adapter exercises allocation failure"
+)]
+pub fn fail_next_allocation<R>(op: impl FnOnce() -> R) -> R {
+    struct Reset<'a>(&'a Cell<bool>);
+
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.set(false);
+        }
+    }
+
+    FAIL_NEXT.with(|fail| {
+        let _reset = Reset(fail);
+        fail.set(true);
+        let result = op();
+        assert!(!fail.replace(false), "operation did not try to allocate");
+        result
+    })
 }
 
 /// Counts the blocks freed on this thread while `op` runs that still hold
