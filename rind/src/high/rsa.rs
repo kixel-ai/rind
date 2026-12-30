@@ -1797,9 +1797,12 @@ mod tests {
 
     /// Loads keys with every byte of their private integers secret, sign
     /// bytes included, so under `admin/ctgrind` this checks that decoding
-    /// and checking them branches on and indexes by none.
+    /// and checking them branches on and indexes by none, through
+    /// `rsa::legacy`'s loaders too.
     #[test]
     fn loads_secret_integers_in_constant_time() {
+        use crate::high::signature::rsa::{KeyPairComponents, PublicKeyComponents, legacy};
+
         /// Marks secret the private integers of the PKCS#1 key `pkcs1`.
         fn mark(pkcs1: &mut [u8]) {
             let key = pkix::RSAPrivateKey::from_bytes(pkcs1).unwrap();
@@ -1836,6 +1839,11 @@ mod tests {
             let key = SigningKey::from_pkcs1_der(&der).unwrap();
             let mut buffer = [0u8; SigningKey::MAX_PKCS1_BUFFER_LEN];
             assert_eq!(key.to_pkcs1_der(&mut buffer).unwrap(), pkcs1);
+            let pair = legacy::key_pair_from_pkcs1(&der).unwrap();
+            assert_eq!(legacy::prime_bits(&pair), key.prime_bits());
+            let mut buffer8 = [0u8; MAX_PKCS8_LEN];
+            let pkcs8 = key.to_pkcs8_der(&mut buffer8).unwrap();
+            assert_eq!(pair.to_pkcs8().as_ref(), pkcs8);
 
             // The same integers given apart, each private one without DER's
             // sign byte and behind zero bytes, which may reach past its slot.
@@ -1870,6 +1878,20 @@ mod tests {
                 })
                 .unwrap();
                 assert_eq!(key.to_pkcs1_der(&mut buffer).unwrap(), pkcs1);
+                let pair = legacy::key_pair_from_components(&KeyPairComponents {
+                    public_key: PublicKeyComponents {
+                        n: &unsigned(&ints.modulus),
+                        e: &unsigned(&ints.publicExponent),
+                    },
+                    d,
+                    p,
+                    q,
+                    dp,
+                    dq,
+                    qi,
+                })
+                .unwrap();
+                assert_eq!(pair.to_pkcs8().as_ref(), pkcs8);
             }
         }
 
@@ -1888,6 +1910,12 @@ mod tests {
         let key = SigningKey::from_pkcs8_der(&der).unwrap();
         let mut buffer = [0u8; SigningKey::MAX_PKCS1_BUFFER_LEN + 32];
         assert_eq!(key.to_pkcs8_der(&mut buffer).unwrap(), pkcs8);
+        for load in [
+            legacy::key_pair_from_pkcs8,
+            legacy::key_pair_from_pkcs8_oaep,
+        ] {
+            assert_eq!(load(&der).unwrap().to_pkcs8().as_ref(), pkcs8);
+        }
     }
 
     /// With q above p, `s mod q` can exceed `p + s mod p`, which a random
