@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.Generated.VgMlKem
+public import Rind.X86_64.VgMlKemAudit
+public import Rind.X86_64.Abi.VgMlKem
 public import Rind.VgOutcome
 
 -- quote: rind/src/low/x86_64/mlkem768_vg.rs|struct Scratch(
@@ -151,19 +153,31 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
 -/
 
 namespace rind.x86_64
+open sysv
 
 @[step]
 theorem vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) :
     low.x86_64.mlkem768_vg.Encaps.check_ek self ek ⦃ b =>
       b = ekCheck mlKem768 (vgBytes ek) ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_check_ek_ffi self ek)
-  rintro r ⟨e, mem, mem', v, he, hr, post⟩
-  unfold vg_mlkem768_check_ek_post at post
-  rw [he] at post
-  rw [hr, post]
-  unfold vgBytes
-  cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
+  by_cases h : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
+  · obtain ⟨t, ht⟩ := h
+    apply WP.spec_mono (vg_mlkem768_check_ek_avx2_ffi vg_mlkem768_check_ek_avx2_runs self ek
+      (sysv_x86_64_call.vgmlkem (VgMlKemLinked.check_avx2 t self ek)))
+    rintro r ⟨e, mem, mem', v, he, hr, post⟩
+    unfold vg_mlkem768_check_ek_post at post
+    rw [he] at post
+    rw [hr, post]
+    unfold vgBytes
+    cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
+  · apply WP.spec_mono (vg_mlkem768_check_ek_ffi vg_mlkem768_check_ek_runs self ek
+      (sysv_x86_64_call.vgmlkem (VgMlKemLinked.check h self ek)))
+    rintro r ⟨e, mem, mem', v, he, hr, post⟩
+    unfold vg_mlkem768_check_ek_post at post
+    rw [he] at post
+    rw [hr, post]
+    unfold vgBytes
+    cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
 
 @[step]
 theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
@@ -171,13 +185,44 @@ theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
     low.x86_64.mlkem768_vg.Encaps.encaps self ek m ⦃ r =>
       vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
         (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
-  rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
-  unfold vg_mlkem768_encaps_post at post
-  rw [he, hb, hk, hc] at post
-  rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
-  · exact ok
-  · exact fail
+  by_cases h512 : ∃ t, low.x86_64.cpu.HaveAvx512ForVgMlKem.check = ok (some t)
+  · obtain ⟨t, ht⟩ := h512
+    apply WP.spec_mono (vg_mlkem768_encaps_avx512_ffi vg_mlkem768_encaps_avx512_runs self ek m
+      (sysv_x86_64_call.vgmlkem (VgMlKemLinked.encaps_avx512 t self ek m)))
+    rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+    unfold vg_mlkem768_encaps_post at post
+    rw [he, hb, hk, hc] at post
+    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+    · exact ok
+    · exact fail
+  · by_cases h2 : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
+    · obtain ⟨t, ht⟩ := h2
+      apply WP.spec_mono (vg_mlkem768_encaps_avx2_ffi vg_mlkem768_encaps_avx2_runs self ek m
+        (sysv_x86_64_call.vgmlkem (VgMlKemLinked.encaps_avx2 h512 t self ek m)))
+      rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+      unfold vg_mlkem768_encaps_post at post
+      rw [he, hb, hk, hc] at post
+      rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+      · exact ok
+      · exact fail
+    · by_cases havx : ∃ t, low.x86_64.cpu.HaveAvx.check = ok (some t)
+      · obtain ⟨t, ht⟩ := havx
+        apply WP.spec_mono (vg_mlkem768_encaps_avx_ffi vg_mlkem768_encaps_avx_runs self ek m
+          (sysv_x86_64_call.vgmlkem (VgMlKemLinked.encaps_avx h512 h2 t self ek m)))
+        rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+        unfold vg_mlkem768_encaps_post at post
+        rw [he, hb, hk, hc] at post
+        rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+        · exact ok
+        · exact fail
+      · apply WP.spec_mono (vg_mlkem768_encaps_ffi vg_mlkem768_encaps_runs self ek m
+          (sysv_x86_64_call.vgmlkem (VgMlKemLinked.encaps h512 h2 havx self ek m)))
+        rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+        unfold vg_mlkem768_encaps_post at post
+        rw [he, hb, hk, hc] at post
+        rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+        · exact ok
+        · exact fail
 
 @[step]
 theorem vg_mlkem768_encaps_hashed_spec (self : low.x86_64.mlkem768_vg.KeyPair)
@@ -186,11 +231,11 @@ theorem vg_mlkem768_encaps_hashed_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     low.x86_64.mlkem768_vg.KeyPair.encaps_hashed self ek h m ⦃ r =>
       vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
         (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek h m (by
+  apply WP.spec_mono (vg_mlkem768_encaps_h_ffi vg_mlkem768_encaps_h_avx512_runs self ek h m (by
     intro e a b k ct s mem he ha
     unfold vg_mlkem768_encaps_h_pre
     rw [he, ha]
-    exact hh))
+    exact hh) (sysv_x86_64_call.vgmlkem (VgMlKemLinked.encaps_h self ek h m)))
   rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
   unfold vg_mlkem768_encaps_h_post at post
   rw [he, hb, hk, hc] at post
@@ -204,7 +249,7 @@ theorem vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     low.x86_64.mlkem768_vg.KeyPair.keygen self seed ⦃ r =>
       vgOutcome (fun iters => (keyGenInternal mlKem768 iters ((vgBytes seed).take 32)
           ((vgBytes seed).drop 32)).map Prod.snd) vgBytes r ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_keygen_ffi self seed)
+  apply WP.spec_mono (vg_mlkem768_keygen_ffi vg_mlkem768_keygen_avx512_runs self seed (sysv_x86_64_call.vgmlkem (VgMlKemLinked.keygen self seed)))
   rintro r ⟨p, e, d, s, mem, mem', v, dk, hp, hz, hd, hr, post⟩
   unfold vg_mlkem768_keygen_post at post
   rw [hp, hz, hd] at post
@@ -217,7 +262,7 @@ theorem vg_mlkem768_decaps_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (dk : Std.Array U8 2400#usize) (c : Std.Array U8 1088#usize) :
     low.x86_64.mlkem768_vg.KeyPair.decaps self dk c ⦃ r =>
       vgOutcome (fun iters => decapsInternal mlKem768 iters (vgBytes dk) (vgBytes c)) vgBytes r ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_decaps_ffi self dk c)
+  apply WP.spec_mono (vg_mlkem768_decaps_ffi vg_mlkem768_decaps_avx512_runs self dk c (sysv_x86_64_call.vgmlkem (VgMlKemLinked.decaps self dk c)))
   rintro r ⟨d, ct, k, s, mem, mem', v, key, hd, hc, hk, hr, post⟩
   unfold vg_mlkem768_decaps_post at post
   rw [hd, hc, hk] at post

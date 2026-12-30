@@ -160,6 +160,76 @@ class TestCrtArguments(unittest.TestCase):
                         self.check(before + helper + body.replace(old, new, 1))
 
 
+class TestCurveArguments(unittest.TestCase):
+    """Keep curve digest pointers and dispatch arms tied to their contracts."""
+
+    def setUp(self):
+        self.p256 = (ROOT / "proofs/Rind/X86_64/VgP256.lean").read_text().split("```rust\n", 1)[1].split("```", 1)[0]
+        self.p384 = (ROOT / "proofs/Rind/X86_64/VgP384.lean").read_text().split("```rust\n", 1)[1].split("```", 1)[0]
+
+    def check_p256(self, rust):
+        BRIDGES["check_arguments"](
+            "VgP256", "x86_64", rust,
+            {"vg_ec_p256_public_key_adx", "vg_ecdh_p256_adx", "vg_ecdh_p256_ifma",
+             "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma"})
+
+    def check_p384(self, rust):
+        BRIDGES["check_arguments"](
+            "VgP384", "x86_64", rust,
+            {"vg_ec_p384_public_key", "vg_ec_p384_public_key_avx2",
+             "vg_ecdsa_p384_verify_avx2"})
+
+    def swap(self, rust, first, second, function):
+        before, body = rust.split(function, 1)
+        marker = "__swapped_curve_call__"
+        body = body.replace(first, marker, 1).replace(second, first, 1).replace(marker, second, 1)
+        return before + function + body
+
+    def test_committed_passes(self):
+        self.check_p256(self.p256)
+        self.check_p384(self.p384)
+
+    def test_p256_public_key_arguments_are_pinned(self):
+        before, body = self.p256.split("vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx", 1)
+        for old, new in (("                d,\n", "                &[0u8; 32],\n"), ("&mut out", "&mut other"),
+                         ("scratch.as_mut_ptr()", "out.as_mut_ptr()")):
+            with self.subTest(new=new):
+                self.assertIn(old, body)
+                changed = f"{before}vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx{body.replace(old, new, 1)}"
+                with self.assertRaisesRegex(SystemExit, "vg_ec_p256_public_key_adx"):
+                    self.check_p256(changed)
+
+    def test_p256_digest_pointer_is_pinned(self):
+        changed = self.p256.replace("let (p, s) = (e.as_ptr(), scratch.as_mut_ptr());",
+                                    "let (p, s) = (public.as_ptr(), scratch.as_mut_ptr());", 1)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            self.check_p256(changed)
+
+    def test_p384_digest_pointer_is_pinned(self):
+        changed = self.p384.replace("let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());",
+                                    "let (e, len, s) = (public.as_ptr(), e.len(), scratch.as_mut_ptr());", 1)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            self.check_p384(changed)
+
+    def test_p256_verify_arms_are_pinned(self):
+        changed = self.swap(
+            self.p256,
+            "vg_ecdsa_p256_verify_adx::vg_ecdsa_p256_verify_adx",
+            "vg_ecdsa_p256_verify_ifma::vg_ecdsa_p256_verify_ifma",
+            "fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {")
+        with self.assertRaisesRegex(SystemExit, "wrong dispatch"):
+            self.check_p256(changed)
+
+    def test_p256_ecdh_arms_are_pinned(self):
+        changed = self.swap(
+            self.p256,
+            "vg_ecdh_p256_adx::vg_ecdh_p256_adx",
+            "vg_ecdh_p256_ifma::vg_ecdh_p256_ifma",
+            "fn ecdh(width: Width, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {")
+        with self.assertRaisesRegex(SystemExit, "wrong dispatch"):
+            self.check_p256(changed)
+
+
 if __name__ == "__main__":
     (ROOT / ".tmp").mkdir(exist_ok=True)
     unittest.main()

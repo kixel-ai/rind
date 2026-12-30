@@ -41,6 +41,11 @@ opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma : Type
 /-- The token proving the CPU has BMI2 and ADX. -/
 opaque low.x86_64.cpu.HaveBmi2Adx : Type
 
+/-! Tokens used by the verified-garbage dispatches below. -/
+opaque low.x86_64.cpu.HaveAdxForVg : Type
+opaque low.x86_64.cpu.HaveIfmaForCurves : Type
+opaque low.x86_64.cpu.HaveAvx512ForVgMlKem : Type
+
 /-- The tokens proving the CPU has what each SHA-1, SHA-256, and SHA-512
 routine needs: the SHA extensions, AVX, AVX2, and SSSE3. -/
 opaque low.x86_64.cpu.HaveSha256 : Type

@@ -44,11 +44,11 @@ contracts instead use explicit register and stack bindings. The driver
 checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
-renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
+renders `Rind/<Arch>/Generated/Vg*.lean`. Some VG calls still use
 routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream, on
-AArch64, SHA-512 and the two P-384 curve calls and, on x86_64,
-Poly1305 and the HMAC-SHA-384 and HMAC-SHA-512 key setups each use a family ABI
-rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
+AArch64, SHA-512 and the two P-384 curve calls and, on x86_64, Poly1305, the
+HMAC-SHA-384 and HMAC-SHA-512 key setups, the P-256 and P-384 calls and
+ML-KEM-768 each use a family ABI rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -65,6 +65,12 @@ nothing of MXCSR. The closed tables
 import programs, layouts and contract definitions (`*Layout.lean`), never
 execution proofs. `just ci` checks that from the import lines
 (`admin/vg-bridges --imports`), and the full proof run from Lake's graph.
+
+x86_64's P-256, P-384 and ML-KEM-768 tables have a constructor per dispatch arm,
+which holds the arm's CPU token or the checks that found none. The curves'
+descriptions also pass VG's constant tables as statics aligned to 64 bytes.
+`VgP256Audit.lean`, `VgP384Audit.lean` and `VgMlKemAudit.lean` prove each `VgRuns`
+premise from the program's registration.
 
 The ordinary proofs take this execution evidence as `AeadRuns` only as far
 as `Seals` and `Opens`, and as `StreamRuns` only as far as each target's
@@ -347,9 +353,10 @@ but cannot detect a changed observation in an unchanged signature.
 ECDH, and ECDSA verification routines rind runs on x86_64, one per wrapper in
 `low::x86_64::p256_vg`, over `VerifiedGarbage.Spec.EcKey`, `Spec.Ecdh`, and
 `Spec.Ecdsa`, whose contracts `admin/import-vg-models` vendors too. On
-x86_64 each bridge is an axiom. On aarch64 P-256 runs `s2n-bignum` directly,
-while P-384's bridges are theorems from its
-curve's ABI rule (`aapcs64_call.vgp384`) and a
+x86_64 each bridge is a theorem from `sysv_x86_64_call.vgp256` and the closed
+`VgP256Linked` constructors, given the runs that `VgP256Audit.lean` proves. On
+aarch64 P-256 runs `s2n-bignum` directly, while P-384's bridges are theorems
+from its curve's ABI rule (`aapcs64_call.vgp384`) and a
 closed `VgP384Linked` constructor, given the routine's
 contract over [the ArmPilot model](aarch64-sail.md) (`vg_p384_*_exec`), whose program and comb table
 `Generated/VgCurvePrograms.lean` specializes from VG's source and whose
@@ -411,8 +418,10 @@ HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
 `Rind/VgOutcome.lean` and `Rind/X86_64/VgMlKem.lean` restate VG's contracts
-for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in
-`low::x86_64::mlkem768_vg`. On AArch64, `Rind/Aarch64/VgMlKemAudit.lean` proves
+for the ML-KEM-768 routines rind runs through the closed
+`sysv_x86_64_call.vgmlkem` rule and `VgMlKemLinked` constructors in
+`low::x86_64::mlkem768_vg`. `Rind/X86_64/VgMlKemAudit.lean` supplies the
+registered execution evidence. On AArch64, `Rind/Aarch64/VgMlKemAudit.lean` proves
 the wrappers in `low::aarch64::mlkem768_vg` from the release build's words
 through one rule, `aapcs64_call.vgmlkem`. Each states only what the wrapper
 returns, not VG's wipe of its scratch or what the routine may leak. The contracts

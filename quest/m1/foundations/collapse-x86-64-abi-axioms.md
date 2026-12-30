@@ -24,7 +24,6 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit):
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - moves Kraken-coverable x86_64 families (Keccak, RSA Montgomery, ML-DSA, SHA-1, VPAES, etc.) onto `Kraken.Call` before collapse so `sysv_x86_64_call.ungrounded` holds only genuinely ungrounded AVX-512/VAES/IFMA families
 - [Migrate x86_64 Curve25519 and RSA VG FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-curve25519-and-rsa.md) - retires remaining x86_64 Curve25519 and RSA `*_ffi` axioms onto `CallDesc`
-- [Migrate x86_64 NIST curve and ML-KEM VG FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-nist-and-mlkem.md) - retires remaining x86_64 NIST and ML-KEM `*_ffi` axioms onto `CallDesc`
 - [Migrate x86_64 AES/VAES FFI axioms onto SysV CallDesc](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) - retires remaining x86_64 AES/VAES `*_ffi` and `VaesUpdate` axioms onto `CallDesc`
 
 ## Related

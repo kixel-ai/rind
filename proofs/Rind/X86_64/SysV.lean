@@ -118,6 +118,10 @@ description must let the code change them. -/
 
 variable {β : Type} [Layout β]
 
+/-- VG emits each constant table as a static aligned to 64 bytes. -/
+def vgStatics (ts : List (String × List (BitVec 64))) : List (String × Arg) :=
+  ts.map fun t => (t.1, .ref (t.2.flatMap BitVec.toLEBytes) 64)
+
 /-- VG's state as a description reads it. -/
 def ofVg (s : VG.X86_64.State) : S := { vg := s, lo := 0 }
 

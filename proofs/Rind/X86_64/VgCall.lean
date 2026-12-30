@@ -212,4 +212,104 @@ theorem Entry.inputs {s t : State} (e : Entry d (sysv.ofVg t)) (v : Views s t) {
     exact (whole _ (List.mem_append.mpr ((List.mem_append.mp (buffer hb)).imp_right fun h =>
       writes ▸ List.mem_cons_of_mem _ h))).le
 
+/-- The tables emitted by VG are arrays of little-endian words aligned to 64 bytes. -/
+theorem Entry.tables {s : State} (e : Entry d (sysv.ofVg s)) {ts : List (String × List (BitVec 64))}
+    (pushed : d.pushed = []) (statics : d.statics = vgStatics ts) :
+    refs (d.constants (sysv.ofVg s)) id = Abi.constRegions s.syms ts ∧
+    Abi.constsHeld s.mem s.syms ts ∧ ∀ t ∈ Abi.constRegions s.syms ts, t.base.toNat % 64 = 0 := by
+  have held := e.constants
+  rw [CallDesc.constants, pushed, statics] at held ⊢
+  have table (t) (ht : t ∈ ts) :
+      Arg.At s.mem (s.syms t.1) (.ref (le t.2) 64) :=
+    held _ (List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨t, ht, rfl⟩, rfl⟩))
+  refine ⟨?_, fun c hc i hi => ?_, ?_⟩
+  · clear held table statics
+    induction ts with
+    | nil => rfl
+    | cons t ts ih =>
+      change (⟨s.syms t.1, (le t.2).length⟩ : Region) :: _ = _ :: _
+      rw [le_length (k := 8)]
+      exact congrArg (_ :: ·) ih
+  · rw [List.getD_eq_getElem _ _ hi]
+    exact (BitVec.setWidth_eq _).trans (read_le (k := 8) (by decide) (table c hc).1 i hi)
+  · intro r hr
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hr
+    exact (table c hc).2
+
+/-- Keep the pointer width definitionally 64 even before the table list reduces.
+With a concrete table list this is definitionally the ABI with constants. -/
+def tableAbi (ts : List (String × List (BitVec 64))) : Abi isa :=
+  { X86_64.abi with
+    wf := (X86_64.abi.withConsts ts).wf
+    rd := (X86_64.abi.withConsts ts).rd
+    pub := (X86_64.abi.withConsts ts).pub }
+
+/-- Entry into a VG contract with register arguments and optional static tables.
+The read-only tables follow the shared arguments in VG's region list. -/
+theorem Entry.fixed {s : State} (e : Entry d (sysv.ofVg s)) {ts : List (String × List (BitVec 64))}
+    {sig : Sig} {pre : Curry (sig.words 64) (Mem → Prop)}
+    {vals : List (BitVec 64)} (ret : d.ret = true) (limit : d.limit = some (2 ^ 64))
+    (pushed : d.pushed = []) (statics : d.statics = vgStatics ts)
+    (few : (sig.words 64).length ≤ argRegs.length)
+    (args : (argRegs.take (sig.words 64).length).map s.gpr = vals)
+    (lists : Sig.lists 64 s.mem sig.params vals = [])
+    (bufs : Sig.bufs sig.params vals = buffers d.args s.gpr)
+    (extra : Curry.apply _ pre vals s.mem) :
+    (leakage.inputs (tableAbi ts) d.stack sig pre).pre (narrow d s.gpr s) := by
+  obtain ⟨regs, held, aligned⟩ := e.tables pushed statics
+  have reads : s.rd = refs d.args s.gpr ++ Abi.constRegions s.syms ts := e.rd.trans (congrArg _ regs)
+  have writes : s.wr = ⟨s.gpr .rsp, 8⟩ :: refMuts d.args s.gpr := e.wr.trans (by simp [ret, sysv.ofVg])
+  have whole (r) (hr : r ∈ s.rd ++ refMuts d.args s.gpr) : r.base.toNat + r.len ≤ 2 ^ 64 :=
+    (e.limit _ limit r (List.mem_append.mpr ((List.mem_append.mp hr).imp_right fun h =>
+      writes ▸ List.mem_cons_of_mem _ h))).le
+  have off : ∀ r ∈ X86_64.abi.reserved d.stack s, ∀ b ∈ s.rd ++ refMuts d.args s.gpr, r.Disjoint b := by
+    intro r hr b hb x hx hx'
+    rcases List.mem_cons.mp hr with rfl | hr
+    · exact e.ret ret b hb x hx' hx
+    · refine e.frame b hb x hx' ?_
+      change (⟨s.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Contains x 1
+      cases n : d.stack <;> rw [n] at hr
+      · exact nomatch hr
+      · exact List.mem_singleton.mp hr ▸ hx
+  have deep : X86_64.abi.wf ((sig.words 64).map (·.bits 64)) d.stack (narrow d s.gpr s) := by
+    change if _ then _ else _
+    rw [ite_eq_left (by simpa using few)]
+    split
+    · trivial
+    · exact (Nat.le_add_left _ _).trans e.stack
+  have wf : (X86_64.abi.withConsts ts).wf ((sig.words 64).map (·.bits 64)) d.stack (narrow d s.gpr s) ∧
+      (X86_64.abi.withConsts ts).rd (narrow d s.gpr s) = refs d.args s.gpr := by
+    have table (t) (ht : t ∈ Abi.constRegions s.syms ts) : t ∈ s.rd ++ refMuts d.args s.gpr :=
+      List.mem_append_left _ (reads ▸ List.mem_append_right _ ht)
+    cases ts with
+    | nil => exact ⟨deep, reads.trans (List.append_nil _)⟩
+    | cons t ts =>
+      refine ⟨⟨deep, ?_, held, fun r hr => ⟨whole r (table r hr), fun w hw =>
+        e.constant r (regs ▸ hr) w (List.mem_cons_of_mem _ hw), fun w hw => (off w hw _ (table r hr)).symm⟩, aligned⟩, ?_⟩
+      · change s.rd.drop (s.rd.length - (t :: ts).length) = _
+        simp [reads, Abi.constRegions, narrow, State.withRegions]
+      · change s.rd.take (s.rd.length - (t :: ts).length) = _
+        simp [reads, Abi.constRegions]
+  have own : (refMuts d.args s.gpr).Pairwise Region.Disjoint := (List.pairwise_cons.mp e.owned).2
+  have shared : ∀ r ∈ refs d.args s.gpr, ∀ w ∈ refMuts d.args s.gpr, r.Disjoint w :=
+    fun r hr w hw => e.shared r hr w (List.mem_cons_of_mem _ hw)
+  have buf {b : Region × Bool} (hb : b ∈ buffers d.args s.gpr) : b.1 ∈ s.rd ++ refMuts d.args s.gpr := by
+    rw [reads]
+    exact List.mem_append.mpr ((List.mem_append.mp (mem_buffers hb).1).imp_left (List.mem_append_left _))
+  have readArgs : (tableAbi ts).args ((sig.words 64).map (·.bits 64)) =
+      some (fun t => (argRegs.take (sig.words 64).length).map t.gpr) := by
+    change (if _ then _ else _) = _
+    rw [ite_eq_left (by simpa using few), List.length_map]
+  have noArea : (tableAbi ts).argArea ((sig.words 64).map (·.bits 64)) (narrow d s.gpr s) = [] := by
+    change (if _ then _ else _) = _
+    rw [ite_eq_left (Nat.sub_eq_zero_of_le (by simpa using few))]
+  simp only [leakage.inputs, Sig.contract, show (tableAbi ts).ptrBits = 64 from rfl, readArgs, noArea,
+    show (narrow d s.gpr s).gpr = s.gpr from rfl, args,
+    show (tableAbi ts).mem (narrow d s.gpr s) = s.mem from rfl, lists, bufs, List.map_nil, List.append_nil]
+  obtain ⟨hw, rd⟩ := wf
+  rw [refs_buffers] at rd shared
+  rw [refMuts_buffers] at own shared
+  exact ⟨hw, rd, refMuts_buffers _ _, buffers_apart own shared,
+    fun r hr b hb => off r hr _ (buf hb), fun b hb => whole _ (buf hb), extra⟩
+
 end rind.x86_64.sysv

@@ -2,16 +2,15 @@
 
 ## Goal
 
-Replace every remaining per-routine assembly FFI axiom (24 `*_ffi` axioms, all on x86_64, plus `VaesUpdate`'s `avx2_update_spec`/`avx512_update_spec`) with a kernel-checked wrapper theorem using one closed rule per assembly family under `sysv_x86_64_call` or `aapcs64_call` targeting `CallDesc`. Keep each rule limited to calling-convention and linkage facts, with the machine computation proved separately.
+Replace every remaining per-routine assembly FFI axiom (14 `*_ffi` axioms, all on x86_64, plus `VaesUpdate`'s `avx2_update_spec`/`avx512_update_spec`) with a kernel-checked wrapper theorem using one closed rule per assembly family under `sysv_x86_64_call` or `aapcs64_call` targeting `CallDesc`. Keep each rule limited to calling-convention and linkage facts, with the machine computation proved separately.
 
 Lean follows every constructor in a rule's input relation. Keep unrelated families in separate relations while they rest on different or ungrounded ISA foundations so [their foundations](https://github.com/kixel-ai/rind/issues/2378) do not affect each other's marks; once families sit on `CallDesc` over the same audited ISA (Sail on AArch64, Kraken on x86_64), [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) and [collapse-x86-64-abi-axioms](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) collapse them into one shared calling-convention axiom per audited ISA. Share each rule across variants and parameter sets, and audit each family on each architecture.
 
 ## Plan
 
-Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into independently landable parallel child quests, the AArch64 one done, covering the 24 remaining `*_ffi` axioms and 2 `VaesUpdate` axioms:
+Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into independently landable parallel child quests, the AArch64 and x86_64 NIST and ML-KEM ones done, covering the 14 remaining `*_ffi` axioms and 2 `VaesUpdate` axioms:
 
 - [x86-64-curve25519-and-rsa](/quest/m1/foundations/unify-ffi-axioms/x86-64-curve25519-and-rsa.md) (`[M]`) — 10 x86_64 Curve25519 and RSA `*_ffi` axioms
-- [x86-64-nist-and-mlkem](/quest/m1/foundations/unify-ffi-axioms/x86-64-nist-and-mlkem.md) (`[M]`) — 10 x86_64 P-256, P-384, and ML-KEM-768 `*_ffi` axioms
 - [x86-64-aes-vaes-and-vg-satisfiability](/quest/m1/foundations/unify-ffi-axioms/x86-64-aes-vaes-and-vg-satisfiability.md) (`[M]`) — x86_64 AES-CTR/AES-GCM `*_ffi` and `VaesUpdate` axioms
 
 Shared rules from earlier stages (2026-12-17):
