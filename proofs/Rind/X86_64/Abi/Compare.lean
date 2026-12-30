@@ -4,9 +4,7 @@ public import Rind.X86_64.Generated.CompareLinked
 
 namespace rind.x86_64
 
-open rind.x86_64.asm
-
-axiom sysv_x86_64_call.compare {α} {c : abi.Call I α} :
-    CompareLinked c → abi.Sound c
+axiom sysv_x86_64_call.compare {c : kraken.Block} :
+    CompareLinked c → c.Sound
 
 end rind.x86_64

@@ -376,13 +376,6 @@ theorem u128_possible {rust : Aeneas.Std.Result (Aeneas.Std.U128 × α)} {code :
   obtain ⟨r, h⟩ := d.returned_satisfiable s.vg.gpr u.vg.mem
   exact ⟨(⟨u.vg.gpr .rdx ++ u.vg.gpr .rax⟩, r), rfl, h⟩
 
-theorem usize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Prog I} {reg : Reg} :
-    (∃ s, (d.usize rust code reg).entry s) ∧ ∀ s u, ∃ r, (d.usize rust code reg).output s u r := by
-  refine ⟨entry_satisfiable d, fun _ u => ?_⟩
-  by_cases zero : u.vg.gpr reg = 0
-  · exact ⟨0#usize, iff_of_true rfl zero⟩
-  · exact ⟨1#usize, iff_of_false (by simp) zero⟩
-
 theorem callWith_possible {α β ρ : Type} [Layout β] [Returns ρ] {d : CallDesc β} {rust : Aeneas.Std.Result α}
     {code : Prog I} {value : β → ρ → α} :
     (∃ s, (d.callWith rust code value).entry s) ∧ ∀ s u, ∃ r, (d.callWith rust code value).output s u r := by

@@ -1178,9 +1178,13 @@ class CallDescTests(unittest.TestCase):
             ("diff as usize", "(diff >> 1) as usize"),
             ("options(pure, nomem, nostack)", "options(pure, readonly, nostack)"),
             ("options(pure, nomem, nostack)", "options(pure, nomem, nostack, preserves_flags)"),
+            # Kraken's rule for a block says that it uses no memory and keeps every vector register.
+            ("options(pure, nomem, nostack)", "options()"),
+            ("options(pure, nomem, nostack)", "options(pure, nomem)"),
+            ('in("rdx") b as u64,', 'in("rdx") b as u64,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16))),
         ], changed=[
             ('in("rdx") b as u64,\n            in("r8") (b >> 64) as u64,',
-             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
+             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, (BitVec.fromLEBytes (bytes b)).setWidth 64)"),
             ('in("r8") (b >> 64) as u64,', 'inout("r8") (b >> 64) as u64 => _,', "clobbers := [.r8, .rax, .rcx]"),
         ])
 
