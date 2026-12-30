@@ -263,7 +263,9 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     -- The theorems' domain: a width from 1 to 128 bits, and no more blocks
     -- than the counter's 2^bits, past which the spec would reuse them.
     if bits = 0 ∨ bits > 128 then return "none"
-    if 2 ^ bits < (d.length + 15) / 16 then return "none"
+    let blocks := (d.length + 15) / 16
+    let counter := vale.ofBe t0 % 2 ^ bits
+    if 2 ^ bits < blocks ∨ counter + blocks > 2 ^ bits then return "none"
     return hex (vale.aesCtr alg k bits t0 d)
   | [.text "aes-cbc-encrypt", k, iv, m] =>
     let k ← bytes k

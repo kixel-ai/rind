@@ -62,11 +62,6 @@ impl AesKey {
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.0.cbc_encrypt(iv, blocks);
     }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        self.0.key_len()
-    }
 }
 
 impl Drop for AesKey {

@@ -728,34 +728,29 @@ pub mod cipher;
 /// `A128KW`, `A192KW`, and `A256KW` use it, and with AES-KWP, RFC 5649,
 /// which pads keys of any length.
 ///
-/// A key-encryption key wraps in either [`Mode`](key_wrap::Mode), chosen
-/// per call.
+/// The type of a key-encryption key fixes its AES size and its
+/// [`Mode`](key_wrap::Mode).
 ///
 /// ```
-/// use rind::key_wrap::{AES_256, AesKek, Mode};
+/// use rind::key_wrap::{Aes256, AesKek, Kw, Kwp};
 ///
-/// let kek = AesKek::new(&AES_256, &[0x42; 32]).unwrap();
+/// let kek = AesKek::<Aes256, Kw>::new(&[0x42; 32]);
 /// let key = [0x24; 16];
 /// let mut wrapped = [0u8; 24];
-/// kek.wrap_key(Mode::Kw, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 16];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 ///
+/// let kek = AesKek::<Aes256, Kwp>::new(&[0x42; 32]);
 /// let key = [0x24; 20];
 /// let mut wrapped = [0u8; 32];
-/// kek.wrap_key(Mode::Kwp, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 24];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 /// ```
 pub mod key_wrap {
-    pub use crate::cipher::{AES_128, AES_192, AES_256};
-    pub use crate::mid::aes_kw::{AesKek, Mode};
+    pub use crate::cipher::{Aes128, Aes192, Aes256};
+    pub use crate::mid::aes_kw::{AesKek, Kw, Kwp, Mode};
 }
 
 /// CPU support.

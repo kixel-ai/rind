@@ -545,6 +545,61 @@ to = "Mcu"
 modules = ["AesModesApi"]
 use = ["cbc-vec-32", "aes-family"]
 
+# `cipher`'s cursors, over each target's one-shot theorems. armv7 bounds each
+# part at 2^32 bytes as those do.
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["AesCtrStreamApi", "ChaCha20StreamApi"]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["AesCtrStreamApi"]
+edits = [
+  { text = "low.x86_64.", with = "low.arm." },
+  { find = '\bAesIs\b', with = 'ModeKeyIs' },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = ["ChaCha20StreamApi"]
+edits = [
+  { text = "Rind.X86_64.ChaCha20Audit", with = "Rind.Armv7.ChaCha20Api" },
+  { text = "(check_counter_spec ", with = "(chacha.check_counter_spec " },
+]
+
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Mcu"]
+modules = ["AesCtrStreamApi"]
+use = ["aes-family"]
+
+# The portable backend and microcontrollers run HACL*'s rounds alone, so the
+# entry guard is their only premise.
+[[copy]]
+from = "X86_64"
+to = ["Portable", "Mcu"]
+modules = ["ChaCha20StreamApi"]
+use = ["base-chacha"]
+edits = [
+  { text = "Rind.X86_64.ChaCha20Audit", with = "Rind.X86_64.ChaCha20Api" },
+  { text = "RunsCipher", with = "RunsChaCha20" },
+  { text = ":= h.1", with = ":= id h" },
+]
+
+[[copy]]
+from = "X86_64"
+to = "Portable"
+modules = ["ChaCha20Generic"]
+use = ["base-chacha"]
+
+[[copy]]
+from = "Mcu"
+to = "Portable"
+modules = ["ChaCha20Api", "ChaCha20Cipher"]
+
 # The integer GHASH translates one key and fold everywhere, over x86_64's word
 # product on 64-bit targets and armv7's on 32-bit ones.
 [[copy]]
@@ -883,7 +938,6 @@ edits = [
   { text = "low.x86_64.", with = "low.arm." },
   { find = '\bAesIs\b', with = 'ModeKeyIs' },
   { find = '\bAesDecIs\b', with = 'ModeDecKeyIs' },
-  { text = "expand_dec_key_spec h alg key hk", with = "expand_dec_key_spec alg key hk h.2" },
 ]
 
 # HPKE with a DHKEM, with each caller's slice under the 32-bit length the hash

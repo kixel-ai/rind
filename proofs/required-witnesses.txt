@@ -137,6 +137,9 @@ rind.aarch64.aes_cbc_encrypting_key_new_spec
 rind.aarch64.aes_ctr_apply_keystream_spec
 rind.aarch64.aes_ctr_apply_spec
 rind.aarch64.aes_ctr_new_spec
+rind.aarch64.aes_ctr_stream
+rind.aarch64.aes_ctr_stream_apply_spec
+rind.aarch64.aes_ctr_stream_wiped
 rind.aarch64.aes_gcm_open_panic_free
 rind.aarch64.aes_gcm_open_separate_tag_panic_free
 rind.aarch64.aes_gcm_seal_append_tag_vec
@@ -162,6 +165,9 @@ rind.aarch64.chacha20_poly1305_seal_append_tag_vec
 rind.aarch64.chacha20_poly1305_seal_aws_lc_spec
 rind.aarch64.chacha20_poly1305_seal_neon_spec
 rind.aarch64.chacha20_poly1305_seal_sve2_spec
+rind.aarch64.chacha20_stream
+rind.aarch64.chacha20_stream_apply_spec
+rind.aarch64.chacha20_stream_wiped
 rind.aarch64.composed.composed_spec
 rind.aarch64.constructors.decap_dh
 rind.aarch64.constructors.decap_dh_panic_free
@@ -513,6 +519,9 @@ rind.armv7.aesFipsDecKeys_eq
 rind.armv7.aes_cbc_decrypt_spec
 rind.armv7.aes_cbc_encrypt_spec
 rind.armv7.aes_ctr_apply_spec
+rind.armv7.aes_ctr_stream
+rind.armv7.aes_ctr_stream_apply_spec
+rind.armv7.aes_ctr_stream_wiped
 rind.armv7.aes_dec_key_cbc_decrypt_spec
 rind.armv7.aes_dec_key_decrypt_block_spec
 rind.armv7.aes_dec_key_new_spec
@@ -551,9 +560,13 @@ rind.armv7.chacha.apply_keystream_spec
 rind.armv7.chacha.cipher_otk_spec
 rind.armv7.chacha.cipher_spec
 rind.armv7.chacha.ctr32_spec
+rind.armv7.chacha20_apply_keystream
 rind.armv7.chacha20_poly1305_open_panic_free
 rind.armv7.chacha20_poly1305_open_separate_tag_panic_free
 rind.armv7.chacha20_poly1305_seal_append_tag_vec
+rind.armv7.chacha20_stream
+rind.armv7.chacha20_stream_apply_spec
+rind.armv7.chacha20_stream_wiped
 rind.armv7.ctr_blocks_spec
 rind.armv7.ecdsa_signing_pkcs8_panic_free
 rind.armv7.ecdsa_signing_scalar_panic_free
@@ -856,6 +869,9 @@ rind.der.spki_decode_panic_free
 rind.mcu.aes.aes_cbc_decrypt_spec
 rind.mcu.aes.aes_cbc_encrypt_spec
 rind.mcu.aes.aes_ctr_apply_spec
+rind.mcu.aes.aes_ctr_stream
+rind.mcu.aes.aes_ctr_stream_apply_spec
+rind.mcu.aes.aes_ctr_stream_wiped
 rind.mcu.aes.aes_gcm_decrypt_any_spec
 rind.mcu.aes.aes_gcm_decrypt_spec
 rind.mcu.aes.aes_gcm_encrypt_any_spec
@@ -880,6 +896,7 @@ rind.mcu.aes_key_encrypt_block_spec
 rind.mcu.aes_key_new_spec
 rind.mcu.chacha.cipher_spec
 rind.mcu.chacha.hchacha20_spec
+rind.mcu.chacha20_apply_keystream
 rind.mcu.chacha20_poly1305_new
 rind.mcu.chacha20_poly1305_open
 rind.mcu.chacha20_poly1305_open_panic_free
@@ -888,6 +905,9 @@ rind.mcu.chacha20_poly1305_open_separate_tag_panic_free
 rind.mcu.chacha20_poly1305_seal
 rind.mcu.chacha20_poly1305_seal_append_tag
 rind.mcu.chacha20_poly1305_seal_append_tag_vec
+rind.mcu.chacha20_stream
+rind.mcu.chacha20_stream_apply_spec
+rind.mcu.chacha20_stream_wiped
 rind.mcu.chacha20poly1305.open_spec
 rind.mcu.chacha20poly1305.seal_spec
 rind.mcu.edwards.ed25519_pkcs8_panic_free
@@ -988,6 +1008,9 @@ rind.portable.XWingApi.from_seed_panic_free
 rind.portable.aes.aes_cbc_decrypt_spec
 rind.portable.aes.aes_cbc_encrypt_spec
 rind.portable.aes.aes_ctr_apply_spec
+rind.portable.aes.aes_ctr_stream
+rind.portable.aes.aes_ctr_stream_apply_spec
+rind.portable.aes.aes_ctr_stream_wiped
 rind.portable.aes.aes_gcm_decrypt_any_spec
 rind.portable.aes.aes_gcm_decrypt_spec
 rind.portable.aes.aes_gcm_encrypt_any_spec
@@ -1010,6 +1033,10 @@ rind.portable.aes_key_cbc_encrypt_spec
 rind.portable.aes_key_ctr32_spec
 rind.portable.aes_key_encrypt_block_spec
 rind.portable.aes_key_new_spec
+rind.portable.chacha20_apply_keystream
+rind.portable.chacha20_stream
+rind.portable.chacha20_stream_apply_spec
+rind.portable.chacha20_stream_wiped
 rind.portable.edwards.ed25519_pkcs8_panic_free
 rind.portable.edwards.ed25519_spki_panic_free
 rind.portable.edwards.ed25519_verify_panic_free
@@ -1226,6 +1253,9 @@ rind.x86_64.aes_cbc_encrypting_key_new_spec
 rind.x86_64.aes_ctr_apply_keystream_spec
 rind.x86_64.aes_ctr_apply_spec
 rind.x86_64.aes_ctr_new_spec
+rind.x86_64.aes_ctr_stream
+rind.x86_64.aes_ctr_stream_apply_spec
+rind.x86_64.aes_ctr_stream_wiped
 rind.x86_64.aes_encrypt_block
 rind.x86_64.aes_gcm_new_sse2
 rind.x86_64.aes_gcm_new_ssse3
@@ -1242,6 +1272,9 @@ rind.x86_64.chacha20_apply_keystream
 rind.x86_64.chacha20_poly1305_open_panic_free
 rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free
 rind.x86_64.chacha20_poly1305_seal_append_tag_vec
+rind.x86_64.chacha20_stream
+rind.x86_64.chacha20_stream_apply_spec
+rind.x86_64.chacha20_stream_wiped
 rind.x86_64.composed_tagged_from
 rind.x86_64.constructors.decap_dh
 rind.x86_64.constructors.decap_dh_panic_free

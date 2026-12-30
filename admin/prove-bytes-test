@@ -1397,7 +1397,7 @@ class VpaesKeyTests(unittest.TestCase):
             self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
 
     def test_its_module(self):
-        method = "    pub(crate) fn key_len(&self)"
+        method = "    pub(crate) fn ctr32(&self"
         for made in (
                 "fn zero() -> Self { Self { rd_key: [0; 60], rounds: 9 } }",
                 "fn zero() -> VpaesDecKey { unsafe { core::mem::zeroed() } }",

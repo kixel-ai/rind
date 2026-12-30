@@ -157,12 +157,14 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
     (va : Option low.x86_64.cpu.HaveAvx512Vl) (vb : Option low.x86_64.cpu.HaveAvx2)
     (vs : Option low.x86_64.cpu.HaveSsse3) (ha : low.x86_64.cpu.HaveAvx512Vl.check = ok va)
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb) (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
-    (k : mid.chacha20.ChaCha20) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (k : mid.chacha20.ChaCha20) (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ := by
+  obtain ⟨nonce, counter⟩ := nonce
+  dsimp only
   obtain ⟨e, he⟩ := he
   unfold mid.chacha20.ChaCha20.apply_keystream
   simp only [he, bind_ok, low.ct.secret_slice, low.ct.public_slice]
@@ -192,13 +194,13 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
 key, the block counter, and the nonce, if the counter covers it before it
 wraps; otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
   let ⟨he, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩ := h
-  apply_keystream_spec runs he a b s ha hb hs k nonce counter inout
+  apply_keystream_spec runs he a b s ha hb hs k nonce inout
 
 end rind.x86_64

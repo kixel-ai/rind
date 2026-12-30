@@ -1,5 +1,5 @@
 {
-  "checksum": "7c1ad60dfb6f378319718e991d512568cb5afe18a6e37fbeb3b1aed4520d1f49",
+  "checksum": "6258770a35aa77ab81aefc5cfd7e61f061cb6ad3d2bbeba6dd9415e5c403a495",
   "theorems": {
     "rind.mcu.aes.aes_cbc_decrypt_blocks_spec": {"assumes": [{"assumption": "rind.mcu.aes.AesDecIs", "by": ["rind.mcu.aes.aes_cbc_decrypting_key_new_spec"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcDecrypt"]},
     "rind.mcu.aes.aes_cbc_decrypting_key_decrypt_spec": {"assumes": [{"assumption": "rind.mcu.aes.AesDecIs", "by": ["rind.mcu.aes.aes_cbc_decrypting_key_new_spec"]}], "blockers": ["Rind.AesSbox", "Rind.Exec.AesModes:rind.vale.cbcDecrypt", "Rind.Exec.AesModes:rind.vale.pkcs7Unpad"]},
@@ -11,9 +11,11 @@
     "rind.mcu.aes.aes_ctr_new_spec": {"assumes": [], "blockers": ["Rind.AesSbox"]},
     "rind.mcu.aes.aes_encrypt_block": {"assumes": [{"assumption": "rind.mcu.aes.AesIs", "by": ["rind.mcu.aes.aes_cbc_encrypting_key_new_spec", "rind.mcu.aes.aes_ctr_new_spec", "rind.mcu.aes.aes_new", "rind.mcu.aes_header_new"]}], "blockers": ["Rind.AesSbox"]},
     "rind.mcu.aes.aes_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
-    "rind.mcu.aes.kek_new_spec": {"assumes": [], "blockers": []},
-    "rind.mcu.aes.kek_unwrap_key_spec": {"assumes": [{"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAD", "Rind.Exec.AesKw:rind.vale.kwWInv", "Rind.Exec.AesKw:rind.vale.kwpAD", "Rind.Exec.AesKw:rind.vale.uStep", "Rind.Exec.AesModes"]},
-    "rind.mcu.aes.kek_wrap_key_spec": {"assumes": [{"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAE", "Rind.Exec.AesKw:rind.vale.kwW", "Rind.Exec.AesKw:rind.vale.kwpAE", "Rind.Exec.AesKw:rind.vale.wStep", "Rind.Exec.AesModes"]},
+    "rind.mcu.aes.kek_new_spec": {"assumes": [{"assumption": "a claim about rind.mcu.aes.cipher.Algorithm.KEY_LEN", "by": []}], "blockers": []},
+    "rind.mcu.aes.kek_unwrap_key_spec": {"assumes": [{"assumption": "a claim about rind.mcu.aes.cipher.Algorithm.KEY_LEN", "by": []}, {"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAD", "Rind.Exec.AesKw:rind.vale.kwWInv", "Rind.Exec.AesKw:rind.vale.uStep", "Rind.Exec.AesModes"]},
+    "rind.mcu.aes.kek_unwrap_padded_key_spec": {"assumes": [{"assumption": "a claim about rind.mcu.aes.cipher.Algorithm.KEY_LEN", "by": []}, {"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwWInv", "Rind.Exec.AesKw:rind.vale.kwpAD", "Rind.Exec.AesKw:rind.vale.uStep", "Rind.Exec.AesModes"]},
+    "rind.mcu.aes.kek_wrap_key_spec": {"assumes": [{"assumption": "a claim about rind.mcu.aes.cipher.Algorithm.KEY_LEN", "by": []}, {"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwAE", "Rind.Exec.AesKw:rind.vale.kwW", "Rind.Exec.AesKw:rind.vale.wStep", "Rind.Exec.AesModes"]},
+    "rind.mcu.aes.kek_wrap_padded_key_spec": {"assumes": [{"assumption": "a claim about rind.mcu.aes.cipher.Algorithm.KEY_LEN", "by": []}, {"assumption": "rind.mcu.aes.KekIs", "by": ["rind.mcu.aes.kek_new_spec"]}], "blockers": ["Rind.Exec.AesKw", "Rind.Exec.AesKw:rind.vale.kwW", "Rind.Exec.AesKw:rind.vale.kwpAE", "Rind.Exec.AesKw:rind.vale.wStep", "Rind.Exec.AesModes"]},
     "rind.mcu.aes_gcm_new": {"assumes": [], "blockers": ["Rind.AesSbox"]},
     "rind.mcu.aes_gcm_open": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},
     "rind.mcu.aes_gcm_open_separate_tag": {"assumes": [{"assumption": "rind.mcu.KeyReady", "by": ["rind.mcu.aes_gcm_new"]}], "blockers": ["Rind.AesSbox"]},

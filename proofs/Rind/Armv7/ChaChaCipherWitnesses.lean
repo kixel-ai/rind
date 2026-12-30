@@ -19,6 +19,9 @@ theorem chachaCtr32 : hypotheses_of% chacha.ctr32_spec :=
 theorem chachaCipher : hypotheses_of% chacha.cipher_spec :=
   ⟨zeroCipher, empty, by simp [Slice.length], trivial⟩
 
+theorem chachaCipherApi (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
+  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 12#usize 0#u8, 0#u32⟩, empty, by simp [Slice.length], trivial⟩
+
 theorem chachaCipherOtk : hypotheses_of% chacha.cipher_otk_spec :=
   ⟨zeroCipher, by decide, trivial⟩
 
@@ -43,7 +46,7 @@ theorem haclFinish : hypotheses_of% hacl.finish_spec := by
 theorem keystream (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hn : ∃ o, low.arm.cpu.HaveNeon.check = ok o) : hypotheses_of% chacha.apply_keystream_spec := by
   obtain ⟨o, ho⟩ := hn
-  exact ⟨he, o, ho, ⟨keyBytes⟩, Array.repeat 12#usize 0#u8, 0#u32, empty, by decide, trivial⟩
+  exact ⟨he, o, ho, ⟨keyBytes⟩, ⟨Array.repeat 12#usize 0#u8, 0#u32⟩, empty, by decide, trivial⟩
 
 theorem hChaCha : hypotheses_of% hchacha20_spec :=
   ⟨keyBytes, Array.repeat 16#usize 0#u8, trivial⟩

@@ -699,12 +699,6 @@ impl NohwKey {
 /// at `NohwKey::rounds`'s offset.
 #[cfg(rind_backend = "x86_64")]
 impl NohwKey {
-    /// As [`Schedule::key_len`].
-    #[inline(never)]
-    pub(crate) fn key_len(&self) -> usize {
-        self.schedule().key_len()
-    }
-
     /// Encrypts one block.
     #[must_use]
     #[inline(never)]
@@ -760,15 +754,6 @@ pub(crate) struct Schedule {
 unsafe impl low::Zeroable for Schedule {}
 
 impl Schedule {
-    /// The key's length in bytes, from its 10, 12, or 14 rounds.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "rounds is 10, 12, or 14, so rounds * 4 - 24 is 16, 24, or 32"
-    )]
-    pub(crate) fn key_len(&self) -> usize {
-        self.rounds * 4 - 24
-    }
-
     /// Encrypts one block.
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {

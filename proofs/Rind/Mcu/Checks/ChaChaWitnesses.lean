@@ -1,4 +1,5 @@
 module
+import Rind.Mcu.ChaCha20StreamApi
 import Rind.Mcu.ChaChaWitnesses
 import Rind.Mcu.PanicFree
 import Rind.Mcu.PolyWitnesses
@@ -10,6 +11,10 @@ import all Rind.Mcu.Poly1305Block
 import all Rind.Mcu.Poly1305Tag
 import all Rind.Mcu.Poly1305Words
 
+#check_witness rind.mcu.chacha20_apply_keystream using rind.mcu.witness.chachaCipherApi
+#check_witness rind.mcu.chacha20_stream using rind.mcu.witness.chachaStream
+#check_witness rind.mcu.chacha20_stream_apply_spec using rind.mcu.witness.chachaStreamApply
+#check_witness rind.mcu.chacha20_stream_wiped using rind.mcu.witness.chachaStreamWiped
 #check_witness rind.mcu.chacha20_new using rind.mcu.witness.chachaKey
 #check_witness rind.mcu.chacha20_mask using rind.mcu.witness.mask
 #check_witness rind.mcu.chacha.hchacha20_spec using rind.mcu.witness.hChaCha

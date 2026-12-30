@@ -460,10 +460,14 @@ id = "aes-key-wrap-portable"
 theorems = [
     "rind.portable.aes.kek_new_spec",
     "rind.portable.aes.kek_wrap_key_spec",
+    "rind.portable.aes.kek_wrap_padded_key_spec",
     "rind.portable.aes.kek_unwrap_key_spec",
+    "rind.portable.aes.kek_unwrap_padded_key_spec",
     "rind.mcu.aes.kek_new_spec",
     "rind.mcu.aes.kek_wrap_key_spec",
+    "rind.mcu.aes.kek_wrap_padded_key_spec",
     "rind.mcu.aes.kek_unwrap_key_spec",
+    "rind.mcu.aes.kek_unwrap_padded_key_spec",
 ]
 operations = [
     "aes128-kw-wrap/*", "aes128-kw-unwrap/*", "aes128-kwp-wrap/*", "aes128-kwp-unwrap/*",

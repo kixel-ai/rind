@@ -164,12 +164,13 @@ COVERED = {
     "aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)": (NO_SECRET,),
     "aead::quic::HeaderProtectionKey": ("QUIC header protection",),
     "aead::quic::(QuicAlgorithm|SAMPLE_LEN)": (NO_SECRET,),
-    "cipher::(Aes|AesCtr)": ("AES block",),
+    "cipher::(Aes|AesCtr|AesCtrStream)": ("AES block",),
     "cipher::(AesCbcDecryptingKey|AesCbcEncryptingKey)": ("AES-CBC",),
-    "cipher::ChaCha20": ("ChaCha20",),
+    "cipher::(ChaCha20|ChaCha20Stream)": ("ChaCha20",),
     "key_wrap::AesKek": ("AES key wrap",),
-    # The key sizes the AES modes take, which run nothing themselves.
-    "cipher::(Algorithm|CbcIv)|key_wrap::Mode|(cipher|key_wrap)::AES_(128|192|256)": (NO_SECRET,),
+    # Nonces, which are public, and the markers of an AES key size or a wrapping
+    # mode, which run nothing themselves.
+    "cipher::(Algorithm|CbcIv|ChaChaNonce|CtrNonce)|key_wrap::(Kw|Kwp|Mode)|(cipher|key_wrap)::Aes(128|192|256)": (NO_SECRET,),
     "high/agreement": ("X25519", ECDH),
     "high/(asn1|asn1/der|asn1/oid|asn1/pkix|pkcs8|sec1)": ("Key encodings",),
     "high/(curve|ecdsa|signature/ecdsa)": ("ECDSA signing", ECDH),

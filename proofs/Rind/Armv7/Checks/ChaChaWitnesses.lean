@@ -1,6 +1,7 @@
 module
 import Rind.Armv7.AeadWitnesses
 import Rind.Armv7.ChaChaCipherWitnesses
+import Rind.Armv7.ChaCha20StreamApi
 import Rind.Armv7.ChaChaWitnesses
 import Rind.Armv7.WitnessMarks
 import Rind.BvWitness
@@ -13,6 +14,10 @@ import all Rind.FunsExternal
 
 open rind.armv7
 
+#check_witness rind.armv7.chacha20_apply_keystream using rind.armv7.witness.chachaCipherApi
+#check_witness rind.armv7.chacha20_stream using rind.armv7.witness.chachaStream
+#check_witness rind.armv7.chacha20_stream_apply_spec using rind.armv7.witness.chachaStreamApply
+#check_witness rind.armv7.chacha20_stream_wiped using rind.armv7.witness.chachaStreamWiped
 #check_witness rind.armv7.chacha20_new using rind.armv7.witness.chachaKey
 #check_witness rind.armv7.chacha20_mask using rind.armv7.witness.mask
 #check_witness rind.armv7.chacha.ctr32_spec using rind.armv7.witness.chachaCtr32

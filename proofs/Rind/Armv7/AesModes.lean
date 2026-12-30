@@ -140,41 +140,40 @@ theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (h
   exact mode_key_new alg key (keyLen_of_length alg _ hk) h.2
 
 /-- The mid-level constructor expands the original key bytes on every tier. -/
-theorem expand_dec_key_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg)
-    (hc : CpuChecked) :
+theorem expand_dec_key_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
+    (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq alg key hk]
-  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) hc
+  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) h.2
 
 /-- A block key has a valid length and holds the schedule for its bytes. -/
-def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
+def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey) : Prop :=
   key.length = 4 * nk alg ∧ ModeKeyIs alg key k
 
 /-- The constructor checks the algorithm's key length before expanding it. -/
-theorem aes_new (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
-    (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) :
+theorem aes_new (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : KeyBytes) (hkey : ∃ s : Slice U8,
+      algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+      s.length = 4 * nk alg) :
     mid.aes.Aes.new algorithm key ⦃ r =>
-      if key.length = 4 * nk alg then ∃ k, r = .Ok k ∧ AesIs alg (bvs key.val) k
-      else r = .Err .WrongLength ⦄ := by
-  obtain ⟨⟨e, he⟩, hc⟩ := h
+      ∃ s, ∃ k : mid.aes.Aes A KeyBytes,
+        algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+        r = k ∧ AesIs alg (bvs s.val) k.key ⦄ := by
+  obtain ⟨e, he⟩ := h.1
+  obtain ⟨s, hs, hlen⟩ := hkey
   unfold mid.aes.Aes.new
-  rw [he, bind_ok]
-  by_cases hk : key.length = 4 * nk alg
-  · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
-    simp only [hne, ite_eq_left hk, expand_key_eq alg key hk]
-    apply WP.spec_bind (mode_key_new alg key (keyLen_of_length alg _ hk) hc)
-    intro k h
-    exact (WP.spec_ok _).2 ⟨k, rfl, by simp [hk], h⟩
-  · have hne : (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
-    simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
+  rw [he, hs, bind_ok]
+  simp only [bind_ok]
+  apply WP.spec_bind (expand_key_mode_spec h alg s hlen)
+  intro ak hak
+  exact (WP.spec_ok _).2 ⟨s, { key := ak, _algorithm := () }, rfl, rfl,
+    ⟨by simpa [bvs] using hlen, hak⟩⟩
 
 private theorem bytes_of_load (b : Std.Array U8 16#usize) :
     leQuad32ToBytes (loadBytes b.val) = bvs b.val := by
   exact leQuad32ToBytes_leBytesToQuad32 _ (by simp)
 
-private theorem mode_encrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
+theorem mode_encrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
     (hk : ModeKeyIs alg key k) (b : Std.Array U8 16#usize) :
     AesKey.encrypt_block k b ⦃ r => bvs r.val = aesBlock alg key (bvs b.val) ⦄ := by
   have he : ∀ r : Std.Array U8 16#usize, loadBytes r.val = aesEncrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val) →
@@ -189,13 +188,15 @@ private theorem mode_encrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k 
 
 /-- Block encryption replaces the input block with FIPS 197's cipher. -/
 theorem aes_encrypt_block (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k) (block : Std.Array U8 16#usize) :
-    mid.aes.Aes.encrypt_block k block ⦃ out => bvs out.val = aesBlock alg key (bvs block.val) ⦄ := by
+    {A KeyBytes : Type} (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8))
+    (k : mid.aes.Aes A KeyBytes)
+    (hk : AesIs alg key k.key) (block : Std.Array U8 16#usize) :
+    mid.aes.Aes.encrypt_block algorithm k block ⦃ out => bvs out.val = aesBlock alg key (bvs block.val) ⦄ := by
   obtain ⟨e, he⟩ := he
   unfold mid.aes.Aes.encrypt_block
   simp only [he, bind_ok, lift, low.ct.secret_slice, low.ct.public_slice, Array.to_slice_mut,
     uncurry_apply_pair, Array.from_slice_self]
-  apply WP.spec_bind (mode_encrypt_block alg key k hk.2 block)
+  apply WP.spec_bind (mode_encrypt_block alg key k.key hk.2 block)
   intro out hout
   exact (WP.spec_ok _).2 hout
 
@@ -215,7 +216,7 @@ private theorem eq_ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h :
   | div => exact (WP.spec_div.1 h).elim
 
 /-- `mode_encrypt_block` as an equation. -/
-theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey) (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by

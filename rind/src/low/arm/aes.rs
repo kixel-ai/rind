@@ -39,15 +39,6 @@ impl AesKey {
             Self::Hw(key) => key.encrypt_block(block),
         }
     }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        match self {
-            Self::Portable(key) => key.key_len(),
-            Self::Neon(key) => key.key_len(),
-            Self::Hw(key) => key.key_len(),
-        }
-    }
 }
 
 impl Drop for AesKey {
@@ -131,16 +122,6 @@ mod tests {
             paths.push(AesDecKey::Hw(AesHwDecKey::new(key, token)));
         }
         paths
-    }
-
-    #[test]
-    fn key_len() {
-        for key in [&[0u8; 16][..], &[0u8; 24], &[0u8; 32]] {
-            assert_eq!(AesKey::new(key).key_len(), key.len());
-            for path in enc_paths(key) {
-                assert_eq!(path.key_len(), key.len());
-            }
-        }
     }
 
     // Every other test sees only the path the CPU picks, so the NEON and

@@ -390,10 +390,10 @@ def RunsAes : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ opt, low.aarch64.cpu.HaveCryptoExt.check = ok opt)
 
-def EncKeyIs (alg : Algorithm) (kw : List (BitVec 32)) (k : mid.aes.Aes) : Prop :=
+def EncKeyIs (alg : Algorithm) (kw : List (BitVec 32)) (k : low.aarch64.aes.AesKey) : Prop :=
   (∃ hk, k = .Hw hk ∧ HwKeyIs alg kw hk) ∨ ∃ vk, k = .Vpaes vk ∧ vpaes.KeyIs alg kw vk
 
-def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
+def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey) : Prop :=
   key.length = 4 * nk alg ∧ EncKeyIs alg (seqNat8ToSeqNat32LE key) k
 
 def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey) : Prop :=
@@ -401,7 +401,7 @@ def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesD
     ((∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk) ∨
      ∃ vk, k = .Vpaes vk ∧ vpaes.DecKeyIs alg (seqNat8ToSeqNat32LE key) vk)
 
-theorem encrypt_dispatch (alg : Algorithm) (kw : List (BitVec 32)) (k : mid.aes.Aes)
+theorem encrypt_dispatch (alg : Algorithm) (kw : List (BitVec 32)) (k : low.aarch64.aes.AesKey)
     (hk : EncKeyIs alg kw k) (b : Std.Array U8 16#usize) :
     low.aarch64.aes.AesKey.encrypt_block k b = ok (storeBytes (aesEncrypt alg kw (loadBytes b.val))) := by
   rcases hk with ⟨hwk, rfl, hwk_is⟩ | ⟨vk, rfl, hvk⟩
@@ -409,7 +409,8 @@ theorem encrypt_dispatch (alg : Algorithm) (kw : List (BitVec 32)) (k : mid.aes.
   · obtain ⟨_, he, rfl⟩ := vpaes.ok_of_spec (hvk.encrypt b)
     exact he
 
-theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
+    (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.aarch64.aes.AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) :=

@@ -7,7 +7,7 @@ use sealed::HeaderCipher;
 
 use super::sealed::Internal;
 use super::{Aes128Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305};
-use crate::cipher::{Aes, ChaCha20};
+use crate::cipher::{self, Aes, Aes128, Aes256, ChaCha20};
 
 /// The length of a header-protection sample, in bytes, for every algorithm.
 pub const SAMPLE_LEN: usize = 16;
@@ -21,11 +21,11 @@ pub trait QuicAlgorithm: Algorithm {
 }
 
 impl QuicAlgorithm for Aes128Gcm {
-    type HeaderKey = Aes;
+    type HeaderKey = Aes<Aes128>;
 }
 
 impl QuicAlgorithm for Aes256Gcm {
-    type HeaderKey = Aes;
+    type HeaderKey = Aes<Aes256>;
 }
 
 impl QuicAlgorithm for ChaCha20Poly1305 {
@@ -47,7 +47,7 @@ mod sealed {
     }
 }
 
-impl HeaderCipher for Aes {
+impl<A: cipher::Algorithm> HeaderCipher for Aes<A> {
     fn new(_: Internal, key: &[u8]) -> Self {
         Self::expand(key)
     }
@@ -108,6 +108,7 @@ impl<A: QuicAlgorithm> RefUnwindSafe for HeaderProtectionKey<A> {}
 
 const _: () = {
     const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
-    unwind_safe::<Aes>();
+    unwind_safe::<Aes<Aes128>>();
+    unwind_safe::<Aes<Aes256>>();
     unwind_safe::<ChaCha20>();
 };

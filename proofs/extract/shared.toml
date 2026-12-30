@@ -129,7 +129,10 @@ args = [
 # family's APIs.
 [groups.portable_chacha20]
 args = [
+    "--include crate::mid::util",
     "--start-from crate::mid::chacha20::ChaCha20::new",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
     "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
     "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
     "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
@@ -710,6 +713,7 @@ args = [
 # QUIC and AEAD dispatch call both families. Only AES needs cipher::Algorithm.
 [groups.aes]
 args = [
+    "--include crate::mid::util",
     "--include crate::cipher",
     "--include crate::mid::aes",
     "--include crate::low::ct",
@@ -724,6 +728,8 @@ args = [
     "--start-from crate::mid::aes::Aes::encrypt_block",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",
@@ -745,6 +751,7 @@ args = [
 
 [groups.chacha20]
 args = [
+    "--include crate::mid::util",
     "--include crate::low::generic::blockwise",
     "--include crate::mid::chacha20",
     "--include crate::mid::chacha20poly1305",
@@ -752,6 +759,8 @@ args = [
     "--include crate::low::generic::chacha20",
     "--start-from crate::mid::chacha20::ChaCha20::new",
     "--start-from crate::mid::chacha20::ChaCha20::apply_keystream",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
     "aad_parts",
     "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
     "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
@@ -769,6 +778,7 @@ args = [
 # backends prove them, and the others translate them for `Sealer`'s model.
 [groups.chacha20_sealer]
 args = [
+    "--include crate::mid::util",
     "--start-from crate::mid::chacha20poly1305::State::new",
     "--start-from crate::mid::chacha20poly1305::State::update",
     "--start-from crate::mid::chacha20poly1305::State::finish",
@@ -777,6 +787,8 @@ args = [
 [groups.symmetric]
 args = [
     "--include crate::aead",
+    # QUIC's header keys name the AES markers, whose impls read this.
+    "--include crate::cipher::_::KEY_LEN",
     "--include crate::low::generic::zeroise::ZeroableBorrow",
     "--include crate::low::generic::zeroise::_::new",
     "--include crate::low::generic::zeroise::_::get",
@@ -943,6 +955,8 @@ args = [
     "--start-from crate::mid::aes::Aes::header_protection_mask",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",

@@ -10,7 +10,6 @@ args = [
     "--opaque crate::low::x86_64::aes::load_stored",
     "--include crate::low::x86_64::vpaes_x86_64",
     "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new",
-    "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len",
     "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::encrypt_block",
     "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::ctr32",
     "--start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::cbc_encrypt",

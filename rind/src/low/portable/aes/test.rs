@@ -13,7 +13,6 @@ fn ctr32_matches_blocks() {
         .collect();
     for key_len in [16, 24, 32] {
         let key = AesKey::new(&input[..key_len]);
-        assert_eq!(key.key_len(), key_len);
         for counter in [0, u32::MAX - 3, u32::MAX - 12] {
             let mut ivec = [7; 16];
             let mut want = input.clone();

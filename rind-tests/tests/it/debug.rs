@@ -64,17 +64,15 @@ fn aead() {
 
 #[test]
 fn cipher() {
-    use rind::cipher::{AES_128, AES_256, Aes, AesCtr, ChaCha20};
-    use rind::key_wrap::{self, AesKek};
+    use rind::cipher::{Aes, Aes128, Aes256, AesCtr, ChaCha20};
+    use rind::key_wrap::{AesKek, Kw};
 
-    for (algorithm, kek, len) in [
-        (&AES_128, &key_wrap::AES_128, 16),
-        (&AES_256, &key_wrap::AES_256, 32),
-    ] {
-        assert_redacted(|byte| Aes::new(algorithm, &[byte; 32][..len]).unwrap());
-        assert_redacted(|byte| AesCtr::new(algorithm, &[byte; 32][..len], 128).unwrap());
-        assert_redacted(|byte| AesKek::new(kek, &[byte; 32][..len]).unwrap());
-    }
+    assert_redacted(|byte| Aes::<Aes128>::new(&[byte; 16]));
+    assert_redacted(|byte| AesCtr::<Aes128, 128>::new(&[byte; 16]));
+    assert_redacted(|byte| AesKek::<Aes128, Kw>::new(&[byte; 16]));
+    assert_redacted(|byte| Aes::<Aes256>::new(&[byte; 32]));
+    assert_redacted(|byte| AesCtr::<Aes256, 128>::new(&[byte; 32]));
+    assert_redacted(|byte| AesKek::<Aes256, Kw>::new(&[byte; 32]));
     assert_redacted(|byte| ChaCha20::new(&[byte; 32]));
 }
 

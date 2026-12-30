@@ -103,16 +103,6 @@ impl AesHwKey {
         r
     }
 
-    /// The key's length in bytes, from the 10, 12, or 14 rounds that
-    /// `aes_hw_set_encrypt_key` stores.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "the stored rounds are 10, 12 or 14, so the result is 16 to 32"
-    )]
-    pub(crate) fn key_len(&self) -> usize {
-        self.rounds as usize * 4 - 24
-    }
-
     /// Encrypts one block.
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {

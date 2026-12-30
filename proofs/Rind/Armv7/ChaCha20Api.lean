@@ -1,5 +1,7 @@
 module
 public import Rind.Armv7.ChaCha20Poly1305
+public import Rind.Armv7.ChaChaKeyed
+public import Rind.StreamCursor
 @[expose] public section
 open rind.armv7.chacha20
 open Aeneas Aeneas.Std Result rind.spec
@@ -19,22 +21,6 @@ address space, as the routines' theorems take it.
 -/
 
 namespace rind.armv7.chacha
-
-/-- The counter's little-endian bytes, ahead of anything, read back as a word. -/
-theorem le32_toLEBytes (x : BitVec 32) (N : List (BitVec 8)) :
-    chacha20.le32 (x.toLEBytes ++ N)[0]! (x.toLEBytes ++ N)[1]! (x.toLEBytes ++ N)[2]!
-      (x.toLEBytes ++ N)[3]! = x := by
-  have hT : x.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
-  obtain ⟨b0, b1, b2, b3, hb⟩ : ∃ b0 b1 b2 b3, x.toLEBytes = [b0, b1, b2, b3] := by
-    match x.toLEBytes, hT with
-    | [b0, b1, b2, b3], _ => exact ⟨_, _, _, _, rfl⟩
-  have h : ∀ l, l = x.toLEBytes → (BitVec.fromLEBytes l).toNat = x.toNat := by
-    rintro l rfl
-    rw [BitVec.fromLEBytes_toLEBytes (by decide : 32 % 8 = 0) x, BitVec.toNat_cast]
-  replace h := h _ hb.symm
-  rw [hb]
-  change chacha20.le32 b0 b1 b2 b3 = x
-  exact BitVec.eq_of_toNat_eq h
 
 /-- The 32-bit block counter `counter` covers `len` bytes, or the check fails. -/
 theorem check_counter_spec (counter : U32) (len : Usize) :
@@ -64,13 +50,15 @@ counter, and the nonce, if the counter covers it before it wraps; otherwise
 `WrongLength`, with the buffer unchanged. -/
 theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (k : mid.chacha20.ChaCha20) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (k : mid.chacha20.ChaCha20) (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8)
     (hl : inout.length < 2 ^ 32) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ := by
+  obtain ⟨nonce, counter⟩ := nonce
+  dsimp only
   obtain ⟨e, he⟩ := he
   unfold mid.chacha20.ChaCha20.apply_keystream
   simp only [he, bind_ok, low.ct.secret_slice, low.ct.public_slice]
@@ -90,10 +78,11 @@ theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     step with new_spec k.key (index_mut_back1 s5) ho as ⟨cc, hneon, hctx⟩
     have hw : chacha20.words ((index_mut_back1 s5).val.map (·.bv)) =
         [counter.bv] ++ chacha20.words (bvs nonce.val) := by
-      rw [words_counter_nonce _ (by simp), hcn, le32_toLEBytes, List.drop_left' hT]
+      rw [words_counter_nonce _ (by simp), hcn, stream.le32_toLEBytes, List.drop_left' hT]
     rw [hw, ← List.append_assoc] at hctx
     obtain ⟨hk, hn, hc0⟩ := chacha20poly1305.layout cc.ctx _ _ _ (by simp) (by simp [bvs]) hctx
     step with cipher_spec cc inout hl as ⟨cc', out, hneon', hlen, hct, hctx'⟩
+    change spec.bvs out.val = _
     rw [hct, encrypt, hk, hn, hc0]
     rfl
   · rw [ite_eq_right hc] at hr
@@ -104,3 +93,18 @@ theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact (WP.spec_ok _).2 ⟨rfl, rfl⟩
 
 end rind.armv7.chacha
+
+namespace rind.armv7
+
+/-- `chacha.apply_keystream_spec` on any armv7 CPU. -/
+theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) (hl : inout.length < 2 ^ 32) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+        r = .Ok () ∧
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
+      else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
+  let ⟨he, _, ho⟩ := h
+  chacha.apply_keystream_spec he ho k nonce inout hl
+
+end rind.armv7

@@ -1,6 +1,7 @@
 module
 import Rind.Aarch64.ChaCha20Audit
 import Rind.Aarch64.ChaCha20Poly1305Audit
+import Rind.Aarch64.ChaCha20StreamApi
 import Rind.Aarch64.ChaChaWitnesses
 import Rind.Aarch64.VgChaCha20Ct
 import Rind.Aarch64.VgChaCha20Poly1305Ct
@@ -28,6 +29,9 @@ theorem rind.aarch64.witness.randomNonceSealTag
     hypotheses_of% randomized_nonce_key_seal_separate_tag :=
   witness.randomNonceSealTagOfEmpty (witness.sealsZero ⟨he, hc⟩) hf
 
+#check_witness rind.aarch64.chacha20_stream using rind.aarch64.witness.chachaStream
+#check_witness rind.aarch64.chacha20_stream_apply_spec using rind.aarch64.witness.chachaStreamApply
+#check_witness rind.aarch64.chacha20_stream_wiped using rind.aarch64.witness.chachaStreamWiped
 #check_witness rind.aarch64.x25519_shared_secret using rind.aarch64.witness.bytes32
 #check_witness rind.aarch64.p256_shared_secret using rind.aarch64.witness.bytes32
 #check_witness rind.aarch64.p384_shared_secret using rind.aarch64.witness.bytes48

@@ -120,6 +120,7 @@ args = [
 [[translation]]
 name = "Armv7.Aes"
 args = [
+    "--include crate::mid::util",
     "family",
     "portable_aes",
     "--include crate::cipher",
@@ -136,6 +137,8 @@ args = [
     "--start-from crate::low::arm::aes::AesDecKey::decrypt_block",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
     "--include crate::mid::aes_cbc",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",

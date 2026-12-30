@@ -228,3 +228,14 @@ impl<const LEN: usize> ByteArray for [u8; LEN] {
         [0; LEN]
     }
 }
+
+/// XORs a partial block with the corresponding suffix of buffered keystream.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the cursor splits bytes to at most the remaining keystream length"
+)]
+pub(super) fn xor_keystream(bytes: &mut [u8], stream: &[u8]) {
+    for i in 0..bytes.len() {
+        bytes[i] ^= stream[i];
+    }
+}

@@ -63,11 +63,13 @@ The modules:
   keys with IVs of any length and truncated tags, as WebCrypto takes, an
   XChaCha20-Poly1305 key that picks random nonces, and QUIC header-protection
   keys.
-- `cipher`: bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record number
-  protection and SRTP.
+- `cipher`: typed bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record
+  number protection and SRTP. AES key sizes and CTR widths are fixed in the
+  key type. `AesCtrStream` and `ChaCha20Stream` resume a partial block across
+  adjacent chunks.
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
-  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:
-  one KEK serves both, and each call names its mode.
+  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length.
+  The AES size and wrapping mode are fixed in `AesKek<A, M>`.
 - `agreement`: X25519 and ECDH on P-256, P-384, and P-521. All load
   and export scalars and PKCS#8, and parse raw keys or `SubjectPublicKeyInfo`.
   The NIST curves also load SEC1 and decompress peer points.

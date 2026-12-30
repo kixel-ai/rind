@@ -10,18 +10,25 @@ use rind::aead::{
 };
 use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
 use rind::cipher::{
-    AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+    Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv, CtrNonce,
 };
 use rind::hmac;
-use rind::key_wrap::{AesKek, Mode};
+use rind::key_wrap::{AesKek, Kw, Kwp};
 use rind::{ecdsa, ed25519, rsa};
 use rind_test_support::vectors::file_test::{Test, tests};
 
-pub(super) fn aes_algorithm(key: &[u8]) -> &'static rind::cipher::Algorithm {
+#[derive(Clone, Copy)]
+pub(super) enum AesSize {
+    Aes128,
+    Aes192,
+    Aes256,
+}
+
+pub(super) fn aes_algorithm(key: &[u8]) -> AesSize {
     match key.len() {
-        16 => &AES_128,
-        24 => &AES_192,
-        32 => &AES_256,
+        16 => AesSize::Aes128,
+        24 => AesSize::Aes192,
+        32 => AesSize::Aes256,
         len => panic!("unexpected AES key length {len}"),
     }
 }
@@ -200,37 +207,45 @@ fn cipher() {
             test.bytes("Plaintext"),
             test.bytes("Ciphertext"),
         );
-        let algorithm = || aes_algorithm(&key);
         let iv = || -> [u8; 16] { test.bytes("IV").try_into().unwrap() };
         let invalid = test.get("Operation") == Some("InvalidDecrypt");
         let Some(mode) = cipher.strip_prefix("AES-") else {
             continue;
         };
         match mode {
-            m if m.ends_with("-ECB") => {
-                let aes = Aes::new(algorithm(), &key).unwrap();
-                for (p, c) in pt.chunks(16).zip(ct.chunks(16)) {
-                    let mut block: [u8; 16] = p.try_into().unwrap();
-                    aes.encrypt_block(&mut block);
-                    assert_eq!(block, c, "{test}");
+            m if m.ends_with("-ECB") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_ecb::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
                 }
-            }
-            m if m.ends_with("-CBC") => {
-                let mut got = pt.clone();
-                let enc = AesCbcEncryptingKey::new(algorithm(), &key).unwrap();
-                enc.encrypt_blocks(CbcIv::assume_unpredictable(iv()), &mut got)
-                    .unwrap();
-                assert_eq!(got, ct, "{test}");
-                let dec = AesCbcDecryptingKey::new(algorithm(), &key).unwrap();
-                dec.decrypt_blocks(&iv(), &mut got).unwrap();
-                assert_eq!(got, pt, "{test}");
-            }
-            m if m.ends_with("-CTR") => {
-                let ctr = AesCtr::new(algorithm(), &key, 128).unwrap();
-                let mut got = pt.clone();
-                ctr.apply_keystream(&iv(), &mut got).unwrap();
-                assert_eq!(got, ct, "{test}");
-            }
+                AesSize::Aes192 => {
+                    check_ecb::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
+                }
+                AesSize::Aes256 => {
+                    check_ecb::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
+                }
+            },
+            m if m.ends_with("-CBC") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_cbc::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes192 => {
+                    check_cbc::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes256 => {
+                    check_cbc::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+            },
+            m if m.ends_with("-CTR") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_ctr::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes192 => {
+                    check_ctr::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes256 => {
+                    check_ctr::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+            },
             m if m.ends_with("-GCM") => {
                 let (aad, tag) = (test.bytes("AAD"), test.bytes("Tag"));
                 let iv = test.bytes("IV");
@@ -240,6 +255,46 @@ fn cipher() {
             _ => panic!("{test}: unexpected cipher {cipher}"),
         }
     }
+}
+
+fn check_ecb<A: rind::cipher::Algorithm>(key: &A::KeyBytes, pt: &[u8], ct: &[u8], test: &Test) {
+    let aes = Aes::<A>::new(key);
+    for (p, c) in pt.chunks(16).zip(ct.chunks(16)) {
+        let mut block: [u8; 16] = p.try_into().unwrap();
+        aes.encrypt_block(&mut block);
+        assert_eq!(block, c, "{test}");
+    }
+}
+
+fn check_cbc<A: rind::cipher::Algorithm>(
+    key: &A::KeyBytes,
+    pt: &[u8],
+    ct: &[u8],
+    iv: &[u8; 16],
+    test: &Test,
+) {
+    let mut got = pt.to_vec();
+    let enc = AesCbcEncryptingKey::<A>::new(key);
+    enc.encrypt_blocks(CbcIv::assume_unpredictable(*iv), &mut got)
+        .unwrap();
+    assert_eq!(got, ct, "{test}");
+    let dec = AesCbcDecryptingKey::<A>::new(key);
+    dec.decrypt_blocks(iv, &mut got).unwrap();
+    assert_eq!(got, pt, "{test}");
+}
+
+fn check_ctr<A: rind::cipher::Algorithm>(
+    key: &A::KeyBytes,
+    pt: &[u8],
+    ct: &[u8],
+    iv: &[u8; 16],
+    test: &Test,
+) {
+    let ctr = AesCtr::<A, 128>::new(key);
+    let mut got = pt.to_vec();
+    ctr.apply_keystream(CtrNonce::assume_unique_for_key(*iv), &mut got)
+        .unwrap();
+    assert_eq!(got, ct, "{test}");
 }
 
 // The AES block, AES-KW, and AES-KWP.
@@ -255,20 +310,43 @@ fn aes() {
         match test.str("Mode") {
             "Raw" => {
                 let mut block: [u8; 16] = pt.clone().try_into().unwrap();
-                Aes::new(algorithm, &key).unwrap().encrypt_block(&mut block);
+                match algorithm {
+                    AesSize::Aes128 => {
+                        let key: [u8; 16] = key.try_into().unwrap();
+                        Aes::<Aes128>::new(&key).encrypt_block(&mut block)
+                    }
+                    AesSize::Aes192 => {
+                        let key: [u8; 24] = key.try_into().unwrap();
+                        Aes::<Aes192>::new(&key).encrypt_block(&mut block)
+                    }
+                    AesSize::Aes256 => {
+                        let key: [u8; 32] = key.try_into().unwrap();
+                        Aes::<Aes256>::new(&key).encrypt_block(&mut block)
+                    }
+                }
                 assert_eq!(block, &ct[..], "{test}");
             }
             name @ ("KeyWrap" | "KeyWrapWithPadding") => {
-                let mode = match name {
-                    "KeyWrap" => Mode::Kw,
-                    _ => Mode::Kwp,
-                };
-                let kek = AesKek::new(algorithm, &key).unwrap();
-                let mut got = vec![0; ct.len()];
-                kek.wrap_key(mode, &pt, &mut got).unwrap();
-                assert_eq!(got, ct, "{test}");
-                let mut got = vec![0; ct.len() - 8];
-                assert_eq!(kek.unwrap_key(mode, &ct, &mut got).unwrap(), pt, "{test}");
+                macro_rules! check {
+                    ($a:ty, $m:ty) => {{
+                        let key: <$a as rind::cipher::Algorithm>::KeyBytes =
+                            key.clone().try_into().unwrap();
+                        let kek = AesKek::<$a, $m>::new(&key);
+                        let mut got = vec![0; ct.len()];
+                        kek.wrap_key(&pt, &mut got).unwrap();
+                        assert_eq!(got, ct, "{test}");
+                        let mut got = vec![0; ct.len() - 8];
+                        assert_eq!(kek.unwrap_key(&ct, &mut got).unwrap(), pt, "{test}");
+                    }};
+                }
+                match (algorithm, name) {
+                    (AesSize::Aes128, "KeyWrap") => check!(Aes128, Kw),
+                    (AesSize::Aes192, "KeyWrap") => check!(Aes192, Kw),
+                    (AesSize::Aes256, "KeyWrap") => check!(Aes256, Kw),
+                    (AesSize::Aes128, _) => check!(Aes128, Kwp),
+                    (AesSize::Aes192, _) => check!(Aes192, Kwp),
+                    (AesSize::Aes256, _) => check!(Aes256, Kwp),
+                }
             }
             mode => panic!("{test}: unexpected mode {mode}"),
         }

@@ -35,6 +35,8 @@ pub(super) mod sha1;
 pub(super) mod sha2;
 pub(super) mod sha3;
 pub(super) mod util;
+#[cfg(rind_vartime_planted)]
+mod vartime_instances;
 pub(super) mod x25519;
 pub(super) mod xchacha20poly1305;
 pub(super) mod xwing;

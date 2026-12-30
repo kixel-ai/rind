@@ -136,6 +136,13 @@ open rind.armv7
 #check_witness rind.armv7.aes_ctr_apply_keystream_spec using rind.armv7.witness.aes.ctrApi
   with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#check_witness rind.armv7.aes_ctr_stream using rind.armv7.witness.aes.ctrStream
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#check_witness rind.armv7.aes_ctr_stream_apply_spec using rind.armv7.witness.aes.ctrStreamApply
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#check_witness rind.armv7.aes_ctr_stream_wiped using rind.armv7.witness.ctrStreamWiped
 #check_witness rind.armv7.aes_ctr128_apply_keystream_spec using rind.armv7.witness.aes.ctr128Api
   with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]

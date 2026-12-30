@@ -591,25 +591,45 @@ fn aead_quic() {
 #[test]
 fn cipher() {
     use rind::cipher::{
-        AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20,
+        Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20,
+        ChaChaNonce, CtrNonce,
     };
-    for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        let key = &[0xffu8; 32][..len];
-        check_zeroed_on_drop(Box::pin(Aes::new(algorithm, key).unwrap()));
-        check_zeroed_on_drop(Box::pin(AesCtr::new(algorithm, key, 128).unwrap()));
-        check_zeroed_on_drop(Box::pin(AesCbcEncryptingKey::new(algorithm, key).unwrap()));
-        check_zeroed_on_drop(Box::pin(AesCbcDecryptingKey::new(algorithm, key).unwrap()));
-    }
+    let key128 = [0xffu8; 16];
+    let key192 = [0xffu8; 24];
+    let key256 = [0xffu8; 32];
+    check_zeroed_on_drop(Box::pin(Aes::<Aes128>::new(&key128)));
+    check_zeroed_on_drop(Box::pin(AesCtr::<Aes128, 128>::new(&key128)));
+    check_zeroed_on_drop(Box::pin(AesCbcEncryptingKey::<Aes128>::new(&key128)));
+    check_zeroed_on_drop(Box::pin(AesCbcDecryptingKey::<Aes128>::new(&key128)));
+    check_zeroed_on_drop(Box::pin(Aes::<Aes192>::new(&key192)));
+    check_zeroed_on_drop(Box::pin(AesCtr::<Aes192, 128>::new(&key192)));
+    check_zeroed_on_drop(Box::pin(AesCbcEncryptingKey::<Aes192>::new(&key192)));
+    check_zeroed_on_drop(Box::pin(AesCbcDecryptingKey::<Aes192>::new(&key192)));
+    check_zeroed_on_drop(Box::pin(Aes::<Aes256>::new(&key256)));
+    check_zeroed_on_drop(Box::pin(AesCtr::<Aes256, 128>::new(&key256)));
+    check_zeroed_on_drop(Box::pin(AesCbcEncryptingKey::<Aes256>::new(&key256)));
+    check_zeroed_on_drop(Box::pin(AesCbcDecryptingKey::<Aes256>::new(&key256)));
     check_zeroed_on_drop(Box::pin(ChaCha20::new(&[0xffu8; 32])));
+    let ctr = AesCtr::<Aes128>::new(&key128);
+    let mut ctr_stream = ctr.stream(CtrNonce::assume_unique_for_key([0; 16]));
+    ctr_stream.apply_keystream(&mut [0xffu8; 17]).unwrap();
+    check_zeroed_on_drop(Box::pin(ctr_stream));
+    let chacha = ChaCha20::new(&[0xffu8; 32]);
+    let mut chacha_stream = chacha.stream(ChaChaNonce::assume_unique_for_key([0; 12], 0));
+    chacha_stream.apply_keystream(&mut [0xffu8; 17]).unwrap();
+    check_zeroed_on_drop(Box::pin(chacha_stream));
 }
 
 #[test]
 fn key_wrap() {
-    use rind::key_wrap::{AES_128, AES_192, AES_256, AesKek};
-    for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        let key = &[0xffu8; 32][..len];
-        check_zeroed_on_drop(Box::pin(AesKek::new(algorithm, key).unwrap()));
-    }
+    use rind::cipher::{Aes128, Aes192, Aes256};
+    use rind::key_wrap::{AesKek, Kw};
+    let key128 = [0xffu8; 16];
+    let key192 = [0xffu8; 24];
+    let key256 = [0xffu8; 32];
+    check_zeroed_on_drop(Box::pin(AesKek::<Aes128, Kw>::new(&key128)));
+    check_zeroed_on_drop(Box::pin(AesKek::<Aes192, Kw>::new(&key192)));
+    check_zeroed_on_drop(Box::pin(AesKek::<Aes256, Kw>::new(&key256)));
 }
 
 // With the `zeroize` feature, every type this file checks claims

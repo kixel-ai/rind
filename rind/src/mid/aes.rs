@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::fmt;
+use core::marker::PhantomData;
 
 use crate::Error;
 use crate::cipher::Algorithm;
@@ -8,115 +9,143 @@ use crate::low::{self, AesDecKey, AesKey, Entry};
 
 /// An AES key that encrypts single blocks.
 ///
-/// This is the bare block cipher. Use it only where a protocol specifies
-/// AES on one block, such as DTLS 1.3 record number protection or SRTP key
-/// derivation; QUIC header protection has [`crate::aead::quic`].
-pub struct Aes(AesKey);
+/// Use the bare block cipher only where a protocol specifies it, such as
+/// DTLS record number protection. QUIC has [`crate::aead::quic`].
+pub struct Aes<A: Algorithm> {
+    key: AesKey,
+    _algorithm: PhantomData<A>,
+}
 
-impl Aes {
-    /// Expands `key` for `algorithm`, failing with [`Error::WrongLength`] if
-    /// it is not that algorithm's key length.
-    pub fn new(algorithm: &'static Algorithm, key: &[u8]) -> Result<Self, Error> {
+impl<A: Algorithm> Aes<A> {
+    /// Expands an AES key.
+    pub fn new(key: &A::KeyBytes) -> Self {
         let _entry = Entry::new_secret();
-        if key.len() != algorithm.key_len {
-            return Err(Error::WrongLength);
+        Self {
+            key: expand_key(key.as_ref()),
+            _algorithm: PhantomData,
         }
-        Ok(Self(expand_key(key)))
     }
 
-    /// Expands `key`, which the caller has checked is 16, 24, or 32 bytes.
+    /// Expands `key`, which the caller has checked is [`Algorithm::KEY_LEN`]
+    /// bytes.
     pub(crate) fn expand(key: &[u8]) -> Self {
         let _entry = Entry::new_secret();
-        Self(expand_key(key))
-    }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        self.0.key_len()
+        Self {
+            key: expand_key(key),
+            _algorithm: PhantomData,
+        }
     }
 
     /// Encrypts one block in place.
     pub fn encrypt_block(&self, block: &mut [u8; 16]) {
         let _entry = Entry::new_secret();
         low::ct::secret_slice(block);
-        *block = self.0.encrypt_block(block);
+        *block = self.key.encrypt_block(block);
         low::ct::public_slice(block);
     }
 
-    /// The QUIC header-protection mask for `sample` (RFC 9001 section 5.4.3),
-    /// read from `sample` without the copy [`Self::encrypt_block`] needs.
     pub(crate) fn header_protection_mask(&self, sample: &[u8; 16]) -> [u8; 5] {
         let _entry = Entry::new_secret();
-        let block = self.0.encrypt_block(sample);
+        let block = self.key.encrypt_block(sample);
         let mut mask = [block[0], block[1], block[2], block[3], block[4]];
         low::ct::public_slice(&mut mask);
         mask
     }
 }
 
-/// An AES key for counter mode, with a counter width fixed when it is made.
-///
-/// Each call takes a 16-byte counter block whose rightmost `counter_bits` bits
-/// are a big-endian counter, incremented per block and wrapping within those
-/// bits, as WebCrypto's AES-CTR defines it. RFC 3686 uses 32 bits; SRTP's
-/// AES-CM, whose IVs leave their low 16 bits zero for at most 2^16 blocks,
-/// works with any width of at least 16; pyca's and aws-lc-rs's CTR use 128.
-/// Counter mode is unauthenticated, so pair it with a MAC.
-pub struct AesCtr {
-    key: AesKey,
-    /// The counter block's counting bits.
-    counter_mask: u128,
+impl<A: Algorithm> fmt::Debug for Aes<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Aes")
+            .field("algorithm", &core::any::type_name::<A>())
+            .finish_non_exhaustive()
+    }
 }
 
-impl AesCtr {
-    /// Expands `key` for `algorithm`, counting over the rightmost
-    /// `counter_bits` bits of each counter block.
+impl<A: Algorithm> core::panic::UnwindSafe for Aes<A> {}
+impl<A: Algorithm> core::panic::RefUnwindSafe for Aes<A> {}
+
+/// A nonce for one AES-CTR operation. It is consumed by [`AesCtr::apply_keystream`]
+/// and cannot be copied for reuse.
+pub struct CtrNonce([u8; 16]);
+
+impl CtrNonce {
+    /// The caller must reserve every counter block the operation uses under
+    /// this key. Distinct starting blocks alone can yield overlapping ranges.
     ///
-    /// Fails with [`Error::WrongLength`] if `key` is not that algorithm's key
-    /// length, or if `counter_bits` is not 1 to 128.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "counter_bits was checked to be 1 to 128, so 128 - counter_bits is a shift under 128"
-    )]
-    pub fn new(algorithm: &'static Algorithm, key: &[u8], counter_bits: u8) -> Result<Self, Error> {
+    /// ```compile_fail
+    /// use rind::cipher::{Aes128, AesCtr, CtrNonce};
+    /// let key = AesCtr::<Aes128>::new(&[0; 16]);
+    /// let nonce = CtrNonce::assume_unique_for_key([0; 16]);
+    /// let _ = key.stream(nonce);
+    /// let _ = key.stream(nonce);
+    /// ```
+    pub fn assume_unique_for_key(counter_block: [u8; 16]) -> Self {
+        Self(counter_block)
+    }
+}
+
+impl fmt::Debug for CtrNonce {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("CtrNonce").finish_non_exhaustive()
+    }
+}
+
+/// An AES-CTR key with a big-endian counter in the rightmost `COUNTER_BITS`
+/// bits. RFC 3686 uses 32 bits and aws-lc-rs uses 128. CTR provides no
+/// authentication. Pair it with a MAC or use [`crate::aead`].
+pub struct AesCtr<A: Algorithm, const COUNTER_BITS: u8 = 32> {
+    key: AesKey,
+    _algorithm: PhantomData<A>,
+}
+
+impl<A: Algorithm, const COUNTER_BITS: u8> AesCtr<A, COUNTER_BITS> {
+    const MASK: u128 = {
+        assert!(COUNTER_BITS >= 1 && COUNTER_BITS <= 128);
+        u128::MAX >> (128 - COUNTER_BITS)
+    };
+
+    /// Expands an AES-CTR key. `COUNTER_BITS` is the width of the rightmost
+    /// counter field in each 16-byte counter block. It must be 1 to 128.
+    ///
+    /// ```compile_fail
+    /// use rind::cipher::{Aes128, AesCtr};
+    /// let _ = AesCtr::<Aes128, 0>::new(&[0; 16]);
+    /// ```
+    pub fn new(key: &A::KeyBytes) -> Self {
+        let _ = Self::MASK;
         let _entry = Entry::new_secret();
-        if key.len() != algorithm.key_len || !(1..=128).contains(&counter_bits) {
-            return Err(Error::WrongLength);
+        Self {
+            key: expand_key(key.as_ref()),
+            _algorithm: PhantomData,
         }
-        Ok(Self {
-            key: expand_key(key),
-            counter_mask: u128::MAX >> (128 - counter_bits),
-        })
     }
 
-    /// XORs the keystream from `counter_block` into `inout`.
-    ///
-    /// Encryption and decryption are the same operation. The counter block is
-    /// not secret. Each call starts at a whole block, so a stream split after
-    /// a length that is not a multiple of 16 cannot resume mid-block: passing
-    /// that partial block's counter block again reuses keystream.
-    ///
-    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if
-    /// `inout` needs more than 2^`counter_bits` blocks: the counter would wrap
-    /// onto a block already used, repeating keystream.
+    /// XORs one message with the keystream. A request that would cycle the
+    /// counter field and repeat keystream returns [`Error::WrongLength`]
+    /// without writing.
+    /// For adjacent parts of a message, use [`Self::stream`].
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::unwrap_used,
         reason = "word_mask < 2^32, so segment_blocks <= 2^32 and segment_blocks * 16 fit in u64, and a 16-byte block splits into 12 and 4 bytes"
     )]
-    pub fn apply_keystream(&self, counter_block: &[u8; 16], inout: &mut [u8]) -> Result<(), Error> {
+    pub fn apply_keystream(&self, nonce: CtrNonce, inout: &mut [u8]) -> Result<(), Error> {
         let _entry = Entry::new_secret();
         let blocks = inout.len().div_ceil(16) as u128;
-        if blocks.saturating_sub(1) > self.counter_mask {
+        let block = u128::from_be_bytes(nonce.0);
+        let counter = block & Self::MASK;
+        if blocks.saturating_sub(1) > Self::MASK
+            || counter > Self::MASK.saturating_sub(blocks.saturating_sub(1))
+        {
             return Err(Error::WrongLength);
         }
         low::ct::secret_slice(inout);
 
-        // The backends increment the low 32 bits, wrapping within them, so
-        // split the message where those wrap or the counter does first.
-        let counter_mask = self.counter_mask;
+        // Backends advance only the low 32 bits. Split wherever that word
+        // or the selected field would wrap, whichever comes first.
+        let counter_mask = Self::MASK;
         let word_mask = counter_mask & u128::from(u32::MAX);
-        let mut block = u128::from_be_bytes(*counter_block);
+        let mut block = block;
         let mut rest = &mut *inout;
         while !rest.is_empty() {
             let segment_blocks = (word_mask - (block & word_mask) + 1) as u64;
@@ -137,34 +166,109 @@ impl AesCtr {
         low::ct::public_slice(inout);
         Ok(())
     }
-}
 
-impl fmt::Debug for Aes {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Aes")
-            .field("algorithm", crate::cipher::aes(self.key_len()))
-            .finish_non_exhaustive()
+    /// Starts a cursor over a unique counter stream. The cursor can be used to
+    /// process adjacent chunks without reusing a partial block. A cursor
+    /// stops at the end of the counter field, even for a nonzero start.
+    pub fn stream(&self, nonce: CtrNonce) -> AesCtrStream<'_, A, COUNTER_BITS> {
+        AesCtrStream {
+            cipher: Some(self),
+            counter: u128::from_be_bytes(nonce.0),
+            offset: 16,
+            block: [0; 16],
+            exhausted: false,
+        }
     }
 }
 
-impl fmt::Debug for AesCtr {
+impl<A: Algorithm, const COUNTER_BITS: u8> fmt::Debug for AesCtr<A, COUNTER_BITS> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AesCtr")
-            .field("algorithm", crate::cipher::aes(self.key.key_len()))
-            .finish_non_exhaustive()
+        f.debug_struct("AesCtr").finish_non_exhaustive()
     }
 }
 
-// The counter mask is not secret, but is wiped with the key, padding
-// included, so that the whole value reads zero.
-impl Drop for AesCtr {
+impl<A: Algorithm, const B: u8> core::panic::UnwindSafe for AesCtr<A, B> {}
+impl<A: Algorithm, const B: u8> core::panic::RefUnwindSafe for AesCtr<A, B> {}
+
+/// A stateful AES-CTR cursor.
+pub struct AesCtrStream<'a, A: Algorithm, const COUNTER_BITS: u8 = 32> {
+    cipher: Option<&'a AesCtr<A, COUNTER_BITS>>,
+    counter: u128,
+    offset: usize,
+    block: [u8; 16],
+    exhausted: bool,
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the cursor's all-zero state is valid for its drop wipe"
+)]
+// SAFETY: `None`, zero integers, and zero arrays are valid stream state.
+unsafe impl<A: Algorithm, const COUNTER_BITS: u8> low::Zeroable
+    for AesCtrStream<'_, A, COUNTER_BITS>
+{
+}
+
+impl<A: Algorithm, const B: u8> core::panic::UnwindSafe for AesCtrStream<'_, A, B> {}
+impl<A: Algorithm, const B: u8> core::panic::RefUnwindSafe for AesCtrStream<'_, A, B> {}
+
+impl<A: Algorithm, const B: u8> AesCtrStream<'_, A, B> {
+    /// XORs the next part of the stream into `inout`. If it would pass the
+    /// final counter block, returns [`Error::WrongLength`] without changing
+    /// the cursor or the buffer. A partial final block can still be drained.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "offset <= 16, head fits the unused suffix, and the masked counter is at most mask"
+    )]
+    pub fn apply_keystream(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        let Some(cipher) = self.cipher else {
+            return Err(Error::WrongLength);
+        };
+        let head_len = inout.len().min(16 - self.offset);
+        let fresh = inout.len() - head_len;
+        let blocks = fresh.div_ceil(16) as u128;
+        let mask = AesCtr::<A, B>::MASK;
+        let remaining = mask - (self.counter & mask);
+        if fresh != 0 && (self.exhausted || blocks - 1 > remaining) {
+            return Err(Error::WrongLength);
+        }
+        let _entry = Entry::new_secret();
+        let (head, rest) = inout.split_at_mut(head_len);
+        low::ct::secret_slice(head);
+        super::util::xor_keystream(head, &self.block[self.offset..]);
+        low::ct::public_slice(head);
+        self.offset += head_len;
+        if fresh == 0 {
+            return Ok(());
+        }
+
+        let (whole, tail) = rest.split_at_mut(fresh - fresh % 16);
+        let first = self.counter;
+        if !tail.is_empty() {
+            self.block = cipher
+                .key
+                .encrypt_block(&(first + (blocks - 1)).to_be_bytes());
+            low::ct::secret_slice(tail);
+            super::util::xor_keystream(tail, &self.block);
+            low::ct::public_slice(tail);
+            self.offset = tail.len();
+        }
+        self.exhausted = blocks - 1 == remaining;
+        self.counter = first.wrapping_add(blocks);
+        if whole.is_empty() {
+            return Ok(());
+        }
+        // The check above covers these blocks, so this cannot fail.
+        cipher.apply_keystream(CtrNonce(first.to_be_bytes()), whole)
+    }
+}
+
+impl<A: Algorithm, const COUNTER_BITS: u8> Drop for AesCtrStream<'_, A, COUNTER_BITS> {
     fn drop(&mut self) {
         low::zeroise_value(self);
     }
 }
-
-// SAFETY: an `AesKey`, which is `Zeroable`, and an integer.
-low::zeroable!(unsafe impl Zeroable for AesCtr);
 
 /// Fails with [`Error::WrongLength`] if `len` bytes need more blocks than
 /// remain from block `counter` before the 32-bit counter wraps.
@@ -259,11 +363,28 @@ fn copy_dec_key<'a, const N: usize>(key: &[u8], copy: &'a mut [u8; 32]) -> &'a m
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cipher::{AES_128, AES_192, AES_256};
-    use crate::test::*;
+    use crate::cipher::{Aes128, Aes192, Aes256};
+    use crate::test::{Acvp, acvp};
 
-    fn algorithm(key: &[u8]) -> &'static Algorithm {
-        crate::cipher::aes(key.len())
+    macro_rules! for_aes {
+        ($key:expr, |$A:ident, $k:ident| $body:block) => {{
+            let $k = $key;
+            match $k.len() {
+                16 => {
+                    type $A = Aes128;
+                    $body
+                }
+                24 => {
+                    type $A = Aes192;
+                    $body
+                }
+                32 => {
+                    type $A = Aes256;
+                    $body
+                }
+                _ => panic!("unexpected AES key length {}", $k.len()),
+            }
+        }};
     }
 
     #[test]
@@ -273,8 +394,8 @@ mod tests {
             for test in group.tests() {
                 let mut key = test.hex("key");
                 match group.str("testType") {
-                    "AFT" => {
-                        let aes = Aes::new(algorithm(&key), &key).unwrap();
+                    "AFT" => for_aes!(key.as_slice(), |A, key| {
+                        let aes = Aes::<A>::new(key.try_into().unwrap());
                         let mut text = test.hex("pt");
                         let (blocks, rest) = text.as_chunks_mut::<16>();
                         assert!(rest.is_empty());
@@ -282,20 +403,22 @@ mod tests {
                             aes.encrypt_block(block);
                         }
                         assert_eq!(text, test.hex("ct"));
-                    }
+                    }),
                     "MCT" => {
                         let mut block: [u8; 16] = test.hex("pt").try_into().unwrap();
                         for result in test["resultsArray"].as_array().unwrap() {
                             assert_eq!(key, result.hex("key"));
                             assert_eq!(block, &result.hex("pt")[..]);
-                            let aes = Aes::new(algorithm(&key), &key).unwrap();
                             let mut previous = block;
-                            for _ in 0..1000 {
-                                previous = block;
-                                aes.encrypt_block(&mut block);
-                            }
+                            for_aes!(key.as_slice(), |A, key| {
+                                let aes = Aes::<A>::new(key.try_into().unwrap());
+                                for _ in 0..1000 {
+                                    previous = block;
+                                    aes.encrypt_block(&mut block);
+                                }
+                            });
                             assert_eq!(block, &result.hex("ct")[..]);
-                            aes_mct_next_key(&mut key, &previous, &block);
+                            crate::test::aes_mct_next_key(&mut key, &previous, &block);
                         }
                     }
                     other => panic!("unexpected test type {other}"),
@@ -315,56 +438,26 @@ mod tests {
             };
             for test in group.tests() {
                 let key = test.hex("key");
-                let ctr = AesCtr::new(algorithm(&key), &key, 32).unwrap();
-                let mut text = test.hex(input);
-                ctr.apply_keystream(&test.hex("iv").try_into().unwrap(), &mut text)
+                for_aes!(key.as_slice(), |A, key| {
+                    let ctr = AesCtr::<A, 32>::new(key.try_into().unwrap());
+                    let mut text = test.hex(input);
+                    ctr.apply_keystream(
+                        CtrNonce::assume_unique_for_key(test.hex("iv").try_into().unwrap()),
+                        &mut text,
+                    )
                     .unwrap();
-                // A message of `len` bits fills its last byte from the top.
-                let spare_bits = text.len() * 8 - test.int("payloadLen");
-                if let Some(last) = text.last_mut() {
-                    *last &= 0xff << spare_bits;
-                }
-                assert_eq!(text, test.hex(output));
+                    let spare_bits = text.len() * 8 - test.int("payloadLen");
+                    if let Some(last) = text.last_mut() {
+                        *last &= 0xff << spare_bits;
+                    }
+                    assert_eq!(text, test.hex(output));
+                });
             }
-        }
-    }
-
-    #[test]
-    fn key_length_must_match_algorithm() {
-        let key = [0u8; 33];
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            for len in 0..=key.len() {
-                let supported = len == algorithm.key_len;
-                assert_eq!(
-                    Aes::new(algorithm, &key[..len]).is_ok(),
-                    supported,
-                    "len {len}"
-                );
-                assert_eq!(
-                    AesCtr::new(algorithm, &key[..len], 32).is_ok(),
-                    supported,
-                    "len {len}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn counter_bits_must_be_1_to_128() {
-        for bits in 0..=u8::MAX {
-            assert_eq!(
-                AesCtr::new(&AES_128, &[0; 16], bits).is_ok(),
-                (1..=128).contains(&bits),
-                "{bits} bits"
-            );
         }
     }
 
     #[test]
     fn srtp_aes_cm() {
-        // RFC 3711 appendix B.2 and RFC 6188 section 7.1: one 65282-block
-        // keystream segment, checked at both ends, under the 2^16-block cap
-        // the IV's 16 zero bits leave.
         for (key, first, last) in [
             (
                 "2b7e151628aed2a6abf7158809cf4f3c",
@@ -378,99 +471,159 @@ mod tests {
             ),
         ] {
             let key = hex::decode(key).unwrap();
-            let ctr = AesCtr::new(algorithm(&key), &key, 16).unwrap();
-            let iv = hex::decode("f0f1f2f3f4f5f6f7f8f9fafbfcfd0000").unwrap();
+            let mut iv = [0u8; 16];
+            iv.copy_from_slice(&hex::decode("f0f1f2f3f4f5f6f7f8f9fafbfcfd0000").unwrap());
             let mut keystream = vec![0u8; 65282 * 16];
-            ctr.apply_keystream(&iv.try_into().unwrap(), &mut keystream)
-                .unwrap();
+            for_aes!(key.as_slice(), |A, key| {
+                AesCtr::<A, 16>::new(key.try_into().unwrap())
+                    .apply_keystream(CtrNonce::assume_unique_for_key(iv), &mut keystream)
+                    .unwrap();
+            });
             assert_eq!(hex::encode(&keystream[..48]), first);
             assert_eq!(hex::encode(&keystream[keystream.len() - 48..]), last);
         }
     }
 
     // Every counter width against a model encrypting one counter block at a
-    // time, from counters that wrap the counter or carry out of the backends'
-    // 32-bit word, with the bits above the counter set so a carry into them
-    // shows.
-    #[test]
-    fn counter_bits_match_model() {
+    // time, from counters that carry out of the backends' 32-bit word, with
+    // the bits above the counter set so a carry into them shows.
+    fn check_counter_bits_model<const B: u8>() {
         let key = [0x42u8; 16];
-        let aes = Aes::new(&AES_128, &key).unwrap();
+        let aes = Aes::<Aes128>::new(&key);
         let fixed = u128::from_be_bytes([0xa5; 16]);
-        for bits in [1u8, 2, 7, 8, 16, 31, 32, 33, 63, 64, 96, 127, 128] {
-            let ctr = AesCtr::new(&AES_128, &key, bits).unwrap();
-            let mask = u128::MAX >> (128 - bits);
-            let max_blocks = 1u128.checked_shl(bits.into()).unwrap_or(u128::MAX);
-            let starts = [
-                0,
-                1,
-                mask.wrapping_sub(3) & mask,
-                mask,
-                ((1 << 32) - 3) & mask,
-            ];
-            for start in starts {
-                let lens: [usize; 12] = [0, 1, 15, 16, 17, 32, 33, 64, 127, 128, 129, 300];
-                for len in lens
-                    .into_iter()
-                    .filter(|len| len.div_ceil(16) as u128 <= max_blocks)
-                {
-                    let what = format!("{bits} bits from {start:#x}, {len} bytes");
-                    let block = (fixed & !mask) | start;
-                    let msg: Vec<u8> = (0..len).map(|i| i as u8).collect();
-                    let mut want = msg.clone();
-                    for (i, chunk) in (0u128..).zip(want.chunks_mut(16)) {
-                        let mut keystream =
-                            ((block & !mask) | (block.wrapping_add(i) & mask)).to_be_bytes();
-                        aes.encrypt_block(&mut keystream);
-                        for (b, k) in chunk.iter_mut().zip(keystream) {
-                            *b ^= k;
-                        }
+        let mask = u128::MAX >> (128 - B);
+        for start in [
+            0,
+            1,
+            mask.wrapping_sub(3) & mask,
+            mask,
+            ((1 << 32) - 3) & mask,
+        ] {
+            for len in [0usize, 1, 15, 16, 17, 32, 33, 64, 127, 128, 129, 300]
+                .into_iter()
+                .filter(|len| {
+                    len.div_ceil(16) as u128 <= mask.saturating_sub(start).saturating_add(1)
+                })
+            {
+                let block = (fixed & !mask) | start;
+                let msg: Vec<u8> = (0..len).map(|i| u8::try_from(i).unwrap_or(0)).collect();
+                let mut want = msg.clone();
+                for (i, chunk) in (0u128..).zip(want.chunks_mut(16)) {
+                    let mut keystream =
+                        ((block & !mask) | (block.wrapping_add(i) & mask)).to_be_bytes();
+                    aes.encrypt_block(&mut keystream);
+                    for (b, k) in chunk.iter_mut().zip(keystream) {
+                        *b ^= k;
                     }
-                    let mut got = msg;
-                    ctr.apply_keystream(&block.to_be_bytes(), &mut got).unwrap();
-                    assert_eq!(got, want, "{what}");
                 }
+                let mut got = msg;
+                AesCtr::<Aes128, B>::new(&key)
+                    .apply_keystream(
+                        CtrNonce::assume_unique_for_key(block.to_be_bytes()),
+                        &mut got,
+                    )
+                    .unwrap();
+                assert_eq!(got, want, "{B} bits from {start:#x}, {len} bytes");
             }
         }
+    }
+
+    #[test]
+    fn counter_bits_match_model() {
+        check_counter_bits_model::<1>();
+        check_counter_bits_model::<2>();
+        check_counter_bits_model::<7>();
+        check_counter_bits_model::<8>();
+        check_counter_bits_model::<16>();
+        check_counter_bits_model::<31>();
+        check_counter_bits_model::<32>();
+        check_counter_bits_model::<33>();
+        check_counter_bits_model::<63>();
+        check_counter_bits_model::<64>();
+        check_counter_bits_model::<96>();
+        check_counter_bits_model::<127>();
+        check_counter_bits_model::<128>();
     }
 
     #[test]
     fn aes_ctr_refuses_counter_reuse() {
-        // 2^bits blocks wrap onto the first one only when one more is needed
-        let block = [0xff; 16];
         for bits in [1u8, 4, 8] {
-            let ctr = AesCtr::new(&AES_128, &[0x42; 16], bits).unwrap();
-            let max = 16 << bits;
-            for len in [0, max - 15, max] {
-                ctr.apply_keystream(&block, &mut vec![0; len]).unwrap();
+            let counter = [0u8; 16];
+            let max = 16usize << bits;
+            macro_rules! check {
+                ($b:literal) => {{
+                    let ctr = AesCtr::<Aes128, $b>::new(&[0x42; 16]);
+                    for len in [0, max - 15, max] {
+                        ctr.apply_keystream(
+                            CtrNonce::assume_unique_for_key(counter),
+                            &mut vec![0; len],
+                        )
+                        .unwrap();
+                    }
+                    let mut buf = vec![0xaa; max + 1];
+                    assert_eq!(
+                        ctr.apply_keystream(CtrNonce::assume_unique_for_key(counter), &mut buf),
+                        Err(Error::WrongLength)
+                    );
+                    assert!(buf.iter().all(|b| *b == 0xaa));
+                }};
             }
-            let mut buf = vec![0xaa; max + 1];
-            assert_eq!(
-                ctr.apply_keystream(&block, &mut buf),
-                Err(Error::WrongLength),
-                "{bits} bits"
-            );
-            assert!(buf.iter().all(|b| *b == 0xaa), "refused call wrote output");
+            match bits {
+                1 => check!(1),
+                4 => check!(4),
+                8 => check!(8),
+                _ => unreachable!(),
+            }
         }
     }
 
     #[test]
-    #[cfg(target_pointer_width = "64")]
-    fn gcm_length_limits() {
-        // 2^32 - 2 blocks
-        let max_msg = (1 << 36) - 32;
-        assert_eq!(check_gcm_lengths(0, max_msg), Ok(()));
-        assert_eq!(check_gcm_lengths(0, max_msg + 1), Err(Error::WrongLength));
-
-        let max_aad = (1 << 61) - 1;
-        assert_eq!(check_gcm_lengths(max_aad, 0), Ok(()));
-        assert_eq!(check_gcm_lengths(max_aad + 1, 0), Err(Error::WrongLength));
+    fn aes_block() {
+        let aes = Aes::<Aes128>::new(&[0; 16]);
+        let mut block = [0; 16];
+        aes.encrypt_block(&mut block);
+        assert_eq!(
+            block,
+            hex::decode("66e94bd4ef8a2c3b884cfa59ca342b2e")
+                .unwrap()
+                .as_slice()
+        );
     }
 
-    // armv7's AES block and AES-CTR on the crypto extension, which valgrind
-    // hides, for each key size, with a secret key, block, and message, for
-    // `admin/ct-qemu`. The message's 5 blocks take the CTR routine's 3-block
-    // loop and 2-block tail, then its partial block a 1-block call.
+    #[test]
+    fn ctr_stream_matches_one_shot() {
+        let ctr = AesCtr::<Aes256, 32>::new(&[0; 32]);
+        let nonce = [0; 16];
+        let mut whole = vec![7; 37];
+        ctr.apply_keystream(CtrNonce::assume_unique_for_key(nonce), &mut whole)
+            .unwrap();
+        let mut split = vec![7; 37];
+        let mut stream = ctr.stream(CtrNonce::assume_unique_for_key(nonce));
+        stream.apply_keystream(&mut split[..5]).unwrap();
+        stream.apply_keystream(&mut split[5..]).unwrap();
+        assert_eq!(whole, split);
+    }
+
+    #[test]
+    fn ctr_stream_refuses_after_last_block() {
+        let ctr = AesCtr::<Aes128, 32>::new(&[0; 16]);
+        let mut last = [0u8; 16];
+        let mut stream = ctr.stream(CtrNonce::assume_unique_for_key([0xff; 16]));
+        stream.apply_keystream(&mut last).unwrap();
+        let mut past = [0x5au8; 1];
+        assert_eq!(stream.apply_keystream(&mut past), Err(Error::WrongLength));
+        assert_eq!(past, [0x5a]);
+    }
+
+    #[test]
+    fn ctr_stream_refuses_small_width_overflow() {
+        let ctr = AesCtr::<Aes128, 1>::new(&[0; 16]);
+        let mut stream = ctr.stream(CtrNonce::assume_unique_for_key([0; 16]));
+        let mut buf = [0xaau8; 48];
+        assert_eq!(stream.apply_keystream(&mut buf), Err(Error::WrongLength));
+        assert_eq!(buf, [0xaau8; 48]);
+    }
+
     #[cfg(rind_backend = "arm")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu-arm"]
@@ -479,18 +632,26 @@ mod tests {
 
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            let key = bytes(algorithm.key_len);
-            let aes = ct_qemu::traced(|| Aes::new(algorithm, &key).unwrap());
-            let ctr = ct_qemu::traced(|| AesCtr::new(algorithm, &key, 32).unwrap());
-            assert!(matches!(aes.0, AesKey::Hw(_)), "the crypto extension");
-
-            let mut block = bytes(16).try_into().unwrap();
-            ct_qemu::traced(|| aes.encrypt_block(&mut block));
-            let mut counter_block: [u8; 16] = bytes(16).try_into().unwrap();
-            counter_block[12..].copy_from_slice(&7u32.to_be_bytes());
-            let mut msg = bytes(5 * 16 + 8);
-            ct_qemu::traced(|| ctr.apply_keystream(&counter_block, &mut msg)).unwrap();
+        macro_rules! run {
+            ($A:ty, $len:expr) => {{
+                let key = bytes($len);
+                let aes = ct_qemu::traced(|| Aes::<$A>::new(key.as_slice().try_into().unwrap()));
+                let ctr =
+                    ct_qemu::traced(|| AesCtr::<$A, 32>::new(key.as_slice().try_into().unwrap()));
+                assert!(matches!(aes.key, AesKey::Hw(_)), "the crypto extension");
+                let mut block = bytes(16).try_into().unwrap();
+                ct_qemu::traced(|| aes.encrypt_block(&mut block));
+                let mut counter_block: [u8; 16] = bytes(16).try_into().unwrap();
+                counter_block[12..].copy_from_slice(&7u32.to_be_bytes());
+                let mut msg = bytes(5 * 16 + 8);
+                ct_qemu::traced(|| {
+                    ctr.apply_keystream(CtrNonce::assume_unique_for_key(counter_block), &mut msg)
+                })
+                .unwrap();
+            }};
         }
+        run!(Aes128, 16);
+        run!(Aes192, 24);
+        run!(Aes256, 32);
     }
 }

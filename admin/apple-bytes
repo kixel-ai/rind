@@ -787,8 +787,10 @@ def check(args):
 # nothing checked; an entry whose routine now matches fails too, so the list
 # stays exact.
 UNCHECKED = {
-    # HaveCryptoExt always succeeds on Apple. Key setup and scalar SHA-256
-    # disappear, and the unreachable VPAES cores can have different padding.
+    # HaveCryptoExt always succeeds on Apple. Encryption key setup and scalar
+    # SHA-256 disappear, and the unreachable VPAES cores can have different
+    # padding. Decryption key setup stays, since the ciphers' generic
+    # constructors inline it, and matches.
     **{
         ("aarch64", name): "Apple enables the crypto extension at compile time. Only Linux rows use this fallback"
         for name in (
@@ -799,14 +801,8 @@ UNCHECKED = {
             "vpaes_decrypt_core",
             "vpaes_encrypt_2x",
             "vpaes_encrypt_core",
-            "vpaes_key_preheat",
-            "vpaes_schedule_192_smear",
             "vpaes_schedule_core",
-            "vpaes_schedule_low_round",
             "vpaes_schedule_mangle",
-            "vpaes_schedule_round",
-            "vpaes_schedule_transform",
-            "vpaes_set_decrypt_key",
             "vpaes_set_encrypt_key",
         )
     },

@@ -256,10 +256,12 @@ entries! {
     drop_quic_header_protection_key_aes_256_gcm: rind::aead::quic::HeaderProtectionKey<rind::aead::Aes256Gcm>;
     drop_quic_header_protection_key_chacha20_poly1305: rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>;
     drop_agreement_scalar: rind::agreement::Scalar;
-    drop_aes: rind::cipher::Aes;
-    drop_aes_cbc_decrypting_key: rind::cipher::AesCbcDecryptingKey;
-    drop_aes_cbc_encrypting_key: rind::cipher::AesCbcEncryptingKey;
-    drop_aes_ctr: rind::cipher::AesCtr;
+    drop_aes: rind::cipher::Aes<rind::cipher::Aes128>;
+    drop_aes_cbc_decrypting_key: rind::cipher::AesCbcDecryptingKey<rind::cipher::Aes128>;
+    drop_aes_cbc_encrypting_key: rind::cipher::AesCbcEncryptingKey<rind::cipher::Aes128>;
+    drop_aes_ctr: rind::cipher::AesCtr<rind::cipher::Aes128, 128>;
+    drop_cipher_aes_ctr_stream: rind::cipher::AesCtrStream<'static, rind::cipher::Aes128, 128>;
+    drop_cipher_cha_cha20_stream: rind::cipher::ChaCha20Stream<'static>;
     drop_chacha20: rind::cipher::ChaCha20;
     drop_ecdsa_key_pair: rind::ecdsa::KeyPair;
     drop_ecdsa_scalar: rind::ecdsa::Scalar;
@@ -272,7 +274,7 @@ entries! {
     drop_hpke_private_key_bytes: rind::hpke::PrivateKeyBytes;
     drop_hpke_recipient: rind::hpke::Recipient;
     drop_hpke_sender: rind::hpke::Sender;
-    drop_aes_kek: rind::key_wrap::AesKek;
+    drop_aes_kek: rind::key_wrap::AesKek<rind::cipher::Aes128, rind::key_wrap::Kw>;
     drop_pbkdf2_secret: rind::pbkdf2::Secret;
     drop_rsa_decrypting_key: rind::rsa::DecryptingKey;
     drop_rsa_key_pair: rind::rsa::KeyPair;
@@ -307,6 +309,77 @@ entries! {
     drop_ml_dsa_key_pair_65: rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>;
     drop_ml_dsa_key_pair_87: rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>;
     drop_key_pair: rind::KeyPair;
+}
+
+// The drop manifest proves one representative of each sealed AES marker
+// family. Their marker is `PhantomData`, so every key size has the same
+// layout and can use that representative's glue while cosimulation checks
+// values made with each public constructor.
+unsafe fn drop_aes_any<A: rind::cipher::Algorithm>(value: *mut rind::cipher::Aes<A>) {
+    // SAFETY: `Aes<A>` and the certified `Aes<Aes128>` have identical layouts.
+    unsafe { drop_aes(value.cast()) }
+}
+
+unsafe fn drop_aes_ctr_any<A: rind::cipher::Algorithm>(
+    value: *mut rind::cipher::AesCtr<A, 128>,
+) {
+    // SAFETY: `AesCtr<A, 128>` and the certified `AesCtr<Aes128, 128>` have identical layouts.
+    unsafe { drop_aes_ctr(value.cast()) }
+}
+
+unsafe fn drop_aes_cbc_encrypting_key_any<A: rind::cipher::Algorithm>(
+    value: *mut rind::cipher::AesCbcEncryptingKey<A>,
+) {
+    // SAFETY: all sealed AES markers are zero-sized and do not change this layout.
+    unsafe { drop_aes_cbc_encrypting_key(value.cast()) }
+}
+
+unsafe fn drop_aes_cbc_decrypting_key_any<A: rind::cipher::Algorithm>(
+    value: *mut rind::cipher::AesCbcDecryptingKey<A>,
+) {
+    // SAFETY: all sealed AES markers are zero-sized and do not change this layout.
+    unsafe { drop_aes_cbc_decrypting_key(value.cast()) }
+}
+
+unsafe fn drop_aes_kek_any<A: rind::cipher::Algorithm>(
+    value: *mut rind::key_wrap::AesKek<A, rind::key_wrap::Kw>,
+) {
+    // SAFETY: both marker parameters are zero-sized and do not change this layout.
+    unsafe { drop_aes_kek(value.cast()) }
+}
+
+mod generic_entry {
+    pub fn aes<A: rind::cipher::Algorithm>(r: &mut super::Runner, label: &str, value: rind::cipher::Aes<A>) {
+        r.run("aes", label, value, super::drop_aes_any::<A>);
+    }
+
+    pub fn ctr<A: rind::cipher::Algorithm>(r: &mut super::Runner, label: &str, value: rind::cipher::AesCtr<A, 128>) {
+        r.run("aes_ctr", label, value, super::drop_aes_ctr_any::<A>);
+    }
+
+    pub fn cbc_encrypting_key<A: rind::cipher::Algorithm>(
+        r: &mut super::Runner,
+        label: &str,
+        value: rind::cipher::AesCbcEncryptingKey<A>,
+    ) {
+        r.run("aes_cbc_encrypting_key", label, value, super::drop_aes_cbc_encrypting_key_any::<A>);
+    }
+
+    pub fn cbc_decrypting_key<A: rind::cipher::Algorithm>(
+        r: &mut super::Runner,
+        label: &str,
+        value: rind::cipher::AesCbcDecryptingKey<A>,
+    ) {
+        r.run("aes_cbc_decrypting_key", label, value, super::drop_aes_cbc_decrypting_key_any::<A>);
+    }
+
+    pub fn kek<A: rind::cipher::Algorithm>(
+        r: &mut super::Runner,
+        label: &str,
+        value: rind::key_wrap::AesKek<A, rind::key_wrap::Kw>,
+    ) {
+        r.run("aes_kek", label, value, super::drop_aes_kek_any::<A>);
+    }
 }
 
 const RSA: &[u8] = include_bytes!("../rind/src/high/rsa/rsa8192.der");
@@ -678,25 +751,46 @@ fn symmetric(r: &mut Runner) {
         Aes192Gcm, drop_gcm_key_aes_192_gcm;
         Aes256Gcm, drop_gcm_key_aes_256_gcm;
     );
-    for (algorithm, len) in [
-        (&cipher::AES_128, 16),
-        (&cipher::AES_192, 24),
-        (&cipher::AES_256, 32),
-    ] {
-        let key = &[0xffu8; 32][..len];
-        entry::drop_aes(r, "-", cipher::Aes::new(algorithm, key).unwrap());
-        entry::drop_aes_ctr(r, "-", cipher::AesCtr::new(algorithm, key, 128).unwrap());
-        entry::drop_aes_cbc_encrypting_key(
-            r,
-            "-",
-            cipher::AesCbcEncryptingKey::new(algorithm, key).unwrap(),
-        );
-        entry::drop_aes_cbc_decrypting_key(
-            r,
-            "-",
-            cipher::AesCbcDecryptingKey::new(algorithm, key).unwrap(),
-        );
+    macro_rules! drop_cipher {
+        ($a:ty, $key:expr) => {{
+            let key = $key;
+            generic_entry::aes(r, "-", cipher::Aes::<$a>::new(&key));
+            generic_entry::ctr(r, "-", cipher::AesCtr::<$a, 128>::new(&key));
+            generic_entry::cbc_encrypting_key(
+                r,
+                "-",
+                cipher::AesCbcEncryptingKey::<$a>::new(&key),
+            );
+            generic_entry::cbc_decrypting_key(
+                r,
+                "-",
+                cipher::AesCbcDecryptingKey::<$a>::new(&key),
+            );
+        }};
     }
+    let key = [0xffu8; 16];
+    entry::drop_aes(r, "-", cipher::Aes::<cipher::Aes128>::new(&key));
+    entry::drop_aes_ctr(r, "-", cipher::AesCtr::<cipher::Aes128, 128>::new(&key));
+    entry::drop_aes_cbc_encrypting_key(
+        r,
+        "-",
+        cipher::AesCbcEncryptingKey::<cipher::Aes128>::new(&key),
+    );
+    entry::drop_aes_cbc_decrypting_key(
+        r,
+        "-",
+        cipher::AesCbcDecryptingKey::<cipher::Aes128>::new(&key),
+    );
+    drop_cipher!(cipher::Aes192, [0xffu8; 24]);
+    drop_cipher!(cipher::Aes256, [0xffu8; 32]);
+    let aes = Box::leak(Box::new(cipher::AesCtr::<cipher::Aes128, 128>::new(&[0xffu8; 16])));
+    let mut stream = aes.stream(cipher::CtrNonce::assume_unique_for_key([0; 16]));
+    stream.apply_keystream(&mut [0xff; 17]).unwrap();
+    entry::drop_cipher_aes_ctr_stream(r, "-", stream);
+    let chacha = Box::leak(Box::new(cipher::ChaCha20::new(&[0xffu8; 32])));
+    let mut stream = chacha.stream(cipher::ChaChaNonce::assume_unique_for_key([0; 12], 1));
+    stream.apply_keystream(&mut [0xff; 17]).unwrap();
+    entry::drop_cipher_cha_cha20_stream(r, "-", stream);
     entry::drop_chacha20(r, "-", cipher::ChaCha20::new(&[0xffu8; 32]));
     macro_rules! header_protection {
         ($($algorithm:ident, $entry:ident;)*) => {$(
@@ -713,17 +807,15 @@ fn symmetric(r: &mut Runner) {
         Aes256Gcm, drop_quic_header_protection_key_aes_256_gcm;
         ChaCha20Poly1305, drop_quic_header_protection_key_chacha20_poly1305;
     );
-    for (algorithm, len) in [
-        (&key_wrap::AES_128, 16),
-        (&key_wrap::AES_192, 24),
-        (&key_wrap::AES_256, 32),
-    ] {
-        entry::drop_aes_kek(
-            r,
-            "-",
-            key_wrap::AesKek::new(algorithm, &[0xffu8; 32][..len]).unwrap(),
-        );
+    macro_rules! drop_kek {
+        ($a:ty, $key:expr) => {
+            generic_entry::kek(r, "-", key_wrap::AesKek::<$a, key_wrap::Kw>::new(&$key));
+        };
     }
+    entry::drop_aes_kek(r, "-", key_wrap::AesKek::<cipher::Aes128, key_wrap::Kw>::new(&[0xffu8; 16]));
+    drop_kek!(cipher::Aes192, [0xffu8; 24]);
+    drop_kek!(cipher::Aes256, [0xffu8; 32]);
+
 }
 
 fn main() {

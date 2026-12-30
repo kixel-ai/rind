@@ -121,7 +121,9 @@ while True:
     if pc == int(gdb.parse_and_eval("(unsigned long)&rind_ct_binsec_stop")):
         break
     value, size = (int(gdb.parse_and_eval("(unsigned long)" + a)) for a in args)
-    print("PUBLIC " + bytes(gdb.selected_inferior().read_memory(value, size)).hex())
+    # gdb refuses to read no bytes, which an empty slice's marker names.
+    memory = bytes(gdb.selected_inferior().read_memory(value, size)) if size else b""
+    print("PUBLIC " + memory.hex())
 inside = False
 public.delete()
 stop.delete()

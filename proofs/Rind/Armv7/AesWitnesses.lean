@@ -1,5 +1,6 @@
 module
 public import Rind.HypothesisWitness
+public import Rind.Armv7.AesCtrStreamApi
 public import Rind.Armv7.AesCtr128
 public import Rind.Armv7.AesQuic
 @[expose] public section
@@ -190,11 +191,13 @@ theorem armParts (h : Crypto) : hypotheses_of% arm_partsFor := by
     show (16 * q + m) / 16 = q by omega, show (16 * q + m) % 16 = m by omega]
 
 theorem newKey (h : RunsAes) : hypotheses_of% aes_new :=
-  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, trivial⟩
+  ⟨h, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, block, ⟨⟨bytes, rfl, by decide⟩, trivial⟩⟩
 
 theorem cipherBlock (he : Entry) (h : Crypto) : hypotheses_of% aes_encrypt_block := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨he, .AES_128, key, .Hw k, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
+  exact ⟨he, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, ⟨.Hw k, ()⟩, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
 
 theorem headerNew (h : RunsAes) : hypotheses_of% aes_header_new :=
   ⟨h, false, Array.repeat 16#usize 0#u8, trivial⟩
@@ -206,8 +209,8 @@ theorem headerMask (he : Entry) (h : Crypto) : hypotheses_of% aes_header_mask :=
 theorem modeNew (h : CpuChecked) : hypotheses_of% mode_key_new :=
   ⟨.AES_128, bytes, valid, h, trivial⟩
 
-theorem expandDec (h : CpuChecked) : hypotheses_of% expand_dec_key_spec :=
-  ⟨.AES_128, bytes, rfl, h, trivial⟩
+theorem expandDec (h : RunsAes) : hypotheses_of% expand_dec_key_spec :=
+  ⟨h, .AES_128, bytes, rfl, trivial⟩
 
 theorem modeDecrypt (h : Crypto) : hypotheses_of% mode_decrypt_block := by
   obtain ⟨k, hk⟩ := hwDecKey h
@@ -240,32 +243,44 @@ theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
 /-! The cipher API. -/
 
 theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
-  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, 32#u8, trivial⟩
+  ⟨h, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, block, 32#u8, ⟨bytes, rfl, by decide⟩, by decide⟩
 
 theorem cbcNew (h : RunsAes) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
-  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, trivial⟩
+  newKey h
 
 theorem ctrApi (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, 32, ⟨.Hw k, 4294967295#u128⟩,
-    ⟨.inl ⟨k, rfl, hk⟩, by decide, rfl⟩, block, bytes, by decide, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, 32, 32#u8, ⟨.Hw k, ()⟩,
+    ⟨.inl ⟨k, rfl, hk⟩, by decide, by decide, rfl⟩, block, bytes, by decide, trivial⟩
+
+theorem ctrStream (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_stream :=
+  ctrStreamOf (ctrApi he h)
+
+theorem ctrStreamApply (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_stream_apply_spec :=
+  ctrStreamApplyOf (ctrApi he h)
 
 theorem ctr128Api (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr128_apply_keystream_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 340282366920938463463374607431768211455#u128⟩,
-    ⟨.inl ⟨k, rfl, hk⟩, by decide, rfl⟩, block, bytes, ⟨.inl ⟨rfl, rfl⟩, rfl, by decide⟩, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, ⟨.Hw k, ()⟩, ⟨.inl ⟨k, rfl, hk⟩, by decide, by decide, rfl⟩,
+    block, bytes, ⟨.inl ⟨rfl, rfl⟩, rfl, by decide⟩, trivial⟩
 
 theorem cbcEncryptBlocks (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, ⟨.Hw k, ()⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
 
 theorem cbcDecryptBlocks (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, ⟨.Hw k, ()⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
 
 theorem cbcEncryptVec (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, alloc.vec.Vec.new U8,
+  exact ⟨⟨he, .inl h⟩, .AES_128, (cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0),
+    cipher.AES_128, key, ⟨.Hw k, ()⟩, .inl ⟨k, rfl, hk⟩, block, alloc.vec.Vec.new U8,
     by simp [alloc.vec.Vec.new], trivial⟩
 
 end rind.armv7.witness.aes

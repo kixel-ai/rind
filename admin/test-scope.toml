@@ -79,6 +79,7 @@ full = [
     "rind/src/low/tests.rs",
     "rind/src/low/vartime_planted.rs",
     "rind/src/mid/mod.rs",
+    "rind/src/mid/vartime_instances.rs",
     "rind/src/mid/rng.rs",
     "rind/src/high/mod.rs",
     "rind/src/high/asn1.rs",
@@ -112,9 +113,9 @@ not-primitives = [
     'hkdf::(Algorithm|KeyType|Prk|Salt)', 'pbkdf2::(Algorithm|Secret)',
     'aead::(Algorithm|Key|Nonce|NonceCounter|RandomNonce|Sealer|Tag)', 'aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)',
     'aead::quic::(QuicAlgorithm|SAMPLE_LEN)',
-    'cipher::(Algorithm|CbcIv)', 'key_wrap::Mode',
-    # The key sizes the AES modes take, which run nothing themselves.
-    '(cipher|key_wrap)::AES_(128|192|256)',
+    'cipher::(Algorithm|CbcIv|ChaChaNonce|CtrNonce)', 'key_wrap::Mode',
+    # The key sizes and wrap modes that name an algorithm, which run nothing themselves.
+    '(cipher|key_wrap)::Aes(128|192|256)', 'key_wrap::Kwp?',
 ]
 
 [families]
@@ -501,7 +502,7 @@ independent = ["crosschecks_symmetric::cipher::quic_header_protection_mask"]
 fuzz = ["symmetric_kdf::cipher"]
 
 [oracles.aes-block-and-ctr]
-exports = ['cipher::(Aes|AesCtr)']
+exports = ['cipher::(Aes|AesCtr|AesCtrStream)']
 no-wycheproof = "Wycheproof has no vectors of the bare AES block or AES-CTR"
 aws-lc = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
 independent = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
@@ -515,7 +516,7 @@ independent = ["crosschecks_symmetric::cipher::aes_cbc_pkcs7", "crosschecks_symm
 fuzz = ["symmetric_kdf::aes_cbc"]
 
 [oracles.chacha20]
-exports = ["cipher::ChaCha20"]
+exports = ['cipher::(ChaCha20|ChaCha20Stream)']
 wycheproof = ["it::wycheproof::test_chacha20"]
 aws-lc = ["crosschecks_symmetric::cipher::chacha20_keystream", "crosschecks_symmetric::cipher::chacha20_every_length"]
 independent = ["crosschecks_symmetric::cipher::chacha20_keystream"]
