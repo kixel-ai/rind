@@ -241,7 +241,8 @@ secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
 the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
-`aead::Sealer` or with `--cfg rind_poly1305_32`), which
+`aead::Sealer`, for associated data in more than one part, or with
+`--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
 plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
 either have no `umull` or end it early, and the same `mul`s
@@ -390,7 +391,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
   with AVX2 or AVX-512, verified-garbage's AVX2 and AVX-512 IFMA Poly1305
-  updates (`aead::Sealer`), its AVX2 P-384 public key derivation and ECDSA
+  updates (`aead::Sealer`, and associated data in more than one part), its AVX2 P-384 public key derivation and ECDSA
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then

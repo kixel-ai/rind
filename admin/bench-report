@@ -2056,7 +2056,7 @@ def check_link(e, entries, index, tracked, where):
         roots = e.get("theorems", [])
         # A shared entry like MD5 names the targets in its theorem roots.
         arches = {e["arch"]} if "arch" in e else {root.split(".")[1] for root in roots if root.startswith("rind.")}
-        families = {"chachaapi": ".ChaChaApi", "edwards": ".Edwards", "edwards32": ".Edwards32"}
+        families = {"edwards": ".Edwards", "edwards32": ".Edwards32"}
         for arch in sorted(arches & PROOF_DIRS.keys()):
             if PROOF_DIRS[arch] == proof[1]:
                 continue

@@ -3,6 +3,7 @@ public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.AesGcmAead
 public import Rind.GcmStreamProof
 public import Rind.Loop
+public import Rind.Parts
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.gcm
 open rind.vale hiding xorBytes
@@ -264,59 +265,272 @@ private theorem one_block (a : Block) :
     (lift (Std.Array.to_slice (Std.Array.make 1#usize [a]))) ⦃ s => s.val.flatMap (·.val) = a.val ⦄ := by
   simp [lift, Std.Array.to_slice, Std.Array.make]
 
-/-- Starting hashes the AAD: its whole blocks, then its padded tail. `hcap` is
-the backend's limit on one GHASH call, where it is below AES-GCM's own. -/
-theorem new_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
-    (aad : Slice U8) (ha : aad.val = d.aad) (hcap : aad.length < 2^61 → aad.length < cap) :
-    mid.gcm_sealer.State.new g d.nonce aad ⦃ r =>
-      if 2^61 ≤ aad.length then r = .Err .WrongLength else ∃ st, r = .Ok st ∧ Sealing d st [] ⦄ := by
-  obtain ⟨e, he⟩ := he
-  unfold mid.gcm_sealer.State.new
-  apply WP.spec_bind (check_gcm_lengths_eq _ _)
-  rintro r rfl
-  rw [Slice.len_val]
-  by_cases hl : 2 ^ 61 ≤ aad.length
-  · simp only [hl, true_or, ite_true, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+theorem total_len_spec (parts : Slice (Slice U8)) :
+    mid.util.total_len parts ⦃ r =>
+      if Usize.max < (joined parts).length then r = .Err .WrongLength
+      else ∃ t, r = .Ok t ∧ t.val = (joined parts).length ⦄ := by
+  unfold mid.util.total_len
+  apply WP.spec_mono (total_len_from_spec error.Error.WrongLength mid.util.total_len_from
+    (fun parts i n total => by
+      rw [mid.util.total_len_from]
+      split
+      · exact congrArg _ (funext fun half => congrArg _ (funext fun r => by cases r <;> rfl))
+      · rfl)
+    parts _ 0#usize (Slice.len parts) 0#usize rfl (by simp [Slice.len_val]))
+  intro r hr
+  simpa [Slice.len_val, joinedRange_all] using hr
+
+/-- `check_lengths` refuses AAD of 2^61 bytes or more, or a message past
+2^36 - 32 bytes, and otherwise gives the AAD's length. -/
+theorem check_lengths_spec (aad : Slice (Slice U8)) (len : Usize) :
+    mid.gcm_sealer.check_lengths aad len ⦃ r =>
+      if AadTooLong aad ∨ 2 ^ 36 - 32 < len.val then r = .Err .WrongLength
+      else ∃ n, r = .Ok n ∧ n.val = (joined aad).length ⦄ := by
+  unfold mid.gcm_sealer.check_lengths
+  apply WP.spec_bind (total_len_spec aad)
+  intro r hr
+  by_cases hm : Usize.max < (joined aad).length
+  · rw [ite_eq_left hm] at hr
+    subst hr
+    simp only [AadTooLong, hm, or_true, true_or, ite_true, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
-  simp only [hl, show ¬ (2^36 - 32 < (0#usize).val) by decide, or_self, ite_false,
-    core.result.Result.Insts.CoreOpsTry.branch, bind_ok, he]
-  have hal : aad.val.length = d.aad.length := by rw [ha]
-  apply WP.spec_bind (as_chunks_split aad)
+  rw [ite_eq_right hm] at hr
+  obtain ⟨n, rfl, hn⟩ := hr
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  apply WP.spec_bind (check_gcm_lengths_eq _ _)
+  rintro r rfl
+  rw [hn]
+  simp only [AadTooLong, hm, or_false]
+  by_cases hl : 2 ^ 61 ≤ (joined aad).length ∨ 2 ^ 36 - 32 < len.val
+  · simp only [hl, ite_true, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+  · simp only [hl, ite_false, bind_ok, WP.spec_ok]
+    exact ⟨n, rfl, hn⟩
+
+/-- Whole blocks and the padded tail of a slice. -/
+theorem hash_padded_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    {ctr : U32 → Slice U8 → Result (Slice U8)} (h : Correct d cap ctr (mid.aes_gcm.AesGcm.ghash g))
+    (xi : Block) (bytes : Slice U8) (hcap : bytes.length < cap) :
+    mid.gcm_sealer.hash_padded g xi bytes ⦃ out => poly out = hash d (poly xi) bytes.val ⦄ := by
+  unfold mid.gcm_sealer.hash_padded
+  have hbl : bytes.val.length = bytes.length := rfl
+  apply WP.spec_bind (as_chunks_split bytes)
   rintro ⟨blocks, tail⟩ ⟨hbs, ht⟩
   simp only at hbs ht ⊢
-  apply WP.spec_bind (h.ghash _ blocks (by rw [hbs]; exact (List.length_take_le' _ _).trans aad.property)
-    (by rw [hbs]; exact (List.length_take_le' _ _).trans_lt (hcap (not_le.mp hl))))
+  apply WP.spec_bind (h.ghash _ blocks (by rw [hbs]; exact (List.length_take_le' _ _).trans bytes.property)
+    (by rw [hbs]; exact (List.length_take_le' _ _).trans_lt hcap))
   intro xi1 hx1
-  rw [hbs, poly_zero, ha, show aad.length = d.aad.length from hal] at hx1
+  rw [hbs] at hx1
   step as ⟨b, hb⟩
-  have htl : tail.val.length < 16 := by rw [ht, List.length_drop]; simp [Slice.length]; omega
-  apply WP.spec_bind (Pₘ := fun xi2 => if d.aad.drop (16 * (d.aad.length / 16)) = [] then xi2 = xi1
-      else poly xi2 = hash d (poly xi1) (pad (d.aad.drop (16 * (d.aad.length / 16)))))
-  · have ht' : tail.val = d.aad.drop (16 * (d.aad.length / 16)) := by
-      rw [ht, ha, show aad.length = d.aad.length from hal]
-    by_cases hz : tail.length = 0
-    · have : tail.val = [] := List.eq_nil_of_length_eq_zero hz
-      have hbt : b = true := by rw [hb]; exact hz
-      simp only [hbt, ↓reduceIte, WP.spec_ok, ← ht', this]
-    · have : tail.val ≠ [] := fun e => hz (by simp [Slice.length, e])
-      have hbt : b = false := Bool.eq_false_iff.mpr fun h' => hz (cast hb h')
-      simp only [hbt, Bool.false_eq_true, ↓reduceIte, ← ht', this]
-      apply WP.spec_bind (padded_spec tail (by simp [Slice.length]; omega))
-      intro a hav
-      apply WP.spec_bind (one_block a)
-      intro s1 hs1
-      apply WP.spec_mono (h.ghash xi1 s1 (by rw [hs1, hav, length_pad (by omega)]; scalar_tac)
-        (by rw [hs1, hav, length_pad (by omega)]; have := h.chunk; omega))
-      intro xi2 hx2
-      rwa [hs1, hav] at hx2
-  intro xi2 hx2
-  step as ⟨i2, hi2⟩
-  refine ⟨_, rfl, ⟨rfl, ?_, rfl, by simp [limit], ?_⟩⟩
-  · rw [hi2, UScalar.cast_val_eq, UScalarTy.U64_numBits_eq, Slice.len_val,
-      Nat.mod_eq_of_lt (show aad.length < 2 ^ 64 by omega), show aad.length = d.aad.length from hal]
-  · exact start _ hx1 hx2
+  have htl : tail.val.length < 16 := by rw [ht, List.length_drop]; omega
+  rw [hash_split, hbl]
+  by_cases hz : tail.length = 0
+  · have hn : tail.val = [] := List.eq_nil_of_length_eq_zero hz
+    have hbt : b = true := by rw [hb]; exact hz
+    simp only [hbt, ↓reduceIte, WP.spec_ok, ← ht, hn]
+    exact hx1
+  · have hn : tail.val ≠ [] := fun e => hz (by simp [Slice.length, e])
+    have hbt : b = false := Bool.eq_false_iff.mpr fun h' => hz (cast hb h')
+    simp only [hbt, Bool.false_eq_true, ↓reduceIte, ← ht, hn]
+    apply WP.spec_bind (padded_spec tail (by simp [Slice.length]; omega))
+    intro a hav
+    apply WP.spec_bind (one_block a)
+    intro s1 hs1
+    apply WP.spec_mono (h.ghash xi1 s1 (by rw [hs1, hav, length_pad (by omega)]; scalar_tac)
+      (by rw [hs1, hav, length_pad (by omega)]; have := h.chunk; omega))
+    intro xi2 hx2
+    rwa [hs1, hav, hx1] at hx2
+
+/-- One more part of the AAD. -/
+theorem hash_part_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    {ctr : U32 → Slice U8 → Result (Slice U8)} (h : Correct d cap ctr (mid.aes_gcm.AesGcm.ghash g))
+    {b : Bytes} (xi block : Block) (used : Usize) (part : Slice U8) (hcap : part.length < cap)
+    (hs : Hashing d b xi block.val used.val) :
+    mid.gcm_sealer.hash_part g xi block used part ⦃ r =>
+      Hashing d (b ++ part.val) r.2.1 r.2.2.val r.1.val ⦄ := by
+  have hpl : part.val.length = part.length := rfl
+  have h16 : 16 ≤ Usize.max := by scalar_tac
+  have hul : used.val < 16 := by obtain ⟨_, _, _, _, _, hu, _⟩ := hs; exact hu
+  have hbl : block.val.length = 16 := block.property
+  unfold mid.gcm_sealer.hash_part
+  step as ⟨i, hi⟩
+  step as ⟨i1, hi1⟩
+  simp only [lift, bind_ok]
+  set head := core.cmp.impls.OrdUsize.min i1 part.len with hhead
+  have hheadv : head.val = min ((16 - used.val) % 16) part.length := by
+    rw [hhead, core.cmp.impls.OrdUsize.min_val, hi1, hi, Slice.len_val]
+  step as ⟨i3, hi3⟩
+  step as ⟨s, back, hsv, hsl, hback⟩
+  step as ⟨s1, hs1v, hs1l⟩
+  have hs1v' : s1.val = part.val.take head.val := by rw [hs1v]; simp [List.slice]
+  apply WP.spec_bind (core.slice.Slice.copy_from_slice.step_spec _ s s1 (by rw [hs1l, hsl]; omega))
+  intro s2 hs2
+  subst hs2
+  have hs1l' : s2.val.length = head.val := hs1l
+  have hbk : (back s2).val = block.val.take used.val ++ part.val.take head.val ++
+      block.val.drop (used.val + head.val) := by
+    rw [hback, setSlice!_eq _ _ _ (by rw [hs1l']; omega), hs1l', hs1v']
+  have rest : ∀ (xi' : Block) (b' : Bytes) (blk : Bytes), Hashing d b' xi' blk 0 →
+      b' ++ part.val.drop head.val = b ++ part.val →
+      (do
+        let s4 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) part
+          { start := head }
+        let (blocks, tail) ← core.slice.Slice.as_chunks 16#usize s4
+        let xi2 ← mid.aes_gcm.AesGcm.ghash g xi' blocks
+        let block2 ← mid.gcm_sealer.padded tail
+        let i4 := Slice.len tail
+        ok (i4, xi2, block2)) ⦃ r => Hashing d (b ++ part.val) r.2.1 r.2.2.val r.1.val ⦄ := by
+    intro xi' b' blk hH he
+    step as ⟨s4, hs4, hs4l⟩
+    apply WP.spec_bind (as_chunks_split s4)
+    rintro ⟨blocks, tail⟩ ⟨hbs, ht⟩
+    have hs4len : s4.val.length = s4.length := rfl
+    simp only at hbs ht ⊢
+    apply WP.spec_bind (h.ghash _ blocks (by rw [hbs]; exact (List.length_take_le' _ _).trans s4.property)
+      (by rw [hbs]; refine (List.length_take_le' _ _).trans_lt ?_; omega))
+    intro xi2 hx2
+    rw [hbs] at hx2
+    apply WP.spec_bind (padded_spec tail (by simp only [Slice.length, ht, List.length_drop]; omega))
+    intro a hav
+    refine (WP.spec_ok _).2 ?_
+    have := hH.blocks (part := s4.val) hx2
+    rw [hs4, he, ← hs4, hs4len, ← ht, ← hav] at this
+    simpa only [Slice.len_val] using this
+  by_cases hu : used.val = 0
+  · have hu' : (used != 0#usize) = false := by
+      rw [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq hu
+    have hh0 : head.val = 0 := by rw [hheadv, hu]; simp
+    simp only [hu', Bool.false_eq_true, ↓reduceIte]
+    exact rest xi b block.val (hu ▸ hs) (by rw [hh0, List.drop_zero])
+  · have hu' : (used != 0#usize) = true := by
+      rw [bne_iff_ne]; intro e; apply hu; rw [e]; rfl
+    simp only [hu', ↓reduceIte]
+    have hm : (16 - used.val) % 16 = 16 - used.val := Nat.mod_eq_of_lt (by omega)
+    rw [hm] at hheadv
+    have hcase : head.val = 16 - used.val ∧ 16 - used.val ≤ part.length ∨
+        head.val = part.length ∧ part.length ≤ 16 - used.val := by
+      rw [hheadv]; rcases Nat.le_total (16 - used.val) part.length with h | h
+      · exact .inl ⟨Nat.min_eq_left h, h⟩
+      · exact .inr ⟨Nat.min_eq_right h, h⟩
+    clear_value head
+    split
+    · rename_i hlt
+      have hlt' : used.val + head.val < 16 := by rw [← hi3]; exact hlt
+      have hp : head.val = part.length := by omega
+      refine (WP.spec_ok _).2 ?_
+      dsimp only
+      rw [hbk, hi3, hp, List.take_of_length_le (show part.val.length ≤ part.length from le_rfl)]
+      exact hs.short (part := part.val) hu (by omega)
+    · rename_i hge
+      have hge' : ¬ used.val + head.val < 16 := by rw [← hi3]; exact hge
+      have hp : head.val = 16 - used.val := by omega
+      have hal : (back s2).val.length = 16 := (back s2).property
+      apply WP.spec_bind (h.ghash xi _ (by rw [one_block', hal]; exact h16)
+        (by rw [one_block', hal]; have := h.chunk; omega))
+      intro xi1 hx1
+      rw [one_block', hbk, hp, show used.val + (16 - used.val) = 16 by omega] at hx1
+      exact rest xi1 _ [] (hs.full hu (by omega) hx1) (by rw [hp, List.append_assoc, List.take_append_drop])
+
+theorem hash_parts_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    {ctr : U32 → Slice U8 → Result (Slice U8)} (h : Correct d cap ctr (mid.aes_gcm.AesGcm.ghash g))
+    (parts : Slice (Slice U8)) (k : Nat) : ∀ {b : Bytes} (xi block : Block) (used i n : Usize),
+    n.val = k → i.val + n.val ≤ parts.val.length → (joinedRange parts i.val n.val).length < cap →
+    Hashing d b xi block.val used.val →
+    mid.gcm_sealer.hash_parts g xi block used parts i n ⦃ r =>
+      Hashing d (b ++ joinedRange parts i.val n.val) r.2.1 r.2.2.val r.1.val ⦄ := by
+  have hpl : parts.val.length ≤ Usize.max := parts.property
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+  intro b xi block used i n hk hn hcap hs
+  rw [mid.gcm_sealer.hash_parts]
+  by_cases h1 : n > 1#usize
+  · rw [ite_eq_left h1]
+    have h1 : 1 < n.val := by scalar_tac
+    step as ⟨half, hh⟩
+    have hj := joinedRange_add parts i.val half.val (n.val - half.val)
+    rw [show half.val + (n.val - half.val) = n.val by omega] at hj
+    rw [hj, List.length_append] at hcap
+    apply WP.spec_bind (ih half.val (by omega) xi block used i half rfl (by omega) (by omega) hs)
+    rintro ⟨used1, xi1, block1⟩ hs1
+    simp only [uncurry_apply_pair]
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    have hi2 : i2.val = n.val - half.val := by omega
+    apply WP.spec_mono (ih i2.val (by omega) xi1 block1 used1 i1 i2 rfl (by omega) (by rw [hi1, hi2]; omega) hs1)
+    intro r hr
+    rwa [hi1, hi2, List.append_assoc, ← hj] at hr
+  · rw [ite_eq_right h1]
+    by_cases h2 : n = 1#usize
+    · subst h2
+      have hi : i.val < parts.val.length := by have : (1#usize).val = 1 := rfl; omega
+      rw [show (1#usize).val = 1 from rfl, joinedRange_one parts i.val hi] at hcap ⊢
+      rw [ite_eq_left rfl]
+      step as ⟨s, hsv⟩
+      rw [← hsv] at hcap ⊢
+      exact hash_part_spec g h xi block used s hcap hs
+    · have h0 : n.val = 0 := by scalar_tac
+      rw [ite_eq_right h2, h0, joinedRange_zero, List.append_nil]
+      exact (WP.spec_ok _).2 hs
+
+/-- GHASH's state after the parts' concatenation, padded. -/
+theorem hash_aad_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    {ctr : U32 → Slice U8 → Result (Slice U8)} (h : Correct d cap ctr (mid.aes_gcm.AesGcm.ghash g))
+    (aad : Slice (Slice U8)) (hcap : (joined aad).length < cap) :
+    mid.gcm_sealer.hash_aad g aad ⦃ out => poly out = hash d 0 (joined aad) ⦄ := by
+  unfold mid.gcm_sealer.hash_aad
+  have hal : (Slice.len aad).val = aad.val.length := Slice.len_val aad
+  have hall : joinedRange aad (0#usize).val (Slice.len aad).val = joined aad := by rw [hal]; exact joinedRange_all aad
+  apply WP.spec_bind (hash_parts_spec g h aad _ (b := []) _ _ 0#usize 0#usize (Slice.len aad) rfl
+    (by rw [hal]; simp) (by rw [hall]; exact hcap)
+    ⟨[], [], rfl, rfl, rfl, by decide, by rw [poly_zero, hash_nil], by simp⟩)
+  rintro ⟨used, xi, block⟩ hs
+  simp only [List.nil_append, hall] at hs
+  simp only [uncurry_apply_pair]
+  by_cases hu : used.val = 0
+  · have hu' : (used != 0#usize) = false := by
+      rw [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq hu
+    simp only [hu', Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    exact hs.done (fun _ => rfl) (fun h' => absurd hu h')
+  · have hu' : (used != 0#usize) = true := by
+      rw [bne_iff_ne]; intro e; apply hu; rw [e]; rfl
+    simp only [hu', ↓reduceIte, lift, bind_ok]
+    have hal : block.val.length = 16 := block.property
+    apply WP.spec_mono (h.ghash xi _ (by rw [one_block', hal]; scalar_tac)
+      (by rw [one_block', hal]; have := h.chunk; omega))
+    intro out hx
+    rw [one_block'] at hx
+    exact hs.done (fun h' => absurd h' hu) (fun _ => hx)
+
+/-- Starting hashes the AAD's parts. `hcap` is the backend's limit on one
+GHASH call, where it is below AES-GCM's own. -/
+theorem new_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (g : mid.aes_gcm.AesGcm)
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (aad : Slice (Slice U8)) (ha : joined aad = d.aad)
+    (hcap : (joined aad).length < 2^61 → (joined aad).length < cap) :
+    mid.gcm_sealer.State.new g d.nonce aad ⦃ r =>
+      if AadTooLong aad then r = .Err .WrongLength else ∃ st, r = .Ok st ∧ Sealing d st [] ⦄ := by
+  obtain ⟨e, he⟩ := he
+  unfold mid.gcm_sealer.State.new
+  apply WP.spec_bind (check_lengths_spec aad 0#usize)
+  intro r hr
+  simp only [show ¬ (2^36 - 32 < (0#usize).val) by decide, or_false] at hr
+  by_cases hl : AadTooLong aad
+  · rw [ite_eq_left hl] at hr
+    subst hr
+    simp only [hl, ite_true, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+  rw [ite_eq_right hl] at hr
+  obtain ⟨n, rfl, hn⟩ := hr
+  simp only [hl, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, he]
+  have hl' : (joined aad).length < 2 ^ 61 := by simp only [AadTooLong] at hl; omega
+  apply WP.spec_bind (hash_aad_spec g h aad (hcap hl'))
+  intro xi hx
+  simp only [lift, bind_ok]
+  refine (WP.spec_ok _).2 ⟨_, rfl, ⟨rfl, ?_, rfl, by simp [limit], start (ha ▸ hx) _⟩⟩
+  rw [UScalar.cast_val_eq, UScalarTy.U64_numBits_eq, hn, Nat.mod_eq_of_lt (by omega), ha]
 
 set_option maxHeartbeats 1000000 in
 /-- A piece encrypts under the stream after the bytes already returned, and
@@ -542,11 +756,19 @@ theorem update_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (
 theorem lengths_eq (x y : U64) (i2 i4 : U128)
     (h2 : i2.bv = (core.convert.num.FromU128U64.from x).bv <<< (67#i32).toNat)
     (h4 : i4.bv = (core.convert.num.FromU128U64.from y).bv <<< (3#i32).toNat) :
-    core.num.U128.to_be_bytes (i2 ||| i4) = lengths x.val y.val := by
+    core.num.U128.to_be_bytes (i2 ||| i4) = gcm.lengths x.val y.val := by
   have e : (i2 ||| i4) = ⟨i2.bv ||| i4.bv⟩ := rfl
   rw [e, h2, h4, core.convert.num.FromU128U64.from_bv_eq, core.convert.num.FromU128U64.from_bv_eq,
     ← BitVec.ofNat_toNat, ← BitVec.ofNat_toNat (x := y.bv)]
   rfl
+
+theorem lengths_spec (x y : U64) :
+    mid.gcm_sealer.lengths x y ⦃ b => b = gcm.lengths x.val y.val ⦄ := by
+  unfold mid.gcm_sealer.lengths
+  simp only [lift, bind_ok]
+  step as ⟨i2, _hi2, hi2⟩
+  step as ⟨i4, _hi4, hi4⟩
+  exact lengths_eq _ _ _ _ hi2 hi4
 
 /-- Finishing hashes the pending block and the lengths, then masks with
 counter one: the one-shot tag. -/
@@ -584,12 +806,10 @@ theorem finish_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (
       rw [one_block', hav, hsv'] at hx
       exact (hs.ready.flush xi (fun _ => hx) (fun h' => absurd h' hp)).1
   intro xi hx
-  step as ⟨i2, _hi2, hi2⟩
-  step as ⟨i4, _hi4, hi4⟩
-  have hl : core.num.U128.to_be_bytes (i2 ||| i4) = lengths d.aad.length c.length := by
-    rw [← hs.aad, ← hs.len]; exact lengths_eq _ _ _ _ hi2 hi4
-  rw [hl]
-  apply WP.spec_bind (h.ghash xi _ (by rw [one_block']; scalar_tac) (by rw [one_block']; have := h.chunk; simp [lengths]; omega))
+  apply WP.spec_bind (lengths_spec _ _)
+  rintro _ rfl
+  rw [hs.aad, hs.len]
+  apply WP.spec_bind (h.ghash xi _ (by rw [one_block']; scalar_tac) (by rw [one_block']; have := h.chunk; simp [gcm.lengths]; omega))
   intro y hy
   rw [one_block'] at hy
   simp only [Std.Array.to_slice_mut, hs.nonce]

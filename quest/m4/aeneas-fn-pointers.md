@@ -6,19 +6,17 @@ Aeneas translates the Rust that `proofs/` models by hand today, so each hand mod
 
 ## Plan
 
-Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold; amended 2026-12-25 to reconcile `#2798`/`#2805`): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` (`pub const` enum dispatch for the asymmetric modules, done in [PR #3012](https://github.com/kixel-ai/rind/pull/3012) and [PR #2973](https://github.com/kixel-ai/rind/pull/2973), [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), and [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) for monomorphic symmetric/hash APIs, and `trim-core-hand-models`, done) so they are eliminated before release instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold; amended 2026-12-25 to reconcile `#2798`/`#2805`): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` (`pub const` enum dispatch for the asymmetric modules, done in [PR #3012](https://github.com/kixel-ai/rind/pull/3012) and [PR #2973](https://github.com/kixel-ai/rind/pull/2973), monomorphic-aead, [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), and [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) for monomorphic symmetric/hash APIs, and `trim-core-hand-models`, done) so they are eliminated before release instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
 
 This `m4` quest now tracks ONLY the upstream-Aeneas-blocked remnants that cannot be cleanly restructured in Rust:
 - `ReuseCache` atomics & `UnsafeCell` (`proofs/Rind/ReuseCache/TypesExternal.lean`) and `Entry`'s thread-local `Cell` ([AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525));
 - Raw-pointer `zeroise` (`X86_64/FunsExternal.lean`, [AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428));
-- `Sealer`'s held `&'a Key` borrow across `&mut self` calls (`AeadDispatch.lean`'s `Sealer` slice, if Aeneas still cannot translate it);
 - AArch64 ML-KEM's 4096-byte rejection-table literal (`Aarch64/MlKem/AssemblyExternal.lean`);
 - Unavoidable `core`/`alloc` stdlib models retained in `proofs/Rind/Core/`.
 
 The models still owned by this `m4` quest, each quoting the Rust it models (checked against the source by `admin/prove`'s `check_quote`), by the limitation that blocks them:
 
 - Raw-pointer loads and stores: `proofs/Rind/X86_64/FunsExternal.lean` models the wipe `zeroise` (`rind/src/low/generic/zeroise.rs:10`). Aeneas's raw-pointer model is merged only into a side branch ([AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428)).
-- A borrow held across mutable calls: only the `Sealer` slice of `Rind/X86_64/AeadDispatch.lean` (incremental AES-GCM's `GcmSealer` and ChaCha20-Poly1305's `ChaCha20Poly1305Sealer` on both targets, each a key in a `ZeroableBorrow` beside the translated `State` of `rind/src/mid/{gcm_sealer,chacha20poly1305}.rs`), if Aeneas still cannot translate it after [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) retires `AeadDispatch`'s fn-pointer dispatch. See the [Aeneas failures](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
 - Atomics and interior mutability (no request for support found; [AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525), open, reports `Cell::set` and `Atomic*::fetch_add` modelled as pure):
   - `proofs/Rind/ReuseCache/TypesExternal.lean` states a contract, no model, for the six `ReuseCache` methods over its `AtomicU32` and `UnsafeCell`, which `admin/loom` checks of the Rust;
   - `proofs/Rind/*/Rsa/{TypesExternal,FunsExternal}.lean` model `WaitOnce`, the cell an RSA public key keeps its encoding in, as the value its constructor takes (`rind/src/low/generic/wait_once.rs`), on every target but mcu, which has none;
@@ -30,7 +28,7 @@ The models still owned by this `m4` quest, each quoting the Rust it models (chec
 
 Not this quest's, and they stay or move elsewhere:
 
-- Symmetric/hash function-pointer dispatch models (`AeadDispatch`'s fn-pointer dispatch and `QuicDispatch` in [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md); `DigestDispatch` and `DigestAlgorithm` in [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md); `HmacDispatch` in [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md)): retired directly in `m1/foundations/` via monomorphic generic APIs without waiting on [AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500) (maintainer, 2026-12-24 / 2026-12-25).
+- Symmetric/hash function-pointer dispatch models (`DigestDispatch` and `DigestAlgorithm` in [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md); `HmacDispatch` in [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md)): retired directly in `m1/foundations/` via monomorphic generic APIs without waiting on [AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500) (maintainer, 2026-12-24 / 2026-12-25).
 - Asymmetric function-pointer dispatch models: `agreement`, `hpke`, `rsa`, and `oaep` match on enums, which Aeneas translates ([PR #2838](https://github.com/kixel-ai/rind/pull/2838), [PR #3012](https://github.com/kixel-ai/rind/pull/3012), [PR #2973](https://github.com/kixel-ai/rind/pull/2973)), and `EcdsaDispatch`, `EcdsaPublicKey`, and `AnyKey` are retired in `m1/foundations/` by [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) (maintainer, 2026-12-27).
 
 - `proofs/Rind/X86_64/Simd.lean` and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
@@ -53,6 +51,5 @@ Route:
 
 ## Related
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch` directly instead of waiting on `aeneas#1500`
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - retires `DigestDispatch` and `DigestAlgorithm` directly instead of waiting on `aeneas#1500`
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - retires `HmacDispatch` directly instead of waiting on `aeneas#1500`

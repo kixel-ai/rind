@@ -43,6 +43,7 @@
 //!     that only initialized half of that space.
 
 use core::cell::Cell;
+use core::marker::PhantomData;
 use core::mem::size_of;
 use core::ops::Deref;
 use core::pin::Pin;
@@ -404,8 +405,16 @@ fn hkdf() {
         let info: &[&[u8]] = &[b"info"];
         check_zeroed_on_drop(Box::pin(prk.expand(info, algorithm)));
         check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::hmac::HMAC_SHA256)));
-        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::AES_256_GCM)));
-        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::quic::CHACHA20)));
+        check_zeroed_on_drop(Box::pin(
+            prk.expand(info, PhantomData::<rind::aead::Key<rind::aead::Aes256Gcm>>),
+        ));
+        check_zeroed_on_drop(Box::pin(prk.expand(
+            info,
+            PhantomData::<rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>>,
+        )));
+        check_zeroed_on_drop(Box::pin(
+            prk.expand(info, PhantomData::<rind::aead::RandomizedNonceKey>),
+        ));
         check_zeroed_on_drop(Box::pin(Prk::new(algorithm, &[0xff; 32])));
         check_zeroed_on_drop(Box::pin(prk));
         check_zeroed_on_drop(Box::pin(salt));
@@ -440,66 +449,89 @@ fn pbkdf2() {
     }
 }
 
+/// A key of `A`'s length with every bit set.
+fn aead_key<A: rind::aead::Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() -> A::KeyBytes {
+    [0xff; 32][..A::KEY_LEN].try_into().ok().unwrap()
+}
+
 #[test]
 fn aead() {
-    use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
-        Sealer,
-    };
+    use rind::aead::*;
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
-        assert_eq!(key.algorithm(), algorithm);
+    fn check<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let bytes = aead_key::<A>();
+        let key = Key::<A>::new(&bytes);
         check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
         // No message, however long, leaves state on the heap.
         check_heap_wiped(|| {
-            let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+            let key = Key::<A>::new(&bytes);
             let nonce = Nonce::assume_unique_for_key([0; 12]);
-            key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
+            let _ = key
+                .seal_in_place_separate_tag(nonce, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key.clone()));
             check_zeroed_on_drop(Box::pin(key));
         });
-    }
-    check_zeroed_on_drop(Box::pin(RandomizedNonceKey::new(&[0xffu8; 32])));
 
-    // A sealer mid-block, holding unused keystream and a partial block.
-    for algorithm in [&AES_128_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        // A sealer mid-block, holding unused keystream and a partial block.
+        let key = Key::<A>::new(&bytes);
         let nonce = Nonce::assume_unique_for_key([0xff; 12]);
-        let mut sealer = Sealer::new(&key, nonce, &[0xff; 3]).unwrap();
+        let mut sealer = Sealer::new(&key, nonce, &[&[0xff; 3]]).unwrap();
         // 1045 bytes runs x86_64's vector Poly1305 update (from 512 bytes)
         // while still leaving unused keystream and a partial block.
         sealer.update(&mut [0xff; 1045]).unwrap();
         check_zeroed_on_drop(Box::pin(sealer));
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
 
-    use rind::aead::gcm::{self, TagLength};
-    use rind::cipher;
-    for (algorithm, len) in [
-        (&cipher::AES_128, 16),
-        (&cipher::AES_192, 24),
-        (&cipher::AES_256, 32),
-    ] {
-        let key = &[0xffu8; 32][..len];
-        let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
-        check_zeroed_on_drop(Box::pin(key));
+    let randomized = RandomizedNonceKey::new(&[0xffu8; 32]);
+    check_zeroed_on_drop(Box::pin(randomized.clone()));
+    check_zeroed_on_drop(Box::pin(randomized));
+
+    // Its next sequence number is past 0, so it has bits to wipe too.
+    let mut nonces = NonceCounter::new(&[0xff; 12]);
+    nonces.next().unwrap();
+    check_zeroed_on_drop(Box::pin(nonces));
+}
+
+#[test]
+fn aead_gcm() {
+    use rind::aead::gcm::*;
+    use rind::aead::{Aes128Gcm, Aes192Gcm, Aes256Gcm};
+
+    fn check<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let bytes = aead_key::<A>();
+        let key = || Key::<A>::new(&bytes, TagLength::Truncated32);
+        check_zeroed_on_drop(Box::pin(key()));
         check_heap_wiped(|| {
-            let key = &[0xffu8; 32][..len];
-            let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
-            let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
-            key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
+            let key = key();
+            let iv = Iv::assume_unique_for_key(&[0; 12]).unwrap();
+            let _ = key
+                .seal_in_place_separate_tag(iv, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key));
         });
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+}
 
-    use rind::aead::quic::{AES_128, AES_256, CHACHA20, HeaderProtectionKey};
-    for algorithm in [&AES_128, &AES_256, &CHACHA20] {
-        let key = &[0xffu8; 32][..algorithm.key_len()];
-        check_zeroed_on_drop(Box::pin(HeaderProtectionKey::new(algorithm, key).unwrap()));
+#[test]
+fn aead_quic() {
+    use rind::aead::quic::*;
+    use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
+
+    fn check<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        check_zeroed_on_drop(Box::pin(HeaderProtectionKey::<A>::new(&aead_key::<A>())));
     }
+    check::<Aes128Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
 }
 
 #[test]

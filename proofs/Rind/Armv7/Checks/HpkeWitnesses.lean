@@ -26,7 +26,9 @@ private abbrev x : high.hpke.Kem :=
   ⟨32#u16, toStr "DHKEM(X25519, HKDF-SHA256)", .Dh constructors.x25519, 32#usize⟩
 private abbrev p384 : high.hpke.Kem :=
   ⟨17#u16, toStr "DHKEM(P-384, HKDF-SHA384)", .Dh constructors.p384, 48#usize⟩
-private abbrev suite : high.hpke.Suite := ⟨⟨1#u16, .HMAC_SHA256⟩, ⟨1#u16, aead.AES_128_GCM⟩⟩
+private abbrev suite : high.hpke.Suite := ⟨⟨1#u16, .HMAC_SHA256⟩, ⟨1#u16, .Aes128Gcm⟩⟩
+private abbrev aesHolds (key : List Byte) (k : high.hpke.AeadKey) : Prop :=
+  ∃ g, k = .Aes128Gcm g ∧ KeyReady .AES_128 key g
 private abbrev dhPub (key : high.agreement.PrivateKey) : high.hpke.PublicKey :=
   ⟨p384, .Dh key.public constructors.p384⟩
 private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_slice
@@ -34,8 +36,8 @@ private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_s
 private theorem hmac256 (h : HashChecks) : RunsHmac .HMAC_SHA256 :=
   ⟨h.1, sha256Blocks h.1 h.2.1 h.2.2.1 h.2.2.2⟩
 
-private theorem hpkeAes (h : RunsAesGcm) : HpkeAead suite.aead.algorithm (KeyReady .AES_128) :=
-  .aes .AES_128 h _ (.inl ⟨rfl, rfl⟩)
+private theorem hpkeAes (h : RunsAesGcm) : HpkeAead suite.aead.cipher aesHolds :=
+  .aes128 h
 
 theorem schedule (h : HashChecks) (ha : RunsAesGcm) : hypotheses_of% kdf.schedule_spec := by
   obtain ⟨sh, hs⟩ := WP.spec_exists (shared_secret_kem_spec x secret (by decide))
@@ -47,29 +49,29 @@ private abbrev exporter : high.hpke.Exporter :=
   let s : high.hash.Sha256State := ⟨Array.repeat 8#usize 0#u32, 0#u64⟩
   ⟨.Sha256 ⟨s, s⟩, Array.repeat 10#usize 0#u8⟩
 
-private abbrev sealing (k : symmetric.aead.Key) : high.hpke.Sealing :=
+private abbrev sealing (k : high.hpke.AeadKey) : high.hpke.Sealing :=
   ⟨k, Array.repeat 12#usize 0#u8, 0#u64⟩
 
 theorem senderSeal (h : HwChecks) : hypotheses_of% kdf.sender_seal_spec := by
-  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
-  exact ⟨h.1, ⟨sealing k, exporter⟩, key, emptyBytes, ⟨emptyBytes⟩, by decide, by decide,
-    _, _, _, .aes alg hk, inferInstance, trivial⟩
+  obtain ⟨_, k, hk⟩ := someKeyReady h
+  exact ⟨h.1, ⟨sealing (.Aes128Gcm k), exporter⟩, _, emptyBytes, ⟨emptyBytes⟩, by decide, by decide,
+    _, _, _, .aes128 k hk, inferInstance, trivial⟩
 
 theorem recipientOpen (h : HwChecks) (held : Held) : hypotheses_of% kdf.recipient_open_spec := by
-  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
-  exact ⟨h.1, held, ⟨sealing k, exporter⟩, key, emptyBytes, (Array.repeat 16#usize 0#u8).to_slice,
-    by decide, _, _, _, .aes alg hk, inferInstance, trivial⟩
+  obtain ⟨_, k, hk⟩ := someKeyReady h
+  exact ⟨h.1, held, ⟨sealing (.Aes128Gcm k), exporter⟩, _, emptyBytes, (Array.repeat 16#usize 0#u8).to_slice,
+    by decide, by decide, _, _, _, .aes128 k hk, inferInstance, trivial⟩
 
 theorem senderSealSeparate (h : HwChecks) : hypotheses_of% kdf.sender_seal_separate_spec := by
-  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
-  exact ⟨h.1, ⟨sealing k, exporter⟩, key, emptyBytes, emptyBytes, by decide,
-    _, _, _, .aes alg hk, inferInstance, trivial⟩
+  obtain ⟨_, k, hk⟩ := someKeyReady h
+  exact ⟨h.1, ⟨sealing (.Aes128Gcm k), exporter⟩, _, emptyBytes, emptyBytes, by decide, by decide,
+    _, _, _, .aes128 k hk, inferInstance, trivial⟩
 
 theorem recipientOpenSeparate (h : HwChecks) (held : Held) :
     hypotheses_of% kdf.recipient_open_separate_spec := by
-  obtain ⟨_, alg, key, k, hk, _⟩ := aesGcmSeal h
-  exact ⟨h.1, held, ⟨sealing k, exporter⟩, key, emptyBytes, emptyBytes, ⟨Array.repeat 16#usize 0#u8⟩,
-    by decide, _, _, _, .aes alg hk, inferInstance, trivial⟩
+  obtain ⟨_, k, hk⟩ := someKeyReady h
+  exact ⟨h.1, held, ⟨sealing (.Aes128Gcm k), exporter⟩, _, emptyBytes, emptyBytes, Array.repeat 16#usize 0#u8,
+    by decide, by decide, _, _, _, .aes128 k hk, inferInstance, trivial⟩
 
 /-! ## DHKEM -/
 
@@ -110,7 +112,7 @@ theorem senderResult (h : Runs) (hh : HashChecks) (ha : RunsAesGcm) (hf : getran
       exact .inr ⟨suite, emptyBytes, ⟨kem, .Dh peer d⟩, h.1, e, hk, trivial⟩
     | Ok s =>
       obtain ⟨sh, rfl, hs⟩ := post
-      exact .inl ⟨suite, kem, _, emptyBytes, KeyReady .AES_128, ⟨kem, .Dh peer d⟩,
+      exact .inl ⟨suite, kem, _, emptyBytes, aesHolds, ⟨kem, .Dh peer d⟩,
         ⟨kem, own⟩,
         hmac256 hh, hpkeAes ha, by decide, by rw [hk, WP.spec_ok]; exact ⟨sh, rfl, hs⟩, trivial⟩
 
@@ -150,13 +152,21 @@ theorem recipientResult (h : Runs) (hh : HashChecks) (h5 : RunsSha512) (ha : Run
     obtain ⟨s, kem, ss, info, _, sk, enc, hr, _, hi, ⟨hkem, hk, _⟩⟩ := this
     exact ⟨h.1, s.kdf, sk, enc, info, hkem, trivial⟩
   obtain ⟨wire, d, hr, k, pub, peer, _, _, _, _, hp, hn, hg, hs, ho, hraw, hw, hown, _⟩ := decap h h5
-  exact ⟨suite, pub.kem, _, emptyBytes, KeyReady .AES_128, ⟨.Dh k d, pub⟩,
+  exact ⟨suite, pub.kem, _, emptyBytes, aesHolds, ⟨.Dh k d, pub⟩,
     ⟨pub.kem, wire⟩, hmac256 hh, hpkeAes ha, by decide, rfl,
     setup.dh_decap d hr k pub _ _ _ _ _ hp hn hg hs ho hraw hw hown, trivial⟩
+
+theorem nonceCounterNew : hypotheses_of% kdf.nonce_counter_new_spec :=
+  ⟨Array.repeat 12#usize 0#u8, trivial⟩
+
+theorem nonceCounterNext : hypotheses_of% kdf.nonce_counter_next_spec :=
+  ⟨⟨Array.repeat 12#usize 0#u8, some 0#u64⟩, trivial⟩
 
 end rind.armv7.witness.hpke
 
 #check_witness rind.armv7.kdf.schedule_spec using rind.armv7.witness.hpke.schedule
+#check_witness rind.armv7.kdf.nonce_counter_new_spec using rind.armv7.witness.hpke.nonceCounterNew
+#check_witness rind.armv7.kdf.nonce_counter_next_spec using rind.armv7.witness.hpke.nonceCounterNext
 #check_witness rind.armv7.kdf.sender_seal_spec using rind.armv7.witness.hpke.senderSeal with [
   aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
   gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,

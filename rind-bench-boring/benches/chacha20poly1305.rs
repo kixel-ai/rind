@@ -16,7 +16,7 @@ mod standard;
 standard!(
     chacha20poly1305,
     chacha20poly1305_open,
-    CHACHA20_POLY1305,
+    ChaCha20Poly1305,
     EVP_aead_chacha20_poly1305,
     32,
     AEAD_ROWS

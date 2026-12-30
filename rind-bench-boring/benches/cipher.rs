@@ -268,7 +268,7 @@ mod quic_header_protection {
             mod $name {
                 use super::*;
                 fn setup() -> Option<Ctx> {
-                    use rind::aead::quic::*;
+                    use rind::aead::quic::HeaderProtectionKey;
                     let ecb: Option<Cipher> = $ecb;
                     let key = ecb.map(|ecb| {
                         let ctx = Ctx::new(ecb, &[0; $len], true);
@@ -278,9 +278,7 @@ mod quic_header_protection {
                     });
                     assert_eq!(
                         boringssl(&key),
-                        HeaderProtectionKey::new(&$alg, &[0; $len])
-                            .unwrap()
-                            .mask(&SAMPLE)
+                        HeaderProtectionKey::<rind::aead::$alg>::new(&[0; $len]).mask(&SAMPLE)
                     );
                     key
                 }
@@ -318,9 +316,9 @@ mod quic_header_protection {
             }
         };
     }
-    hp!(aes128, AES_128, 16, Some(b::EVP_aes_128_ecb));
-    hp!(aes256, AES_256, 32, Some(b::EVP_aes_256_ecb));
-    hp!(chacha20, CHACHA20, 32, None);
+    hp!(aes128, Aes128Gcm, 16, Some(b::EVP_aes_128_ecb));
+    hp!(aes256, Aes256Gcm, 32, Some(b::EVP_aes_256_ecb));
+    hp!(chacha20, ChaCha20Poly1305, 32, None);
 }
 #[cfg(unix)]
 aes_rows!(

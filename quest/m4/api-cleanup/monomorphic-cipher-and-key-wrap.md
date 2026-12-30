@@ -10,7 +10,7 @@ Bring `rind::cipher` and `rind::key_wrap` onto the same compile-time-safe monomo
 
 All workspace callers, adapters, tests, benchmarks, `docs/migrating/guide.md`, and Lean proofs pass.
 
-Non-goals: keeping `&'static cipher::Algorithm` or `key_wrap::Mode` alongside the typed APIs (one way to do each job per `AGENTS.md`), changing `CbcIv` (already move-only), or changing `aead::gcm::Key` (covered in [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md)).
+Non-goals: keeping `&'static cipher::Algorithm` or `key_wrap::Mode` alongside the typed APIs (one way to do each job per `AGENTS.md`), changing `CbcIv` (already move-only), or changing `aead::gcm::Key` (covered in monomorphic-aead).
 
 ## Plan
 
@@ -34,6 +34,5 @@ Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ extend monomorphism to `ciph
 
 ## Related
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - sibling monomorphic symmetric API quest (`aead::Key<A>` and `aead::gcm::Key<A>`)
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - sibling monomorphic symmetric API quest
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - sibling monomorphic symmetric API quest

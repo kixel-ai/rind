@@ -319,14 +319,6 @@ args = [
 ]
 
 [[translation]]
-name = "X86_64.ChaChaApi"
-siblings = ["ChaCha20"]
-args = [
-    "family",
-    "chacha_api",
-]
-
-[[translation]]
 name = "X86_64.Curve25519"
 args = [
     "family",
@@ -393,6 +385,7 @@ args = [
 
 [[translation]]
 name = "X86_64.Kdf"
+siblings = ["AesOps", "Aes", "ChaCha20", "Symmetric"]
 aeneas_defaults = true
 args = [
     "kdf",
@@ -402,7 +395,7 @@ args = [
 
 [[translation]]
 name = "X86_64.Setup"
-siblings = ["Curves", "Kdf", "MlKem", "XWing"]
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "AesOps", "Aes", "ChaCha20", "Symmetric"]
 args = [
     "family",
     "setup",

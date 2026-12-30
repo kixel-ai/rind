@@ -35,8 +35,10 @@ structure Entry where
 /-- Entries that tail-call their type's `Drop::drop`, or that LLVM inlined it
 into, and that tail-calls the wipe. -/
 def leaves : List String :=
-  ["aead_key", "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
-   "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "gcm_key", "hkdf_prk", "hkdf_salt", "hmac",
+  ["aead_key_aes_128_gcm", "aead_key_aes_192_gcm", "aead_key_aes_256_gcm", "aead_key_chacha20_poly1305",
+   "aead_nonce_counter", "aead_randomized_nonce_key", "aead_sealer_aes_128_gcm", "aead_sealer_aes_192_gcm",
+   "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20",
+   "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "gcm_key_aes_128_gcm", "gcm_key_aes_192_gcm", "gcm_key_aes_256_gcm", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
    "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
@@ -46,7 +48,7 @@ def leaves : List String :=
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=
   ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
-   "hpke_recipient", "hpke_sender", "quic_header_protection_key"]
+   "hpke_recipient", "hpke_sender", "quic_header_protection_key_aes_128_gcm", "quic_header_protection_key_aes_256_gcm", "quic_header_protection_key_chacha20_poly1305"]
 
 /-- Entries that keep a frame and call a function that keeps its own. -/
 def nested : List String := ["rsa_decrypting_key", "rsa_key_pair"]

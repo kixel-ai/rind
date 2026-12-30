@@ -235,6 +235,26 @@ theorem step_csel {w : BitVec 32} {d n : BitVec 5} (dec : dispatch w = some (.cs
     Option.bind_eq_bind, Option.bind_some]
   cases holds 0 a.nzcv <;> rfl
 
+/-- `CSEL Xd, Xn, Xm, cond`. -/
+theorem step_cselReg {w : BitVec 32} {d n m : BitVec 5} {c : BitVec 4} (dec : dispatch w = some (.csel d n 0 c m 0 1))
+    (nd : d ≠ 31) (nn : n ≠ 31) (nm : m ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a.writeX d.toNat (if holds c a.nzcv then a.x n.toNat else a.x m.toNat) with pc := a.pc + 4 } := by
+  refine stepped (b := a.writeX d.toNat (if holds c a.nzcv then a.x n.toNat else a.x m.toNat)) dec rfl ?_
+  simp only [execute, ArmPilot.run, decode_csel_aarch64_instrs_integer_conditional_select,
+    execute_aarch64_instrs_integer_conditional_select, X_read, X_set, reg31 nd, reg31 nn, reg31 nm, StateT.run_bind,
+    condition, Option.bind_eq_bind, Option.bind_some]
+  cases holds c a.nzcv <;> simp <;> rfl
+
+/-- `CSINC Xd, Xn, Xm, cond`. -/
+theorem step_csinc {w : BitVec 32} {d n m : BitVec 5} {c : BitVec 4} (dec : dispatch w = some (.csinc d n 1 c m 0 1))
+    (nd : d ≠ 31) (nn : n ≠ 31) (nm : m ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a.writeX d.toNat (if holds c a.nzcv then a.x n.toNat else a.x m.toNat + 1) with pc := a.pc + 4 } := by
+  refine stepped (b := a.writeX d.toNat (if holds c a.nzcv then a.x n.toNat else a.x m.toNat + 1)) dec rfl ?_
+  simp only [execute, ArmPilot.run, decode_csel_aarch64_instrs_integer_conditional_select,
+    execute_aarch64_instrs_integer_conditional_select, X_read, X_set, reg31 nd, reg31 nn, reg31 nm, StateT.run_bind,
+    condition, Option.bind_eq_bind, Option.bind_some]
+  cases holds c a.nzcv <;> simp <;> rfl
+
 /-- `STP Xt, Xu, [SP, #off]!`. -/
 theorem step_stp {w : BitVec 32} {t u : BitVec 5} {off : BitVec 7} (dec : dispatch w = some (.stpPre t 31 u off 0 2))
     (nt : t ≠ 31) (nu : u ≠ 31) {a : Machine} (al : a.sp.toNat % 16 = 0) {p : Addr} (at' : a.sp + off.signExtend 64 <<< 3 = p) :

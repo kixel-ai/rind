@@ -111,6 +111,7 @@ args = [
 
 [[translation]]
 name = "Portable.Kdf"
+siblings = ["Aes", "Symmetric"]
 aeneas_defaults = true
 args = [
     "kdf",

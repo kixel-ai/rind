@@ -222,14 +222,18 @@ cat >sh/subshell.sh <<'EOF'
 #!/usr/bin/env bash
 [[ -L target && "$*" == 'ct-vartime -- admin/prove drop-listings --check' ]] && touch proof-ran
 EOF
-chmod +x bin/cargo sh/subshell.sh
+cat >admin/linked-aead <<'EOF'
+#!/usr/bin/env bash
+[[ -L target ]] && touch linked-ran
+EOF
+chmod +x bin/cargo sh/subshell.sh admin/linked-aead
 mkdir build
 for task in drop-listings drop-listings-full; do
     (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
     rm proof-ran target
 done
 (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task fixtures)
-rm fixture-ran target
+rm fixture-ran linked-ran target
 
 # A task script is isolated in the affected map. Editing bench must not rerun
 # the Rust or ABI tasks, which only read their own script plus shared helpers.

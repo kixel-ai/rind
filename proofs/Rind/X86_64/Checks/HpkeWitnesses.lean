@@ -113,6 +113,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.kdf.exporter_export_spec using discharge_witness_hpkeExport with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.context_export_spec using discharge_witness_hpke_context_export_spec with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.sealing_step_spec using rind.x86_64.witness.hpke.sealing_step_spec
+#check_witness rind.x86_64.kdf.nonce_counter_new_spec using rind.x86_64.witness.hpke.nonce_counter_new_spec
+#check_witness rind.x86_64.kdf.nonce_counter_next_spec using rind.x86_64.witness.hpke.nonce_counter_next_spec
 #check_witness rind.x86_64.kdf.labeled_derive_seed_spec using rind.x86_64.witness.hpke.labeled_derive_seed_spec
 #check_witness rind.x86_64.kdf.sender_seal_spec using discharge_witness_hpke_sender_seal_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,

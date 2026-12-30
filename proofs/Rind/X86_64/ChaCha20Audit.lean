@@ -4,8 +4,6 @@ public import Rind.X86_64.VgPoly1305Audit
 public import Rind.X86_64.ChaChaSealerApi
 public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.ChaChaApiWitnesses
-public import Rind.X86_64.ChaChaApi.ChaChaSealerApi
-public import Rind.X86_64.ChaChaApi.ChaChaApiWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -29,30 +27,15 @@ theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
   chacha20_apply_keystream_of_runs streamRuns h k nonce counter inout
 
 /-- The public API, from key expansion through any partition and consuming
-finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
-theorem chacha20_poly1305_sealer (runs : RunsCipher) (checks : poly_simd.PolyChecks) (key : Slice U8)
-    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
-        ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
-          (spec.bvs aad.val) s [] [] pieces ⦄
-      else r = .Err .WrongLength ⦄ :=
+finish, computes RFC 8439's ciphertext and tag on the accepted pieces. Parts of
+associated data whose total length overflows are refused. -/
+theorem chacha20_poly1305_sealer (runs : RunsCipher) (checks : poly_simd.PolyChecks) (key : Std.Array U8 32#usize)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (pieces : List (Slice U8)) :
+    aead.Key.new ChaCha key ⦃ k => aead.Sealer.new ChaCha k nonce aad ⦃ started =>
+      if Usize.max < (joined aad).length then started = .Err .WrongLength
+      else ∃ s, started = .Ok s ∧
+        ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.val) (spec.bvs (joined aad)) s [] [] pieces ⦄ ⦄ :=
   chacha20_poly1305_sealer_of_runs streamRuns ⟨polyRuns, checks⟩ runs key nonce aad pieces
-
-namespace chachaapi
-
-/-- The public API, from key expansion through any partition and consuming
-finish, computes RFC 8439's ciphertext and tag on the accepted pieces, over the translation that leaves AES opaque. -/
-theorem chacha20_poly1305_sealer (runs : RunsCipher) (checks : poly_simd.PolyChecks) (key : Slice U8)
-    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
-        ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
-          (spec.bvs aad.val) s [] [] pieces ⦄
-      else r = .Err .WrongLength ⦄ :=
-  chacha20_poly1305_sealer_of_runs streamRuns ⟨polyRuns, checks⟩ runs key nonce aad pieces
-
-end chachaapi
 
 /-- `aead::Sealer`'s Poly1305: RFC 8439 for any sequence of updates, including
 an incomplete last block. -/
@@ -71,11 +54,21 @@ theorem seals_separate (h : RunsCipher) (len : Nat) (hs : SealsSeparately len) :
 theorem opens_separate (h : RunsCipher) (len : Nat) (hs : OpensSeparately len) : ∀ aad, Opens aad len :=
   opens_separate_of_runs streamRuns h len hs
 
+/-- What `seal` runs without SSE4.1, for associated data in any number of parts. -/
+theorem seals_aad_separate (h : RunsCipher) (checks : poly_simd.PolyChecks) (len : Nat) (hs : SealsSeparately len)
+    (aad : Slice (Slice U8)) : SealsAad aad len :=
+  seals_aad_of_runs streamRuns ⟨polyRuns, checks⟩ h (seals_separate h len hs) aad
+
+/-- `open`, as `seals_aad_separate`. -/
+theorem opens_aad_separate (h : RunsCipher) (checks : poly_simd.PolyChecks) (len : Nat) (hs : OpensSeparately len)
+    (aad : Slice (Slice U8)) : OpensAad aad len :=
+  opens_aad_of_runs streamRuns ⟨polyRuns, checks⟩ h hs.1 (opens_separate h len hs) aad
+
 namespace witness
 
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
-private abbrev nonce : aead.Nonce := ⟨Array.repeat 12#usize 0#u8⟩
+private abbrev nonce : aead.Nonce := Array.repeat 12#usize 0#u8
 
 theorem sealSeparate (h : RunsCipher) (h4 : low.x86_64.cpu.HaveSse41.check = ok none)
     (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok none) :
@@ -91,6 +84,22 @@ theorem openSeparate (h : RunsCipher) (hh : Held) (h4 : low.x86_64.cpu.HaveSse41
   intro l hl
   simpa [UScalar.val_eq_imp l 0#usize hl] using hc
 
+private abbrev parts : Slice (Slice U8) := (Array.repeat 2#usize empty).to_slice
+
+theorem sealAadSeparate (h : RunsCipher) (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o)
+    (h4 : low.x86_64.cpu.HaveSse41.check = ok none)
+    (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok none) :
+    hypotheses_of% seals_aad_separate := by
+  obtain ⟨_, n, hs, _⟩ := sealSeparate h h4 hc
+  exact ⟨h, ⟨hi, h.2.2.1⟩, n, hs, parts, trivial⟩
+
+theorem openAadSeparate (h : RunsCipher) (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) (hh : Held)
+    (h4 : low.x86_64.cpu.HaveSse41.check = ok none)
+    (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok none) :
+    hypotheses_of% opens_aad_separate := by
+  obtain ⟨_, n, hs, _⟩ := openSeparate h hh h4 hc
+  exact ⟨h, ⟨hi, h.2.2.1⟩, n, hs, parts, trivial⟩
+
 theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
   ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, Array.repeat 12#usize 0#u8, 0#u32, empty, trivial⟩
 
@@ -102,13 +111,7 @@ theorem polyUnbounded (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = 
 theorem chachaSealer (h : RunsCipher)
     (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) :
     hypotheses_of% chacha20_poly1305_sealer :=
-  ⟨h, ⟨hi, h.2.2.1⟩, bytes 32#usize, nonce, bytes 13#usize,
-    [bytes 1#usize, bytes 1152#usize], trivial⟩
-
-theorem chachaApiSealer (h : RunsCipher)
-    (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) :
-    hypotheses_of% chachaapi.chacha20_poly1305_sealer :=
-  ⟨h, ⟨hi, h.2.2.1⟩, bytes 32#usize, ⟨nonce.bytes⟩, bytes 13#usize,
+  ⟨h, ⟨hi, h.2.2.1⟩, Array.repeat 32#usize 0#u8, nonce, (Array.repeat 2#usize (bytes 13#usize)).to_slice,
     [bytes 1#usize, bytes 1152#usize], trivial⟩
 
 end witness

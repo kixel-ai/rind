@@ -21,8 +21,8 @@ private theorem recipient_panic_free_typed (he : ∃ e, low.entry.Entry.new_secr
     (hkem : sk.public.kem.id = enc.kem.id)
     (henc : high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = ok wire) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
-        {holds : List Byte → kdf.aead.Key → Prop},
-      RunsHmac k.hkdf → HpkeAead aead.algorithm holds → info.length ≤ 2 ^ 56 →
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+      RunsHmac k.hkdf → HpkeAead aead.cipher holds → info.length ≤ 2 ^ 56 →
       high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
       PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk enc info) ∧
@@ -52,8 +52,8 @@ private theorem recipient_panic_free_typed (he : ∃ e, low.entry.Entry.new_secr
 theorem recipient_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
     (sk : high.hpke.PrivateKey) (wire info : Slice U8) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
-        {holds : List Byte → kdf.aead.Key → Prop},
-      RunsHmac k.hkdf → HpkeAead aead.algorithm holds → info.length ≤ 2 ^ 56 →
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+      RunsHmac k.hkdf → HpkeAead aead.cipher holds → info.length ≤ 2 ^ 56 →
       high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
       PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk ⟨sk.public.kem, wire⟩ info) ∧
@@ -82,8 +82,8 @@ def RecipientSafe (sk : high.hpke.PrivateKey) (wire : Slice U8) : Prop :=
   PanicFree (high.hpke.PrivateKey.decapsulate sk wire) ∧
   ∀ (enc : high.hpke.EncapsulatedKey)
     (henc : high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = ok wire)
-    (k : high.hpke.Kdf) (a : high.hpke.Aead) (info : Slice U8) {holds : List Byte → kdf.aead.Key → Prop},
-    RunsHmac k.hkdf → HpkeAead a.algorithm holds → info.length ≤ 2 ^ 56 →
+    (k : high.hpke.Kdf) (a : high.hpke.Aead) (info : Slice U8) {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+    RunsHmac k.hkdf → HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 →
     PanicFree (high.hpke.Recipient.new ⟨k, a⟩ sk enc info) ∧
     PanicFree (high.hpke.Exporter.recipient k sk enc info)
 
@@ -439,7 +439,7 @@ namespace rind.x86_64.kdf
 theorem recipient_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
+    (hc : Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) s.sealing.key enc dec limit)
     [Decidable (limit aad.length)] :
     PanicFree (high.hpke.Recipient.open_in_place s aad buf) :=
   .of_spec (recipient_open_spec he held s key aad buf hc)

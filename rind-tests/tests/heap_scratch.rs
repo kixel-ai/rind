@@ -509,53 +509,66 @@ fn hpke() {
 /// holds each to wiping if it starts to, on its success and refusal paths.
 #[test]
 fn symmetric() {
-    use rind::aead::{
-        self, AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Nonce, RandomizedNonceKey,
-    };
+    use rind::aead::gcm::{AesGcmAlgorithm, Iv, TagLength};
+    use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+    use rind::aead::*;
     use rind::cipher::{
         AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
         ChaCha20,
     };
     let keys = [[0x11u8; 32], [0x22u8; 32]];
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        assert_independent(&format!("{algorithm:?}"), keys, |key| {
-            let key = aead::Key::new(algorithm, &key[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([7; 12]);
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), b"aad", &mut message)
-                .unwrap();
+    // Associated data in one part, which the fused kernels take, and in two.
+    const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
+    fn key<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(key: &[u8]) -> A::KeyBytes {
+        A::KeyBytes::try_from(&key[..A::KEY_LEN]).ok().unwrap()
+    }
+    fn aead<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(name: &str, keys: [[u8; 32]; 2]) {
+        for aad in AADS {
+            assert_independent(name, keys, |bytes| {
+                let key = Key::<A>::new(&key::<A>(bytes));
+                let mut message = [0x33u8; 80];
+                let nonce = Nonce::assume_unique_for_key([7; 12]);
+                let tag = key
+                    .seal_in_place_separate_tag(nonce, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&[7; 12], aad, &mut forged).is_err();
+                (message, tag, refused)
+            });
+        }
+    }
+    aead::<Aes128Gcm>("AES-128-GCM", keys);
+    aead::<Aes192Gcm>("AES-192-GCM", keys);
+    aead::<Aes256Gcm>("AES-256-GCM", keys);
+    aead::<ChaCha20Poly1305>("ChaCha20-Poly1305", keys);
+    for aad in AADS {
+        assert_independent("XChaCha20-Poly1305", keys, |key| {
+            let key = RandomizedNonceKey::new(key);
             let mut forged = [0x44u8; 96];
-            let refused = key.open_in_place(nonce(), b"aad", &mut forged).is_err();
-            (message, tag, refused)
+            key.open_in_place(&[7; 24], aad, &mut forged).is_err()
         });
     }
-    assert_independent("XChaCha20-Poly1305", keys, |key| {
-        let key = RandomizedNonceKey::new(key);
-        let mut forged = [0x44u8; 96];
-        key.open_in_place([7; 24].into(), b"aad", &mut forged)
-            .is_err()
-    });
+    fn long_iv<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(keys: [[u8; 32]; 2]) {
+        for aad in AADS {
+            assert_independent("AES-GCM with a long IV", keys, |bytes| {
+                let key = gcm::Key::<A>::new(&key::<A>(bytes), TagLength::Truncated32);
+                let iv = [7u8; 20];
+                let mut message = [0x33u8; 80];
+                let unique = Iv::assume_unique_for_key(&iv).unwrap();
+                let tag = key
+                    .seal_in_place_separate_tag(unique, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&iv, aad, &mut forged).is_err();
+                (message, tag, refused)
+            });
+        }
+    }
+    long_iv::<Aes128Gcm>(keys);
+    long_iv::<Aes192Gcm>(keys);
+    long_iv::<Aes256Gcm>(keys);
     for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        use rind::aead::gcm::{Iv, Key, TagLength};
         use rind::key_wrap::{AesKek, Mode};
-        assert_independent("AES-GCM with a long IV", keys, |key| {
-            let key = Key::new(algorithm, &key[..len], TagLength::Truncated32).unwrap();
-            let iv = [7u8; 20];
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(
-                    Iv::assume_unique_for_key(&iv).unwrap(),
-                    b"aad",
-                    &mut message,
-                )
-                .unwrap();
-            let mut forged = [0x44u8; 96];
-            let refused = key
-                .open_in_place(Iv::assume_unique_for_key(&iv).unwrap(), b"aad", &mut forged)
-                .is_err();
-            (message, tag, refused)
-        });
         assert_independent("AES", keys, |key| {
             let mut block = [0x33u8; 16];
             Aes::new(algorithm, &key[..len])
@@ -600,17 +613,14 @@ fn symmetric() {
             .unwrap();
         stream
     });
-    for algorithm in [
-        &aead::quic::AES_128,
-        &aead::quic::AES_256,
-        &aead::quic::CHACHA20,
-    ] {
-        assert_independent("QUIC header protection", keys, |key| {
-            aead::quic::HeaderProtectionKey::new(algorithm, &key[..algorithm.key_len()])
-                .unwrap()
-                .mask(&[0x33; 16])
+    fn header<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(keys: [[u8; 32]; 2]) {
+        assert_independent("QUIC header protection", keys, |bytes| {
+            HeaderProtectionKey::<A>::new(&key::<A>(bytes)).mask(&[0x33; 16])
         });
     }
+    header::<Aes128Gcm>(keys);
+    header::<Aes256Gcm>(keys);
+    header::<ChaCha20Poly1305>(keys);
 
     use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Salt, legacy::HKDF_SHA1};
     use rind::hmac;
@@ -621,7 +631,7 @@ fn symmetric() {
             let mut out = [0u8; 200];
             prk.fill(info, &mut out).unwrap();
             let next = prk.expand(info, algorithm);
-            let key = prk.expand(info, &AES_256_GCM);
+            let key = prk.expand(info, core::marker::PhantomData::<Key<Aes256Gcm>>);
             (out, next, key)
         });
     }

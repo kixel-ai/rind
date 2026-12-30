@@ -851,7 +851,7 @@ inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there
-# breaks them.
+# breaks them. admin/linked-aead checks what one of them links.
 [tests.fixtures]
 tier = "nightly"
 paths = [
@@ -865,6 +865,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/build-cost-fixtures/",
+  "admin/linked-aead",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/fixtures.sh"]
 run = "sh/dispatch.sh task fixtures"

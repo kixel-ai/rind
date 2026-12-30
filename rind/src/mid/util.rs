@@ -10,6 +10,53 @@
     )
 )]
 
+use crate::Error;
+
+/// The total length of `parts`, in bytes, failing with [`Error::WrongLength`]
+/// if it overflows, as it can when they overlap.
+pub(crate) fn total_len(parts: &[&[u8]]) -> Result<usize, Error> {
+    total_len_from(parts, 0, parts.len(), 0)
+}
+
+/// `total` and the lengths of the `n` parts from `i` on.
+///
+/// It recurses, since Aeneas translates no loop with a slice of borrows in
+/// scope, and halves `n` each time, so that no number of parts overflows the
+/// stack.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i + n <= parts.len()"
+)]
+fn total_len_from(parts: &[&[u8]], i: usize, n: usize, total: usize) -> Result<usize, Error> {
+    if n > 1 {
+        let half = n / 2;
+        match total_len_from(parts, i, half, total) {
+            Ok(total) => total_len_from(parts, i + half, n - half, total),
+            Err(e) => Err(e),
+        }
+    } else if n == 1 {
+        match total.checked_add(parts[i].len()) {
+            Some(total) => Ok(total),
+            None => Err(Error::WrongLength),
+        }
+    } else {
+        Ok(total)
+    }
+}
+
+/// The concatenation of `parts`, if at most one part holds it, so that
+/// nothing need join them.
+#[inline]
+#[expect(clippy::indexing_slicing, reason = "parts.len() is 1")]
+pub(crate) fn sole_part<'a>(parts: &[&'a [u8]]) -> Option<&'a [u8]> {
+    match parts.len() {
+        0 => Some(&[]),
+        1 => Some(parts[0]),
+        _ => None,
+    }
+}
+
 macro_rules! little_endian {
     ([u64; $N:literal], $fn_array_to:ident, $fn_slice_to:ident, $fn_to_bytes:ident) => {
         #[expect(clippy::indexing_slicing, reason = "ir < N, the length of r")]

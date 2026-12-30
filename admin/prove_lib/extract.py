@@ -36,7 +36,7 @@ def translate(families):
     """
     host.remove(cache.WROTE)
     cache.WROTE.touch()
-    translations = [translation for translation in manifest.load() if translation.family in families]
+    translations = [translation for translation in manifest.load() if translation.name in families]
     if not translations:
         return
     slots = host.count("RIND_PROVE_TRANSLATIONS", lambda: host.jobs_fitting(1, 1, 12))

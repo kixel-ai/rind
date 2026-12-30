@@ -5,31 +5,42 @@ use rind_test_support::{assert_hides, assert_redacted};
 
 #[test]
 fn aead() {
-    use rind::aead::gcm::{self, Iv, TagLength};
-    use rind::aead::quic::{self, HeaderProtectionKey};
-    use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
-        Sealer,
-    };
-    use rind::cipher;
+    use rind::aead::gcm::{self, AesGcmAlgorithm, Iv, TagLength};
+    use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+    use rind::aead::*;
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = |byte| Key::new(algorithm, &[byte; 32][..algorithm.key_len()]).unwrap();
+    fn bytes<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(byte: u8) -> A::KeyBytes {
+        let bytes = [byte; 32];
+        A::KeyBytes::try_from(&bytes[..A::KEY_LEN]).ok().unwrap()
+    }
+    fn check<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let key = |byte| Key::<A>::new(&bytes::<A>(byte));
         assert_redacted(key);
         assert_redacted(|byte| {
             let key = key(byte);
             let nonce = Nonce::assume_unique_for_key([byte; 12]);
-            let mut sealer = Sealer::new(&key, nonce, &[byte]).unwrap();
+            let mut sealer = Sealer::new(&key, nonce, &[&[byte]]).unwrap();
             sealer.update(&mut [byte; 3]).unwrap();
             format!("{sealer:?}")
         });
+        assert_redacted(|byte| {
+            let nonce = Nonce::assume_unique_for_key([byte; 12]);
+            let key = key(byte);
+            let sealer = Sealer::new(&key, nonce, &[]).unwrap();
+            format!("{:?}", sealer.finish())
+        });
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
     assert_redacted(|byte| Nonce::assume_unique_for_key([byte; 12]));
+    assert_redacted(|byte| NonceCounter::new(&[byte; 12]));
     assert_redacted(|byte| RandomizedNonceKey::new(&[byte; 32]));
 
     assert_redacted(|byte| format!("{:?}", Iv::assume_unique_for_key(&[byte; 12]).unwrap()));
-    for (algorithm, len) in [(&cipher::AES_128, 16), (&cipher::AES_256, 32)] {
-        let key = |byte| gcm::Key::new(algorithm, &[byte; 32][..len], TagLength::Full).unwrap();
+    fn check_gcm<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let key = |byte| gcm::Key::<A>::new(&bytes::<A>(byte), TagLength::Full);
         assert_redacted(key);
         assert_redacted(|byte| {
             let iv = [byte; 12];
@@ -39,12 +50,16 @@ fn aead() {
                 .unwrap()
         });
     }
+    check_gcm::<Aes128Gcm>();
+    check_gcm::<Aes192Gcm>();
+    check_gcm::<Aes256Gcm>();
 
-    for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
-        assert_redacted(|byte| {
-            HeaderProtectionKey::new(algorithm, &[byte; 32][..algorithm.key_len()]).unwrap()
-        });
+    fn check_quic<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        assert_redacted(|byte| HeaderProtectionKey::<A>::new(&bytes::<A>(byte)));
     }
+    check_quic::<Aes128Gcm>();
+    check_quic::<Aes256Gcm>();
+    check_quic::<ChaCha20Poly1305>();
 }
 
 #[test]

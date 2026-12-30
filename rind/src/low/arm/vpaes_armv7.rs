@@ -168,7 +168,7 @@ impl Schedule {
 /// `HaveNeon` token builds.
 #[repr(C)]
 #[derive(Clone)]
-pub(crate) struct NeonKey {
+pub struct NeonKey {
     vpaes: Schedule,
     bsaes: Schedule,
 }

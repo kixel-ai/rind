@@ -22,8 +22,6 @@ def install(translation):
     dest = GENERATED / translation.subdir
     if translation.name == "Der":
         files = der(types, funs)
-    elif translation.part == "Kdf":
-        files = kdf(types, funs, dest)
     elif translation.part:
         files = family(translation, types, funs, dest.parent)
     else:
@@ -105,10 +103,7 @@ def der(types, funs):
     return {"Types": types, "Funs": funs}
 
 
-ERROR = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:inductive|structure|def|impl_def)\s+((?:high\.asn1\.Error|error\.)\S*)", re.M)
-
-
-def kdf(types, funs, dest):
+def kdf(types, funs):
     """Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which
     `NonZeroU32::get` brings in, `markerCopyInst`, which Lean refuses as a
     duplicate field. Nothing reads them, so rename the second.
@@ -118,24 +113,7 @@ def kdf(types, funs, dest):
                    "  markerCopyInst1 : core.marker.Copy Self_NonZeroInner", types, flags=re.M)
     funs = re.sub(r"^  markerCopyInst := core.num.niche_types.NonZeroU32Inner.Insts.CoreMarkerCopy$",
                   "  markerCopyInst1 := core.num.niche_types.NonZeroU32Inner.Insts.CoreMarkerCopy", funs, flags=re.M)
-    return {file: without_errors(text, dest, file) for file, text in (("Types", types), ("Funs", funs))}
-
-
-def without_errors(text, dest, file):
-    """The key schedule's errors are the target's own, so that HPKE's keys, a
-    family above both, can return either's: drop this translation's copy of
-    each, once it matches."""
-    def errors(blocks):
-        return {match[1]: without_doc(block) for block in blocks if (match := ERROR.search(block))}
-
-    path = dest.parent / f"{file}.lean"
-    base = errors(split(path.read_text()))
-    if file == "Types" and "error.Error" not in base:
-        raise Failed(f"{path} lacks error.Error")
-    for name, body in errors(split(text)).items():
-        if base.get(name, body) != body:
-            raise Failed(f"{dest}/{file}.lean translates {name} otherwise than {path}")
-    return "\n\n".join(block for block in split(text) if not ((match := ERROR.search(block)) and match[1] in base))
+    return types, funs
 
 
 # ------------------------------------------------- A family of a target's code
@@ -165,6 +143,8 @@ def family(translation, types, funs, base):
     name = translation.part
     if name == "MlDsa":
         types, funs = name_byte_arrays(types, funs)
+    if name == "Kdf":
+        types, funs = kdf(types, funs)
     if name in ("MlKem", "XWing", "Setup"):
         types, funs = name_algorithm_bounds(types, funs, name)
     files = {"Types": without_shared(translation, "Types", types, base), "Funs": without_shared(translation, "Funs", funs, base)}
@@ -172,9 +152,9 @@ def family(translation, types, funs, base):
         files["Funs"], files["KeyBits"] = split_key_bits(files["Funs"], translation.namespace)
     if name == "Setup":
         files = {file: over_siblings(translation, file, text) for file, text in files.items()}
-    if name in ("ChaChaApi", "Edwards32"):
-        # `Symmetric` derives the same global instances for the same enums, as
-        # `Edwards` does for `Edwards32`'s, and nothing reads this family's.
+    if name == "Edwards32":
+        # `Edwards` derives the same global instances for the same enums, and
+        # nothing reads this family's.
         files["Types"] = re.sub(r"^@\[discriminant [a-z0-9]*\]\n", "", files["Types"], flags=re.M)
     return files
 

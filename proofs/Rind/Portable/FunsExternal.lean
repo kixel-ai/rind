@@ -95,6 +95,15 @@ opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
 
+/-- What `zeroise` leaves in `v`, as `Rind.X86_64.FunsExternal` models it: no
+proof reads a slice after its wipe. -/
+opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
+
+/-- `zeroise`, which returns, as `Rind.X86_64.FunsExternal` models it. -/
+def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zeroise.Zeroable T)
+    (v : Slice T) : Result (Slice T) :=
+  ok (low.generic.zeroise.wiped v)
+
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T

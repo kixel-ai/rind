@@ -5,9 +5,9 @@ public import Rind.Aarch64.DigestAlgorithm
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the aarch64 translation leaves opaque. `Rind.Aarch64.Dispatch`,
-`Rind.Aarch64.DigestDispatch`, and `Rind.Aarch64.AeadDispatch` model the last
-six, and `Rind.Aarch64.DigestAlgorithm` `Algorithm`. -/
+/-! The rind types the aarch64 translation leaves opaque. `Rind.Aarch64.Dispatch`
+and `Rind.Aarch64.DigestDispatch` model the last four, and
+`Rind.Aarch64.DigestAlgorithm` `Algorithm`. -/
 
 namespace rind.aarch64
 

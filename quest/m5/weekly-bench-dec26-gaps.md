@@ -8,7 +8,7 @@ Non-goals: adding unproven assembly fast paths (any gap under 20% cannot take an
 
 ## Plan
 
-Decided 2026-12-26 (maintainer, `/quest-import`): ✅ keep one combined `[M]` quest in `m5` (`quest/m5/weekly-bench-dec26-gaps.md`), keeping weekly benchmark triage behind `m1`–`m3` proofs and letting `m1`'s [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) land first on the six `*/key` rows (rejected: moving to `m0` ahead of proof work; splitting per algorithm before verifying timing-window parity; folding into [bench-report-refresh](/quest/m5/bench-report-refresh.md)).
+Decided 2026-12-26 (maintainer, `/quest-import`): ✅ keep one combined `[M]` quest in `m5` (`quest/m5/weekly-bench-dec26-gaps.md`), keeping weekly benchmark triage behind `m1`–`m3` proofs and letting `m1`'s monomorphic-aead land first on the six `*/key` rows (rejected: moving to `m0` ahead of proof work; splitting per algorithm before verifying timing-window parity; folding into [bench-report-refresh](/quest/m5/bench-report-refresh.md)).
 
 The ten recurring gaps (`rind` / fastest comparable library):
 
@@ -23,7 +23,7 @@ Implementation steps:
    - Check `window_warnings` output (`admin/bench-report:4087`) and per-row setup, teardown, and timing windows before attributing any gap to library speed.
 2. **Triage the six AEAD `*/key` setup gaps (`aarch64` vs BoringSSL, `armv7 NEON` vs aws-lc-rs):**
    - Compare what each harness times: `rind-bench/benches/aes_gcm.rs:170-174,516-520` and `rind-bench/benches/chacha20poly1305.rs:74-86` time `rind::aead::Key::new` + `Drop` (which wipes the entire multi-algorithm enum in `rind/src/aead.rs` via `zeroise_value`), while BoringSSL times `EVP_AEAD_CTX_init` + `EVP_AEAD_CTX_cleanup` (`rind-bench-boring/benches/support/aead.rs:1-31`) and aws-lc-rs times `UnboundKey::new` (`rind-bench/benches/aes_gcm.rs:157-162,500-508`).
-   - Re-measure after [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) ([PR #2970](https://github.com/kixel-ai/rind/pull/2970)) lands, because replacing the unified `aead::Key` enum with monomorphic `aead::Key<A>` shrinks `Key<ChaCha20Poly1305>` from 896 B `align(64)` to 32 B and eliminates both indirect fn-pointer setup and the oversized enum drop wipe. Measure on the affected `aarch64` tier (hosted `ubuntu-24.04-arm`, Neoverse N2) via scoped `.github/workflows/bench.yml` (`-f benches='aes_gcm chacha20poly1305'`); the `armv7 NEON` rows retire with [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md).
+   - Re-measure after monomorphic-aead ([PR #2970](https://github.com/kixel-ai/rind/pull/2970)) lands, because replacing the unified `aead::Key` enum with monomorphic `aead::Key<A>` shrinks `Key<ChaCha20Poly1305>` from 896 B `align(64)` to 32 B and eliminates both indirect fn-pointer setup and the oversized enum drop wipe. Measure on the affected `aarch64` tier (hosted `ubuntu-24.04-arm`, Neoverse N2) via scoped `.github/workflows/bench.yml` (`-f benches='aes_gcm chacha20poly1305'`); the `armv7 NEON` rows retire with [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md).
    - For any `*/key` gap that remains >1.10× after `monomorphic-aead` (for example, GHASH table precomputation vs BoringSSL/aws-lc-rs or required whole-value drop wiping per `AGENTS.md`), check whether a benchmark-parity fix or proof-preserving setup trim closes it; otherwise record the measured breakdown in `benchmarks/gaps.toml` (keeping AES-GCM's single CPU-tier dispatch table per `benchmarks/aead-key-ops.md`).
 3. **Triage the three `aarch64` `aes{128,192,256}-ctr/*/32B` gaps vs BoringSSL (`1.30×`–`1.42×`):**
    - Check benchmark parity between `rind-bench/benches/cipher.rs:56-70` (`AesCtr::apply_keystream` under `Dit::hold`) and `rind-bench-boring/benches/cipher.rs:138-180` (`ctx.restart()` + `EVP_EncryptUpdate`).
@@ -49,6 +49,5 @@ Implementation steps:
 
 ## Related
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - shrinks `Key<ChaCha20Poly1305>` from 896 B to 32 B and removes indirect fn-pointer setup, directly affecting the six `*/key` gaps
 - [Drop armv7 assembly, AArch32 HOL Light proofs, and armv7/Android ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - retires the `armv7 NEON` benchmark rows
 - [Refresh the benchmark report before rind 0.6.0](/quest/m5/bench-report-refresh.md) - pre-release multi-host report refresh that rechecks recorded `benchmarks/gaps.toml` entries

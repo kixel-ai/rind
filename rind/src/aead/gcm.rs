@@ -2,13 +2,22 @@
 
 use core::fmt;
 use core::mem::ManuallyDrop;
+use core::panic::{RefUnwindSafe, UnwindSafe};
 
-use super::{AES_128_GCM, AES_192_GCM, AES_256_GCM, Inner, Nonce};
+use super::sealed::Cipher;
+use super::{Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, Nonce, TAG_LEN, append_tag_room};
 use crate::Error;
-use crate::cipher::Algorithm;
 use crate::low::{zeroable, zeroise_value};
 use crate::mid::aes::check_gcm_iv;
 use crate::mid::aes_gcm::AesGcm;
+use crate::mid::gcm_sealer;
+
+/// An AES-GCM algorithm: [`Aes128Gcm`], [`Aes192Gcm`], or [`Aes256Gcm`].
+pub trait AesGcmAlgorithm: Algorithm<Inner = AesGcm> {}
+
+impl AesGcmAlgorithm for Aes128Gcm {}
+impl AesGcmAlgorithm for Aes192Gcm {}
+impl AesGcmAlgorithm for Aes256Gcm {}
 
 /// How long an AES-GCM tag is: one of NIST SP 800-38D's lengths, named in bits.
 ///
@@ -79,11 +88,12 @@ impl fmt::Debug for Iv<'_> {
 /// Prefer [`super::Key`], whose 96-bit nonces and full tags are what
 /// protocols use; GCM hashes an IV of any other length into its counter,
 /// which weakens its bounds. The caller owns IV uniqueness, as for a
-/// [`super::Nonce`].
-pub struct Key {
+/// [`super::Nonce`]. Each call takes its associated data in parts, as
+/// [`super::Key`]'s do.
+pub struct Key<A: AesGcmAlgorithm> {
     // An `aead::Key`, so a 96-bit IV takes its path, compiled as when it had
     // no other caller.
-    key: ManuallyDrop<super::Key>,
+    key: ManuallyDrop<super::Key<A>>,
     tag_len: TagLength,
 }
 
@@ -91,7 +101,7 @@ pub struct Key {
 // requires. The key owns no memory beyond itself, so its own
 // drop would only wipe what this one does; `ManuallyDrop` skips that second
 // pass.
-impl Drop for Key {
+impl<A: AesGcmAlgorithm> Drop for Key<A> {
     fn drop(&mut self) {
         // Wipes the padding too, not only the key.
         zeroise_value(self);
@@ -99,43 +109,27 @@ impl Drop for Key {
 }
 
 // SAFETY: all-zero is an all-zero `aead::Key` and a full tag.
-zeroable!(unsafe impl Zeroable for Key);
+zeroable!(unsafe impl<A: AesGcmAlgorithm> Zeroable for Key<A>);
 
-impl fmt::Debug for Key {
+impl<A: AesGcmAlgorithm> fmt::Debug for Key<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Key")
-            .field("algorithm", crate::cipher::aes(self.aes_gcm().key_len()))
+            .field("algorithm", &format_args!("{}", A::NAME))
             .finish_non_exhaustive()
     }
 }
 
-impl Key {
-    /// Expands `key` for `algorithm`, to make tags of `tag_len`, failing with
-    /// [`Error::WrongLength`] if it is not that algorithm's key length.
-    pub fn new(
-        algorithm: &'static Algorithm,
-        key: &[u8],
-        tag_len: TagLength,
-    ) -> Result<Self, Error> {
-        let aead = match algorithm.key_len {
-            16 => &AES_128_GCM,
-            24 => &AES_192_GCM,
-            _ => &AES_256_GCM,
-        };
-        if key.len() != algorithm.key_len {
-            return Err(Error::WrongLength);
-        }
-        Ok(Self {
-            key: ManuallyDrop::new(super::Key::new(aead, key)?),
+impl<A: AesGcmAlgorithm> Key<A> {
+    /// Expands `key`, to make tags of `tag_len`.
+    pub fn new(key: &A::KeyBytes, tag_len: TagLength) -> Self {
+        Self {
+            key: ManuallyDrop::new(super::Key::new(key)),
             tag_len,
-        })
+        }
     }
 
     fn aes_gcm(&self) -> &AesGcm {
-        match &self.key.0 {
-            Inner::AesGcm(expanded) => &expanded.key,
-            Inner::ChaCha20Poly1305(_) => unreachable!("`new` expands only AES"),
-        }
+        &self.key.0
     }
 
     /// The length of this key's tags, in bytes.
@@ -150,11 +144,11 @@ impl Key {
     pub fn seal_in_place_separate_tag(
         &self,
         iv: Iv<'_>,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut [u8],
     ) -> Result<Tag, Error> {
         let mut tag = Tag {
-            bytes: [0; 16],
+            bytes: [0; TAG_LEN],
             len: self.tag_len(),
         };
         match iv.0.try_into() {
@@ -167,8 +161,7 @@ impl Key {
                 reason = "tag.len is a TagLength's byte count, at most 16 = tag.bytes.len()"
             )]
             Err(_) => {
-                self.aes_gcm()
-                    .encrypt_any(iv.0, aad, in_out, &mut tag.bytes[..tag.len])?;
+                gcm_sealer::seal_any(self.aes_gcm(), iv.0, aad, in_out, &mut tag.bytes[..tag.len])?
             }
         }
         Ok(tag)
@@ -176,18 +169,27 @@ impl Key {
 
     /// Encrypts `in_out` in place under `iv` and appends the tag to it.
     ///
-    /// Fails as [`Self::seal_in_place_separate_tag`] does.
+    /// Fails as [`Self::seal_in_place_separate_tag`] does, and with
+    /// [`Error::WrongLength`], sealing nothing, if extending `in_out` by a tag
+    /// does not make it exactly that much longer.
     pub fn seal_in_place_append_tag<InOut>(
         &self,
         iv: Iv<'_>,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut InOut,
     ) -> Result<(), Error>
     where
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
-        let tag = self.seal_in_place_separate_tag(iv, aad, in_out.as_mut())?;
-        in_out.extend(tag.as_ref());
+        // Before `in_out` grows, which cannot be undone.
+        let len = in_out.as_mut().len();
+        AesGcm::check_lengths(aad, len)?;
+        let Some(in_out) = append_tag_room(in_out, len, self.tag_len()) else {
+            return Err(Error::WrongLength);
+        };
+        let (in_out, room) = in_out.split_at_mut(len);
+        let tag = self.seal_in_place_separate_tag(iv, aad, in_out)?;
+        room.copy_from_slice(tag.as_ref());
         Ok(())
     }
 
@@ -196,64 +198,70 @@ impl Key {
     ///
     /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag
     /// or does not verify, clearing the ciphertext in the latter case, and
-    /// with [`Error::WrongLength`] past the sealing limits.
+    /// with [`Error::WrongLength`], leaving `in_out` unchanged, past the
+    /// sealing limits, or if `iv` is empty or past GCM's limit of 2^61 - 1
+    /// bytes.
     ///
     /// A `Vec` given as `in_out` keeps its length, tag included. Use the slice
     /// this returns, or truncate the `Vec` to that slice's length.
     pub fn open_in_place<'a>(
         &self,
-        iv: Iv<'_>,
-        aad: &[u8],
+        iv: &[u8],
+        aad: &[&[u8]],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
-        let at = in_out
-            .len()
-            .checked_sub(self.tag_len())
-            .ok_or(Error::DecryptFailed)?;
+        let Some(at) = in_out.len().checked_sub(self.tag_len()) else {
+            return Err(Error::DecryptFailed);
+        };
         let (in_out, tag) = in_out.split_at_mut(at);
-        self.open(iv, aad, tag, in_out)?;
-        Ok(in_out)
+        match self.open(iv, aad, tag, in_out) {
+            Ok(()) => Ok(in_out),
+            Err(e) => Err(e),
+        }
     }
 
     /// Decrypts and verifies `in_out` against the separate `tag`, and returns
     /// the plaintext.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
-    /// `tag` is not [`Self::tag_len`] bytes or past the sealing limits, and
-    /// with [`Error::DecryptFailed`], clearing `in_out`, if it does not
-    /// verify.
+    /// `tag` is not [`Self::tag_len`] bytes, past the sealing limits, or if
+    /// `iv` is empty or past GCM's limit of 2^61 - 1 bytes, and with
+    /// [`Error::DecryptFailed`], clearing `in_out`, if it does not verify.
     pub fn open_in_place_separate_tag<'a>(
         &self,
-        iv: Iv<'_>,
-        aad: &[u8],
+        iv: &[u8],
+        aad: &[&[u8]],
         tag: &[u8],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         if tag.len() != self.tag_len() {
             return Err(Error::WrongLength);
         }
-        self.open(iv, aad, tag, in_out)?;
-        Ok(in_out)
+        match self.open(iv, aad, tag, in_out) {
+            Ok(()) => Ok(in_out),
+            Err(e) => Err(e),
+        }
     }
 
     /// Opens `in_out` against `tag`, of this key's length.
-    fn open(&self, iv: Iv<'_>, aad: &[u8], tag: &[u8], in_out: &mut [u8]) -> Result<(), Error> {
-        match (iv.0.try_into(), tag.try_into()) {
-            (Ok(nonce), Ok(tag)) => {
-                let nonce = Nonce::assume_unique_for_key(nonce);
-                self.key
-                    .open_in_place_separate_tag(nonce, aad, super::Tag(tag), in_out)?;
-            }
-            _ => self.aes_gcm().decrypt_any(iv.0, aad, in_out, tag)?,
+    fn open(&self, iv: &[u8], aad: &[&[u8]], tag: &[u8], in_out: &mut [u8]) -> Result<(), Error> {
+        let key = self.aes_gcm();
+        match (iv.try_into(), tag.try_into()) {
+            (Ok(nonce), Ok(tag)) => Cipher::open(key, nonce, aad, in_out, tag),
+            // This refuses an `iv` of a length GCM does not take.
+            _ => gcm_sealer::open_any(key, iv, aad, in_out, tag),
         }
-        Ok(())
     }
 }
 
+impl<A: AesGcmAlgorithm> UnwindSafe for Key<A> {}
+impl<A: AesGcmAlgorithm> RefUnwindSafe for Key<A> {}
+
 /// A tag [`Key`] sealed, of its [`TagLength`].
+#[must_use = "a message does not open without its tag"]
 #[derive(Clone, Copy)]
 pub struct Tag {
-    bytes: [u8; 16],
+    bytes: [u8; TAG_LEN],
     len: usize,
 }
 
