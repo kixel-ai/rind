@@ -284,7 +284,7 @@ To add a ✓:
    digest.
 
 **The maintainer's signature is `@kixelated`'s SSH signature** in
-`admin/foundations.sig`, by the key `admin/foundations.allowed_signers` pins. It
+`foundations.sig`, by the key `admin/foundations.allowed_signers` beside it pins. It
 covers `HUMAN_REVIEWED_FOUNDATIONS`, `AUDITED_FOUNDATIONS`, `VENDORED_UPSTREAM`,
 `PINNED_UPSTREAM`, the pinned key, and the epoch in
 `admin/foundations.meta.json`. Comments and layout don't affect it. After
@@ -310,7 +310,7 @@ a new one in an earlier PR.
 
 To change the key, edit `admin/foundations.allowed_signers` and run
 `just sign-foundations`, which also signs with the old key into
-`admin/foundations.rotation.sig`. Pass key files as
+`foundations.rotation.sig`. Pass key files as
 `just sign-foundations NEW --rotation-key OLD`. If the old key is lost, only the
 admin bypass can land a new one.
 
