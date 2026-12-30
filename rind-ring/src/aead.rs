@@ -17,7 +17,7 @@ pub struct Algorithm {
     id: AlgorithmId,
 }
 
-#[allow(non_camel_case_types)]
+#[expect(non_camel_case_types, reason = "named as ring names its algorithms")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AlgorithmId {
     AES_128_GCM,
@@ -133,7 +133,6 @@ pub struct Aad<A>(A);
 
 impl<A: AsRef<[u8]>> Aad<A> {
     /// Wraps `aad`.
-    #[allow(clippy::should_implement_trait)]
     pub fn from(aad: A) -> Self {
         Self(aad)
     }
@@ -263,7 +262,9 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for UnboundKey {
     fn from(okm: hkdf::Okm<'_, &'static Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; 32];
-        let key = &mut key[..algorithm.key_len()];
+        let key = key
+            .get_mut(..algorithm.key_len())
+            .expect("every key_len is at most 32");
         okm.fill_exact(key);
         Self::new(algorithm, key).expect("key_len bytes are a valid key")
     }
@@ -302,13 +303,16 @@ impl LessSafeKey {
         let len = opened.len();
         let tag = rind::aead::Tag::try_from(&tag.0[..]).map_err(|_| error::Unspecified)?;
         let opened = self.key.open(&nonce.0, aad.as_ref(), tag, opened).is_ok();
+        if opened {
+            in_out.copy_within(start.., 0);
+        }
+        let plaintext = in_out.get_mut(..len).ok_or(error::Unspecified)?;
         if !opened {
             // As ring does, so a caller never reads unauthenticated bytes.
-            in_out[..len].fill(0);
+            plaintext.fill(0);
             return Err(error::Unspecified);
         }
-        in_out.copy_within(start.., 0);
-        Ok(&mut in_out[..len])
+        Ok(plaintext)
     }
 
     /// Opens `in_out`, the ciphertext followed by its tag, and returns the plaintext.

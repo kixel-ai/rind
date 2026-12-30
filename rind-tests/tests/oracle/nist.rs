@@ -5,7 +5,8 @@
 //! textbook reference's P-384 and P-521. RustCrypto's `p256`, and `p384`
 //! without its optional fiat backend, would share nothing there either.
 //!
-//! `tests/crosschecks_curves.rs` and the fuzz targets include this file,
+//! `tests/crosschecks_curves.rs`, `tests/crosschecks_hpke.rs`, and the fuzz
+//! targets include this file,
 //! which takes the textbook reference as `super::reference` from the module
 //! that includes it and picks by `rind_backend`, which the fuzz crate's
 //! build script sets as rind's does.

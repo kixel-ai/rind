@@ -24,11 +24,17 @@
 # `lib` prints the filter of `args` for rind's unit tests alone, or the named
 # families' (sh/abi-check.sh). It too prints nothing for every test.
 #
+# `check-files` also holds the map's [oracles]: it fails unless every item rind
+# exports is one family's or in `not-primitives`, and each family names its
+# Wycheproof, aws-lc, and independent tests, each in the map, and a fuzz target
+# fuzz/Cargo.toml builds. `check` and `units` fail when one of those tests does
+# not exist.
+#
 # `check-files` fails when a file under rind/src/{low,mid,high}/ belongs to no
 # family and the map's `full` list does not name it, or one under
 # rind-tests/tests/ belongs to no test binary and it does not, or when a name
 # in `full` matches no such file. Every test binary needs its own table.
-# It reads file names alone, so it runs on
+# It builds nothing, so it runs on
 # every change to rind (admin/structure).
 #
 # `units` fails when a [units] name, module path and all, is no unit test
@@ -80,6 +86,170 @@ def load():
     if errors:
         sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
     return families, data["units"], data["tests"], dict(zip(data["full"], full, strict=True))
+
+
+# What a [oracles] family must name: its exports, a test of each kind or the
+# reason it has none, and its fuzz targets.
+ORACLE_TESTS = {"wycheproof": "no-wycheproof", "aws-lc": "no-aws-lc", "independent": None}
+
+
+def load_oracles():
+    data = tomllib.loads(MAP.read_text())
+    return data["oracles"], data["not-primitives"]
+
+
+def oracle_tests(oracles):
+    """Each test an [oracles] family names, as (family, binary, name); rind's unit tests are binary `rind`."""
+    for family, entry in oracles.items():
+        for kind in ORACLE_TESTS:
+            for test in entry.get(kind, []):
+                binary, _, name = test.partition("::")
+                yield family, binary, name
+
+
+LITERAL_OR_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|r(#*)".*?"\1|"(?:\\.|[^"\\])*"|\'(?:\\.[^\']*|[^\\\'])\'', re.S)
+OPENED = {"(": ")", "[": "]", "{": "}"}
+VISIBLE = re.compile(r"pub\s+(?:(?:unsafe|const|async|extern)\s+)*(mod|struct|enum|union|trait|fn|static|const|type)\s+(\w+)")
+
+
+def closing(text, start):
+    """The index just past the bracket that closes the one at START."""
+    stack = []
+    for i in range(start, len(text)):
+        if text[i] in OPENED:
+            stack.append(OPENED[text[i]])
+        elif stack and text[i] == stack[-1]:
+            stack.pop()
+            if not stack:
+                return i + 1
+    raise ValueError(f"unclosed {text[start]!r}")
+
+
+def use_names(tree):
+    """The names a `use` tree brings in."""
+    tree = tree.strip()
+    if tree.endswith("}"):
+        depth, item, names = 0, "", []
+        for c in tree[tree.index("{") + 1 : -1] + ",":
+            depth += (c == "{") - (c == "}")
+            if c == "," and depth == 0:
+                names += use_names(item) if item.strip() else []
+                item = ""
+            else:
+                item += c
+        return names
+    if tree.endswith("*"):
+        raise ValueError(f"`pub use {tree}` hides what it exports; name each item")
+    return [re.split(r"::|\s", tree)[-1]]
+
+
+def exports(source, read, path=()):
+    """Every public item of a module's source, as `module::Name`; READ gives the source of a `pub mod name;`."""
+    text = LITERAL_OR_COMMENT.sub(" ", source)
+    found, i = [], 0
+    # The macros this module defines that only call `stringify!`, and so
+    # expand to a public item only if an argument holds one.
+    private = set()
+    while i < len(text):
+        if text[i].isspace() or text[i] == ";":
+            i += 1
+        elif text[i] == "#":
+            i = closing(text, text.index("[", i))
+        elif used := re.compile(r"pub\s+use\s([^;]*);").match(text, i):
+            found += ["::".join([*path, name]) for name in use_names(used[1])]
+            i = used.end()
+        else:
+            start = i
+            while i < len(text) and text[i] not in ";{":
+                i = closing(text, i) if text[i] in "([" else i + 1
+            body = ""
+            if i < len(text) and text[i] == "{":
+                end = closing(text, i)
+                body, i = text[i + 1 : end - 1], end
+            item = text[start:i]
+            if item.startswith("macro_rules!") and re.search(r"\bpub\b", body):
+                raise ValueError(f"{'::'.join(path) or 'rind'} defines public items in a macro, which this cannot read")
+            if (defined := re.match(r"macro_rules!\s*(\w+)", item)) and set(re.findall(r"(\w+)\s*!", body)) <= {"stringify"}:
+                private.add(defined[1])
+            # `zeroable!` expands to an impl; any other macro could to an export.
+            invoked = re.match(r"(\w+)!", item)
+            harmless = invoked and invoked[1] in private and not re.search(r"\bpub\b", item + body)
+            if invoked and invoked[1] not in ("macro_rules", "zeroable") and not harmless:
+                raise ValueError(f"{'::'.join(path) or 'rind'} invokes {invoked[1]}!, whose items this cannot read")
+            if visible := VISIBLE.match(item):
+                kind, name = visible.groups()
+                inner = (*path, name)
+                if kind != "mod":
+                    found.append("::".join(inner))
+                else:
+                    found += exports(body or read(inner), read, inner)
+    return found
+
+
+def fuzz_targets():
+    """What [oracles] may name as `fuzz`: each fuzz target, and each module it runs a `check` of, as `target::module`."""
+    found = set()
+    for target in tomllib.loads((ROOT / "fuzz/Cargo.toml").read_text())["bin"]:
+        path = ROOT / "fuzz" / target["path"]
+        if not path.is_file():
+            continue
+        found.add(target["name"])
+        text = LITERAL_OR_COMMENT.sub(" ", path.read_text())
+        for module in re.findall(r"^mod (\w+);$", text, re.M):
+            if f"{module}::check" in text and path.with_name(f"{module}.rs").is_file():
+                found.add(f"{target['name']}::{module}")
+    return found
+
+
+def oracle_errors(oracles, not_primitives, exported, tests, targets):
+    """Check the [oracles] manifest against rind's exports, the map's tests, and the fuzz targets."""
+    errors = []
+    claims = {f"[oracles.{family}]": entry.get("exports", []) for family, entry in oracles.items()}
+    claims["`not-primitives`"] = not_primitives
+    owners = {item: [] for item in exported}
+    for owner, patterns in claims.items():
+        for pattern in patterns:
+            matched = [item for item in exported if re.fullmatch(pattern, item)]
+            if not matched:
+                errors.append(f"{owner} '{pattern}' matches nothing rind exports")
+            for item in matched:
+                owners[item].append(owner)
+    for item, found in owners.items():
+        if not found:
+            errors.append(f"rind::{item} is in no [oracles] family; give its primitive's tests in one, or name it in `not-primitives`")
+        elif len(found) > 1:
+            errors.append(f"rind::{item} is in {' and '.join(found)}")
+    known = {"exports", "fuzz", *ORACLE_TESTS, *filter(None, ORACLE_TESTS.values())}
+    for family, entry in oracles.items():
+        where = f"[oracles.{family}]"
+        errors += [f"{where} has an unknown key '{key}'" for key in sorted(entry.keys() - known)]
+        for key in ("exports", "fuzz"):
+            if not entry.get(key):
+                errors.append(f"{where} names no `{key}`")
+        for kind, waiver in ORACLE_TESTS.items():
+            reason = entry.get(waiver, "").strip() if waiver else ""
+            if bool(entry.get(kind)) == bool(reason):
+                errors.append(f"{where} needs `{kind}` tests" + (f", or the reason it has none as `{waiver}`, not both" if waiver else ""))
+        errors += [f"{where} names fuzz target {name}, which fuzz/Cargo.toml does not build" for name in entry.get("fuzz", []) if name not in targets]
+    for family, binary, name in oracle_tests(oracles):
+        # `units` and `check` look up rind's unit tests.
+        if not name or (binary != "rind" and not any(matches(e, name) or matches(name, e) for e in tests.get(binary, {}))):
+            errors.append(f"[oracles.{family}] names {binary}::{name}, which is in no [tests] table")
+    return errors
+
+
+def missing_oracles(oracles, listed, binaries):
+    """The [oracles] tests in BINARIES that LISTED, of (binary, name), has none of."""
+    return [
+        f"[oracles.{family}] names {binary}::{name}, which is no test, or an ignored one"
+        for family, binary, name in oracle_tests(oracles)
+        if binary in binaries and not any(b == binary and matches(name, n) for b, n in listed)
+    ]
+
+
+def rind_exports():
+    source = ROOT / "rind/src"
+    return exports((source / "lib.rs").read_text(), lambda path: source.joinpath(*path).with_suffix(".rs").read_text())
 
 
 def path_regex(name):
@@ -253,9 +423,12 @@ def scope(families, changed, merge_base):
 
 def units_command(cargo_args):
     _, units, _, _ = load()
-    lib = {name for binary, name in listed_tests(suites([*BUILD, *cargo_args])) if binary == "rind"}
-    if stale := [name for name in units if name not in lib]:
-        sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind" for name in stale))
+    built = suites([*BUILD, *cargo_args])
+    lib = {name for binary, name in listed_tests(built) if binary == "rind"}
+    errors = [f"[units] names {name}, which is no unit test of rind" for name in units if name not in lib]
+    errors += missing_oracles(load_oracles()[0], listed_tests(built, ignored=False), {"rind"})
+    if errors:
+        sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
 
 
 def diff_scope(families, changed_file, merge_base):
@@ -321,7 +494,8 @@ def check_files_command():
     families, _, tests, full = load()
     # A file the branch deleted, but not from the index, is no file to map.
     paths = [p for p in tracked(*(f"rind/src/{l}/" for l in LAYERS), "rind-tests/tests/") if (ROOT / p).exists()]
-    if errors := check_cases(families) + file_errors(families, full, paths, set(binaries()), tests):
+    errors = check_cases(families) + check_oracle_cases() + file_errors(families, full, paths, set(binaries()), tests)
+    if errors := errors + oracle_errors(*load_oracles(), rind_exports(), tests, fuzz_targets()):
         sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
 
 
@@ -343,13 +517,13 @@ def suites(args):
     return [suite for suite in json.loads(out)["rust-suites"].values() if suite["package-name"] in CORE]
 
 
-def listed_tests(suites):
-    """Each selected test as (binary, name)."""
+def listed_tests(suites, ignored=True):
+    """Each selected test as (binary, name), with those marked `#[ignore]` unless IGNORED is false."""
     found = set()
     for suite in suites:
         binary = suite["binary-name"] if suite["kind"] != "lib" else "rind"
         for name, case in suite["testcases"].items():
-            if case["filter-match"]["status"] == "matches":
+            if case["filter-match"]["status"] == "matches" and (ignored or not case["ignored"]):
                 found.add((binary, name))
     return found
 
@@ -402,6 +576,70 @@ def check_cases(mapped):
     return errors
 
 
+def check_oracle_cases():
+    """Planted exports and [oracles] manifests that `check-files` must refuse, and ones it must not."""
+    errors = []
+    source = """
+        //! pub fn doc() {}
+        pub use error::{Error, inner::{A, B as C}};
+        mod private { pub struct Hidden; }
+        #[cfg(feature = "x")]
+        pub mod sha { pub use crate::high::sha::SHA9; pub mod legacy { pub static OLD: [u8; 2] = [b'{', 0]; } }
+        pub mod file;
+        macro_rules! names { ($($t:ident)*) => { $(impl Name for $t { const NAME: &str = stringify!($t); })* }; }
+        names!(A C);
+    """
+    found = exports(source, lambda path: "pub struct Key(u8); impl Key { pub fn new() {} } pub(crate) fn no() {} pub const fn f() -> u8 { 1 }")
+    if found != ["Error", "A", "C", "sha::SHA9", "sha::legacy::OLD", "file::Key", "file::f"]:
+        errors.append(f"exports finds {found}")
+    for hidden in [
+        "pub use high::*;", "pub use high::{sha::*};", "macro_rules! m { () => { pub struct S; } }", "algorithm!(SHA9);", "algorithm! { SHA9 }",
+        "macro_rules! m { ($i:item) => { $i } } m!(pub struct S;);", "macro_rules! m { ($i:item) => { $i } } m! { pub struct S; }",
+        "macro_rules! m { () => { algorithm!(SHA9); } } m!();",
+    ]:
+        try:
+            exports(hidden, None)
+        except ValueError:
+            continue
+        errors.append(f"exports accepts {hidden!r}")
+
+    exported = ["Error", "sha::SHA9"]
+    tests = {"it": {"wycheproof::sha9": ["hash"], "cross::": ["hash"]}}
+    entry = {
+        "exports": ["sha::SHA9"], "wycheproof": ["it::wycheproof::sha9"], "aws-lc": ["it::cross::aws"],
+        "independent": ["it::cross::"], "fuzz": ["kdf::sha"],
+    }
+    def without(*keys):
+        return {key: value for key, value in entry.items() if key not in keys}
+
+    def errors_of(entry, exported=exported, targets=frozenset({"kdf", "kdf::sha"})):
+        return oracle_errors({"sha": entry} if entry else {}, ["Error"], exported, tests, targets)
+
+    for fine in [entry, without("wycheproof") | {"no-wycheproof": "it has none"}, without("aws-lc") | {"no-aws-lc": "it lacks it"}]:
+        if found := errors_of(fine):
+            errors.append(f"oracle_errors finds {found} for {fine}")
+    for label, found in [
+        ("a family with no table", errors_of(None)),
+        ("a new export", errors_of(entry, [*exported, "sha::SHA10"])),
+        ("an export that is gone", errors_of(entry, ["Error"])),
+        ("an export claimed twice", errors_of(entry | {"exports": ["sha::SHA9", "Error"]})),
+        ("a deleted fuzz target", errors_of(entry, targets=frozenset({"kdf"}))),
+        ("an unmapped test", errors_of(entry | {"wycheproof": ["it::wycheproof::gone"]})),
+        ("an empty reason", errors_of(without("wycheproof") | {"no-wycheproof": " "})),
+        ("tests beside a reason for none", errors_of(entry | {"no-wycheproof": "it has none"})),
+        ("a waived independent oracle", errors_of(without("independent") | {"no-independent": "none"})),
+        *((f"no `{key}`", errors_of(without(key))) for key in entry),
+    ]:
+        if not found:
+            errors.append(f"oracle_errors accepts {label}")
+
+    oracles = {"sha": entry | {"independent": ["rind::high::sha::tests::gone"]}}
+    listed = {("it", "wycheproof::sha9"), ("it", "cross::aws"), ("rind", "high::sha::tests::other")}
+    if missing_oracles(oracles, listed, {"it"}) or len(missing_oracles(oracles, listed, {"it", "rind"})) != 1:
+        errors.append("missing_oracles does not find exactly the deleted test")
+    return errors
+
+
 def check_command(packages):
     check_files_command()
     families, units, tests, _ = load()
@@ -447,6 +685,7 @@ def check_map(families, units, tests, packages, prebuilt, errors):
     for name in units:
         if name not in lib:
             errors.append(f"[units] '{name}' is no unit test of rind")
+    errors += missing_oracles(load_oracles()[0], listed_tests(built, ignored=False), {"rind", *tests})
 
     sets = {}
     for path in tracked(*(f"rind/src/{l}/" for l in LAYERS)):
