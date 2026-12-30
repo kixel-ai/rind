@@ -478,6 +478,76 @@ class CallDescTests(unittest.TestCase):
             ("m: &Red, n0: u64, count: i32) {\n    // SAFETY: as `mul_call`", "m: &Red, n0: u64, count: u32) {\n    // SAFETY: as `mul_call`"),
         ])
 
+    def test_vg_calls(self):
+        """The x86_64 calls of VG's routines, which `admin/vg-bridges` describes."""
+        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
+        low = Path(self.enterContext(tempfile.TemporaryDirectory())) / "low"
+        shutil.copytree(ROOT / "rind/src/low/x86_64/vg", low / "x86_64/vg")
+        spec = "VG.Spec.ChaCha20Poly1305."
+        contracts = {
+            "vg_chacha20_init": ("VG.Spec.ChaCha20.initSig", "post"),
+            **{f"vg_chacha20_apply_{v}": ("VG.Spec.ChaCha20.applySig", "post") for v in ("avx2", "avx512vl")},
+            "vg_chacha20_poly1305_seal_ifma": (f"{spec}sealSig", f"{spec}sealPost 64"),
+            "vg_chacha20_poly1305_open_ifma": (f"{spec}openSig", f"{spec}openZeroPost 64"),
+            **{f"vg_poly1305_update_{v}": ("VG.Spec.Poly1305.updateSig", "VG.Spec.Poly1305.updatePost 64")
+               for v in ("ifma", "avx2")},
+            **{f"vg_hmac_sha{bits}_init_avx512": (f"VG.Spec.Hmac.initSig VG.Spec.Hmac.sha{bits}S",
+                                                 f"VG.Spec.Hmac.initPost VG.Spec.Hmac.sha{bits}S 64") for bits in (384, 512)},
+        }
+        rows = {("x86_64", name): dict(source=f"rind.vg.x86_64.{name}", sig=sig, post=post,
+                                       pre="VG.Curry.const (fun _x => True) (({}).words 64)".format(sig)
+                                       if " " in sig else f"VG.Curry.const (fun _x => True) ({sig}.words 64)")
+                for name, (sig, post) in contracts.items()}
+
+        def calls(family):
+            module = bridges["descriptors"]("x86_64")[family]
+            with patch.dict(bridges["stream"].__globals__, LOW=low):
+                *_, linkage, _ = module["build"](SimpleNamespace(**bridges), rows, "x86_64")
+            return linkage
+
+        def changes(family, name, refused):
+            """`family`'s table is the committed one, and is refused after any one change to the file `name`."""
+            path = low / "x86_64" / f"{name}.rs"
+            source = (ROOT / "rind/src/low/x86_64" / f"{name}.rs").read_text()
+            path.write_text(source)
+            committed = ROOT / f"proofs/Rind/X86_64/Generated/{family}Linked.lean"
+            self.assertIn(calls(family), committed.read_text())
+            for old, new, why in refused:
+                with self.subTest(family=family, new=new):
+                    self.assertIn(old, source)
+                    path.write_text(source.replace(old, new))
+                    with self.assertRaisesRegex(SystemExit, why):
+                        calls(family)
+            path.write_text(source)
+
+        changes("VgChaCha20", "chacha20", [
+            ("buffer.as_mut_ptr(), buffer.len()", "buffer.as_mut_ptr(), buffer.len() - 1", "changed call"),
+            ("nonce.as_ptr().cast::<[u8; 16]>()", "nonce.as_ptr().cast::<[u8; 12]>()", "changed call"),
+        ])
+        changes("VgChaCha20Poly1305", "chacha20poly1305", [
+            ("aad.as_ptr(), aad.len(), data, len, tag)", "aad.as_ptr(), len, data, aad.len(), tag)", "changed call"),
+            # The pushed argument is where VG's routine writes the tag.
+            ("data, len, &mut tag)", "data, len, &mut [0u8; 16])", "changed call"),
+            ("let mut tag = [0u8; 16];", "let mut tag = [0u8; 12];", "changed call"),
+        ])
+        changes("VgPoly1305", "poly1305", [
+            ("blocks.as_ptr(), blocks.len()", "blocks.as_ptr(), blocks.len() / 16", "changed call"),
+            ("[state[0], state[1], state[2]]", "[state[0], state[1], state[3]]", "changed call"),
+            # These routines need Intel's MCDT mitigation, so each wrapper enters it.
+            ("let _mcdt = Mcdt::enter();", "", "changed call"),
+        ])
+        changes("VgHmac", "hmac_vg", [])
+        # A call reads `eax` only where the routine's declaration returns a `u32`.
+        for family, name in (("VgChaCha20", "vg_chacha20_apply_avx2"), ("VgChaCha20Poly1305", "vg_chacha20_poly1305_open_ifma")):
+            path = low / "x86_64/vg" / f"{name}.rs"
+            source = path.read_text()
+            self.assertEqual(source.count(") -> u32 {"), 1)
+            for result, why in ((" -> u64", "returns no u32"), ("", "no `value` reads")):
+                with self.subTest(name=name, result=result), self.assertRaisesRegex(SystemExit, why):
+                    path.write_text(source.replace(") -> u32 {", f"){result} {{"))
+                    calls(family)
+            path.write_text(source)
+
     def test_sysv_blocks(self):
         source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
         start = source.rindex("/// # Safety", 0, source.index("unsafe fn compress_nohw"))

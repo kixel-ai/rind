@@ -54,16 +54,10 @@ structure Exemption where
   calls : Nat
   reason : String
 
-private def generated := "`unify-ffi-axioms` proves it for the calls `admin/vg-bridges` generates"
-
 /-- Every rule still without that theorem. Only remove lines: name the theorem
 after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
-def exemptions : List Exemption := [
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20poly1305, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩]
+def exemptions : List Exemption := []
 
 /-- Refuse a call of the closed relation `family` that a `CallModel` builds and
 no constant-time theorem covers.

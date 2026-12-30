@@ -154,8 +154,8 @@ who chooses every input and measures how long operations take, remotely and
 from the same host. rind's promises are the four in
 [SECURITY.md's "What counts"](../../SECURITY.md#what-counts): hostile input is an
 error, never a panic or an unbounded cost; secret-dependent code is constant
-time; results are correct; and keys, keyed state, and heap scratch derived
-from a private key are wiped. A finding against any of the four is a finding.
+time; results are correct; and keys, keyed state, RSA-OAEP plaintexts, and heap
+scratch derived from a private key are wiped. A finding against any of the four is a finding.
 
 Outside it, as docs/audit/overview.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised
@@ -252,8 +252,8 @@ For both phases:
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
   are in scope, and `admin/prove hol-light` checks them, as it does the
   s2n-bignum proofs a ✓ rests on.
-- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
-  [docs/audit/overview.md's pins table](overview.md#provenance) lists them.
+- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`, and the optional `zeroize`) beyond how rind calls them.
+  [docs/audit/overview.md's pins table](overview.md#provenance) lists them, but for `zeroize`, which rind links only with that feature.
 - Unpublished crates and tooling: `rind-bench`, `rind-bench-boring`,
   `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,
   `rind-test-support`, the fuzz targets, the site, and `admin/` apart from the

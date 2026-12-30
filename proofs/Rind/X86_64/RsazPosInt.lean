@@ -30,8 +30,9 @@ theorem mod_exp_rsaz_spec {N : Usize} (t : low.x86_64.cpu.HaveAvx2)
     rw [rind.Loop.try_from_shared (by simp [List.slice, hN])]
     simp [List.slice]
   simp only [low.posint.PosInt.mod_exp_rsaz, low.posint.PosInt.zero, lift, bind_ok, words,
-    core.array.Array.index_mut, core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, len, ↓reduceIte, uncurry,
-    core.option.Option.Insts.CoreOpsTry_traitTry.branch, low.x86_64.rsaz.Rsaz.mod_exp, hg, bind_tc_ok, uncurry_apply_pair]
+    core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeUsizeSlice.get_mut, Array.to_slice_mut, len,
+    show (0#usize : Usize) ≤ 16#usize by decide, and_self, ↓reduceIte, uncurry,
+    core.option.Option.Insts.CoreOpsTry_traitTry.branch, low.x86_64.rsaz.Rsaz.mod_exp, hg]
   unfold core.array.TryFromMutArraySlice.try_from
   rw [dite_eq_left (UScalar.eq_of_val_eq (by
     rw [Slice.len_val]; simp [Slice.length, List.slice, hN]))]
@@ -45,13 +46,15 @@ theorem mod_exp_rsaz_spec {N : Usize} (t : low.x86_64.cpu.HaveAvx2)
     (by simpa [chunk, lowWords, Array.from_val] using lt) as ⟨r,hr⟩
   refine ⟨_,rfl,rfl,?_⟩
   simp only [lowWords]
-  rw [Array.from_slice_val _ _ (by simp [Slice.from_val]), Slice.from_val,
-    ite_eq_left (by simp [Slice.length, List.slice, hN])]
-  simp only [Slice.from_val, List.setSlice!,
-    Array.val_to_slice, Array.property, Array.from_val, List.take_zero, Nat.sub_zero,
-    show (16#usize : Usize).val = 16 from rfl, min_eq_left hN, List.nil_append,
-    Nat.zero_add] at hr ⊢
   have l : r.val.length = 16 := r.property
+  have same : r.length = (Slice.from (((Array.repeat N 0#u64).to_slice.val).slice (0#usize : Usize).val (16#usize : Usize).val)
+      (by have := (Array.repeat N 0#u64).property; simp [List.slice]; scalar_tac)).length := by
+    simp [Slice.length, Slice.from_val, List.slice, hN]
+  simp only [same, ↓reduceIte]
+  rw [dite_eq_left (by simp [Slice.length, Slice.from_val]),
+    Array.from_slice_val _ _ (by simp [Slice.from_val]), Slice.from_val, Slice.from_val]
+  simp only [List.setSlice!, Array.val_to_slice, Array.from_val, List.take_zero, Nat.sub_zero,
+    show (0#usize : Usize).val = 0 from rfl, List.nil_append, Nat.zero_add, Array.property, l, min_eq_left hN] at hr ⊢
   rw [List.take_of_length_le l.le, List.take_append_of_le_length l.ge, List.take_of_length_le l.le]
   exact hr
 

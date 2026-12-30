@@ -113,7 +113,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Valgrind cannot unwind std's frame-pointer entries on armv7
 
 - **Breaks:** valgrind unwinds armv7 code through its `.ARM.exidx` entries, and can rebuild the stack pointer from `r7`, Thumb's frame pointer, but not from `r11`, ARM's (`readexidx.c`, 3.22 through 3.28). Rust's prebuilt std keeps frame pointers, so its entries begin `vsp = r11`. A debug build calls std's shared `<[u8]>::starts_with` rather than inlining it, so a memcheck stack in it stops there, and a suppression that names the caller never matches. rind-dimpl's `pem_signing` reported rustls-pki-types' PEM boundary test this way, before rind-dimpl decoded PEM with pem-rfc7468; the suppressions that name a caller below std's `from_utf8`, such as `rind-rcgen-pem-utf8` and `base64ct-last-block-ascii`, rely on the same recovery.
-- **Reproduce:** at main's d0e8e97f1, on an arm64 host, `cargo test -p rind-dimpl --test ctgrind --features rind/__ctgrind --target armv7-unknown-linux-gnueabihf -- pem_signing` under `admin/ctgrind --run` reports `bcmp` called by `<[u8]>::starts_with` with no frame above it.
+- **Reproduce:** at main's d0e8e97f1, on an arm64 host, `cargo test -p rind-dimpl --test ctgrind --features rind/__ctgrind --target armv7-unknown-linux-gnueabihf -- pem_signing` (later commits take `--cfg rind_ctgrind` in place of the feature) under `admin/ctgrind --run` reports `bcmp` called by `<[u8]>::starts_with` with no frame above it.
 - **Workaround:** `admin/ctgrind` passes `--unw-stack-scan-thresh=3`, which recovered `rustls_pki_types::pem::read`, and recovers such callers, from the stack when an unwind stops within three frames. Scanned frames below the first can be stale return addresses.
 - **Reported:** probably [KDE bug 489143](https://bugs.kde.org/show_bug.cgi?id=489143), whose Rust armv7 binaries draw the same EXIDX decode failure since std began keeping frame pointers.
 - **Goes when:** valgrind's EXIDX reader takes `vsp = r11`.
@@ -327,7 +327,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas names a function item's impl after a type parameter
 
 - **Breaks:** passing a tuple struct's constructor or a method as a function makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after a type parameter `P`, not after the item. Inside a definition generic over `P`, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new`, `.map(Self::from_parts)` in its `KeyPair::generate`, and `.map(Signature)` in its `KeyPair::sign` did, Lean reads the name as field notation on `P` and fails with `Invalid field notation`. Where `admin/prove` leaves the impl opaque, as it did for `.map(Self)` in `low::aarch64::mlkem768_vg::Encaps::check`, a hand model in `FunsExternal.lean` takes that receiver-only name, which `admin/spec-tests/check-core-models` cannot tell from a standard-library model's.
-- **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `.generated/Rind/Aarch64/MlDsa/Funs.lean` and `.generated/Rind/X86_64/MlDsa/Funs.lean` fail.
 - **Workaround:** `PublicKey::new` and `KeyPair::sign` apply the constructor directly, `Ok(Self(…?))`, and ML-DSA's `KeyPair::generate` calls `Self::from_parts` on the value `?` unwraps. `Encaps::check` and `mid::mlkem::Ciphertext::from_slice` apply their constructors directly too, `Some(Self(…?))`, and `check-core-models` refuses a hand model named `P.Insts.CoreOpsFunction…`. `admin/aeneas-lint` refuses the idiom in translated modules.
 - **Reported:** [AeneasVerif/aeneas#1636](https://github.com/AeneasVerif/aeneas/issues/1636).
 - **Goes when:** Aeneas names the impl after the function item.
@@ -343,7 +343,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas names a generic function alike for shared and mutable borrows
 
 - **Breaks:** Aeneas gives a generic standard-library function one Lean name for every type it is called at, but a call that returns a mutable borrow takes a write-back that one returning a shared borrow lacks, so no one model types both. `mid::mldsa::Polys::polys` called `Option::unwrap_or_default` on an `Option<&[Poly]>` and `Polys::polys_mut` on an `Option<&mut [Poly]>`, and Lean rejects one or the other.
-- **Reproduce:** write `self.0.as_deref().unwrap_or_default()` back in `Polys::polys` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Reproduce:** write `self.0.as_deref().unwrap_or_default()` back in `Polys::polys` and run `admin/prove lean`: `.generated/Rind/Aarch64/MlDsa/Funs.lean` and `.generated/Rind/X86_64/MlDsa/Funs.lean` fail.
 - **Workaround:** `Polys::polys` matches on the `Option`, and `proofs/Rind/Core/Basic.lean` models `unwrap_or_default` of a mutable borrow alone.
 - **Reported:** [AeneasVerif/aeneas#1643](https://github.com/AeneasVerif/aeneas/issues/1643), as the mutable call's ill-typed translation.
 - **Goes when:** Aeneas names a function's shared and mutable instances apart.
@@ -359,8 +359,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas emits duplicate trait-clause fields
 
 - **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. `high::kem::Algorithm`'s `Plain` and `Clone` bounds on its associated types repeat too, in the trait and in each impl. Lean refuses the duplicate fields.
-- **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. It renames `Algorithm`'s bounds the same way, in the structure and in each impl, whose fields come in one order, and Lean checks each against its type. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
+- **Reproduce:** `admin/prove lean` without the renames fails in each target's `.generated/Rind/<target>/Kdf/Types.lean`, `MlDsa/Types.lean`, and `MlKem/Types.lean`.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, in `admin/prove_lib/normalize.py`. It renames `Algorithm`'s bounds the same way, in the structure and in each impl, whose fields come in one order, and Lean checks each against its type. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
@@ -391,15 +391,15 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas types a comparison by its use
 
 - **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
-- **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `Aarch64/Funs.lean` fails.
-- **Workaround:** `rej_eta` compares in `below` and ARMv7 Montgomery dispatch in `fits_limb`, both returning a `bool`. `admin/aeneas-lint` refuses the idiom in translated modules.
+- **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `.generated/Rind/Aarch64/MlDsa/Funs.lean` fails.
+- **Workaround:** `rej_eta` compares in `below`, which returns a `u32`, and ARMv7 Montgomery dispatch in `fits_limb`, which returns a `bool`. `admin/aeneas-lint` refuses the idiom in translated modules.
 - **Reported:** [AeneasVerif/aeneas#920](https://github.com/AeneasVerif/aeneas/issues/920).
 - **Goes when:** Aeneas writes comparisons as `decide`.
 
 ### Aeneas types an infallible trait-default constant as pure
 
 - **Breaks:** Aeneas gives a trait's default constant whose body cannot fail a pure type, but writes its body, which reads the trait's other constants, as a `do` block, which Lean refuses: ``invalid `do` notation``. ML-DSA's `Params::ETA_PACKED`, as `if Self::ETA == 2 { 96 } else { 128 }`, was one.
-- **Reproduce:** restore that body and run `admin/prove lean`: `Aarch64/Funs.lean` fails at `Params.ETA_PACKED.default`.
+- **Reproduce:** restore that body and run `admin/prove lean`: `.generated/Rind/Aarch64/MlDsa/Funs.lean` fails at `Params.ETA_PACKED.default`.
 - **Workaround:** `ETA_PACKED` multiplies, which can overflow, so Aeneas types it as fallible.
 - **Reported:** [AeneasVerif/aeneas#1640](https://github.com/AeneasVerif/aeneas/issues/1640).
 - **Goes when:** Aeneas types such a constant as `Result`, or writes its body without `do`.
@@ -407,8 +407,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas declares a generic impl's parameter at any universe
 
 - **Breaks:** Aeneas declares the type parameter of a generic trait impl, such as `high::asn1`'s `Type` impls for `Option<T>` and `Context<T>`, as `{T : Type _}`, but the impl's `from_bytes`, a trait default whose body binds a `Parser` in `Type`, fixes the universe at 0, and Lean refuses the mismatch.
-- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `Der/Funs.lean`.
-- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation with `sed`; every type it reaches is in `Type`.
+- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `.generated/Rind/Der/Funs.lean`.
+- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation in `admin/prove_lib/normalize.py`; every type it reaches is in `Type`.
 - **Reported:** [AeneasVerif/aeneas#1637](https://github.com/AeneasVerif/aeneas/issues/1637).
 - **Goes when:** Aeneas fixes the universe a trait default's body needs.
 

@@ -30,6 +30,20 @@
 # module path and all, is checked against rind's unit tests on every run of
 # them, since renaming a unit test or its module changes no file this map's
 # self-test watches.
+#
+# [oracles.FAMILY]: the tests AGENTS.md asks of each primitive rind exports.
+# `exports` matches its items, as `module::Name`, each pattern whole. The rest
+# name tests as `binary::name`, or `rind::name` for a unit test, where a
+# trailing `::` covers a module: `wycheproof`, `aws-lc` (differential, through
+# aws-lc-rs or aws-lc-sys), and `independent` (against Rust that shares no code
+# with rind's path). `no-wycheproof` or `no-aws-lc` gives the reason a family
+# has none of the first two. `fuzz` names a target of fuzz/Cargo.toml, or the
+# module of one that checks the family.
+#
+# not-primitives: the exports that are none, such as the types a family's
+# algorithms share. Each other export must be in one family, so a new
+# algorithm fails until its tests are named. Match a type by its name, and never
+# a whole module that also exports algorithms.
 
 full = [
     "rind/src/low/mod.rs",
@@ -81,6 +95,26 @@ full = [
     "rind-tests/tests/cctv/",
     "rind-tests/tests/oracle/",
     "rind-tests/tests/proptest-regressions/",
+]
+
+not-primitives = [
+    "Error", "KeyRejected", "Boxed", "KeyPair", '__ctgrind::\w+', "doc::inline_assembly_safety",
+    'constant_time::verify', 'cpu::(Dit|has_aes_hardware)', 'encoding::(Pkcs8|Sec1|Spki)', 'rand::fill',
+    'agreement::(Algorithm|PrivateKey|PublicKey|Scalar|SharedSecret)',
+    'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|MlKem|Seed|SharedSecret)',
+    'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
+    'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|Plaintext|KeyPair|KeyPairComponents|KeySize)',
+    'rsa::(PssSaltLength|PublicKey|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)',
+    'ecdsa::(KeyPair|PublicKey|Scalar|Signature|SigningAlgorithm|VerificationAlgorithm)',
+    'ed25519::(Seed|Signature)',
+    'ml_dsa::(Context|KeyPair|ParameterSet|PublicKey|Seed|Signature|Signer|Verifier)',
+    'digest::(Algorithm|Context|Digest|digest)', 'hmac::(Algorithm|Context|Key|Tag|sign|verify)',
+    'hkdf::(Algorithm|KeyType|Prk|Salt)', 'pbkdf2::(Algorithm|Secret)',
+    'aead::(Algorithm|Key|Nonce|NonceCounter|RandomNonce|Sealer|Tag)', 'aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)',
+    'aead::quic::(QuicAlgorithm|SAMPLE_LEN)',
+    'cipher::(Algorithm|CbcIv)', 'key_wrap::Mode',
+    # The key sizes the AES modes take, which run nothing themselves.
+    '(cipher|key_wrap)::AES_(128|192|256)',
 ]
 
 [families]
@@ -173,6 +207,7 @@ hpke = ['hpke']
 
 [tests.crosschecks_hpke]
 "hpke::matches_hpke_rs" = ["hpke", "aes", "chacha", "hash", "curve25519", "p256", "p384", "mlkem", "sha3"]
+"hpke::p521_matches_rfc9180" = ["hpke", "hash", "p521"]
 
 [tests.crosschecks_rsa]
 "*" = ["rsa"]
@@ -298,3 +333,196 @@ mlkem = ["mlkem"]
 pbkdf2 = ["hash"]
 rsa = ["rsa"]
 rsa_oaep = ["rsa"]
+
+[oracles.x25519]
+exports = ["agreement::X25519"]
+wycheproof = ["rind::high::agreement::tests::wycheproof_montgomery", "rind::high::agreement::tests::wycheproof_montgomery_pkcs8"]
+aws-lc = ["crosschecks_curves::ecdh_scalars::x25519"]
+independent = ["crosschecks_curves::ecdh_scalars::x25519"]
+fuzz = ["kx", "keys"]
+
+[oracles.ecdh]
+exports = ['agreement::ECDH_P(256|384|521)']
+wycheproof = [
+    "rind::high::agreement::tests::wycheproof_p256", "rind::high::agreement::tests::wycheproof_p384",
+    "rind::high::agreement::tests::wycheproof_p521::",
+]
+aws-lc = ["crosschecks_curves::p256::ecdh", "crosschecks_curves::p384::ecdh", "crosschecks_curves::p521::ecdh"]
+independent = ["crosschecks_curves::p256::ec_oracle::", "crosschecks_curves::p384::ec_oracle::", "crosschecks_curves::p521::ec_oracle::"]
+fuzz = ["kx", "keys"]
+
+[oracles.ecdsa]
+exports = ['ecdsa::(sign|verify)::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)']
+wycheproof = ["it::wycheproof::test_verify_ecdsa", "it::wycheproof::test_verify_ecdsa_digest"]
+aws-lc = ["crosschecks_curves::p256::ecdsa", "crosschecks_curves::p384::ecdsa", "crosschecks_curves::p521::ecdsa"]
+independent = ["crosschecks_curves::p256::ec_oracle::", "crosschecks_curves::p384::ec_oracle::", "crosschecks_curves::p521::ec_oracle::"]
+fuzz = ["sign", "verify", "keys"]
+
+[oracles.ed25519]
+exports = ['ed25519::(KeyPair|PublicKey)']
+wycheproof = ["it::wycheproof::test_ed25519_verify"]
+aws-lc = ["crosschecks_curves::ed25519::sign_verify"]
+independent = ["crosschecks_curves::ed25519::sign_verify"]
+fuzz = ["sign", "verify", "keys"]
+
+[oracles.mlkem]
+exports = ['kem::MlKem(512|768|1024)']
+wycheproof = [
+    "it::unit::high::kem::wycheproof_keygen", "it::unit::high::kem::wycheproof_encaps",
+    "it::unit::high::kem::wycheproof_semi_expanded_decaps",
+]
+aws-lc = ["crosschecks_pq::mlkem::"]
+independent = [
+    "it::unit::high::kem::crosscheck::matches_rustcrypto_512", "it::unit::high::kem::crosscheck::matches_rustcrypto_768",
+    "it::unit::high::kem::crosscheck::matches_rustcrypto_1024",
+]
+fuzz = ["kem", "keys"]
+
+[oracles.xwing]
+exports = ["kem::XWing"]
+no-wycheproof = "Wycheproof has no X-Wing vectors; high::kem::tests::xwing_draft_vectors runs the draft's"
+no-aws-lc = "aws-lc has no X-Wing"
+independent = ["it::unit::high::kem::xwing_crosscheck::xwing_matches_libcrux_and_rustcrypto"]
+fuzz = ["symmetric_kdf::xwing"]
+
+[oracles.mldsa]
+exports = ['ml_dsa::MlDsa(44|65|87)']
+wycheproof = ["it::wycheproof::test_ml_dsa"]
+aws-lc = ["crosschecks_pq::ml_dsa_44::sign_verify", "crosschecks_pq::ml_dsa_65::sign_verify", "crosschecks_pq::ml_dsa_87::sign_verify"]
+independent = ["crosschecks_pq::ml_dsa_44::oracle", "crosschecks_pq::ml_dsa_65::oracle", "crosschecks_pq::ml_dsa_87::oracle"]
+fuzz = ["verify", "keys"]
+
+[oracles.hpke]
+exports = [
+    'hpke::(AES_(128|256)_GCM|CHACHA20_POLY1305)', 'hpke::HKDF_SHA(256|384|512)', "hpke::DHKEM_X25519_HKDF_SHA256",
+    "hpke::DHKEM_P256_HKDF_SHA256", "hpke::DHKEM_P384_HKDF_SHA384", "hpke::DHKEM_P521_HKDF_SHA512",
+    'hpke::ML_KEM_(512|768|1024)', "hpke::MLKEM768_X25519",
+]
+# Wycheproof has only the X25519 and ML-KEM KEMs; high::hpke::tests::rfc9180
+# runs the RFC's vectors of the NIST curves' too.
+wycheproof = [
+    "rind::high::hpke::tests::wycheproof_encap", "rind::high::hpke::tests::wycheproof_decrypt",
+    "rind::high::hpke::tests::wycheproof_sequence",
+]
+no-aws-lc = "aws-lc-rs exposes no HPKE; rind-rustls's tests compare its suites with rustls's over aws-lc"
+# hpke-rs has no P-521.
+independent = ["crosschecks_hpke::hpke::matches_hpke_rs", "crosschecks_hpke::hpke::p521_matches_rfc9180"]
+fuzz = ["hpke"]
+
+[oracles.rsa-signature]
+exports = [
+    'rsa::sign::(PKCS1|PSS)_SHA(256|384|512)', 'rsa::verify::PKCS1_SHA(256|384|512)', 'rsa::verify::PSS_SHA(256|384|512)(_ANY_SALT)?',
+    'rsa::verify::legacy::PKCS1_(1024_SHA1|1024_SHA256|1024_SHA512|3072_SHA384|SHA1)',
+]
+wycheproof = [
+    "it::wycheproof::test_rsa_pkcs1_sign", "it::wycheproof::test_rsa_pkcs1_verify",
+    "it::wycheproof::test_rsa_pkcs1_legacy_verify", "it::wycheproof::test_rsa_pss_verify",
+]
+aws-lc = ["crosschecks_rsa::rsa::sign_verify", "crosschecks_rsa::rsa::pss_salt_lengths", "crosschecks_rsa::rsa::verification_agrees"]
+independent = ["crosschecks_rsa::rsa::sign_verify", "crosschecks_rsa::rsa::pss_salt_lengths_oracle", "crosschecks_rsa::rsa::verification_agrees"]
+fuzz = ["sign", "verify", "keys"]
+
+[oracles.rsa-oaep]
+exports = ['rsa::OAEP_SHA(256|384|512)', "rsa::legacy::OAEP_SHA1"]
+wycheproof = ["it::wycheproof::test_rsa_oaep_decrypt"]
+aws-lc = ["crosschecks_rsa::rsa::oaep::encrypt_decrypt", "crosschecks_rsa::rsa::oaep::decrypt_agrees"]
+independent = ["crosschecks_rsa::rsa::oaep::encrypt_decrypt", "crosschecks_rsa::rsa::oaep::decrypt_agrees"]
+fuzz = ["oaep"]
+
+[oracles.sha2]
+exports = ['digest::SHA(256|384|512|512_256)']
+no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's"
+aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+fuzz = ["symmetric_kdf::sha2"]
+
+[oracles.sha3]
+exports = ['digest::SHA3_(256|384|512)']
+no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's"
+aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+fuzz = ["symmetric_kdf::sha3"]
+
+[oracles.legacy-hash]
+exports = ['digest::legacy::(MD5|SHA1)']
+no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's and RFC 1321's"
+aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
+fuzz = ["symmetric_kdf::legacy"]
+
+[oracles.hmac]
+exports = ['hmac::HMAC_SHA(256|384|512)', "hmac::legacy::HMAC_SHA1"]
+wycheproof = ["it::wycheproof::hmac_tests"]
+aws-lc = ["crosschecks_symmetric::hmac_matches"]
+independent = ["crosschecks_symmetric::hmac_matches"]
+fuzz = ["symmetric_kdf::sha2", "symmetric_kdf::legacy"]
+
+[oracles.hkdf]
+exports = ['hkdf::HKDF_SHA(256|384|512)', "hkdf::legacy::HKDF_SHA1"]
+wycheproof = ["it::wycheproof::hkdf_tests"]
+aws-lc = ["crosschecks_symmetric::hkdf::matches"]
+independent = ["crosschecks_symmetric::hkdf::matches"]
+fuzz = ["symmetric_kdf::hkdf"]
+
+[oracles.pbkdf2]
+exports = ['pbkdf2::PBKDF2_HMAC_SHA(256|384|512)', "pbkdf2::legacy::PBKDF2_HMAC_SHA1"]
+wycheproof = ["it::wycheproof::pbkdf2_tests"]
+aws-lc = ["crosschecks_symmetric::pbkdf2::matches"]
+independent = ["crosschecks_symmetric::pbkdf2::matches"]
+fuzz = ["symmetric_kdf::pbkdf2"]
+
+[oracles.aes-gcm]
+exports = ['aead::Aes(128|192|256)Gcm', "aead::gcm::Key"]
+wycheproof = ["it::wycheproof::test_aes_gcm", "it::wycheproof::test_aes_gmac"]
+aws-lc = ["crosschecks_symmetric::aead::aes_gcm", "crosschecks_symmetric::aead::aes_gcm_any_iv", "crosschecks_symmetric::aead::sealer"]
+independent = ["crosschecks_symmetric::aead::aes_gcm", "crosschecks_symmetric::aead::aes_gcm_any_iv", "crosschecks_symmetric::aead::sealer"]
+fuzz = ["symmetric_kdf::aead", "symmetric_kdf::sealer"]
+
+[oracles.chacha20-poly1305]
+exports = ["aead::ChaCha20Poly1305"]
+wycheproof = ["it::wycheproof::test_chacha20poly1305"]
+aws-lc = ["crosschecks_symmetric::aead::chacha20_poly1305", "crosschecks_symmetric::aead::sealer"]
+independent = ["crosschecks_symmetric::aead::chacha20_poly1305", "crosschecks_symmetric::aead::sealer"]
+fuzz = ["symmetric_kdf::aead", "symmetric_kdf::sealer"]
+
+[oracles.xchacha20-poly1305]
+exports = ["aead::RandomizedNonceKey"]
+wycheproof = ["it::wycheproof::test_xchacha20poly1305"]
+aws-lc = ["crosschecks_symmetric::aead::xchacha20_poly1305"]
+independent = ["crosschecks_symmetric::aead::xchacha20_poly1305"]
+fuzz = ["symmetric_kdf::xchacha"]
+
+[oracles.quic-header-protection]
+exports = ["aead::quic::HeaderProtectionKey"]
+no-wycheproof = "Wycheproof has no QUIC vectors; it::unit::aead::quic runs RFC 9001's"
+aws-lc = ["crosschecks_symmetric::cipher::quic_header_protection_mask"]
+independent = ["crosschecks_symmetric::cipher::quic_header_protection_mask"]
+fuzz = ["symmetric_kdf::cipher"]
+
+[oracles.aes-block-and-ctr]
+exports = ['cipher::(Aes|AesCtr)']
+no-wycheproof = "Wycheproof has no vectors of the bare AES block or AES-CTR"
+aws-lc = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
+independent = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
+fuzz = ["symmetric_kdf::cipher"]
+
+[oracles.aes-cbc]
+exports = ['cipher::AesCbc(De|En)cryptingKey']
+wycheproof = ["it::wycheproof::test_aes_cbc_pkcs7"]
+aws-lc = ["crosschecks_symmetric::cipher::aes_cbc_pkcs7", "crosschecks_symmetric::cipher::aes_cbc_unpadded"]
+independent = ["crosschecks_symmetric::cipher::aes_cbc_pkcs7", "crosschecks_symmetric::cipher::aes_cbc_unpadded"]
+fuzz = ["symmetric_kdf::aes_cbc"]
+
+[oracles.chacha20]
+exports = ["cipher::ChaCha20"]
+wycheproof = ["it::wycheproof::test_chacha20"]
+aws-lc = ["crosschecks_symmetric::cipher::chacha20_keystream", "crosschecks_symmetric::cipher::chacha20_every_length"]
+independent = ["crosschecks_symmetric::cipher::chacha20_keystream"]
+fuzz = ["symmetric_kdf::cipher"]
+
+[oracles.aes-key-wrap]
+exports = ["key_wrap::AesKek"]
+wycheproof = ["it::wycheproof::test_aes_wrap", "it::wycheproof::test_aes_kwp"]
+aws-lc = ["crosschecks_symmetric::key_wrap::"]
+independent = ["crosschecks_symmetric::key_wrap::"]
+fuzz = ["symmetric_kdf::key_wrap"]

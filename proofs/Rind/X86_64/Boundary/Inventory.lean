@@ -11,6 +11,9 @@ import Rind.X86_64.Abi.VgChaCha20
 import Rind.X86_64.Abi.VgChaCha20Poly1305
 import Rind.X86_64.Abi.VgHmac
 import Rind.X86_64.Abi.VgPoly1305
+import Rind.X86_64.Abi.VgP256
+import Rind.X86_64.Abi.VgP384
+import Rind.X86_64.Abi.VgMlKem
 import Rind.X86_64.Abi.Vpaes
 import Rind.X86_64.Generated.CompareLinked
 import Rind.X86_64.Generated.GhashLinked

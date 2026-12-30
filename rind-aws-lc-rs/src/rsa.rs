@@ -405,7 +405,7 @@ impl<B: AsRef<[u8]>> TryInto<PublicEncryptingKey> for PublicKeyComponents<B> {
         let key =
             ::rind::rsa::EncryptingKey::from_components(&::rind::rsa::OAEP_SHA256, &components)
                 .map_err(unspecified)?;
-        Ok(PublicEncryptingKey::new(key.as_ref())?)
+        Ok(PublicEncryptingKey::new(&key)?)
     }
 }
 
@@ -572,12 +572,8 @@ impl RsaParameters {
 
     /// The bit length of the modulus of a PKCS#1 `RSAPublicKey`.
     pub fn public_modulus_len(public_key: &[u8]) -> Result<u32, Unspecified> {
-        // This API accepts PKCS#1 alone, as aws-lc-rs does. A SubjectPublicKeyInfo
-        // starts with a sequence whose body starts with the algorithm sequence.
-        if is_spki(public_key) {
-            return Err(Unspecified);
-        }
-        PublicEngine::from_der(public_key)
+        // This API accepts PKCS#1 alone, as aws-lc-rs does.
+        PublicEngine::from_pkcs1(public_key)
             .map_err(unspecified)?
             .bits()
     }
@@ -1029,7 +1025,7 @@ pub struct PrivateDecryptingKey(Arc<DecryptingInner>);
 
 impl PrivateDecryptingKey {
     fn new(key: ::rind::rsa::DecryptingKey) -> Result<Self, KeyRejected> {
-        let public = PublicEncryptingKey::new(key.public_key().as_ref())?;
+        let public = PublicEncryptingKey::new(key.public_key())?;
         let keys = [const { OnceBox::new() }; 4];
         let pkcs8 = Wiped::new(key.to_pkcs8().as_ref().to_vec());
         let Ok(_) = OAEP_SHA256_MGF1SHA256
@@ -1108,16 +1104,15 @@ struct EncryptingInner {
 pub struct PublicEncryptingKey(Arc<EncryptingInner>);
 
 impl PublicEncryptingKey {
-    /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
-    fn new(pkcs1: &[u8]) -> Result<Self, KeyRejected> {
-        let key = PublicEngine::from_der(pkcs1)?;
-        Self::from_engine(key, false)
+    /// Wraps a key that rind has already parsed.
+    fn new(key: &::rind::rsa::EncryptingKey) -> Result<Self, KeyRejected> {
+        Self::from_pkcs1(key.as_ref(), key.modulus_bits(), false)
     }
 
-    fn from_engine(key: PublicEngine, pss_only: bool) -> Result<Self, KeyRejected> {
-        let bits = key.bits().map_err(|_| KeyRejected::invalid_encoding())? as usize;
+    /// Wraps the PKCS#1 `RSAPublicKey` of a validated key whose modulus is
+    /// `bits` long.
+    fn from_pkcs1(pkcs1: &[u8], bits: usize, pss_only: bool) -> Result<Self, KeyRejected> {
         check_bits(bits)?;
-        let pkcs1 = key.pkcs1();
         Ok(Self(Arc::new(EncryptingInner {
             der: Wiped::new(pkcs1.into()),
             bits,
@@ -1131,14 +1126,15 @@ impl PublicEncryptingKey {
     /// and encoding it fail.
     pub fn from_der(value: &[u8]) -> Result<Self, KeyRejected> {
         if let Some(key) = pss::PssOnly::from_spki(value) {
-            return Self::from_engine(key?.into_key(), true);
+            let key = key?.into_key();
+            return Self::from_pkcs1(key.pkcs1(), key.rind.modulus_bits(), true);
         }
         if !is_spki(value) {
             return Err(KeyRejected::invalid_encoding());
         }
         let key = ::rind::rsa::EncryptingKey::from_spki(&::rind::rsa::OAEP_SHA256, value)
             .map_err(|error| refused::spki(Wanted::Rsa(2048), value).because(error))?;
-        Self::new(key.as_ref())
+        Self::new(&key)
     }
 
     /// The modulus's length in bytes.
