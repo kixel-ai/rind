@@ -852,8 +852,11 @@ class SignatureTests(unittest.TestCase):
                 self.assertFalse(audited(entry, fork | {file}))
         names = {n for _, n in audited_axioms()}
         self.assertIn(name, names)
-        # The fork changes no proof or routine an axiom cites.
-        self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, set())
+        # Only awslabs/s2n-bignum#500's sampler cites a proof or routine the
+        # fork changes, so it is unaudited until upstream merges it.
+        sampler = ("rind", "aarch64", "mldsa_rej_uniform_vartime_unchecked_generated")
+        self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, {sampler})
+        self.assertNotIn(sampler, names)
 
 
 class TcbTests(unittest.TestCase):
