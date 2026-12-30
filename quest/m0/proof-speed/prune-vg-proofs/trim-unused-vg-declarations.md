@@ -24,7 +24,3 @@ Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR
 
 - [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - drop whole `<20%` x86_64 VG modules before pruning declarations inside kept modules
 - [Measure remaining unmeasured VG routines and drop any under 20%](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) - settle which VG modules stay before pruning declarations inside them
-
-## Related
-
-- [Single-boundary MCDT for vendored VG Poly1305 and ChaCha20-Poly1305](/quest/m5/speed/x86-vg-mcdt-single-boundary.md) - removing `vg_mcdt_enter` severs the unused `Mcdt` proof module too

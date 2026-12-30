@@ -22,7 +22,7 @@ Nightly [run 52610584145](https://github.com/kixel-ai/rind/actions/runs/52610584
 ### Other failed or cancelled jobs in nightly run 52610584145 (out of scope here)
 
 - `check / Check` ([job 162799769195](https://github.com/kixel-ai/rind/actions/runs/52610584145/job/162799769195), `site` replay-failure timeout): already fixed on `main` by PR [#3212](https://github.com/kixel-ai/rind/pull/3212) (`1d43d9c66`).
-- `prove / lean` ([job 162799770351](https://github.com/kixel-ai/rind/actions/runs/52610584145/job/162799770351), `cancelled` at 360m on `azure-x64-kixel-ai-public-async-3` with hardcoded pre-[#3132](https://github.com/kixel-ai/rind/pull/3132) `LEAN_NUM_THREADS=3` / `RIND_PROVE_BUILD_THREADS=4` at `.github/workflows/prove.yml:593-594` after [#3087](https://github.com/kixel-ai/rind/pull/3087) invalidated `kernel-replay` verdicts, followed by [#3193](https://github.com/kixel-ai/rind/pull/3193) editing `admin/kernel-replay.lean`, hashed into the replay seed at `admin/kernel-replay-cache.py:31`): tracked in [proof-speed](/quest/m0/proof-speed/README.md) and in-flight proof-speed quests/PRs ([#3139](https://github.com/kixel-ai/rind/pull/3139), [#3199](https://github.com/kixel-ai/rind/pull/3199), [#3183](https://github.com/kixel-ai/rind/pull/3183), [#3126](https://github.com/kixel-ai/rind/pull/3126)).
+- [`prove / lean`](https://github.com/kixel-ai/rind/actions/runs/52610584145/job/162799770351) timed out after 360 minutes. The [nightly timeout quest](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) tracks the replay stall and runner sizing after [#3199](https://github.com/kixel-ai/rind/pull/3199).
 - `promote / __promote__ / prepare` ([job 162995217349](https://github.com/kixel-ai/rind/actions/runs/52610584145/job/162995217349), `Incomplete nightly evidence`): purely downstream of `prove / lean`.
 
 ### Implementation steps
@@ -44,12 +44,10 @@ Invariants: never hand-edit `admin/sail/provenance`, never loosen `admin/import-
 4. **Validate:**
    - Run `python3 admin/audit check`, `python3 admin/audit-test`, `python3 sh/test_affected.py`, full `nix develop .#regenerate --command admin/regenerate`, `just ci`, and `CHECK_QUEUE=1 just ci-select origin/main` (confirming `audit`, `audit-test`, `license`, and `shell` run for the PR).
 
-## Closes
-
-- [#3209](https://github.com/kixel-ai/rind/issues/3209)
-
 ## Related
 
+- [#3209](https://github.com/kixel-ai/rind/issues/3209) - the nightly failure this fixes half of, closed by the `prove / lean` quest below
+- [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) - fixes the `prove / lean` half and closes #3209
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - tracks nightly run 52610584145's `prove / lean` 360m timeout
 - [Pin slean and run hybrid slean builds with stock Lean replay](/quest/m0/proof-speed/slean-hybrid-builds.md) - cuts cold Lean elaboration time on `prove / lean`
 - [Verify scheduled replay and stable promotion for rind 0.6.0](/quest/m0/unwedge-rind-0-6-0-release.md) - waits on a clean scheduled nightly run before shipping 0.6.0
