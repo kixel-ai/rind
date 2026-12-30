@@ -154,6 +154,12 @@ def lock_holder_caps(root, locks):
     return holders.values()
 
 
+# What one Lean slot takes of the host: `sh/memory-cap.sh`'s memory and swap, and
+# about the CPUs a build keeps busy. A build ran 6.8 threads on average and 15 at
+# its 95th percentile, and a replay 1.5 and 3.
+SLOT_RAM = 32 * 2**30
+SLOT_CPUS = 8
+
 NO_CAP = "this run has no memory cap; start it with `just prove`"
 SHARED_CAP = "both proofs share one memory cap"
 
@@ -192,11 +198,10 @@ def lean_slot(root, locks, queue, owner, wait_seconds):
     """
     import fcntl  # Absent on Windows, which has one slot.
 
-    # Use host totals so all checkouts agree, independent of their own caps.
-    # Allow 48 GiB (sh/memory-cap.sh's 40G + 8G swap) and 16 CPUs per
-    # additional run, retaining the two original slots on smaller hosts.
+    # Use host totals so all checkouts agree, independent of their own caps,
+    # retaining the two original slots on smaller hosts.
     cpus = len(re.findall(r"^cpu[0-9]+\s", (root / "proc/stat").read_text(), re.M))
-    limit = max(2, min(len(locks), host_ram(root) // (48 * 2**30), cpus // 16))
+    limit = max(2, min(len(locks), host_ram(root) // SLOT_RAM, cpus // SLOT_CPUS))
     first = locks[0]
     full = "both slots are taken" if limit == 2 else "all slots are taken"
 

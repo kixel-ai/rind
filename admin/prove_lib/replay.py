@@ -22,18 +22,20 @@ def write_lines(path, lines):
     path.write_text("".join(f"{line}\n" for line in lines))
 
 
+# The GiB that a replay with one worker fits in.
+ONE_WORKER = 11
+
+
 def workers():
     """How many chunks of `Rind` a replay checks at once.
 
     Through `lean -j`, since `lean --run` ignores `LEAN_NUM_THREADS` and would
     otherwise run one per CPU. A chunk peaks as the kernel checks its heaviest
-    module, as elaborating it does: one worker peaked at 14 GiB in 54 minutes,
-    2.2 of them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines'
-    check (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
-    19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at 25 GiB
-    in 20. So one fits in 14 GiB, and each further one takes 6 more.
+    module, as elaborating it does: three workers peaked at 12 GiB and four at 11,
+    2.2 of them the imported environment. `slean`'s build of the same proofs took
+    three to 14.5. So one fits in `ONE_WORKER`, and each further one takes 3 more.
     """
-    return host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(6, 8, 4))
+    return host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, ONE_WORKER - 3, 4))
 
 
 def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS, affected=None):
@@ -75,8 +77,8 @@ def kernel_replay(options):
     replay_fixtures()
     directory = host.fresh(ROOT / OUT / "kernel-replay")
     modules = lake.repo_closure()
-    if (budget := host.memory_gib()) < 14:
-        say(f"the kernel replay peaks at 14 GiB with one worker, more than this run's {budget} GiB live budget "
+    if (budget := host.memory_gib()) < ONE_WORKER:
+        say(f"the kernel replay may take {ONE_WORKER} GiB with one worker, more than this run's {budget} GiB live budget "
             f"(admin/memory-budget --live, capped at {host.count('RIND_PROVE_MAX_MEMORY_GIB', 32)} GiB); it runs anyway and may be killed")
     replay_graphs(directory, modules, options)
     return modules

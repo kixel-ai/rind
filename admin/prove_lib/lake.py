@@ -28,10 +28,10 @@ def build(targets, status=False, cwd=PROOFS, **options):
     Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
     `RIND_PROVE_BUILD_THREADS` overrides for it, by default as many as fit in the
     memory budget, which `admin/lean_cache.py` samples for the parent workspace.
-    Standalone VG retains Lake's default unless given a thread count. Elaborating
-    Rind.X86_64.MlDsaRoutines alone peaked at 15 GiB, Rind.Aarch64.MlKemDecapKey
-    at 8.5, and most modules under 3; four at once peaked at 24 GiB. So one fits
-    in 15 GiB, and each further one takes 4 more.
+    Standalone VG retains Lake's default unless given a thread count, and peaked
+    at 4 GiB with it. In a full build one module peaked at 8.4 GiB and four at once
+    at 11.5, most taking under 3. So one fits in 9 GiB, and each further one
+    takes 3 more.
     """
     return (status_of if status else run)([sys.executable, LEAN_CACHE, "build", *targets], cwd=cwd, **options)
 

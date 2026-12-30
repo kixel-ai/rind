@@ -51,7 +51,6 @@ Invariants: never hand-edit `admin/sail/provenance`, never loosen `admin/import-
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - tracks nightly run 52610584145's `prove / lean` 360m timeout
-- [Tighten Lean host-slot admission and memory caps](/quest/m0/proof-speed/tighten-lean-slot-admission-and-lifetime.md) - calibrates stock Lean build/replay memory formulas from post-#3132 measurements
 - [Pin slean and run hybrid slean builds with stock Lean replay](/quest/m0/proof-speed/slean-hybrid-builds.md) - cuts cold Lean elaboration time on `prove / lean`
 - [Verify scheduled replay and stable promotion for rind 0.6.0](/quest/m0/unwedge-rind-0-6-0-release.md) - waits on a clean scheduled nightly run before shipping 0.6.0
 - [Check Sail's output in CI and let exactly seven CPU-state definitions be signed](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - future full-model Sail CI drift check once #2779 lands

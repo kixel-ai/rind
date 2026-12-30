@@ -354,7 +354,7 @@ class Lean:
             return
         # Use Lake's build allowance (see lake.build). Under the Lake lock these
         # checks only read the build, unless lean_cache must repair empty outputs.
-        slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(4, 11, 4)))
+        slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, 6, 4)))
         if min(slots, len(checks)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
             slots = 1
         host.each(slots, checks, lambda check: check())
@@ -366,7 +366,7 @@ class Lean:
         reach. A stale summary fails the run at its end, after the spec tests still
         run. Returns `rerun` where a delta run cannot decide them."""
         self.stale = False
-        # The largest group's graph took 5.1 GiB, and eight at once 12 GiB in all.
+        # Eight workers peaked at 15.6 GiB in all.
         command = ["python3", DEPENDENCIES, f"--workers={host.jobs_fitting(2, 4, 8)}"]
         if self.certificates.missed:
             certain = False

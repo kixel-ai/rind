@@ -34,4 +34,3 @@ Evidence: on `azure-arm`, 16-thread `slean` peaked at `9.2 GiB` total tree RSS v
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof-speed epic
 - [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - retires `admin/lake-cache-sync` once Lean 4.38 ships native on-demand caching
-- [Tighten Lean host-slot admission and memory caps](/quest/m0/proof-speed/tighten-lean-slot-admission-and-lifetime.md) - governs stock Lean's `kernel-replay` worker budget and slot admission
