@@ -424,7 +424,7 @@ theorem signMuReturns44 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 12#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 16#usize, by simp [polys, Slice.length],
     (Array.repeat 2420#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact44 (h : RunsSha3) (hm : Mcdt) :
@@ -491,7 +491,7 @@ theorem signMuReturns65 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 16#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 22#usize, by simp [polys, Slice.length],
     (Array.repeat 3309#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact65 (h : RunsSha3) (hm : Mcdt) :
@@ -558,7 +558,7 @@ theorem signMuReturns87 (h : RunsSha3) (hm : Mcdt) :
   obtain ⟨hs, ex, _, hold⟩ := hv.signs
   exact ⟨h, hm, minBounds, kp.pair.secret_key.to_slice, by simp [Slice.length],
     ex, by rw [Array.val_to_slice, hs]; exact hold, by rw [Array.val_to_slice, hs]; exact hv.matrix,
-    Array.repeat 64#usize 0#u8, seed, polys 22#usize, by simp [polys, Slice.length],
+    Array.repeat 64#usize 0#u8, seed, polys 30#usize, by simp [polys, Slice.length],
     (Array.repeat 4627#usize 0#u8).to_slice, bufferLength _, trivial⟩
 
 theorem signMuExact87 (h : RunsSha3) (hm : Mcdt) :

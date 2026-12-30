@@ -40,17 +40,20 @@ def SignedRes {s : Usize} (o : Option (List Byte)) (res : core.result.Result (St
 `sign_internal` returns for outcome `o` on any scratch and signature buffers
 of the lengths `params!` allocates. -/
 theorem p_sign_spec {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (K scr : Usize)
-    (hS : IsSign P K scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
+    (hS : IsSign P scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
     (rnd : Std.Array U8 32#usize) (o : Option (List Byte))
     (hsi : ∀ (scratch : Slice Coeffs) (sig : Slice U8), scratch.length = scr.val → sig.length = s.val →
-      mid.mldsa.sign_internal K P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
+      mid.mldsa.sign_internal P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
         SignedAs o r.1 r.2.2 ∧ r.2.2.length = s.val ⦄) :
     P.sign () sk (some expanded) mu rnd ⦃ res => SignedRes o res ⦄ := by
   rw [hS.sign]
-  simp only [hS.sig.zeroed, mid.mldsa.Polys.polys, hS.sig.as_mut, Array.Insts.CoreConvertAsMutSlice,
-    Array.Insts.CoreConvertAsMutSlice.as_mut, lift, Std.Array.to_slice_mut, bind_ok]
-  refine WP.spec_bind (hsi _ _ (by simp [Slice.length]) (by simp [Slice.length])) fun r hr => ?_
+  simp only [hS.sig.zeroed, bind_ok]
+  refine WP.spec_bind (polys_new_spec scr) fun p hp => ?_
+  obtain ⟨sc, rfl, hscl⟩ := hp
+  simp only [mid.mldsa.Polys.polys, polys_mut_some, hS.sig.as_mut, Array.Insts.CoreConvertAsMutSlice,
+    Array.Insts.CoreConvertAsMutSlice.as_mut, bind_ok]
+  refine WP.spec_bind (hsi sc _ hscl (by simp [Slice.length])) fun r hr => ?_
   obtain ⟨r1, r2, sg1⟩ := r
   obtain ⟨hr, hr3⟩ := hr
   simp only at hr hr3
@@ -178,7 +181,7 @@ theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   refine api_sign_spec p87 kp ctx msg _ (mid_sign_spec h hent _ gen87 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ _ sign87 _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign87 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine WP.spec_mono (sign_mu_87_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
@@ -202,7 +205,7 @@ theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   refine api_sign_spec p65 kp ctx msg _ (mid_sign_spec h hent _ gen65 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ _ sign65 _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign65 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine WP.spec_mono (sign_mu_65_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
@@ -226,7 +229,7 @@ theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   refine api_sign_spec p44 kp ctx msg _ (mid_sign_spec h hent _ gen44 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ _ sign44 _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign44 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine WP.spec_mono (sign_mu_44_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
@@ -256,17 +259,20 @@ def SignOutcome {s : Usize} (Q : List Byte → Prop) (F : Prop) :
 `sign_internal`'s signature satisfies `Q` whenever it returns `Ok`, and that it
 fails only with `Fault`, when `F` holds, so does `P.sign`. -/
 theorem p_sign_returns {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (K scr : Usize)
-    (hS : IsSign P K scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
+    (hS : IsSign P scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
     (rnd : Std.Array U8 32#usize) (Q : List Byte → Prop) (F : Prop)
     (hsi : ∀ (scratch : Slice Coeffs) (sig : Slice U8), scratch.length = scr.val → sig.length = s.val →
-      mid.mldsa.sign_internal K P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
+      mid.mldsa.sign_internal P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
         r.2.2.length = s.val ∧ (r.1 = .Ok () → Q (bv r.2.2.val)) ∧ (r.1 ≠ .Ok () → r.1 = .Err .Fault ∧ F) ⦄div) :
     P.sign () sk (some expanded) mu rnd ⦃ res => SignOutcome Q F res ⦄div := by
   rw [hS.sign]
-  simp only [hS.sig.zeroed, mid.mldsa.Polys.polys, hS.sig.as_mut, Array.Insts.CoreConvertAsMutSlice,
-    Array.Insts.CoreConvertAsMutSlice.as_mut, lift, Std.Array.to_slice_mut, bind_ok]
-  refine WP.dspec_bind (hsi _ _ (by simp [Slice.length]) (by simp [Slice.length])) fun r hr => ?_
+  simp only [hS.sig.zeroed, bind_ok]
+  refine WP.dspec_bind (WP.spec_dspec _ _ _ (polys_new_spec scr)) fun p hp => ?_
+  obtain ⟨sc, rfl, hscl⟩ := hp
+  simp only [mid.mldsa.Polys.polys, polys_mut_some, hS.sig.as_mut, Array.Insts.CoreConvertAsMutSlice,
+    Array.Insts.CoreConvertAsMutSlice.as_mut, bind_ok]
+  refine WP.dspec_bind (hsi sc _ hscl (by simp [Slice.length])) fun r hr => ?_
   obtain ⟨r1, r2, sg1⟩ := r
   obtain ⟨hr3, hq, hf⟩ := hr
   simp only at hr3 hq hf
@@ -389,7 +395,7 @@ theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ _ sign87 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+  refine p_sign_returns _ _ sign87 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
     (sign_mu_87_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
@@ -423,7 +429,7 @@ theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ _ sign65 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+  refine p_sign_returns _ _ sign65 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
     (sign_mu_65_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
@@ -457,7 +463,7 @@ theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ _ sign44 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+  refine p_sign_returns _ _ sign44 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
     (sign_mu_44_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok

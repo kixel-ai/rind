@@ -78,18 +78,18 @@ structure IsLoad {X Sig : Type} {n m : Usize}
 
 /-- `P`'s signature is an array of bytes, and its `sign` is `sign_internal`
 over the key's polynomials and `scr` fresh ones, into a zeroed signature. The
-impls take `scr = 2L + K`. -/
+impls take `scr = 2L + 2K`. -/
 structure IsSign {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (K scr : Usize) :
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize) :
     Prop where
   sig : IsBytes P.ParamsInst.utilByteArraySignatureInst
   sign : ∀ sk expanded mu rnd, P.sign () sk expanded mu rnd = do
     let signature ← P.ParamsInst.utilByteArraySignatureInst.zeroed
-    let scratch := Std.Array.repeat scr low.generic.mldsa_poly.MldsaPoly.ZERO
+    let scratch ← mid.mldsa.Polys.new scr
     let e ← mid.mldsa.Polys.polys expanded
-    let (sc, _) ← lift (Std.Array.to_slice_mut scratch)
+    let (sc, _) ← mid.mldsa.Polys.polys_mut scratch
     let (sg, back) ← P.ParamsInst.utilByteArraySignatureInst.coreconvertAsMutSelfSliceU8Inst.as_mut signature
-    let (r, _, sg1) ← mid.mldsa.sign_internal K P.ParamsInst sk e mu rnd sc sg
+    let (r, _, sg1) ← mid.mldsa.sign_internal P.ParamsInst sk e mu rnd sc sg
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | .Continue _ => ok (.Ok (back sg1))
@@ -218,9 +218,9 @@ theorem load44 : IsLoad ops44 := ⟨fun _ _ _ => rfl⟩
 theorem load65 : IsLoad ops65 := ⟨fun _ _ _ => rfl⟩
 theorem load87 : IsLoad ops87 := ⟨fun _ _ _ => rfl⟩
 
-theorem sign44 : IsSign ops44 4#usize 12#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
-theorem sign65 : IsSign ops65 6#usize 16#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
-theorem sign87 : IsSign ops87 8#usize 22#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
+theorem sign44 : IsSign ops44 16#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
+theorem sign65 : IsSign ops65 22#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
+theorem sign87 : IsSign ops87 30#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
 
 theorem oid44 : HasOid p44 rind.der.mlDsa44Oid := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec

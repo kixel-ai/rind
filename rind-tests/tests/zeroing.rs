@@ -51,7 +51,7 @@ use core::ptr;
 use std::alloc::{GlobalAlloc, Layout, System, dealloc};
 
 /// Counts, for [`check_heap_wiped`], the heap blocks each thread holds, and
-/// those a drop under [`check_span_zeroed_on_drop`] frees without wiping.
+/// those a call under [`frees_unwiped`] frees without wiping.
 struct HeapCheck;
 
 thread_local! {
@@ -61,9 +61,9 @@ thread_local! {
     static LIVE: Cell<isize> = const { Cell::new(0) };
     /// Whether a [`check_heap_wiped`] runs.
     static HEAP: Cell<bool> = const { Cell::new(false) };
-    /// Whether a checked value's drop runs.
+    /// Whether a call under [`frees_unwiped`] runs.
     static DROPPING: Cell<bool> = const { Cell::new(false) };
-    /// How many blocks such a drop freed unwiped, and the last one's size.
+    /// How many blocks such a call freed unwiped, and the last one's size.
     static UNWIPED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
 }
 
@@ -111,6 +111,52 @@ fn check_heap_wiped(f: impl FnOnce()) {
     f();
     HEAP.set(false);
     assert_eq!(LIVE.get(), live, "the value leaked heap blocks");
+}
+
+/// Runs `f`, and returns what it returns, how many heap blocks it freed
+/// unwiped, and the last one's size. It sees them only while [`HEAP`] is set.
+fn frees_unwiped<R>(f: impl FnOnce() -> R) -> (R, usize, usize) {
+    UNWIPED.set((0, 0));
+    DROPPING.set(true);
+    let result = f();
+    DROPPING.set(false);
+    let (unwiped, size) = UNWIPED.get();
+    (result, unwiped, size)
+}
+
+/// Runs `op` and checks that it wiped every heap block it freed, and that it
+/// leaves none allocated: what it returns must hold no heap.
+fn check_scratch_wiped<R>(op: impl FnOnce() -> R) -> R {
+    let mut result = None;
+    check_heap_wiped(|| {
+        let (value, unwiped, size) = frees_unwiped(op);
+        assert_eq!(
+            unwiped, 0,
+            "the call freed heap blocks it did not wipe, the last {size} bytes"
+        );
+        result = Some(value);
+    });
+    result.unwrap()
+}
+
+/// [`check_scratch_wiped`] sees scratch freed as it was used, so a clean
+/// result means something. The count is compared, not a panic caught, since
+/// wasm aborts on panic.
+#[test]
+fn detects_unwiped_scratch() {
+    let scratch = |wipe: bool| {
+        // ML-DSA-87's signing scratch, `Polys`: 30 polynomials.
+        let mut polys = std::hint::black_box(vec![[1i32; 256]; 30].into_boxed_slice());
+        if wipe {
+            polys.fill([0; 256]);
+            std::hint::black_box(&mut polys);
+        }
+    };
+    check_heap_wiped(|| {
+        let ((), unwiped, size) = frees_unwiped(|| scratch(false));
+        assert_eq!((unwiped, size), (1, 30 * 1024));
+    });
+    check_scratch_wiped(|| scratch(true));
 }
 
 #[test]
@@ -192,10 +238,13 @@ fn ml_dsa() {
             let signing_key = KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
             check_zeroed_on_drop(Box::pin(signing_key));
         });
-        // Neither signing nor the first (uncached) verification allocates.
+        // Signing keeps its secret polynomials on the heap, and wipes them.
         let before = ALLOCATIONS.get();
-        let signature = key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap();
-        assert_eq!(ALLOCATIONS.get(), before, "signing allocated");
+        let signature =
+            check_scratch_wiped(|| key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap());
+        assert_ne!(ALLOCATIONS.get(), before, "signing scratch left the heap");
+        // The first (uncached) verification allocates nothing.
+        let before = ALLOCATIONS.get();
         let verify = || {
             key.public_key()
                 .verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref())
@@ -603,13 +652,7 @@ fn check_span_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>, at: usize, le
     let addr = Box::into_raw(unsafe { Pin::into_inner_unchecked(value) });
 
     // SAFETY: We obtained `addr` by unwrapping a valid `Box<T>`, so it is aligned and non-null.
-    DROPPING.set(true);
-    UNWIPED.set((0, 0));
-    unsafe {
-        ptr::drop_in_place(addr);
-    }
-    DROPPING.set(false);
-    let (unwiped, size) = UNWIPED.get();
+    let ((), unwiped, size) = frees_unwiped(|| unsafe { ptr::drop_in_place(addr) });
     assert_eq!(
         unwiped, 0,
         "the drop freed heap blocks it did not wipe, the last {size} bytes"
