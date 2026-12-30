@@ -584,7 +584,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       # The two kx-async runners share 64 GiB with mq-async. Budget at most
-      # 27 GiB per Lean job (11 + 4 per build thread, 8 + 6 per replay
+      # 18 GiB per Lean job (6 + 3 per build thread, 8 + 3 per replay
       # worker, 1 + 1 per translation). Hosted jobs size to their own memory.
       - name: Limit concurrent Lean work
         if: runner.environment == 'self-hosted'

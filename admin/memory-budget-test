@@ -227,6 +227,8 @@ except host.Failed as error:
     sys.exit(error.status)
 """
 CAP = 40 * GiB
+# The memory and swap a proof run may use, in GiB.
+SLOT_GIB = sum(map(int, bash("-c", 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; numfmt --from=iec --to-unit=Gi "$mem_max" "$swap_max"').stdout.split()))
 HOUR = 3600
 # For a run that keeps its slot while the clock moves.
 LONG = {"RIND_PROVE_BUDGET_MINUTES": "659"}
@@ -314,7 +316,7 @@ class LeanRun:
 
 
 class Host:
-    def __init__(self, available=200 * GiB, slice_high=None, *, ram=256, cpus=32):
+    def __init__(self, available=200 * GiB, slice_high=None, *, ram=256, cpus=16):
         self.directory = TemporaryDirectory(dir=ROOT / ".tmp")
         self.root = Path(self.directory.name)
         self.cache = self.root / "cache"
@@ -380,18 +382,18 @@ def three_runs():
         fourth.expect_held("lean")
 
 
-def scaled_slots():
+def scaled_slots(ram, cpus, count):
     """Both resources constrain the slot count. Tiny caps isolate the count
-    from the live headroom check. Refill a hole with higher slots occupied."""
-    for ram, cpus, count in ((32, 16, 2), (64, 128, 2), (502, 32, 2), (256, 64, 4), (502, 128, 8), (1024, 256, 8)):
-        with Host(ram * GiB, ram=ram, cpus=cpus) as host:
-            start(host, "lean", "old", cap=GiB)
-            second = start(host, "lean-2", cap=GiB)
-            for n in range(3, count + 1):
-                start(host, f"lean-{n}", cap=GiB)
-            next_run = wait(host, "slots are taken", cap=GiB)
-            second.release()
-            next_run.expect_held("lean-2")
+    from the live headroom check, and a slot takes all the RAM and swap that
+    `sh/memory-cap.sh` lets a run use. Refill a hole with higher slots occupied."""
+    with Host(ram * GiB, ram=ram, cpus=cpus) as host:
+        start(host, "lean", "old", cap=GiB)
+        second = start(host, "lean-2", cap=GiB)
+        for n in range(3, count + 1):
+            start(host, f"lean-{n}", cap=GiB)
+        next_run = wait(host, "slots are taken", cap=GiB)
+        second.release()
+        next_run.expect_held("lean-2")
 
 
 def aggregate_growth():
@@ -413,6 +415,17 @@ def aggregate_growth():
             fourth = wait(host, "110 GiB more, and only 105 GiB is free")
             third.release()
             fourth.expect_held(hole)
+
+
+def growth_past_eight():
+    """The count alone never admits a run whose growth does not fit."""
+    with Host(500 * GiB, ram=502, cpus=128) as host:
+        runs = [start(host, f"lean-{n}" if n > 1 else "lean", used=20 * GiB) for n in range(1, 11)]
+        host.available(250 * GiB)
+        waiting = wait(host, "240 GiB more, and only 219 GiB is free")
+        runs[9].release()
+        runs[8].release()
+        waiting.expect_held("lean-9")
 
 
 def wait_alone():
@@ -674,9 +687,11 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, scaled_slots, aggregate_growth, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
+            *map(pool.submit, (three_runs, aggregate_growth, growth_past_eight, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
                                 budget_during_capture, parallel_cleanup, ignored_term, budget_per_slot, gives_up_waiting, own_status, stopped_proof)),
+            *(pool.submit(scaled_slots, *shape) for shape in ((32, 16, 2), (3 * SLOT_GIB - 1, 128, 2), (3 * SLOT_GIB, 128, 3), (502, 32, 4),
+                                                              (256, 64, 8), (502, 128, 15), (1024, 256, 16))),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the proofs may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

@@ -34,12 +34,14 @@ capped() {
     GITHUB_ACTIONS='' RIND_SUBSHELL_SCOPED='' \
         RIND_SUBSHELL_MEMORY_MAX='' RIND_SUBSHELL_MEMORY_HIGH='' RIND_SUBSHELL_SWAP_MAX='' \
         RIND_SYSTEMD_BUS="$stubs/fake-bus" RUSTC_WORKSPACE_WRAPPER='' \
-        PATH="$stubs/capped" "$bash" "$root/sh/subshell.sh" prove -- admin/prove lean
+        PATH="$stubs/capped" "$bash" "$root/sh/subshell.sh" prove -- admin/prove "$@"
 }
 # Each run names its own unit, so match the varying suffix and then compare the rest exactly.
 units=()
-for _ in 1 2; do
-    actual=$(capped)
+# `--changed` gets a full run's limits, since it can end by deciding every verdict.
+# shellcheck disable=SC2086 # Split the arguments.
+for args in lean 'lean --changed'; do
+    actual=$(capped $args)
     [[ $actual =~ --unit=(rind-prove-[0-9]+-[0-9]+)$'\n' ]] || {
         printf 'sh/subshell.sh prove (capped) named no rind-prove-<pid>-<random> unit:\n%s\n' "$actual" >&2
         exit 1
@@ -47,8 +49,8 @@ for _ in 1 2; do
     unit=${BASH_REMATCH[1]}
     units+=("$unit")
     expected=$(printf '%s\n' systemd-run --user --quiet --scope "--unit=$unit" --slice=background.slice \
-        -p MemoryHigh=32G -p MemoryMax=40G -p MemorySwapMax=8G -- \
-        nix develop .#prove --command admin/prove lean)
+        -p MemoryHigh=24G -p MemoryMax=28G -p MemorySwapMax=4G -- \
+        nix develop .#prove --command admin/prove $args)
     [ "$actual" = "$expected" ] || {
         printf 'sh/subshell.sh prove (capped) printed:\n%s\nexpected:\n%s\n' "$actual" "$expected" >&2
         exit 1
@@ -121,16 +123,16 @@ while IFS='|' read -r when limits; do
     # shellcheck disable=SC2086 # Six words.
     (unset "${!RIND_SUBSHELL_@}" && gate_scope "$when" $limits)
 done <<EOF
-no limits|max max max 40 32 8
-looser memory and tighter swap|113 110 4 40 32 4
-tighter memory and looser swap|20 18 16 20 18 8
-tighter memory and swap|20 18 4 20 18 4
+no limits|max max max 28 24 4
+looser memory and tighter swap|113 110 2 28 24 2
+tighter memory and looser swap|20 18 16 20 18 4
+tighter memory and swap|20 18 2 20 18 2
 EOF
 
 # A kernel without swap accounting still lets us lower the memory limits.
 (
     unset "${!RIND_SUBSHELL_@}"
-    gate_scope "no limits" max max max 40 32 8
+    gate_scope "no limits" max max max 28 24 4
     cd "$stubs/host"
     scope=$PWD/sys/fs/cgroup/quest-gate-1.scope
     rm "$scope/memory.swap.max"
@@ -142,7 +144,7 @@ EOF
         esac
     }
     cap_gate_scope "$PWD"
-    [[ $(<applied) == "MemoryMax=$(numfmt --from=iec 40G)" ]]
+    [[ $(<applied) == "MemoryMax=$(numfmt --from=iec 28G)" ]]
     rm "$scope/memory.max"
     if cap_gate_scope "$PWD"; then exit 1; fi
     echo max >"$scope/memory.max"
