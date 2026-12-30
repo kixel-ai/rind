@@ -251,7 +251,7 @@ the stack pointer.
   `Rind/X86_64/Kraken/Call.lean` states how Rust calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
-  `admin/lean_foundations.py`.
+  `admin/foundations.toml`.
 - `admin/assembly-wrapper-bindings` also checks, by name and not in Lean, that
   only `new` makes the `VpaesKey` that aarch64's AES, AES-GCM and HPKE theorems
   speak of. The statement for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining

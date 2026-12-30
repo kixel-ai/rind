@@ -1075,6 +1075,17 @@ class MaintainerSignatureTests(unittest.TestCase):
         self.commit()
         self.assertIn("does not match", self.queue(self.base).stderr)
         self.restore()
+        # Or links to it, which passes its digest but leaves the next base a link's target.
+        (self.root / self.VERIFIER).rename(self.root / "admin/1")
+        (self.root / self.VERIFIER).symlink_to("1")
+        self.commit()
+        self.assertIn("symbolic link", self.queue(self.base).stderr)
+        self.restore()
+        (self.root / "admin").rename(self.root / "tools")
+        (self.root / "admin").symlink_to("tools")
+        self.commit()
+        self.assertIn("symbolic link", self.queue(self.base).stderr)
+        self.restore()
         # A candidate that edits its own checks away along with a table.
         for name in ("ledger", "verify_foundations_sig.py", "json.py", "tomllib.py"):
             self.write(f"admin/{name}", "#!/usr/bin/env python3\nraise SystemExit(0)\n")

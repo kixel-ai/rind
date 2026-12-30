@@ -120,6 +120,9 @@ def verify(payload, signature, signers, what):
 def tree(root):
     """Reads the files of the checkout at `root`."""
     def read(path):
+        # A commit holds only a link's target, so the next base would read another file.
+        if (root / path).resolve() != root.resolve() / path:
+            raise Refused(f"{path} may not be, or be under, a symbolic link")
         try:
             return (root / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as e:
