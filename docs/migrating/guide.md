@@ -397,7 +397,9 @@ encryption.
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |
 | `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop; `None` for the label is `b""` |
 | `max_plaintext_size(alg)` | `max_message_len()` |
-| `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
+| `key_size_bits()` | `EncryptingKey::modulus_bits()`, through `public_key()` on a `DecryptingKey` |
+| `key_size_bytes()`, `ciphertext_size()`, `min_output_size()` | `EncryptingKey::modulus().len()` |
+| `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
 
 `rsa`'s algorithms, its OAEP ones included, are constants: compare them with

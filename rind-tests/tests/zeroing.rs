@@ -319,9 +319,12 @@ fn mlkem() {
             .decapsulate(&ciphertext);
         check_zeroed_on_drop(Box::pin(decapsulated));
         let seed = key.to_seed().unwrap();
-        check_zeroed_on_drop(Box::pin(
-            DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap(),
-        ));
+        // A key keeps its decoded public key in a block of its own.
+        check_heap_wiped(|| {
+            let key = DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap();
+            check_zeroed_on_drop(Box::pin(key.public_key().clone()));
+            check_zeroed_on_drop(Box::pin(key));
+        });
         check_zeroed_on_drop(Box::pin(seed));
         check_zeroed_on_drop(Box::pin(key));
     }
@@ -334,9 +337,11 @@ fn mlkem() {
     macro_rules! expanded {
         ($($set:ty),*) => {$(
             let bytes = DecapsulationKey::<$set>::generate().unwrap().to_bytes();
-            check_zeroed_on_drop(Box::pin(
-                DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
-            ));
+            check_heap_wiped(|| {
+                check_zeroed_on_drop(Box::pin(
+                    DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
+                ));
+            });
             check_zeroed_on_drop(Box::pin(bytes));
         )*};
     }

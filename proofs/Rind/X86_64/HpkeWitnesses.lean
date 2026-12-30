@@ -561,7 +561,7 @@ private abbrev wingKey : XWing.DecapsulationKey :=
   let zero := Array.repeat 32#usize 0#u8
   let ek : XWing.MlEncapKey := ⟨Array.repeat 1184#usize 0#u8, zero, false, none⟩
   let dk : XWing.MlDecapKey := ⟨Array.repeat 3#usize (Array.repeat 384#usize 0#u8), zero⟩
-  ⟨⟨Array.repeat 4#usize 0#u64, zero, dk⟩, ⟨⟨Array.repeat 1216#usize 0#u8, zero, ek⟩⟩, ⟨zero, 1#u64⟩⟩
+  ⟨⟨Array.repeat 4#usize 0#u64, dk⟩, ⟨⟨Array.repeat 1216#usize 0#u8, zero, ek⟩⟩, ⟨zero, 1#u64⟩⟩
 
 theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
     hypotheses_of% setup.xwing_seed :=

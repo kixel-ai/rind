@@ -252,6 +252,35 @@ impl EncryptingKey {
         ))
     }
 
+    /// The modulus's length in bits.
+    pub fn modulus_bits(&self) -> usize {
+        self.key.modulus_len_bits()
+    }
+
+    /// The modulus as a big-endian unsigned integer, without leading zeros,
+    /// borrowed from the key's PKCS#1 encoding.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn modulus(&self) -> &[u8] {
+        let der = self.as_ref();
+        let [start, end, _, _] = self.key.component_ranges(der.len());
+        &der[start..end]
+    }
+
+    /// The public exponent as a big-endian unsigned integer, without leading
+    /// zeros, borrowed from the key's PKCS#1 encoding.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn exponent(&self) -> &[u8] {
+        let der = self.as_ref();
+        let [_, _, start, end] = self.key.component_ranges(der.len());
+        &der[start..end]
+    }
+
     /// Encodes the key as a `SubjectPublicKeyInfo` naming `rsaEncryption`
     /// with `NULL` parameters.
     pub fn to_spki(&self) -> Spki {
@@ -356,6 +385,14 @@ mod tests {
                     assert!(EncryptingKey::from_pkcs1(algorithm, spki.as_ref()).is_err());
                     assert!(EncryptingKey::from_spki(algorithm, public.as_ref()).is_err());
                     assert_eq!(public.as_ref(), key.public_key().as_ref());
+                    // Its components make the same key.
+                    let (n, e) = (public.modulus(), public.exponent());
+                    assert_eq!(n.len(), public.modulus_bits().div_ceil(8));
+                    assert_ne!(n[0], 0);
+                    assert_eq!(e, [1, 0, 1]);
+                    let components = PublicKeyComponents { n, e };
+                    let same = EncryptingKey::from_components(algorithm, &components).unwrap();
+                    assert_eq!(same.as_ref(), public.as_ref());
                     assert_eq!(public.to_spki().as_ref(), spki.as_ref());
                     let max = public.max_message_len();
                     for (len, label) in [(0, &b""[..]), (1, b"label"), (max, b"")] {

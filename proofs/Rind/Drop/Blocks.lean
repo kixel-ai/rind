@@ -50,7 +50,7 @@ def blocks (rsa : Nat) (e : String) : List Block :=
     ("kem_decapsulation_key_512", [decoded 1704 3072 []]),
     ("kem_decapsulation_key_768", [decoded 2472 6144 []]),
     ("kem_decapsulation_key_1024", [decoded 3240 10240 []]),
-    ("kem_decapsulation_key_xwing", [decoded 3752 6144 []]),
+    ("kem_decapsulation_key_xwing", [decoded 3720 6144 []]),
     ("box_encapsulation_key_ml_kem512", boxed 848 fun b => [decoded 832 3072 b]),
     ("box_encapsulation_key_ml_kem768", boxed 1232 fun b => [decoded 1216 6144 b]),
     ("box_encapsulation_key_ml_kem1024", boxed 1616 fun b => [decoded 1600 10240 b]),
@@ -58,7 +58,7 @@ def blocks (rsa : Nat) (e : String) : List Block :=
     ("box_decapsulation_key_ml_kem512", boxed 1720 fun b => [decoded 1704 3072 b]),
     ("box_decapsulation_key_ml_kem768", boxed 2488 fun b => [decoded 2472 6144 b]),
     ("box_decapsulation_key_ml_kem1024", boxed 3256 fun b => [decoded 3240 10240 b]),
-    ("box_decapsulation_key_xwing", boxed 3768 fun b => [decoded 3752 6144 b])]
+    ("box_decapsulation_key_xwing", boxed 3736 fun b => [decoded 3720 6144 b])]
   (table.lookup e).getD []
 
 end Rind.Drop

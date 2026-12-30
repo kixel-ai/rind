@@ -51,10 +51,10 @@ input returns an error, never a panic (which Lean proves of the entry points
 [Panic freedom](../../proofs/docs/panic-freedom.md#panic-freedom) lists), and its cost is
 bounded by design;
 secret-dependent code runs in constant time; and a key type wipes its whole
-value on drop, with keyed state and heap scratch derived from a private key
-([Wiping keys](../../README.md#wiping-keys)). Wiping is a
+value on drop, with keyed state, RSA-OAEP plaintexts, and heap scratch derived
+from a private key ([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
-dump; it does not wipe digest contexts, bulk decrypted messages, or stack
+dump; it does not wipe digest contexts, other decrypted messages, or stack
 temporaries.
 
 Outside the model:
