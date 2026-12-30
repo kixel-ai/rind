@@ -46,6 +46,35 @@ impl ParameterSet for MlDsa87 {
     };
 }
 
+/// An ML-DSA context string, whose length FIPS 204 limits to 255 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Context<'a>(&'a [u8]);
+
+impl<'a> Context<'a> {
+    /// The empty context used by TLS and X.509.
+    pub const EMPTY: Self = Self(&[]);
+
+    /// Makes a context string, refusing one longer than FIPS 204 permits.
+    pub const fn new(bytes: &'a [u8]) -> Result<Self, Error> {
+        if bytes.len() > 255 {
+            Err(Error::WrongLength)
+        } else {
+            Ok(Self(bytes))
+        }
+    }
+
+    /// Returns the context string's bytes.
+    pub const fn as_bytes(&self) -> &'a [u8] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for Context<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.0
+    }
+}
+
 /// An ML-DSA parameter set's name and its OID (RFC 9881).
 #[doc(hidden)]
 #[derive(Clone, Copy)]
@@ -93,22 +122,22 @@ impl<P: ParameterSet> PublicKey<P> {
 
     /// Verifies `signature` over `message` and `context`: pure ML-DSA (FIPS
     /// 204's `ML-DSA.Verify`). TLS and X.509 sign with the empty context.
-    ///
-    /// A `context` over 255 bytes verifies nothing, so it fails as a bad
-    /// signature does.
-    pub fn verify(&self, context: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
-        self.0.verify(context, message, signature)
+    pub fn verify(
+        &self,
+        context: Context<'_>,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        self.0.verify(context.as_bytes(), message, signature)
     }
 
     /// Begins verifying a message under `context` that arrives in pieces,
     /// as [`Self::verify`] verifies one whole.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn verifier(&self, context: &[u8]) -> Result<Verifier<'_, P>, Error> {
-        Ok(Verifier {
+    pub fn verifier(&self, context: Context<'_>) -> Verifier<'_, P> {
+        Verifier {
             key: self,
-            hasher: self.0.hasher(context)?,
-        })
+            hasher: self.0.hasher_validated(context.as_bytes()),
+        }
     }
 }
 
@@ -281,21 +310,17 @@ impl<P: ParameterSet> KeyPair<P> {
 
     /// Signs `message` under `context`, with fresh randomness from the
     /// system random source. TLS and X.509 sign with the empty context.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<Signature<P>, Error> {
-        Ok(Signature(self.pair.sign(context, message)?))
+    pub fn sign(&self, context: Context<'_>, message: &[u8]) -> Result<Signature<P>, Error> {
+        Ok(Signature(self.pair.sign(context.as_bytes(), message)?))
     }
 
     /// Begins signing a message under `context` that arrives in pieces, as
     /// [`Self::sign`] signs one whole.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn signer(&self, context: &[u8]) -> Result<Signer<'_, P>, Error> {
-        Ok(Signer {
+    pub fn signer(&self, context: Context<'_>) -> Signer<'_, P> {
+        Signer {
             key: self,
-            hasher: self.public.0.hasher(context)?,
-        })
+            hasher: self.public.0.hasher_validated(context.as_bytes()),
+        }
     }
 }
 

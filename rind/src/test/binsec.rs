@@ -507,7 +507,7 @@ fn mldsa<P: crate::ml_dsa::ParameterSet>() {
 
     checked(|| {
         let key = KeyPair::<P>::from_seed(&secret::<32>(1)).unwrap();
-        black_box(key.sign(&[], &[2; 40]).is_ok());
+        black_box(key.sign(Context::EMPTY, &[2; 40]).is_ok());
     });
 }
 

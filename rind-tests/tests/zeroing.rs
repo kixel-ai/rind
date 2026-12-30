@@ -194,11 +194,11 @@ fn ml_dsa() {
         });
         // Neither signing nor the first (uncached) verification allocates.
         let before = ALLOCATIONS.get();
-        let signature = key.sign(b"", b"message").unwrap();
+        let signature = key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap();
         assert_eq!(ALLOCATIONS.get(), before, "signing allocated");
         let verify = || {
             key.public_key()
-                .verify(b"", b"message", signature.as_ref())
+                .verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref())
                 .unwrap()
         };
         verify();

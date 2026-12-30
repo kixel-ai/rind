@@ -6,7 +6,7 @@ Eliminate silent `(message, label)` / `(ciphertext, label)` argument swaps on RS
 
 - Add a typed `rsa::OaepLabel<'a>(&'a [u8])` (`OaepLabel::EMPTY`, infallible `const fn new(&'a [u8]) -> Self`, `as_bytes(&self) -> &'a [u8]`, `AsRef<[u8]>`, `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq`) and update `rsa::EncryptingKey::encrypt(&self, message: &[u8], label: OaepLabel<'_>)` and `rsa::DecryptingKey::decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>)` to take `OaepLabel<'_>` instead of a raw `&[u8]`. Today `encrypt`/`decrypt` take two consecutive `&[u8]` slices in the opposite order from `aead` (`aad, in_out`), `hpke` (`aad, in_out`), and `ml_dsa` (`context, message`), so swapping `(label, message)` compiles and silently encrypts the label (often `b""`) while hashing the plaintext as the OAEP label.
 - Add `#[must_use]` to the remaining security-critical streaming types, non-`Result` outputs, and unique-nonce wrappers not covered by hpke-typing-and-must-use, [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), or [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md):
-  - `ml_dsa::Signer<'_, P>` and `ml_dsa::Verifier<'_, P>` (`rind/src/high/signature/ml_dsa.rs`) — dropping a `Verifier` after `.update()` silently skips verification, and once [ml-dsa-typed-context](/quest/m4/api-cleanup/ml-dsa-typed-context.md) makes `PublicKey::verifier` infallible, dropping its return value would not even warn via `Result`.
+  - `ml_dsa::Signer<'_, P>` and `ml_dsa::Verifier<'_, P>` (`rind/src/high/signature/ml_dsa.rs`) — dropping a `Verifier` after `.update()` silently skips verification, and once the typed context cleanup makes `PublicKey::verifier` infallible, dropping its return value would not even warn via `Result`.
   - `aead::quic::HeaderProtectionKey::mask` (`rind/src/aead/quic.rs`), `kem::Ciphertext<A>` (`rind/src/high/kem.rs`), `rsa::Ciphertext` and `rsa::Plaintext` (`rind/src/high/oaep.rs`), `aead::RandomNonce`, `aead::Nonce`, `aead::gcm::Iv<'_>`, and `cipher::CbcIv`.
 
 All workspace callers, adapters, rustdoc examples, `docs/migrating/guide.md`, and RSA-OAEP Lean proofs pass.
@@ -36,7 +36,3 @@ Implementation steps:
 ## Hosts
 
 - linux - Aeneas extraction, Lean proof checking, and `admin/ctgrind` run on Linux (`azure-x64` or `azure-arm`)
-
-## Related
-
-- [Type ml_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - sibling typed-context pattern whose infallible `verifier(context)` relies on `#[must_use]` on `ml_dsa::Verifier`

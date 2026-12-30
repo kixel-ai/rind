@@ -124,6 +124,7 @@ theorem api_sign_spec {X : Type} {n m s : Usize}
     (hmid : mid.mldsa.KeyPair.sign P.midmldsaOperationsInst kp.pair ctx msg ⦃ r => R r ⦄) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ r => R r ⦄ := by
   unfold high.signature.ml_dsa.KeyPair.sign
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   refine WP.spec_bind hmid fun r hr => ?_
   rcases r with sg | err <;> simpa [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] using hr
@@ -340,6 +341,7 @@ theorem api_sign_returns {X : Type} {n m s : Usize}
     (hmid : mid.mldsa.KeyPair.sign P.midmldsaOperationsInst kp.pair ctx msg ⦃ r => R r ⦄div) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ r => R r ⦄div := by
   unfold high.signature.ml_dsa.KeyPair.sign
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   refine WP.dspec_bind hmid fun r hr => ?_
   rcases r with sg | err <;> simpa [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] using hr

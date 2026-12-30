@@ -56,7 +56,6 @@ import all Rind.X86_64.FunsExternal
 #check_witness rind.x86_64.MlDsaLoad.from_secret_key_65_returns using rind.x86_64.witness.dsa.fromSecret65
 #check_witness rind.x86_64.MlDsaLoad.from_secret_key_87_returns using rind.x86_64.witness.dsa.fromSecret87
 #check_witness rind.x86_64.MlDsaLoad.keyGen_loads using rind.x86_64.witness.dsa.loadsKey
-#check_witness rind.x86_64.MlDsaStream.wrong_length using rind.x86_64.witness.dsa.wrongLength
 #check_witness rind.x86_64.MlDsaStream.sign_mu using rind.x86_64.witness.dsa.streamSign
 #check_witness rind.x86_64.MlDsaStream.verify_mu using rind.x86_64.witness.dsa.streamVerify
 #check_witness rind.x86_64.MlDsaStream.sign_eq using rind.x86_64.witness.dsa.streamSignEq
@@ -113,3 +112,5 @@ import all Rind.X86_64.FunsExternal
 #check_witness rind.x86_64.mldsa44_from_pkcs8_panic_free using rind.x86_64.witness.dsa.pkcs44
 #check_witness rind.x86_64.mldsa65_from_pkcs8_panic_free using rind.x86_64.witness.dsa.pkcs65
 #check_witness rind.x86_64.mldsa87_from_pkcs8_panic_free using rind.x86_64.witness.dsa.pkcs87
+
+#check_witness rind.x86_64.MlDsaApi.context_new_spec using rind.x86_64.witness.dsa.contextNew

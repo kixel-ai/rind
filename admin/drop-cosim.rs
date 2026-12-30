@@ -329,16 +329,16 @@ fn rsa() -> rind::rsa::KeyPair {
 /// ML-DSA key pairs: fresh, after signing (a secret expansion), and after
 /// two verifications (a cached public expansion too).
 fn ml_dsa<P: rind::ml_dsa::ParameterSet>() -> [rind::ml_dsa::KeyPair<P>; 3] {
-    use rind::ml_dsa::KeyPair;
+    use rind::ml_dsa::{Context, KeyPair};
     let fresh = KeyPair::<P>::generate().unwrap();
     let signed = KeyPair::<P>::generate().unwrap();
-    let _ = signed.sign(b"", b"message").unwrap();
+    let _ = signed.sign(Context::EMPTY, b"message").unwrap();
     let verified = KeyPair::<P>::generate().unwrap();
-    let signature = verified.sign(b"", b"message").unwrap();
+    let signature = verified.sign(Context::EMPTY, b"message").unwrap();
     for _ in 0..2 {
         verified
             .public_key()
-            .verify(b"", b"message", signature.as_ref())
+            .verify(Context::EMPTY, b"message", signature.as_ref())
             .unwrap();
     }
     [fresh, signed, verified]

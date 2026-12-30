@@ -318,8 +318,8 @@ impl<P: Params> PublicKey<P> {
 
     /// Begins hashing a message to sign or verify under this key and
     /// `context`.
-    pub(crate) fn hasher(&self, context: &[u8]) -> Result<MuHasher, Error> {
-        MuHasher::new(&self.key.tr, context)
+    pub(crate) fn hasher_validated(&self, context: &[u8]) -> MuHasher {
+        MuHasher::new_validated(&self.key.tr, context)
     }
 
     /// Frees the expansion its verifications kept, so that wiping its value
@@ -336,7 +336,7 @@ impl<P: Params> PublicKey<P> {
 
 impl<P: Operations> PublicKey<P> {
     /// Verifies `signature` over the message `hasher` hashed, which
-    /// [`Self::hasher`] began.
+    /// [`Self::hasher_validated`] began.
     pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
         self.key
             .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
@@ -559,12 +559,25 @@ impl MuHasher {
     /// Absorbs `tr || 0 || len(context) || context`. A context is at most
     /// 255 bytes.
     fn new(tr: &[u8; TR_LEN], context: &[u8]) -> Result<Self, Error> {
-        let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+        if context.len() > 255 {
+            return Err(Error::WrongLength);
+        }
+        Ok(Self::new_validated(tr, context))
+    }
+
+    /// Absorbs a context whose length has already been checked by the public
+    /// ML-DSA `Context` type.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the caller supplies a context validated to at most 255 bytes"
+    )]
+    pub(crate) fn new_validated(tr: &[u8; TR_LEN], context: &[u8]) -> Self {
+        let context_len = context.len() as u8;
         let mut sponge = Shake256Sponge::new();
         sponge.absorb(tr);
         sponge.absorb(&[0, context_len]);
         sponge.absorb(context);
-        Ok(Self(sponge))
+        Self(sponge)
     }
 
     /// Absorbs the message's next bytes.
@@ -2259,7 +2272,7 @@ mod tests {
             // A message hashed in pieces, across the rate's block bounds,
             // signs and verifies as it does whole.
             let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
-            let mut hasher = public_key.hasher(b"context").unwrap();
+            let mut hasher = MuHasher::new(&public_key.key.tr, b"context").unwrap();
             for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
                 hasher.update(chunk);
             }
@@ -2271,7 +2284,10 @@ mod tests {
             public_key
                 .verify_hashed(&hasher, streamed.as_ref())
                 .unwrap();
-            assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
+            assert_eq!(
+                MuHasher::new(&public_key.key.tr, &[0; 256]).err(),
+                Some(Error::WrongLength)
+            );
 
             // A signature refused by its encoding, however often, is no use
             // of the expansion: `unreachable!` shows the cache still unused.

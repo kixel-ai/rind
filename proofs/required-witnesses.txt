@@ -34,6 +34,7 @@ Rind.X86_64.Vpaes.transform_decode
 Rind.X86_64.Vpaes.transform_encode
 Rind.X86_64.Vpaes.transform_inverse
 Rind.X86_64.Vpaes.transform_spec
+rind.aarch64.MlDsaApi.context_new_spec
 rind.aarch64.MlDsaCt.pointwise_acc_l4_ct
 rind.aarch64.MlDsaCt.pointwise_acc_l5_ct
 rind.aarch64.MlDsaCt.pointwise_acc_l7_ct
@@ -70,7 +71,6 @@ rind.aarch64.MlDsaStream.sign_eq
 rind.aarch64.MlDsaStream.sign_mu
 rind.aarch64.MlDsaStream.verify_eq
 rind.aarch64.MlDsaStream.verify_mu
-rind.aarch64.MlDsaStream.wrong_length
 rind.aarch64.MlDsaVerifyFips.verify_internal_44
 rind.aarch64.MlDsaVerifyFips.verify_internal_44_returns
 rind.aarch64.MlDsaVerifyFips.verify_internal_65
@@ -466,6 +466,7 @@ rind.aarch64.x25519_pkcs8_panic_free
 rind.aarch64.xwing_ciphertext_new_panic_free
 rind.aarch64.xwing_decapsulate_panic_free
 rind.aarch64.xwing_encapsulation_key_new_panic_free
+rind.armv7.MlDsaApi.context_new_spec
 rind.armv7.MlDsaKeygen.keygen_44
 rind.armv7.MlDsaKeygen.keygen_65
 rind.armv7.MlDsaKeygen.keygen_87
@@ -494,7 +495,6 @@ rind.armv7.MlDsaStream.sign_eq
 rind.armv7.MlDsaStream.sign_mu
 rind.armv7.MlDsaStream.verify_eq
 rind.armv7.MlDsaStream.verify_mu
-rind.armv7.MlDsaStream.wrong_length
 rind.armv7.MlDsaVerifyFips.verify_internal_44
 rind.armv7.MlDsaVerifyFips.verify_internal_44_returns
 rind.armv7.MlDsaVerifyFips.verify_internal_65
@@ -948,6 +948,7 @@ rind.mcu.rsa_signature_from_pkcs1_spec
 rind.mcu.rsa_signature_from_spki_panic_free
 rind.mcu.rsa_signature_from_spki_spec
 rind.mcu.rsa_spki_verify_panic_free
+rind.portable.MlDsaApi.context_new_spec
 rind.portable.MlDsaKeygen.keygen_44
 rind.portable.MlDsaKeygen.keygen_65
 rind.portable.MlDsaKeygen.keygen_87
@@ -976,7 +977,6 @@ rind.portable.MlDsaStream.sign_eq
 rind.portable.MlDsaStream.sign_mu
 rind.portable.MlDsaStream.verify_eq
 rind.portable.MlDsaStream.verify_mu
-rind.portable.MlDsaStream.wrong_length
 rind.portable.MlDsaVerifyFips.verify_internal_44
 rind.portable.MlDsaVerifyFips.verify_internal_44_returns
 rind.portable.MlDsaVerifyFips.verify_internal_65
@@ -1091,6 +1091,7 @@ rind.portable.x25519_agree_panic_free
 rind.portable.x25519_from_scalar_panic_free
 rind.portable.x25519_pkcs8_panic_free
 rind.portable.xwing_ciphertext_new_panic_free
+rind.x86_64.MlDsaApi.context_new_spec
 rind.x86_64.MlDsaCt.intt_ct
 rind.x86_64.MlDsaCt.ntt_ct
 rind.x86_64.MlDsaCt.pointwise_acc_l4_ct
@@ -1147,7 +1148,6 @@ rind.x86_64.MlDsaStream.sign_eq
 rind.x86_64.MlDsaStream.sign_mu
 rind.x86_64.MlDsaStream.verify_eq
 rind.x86_64.MlDsaStream.verify_mu
-rind.x86_64.MlDsaStream.wrong_length
 rind.x86_64.MlDsaVerifyFips.verify_internal_44
 rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns
 rind.x86_64.MlDsaVerifyFips.verify_internal_65

@@ -112,6 +112,7 @@ impl PqdsaVerificationAlgorithm {
         context: &[u8],
         signature: &[u8],
     ) -> Result<(), Unspecified> {
+        let context = ml_dsa::Context::new(context).map_err(unspecified)?;
         // A key of another parameter set, or another algorithm, verifies
         // nothing here.
         match (self.id, key) {
@@ -354,6 +355,7 @@ impl PqdsaKeyPair {
         context: &[u8],
         signature: &mut [u8],
     ) -> Result<usize, Unspecified> {
+        let context = ml_dsa::Context::new(context).map_err(unspecified)?;
         let len = self.algorithm.signature_len();
         let out = signature.get_mut(..len).ok_or(Unspecified)?;
         with_key!(&self.key, k => {

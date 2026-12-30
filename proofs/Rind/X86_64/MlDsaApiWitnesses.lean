@@ -84,7 +84,7 @@ theorem verifyReturns44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
 theorem streamSafe44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa44_stream_verify_panic_free := by
   obtain ⟨key, hk, ho⟩ := publicKey .s44
-  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, trivial⟩
+  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, by decide, trivial⟩
 
 theorem spki65 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaSpki.from_spki_65 :=
   ⟨h, he, empty, trivial⟩
@@ -139,7 +139,7 @@ theorem verifyReturns65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
 theorem streamSafe65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa65_stream_verify_panic_free := by
   obtain ⟨key, hk, ho⟩ := publicKey .s65
-  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, trivial⟩
+  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, by decide, trivial⟩
 
 theorem spki87 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaSpki.from_spki_87 :=
   ⟨h, he, empty, trivial⟩
@@ -194,7 +194,7 @@ theorem verifyReturns87 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
 theorem streamSafe87 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa87_stream_verify_panic_free := by
   obtain ⟨key, hk, ho⟩ := publicKey .s87
-  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, trivial⟩
+  exact ⟨h, hm, he, key, hk.2.1, ho, empty, [], empty, by decide, trivial⟩
 
 theorem newKey44 (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaApi.new_44 :=
   ⟨h, he, empty, trivial⟩
@@ -244,10 +244,8 @@ theorem streamEq (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaStream.
   obtain ⟨key, hk, _⟩ := publicKey .s44
   exact ⟨.s44, key, empty, [], empty, h, he, hk.2.1, empty, rfl, by decide, trivial⟩
 
-theorem wrongLength (h : RunsSha3) : hypotheses_of% MlDsaStream.wrong_length := by
-  obtain ⟨key, _, _⟩ := publicKey .s44
-  exact ⟨_, _, _, _, p44, ⟨⟨none, Array.repeat 2560#usize 0#u8, none⟩, key⟩, key,
-    (Array.repeat 256#usize 0#u8).to_slice, h, by simp [Slice.length], trivial⟩
+theorem contextNew : hypotheses_of% MlDsaApi.context_new_spec :=
+  ⟨empty, trivial⟩
 
 
 attribute [local irreducible] keyGenInternal

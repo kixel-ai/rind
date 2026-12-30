@@ -1292,13 +1292,17 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         }
 
         for test in group.tests.iter().filter(|test| test.pure()) {
-            let result = match &key {
-                Ok(key) => key.verify(&test.ctx, &test.msg, &test.sig),
-                Err(e) => Err(*e),
+            let result = match (&key, ml_dsa::Context::new(&test.ctx)) {
+                (Ok(key), Ok(context)) => key.verify(context, &test.msg, &test.sig),
+                (Ok(_), Err(error)) => Err(error),
+                (Err(e), _) => Err(*e),
             };
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => {}
-                (ExpectedResult::Invalid, Err(Error::BadSignature | Error::KeyRejected(_))) => {}
+                (
+                    ExpectedResult::Invalid,
+                    Err(Error::BadSignature | Error::KeyRejected(_) | Error::WrongLength),
+                ) => {}
                 (expected, result) => {
                     panic!("tcId {}: expected {expected:?} got {result:?}", test.id)
                 }
@@ -1334,21 +1338,20 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         for test in group.tests.iter().filter(|test| test.pure()) {
             // Signing is hedged, so check that the signature verifies rather
             // than its bytes.
+            let context = ml_dsa::Context::new(&test.ctx).ok();
             if test.has("InvalidContext") {
-                assert_eq!(
-                    key.sign(&test.ctx, &test.msg).err(),
-                    Some(Error::WrongLength),
-                    "tcId {}",
-                    test.id
-                );
-            } else {
-                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                assert_eq!(context, None, "tcId {}", test.id);
+            } else if let Some(context) = context {
+                let signature = key.sign(context, &test.msg).unwrap();
                 verifier
-                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .verify(context, &test.msg, signature.as_ref())
                     .unwrap();
             }
+            let result = context.map_or(Err(Error::WrongLength), |context| {
+                verifier.verify(context, &test.msg, &test.sig)
+            });
             assert_eq!(
-                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                result.is_ok(),
                 test.result == ExpectedResult::Valid,
                 "tcId {}",
                 test.id
@@ -1376,21 +1379,21 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         // It signs from that form what its public key verifies.
         let verifier = ml_dsa::PublicKey::<P>::new(&public_key).unwrap();
         for test in group.tests.iter().filter(|test| test.pure()) {
+            let context = ml_dsa::Context::new(&test.ctx).ok();
             if test.has("InvalidContext") {
-                assert_eq!(
-                    key.sign(&test.ctx, &test.msg).err(),
-                    Some(Error::WrongLength),
-                    "tcId {}",
-                    test.id
-                );
+                assert_eq!(context, None, "tcId {}", test.id);
             } else {
-                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                let context = context.unwrap();
+                let signature = key.sign(context, &test.msg).unwrap();
                 verifier
-                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .verify(context, &test.msg, signature.as_ref())
                     .unwrap();
             }
+            let result = context.map_or(Err(Error::WrongLength), |context| {
+                verifier.verify(context, &test.msg, &test.sig)
+            });
             assert_eq!(
-                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                result.is_ok(),
                 test.result == ExpectedResult::Valid,
                 "tcId {}",
                 test.id

@@ -493,20 +493,32 @@ pub mod ed25519 {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
-/// use rind::ml_dsa::{KeyPair, MlDsa65, PublicKey};
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 ///
 /// let key_pair = KeyPair::<MlDsa65>::generate()?;
-/// let signature = key_pair.sign(b"", b"hello")?;
+/// let signature = key_pair.sign(Context::EMPTY, b"hello")?;
 ///
 /// let public_key = PublicKey::<MlDsa65>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"", b"hello", signature.as_ref())?;
+/// public_key.verify(Context::EMPTY, b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The context is a distinct type, so swapping it with the message is a
+/// compile-time error.
+///
+/// ```compile_fail
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65};
+/// let key_pair = KeyPair::<MlDsa65>::generate()?;
+/// key_pair.sign(b"hello", Context::EMPTY)?;
 /// # Ok(())
 /// # }
 /// ```
 #[cfg(feature = "ml-dsa")]
 pub mod ml_dsa {
     pub use crate::high::signature::ml_dsa::{
-        KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
+        Context, KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
     };
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }

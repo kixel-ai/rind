@@ -322,13 +322,16 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     // Signing is hedged, so even under one key its randomness varies: every
     // block it frees must be wiped.
     for key in &keys {
-        assert_zeroed("ML-DSA signing", || key.sign(b"", b"message").unwrap());
+        assert_zeroed("ML-DSA signing", || {
+            key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap()
+        });
 
         // A fresh verifier streams the matrix. A second use can cache it,
         // so measure only the first verification on this key.
-        let signature = key.sign(b"", b"message").unwrap();
+        let signature = key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap();
         let public = rind::ml_dsa::PublicKey::<P>::new(key.public_key().as_ref()).unwrap();
-        let (result, blocks) = freed(|| public.verify(b"", b"message", signature.as_ref()));
+        let (result, blocks) =
+            freed(|| public.verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref()));
         result.unwrap();
         assert!(blocks.is_empty(), "uncached ML-DSA freed heap scratch");
     }

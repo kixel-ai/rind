@@ -442,10 +442,12 @@ fn ml_dsa_encodings() {
             rejected(PublicKey::<P>::from_spki(other_spki)),
             KeyFormatError::MismatchedSpkiAlgorithm.into()
         );
-        let signature = pair.sign(b"", b"message").unwrap();
-        parsed.verify(b"", b"message", signature.as_ref()).unwrap();
+        let signature = pair.sign(ml_dsa::Context::EMPTY, b"message").unwrap();
+        parsed
+            .verify(ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+            .unwrap();
         assert_eq!(
-            parsed.verify(b"", b"other", signature.as_ref()),
+            parsed.verify(ml_dsa::Context::EMPTY, b"other", signature.as_ref()),
             Err(Error::BadSignature)
         );
     }
