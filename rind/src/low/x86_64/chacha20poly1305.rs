@@ -3,7 +3,7 @@
 //! ChaCha20-Poly1305 in one pass: pyca/verified-garbage's AVX-512 IFMA
 //! routines, imported by `admin/import-vg`, run at the lengths
 //! `cpu::runs_vg` selects on CPUs with AVX-512 IFMA. Short messages use
-//! the faster AVX2 routines on Intel, Zen 4, and Zen 5.
+//! the faster AVX2 routines on Intel and Zen 4.
 //! Where the selector declines IFMA, rind uses its structured copies of
 //! aws-lc's `chacha20_poly1305_x86_64`, written by
 //! `admin/chacha20poly1305-x86/generate`. It runs `seal_avx2` and

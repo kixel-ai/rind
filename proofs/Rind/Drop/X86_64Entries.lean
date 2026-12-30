@@ -54,13 +54,8 @@ def entries : List Entry :=
    "box_encapsulation_key_xwing", "box_decapsulation_key_ml_kem512", "box_decapsulation_key_ml_kem768",
    "box_decapsulation_key_ml_kem1024", "box_decapsulation_key_xwing"].map fun e => ⟨e, e⟩
 
-/-- What the value of an entry is. An AES-GCM key has a block of powers where
-its first byte is zero, byte 448 is 5 and byte 384 is not zero. -/
-def shape (e : String) (size : Nat) : Shape :=
-  { size
-    blocks := blocks [{ base := [392], size := .const 1088, align := 64
-                        tags := [{ off := 0, k := 0, is := true }, { off := 448, k := 5, is := true },
-                          { off := 384, k := 0, is := false }] }] 13040 e }
+/-- What the value of an entry is. -/
+def shape (e : String) (size : Nat) : Shape := { size, blocks := blocks 13040 e }
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do

@@ -68,8 +68,8 @@ macOS and the `x86_64` iOS simulator are untested.
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
   [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
-  Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
-  its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
+  Arrow Lake, X25519 runs [verified-garbage]'s AVX-512 IFMA routine re-encoded
+  for it, except on macOS. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
@@ -80,9 +80,7 @@ macOS and the `x86_64` iOS simulator are untested.
   For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](https://github.com/kixel-ai/rind/pull/1727),
-  so the exception is limited to 44h. On AMD's Zen 5,
-  AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages. With
+  so the exception is limited to 44h. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
   [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while

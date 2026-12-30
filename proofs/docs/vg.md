@@ -17,8 +17,7 @@ only output words from final memory. Their cleanup proofs need no FFDH proofs.
 `admin/import-vg-models` follows these imports and the internal proofs back
 to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
-and its taint proof, removes the SM4-GCM sections from x86_64's
-AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
+and its taint proof, and uses ML-KEM's existing vector load lemma in place of
 RC4's. It also leaves out the modules and declarations no kept proof uses,
 which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
 a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
@@ -27,8 +26,8 @@ have their own proofs. Each `rind.vg.Source` includes a kernel-checked
 equality between its code and the lookup by symbol in the list that
 `vg-print` consumes. This checks even distinctions the printer loses,
 such as grouping instructions into blocks. `Rind/VgAvxIfma.lean` supplies
-the checked X25519 exchange to the re-encoding proof and binds both AVX-IFMA
-routines to the VEX list. The `Vg*Ct.lean` theorems project the constant-time
+the checked X25519 exchange to the re-encoding proof and binds the AVX-IFMA
+routine to the VEX list. The `Vg*Ct.lean` theorems project the constant-time
 proofs at the stated contracts, and `Rind/X86_64/VgMlKem768Scrub.lean` the
 scratch and register guarantees of ML-KEM-768’s `VerifiedScrubbed` proofs. Each constant-time theorem's
 hypothesis witness pairs a run from the registration's non-vacuity proof with
@@ -467,7 +466,7 @@ variant, which add the clearing of the routines' stack and registers to
 ## The AVX-IFMA re-encoding
 
 On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
-exchange and Ed25519 verification as `admin/avx-ifma` re-encodes them with VEX,
+exchange as `admin/avx-ifma` re-encodes it with VEX,
 in `low::x86_64::avx_ifma`. `verified-garbage/AvxIfma/` proves that the exchange
 meets VG's `exchangeContract`, both its result and its constant time, from VG's
 theorem about its own code.
@@ -477,11 +476,10 @@ theorem about its own code.
 - A checker run by Lean's kernel compares the two programs, and `Sim.lean` proves
   that code it accepts simulates VG's. The runs end alike but for the vector
   registers and the frame's bytes, which the contract does not read.
-- The exchange needs 120 bytes of stack where VG's needs 24. Ed25519
-  verification needs no moved registers, so its program is VG's.
+- The exchange needs 120 bytes of stack where VG's needs 24.
 - `admin/vg-bytes --vex-progs` checks that the assembly is what `vg-print` prints
-  of the proven programs. The model of `vpmadd52luq` and `vpmadd52huq` is
+  of the proven program. The model of `vpmadd52luq` and `vpmadd52huq` is
   trusted, and the cosimulation checks their VEX forms on the CPU.
 
-`Rind/X86_64/AvxIfmaCurve25519.lean` restates both theorems for the wrappers. The
+`Rind/X86_64/AvxIfmaCurve25519.lean` restates the theorem for the wrapper. The
 result rests on VG's unaudited models, so it earns a ?.

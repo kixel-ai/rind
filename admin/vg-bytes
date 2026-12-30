@@ -742,14 +742,13 @@ def check_vex(a, text, rind_statics, vg_statics, bound, checked):
     functions' lines and instructions, padding dropped."""
     vex = read_printed(a.vex_progs)
     ours = {}
-    check_roots(["vg_x25519_exchange_ifma", "vg_ed25519_verify_avx2_ifma"], vex)
+    check_roots(["vg_x25519_exchange_ifma"], vex)
     for name, lines in vex.items():
         if name not in text:
             fail(f"vg-print x86_64-vex's {name} is not a routine of VG's text")
         if lines != as_printed(text[name], lines):
             ours[name] = lines
-    # And each that calls one of rind's, as `vg_ed25519_verify_avx2_ifma`,
-    # VG's text calling rind's `vg_ed25519_verify_equation_ifma`.
+    # And each that calls one of rind's.
     grew = True
     while grew:
         grew = False

@@ -63,8 +63,8 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
-    "VerifiedGarbage.Spec.Gcm.Contiguous",
-    "VerifiedGarbage.Spec.Gcm.Prepared",
+    # GHASH, which Rind.VgGcm proves is Vale's.
+    "VerifiedGarbage.Spec.Gcm",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # The memory model's lemmas, which rind's proofs of its copies of
@@ -130,8 +130,9 @@ ROOTS = [
     # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
     # (`Prog`) of `vg_x25519_exchange_ifma` and `vg_ed25519_verify_avx2_ifma`
     # as VG registers them, the function as emitted with its cleanup, from
-    # VG's `Impl/`, which `admin/avx-ifma/convert.py` re-encodes for AVX-IFMA
-    # and proofs/verified-garbage/AvxIfma proves computes as VG's does.
+    # VG's `Impl/`. `admin/avx-ifma/convert.py` re-encodes the first for
+    # AVX-IFMA and proofs/verified-garbage/AvxIfma proves that computes as
+    # VG's does.
     "VerifiedGarbage.Impl.Xdh.X86_64",
     "VerifiedGarbage.Impl.X25519.X86_64.Ifma",
     "VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage",
@@ -306,7 +307,6 @@ def internal_roots():
 # HMAC and PBKDF2 each share one implementation across their hash variants.
 REGISTRATIONS = {
     "aes_ctr": "AesCtr",
-    "aes_gcm": "AesGcm",
     "chacha20_init": "ChaCha20",
     "chacha20_apply": "ChaCha20",
     "chacha20_poly1305": "ChaCha20Poly1305",
@@ -502,15 +502,9 @@ def prune(module, data):
         replace(r"^An implementation also gives the residue analyses(?s:.*?)(?=^-/)")
         replace(r"^/-- `vg_aes_ocb_init`(?s:.*?)\n\n")
     # The streaming CMAC proof supplied only two byte-list lemmas to GCM.
-    if module.startswith("VerifiedGarbage.Proof.AesGcm."):
-        client = module.removeprefix("VerifiedGarbage.Proof.AesGcm.")
-        uses = {"AArch64.Gather.Copy", "X86_64.Mask", "X86_64.BlocksTo.Verified"}
-        if client in uses:
-            replace(r"^import VerifiedGarbage\.Proof\.Cmac\.Stream$", "import VgOwned.Proof.Framework.BytesAt")
-        if client == "X86_64.BlocksTo.Verified":
-            replace(r"^meta import VerifiedGarbage\.Proof\.Cmac\.Stream$", "meta import VgOwned.Proof.Framework.BytesAt")
-        if client in uses:
-            replace(r"Proof\.Cmac\.Stream\b", "Proof.Framework.BytesAt")
+    if module == "VerifiedGarbage.Proof.AesGcm.AArch64.Gather.Copy":
+        replace(r"^import VerifiedGarbage\.Proof\.Cmac\.Stream$", "import VgOwned.Proof.Framework.BytesAt")
+        replace(r"Proof\.Cmac\.Stream\b", "Proof.Framework.BytesAt")
 
     # `admin/import-vg` cuts the guard of its `UNGUARDED` routines, whose
     # callers in rind hold Intel's MXCSR mitigation for the whole call. Cut
@@ -694,11 +688,7 @@ theorem like_ok {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) {inner : Prog i
             data, flags=re.M | re.S,
         )
 
-    if module == "VerifiedGarbage.Proof.AesGcm.X86_64.Scrub":
-        # The SM4 stream variants each occupy a separate theorem paragraph.
-        replace(r"^public import VerifiedGarbage\.Spec\.Sm4\.Gcm\.Contract\n")
-        replace(r"^/-- `Spec\.Sm4\.Gcm\.(?s:.*?)\n\n", count=8)
-    elif module == "VerifiedGarbage.Proof.MlKem.AArch64.Noise.Cbd16Call":
+    if module == "VerifiedGarbage.Proof.MlKem.AArch64.Noise.Cbd16Call":
         # The zip lanes already use the same 16-byte load lemma.
         replace(r"^(?:meta )?import VerifiedGarbage\.Proof\.(?:Rc4\.AArch64|AArch64\.Vec)\.Rows\n", count=2)
         replace(r"VG\.Proof\.AArch64\.Vec\.vbyte_read\b", "VG.Proof.AArch64.Lanes.vbyte_read16")

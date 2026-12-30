@@ -279,7 +279,6 @@ proofs/Rind/X86_64/Sqrx8xShiftBlocks.lean 8000000
 proofs/Rind/X86_64/Sqrx8xTriChunks.lean 8000000
 proofs/Rind/X86_64/Sqrx8xTriProof.lean 4000000
 proofs/Rind/X86_64/Ssse3Witnesses.lean 4000000
-proofs/Rind/X86_64/VgAesGcmCt.lean 4000000
 proofs/Rind/X86_64/VgCurve25519Ct.lean 4000000
 proofs/Rind/X86_64/VgHmacCt.lean 4000000
 proofs/Rind/X86_64/VgMlKem768Ct.lean 4000000

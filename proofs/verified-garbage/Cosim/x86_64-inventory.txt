@@ -394,7 +394,6 @@ vg free cpu
 vg imul cpu
 vg imul3 cpu
 vg kLoad cpu
-vg kLoad8 cpu
 vg kStore cpu
 vg kStore8 cpu
 vg mov cpu
@@ -433,7 +432,6 @@ vg vbinLoad.vpxor.l128 cpu
 vg vbinLoad.vpxor.l256 cpu
 vg vbroadcasti128 cpu
 vg vbroadcasti32x4 cpu
-vg vbroadcasti32x4H cpu
 vg vmovdqu32Load cpu
 vg vmovdqu32Store cpu
 vg vmovdquLoad.l128 cpu
@@ -464,7 +462,6 @@ vg vop.vpblendw.l128 cpu
 vg vop.vpblendw.l256 cpu
 vg vop.vpbroadcastd.l256 cpu
 vg vop.vpbroadcastq.l256 cpu
-vg vop.vpclmulqdq.l256 cpu
 vg vop.vpcmpeqd.l256 cpu
 vg vop.vpcmpgtw.l256 cpu
 vg vop.vperm2i128 cpu
@@ -488,7 +485,6 @@ vg vop.vpshufb.l128 cpu
 vg vop.vpshufb.l256 cpu
 vg vop.vpshufd.l256 cpu
 vg vop.vpslld.l256 cpu
-vg vop.vpslldq.l256 cpu
 vg vop.vpsllq.l256 cpu
 vg vop.vpsllvd.l256 cpu
 vg vop.vpsllvq.l256 cpu
@@ -497,7 +493,6 @@ vg vop.vpsrad.l256 cpu
 vg vop.vpsraw.l256 cpu
 vg vop.vpsrld.l256 cpu
 vg vop.vpsrldq.l128 cpu
-vg vop.vpsrldq.l256 cpu
 vg vop.vpsrlq.l256 cpu
 vg vop.vpsrlvd.l256 cpu
 vg vop.vpsrlw.l256 cpu
@@ -531,20 +526,13 @@ vg xop.packssdw cpu
 vg xop.paddd cpu
 vg xop.paddw cpu
 vg xop.pand cpu
-vg xop.pandn cpu
-vg xop.pclmulqdq cpu
 vg xop.pmulhw cpu
 vg xop.pmullw cpu
 vg xop.por cpu
 vg xop.pshufb cpu
 vg xop.pshufd cpu
-vg xop.pslldq cpu
-vg xop.psllq cpu
 vg xop.psrad cpu
 vg xop.psraw cpu
-vg xop.psrld cpu
-vg xop.psrldq cpu
-vg xop.psrlq cpu
 vg xop.psrlw cpu
 vg xop.psubd cpu
 vg xop.psubw cpu
@@ -558,10 +546,6 @@ vg xop.pxor cpu
 vg zbcst.vpandq cpu
 vg zbcst.vporq cpu
 vg zbcstd.vpaddd cpu
-vg zop.vaesenc cpu
-vg zop.vaesencH cpu
-vg zop.vaesenclast cpu
-vg zop.vaesenclastH cpu
 vg zop.vextracti32x4 cpu
 vg zop.vmovdqa64 cpu
 vg zop.vpaddd cpu
@@ -569,7 +553,6 @@ vg zop.vpaddq cpu
 vg zop.vpaddw cpu
 vg zop.vpandq cpu
 vg zop.vpbroadcastq cpu
-vg zop.vpclmulqdq cpu
 vg zop.vpermq cpu
 vg zop.vpermqv cpu
 vg zop.vpermt2d cpu
@@ -598,5 +581,4 @@ vg zop.vpunpckhqdq cpu
 vg zop.vpunpckldq cpu
 vg zop.vpunpcklqdq cpu
 vg zop.vpxord cpu
-vg zop.vpxordH cpu
 vg zop.vshufi32x4 cpu

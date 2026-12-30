@@ -11,8 +11,6 @@
 //! On a mobile Zen 5 (family 1Ah model 24h), rind's dispatch takes these to:
 //!
 //! - AES-GCM, 1347 bytes: BoringSSL's `aes_gcm_{enc,dec}_update_vaes_avx512`.
-//! - AES-GCM, 9216 bytes: `vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512`
-//!   and `vg_aes_gcm_open_prepared_vaes_vpclmul_avx512`.
 //! - ChaCha20-Poly1305: `vg_chacha20_poly1305_open_ifma`.
 //! - X25519: `vg_x25519_exchange_ifma`.
 //! - Ed25519: `vg_ed25519_sign_expanded_avx2_ifma`.
@@ -68,12 +66,9 @@ pub fn all() -> Vec<Case> {
         ("aes-128-gcm", &aead::AES_128_GCM),
         ("aes-256-gcm", &aead::AES_256_GCM),
     ] {
-        // 1347 bytes leaves a partial final block, and 9216 is where VG's
-        // kernel takes over (`VG_FROM` in rind/src/low/x86_64/aes_gcm.rs).
+        // 1347 bytes leaves a partial final block.
         cases.push(seal::<1347>(name, algorithm));
         cases.push(open::<1347>(name, algorithm));
-        cases.push(seal::<9216>(name, algorithm));
-        cases.push(open::<9216>(name, algorithm));
     }
     cases.push(open::<1347>("chacha20-poly1305", &aead::CHACHA20_POLY1305));
 
@@ -153,15 +148,7 @@ fn seal<const N: usize>(name: &str, algorithm: &'static aead::Algorithm) -> Case
         run(
             config,
             &secrets(algorithm.key_len()),
-            |secret| {
-                let key = aead::Key::new(algorithm, secret).unwrap();
-                // Makes what a key keeps from its first long message, such as
-                // VG's context, before the timed one.
-                let mut buf = plaintext;
-                key.seal_in_place_separate_tag(nonce(), AAD, &mut buf)
-                    .unwrap();
-                key
-            },
+            |secret| aead::Key::new(algorithm, secret).unwrap(),
             |key| {
                 let mut buf = plaintext;
                 key.seal_in_place_separate_tag(nonce(), AAD, &mut buf)

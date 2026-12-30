@@ -230,8 +230,7 @@ xwing-portable = [
 # point routines, so Ed25519's proofs are x86_64's without its routes.
 ed25519-fiat = [
   { delete = 'public import Rind\.X86_64\.Ed25519Msm' },
-  { find = ' \((?:hi : NoCurveIfma|ha : NoAvxIfma)\)', with = '' },
-  { text = " hs hi ha ", with = " hs " },
+  { text = " (hi : NoCurveIfma)", with = "" },
   { find = ' hs hi\b', with = ' hs' },
   { text = "Msm.msm_point_spec h ", with = "msm_point_spec " },
 ]

@@ -1296,10 +1296,8 @@ rind.x86_64.ecdsa_signing_scalar_panic_free
 rind.x86_64.ecdsa_signing_sec1_panic_free
 rind.x86_64.ed25519_pkcs8_ifma_panic_free
 rind.x86_64.ed25519_pkcs8_panic_free
-rind.x86_64.ed25519_spki_avx_ifma_panic_free
 rind.x86_64.ed25519_spki_ifma_panic_free
 rind.x86_64.ed25519_spki_panic_free
-rind.x86_64.ed25519_verify_avx_ifma_panic_free
 rind.x86_64.ed25519_verify_ifma_panic_free
 rind.x86_64.ed25519_verify_panic_free
 rind.x86_64.encode_oaep_spec
@@ -1588,9 +1586,6 @@ rind.x86_64.ssse3.transform_ct
 rind.x86_64.vaes_new_eq
 rind.x86_64.verify_spec
 rind.x86_64.vg_aes_ctr_vaes_ct
-rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct
-rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct
-rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct
 rind.x86_64.vg_chacha20_apply_avx2_ct
 rind.x86_64.vg_chacha20_apply_avx512vl_ct
 rind.x86_64.vg_chacha20_init_ct

@@ -36,17 +36,9 @@ fn store_vector(block: __m128i) -> [u8; 16] {
 
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
-        let vaes = VaesKernel::avx512(h, token);
-        let zen5 = token.is_zen5();
-        let vg = if zen5 {
-            Some(LazyVgKey::with(token.vg_anywhere()))
-        } else {
-            None
-        };
         Self {
-            vaes,
-            vg,
-            zen5,
+            vaes: VaesKernel::avx512(h, token),
+            zen5: token.is_zen5(),
             token,
         }
     }

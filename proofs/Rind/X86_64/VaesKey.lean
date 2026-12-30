@@ -377,34 +377,14 @@ theorem low_powers_tableFor (h : U128) (w : Width) :
 /-- The AVX-512 constructor's one table supplies all sixteen powers, and its
 last eight are the PCLMULQDQ powers rind's fallback paths read. -/
 theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (zen5 : Bool) (vg : Option low.x86_64.aes_gcm_vg.LazyVgKey)
-    (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
-    (hvg : (if zen5 then do
-      let vg ← low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token
-      let cell ← low.x86_64.aes_gcm_vg.LazyVgKey.with vg
-      ok (some cell) else ok none) = ok vg) :
+    (zen5 : Bool) (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
       Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
-      t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = initialized h (.Avx512 token) := by
+      t.zen5 = zen5 ∧ t.vaes = initialized h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
-  refine ⟨{ vaes := initialized h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
-    low_powers_tableFor h (.Avx512 token), rfl, rfl, rfl⟩
+  refine ⟨{ vaes := initialized h (.Avx512 token), zen5, token }, ?_, ⟨s, hp, hs⟩,
+    low_powers_tableFor h (.Avx512 token), rfl, rfl⟩
   simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, vaes_new_eq, bind_ok, hzen]
-  cases zen5
-  · simp only [Bool.false_eq_true, ↓reduceIte, Std.Result.ok.injEq] at hvg ⊢
-    rw [← hvg]
-  · simp only [↓reduceIte] at hvg ⊢
-    cases hv : low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token with
-    | ret v =>
-      simp only [hv, bind_ok] at hvg ⊢
-      cases hc : low.x86_64.aes_gcm_vg.LazyVgKey.with v with
-      | ret cell =>
-        simp only [hc, bind_ok, Std.Result.ok.injEq] at hvg ⊢
-        rw [← hvg]
-      | vis e k => simp [hc] at hvg
-      | div => simp [hc] at hvg
-    | vis e k => simp [hv] at hvg
-    | div => simp [hv] at hvg
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/

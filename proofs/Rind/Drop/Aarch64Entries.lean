@@ -75,7 +75,7 @@ def entries : List Entry :=
 
 /-- What the value of an entry is. An AES-GCM key holds its powers inline, so
 it owns no block. -/
-def shape (e : String) (size : Nat) : Shape := { size, blocks := blocks [] 10472 e }
+def shape (e : String) (size : Nat) : Shape := { size, blocks := blocks 10472 e }
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do

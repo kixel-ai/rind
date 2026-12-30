@@ -63,10 +63,7 @@ def contracts(lines):
     """Check the printer index and every typed Rust declaration, including VEX."""
     roots = runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"]
     expected = {f"rind.vg.{a}.{s}": s for a, names in roots.items() for s in names}
-    expected.update({
-        "rind.vg.x86_64.vexExchange": "vg_x25519_exchange_ifma",
-        "rind.vg.x86_64.vexVerify": "vg_ed25519_verify_avx2_ifma",
-    })
+    expected["rind.vg.x86_64.vexExchange"] = "vg_x25519_exchange_ifma"
     result = {}
     for line in lines:
         row = json.loads(line)
@@ -1379,9 +1376,9 @@ def vgLimbBytes (a : Std.Array U64 4#usize) : List VG.Byte :=
             ("ed25519_key_pair", "vg_ed25519_key_pair_avx2_ifma", "&mutpublic,&mutexpanded,seed"),
             ("ed25519_sign", "vg_ed25519_sign_expanded_avx2_ifma", "&mutout,expanded,public,msg.as_ptr(),msg.len()"),
         ]:
-            if vex and method not in ("x25519", "ed25519_verify"):
+            if vex and method != "x25519":
                 continue
-            short = ("vexExchange" if method == "x25519" else "vexVerify") if vex else sym
+            short = "vexExchange" if vex else sym
             name = "avx_ifma_" + method if vex else "vg_" + ("x25519_exchange" if method == "x25519" else method)
             row = rows["x86_64", short]
             call = f"{module}::{sym}::{sym}({args},scratch.as_mut_ptr())"
@@ -1672,7 +1669,7 @@ namespace rind.x86_64
     text += common(rows, "x86_64", ["vg_aes_ctr_vaes"], "vg_aes_ctr_vaes", True)
     return text + """
 axiom vg_aes_ctr_vaes_ffi (k : low.x86_64.aes.HwKey)
-    (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (ctr : Std.Array U8 16#usize)
+    (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
     (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 64)
     (pre : ∀ p (r : BitVec 64) c d n s m, r.toNat = vgCtrRounds k → vg_aes_ctr_vaes_pre p r c d n s m) :
     low.x86_64.aes_ctr.vgRun (vgSchedule k) (vgCtrRounds k) token ctr blocks ⦃ result =>
@@ -1687,63 +1684,6 @@ axiom vg_aes_ctr_vaes_ffi (k : low.x86_64.aes.HwKey)
 
 end rind.x86_64
 """
-
-
-def gcm_symbol(op):
-    entry = "open" if op == "open" else "seal_contiguous"
-    return f"vg_aes_gcm_{entry}_prepared_vaes_vpclmul_avx512"
-
-
-def gcm(rows):
-    arch = "x86_64"
-    ty = f"low.{arch}.aes_gcm_vg"
-    text = f"""module
-{HEADER}
-public import Rind.{ARCH[arch]}.Aes.Funs
-public import VerifiedGarbage.Spec.Gcm.Contiguous
-@[expose] public section
-
-open Aeneas Aeneas.Std Result
-namespace rind.{arch}
-open rind.{arch}.aes
-"""
-    name = "vg_aes_gcm_prepare_vpclmul_avx512"
-    text += common(rows, arch, [name], name)
-    text += """
-axiom vg_aes_gcm_prepare_vpclmul_avx512_ffi (ctx : VG.Mem) :
-    low.x86_64.aes_gcm_vg.prepare ctx ⦃ out =>
-      vg_aes_gcm_prepare_vpclmul_avx512_post 0 ctx out 0 ⦄
-"""
-    for op in ["seal", "open"]:
-        opening = op == "open"
-        name = gcm_symbol(op)
-        text += common(rows, arch, [name], name, True)
-        ctx = "vk.ctx"
-        # Seal's inOutSlice takes identical src and dst for an in-place call.
-        args = "0 rounds iv 12 a an " + ("d n t 16" if opening else "d d n t")
-        tag = " (tag : Std.Array U8 16#usize)" if opening else ""
-        obs = ("VG.Spec.Aes.bytesAt m t 16 = tag.val.map (·.bv) ∧ r.1 = decide (v = 1)" if opening
-               else "VG.Spec.Aes.bytesAt m' t 16 = r.1.val.map (·.bv)")
-        text += f"""
-axiom {name}_ffi (vk : {ty}.VgKey)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8){tag}
-    (fits : vk.rounds < 2 ^ 64) (pre : ∀ (rounds : BitVec 64) iv a an d n t, rounds.toNat = vk.rounds →
-      {name}_pre {args} {ctx}) :
-    {ty}.VgKey.{op} vk nonce aad inout{' tag' if opening else ''} ⦃ r =>
-      r.2.length = inout.length ∧
-      ∃ (iv a d t : VG.Addr) (m m' : VG.Mem) (rounds an n : BitVec 64){' (v : BitVec 32)' if opening else ''},
-        rounds.toNat = vk.rounds ∧ an.toNat = aad.length ∧ n.toNat = inout.length ∧
-        VG.Spec.Aes.bytesAt m 0 (16 * (rounds.toNat + 1)) =
-          VG.Spec.Aes.bytesAt {ctx} 0 (16 * (rounds.toNat + 1)) ∧
-        VG.Spec.Gcm.ctxH m 0 = VG.Spec.Gcm.ctxH {ctx} 0 ∧
-        VG.Spec.Aes.bytesAt m iv 12 = nonce.val.map (·.bv) ∧
-        VG.Spec.Aes.bytesAt m a an.toNat = aad.val.map (·.bv) ∧
-        VG.Spec.Aes.bytesAt m d n.toNat = inout.val.map (·.bv) ∧
-        VG.Spec.Aes.bytesAt m' d n.toNat = r.2.val.map (·.bv) ∧
-        {obs} ∧
-        {name}_post {args} m m' {'v' if opening else '0'} ⦄
-"""
-    return text + f"\nend rind.{arch}\n"
 
 
 def sysv_arg(i):
@@ -2022,8 +1962,11 @@ def check_arguments(model, arch, rust, calls):
         else:
             once("(crate::low::ct::into_public(ok)==1).then_some(out)}")
     elif model in ("VgCurve25519", "AvxIfmaCurve25519"):
-        once("ok==1}")
-        if model == "VgCurve25519":
+        if model == "AvxIfmaCurve25519":
+            # It binds only X25519, whose return value the caller ignores.
+            require("ok" not in re.findall(r"\w+", text), f"{model}: an unchecked return value")
+        else:
+            once("ok==1}")
             once(";(expanded,public)}")
             once(";out}")
     elif model == "VgHmac":
@@ -2034,18 +1977,6 @@ def check_arguments(model, arch, rust, calls):
         once("type State = [[u64; 8]; 3];")
     elif model == "VgAesCtr":
         once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
-    elif model in ("VgAesGcm", "VgAesGcmModel"):
-        once("let h=u128::from_le_bytes(key.encrypt_block(&[0;16]));ctx[30]=h as u64;ctx[31]=(h>>64)as u64;")
-        once("let rounds=middle.len()+1;")
-        once("let rk=u128::from_le_bytes(*rk);*words=[rk as u64,(rk>>64)as u64];")
-        once("prepare(&mut ctx)")
-        once("vg_aes_gcm_prepare_vpclmul_avx512(ctx)")
-        once("seal_call(&self.ctx,self.rounds,nonce,aad,inout,&mut tag)")
-        once("open_call(&self.ctx,self.rounds,nonce,aad,inout,tag)")
-        for op, tag in [("seal", "tag"), ("open", "tag.as_ptr(),tag.len()")]:
-            data = "data.as_mut_ptr(),data.as_mut_ptr()" if op == "seal" else "data.as_mut_ptr()"
-            once(f"{gcm_symbol(op)}(ctx,rounds,nonce.as_ptr(),nonce.len(),"
-                 f"aad.as_ptr(),aad.len(),{data},data.len(),{tag})")
     elif model == "VgRsa" and not x86:
         once("const MAX_WORDS: usize = 128;")
         once("""
@@ -2135,8 +2066,6 @@ def check_sources(path, arch, rows):
     models = [path.stem]
     if path.stem == "VgCurve25519":
         models.append("AvxIfmaCurve25519")
-    if arch == "x86_64" and path.stem == "VgAesGcm":
-        models = ["VgAesGcmModel"]
     fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]
     seen = set()
     for model in models:
@@ -2201,7 +2130,6 @@ if __name__ == "__main__":
         else:
             for bits in (256, 384):
                 (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
-            (out / "VgAesGcm.lean").write_text(gcm(rows))
             (out / "VgCurve25519.lean").write_text(curve25519(rows))
             (out / "VgAesCtr.lean").write_text(ctr(rows))
             (out / "VgRsa.lean").write_text(rsa(rows))

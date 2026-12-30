@@ -2,7 +2,7 @@
 
 use super::aes::{AesKey, HwKey};
 use super::aes_nohw::NohwKey;
-use super::cpu::HaveVaesForVgAesCtr;
+use super::cpu::HaveVaesForAes;
 use super::curve25519_ifma::Scratch;
 use super::vg::vg_aes_ctr_vaes::vg_aes_ctr_vaes;
 use super::vpaes_x86_64::VpaesKey;
@@ -30,7 +30,7 @@ const VG_MIN_BLOCKS: usize = 16;
 impl Ctr32 for HwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if blocks.len() >= VG_MIN_BLOCKS
-            && let Some(token) = HaveVaesForVgAesCtr::check()
+            && let Some(token) = HaveVaesForAes::check()
         {
             return vg_ctr32(self, token, ivec, blocks);
         }
@@ -84,7 +84,7 @@ unsafe fn hw_ctr32_unchecked(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]
 /// the next run at `ivec`'s first 12 bytes again. The counter is public, as
 /// VG's constant-time theorem and aws-lc's routine, which splits there too,
 /// let it be.
-fn vg_ctr32(key: &HwKey, token: HaveVaesForVgAesCtr, ivec: &[u8; 16], mut inout: &mut [[u8; 16]]) {
+fn vg_ctr32(key: &HwKey, token: HaveVaesForAes, ivec: &[u8; 16], mut inout: &mut [[u8; 16]]) {
     let ivec = u128::from_be_bytes(*ivec);
     let nonce = ivec & !u128::from(u32::MAX);
     let mut counter = ivec as u32;
@@ -108,7 +108,7 @@ fn vg_run_len(counter: u32, blocks: usize) -> usize {
 
 /// XORs one run of whole blocks with VG's 128-bit counter.
 #[inline(always)]
-fn vg_ctr128(key: &HwKey, _: HaveVaesForVgAesCtr, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
+fn vg_ctr128(key: &HwKey, _: HaveVaesForAes, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
     let (schedule, rounds) = key.vg_schedule();
     let mut scratch = Scratch::<272>::new();
     // SAFETY: `schedule` is 240 readable bytes holding the FIPS 197 key
@@ -170,7 +170,7 @@ mod tests {
     }
 
     /// VG's VAES routine.
-    struct Vg<'a>(&'a HwKey, HaveVaesForVgAesCtr);
+    struct Vg<'a>(&'a HwKey, HaveVaesForAes);
 
     impl Ctr32 for Vg<'_> {
         fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
@@ -214,7 +214,7 @@ mod tests {
                     ctr::blocks(&AwsLc(hw), &nonce, counter, &mut got);
                     assert_eq!(got, want, "aws-lc, {what}");
 
-                    if let Some(token) = HaveVaesForVgAesCtr::check() {
+                    if let Some(token) = HaveVaesForAes::check() {
                         let mut got = bytes(len, counter);
                         ctr::blocks(&Vg(hw, token), &nonce, counter, &mut got);
                         assert_eq!(got, want, "VG, {what}");
@@ -233,7 +233,7 @@ mod tests {
         use crate::low::x86_64::adx_mux::tests::Rng;
         use crate::low::x86_64::ct_sde;
         let mut rng = Rng(ct_sde::seed());
-        let token = HaveVaesForVgAesCtr::check().expect("VAES");
+        let token = HaveVaesForAes::check().expect("VAES");
         let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
         for key_len in [16, 24, 32] {
             let key = bytes(key_len);

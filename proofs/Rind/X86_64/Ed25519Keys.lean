@@ -2,7 +2,6 @@ module
 public import Rind.X86_64.Ed25519Verify
 -- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
-public import Rind.X86_64.Ed25519AvxIfma
 -- COPY-END x86_64
 public import Rind.Der.Keys
 public import Rind.PanicFree
@@ -30,9 +29,9 @@ private theorem spki_of (parse : ∀ b, high.signature.ed25519.PublicKey.new b �
   · simp [resultOfDer]
 
 theorem ed25519_spki_panic_free (h : Runs) (hs : RunsSha512)
-    (hi : NoCurveIfma) (ha : NoAvxIfma) (der : Slice U8) :
+    (hi : NoCurveIfma) (der : Slice U8) :
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
-  spki_of (fun b => WP.spec_mono (ed25519_public_key_new h hs hi ha b) fun _ _ => trivial) der
+  spki_of (fun b => WP.spec_mono (ed25519_public_key_new h hs hi b) fun _ _ => trivial) der
 
 -- COPY-BEGIN x86_64
 theorem ed25519_spki_ifma_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
@@ -40,10 +39,6 @@ theorem ed25519_spki_ifma_panic_free (h : Runs) (held : low.entry.Entry.assert_h
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
   spki_of (fun b => WP.spec_mono (ed25519_public_key_new_ifma h held hi b) fun _ _ => trivial) der
 
-theorem ed25519_spki_avx_ifma_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
-    (hi : NoCurveIfma) {t : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma} (ha : AvxIfma (some t))
-    (der : Slice U8) : PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
-  spki_of (fun b => WP.spec_mono (ed25519_public_key_new_avx_ifma h held hi ha b) fun _ _ => trivial) der
 -- COPY-END x86_64
 
 private theorem pkcs8_of (h : Runs)

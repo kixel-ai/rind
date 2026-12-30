@@ -160,10 +160,9 @@ def covered_roots(arch, directory):
                 fail(f"wrong architecture or duplicate Source {name} in {path}")
             sources.add(symbol)
     if arch == "x86_64":
-        for vex in ("vexExchange", "vexVerify"):
-            if vex not in sources:
-                fail(f"missing VEX binding for {vex}")
-            sources.remove(vex)
+        if "vexExchange" not in sources:
+            fail("missing VEX binding for vexExchange")
+        sources.remove("vexExchange")
     return sources
 
 

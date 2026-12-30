@@ -303,7 +303,7 @@ theorem hw_ctr_dispatch_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : k
   unfold low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32.ctr32
   dsimp only
   split
-  · simp only [low.x86_64.cpu.HaveVaesForVgAesCtr.check, bind_ok]
+  · simp only [low.x86_64.cpu.HaveVaesForAes.check, bind_ok]
     split
     · exact hw_ctr32_spec k ivec blocks hs hn
     · rename_i token _
@@ -541,7 +541,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
     exact cbc_decrypt_chain alg key _ hd blocks.val r.val (loadBytes iv.val) hl h
   simp only [low.x86_64.aes_cbc.decrypt]
   split
-  · simp only [low.x86_64.cpu.HaveVaesForAesCbc.check, bind_ok]
+  · simp only [low.x86_64.cpu.HaveVaesForAes.check, bind_ok]
     split
     · exact hlegacy
     · rename_i token _

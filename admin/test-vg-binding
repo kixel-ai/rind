@@ -280,15 +280,6 @@ end A
             with self.assertRaisesRegex(SystemExit, "changed binding"):
                 check("VgRsa", "aarch64", rust.replace(old, new), set())
 
-    def test_gcm_in_place_seal(self):
-        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/x86_64/aes_gcm_vg.rs").read_text()
-        check("VgAesGcm", "x86_64", rust, set())
-        old = "data.as_mut_ptr(), data.as_mut_ptr()"
-        self.assertIn(old, rust)
-        with self.assertRaisesRegex(SystemExit, "changed binding"):
-            check("VgAesGcm", "x86_64", rust.replace(old, "data.as_mut_ptr(), other"), set())
-
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]

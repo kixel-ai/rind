@@ -44,11 +44,6 @@ TRACED = {
         "low::x86_64::chacha20::tests::ct_sde_chacha20": ["vg_chacha20_apply_avx512vl"],
         "low::x86_64::chacha20poly1305::tests::ct_sde_chacha20poly1305": ["vg_chacha20_poly1305_seal_ifma", "vg_chacha20_poly1305_open_ifma"],
         "low::x86_64::poly1305::test::ct_sde_poly1305": ["vg_poly1305_update_ifma"],
-        "low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg": [
-            "vg_aes_gcm_prepare_vpclmul_avx512",
-            "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512",
-            "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
-        ],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_encaps": ["vg_mlkem768_encaps_avx512", "vg_mlkem768_encaps_h_avx512"],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_keygen": ["vg_mlkem768_keygen_avx512"],
         "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_decaps": ["vg_mlkem768_decaps_avx512"],

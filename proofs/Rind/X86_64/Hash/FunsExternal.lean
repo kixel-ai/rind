@@ -78,7 +78,7 @@ assembly, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their HOL
 `finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
 
 opaque low.x86_64.sha1.sha1_compress_blocks_shaext
-  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha1 →
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha1.sha1_compress_blocks_avx2
@@ -89,7 +89,7 @@ opaque low.x86_64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha1.sha1_compress_padded_shaext
-  : Array Std.U32 5#usize → Slice Std.U8 → Array Std.U8 8#usize → low.x86_64.cpu.HaveSha1 →
+  : Array Std.U32 5#usize → Slice Std.U8 → Array Std.U8 8#usize → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha256.sha256_compress_blocks_shaext

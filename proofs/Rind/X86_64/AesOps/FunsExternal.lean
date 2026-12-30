@@ -34,7 +34,7 @@ def vgSchedule : low.x86_64.aes.HwKey → List (BitVec 128)
   | .Aes256 k => k.round_keys.val.map decodeKeyBlock
 
 opaque low.x86_64.aes_ctr.vgRun
-  : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+  : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForAes → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- The quoted schedule selection in VgAesCtr. The counter is a local copy. -/

@@ -110,8 +110,8 @@ MODELS = [
     # Alder Lake adds VAES without AVX-512, so AES-GCM runs on 256-bit
     # vectors. Meteor and Raptor Lake select the same paths.
     ("Alder Lake", "adl", 231, _AVX2 + ["BMI2_ADX", "SHA", "VAES_AES_GCM", "MCDT"]),
-    # Arrow Lake adds AVX-IFMA without AVX-512, so X25519 and Ed25519
-    # verification run pyca/verified-garbage's routines re-encoded for it. It
+    # Arrow Lake adds AVX-IFMA without AVX-512, so X25519 runs
+    # pyca/verified-garbage's routine re-encoded for it. It
     # has the SHA512 instructions, which rind does not run: SHA-384 and
     # SHA-512 take the AVX2 routine, as on Alder Lake. It reports `MCDT_NO`, so
     # it runs without the guard. Lunar and Panther Lake select the same paths.

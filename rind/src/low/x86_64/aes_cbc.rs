@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::aes::{AesDecKey, AesKey, AesKey128, AesKey192, AesKey256, HwDecKey, HwKey};
-use super::cpu::HaveVaesForAesCbc;
+use super::cpu::HaveVaesForAes;
 use super::curve25519_ifma::Scratch;
 
 /// Encrypts whole blocks in place in CBC mode, the first chained from `iv`.
@@ -20,7 +20,7 @@ pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
         AesDecKey::Hw(key) => {
             if blocks.len() >= VAES_MIN_BLOCKS
-                && let Some(token) = HaveVaesForAesCbc::check()
+                && let Some(token) = HaveVaesForAes::check()
             {
                 return vaes_decrypt(key, token, iv, blocks);
             }
@@ -88,7 +88,7 @@ unsafe fn hw_decrypt_unchecked(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8;
 
 /// Decrypts whole blocks in place in CBC mode with rind's VAES routine, on
 /// the equivalent inverse cipher's schedule `key` holds.
-fn vaes_decrypt(key: &HwDecKey, token: HaveVaesForAesCbc, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+fn vaes_decrypt(key: &HwDecKey, token: HaveVaesForAes, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     // The routine leaves the next IV here; CBC callers here start afresh.
     let mut ivec = *iv;
     match key {
@@ -101,7 +101,7 @@ fn vaes_decrypt(key: &HwDecKey, token: HaveVaesForAesCbc, iv: &[u8; 16], blocks:
 #[inline(always)]
 fn vaes_decrypt_128(
     key: &AesKey128,
-    _: HaveVaesForAesCbc,
+    _: HaveVaesForAes,
     iv: &mut [u8; 16],
     blocks: &mut [[u8; 16]],
 ) {
@@ -127,7 +127,7 @@ fn vaes_decrypt_128(
 #[inline(always)]
 fn vaes_decrypt_192(
     key: &AesKey192,
-    _: HaveVaesForAesCbc,
+    _: HaveVaesForAes,
     iv: &mut [u8; 16],
     blocks: &mut [[u8; 16]],
 ) {
@@ -149,7 +149,7 @@ fn vaes_decrypt_192(
 #[inline(always)]
 fn vaes_decrypt_256(
     key: &AesKey256,
-    _: HaveVaesForAesCbc,
+    _: HaveVaesForAes,
     iv: &mut [u8; 16],
     blocks: &mut [[u8; 16]],
 ) {
@@ -277,7 +277,7 @@ mod tests {
                     let mut got = want.clone();
                     hw_decrypt(dec, &iv, &mut got);
                     assert_eq!(got, msg, "{what}, aws-lc decrypts");
-                    if let Some(token) = HaveVaesForAesCbc::check() {
+                    if let Some(token) = HaveVaesForAes::check() {
                         let mut got = want.clone();
                         vaes_decrypt(dec, token, &iv, &mut got);
                         assert_eq!(got, msg, "{what}, VAES decrypts");
@@ -296,7 +296,7 @@ mod tests {
         use crate::low::x86_64::adx_mux::tests::Rng;
         use crate::low::x86_64::ct_sde;
         let mut rng = Rng(ct_sde::seed());
-        let token = HaveVaesForAesCbc::check().expect("VAES");
+        let token = HaveVaesForAes::check().expect("VAES");
         let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
         for key_len in [16, 24, 32] {
             let key = bytes(key_len);

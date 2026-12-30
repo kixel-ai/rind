@@ -1,5 +1,7 @@
 module
-public import Rind.X86_64.VgAesGcm
+public import Rind.X86_64.AesGcmAvx512
+public import Rind.X86_64.AesKw
+public import Rind.X86_64.VaesKey
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd

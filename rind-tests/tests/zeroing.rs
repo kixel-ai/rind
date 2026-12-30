@@ -95,9 +95,8 @@ static ALLOCATOR: HeapCheck = HeapCheck;
 
 /// Runs `f`, which makes a value and checks it with [`check_zeroed_on_drop`],
 /// and checks that the value's drop wiped every heap block it freed and that
-/// `f` frees every block it allocates: a key's state kept on the heap, such as
-/// a context made on first use, is wiped and freed, not leaked, however the
-/// key is held.
+/// `f` frees every block it allocates: what a key keeps on the heap is wiped
+/// and freed, not leaked, however the key is held.
 fn check_heap_wiped(f: impl FnOnce()) {
     // The first print on a thread allocates the buffer the test harness
     // captures it in, which outlives `f`.
@@ -371,7 +370,7 @@ fn hpke() {
             check_zeroed_on_drop(Box::pin(
                 Recipient::new(suite, &key, &enc, b"info").unwrap(),
             ));
-            // A long message makes the state some CPUs keep for long messages.
+            // No message, however long, leaves state on the heap.
             check_heap_wiped(|| {
                 let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
                 let mut message = vec![0u8; 16384];
@@ -453,9 +452,7 @@ fn aead() {
         assert_eq!(key.algorithm(), algorithm);
         check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
-        // A long message makes the state some CPUs keep for long messages,
-        // such as Zen 5's verified-garbage key context, which a clone copies
-        // into a block of its own.
+        // No message, however long, leaves state on the heap.
         check_heap_wiped(|| {
             let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
             let nonce = Nonce::assume_unique_for_key([0; 12]);

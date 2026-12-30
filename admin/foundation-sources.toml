@@ -615,7 +615,6 @@
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveAvx" = "rind/src/low/x86_64/cpu.rs::HaveAvx"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveAvx2" = "rind/src/low/x86_64/cpu.rs::HaveAvx2"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveAvx512Vl" = "rind/src/low/x86_64/cpu.rs::HaveAvx512Vl"
-"Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSha1" = "rind/src/low/x86_64/cpu.rs::HaveSha1"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSha256" = "rind/src/low/x86_64/cpu.rs::HaveSha256"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveSsse3" = "rind/src/low/x86_64/cpu.rs::HaveSsse3"
 "Rind.*.TypesExternal:rind.*.mid.sha3.Sha3Context" = "rind/src/mid/sha3.rs::Sha3Context"

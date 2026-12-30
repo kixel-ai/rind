@@ -107,7 +107,7 @@ invariant.
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: `EcdsaDispatch`, `AeadDispatch`'s
-  `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
+  `Sealer`, `AnyKey`, the VG wrappers (`VgAesCtr`, `VgRsa`,
   PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs

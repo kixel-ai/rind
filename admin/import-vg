@@ -57,11 +57,6 @@ ROOTS = {
         # aead::Sealer's Poly1305 blocks, with AVX2, and with AVX512_IFMA.
         "vg_poly1305_update_avx2",
         "vg_poly1305_update_ifma",
-        # AES-GCM on Zen 5 with AVX-512, VAES, and VPCLMULQDQ, for long
-        # messages, over a key context prepared on first use.
-        "vg_aes_gcm_prepare_vpclmul_avx512",
-        "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512",
-        "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
         # AES-CTR's whole blocks with VAES on 256-bit vectors, over rind's
         # AES-NI key schedule, with and without AVX-512.
         "vg_aes_ctr_vaes",
