@@ -23,7 +23,7 @@ def vg_aes_ctr_vaes_post : (VG.Spec.Ctr.aesSig).Post 64 :=
           VG.Spec.Aes.bytesAt m' ctr 16 = VG.Spec.Ctr.next (VG.Spec.Aes.bytesAt m ctr 16) (BitVec.toNat n)
 
 axiom vg_aes_ctr_vaes_ffi (k : low.x86_64.aes.HwKey)
-    (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (ctr : Std.Array U8 16#usize)
+    (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
     (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 64)
     (pre : ∀ p (r : BitVec 64) c d n s m, r.toNat = vgCtrRounds k → vg_aes_ctr_vaes_pre p r c d n s m) :
     low.x86_64.aes_ctr.vgRun (vgSchedule k) (vgCtrRounds k) token ctr blocks ⦃ result =>

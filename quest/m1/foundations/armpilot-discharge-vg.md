@@ -60,8 +60,8 @@ aligned copy of the constant table.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-The seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, PBKDF2, SHA-512, RSA's
-precomputation, P-256 and P-384, read release words too, so every AArch64 calling
+The six `vg*` rules, ChaCha20, ChaCha20-Poly1305, ML-KEM-768, SHA-512, RSA's
+precomputation, and P-384, read release words too, so every AArch64 calling
 rule does. VG's programs, state, contracts and `Exec` appear only in the proofs
 (`VgRelease.lean` and `VgCallSail.lean`), `VgReleased.lean` has the kernel check
 that the words are each program's, and `VgRoutines.lean` carries VG's constant time

@@ -108,6 +108,5 @@ The site publishes the same pages with `admin/ledger render --site`.
 - [specs awaiting external grounding](https://rind.kixel.me/rigor/specs);
 - [API policies](https://rind.kixel.me/rigor/policies), with the source of each limit;
 - [hand models that compute on data](https://rind.kixel.me/rigor/computing-hand-models), which block a ✓;
-- [second-source matches](https://rind.kixel.me/rigor/second-sources) and their test evidence;
 - [what the maintainer signed](https://rind.kixel.me/rigor/reviews);
 - [overrides of compiled code](https://rind.kixel.me/rigor/compiled-code).

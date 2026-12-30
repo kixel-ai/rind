@@ -113,7 +113,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 |---|---|---|---|
 | aws-lc | `99ba05918ab9` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
 | BoringSSL | `f24cd3cd5e22` | `admin/import-boringssl` | copied code |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs |
@@ -226,7 +225,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
   On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
   kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
-  from 2 KB with it, with selected Zen 5 lengths starting at 256 bytes.
+  from 2 KB with it, or from 256 bytes on Zen 5.
   aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
@@ -328,7 +327,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
 
   The x86_64 columns take the VAES and IFMA paths that
-  `rind-timing/src/cases.rs` names. They also ran Marvin's RSA-OAEP test at
+  `rind-timing/src/cases.rs` names, but for the 9216-byte rows, which timed
+  verified-garbage's AES-GCM on x86_64, since removed. They also ran Marvin's RSA-OAEP test at
   2048, 3072 and 4096 bits on the same two cores. It reported no side channel:
   its lowest Friedman p-value was 0.024, and it reports one below 0.00001. That
   test is coarse here, with 95% intervals on the mean difference as wide as

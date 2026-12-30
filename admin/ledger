@@ -64,7 +64,6 @@ from lean_foundations import (
     COMPUTING_HAND_MODELS,
     HUMAN_REVIEWED_FOUNDATIONS,
     NON_TRIVIAL_HAND_MODELS,
-    SECOND_SOURCES,
     SHA,
     SPECS_AWAITING_GROUNDING,
     TARGETS,
@@ -259,9 +258,6 @@ NEXT_DECL = re.compile(rf"\s*(?:(?:{MODIFIER}|@\[[^\]]*\])\s+)*{DECL_KEYWORD}\s+
 # A command can follow `set_option … in` on the same line.
 ANY_DECL = re.compile(
     rf"(?:^[ \t]*|\bin\s+)(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*){DECL_KEYWORD}\s+{NAME}", re.M
-)
-THEOREM_DECL = re.compile(
-    rf"(?:^[ \t]*|\bin\s+)(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*)(?:theorem|lemma)\s+{NAME}", re.M
 )
 ELAB = re.compile(r'^[ \t]*(?:elab\s+[^"\n]*"([0-9a-f]+)"|elab_rules\s*:\s*\w+\s*\|\s*`\(([^\s)]+))', re.M)
 UNSAFE_TERM = re.compile(rf"(?<![{IDENT}])unsafe(?![{IDENT}])")
@@ -616,7 +612,6 @@ def render():
     for module, (standard, names) in sorted(SPECS_AWAITING_GROUNDING.items()):
         which = "every definition" if names is None else ", ".join(f"`{n}`" for n in names)
         lines.append(f"- [`{module}`]({link(lean_path(module))}), {standard}: {which}")
-    pages["second-sources.md"] = second_sources_page()
     pages["policies.md"] = policies_page()
     pages["computing-hand-models.md"] = [
         "# Computing hand models",
@@ -1010,106 +1005,6 @@ def reviews_page(reviews, records, awaiting, grouped=None):
     return lines
 
 
-X86_INVENTORY = ROOT / "proofs/verified-garbage/Cosim/x86_64-inventory.txt"
-
-
-def inventory_rows(path=X86_INVENTORY):
-    """Each x86_64 form of the inventory, and where it ran (`cpu` or `sde`)."""
-    rows = {}
-    for line in path.read_text().splitlines():
-        parts = line.split(" ")
-        if len(parts) != 3 or parts[2] not in ("cpu", "sde"):
-            raise ValueError(f"{path}: not `<source> <form> <cpu|sde>`: {line!r}")
-        rows[f"{parts[0]} {parts[1]}"] = parts[2]
-    return rows
-
-
-@functools.cache
-def theorems_in(text):
-    """Fully-qualified names of non-private theorems declared in one Lean file."""
-    text = strip(text, elab=True)
-    scopes = namespaces(text)
-    return frozenset(
-        full_name(scopes, d.start(2), unescape(d[2]).rstrip("."))
-        for d in THEOREM_DECL.finditer(text)
-        if "private" not in d[1].split()
-    )
-
-
-def second_source_problems(sources=SECOND_SOURCES, root=ROOT, inventory=None):
-    """Why a recorded match is not one: its theorem is gone, or a form it names is not in the inventory."""
-    problems = []
-    try:
-        rows = inventory_rows(root / X86_INVENTORY.relative_to(ROOT)) if inventory is None else inventory
-    except (OSError, ValueError) as e:
-        return [f"cannot read the x86_64 instruction inventory: {e}"]
-    wanted = {theorem for source in sources for theorem, _, _ in source.matches}
-    short_names = {t.rpartition(".")[2] for t in wanted}
-    found = set()
-    rind_dir = root / "proofs/Rind"
-    if wanted and rind_dir.is_dir():
-        for path in rind_dir.rglob("*.lean"):
-            text = path.read_text()
-            if any(name in text for name in short_names):
-                found |= wanted & theorems_in(text)
-                if found == wanted:
-                    break
-    for source in sources:
-        if not (root / source.imported).is_file():
-            problems.append(f"{source.name}: imported module {source.imported} does not exist")
-        elif f"{source.url} at {source.rev}" not in (root / source.imported).read_text():
-            problems.append(f"{source.name}: {source.imported} does not cite {source.url} at {source.rev}")
-        for theorem, forms, kind in source.matches:
-            if kind not in ("copied", "adapted"):
-                problems.append(f"{source.name}: {theorem} is {kind!r}, not copied or adapted")
-            if theorem not in found:
-                problems.append(f"{source.name}: theorem {theorem} is gone")
-            for form in forms:
-                if form not in rows:
-                    problems.append(f"{source.name}: {theorem} names {form!r}, which the x86_64 inventory lacks")
-    return problems
-
-
-def second_sources_page(sources=SECOND_SOURCES):
-    lines = [
-        "# Second-source matches",
-        "",
-        "Matches between Rind's models and a second source, recorded by `SECOND_SOURCES` in "
-        "`admin/lean_foundations.py`. A match is evidence, not a badge: `?²` needs what "
-        "[CONTRIBUTING.md](https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md) lists under `?²`: a second source, and no row has it. "
-        "The x86_64 cosimulation inventory records where each form was tested: "
-        "`cpu` on a real CPU, `sde` only under Intel SDE.",
-    ]
-    try:
-        rows = inventory_rows()
-    except (OSError, ValueError):
-        rows = {}
-    for source in sources:
-        lines += [
-            "",
-            f"## {source.name}",
-            "",
-            f"[`{source.importer}`]({BLOB}{source.importer.split()[0]}) imports [{source.name}]({source.url}) "
-            f"at `{source.rev}` into [`{source.imported}`]({link(source.imported)}).",
-            "",
-            source.limits,
-            "",
-            "| Theorem | Definition | Forms | Tested |",
-            "|---|---|---|---|",
-        ]
-        for theorem, forms, kind in source.matches:
-            if forms:
-                shown = ", ".join(f"`{f}`" for f in forms)
-                tested = ", ".join(f"`{f}` {rows.get(f, 'not listed')}" for f in forms)
-            else:
-                shown = "none the inventory lists"
-                tested = "no test recorded for this match"
-            lines.append(f"| `{theorem}` | {kind} | {shown} | {tested} |")
-    if not sources:
-        lines += ["", "None yet."]
-    return lines
-
-
 def check_signatures():
     """Refuse a signature that is malformed, forbidden or void."""
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "proofs/Rind"], cwd=ROOT, text=True).split("\0")
@@ -1204,8 +1099,6 @@ def main():
         case ["render", "--reviews"]:
             print(json.dumps(reviews_data()))
         case ["check"] | ["render", "--site"]:
-            if problems := second_source_problems():
-                sys.exit("error: " + "; ".join(problems))
             check_non_trivial_hand_models()
             check_listed_definitions()
             check_foundation_sources()

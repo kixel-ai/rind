@@ -658,7 +658,7 @@ class SignatureTests(unittest.TestCase):
             self.KEYS["minimal-abi-axiom"],
             # VG's contract and an instruction's meaning, which rind wrote.
             ("Rind.X86_64.VgP256Public", "rind.x86_64.vg_p256_verify_ffi"),
-            ("Rind.X86_64.RattleMatch", "rind.x86_64.vpmadd52"),
+            ("Rind.X86_64.VaesRound", "rind.x86_64.vaes.aesenc_eq"),
             # Beside a quote, or a quote's name elsewhere.
             ("Rind.X86_64.ValeAesGcm", "rind.x86_64.another_spec"),
             ("Rind.X86_64.AwsLc", "rind.x86_64.counter_block_spec"),
@@ -973,52 +973,6 @@ end VG"""
         witness = "proofs/Rind/HypothesisWitness.lean"
         (root / "allow").write_text(f"init {witness} rind.witness.checked\n")
         self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
-
-
-class SecondSourceTests(unittest.TestCase):
-    """`admin/ledger check` refuses a second-source match whose theorem or forms are gone."""
-
-    def problems(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted", rev=None, **options):
-        source = LEDGER["SECOND_SOURCES"][0]._replace(matches=((theorem, forms, kind),))
-        return LEDGER["second_source_problems"]([source._replace(rev=rev or source.rev)], **options)
-
-    def test_recorded_matches_pass(self):
-        self.assertEqual(LEDGER["second_source_problems"](), [])
-
-    def test_refuses_what_does_not_match(self):
-        for change, why in [
-            ({"rev": "0" * 40}, "does not cite"),
-            ({"theorem": "rind.x86_64.rattle.no_such_theorem"}, "no_such_theorem is gone"),
-            ({"theorem": "rind.x86_64.elsewhere.vpmadd52_ymm"}, "is gone"),
-            ({"forms": ("vg vop.no_such_form",)}, "which the x86_64 inventory lacks"),
-            ({"kind": "rewritten"}, "not copied or adapted"),
-        ]:
-            with self.subTest(change=change):
-                problems = self.problems(**change)
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn(why, problems[0])
-
-    def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
-        root, source = scratch(self), LEDGER["SECOND_SOURCES"][0]
-        imported, match_file = root / source.imported, root / "proofs/Rind/X86_64/Match.lean"
-        imported.parent.mkdir(parents=True)
-        imported.write_text(f"-- {source.url} at {source.rev}\n")
-        theorem = "theorem vpmadd52_ymm : True := trivial\n"
-        for text, gone in (
-            # Both the namespace and the theorem exist in the file, but in different scopes.
-            ("namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
-             f"namespace rind.x86_64.other\n{theorem}end rind.x86_64.other\n", True),
-            # Theorem placed after closing the namespace.
-            (f"namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n{theorem}", True),
-            # Private theorem in the right namespace is not a public match.
-            (f"namespace rind.x86_64.rattle\nprivate {theorem}end rind.x86_64.rattle\n", True),
-            (f"namespace rind.x86_64\nnamespace rattle\n{theorem}end rattle\nend rind.x86_64\n", False),
-            (f"namespace rind.x86_64.rattle\nnamespace sub\nend sub\n{theorem}end rind.x86_64.rattle\n", False),
-        ):
-            with self.subTest(text=text):
-                match_file.write_text(text)
-                problems = self.problems(root=root, inventory={"vg vop.vpmadd52luq.l256": "cpu"})
-                self.assertEqual(["is gone" in p for p in problems], [True] * gone, problems)
 
 
 class X86InventoryTests(unittest.TestCase):

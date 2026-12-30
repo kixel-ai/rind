@@ -29,7 +29,6 @@ INPUTS = (
     "proofs/Rind/*/Generated", "proofs/Rind/Aarch64/Release", "proofs/Rind/X86_64/Release",
     *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "Armv7", "X86_64")),
     *(f"proofs/Rind/{target}/{name}" for target in ("Aarch64", "X86_64") for name in ("Abi", "Boundary")),
-    "proofs/Rind/X86_64/Rattle.lean",
 )
 
 
@@ -129,8 +128,6 @@ def assemble_upstreams():
     run(["admin/upstream", "aws-lc-verification"])
     run(["admin/import-proof-quotes", "--check", "hacl-star", hacl])
     run(["admin/import-proof-quotes", "--check", "aws-lc-verification", UPSTREAM / "aws-lc-verification"])
-    run(["admin/upstream", "rattle"])
-    run(["admin/import-proof-quotes", "--check", "rattle", UPSTREAM / "rattle"])
     run(["admin/upstream", "aws-lc", revision])
     run(["admin/upstream", "mlkem-native"])
     run(["x86_64-linux-gnu-as", "-o", DIR / "vale.o", hacl / "dist/vale/aesgcm-x86_64-linux.S"])

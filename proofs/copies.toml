@@ -230,8 +230,7 @@ xwing-portable = [
 # point routines, so Ed25519's proofs are x86_64's without its routes.
 ed25519-fiat = [
   { delete = 'public import Rind\.X86_64\.Ed25519Msm' },
-  { find = ' \((?:hi : NoCurveIfma|ha : NoAvxIfma)\)', with = '' },
-  { text = " hs hi ha ", with = " hs " },
+  { text = " (hi : NoCurveIfma)", with = "" },
   { find = ' hs hi\b', with = ' hs' },
   { text = "Msm.msm_point_spec h ", with = "msm_point_spec " },
 ]
@@ -248,6 +247,25 @@ limb-32 = [
   { text = "UScalar.cast .U64", with = "UScalar.cast .U32" },
 ]
 
+# Only x86_64 runs VG's P-256 routines.
+p256-no-vg = [
+  { delete = 'public import Rind\.X86_64\.VgP256$' },
+  { find = ' \(hvg(?:256)? : RunsP256\)', with = '' },
+  { find = ' hvg(?:256)? ', with = ' ' },
+  { in = "dh_derive_p256", text = "p256_from_scalar h hvg", with = "p256_from_scalar h" },
+]
+p256-no-vg-witnesses = [
+  { find = ' \((?:hvg|hv256|hv|hc) : RunsP256\)', with = '' },
+  { in = ["p256Agree", "p256EcdsaVerify", "p256EcdsaNew", "p256EcdsaSha512Safe", "p256EcdsaLoad", "p256EcdsaGenerate", "p256EcdsaFromScalar", "p256EcdsaSign", "p256SigningPkcs8", "p256SigningSec1", "p256SigningScalar", "ecdsaSigningPkcs8", "ecdsaSigningSec1", "ecdsaSigningScalar", "dh_derive_p256", "derive_p256"], find = ', (?:hc|hv256|hv),', with = ',' },
+  { in = "p256EcdsaNewAsn1", text = "p256EcdsaNew h hv hs", with = "p256EcdsaNew h hs" },
+  { in = "derive_p256", text = " h hvg ", with = " h " },
+  { find = '\| p256 hv ', with = '| p256 ' },
+  { in = "key_p256", text = "| p256 _ ", with = "| p256 " },
+  { text = ".p256 hv ", with = ".p256 " },
+  { find = '(p256_(?:agree|generate) h) hv ', with = '\1 ' },
+  { in = ["derive_p256", "sender_p256", "recipient_p256"], find = ' hv ', with = ' ' },
+]
+
 # ------------------------------------------------------------------ aarch64
 
 [[copy]]
@@ -258,18 +276,36 @@ modules = [
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApi.FunsExternal",
   "ChaChaApi.TypesExternal", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
-  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch", "EcdsaPanicFree", "EcdsaPublicKey",
+  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
   "GcmKey", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
-  "HmacApi", "HmacDispatch", "Hpke", "HpkeSetup", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "KeyLoad",
+  "HmacApi", "HmacDispatch", "Hpke", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses",
   "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
   "MlKemTail", "MlKemWitnesses", "Naf", "Nist.FunsExternal", "Nist.TypesExternal", "NistAfp", "NistBytes", "NistField",
-  "P256", "P256Agree", "P256Agreement", "P256AgreementKeyLoad", "P256Decompress", "P256Ecdsa", "P256Field", "P256Hacl",
-  "P256Mont", "P256Signature", "P384", "P384Agreement", "P384AgreementKeyLoad", "P384Decompress", "P384Ecdsa",
+  "P256Decompress", "P256Field", "P256Hacl",
+  "P256Mont", "P384", "P384Agreement", "P384AgreementKeyLoad", "P384Decompress", "P384Ecdsa",
   "P384Keygen", "P384Signature", "P384Table", "P521", "P521Agreement", "P521AgreementKeyLoad", "P521Ecdsa",
   "P521KeyLoad", "P521Keygen", "P521Signature", "P521Table", "Pbkdf2", "Poly1305Finish", "Poly1305Scalar",
-  "Poly1305Unbounded", "QuicDispatch", "Rfc6979", "Rng", "RngWitnesses", "Sha", "Sha3", "Sha3Witnesses", "Sha512",
+  "Poly1305Unbounded", "QuicDispatch", "Rfc6979", "Rng", "Sha", "Sha3", "Sha3Witnesses", "Sha512",
   "Sha512Context", "VgHmac", "X25519", "X25519Agreement", "X25519Bytes", "XWing", "XWing.FunsExternal",
   "XWing.TypesExternal",
+]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = [
+  "EcdsaPanicFree", "EcdsaPublicKey", "HpkeSetup", "KeyLoad",
+  "P256", "P256Agree", "P256Agreement", "P256AgreementKeyLoad", "P256Ecdsa", "P256Signature",
+]
+use = ["p256-no-vg"]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["RngWitnesses"]
+edits = [
+  { find = ' \(hc : RunsP256\)', with = '' },
+  { in = ["p256Generate", "p256FromScalar"], text = "⟨h, hc, ", with = "⟨h, " },
 ]
 
 # Only x86_64's updates run VG's Poly1305 routines, whose executions it takes as
@@ -287,8 +323,8 @@ edits = [
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "AgreementKeyWitnesses", "AgreementWitnesses", "ChaChaApiWitnesses", "EcdsaPublicWitnesses", "Ed25519Witnesses",
-  "HpkeConstructors", "HpkeHacl", "HpkePanicFree", "HpkeWitnesses", "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey",
+  "AgreementKeyWitnesses", "ChaChaApiWitnesses", "Ed25519Witnesses",
+  "HpkePanicFree", "MlKemApi", "MlKemApiWitnesses", "MlKemDecapKey",
   "MlKemDecapKey.Decode", "MlKemEncrypt", "MlKemKem", "MlKemKeygen", "MlKemKeygen.Matrix", "MlKemKeygenRow",
   "MlKemPke", "MlKemPoly", "MlKemSample", "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
 ]
@@ -299,6 +335,12 @@ edits = [
   { text = 'vg_mlkem768_encaps_spec vg', with = 'vg_mlkem768_encaps_spec contracts vg' },
   { text = 'vg_mlkem768_encaps_hashed_spec vg', with = 'vg_mlkem768_encaps_hashed_spec contracts vg' },
 ]
+
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["AgreementWitnesses", "EcdsaPublicWitnesses", "HpkeConstructors", "HpkeHacl", "HpkeWitnesses"]
+use = ["vg-checks-aarch64", "vg-checks", "sha512-bound", "p256-no-vg-witnesses"]
 
 # aarch64 calls P-521's field routines and Ed25519's point routines directly, in
 # place of x86_64's BMI2/ADX dispatch.
@@ -798,8 +840,8 @@ edits = [
   { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad buf ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_spec", "first_open"] },
   { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["sender_seal_separate_spec"] },
   { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_separate_spec"] },
-  { find = ' \(hvg? : RunsP(?:256|384)\)', with = '' },
-  { find = ' hvg$', with = '' },
+  { find = ' \(hv(?:g(?:384)?)? : RunsP(?:256|384)\)', with = '' },
+  { find = ' hvg(?:384)?$', with = '' },
   { find = '\| p(256|384) hv ', with = '| p\1 ' },
   { text = ".p256 hv ", with = ".p256 " },
   { find = '_(agree|generate) h hv ', with = '_\1 h ' },

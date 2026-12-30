@@ -26,7 +26,7 @@ private theorem resumed {alg kw g} (hg : GcmReady alg kw g) :
     Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh := by
   rcases hg with ⟨_, _, _, _, hgt, ht, _⟩ | ⟨_, h, _, _, _, hh, hv⟩ | ⟨_, ht⟩
   · exact hgt.clmulOf.hashes (small_toPoly _) ht
-  · rcases hv with ⟨_, vale, hgh, ht, _⟩ | ⟨t, token, hgh, hv, htc, _⟩
+  · rcases hv with ⟨_, vale, hgh, ht, _⟩ | ⟨t, token, hgh, hv, htc⟩
     · have hc : ClmulOf g.gh _ := .inr (.inr ⟨_, vale, hgh, rfl⟩)
       exact hc.hashes (small_toPoly _) ht
     · have hp := hh ▸ avx512Powers_of t h token hv

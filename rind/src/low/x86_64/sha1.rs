@@ -13,7 +13,7 @@ use core::arch::asm;
 pub(in crate::low) fn sha1_compress_blocks_shaext(
     state: &mut [u32; 5],
     blocks: &[u8],
-    _token: super::cpu::HaveSha1,
+    _token: super::cpu::HaveSha256,
 ) {
     assert!(blocks.len().is_multiple_of(64));
     // SAFETY: `_token` proves the caller checked the `sha`, `ssse3`, and
@@ -64,7 +64,7 @@ pub(in crate::low) fn sha1_compress_padded_shaext(
     state: &mut [u32; 5],
     message: &[u8],
     length: [u8; 8],
-    token: super::cpu::HaveSha1,
+    token: super::cpu::HaveSha256,
 ) {
     let (_, tail) = message.as_chunks::<64>();
     // SAFETY: `padded` counts the whole lanes of `tail`, which follows
@@ -88,7 +88,7 @@ unsafe fn finish_padded(
     state: &mut [u32; 5],
     message: &[u8],
     padded: super::sha256::Padded,
-    _token: super::cpu::HaveSha1,
+    _token: super::cpu::HaveSha256,
 ) {
     // SAFETY: `_token` proves the caller checked the `sha`, `ssse3`, and
     // `sse4.1` features. The block reads `state`, `message.len() / 64`
@@ -418,7 +418,7 @@ unsafe extern "sysv64" fn sha1_block_data_order_nohw(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::low::x86_64::cpu::{HaveAvx2, HaveSha1};
+    use crate::low::x86_64::cpu::{HaveAvx2, HaveSha256};
     use crate::low::{ct, generic};
 
     const START: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
@@ -430,7 +430,7 @@ mod tests {
     #[test]
     fn paths_match_generic() {
         let avx2 = HaveAvx2::check();
-        let sha = HaveSha1::check();
+        let sha = HaveSha256::check();
         let mut blocks: Vec<u8> = (0..5 * 64u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
@@ -463,7 +463,7 @@ mod tests {
     // arbitrary 8-byte lengths.
     #[test]
     fn padded_matches_generic() {
-        let Some(token) = HaveSha1::check() else {
+        let Some(token) = HaveSha256::check() else {
             return;
         };
         let bytes: Vec<u8> = (0..4 * 64u32)
@@ -503,7 +503,7 @@ mod tests {
     #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
-        let Some(token) = HaveSha1::check() else {
+        let Some(token) = HaveSha256::check() else {
             return;
         };
         let message = [0x5a; 2 * 64 + 60];

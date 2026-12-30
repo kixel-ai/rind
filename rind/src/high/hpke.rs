@@ -964,8 +964,6 @@ low::zeroable!(unsafe impl Zeroable for Sender);
 
 impl Drop for Sender {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }
@@ -1072,8 +1070,6 @@ low::zeroable!(unsafe impl Zeroable for Recipient);
 
 impl Drop for Recipient {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }

@@ -8,12 +8,12 @@ theorems = [
     "rind.aarch64.p256_public_key",
     "rind.aarch64.p256_agree",
     "rind.aarch64.p256_shared_secret",
-    "rind.aarch64.runsP256",
 ]
 operations = ["p256-ecdh"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and where it runs pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+note = "results before #3176 ran the removed accelerated P-256 assembly (vg_ec_p256_public_key and vg_ecdh_p256); on current code nothing unaudited is left under its Lean theorems, but the eight upstream s2n-bignum HOL Light proofs they rest on have not been replayed here yet"
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines (results before #3176 ran pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, composed with VG's Lean proofs of those routines), composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean"
 copy = "Rind.Aarch64.P256Agreement"
 
@@ -27,12 +27,11 @@ theorems = [
     "rind.aarch64.p256_ecdsa_key_pair_public_key",
     "rind.aarch64.p256_ecdsa_key_pair_verify",
     "rind.aarch64.p256_ecdsa_public_key_new_uncompressed",
-    "rind.aarch64.runsP256",
 ]
 operations = ["p256-ecdsa-sign", "p256-ecdsa-verify"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, quote-checked against its source, which Aeneas cannot translate, and a contract that the six atomic steps of the keys' caches are assumed to meet, which admin/loom checks of the Rust but no human has reviewed or signed yet, of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation, signing, and verification, under a key pair's own public key or one parsed from its uncompressed encoding, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_inv_p256, bignum_neg_p256, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, with the four-slice multiplication on reused keys and its signed generator lookups, the group laws its twin multiplications rely on proven from Mathlib's, the generator's order n proven, and HOL Light's P256_GROUP_ELEMENT_ORDER, that every finite point has order n, proven by counting the curve's points, and proving a signature right when signing returns, as its nonce loop has no bound, and where it runs pyca/verified-garbage's vg_ec_p256_public_key, vg_ecdh_p256, and, until a key's multiples are ready, vg_ecdsa_p256_verify, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, on ArmPilot through rind's unaudited lift, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, quote-checked against its source, which Aeneas cannot translate, and a contract that the six atomic steps of the keys' caches are assumed to meet, which admin/loom checks of the Rust but no human has reviewed or signed yet, of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation, signing, and verification, under a key pair's own public key or one parsed from its uncompressed encoding, down to s2n-bignum's routines (results before #3176 ran pyca/verified-garbage's vg_ec_p256_public_key and, until a key's multiples were ready, vg_ecdsa_p256_verify, composed with VG's Lean proofs of those routines), composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_inv_p256, bignum_neg_p256, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on rind's unaudited ArmPilot slice of Arm's Sail model through rind's unaudited lift, with the four-slice multiplication on reused keys and its signed generator lookups, the group laws its twin multiplications rely on proven from Mathlib's, the generator's order n proven, and HOL Light's P256_GROUP_ELEMENT_ORDER, that every finite point has order n, proven by counting the curve's points, and proving a signature right when signing returns, as its nonce loop has no bound, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean"
 copy = "Rind.Aarch64.P256Signature"
 
@@ -45,12 +44,11 @@ theorems = [
     "rind.aarch64.p256_ecdsa_from_sec1",
     "rind.aarch64.p256_from_pkcs8",
     "rind.aarch64.p256_from_sec1",
-    "rind.aarch64.runsP256",
 ]
 operations = ["p256-ecdsa-load-pkcs8", "p256-ecdsa-load-sec1"]
 arch = "aarch64"
 status = "assumed"
-proof = "Lean checks P-256 key loading from PKCS#8 and SEC 1 through rind's agreement and signature APIs. It covers DER decoding, the scalar range [1, n) and checking any supplied public key against the one derived from the scalar. The proof uses Aeneas, the signature API's dispatch model, s2n-bignum's HOL Light proofs of the field arithmetic and the p256_scalarmulbase_alt and vg_ec_p256_public_key contracts for public key derivation. The ECDSA proof assumes the cache contract that admin/loom checks and no human has signed yet."
+proof = "Lean checks P-256 key loading from PKCS#8 and SEC 1 through rind's agreement and signature APIs. It covers DER decoding, the scalar range [1, n) and checking any supplied public key against the one derived from the scalar. The proof uses Aeneas, the signature API's dispatch model, s2n-bignum's HOL Light proofs of the field arithmetic and the p256_scalarmulbase_alt contract for public key derivation (results before #3176 ran pyca/verified-garbage's vg_ec_p256_public_key for public key derivation). The ECDSA proof assumes the cache contract that admin/loom checks and no human has signed yet."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean"
 copy = "Rind.Aarch64.P256Signature"
 
@@ -61,12 +59,11 @@ id = "p256-ecdsa-verify-aarch64"
 theorems = [
     "rind.aarch64.p256_ecdsa_public_key_new",
     "rind.aarch64.p256_ecdsa_public_key_new_asn1",
-    "rind.aarch64.runsP256",
 ]
 operations = ["p256-ecdsa-verify-der"]
 arch = "aarch64"
 status = "assumed"
-proof = "Lean checks P-256 ECDSA verification with SHA-256 through the signature API for uncompressed, compressed and hybrid public keys. It covers fixed-length signatures and DER signatures decoded as a pair of integers. It composes the key decoder, hash and twin multiplication proofs with s2n-bignum's HOL Light proofs of point and scalar arithmetic. The proof also covers the accelerated verifier on its CPU tier before the key's cached multiples are ready. It relies on the dispatch model. The ECDSA proof assumes the cache contract that admin/loom checks and no human has signed yet."
+proof = "Lean checks P-256 ECDSA verification with SHA-256 through the signature API for uncompressed, compressed and hybrid public keys. It covers fixed-length signatures and DER signatures decoded as a pair of integers. It composes the key decoder, hash and twin multiplication proofs with s2n-bignum's HOL Light proofs of point and scalar arithmetic (results before #3176 ran pyca/verified-garbage's vg_ecdsa_p256_verify before a key's cached multiples were ready). It relies on the dispatch model. The ECDSA proof assumes the cache contract that admin/loom checks and no human has signed yet."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean"
 copy = "Rind.Aarch64.P256Signature"
 

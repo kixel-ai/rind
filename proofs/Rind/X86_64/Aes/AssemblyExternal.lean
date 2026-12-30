@@ -11,17 +11,17 @@ namespace rind.x86_64.aes
 
 /-- Calls to rind's VAES CBC decryption program on whole blocks. -/
 opaque low.x86_64.aes_cbc.vaes_decrypt_128
-  : low.x86_64.aes.AesKey128 → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
+  : low.x86_64.aes.AesKey128 → low.x86_64.cpu.HaveVaesForAes → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) →
     Result (Std.Array Std.U8 16#usize × Slice (Std.Array Std.U8 16#usize))
 
 opaque low.x86_64.aes_cbc.vaes_decrypt_192
-  : low.x86_64.aes.AesKey192 → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
+  : low.x86_64.aes.AesKey192 → low.x86_64.cpu.HaveVaesForAes → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) →
     Result (Std.Array Std.U8 16#usize × Slice (Std.Array Std.U8 16#usize))
 
 opaque low.x86_64.aes_cbc.vaes_decrypt_256
-  : low.x86_64.aes.AesKey256 → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
+  : low.x86_64.aes.AesKey256 → low.x86_64.cpu.HaveVaesForAes → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) →
     Result (Std.Array Std.U8 16#usize × Slice (Std.Array Std.U8 16#usize))
 

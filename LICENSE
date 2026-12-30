@@ -275,16 +275,6 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
 
-Rattle <https://github.com/anthropics/rattle>
-
-  What: the x86 model excerpts under proofs/upstream-statements/rattle,
-  at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56, and their copies in
-  proofs/Rind/X86_64/Rattle.lean, which joins them in one namespace, and
-  in the docstrings of proofs/Rind/X86_64/RattleMatch.lean.
-  Copyright 2026 Anthropic PBC
-  License: Apache-2.0. The excerpt directory includes upstream's LICENSE
-  and NOTICE files.
-
 BoringSSL <https://boringssl.googlesource.com/boringssl>
 
   What: the files under rind/src/low/{x86_64,arm}/boringssl, which
@@ -359,7 +349,7 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the files under rind/src/low/*/vg and rind/src/low/x86_64/avx_ifma,
   which admin/import-vg takes from the Rust that verified-garbage
   generates from its Lean sources (admin/avx-ifma/generate then
-  re-encodes the four X25519 and Ed25519 files in avx_ifma from AVX-512
+  re-encodes the two X25519 files in avx_ifma from AVX-512
   IFMA to VEX AVX-IFMA), at commit c692639e134fb199aac147ef6883c4f064390d62:
   ChaCha20-Poly1305 on aarch64 with NEON or SVE2 and on x86_64 with AVX-512
   IFMA, and the ChaCha20 and Poly1305 routines it calls; ChaCha20 on x86_64 with AVX2 and with
@@ -378,11 +368,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   verification on x86_64 with BMI2 and ADX, ECDH and verification
   also with AVX-512 IFMA, and on aarch64; P-384's d·G on x86_64 and
   aarch64, and its ECDSA verification on x86_64 with AVX2, BMI2 and ADX and
-  on aarch64; AES-GCM's seal and open on x86_64 with AVX-512, VAES,
-  and VPCLMULQDQ, over the key context its preparation routine makes,
-  and on aarch64 with the crypto extension, over the prepared key
-  context including the powers of H; AES-CTR on x86_64 with AVX2 and VAES;
-  and the Keccak, hash, arithmetic, field, scalar, AES, GHASH, and
+  on aarch64; AES-CTR on x86_64 with AVX2 and VAES;
+  and the Keccak, hash, arithmetic, field, scalar, AES, and
   point routines and tables they call.
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, which the files keep.
@@ -400,8 +387,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
 
   What: the Lean ISA models, specifications, implementations and proofs
   under proofs/verified-garbage/VerifiedGarbage from the same commit.
-  admin/import-vg-models applies rind's BTR correction and taint proof,
-  omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
+  admin/import-vg-models applies rind's BTR correction and taint proof
+  and changes ML-KEM's vector load lemma.
   VgOwned under proofs/verified-garbage
   adapts the registrations and cleanup proofs, including memory lemmas
   from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts

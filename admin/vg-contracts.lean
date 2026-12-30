@@ -13,27 +13,20 @@ meta import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
 meta import VerifiedGarbage.Spec.Ed25519.Contract
 meta import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 meta import VerifiedGarbage.Spec.Ed25519.KeyPair
-meta import VerifiedGarbage.Spec.Gcm.Contiguous
-meta import VerifiedGarbage.Spec.Gcm.Prepared
 meta import VerifiedGarbage.Spec.Hmac.Generic
 meta import VerifiedGarbage.Spec.MlKem.EncapsH
-meta import VerifiedGarbage.Spec.Pbkdf2.Generic
 meta import VerifiedGarbage.Spec.Poly1305.Contract
 meta import VerifiedGarbage.Spec.X25519.Contract
 import all Rind.VgAvxIfma
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
-import all Rind.VgAudit.Artifacts.AesGcm.X86_64
 import all Rind.VgAudit.Artifacts.ChaCha20.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20.X86_64
 import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.X86_64
-import all Rind.VgAudit.Artifacts.EcP256.AArch64
 import all Rind.VgAudit.Artifacts.EcP256.X86_64
 import all Rind.VgAudit.Artifacts.EcP384.AArch64
 import all Rind.VgAudit.Artifacts.EcP384.X86_64
-import all Rind.VgAudit.Artifacts.EcdhP256.AArch64
 import all Rind.VgAudit.Artifacts.EcdhP256.X86_64
-import all Rind.VgAudit.Artifacts.EcdsaP256.AArch64
 import all Rind.VgAudit.Artifacts.EcdsaP256.X86_64
 import all Rind.VgAudit.Artifacts.EcdsaP384.AArch64
 import all Rind.VgAudit.Artifacts.EcdsaP384.X86_64
@@ -42,10 +35,6 @@ import all Rind.VgAudit.Artifacts.HmacSha384.X86_64
 import all Rind.VgAudit.Artifacts.HmacSha512.X86_64
 import all Rind.VgAudit.Artifacts.MlKem.AArch64
 import all Rind.VgAudit.Artifacts.MlKem.X86_64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha1.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha256.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha384.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha512.AArch64
 import all Rind.VgAudit.Artifacts.Poly1305.X86_64
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 import all Rind.VgAudit.Artifacts.Rsa.X86_64
@@ -62,8 +51,8 @@ set_option format.width 110
 set_option pp.deepTerms true
 
 /- Project the contract of the checked program. The type indices carry the
-printer list and symbol, including for the two VEX programs whose symbols
-alone would select the wrong program. -/
+printer list and symbol, including for the VEX program whose symbol alone
+would select the wrong program. -/
 private def readSource (src : Name) : MetaM (String × Expr) := do
   let value := mkConst src
   let ty ← inferType value
@@ -71,7 +60,7 @@ private def readSource (src : Name) : MetaM (String × Expr) := do
   let .lit (.strVal sym) := ty.getAppArgs[2]! | throwError "nonliteral VG symbol: {src}"
   let program := ty.getAppArgs[1]!
   let arch := src.getPrefix
-  let expected ← if src == ``rind.vg.x86_64.vexExchange || src == ``rind.vg.x86_64.vexVerify then
+  let expected ← if src == ``rind.vg.x86_64.vexExchange then
       pure ``AvxIfma.vexRoutines
     else if arch == `rind.vg.x86_64 then pure ``Cosim.ProgsX86_64.x86_64Routines
     else if arch == `rind.vg.aarch64 then pure ``Cosim.Progs.aarch64Routines
@@ -173,9 +162,6 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
     IO.println (Json.mkObj fields).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_init
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_apply_neon
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_apply_sve2
@@ -190,15 +176,12 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_poly1305_
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_poly1305_open_neon
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_chacha20_poly1305_seal_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_chacha20_poly1305_open_ifma
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ec_p256_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p256_public_key_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ec_p384_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key_avx2
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdh_p256
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_ifma
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdsa_p256_verify
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdsa_p384_verify
@@ -220,10 +203,6 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_keygen_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_decaps_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_pbkdf2_hmac_sha1_sha2
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_pbkdf2_hmac_sha256_sha2
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_pbkdf2_hmac_sha384_sha512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_pbkdf2_hmac_sha512_sha512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_rsa_public_precompute
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_rsa_public_precompute_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_x25519_exchange_ifma
@@ -233,4 +212,3 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_rsa_private_crt_pre
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vexExchange
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vexVerify

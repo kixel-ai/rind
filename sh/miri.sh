@@ -62,7 +62,6 @@ slow=(
     unit::high::oaep::every_failure_is_the_same
     high::oaep::tests::round_trip
     unit::high::oaep::stays_secret
-    high::pbkdf2::tests::vg_matches_rind
     high::rsa::tests::key_generation_known_answer
     high::rsa::tests::loads_d_above_lcm
     high::rsa::tests::loads_q_above_p

@@ -29,6 +29,9 @@ private theorem discharge_witness_hkdfAesGcm (h : RunsSha512) (hg : RunsClmulAes
 private theorem discharge_witness_hkdfChaCha (h : RunsSha512) :
     hypotheses_of% kdf.expand_chacha20_poly1305_spec := witness.hkdfChaCha (runsHmac512 h)
 
+private theorem discharge_witness_secretNew (h : RunsSha512) :
+    hypotheses_of% kdf.secret_new_spec := witness.secretNew (runsHmac512 h)
+
 private theorem discharge_witness_derive (h : RunsSha512) :
     hypotheses_of% kdf.derive_spec := witness.derive (runsHmac512 h)
 
@@ -41,6 +44,7 @@ private theorem discharge_witness_hkdfAesHeader (h : RunsSha512) (ha : RunsAes) 
 #check_witness rind.x86_64.kdf.prk_new_fill using discharge_witness_newPrk with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.expand_aes_gcm_spec using discharge_witness_hkdfAesGcm with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.expand_chacha20_poly1305_spec using discharge_witness_hkdfChaCha with [sysv_x86_64_call.vghmac]
+#check_witness rind.x86_64.kdf.secret_new_spec using discharge_witness_secretNew with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.derive_spec using discharge_witness_derive with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.verify_spec using discharge_witness_derive with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.expand_aes_header_spec using discharge_witness_hkdfAesHeader with [sysv_x86_64_call.vghmac]

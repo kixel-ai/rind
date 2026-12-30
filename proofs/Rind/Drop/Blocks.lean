@@ -31,16 +31,11 @@ def decoded (off size : Nat) (b : Base) : Block := { base := b ++ [off], size :=
 def boxed (size : Nat) (inner : Base → List Block) (null : Bool := true) : List Block :=
   { base := [0], size := .const size, align := 8, null } :: inner [0]
 
-/-- The blocks of the certificate `e`'s value, none unless listed here. `gcm`
-are an AES-GCM key's, none on AArch64, and `rsa` is the size of an RSA key pair,
-which differ by architecture. -/
-def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
+/-- The blocks of the certificate `e`'s value, none unless listed here. `rsa`
+is the size of an RSA key pair, which differs by architecture. -/
+def blocks (rsa : Nat) (e : String) : List Block :=
   let table := [
     ("pkcs8", bytes),
-    ("aead_key", gcm),
-    ("gcm_key", gcm),
-    ("hpke_recipient", gcm),
-    ("hpke_sender", gcm),
     ("ml_dsa_key_pair_44", mlDsa 1376 3960 []),
     ("ml_dsa_key_pair_65", mlDsa 2016 6072 []),
     ("ml_dsa_key_pair_87", mlDsa 2656 7576 []),

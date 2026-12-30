@@ -10,9 +10,8 @@ Non-goals: retiring hand models (tracked in [simd-to-asm](/quest/m1/foundations/
 
 Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://github.com/kixel-ai/rind/issues/2512)): ✅ keep [#2494](https://github.com/kixel-ai/rind/pull/2494)'s checker strict: compose closed theorems in Lean, pin constructor theorems, and reduce CPU checks to reviewed `ENVIRONMENT` checks (rejected: loosening the Python checker).
 
-One assumption is left, `RunsVaesAesGcm` (`proofs/Rind/X86_64/AesGcmVaes.lean`), on `aes_gcm_new` and `aes_gcm_sealer`. The seals and opens list `KeyReady` only because `aes_gcm_new`, which establishes it, is open. Two parts of `RunsVaesAesGcm` are more than CPU checks:
+One assumption is left, `RunsVaesAesGcm` (`proofs/Rind/X86_64/AesGcmVaes.lean`), on `aes_gcm_new` and `aes_gcm_sealer`. The seals and opens list `KeyReady` only because `aes_gcm_new`, which establishes it, is open. One part of `RunsVaesAesGcm` is more than CPU checks:
 
-- **`LazyVgKey.with`** is `opaque` (`proofs/Rind/X86_64/Aes/FunsExternal.lean`), so nothing proves the cell it makes is `VgCellEmpty`. A `def` of it alone proves nothing, since the `LazyVgKey` type and its `cached` are `opaque` too: model the type as what `cached` reads, an `Option` of a `VgKey`, and `with` as the empty one, both quote-checked in `admin/check-hand-model-quotes`. Then drop the clause from `RunsVaesAesGcm` and prove it.
 - **`HaveVaesAvx2ForAesGcm.avx_movbe`** returns a token and reads nothing: a quote-checked `def`, or an `ENVIRONMENT` entry the maintainer approves.
 
 If a disjunction over tiers still leaves `RunsAesGcm` open, pin a theorem per tier that proves it beside the general ones.
@@ -25,4 +24,4 @@ Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs.json` 
 
 ## Related
 
-- [Replace x86_64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - owns these proofs' code and also isolates `LazyVgKey`
+- [Replace x86_64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - owns these proofs' code

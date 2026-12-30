@@ -11,7 +11,6 @@ public import Rind.X86_64.RsaLoad
 public import Rind.X86_64.Ed25519Verify
 -- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
-public import Rind.X86_64.Ed25519AvxIfma
 -- COPY-END x86_64
 public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.P256Agreement
@@ -51,11 +50,11 @@ namespace rind.x86_64
 /-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
 any key it returns, on CPUs without AVX-512 IFMA. -/
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
-    (ha : NoAvxIfma) (key : Slice U8) :
+    (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new h hs hi ha key)
+  apply WP.spec_mono (ed25519_public_key_new h hs hi key)
   rintro r hr pk rfl msg sig hm
   split_ifs at hr
   simp at hr
@@ -69,19 +68,6 @@ theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.asser
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new_ifma h hheld hi key)
-  rintro r hr pk rfl msg sig
-  split_ifs at hr
-  simp at hr
-  exact .of_spec (hr msg sig)
-
-/-- As `ed25519_verify_panic_free`, on CPUs whose AVX-IFMA verifies. -/
-theorem ed25519_verify_avx_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hi : NoCurveIfma) {t : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma} (ha : AvxIfma (some t))
-    (key : Slice U8) :
-    high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
-        PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new_avx_ifma h hheld hi ha key)
   rintro r hr pk rfl msg sig
   split_ifs at hr
   simp at hr

@@ -18,7 +18,7 @@
 //! private key's range, which rind's `Scalar` already holds it to, and the
 //! peer's point, which is public. So it is declassified for `admin/ctgrind`.
 
-use super::cpu::{HaveAdxForVg, HaveIfmaForVgP256, is_intel};
+use super::cpu::{HaveAdxForVg, HaveIfmaForCurves, is_intel};
 use super::curve25519_ifma::Scratch;
 use super::vg;
 use crate::low::ct;
@@ -28,14 +28,14 @@ use crate::low::ct;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct P256 {
     adx: HaveAdxForVg,
-    ifma: Option<HaveIfmaForVgP256>,
+    ifma: Option<HaveIfmaForCurves>,
 }
 
 impl P256 {
     pub(crate) fn check() -> Option<Self> {
         Some(Self {
             adx: HaveAdxForVg::check()?,
-            ifma: HaveIfmaForVgP256::check(),
+            ifma: HaveIfmaForCurves::check(),
         })
     }
 
@@ -92,7 +92,7 @@ impl P256 {
 #[derive(Clone, Copy, Debug)]
 enum Width {
     Adx(HaveAdxForVg),
-    Ifma(HaveIfmaForVgP256),
+    Ifma(HaveIfmaForCurves),
 }
 
 /// [`P256::ecdh`], on the variant `width`.
@@ -163,7 +163,7 @@ mod tests {
     fn generator_table_is_vgs() {
         let rind = &crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP;
         let words = rind.0.iter().flatten().flat_map(|word| word.to_le_bytes());
-        let vg = &crate::low::generic::vg::vg_p256_comb_table::VG_P256_COMB;
+        let vg = &vg::vg_p256_comb_table::VG_P256_COMB;
         assert!(words.eq(vg.0));
         assert_eq!(align_of_val(rind), align_of_val(vg));
         assert_eq!(size_of_val(rind), size_of_val(vg));
@@ -220,7 +220,7 @@ mod tests {
         use crate::low::x86_64::adx_mux::tests::Rng;
         use crate::low::x86_64::ct_sde;
 
-        let ifma = HaveIfmaForVgP256::check().expect("AVX-512 IFMA");
+        let ifma = HaveIfmaForCurves::check().expect("AVX-512 IFMA");
         let mut rng = Rng(ct_sde::seed());
         let mut seeded: [u8; 32] = core::array::from_fn(|_| rng.next() as u8);
         // Below n, whose top bit is set.

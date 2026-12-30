@@ -206,7 +206,6 @@ class ResultKeyTests(unittest.TestCase):
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
             ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/X86_64/Rattle.lean", "", "edit", {"bytes"}),
             ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:
@@ -1442,7 +1441,7 @@ class ReleaseWordTests(unittest.TestCase):
                 alignment.__globals__["rust"] = {**sources, module: sources[module].replace(old, new)}.__getitem__
                 definition()
         alignment.__globals__["rust"] = real
-        closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
+        closure = self.script["vg_closure"](["vg::vg_ec_p384_public_key::vg_ec_p384_public_key"])
         [table] = {static for statics in closure.values() for _, static, _ in statics}
         self.assertEqual(alignment(table), 64)
 

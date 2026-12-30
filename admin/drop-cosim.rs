@@ -555,7 +555,7 @@ fn hpke(r: &mut Runner) {
                 "fresh",
                 Recipient::new(suite, &key, &enc, b"info").unwrap(),
             );
-            // A long message makes the state some CPUs keep for long messages.
+            // A context that has run every length's path.
             let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             let mut message = vec![0u8; 16384];
             sender.seal_in_place_append_tag(b"", &mut message).unwrap();
@@ -622,8 +622,7 @@ fn symmetric(r: &mut Runner) {
         let key = aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         entry::drop_aead_key(r, "clone", key.clone());
         entry::drop_aead_key(r, "fresh", key);
-        // A long message makes the state some CPUs keep for long messages,
-        // which a clone copies into a block of its own.
+        // A key that has run the long-message path, and its clone.
         let key = aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         let nonce = aead::Nonce::assume_unique_for_key([0; 12]);
         key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])

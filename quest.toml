@@ -327,7 +327,6 @@ paths = [
   "rind/src/low/portable/aes.rs",
   "rind/src/low/posint.rs",
   "rind/src/low/x86_64/aes.rs",
-  "rind/src/low/x86_64/aes_gcm_vg.rs",
   "rind/src/low/x86_64/cpu.rs",
   "rind/src/low/x86_64/ghash.rs",
   "rind/src/low/x86_64/ghash_ssse3_x86_64.rs",

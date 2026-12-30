@@ -967,7 +967,7 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
     (hg : ghash.table = .Avx512 t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
     (hin : inout.length < 2 ^ 61)
-    (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false) :
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok false) :
     low.x86_64.aes_gcm.cipher ENC (.Hw hk) ghash y0 aad inout ⦃ r => r.1.table = ghash.table ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       r.1.poly = ghashPoly H ghash.poly
@@ -990,34 +990,12 @@ open rind.x86_64.aes
 
 /-! ## `tagged_from` on the tier -/
 
-/-- The generated Rust selector is total for every message length and AES key size. -/
-theorem use_avx512_kernel_total (ENC : Bool) (hk : low.x86_64.aes.HwKey) (zen5 : Bool) (len : Usize) :
-    ∃ b, low.x86_64.aes_gcm.use_avx512_kernel ENC hk zen5 len = ok b := by
-  obtain ⟨i, hi, hiv⟩ := avx512_min_len
+/-- The generated Rust selector is total for every message length. -/
+theorem use_avx512_kernel_total (zen5 : Bool) (len : Usize) :
+    ∃ b, low.x86_64.aes_gcm.use_avx512_kernel zen5 len = ok b := by
+  obtain ⟨i, hi, -⟩ := avx512_min_len
   unfold low.x86_64.aes_gcm.use_avx512_kernel
-  rw [hi, bind_ok]
-  split
-  · exact ⟨_, rfl⟩
-  split
-  · exact ⟨_, rfl⟩
-  cases zen5
-  · exact ⟨_, rfl⟩
-  cases ENC
-  · cases hk with
-    | Aes128 _ =>
-      simp only [ite_true, Bool.false_eq_true, ite_false]
-      repeat' split
-      all_goals simp only [bind_ok]; exact ⟨_, rfl⟩
-    | Aes192 _ | Aes256 _ => exact ⟨_, rfl⟩
-  · simp only [ite_true]
-    have hr : len % i ⦃ _ => True ⦄ := by
-      step
-    have : ∃ r, len % i = ok r := by
-      revert hr
-      cases len % i <;> simp
-    obtain ⟨r, hr⟩ := this
-    rw [hr, bind_ok]
-    cases hk <;> dsimp only <;> (repeat' split) <;> exact ⟨_, rfl⟩
+  cases zen5 <;> simp [hi]
 
 /-- The AVX-512 dispatcher combines the intrinsic paths with the selected
 VAES update wrapper. The generated selector guards the wrapper contract. -/
@@ -1027,11 +1005,11 @@ theorem cipher_avx512_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : A
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61)
-    (hvaes : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
+    (hvaes : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok true →
       VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout) :
     CipherSpec ENC hk alg kw (fresh (.Avx512 t)) j0 y0 aad inout := by
   have hh := avx512_hashes (small_toPoly _) ht htc
-  obtain ⟨b, hb⟩ := use_avx512_kernel_total ENC hk t.zen5 inout.len
+  obtain ⟨b, hb⟩ := use_avx512_kernel_total t.zen5 inout.len
   cases b
   · exact cipher_avx512_tier ENC hk alg kw hkey _ (small_toPoly _) t ht hh _ rfl j0 y0 hy aad inout haad hin hb
   · apply cipher_spec_of_vaes ENC t.vaes hk alg kw (fresh (.Avx512 t)) j0 y0 aad inout haad hin hh (hvaes hb)
@@ -1045,7 +1023,7 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
-    (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false)
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok false)
     (haad : aad.length < 2 ^ 61) (hmsg : inout.length < 2 ^ 61) :
     low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) (.Avx512 t) y0 aad inout ⦃ r =>
       r.2.length = inout.length ∧
@@ -1056,31 +1034,22 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
   exact cipher_avx512_dispatch ENC hk alg kw hkey t ht htc j0 y0 hy aad inout haad hmsg
     (fun h => by rw [hroute, Result.ok.injEq] at h; cases h)
 
-/-- VG is skipped when the table has no lazy key or the message is too short. -/
-theorem vg_avx512_none (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.GhashTableAvx512) (len : Usize)
-    (h : t.vg = none ∨ len < low.x86_64.aes_gcm.VG_FROM) :
-    low.x86_64.aes_gcm.vg (.Hw hk) (.Avx512 t) len ⦃ o => o = none ⦄ := by
-  rcases h with h | h
-  · simp [low.x86_64.aes_gcm.vg, h]
-  · cases e : t.vg <;> simp [low.x86_64.aes_gcm.vg, e, not_le_of_gt h]
-
 /-- Contract of the VAES wrapper at lengths where AVX-512 dispatch selects it. -/
 abbrev Avx512UpdateSpec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (t : low.x86_64.ghash.GhashTableAvx512) (inout : Slice U8) : Prop :=
   ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
     loadBytes y0.val = reverseBytesQuad32 j0 → inout.length < 2 ^ 61 →
-    low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
+    low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok true →
     VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout
 
-/-- When VG declines, AVX-512 sealing uses by-8, by-16, or the VAES wrapper
+/-- AVX-512 sealing uses by-8, by-16, or the VAES wrapper
 under its contract, with the public length limits. -/
-theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_encrypt_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec true hk alg kw t inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1089,21 +1058,19 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
           gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
-    (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher true hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)
 
-/-- When VG declines, AVX-512 opening uses the selected cipher and clears
+/-- AVX-512 opening uses the selected cipher and clears
 the buffer when authentication fails. -/
-theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_decrypt_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec false hk alg kw t inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1114,7 +1081,6 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
   apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
-    (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher false hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)

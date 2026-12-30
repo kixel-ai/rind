@@ -110,12 +110,10 @@ def hkdf (a : high.hmac.Algorithm) (salt ikm : Slice U8) (info : Slice (Slice U8
   let mask ← symmetric.aead.quic.HeaderProtectionKey.mask key sample
   ok s!"{verdict r} {hexOf out} {hexOf mask.to_slice}"
 
-/-- PBKDF2 into `out`, then checked against `tag`. The key skips `Secret::new`,
-whose choice of verified-garbage's routine the translation leaves opaque. -/
+/-- PBKDF2 into `out`, then checked against `tag`. -/
 def pbkdf2 (a : high.hmac.Algorithm) (iterations : U32) (password salt out tag : Slice U8) :
     Result String := do
-  let key ← high.hmac.Key.new a password
-  let key := high.pbkdf2.Keyed.Rind key
+  let key ← high.pbkdf2.Secret.new ⟨a⟩ password
   let (r, out) ← high.pbkdf2.Secret.derive key iterations salt out
   let checked ← high.pbkdf2.Secret.verify key iterations salt tag
   ok s!"{verdict r} {hexOf out} {verdict checked}"

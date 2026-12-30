@@ -10,6 +10,6 @@ from prove_lib.host import run
 
 def main(options=None):
     run(["admin/import-fiat", "--check-proofs"])
-    for upstream in ("hacl-star", "aws-lc-verification", "rattle"):
+    for upstream in ("hacl-star", "aws-lc-verification"):
         run(["admin/import-proof-quotes", "--check", upstream])
     run(["admin/proof-quotes", "check"])

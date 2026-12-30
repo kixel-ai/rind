@@ -32,13 +32,6 @@ args = [
     "--include crate::low::aarch64::sha256",
     "--opaque crate::low::aarch64::sha256::compress_hw",
     "--opaque crate::low::aarch64::sha256::compress_nohw",
-    "--include crate::low::aarch64::pbkdf2_vg",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha1",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha256",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha384",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha512",
-    "--start-from crate::low::aarch64::pbkdf2_vg::_::derive",
-    "--opaque crate::low::aarch64::pbkdf2_vg::_::derive",
 ]
 
 [[translation]]
@@ -265,6 +258,7 @@ args = [
     "family",
     "nist",
     "checking",
+    "--include crate::low::generic::p256_vg",
     "--opaque crate::low::aarch64::p384_vg",
     "--include crate::low::aarch64::bignum_point_select",
     "--opaque crate::low::aarch64::bignum_point_select::bignum_aff_point_select_p521",
@@ -285,7 +279,6 @@ args = [
     "kdf",
     "aead_key_from",
     "hpke",
-    "--include crate::mid::pbkdf2_vg",
     "--include crate::mid::sha1::_::BLOCK_SZ",
     "--include crate::mid::sha1::_::OUTPUT_SZ",
     "--include crate::mid::sha2::_::BLOCK_SZ",

@@ -250,8 +250,8 @@ theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
   ⟨dhKem, emptyBytes, constructors.p521, h.1, rfl, n521, p521Key, p521_from_scalar h, trivial⟩
 -- COPY-END x86_64
 /- COPY-BEGIN aarch64
-theorem load_nist (h : Runs) (hv : RunsP256) : hypotheses_of% constructors.load_nist :=
-  ⟨p256, emptyBytes, constructors.p256, h.1, rfl, n256, p256Key, p256_from_scalar h hv, trivial⟩
+theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
+  ⟨p256, emptyBytes, constructors.p256, h.1, rfl, n256, p256Key, p256_from_scalar h, trivial⟩
 COPY-END aarch64 -/
 
 theorem derive_x25519 (h : Runs) (hc : NoCurveIfma) (h2 : Sha256Checks) :

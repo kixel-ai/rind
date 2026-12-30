@@ -153,7 +153,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/SimdTypes.lean",
-        "proofs/Rind/X86_64/VgAesGcmModel.lean",
     }
 )
 
@@ -394,7 +393,6 @@ TRUSTED_API_POLICIES = {
 # routine is bound to it, or an audit replaces it. A wrapper that never touches
 # the data belongs here never.
 COMPUTING_HAND_MODELS = {
-    "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
 }
 
 
@@ -416,10 +414,7 @@ ENVIRONMENT = frozenset({
     "low.aarch64.cpu.HaveSha3.check",
     "low.aarch64.cpu.HaveSha3.check_fast",
     "low.aarch64.cpu.HaveSve2.check",
-    "low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check",
     "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
-    "low.aarch64.p256_vg.P256.check",
-    "low.aarch64.p256_vg.P256.check_public_key",
     "low.aarch64.p384_vg.MulBase.check",
     "low.aarch64.p384_vg.Verify.check",
     "low.arm.cpu.HaveCryptoExt.check",
@@ -430,7 +425,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx2.check_edwards25519",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
-    "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
@@ -2230,74 +2224,3 @@ def unaudited_reason(relpath: str) -> str | None:
     if not NON_TRIVIAL_HAND_MODELS.isdisjoint(alike | {norm}):
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"
     return None
-
-
-class SecondSource(NamedTuple):
-    """A second source Rind's models are matched against, and its matches."""
-
-    name: str
-    url: str
-    rev: str
-    importer: str
-    imported: str
-    limits: str
-    # (theorem, instruction forms of the x86_64 inventory, "copied" or "adapted")
-    matches: tuple
-
-
-# Matches between Rind's models and a second source. A match is evidence for
-# the ledger, not a badge: `?²` needs what CONTRIBUTING.md's "`?²`: a second
-# source" lists, and no row has it. `admin/ledger check` refuses a match whose
-# theorem is gone or whose forms the x86_64 inventory lacks.
-SECOND_SOURCES = (
-    SecondSource(
-        name="Rattle",
-        url="https://github.com/anthropics/rattle",
-        rev="3237c1496bb7566637d2bacf51c67d8c984d4e56",
-        importer="admin/import-proof-quotes rattle",
-        imported="proofs/Rind/X86_64/Rattle.lean",
-        limits=(
-            "Rattle's two instruction arms sit in its machine monad, so the module restates "
-            "the function each applies per lane: Rind's adaptation, which `admin/proof-quotes` "
-            "checks applies the exact function Rattle's quoted arms do. Left out are masking "
-            "and broadcast, the legacy SSE `aesenc` and `aesenclast`, how memory is read, the "
-            "cleared bits above the operand, encoding, faults and timing."
-        ),
-        matches=(
-            ("rind.x86_64.rattle.vpmadd52_xmm", (), "adapted"),
-            (
-                "rind.x86_64.rattle.vpmadd52_ymm",
-                (
-                    "vg vop.vpmadd52luq.l256",
-                    "vg vop.vpmadd52huq.l256",
-                    "vg vop.vpmadd52luq.l256.vex",
-                    "vg vop.vpmadd52huq.l256.vex",
-                ),
-                "adapted",
-            ),
-            (
-                "rind.x86_64.rattle.vpmadd52_ymm_load",
-                ("vg vpmadd52Load.luq", "vg vpmadd52Load.huq"),
-                "adapted",
-            ),
-            ("rind.x86_64.rattle.vpmadd52_vy", ("vg eop.vpmadd52luq", "vg eop.vpmadd52huq"), "adapted"),
-            ("rind.x86_64.rattle.vpmadd52_vy_load", ("vg evMadd52Load.luq", "vg evMadd52Load.huq"), "adapted"),
-            ("rind.x86_64.rattle.vpmadd52_zmm", ("vg zop.vpmadd52luq", "vg zop.vpmadd52huq"), "adapted"),
-            ("rind.x86_64.rattle.vpmadd52_vz", ("vg e5op.vpmadd52luq", "vg e5op.vpmadd52huq"), "adapted"),
-            ("rind.x86_64.rattle.vaes_xmm", (), "adapted"),
-            ("rind.x86_64.rattle.vaes_xmm_load", (), "adapted"),
-            (
-                "rind.x86_64.rattle.vaes_ymm",
-                ("vg vop.vaesenc.l256", "vg vop.vaesenclast.l256"),
-                "adapted",
-            ),
-            ("rind.x86_64.rattle.vaes_ymm_load", (), "adapted"),
-            ("rind.x86_64.rattle.vaes_zmm", ("vg zop.vaesenc", "vg zop.vaesenclast"), "adapted"),
-            (
-                "rind.x86_64.rattle.vaes_zmm_high_key",
-                ("vg zop.vaesencH", "vg zop.vaesenclastH"),
-                "adapted",
-            ),
-        ),
-    ),
-)

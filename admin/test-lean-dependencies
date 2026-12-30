@@ -700,7 +700,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -771,8 +771,6 @@ with lists(COMPUTING_HAND_MODELS={count: "a count", xor: "an XOR"}):
         "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
         "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
     }
-real, module = "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make", "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg"
-assert stated([real]) == [real] and stated([f"{module}.VgKey.other"]) == []
 
 
 def signs(key, category):
@@ -780,7 +778,8 @@ def signs(key, category):
     return Review(module, declaration, category, "@kixelated", "2026-12-23", "0" * 64, "a fixture", "a source")
 
 
-refused(lambda: check_reviews([signs(real, "core-or-shim")]), "a hand model that computes on data")
+with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
+    refused(lambda: check_reviews([signs(model, "core-or-shim")]), "a hand model that computes on data")
 # A policy is signed as one, and nothing else is.
 check_reviews([signs("Rind.Armv7.RsaKey:rind.armv7.KeyOk", "api-policy")])
 for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "api-policy")):

@@ -138,7 +138,7 @@ private theorem vaes_decrypt_leaf {rust : Result (Std.Array U8 16#usize × CbcBl
 
 /-- The wrapper computes the CBC contract for the key whose transformed
 schedule it reads. -/
-theorem vaes_cbc_decrypt_spec (k : low.x86_64.aes.HwDecKey) (token : low.x86_64.cpu.HaveVaesForAesCbc)
+theorem vaes_cbc_decrypt_spec (k : low.x86_64.aes.HwDecKey) (token : low.x86_64.cpu.HaveVaesForAes)
     (iv : Std.Array U8 16#usize) (blocks : CbcBlocks) (hn : 16 * blocks.length ≤ Usize.max / 2)
     (key : List VG.Byte) (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32)
     (hr : vaesCbcRounds k = VG.Spec.Aes.rounds (key.length / 4))

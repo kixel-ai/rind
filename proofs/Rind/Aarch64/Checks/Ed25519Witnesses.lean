@@ -29,8 +29,8 @@ private theorem discharge_witness_edVerify (h : Runs) (hs : Sha512Checks) :
     hypotheses_of% ed25519_key_pair_verify := witness.edVerify h (runsSha512 hs)
 
 private theorem discharge_witness_ed25519Parse (h : Runs) (hs : Sha512Checks)
-    (hc : NoCurveIfma) (ha : NoAvxIfma) :
-    hypotheses_of% ed25519_public_key_new := witness.ed25519Parse h (runsSha512 hs) hc ha
+    (hc : NoCurveIfma) :
+    hypotheses_of% ed25519_public_key_new := witness.ed25519Parse h (runsSha512 hs) hc
 
 #bv_witness rind.aarch64.ed25519_generate using discharge_witness_ed25519Generate with [rind.aarch64.aapcs64_call.vgsha512]
 #bv_witness rind.aarch64.ed25519_from_seed_and_public_key using discharge_witness_ed25519Load with [

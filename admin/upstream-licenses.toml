@@ -295,13 +295,6 @@ copyright = [
 files = ["proofs/Rind/Hacl/RsaPss.lean"]
 
 [[source]]
-# Rattle's definitions, assembled by admin/import-proof-quotes, and the
-# instruction arms the theorems over them quote.
-license = "Apache-2.0"
-copyright = ["Copyright 2026 Anthropic PBC"]
-files = ["proofs/Rind/X86_64/Rattle.lean", "proofs/Rind/X86_64/RattleMatch.lean"]
-
-[[source]]
 license = "ISC"
 copyright = ["Copyright (c) 2020, CloudFlare Ltd."]
 files = [

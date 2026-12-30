@@ -9,7 +9,7 @@ Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA
 ## Plan
 
 Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit, with `trim-unused-vg-declarations` sequenced last on 2026-12-29) into three parallel routine-pruning `[M]` child quests followed by declaration trimming:
-- [drop-aarch64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) — drop already-measured `<20%` AArch64 VG routines (no new benchmarks needed; runs in parallel)
+- [drop-aarch64-under-20pct](https://github.com/kixel-ai/rind/pull/3176) (done) — dropped already-measured `<20%` AArch64 VG P-256 and PBKDF2 routines (retained `vg_rsa_public_precompute` for the `52.9–79.1%` RSA-2048 SPKI load row)
 - [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) — drop already-measured `<20%` x86_64 VG routines (no new benchmarks needed; runs in parallel)
 - [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) — benchmark the unmeasured VG routines under the 20% bar on target hardware and drop any that miss 20% (runs in parallel)
 - [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) — prune up to 8,557 unused declarations from kept `VerifiedGarbage/` modules and record final cold/warm `admin/prove lean` times (runs after the three routine-dropping quests settle which modules remain)
@@ -33,8 +33,8 @@ AVX-512 rows document a retained routine.
 Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, amending the 2026-12-14 3% bar to match `AGENTS.md`'s 20% verification-first threshold from [PR #2601](https://github.com/kixel-ai/rind/pull/2601)): ✅ raise VG pruning from 3% to **20%** on published `docs/benchmarks.md` rows and drop every unaudited VG routine whose audited fallback stays within 20% (rejected: keeping the 3% bar).
 
 **Already-measured `<20%` VG routines to drop immediately:**
-- **AArch64** (from Slice 7 measurements on Neoverse V3 and Apple M5 Pro): P-256 ECDH (`5.3–5.9%` V3, `2.8–3.5%` M5), P-256 ECDSA (`9.7–11.8%` V3, `6.6–13.0%` M5), RSA-2048 verify (`8.5%` V3, `8.1%` M5; keep `vg_rsa_public_precompute` only if SPKI load's `52.9–79.1%` earns its own exception), and PBKDF2 (`6.4–16.0%` V3, `5.1–18.5%` M5). Dropping these deletes `VgP256` and `VgPbkdf2` axioms/hand-models on AArch64 and routes directly onto audited `s2n-bignum` / `aws-lc`.
-- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): AES-GCM (`1.26–5.16%` — deletes `VgAesGcmModel` and `VgAesGcm` axioms completely), P-256 stored ECDH (`16.69%`), and RSA ADX precompute on verify (`8.17–19.55%`, checking SPKI load's `131.9%` exception separately).
+- **AArch64** (from Slice 7 measurements on Neoverse V3 and Apple M5 Pro — **done in [PR #3176](https://github.com/kixel-ai/rind/pull/3176)**): dropped P-256 ECDH (`5.3–5.9%` V3, `2.8–3.5%` M5), P-256 ECDSA (`9.7–11.8%` V3, `6.6–13.0%` M5), and PBKDF2 (`6.4–16.0%` V3, `5.1–18.5%` M5), deleting `VgP256` and `VgPbkdf2` axioms/hand-models on AArch64 and routing directly onto audited `s2n-bignum` / `aws-lc`; retained `vg_rsa_public_precompute` because the published `RSA-2048 public key load, SPKI` row (`52.9–79.1%`) clears the 20% bar.
+- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): AES-GCM (`1.26–5.16%`; done in [PR #3080](https://github.com/kixel-ai/rind/pull/3080)), P-256 stored ECDH (`16.69%`), and RSA ADX precompute on verify (`8.17–19.55%`, checking SPKI load's `131.9%` exception separately).
 - **Keep (`>20%` wins):** AVX-512 IFMA X25519/Ed25519/RSA/ChaCha20-Poly1305, SVE2 ChaCha20-Poly1305, AArch64 Apple M5 Pro ML-KEM-768 encapsulation (`23.8%` on the published `mini` ML-KEM-768 encapsulate row; `VgMlKem` stays on AArch64), P-384 ECDSA (`28–139%`), P-256 x86_64 IFMA verify and keygen (`35–102%`; the Ryzen 9 9950X never runs `vg_ecdsa_p256_verify_adx`), x86_64 ML-KEM-768 (`50–88%`), and AES-CTR (`40–100%`).
 
 Remaining work. The first needs x86_64 and aarch64 hosts:
@@ -97,8 +97,8 @@ edits under `rind/src/low/x86_64/`.
 With only the VG call in `aes_gcm::seal` removed, five more paired runs
 at 16 KB gave AES-128/192/256 median fallback costs of 1.64%, 1.99% and
 0.56%. Their ranges were 1.15–13.90%, 1.78–7.99% and −0.23–10.53%.
-The spread crosses 3% for each key size. Profile the 16 KB AES-GCM seal
-variance on Zen 5 before retiring that routine. Both ChaCha20-Poly1305 operations win at
+The spread crosses 3% for each key size. [PR #3080](https://github.com/kixel-ai/rind/pull/3080)
+retired AES-GCM after two further rounds there, which put its win at 6.75–16.92% from 9 to 16 KB. Both ChaCha20-Poly1305 operations win at
 the larger sizes. No CPU sampling profile was available.
 
 Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mirror and no-drop rulings in [verified](/quest/m2/verified/README.md)): ✅ take ownership of a pruned subset of VG (keep only high-win routines + minimal kernel-checked proofs + `TCB/` ISA models; sever the 4,015-file upstream mirror), rely on the single unified `main`-only per-module Lean verdict cache in verdict-cache-and-streaming-replay rather than a separate VG cache layer, and apply `AGENTS.md`'s amended <3% simplicity-versus-speed threshold when deciding which VG routines earn their proof and tarball cost (rejected: dropping all 60+ VG assembly routines completely; keeping the full 4,015-file raw mirror behind a `REV` cache; maintaining a second VG-specific verdict cache). Why: VG is AI-generated code and cannot be trusted as an axiom, so we must check its Lean proofs ourselves—but mirroring `VerifiedGarbage.Artifacts.*` pulled 4,015 files / 1.24M LOC / 4.77 GiB of `.olean`+IR (including Blowfish, RC4, 44 SM4 modules, Brainpool, P-224, and 69 FFDH modules) into every strict Lean run, pushing warm `admin/prove lean` past 90 minutes and blocking releases.

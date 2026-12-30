@@ -9,7 +9,6 @@ use core::mem;
 use super::aes::{AesKey, HwKey, load_stored, store};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
-use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
 use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
 use crate::low::ct_equal;
@@ -24,9 +23,6 @@ pub(crate) fn seal(
 ) -> [u8; 16] {
     if let Some((hw_key, kernel)) = vale::<true>(key, table, aad, cipher_inout) {
         return kernel.seal(hw_key, nonce, aad, cipher_inout);
-    }
-    if let Some(vg) = vg(key, table, cipher_inout.len()) {
-        return vg.seal(nonce, aad, cipher_inout);
     }
     tagged::<true>(key, table, nonce, aad, cipher_inout)
 }
@@ -43,9 +39,6 @@ pub(crate) fn open(
 ) -> bool {
     if let Some((hw_key, kernel)) = vale::<false>(key, table, aad, cipher_inout) {
         return kernel.open(hw_key, nonce, aad, cipher_inout, tag);
-    }
-    if let Some(vg) = vg(key, table, cipher_inout.len()) {
-        return vg.open(nonce, aad, cipher_inout, tag);
     }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
 }
@@ -73,20 +66,6 @@ fn vale<'a, const ENC: bool>(
             if !ENC && len < VAES_AVX2_MINIMUM_CIPHER_LEN =>
         {
             Some((hw_key, kernel))
-        }
-        _ => None,
-    }
-}
-
-/// pyca/verified-garbage's AES-GCM, where the CPU is one it is faster on
-/// and the message is long enough, with its key context, made on the first
-/// such message.
-fn vg<'a>(key: &'a AesKey, table: &'a GhashTable, len: usize) -> Option<&'a VgKey> {
-    match (key, table) {
-        (AesKey::Hw(hw_key), GhashTable::Avx512(GhashTableAvx512 { vg: Some(vg), .. }))
-            if len >= VG_FROM =>
-        {
-            Some(vg.get(hw_key))
         }
         _ => None,
     }
@@ -252,7 +231,7 @@ fn cipher<const ENC: bool>(
     };
     match ghash.table {
         GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
-            if use_avx512_kernel(ENC, hw_key, *zen5, len) =>
+            if use_avx512_kernel(*zen5, len) =>
         {
             ghash.add(aad);
             vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
@@ -609,48 +588,18 @@ const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 /// From here the VAES kernel wins on every AVX-512 CPU.
 const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 
-/// Keeps the by-16 path where VAES setup or its tail costs more on Zen 5.
+/// Whether the VAES kernel runs, rather than the by-16 path. On Zen 5 it runs
+/// at every length the by-16 path does: on a Ryzen 9 9950X, over 14 lengths
+/// from 256 to 2047 bytes, the by-16 path's seals took 0.98 to 1.41x its
+/// time, 1.23 to 1.27x at 1350 bytes, and its opens 0.97 to 1.08x.
 #[inline(always)]
-fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool {
-    if len < AVX512_MINIMUM_CIPHER_LEN {
-        return false;
-    }
-    if len >= AVX512_KERNEL_MINIMUM_CIPHER_LEN {
-        return true;
-    }
-    if !zen5 {
-        return false;
-    }
-    if encrypt {
-        // The two kernels loop in 256-byte chunks. VAES wins sooner on
-        // seals with tails below 128 bytes, or up to 192 bytes for AES-256.
-        let tail = len % AVX512_MINIMUM_CIPHER_LEN;
-        match key {
-            HwKey::Aes128(_) => len >= 1024 || (len >= 512 && tail < 128),
-            HwKey::Aes192(_) => len >= 768 || tail < 128,
-            HwKey::Aes256(_) => len >= 768 || tail <= 192,
-        }
+fn use_avx512_kernel(zen5: bool, len: usize) -> bool {
+    len >= if zen5 {
+        AVX512_MINIMUM_CIPHER_LEN
     } else {
-        match key {
-            HwKey::Aes128(_) => !matches!(len, 256 | 449..=512),
-            HwKey::Aes192(_) => len != 256,
-            HwKey::Aes256(_) => true,
-        }
+        AVX512_KERNEL_MINIMUM_CIPHER_LEN
     }
 }
-
-/// The message length from which pyca/verified-garbage's AES-GCM seals and
-/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X), under
-/// rind's glue and a 13-byte AAD, with AES-128 and AES-256, its seals took
-/// 0.98-0.99x the time of BoringSSL's 512-bit kernel at 9 KB and 0.92-0.94x at
-/// 16 KB, and its opens 0.96-0.99x and 0.91-0.96x; from 6 to 8 KB its seals
-/// took 1.02-1.05x and its opens 0.98-1.03x, and from 2 to 5 KB both
-/// 1.06-1.33x. Preparing its key context doubles key setup (75-95 to 160-190
-/// ns), so a key makes it on its first message this long. On Granite Rapids
-/// ([kixel-ai/rind#955](https://github.com/kixel-ai/rind/pull/955)) it lost
-/// below 12 KB and won above only with AES-128 and AES-192, so it runs on no
-/// other CPU.
-const VG_FROM: usize = 9216;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
