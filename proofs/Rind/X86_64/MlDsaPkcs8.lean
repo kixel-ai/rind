@@ -1,11 +1,6 @@
 module
 public import Rind.X86_64.MlDsaStream
 public import Rind.Der.Keys
-
--- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa44 {
--- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa65 {
--- quote: rind/src/high/signature/ml_dsa.rs|impl ParameterSet for MlDsa87 {
-
 @[expose] public section
 
 /-!
@@ -13,39 +8,14 @@ public import Rind.Der.Keys
 
 `from_pkcs8` calls the shared DER decoder, checks a supplied expansion
 against the seed or reconstructs the public key from the expansion alone,
-then checks any public key the container carried. As in `MlDsaApi`, the
-parameter set is an argument. `admin/prove` checks the OID selection:
-
-```rust
-impl ParameterSet for MlDsa44 {
-    const ALGORITHM: Algorithm = Algorithm {
-        name: "ML-DSA-44",
-        oid: &asn1::oid::id_ml_dsa_44,
-    };
-}
-
-impl ParameterSet for MlDsa65 {
-    const ALGORITHM: Algorithm = Algorithm {
-        name: "ML-DSA-65",
-        oid: &asn1::oid::id_ml_dsa_65,
-    };
-}
-
-impl ParameterSet for MlDsa87 {
-    const ALGORITHM: Algorithm = Algorithm {
-        name: "ML-DSA-87",
-        oid: &asn1::oid::id_ml_dsa_87,
-    };
-}
-
-```
+then checks any public key the container carried.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaPkcs8
 
-open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaParams MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaLoad MlDsaStream high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
@@ -93,17 +63,12 @@ theorem valid_of_loaded {p : Params} {b : Bounds} {Ahat : List (List Poly)} {sk 
     (kp : mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (pub : mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (h : kp.seed = none ∧ bv kp.secret_key.val = sk ∧ bv pub.bytes.val = pkOfSk p Ahat sk ∧
-      bv pub.key.tr.val = skTr sk ∧ Owned P.midmldsaParamsInst pub.key.expanded pub.bytes.to_slice ∧
+      bv pub.key.tr.val = skTr sk ∧ Owned P.midmldsaOperationsInst.ParamsInst pub.key.expanded pub.bytes.to_slice ∧
       ∃ a, kp.expanded = some a ∧ Holds p b sk a) :
     Valid P ⟨kp, pub⟩ p b none (pkOfSk p Ahat sk) sk := by
   obtain ⟨hs, hsk, hpk, ht, ho, he⟩ := h
   have htr : skTr sk = pkTr (pkOfSk p Ahat sk) := hv.2.2.2
   exact ⟨by simp [hs], hpk, ht.trans htr, htr, ho, ⟨hsk, he⟩, Ahat, hA⟩
-
-/-- ParameterSet's OID is the translated ASN.1 constant. -/
-def HasOid (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (oid : Result rind.der.high.asn1.ObjectId) : Prop :=
-  ∃ a, P.ALGORITHM = ok a ∧ oid = ok (oidToDer a.oid)
 
 private theorem slice_ne (x y : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y ⦃ b =>
@@ -194,8 +159,8 @@ private theorem secret_len
   exact hM
 
 private theorem expanded_total
-    (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) (hM : mid.mldsa.secret_key_len P = ok m)
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e) (hM : mid.mldsa.secret_key_len P.ParamsInst = ok m)
     (p : Params) (hload : ∀ (sk : Slice U8) b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat →
       ∃ r, mid.mldsa.KeyPair.from_secret_key P sk = ok r) (sk : Slice U8)
     (ht : sk.val.length = m.val → ∃ b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat) :
@@ -216,28 +181,26 @@ set_option maxHeartbeats 1000000 in
 /-- Compose both loaders with the shared DER reader and the optional checks. -/
 theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P.midmldsaParamsInst)
-    (p : Params) (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P (ok oid))
+    (hpk : IsBytes P.midmldsaOperationsInst.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P.midmldsaOperationsInst)
+    (p : Params) (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid)
     /- armv7: (hm : m.val < 2 ^ 32) -/
-    (hM : mid.mldsa.secret_key_len P.midmldsaParamsInst = ok m)
+    (hM : mid.mldsa.secret_key_len P.midmldsaOperationsInst.ParamsInst = ok m)
     (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
       ∃ r, KeyPair.from_seed P ξ = ok r)
     (hexp : ∀ (sk : Slice U8) b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat →
-      ∃ r, mid.mldsa.KeyPair.from_secret_key P.midmldsaParamsInst sk = ok r)
+      ∃ r, mid.mldsa.KeyPair.from_secret_key P.midmldsaOperationsInst sk = ok r)
     (hseed : ∀ ξ : Slice U8, KeyPair.from_seed P ξ ⦃ r =>
       (ξ.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) ∧
         Expanded P kp (bv ξ.val) pk sk (Holds p b sk)) ∧
       (ξ.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div)
-    (hload : ∀ sk : Slice U8, mid.mldsa.KeyPair.from_secret_key P.midmldsaParamsInst sk ⦃ r =>
+    (hload : ∀ sk : Slice U8, mid.mldsa.KeyPair.from_secret_key P.midmldsaOperationsInst sk ⦃ r =>
       (sk.length = m.val → ∃ b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded P.midmldsaParamsInst sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val))
+        Loaded P.midmldsaOperationsInst.ParamsInst sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val))
           (Holds p b (bv sk.val)) r) ∧
-      (sk.length ≠ m.val → r = .Err (.KeyRejected .WrongLength)) ⦄div)
-    (der : Slice U8) :
+      (sk.length ≠ m.val → r = .Err (.KeyRejected .WrongLength)) ⦄div) (der : Slice U8) :
     Spec P p oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨e, he⟩ := hent
-  obtain ⟨alg, halg, ho⟩ := ho
-  obtain rfl : oid = oidToDer alg.oid := by simpa using ho
+  obtain ⟨alg, halg, rfl⟩ := ho
   obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_pkcs8_spec der (oidToDer alg.oid))
   unfold Spec Halts KeyPair.from_pkcs8 decode_pkcs8
   simp only [he, halg, hr, bind_ok, Loads,
@@ -292,7 +255,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
           /- armv7: (by simpa [Std.Array.to_slice, Slice.length] using hm) -/)
       have heq : v = true ↔ sk = bv both.expandedKey.octets.val := by
         rw [hv', decide_eq_true_eq, Std.Array.val_to_slice, ← bv_eq_iff, hk.signs.1]
-      have href : P.midmldsaParamsInst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      have href : P.midmldsaOperationsInst.ParamsInst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst.as_ref
           kp.pair.secret_key = ok kp.pair.secret_key.to_slice := by
         rw [hI.sk.as_ref]
         rfl
@@ -309,65 +272,47 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
 
 /-- ML-DSA-44 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
 theorem from_pkcs8_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) (Std.Array U8 2420#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
-    (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec P mlDsa44 rind.der.mlDsa44Oid der.val (KeyPair.from_pkcs8 P der) := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
-  rw [he] at ho
-  refine from_pkcs8_spec h hent P hpk hI mlDsa44 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_
-    (from_seed_44_returns h hmcdt hent P hP hpk hI)
-    (from_secret_key_44_returns h hmcdt hent _ hP hpk hI hL) der
-  · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
+    Spec p44 mlDsa44 rind.der.mlDsa44Oid der.val (KeyPair.from_pkcs8 p44 der) := by
+  refine from_pkcs8_spec h hent p44 impl44.pk gen44 mlDsa44 _ oid44 /- armv7: (by decide) -/ ?_ ?_ ?_
+    (from_seed_44_returns h hmcdt hent)
+    (from_secret_key_44_returns h hmcdt hent) der
+  · exact secret_len set44 (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_44 h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_44 h hmcdt hent ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_44 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_44 h hmcdt hent sk b Ahat hA)
     exact ⟨r, hr⟩
 
 /-- ML-DSA-65 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
 theorem from_pkcs8_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) (Std.Array U8 3309#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
-    (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec P mlDsa65 rind.der.mlDsa65Oid der.val (KeyPair.from_pkcs8 P der) := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
-  rw [he] at ho
-  refine from_pkcs8_spec h hent P hpk hI mlDsa65 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_
-    (from_seed_65_returns h hmcdt hent P hP hpk hI)
-    (from_secret_key_65_returns h hmcdt hent _ hP hpk hI hL) der
-  · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
+    Spec p65 mlDsa65 rind.der.mlDsa65Oid der.val (KeyPair.from_pkcs8 p65 der) := by
+  refine from_pkcs8_spec h hent p65 impl65.pk gen65 mlDsa65 _ oid65 /- armv7: (by decide) -/ ?_ ?_ ?_
+    (from_seed_65_returns h hmcdt hent)
+    (from_secret_key_65_returns h hmcdt hent) der
+  · exact secret_len set65 (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_65 h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_65 h hmcdt hent ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_65 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_65 h hmcdt hent sk b Ahat hA)
     exact ⟨r, hr⟩
 
 /-- ML-DSA-87 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
 theorem from_pkcs8_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) (Std.Array U8 4627#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
-    (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec P mlDsa87 rind.der.mlDsa87Oid der.val (KeyPair.from_pkcs8 P der) := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
-  rw [he] at ho
-  refine from_pkcs8_spec h hent P hpk hI mlDsa87 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_
-    (from_seed_87_returns h hmcdt hent P hP hpk hI)
-    (from_secret_key_87_returns h hmcdt hent _ hP hpk hI hL) der
-  · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
+    Spec p87 mlDsa87 rind.der.mlDsa87Oid der.val (KeyPair.from_pkcs8 p87 der) := by
+  refine from_pkcs8_spec h hent p87 impl87.pk gen87 mlDsa87 _ oid87 /- armv7: (by decide) -/ ?_ ?_ ?_
+    (from_seed_87_returns h hmcdt hent)
+    (from_secret_key_87_returns h hmcdt hent) der
+  · exact secret_len set87 (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_87 h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_87 h hmcdt hent ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_87 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_87 h hmcdt hent sk b Ahat hA)
     exact ⟨r, hr⟩
 
 end rind.x86_64.MlDsaPkcs8

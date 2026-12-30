@@ -298,6 +298,7 @@ name = "Armv7.Rsa"
 args = [
     "family",
     "rsa",
+    "rsa_signing",
     "--start-from crate::mid::rsa_priv::RsaPrivateKey::new",
     "--start-from crate::mid::rsa_priv::RsaPrivateKey::private_op",
     "--start-from crate::high::rsa::SigningKey::from_components",

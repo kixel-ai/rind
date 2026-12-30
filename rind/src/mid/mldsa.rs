@@ -22,7 +22,6 @@
 use alloc::boxed::Box;
 use core::fmt;
 use core::mem::ManuallyDrop;
-use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use crate::Error;
 use crate::error::KeyFormatError;
@@ -66,9 +65,11 @@ pub enum MlDsa87 {}
 /// constants.
 ///
 /// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
-/// traits every key and signature has.
-// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
-pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
+/// traits every key and signature has. They leave out `UnwindSafe` and
+/// `RefUnwindSafe`, which `high::signature::ml_dsa`'s types implement
+/// themselves: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
+/// built-in impl".
+pub trait Params: fmt::Debug + Send + Sync + Unpin + 'static {
     #[doc(hidden)]
     const K: usize;
     #[doc(hidden)]
@@ -112,12 +113,19 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
     /// `sigma`, FIPS 204's signature encoding.
     #[doc(hidden)]
     type Signature: ByteArray;
+}
 
-    // The algorithms at this parameter set. As methods of each set's impl,
-    // they compile in rind, not in each generic caller, so `admin/ct-vartime`
-    // sees them, and the MXCSR mitigation they hold, from what rind exports.
-    // They trust their buffers' lengths, so each takes an `Internal`, which
-    // only rind can make.
+/// A parameter set's algorithms.
+///
+/// A trait of their own, so that the arithmetic they call needs only
+/// [`Params`]. An impl holding both would be defined in terms of itself, which
+/// Aeneas cannot translate: see UPSTREAM.md, "Aeneas cannot translate an impl
+/// whose methods use the impl".
+pub trait Operations: Params {
+    // As methods of each set's impl, they compile in rind, not in each generic
+    // caller, so `admin/ct-vartime` sees them, and the MXCSR mitigation they
+    // hold, from what rind exports. They trust their buffers' lengths, so each
+    // takes an `Internal`, which only rind can make.
     #[doc(hidden)]
     fn keygen(
         _: Internal,
@@ -146,7 +154,7 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
     ) -> Result<(), Error>;
 }
 
-/// Proof that a call to a [`Params`] method comes from rind: no other crate
+/// Proof that a call to an [`Operations`] method comes from rind: no other crate
 /// can make one, though a generic caller can name the methods.
 #[doc(hidden)]
 #[derive(Clone, Copy)]
@@ -170,7 +178,9 @@ macro_rules! params {
             type PublicKey = [u8; $pk];
             type SecretKey = [u8; $sk];
             type Signature = [u8; $sig];
+        }
 
+        impl Operations for $set {
             fn keygen(
                 _: Internal,
                 seed: &[u8; SEED_LEN],
@@ -308,12 +318,25 @@ impl<P: Params> PublicKey<P> {
 
     /// Begins hashing a message to sign or verify under this key and
     /// `context`.
-    pub(crate) fn hasher(&self, context: &[u8]) -> Result<MuHasher, Error> {
-        MuHasher::new(&self.key.tr, context)
+    pub(crate) fn hasher_validated(&self, context: &[u8]) -> MuHasher {
+        MuHasher::new_validated(&self.key.tr, context)
     }
 
+    /// Frees the expansion its verifications kept, so that wiping its value
+    /// forgets none.
+    ///
+    /// The expansion is public, so it is freed unwiped, as the drop proof's
+    /// table of blocks (proofs/Rind/Drop/Blocks.lean) says. It is a call of
+    /// its own, which that proof names.
+    #[inline(never)]
+    pub(crate) fn free_expansion(&mut self) {
+        self.key.expanded = low::ReuseCache::new();
+    }
+}
+
+impl<P: Operations> PublicKey<P> {
     /// Verifies `signature` over the message `hasher` hashed, which
-    /// [`Self::hasher`] began.
+    /// [`Self::hasher_validated`] began.
     pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
         self.key
             .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
@@ -328,17 +351,6 @@ impl<P: Params> PublicKey<P> {
     ) -> Result<(), Error> {
         self.key
             .verify::<P>(self.bytes.as_ref(), context, message, signature)
-    }
-
-    /// Frees the expansion its verifications kept, so that wiping its value
-    /// forgets none.
-    ///
-    /// The expansion is public, so it is freed unwiped, as the drop proof's
-    /// table of blocks (proofs/Rind/Drop/Blocks.lean) says. It is a call of
-    /// its own, which that proof names.
-    #[inline(never)]
-    pub(crate) fn free_expansion(&mut self) {
-        self.key.expanded = low::ReuseCache::new();
     }
 }
 
@@ -358,7 +370,7 @@ impl<P: Params> AsRef<[u8]> for PublicKey<P> {
 // SAFETY: bytes, and a kept expansion that all-zero bytes leave unbuilt.
 low::zeroable!(unsafe impl<P: Params> Zeroable for PublicKey<P>);
 
-impl<P: Params> KeyPair<P> {
+impl<P: Operations> KeyPair<P> {
     /// Generates a key pair from the system random source, and its public
     /// key.
     pub(crate) fn generate() -> Result<(Self, PublicKey<P>), Error> {
@@ -424,22 +436,6 @@ impl<P: Params> KeyPair<P> {
         }
     }
 
-    /// The seed this key pair was generated from, unless it was loaded from
-    /// its expanded form.
-    pub(crate) fn seed(&self) -> Option<&[u8; SEED_LEN]> {
-        self.seed.as_ref()
-    }
-
-    /// FIPS 204's expanded private key encoding.
-    pub(crate) fn secret_key(&self) -> &P::SecretKey {
-        &self.secret_key
-    }
-
-    /// `tr`, the public key's hash, which the expanded private key stores.
-    pub(crate) fn tr(&self) -> [u8; TR_LEN] {
-        tr_of(self.secret_key.as_ref())
-    }
-
     /// Signs `message` under context `context` with fresh randomness: FIPS
     /// 204's hedged `ML-DSA.Sign`.
     pub(crate) fn sign(&self, context: &[u8], message: &[u8]) -> Result<P::Signature, Error> {
@@ -469,12 +465,6 @@ impl<P: Params> KeyPair<P> {
         )
     }
 
-    /// `mu`, the message representative this key signs for `message` under
-    /// `context`.
-    pub(crate) fn mu(&self, context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
-        mu(&self.tr(), context, message)
-    }
-
     /// FIPS 204's `ML-DSA.Sign_internal`, for tests to fix `rnd` and `mu`.
     #[cfg(test)]
     pub(crate) fn sign_internal(
@@ -490,6 +480,30 @@ impl<P: Params> KeyPair<P> {
             mu,
             rnd,
         )
+    }
+}
+
+impl<P: Params> KeyPair<P> {
+    /// The seed this key pair was generated from, unless it was loaded from
+    /// its expanded form.
+    pub(crate) fn seed(&self) -> Option<&[u8; SEED_LEN]> {
+        self.seed.as_ref()
+    }
+
+    /// FIPS 204's expanded private key encoding.
+    pub(crate) fn secret_key(&self) -> &P::SecretKey {
+        &self.secret_key
+    }
+
+    /// `tr`, the public key's hash, which the expanded private key stores.
+    pub(crate) fn tr(&self) -> [u8; TR_LEN] {
+        tr_of(self.secret_key.as_ref())
+    }
+
+    /// `mu`, the message representative this key signs for `message` under
+    /// `context`.
+    pub(crate) fn mu(&self, context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
+        mu(&self.tr(), context, message)
     }
 }
 
@@ -545,12 +559,25 @@ impl MuHasher {
     /// Absorbs `tr || 0 || len(context) || context`. A context is at most
     /// 255 bytes.
     fn new(tr: &[u8; TR_LEN], context: &[u8]) -> Result<Self, Error> {
-        let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+        if context.len() > 255 {
+            return Err(Error::WrongLength);
+        }
+        Ok(Self::new_validated(tr, context))
+    }
+
+    /// Absorbs a context whose length has already been checked by the public
+    /// ML-DSA `Context` type.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the caller supplies a context validated to at most 255 bytes"
+    )]
+    pub(crate) fn new_validated(tr: &[u8; TR_LEN], context: &[u8]) -> Self {
+        let context_len = context.len() as u8;
         let mut sponge = Shake256Sponge::new();
         sponge.absorb(tr);
         sponge.absorb(&[0, context_len]);
         sponge.absorb(context);
-        Ok(Self(sponge))
+        Self(sponge)
     }
 
     /// Absorbs the message's next bytes.
@@ -602,7 +629,7 @@ impl VerifyingKey {
 
     /// Verifies `signature` over `message` and `context` under this key,
     /// whose encoding is `pk`.
-    pub(crate) fn verify<P: Params>(
+    pub(crate) fn verify<P: Operations>(
         &self,
         pk: &[u8],
         context: &[u8],
@@ -616,7 +643,7 @@ impl VerifyingKey {
 
     /// Verifies `signature` over the message `hasher` hashed under this
     /// key, whose encoding is `pk`.
-    fn verify_hashed<P: Params>(
+    fn verify_hashed<P: Operations>(
         &self,
         pk: &[u8],
         hasher: &MuHasher,
@@ -1948,7 +1975,7 @@ mod tests {
 
     #[test]
     fn acvp_key_gen() {
-        fn check<P: Params>(test: &serde_json::Value) {
+        fn check<P: Operations>(test: &serde_json::Value) {
             let (key, public_key) = KeyPair::<P>::from_seed(&test.hex("seed").try_into().unwrap());
             assert_eq!(
                 public_key.as_ref(),
@@ -1976,7 +2003,7 @@ mod tests {
 
     #[test]
     fn acvp_sig_gen() {
-        fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
+        fn check<P: Operations>(group: &serde_json::Value, test: &serde_json::Value) {
             let (key, public_key) = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
             assert_eq!(public_key.as_ref(), test.hex("pk"));
             let rnd = match group.flag("deterministic") {
@@ -2001,7 +2028,7 @@ mod tests {
 
     #[test]
     fn acvp_sig_ver() {
-        fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
+        fn check<P: Operations>(group: &serde_json::Value, test: &serde_json::Value) {
             let pk = test.hex("pk");
             let mu = acvp_mu(group, test, &tr(&pk));
             let _entry = Entry::new_public();
@@ -2074,7 +2101,7 @@ mod tests {
 
     /// Runs a `sign_seed` or `sign_noseed` file: loads each group's key,
     /// checks its public key, and signs each test with its `rnd`, or zeros.
-    fn wycheproof_sign<P: Params>(name: &str, load: fn(&WycheproofGroup) -> Loaded<P>) {
+    fn wycheproof_sign<P: Operations>(name: &str, load: fn(&WycheproofGroup) -> Loaded<P>) {
         for group in wycheproof_groups::<WycheproofGroup>(name) {
             let (key, loaded_public_key) = match load(&group) {
                 Ok(loaded) => loaded,
@@ -2116,7 +2143,7 @@ mod tests {
         }
     }
 
-    fn wycheproof_verify<P: Params>(name: &str) {
+    fn wycheproof_verify<P: Operations>(name: &str) {
         for group in wycheproof_groups::<WycheproofGroup>(name) {
             let pk = &hex::decode(group.public_key.as_ref().unwrap()).unwrap();
             // One key for the group, so its tests after the second, which
@@ -2144,7 +2171,7 @@ mod tests {
 
     #[test]
     fn wycheproof() {
-        fn check<P: Params>([seed, noseed, verify]: [&str; 3]) {
+        fn check<P: Operations>([seed, noseed, verify]: [&str; 3]) {
             wycheproof_sign::<P>(seed, |group| {
                 let seed = group
                     .seed
@@ -2219,7 +2246,7 @@ mod tests {
 
     #[test]
     fn sign_verify_round_trip() {
-        fn check<P: Params>() {
+        fn check<P: Operations>() {
             let (key, public_key) = KeyPair::<P>::generate().unwrap();
             let pk = public_key.as_ref();
             let tr = tr(pk);
@@ -2245,7 +2272,7 @@ mod tests {
             // A message hashed in pieces, across the rate's block bounds,
             // signs and verifies as it does whole.
             let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
-            let mut hasher = public_key.hasher(b"context").unwrap();
+            let mut hasher = MuHasher::new(&public_key.key.tr, b"context").unwrap();
             for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
                 hasher.update(chunk);
             }
@@ -2257,7 +2284,10 @@ mod tests {
             public_key
                 .verify_hashed(&hasher, streamed.as_ref())
                 .unwrap();
-            assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
+            assert_eq!(
+                MuHasher::new(&public_key.key.tr, &[0; 256]).err(),
+                Some(Error::WrongLength)
+            );
 
             // A signature refused by its encoding, however often, is no use
             // of the expansion: `unreachable!` shows the cache still unused.
@@ -2298,7 +2328,7 @@ mod tests {
     fn ct_qemu_mldsa() {
         use crate::low::ct_qemu;
 
-        fn check<P: Params>() {
+        fn check<P: Operations>() {
             let (key, _) = KeyPair::<P>::from_seed(&[0x5a; SEED_LEN]);
             let mut sk = key.secret_key().clone();
             // Built in both runs, so each lays out the heap alike.
@@ -2365,7 +2395,7 @@ mod tests {
     fn ct_qemu_mldsa_steps() {
         use crate::low::ct_qemu;
 
-        fn check<P: Params>() {
+        fn check<P: Operations>() {
             let secret: [u8; 64] = ct_qemu::bytes();
             // Accepted nibbles, each another coefficient in the other run, and
             // the smallest or largest rejected one, where there are two.

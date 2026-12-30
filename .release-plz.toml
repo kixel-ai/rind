@@ -40,7 +40,7 @@ body = '''
 - Rename RSA `PublicKey::new` and `EncryptingKey::new` to `from_pkcs1`.
 - Wrap RSA and ML-DSA payloads of `rind::KeyPair` in `rind::Boxed::new` and borrow through deref. Use `.as_ref()` on heap-backed `Pkcs8` and `Spki`.
 - Rename HPKE `PrivateKey::from_scalar` and `to_scalar` to `from_bytes` and `to_bytes` (returning `PrivateKeyBytes`).
-- Compare agreement and HPKE algorithm constants with `==`, never `core::ptr::eq`.
+- Compare agreement, HPKE, RSA and OAEP algorithm constants with `==`, never `core::ptr::eq`.
 - Add explicit `UnwindSafe` and `RefUnwindSafe` bounds where required on generic `A: kem::Algorithm` or associated types. The internal `Plain` trait no longer implies them.
 - Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to providers supporting the same protocol and suite. Snapshot users need another provider for Ed448 and X448 keys too.
 - Switch Xtensa builds to a supported target. Replace the retired OpenMLS, RustCrypto, Python, Dart and Flutter integrations as described in the [migration guide](https://github.com/kixel-ai/rind/blob/rind-v0.6.0/docs/migrating/guide.md).

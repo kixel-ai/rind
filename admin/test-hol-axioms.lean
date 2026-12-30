@@ -130,6 +130,15 @@ example (o : Operands VG.X86_64.Reg Unit) (distinct) (symbols) (room) :
     (d.low, d.high, d.masks, d.ret, d.sp16) = (false, false, false, false, false) ∧
       d.pushed = [] ∧ d.statics = [] ∧ d.same = [] ∧ d.limit = none := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+-- Returning an `i32` drops the upper half of `rax` and all of `rdx`.
+example (rdx rdx' hi hi' : BitVec 64) (lo : BitVec 32) :
+    (Returns.read (rdx ++ (hi <<< 32 ||| lo.setWidth 64)) : I32) =
+      Returns.read (rdx' ++ (hi' <<< 32 ||| lo.setWidth 64)) := by
+  apply (IScalar.eq_equiv_bv_eq ..).mpr
+  change BitVec.setWidth 32 (rdx ++ (hi <<< 32 ||| lo.setWidth 64)) =
+    BitVec.setWidth 32 (rdx' ++ (hi' <<< 32 ||| lo.setWidth 64))
+  bv_decide
+
 end
 
 end rind.x86_64

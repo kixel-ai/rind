@@ -378,11 +378,11 @@ On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check
 
 ### Benchmark runners
 
-On upstream `main`, `bench` uses `public-async` for x86_64 timing (including
-the dispatch-only legacy rows) and `public-async-arm64` for aarch64. Azure's
-Xeon 6973P-C and Cobalt 200 run these jobs in `nix develop .#bench-native`.
-Check the CPU in each job summary before comparing runs. The x86_64 pool
-also includes desktop. The armv7 rows stay on `ubuntu-24.04-arm` because
+On upstream `main`, `bench` pins x86_64 timing (including dispatch-only
+legacy rows) to `azure-x64` in `public-async` to keep runs off desktop's
+hybrid cores. It uses `public-async-arm64` for aarch64. Each job on Azure’s
+Xeon 6973P-C or Cobalt 200 exports the `bench-native` shell once.
+The armv7 rows stay on `ubuntu-24.04-arm` because
 Cobalt 200 lacks AArch32. The guard and scheduled gate stay on GitHub-hosted
 Ubuntu. Branches and forks run every job on GitHub-hosted runners.
 
@@ -434,7 +434,7 @@ Add the paths to [the license manifest](admin/upstream-licenses.toml) and put
 the same notices in any generator that writes them. `just check` and `just ci`
 check those declarations.
 
-When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
+When rind needs a non-TCB upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it. Trusted verifiers, specs, and ISA foundations are excluded ([AGENTS.md](AGENTS.md#development)); do not expand the existing `thirdparty/s2n-bignum` fork with new ISA-model or spec edits.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
 A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash.

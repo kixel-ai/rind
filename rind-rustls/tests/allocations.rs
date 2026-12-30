@@ -130,7 +130,7 @@ fn mlkem768() -> u64 {
     let peer = EncapsulationKey::<MlKem768>::new(key.public_key().as_ref()).unwrap();
     let (ciphertext, _) = peer.encapsulate().unwrap();
     let ciphertext = Ciphertext::<MlKem768>::new(ciphertext.as_ref()).unwrap();
-    key.decapsulate(&ciphertext);
+    let _ = key.decapsulate(&ciphertext);
     drop((key, peer));
     ALLOCATIONS.with(Cell::get) - before
 }

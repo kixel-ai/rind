@@ -107,6 +107,7 @@ private theorem discharge_rsaComponentsSafe (h : Runs) (held : low.entry.Entry.a
 #bv_witness rind.aarch64.encode_pss_sig_spec using rind.aarch64.witness.pssEncode with [aapcs64_call.sha256]
 #bv_witness rind.aarch64.encode_oaep_spec using rind.aarch64.witness.oaepEncode with [aapcs64_call.sha256]
 #check_witness rind.aarch64.decode_oaep_spec using rind.aarch64.witness.oaepDecode with [aapcs64_call.sha256]
+#check_witness rind.aarch64.rsa_oaep_max_message_len_spec using rind.aarch64.witness.oaepMaxMessageLen
 #bv_witness rind.aarch64.rsa_oaep_encrypt_spec using rind.aarch64.witness.oaepEncrypt with [aapcs64_call.sha256]
 #bv_witness rind.aarch64.rsa_oaep_encrypt_panic_free using rind.aarch64.witness.oaepEncrypt with [aapcs64_call.sha256]
 #check_witness rind.aarch64.rsa_oaep_decrypt_spec using rind.aarch64.witness.oaepDecrypt with [aapcs64_call.sha256]
@@ -134,6 +135,7 @@ private theorem discharge_rsaComponentsSafe (h : Runs) (held : low.entry.Entry.a
 #bv_witness rind.aarch64.sign_pss_sha2_spec using rind.aarch64.witness.rsaSignPss with [aapcs64_call.sha256]
 #bv_witness rind.aarch64.rsa_pkcs1_sign_spec using discharge_witness_rsaGeneric with [aapcs64_call.sha256]
 #bv_witness rind.aarch64.rsa_pss_sign_spec using discharge_witness_rsaGenericPss with [aapcs64_call.sha256]
+#bv_witness rind.aarch64.rsa_pss_with_sign_spec using rind.aarch64.witness.signPssWith with [aapcs64_call.sha256]
 #check_witness rind.aarch64.rsa_pkcs1_sha256_sign_spec using rind.aarch64.witness.rsaSignApi
 #check_witness rind.aarch64.rsa_pkcs1_sha256_sign_panic_free using rind.aarch64.witness.rsaSignSafe
 #bv_witness rind.aarch64.rsa_pkcs1_sha384_sign_spec using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]

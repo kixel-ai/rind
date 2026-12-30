@@ -197,7 +197,6 @@ proofs/Rind/X86_64/Powerx5Square.lean 8000000
 proofs/Rind/X86_64/Powerx5Tail.lean 4000000
 proofs/Rind/X86_64/RsaExp.lean 1200000
 proofs/Rind/X86_64/RsaOaep.lean 4000000
-proofs/Rind/X86_64/RsaOaepApi.lean 2000000
 proofs/Rind/X86_64/RsaPadding.lean 2000000
 proofs/Rind/X86_64/RsaPrivKey.lean 2000000
 proofs/Rind/X86_64/RsazExp.lean 2500000

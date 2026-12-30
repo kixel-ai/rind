@@ -20,7 +20,6 @@ from verified import load as load_verified_inventory
 import lean_copies
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
-    AWAITING_HUMAN_REVIEW,
     ENVIRONMENT,
     HUMAN_REVIEWED_FOUNDATIONS,
     INPUT_PRECONDITIONS,
@@ -32,10 +31,12 @@ from lean_foundations import (
     check_inventory,
     computing_hand_model,
     concerns,
+    exempt,
     full_theorems,
     lean_path,
     lineages,
     listed_in,
+    listing,
     of_environment,
     pinned_upstream,
     quoted_axioms,
@@ -237,6 +238,43 @@ TEMPLATES = "templates.declarations"
 NODE_CHILDREN = {"a": (0, 1), "l": (0, 1), "p": (0, 1), "t": (0, 1, 2), "j": (2,)}
 
 
+# Targets whose Aeneas translations can share a Rust path across namespaces.
+_BRIDGE_TARGETS = frozenset(t.lower() for t in TARGETS) | {"der"}
+
+
+def _unpack_lams(nodes, idx):
+    doms = []
+    while nodes[idx][0] == "l":
+        doms.append(nodes[idx][1])
+        idx = nodes[idx][2]
+    return doms, idx
+
+
+def _unpack_pis(nodes, idx):
+    doms = []
+    while nodes[idx][0] == "p":
+        doms.append(nodes[idx][1])
+        idx = nodes[idx][2]
+    return doms, idx
+
+
+def _unpack_app(nodes, idx):
+    args = []
+    while nodes[idx][0] == "a":
+        args.append(nodes[idx][2])
+        idx = nodes[idx][1]
+    args.reverse()
+    return idx, args
+
+
+def _const_of(nodes, idx):
+    return tuple(nodes[idx][1]) if nodes[idx][0] == "c" else None
+
+
+def _is_bvar(nodes, idx, k):
+    return nodes[idx][0] == "b" and nodes[idx][1] == k
+
+
 # What Lean calls the function it makes of a `match`. It numbers them after
 # whichever declaration needed each first, which every later one then names.
 MATCHER = re.compile(r"(match|_sparseCasesOn)_\d+")
@@ -314,6 +352,7 @@ class Graph:
             self.contents[tuple(parts)] = (tuple(owner), own, [tuple(n) for n in beside], content)
             self.shown[tuple(parts)] = lines and [first, last]
         self.closures, self.contained, self.records, self.stand_ins = {}, {}, {}, {}
+        self.aliases, self._bridges, self._bridge_visiting = {}, {}, set()
         self.declarations = defaultdict(list)
         # What each pinned theorem's statement assumes and concludes.
         self.statements = {}
@@ -474,6 +513,276 @@ class Graph:
                 todo.extend(deps)
         return True
 
+    def _ctor_arity(self, ctor_name):
+        if ctor_name not in self.contents:
+            return None
+        _, _, _, (kind, (_, facts, nodes, terms)) = self.contents[ctor_name]
+        if kind != "constructor":
+            return None
+        _induct, _cidx, num_params = facts
+        doms, _ = _unpack_pis(nodes, terms[0])
+        return len(doms) - num_params
+
+    def _translated_inductive(self, name):
+        """For an Aeneas-translated inductive `rind.<target>.<path>`, return
+        `(target, path, num_params, ctors)`."""
+        if not name or name not in self.contents or len(name) < 3 or name[0] != "rind" or name[1] not in _BRIDGE_TARGETS:
+            return None
+        owner, _, _, (kind, (_, facts, _, _)) = self.contents[name]
+        if kind != "inductive" or not translated(owner):
+            return None
+        num_params, _all_types, ctors = facts
+        return name[1], name[2:], num_params, [tuple(c) for c in ctors]
+
+    def _field_proj_index(self, nodes, idx, struct_name, var_bvar):
+        nd = nodes[idx]
+        if nd[0] == "j" and tuple(nd[1]) == struct_name and _is_bvar(nodes, nd[3], var_bvar):
+            return nd[2]
+        fn, args = _unpack_app(nodes, idx)
+        c = _const_of(nodes, fn)
+        if c and len(args) >= 1 and _is_bvar(nodes, args[-1], var_bvar) and c in self.contents:
+            owner, _, _, (kind, (_, _, cnodes, cterms)) = self.contents[c]
+            if kind == "definition" and translated(owner):
+                _, cbody = _unpack_lams(cnodes, cterms[1])
+                cnd = cnodes[cbody]
+                if cnd[0] == "j" and tuple(cnd[1]) == struct_name and _is_bvar(cnodes, cnd[3], 0):
+                    return cnd[2]
+        return None
+
+    def _matcher_arm_patterns(self, matcher_name):
+        """Parse a compiler-generated `match_N`'s type, verifying parametricity
+        over a universally quantified motive, and extract each arm's pattern."""
+        if not matcher_name or not self.is_matcher(matcher_name):
+            return None
+        _, _, _, (kind, (_, _, nodes, terms)) = self.contents[matcher_name]
+        if kind != "definition" or not terms:
+            return None
+        doms, ret = _unpack_pis(nodes, terms[0])
+        rfn, rargs = _unpack_app(nodes, ret)
+        if nodes[rfn][0] != "b" or len(rargs) != 1 or nodes[rargs[0]][0] != "b":
+            return None
+        motive_from_end, scrut_from_end = nodes[rfn][1], nodes[rargs[0]][1]
+        if motive_from_end != scrut_from_end + 1:
+            return None
+        m = scrut_from_end
+        motive_pos = len(doms) - 1 - motive_from_end
+        scrut_pos = len(doms) - 1 - scrut_from_end
+        if motive_pos < 0 or scrut_pos != motive_pos + 1:
+            return None
+        mdoms, mret = _unpack_pis(nodes, doms[motive_pos])
+        if len(mdoms) != 1 or nodes[mret][0] != "s":
+            return None
+        patterns = []
+        for a_idx in range(m):
+            arm_pos = scrut_pos + 1 + a_idx
+            arm_doms, arm_ret = _unpack_pis(nodes, doms[arm_pos])
+            afn, aargs = _unpack_app(nodes, arm_ret)
+            expected_motive = (arm_pos - motive_pos - 1) + len(arm_doms)
+            if not _is_bvar(nodes, afn, expected_motive) or len(aargs) != 1:
+                return None
+            pat_idx = aargs[0]
+            if nodes[pat_idx][0] == "b":
+                patterns.append(("wild", len(arm_doms), None, False))
+            else:
+                pfn, pargs = _unpack_app(nodes, pat_idx)
+                pc = _const_of(nodes, pfn)
+                if not pc:
+                    return None
+                if len(arm_doms) == 1 and _const_of(nodes, arm_doms[0]) == ("Unit",):
+                    patterns.append(("ctor", 0, pc, True))
+                else:
+                    k = len(arm_doms)
+                    tail = pargs[len(pargs) - k:] if k else []
+                    if k and not all(_is_bvar(nodes, tail[j], k - 1 - j) for j in range(k)):
+                        return None
+                    patterns.append(("ctor", k, pc, False))
+        return motive_pos, patterns
+
+    def _is_twin_struct_expr(self, nodes, expr_idx, src_ty, dst_ty, var_bvar):
+        si, di = self._translated_inductive(src_ty), self._translated_inductive(dst_ty)
+        if not (si and di) or si[0] == di[0] or si[1] != di[1] or si[2] != 0 or di[2] != 0:
+            return False
+        if len(si[3]) != 1 or len(di[3]) != 1:
+            return False
+        s_ctor, d_ctor = si[3][0], di[3][0]
+        k = self._ctor_arity(s_ctor)
+        if not k or self._ctor_arity(d_ctor) != k:
+            return False
+        fn, args = _unpack_app(nodes, expr_idx)
+        if _const_of(nodes, fn) != d_ctor or len(args) != k:
+            return False
+        for i, arg in enumerate(args):
+            if self._field_proj_index(nodes, arg, src_ty, var_bvar) == i:
+                continue
+            afn, aargs = _unpack_app(nodes, arg)
+            ac = _const_of(nodes, afn)
+            if ac and len(aargs) == 1 and self._is_bridge(ac) and self._field_proj_index(nodes, aargs[0], src_ty, var_bvar) == i:
+                continue
+            return False
+        return True
+
+    def _is_conv_of_var(self, nodes, expr_idx, var_bvar):
+        if _is_bvar(nodes, expr_idx, var_bvar):
+            return True
+        fn, args = _unpack_app(nodes, expr_idx)
+        c = _const_of(nodes, fn)
+        if not (c and args and _is_bvar(nodes, args[-1], var_bvar) and self._is_bridge(c)):
+            return False
+        # Verify leading args to a polymorphic bridge (e.g. `resultOfDer α`) match its type-param count.
+        _, _, _, (_, (_, _, bnodes, bterms)) = self.contents[c]
+        btdoms, _ = _unpack_pis(bnodes, bterms[0])
+        return len(args) == len(btdoms) and all(bnodes[d][0] == "s" for d in btdoms[:-1])
+
+    def _is_bridge(self, name):
+        """Whether `name` is a kernel-verified same-Rust-path isomorphism or
+        container map between two Aeneas translations (`rind.der.<P>` ↔
+        `rind.<target>.<P>`)."""
+        if name in self._bridges:
+            return self._bridges[name]
+        if name in self._bridge_visiting or name not in self.contents or len(self.declarations[name]) != 1:
+            return False
+        self._bridge_visiting.add(name)
+        res = self._check_bridge(name)
+        self._bridge_visiting.remove(name)
+        self._bridges[name] = res
+        return res
+
+    def _check_bridge(self, name):
+        _, _, _, (kind, (_, _, nodes, terms)) = self.contents[name]
+        if kind != "definition" or len(terms) < 2 or self.unsignable(name):
+            return False
+        doms, body = _unpack_lams(nodes, terms[1])
+        tdoms, tret = _unpack_pis(nodes, terms[0])
+        # 1a. Same-Rust-path struct isomorphism (e.g. oidOfDer / oidToDer).
+        if len(doms) == 1 and len(tdoms) == 1:
+            src_c, dst_c = _const_of(nodes, tdoms[0]), _const_of(nodes, tret)
+            if src_c and dst_c and self._is_twin_struct_expr(nodes, body, src_c, dst_c, 0):
+                return True
+        # 1b & 1c. Exhaustive matcher over twin inductive or Result/Option container.
+        if len(doms) >= 1:
+            bfn, bargs = _unpack_app(nodes, body)
+            mp = self._matcher_arm_patterns(_const_of(nodes, bfn))
+            if mp is not None:
+                m_params, patterns = mp
+                if len(bargs) == m_params + 2 + len(patterns) and _is_bvar(nodes, bargs[m_params + 1], 0):
+                    arms = bargs[m_params + 2:]
+                    if len(tdoms) == 1:
+                        si = self._translated_inductive(_const_of(nodes, tdoms[0]))
+                        di = self._translated_inductive(_const_of(nodes, tret))
+                        if si and di and si[0] != di[0] and si[1] == di[1] and si[2] == 0 and di[2] == 0:
+                            s_ctors, d_ctors = si[3], di[3]
+                            if [c[-1] for c in s_ctors] == [c[-1] for c in d_ctors] and len(patterns) == len(s_ctors):
+                                seen_ctors = set()
+                                ok = True
+                                for (pkind, parity, pctor, unit_dummy), arm_idx in zip(patterns, arms):
+                                    if pkind != "ctor" or pctor not in s_ctors or pctor in seen_ctors:
+                                        ok = False
+                                        break
+                                    seen_ctors.add(pctor)
+                                    want_d = d_ctors[s_ctors.index(pctor)]
+                                    adoms, abody = _unpack_lams(nodes, arm_idx)
+                                    if len(adoms) != (1 if unit_dummy else parity):
+                                        ok = False
+                                        break
+                                    afn, aargs = _unpack_app(nodes, abody)
+                                    if _const_of(nodes, afn) != want_d or len(aargs) != parity:
+                                        ok = False
+                                        break
+                                    if not all(self._is_conv_of_var(nodes, aargs[j], parity - 1 - j) for j in range(parity)):
+                                        ok = False
+                                        break
+                                if ok and len(seen_ctors) == len(s_ctors):
+                                    return True
+                    # Result / Option container bridge preserving constructor names.
+                    sfn, sargs = _unpack_app(nodes, tdoms[-1])
+                    dfn, dargs = _unpack_app(nodes, tret)
+                    sc, dc = _const_of(nodes, sfn), _const_of(nodes, dfn)
+                    if sc == dc and sc in (("Aeneas", "Std", "core", "result", "Result"), ("Option",)):
+                        want_ctors = (
+                            {("Aeneas", "Std", "core", "result", "Result", "Ok"),
+                             ("Aeneas", "Std", "core", "result", "Result", "Err")}
+                            if sc[-1] == "Result" else {("Option", "some"), ("Option", "none")}
+                        )
+                        seen_ctors = set()
+                        ok = True
+                        for (pkind, parity, pctor, unit_dummy), arm_idx in zip(patterns, arms):
+                            if pkind != "ctor" or pctor not in want_ctors or pctor in seen_ctors:
+                                ok = False
+                                break
+                            seen_ctors.add(pctor)
+                            adoms, abody = _unpack_lams(nodes, arm_idx)
+                            if len(adoms) != (1 if unit_dummy else parity):
+                                ok = False
+                                break
+                            afn, aargs = _unpack_app(nodes, abody)
+                            if _const_of(nodes, afn) != pctor:
+                                ok = False
+                                break
+                            payload = aargs[len(dargs):]
+                            if len(payload) != parity:
+                                ok = False
+                                break
+                            t_pos = 0 if pctor[-1] in ("Ok", "some") else 1
+                            st_c = _const_of(nodes, sargs[t_pos]) if t_pos < len(sargs) else None
+                            dt_c = _const_of(nodes, dargs[t_pos]) if t_pos < len(dargs) else None
+                            for j in range(parity):
+                                vb = parity - 1 - j
+                                if self._is_conv_of_var(nodes, payload[j], vb):
+                                    continue
+                                if st_c and dt_c and self._is_twin_struct_expr(nodes, payload[j], st_c, dt_c, vb):
+                                    continue
+                                ok = False
+                                break
+                            if not ok:
+                                break
+                        if ok and seen_ctors == want_ctors:
+                            return True
+        # 1c-Slice: `Slice.from (List.map bridge s.val) proof` (e.g. oidsToDer).
+        if len(doms) == 1 and len(tdoms) == 1:
+            sfn, _ = _unpack_app(nodes, tdoms[0])
+            dfn, _ = _unpack_app(nodes, tret)
+            if _const_of(nodes, sfn) == ("Aeneas", "Std", "Slice") and _const_of(nodes, dfn) == ("Aeneas", "Std", "Slice"):
+                bfn, bargs = _unpack_app(nodes, body)
+                if _const_of(nodes, bfn) == ("Aeneas", "Std", "Slice", "from") and len(bargs) >= 3:
+                    mfn, margs = _unpack_app(nodes, bargs[-2])
+                    pfn, _ = _unpack_app(nodes, bargs[-1])
+                    pc = _const_of(nodes, pfn)
+                    if _const_of(nodes, mfn) == ("List", "map") and len(margs) == 4 and (pc and self.is_proof(pc)):
+                        mapper = _const_of(nodes, margs[2])
+                        # Verify the mapped list is `s.val` (projection 0 of bvar 0).
+                        sval = nodes[margs[3]]
+                        vfn, vargs = _unpack_app(nodes, margs[3])
+                        is_sval = (
+                            (sval[0] == "j" and tuple(sval[1]) == ("Aeneas", "Std", "Slice") and sval[2] == 0 and _is_bvar(nodes, sval[3], 0))
+                            or (_const_of(nodes, vfn) == ("Aeneas", "Std", "Slice", "val") and vargs and _is_bvar(nodes, vargs[-1], 0))
+                        )
+                        if is_sval and mapper and self._is_bridge(mapper):
+                            return True
+        return False
+
+    def alias(self, name):
+        """Whether `name` is a non-template, kernel-verified same-Rust-path
+        type-isomorphism bridge (`rind.der.<P>` ↔ `rind.<target>.<P>`) or a
+        compiler-generated matcher of a theorem statement, which makes no claim
+        about Rust code or target `cfg` behavior."""
+        if name not in self.aliases:
+            ok = False
+            if name in self.contents and len(self.declarations[name]) == 1 and not self.templates[name]:
+                owner, _, _, (kind, _) = self.contents[name]
+                if (
+                    kind == "definition" and not self.unsignable(name)
+                    and not any(self.unsignable(n) for n in self.closure(name))
+                    and not computing_hand_model(owner, name)
+                    and not listing("API policy", owner, name)
+                    and not ungrounded_spec(owner, name)
+                ):
+                    ok = (
+                        (self.is_matcher(name) and any(k == "theorem" for _, k, _, _ in self.declarations.get(name[:-1], ())))
+                        or self._is_bridge(name)
+                    )
+            self.aliases[name] = ok
+        return self.aliases[name]
+
     def unit(self, name):
         """The declaration a reader sees `name` in: the one whose source also
         makes it, as a type's makes its constructors, and whose digest covers
@@ -531,6 +840,8 @@ class Graph:
                 record["refused"] = refused[0]
             elif not record["source"]:
                 record["refused"] = "a declaration with no source to read"
+            elif self.alias(name):
+                record["alias"] = True
             self.records[name] = (self.key(name), record)
         return self.records[name]
 
@@ -915,9 +1226,10 @@ class GroupEvidence(NamedTuple):
     statements: dict
     # Every (module, name) the group defines.
     declared: set
+    witnesses: set
 
 
-def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, reviews, sources):
+def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, reviews, sources, required=frozenset()):
     """Read one replay group for `evidence_of`, which can run each in a process
     of its own, so it returns only what the others' must be merged with."""
     graph = replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources)
@@ -933,6 +1245,7 @@ def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, rev
         stated, graph.statements,
         {(owner, name) for name, alternatives in graph.declarations.items()
          for owner, kind, _, _ in alternatives if kind == "definition"},
+        {(name, owner) for name in required for owner, *_ in graph.declarations.get(name, ())},
     )
 
 
@@ -949,10 +1262,15 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
     hol = defaultdict(set)
     paths = sorted(Path(directory).glob("*.jsonl"), key=lambda p: p.stat().st_size, reverse=True)
+    required_path = Path(sources) / "required-witnesses.txt"
+    required = {tuple(name.split(".")) for name in required_path.read_text().splitlines()} if required_path.is_file() else set()
+    required_owners = defaultdict(set)
     read = functools.partial(group_evidence, wanted=wanted, reviewed_modules=reviewed_modules, reviewed_axioms=reviewed_axioms,
-                             signing=signing, reviews=reviews, sources=sources)
+                             signing=signing, reviews=reviews, sources=sources, required=required)
     with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
         for group in pool.map(read, paths) if pool else map(read, paths):
+            for name, owner in group.witnesses:
+                required_owners[name].add(owner)
             for theorem, records in group.foundations.items():
                 add_records(foundations.setdefault(theorem, {}), records)
             add_records(signed, group.signed)
@@ -969,6 +1287,10 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
                     raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
             if declared is not None:
                 declared |= group.declared
+    if collisions := {name: owners for name, owners in required_owners.items() if len(owners) > 1}:
+        detail = ", ".join(f"{format_name(name)} ({', '.join(sorted(format_name(owner) for owner in owners))})"
+                           for name, owners in sorted(collisions.items()))
+        raise ValueError(f"required witness declarations have multiple owners: {detail}")
     if missing := roots - blockers.keys():
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():
@@ -1550,9 +1872,9 @@ def valid_evidence(e):
 def valid_record(r):
     """Whether a foundation's record has the shape `Graph.record` writes."""
     return (
-        isinstance(r, dict) and r.keys() - {"original", "refused", "rust", "stand_in"} == {"axiom", "lines", "sha256", "source"}
+        isinstance(r, dict) and r.keys() - {"alias", "original", "refused", "rust", "stand_in"} == {"axiom", "lines", "sha256", "source"}
         and isinstance(r["axiom"], bool) and type(r["lines"]) is int and isinstance(r["source"], str)
-        and isinstance(r.get("refused", ""), str) and r.get("stand_in", True) is True
+        and isinstance(r.get("refused", ""), str) and r.get("stand_in", True) is True and r.get("alias", True) is True
         and all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in (r["sha256"], r.get("rust", "0" * 64), r.get("original", "0" * 64)))
     )
 
@@ -1704,8 +2026,11 @@ def changes_to(old, new):
         for r in named(e["assumes"]):
             within = f", within {', '.join(r['within'])}" if "within" in r else ""
             lines.add(f"assumes {r['assumption']}, proven by {', '.join(r['by']) or 'nothing'}{within}")
-        return lines | {f"foundations {k} {r['sha256']}{', a stand-in' if 'stand_in' in r else ''}"
-                        for k, r in e.get("foundations", {}).items()}
+        return lines | {
+            f"foundations {k} {r['sha256']}"
+            + (", a stand-in" if "stand_in" in r else ", an alias" if "alias" in r else "")
+            for k, r in e.get("foundations", {}).items()
+        }
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
     fields = [f for f in ("assumes", "foundations", "hol_axioms") if old.get(f) != new.get(f)]
@@ -1795,7 +2120,10 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
 if __name__ == "__main__":
     entries = load_verified_inventory(ROOT / "benchmarks/verified")
     roots = theorem_roots(entries)
-    signing = full_theorems(entries) - AWAITING_HUMAN_REVIEW
+    # Record foundations for every ✓, including theorems in AWAITING_HUMAN_REVIEW,
+    # so the site's audit pages and /foundations list every unsigned foundation
+    # verbatim and `admin/ledger` checks their sources before signing.
+    signing = full_theorems(entries)
     if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
         if sys.argv[1] == "--pass-inputs":
             # The pass key hashes regular files. Reject any other entries
@@ -1837,7 +2165,7 @@ if __name__ == "__main__":
         else:
             for key in sorted(records):
                 r = records[key]
-                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'needs none' if 'stand_in' in r else 'is signed')}")
+                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'needs none' if exempt(r) else 'is signed')}")
             print(f"{len(missing)} of {len(records)} foundations unsigned", file=sys.stderr)
         sys.exit()
     if argv and argv[0] == "--reach":

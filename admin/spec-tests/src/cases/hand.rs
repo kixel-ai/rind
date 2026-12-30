@@ -735,7 +735,7 @@ fn xchacha_random(run: &mut Run) {
 
 // ## RSA verification
 
-/// rind's verification statics, in the order `McuCheck.lean` lists its models.
+/// rind's verification algorithms, in the order `McuCheck.lean` lists them.
 static VERIFY: LazyLock<[&rsa::VerificationAlgorithm; 14]> = LazyLock::new(|| {
     use rsa::verify::{self, legacy};
     [

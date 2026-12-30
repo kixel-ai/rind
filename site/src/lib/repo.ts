@@ -28,6 +28,8 @@ export const sources = [
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
 	"admin/lean_foundations.py",
+	"admin/foundation-sources.toml",
+	"admin/foundation_sources.py",
 	"admin/constant_time.py",
 	"admin/replay_status.py",
 	"benchmarks/constant-time.toml",

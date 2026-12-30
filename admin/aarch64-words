@@ -53,6 +53,8 @@ FAMILIES = {
                                          "ec_p384_public_key", "ecdsa_p384_verify"]),
         ("VgPbkdf2", "PBKDF2", [f"pbkdf2_hmac_{name}" for name in (
             "sha1_sha2", "sha256_sha2", "sha384_sha512", "sha512_sha512")]),
+        ("VgMlKem", "ML-KEM-768 key check and encapsulation", ["mlkem768_check_ek"] + [
+            f"mlkem768_encaps_{h}x2_sha3_keccak_sha3" for h in ("", "h_")]),
     ]},
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.

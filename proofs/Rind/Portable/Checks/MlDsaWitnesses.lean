@@ -26,7 +26,6 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.MlDsaLoad.from_secret_key_65_returns using rind.portable.witness.dsa.fromSecret65
 #check_witness rind.portable.MlDsaLoad.from_secret_key_87_returns using rind.portable.witness.dsa.fromSecret87
 #check_witness rind.portable.MlDsaLoad.keyGen_loads using rind.portable.witness.dsa.loadsKey
-#check_witness rind.portable.MlDsaStream.wrong_length using rind.portable.witness.dsa.wrongLength
 #check_witness rind.portable.MlDsaStream.sign_mu using rind.portable.witness.dsa.streamSign
 #check_witness rind.portable.MlDsaStream.verify_mu using rind.portable.witness.dsa.streamVerify
 #check_witness rind.portable.MlDsaStream.sign_eq using rind.portable.witness.dsa.streamSignEq
@@ -66,8 +65,10 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.MlDsaApi.verify_65_returns using rind.portable.witness.dsa.verifyReturns65
 #check_witness rind.portable.MlDsaApi.verify_87 using rind.portable.witness.dsa.verify87
 #check_witness rind.portable.MlDsaApi.verify_87_returns using rind.portable.witness.dsa.verifyReturns87
-#check_witness rind.portable.MlDsaApi.new_spec using rind.portable.witness.dsa.newKey
-#check_witness rind.portable.mldsa_public_key_new_panic_free using rind.portable.witness.dsa.newKey
+#check_witness rind.portable.MlDsaApi.new_44 using rind.portable.witness.dsa.newKey44
+#check_witness rind.portable.MlDsaApi.new_65 using rind.portable.witness.dsa.newKey65
+#check_witness rind.portable.MlDsaApi.new_87 using rind.portable.witness.dsa.newKey87
+#check_witness rind.portable.mldsa_public_key_new_panic_free using rind.portable.witness.dsa.newPanicFree
 #check_witness rind.portable.mldsa_public_key_from_spki_panic_free using rind.portable.witness.dsa.spkiPanicFree
 #check_witness rind.portable.mldsa44_verify_panic_free using rind.portable.witness.dsa.verifyReturns44
 #check_witness rind.portable.mldsa65_verify_panic_free using rind.portable.witness.dsa.verifyReturns65
@@ -81,3 +82,5 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.mldsa44_from_pkcs8_panic_free using rind.portable.witness.dsa.pkcs44
 #check_witness rind.portable.mldsa65_from_pkcs8_panic_free using rind.portable.witness.dsa.pkcs65
 #check_witness rind.portable.mldsa87_from_pkcs8_panic_free using rind.portable.witness.dsa.pkcs87
+
+#check_witness rind.portable.MlDsaApi.context_new_spec using rind.portable.witness.dsa.contextNew

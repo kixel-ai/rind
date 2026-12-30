@@ -68,6 +68,5 @@ Implementation steps:
 
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - sibling monomorphic symmetric/hash API quest
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - sibling monomorphic symmetric API quest coordinating `hkdf::KeyType` and `rind-rustls` footprint
-- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - sibling `m1` quest retiring asymmetric `*Dispatch.lean` hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch`
 - [Route GcmSealer through the existing stitched VAES and AArch64 PMULL kernels](/quest/m5/speed/gcm-sealer-stitched-kernels.md) - speeds up `Sealer<'a, Aes*Gcm>`'s internal streaming loop

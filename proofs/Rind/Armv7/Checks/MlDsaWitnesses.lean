@@ -26,7 +26,6 @@ import all Rind.FunsExternal
 #check_witness rind.armv7.MlDsaLoad.from_secret_key_65_returns using rind.armv7.witness.dsa.fromSecret65
 #check_witness rind.armv7.MlDsaLoad.from_secret_key_87_returns using rind.armv7.witness.dsa.fromSecret87
 #check_witness rind.armv7.MlDsaLoad.keyGen_loads using rind.armv7.witness.dsa.loadsKey
-#check_witness rind.armv7.MlDsaStream.wrong_length using rind.armv7.witness.dsa.wrongLength
 #check_witness rind.armv7.MlDsaStream.sign_mu using rind.armv7.witness.dsa.streamSign
 #check_witness rind.armv7.MlDsaStream.verify_mu using rind.armv7.witness.dsa.streamVerify
 #check_witness rind.armv7.MlDsaStream.sign_eq using rind.armv7.witness.dsa.streamSignEq
@@ -66,8 +65,10 @@ import all Rind.FunsExternal
 #check_witness rind.armv7.MlDsaApi.verify_65_returns using rind.armv7.witness.dsa.verifyReturns65
 #check_witness rind.armv7.MlDsaApi.verify_87 using rind.armv7.witness.dsa.verify87
 #check_witness rind.armv7.MlDsaApi.verify_87_returns using rind.armv7.witness.dsa.verifyReturns87
-#check_witness rind.armv7.MlDsaApi.new_spec using rind.armv7.witness.dsa.newKey
-#check_witness rind.armv7.mldsa_public_key_new_panic_free using rind.armv7.witness.dsa.newKey
+#check_witness rind.armv7.MlDsaApi.new_44 using rind.armv7.witness.dsa.newKey44
+#check_witness rind.armv7.MlDsaApi.new_65 using rind.armv7.witness.dsa.newKey65
+#check_witness rind.armv7.MlDsaApi.new_87 using rind.armv7.witness.dsa.newKey87
+#check_witness rind.armv7.mldsa_public_key_new_panic_free using rind.armv7.witness.dsa.newPanicFree
 #check_witness rind.armv7.mldsa_public_key_from_spki_panic_free using rind.armv7.witness.dsa.spkiPanicFree
 #check_witness rind.armv7.mldsa44_verify_panic_free using rind.armv7.witness.dsa.verifyReturns44
 #check_witness rind.armv7.mldsa65_verify_panic_free using rind.armv7.witness.dsa.verifyReturns65
@@ -81,3 +82,5 @@ import all Rind.FunsExternal
 #check_witness rind.armv7.mldsa44_from_pkcs8_panic_free using rind.armv7.witness.dsa.pkcs44
 #check_witness rind.armv7.mldsa65_from_pkcs8_panic_free using rind.armv7.witness.dsa.pkcs65
 #check_witness rind.armv7.mldsa87_from_pkcs8_panic_free using rind.armv7.witness.dsa.pkcs87
+
+#check_witness rind.armv7.MlDsaApi.context_new_spec using rind.armv7.witness.dsa.contextNew

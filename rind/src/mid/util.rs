@@ -167,18 +167,8 @@ big_endian!(
 /// which Aeneas's Lean would resolve to the trait inside `mid::util`: see
 /// UPSTREAM.md, "Aeneas's Lean resolves a Rust item named `Array` to itself".
 #[cfg(feature = "ml-dsa")]
-// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait ByteArray:
-    Clone
-    + core::fmt::Debug
-    + AsRef<[u8]>
-    + AsMut<[u8]>
-    + Send
-    + Sync
-    + Unpin
-    + core::panic::UnwindSafe
-    + core::panic::RefUnwindSafe
-    + 'static
+    Clone + core::fmt::Debug + AsRef<[u8]> + AsMut<[u8]> + Send + Sync + Unpin + 'static
 {
     /// Every byte zero.
     #[doc(hidden)]

@@ -24,7 +24,7 @@ import sys
 import tomllib
 
 from lean_dependencies import declare_templates, input_paths, source_file
-from lean_foundations import CATEGORIES, any_target, committed, copied, copies, full_theorems, lean_path, lineages, unsignable
+from lean_foundations import CATEGORIES, any_target, committed, copied, copies, exempt, full_theorems, lean_path, lineages, unsignable
 from lean_source import strip
 from verified import load as load_verified_inventory
 
@@ -193,7 +193,7 @@ def check(sources, foundations, declared, root=ROOT):
         wrong += [f"{key} lists no source"] if not listed else [
             f"{key}: {source!r} {why}" for source in listed if (why := malformed(source, root))]
     wrong += [f"{key} has no source to sign it against" for key in sorted(
-        {name_of(k, r) for k, r in foundations.items() if "stand_in" not in r} - sources.keys())]
+        {name_of(k, r) for k, r in foundations.items() if not exempt(r)} - sources.keys())]
     if wrong:
         raise ValueError("\n".join(f"admin/foundation-sources.toml: {x}" for x in wrong))
 
@@ -302,7 +302,7 @@ def listing(records, users, entries, sources, commit, root=ROOT):
 
     yield "# Foundations left to sign\n"
     yield (f"{len(order)} signatures, {reading(blocks, blocks, set())} lines of Lean to read. "
-           "[How signing works](/quest/m1/foundations/maintainer-review-current-checkmarks.md).\n")
+           "[How signing works](/CONTRIBUTING.md#signed-foundations).\n")
     yield ("Each block follows all it rests on, so ask of it only whether its own text says what its source does. "
            "An `opaque` stands for Rust that no proof can see inside, so compare only its type: "
            "a value after `:=` just shows Lean that the type has one.\n")

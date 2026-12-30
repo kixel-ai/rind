@@ -217,7 +217,7 @@ theorem pointwiseAcc_spec (c : Coeffs) (a b : Slice MldsaPoly) (hab : a.length =
 
 /-! ## The NTTs and the rest
 
-Each generated axiom translates s2n-bignum's theorem, at aa59eba4, about the opaque Rust
+Each generated axiom translates the fork's s2n-bignum theorem about the opaque Rust
 wrapper around its routine. The `&mut` output cannot overlap an input, the
 routine's code, or a table, the routine's stack lies below the caller's frame,
 and the ABI keeps the stack pointer 16-byte aligned; total correctness
@@ -335,7 +335,7 @@ theorem polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) (t : Std.A
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
 24-byte blocks, as it requires: it returns how many coefficients it kept and
 writes them, leaving the rest of `r` unspecified.
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1545 -/
+thirdparty/s2n-bignum/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1606 -/
 theorem rejUniform_unchecked_axiom (r : Coeffs) (buf : Slice U8) (t : Std.Array U8 256#usize)
     (ht : t.val.map (·.val) = rejUniformTable) (hlen : buf.length % 24 = 0) :
     low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime_unchecked r buf t ⦃ res =>

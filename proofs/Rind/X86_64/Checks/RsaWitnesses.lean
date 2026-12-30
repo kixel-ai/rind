@@ -62,6 +62,14 @@ open rind.x86_64
   sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,
   sha256_compress_blocks_shaext_generated,
   sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_pss_with_sign_spec using rind.x86_64.witness.signPssWith with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
 #check_witness rind.x86_64.rsa_pss_sha256_sign_spec using rind.x86_64.witness.rsaSignPss with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
@@ -83,6 +91,7 @@ open rind.x86_64
 #check_witness rind.x86_64.decode_oaep_spec using rind.x86_64.witness.oaepDecode with [
   sha256_block_data_order_avx2_generated,
   sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_max_message_len_spec using rind.x86_64.witness.oaepMaxMessageLen
 #check_witness rind.x86_64.rsa_oaep_encrypt_spec using rind.x86_64.witness.oaepEncrypt with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,

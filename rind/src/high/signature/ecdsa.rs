@@ -468,6 +468,7 @@ impl fmt::Debug for PublicKey {
 
 /// An ECDSA signature: DER for an `ASN1` algorithm, `r || s` for a `FIXED`
 /// one.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature(Buffer<SIGNATURE_MAX_LEN>);
 

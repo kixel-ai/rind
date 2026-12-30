@@ -91,6 +91,7 @@ mod hpke {
             .setup_sender(&their_public, info, None, None, None)
             .unwrap();
         let their_export = their_sender.export(context, len).unwrap();
+        let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
         match aead {
             Some(aead) => {
                 let suite = Suite { kdf, aead };

@@ -15,8 +15,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** s2n-bignum's HOL Light x86_64 model cannot decode some instructions of aws-lc's ChaCha20-Poly1305 and ChaCha20 routines, or the SHA extensions rind's SHA-256 blocks run, its SHA-256 and SHA-512 specs are in pull requests not yet merged, and it has no AArch32 model, so those routines and armv7's assembly cannot be proven on it.
 - **Fork:** `thirdparty/s2n-bignum`, upstream's whole tree at the base its `RIND.md` names (maintainer, 2026-11-13, on [kixel-ai/rind#701](https://github.com/kixel-ai/rind/pull/701)).
-- **Changes:** listed in [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md), which `admin/regenerate` checks lists every file that differs from upstream's: the model additions of [awslabs/s2n-bignum#450](https://github.com/awslabs/s2n-bignum/pull/450), the SHA extensions among them, rind's own additions, both cosimulated against the CPU, rind's AArch32 model in `aarch32/`, cosimulated against qemu-arm, rind's ChaCha20-Poly1305 spec, and the specs of [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415) and [#420](https://github.com/awslabs/s2n-bignum/pull/420).
-- **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)). The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
+- **Changes:** listed in [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md), which `admin/regenerate` checks lists every file that differs from upstream's: the AArch64 ML-DSA rejection sampler and HOL Light proof from [awslabs/s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500), the model additions of [awslabs/s2n-bignum#450](https://github.com/awslabs/s2n-bignum/pull/450), the SHA extensions among them, rind's own additions, both cosimulated against the CPU, rind's AArch32 model in `aarch32/`, cosimulated against qemu-arm, rind's ChaCha20-Poly1305 spec, and the specs of [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415) and [#420](https://github.com/awslabs/s2n-bignum/pull/420).
+- **Offered:** no. #415, #420, #450, and #500 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)). The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
 ## Compilers and linkers
@@ -295,7 +295,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. Charon's `--exclude` and `--remove-unused-clauses` do not remove the clause Aeneas fails on.
 - **Reproduce:** add `UnwindSafe` to the supertraits of `mid::mlkem::Params` and run `admin/prove lean Rind.X86_64.MlKem.Funs`.
-- **Workaround:** ML-KEM's `Params`, `FixedArray`, and `Vector` and the KEM API's `Plain` leave both out. `high::kem`'s public types implement them explicitly for every algorithm, and a constant beside those impls checks that each algorithm's own types have them, so a generic caller still has both on every key, ciphertext, and secret. ML-DSA's `Params` and `mid::util::ByteArray` keep both bounds, so its translation takes the `Params` impl as an argument. `admin/aeneas-lint` requires a comment to allow those supertraits.
+- **Workaround:** ML-KEM's `Params`, `FixedArray`, and `Vector` and the KEM API's `Plain` leave both out. `high::kem`'s public types implement them explicitly for every algorithm, and a constant beside those impls checks that each algorithm's own types have them, so a generic caller still has both on every key, ciphertext, and secret. ML-DSA's `Params` and `mid::util::ByteArray` leave them out too, and `high::signature::ml_dsa`'s public types do the same as `high::kem`'s. `admin/aeneas-lint` requires a comment to allow those supertraits.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
 - **Decided:** 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): run no Aeneas patched by our own agents, which would weaken trust in every proof.
 - **Goes when:** an upstream Aeneas release handles both markers and rind pins it. The bounds can then return to the traits.
@@ -304,9 +304,17 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** a trait impl whose method passes the impl itself to a generic function, as each parameter set's `keygen` calls `DecapKey::<Self>::keygen_mitigated`, is one recursive group of a function and an impl, which Aeneas refuses with `Detected groups of mixed mutually recursive definitions`.
 - **Reproduce:** move the methods of `mid::mlkem::Operations` into `Params` and their bodies from `operations!` into each parameter set's `impl Params`. Run `admin/prove lean Rind.X86_64.MlKem.Funs`.
-- **Workaround:** `Params` holds a set's constants and types, and `Operations: Params` the methods, whose `_mitigated` functions need only `Params`.
+- **Workaround:** `Params` holds a set's constants and types, and `Operations: Params` the methods, whose generic functions need only `Params`. `mid::mldsa` splits its traits the same way.
 - **Reported:** [AeneasVerif/aeneas#1264](https://github.com/AeneasVerif/aeneas/issues/1264).
 - **Goes when:** Aeneas translates such a group.
+
+### Aeneas mistranslates `ok_or` on a mutable borrow
+
+- **Breaks:** `option.ok_or(error)?` on an `Option<&mut [T]>` translates to a definition whose write-back does not type-check, as in `rsa::KeyPair::sign`.
+- **Reproduce:** write that method's `let … else` as `.ok_or(Error::WrongLength)?` and run `admin/prove lean Rind.X86_64.Rsa.Funs`.
+- **Workaround:** `let Some(output) = … else { return Err(…) }`.
+- **Reported:** not yet: the maintainer approves each report outside rind's organizations.
+- **Goes when:** Aeneas translates it.
 
 ### Aeneas emits slice inequality only when reached
 

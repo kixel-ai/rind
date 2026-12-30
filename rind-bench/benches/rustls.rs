@@ -413,8 +413,8 @@ impl Threaded {
 /// handshake. The threads live as long as the pool, so per-thread state a
 /// provider sets up on first use, such as aws-lc's, is not timed.
 struct Pool {
-    /// Each thread's queue of handshake counts to run.
-    work: Vec<mpsc::Sender<u64>>,
+    /// Each worker's share and the padding to finish a whole round.
+    work: Vec<mpsc::Sender<(Iterations, u64)>>,
     /// Whether each request ran, every handshake of the pool's kind.
     done: mpsc::Receiver<bool>,
     threads: Vec<thread::JoinHandle<()>>,
@@ -449,7 +449,7 @@ impl Pool {
             .map(|_| {
                 #[cfg(target_os = "linux")]
                 let cpu = cpus.next().expect("one allowed CPU per worker");
-                let (work, jobs) = mpsc::channel::<u64>();
+                let (work, jobs) = mpsc::channel::<(Iterations, u64)>();
                 let done_tx = done_tx.clone();
                 let thread = thread::spawn(move || {
                     // Held for the thread's life, so the timed handshakes run under it.
@@ -457,12 +457,12 @@ impl Pool {
                     // Each step reports whether it ran and every handshake was
                     // of `kind`, rather than panic and leave the main thread
                     // waiting on this one.
-                    let report = |f: &mut dyn FnMut() -> bool| {
+                    fn report(done: &mpsc::Sender<bool>, f: impl FnOnce() -> bool) {
                         let ok = panic::catch_unwind(AssertUnwindSafe(f));
-                        done_tx.send(matches!(ok, Ok(true))).unwrap();
-                    };
+                        done.send(matches!(ok, Ok(true))).unwrap();
+                    }
                     let mut pair = None;
-                    report(&mut || {
+                    report(&done_tx, || {
                         #[cfg(target_os = "linux")]
                         {
                             let mut affinity = CpuSet::new();
@@ -480,9 +480,12 @@ impl Pool {
                     let Some((client, server)) = pair else {
                         return;
                     };
-                    for n in jobs {
-                        report(&mut || {
-                            (0..n).all(|_| handshake_kind(&handshake(&client, &server).1) == kind)
+                    for (share, padding) in jobs {
+                        report(&done_tx, || {
+                            // Drop the consumed share before signalling completion.
+                            share
+                                .chain(0..padding)
+                                .all(|_| handshake_kind(&handshake(&client, &server).1) == kind)
                         });
                     }
                 });
@@ -509,12 +512,13 @@ impl Pool {
     /// at one iteration and can stop there for a slow handshake, so even one
     /// iteration has to exercise the whole pool.
     fn run(&self, iterations: Iterations) -> Duration {
-        let requested = iterations.get();
-        let workers = self.work.len() as u64;
-        let per_worker = requested.div_ceil(workers);
+        let workers = self.work.len();
+        let requested = iterations.remaining();
+        let per_worker = requested.div_ceil(workers as u64);
         let start = Instant::now();
-        for work in &self.work {
-            work.send(per_worker).unwrap();
+        for (work, share) in self.work.iter().zip(iterations.split(workers)) {
+            let padding = per_worker - share.remaining();
+            work.send((share, padding)).unwrap();
         }
         self.wait();
         // Swole divides this by the requested count. Adjust for the round-up
@@ -540,14 +544,14 @@ impl Drop for Pool {
 /// the handshakes all threads completed, so its ratio to the single-thread
 /// row is how throughput scales. The weekly instruction count leaves these
 /// rows out: what each thread runs while the others wait is the scheduler's.
-#[bench(args = Threaded::each(HandshakeKind::Full), setup = Pool::new)]
+#[bench(self_timed, args = Threaded::each(HandshakeKind::Full), setup = Pool::new)]
 fn rustls_full_handshake_threads(pool: &mut Pool, iterations: Iterations) -> Duration {
     pool.run(iterations)
 }
 
 /// Resumed TLS 1.3 handshakes, as `rustls_full_handshake_threads` runs full
 /// ones.
-#[bench(args = Threaded::each(HandshakeKind::Resumed), setup = Pool::new)]
+#[bench(self_timed, args = Threaded::each(HandshakeKind::Resumed), setup = Pool::new)]
 fn rustls_resumed_handshake_threads(pool: &mut Pool, iterations: Iterations) -> Duration {
     pool.run(iterations)
 }

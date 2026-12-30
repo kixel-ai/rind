@@ -51,7 +51,7 @@ site's build reads, so no copy is committed for branches to conflict in.
 benchmarks/gaps.toml holds no decision for, counting only a gap the previous
 run, given by `--previous`, showed too. With `--scheduled`, fetch the previous
 run and also fail on a second paired slowdown against the same reference.
-It lists unresolved pairs and mismatched timing windows without failing on them.
+It lists unresolved and inconclusive pairs and mismatched timing windows without failing on them.
 
 On each scheduled tier, `previous` downloads that tier's last usable artifact.
 After saving bench-results.json, `pair` runs the eligible rind rows in NAMES
@@ -64,8 +64,8 @@ and host, against the fastest other library's.
 `names` prints the names of the benchmarks CARGO_ARGS select, such
 as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
 matches REGEX. `results` prints the IDs and times of a `swole bench --out`
-file as JSON. With `--report` it adds the timing window and clock resolution
-from the same run's v4 report. The weekly bench's native rows run both.
+file as JSON. With `--report` it adds the timing window, clock resolution and
+clock overhead from the same run's v6 report. The weekly bench's native rows run both.
 
 `run` is the host side of `collect`, run from the copied checkout, and
 `demote` the helper its macOS runs start: see background_others(). Results
@@ -88,7 +88,6 @@ import glob
 import graphlib
 import itertools
 import json
-import math
 import os
 import pathlib
 import platform
@@ -110,10 +109,24 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import edited, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
-from lean_foundations import AUDITED_FOUNDATIONS, AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
+from lean_foundations import (
+    AUDITED_FOUNDATIONS,
+    AWAITING_HUMAN_REVIEW,
+    CATEGORIES,
+    COMPUTING_HAND_MODELS,
+    NON_TRIVIAL_HAND_MODELS,
+    SPECS_AWAITING_GROUNDING,
+    any_target,
+    exempt,
+    lean_path,
+    lineages,
+    signature,
+    unsigned,
+)
 from lean_source import strip
 from verified import load as load_verified_inventory
 import constant_time
+import foundation_sources
 import hol_replays
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
@@ -427,43 +440,68 @@ def bench_names(swole_bin, env, args, match=None, package="rind-bench"):
     return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
+def positive(value, *, allow_zero=False):
+    """A finite measurement representable as a float, excluding JSON booleans."""
+    return type(value) in (float, int) and 0 <= value <= sys.float_info.max and (allow_zero or value > 0)
+
+
+def swole_report(report):
+    with open(report, encoding="utf-8") as f:
+        detail = json.load(f)
+    if (not isinstance(detail, dict) or type(detail.get("schema_version")) is not int
+            or detail["schema_version"] != 6 or detail.get("mode") != "bench"
+            or not isinstance(detail.get("benchmarks"), dict)):
+        fail(f"{report}: expected a swole bench v6 report")
+    if not positive(detail.get("clock_resolution_ns")):
+        fail(f"{report}: invalid clock_resolution_ns")
+    if not positive(detail.get("clock_overhead_ns"), allow_zero=True):
+        fail(f"{report}: invalid clock_overhead_ns")
+    return detail
+
+
+def swole_time(row, side, name):
+    measures = row.get(side) if isinstance(row, dict) else None
+    timing = measures.get("time") if isinstance(measures, dict) else None
+    if not isinstance(timing, dict) or timing.get("unit") != "ns" or not positive(timing.get("value")):
+        fail(f"invalid {side} time for {name}")
+    return timing["value"]
+
+
 def swole_times(path, report=None):
     """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
     with open(path, encoding="utf-8") as f:
         samples = json.load(f)["samples"]
-    if report is not None:
-        with open(report, encoding="utf-8") as f:
-            detail = json.load(f)
-        resolution = detail.get("clock_resolution_ns")
-        if detail.get("schema_version") != 4 or detail.get("mode") != "bench":
-            fail(f"{report}: expected a swole bench v4 report")
-        if type(resolution) not in (float, int) or not math.isfinite(resolution) or resolution <= 0:
-            fail(f"{report}: invalid clock_resolution_ns")
     # With a base, the base's sample comes first; the run's own is last.
+    metrics = samples[-1]["metrics"]
+    if report is not None:
+        detail = swole_report(report)
+        if detail["benchmarks"].keys() != metrics.keys():
+            fail(f"{report}: benchmarks do not match metrics")
     times = []
-    for name, measures in samples[-1]["metrics"].items():
-        # swole names a row that returns its own duration, as the threaded
-        # handshakes do, `own time`.
-        (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
-        row = {"id": bench_id(name), "ns": measures[measure]["value"]}
+    for name, measures in metrics.items():
+        # The threaded handshakes return their own duration.
+        timed = [m for m in measures if m.startswith(("time (", "own time ("))]
+        metric = measures[timed[0]] if len(timed) == 1 else None
+        if not isinstance(metric, dict) or not positive(metric.get("value")):
+            fail(f"{path}: missing or invalid timing metric for {name}")
+        row = {"id": bench_id(name), "ns": metric["value"]}
         if report is not None:
-            entry = detail["benchmarks"].get(name, {})
-            window = entry.get("windows", {}).get("head")
+            entry = detail["benchmarks"][name]
+            value = swole_time(entry, "head", name)
+            windows = entry.get("windows")
+            window = windows.get("head") if isinstance(windows, dict) else None
             if not isinstance(window, dict) or window.get("window") not in ("sample", "call", "own"):
                 fail(f"{report}: missing or invalid timing window for {name}")
             # Swole rounds metrics to five significant digits. The report
             # can retain an exact integer for the same duration.
             timer = "own time" if window["window"] == "own" else "time"
-            timing = entry.get("head", {}).get("time", {})
-            value = timing.get("value")
-            if (measure != f"{timer} ({detail.get('fingerprint')})" or timing.get("unit") != "ns"
-                    or type(value) not in (float, int) or not math.isfinite(value)
-                    or float(f"{value:.4e}") != row["ns"]):
+            if timed[0] != f"{timer} ({detail.get('fingerprint')})" or float(f"{value:.4e}") != row["ns"]:
                 fail(f"{report}: timing does not match metrics for {name}")
             reasons = window.get("reasons", [])
             if not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons):
                 fail(f"{report}: invalid timing window reasons for {name}")
-            row.update(window=window, clock_resolution_ns=resolution)
+            row.update(window=window, clock_resolution_ns=detail["clock_resolution_ns"],
+                       clock_overhead_ns=detail["clock_overhead_ns"])
         times.append(row)
     return times
 
@@ -1984,6 +2022,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             e["hol_axioms"] = sorted({a for t in e["theorems"] for a in evidence[t].get("hol_axioms", [])})
             e["awaiting"] = not AWAITING_HUMAN_REVIEW.isdisjoint(e["theorems"])
             e["reviews"] = signed_foundations(e["theorems"], evidence, f"{shown_path(path)}: entry {i}")
+            e["awaiting_foundations"] = awaiting_foundations(e["theorems"], evidence)
         e["blockers"] = sorted(blockers)
         # The evidence says why better than prose that outlives it.
         if status_of(e) == "assumed" and blockers:
@@ -2091,8 +2130,97 @@ def signed_foundations(theorems, evidence, where):
             "source": record["source"],
         }
         for key, record in sorted(found.items())
-        if "stand_in" not in record
+        if not exempt(record)
     }
+
+
+# Display order for the maintainer's foundation categories: axioms first, then
+# specifications, policies, contracts, and core/dispatch shims.
+FOUNDATION_CATEGORY_ORDER = (
+    ("generated-hol-axiom", "Generated HOL Light axioms"),
+    ("quoted-upstream-axiom", "Quoted upstream axioms"),
+    ("minimal-abi-axiom", "Minimal ABI axioms"),
+    ("transliterated-spec", "Transliterated specifications"),
+    ("tiny-spec", "Tiny specifications"),
+    ("api-policy", "API policies"),
+    ("routine-contract", "Routine contracts"),
+    ("core-or-shim", "Rust core models & dispatch shims"),
+)
+FOUNDATION_CATEGORY_RANK = {cat_id: i for i, (cat_id, _) in enumerate(FOUNDATION_CATEGORY_ORDER)}
+
+
+@functools.cache
+def _foundation_sources_table():
+    return foundation_sources.load()
+
+
+def _format_foundation_source(source):
+    """Turn one admin/foundation-sources.toml entry into a site link or note.
+    Rust sources link the file on main without a line fragment so site/inputs.txt
+    does not have to track every Rust file the shims quote."""
+    if m := foundation_sources.RUST.fullmatch(source):
+        return {
+            "kind": "rust",
+            "label": f"{m[2]} ({m[1]})",
+            "href": f"https://github.com/{REPO}/blob/main/{m[1]}",
+        }
+    if m := foundation_sources.STANDARD.fullmatch(source):
+        return {
+            "kind": "standard",
+            "label": source,
+            "href": foundation_sources.STANDARD_LINKS[m[1]].format(m[2], m[3], m[4]),
+        }
+    if m := foundation_sources.UPSTREAM.fullmatch(source):
+        return {
+            "kind": "upstream",
+            "label": f"{m[1]}, {m[2]} {m[3]}",
+            "href": source,
+        }
+    kind, _, why = source.partition(": ")
+    prefix = "Nothing upstream" if kind == "own" else "Source unknown"
+    return {"kind": "note", "label": f"{prefix}: {why}"}
+
+
+def awaiting_foundations(theorems, evidence):
+    """Non-stand-in foundations recorded for AWAITING_HUMAN_REVIEW theorems.
+    A foundation may already carry a valid maintainer signature, or still await
+    one. Returns an empty dict when no replay has listed them yet."""
+    found = {}
+    for name in theorems:
+        if name not in AWAITING_HUMAN_REVIEW:
+            continue
+        if "foundations" in evidence[name]:
+            found |= evidence[name]["foundations"]
+    if not found:
+        return {}
+    sources_table = _foundation_sources_table()
+    changed = edited(found)
+    out = {}
+    for key, record in sorted(found.items()):
+        if exempt(record):
+            continue
+        module, _, declaration = key.partition(":")
+        canonical = foundation_sources.name_of(key, record)
+        suggested, raw_sources = sources_table.get(canonical, (None, []))
+        review_obj = None if changed else signature(key, record)[0]
+        base = {
+            "module": module,
+            "declaration": declaration,
+            "axiom": bool(record["axiom"]),
+            "sha256": record["sha256"],
+            "lines": record["lines"],
+            "source": record["source"],
+            "sources": [_format_foundation_source(s) for s in raw_sources],
+        }
+        if review_obj is not None:
+            review = {k: v for k, v in review_obj._asdict().items() if v}
+            out[key] = review | base | {"signed": True}
+        else:
+            out[key] = base | {
+                "category": suggested or ("generated-hol-axiom" if record["axiom"] else "core-or-shim"),
+                "signed": False,
+            }
+    return out
 
 
 def check_replays(entries, path, evidence):
@@ -2363,6 +2491,34 @@ def tier_columns(tiers):
     order = {name: i for i, (_, name) in enumerate(TIERS)}
     base = {tier_column(t): dict(TIERS)[(t["target"], t["portable"], t["tier"])] for t in tiers["tiers"]}
     return sorted(base, key=lambda c: order[base[c]])
+
+
+def tier_features(timed):
+    """Explain the CPU tiers in both reports, including legacy tiers only on dispatches."""
+    lines = [
+        "The x86_64 tier uses every available feature. Its name includes the AES-GCM path (AVX-512 or VAES AVX2). "
+        "The no IFMA tier disables AVX-512 IFMA. The no AVX-512 tier disables all of AVX-512 but keeps VAES "
+        "and VPCLMULQDQ. The no ADX tier disables ADX and AVX-512 IFMA. The no AVX2 tier also disables AVX2, "
+        "BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ.",
+    ]
+    for name, features in [("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3")]:
+        if name in timed:
+            lines.append(f"The {name} tier also disables {features}.")
+    lines.append(
+        "The aarch64 tier uses the crypto extension. The no SHA-3 tier disables SHA-512, SHA-3, and SVE2. "
+        "The no crypto tier also disables the crypto extension."
+    )
+    if "armv7" in timed:
+        lines.append(
+            "The armv7 tiers use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
+            "The armv7 NEON tier disables the crypto extension."
+        )
+    if "portable" in timed:
+        lines.append(
+            "The portable tier times rind’s portable backend (`--cfg rind_portable`) against aws-lc’s C code "
+            "built without assembly. Ring has no such build."
+        )
+    return " ".join(lines)
 
 
 def tier_row(key):
@@ -3387,6 +3543,71 @@ def audit_slug(entry):
     return re.sub("[^a-z0-9]+", "-", f"{title}-{platform_of(entry)}".lower()).strip("-")
 
 
+def _own_loc(source):
+    return sum(bool(line.strip()) for line in strip(source, elab=True).splitlines())
+
+
+def _dedupe_audit_foundations(entry):
+    """Combine signed and awaiting foundations for one ✓ entry, collapsing
+    identical target copies by (canonical name, sha256) and ordering by
+    category (axioms first) then closure size."""
+    sources_table = _foundation_sources_table()
+    combined = {}
+    for key, item in entry.get("awaiting_foundations", {}).items():
+        combined[key] = item
+    for key, review in entry.get("reviews", {}).items():
+        is_axiom = CATEGORIES[review["category"]].axiom
+        canonical = key if is_axiom else any_target(key)
+        _, raw_sources = sources_table.get(canonical, (None, []))
+        combined[key] = review | {
+            "axiom": is_axiom,
+            "signed": True,
+            "sources": [_format_foundation_source(s) for s in raw_sources],
+        }
+
+    grouped = {}
+    for key, item in sorted(combined.items()):
+        is_axiom = bool(item.get("axiom", CATEGORIES[item["category"]].axiom))
+        canonical = key if is_axiom else any_target(key)
+        signed = bool(item["signed"])
+        # Keep signed and unsigned copies apart so an edited target copy never
+        # inherits another target's signature before the next replay.
+        at = (canonical, item["sha256"], signed)
+        target = None
+        if canonical != key and (m := re.match(r"Rind\.(\w+)\.", key)):
+            target = m[1]
+        if at not in grouped:
+            mod, _, decl = canonical.partition(":")
+            entry_item = {
+                "name": canonical,
+                "module": mod,
+                "declaration": decl,
+                "targets": [target] if target else [],
+                "category": item["category"],
+                "axiom": is_axiom,
+                "signed": signed,
+                "sha256": item["sha256"],
+                "lines": item["lines"],
+                "own_lines": _own_loc(item["source"]),
+                "source": item["source"],
+                "sources": item.get("sources", []),
+            }
+            for field in ("reviewer", "date", "justification", "upstream"):
+                if field in item:
+                    entry_item[field] = item[field]
+            grouped[at] = entry_item
+        else:
+            existing = grouped[at]
+            if target and target not in existing["targets"]:
+                existing["targets"].append(target)
+    for item in grouped.values():
+        item["targets"].sort()
+    return sorted(
+        grouped.values(),
+        key=lambda f: (FOUNDATION_CATEGORY_RANK.get(f["category"], 99), f["lines"], f["name"], f["targets"]),
+    )
+
+
 def proof_audit(entry, tracked, replay):
     roots = entry["theorems"]
     module, title, standard, specs = audit_spec(roots)
@@ -3400,6 +3621,9 @@ def proof_audit(entry, tracked, replay):
         for f in AUDITED_FOUNDATIONS:
             if f.repo + "/" in review.get("upstream", ""):
                 upstream.add(f.name)
+    foundations = _dedupe_audit_foundations(entry)
+    reviewed_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations if f["signed"]})
+    total_loc = sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in foundations})
     platform = platform_of(entry)
     return {
         "title": f"{title} on {platform}",
@@ -3409,14 +3633,265 @@ def proof_audit(entry, tracked, replay):
                   "This claim excludes randomness, constant-time behavior and key wiping."),
         "scope": entry["proof"],
         "theorems": [audit_theorem(name, module, tracked) for name in roots],
-        "foundations": reviews,
+        "foundations": foundations,
         # Each review's lines already includes its dependencies. Count only
-        # the code in each distinct declaration in the union of roots here.
-        "reviewed_loc": sum(bool(line.strip()) for r in reviews for line in strip(r["source"]).splitlines()),
+        # the code in each distinct declaration text here.
+        "reviewed_loc": reviewed_loc,
+        "total_loc": total_loc,
+        "signed_count": sum(1 for f in foundations if f["signed"]),
+        "total_count": len(foundations),
         "awaiting": entry["awaiting"],
         "upstream": [audit_pins()[name] for name in sorted(upstream)],
         "replay": replay["full"] if replay else None,
         "hol_light": "used" if hol else "not used",
+    }
+
+
+_LEAN_IDENT = (
+    r"A-Za-z0-9_'.!?"
+    r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+    r"\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03b1-\u03ba\u03bc-\u03fb"
+    r"\u1d62-\u1d6a\u1f00-\u1ffe\u2080-\u2089\u2090-\u209c\u2100-\u214f\u2c7c"
+    r"\U0001d49c-\U0001d59f"
+)
+_AXIOM_KW = re.compile(rf"(?<![{_LEAN_IDENT}])axiom(?![{_LEAN_IDENT}])")
+
+def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
+    """Website-safe metadata for one checked ledger row. Never names
+    third-party LLM-generated proof projects on the website (AGENTS.md)."""
+    if restates == "Rust calls to Lean-verified assembly":
+        abi = "System V AMD64 (`CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call`)" if arch_slug == "x86_64" else (
+            "AAPCS64 (`CallDesc`, `Aarch64/Aapcs64`, and `Aarch64/Machine`)")
+        return (
+            0,
+            f"abi-{arch_slug}",
+            f"ABI call rules ({arch_label})",
+            f"Closed per-family call axioms connecting Rind's Rust wrappers to Lean-verified assembly under {abi}. "
+            "Each family is audited separately for register, stack, frame, and buffer disjointness premises.",
+        )
+    if "verified-garbage" in restates.lower() or "vendored assembly contracts" in restates.lower():
+        return (
+            1,
+            f"unaudited-ffi-{arch_slug}",
+            f"Unaudited assembly FFI contracts ({arch_label})",
+            "Generated FFI axioms derived from Rind's own unaudited Lean assembly proofs and LLM-authored instruction "
+            "models. Checked against compiled object bytes and ISA cosimulation, but every proof relying on them "
+            "stays at ? until refined against an audited ISA.",
+        )
+    if "AArch32 HOL Light" in restates:
+        return (
+            2,
+            f"hol-armv7-{arch_slug}",
+            "Rind's AArch32 HOL Light assembly axioms (armv7)",
+            "Generated axioms for Rind's own HOL Light proofs of AArch32 assembly. Statements and emitted Linux "
+            "object bytes are rechecked in CI, while the proofs and ARMv7 model remain Rind's own unaudited work.",
+        )
+    if "BoringSSL's AVX2 and AVX-512 AES-GCM" in restates:
+        return (
+            3,
+            f"vaes-update-{arch_slug}",
+            "AES-GCM AVX2 / AVX-512 update kernel axioms (x86_64)",
+            "Axioms bridging Rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update loops, "
+            "checked against emitted object bytes but resting on unaudited instruction models.",
+        )
+    if foundation == "mixed" and "HOL Light" in restates:
+        if arch_slug == "x86_64":
+            return (
+                0,
+                "hol-mixed-x86_64",
+                "s2n-bignum, mlkem-native & Rind HOL Light axioms (x86_64)",
+                "Generated from upstream s2n-bignum, mlkem-native, and Rind's own x86_64 HOL Light theorem statements "
+                "with `admin/hol-axioms`. Unmodified upstream theorems back ✓ proofs once signed; Rind-authored proofs stay at ?.",
+            )
+        return (
+            1,
+            f"hol-mixed-{arch_slug}",
+            f"s2n-bignum & mlkem-native HOL Light axioms ({arch_label})",
+            "Generated from upstream s2n-bignum and mlkem-native HOL Light theorem statements with `admin/hol-axioms`. "
+            "Unmodified upstream theorems back ✓ proofs once signed; Rind-modified routines stay at ?.",
+        )
+    if "fiat-crypto" in restates:
+        return (
+            0,
+            f"fiat-crypto-{arch_slug}",
+            f"fiat-crypto synthesis lemmas ({arch_label})",
+            "Hand-restated Lean axioms beside machine-checked quotes of MIT's fiat-crypto Coq-synthesized field arithmetic.",
+        )
+    if "Vale" in restates:
+        return (
+            1,
+            f"vale-{arch_slug}",
+            f"Vale / HACL* AES-GCM procedures ({arch_label})",
+            "Hand-restated Lean axioms beside machine-checked quotes of Project Everest's Vale AES-GCM procedures.",
+        )
+    if "SAW proof" in restates:
+        return (
+            2,
+            f"aws-lc-saw-{arch_slug}",
+            f"aws-lc-verification SAW SHA-512 proof ({arch_label})",
+            "Hand-restated Lean axiom beside a machine-checked quote of AWS's SAW proof of AVX SHA-512.",
+        )
+    if "NSym proof" in restates:
+        return (
+            3,
+            f"aws-lc-nsym-{arch_slug}",
+            f"aws-lc-verification NSym SHA-512 proof ({arch_label})",
+            "Hand-restated Lean axiom beside a machine-checked quote of AWS's NSym proof of scalar SHA-512.",
+        )
+    fail(f"admin/ledger: unrecognized {foundation} group {restates!r} on {arch_label}")
+
+
+@functools.cache
+def ledger_axiom_sections():
+    """Group the checked ledger's generated pages for the foundations catalog.
+
+    ``admin/ledger render --site`` is the authoritative inventory. Parsing its
+    rows here keeps the benchmark report and the site on the same checked data
+    after the ledger moved from committed Markdown files to generated shards.
+    """
+    base = f"https://github.com/{REPO}/blob/main/proofs/Rind/"
+    rendered = json.loads(subprocess.check_output(
+        [sys.executable, os.path.join(ROOT, "admin/ledger"), "render", "--site"],
+        cwd=ROOT, text=True,
+    ))
+    buckets = {"unaudited": [], "mixed": [], "audited": []}
+    labels = {"x86_64": "x86_64", "aarch64": "AArch64", "armv7": "armv7", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
+    for filename, markdown in sorted(rendered.items()):
+        page = filename.removesuffix(".md")
+        if page not in labels:
+            continue
+        lines = markdown.splitlines()
+        in_table = False
+        group_index = 0
+        for raw in lines:
+            line = raw.strip()
+            if line == "|---|---|---|---|":
+                in_table = True
+                continue
+            if not in_table:
+                continue
+            if not line.startswith("|"):
+                in_table = False
+                continue
+            cols = [c.strip() for c in line.strip("|").split("|")]
+            if len(cols) < 4 or cols[0] not in buckets:
+                continue
+            foundation, restates, listed, checked = cols[:4]
+            by_file = {}
+            for token in re.findall(r"`([^`]+)`", listed):
+                if "::" in token:
+                    mod_path, declaration = token.split("::", 1)
+                    rel = f"{mod_path}.lean"
+                    item = by_file.setdefault(rel, {"file": rel, "href": base + rel, "axioms": 0, "declarations": []})
+                    item["axioms"] += 1
+                    item["declarations"].append(declaration)
+                else:
+                    rel = f"{token}.lean"
+                    path = pathlib.Path(ROOT, "proofs/Rind", rel)
+                    if not path.is_file():
+                        fail(f"{shown_path(path)}: ledger references a missing Lean input")
+                    count = len(_AXIOM_KW.findall(strip(path.read_text(encoding="utf-8"), elab=True)))
+                    by_file[rel] = {"file": rel, "href": base + rel, "axioms": count}
+            items = [by_file[key] for key in sorted(by_file)]
+            if not items:
+                fail(f"admin/ledger: empty row for {restates!r} on {filename}")
+            order, gid, title, summary = _describe_ledger_group(foundation, page, labels[page], restates)
+            group_index += 1
+            group = {
+                "id": gid,
+                "title": title,
+                "arch": labels[page],
+                "foundation": foundation,
+                "axioms": sum(item["axioms"] for item in items),
+                "files": len(items),
+                "summary": summary,
+                "checked": checked,
+                "items": items,
+            }
+            buckets[foundation].append((order, page, group_index, group))
+    meta = (
+        ("unaudited", "Unaudited axioms blocking ? proofs", "Every axiom below keeps any proof that reaches it at ? until it is replaced, grounded in an audited ISA, or audited and signed."),
+        ("mixed", "Generated HOL Light axioms (mixed)", "Axioms mechanically translated from HOL Light theorem statements. Unmodified upstream proofs back ✓ entries once signed. Rind-authored or modified proofs stay at ?."),
+        ("audited", "Quoted upstream axioms", "Hand-restated Lean axioms beside machine-checked quotes of audited upstream proofs. Each still needs a maintainer signature before backing a ✓."),
+    )
+    sections = []
+    for key, title, lead in meta:
+        groups = [group for _, _, _, group in sorted(buckets[key], key=lambda item: item[:3])]
+        sections.append({"id": key, "title": title, "lead": lead,
+                         "axioms": sum(group["axioms"] for group in groups),
+                         "files": sum(group["files"] for group in groups), "groups": groups})
+    return sections
+
+
+def foundation_catalog(audits):
+    """Deduplicated ✓ foundations plus the grouped inventory of unaudited axioms
+    and other ? blockers across the proof tree."""
+    dedup = {}
+    for audit in audits:
+        ref = {"slug": audit["slug"], "title": audit.get("title", audit["slug"])}
+        for f in audit.get("foundations", []):
+            at = (f["name"], f["sha256"], bool(f.get("signed")))
+            if at not in dedup:
+                dedup[at] = {**f, "targets": list(f.get("targets", [])), "audits": [ref]}
+            else:
+                existing = dedup[at]
+                for target in f.get("targets", []):
+                    if target not in existing["targets"]:
+                        existing["targets"].append(target)
+                if not any(a["slug"] == ref["slug"] for a in existing["audits"]):
+                    existing["audits"].append(ref)
+    for item in dedup.values():
+        item["targets"].sort()
+        item["audits"].sort(key=lambda a: a["slug"])
+    checkmark = sorted(
+        dedup.values(),
+        key=lambda f: (FOUNDATION_CATEGORY_RANK.get(f["category"], 99), f["lines"], f["name"], f["targets"]),
+    )
+    base = f"https://github.com/{REPO}/blob/main/"
+    return {
+        "categories": [
+            {
+                "id": cat_id,
+                "title": cat_title,
+                "axiom": CATEGORIES[cat_id].axiom,
+                "max_lines": CATEGORIES[cat_id].lines,
+                "description": CATEGORIES[cat_id].what,
+            }
+            for cat_id, cat_title in FOUNDATION_CATEGORY_ORDER
+        ],
+        "checkmark_foundations": checkmark,
+        "checkmark_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark}),
+        "signed_loc": sum(lines for _, lines in {(f["source"], f["own_lines"]) for f in checkmark if f["signed"]}),
+        "axiom_sections": ledger_axiom_sections(),
+        "unaudited_specs": [
+            {
+                "module": module,
+                "href": base + lean_path(module),
+                "standard": standard,
+                "definitions": list(names) if names is not None else None,
+            }
+            for module, (standard, names) in sorted(SPECS_AWAITING_GROUNDING.items())
+        ],
+        "computing_models": [
+            *[
+                {
+                    "label": key,
+                    "href": base + lean_path(key.partition(":")[0]),
+                    "kind": "declaration",
+                    "summary": what,
+                }
+                for key, what in sorted(COMPUTING_HAND_MODELS.items())
+            ],
+            *[
+                {
+                    "label": path.removeprefix("proofs/"),
+                    "href": base + path,
+                    "kind": "file",
+                    "summary": "Whole hand-modelled Rust/SIMD file computing on data; blocks ✓ until translated or proven.",
+                }
+                for path in sorted(NON_TRIVIAL_HAND_MODELS)
+            ],
+        ],
     }
 
 
@@ -3643,9 +4118,10 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
             }
             for e in verified
         ],
-        "audits": [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e],
+        "audits": (audits := [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e]),
         # What the maintainer signed for the entries above, by the names they list.
         "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
+        "foundation_catalog": foundation_catalog(audits),
         "constant_time": constant_time.site(checks),
         # Whether the proofs passed their scheduled rechecks, if this build asked.
         "replay": replay,
@@ -3657,6 +4133,7 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
         data["tiers"] = {
             # The libraries any tier's fastest is drawn from.
             "rivals": ["rind", *BASELINES],
+            "features": tier_features(order),
             "run": tiers["run"],
             "url": tiers["url"],
             "date": tiers["date"][:10],
@@ -4001,26 +4478,10 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
         md += ["No weekly results yet.", ""]
     else:
         cpus = sorted({t["cpu"] for t in tiers["tiers"]})
-        # A scheduled run times no DISPATCHED tier.
-        timed = tier_columns(tiers)
-        legacy = "".join(f"; {name}: also {denies}" for name, denies in [
-            ("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3"),
-        ] if name in timed)
-        portable = (
-            " portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built "
-            "without assembly; ring has no such build."
-        ) if "portable" in timed else ""
         md += [
             (pathlib.Path(ROOT) / "benchmarks/tiers-intro.md").read_text(encoding="utf-8").strip(),
             "",
-            "Each column uses the CPU features allowed by `bench.yml`. The x86_64 column uses every feature "
-            "and names the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA column denies AVX-512 IFMA, "
-            "and no AVX-512 denies all of AVX-512 but keeps "
-            "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
-            f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
-            "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them. "
-            "The armv7 columns use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
-            f"The armv7 NEON column denies the crypto extension.{portable}",
+            tier_features(tier_columns(tiers)),
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
@@ -4262,7 +4723,10 @@ def load_run(paths):
                 continue
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
             if "window" in r:
-                windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}
+                window = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}
+                if "clock_overhead_ns" in r:
+                    window["clock_overhead_ns"] = r["clock_overhead_ns"]
+                windows.setdefault(key, {})[lib] = window
         tier = {k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved}
         if windows:
             tier["windows"] = windows
@@ -4275,6 +4739,13 @@ def run_tiers(directory):
     if not paths:
         fail(f"no bench-*/bench-results.json in {directory}")
     return {"tiers": load_run(paths)}
+
+
+def previous_gaps(directory):
+    """Only the previous schedule can contain tiers since retired from bench.yml."""
+    known = dict(TIERS)
+    tiers = run_tiers(directory)["tiers"]
+    return gaps_of({}, {"tiers": [t for t in tiers if (t["target"], t["portable"], t["tier"]) in known]})
 
 
 def scheduled_runs(fields):
@@ -4334,6 +4805,35 @@ def references(directory):
     return {swole_release(base): {tier_column(saved): rows}}
 
 
+def paired_change(row, name, base):
+    swole_time(row, "head", name)
+    # Moving a benchmark can leave only a head measurement even when the
+    # weekly ID is unchanged. Never discard a verdict on a malformed pair.
+    if "base" not in row and "change" not in row:
+        print(f"::warning::{name} absent at {base}, starting a new reference")
+        return None
+    swole_time(row, "base", name)
+    change = row.get("change")
+    if not isinstance(change, dict):
+        fail(f"missing paired change for {name} against {base}")
+    verdict = change.get("verdict")
+    if verdict == "unresolved":
+        reason = change.get("reason")
+        if reason == "timer_changed":
+            if change.keys() != {"verdict", "reason"}:
+                fail(f"unexpected fields for timer_changed for {name}")
+            return change
+        if reason not in ("mixed_window", "short_per_call_window", "throughput_changed"):
+            fail(f"unknown unresolved reason for {name} against {base}")
+    elif verdict not in ("slower", "faster", "unchanged", "inconclusive") or "reason" in change:
+        fail(f"invalid paired verdict for {name} against {base}")
+    # Unresolved comparisons other than timer changes carry diagnostic bounds.
+    if (change.get("unit") != "head/base" or not all(positive(change.get(k)) for k in ("lower", "value", "upper"))
+            or not change["lower"] <= change["value"] <= change["upper"]):
+        fail(f"invalid paired bounds for {name} against {base}")
+    return change
+
+
 def paired_changes(base, names, cargo_args):
     """Use Swole's final verdict, adjusted for the whole suite sharing this base."""
     if not re.fullmatch(r"[a-f0-9]{40}", base) or not _is_ancestor(base, "HEAD"):
@@ -4344,23 +4844,11 @@ def paired_changes(base, names, cargo_args):
         report = pathlib.Path(tmp) / "report.json"
         subprocess.run(["swole", "bench", base, "--benchmarks", str(listed), "--report", str(report),
                         "--", "-p", "rind-bench", *cargo_args], check=True)
-        data = json.loads(report.read_text())
-    if data["mode"] != "bench" or data["base"] != base or data["benchmarks"].keys() != set(names):
+        data = swole_report(report)
+    if data.get("base") != base or data["benchmarks"].keys() != set(names):
         fail(f"unexpected paired report for {base}")
     for name, row in data["benchmarks"].items():
-        # The report names a benchmark by file too. Moving it can leave
-        # only a head measurement even when the weekly ID is unchanged.
-        if "head" in row and "base" not in row:
-            print(f"::warning::{name} absent at {base}, starting a new reference")
-            yield bench_id(name), None
-            continue
-        change = row.get("change", {})
-        if change.get("verdict") == "unresolved":
-            if change.get("reason") not in ("mixed_window", "short_per_call_window"):
-                fail(f"unknown unresolved reason for {name} in report against {base}")
-        elif change.get("verdict") not in ("slower", "faster", "unchanged"):
-            fail(f"no paired verdict for {name} in report against {base}")
-        yield bench_id(name), change
+        yield bench_id(name), paired_change(row, name, base)
 
 
 def pair(args):
@@ -4391,20 +4879,30 @@ def pair(args):
             groups[row["base"]].append(name)
 
     slower = {}
+    inconclusive = {}
     unresolved = {}
     for base, names in groups.items():
         for key, change in paired_changes(base, names, args.cargo_args):
-            if change and change["verdict"] == "unresolved":
-                # Keep the last comparable base and any first observation.
-                unresolved[key] = dict(base=base, reason=change["reason"])
-            elif change and change["verdict"] == "slower":
+            if change is None or change["verdict"] in ("faster", "unchanged"):
+                rows[key] = {"base": head}
+            elif change["verdict"] == "slower":
                 confirmed = "first" in rows[key]
                 rows[key].setdefault("first", head)
                 slower[key] = dict(rows[key], ratio=change["value"], confirmed=confirmed)
+            elif change["verdict"] in ("inconclusive", "unresolved"):
+                # Keep the last comparable base and any first observation.
+                item = {"base": base}
+                if "value" in change:
+                    item.update(ratio=change["value"], lower=change["lower"], upper=change["upper"])
+                if change["verdict"] == "unresolved":
+                    unresolved[key] = item | {"reason": change["reason"]}
+                else:
+                    inconclusive[key] = item
             else:
-                rows[key] = {"base": head}
+                fail(f"unexpected paired verdict {change['verdict']!r} for {key}")
     complete = history.with_suffix(".tmp")
-    complete.write_text(json.dumps(dict(references=refs, column=column, slower=slower, unresolved=unresolved)))
+    complete.write_text(json.dumps(dict(references=refs, column=column, slower=slower,
+                                        inconclusive=inconclusive, unresolved=unresolved)))
     complete.replace(history)
 
 
@@ -4419,6 +4917,9 @@ def slowdowns(directory):
         column = history["column"]
         for key, item in history.get("unresolved", {}).items():
             lines.append(f"- Unresolved comparison for `{key}` on {column} against `{item['base']}` ({item['reason']}).")
+        for key, item in history.get("inconclusive", {}).items():
+            lines.append(f"- Inconclusive comparison for `{key}` on {column}, {item['ratio']:.4g}× "
+                         f"against `{item['base']}` (95% interval {item['lower']:.4g}–{item['upper']:.4g}).")
         for key, change in history["slower"].items():
             confirmed += change["confirmed"]
             status = "confirmed" if change["confirmed"] else "first observation"
@@ -4443,9 +4944,9 @@ def gate(args):
         previous = {}
         with tempfile.TemporaryDirectory() as directory:
             if previous_run(args.scheduled, directory):
-                previous = gaps_of({}, run_tiers(directory))
+                previous = previous_gaps(directory)
     elif args.previous:
-        previous = gaps_of({}, run_tiers(args.previous))
+        previous = previous_gaps(args.previous)
     entries, _ = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
     # Poly1305, has a measurement but no public comparison to gate on.
@@ -4663,7 +5164,7 @@ def main():
 
     p = sub.add_parser("results", help="print a swole bench --out file's times by benchmark ID")
     p.add_argument("metrics")
-    p.add_argument("--report", help="Swole bench v4 report from the same run")
+    p.add_argument("--report", help="Swole bench v6 report from the same run")
     p.set_defaults(func=results)
 
     p = sub.add_parser("run", help="the host side of collect")

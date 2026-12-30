@@ -147,8 +147,14 @@ namespace hpke
 theorem sender_seal_spec (h : RunsSha512) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_spec :=
   sender_seal_specOfEmpty h (sealsZero hs)
 
+theorem sender_seal_separate_spec (h : RunsSha512) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_separate_spec :=
+  sender_seal_separate_specOfEmpty h (sealsZero hs)
+
 theorem recipient_open_spec (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_spec :=
   recipient_open_specOfEmpty h (opensZero hs)
+
+theorem recipient_open_separate_spec (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_separate_spec :=
+  recipient_open_separate_specOfEmpty h (opensZero hs)
 
 theorem first_seal (h : RunsSha512) (hs : SealFacts) : hypotheses_of% setup.first_seal :=
   first_sealOfEmpty h (sealsZero hs)

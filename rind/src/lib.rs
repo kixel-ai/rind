@@ -48,7 +48,9 @@
 //!
 //! Runtime dispatch can link algorithms the caller never selects. An
 //! X25519 exchange through [`agreement`] can link all four curves, and
-//! [`hpke`] with X25519 can also link ML-KEM and X-Wing.
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing. An RSA-OAEP key links
+//! OAEP with every hash, and [`rsa`] signing or verifying with an algorithm
+//! chosen at run time links every padding and hash.
 //!
 //! # What to expect
 //!
@@ -301,7 +303,7 @@ pub mod kem {
 /// let mut message = b"hello".to_vec();
 /// sender.seal_in_place_append_tag(b"header", &mut message)?;
 ///
-/// let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"info")?;
+/// let mut recipient = Recipient::new(suite, &private_key, &enc, b"info")?;
 /// let plaintext = recipient.open_in_place(b"header", &mut message)?;
 /// assert_eq!(plaintext, b"hello");
 ///
@@ -496,20 +498,32 @@ pub mod ed25519 {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
-/// use rind::ml_dsa::{KeyPair, MlDsa65, PublicKey};
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 ///
 /// let key_pair = KeyPair::<MlDsa65>::generate()?;
-/// let signature = key_pair.sign(b"", b"hello")?;
+/// let signature = key_pair.sign(Context::EMPTY, b"hello")?;
 ///
 /// let public_key = PublicKey::<MlDsa65>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"", b"hello", signature.as_ref())?;
+/// public_key.verify(Context::EMPTY, b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The context is a distinct type, so swapping it with the message is a
+/// compile-time error.
+///
+/// ```compile_fail
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65};
+/// let key_pair = KeyPair::<MlDsa65>::generate()?;
+/// key_pair.sign(b"hello", Context::EMPTY)?;
 /// # Ok(())
 /// # }
 /// ```
 #[cfg(feature = "ml-dsa")]
 pub mod ml_dsa {
     pub use crate::high::signature::ml_dsa::{
-        KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
+        Context, KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
     };
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }

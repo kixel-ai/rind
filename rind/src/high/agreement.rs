@@ -626,6 +626,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// The secret both parties agree on, wiped on drop.
+#[must_use]
 pub struct SharedSecret(Secret);
 
 // As `Private`: all-bits-zero is a valid `X25519` secret.

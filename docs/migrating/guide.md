@@ -24,7 +24,7 @@ algorithm, move it to a compatible provider before upgrading.
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
-| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, and HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519` are constants with no stable address. |
+| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
 | Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
 
@@ -231,7 +231,10 @@ serializes every KEM's private key one way, a DHKEM's scalar or a
 post-quantum KEM's seed: `from_scalar(kem, bytes)` is `from_bytes(kem, bytes)`,
 and `to_scalar()`, which returned an `agreement::Scalar`, is `to_bytes()`,
 which returns an `hpke::PrivateKeyBytes` that wipes itself on drop. Both read
-its bytes through `AsRef<[u8]>`.
+its bytes through `AsRef<[u8]>`. Encapsulated wire keys use
+`EncapsulatedKey::from_bytes(kem, bytes)` and are passed by reference to
+`Recipient::new` and `Exporter::recipient`. Sender and recipient contexts also
+provide separate-tag calls when the tag is transported independently.
 
 ## signature
 
@@ -253,7 +256,7 @@ key pair before freeing the heap block, which moving the key pair out would not.
 | `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::from_pkcs1(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
-| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(&[], m, s)` |
+| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(ml_dsa::Context::EMPTY, m, s)` |
 | `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
@@ -329,7 +332,7 @@ one set fails to compile where another's is expected.
 | `PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)` | `ml_dsa::KeyPair::<MlDsa65>::generate()` |
 | `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(seed)`, `from_pkcs8(der)`, which takes the seed, expanded, and both forms |
 | `PqdsaKeyPair::to_pkcs8v1()`, `to_pkcs8()` | `to_pkcs8()`, the seed form, or the expanded form for a key loaded without its seed, where aws-lc-rs fails |
-| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(&[], m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
+| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(ml_dsa::Context::EMPTY, m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
 | `PqdsaKeyPair::from_raw_private_key`, `private_key().as_raw_bytes()` | none: load the expanded key as PKCS#8 |
 | `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87` for verification | `ml_dsa::PublicKey::<MlDsa44>::new(bytes)`, the raw key, or `from_spki(der)`, and so on |
 
@@ -337,10 +340,11 @@ one set fails to compile where another's is expected.
 takes, and `from_spki` takes it.
 
 From rind 0.4, `KeyPair::sign` and `PublicKey::verify` take FIPS 204's
-context string first, up to 255 bytes: pass `&[]` for the empty context that
-TLS and X.509 use, which is all aws-lc-rs's `sign` and `verify` offer. A
-longer context is `Error::WrongLength` to sign, and a bad signature to
-verify.
+typed context string first, up to 255 bytes. Pass `ml_dsa::Context::EMPTY` for
+the empty context that TLS and X.509 use. Construct a non-empty context with
+`ml_dsa::Context::new(bytes)?`, which returns `Error::WrongLength` above the
+FIPS 204 limit. The distinct context type prevents swapping it with the
+message.
 
 ## slh_dsa
 
@@ -395,14 +399,19 @@ encryption.
 | `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
 
-An `rsa::KeyPair` takes a modulus of 2048 to 8192 bits. Its PKCS#8 loader
-accepts `rsaEncryption` and `id-ea-rsa` with `NULL` parameters. The SPKI
-loader for `rsa::PublicKey` also accepts absent parameters. Both reject
-`id-RSAES-OAEP`, which is reserved
-for `rsa::DecryptingKey` and `rsa::EncryptingKey`. An RSA key's bytes are
-always its PKCS#1 DER. `rsa::PublicKey::verify` takes the algorithm and
-refuses a modulus below its floor with `Error::KeyRejected` before it reads
-the signature, as aws-lc-rs refuses it as it verifies.
+`rsa`'s algorithms, its OAEP ones included, are constants: compare them with
+`==`, not by address.
+
+An `rsa::KeyPair` takes a modulus of 2048 to 8192 bits, and an
+`rsa::PublicKey` one of 1024 to 8192 bits and no algorithm. `verify` takes the
+algorithm, and refuses a modulus below its floor with `Error::KeyRejected`
+before it reads the signature, as aws-lc-rs refuses it as it verifies. An RSA
+key's bytes are always its PKCS#1 DER.
+
+`KeyPair::from_pkcs8` accepts `rsaEncryption` and `id-ea-rsa` with `NULL`
+parameters. `PublicKey::from_spki` accepts them with `NULL` parameters or
+none, and refuses others, which aws-lc ignores. Both refuse `id-RSAES-OAEP`,
+which only `rsa::DecryptingKey` and `rsa::EncryptingKey` take.
 
 The `rsa::legacy` loaders are for adapters that must preserve an upstream
 compatibility surface. They include ring's 2047-bit `rsaEncryption` loader

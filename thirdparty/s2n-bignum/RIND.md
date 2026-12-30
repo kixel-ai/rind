@@ -26,6 +26,12 @@ delete a change upstream has merged, set the base above, and run
 
 Each bullet names one file.
 
+- `arm/mldsa/mldsa_rej_uniform_VARIABLE_TIME.S`: the AArch64 ML-DSA rejection
+  sampler from [awslabs/s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500)
+  at `65711e59fba466542d00571cd98dca87da857180`.
+- `arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml`: the corresponding HOL Light
+  correctness and memory-safety proofs from #500 with the base's
+  `forall` and `exists` spelling.
 - `x86/proofs/x86simulate`: find Bash on PATH for the CPU probe and each
   instruction on NixOS, which has no `/bin/bash`.
 - `x86/proofs/instruction.ml`: the two sets of instructions below.

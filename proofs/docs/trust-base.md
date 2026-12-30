@@ -219,14 +219,16 @@ the stack pointer.
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak, AVX2 RSA
-  products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305 and SSSE3 and AVX SHA-256,
+  products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305, SSSE3 and AVX SHA-256,
+  VPAES, VAES key setup and VAES CBC,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and P-384, and both targets'
   mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
+  `Rind/X86_64/SysV.lean` (including `CallDesc.callWith` for a returned integer
+  or dropped local scratch), or `Rind/Aarch64/Machine.lean`,
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
   repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
@@ -250,12 +252,6 @@ the stack pointer.
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
   `admin/lean_foundations.py`.
-- The other calls keep the bindings below until they move to `CallDesc`.
-- For x86_64's VPAES, VAES key setup and VAES CBC, that the quoted Rust call runs
-  the byte-checked program with the `*Binding.lean`'s ABI and argument and result
-  layout. The binding assumes Rust's borrow and ABI give the required
-  separation, stack, and regions at entry. `admin/prove lean` checks the Rust
-  quotes and the calls' ABI and symbols against the callees' signatures.
 - `admin/assembly-wrapper-bindings` also checks, by name and not in Lean, that
   only `new` makes the `VpaesKey` that aarch64's AES, AES-GCM and HPKE theorems
   speak of. The statement for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining

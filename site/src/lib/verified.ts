@@ -189,7 +189,7 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Coverage";
 export const intro = [
-	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
+	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations) and the [foundations and axiom inventory](/foundations).`,
 	"**Rind’s ✓ means correct results and no panics.** It doesn’t cover constant time, which each cell shows on its own line as CT, or [wiping keys](/side-channels).",
 	rule,
 	ct.rule,

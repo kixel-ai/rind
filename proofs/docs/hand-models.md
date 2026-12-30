@@ -3,8 +3,7 @@
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
-and `EcdsaDispatch`, on function pointers
+`HmacDispatch`, `AeadDispatch`, and `EcdsaDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
 `FunsExternal`'s `zeroise`
@@ -28,15 +27,17 @@ Aeneas models as pure
 has no model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `{X86_64,Aarch64}/ChaCha20/FunsExternal`
 models `VgState::uninit` as returning bytes no proof can read, since Rust does not
-say what they are. `X86_64/DerLink`
+say what they are. Each `Rsa/TypesExternal` and `Rsa/FunsExternal` but the
+microcontrollers' models `WaitOnce`, the atomic cell an RSA public key keeps its encoding in, as the
+placeholder its constructor takes. `X86_64/DerLink`
 takes each `Curve::oid` from DER's own translation.
 
 `HeaderProtectionKey` reaches each cipher's `Mask` impl through function
 pointers (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas cannot
 translate. `Rind/X86_64/AesQuicDispatch.lean` models the AES header-protection
 statics, and `Rind/X86_64/QuicDispatch.lean` the rest of that dispatch, by
-hand, in Lean definitions beside the Rust they model. Key agreement and HPKE
-`match` on enums instead, so Aeneas translates their dispatch.
+hand, in Lean definitions beside the Rust they model. Key agreement, HPKE,
+RSA and OAEP `match` on enums instead, so Aeneas translates their dispatch.
 `Rind/X86_64/HpkeSetup.lean` models only `agreement::PublicKey::from_spki`,
 over DER's own translation.
 The signature API's `ecdsa::KeyPair` reaches each curve's code, and
@@ -51,8 +52,7 @@ the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
 dispatch models' quotes, if it builds a digest `Algorithm` outside
 `DigestAlgorithm.lean`'s, or if `signature/ecdsa.rs` mentions `Key::` or
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
-`EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. The modeled RSA
-signature and OAEP statics are built wholly by quoted code.
+`EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s.
 
 ## Run against the compiled Rust
 
@@ -71,7 +71,7 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
-| `rsa-model` | `RsaDispatch`'s loading and verification, its DER lifts |
+| `rsa-model` | the translated RSA API's loading and verification, over `DerLink`'s DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
 
@@ -106,13 +106,14 @@ invariant.
 
 Nothing runs these, for the reason given:
 
-- **They call assembly, which Lean only declares**: `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
+- **They call assembly, which Lean only declares**: `EcdsaDispatch`, `AeadDispatch`'s
   `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
   PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `RandomizedNonceKey`'s seal.
-- **They have no value to compare**: `VgState::uninit`.
+- **They have no value to compare**: `VgState::uninit`, and `WaitOnce::new`, an
+  empty cell no translated function reads.
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.

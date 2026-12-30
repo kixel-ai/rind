@@ -44,10 +44,11 @@ triple = "x86_64-unknown-linux-gnu"
 #
 # Aeneas cannot translate function pointers, through which
 # `HeaderProtectionKey` reaches each cipher's `Mask` impl, `digest::Context`
-# each hash's, and the ECDSA and RSA signature modules' keys each algorithm's,
-# so the translation starts below that dispatch, and
-# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`,
-# `EcdsaDispatch.lean`, and `RsaDispatch.lean` model it by hand.
+# each hash's, and the ECDSA signature module's keys each algorithm's, so the
+# translation starts below that dispatch, and
+# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`, and
+# `EcdsaDispatch.lean` model it by hand. RSA's and OAEP's keys match on their
+# algorithm's enums instead, so theirs is translated.
 # `digest::Algorithm` holds the digest API's, so it is opaque, and
 # `DigestAlgorithm.lean` models it.
 # SHA-1's and SHA-256's
@@ -89,9 +90,9 @@ triple = "x86_64-unknown-linux-gnu"
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean` proves. It translates public DER encoding on x86_64 and aarch64. Its DER
-# decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
-# `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
-# OAEP's function pointers and buffer writes over the translated operations.
+# decoding is `Rind.Der`'s. Loading and using `signature::rsa`'s and OAEP's
+# keys above it is translated too, which `RsaApi.lean`, `RsaLoad.lean`,
+# `OaepApi.lean`, and `OaepLoad.lean` prove.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # ML-KEM is translated, in a family of its own on each target (`mlkem`
@@ -536,8 +537,8 @@ args = [
 # the verification API above them, from a public key's parsing, which hashes
 # it into `tr`, alone or from SPKI, to `mu`, the streaming signer and verifier, and the key pair
 # API's generation, signing, and expanded and PKCS#8 private key loading.
-# These are generic over the parameter set as
-# ML-KEM's are, down to each target's
+# These are generic over the parameter set, whose three impls are translated
+# too, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
@@ -554,8 +555,12 @@ args = [
     "--include crate::high::asn1::pkix::MlDsaPrivateKey",
     "--include crate::high::asn1::pkix::MlDsaSeedAndKey",
     "--include crate::mid::util::ByteArray",
+    "--include crate::mid::util::{impl crate::mid::util::ByteArray for _}",
     "--include crate::mid::rng",
     "--include crate::mid::sha3::SHAKE_256_R_BYTES",
+    # Each parameter set's impls, its `Operations`, `Params`, and arrays'
+    # `ByteArray` among them.
+    "--start-from {impl crate::high::signature::ml_dsa::ParameterSet for _}",
     "--start-from crate::mid::mldsa::keygen",
     "--start-from crate::mid::mldsa::public_key_from_secret",
     "--start-from crate::mid::mldsa::sign_internal",
@@ -564,6 +569,7 @@ args = [
     "--start-from crate::high::signature::ml_dsa::PublicKey::from_spki",
     "--opaque crate::high::signature::ml_dsa::decode_spki",
     "--start-from crate::high::signature::ml_dsa::PublicKey::verify",
+    "--start-from crate::high::signature::ml_dsa::Context::new",
     "--start-from crate::high::signature::ml_dsa::KeyPair::from_seed",
     "--start-from crate::high::signature::ml_dsa::KeyPair::generate",
     "--start-from crate::high::signature::ml_dsa::KeyPair::sign",
@@ -576,7 +582,7 @@ args = [
     "--start-from crate::high::signature::ml_dsa::Verifier::update",
     "--start-from crate::high::signature::ml_dsa::Verifier::verify",
     "--start-from crate::mid::mldsa::MuHasher::update",
-    "--start-from crate::mid::mldsa::PublicKey::hasher",
+    "--start-from crate::mid::mldsa::PublicKey::hasher_validated",
     "--start-from crate::mid::mldsa::PublicKey::verify_hashed",
     "--start-from crate::mid::mldsa::VerifyingKey::verify_hashed",
     "--start-from crate::mid::mldsa::KeyPair::sign_hashed",
@@ -624,8 +630,62 @@ args = [
     "--opaque crate::high::rsa::pkcs1_components",
     "--opaque crate::high::rsa::spki_components",
     "--opaque crate::high::rsa::spki_components_encryption",
+    # The signature API above them: a match on the algorithm's padding, hash
+    # and salt picks the key's code.
+    "--include crate::high::signature::HashId",
+    "--include crate::high::signature::_::len",
+    "--start-from crate::high::signature::rsa::verify",
+    "--start-from crate::high::signature::rsa::PublicKey::from_pkcs1",
+    "--start-from crate::high::signature::rsa::PublicKey::from_spki",
+    "--start-from crate::high::signature::rsa::legacy::public_key_from_spki_oaep",
+    "--start-from crate::high::signature::rsa::PublicKey::from_components",
+    "--start-from crate::high::signature::rsa::PublicKey::verify",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha512",
     "--include crate::low::posint",
     "--include crate::low::ct::public_slice",
+]
+
+# RSA key pairs on the three targets with a private operation.
+[groups.rsa_signing]
+args = [
+    "--include crate::low::generic::zeroise::ZeroableRef",
+    "--include crate::low::generic::zeroise::_::get",
+    "--include crate::low::generic::zeroise::_::new",
+    "--include crate::high::signature::_::encoded",
+    "--start-from crate::high::signature::rsa::sign",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs8",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs1",
+    "--start-from crate::high::signature::rsa::KeyPair::from_components",
+    "--start-from crate::high::signature::rsa::legacy::key_pair_from_pkcs8",
+    "--start-from crate::high::signature::rsa::legacy::key_pair_from_pkcs1",
+    "--start-from crate::high::signature::rsa::legacy::key_pair_from_components",
+    "--start-from crate::high::signature::rsa::legacy::key_pair_from_pkcs8_oaep",
+    "--start-from crate::high::signature::rsa::KeyPair::public_key",
+    "--start-from crate::high::signature::rsa::KeyPair::sign",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha512",
+]
+
+# OAEP also uses the signing key on x86_64 and aarch64.
+[groups.rsa_private]
+args = [
+    "rsa_signing",
+    "--start-from crate::high::oaep::OAEP_SHA1",
+    "--start-from crate::high::oaep::OAEP_SHA256",
+    "--start-from crate::high::oaep::OAEP_SHA384",
+    "--start-from crate::high::oaep::OAEP_SHA512",
+    "--start-from crate::high::oaep::EncryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::EncryptingKey::from_spki",
+    "--start-from crate::high::oaep::EncryptingKey::from_components",
+    "--start-from crate::high::oaep::EncryptingKey::encrypt",
+    "--start-from crate::high::oaep::EncryptingKey::max_message_len",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs8",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::DecryptingKey::public_key",
+    "--start-from crate::high::oaep::DecryptingKey::decrypt",
 ]
 
 # Incremental AES-GCM's steps, over whichever `AesGcm` the target runs.
@@ -750,7 +810,9 @@ args = [
     "--start-from crate::high::hpke::Recipient::export",
     "--start-from crate::high::hpke::Sealing::step",
     "--start-from crate::high::hpke::Sender::seal_in_place_append_tag",
+    "--start-from crate::high::hpke::Sender::seal_in_place_separate_tag",
     "--start-from crate::high::hpke::Recipient::open_in_place",
+    "--start-from crate::high::hpke::Recipient::open_in_place_separate_tag",
     "--start-from crate::high::hpke::labeled_derive_seed",
     "--start-from crate::high::hpke::Exporter::schedule",
     "--start-from crate::high::hpke::Exporter::export",
@@ -796,6 +858,7 @@ args = [
     "--start-from crate::high::hpke::PrivateKey::from_bytes",
     "--start-from crate::high::hpke::PrivateKey::public_key",
     "--start-from crate::high::hpke::PublicKey::new",
+    "--start-from crate::high::hpke::EncapsulatedKey::from_bytes",
     "--start-from {impl core::convert::AsRef for crate::high::hpke::PublicKey}",
     "--start-from {impl core::convert::AsRef for crate::high::hpke::EncapsulatedKey}",
     "--start-from crate::high::hpke::Sender::new",

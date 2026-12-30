@@ -9,6 +9,7 @@ import all Rind.Aarch64.Abi.VgP384
 import all Rind.Aarch64.Abi.VgPbkdf2
 import all Rind.Aarch64.Abi.VgRsa
 import all Rind.Aarch64.Abi.VgSha512
+import all Rind.Aarch64.Abi.VgMlKem
 import all Rind.Aarch64.VgWitness
 import Rind.Aarch64.VgRoutines
 
@@ -26,3 +27,5 @@ import Rind.Aarch64.VgRoutines
   timed [rind.aarch64.vgTiming.sealNeon, rind.aarch64.vgTiming.sealSve2, rind.aarch64.vgTiming.openNeon, rind.aarch64.vgTiming.openSve2]
 #check_spec_boundary rind.aarch64.aapcs64_call.vgrsa using rind.aarch64.VgRsaLinked.possible
   timed [rind.aarch64.vgTiming.rsa]
+#check_spec_boundary rind.aarch64.aapcs64_call.vgmlkem using rind.aarch64.VgMlKemLinked.possible
+  timed [rind.aarch64.vgTiming.mlkemCheckEk, rind.aarch64.vgTiming.mlkemEncaps, rind.aarch64.vgTiming.mlkemEncapsH]

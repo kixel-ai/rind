@@ -327,7 +327,7 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
       refine ⟨?_, by rw [hcv] at hchk; exact hchk⟩
       rw [← hcv, ← hsv, ← hsb, ← hsl, i2osp_beNat]
 
-/-- The three hashes used by both families of RSA signing statics. -/
+/-- The three hashes used by both families of RSA signing algorithms. -/
 inductive RsaHash where
   | sha256 | sha384 | sha512
 

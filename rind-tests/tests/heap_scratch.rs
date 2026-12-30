@@ -322,13 +322,16 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     // Signing is hedged, so even under one key its randomness varies: every
     // block it frees must be wiped.
     for key in &keys {
-        assert_zeroed("ML-DSA signing", || key.sign(b"", b"message").unwrap());
+        assert_zeroed("ML-DSA signing", || {
+            key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap()
+        });
 
         // A fresh verifier streams the matrix. A second use can cache it,
         // so measure only the first verification on this key.
-        let signature = key.sign(b"", b"message").unwrap();
+        let signature = key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap();
         let public = rind::ml_dsa::PublicKey::<P>::new(key.public_key().as_ref()).unwrap();
-        let (result, blocks) = freed(|| public.verify(b"", b"message", signature.as_ref()));
+        let (result, blocks) =
+            freed(|| public.verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref()));
         result.unwrap();
         assert!(blocks.is_empty(), "uncached ML-DSA freed heap scratch");
     }
@@ -478,7 +481,7 @@ fn hpke() {
                 });
                 // The message is sealed to neither key, so both refuse it.
                 assert_independent("HPKE recipient", keys.each_ref(), |key| {
-                    let mut recipient = Recipient::new(suite, key, enc.as_ref(), b"info").unwrap();
+                    let mut recipient = Recipient::new(suite, key, &enc, b"info").unwrap();
                     let mut sealed = [0x5au8; 48];
                     let refused = recipient.open_in_place(b"aad", &mut sealed).is_err();
                     let mut out = [0u8; 32];
@@ -493,7 +496,7 @@ fn hpke() {
                 (enc, out)
             });
             assert_independent("HPKE export-only recipient", keys.each_ref(), |key| {
-                let exporter = Exporter::recipient(kdf, key, enc.as_ref(), b"info").unwrap();
+                let exporter = Exporter::recipient(kdf, key, &enc, b"info").unwrap();
                 let mut out = [0u8; 32];
                 exporter.export(b"context", &mut out).unwrap();
                 out

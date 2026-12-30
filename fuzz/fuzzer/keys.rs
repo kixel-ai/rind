@@ -29,7 +29,7 @@ use der::{
 use libfuzzer_sys::fuzz_target;
 use rind::agreement as ours_ecdh;
 use rind::kem as our_kem;
-use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87, ParameterSet};
+use rind::ml_dsa::{Context, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
 use rind::{ecdsa, ed25519, ml_dsa, rsa as our_rsa};
 
 mod der;
@@ -1175,7 +1175,7 @@ fn agree_ml_dsa<P: ParameterSet>(
     }
 
     let message = b"rind";
-    let signature = ours.sign(&[], message).unwrap();
+    let signature = ours.sign(Context::EMPTY, message).unwrap();
     theirs::UnparsedPublicKey::new(set.theirs_verify, public.as_ref())
         .verify(message, signature.as_ref())
         .unwrap();
@@ -1183,7 +1183,9 @@ fn agree_ml_dsa<P: ParameterSet>(
     assert!(independent.verify(public.as_ref(), &[], message, signature.as_ref()));
     let mut signature = [0; 4627];
     let len = theirs.sign(message, &mut signature).unwrap();
-    public.verify(&[], message, &signature[..len]).unwrap();
+    public
+        .verify(Context::EMPTY, message, &signature[..len])
+        .unwrap();
 
     // RustCrypto derives the same key from the seed, if rind holds it, and
     // rind verifies what it signs.
@@ -1192,7 +1194,7 @@ fn agree_ml_dsa<P: ParameterSet>(
         let (independent_public, signature) =
             independent.sign_with_seed(seed, &[], message).unwrap();
         assert_eq!(public.as_ref(), independent_public);
-        public.verify(&[], message, &signature).unwrap();
+        public.verify(Context::EMPTY, message, &signature).unwrap();
     }
 
     ml_dsa_public::<P>(set, public.as_ref());
@@ -1216,15 +1218,11 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
 
     let ours = ml_dsa::KeyPair::<P>::from_seed(seed).unwrap();
     let public = ours.public_key();
-    let signature = ours.sign(context, message);
+    let signature = Context::new(context).map_or_else(Err, |context| ours.sign(context, message));
     let theirs = independent.sign_with_seed(seed, context, message);
     if context.len() > 255 {
         assert_eq!(signature.err(), Some(rind::Error::WrongLength));
         assert!(theirs.is_none());
-        // A valid signature under a short context is still refused under the
-        // over-long one.
-        let short = ours.sign(&context[..255], message).unwrap();
-        assert!(public.verify(context, message, short.as_ref()).is_err());
         return;
     }
     let signature = signature.unwrap();
@@ -1232,9 +1230,13 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     assert_eq!(public.as_ref(), theirs_public);
 
     // Each verifies what the other signs, under the context.
-    public.verify(context, message, signature.as_ref()).unwrap();
+    public
+        .verify(Context::new(context).unwrap(), message, signature.as_ref())
+        .unwrap();
     assert!(independent.verify(public.as_ref(), context, message, signature.as_ref()));
-    public.verify(context, message, &theirs_signature).unwrap();
+    public
+        .verify(Context::new(context).unwrap(), message, &theirs_signature)
+        .unwrap();
     if context.is_empty() {
         theirs::UnparsedPublicKey::new(set.theirs_verify, public.as_ref())
             .verify(message, signature.as_ref())
@@ -1242,7 +1244,9 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
         let aws = theirs::PqdsaKeyPair::from_seed(set.theirs, seed).unwrap();
         let mut aws_signature = [0; 4627];
         let len = aws.sign(message, &mut aws_signature).unwrap();
-        public.verify(&[], message, &aws_signature[..len]).unwrap();
+        public
+            .verify(Context::EMPTY, message, &aws_signature[..len])
+            .unwrap();
     }
 
     // A signature binds its message, its context, and every byte of itself.
@@ -1256,7 +1260,10 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
         (context, &longer[..], signature.as_ref()),
         (&other_context[..], message, signature.as_ref()),
     ] {
-        assert!(public.verify(context, message, signature).is_err());
+        let result = Context::new(context).map_or(Err(rind::Error::WrongLength), |context| {
+            public.verify(context, message, signature)
+        });
+        assert!(result.is_err());
         assert!(!independent.verify(public.as_ref(), context, message, signature));
     }
 }

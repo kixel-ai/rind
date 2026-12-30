@@ -25,4 +25,3 @@ Non-goals: migrating x86_64 P-256/P-384/ML-KEM or AES/VAES FFI axioms (owned by 
 - [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - evaluates retiring `rsa_vg_precompute_ffi`
 - [Audit and prune unproven microarch-stepping, crossover, and VEX re-encoding tiers](/quest/m0/proof-speed/isa-two-tier-budget-audit.md) - evaluates retiring `avx_ifma_*_ffi`
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses migrated x86_64 families
-- [Badge an unaudited operation ?² when two sources prove it](/quest/m4/second-source-badge.md) - watches `vg_x25519_exchange_ffi` retirement

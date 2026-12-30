@@ -185,16 +185,16 @@ end A
         rows = {(a, name): {"symbol": name} for a, names in IMPORTER["ROOTS"].items() for name in names}
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
             path = pathlib.Path(tmp) / "VgMlKem.lean"
-            original = (ROOT / "proofs/Rind/Aarch64/Generated" / path.name).read_text()
+            original = (ROOT / "proofs/Rind/X86_64/Generated" / path.name).read_text()
             path.write_text(original)
-            bridges["check_sources"](path, "aarch64", rows)
+            bridges["check_sources"](path, "x86_64", rows)
             for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
                 path.write_text(original + f"import {module}\n")
                 with self.assertRaisesRegex(SystemExit, "proof import"):
-                    bridges["check_sources"](path, "aarch64", rows)
-            path.write_text(original.replace("-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3\n", ""))
+                    bridges["check_sources"](path, "x86_64", rows)
+            path.write_text(original.replace("-- rind.vg.x86_64.vg_mlkem768_encaps_h_avx512\n", ""))
             with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
-                bridges["check_sources"](path, "aarch64", rows)
+                bridges["check_sources"](path, "x86_64", rows)
 
     def test_aead_interfaces(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
@@ -323,16 +323,28 @@ end A
             with self.assertRaisesRegex(SystemExit, "changed binding|wrong dispatch"):
                 check("VgMlKem", "x86_64", rust.replace(old, new), calls)
 
-    def test_mlkem_methods(self):
-        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/aarch64/mlkem768_vg.rs").read_text().split("#[cfg(test)]")[0]
+    def test_mlkem_linkage(self):
+        render = runpy.run_path(str(ROOT / "admin/vg-bridges"))["mlkem_linkage"]
         plain, hashed = ("vg_mlkem768_encaps_x2_sha3_keccak_sha3", "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3")
-        check("VgMlKem", "aarch64", rust, {plain, hashed})
-        call = {sym: re.search(rf"asm_call!\([^(]*\({sym}::{sym}\)\([^)]*\)\)", rust).group() for sym in (plain, hashed)}
-        swapped = rust.replace(call[plain], "@").replace(call[hashed], call[plain]).replace("@", call[hashed])
-        for sym in (plain, hashed):
-            with self.subTest(sym), self.assertRaisesRegex(SystemExit, "wrong method"):
-                check("VgMlKem", "aarch64", swapped, {sym})
+        rows = {("aarch64", sym): {"symbol": sym} for sym in ("vg_mlkem768_check_ek", plain, hashed)}
+        rust = (ROOT / "rind/src/low/aarch64/mlkem768_vg.rs").read_text()
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            path = pathlib.Path(tmp) / "aarch64/mlkem768_vg.rs"
+            path.parent.mkdir()
+            render.__globals__["LOW"] = pathlib.Path(tmp)
+            path.write_text(rust)
+            render(rows)
+            swapped = rust.replace(plain, "@").replace(hashed, plain).replace("@", hashed)
+            edits = [(swapped, "changed call"), (rust.replace("4096]", "4095]"), "changed ML-KEM scratch")]
+            for old, new in (("ek, m, key, ct, scratch", "m, ek, key, ct, scratch"),
+                             ("ek, h, m, key, ct, scratch", "ek, m, h, key, ct, scratch"),
+                             ("(ek)) == 1", "(ek)) != 0")):
+                self.assertEqual(rust.count(old), 1)
+                edits.append((rust.replace(old, new), "changed call"))
+            for edit, error in edits:
+                path.write_text(edit)
+                with self.assertRaisesRegex(SystemExit, error):
+                    render(rows)
 
     def test_extra_raw_premise(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))

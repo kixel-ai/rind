@@ -143,6 +143,8 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/Valid.lean", "  \n-- module?\n/-! docs /- nested -/ -/\nmodule/- adjacent -/\n")
     write(root / "proofs/verified-garbage/RindIsa/Valid.lean", "module\n")
     write(root / "proofs/KernelReplayFixture.lean", "import Lean\n")
+    write(root / "admin/kernel-replay-fixtures/LocalWitness.lean", "public import Rind.HypothesisWitness\n")
+    write(root / "proofs/Rind/HypothesisWitness.lean", "module\n")
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
     # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
@@ -492,8 +494,8 @@ if __name__ == "__main__":
         found = select()
         assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
         assert "Rind.X86_64.MlKem.Funs" in found["module"], found
-        # `cache.py` runs Aeneas, and says which types are Aeneas's own.
-        assert found["policy"] == ([path] if path.endswith("cache.py") else []), found
+        # `extract.py` lists the Aeneas output that the verdicts trust.
+        assert found["policy"] == ([path] if path.endswith(("cache.py", "extract.py")) else []), found
         assert (f"what the change to {path} affects" in found["left"]) == (not found["policy"]), found
         restore(path)
     # The code of a check that `lean` does not run reaches none.
@@ -653,7 +655,7 @@ if __name__ == "__main__":
     host.release("lean")
     standalone = lambda: scoped(["RindIsa.Rust"], changed="").prove()  # noqa: E731
     with (open(root / ".tmp/prove/lean.lock", "w") as lock, mock.patch.object(lean, "run"), mock.patch.object(host, "hold_lean_host"),
-          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps"),
+          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps", lambda: host.hold("lake")),
           mock.patch.object(isa, "drop_code", lambda: reached(listing.read_text()))):
         fcntl.flock(lock, fcntl.LOCK_EX)
         flock = fcntl.flock
@@ -702,6 +704,11 @@ if __name__ == "__main__":
     write(manifest, before)
     write(root / "proofs/required-witnesses.txt", "rind.test.contract\n")
     heartbeat(error="missing hypothesis witness for rind.test.contract")
+    for filename in ("Bad-NameWitnesses.lean", "Bad.NameWitnesses.lean"):
+        invalid = family.with_name(filename)
+        write(invalid, f"module\n{witness}\n")
+        heartbeat(error=f"{invalid.relative_to(root)}: witness owner")
+        invalid.unlink()
     write(root / "proofs/required-witnesses.txt", "")
     family.unlink()
 

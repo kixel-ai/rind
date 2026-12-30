@@ -207,7 +207,7 @@ macro_rules! ml_dsa_crosschecks {
         use proptest::collection::vec;
         use proptest::prelude::*;
         use proptest::sample::Index;
-        use rind::ml_dsa::{KeyPair as MlDsaKeyPair, PublicKey, $set};
+        use rind::ml_dsa::{Context, KeyPair as MlDsaKeyPair, PublicKey, $set};
 
         // Each case makes several signatures, which are slow in a debug
         // build and under emulation.
@@ -234,20 +234,20 @@ macro_rules! ml_dsa_crosschecks {
 
                 // Signing is hedged, so each verifies the other's signature
                 // rather than matching its bytes.
-                let ours_signature = ours.sign(&[], &message).unwrap();
+                let ours_signature = ours.sign(Context::EMPTY, &message).unwrap();
                 UnparsedPublicKey::new(&aws_lc_rs::signature::$verify, public)
                     .verify(&message, ours_signature.as_ref())
                     .unwrap();
                 let mut signature = vec![0; $signing.signature_len()];
                 theirs.sign(&message, &mut signature).unwrap();
                 let verifier = PublicKey::<$set>::from_spki(spki.as_ref()).unwrap();
-                verifier.verify(&[], &message, &signature).unwrap();
+                verifier.verify(Context::EMPTY, &message, &signature).unwrap();
 
                 // Both refuse it with any one bit flipped.
                 if let Some(flip) = flip {
                     let bit = flip.index(signature.len() * 8);
                     signature[bit / 8] ^= 1 << (bit % 8);
-                    prop_assert!(verifier.verify(&[], &message, &signature).is_err());
+                    prop_assert!(verifier.verify(Context::EMPTY, &message, &signature).is_err());
                     prop_assert!(
                         UnparsedPublicKey::new(&aws_lc_rs::signature::$verify, public)
                             .verify(&message, &signature)
@@ -261,7 +261,7 @@ macro_rules! ml_dsa_crosschecks {
             #[test]
             fn oracle(
                 seed in any::<[u8; 32]>(),
-                context in vec(any::<u8>(), 0..=255),
+                context_bytes in vec(any::<u8>(), 0..=255),
                 message in vec(any::<u8>(), 0..300),
                 flip in any::<Index>(),
             ) {
@@ -270,25 +270,26 @@ macro_rules! ml_dsa_crosschecks {
                 let their_public = theirs.verifying_key();
                 prop_assert_eq!(ours.public_key().as_ref(), &their_public.encode()[..]);
 
-                let ours_signature = ours.sign(&context, &message).unwrap();
+                let context = Context::new(&context_bytes).unwrap();
+                let ours_signature = ours.sign(context, &message).unwrap();
                 let decoded = ml_dsa::Signature::try_from(ours_signature.as_ref()).unwrap();
-                prop_assert!(their_public.verify_with_context(&message, &context, &decoded));
-                let mut signature = theirs.sign_deterministic(&message, &context).unwrap().encode().to_vec();
+                prop_assert!(their_public.verify_with_context(&message, &context_bytes, &decoded));
+                let mut signature = theirs.sign_deterministic(&message, &context_bytes).unwrap().encode().to_vec();
                 let verifier = ours.public_key();
-                verifier.verify(&context, &message, &signature).unwrap();
+                verifier.verify(context, &message, &signature).unwrap();
 
                 // The message given in pieces, split at `split`, signs a
                 // signature RustCrypto takes, and verifies RustCrypto's.
                 let split = flip.index(message.len() + 1);
                 let (head, tail) = message.split_at(split.min(message.len()));
-                let mut signer = ours.signer(&context).unwrap();
+                let mut signer = ours.signer(context);
                 signer.update(head);
                 signer.update(tail);
                 let streamed_signature = signer.sign().unwrap();
                 let decoded = ml_dsa::Signature::try_from(streamed_signature.as_ref()).unwrap();
-                prop_assert!(their_public.verify_with_context(&message, &context, &decoded));
+                prop_assert!(their_public.verify_with_context(&message, &context_bytes, &decoded));
                 let streamed = || {
-                    let mut streamed = verifier.verifier(&context).unwrap();
+                    let mut streamed = verifier.verifier(context);
                     streamed.update(head);
                     streamed.update(tail);
                     streamed
@@ -297,10 +298,10 @@ macro_rules! ml_dsa_crosschecks {
 
                 let bit = flip.index(signature.len() * 8);
                 signature[bit / 8] ^= 1 << (bit % 8);
-                prop_assert!(verifier.verify(&context, &message, &signature).is_err());
+                prop_assert!(verifier.verify(context, &message, &signature).is_err());
                 prop_assert!(streamed().verify(&signature).is_err());
                 let refused = ml_dsa::Signature::try_from(signature.as_slice())
-                    .is_ok_and(|signature| their_public.verify_with_context(&message, &context, &signature));
+                    .is_ok_and(|signature| their_public.verify_with_context(&message, &context_bytes, &signature));
                 prop_assert!(!refused);
             }
 
@@ -317,21 +318,23 @@ macro_rules! ml_dsa_crosschecks {
                 let ours = MlDsaKeyPair::<$set>::from_seed(&seed).unwrap();
                 let public = ours.public_key();
 
-                let signature = ours.sign(&context, &message).unwrap();
+                let context_type = Context::new(&context).unwrap();
+                let signature = ours.sign(context_type, &message).unwrap();
                 prop_assert!(theirs.verify(&context, &message, signature.as_ref()));
                 let signature = theirs.sign(&context, &message).unwrap();
-                public.verify(&context, &message, &signature).unwrap();
+                public.verify(context_type, &message, &signature).unwrap();
 
                 // Dropping its first byte, or adding one to the empty
                 // context, makes another context.
-                let other = if context.is_empty() { vec![0] } else { context[1..].to_vec() };
-                prop_assert!(public.verify(&other, &message, &signature).is_err());
-                prop_assert!(!theirs.verify(&other, &message, &signature));
+                let other_bytes = if context.is_empty() { vec![0] } else { context[1..].to_vec() };
+                let other = Context::new(&other_bytes).unwrap();
+                prop_assert!(public.verify(other, &message, &signature).is_err());
+                prop_assert!(!theirs.verify(&other_bytes, &message, &signature));
 
                 let long = [&context[..], &[0; 256][..]].concat();
-                prop_assert!(ours.sign(&long, &message).is_err());
+                prop_assert!(Context::new(&long).is_err());
                 prop_assert!(theirs.sign(&long, &message).is_none());
-                prop_assert!(public.verify(&long, &message, &signature).is_err());
+                prop_assert!(Context::new(&long).is_err());
                 prop_assert!(!theirs.verify(&long, &message, &signature));
             }
 
@@ -355,7 +358,7 @@ macro_rules! ml_dsa_crosschecks {
                 let ours_pkcs8 = ours.to_pkcs8();
                 let reloaded = PqdsaKeyPair::from_pkcs8(&$signing, ours_pkcs8.as_ref()).unwrap();
                 prop_assert_eq!(reloaded.public_key().as_ref(), theirs.public_key().as_ref());
-                let signature = ours.sign(&[], &message).unwrap();
+                let signature = ours.sign(Context::EMPTY, &message).unwrap();
                 UnparsedPublicKey::new(&aws_lc_rs::signature::$verify, theirs.public_key().as_ref())
                     .verify(&message, signature.as_ref())
                     .unwrap();

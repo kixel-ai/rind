@@ -24,7 +24,7 @@ public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaPanicFree
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves rind.x86_64.rsa
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -133,8 +133,8 @@ theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (o : Option 
     .of_spec (rsa_pss_sha256_verify_spec h hb pk N E hk (mont_products o hcheck hlinux) hifma message
       signature hm)⟩
 
-/-- As `rsa_sha256_verify_panic_free`, for PSS with a salt of any length and
-for PKCS#1 v1.5 down to 1024 bits. -/
+/-- As `rsa_sha256_verify_panic_free`, for PSS with a salt of any length or
+of a chosen one, and for PKCS#1 v1.5 down to 1024 bits. -/
 theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks)
     (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
     (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
@@ -142,10 +142,14 @@ theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha256 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
       signature) :=
   have hP := mont_products o hcheck hlinux
   ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk hP hifma message signature hm),
+    fun salt => .of_spec (rsa_pss_sha256_salt_verify_spec h hb pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk hP hifma message signature hm)⟩
 
 /-- PKCS#1 v1.5 verification with SHA-1 never panics on a loaded key,
@@ -160,11 +164,11 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
       signature) :=
   have hP := mont_products o hcheck hlinux
-  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP hifma message signature hm),
-    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP hifma message signature hm)⟩
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP hifma message signature hm)⟩
 
-/-- SHA-384 and SHA-512 verification, including any-salt PSS and the legacy
-minimum modulus sizes for PKCS#1 v1.5, never
+/-- SHA-384 and SHA-512 verification, including any-salt and
+chosen-salt PSS and the legacy minimum modulus sizes for PKCS#1 v1.5, never
 panic on a loaded key, whatever the signature. -/
 theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
@@ -173,8 +177,14 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha384 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
       signature) ∧
+    (∀ salt, PanicFree (do
+      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha512 salt
+      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
@@ -185,7 +195,9 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   have hP := mont_products o hcheck hlinux
   ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    fun salt => .of_spec (rsa_pss_sha384_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    fun salt => .of_spec (rsa_pss_sha512_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP hifma message signature hm),
     .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),
     .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),

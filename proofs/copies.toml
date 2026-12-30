@@ -293,6 +293,12 @@ modules = [
   "MlKemPke", "MlKemPoly", "MlKemSample", "NistKeyWitnesses", "PanicFree", "Sha256Witnesses", "XWingApi", "XWingWitnesses",
 ]
 use = ["vg-checks-aarch64", "vg-checks", "sha512-bound"]
+edits = [
+  { text = 'public import Rind.X86_64.VgMlKem', with = 'public import Rind.Aarch64.VgMlKemAudit' },
+  { text = 'vg_mlkem768_check_ek_spec vg', with = 'vg_mlkem768_check_ek_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_spec vg', with = 'vg_mlkem768_encaps_spec contracts vg' },
+  { text = 'vg_mlkem768_encaps_hashed_spec vg', with = 'vg_mlkem768_encaps_hashed_spec contracts vg' },
+]
 
 # aarch64 calls P-521's field routines and Ed25519's point routines directly, in
 # place of x86_64's BMI2/ADX dispatch.
@@ -318,8 +324,8 @@ to = "Aarch64"
 modules = [
   "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS", "MlDsaHints",
   "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaPack", "MlDsaPackZ", "MlDsaPanicFree",
-  "MlDsaPkcs8", "MlDsaSign", "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify",
-  "MlDsaVerifyFips", "MlDsaW1",
+  "MlDsaParams", "MlDsaPkcs8", "MlDsaSign", "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream",
+  "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
 ]
 use = ["mldsa-simd"]
 
@@ -330,7 +336,7 @@ use = ["mldsa-simd"]
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "RsaBytes", "RsaDer", "RsaDispatch", "RsaIfma", "RsaKey", "RsaLoad", "RsaOaep", "RsaOaepApi", "RsaOaepLoad",
+  "RsaBytes", "RsaDer", "RsaApi", "RsaIfma", "RsaKey", "RsaLoad", "RsaOaep", "OaepApi", "OaepLoad",
   "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaPss", "RsaPublic", "RsaSign", "RsaVerify", "RsaWindow",
 ]
 use = ["rsa-window", "rsa-ifma"]
@@ -450,8 +456,8 @@ to = ["Portable", "Armv7"]
 modules = [
   "MlDsa.FunsExternal", "MlDsaApi", "MlDsaApiWitnesses", "MlDsaBall", "MlDsaComputeT", "MlDsaExpand", "MlDsaExpandS",
   "MlDsaHints", "MlDsaKeyPack", "MlDsaKeyPair", "MlDsaKeygen", "MlDsaLoad", "MlDsaMask", "MlDsaNatural", "MlDsaPack",
-  "MlDsaPackZ", "MlDsaPanicFree", "MlDsaPkcs8", "MlDsaPortable", "MlDsaPortableNtt", "MlDsaSign", "MlDsaSignApi",
-  "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
+  "MlDsaPackZ", "MlDsaPanicFree", "MlDsaParams", "MlDsaPkcs8", "MlDsaPortable", "MlDsaPortableNtt", "MlDsaSign",
+  "MlDsaSignApi", "MlDsaSignFips", "MlDsaSpki", "MlDsaStream", "MlDsaVerify", "MlDsaVerifyFips", "MlDsaW1",
 ]
 use = ["mldsa-simd"]
 edits = [
@@ -620,7 +626,7 @@ edits = [
 [[copy]]
 from = "X86_64"
 to = "Portable"
-modules = ["Buffer", "RsaBytes", "RsaDispatch", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
 use = ["rsa-ifma"]
 
 # ------------------------------------------------ 32-bit microcontrollers
@@ -652,7 +658,7 @@ drop = ["sec1"]
 [[copy]]
 from = "X86_64"
 to = "Mcu"
-modules = ["Buffer", "RsaBytes", "RsaDispatch", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
 use = ["rsa-ifma"]
 edits = [{ find = 'Rind\.X86_64\.PanicFree$', with = 'Rind.X86_64.RsaPanicFree' }]
 
@@ -788,8 +794,10 @@ edits = [
   { text = "≤ 2 ^ 56", with = "< 2 ^ 32" },
   { text = "buf.length + 16 ≤ Usize.max) {", with = "buf.length + 16 ≤ 2 ^ 30) {" },
   { find = '\(room : buf\.length \+ 16 ≤ Usize\.max\)$', with = '(room : buf.length + 16 ≤ 2 ^ 30)' },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad buf.slice ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)" },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad buf ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)" },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad buf.slice ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["sender_seal_spec", "first_seal"] },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad buf ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_spec", "first_open"] },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["sender_seal_separate_spec"] },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_separate_spec"] },
   { find = ' \(hvg? : RunsP(?:256|384)\)', with = '' },
   { find = ' hvg$', with = '' },
   { find = '\| p(256|384) hv ', with = '| p\1 ' },
@@ -827,7 +835,7 @@ edits = [
 [[copy]]
 from = "X86_64"
 to = "Armv7"
-modules = ["RsaDispatch", "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaSign", "RsaWindow"]
+modules = ["RsaApi", "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaSign", "RsaWindow"]
 use = ["rsa-window", "rsa-ifma"]
 edits = [
   { text = "(mont_products _)", with = "(mont_products hc (by omega))" },

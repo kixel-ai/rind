@@ -5,6 +5,7 @@ import Rind.X86_64.Abi.Compare
 import Rind.X86_64.Abi.Keccak
 import Rind.X86_64.Abi.Sha1
 import Rind.X86_64.Abi.Sha512
+import Rind.X86_64.Abi.VaesInit
 import Rind.X86_64.ChaCha20Poly1305Audit
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlKem
@@ -49,6 +50,16 @@ private theorem discharge_witness_hpke_sender_seal_spec (h : RunsSha512) (hs : w
 private theorem discharge_witness_hpke_recipient_open_spec (h : RunsSha512)
     (hs : witness.OpenFacts) :
     hypotheses_of% kdf.recipient_open_spec := witness.hpke.recipient_open_spec (runsHmac512 h) hs
+
+private theorem discharge_witness_hpke_sender_seal_separate_spec (h : RunsSha512)
+    (hs : witness.SealFacts) :
+    hypotheses_of% kdf.sender_seal_separate_spec :=
+  witness.hpke.sender_seal_separate_spec (runsHmac512 h) hs
+
+private theorem discharge_witness_hpke_recipient_open_separate_spec (h : RunsSha512)
+    (hs : witness.OpenFacts) :
+    hypotheses_of% kdf.recipient_open_separate_spec :=
+  witness.hpke.recipient_open_separate_spec (runsHmac512 h) hs
 
 private theorem discharge_witness_hpkeExporterSchedule (h : RunsSha512) :
     hypotheses_of% kdf.exporter_schedule_spec := witness.hpkeExporterSchedule (runsHmac512 h)
@@ -156,7 +167,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.kdf.recipient_open_spec using discharge_witness_hpke_recipient_open_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -210,7 +221,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.kdf.recipient_open_panic_free using discharge_witness_hpke_recipient_open_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -264,7 +275,126 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
+#check_witness rind.x86_64.kdf.sender_seal_separate_spec using discharge_witness_hpke_sender_seal_separate_spec with [
+  compress_avx_spec,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  join_masked._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_15,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_20,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  sha256_block_data_order_avx2_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  sysv_x86_64_call.ghash,
+  sysv_x86_64_call.sha1,
+  sysv_x86_64_call.sha256,
+  sysv_x86_64_call.sha256nohw,
+  sysv_x86_64_call.sha512,
+  sysv_x86_64_call.vaesinit,
+  sysv_x86_64_call.vgchacha20poly1305,
+  sysv_x86_64_call.vghmac,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5]
+
+#check_witness rind.x86_64.kdf.recipient_open_separate_spec using discharge_witness_hpke_recipient_open_separate_spec with [
+  compress_avx_spec,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  join_masked._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_15,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_20,
+  low.x86_64.aes_nohw.scatter._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
+  low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  sha256_block_data_order_avx2_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  sysv_x86_64_call.ghash,
+  sysv_x86_64_call.sha1,
+  sysv_x86_64_call.sha256,
+  sysv_x86_64_call.sha256nohw,
+  sysv_x86_64_call.sha512,
+  sysv_x86_64_call.vaesinit,
+  sysv_x86_64_call.vgchacha20poly1305,
+  sysv_x86_64_call.vghmac,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5]
 #check_witness rind.x86_64.kdf.exporter_schedule_spec using discharge_witness_hpkeExporterSchedule with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.schedule_spec using discharge_witness_hpkeSchedule with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.sender_result using discharge_witness_hpke_sender_result with [sysv_x86_64_call.keccak,
@@ -309,25 +439,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.HpkeHacl.sender_x25519 using rind.x86_64.witness.hpke.sender_x25519
 #check_witness rind.x86_64.HpkeHacl.recipient_x25519 using rind.x86_64.witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
   curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
-#check_witness rind.x86_64.setup.recipient_panic_free using discharge_witness_hpke_recipient_result with [sysv_x86_64_call.keccak,
-  sysv_x86_64_call.vghmac,
-  mlkem_basemul_k2_generated,
-  mlkem_basemul_k3_generated,
-  mlkem_basemul_k4_generated,
-  mlkem_compress_d10_generated,
-  mlkem_compress_d11_generated,
-  mlkem_compress_d4_generated,
-  mlkem_compress_d5_generated,
-  mlkem_frombytes_generated,
-  mlkem_intt_generated,
-  mlkem_mulcache_compute_generated,
-  mlkem_ntt_generated,
-  mlkem_reduce_generated,
-  mlkem_rej_uniform_vartime_unchecked_generated,
-  mlkem_unpack_generated,
-  sha3_keccak4_f1600_spec_generated,
-  sha3_keccak_f1600_spec_generated,
-  vg_mlkem768_decaps_ffi, sysv_x86_64_call.compare]
+#check_witness rind.x86_64.setup.recipient_panic_free using rind.x86_64.witness.hpke.recipient_panic_free
+#check_witness rind.x86_64.setup.recipient_mismatch using rind.x86_64.witness.hpke.recipientMismatch
 #check_witness rind.x86_64.setup.x25519_parse using rind.x86_64.witness.hpke.x25519_parse
 #check_witness rind.x86_64.setup.p256_parse using rind.x86_64.witness.hpke.p256_parse
 #check_witness rind.x86_64.setup.agreement_spki_panic_free using rind.x86_64.witness.hpke.agreementSpki
@@ -422,7 +535,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.setup.first_open using discharge_witness_hpke_first_open with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -476,10 +589,11 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.setup.export_context using discharge_witness_hpke_export_context with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.export_only using discharge_witness_hpke_export_only with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.constructors.generate_result using rind.x86_64.witness.hpke.generate_result
+#check_witness rind.x86_64.constructors.encapsulated_from_bytes_panic_free using rind.x86_64.witness.hpke.parseEncapsulated
 #check_witness rind.x86_64.constructors.parse_dh_panic_free using rind.x86_64.witness.hpke.parseDh
 #check_witness rind.x86_64.constructors.mlkem_keys_panic_free using rind.x86_64.witness.hpke.mlkemKeys
 #check_witness rind.x86_64.constructors.xwing_keys_panic_free using rind.x86_64.witness.hpke.xwingKeys

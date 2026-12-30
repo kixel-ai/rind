@@ -26,6 +26,13 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   `rind-rustls` and `rind-dimpl` linked P-256, P-384 and P-521 too.
   Sealing and opening with X25519 through `hpke` or the rustls ECH suite
   also linked all three ML-KEM parameter sets and X-Wing.
+  RSA matches on paddings and hashes. A call to sign or verify with a constant
+  algorithm links only that one's code, and one whose algorithm is a variable
+  links them all. rind-ring's algorithms are variables, so a program that
+  verifies with one of its RSA algorithms links about 47 KB more on x86_64 than
+  that one needs. An RSA-OAEP key holds its algorithm, so it always links OAEP
+  with all four hashes, about 40 KB more on x86_64 for a program that decrypts
+  with one.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::SHA1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,

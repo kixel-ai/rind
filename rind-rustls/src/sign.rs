@@ -370,7 +370,7 @@ impl<P: ParameterSet> sign::Signer for MlDsa<P> {
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
         let sig = self
             .key
-            .sign(b"", message)
+            .sign(rind::ml_dsa::Context::EMPTY, message)
             .map_err(|err| rustls::Error::General(format!("signing failed: {err}")))?;
 
         Ok(sig.as_ref().to_vec())
@@ -763,8 +763,14 @@ mod tests {
                 // verifies it.
                 let signature = signer.sign(b"hello").unwrap();
                 assert_eq!(signature.len(), signature_len);
-                pair.public_key().verify(b"", b"hello", &signature).unwrap();
-                assert!(pair.public_key().verify(b"", b"hullo", &signature).is_err());
+                pair.public_key()
+                    .verify(rind::ml_dsa::Context::EMPTY, b"hello", &signature)
+                    .unwrap();
+                assert!(
+                    pair.public_key()
+                        .verify(rind::ml_dsa::Context::EMPTY, b"hullo", &signature)
+                        .is_err()
+                );
             }
         }
 

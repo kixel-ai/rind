@@ -21,7 +21,12 @@ runs:
         SOURCE: ${{ inputs.source }}
       run: |
         pin=$(printf '%s' "$SOURCE" | sha256sum | cut -c1-16)
-        echo "key=cargo-tool-$CRATE-$pin-${ImageOS:?}-$RUNNER_ARCH" >>"$GITHUB_OUTPUT"
+        image=${ImageOS:-}
+        if [[ -z $image ]]; then
+          source /etc/os-release
+          image=${ID:?}-${VERSION_ID:?}
+        fi
+        echo "key=cargo-tool-$CRATE-$pin-$image-$RUNNER_ARCH" >>"$GITHUB_OUTPUT"
         echo "root=$RUNNER_TEMP/cargo-tool/$CRATE" >>"$GITHUB_OUTPUT"
     - name: Restore
       id: cache

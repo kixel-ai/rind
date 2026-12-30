@@ -410,10 +410,12 @@ HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
-`Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
+`Rind/VgOutcome.lean` and `Rind/X86_64/VgMlKem.lean` restate VG's contracts
 for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in
-`low::<arch>::mlkem768_vg`. Each states only what the wrapper returns,
-not VG's wipe of its scratch or what the routine may leak. The contracts
+`low::x86_64::mlkem768_vg`. On AArch64, `Rind/Aarch64/VgMlKemAudit.lean` proves
+the wrappers in `low::aarch64::mlkem768_vg` from the release build's words
+through one rule, `aapcs64_call.vgmlkem`. Each states only what the wrapper
+returns, not VG's wipe of its scratch or what the routine may leak. The contracts
 they use, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
 x86_64 leakage proofs below need, so a re-pin that changes them fails

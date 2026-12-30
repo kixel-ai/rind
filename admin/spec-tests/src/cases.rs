@@ -3383,18 +3383,19 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
     }
     let ctx = run.rng.message(256);
     let msg = run.rng.message(1000);
-    let sig = key.sign(&ctx, &msg).unwrap();
+    let ctx = rind::ml_dsa::Context::new(&ctx).unwrap();
+    let sig = key.sign(ctx, &msg).unwrap();
     let mut bad = sig.as_ref().to_vec();
     let at = run.rng.below(bad.len());
     bad[at] ^= 1 << run.rng.below(8);
     // The spec must accept rind's signature, and match rind's verdict on
     // the copy with a bit flipped.
-    if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
+    if key.public_key().verify(ctx, &msg, sig.as_ref()).is_err() {
         run.fail(format!(
             "random: rind refused its own ML-DSA-{set} signature"
         ));
     }
-    let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
+    let bad_want = match key.public_key().verify(ctx, &msg, &bad) {
         Ok(()) => "1",
         Err(_) => "0",
     };
@@ -3408,7 +3409,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 &pk,
                 &hex(s),
                 "external",
-                &hex(&ctx),
+                &hex(ctx.as_bytes()),
                 &hex(&msg),
             ],
             want,

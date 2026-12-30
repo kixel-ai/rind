@@ -58,11 +58,19 @@ args = [
     "--opaque crate::low::aarch64::mlkem::mlkem_compress_d11",
     "--opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime",
     "--include crate::low::aarch64::mlkem768_vg::Encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps_hashed",
+    "--include crate::low::aarch64::mlkem768_vg::_::run_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
     "--include crate::low::aarch64::mlkem768_vg::_::check",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::run_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
 ]
 
 [[translation]]
@@ -93,6 +101,7 @@ name = "Aarch64.Rsa"
 args = [
     "family",
     "rsa",
+    "rsa_private",
     "checking",
     "--include crate::high::asn1",
     "--opaque crate::high::asn1::_::fmt",

@@ -56,12 +56,12 @@ def main(options):
 
 
 def hold_lean_host_after_deps():
-    """Resolve Lake dependencies before waiting for a Lean host slot.
+    """Resolve Lake dependencies before waiting for a Lean host slot, which only
+    building them takes.
 
     Release Lake before waiting for the slot, then take it again so heavy Lean
     phases retain the established slot-then-Lake lock order.
     """
-    host.hold("lake")
     lake.lean_deps()
     host.release("lake")
     host.hold_lean_host()
@@ -185,10 +185,8 @@ class Lean:
         # The standalone ELF check rewrites the listings a full run hashes after
         # releasing the scratch lock. Keep both under the same Lean lock.
         if explicit == ["RindIsa.Rust"] and not options.replay:
-            host.hold_lean_host()
-            host.hold("lake")
+            hold_lean_host_after_deps()
             isa.rind_isa()
-            lake.lean_deps()
             isa.drop_code()
             return
         reused = reusable() if options.reuse else ""
@@ -208,7 +206,9 @@ class Lean:
             if self.vectors:
                 write_vectors()
             if self.due("isa"):
+                host.hold("lake")
                 isa.rind_isa()
+                host.release("lake")
         if not self.skipped and not self.changed:
             self.key(reused)
         if options.key_only:
@@ -325,7 +325,7 @@ class Lean:
         witnesses = ROOT / OUT / "witnesses"
         witnesses.write_bytes(self.witnesses)
         lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist",
-                   "--witnesses", witnesses, f"@{replayed}"])
+                   "--witnesses", witnesses, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"])
         if self.check_verdicts(replayed) == "rerun":
             # Another target owns a dependent theorem. Rebuild once with all
             # statements, retaining the original diff for verdict attribution.
@@ -354,7 +354,7 @@ class Lean:
             return
         # Use Lake's build allowance (see lake.build). Under the Lake lock these
         # checks only read the build, unless lean_cache must repair empty outputs.
-        slots = host.jobs_fitting(4, 11)
+        slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(4, 11, 4)))
         if min(slots, len(checks)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
             slots = 1
         host.each(slots, checks, lambda check: check())
@@ -509,10 +509,6 @@ def translate(modules=(), builds=(), full=True):
     tables.check(families)
     # Check the files written by the translation and copy steps before Lake runs.
     python("admin/lean-modules")
-    # Only Aeneas reads Charon's intermediates. The key and replay use its Lean
-    # output and templates, and the lean lock still excludes other translations.
-    for path in OUT.glob("*.llbc"):
-        path.unlink()
 
 
 def write_vectors():

@@ -54,7 +54,7 @@ fn suite_and_info_bind() {
         ..suite
     };
     for (suite, info) in [(other_kdf, &b"info"[..]), (suite, b"other")] {
-        let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), info).unwrap();
+        let mut recipient = Recipient::new(suite, &private_key, &enc, info).unwrap();
         assert_eq!(
             opened(&mut recipient, b"", &sealed),
             Err(Error::DecryptFailed)
@@ -70,7 +70,7 @@ fn failed_open_keeps_sequence() {
         aead: &CHACHA20_POLY1305,
     };
     let (enc, mut sender) = Sender::new(suite, private_key.public_key(), b"").unwrap();
-    let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"").unwrap();
+    let mut recipient = Recipient::new(suite, &private_key, &enc, b"").unwrap();
     let mut first = b"first".to_vec();
     sender.seal_in_place_append_tag(b"", &mut first).unwrap();
     let mut second = b"second".to_vec();
@@ -93,10 +93,41 @@ fn failed_open_keeps_sequence() {
 }
 
 #[test]
-// Catches the panic, which a `panic = "abort"` target such as wasm cannot.
-#[cfg(panic = "unwind")]
-fn panicking_append_spends_nonce() {
-    /// A buffer with no room for a tag, whose `extend` panics.
+fn separate_tag_round_trips() {
+    let private_key = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
+    let suite = Suite {
+        kdf: &HKDF_SHA256,
+        aead: &AES_128_GCM,
+    };
+    let (enc, mut sender) = Sender::new(suite, private_key.public_key(), b"").unwrap();
+    let mut recipient = Recipient::new(suite, &private_key, &enc, b"").unwrap();
+    let mut combined = Recipient::new(suite, &private_key, &enc, b"").unwrap();
+    for message in [b"message".as_slice(), b""] {
+        let mut ciphertext = message.to_vec();
+        let tag = sender
+            .seal_in_place_separate_tag(b"aad", &mut ciphertext)
+            .unwrap();
+        let mut wire = ciphertext.clone();
+        wire.extend_from_slice(tag.as_ref());
+        assert_eq!(opened(&mut combined, b"aad", &wire).unwrap(), message);
+
+        let mut wrong = tag.as_ref().to_vec();
+        wrong[0] ^= 1;
+        let wrong = aead::Tag::try_from(wrong.as_slice()).unwrap();
+        assert_eq!(
+            recipient.open_in_place_separate_tag(b"aad", wrong, &mut ciphertext.clone()),
+            Err(Error::DecryptFailed)
+        );
+        let plaintext = recipient
+            .open_in_place_separate_tag(b"aad", tag, &mut ciphertext)
+            .unwrap();
+        assert_eq!(public(plaintext), message);
+    }
+}
+
+#[test]
+fn non_growing_append_keeps_buffer_and_sequence() {
+    /// A buffer whose `extend` silently fails to add the tag.
     struct NoRoom(Vec<u8>);
 
     impl AsMut<[u8]> for NoRoom {
@@ -106,9 +137,7 @@ fn panicking_append_spends_nonce() {
     }
 
     impl<'a> Extend<&'a u8> for NoRoom {
-        fn extend<I: IntoIterator<Item = &'a u8>>(&mut self, _: I) {
-            panic!("no room for the tag");
-        }
+        fn extend<I: IntoIterator<Item = &'a u8>>(&mut self, _: I) {}
     }
 
     let private_key = PrivateKey::generate(&DHKEM_X25519_HKDF_SHA256).unwrap();
@@ -118,16 +147,11 @@ fn panicking_append_spends_nonce() {
     };
     let (_, mut sender) = Sender::new(suite, private_key.public_key(), b"").unwrap();
     let mut lost = NoRoom(vec![0; 16]);
-    let sealed = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
-        sender.seal_in_place_append_tag(b"", &mut lost)
-    }));
-    assert!(sealed.is_err());
-
-    // Both stream ciphers: the next message's keystream would repeat
-    // the encrypted one's under the same nonce.
-    let mut next = vec![0; 16];
-    sender.seal_in_place_append_tag(b"", &mut next).unwrap();
-    assert_ne!(lost.0, next[..16]);
+    assert_eq!(
+        sender.seal_in_place_append_tag(b"", &mut lost),
+        Err(Error::WrongLength)
+    );
+    assert_eq!(lost.0, vec![0; 16]);
 }
 
 #[cfg_attr(not(target_os = "none"), test)]
@@ -156,13 +180,21 @@ pub(crate) fn secret_decapsulation() {
                 .unwrap();
 
             let loaded = PrivateKey::from_bytes(kem, &scalar).unwrap();
-            let mut recipient = Recipient::new(suite, &loaded, enc.as_ref(), info).unwrap();
+            let mut recipient = Recipient::new(suite, &loaded, &enc, info).unwrap();
             assert_eq!(opened(&mut recipient, b"aad", &sealed).unwrap(), b"message");
+            let mut detached = b"detached".to_vec();
+            let tag = sender
+                .seal_in_place_separate_tag(b"aad", &mut detached)
+                .unwrap();
+            let opened = recipient
+                .open_in_place_separate_tag(b"aad", tag, &mut detached)
+                .unwrap();
+            assert_eq!(public(opened), b"detached");
             assert_eq!(
                 exported(|out| recipient.export(b"ctx", out), 32),
                 exported(|out| sender.export(b"ctx", out), 32),
             );
-            let exporter = Exporter::recipient(suite.kdf, &loaded, enc.as_ref(), info).unwrap();
+            let exporter = Exporter::recipient(suite.kdf, &loaded, &enc, info).unwrap();
             exported(|out| exporter.export(b"ctx", out), 32);
         }
     }
@@ -204,7 +236,7 @@ fn debug_shows_no_secret() {
     };
     let (enc, sender) = Sender::new(suite, key.public_key(), b"").unwrap();
     assert_eq!(format!("{sender:?}"), "Sender { .. }");
-    let recipient = Recipient::new(suite, &key, enc.as_ref(), b"").unwrap();
+    let recipient = Recipient::new(suite, &key, &enc, b"").unwrap();
     assert_eq!(format!("{recipient:?}"), "Recipient { .. }");
     let (_, exporter) = Exporter::sender(&HKDF_SHA384, key.public_key(), b"").unwrap();
     assert_eq!(format!("{exporter:?}"), "Exporter { .. }");

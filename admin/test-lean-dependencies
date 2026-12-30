@@ -133,6 +133,33 @@ def write_lines(path, lines):
     path.write_text("".join(f"{line}\n" for line in sorted(lines)))
 
 
+# Two independent modules can reuse a name in separate replay groups.
+# Sharing the same imported contract across groups is fine. A second
+# declaration of a required contract must fail even on a replay cache hit.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "allowed").write_text("")
+    (root / "roots").write_text("")
+    for name, source in {
+        "Shared": "theorem rind.test.shared : True := trivial",
+        "Original": "import Shared\ntheorem rind.test.contract (_ : False) : True := trivial",
+        "Other": "import Shared\ntheorem rind.test.contract : True := trivial",
+    }.items():
+        (root / f"{name}.lean").write_text(source + "\n")
+        lean(root, [root], "-o", f"{name}.olean", f"{name}.lean")
+    write_lines(root / "skipped", ["Shared", "Original"])
+    command = ["lean", "--run", replay, "--skip-replay=skipped", "--allowed-axioms=allowed", "--dependencies=.",
+               "--roots=roots", "--required-witnesses=required-witnesses.txt", "Shared", "Original", "Other"]
+    for contract in ("shared", "contract"):
+        write_lines(root / "required-witnesses.txt", [f"rind.test.{contract}"])
+        result = subprocess.run(command, cwd=root, env={**os.environ, "ELAN_TOOLCHAIN": toolchain, "LEAN_PATH": directory},
+                                capture_output=True, text=True)
+        if contract == "shared":
+            assert result.returncode == 0 and len(list(root.glob("*.jsonl"))) == 2, result
+        else:
+            assert result.returncode and "required witness rind.test.contract declared by both Original and Other" in result.stderr, result
+
+
 def git(cwd, *args):
     subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=cwd, check=True)
 
@@ -684,7 +711,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     for loader, uses, expected in [
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoad", [f"rind.{ours}.x962Hybrid"], [hybrid]),
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoadDer", [f"rind.{ours}.x962Hybrid", "rind.der.keys.decode"], ["Rind.Der.Keys", hybrid]),
-        (f"Rind.{target}.RsaDispatch:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
+        (f"Rind.{target}.RsaApi:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
     ]:
         tree = [[loader, *uses], [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"], [f"Rind.{target}.RsaKey:rind.{ours}.KeyOk"], decoded]
         assert stated(*tree) == expected, loader
@@ -1122,11 +1149,11 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         "rind.x86_64.sysv_x86_64_call.select", "rind.x86_64.SelectLinked", "rind.abi.CallDesc"}
     assert records["Rind.Exec.Keccak:rind.spec.rotate"]["source"] == "def rind.spec.rotate (n : Nat) : Nat := n + 1"
     assert records["RindIsa.X86_64.Step:RindIsa.step"]["source"] == "def RindIsa.step (n : Nat) : Nat := n"
-    # A matcher needs a signature only where nothing signed holds it, as in a
-    # theorem's own statement. It then shows what made it, whose lines are not its own.
+    # A theorem-inline compiler-generated matcher stays recorded with its
+    # enclosing theorem's source, and is exempt as a trivial alias.
     assert evidence["rind.x86_64.stating"]["foundations"].keys() == {"Rind.X86_64.Api:rind.x86_64.sum.match_1"}
     made = records["Rind.X86_64.Api:rind.x86_64.sum.match_1"]
-    assert made["source"].startswith("theorem sum ") and made["lines"] == 0, made
+    assert made["source"].startswith("theorem sum ") and made["lines"] == 0 and made.get("alias") is True, made
     # What a stand-in names counts towards the limit on what a signature covers.
     assert records["Rind.X86_64.DerLink:rind.x86_64.linked"]["lines"] == 2
     # Its own three lines, not its comment, and the two under it.
@@ -1146,7 +1173,7 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     # every target's copy of a definition.
     for key in signed_expected:
         rest = [r for k, r in reviews.items() if k != key]
-        copied = ".RsaKey:" in key
+        copied = ".RsaKey:" in key or "alias" in records[key]
         assert unsigned(records, rest).keys() == signed_refused | (set() if copied else {key}), key
     assert unsigned(records, [r for k, r in reviews.items() if ".RsaKey:" not in k]).keys() == signed_refused | {
         k for k in signed_expected if ".RsaKey:" in k}
@@ -1381,6 +1408,192 @@ with tempfile.TemporaryDirectory() as tree, tempfile.TemporaryDirectory() as cwd
     refused(lambda: Graph(rows, set(), set(), templates=[(["T"], rows[0][1], None, "axiom", [[], [], [["s", "0"]], [0]])]),
             "is a name for Aeneas's templates alone")
     assert not os.listdir(cwd), f"the fixture wrote {os.listdir(cwd)} to its working directory"
+
+# Kernel-verified trivial aliases (same-Rust-path translation bridges and
+# forwarders, pure non-Prop data type aliases, direct function aliases,
+# same-name enum selectors, theorem-inline matchers, and lossless repr casts)
+# need no signature, while any semantic twist, swap, fabricated constant,
+# vacuous selector, mismatched path, or unsignable dependency stays unsigned.
+alias_tree = {
+    "Aeneas.Std": """namespace Aeneas.Std
+inductive Result (α : Type) where
+  | ok (a : α)
+  | fail
+def bind {α β : Type} (x : Result α) (f : α → Result β) : Result β :=
+  match x with
+  | .ok a => f a
+  | .fail => .fail
+inductive core.result.Result (α β : Type) where
+  | Ok (a : α)
+  | Err (e : β)
+structure U8 where
+  bv : BitVec 8
+end Aeneas.Std""",
+    "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
+    "Rind.Der.Types": """namespace rind.der
+inductive Err where
+  | A
+  | B
+structure Oid where
+  a : Nat
+  b : Nat
+structure Decoded where
+  x : Nat
+  y : Nat
+end rind.der""",
+    "Rind.Der.Funs": """import Aeneas.Std
+import Rind.Der.Types
+namespace rind.der
+open Aeneas.Std
+def high.decode (o : Oid) : Result (core.result.Result Decoded Err) :=
+  .ok (.Ok ⟨o.a, o.b⟩)
+def high.direct (o : Oid) : Oid := o
+def high.twoArgs (x _y : Oid) : Oid := x
+end rind.der""",
+    "Rind.X86_64.Types": """namespace rind.x86_64
+inductive Err where
+  | A
+  | B
+structure Oid where
+  a : Nat
+  b : Nat
+structure Decoded where
+  x : Nat
+  y : Nat
+inductive Alg where
+  | Foo
+  | Bar
+  | Baz
+end rind.x86_64""",
+    "Rind.Hide": """import Aeneas.Std
+namespace rind
+def hide (x : Aeneas.Std.U8) : Aeneas.Std.Result Aeneas.Std.U8 := .ok x
+end rind""",
+    "Rind.X86_64.DerLink": """import Aeneas.Std
+import Rind.Der.Funs
+import Rind.X86_64.Types
+import Rind.Hide
+import RindIsa.X86_64.Step
+namespace rind.x86_64
+open Aeneas.Std
+
+-- Positive cases (all must be marked alias=True):
+def errOfDer : rind.der.Err → Err
+  | .A => .A
+  | .B => .B
+def oidOfDer (o : rind.der.Oid) : Oid := ⟨o.a, o.b⟩
+def oidToDer (o : Oid) : rind.der.Oid := ⟨o.a, o.b⟩
+def resOfDer : core.result.Result rind.der.Decoded rind.der.Err → core.result.Result Decoded Err
+  | .Ok d => .Ok ⟨d.x, d.y⟩
+  | .Err e => .Err (errOfDer e)
+def high.decode (o : Oid) : Result (core.result.Result Decoded Err) :=
+  bind (rind.der.high.decode (oidToDer o)) (fun r => .ok (resOfDer r))
+def high.direct (o : Oid) : Oid := oidOfDer (rind.der.high.direct (oidToDer o))
+abbrev low.hide := rind.hide
+def basePred (n : Nat) : Prop := n = n
+def aliasPred (n : Nat) : Prop := basePred n
+def specFn (a b : Nat) : Nat := a + b
+def dropArg (_ : Option Nat) (a b : Nat) : Nat := specFn a b
+abbrev ByteAlias := BitVec 8
+abbrev IdType (T : Type) : Type := T
+def UnitType (_ : Type) : Type := Unit
+structure Marker where
+def foo (n : Nat) : Nat := n + 1
+def bar (n : Nat) : Nat := n + 2
+def familySelect : Alg → Option (Nat → Nat)
+  | .Foo => some foo
+  | .Bar => some bar
+  | _ => none
+def bvCast (l : List U8) : List (BitVec 8) := l.map (·.bv)
+def stateFn (l : List (BitVec 8)) : List (BitVec 8) := l ++ l
+def sblCast (l : List U8) : List (BitVec 8) := stateFn (l.map (·.bv))
+
+-- Adversarial negative cases (none may be marked alias=True):
+def badSwapEnum : rind.der.Err → Err
+  | .A => .B
+  | .B => .A
+def badConstEnum : rind.der.Err → Err
+  | _ => .A
+def badSwapStruct (o : rind.der.Oid) : Oid := ⟨o.b, o.a⟩
+def badFlipResult : core.result.Result rind.der.Err rind.der.Err → core.result.Result Err Err
+  | .Ok e => .Err (errOfDer e)
+  | .Err e => .Ok (errOfDer e)
+def high.wrong (o : Oid) : Result (core.result.Result Decoded Err) :=
+  bind (rind.der.high.decode (oidToDer o)) (fun r => .ok (resOfDer r))
+def high.twoArgs (x y : Oid) : Oid := oidOfDer (rind.der.high.twoArgs (oidToDer y) (oidToDer x))
+abbrev low.wrongName := rind.hide
+def badConstArg (x : Nat) : Nat := specFn x 9
+def badSwapArgs (x y : Nat) : Nat := specFn y x
+def badConstTrue (_ : Nat) : Bool := true
+def badConstProp (_ : Nat) : Prop := True
+def badSubtypeAlias : Type := { n : Nat // n < 8 }
+def badEmptySelector : Alg → Option (Nat → Nat)
+  | _ => none
+def badMismatchSelector : Alg → Option (Nat → Nat)
+  | .Foo => some bar
+  | _ => none
+def badLambdaSelector : Alg → Option (Nat → Nat)
+  | .Foo => some (fun _ => 0)
+  | _ => none
+def badManual.match_1 (n : Nat) : Nat := n
+axiom badAxiom : Nat → Nat
+def badRefusedAlias (n : Nat) : Nat := RindIsa.step n
+end rind.x86_64""",
+}
+alias_positives = {
+    "errOfDer", "oidOfDer", "oidToDer", "resOfDer",
+}
+alias_negatives = {
+    "high.decode", "high.direct",
+    "low.hide", "aliasPred", "dropArg", "ByteAlias", "IdType", "UnitType",
+    "Marker", "familySelect", "bvCast", "sblCast",
+    "badSwapEnum", "badConstEnum", "badSwapStruct", "badFlipResult",
+    "high.wrong", "high.twoArgs", "low.wrongName", "badConstArg", "badSwapArgs",
+    "badConstTrue", "badConstProp", "badSubtypeAlias", "badEmptySelector",
+    "badMismatchSelector", "badLambdaSelector", "badManual.match_1",
+    "badAxiom", "badRefusedAlias",
+}
+alias_tree["Rind.X86_64.Api"] = (
+    "import Rind.X86_64.DerLink\nnamespace rind.x86_64\n"
+    + "\n".join(f"theorem on_{n.replace('.', '_')} : {n} = {n} := rfl" for n in sorted(alias_positives | alias_negatives))
+    + "\nend rind.x86_64"
+)
+alias_templates = {
+    "x86/Rind/X86_64/FunsExternal_Template.lean": (
+        "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\nimport Aeneas.Std\nopen Aeneas.Std\n\n"
+        "/-- [rind::low::hide] -/\naxiom low.hide : U8 → Result U8\n"
+        "/-- [rind::low::wrongName] -/\naxiom low.wrongName : U8 → Result U8\n"
+    ),
+}
+with tempfile.TemporaryDirectory() as tree:
+    tree = Path(tree)
+    env = {**os.environ, "LEAN_PATH": str(tree), "ELAN_TOOLCHAIN": toolchain}
+    roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in alias_positives | alias_negatives}
+    files = {source_file(m.split(".")): body for m, body in alias_tree.items()} | {f"aeneas/{n}": t for n, t in alias_templates.items()}
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text + "\n")
+    for module in alias_tree:
+        path, built = Path(source_file(module.split("."))), Path(*module.split(".")).with_suffix(".olean")
+        (tree / built).parent.mkdir(parents=True, exist_ok=True)
+        lean(tree, [tree], f"--root={path.parents[module.count('.')]}", "-o", built, path)
+    write_lines(tree / "roots", roots)
+    (tree / "allowed").write_text('["rind","x86_64","badAxiom"]\n')
+    kernel_replay(tree, [tree], alias_tree, describe="roots")
+    declare_templates(tree, [tree / "aeneas/x86"], sources=tree, env=env)
+    records = foundations_in(evidence_of(tree, roots, set(), set(), signing=roots, reviews=(), sources=tree)[0])
+    exempt_names = {k.partition(":rind.x86_64.")[2] for k, r in records.items() if r.get("alias") is True}
+    assert exempt_names == alias_positives, exempt_names ^ alias_positives
+    still_unsigned = {k.partition(":rind.x86_64.")[2] for k in unsigned(records, ())}
+    assert alias_negatives <= still_unsigned, alias_negatives - still_unsigned
+    assert "refused" in records["Rind.X86_64.DerLink:rind.x86_64.badRefusedAlias"]
+    assert "alias" not in records["Rind.X86_64.DerLink:rind.x86_64.badRefusedAlias"]
+    # Underlying targets of aliases stay tracked and unsigned!
+    for target in ("Rind.Hide:rind.hide", "Rind.X86_64.DerLink:rind.x86_64.basePred",
+                   "Rind.X86_64.DerLink:rind.x86_64.specFn", "Rind.X86_64.DerLink:rind.x86_64.foo",
+                   "Rind.X86_64.DerLink:rind.x86_64.bar", "Rind.X86_64.DerLink:rind.x86_64.stateFn"):
+        assert target in unsigned(records, ()), target
+    assert valid_record(records["Rind.X86_64.DerLink:rind.x86_64.errOfDer"])
 
 # A scoped run audits every module a full one does, but builds and replays only
 # those that admin/lean-modules says a diff affects. It must still give every

@@ -857,8 +857,9 @@ inductive Cipher (key : List Byte) (k : aead.Key) (len : Nat) (chachaOp : Nat �
       Cipher key k len chachaOp (chacha20poly1305.seal key) (chacha20poly1305.open key)
         (fun _ => 2^38 - 64 < len)
 
-/-- Seal one message. A failed operation leaves both the vector and the
-sender unchanged. Success appends the tag and advances exactly once. -/
+/-- Seal one message. A failed operation leaves the sender unchanged. Once tag
+room has been reserved, an AEAD length failure leaves that zero-filled room in
+the vector. Success appends the tag and advances exactly once. -/
 theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (key : List Byte) (aad : Slice U8) (buf : alloc.vec.Vec U8)
     /- armv7: (haad32 : aad.length < 2 ^ 32) -/ (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
@@ -866,7 +867,11 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
-        if limit aad.length then r = (.Err .WrongLength, s, buf)
+        if limit aad.length then r.1 = .Err .WrongLength ∧
+        r.2.1 = s ∧
+          r.2.2.length = buf.length + 16 ∧
+          r.2.2.val.take buf.length = buf.val ∧
+          r.2.2.val.drop buf.length = List.replicate 16 0#u8
         else ∃ next : U64, next.val = s.sealing.seq.val + 1 ∧
           r.1 = .Ok () ∧ r.2.1 = {s with sealing := {s.sealing with seq := next}} ∧
           r.2.2.length = buf.length + 16 ∧
@@ -910,29 +915,244 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       -- armv7: intro r hr
       -- armv7: have := chacha20poly1305.jointInputs_iff.1 live
       -- armv7: rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
+  have hmax : 2 ^ 30 ≤ Usize.max := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h]
+  have room' : buf.length + 16 ≤ Usize.max := by omega
   simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, vec_as_mut, alloc.vec.Vec.deref_mut, Std.uncurry_apply_pair,
     aead.Key.seal_in_place_separate_tag, Std.bind_assoc]
-  apply WP.spec_bind sealOp
-  rintro ⟨r, ct⟩ hr
-  split at hr
-  · rename_i long
-    obtain ⟨rfl, rfl⟩ := hr
-    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_left long,
+  apply WP.spec_bind (vec_extend_tag buf.slice (Array.repeat 16#usize 0#u8) buf.length rfl room')
+  rintro out ⟨hlen, ht, hd⟩
+  by_cases limit_h : limit aad.length
+  · simp only [ite_eq_left limit_h]
+    have hcut := Usize.checked_sub_bv_spec out.slice.len buf.slice.len
+    cases hsub : out.slice.len.checked_sub buf.slice.len with
+    | none =>
+      rw [hsub] at hcut
+      change out.length < buf.length at hcut
+      omega
+    | some tag_room =>
+      rw [hsub] at hcut
+      obtain ⟨hfit, hroom, hroom_bv⟩ := hcut
+      have hroom : tag_room.val = 16 := by
+        rw [hroom]
+        change out.length - buf.length = 16
+        omega
+      have htag_room : tag_room = 16#usize := by
+        apply UScalar.eq_of_val_eq
+        exact hroom
+      simp [lift, bind_ok, htag_room]
+      apply WP.spec_bind (core.slice.Slice.split_at_mut.spec out.slice buf.slice.len (by
+        show buf.length ≤ out.length
+        rw [hlen]
+        omega))
+      rintro ⟨⟨pre, suffix⟩, back⟩ ⟨hpre_len, hsuffix_len, hpre, hsuffix, hback⟩
+      simp only [uncurry_apply_pair]
+      have hpre_eq : pre = buf.slice := by
+        apply Slice.ext
+        rw [hpre]
+        change List.take buf.length out.val = buf.slice.val
+        exact ht
+      rw [hpre_eq]
+      apply WP.spec_bind sealOp
+      rintro ⟨r, ct⟩ hr
+      rw [ite_eq_left limit_h] at hr
+      obtain ⟨rfl, rfl⟩ := hr
+      simp only [bind_ok, Std.uncurry_apply_pair,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+      simp only [true_and]
+      have hback' := hback buf.slice suffix (by simpa [hpre_eq] using hpre_len) hsuffix_len
+      have hbufslice : buf.slice.val.length = buf.length := rfl
+      have hbufslice_len : buf.slice.length = buf.length := rfl
+      have hout_slice_len : out.slice.length = buf.length + 16 := by
+        change out.length = buf.length + 16
+        exact hlen
+      have hsuffix_len' : suffix.val.length = out.slice.length - buf.length := by
+        change suffix.val.length = out.slice.length - buf.slice.length at hsuffix_len
+        rw [hbufslice_len] at hsuffix_len
+        exact hsuffix_len
+      have hsuffix' : suffix.val = List.drop buf.length out.slice.val := by
+        simpa [hbufslice] using hsuffix
+      have hd' : List.drop buf.length out.slice.val = List.replicate 16 0#u8 := by
+        change List.drop buf.length out.val = List.replicate 16 0#u8
+        exact hd
+      change
+        (back (buf.slice, suffix)).val.length = buf.length + 16 ∧
+          List.take buf.length (back (buf.slice, suffix)).val = buf.val ∧
+            List.drop buf.length (back (buf.slice, suffix)).val = List.replicate 16 0#u8
+      rw [hback'.1]
+      refine ⟨?_, ?_, ?_⟩
+      · simp only [List.length_append]
+        change buf.slice.val.length + suffix.val.length = buf.length + 16
+        rw [hbufslice, hsuffix_len', hout_slice_len]
+        omega
+      · rw [List.take_append_of_le_length (by rfl)]
+        change List.take buf.length buf.val = buf.val
+        exact List.take_of_length_le (by rfl)
+      · rw [List.drop_append_of_le_length (by simp [hbufslice])]
+        have hdrop : List.drop buf.length buf.slice.val = [] := by
+          apply List.drop_of_length_le
+          exact hbufslice.ge
+        rw [hdrop]
+        rw [hsuffix']
+        exact hd'
+  · simp only [ite_eq_right limit_h]
+    have hcut := Usize.checked_sub_bv_spec out.slice.len buf.slice.len
+    cases hsub : out.slice.len.checked_sub buf.slice.len with
+    | none =>
+      rw [hsub] at hcut
+      change out.length < buf.length at hcut
+      have hshort : out.length < buf.length := hcut
+      have : False := by omega
+      exact this.elim
+    | some tag_room =>
+      rw [hsub] at hcut
+      obtain ⟨hfit, hroom, hroom_bv⟩ := hcut
+      have hroom : tag_room.val = 16 := by
+        rw [hroom]
+        change out.length - buf.length = 16
+        omega
+      have htag_room : tag_room = 16#usize := by
+        apply UScalar.eq_of_val_eq
+        exact hroom
+      simp [lift, bind_ok, htag_room]
+      apply WP.spec_bind (core.slice.Slice.split_at_mut.spec out.slice buf.slice.len (by
+        show buf.length ≤ out.length
+        rw [hlen]
+        omega))
+      rintro ⟨⟨pre, suffix⟩, back⟩ ⟨hpre_len, hsuffix_len, hpre, hsuffix, hback⟩
+      simp only [uncurry_apply_pair]
+      have hpre_eq : pre = buf.slice := by
+        apply Slice.ext
+        rw [hpre]
+        change List.take buf.length out.val = buf.slice.val
+        exact ht
+      rw [hpre_eq]
+      apply WP.spec_bind sealOp
+      rintro ⟨r, ct⟩ hr
+      rw [ite_eq_right limit_h] at hr
+      obtain ⟨tag, rfl, hl, henc⟩ := hr
+      simp only [bind_ok, Std.uncurry_apply_pair,
+        aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref]
+      have hbufslice : buf.slice.val.length = buf.length := rfl
+      have hbufslice_len : buf.slice.length = buf.length := rfl
+      have hout_len : out.slice.val.length = buf.length + 16 := by
+        change out.val.length = buf.length + 16
+        exact hlen
+      have hout_slice_len : out.slice.length = buf.length + 16 := by
+        change out.length = buf.length + 16
+        exact hlen
+      have hsuffix_len' : suffix.val.length = 16 := by
+        change suffix.val.length = out.slice.length - buf.slice.length at hsuffix_len
+        rw [hbufslice_len, hout_slice_len] at hsuffix_len
+        omega
+      step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 suffix tag.bytes.to_slice
+        (by simp [hsuffix_len']) as ⟨suffix1, hsuffix1⟩
+      have htag : suffix1.val = tag.bytes.val := by
+        rw [hsuffix1]
+        simp [Std.Array.to_slice]
+      have hct_len : ct.val.length = buf.length := by
+        simpa using hl
+      have hback' := hback ct suffix1 (by simpa [hbufslice_len] using hct_len) (by
+        rw [hsuffix1]
+        simp [hout_len, hbufslice_len])
+      refine ⟨next, hn, rfl, ?_, ?_⟩
+      · change (back (ct, suffix1)).length = buf.length + 16
+        rw [hback'.2]
+        exact hout_slice_len
+      · change
+          (bv (List.take buf.length (back (ct, suffix1)).val),
+            bv (List.drop buf.length (back (ct, suffix1)).val)) =
+            enc (computeNonce (bv s.sealing.base_nonce.val) s.sealing.seq.bv)
+              (bv aad.val) (bv buf.val)
+        rw [hback'.1]
+        have hdrop_ct : List.drop buf.length ct.val = [] := by
+          apply List.drop_of_length_le
+          exact hct_len.le
+        rw [List.take_append_of_le_length (by simp [hct_len]), List.drop_append_of_le_length (by simp [hct_len]),
+          List.take_of_length_le (by simp [hct_len]), hdrop_ct, htag, ← hv]
+        exact henc
+
+
+/-! Detached-tag context operations. These mirror the append/open contracts
+above while keeping the tag outside the mutable message buffer. -/
+
+theorem sender_seal_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (s : high.hpke.Sender) (key : List Byte) (aad in_out : Slice U8)
+    /- armv7: (haad32 : aad.length < 2 ^ 32) -/
+    {enc dec limit}
+    (hc : Cipher key s.sealing.key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.Sender.seal_in_place_separate_tag s aad in_out ⦃ r =>
+      if s.sealing.seq.val < 2^64 - 1 then
+        if limit aad.length then r.1 = .Err .WrongLength ∧ r.2.1 = s ∧ r.2.2 = in_out
+        else ∃ tag next, next.val = s.sealing.seq.val + 1 ∧
+          r.1 = .Ok tag ∧ r.2.1 = {s with sealing := {s.sealing with seq := next}} ∧
+          r.2.2.length = in_out.length ∧
+          (bv r.2.2.val, bv tag.bytes.val) =
+            enc (computeNonce (bv s.sealing.base_nonce.val) s.sealing.seq.bv)
+              (bv aad.val) (bv in_out.val)
+      else r = (.Err .MessageLimitReached, s, in_out) ⦄ := by
+  obtain ⟨e, he⟩ := he
+  unfold high.hpke.Sender.seal_in_place_separate_tag
+  simp only [he, bind_ok]
+  apply WP.spec_bind (sealing_step_spec s.sealing)
+  intro step hs
+  split at hs
+  case isFalse h =>
+    subst step
+    simp only [ite_eq_right h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
-  · rename_i short
-    obtain ⟨tag, rfl, hl, henc⟩ := hr
-    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_right short,
-      aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref]
-    -- armv7: have room : buf.length + 16 ≤ Usize.max := by
-    -- armv7:   have := Usize.bounds_eq
-    -- armv7:   simp only [U32.max_eq, U64.max_eq] at this
-    -- armv7:   omega
-    apply WP.spec_bind (vec_extend_tag ct tag.bytes buf.length hl room)
-    rintro out ⟨hlen, ht, hd⟩
-    refine (WP.spec_ok _).2 ⟨next, hn, rfl, rfl, hlen, ?_⟩
-    rw [ht, hd, ← hv]
-    exact henc
+  rename_i h
+  obtain ⟨n, next, rfl, hn, hv⟩ := hs
+  have sealOp : rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag s.sealing.key ⟨n⟩ aad in_out
+      ⦃ r => if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
+        else ∃ tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
+          (bv r.2.val, bv tag.bytes.val) = enc (bv n.val) (bv aad.val) (bv in_out.val) ⦄ := by
+    cases hc with
+    | aes alg hk =>
+      apply WP.spec_mono (aes_gcm_seal ⟨e, he⟩ alg key _ hk ⟨n⟩ aad in_out /- armv7: haad32 -/)
+      intro r hr
+      split at hr
+      · rw [ite_eq_left (by assumption)]; exact hr
+      · rw [ite_eq_right (by assumption)]; exact hr
+    | chacha hk hs =>
+      -- COPY-BEGIN assembly
+      apply WP.spec_mono (chacha20_poly1305_seal key _ hk ⟨n⟩ aad in_out hs.2 hs.1)
+      intro r hr
+      split at hr
+      · rw [ite_eq_right (by change ¬ 2^38 - 64 < in_out.length; omega)]; exact hr
+      · rw [ite_eq_left (by change 2^38 - 64 < in_out.length; omega)]; exact hr
+      -- COPY-END assembly
+      -- armv7: obtain ⟨live, o, ho⟩ := hs
+      -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_seal ⟨e, he⟩ ho key _ hk ⟨n⟩ aad in_out live)
+      -- armv7: intro r hr
+      -- armv7: have := chacha20poly1305.jointInputs_iff.1 live
+      -- armv7: rw [ite_eq_right (by change ¬ 2^38 - 64 < in_out.length; omega)]; exact hr
+  simp only [ite_eq_left h, aead.Key.seal_in_place_separate_tag,
+    core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Std.bind_assoc]
+  apply WP.spec_bind sealOp
+  rintro ⟨r, out⟩ hr
+  dsimp only at hr
+  split at hr
+  case isTrue limit_h =>
+    obtain ⟨rfl, rfl⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok]
+    simp [ite_eq_left limit_h, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+  case isFalse limit_h =>
+    obtain ⟨tag, rfl, hlen, henc⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok]
+    simp [ite_eq_right limit_h, core.result.Result.Insts.CoreOpsTry.branch,
+      aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref, WP.spec_ok]
+    exact ⟨hn, hlen, by rw [← hv]; exact henc⟩
+
 
 /-- Open one message. Authentication failure, short input, excessive length
 and sequence exhaustion all preserve the entire context for a retry. -/
@@ -1021,5 +1241,82 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     rename_i bad _
     simp only [ite_eq_right bad, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
       Bool.false_eq_true, ite_false, WP.spec_ok, and_self]
+
+/-! Opening with a detached tag has the same state-transition contract as
+`recipient_open_spec`, with the ciphertext and tag kept in separate inputs. -/
+theorem recipient_open_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (held : low.entry.Entry.assert_held = ok ())
+    (s : high.hpke.Recipient) (key : List Byte) (aad in_out : Slice U8) (tag : aead.Tag)
+    /- armv7: (haad32 : aad.length < 2 ^ 32) -/
+    {enc dec limit}
+    (hc : Cipher key s.sealing.key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.Recipient.open_in_place_separate_tag s aad tag in_out ⦃ r =>
+      if s.sealing.seq.val < 2^64 - 1 then
+        if limit aad.length then r.1 = .Err .WrongLength ∧ r.2.2 = s else
+        let out := dec (computeNonce (bv s.sealing.base_nonce.val) s.sealing.seq.bv)
+          (bv aad.val) (bv in_out.val) (bv tag.bytes.val)
+        if out.2 then ∃ pt next, r.1 = .Ok pt ∧ bv pt.val = out.1 ∧
+          r.2.2 = {s with sealing := {s.sealing with seq := next}} ∧
+          next.val = s.sealing.seq.val + 1
+        else r.1 = .Err .DecryptFailed ∧ r.2.2 = s
+      else r.1 = .Err .MessageLimitReached ∧ r.2.2 = s ⦄ := by
+  obtain ⟨e, he⟩ := he
+  unfold high.hpke.Recipient.open_in_place_separate_tag
+  simp only [he, bind_ok]
+  apply WP.spec_bind (sealing_step_spec s.sealing)
+  intro step hs
+  split at hs
+  case isFalse h =>
+    subst step
+    simp only [ite_eq_right h, WP.spec_ok, and_self]
+  rename_i h
+  obtain ⟨n, next, rfl, hn, hv⟩ := hs
+  have openOp : rind.x86_64.symmetric.aead.Key.open_in_place_separate_tag s.sealing.key ⟨n⟩ aad tag in_out
+      ⦃ r => if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
+      else
+        let out := dec (bv n.val) (bv aad.val) (bv in_out.val) (bv tag.bytes.val)
+        if out.2 then r.1 = .Ok r.2 ∧ bv r.2.val = out.1
+        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
+    cases hc with
+    | aes alg hk =>
+      apply WP.spec_mono (aes_gcm_open_separate_tag ⟨e, he⟩ held alg key _ hk ⟨n⟩ aad /- armv7: haad32 -/ tag in_out)
+      intro r hr
+      split at hr
+      · rw [ite_eq_left (by assumption)]; exact hr
+      · rw [ite_eq_right (by assumption)]; exact hr
+    | chacha hk ho =>
+      -- COPY-BEGIN assembly
+      apply WP.spec_mono (chacha20_poly1305_open_separate_tag key _ hk ⟨n⟩ aad tag in_out ho.2 ho.1)
+      intro r hr
+      split at hr
+      · rw [ite_eq_right (by change ¬ 2^38 - 64 < in_out.length; omega)]; exact hr
+      · rw [ite_eq_left (by change 2^38 - 64 < in_out.length; omega)]; exact hr
+      -- COPY-END assembly
+      -- armv7: obtain ⟨live, o, ho⟩ := ho
+      -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_open_separate_tag ⟨e, he⟩ held ho key _ hk ⟨n⟩ aad tag in_out live)
+      -- armv7: intro r hr
+      -- armv7: have := chacha20poly1305.jointInputs_iff.1 live
+      -- armv7: rw [ite_eq_right (by change ¬ 2^38 - 64 < in_out.length; omega)]; exact hr
+  simp only [ite_eq_left h, aead.Key.open_in_place_separate_tag, Std.bind_assoc, ← hv]
+  apply WP.spec_bind openOp
+  rintro ⟨r, pt⟩ hr
+  dsimp only at hr
+  split at hr
+  case isTrue limit_h =>
+    obtain ⟨rfl, _⟩ := hr
+    simp [ite_eq_left limit_h, core.result.Result.is_ok, WP.spec_ok, *]
+  case isFalse limit_h =>
+    simp only [ite_eq_right limit_h]
+    split at hr
+    case isTrue good =>
+      obtain ⟨rfl, hp⟩ := hr
+      simp only [ite_eq_left good, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+        ite_true, WP.spec_ok]
+      exact ⟨pt, next, rfl, hp, rfl, hn⟩
+    case isFalse bad =>
+      obtain ⟨rfl, _⟩ := hr
+      simp only [ite_eq_right bad, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+        Bool.false_eq_true, ite_false, WP.spec_ok, and_self]
 
 end rind.x86_64.kdf

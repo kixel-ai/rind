@@ -63,11 +63,10 @@ import sys
 import tomllib
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode = True
 from verified import load as load_verified_inventory
 from prove_lib import cargo
 
-# admin/prove-bytes has no .py name to cache bytecode under.
-sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = cargo.assembly(Path(ROOT))
 ARCHES = ("x86_64", "aarch64")

@@ -186,7 +186,7 @@ Each `sysv_x86_64_call` axiom over `Rind.X86_64.SysV` runs a RindIsa program on 
 
 **Scalar SHA-256**
 
-- aws-lc's scalar SHA-256 blocks (`sha256_block_data_order_nohw`) moved the same way, with [the x86_64 constant tables](/quest/m1/foundations/generic-abi-descriptor.md). `allowed` needed no new instruction. `Sha256NohwBridge.lean` proves the contract, and the block-level lemmas for SHA-256 now take the slice's `2^63` bound.
+- aws-lc's scalar SHA-256 blocks (`sha256_block_data_order_nohw`) moved the same way, with the x86_64 constant tables. `allowed` needed no new instruction. `Sha256NohwBridge.lean` proves the contract, and the block-level lemmas for SHA-256 now take the slice's `2^63` bound.
 - The RSAZ converters stay on `Rind.X86_64.SysV`: both use AVX2, which `allowed` does not list, and Kraken has no MXCSR for the frame to keep.
 
 **Scalar SHA-1 and Montgomery product**
@@ -205,6 +205,5 @@ Each `sysv_x86_64_call` axiom over `Rind.X86_64.SysV` runs a RindIsa program on 
 
 ## Related
 
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `SysV` `CallDesc`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every ABI constructor carries entry and output satisfiability witnesses
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half alongside Kraken ISA grounding

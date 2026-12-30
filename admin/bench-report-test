@@ -606,27 +606,30 @@ class Render(unittest.TestCase):
         self.assertIn("verified-garbage", warnings[0])
         self.assertNotIn("verified-garbage", br.report(hosts(), tiers, VERIFIED, [])[br.REPORT])
 
-    def test_swole_v4_windows_reach_the_report_and_weekly_gate(self):
+    def test_swole_v6_windows_reach_the_report_and_weekly_gate(self):
         names = ["a.rs::x25519_ecdh::rind", "a.rs::x25519_ecdh::ring"]
         metrics = {name: {"time (cpu)": {"value": 10 + i}} for i, name in enumerate(names)}
         windows = [{"window": "sample"}, {"window": "call", "reasons": ["output_drop"]}]
-        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1.25,
+        report = {"mode": "bench", "schema_version": 6, "clock_resolution_ns": 1.25, "clock_overhead_ns": 0,
                   "fingerprint": "cpu",
                   "benchmarks": {name: {"windows": {"head": w}, "head": {"time": {"unit": "ns", "value": 10 + i}}}
                                  for i, (name, w) in enumerate(zip(names, windows))}}
         with tempfile.TemporaryDirectory() as d:
             folder = pathlib.Path(d) / "bench-x"
             folder.mkdir()
-            path, detail = folder / "times.json", folder / "v4.json"
+            path, detail = folder / "times.json", folder / "v6.json"
             path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
             detail.write_text(json.dumps(report))
             rows = br.swole_times(path, detail)
             self.assertEqual([r["ns"] for r in rows], [10, 11])
             self.assertEqual(rows[1]["clock_resolution_ns"], 1.25)
+            self.assertEqual(rows[1]["clock_overhead_ns"], 0)
             self.assertEqual(rows[1]["window"], windows[1])
             saved = {"target": "x86_64-unknown-linux-gnu", "portable": False, "tier": "",
                      "cpu": "c", "avx512": True, "results": rows}
             (folder / "bench-results.json").write_text(json.dumps(saved))
+            evidence = br.load_run([folder / "bench-results.json"])[0]["windows"]["x25519-ecdh/*"]["ring"]
+            self.assertEqual(evidence, windows[1] | {"clock_resolution_ns": 1.25, "clock_overhead_ns": 0})
             args = type("Args", (), {"dir": d, "previous": None, "scheduled": None})
             with io.StringIO() as output, contextlib.redirect_stdout(output):
                 br.gate(args)
@@ -643,21 +646,91 @@ class Render(unittest.TestCase):
             # Names alone cannot distinguish two runs of the same suite.
             stale = copy.deepcopy(report)
             stale["benchmarks"][names[1]]["head"]["time"]["value"] = 12
-            for bad in [stale, dict(report, fingerprint="other"), dict(report, schema_version=3),
+            for bad in [stale, dict(report, fingerprint="other"), dict(report, schema_version=4),
                         dict(report, benchmarks={}),
                         dict(report, clock_resolution_ns=0)]:
                 detail.write_text(json.dumps(bad))
                 with self.assertRaises(SystemExit):
                     br.swole_times(path, detail)
 
+    def test_invalid_v6_reports(self):
+        name, base = "a.rs::sha256::rind[64B]", "a" * 40
+        side = {"time": {"value": 10, "unit": "ns"}}
+        bounds = dict(value=1, lower=.99, upper=1.01, unit="head/base")
+        change = dict(bounds, verdict="unchanged")
+        row = dict(head=side, windows={"head": {"window": "sample"}})
+        report = dict(mode="bench", schema_version=6, clock_resolution_ns=1, clock_overhead_ns=0,
+                      fingerprint="cpu", benchmarks={name: row})
+
+        def paired(data):
+            def bench(cmd, check):
+                pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(data))
+
+            with mock.patch.object(br.subprocess, "run", bench), mock.patch.object(br, "_is_ancestor", return_value=True):
+                return list(br.paired_changes(base, [name], []))
+
+        invalid = [None, -1, True, "1", float("nan"), float("inf"), -float("inf"), 10 ** 400]
+        with tempfile.TemporaryDirectory() as tmp:
+            metrics, detail = pathlib.Path(tmp, "times.json"), pathlib.Path(tmp, "report.json")
+            metrics.write_text(json.dumps({"samples": [{"metrics": {name: {"time (cpu)": {"value": 10}}}}]}))
+            pair = dict(row, base=side, change=change)
+            for field, values in [("schema_version", [4, 5, 7, 6.0]), ("mode", ["sim"]),
+                                  ("clock_resolution_ns", [0, *invalid]), ("clock_overhead_ns", invalid)]:
+                for bad in [dict(report, **{field: x}) for x in values] + [{k: v for k, v in report.items() if k != field}]:
+                    detail.write_text(json.dumps(bad))
+                    with self.subTest(field=field, value=bad.get(field)), self.assertRaises(SystemExit):
+                        br.swole_times(metrics, detail)
+                    with self.subTest(field=field, value=bad.get(field)), self.assertRaises(SystemExit):
+                        paired(dict(bad, base=base, benchmarks={name: pair}))
+            for value in invalid:
+                bad = dict(row, head={"time": {"value": value, "unit": "ns"}})
+                detail.write_text(json.dumps(dict(report, benchmarks={name: bad})))
+                with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "head time"):
+                    br.swole_times(metrics, detail)
+
+        def compare(entry):
+            return paired(dict(report, base=base, benchmarks={name: entry}))
+
+        self.assertEqual(compare(pair), [("sha256/rind/64B", change)])
+        with self.assertRaisesRegex(SystemExit, "unexpected paired report"):
+            paired(dict(report, base="b" * 40, benchmarks={name: pair}))
+        for entry in [None, {}, {"head": None}, dict(row, change=change), dict(pair, base=None),
+                      dict(pair, head=None), dict(row, base=side)]:
+            with self.subTest(entry=entry), self.assertRaises(SystemExit):
+                compare(entry)
+        timer = dict(verdict="unresolved", reason="timer_changed")
+        bad_changes = [None, {}, dict(bounds, verdict="unknown"), dict(change, reason="mixed_window"),
+                       dict(bounds, verdict="unresolved"), dict(bounds, verdict="unresolved", reason="unknown"),
+                       dict(change, lower=1.01), dict(change, upper=.99), dict(change, unit="ns")]
+        for field in bounds:
+            bad_changes.append(dict(timer, **{field: bounds[field]}))
+            bad_changes.append({k: v for k, v in change.items() if k != field})
+        for field in ("value", "lower", "upper"):
+            bad_changes.extend(dict(change, **{field: x}) for x in [0, *invalid])
+        for reason in ("mixed_window", "short_per_call_window", "throughput_changed"):
+            bad_changes.append(dict(timer, reason=reason))
+        for bad in bad_changes:
+            with self.subTest(change=bad), self.assertRaises(SystemExit):
+                compare(dict(pair, change=bad))
+
+    def test_load_run_keeps_old_window_rows_without_clock_overhead(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "bench-results.json"
+            path.write_text(json.dumps({"target": "x", "results": [
+                {"id": "sha256/rind/64B", "ns": 1, "window": {"window": "sample"},
+                 "clock_resolution_ns": 2},
+            ]}))
+            windows = br.load_run([path])[0]["windows"]
+            self.assertEqual(windows["sha256/*/64B"]["rind"], {"window": "sample", "clock_resolution_ns": 2})
+
     def test_report_preserves_integer_own_time_before_metrics_rounding(self):
         name = "a.rs::handshake::rind"
         metrics = {name: {"own time (cpu)": {"value": 123460}}}
         entry = {"windows": {"head": {"window": "own"}}, "head": {"time": {"unit": "ns", "value": 123456}}}
-        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1,
+        report = {"mode": "bench", "schema_version": 6, "clock_resolution_ns": 1, "clock_overhead_ns": 2,
                   "fingerprint": "cpu", "benchmarks": {name: entry}}
         with tempfile.TemporaryDirectory() as d:
-            path, detail = pathlib.Path(d) / "times.json", pathlib.Path(d) / "v4.json"
+            path, detail = pathlib.Path(d) / "times.json", pathlib.Path(d) / "v6.json"
             path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
             detail.write_text(json.dumps(report))
             self.assertEqual(br.swole_times(path, detail)[0]["ns"], 123460)
@@ -993,6 +1066,86 @@ class Verified(unittest.TestCase):
             self.assertIs(data["verified"][0]["awaiting_review"], True)
             with self.assertRaisesRegex(SystemExit, HOL_X25519):
                 self.load(self.entry(theorems='["rind.unlisted", "rind.signs"]'))
+
+    def test_awaiting_foundations_and_catalog(self):
+        # Awaiting ✓ entries surface their unsigned foundations for the site
+        # while non-awaiting ✓ entries still refuse unsigned foundations.
+        entry = self.entry(theorems='["rind.signs"]')
+        with mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()), \
+                self.assertRaisesRegex(SystemExit, HOL_X25519):
+            self.load(entry)
+        with mock.patch.object(br, "AWAITING_HUMAN_REVIEW", {"rind.signs"}), \
+                mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", ()):
+            table = self.load(entry)
+            # A changed dependency invalidates every stored signature in this
+            # theorem's evidence until replay records the new closure.
+            second = HOL_X25519 + "_dependency"
+            review = lean_foundations.Review("Rind.HolX25519", "rind.spec.hol.clamp", "transliterated-spec", "@kixelated", "2026-12-23", FOUNDATION["sha256"], "ok", "upstream")
+            with mock.patch.object(br, "edited", return_value={HOL_X25519: "changed"}), \
+                    mock.patch.object(br, "signature", return_value=(review, None)):
+                awaiting = br.awaiting_foundations(["rind.signs"], {"rind.signs": {"foundations": {HOL_X25519: FOUNDATION, second: FOUNDATION}}})
+            self.assertEqual({key: item["signed"] for key, item in awaiting.items()}, {HOL_X25519: False, second: False})
+            self.assertIn(HOL_X25519, table[0]["awaiting_foundations"])
+            item = table[0]["awaiting_foundations"][HOL_X25519]
+            self.assertFalse(item["signed"])
+            self.assertFalse(item["axiom"])
+            # Deduplication across targets collapses shared definitions.
+            dup_key_a = "Rind.Aarch64.FunsExternal:rind.aarch64.core.slice.Slice.len"
+            dup_key_x = "Rind.X86_64.FunsExternal:rind.x86_64.core.slice.Slice.len"
+            shared = {
+                "module": "Rind.X86_64.FunsExternal",
+                "declaration": "rind.x86_64.core.slice.Slice.len",
+                "category": "core-or-shim",
+                "axiom": False,
+                "signed": False,
+                "sha256": "7" * 64,
+                "lines": 2,
+                "source": "def len := 0",
+                "sources": [],
+            }
+            deduped = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len"},
+                    dup_key_x: shared,
+                },
+            })
+            self.assertEqual(len(deduped), 1)
+            self.assertEqual(deduped[0]["name"], "Rind.*.FunsExternal:rind.*.core.slice.Slice.len")
+            self.assertEqual(deduped[0]["targets"], ["Aarch64", "X86_64"])
+            # Copies with the same digest but different signature states stay
+            # separate in both per-audit and catalog views.
+            split = br._dedupe_audit_foundations({
+                "reviews": {},
+                "awaiting_foundations": {
+                    dup_key_a: shared | {"module": "Rind.Aarch64.FunsExternal", "declaration": "rind.aarch64.core.slice.Slice.len", "signed": False},
+                    dup_key_x: shared | {"signed": True, "reviewer": "@kixelated", "date": "2026-12-23", "justification": "ok"},
+                },
+            })
+            self.assertEqual([(f["targets"], f["signed"]) for f in split], [(["Aarch64"], False), (["X86_64"], True)])
+            split_catalog = br.foundation_catalog([
+                {"slug": "a", "title": "A", "foundations": [split[0]]},
+                {"slug": "b", "title": "B", "foundations": [split[1]]},
+            ])
+            self.assertEqual(
+                [(f["targets"], f["signed"]) for f in split_catalog["checkmark_foundations"]],
+                [(["Aarch64"], False), (["X86_64"], True)],
+            )
+            # Catalog carries grouped categories (axioms first), ledger axiom
+            # sections, and no banned LLM-generated project names.
+            table[0]["audit"] = {
+                "slug": "example",
+                "title": "Example",
+                "foundations": deduped,
+            }
+            catalog = br.site_data({}, None, table, [])["foundation_catalog"]
+            self.assertTrue(catalog["categories"][0]["axiom"])
+            self.assertEqual(len(catalog["categories"]), len(lean_foundations.CATEGORIES))
+            self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
+            self.assertTrue(all(s["axioms"] > 0 for s in catalog["axiom_sections"]))
+            self.assertEqual(len(catalog["checkmark_foundations"]), 1)
+            self.assertEqual(catalog["checkmark_foundations"][0]["audits"], [{"slug": "example", "title": "Example"}])
+            self.assertNotRegex(json.dumps(catalog), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
 
     def test_the_evidence_writes_the_note(self):
         def note(**fields):
@@ -1770,7 +1923,8 @@ class Gaps(unittest.TestCase):
             folder.mkdir(parents=True)
             gate = type("Args", (), dict(dir=folder.parent, previous=None, scheduled=42))
 
-            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=(), moved=(), release="1", unresolved=None):
+            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=(), moved=(), release="1",
+                     unresolved=None, inconclusive=(), faster=()):
                 calls = {}
 
                 def bench(cmd, check):
@@ -1781,17 +1935,30 @@ class Gaps(unittest.TestCase):
                     self.assertEqual(cmd[cmd.index("--") + 1:], ["-p", "rind-bench", *cargo])
                     selected = pathlib.Path(cmd[cmd.index("--benchmarks") + 1]).read_text().splitlines()
                     calls[base] = sorted(selected)
-                    # Raw changes disagree with the suite verdict in both directions.
-                    rows = {name: {"change": {"value": 1.02, "verdict": "slower"} if name in slow else
-                                   {"value": 1.3, "verdict": "unchanged"}} for name in selected if name not in omitted}
-                    for name, reason in (unresolved or {}).items():
-                        if name in rows:
-                            rows[name] = {"change": {"verdict": "unresolved", "reason": reason}}
-                    for name in moved:
-                        if name in rows:
-                            rows[name] = {"head": {"time": {"value": 10}}}
+                    side = {"time": {"value": 10, "unit": "ns"}}
+                    rows = {}
+                    for name in selected:
+                        if name in omitted:
+                            continue
+                        if name in moved:
+                            rows[name] = {"head": side}
+                            continue
+                        change = dict(value=1, lower=.99, upper=1.01, unit="head/base", verdict="unchanged")
+                        if name in (unresolved or {}):
+                            reason = unresolved[name]
+                            if reason == "timer_changed":
+                                change = {}
+                            change.update(verdict="unresolved", reason=reason)
+                        elif name in inconclusive:
+                            change.update(verdict="inconclusive", value=1.03, upper=1.04)
+                        elif name in slow:
+                            change.update(verdict="slower", value=1.03, lower=1.025, upper=1.04)
+                        elif name in faster:
+                            change.update(verdict="faster", value=.96, lower=.95, upper=.97)
+                        rows[name] = dict(base=side, head=side, change=change)
                     pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(
-                        dict(mode="bench", base=base, benchmarks=rows)))
+                        dict(mode="bench", schema_version=6, clock_resolution_ns=1,
+                             clock_overhead_ns=2, base=base, benchmarks=rows)))
 
                 saved.update(commit=head, cpu="EPYC", avx512=avx512)
                 (folder / "bench-results.json").write_text(json.dumps(saved))
@@ -1816,6 +1983,19 @@ class Gaps(unittest.TestCase):
 
             both = [short, long]
             self.assertIn("first observation", week(b, {a: both}, [short]))
+            pending = {a: [short], b: [long]}
+            held = week(c, pending, inconclusive=[short], unresolved={long: "throughput_changed"})
+            self.assertIn("Inconclusive comparison", held)
+            self.assertIn("throughput_changed", held)
+            self.assertNotIn("Rind slowdown", held)
+            history = json.loads((folder / "history.json").read_text())
+            self.assertEqual(history["inconclusive"], {br.bench_id(short): dict(base=a, ratio=1.03, lower=.99, upper=1.04)})
+            self.assertEqual(history["unresolved"], {
+                br.bench_id(long): dict(base=b, reason="throughput_changed", ratio=1, lower=.99, upper=1.01)})
+            self.assertEqual(history["references"]["1"][history["column"]][br.bench_id(short)], dict(base=a, first=b))
+            self.assertIn("timer_changed", week(e, pending, unresolved={short: "timer_changed"}, inconclusive=[long]))
+            history = json.loads((folder / "history.json").read_text())
+            self.assertEqual(history["unresolved"], {br.bench_id(short): dict(base=a, reason="timer_changed")})
             held = week(d, {a: [short], b: [long]},
                         unresolved={short: "mixed_window", long: "short_per_call_window"})
             self.assertIn("mixed_window", held)
@@ -1834,7 +2014,7 @@ class Gaps(unittest.TestCase):
             gaps.write_text(decision)
             self.assertIn("first observation", week(e, {b: [short], d: [long]}, [short]))
             week(f, {b: [short], e: [long]}, [short], fails=True)
-            week(a, {b: [short], f: [long]})  # Recovery releases the reference.
+            week(a, {b: [short], f: [long]}, faster=[short])  # Recovery releases the reference.
             self.assertIn("first observation", week(c, {a: both}, [short]))
             week(d, {}, release="2")  # No cross-release builds.
             with self.assertRaisesRegex(SystemExit, "report"):
@@ -1876,8 +2056,10 @@ class Gaps(unittest.TestCase):
             saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
         self.assertEqual(saved["run"], 2)
         self.assertNotIn("windows", saved["tiers"][0])
-        groups = br.site_data({}, saved, [], [])["tiers"]["groups"]
-        self.assertEqual(groups, [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
+        tiers = br.site_data({}, saved, [], [])["tiers"]
+        self.assertNotIn("rind_portable", tiers["features"])
+        self.assertNotIn("SSE2", tiers["features"])
+        self.assertEqual(tiers["groups"], [{"name": "SHA-256", "benchmarks": ["sha256/*/64B"]}])
         self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
 
     def test_dispatched_tiers_are_the_legacy_rows(self):
@@ -1959,6 +2141,36 @@ class Gaps(unittest.TestCase):
                     self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
+
+    def test_gate_skips_retired_tiers_only_in_the_previous_run(self):
+        def save(directory, target, ns):
+            path = directory / f"bench-{target}" / "bench-results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            results = [{"id": "sha256/rind/64B", "ns": ns}, {"id": "sha256/ring/64B", "ns": 10}]
+            path.write_text(json.dumps(dict(target=target, portable=False, tier="", cpu="c", results=results)))
+
+        arm = "armv7-unknown-linux-gnueabihf"
+        x86 = "x86_64-unknown-linux-gnu"
+        # Simulate the first schedule after armv7 leaves the matrix.
+        active = [(key, name) for key, name in br.TIERS if key[0] != arm]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(
+            br, "TIERS", active
+        ):
+            now, then = pathlib.Path(tmp, "now"), pathlib.Path(tmp, "then")
+            gaps = pathlib.Path(tmp, "gaps.toml")
+            gaps.touch()
+            save(now, x86, 12)
+            save(then, x86, 10)
+            save(then, arm, 12)
+            args = argparse.Namespace(dir=now, previous=then, scheduled=None)
+            with mock.patch.object(br, "GAPS", gaps):
+                br.gate(args)
+                save(then, x86, 12)
+                with self.assertRaisesRegex(SystemExit, "1 gaps over"):
+                    br.gate(args)
+                args.dir, args.previous = then, now
+                with self.assertRaisesRegex(SystemExit, f"unknown tier: {arm}"):
+                    br.gate(args)
 
     def test_gate_skips_retired_rows_but_refuses_unknown_ones(self):
         def run(directory, operations):
