@@ -25,6 +25,10 @@ which `admin/prove` sizes by memory (`lean --run` ignores
 chunks without checking them, since their own chunks check them. A chunk that
 takes more than a few seconds is named on stderr while it runs.
 
+With `--required-witnesses=<file>`, names in that file must each have at
+most one declaring module across all groups. The same module may occur in
+more than one group's import closure.
+
 With `--dependencies=<dir>` the audit streams one declaration graph per
 group to <dir>/<n>.jsonl. Only consume it after successful replay. Rows
 give the owning module, declaration, kind, the constants its statement (its
@@ -999,6 +1003,13 @@ unsafe def main (args : List String) : IO UInt32 := do
         (some (arg.drop 11).toString, rest)
       else (none, args)
     | [] => (none, [])
+  let (required, args) ← match args with
+    | arg :: rest => do
+      if arg.startsWith "--required-witnesses=" then
+        let lines ← IO.FS.lines (arg.drop 21).toString
+        pure (lines.foldl (fun s line => s.insert line.toName) ({} : NameSet), rest)
+      else pure ({}, args)
+    | [] => pure ({}, [])
   let mut roots : NameSet := {}
   if let some path := rootsFile then
     for line in ← IO.FS.lines path do roots := roots.insert line.toName
@@ -1016,10 +1027,19 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir> [--roots=<file>] [--describe=<file>]] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir> [--roots=<file>] [--describe=<file>]] [--required-witnesses=<file>] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
+  -- Check each module once, before a name collision can split its importers
+  -- into separate replay groups. Even a cached module contributes declarations.
+  let mut owners : Std.HashMap Name Name := {}
   for m in names do
     let data ← readModule m
+    unless required.isEmpty do
+      for (name, _) in data.constants do
+        if required.contains name then
+          if let some other := owners[name]? then
+            throw <| IO.userError s!"kernel-replay: required witness {name} declared by both {other} and {m}"
+          owners := owners.insert name m
     if total then
       -- A partial def has an opaque logical body. The compiler's
       -- _unsafe_rec helper is marked partial even for total recursion.

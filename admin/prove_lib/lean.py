@@ -325,7 +325,7 @@ class Lean:
         witnesses = ROOT / OUT / "witnesses"
         witnesses.write_bytes(self.witnesses)
         lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist",
-                   "--witnesses", witnesses, f"@{replayed}"])
+                   "--witnesses", witnesses, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"])
         if self.check_verdicts(replayed) == "rerun":
             # Another target owns a dependent theorem. Rebuild once with all
             # statements, retaining the original diff for verdict attribution.

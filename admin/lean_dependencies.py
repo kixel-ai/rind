@@ -1226,9 +1226,10 @@ class GroupEvidence(NamedTuple):
     statements: dict
     # Every (module, name) the group defines.
     declared: set
+    witnesses: set
 
 
-def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, reviews, sources):
+def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, reviews, sources, required=frozenset()):
     """Read one replay group for `evidence_of`, which can run each in a process
     of its own, so it returns only what the others' must be merged with."""
     graph = replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources)
@@ -1244,6 +1245,7 @@ def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, rev
         stated, graph.statements,
         {(owner, name) for name, alternatives in graph.declarations.items()
          for owner, kind, _, _ in alternatives if kind == "definition"},
+        {(name, owner) for name in required for owner, *_ in graph.declarations.get(name, ())},
     )
 
 
@@ -1260,10 +1262,15 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
     hol = defaultdict(set)
     paths = sorted(Path(directory).glob("*.jsonl"), key=lambda p: p.stat().st_size, reverse=True)
+    required_path = Path(sources) / "required-witnesses.txt"
+    required = {tuple(name.split(".")) for name in required_path.read_text().splitlines()} if required_path.is_file() else set()
+    required_owners = defaultdict(set)
     read = functools.partial(group_evidence, wanted=wanted, reviewed_modules=reviewed_modules, reviewed_axioms=reviewed_axioms,
-                             signing=signing, reviews=reviews, sources=sources)
+                             signing=signing, reviews=reviews, sources=sources, required=required)
     with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
         for group in pool.map(read, paths) if pool else map(read, paths):
+            for name, owner in group.witnesses:
+                required_owners[name].add(owner)
             for theorem, records in group.foundations.items():
                 add_records(foundations.setdefault(theorem, {}), records)
             add_records(signed, group.signed)
@@ -1280,6 +1287,10 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
                     raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
             if declared is not None:
                 declared |= group.declared
+    if collisions := {name: owners for name, owners in required_owners.items() if len(owners) > 1}:
+        detail = ", ".join(f"{format_name(name)} ({', '.join(sorted(format_name(owner) for owner in owners))})"
+                           for name, owners in sorted(collisions.items()))
+        raise ValueError(f"required witness declarations have multiple owners: {detail}")
     if missing := roots - blockers.keys():
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():

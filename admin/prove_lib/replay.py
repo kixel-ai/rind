@@ -98,6 +98,7 @@ def replay_graphs(directory, modules, options, affected=None, delta=False):
         with open(path, "wb") as file:
             run([sys.executable, DEPENDENCIES, option], cwd=PROOFS, stdout=file)
         extra.append(f"{flag}={path}")
+    extra.append("--required-witnesses=required-witnesses.txt")
     replay_modules(directory, modules, "replay", extra, options, jobs=workers(), affected=affected)
     templates = [f"--modules={directory / 'modules'}"] if delta else []
     run(["lake", "env", "python3", DEPENDENCIES, "--templates", pending, *templates], cwd=PROOFS)
@@ -197,6 +198,8 @@ OLEAN_REJECTED = (
     "Module: implemented_by slow", "Module: csimp useFast", "Module: extern external",
     "Module: specialized is not a theorem", "Module: export exported", "Module: init state", "Module: partial loop",
     "Module: missing hypothesis witness for rind.test.contract",
+    "LocalWitness: required witness rind.test.contract must be imported, not declared locally",
+    "olean-audit: witness owner OleanAuditFixture.Absent was not replayed",
     "Module: helper._unsafe_rec is reserved", "Module: impostor._unsafe_rec is reserved",
     "Module: unsafe Fake.ctorIdx._impl",
     "Module: nativeOne._native.native_decide.ax_", "Module: nativeTwo._native.decide.ax_",
@@ -211,16 +214,19 @@ def olean_audit_fixtures():
     for name in ("Pinned", "ImplementedBy", "TrustCompiler", "Module"):
         run(["lake", "env", "lean", f"--root={source}", "-o", directory / library / f"{name}.olean",
              source / library / f"{name}.lean"], cwd=PROOFS)
+    run(["lake", "env", "lean", f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean",
+         FIXTURES / "LocalWitness.lean"], cwd=PROOFS)
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
-    if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
-        raise Failed("the .olean audit rejected the pinned fixture", status)
     witnesses = directory / "witnesses"
-    witnesses.write_text(f"{library}.Module rind.test.contract\n")
+    write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", f"{library}.Absent")])
     audit.extend(["--witnesses", witnesses])
+    if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
+        raise Failed("the scoped .olean audit rejected the pinned fixture", status)
+    replayed = directory / "replayed"
+    write_lines(replayed, [f"{library}.ImplementedBy", f"{library}.TrustCompiler", f"{library}.Module", "LocalWitness"])
     rejected = directory / "rejected"
     with open(rejected, "wb") as errors:
-        status = fixture_lean(directory, [*audit, *(f"{library}.{name}" for name in ("ImplementedBy", "TrustCompiler", "Module"))],
-                              None, stderr=errors)
+        status = fixture_lean(directory, [*audit, "--all-witnesses", f"@{replayed}"], None, stderr=errors)
     if not status:
         raise Failed("the .olean audit accepted the negative fixtures")
     text = rejected.read_text(errors="replace")

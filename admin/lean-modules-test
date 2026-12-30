@@ -143,6 +143,8 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/Valid.lean", "  \n-- module?\n/-! docs /- nested -/ -/\nmodule/- adjacent -/\n")
     write(root / "proofs/verified-garbage/RindIsa/Valid.lean", "module\n")
     write(root / "proofs/KernelReplayFixture.lean", "import Lean\n")
+    write(root / "admin/kernel-replay-fixtures/LocalWitness.lean", "public import Rind.HypothesisWitness\n")
+    write(root / "proofs/Rind/HypothesisWitness.lean", "module\n")
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
     # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
@@ -702,6 +704,11 @@ if __name__ == "__main__":
     write(manifest, before)
     write(root / "proofs/required-witnesses.txt", "rind.test.contract\n")
     heartbeat(error="missing hypothesis witness for rind.test.contract")
+    for filename in ("Bad-NameWitnesses.lean", "Bad.NameWitnesses.lean"):
+        invalid = family.with_name(filename)
+        write(invalid, f"module\n{witness}\n")
+        heartbeat(error=f"{invalid.relative_to(root)}: witness owner")
+        invalid.unlink()
     write(root / "proofs/required-witnesses.txt", "")
     family.unlink()
 

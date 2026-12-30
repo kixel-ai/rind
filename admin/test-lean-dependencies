@@ -133,6 +133,33 @@ def write_lines(path, lines):
     path.write_text("".join(f"{line}\n" for line in sorted(lines)))
 
 
+# Two independent modules can reuse a name in separate replay groups.
+# Sharing the same imported contract across groups is fine. A second
+# declaration of a required contract must fail even on a replay cache hit.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "allowed").write_text("")
+    (root / "roots").write_text("")
+    for name, source in {
+        "Shared": "theorem rind.test.shared : True := trivial",
+        "Original": "import Shared\ntheorem rind.test.contract (_ : False) : True := trivial",
+        "Other": "import Shared\ntheorem rind.test.contract : True := trivial",
+    }.items():
+        (root / f"{name}.lean").write_text(source + "\n")
+        lean(root, [root], "-o", f"{name}.olean", f"{name}.lean")
+    write_lines(root / "skipped", ["Shared", "Original"])
+    command = ["lean", "--run", replay, "--skip-replay=skipped", "--allowed-axioms=allowed", "--dependencies=.",
+               "--roots=roots", "--required-witnesses=required-witnesses.txt", "Shared", "Original", "Other"]
+    for contract in ("shared", "contract"):
+        write_lines(root / "required-witnesses.txt", [f"rind.test.{contract}"])
+        result = subprocess.run(command, cwd=root, env={**os.environ, "ELAN_TOOLCHAIN": toolchain, "LEAN_PATH": directory},
+                                capture_output=True, text=True)
+        if contract == "shared":
+            assert result.returncode == 0 and len(list(root.glob("*.jsonl"))) == 2, result
+        else:
+            assert result.returncode and "required witness rind.test.contract declared by both Original and Other" in result.stderr, result
+
+
 def git(cwd, *args):
     subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args], cwd=cwd, check=True)
 
