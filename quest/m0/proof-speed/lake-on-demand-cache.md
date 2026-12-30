@@ -2,7 +2,7 @@
 
 ## Goal
 
-Once Lean ships atomic on-demand fetches and no-overwrite uploads and Aeneas and Mathlib support that release, pin it and have `admin/prove` share builds through Lake's `kixel` service at `artifacts.kixel.quest`. Fetch mappings before building and publish outputs after a successful build. Skip unconfigured hosts, hosted CI and Windows. Retire `admin/lake-cache-sync`, `admin/lake-cache-sync-test` and `packages.<system>.lake-cache-sync` once Lake can replace the sync client.
+Once Lean ships atomic on-demand fetches and no-overwrite uploads and Aeneas and Mathlib support that release, pin it and have `admin/prove` share builds through Lake's `kixel` service at `artifacts.kixel.quest`. Fetch mappings before building and publish outputs after a successful build. Skip unconfigured hosts, Windows, and hosted CI jobs other than read-only pulls for off-`main` `prove.yml` `lean` dispatches (migrate those read-only pulls from `admin/lake-cache-sync` to native `lake cache get` before retiring the sync client). Retire `admin/lake-cache-sync`, `admin/lake-cache-sync-test` and `packages.<system>.lake-cache-sync` once Lake can replace the sync client.
 
 Keep the Worker in `admin/artifact-cache/` serving both Lake and `rind/translations/*`. Cache failures must never fail proofs. Removing the systemd timer and boot hooks stays in `kixel-ai/dotfiles`.
 
@@ -26,3 +26,4 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ decouple `v4.38
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - complementary proof-build speedup work
+- [Bound hosted prove.yml workflow_dispatch Lean runs](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md) - relies on read-only `artifacts.kixel.quest` Lake pulls on hosted off-`main` `lean` dispatches
