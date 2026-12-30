@@ -102,6 +102,7 @@ axiom mldsa_polyz_unpack_19_generated (r : Std.Array I32 256#usize) (b : Std.Arr
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`,
 thirdparty/s2n-bignum/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1606.
+rind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_rej_uniform_vartime_unchecked_generated (r : Std.Array I32 256#usize) (buf : Slice U8) (table : Std.Array U8 256#usize) :
     table.val.map (·.val) = MlDsaTables.rejUniformTable →
