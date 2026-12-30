@@ -27,9 +27,8 @@ case "${host%%-*}" in
             # IFMA, and HMAC-SHA384's and HMAC-SHA512's keys through rind's
             # one-block compressions on a runner with AVX-512 FP16
             "RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 RIND_TEST_X86_AVX512_RSA=0 RIND_TEST_X86_FP16_VG_HMAC=0"
-            # s2n-bignum's mulx X25519 and the Ed25519 verification that
-            # follows, on a CPU with AVX-IFMA, which runs the re-encoded
-            # AVX-512 IFMA routines instead
+            # s2n-bignum's mulx X25519 on a CPU with AVX-IFMA, which runs the
+            # re-encoded AVX-512 IFMA routine instead
             "RIND_CPU_DISABLE_avxifma=1 RIND_TEST_X86_AVX_IFMA_CURVE25519=0"
             # s2n-bignum's _alt routines, and aws-lc's Montgomery
             # multiplication and RSAZ exponentiation, for CPUs with AVX2 but

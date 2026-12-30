@@ -235,20 +235,18 @@ pub struct Open<K> {
 }
 
 impl<K> Open<K> {
-    /// Seals `row` with rind under `alg` and `key`, then makes the row's key
+    /// Seals `row` with rind under `A` and `key`, then makes the row's key
     /// from the tag.
-    pub fn new(
+    pub fn new<A: rind::aead::Algorithm>(
         row: Aead,
-        alg: &'static rind::aead::Algorithm,
-        key: &[u8],
+        key: &A::KeyBytes,
         make: impl FnOnce([u8; 16]) -> K,
     ) -> Self {
         Self::sealed(row.len(), row.aad, |buf| {
-            let tag = rind::aead::Key::new(alg, key)
-                .unwrap()
+            let tag = rind::aead::Key::<A>::new(key)
                 .seal_in_place_separate_tag(
                     rind::aead::Nonce::assume_unique_for_key(NONCE),
-                    row.aad,
+                    &[row.aad],
                     buf,
                 )
                 .unwrap();
@@ -265,7 +263,7 @@ impl<K> Open<K> {
     ) -> Self {
         let key = rind::aead::RandomizedNonceKey::new(key);
         let mut msg = vec![0; row.len()];
-        let nonce = key.seal_in_place_append_tag(row.aad, &mut msg).unwrap();
+        let nonce = key.seal_in_place_append_tag(&[row.aad], &mut msg).unwrap();
         Self::sealed(msg.len(), row.aad, |buf| {
             buf.copy_from_slice(&msg);
             make(key, nonce)

@@ -41,8 +41,7 @@ controls = leaves("P256", "ChaCha20Cipher")
 assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
 assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
 
-# Every proof and copy imports only what exists or can be made, and ChaCha20's
-# APIs over the translation that leaves AES opaque are the one user of theirs.
+# Every proof and copy imports only what exists or can be made.
 sys.path.insert(0, str(ROOT / "admin"))
 import lean_copies
 
@@ -61,9 +60,6 @@ for name in (*lean_copies.TARGETS, "X86_64.MlKem", "Aarch64.Symmetric", "Portabl
 assert translations("Rind.Portable.Curves.Funs") == ["Der", "Portable"]
 assert "Der" in translations("Rind.X86_64.Curve25519.Funs")
 translations(*sorted(manifest.generated))
-for target in ("X86_64", "Aarch64"):
-    assert f"{target}.ChaChaApi" in translations(f"Rind.{target}.ChaChaApi.AeadDispatch"), target
-    assert f"{target}.ChaChaApi" not in translations(f"Rind.{target}.AeadDispatch"), target
 
 
 scratch = ROOT / ".tmp"
@@ -183,7 +179,7 @@ with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: 
 assert not policy and "verdicts-delta" in checks, (policy, checks)
 assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
 assert "Rind.X86_64.Checks.GcmWitnesses" in modules
-assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)
+assert "Rind.X86_64.AesOps.Funs" not in modules + builds
 assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
         "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
 translated = translations(*modules, *builds)

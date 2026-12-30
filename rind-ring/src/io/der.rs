@@ -133,10 +133,11 @@ pub(crate) fn nonnegative_integer<'a>(
     input: &mut untrusted::Reader<'a>,
 ) -> Result<untrusted::Input<'a>, error::Unspecified> {
     let value = expect_tag_and_get_value(input, Tag::Integer)?;
-    let bytes = value.as_slice_less_safe();
-    match bytes {
+    match value.as_slice_less_safe() {
         [0] | [0x01..=0x7f, ..] => Ok(value),
-        [0, 0x80..=0xff, ..] => Ok(untrusted::Input::from(&bytes[1..])),
+        [0, magnitude @ ..] if matches!(magnitude, [0x80..=0xff, ..]) => {
+            Ok(untrusted::Input::from(magnitude))
+        }
         _ => Err(error::Unspecified),
     }
 }

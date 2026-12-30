@@ -187,8 +187,8 @@ mod generic {
     pub(crate) mod poly1305;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
-    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
-    // in pieces can pass, the sealer's. Every backend's tests check it.
+    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed in
+    // pieces can pass, the separate passes'. Every backend's tests check it.
     #[cfg(any(
         rind_poly1305_32,
         rind_backend = "arm",

@@ -39,7 +39,7 @@ core::arch::global_asm!(
 /// built it.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct GhashTable {
+pub struct GhashTable {
     htable: [[u64; 2]; 16],
     token: HaveCryptoExt,
 }

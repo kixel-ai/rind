@@ -11,7 +11,7 @@ Land the purely additive `rind` public API methods identified by the [C-ABI 1.0 
   - `ml_dsa::KeyPair::<P>::from_bytes(&[u8]) -> Result<Self, Error>` (FIPS 204 expanded secret key, matching `kem::DecapsulationKey::<A>::new`) and `ml_dsa::KeyPair::<P>::to_bytes(&self) -> ml_dsa::SecretKeyBytes<P>` (wiped on drop, `ZeroizeOnDrop`, matching `kem::DecapsulationKeyBytes<A>`), unblocking OpenSSL 3.5 `OSSL_PKEY_PARAM_PRIV_KEY` (`EVP_PKEY_get_raw_private_key`, a documented gap in deleted `rind-openssl`) and `rind-c` raw FIPS 204 expanded-key interop without synthetic PKCS#8 round-trips.
 - **RSA private-key export & OAEP component parity:**
   - `rsa::KeyPair::to_pkcs1(&self) -> encoding::Pkcs1` (or `rsa::Pkcs1`, wiped on drop) and `rsa::KeyPair::to_components(&self)` returning a drop-zeroed owned components struct exposing `(n, e, d, p, q, dp, dq, qi)` directly from `mid::rsa_priv::RsaPrivateKey::encode_components` so OpenSSL `keymgmt_export` and BoringSSL `RSA_get0_{key,factors,crt_params}` avoid re-parsing PKCS#8 DER.
-  - `rsa::DecryptingKey::from_components(&OaepAlgorithm, &KeyPairComponents<impl AsRef<[u8]>>)` (and `rsa::EncryptingKey::modulus_len(&self) -> usize` for parity with `rsa::PublicKey`, complementing `modulus_bits`/`modulus`/`exponent` from [rsa-encrypting-key-modulus-and-ctgrind-fixes](/quest/m0/rsa-encrypting-key-modulus-and-ctgrind-fixes.md)).
+  - `rsa::DecryptingKey::from_components(&OaepAlgorithm, &KeyPairComponents<impl AsRef<[u8]>>)` (and `rsa::EncryptingKey::modulus_len(&self) -> usize` for parity with `rsa::PublicKey`, complementing `modulus_bits`/`modulus`/`exponent` from [#3197](https://github.com/kixel-ai/rind/pull/3197)).
 - **ECDSA scalar-only import & symmetric streaming/cloning helpers:**
   - `ecdsa::KeyPair::<S>::from_scalar(&S::ScalarBytes) -> Result<Self, Error>` so scalar-only imports (`OSSL_PKEY_PARAM_PRIV_KEY`, `EC_KEY_set_private_key`) pay one base-point scalar multiplication instead of two.
   - `Clone` on `aead::gcm::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, and `hkdf::Salt<H>` (for `EVP_CIPHER_CTX_copy` / `kdf_dupctx`).
@@ -51,4 +51,3 @@ Non-goals: any breaking change to `rind` 1.0 (`sh/semver.sh` must report zero br
 
 - [Proven C ABI, OpenSSL 3 provider, and BoringSSL drop-in](/quest/m4/c-abi/README.md) - epic whose 1.0 API audit scoped these additive helpers
 - [Add asymmetric, post-quantum, and HPKE APIs to rind-c](/quest/m4/c-abi/rind-c-asymmetric-pq.md) - consumes the RSA/ECDSA/ML-DSA additive APIs
-- [Fix RSA double-parse in rind-aws-lc-rs, verify non-AArch64 ctgrind targets, and minor post-PR polish](/quest/m0/rsa-encrypting-key-modulus-and-ctgrind-fixes.md) - already adds `rsa::EncryptingKey::{modulus_bits, modulus, exponent}`

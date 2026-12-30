@@ -96,6 +96,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
 #bv_witness rind.aarch64.kdf.context_export_spec using discharge_witness_hpke_context_export_spec with [
     rind.aarch64.aapcs64_call.vgsha512]
 #check_witness rind.aarch64.kdf.sealing_step_spec using rind.aarch64.witness.hpke.sealing_step_spec
+#check_witness rind.aarch64.kdf.nonce_counter_new_spec using rind.aarch64.witness.hpke.nonce_counter_new_spec
+#check_witness rind.aarch64.kdf.nonce_counter_next_spec using rind.aarch64.witness.hpke.nonce_counter_next_spec
 #check_witness rind.aarch64.kdf.labeled_derive_seed_spec using rind.aarch64.witness.hpke.labeled_derive_seed_spec
 #bv_witness rind.aarch64.kdf.sender_seal_spec using discharge_witness_hpke_sender_seal_spec with [
     compress_aligned_spec, aapcs64_call.sha1, aapcs64_call.sha256, aapcs64_call.vgchacha20poly1305,

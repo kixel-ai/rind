@@ -7,7 +7,7 @@ Replace the `&'static Algorithm` function-pointer dispatch table on `rind::diges
 - Expose sealed `digest::Algorithm` (`const OUTPUT_LEN: usize`, `type Output: AsRef<[u8]> + Copy`, hidden inner context/ops), `digest::Context<H>`, `digest::Digest<H>` (`#[must_use]`, exact-sized, no `PartialEq`, with `as_bytes(&self) -> &H::Output`), `digest::digest::<H>(data)`, and non-consuming `digest::Context::<H>::fork_finish(&self) -> Digest<H>` (preserving consuming `finish(self)` and `finish_reset(&mut self)` while eliminating `rind-rustls/src/hash.rs`'s 240-byte context clone and shrinking `hash::Context<H>` from 240 B to 112 B).
 - Preserve the `legacy` submodule guard per `docs/architecture.md:25`: `Md5` and `Sha1` live strictly under `rind::digest::legacy`.
 - Retire `DigestDispatch.lean` and `DigestAlgorithm.lean` (and their `check_quote` / `HUMAN_REVIEWED_FOUNDATIONS` shim entries) so Aeneas translates `rind::digest` directly.
-- Unblock [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) immediately once this lands, without waiting on [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) or [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md).
+- Unblock [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) immediately once this lands, without waiting on monomorphic-aead or [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md).
 
 All workspace callers, adapters, tests, benchmarks, `docs/migrating/guide.md`, and digest Lean proofs pass.
 
@@ -15,7 +15,7 @@ Non-goals: keeping `&'static digest::Algorithm` alongside `Context<H>` / `Digest
 
 ## Plan
 
-Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so `rind::digest` runs in parallel with [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) (PR `#2970`) and unblocks [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) directly off `monomorphic-aead`'s critical path.
+Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so `rind::digest` runs in parallel with monomorphic-aead (PR `#2970`) and unblocks [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) directly off `monomorphic-aead`'s critical path.
 
 Decided 2026-12-24 & 2026-12-25 (maintainer, `/quest-plan`):
 - ✅ Replace `&'static Algorithm` with monomorphic typed `digest::Context<H>`, `digest::Digest<H>` (`#[must_use]`, exact-sized, no `PartialEq`), `digest::digest::<H>`, and `digest::Context::<H>::fork_finish(&self)` using shared hash marker enums (`Sha256`, `Sha384`, `Sha512`, `Sha512_256`, `Sha3_256`, `Sha3_384`, `Sha3_512`; `legacy::{Md5, Sha1}`) that `hmac`, `hkdf`, `pbkdf2`, and `ecdsa` reuse.
@@ -42,5 +42,4 @@ Implementation steps:
 
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - builds `hmac::Algorithm: digest::Algorithm` on top of this quest and retires `RawDigest` and `HmacDispatch.lean`
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - binds `ecdsa::Scheme::Hash` to `digest::Algorithm` and `digest::Digest<H>` immediately after this lands
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - sibling monomorphic symmetric API quest running in parallel
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `DigestDispatch` and `DigestAlgorithm`

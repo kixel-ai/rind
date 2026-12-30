@@ -41,7 +41,7 @@ BASES = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
 CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Edwards32", "Der"}
 OWNERS = {
     "aes": {"Aes"},
-    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric", "ChaChaApi"},
+    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric"},
     "hash": BASES | {"Kdf"},
     "sha3": BASES,
     "mlkem": {"MlKem", "XWing"},
@@ -337,7 +337,7 @@ def retranslated(manifests, versions):
         then = {t.name: t for t in extraction.resolve({stem: text for stem, text in before.items() if text is not None}, copies[0] or "")}
     except (Failed, KeyError):
         then = {}
-    return {t.family for name, t in now.items() if then.get(name) != t}
+    return {name for name, t in now.items() if then.get(name) != t}
 
 
 def refuse(path, reason):
@@ -361,11 +361,11 @@ def extraction_owners(relative):
         owners.add("Der")
     if "aes" in groups:
         # Only Aes includes aes_gcm. AesOps shares the x86_aes and
-        # x86_ghash roots with it, and ChaChaApi leaves AES opaque.
+        # x86_ghash roots with it.
         if relative.parts[:2] == ("low", "x86_64") and relative.stem not in {"aes_gcm", "aes_cbc"}:
             owners.add("AesOps")
         if relative.parts[0] != "low":
-            owners |= {"Symmetric", "ChaChaApi"}
+            owners.add("Symmetric")
     return owners
 
 

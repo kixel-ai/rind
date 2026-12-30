@@ -19,11 +19,8 @@ wipes!(
     // Its variants wipe their whole values, leaving only the tag that names
     // the algorithm.
     crate::KeyPair,
-    crate::aead::Key,
+    crate::aead::NonceCounter,
     crate::aead::RandomizedNonceKey,
-    crate::aead::Sealer<'_>,
-    crate::aead::gcm::Key,
-    crate::aead::quic::HeaderProtectionKey,
     crate::agreement::PrivateKey,
     crate::agreement::Scalar,
     crate::agreement::SharedSecret,
@@ -57,6 +54,13 @@ wipes!(
 // Its value wipes itself in its heap block before the block is freed, leaving
 // only the pointer, which is no secret.
 impl<T: ZeroizeOnDrop> ZeroizeOnDrop for crate::Boxed<T> {}
+impl<A: crate::aead::Algorithm> ZeroizeOnDrop for crate::aead::Key<A> {}
+impl<A: crate::aead::Algorithm> ZeroizeOnDrop for crate::aead::Sealer<'_, A> {}
+impl<A: crate::aead::gcm::AesGcmAlgorithm> ZeroizeOnDrop for crate::aead::gcm::Key<A> {}
+impl<A: crate::aead::quic::QuicAlgorithm> ZeroizeOnDrop
+    for crate::aead::quic::HeaderProtectionKey<A>
+{
+}
 impl ZeroizeOnDrop for crate::kem::Message {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}

@@ -239,11 +239,22 @@ entries! {
     drop_ed25519: rind::ed25519::KeyPair;
     drop_ed25519_seed: rind::ed25519::Seed;
     drop_hmac: rind::hmac::Key;
-    drop_aead_key: rind::aead::Key;
+    drop_aead_key_aes_128_gcm: rind::aead::Key<rind::aead::Aes128Gcm>;
+    drop_aead_key_aes_192_gcm: rind::aead::Key<rind::aead::Aes192Gcm>;
+    drop_aead_key_aes_256_gcm: rind::aead::Key<rind::aead::Aes256Gcm>;
+    drop_aead_key_chacha20_poly1305: rind::aead::Key<rind::aead::ChaCha20Poly1305>;
+    drop_aead_nonce_counter: rind::aead::NonceCounter;
     drop_aead_randomized_nonce_key: rind::aead::RandomizedNonceKey;
-    drop_aead_sealer: rind::aead::Sealer<'static>;
-    drop_gcm_key: rind::aead::gcm::Key;
-    drop_quic_header_protection_key: rind::aead::quic::HeaderProtectionKey;
+    drop_aead_sealer_aes_128_gcm: rind::aead::Sealer<'static, rind::aead::Aes128Gcm>;
+    drop_aead_sealer_aes_192_gcm: rind::aead::Sealer<'static, rind::aead::Aes192Gcm>;
+    drop_aead_sealer_aes_256_gcm: rind::aead::Sealer<'static, rind::aead::Aes256Gcm>;
+    drop_aead_sealer_chacha20_poly1305: rind::aead::Sealer<'static, rind::aead::ChaCha20Poly1305>;
+    drop_gcm_key_aes_128_gcm: rind::aead::gcm::Key<rind::aead::Aes128Gcm>;
+    drop_gcm_key_aes_192_gcm: rind::aead::gcm::Key<rind::aead::Aes192Gcm>;
+    drop_gcm_key_aes_256_gcm: rind::aead::gcm::Key<rind::aead::Aes256Gcm>;
+    drop_quic_header_protection_key_aes_128_gcm: rind::aead::quic::HeaderProtectionKey<rind::aead::Aes128Gcm>;
+    drop_quic_header_protection_key_aes_256_gcm: rind::aead::quic::HeaderProtectionKey<rind::aead::Aes256Gcm>;
+    drop_quic_header_protection_key_chacha20_poly1305: rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>;
     drop_agreement_scalar: rind::agreement::Scalar;
     drop_aes: rind::cipher::Aes;
     drop_aes_cbc_decrypting_key: rind::cipher::AesCbcDecryptingKey;
@@ -555,7 +566,7 @@ fn hpke(r: &mut Runner) {
                 "fresh",
                 Recipient::new(suite, &key, &enc, b"info").unwrap(),
             );
-            // A long message makes the state some CPUs keep for long messages.
+            // A context that has run every length's path.
             let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             let mut message = vec![0u8; 16384];
             sender.seal_in_place_append_tag(b"", &mut message).unwrap();
@@ -613,52 +624,65 @@ fn symmetric(r: &mut Runner) {
     ] {
         entry::drop_pbkdf2_secret(r, "-", pbkdf2::Secret::new(algorithm, b"password"));
     }
-    for algorithm in [
-        &aead::AES_128_GCM,
-        &aead::AES_192_GCM,
-        &aead::AES_256_GCM,
-        &aead::CHACHA20_POLY1305,
-    ] {
-        let key = aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
-        entry::drop_aead_key(r, "clone", key.clone());
-        entry::drop_aead_key(r, "fresh", key);
-        // A long message makes the state some CPUs keep for long messages,
-        // which a clone copies into a block of its own.
-        let key = aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
-        let nonce = aead::Nonce::assume_unique_for_key([0; 12]);
-        key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
-            .unwrap();
-        entry::drop_aead_key(r, "long clone", key.clone());
-        entry::drop_aead_key(r, "long", key);
-    }
-    entry::drop_aead_randomized_nonce_key(r, "-", aead::RandomizedNonceKey::new(&[0xffu8; 32]));
-    for algorithm in [&aead::AES_128_GCM, &aead::CHACHA20_POLY1305] {
-        let key: &'static aead::Key = Box::leak(Box::new(
-            aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap(),
-        ));
-        let nonce = aead::Nonce::assume_unique_for_key([0xff; 12]);
-        let mut sealer = aead::Sealer::new(key, nonce, &[0xff; 3]).unwrap();
-        // Unused keystream and a partial block, with SIMD Poly1305 key powers.
-        sealer.update(&mut [0xff; 1045]).unwrap();
-        entry::drop_aead_sealer(r, "-", sealer);
-    }
     use aead::gcm::{self, TagLength};
+    macro_rules! aead {
+        ($($algorithm:ident, $key:ident, $sealer:ident;)*) => {$({
+            let key = aead::Key::<aead::$algorithm>::new(&core::array::from_fn(|_| 0xff));
+            entry::$key(r, "clone", key.clone());
+            entry::$key(r, "fresh", key);
+            // A key that has run the long-message path, and its clone.
+            let key = aead::Key::<aead::$algorithm>::new(&core::array::from_fn(|_| 0xff));
+            let nonce = aead::Nonce::assume_unique_for_key([0; 12]);
+            let _ = key
+                .seal_in_place_separate_tag(nonce, &[], &mut [0u8; 16384])
+                .unwrap();
+            entry::$key(r, "long clone", key.clone());
+            entry::$key(r, "long", key);
+
+            let key: &'static aead::Key<aead::$algorithm> =
+                Box::leak(Box::new(aead::Key::new(&core::array::from_fn(|_| 0xff))));
+            let nonce = aead::Nonce::assume_unique_for_key([0xff; 12]);
+            let mut sealer = aead::Sealer::new(key, nonce, &[&[0xff; 3]]).unwrap();
+            // Unused keystream and a partial block, with SIMD Poly1305 key powers.
+            sealer.update(&mut [0xff; 1045]).unwrap();
+            entry::$sealer(r, "-", sealer);
+        })*};
+    }
+    aead!(
+        Aes128Gcm, drop_aead_key_aes_128_gcm, drop_aead_sealer_aes_128_gcm;
+        Aes192Gcm, drop_aead_key_aes_192_gcm, drop_aead_sealer_aes_192_gcm;
+        Aes256Gcm, drop_aead_key_aes_256_gcm, drop_aead_sealer_aes_256_gcm;
+        ChaCha20Poly1305, drop_aead_key_chacha20_poly1305, drop_aead_sealer_chacha20_poly1305;
+    );
+    entry::drop_aead_randomized_nonce_key(r, "-", aead::RandomizedNonceKey::new(&[0xffu8; 32]));
+    let mut nonces = aead::NonceCounter::new(&[0xff; 12]);
+    nonces.next().unwrap();
+    entry::drop_aead_nonce_counter(r, "-", nonces);
+    macro_rules! gcm {
+        ($($algorithm:ident, $entry:ident;)*) => {$({
+            let key = || {
+                let key = core::array::from_fn(|_| 0xff);
+                gcm::Key::<aead::$algorithm>::new(&key, TagLength::Truncated32)
+            };
+            entry::$entry(r, "fresh", key());
+            let key = key();
+            let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
+            let _ = key
+                .seal_in_place_separate_tag(iv, &[], &mut [0u8; 16384])
+                .unwrap();
+            entry::$entry(r, "long", key);
+        })*};
+    }
+    gcm!(
+        Aes128Gcm, drop_gcm_key_aes_128_gcm;
+        Aes192Gcm, drop_gcm_key_aes_192_gcm;
+        Aes256Gcm, drop_gcm_key_aes_256_gcm;
+    );
     for (algorithm, len) in [
         (&cipher::AES_128, 16),
         (&cipher::AES_192, 24),
         (&cipher::AES_256, 32),
     ] {
-        let key = &[0xffu8; 32][..len];
-        entry::drop_gcm_key(
-            r,
-            "fresh",
-            gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap(),
-        );
-        let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
-        let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
-        key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
-            .unwrap();
-        entry::drop_gcm_key(r, "long", key);
         let key = &[0xffu8; 32][..len];
         entry::drop_aes(r, "-", cipher::Aes::new(algorithm, key).unwrap());
         entry::drop_aes_ctr(r, "-", cipher::AesCtr::new(algorithm, key, 128).unwrap());
@@ -674,18 +698,21 @@ fn symmetric(r: &mut Runner) {
         );
     }
     entry::drop_chacha20(r, "-", cipher::ChaCha20::new(&[0xffu8; 32]));
-    for algorithm in [
-        &aead::quic::AES_128,
-        &aead::quic::AES_256,
-        &aead::quic::CHACHA20,
-    ] {
-        let key = &[0xffu8; 32][..algorithm.key_len()];
-        entry::drop_quic_header_protection_key(
-            r,
-            "-",
-            aead::quic::HeaderProtectionKey::new(algorithm, key).unwrap(),
-        );
+    macro_rules! header_protection {
+        ($($algorithm:ident, $entry:ident;)*) => {$(
+            let key = core::array::from_fn(|_| 0xff);
+            entry::$entry(
+                r,
+                "-",
+                aead::quic::HeaderProtectionKey::<aead::$algorithm>::new(&key),
+            );
+        )*};
     }
+    header_protection!(
+        Aes128Gcm, drop_quic_header_protection_key_aes_128_gcm;
+        Aes256Gcm, drop_quic_header_protection_key_aes_256_gcm;
+        ChaCha20Poly1305, drop_quic_header_protection_key_chacha20_poly1305;
+    );
     for (algorithm, len) in [
         (&key_wrap::AES_128, 16),
         (&key_wrap::AES_192, 24),

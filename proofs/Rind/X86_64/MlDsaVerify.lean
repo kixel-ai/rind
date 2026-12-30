@@ -334,12 +334,10 @@ theorem finish_row_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mi
   have hw1 := w1Row_eq γ hv (wApprox Arow zHat cHat t1i) (fun j => hv[j.val]!) (coeff a6 hcan) (fun _ => rfl)
     (fun j => by rw [coeff_of_nonneg a6 hcan j (h6n j.val j.isLt).1, hrowEq j.val j.isLt])
   rw [hw1] at hw12
-  step with high_bytes_spec _ w12 as ⟨high, hhigh⟩
-  have hbytes := high_holds w12 high _ _ hw12 hhigh
-  step with pack_w1_spec P W1P hW1P packed hpl high (w1Row γ hv (wApprox Arow zHat cHat t1i)) B (by
+  step with pack_w1_spec P W1P hW1P packed hpl w12 (w1Row γ hv (wApprox Arow zHat cHat t1i)) B (by
       rcases hγv with ⟨rfl, h1, h2⟩ | ⟨rfl, h1, h2⟩
-      · exact Or.inl ⟨h1, h2, by simpa using hbytes⟩
-      · exact Or.inr ⟨h1, h2, by simpa using hbytes⟩) as ⟨s3, hs3⟩
+      · exact Or.inl ⟨h1, h2, by simpa using hw12⟩
+      · exact Or.inr ⟨h1, h2, by simpa using hw12⟩) as ⟨s3, hs3⟩
   exact hs3
 
 /-- The rest of a row, from what its source gives: `finish_row` appends the

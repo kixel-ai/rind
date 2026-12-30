@@ -42,11 +42,12 @@ paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/format.sh"]
 run = "sh/dispatch.sh task format"
 
-# admin/structure's passes over rind's source text, which build nothing. The
-# nightly `structure` runs them too, before the module graph.
+# admin/structure's passes over the source text, which the nightly `structure`
+# runs too, before the module graph, and admin/test-scope's check of the test
+# map's files and oracles. They build nothing.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "**/Cargo.toml", "rind*/src/lib.rs", "fuzz/fuzzer/", "admin/panic-lints", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
@@ -327,7 +328,6 @@ paths = [
   "rind/src/low/portable/aes.rs",
   "rind/src/low/posint.rs",
   "rind/src/low/x86_64/aes.rs",
-  "rind/src/low/x86_64/aes_gcm_vg.rs",
   "rind/src/low/x86_64/cpu.rs",
   "rind/src/low/x86_64/ghash.rs",
   "rind/src/low/x86_64/ghash_ssse3_x86_64.rs",
@@ -854,13 +854,13 @@ run = "sh/dispatch.sh task patch"
 # source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "**/Cargo.toml", "rind*/src/lib.rs", "admin/panic-lints", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there
-# breaks them.
+# breaks them. admin/linked-aead checks what one of them links.
 [tests.fixtures]
 tier = "nightly"
 paths = [
@@ -874,6 +874,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/build-cost-fixtures/",
+  "admin/linked-aead",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/fixtures.sh"]
 run = "sh/dispatch.sh task fixtures"

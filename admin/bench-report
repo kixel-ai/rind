@@ -1896,6 +1896,11 @@ def verified_rows():
     return rows
 
 
+def heading_slug(name):
+    """GitHub's anchor for a heading."""
+    return re.sub(r"[^\w -]", "", name.lower()).replace(" ", "-")
+
+
 def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
@@ -1908,7 +1913,8 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     optional = {"id", "arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
     ids = {}
     id_pattern = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-    reserved_ids = {"coverage", "legend", "summary", "operations", "proofs"}
+    # The coverage page's own headings, whose anchors site/src/lib/markdown.ts makes.
+    reserved_ids = {"coverage", "legend", "summary", "operations", "proofs"} | {heading_slug(name) for name, _ in SECTIONS}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{getattr(e, "file", shown_path(path))}: entry {getattr(e, "number", i)}"
@@ -2053,7 +2059,7 @@ def check_link(e, entries, index, tracked, where):
         roots = e.get("theorems", [])
         # A shared entry like MD5 names the targets in its theorem roots.
         arches = {e["arch"]} if "arch" in e else {root.split(".")[1] for root in roots if root.startswith("rind.")}
-        families = {"chachaapi": ".ChaChaApi", "edwards": ".Edwards", "edwards32": ".Edwards32"}
+        families = {"edwards": ".Edwards", "edwards32": ".Edwards32"}
         for arch in sorted(arches & PROOF_DIRS.keys()):
             if PROOF_DIRS[arch] == proof[1]:
                 continue
@@ -4467,6 +4473,7 @@ def report(hosts, tiers, verified, gaps, checks=()):
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
+    slugs = {}
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
         coverage = ""
@@ -4474,6 +4481,8 @@ def report(hosts, tiers, verified, gaps, checks=()):
             slug = e["audit"]["slug"] if "audit" in e else None
             if status_of(e) == "full" and "theorems" in e:
                 slug = audit_slug(e)
+            if slug and slugs.setdefault(slug, e["id"]) != e["id"]:
+                fail(f"{slugs[slug]} and {e['id']} share the audit page /verified/{slug}")
             target = f"/{slug}" if slug else f"#{e['id']}"
             coverage = f" · [Coverage](https://rind.kixel.me/verified{target})"
         modules = e.get("copy", [])

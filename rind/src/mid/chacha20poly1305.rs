@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::chacha20::check_counter;
+use super::util::{sole_part, total_len};
 use crate::Error;
 use crate::low::chacha20::ChaCha20;
 use crate::low::poly1305::Unbounded as Poly1305;
-use crate::low::{self, Entry, ZeroableBorrow, zeroable, zeroise};
+use crate::low::{self, Entry, ct_equal, zeroable, zeroise};
 
 /// A ChaCha20Poly1305 key.
 ///
 /// See [RFC7539](https://datatracker.ietf.org/doc/html/rfc7539).
 #[derive(Clone)]
-pub(crate) struct ChaCha20Poly1305 {
+pub struct ChaCha20Poly1305 {
     key: [u8; 32],
 }
 
@@ -84,12 +85,55 @@ impl ChaCha20Poly1305 {
             Err(Error::DecryptFailed)
         }
     }
+
+    // One part of associated data, or none, runs the one-pass kernels, which
+    // read it from one slice. More run separate passes over ChaCha20 and
+    // Poly1305.
+
+    /// Encrypts as [`Self::encrypt`] does, with associated data in any number
+    /// of parts, also failing with [`Error::WrongLength`] if its total length
+    /// overflows.
+    pub(crate) fn seal(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag_out: &mut [u8; 16],
+    ) -> Result<(), Error> {
+        match sole_part(aad) {
+            Some(aad) => self.encrypt(nonce, aad, cipher_inout, tag_out),
+            None => seal_parts(self, nonce, aad, cipher_inout, tag_out),
+        }
+    }
+
+    /// Decrypts as [`Self::decrypt`] does, with associated data in any number
+    /// of parts, also failing with [`Error::WrongLength`] if its total length
+    /// overflows.
+    pub(crate) fn open(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), Error> {
+        match sole_part(aad) {
+            Some(aad) => self.decrypt(nonce, aad, cipher_inout, tag),
+            None => open_parts(self, nonce, aad, cipher_inout, tag),
+        }
+    }
 }
 
 impl Drop for ChaCha20Poly1305 {
     fn drop(&mut self) {
         zeroise(&mut self.key);
     }
+}
+
+/// Fails with [`Error::WrongLength`] if a message of `len` bytes is past
+/// ChaCha20-Poly1305's limit, or `aad`'s total length overflows.
+pub(crate) fn check_lengths(aad: &[&[u8]], len: usize) -> Result<(), Error> {
+    total_len(aad)?;
+    check_counter(1, len)
 }
 
 /// The most message bytes ChaCha20-Poly1305 seals: its 32-bit block counter
@@ -107,41 +151,10 @@ const GROUP: usize = 64;
 /// A ChaCha20-Poly1305 seal under way, from separate ChaCha20 and Poly1305
 /// passes: the one-pass kernels finish the tag in the same call. The message
 /// so far is encrypted and fed to Poly1305, which holds a partial block.
-pub(crate) struct ChaCha20Poly1305Sealer<'a> {
-    key: ZeroableBorrow<'a, ChaCha20Poly1305>,
-    state: State,
-}
-
-// SAFETY: all zeroes is a valid value: `ZeroableBorrow` is `None`, `Poly1305` is
-// `Zeroable`, and every other field is bytes or an integer.
-zeroable!(unsafe impl Zeroable for ChaCha20Poly1305Sealer<'_>);
-
-impl<'a> ChaCha20Poly1305Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
-    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
-        Self {
-            key: ZeroableBorrow::new(key),
-            state: State::new(key, nonce, aad),
-        }
-    }
-
-    /// Encrypts the next piece of the message in place.
-    ///
-    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
-    /// message would pass 2^38 - 64 bytes.
-    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
-        self.state.update(self.key.get(), inout)
-    }
-
-    /// Pads the message, hashes the lengths, and returns the tag.
-    pub(crate) fn finish(&mut self) -> [u8; 16] {
-        self.state.finish()
-    }
-}
-
-/// Everything a seal holds but its key, which each step takes by argument:
-/// Aeneas translates these steps, but not a borrow held across them.
-struct State {
+///
+/// It holds everything but the key, which each step takes by argument: Aeneas
+/// translates these steps, but not a borrow held across them.
+pub struct State {
     nonce: [u8; 12],
     /// The counter of the next keystream block, which wraps to 0 only once
     /// the message reaches its limit and takes no more blocks.
@@ -154,32 +167,49 @@ struct State {
     len: u64,
 }
 
+// SAFETY: `Poly1305` is `Zeroable`, and every other field is bytes or an
+// integer.
+zeroable!(unsafe impl Zeroable for State);
+
 impl State {
-    fn new(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+    /// Starts sealing a message under `key` and `nonce`, after hashing the
+    /// concatenation of `aad`.
+    ///
+    /// Fails with [`Error::WrongLength`] if `aad`'s total length overflows.
+    pub(crate) fn new(
+        key: &ChaCha20Poly1305,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+    ) -> Result<Self, Error> {
+        let aad_len = total_len(aad)? as u64;
         let _entry = Entry::new_secret();
         // Block 0's first half keys Poly1305.
         let mut poly_key = [0u8; 32];
         chacha20(key, nonce, 0).cipher(&mut poly_key);
         let mut poly = Poly1305::new(&poly_key);
-        poly.add_bytes(aad);
-        add_padding(&mut poly, aad.len() as u64);
+        add_parts(&mut poly, aad, 0, aad.len());
+        add_padding(&mut poly, aad_len);
 
-        Self {
+        Ok(Self {
             nonce: *nonce,
             counter: 1,
             poly,
             block: [0; 64],
-            aad_len: aad.len() as u64,
+            aad_len,
             len: 0,
-        }
+        })
     }
 
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^38 - 64 bytes.
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
         reason = "len % 64 < 64, so 64 - pos does not wrap, and head <= inout.len()"
     )]
-    fn update(&mut self, key: &ChaCha20Poly1305, inout: &mut [u8]) -> Result<(), Error> {
+    pub(crate) fn update(&mut self, key: &ChaCha20Poly1305, inout: &mut [u8]) -> Result<(), Error> {
         let len = match self.len.checked_add(inout.len() as u64) {
             Some(len) if len <= MAX_LEN => len,
             _ => return Err(Error::WrongLength),
@@ -205,17 +235,104 @@ impl State {
         Ok(())
     }
 
-    fn finish(&mut self) -> [u8; 16] {
+    /// Encrypts a whole message in place, as the only piece of a new state:
+    /// the caller has checked its length. One call to the cipher covers it, so
+    /// no keystream is kept for a next piece.
+    fn encrypt(&mut self, key: &ChaCha20Poly1305, inout: &mut [u8]) {
+        chacha20(key, &self.nonce, self.counter).cipher(inout);
+        self.poly.add_bytes(inout);
+        self.len = inout.len() as u64;
+    }
+
+    /// Decrypts a whole message in place, as [`Self::encrypt`] encrypts it.
+    fn decrypt(&mut self, key: &ChaCha20Poly1305, inout: &mut [u8]) {
+        self.poly.add_bytes(inout);
+        chacha20(key, &self.nonce, self.counter).cipher(inout);
+        self.len = inout.len() as u64;
+    }
+
+    /// Pads the message, hashes the lengths, and returns the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
         let _entry = Entry::new_secret();
+        let mut tag = self.tag();
+        low::ct::public_slice(&mut tag);
+        tag
+    }
+
+    /// [`Self::finish`]'s tag, still secret: when opening, it is the tag a
+    /// forger lacks.
+    fn tag(&mut self) -> [u8; 16] {
         add_padding(&mut self.poly, self.len);
         self.poly.add_bytes(&self.aad_len.to_le_bytes());
         self.poly.add_bytes(&self.len.to_le_bytes());
         // A placeholder takes the state's place, so the sealer can still wipe
         // what it holds.
         let poly = core::mem::replace(&mut self.poly, Poly1305::new(&[0; 32]));
-        let mut tag = poly.finish();
-        low::ct::public_slice(&mut tag);
-        tag
+        poly.finish()
+    }
+}
+
+/// Seals a whole message with associated data in any number of parts, and
+/// writes its tag. One part is quicker through [`ChaCha20Poly1305::encrypt`],
+/// whose one-pass kernels read it from one slice.
+///
+/// Fails with [`Error::WrongLength`], leaving `inout` unchanged, as
+/// [`ChaCha20Poly1305::encrypt`] does, or if `aad`'s total length overflows.
+pub(crate) fn seal_parts(
+    key: &ChaCha20Poly1305,
+    nonce: &[u8; 12],
+    aad: &[&[u8]],
+    inout: &mut [u8],
+    tag_out: &mut [u8; 16],
+) -> Result<(), Error> {
+    let _entry = Entry::new_secret();
+    check_counter(1, inout.len())?;
+    let mut state = State::new(key, nonce, aad)?;
+    state.encrypt(key, inout);
+    *tag_out = state.finish();
+    low::ct::public_slice(inout);
+    Ok(())
+}
+
+/// Opens as [`seal_parts`] seals, failing as [`ChaCha20Poly1305::decrypt`]
+/// does, or with [`Error::WrongLength`] if `aad`'s total length overflows.
+pub(crate) fn open_parts(
+    key: &ChaCha20Poly1305,
+    nonce: &[u8; 12],
+    aad: &[&[u8]],
+    inout: &mut [u8],
+    tag: &[u8; 16],
+) -> Result<(), Error> {
+    let _entry = Entry::new_secret();
+    check_counter(1, inout.len())?;
+    let mut state = State::new(key, nonce, aad)?;
+    state.decrypt(key, inout);
+
+    if low::ct::into_public(ct_equal(&state.tag(), tag)) {
+        low::ct::public_slice(inout);
+        Ok(())
+    } else {
+        // avoid unauthenticated plaintext leak
+        inout.fill(0x00);
+        Err(Error::DecryptFailed)
+    }
+}
+
+/// Gives `poly` each of the `n` parts from `i` on.
+///
+/// It recurses by halves, as `total_len` does.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i + n <= parts.len()"
+)]
+fn add_parts(poly: &mut Poly1305, parts: &[&[u8]], i: usize, n: usize) {
+    if n > 1 {
+        let half = n / 2;
+        add_parts(poly, parts, i, half);
+        add_parts(poly, parts, i + half, n - half);
+    } else if n == 1 {
+        poly.add_bytes(parts[i]);
     }
 }
 

@@ -113,6 +113,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.kdf.exporter_export_spec using discharge_witness_hpkeExport with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.context_export_spec using discharge_witness_hpke_context_export_spec with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.sealing_step_spec using rind.x86_64.witness.hpke.sealing_step_spec
+#check_witness rind.x86_64.kdf.nonce_counter_new_spec using rind.x86_64.witness.hpke.nonce_counter_new_spec
+#check_witness rind.x86_64.kdf.nonce_counter_next_spec using rind.x86_64.witness.hpke.nonce_counter_next_spec
 #check_witness rind.x86_64.kdf.labeled_derive_seed_spec using rind.x86_64.witness.hpke.labeled_derive_seed_spec
 #check_witness rind.x86_64.kdf.sender_seal_spec using discharge_witness_hpke_sender_seal_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
@@ -415,8 +417,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
     mlkem_unpack_generated,
     sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_encaps_ffi,
-    vg_mlkem768_encaps_h_ffi]
+    sysv_x86_64_call.vgmlkem]
 #check_witness rind.x86_64.setup.recipient_result using discharge_witness_hpke_recipient_result with [sysv_x86_64_call.keccak,
   sysv_x86_64_call.vghmac,
   mlkem_basemul_k2_generated,
@@ -435,7 +436,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   mlkem_unpack_generated,
   sha3_keccak4_f1600_spec_generated,
   sha3_keccak_f1600_spec_generated,
-  vg_mlkem768_decaps_ffi, sysv_x86_64_call.compare]
+  sysv_x86_64_call.vgmlkem, sysv_x86_64_call.compare]
 #check_witness rind.x86_64.HpkeHacl.sender_x25519 using rind.x86_64.witness.hpke.sender_x25519
 #check_witness rind.x86_64.HpkeHacl.recipient_x25519 using rind.x86_64.witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
   curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
@@ -604,7 +605,6 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   curve25519_x25519base_spec_generated,
   mlkem_tobytes_generated,
   mlkem_tomont_generated,
-  vg_mlkem768_keygen_ffi,
   vg_x25519_base_ffi]
 #check_witness rind.x86_64.constructors.parse using rind.x86_64.witness.hpke.parse
 #check_witness rind.x86_64.constructors.from_bytes using rind.x86_64.witness.hpke.from_bytes with [
@@ -677,12 +677,10 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.constructors.mlkem_decap_result using rind.x86_64.witness.hpke.mlkem_decap_result
 #check_witness rind.x86_64.constructors.xwing_encap_result using rind.x86_64.witness.hpke.xwing_encap_result with [
     mlkem_tobytes_generated,
-    mlkem_tomont_generated,
-    vg_mlkem768_keygen_ffi]
+    mlkem_tomont_generated]
 #check_witness rind.x86_64.constructors.xwing_decap using rind.x86_64.witness.hpke.xwing_decap with [
     curve25519_x25519base_alt_spec_generated,
     curve25519_x25519base_spec_generated,
     mlkem_tobytes_generated,
     mlkem_tomont_generated,
-    vg_mlkem768_keygen_ffi,
     vg_x25519_base_ffi]

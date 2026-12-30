@@ -24,6 +24,12 @@ impl Aes {
         Ok(Self(expand_key(key)))
     }
 
+    /// Expands `key`, which the caller has checked is 16, 24, or 32 bytes.
+    pub(crate) fn expand(key: &[u8]) -> Self {
+        let _entry = Entry::new_secret();
+        Self(expand_key(key))
+    }
+
     /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         self.0.key_len()

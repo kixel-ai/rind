@@ -289,12 +289,12 @@ def EncapsAs (EkHolds : MlEncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.Encap
 /-! ## Key generation -/
 
 /-- `key`, with the encapsulation key `ek` it came with, is
-`expandDecapsulationKey(sk)`: their ML-KEM-768 keys hold `(pk_M, sk_M)`, X25519's scalar is `sk_X`, and it keeps `pk_X`. -/
+`expandDecapsulationKey(sk)`: their ML-KEM-768 keys hold `(pk_M, sk_M)`, X25519's scalar is `sk_X`, and `ek` keeps `pk_X`. -/
 def Expands (Xb : ℕ → ℕ) (DkHolds : MlDecapKey → MlEncapKey → 𝔹 1184 → 𝔹 2400 → Prop) (key : mid.xwing.DecapKey)
     (ek : mid.xwing.EncapKey) (sk : 𝔹 32) : Prop :=
   DkHolds key.mlkem ek.mlkem (expandDecapsulationKey Xb sk).pkM (expandDecapsulationKey Xb sk).skM ∧
     wordsNat key.x.val = numLE (expandDecapsulationKey Xb sk).skX ∧
-    arr key.pk_x = (expandDecapsulationKey Xb sk).pkX
+    arr ek.pk_x = (expandDecapsulationKey Xb sk).pkX
 
 /-- `from_seed` draws `expanded(sk)`, SHAKE256's 96 bytes of the seed: ML-KEM-768's
 key generation takes the first 64, and X25519's scalar is the rest. The
@@ -318,7 +318,7 @@ theorem from_seed_eq (h : Runs) (h3 : RunsSha3) (seed : Std.Array U8 32#usize) :
           (core.slice.index.SliceIndexRangeFromUsizeSlice U8)) (set_head head)
           { start := mid.xwing.MLKEM_KEY_LEN }
         let tail ← core.slice.Slice.copy_from_slice core.marker.CopyU8 tail pk_x.to_slice
-        ok ({ x, pk_x, mlkem }, { bytes := set_tail tail, pk_x, mlkem := pk_m })) := by
+        ok ({ x, mlkem }, { bytes := set_tail tail, pk_x, mlkem := pk_m })) := by
   obtain ⟨e, he⟩ := h.1
   have hR : 0 < (136#usize).val ∧ (136#usize).val ≤ 200 := by decide
   obtain ⟨sp, enew, hsp⟩ := returned (sponge_new_spec 136#usize (by decide) 31#u8)
@@ -689,7 +689,7 @@ theorem decaps_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
   step with hd _ _ _ _ _ _ hdk hct as ⟨ssm, hssm⟩
   step with public_from_array_spec h _ as ⟨peer, hpeer⟩
   step with diffie_hellman_unchecked_spec h hi key.x peer as ⟨ssx, hssx⟩
-  step with combiner_spec h3 ssm ssx _ key.pk_x as ⟨ss, hss⟩
+  step with combiner_spec h3 ssm ssx _ ek.pk_x as ⟨ss, hss⟩
   have hctm : toVec 1088 cm.val hcml = slice (arr c.bytes) 0 1088 := by
     apply vec_eq
     rw [slice_toList, arr_toList, toVec_toList, hcm]

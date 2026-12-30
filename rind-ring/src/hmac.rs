@@ -77,7 +77,9 @@ impl Key {
         rng: &dyn rand::SecureRandom,
     ) -> Result<Self, error::Unspecified> {
         let mut key = [0u8; digest::MAX_OUTPUT_LEN];
-        let key = &mut key[..algorithm.digest.output_len()];
+        let key = key
+            .get_mut(..algorithm.digest.output_len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN");
         rng.fill(key)?;
         Ok(Self::new(algorithm, key))
     }
@@ -108,7 +110,9 @@ impl From<hkdf::Okm<'_, Algorithm>> for Key {
     fn from(okm: hkdf::Okm<'_, Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; digest::MAX_OUTPUT_LEN];
-        let key = &mut key[..algorithm.digest.output_len()];
+        let key = key
+            .get_mut(..algorithm.digest.output_len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN");
         okm.fill_exact(key);
         Self::new(algorithm, key)
     }

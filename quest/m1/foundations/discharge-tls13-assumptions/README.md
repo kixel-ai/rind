@@ -14,13 +14,13 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
 
 Checked baseline: these TLS 1.3 rows report zero open assumptions and need no child quest — `x25519-ecdh` (all backends), `ed25519-{sign,verify}` (all backends), `p256-ecdh` and `p384-ecdh` (`x86_64`, `aarch64`, `armv7`), `aes*-gcm-sealer*` (`aarch64`), `sha256/*`/`hmac-sha256/*` (`armv7`), `sha256/*`/`sha512/*`/`hmac-*`/`hkdf-*` (`portable`), and `rsa2048-load-{spki,pkcs8}` / `rsa2048-*-sign` (`x86_64`) and `rsa2048-*-verify` / `rsa2048-load-spki` (`armv7`). The child quests cover the rest.
 
-[aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) closed two families an earlier baseline listed as clean: `aes*-gcm/*` and `aes*-gcm-open/*` on `aarch64` and `armv7` (open on `KeyReady`, through `aes_gcm_seal_append_tag`), and `chacha20poly1305/*` (open on `Seals` and `Opens`, or armv7's `JointInputs`). Only x86_64's AES-GCM rows are still open, which that quest keeps. The `chacha20poly1305/*` row for macOS on CPUs with SSSE3 but no SSE4.1 was `partial`, since the SSSE3 routine's proof covered only the Linux object, until `admin/apple-bytes` found Apple's copy the same.
+[aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) closed two families an earlier baseline listed as clean: `aes*-gcm/*` and `aes*-gcm-open/*` on `aarch64` and `armv7` (open on `KeyReady`, through `aes_gcm_seal_append_tag`), and `chacha20poly1305/*` (open on `Seals` and `Opens`, or armv7's `JointInputs`, since retired). Only x86_64's AES-GCM rows are still open, which that quest keeps. The `chacha20poly1305/*` row for macOS on CPUs with SSSE3 but no SSE4.1 was `partial`, since the SSSE3 routine's proof covered only the Linux object, until `admin/apple-bytes` found Apple's copy the same.
 
 Apply discharges across every TLS 1.3 family in strict order of preference:
 1. **Compose in Lean**: pin a closed theorem with the assumption already supplied so Lean's kernel checks the match (precedent: `rsaPrecomputeRuns` and `rsaPrecomputeClosed` in `proofs/Rind/Aarch64/VgRsaAudit.lean:21`, keeping VG proofs in audit modules per `admin/prove:5622`).
 2. **Pin the constructor theorem** that establishes a key or state invariant.
 3. **Reduce CPU-only assumptions** to reviewed `ENVIRONMENT` checks in `admin/lean_foundations.py` (never listing claims about code or bypassing non-Linux target guards; any non-upstream Lean definitions referenced by `ENVIRONMENT`/`INPUT_PRECONDITIONS` in a `✓` statement closure are hash-pinned in `HUMAN_REVIEWED_FOUNDATIONS`).
-4. **Use `INPUT_PRECONDITIONS`** only for documented caller limits (such as armv7's `JointInputs`), preserving `#2494`'s refusal of code claims there.
+4. **Use `INPUT_PRECONDITIONS`** only for documented caller limits (none remain), preserving `#2494`'s refusal of code claims there.
 
 Once every child quest merges, this final PR:
 - Confirms from main's nightly Lean run that zero open assumptions remain on any pinned theorem behind a TLS 1.3 primitive row in `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.

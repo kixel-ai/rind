@@ -30,7 +30,7 @@ instance : Fixed low.x86_64.aes.AesKey256 := .fields (fun x => (x.round_keys, x.
 @[simp] theorem size_AesKey256 : Fixed.size low.x86_64.aes.AesKey256 = 244 := rfl
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
-def vaesDecrypt128Call (key : low.x86_64.aes.AesKey128) (token : low.x86_64.cpu.HaveVaesForAesCbc)
+def vaesDecrypt128Call (key : low.x86_64.aes.AesKey128) (token : low.x86_64.cpu.HaveVaesForAes)
     (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hblocks : 16 * blocks.length < 2 ^ 63) :=
   CallDesc.callWith (β := Std.Array U8 16#usize × Slice (Std.Array U8 16#usize) × Vector (BitVec 8) 2176)
@@ -47,7 +47,7 @@ def vaesDecrypt128Call (key : low.x86_64.aes.AesKey128) (token : low.x86_64.cpu.
     (fun out (_ : Unit) => (out.1, out.2.1))
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
-def vaesDecrypt192Call (key : low.x86_64.aes.AesKey192) (token : low.x86_64.cpu.HaveVaesForAesCbc)
+def vaesDecrypt192Call (key : low.x86_64.aes.AesKey192) (token : low.x86_64.cpu.HaveVaesForAes)
     (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hblocks : 16 * blocks.length < 2 ^ 63) :=
   CallDesc.callWith (β := Std.Array U8 16#usize × Slice (Std.Array U8 16#usize) × Vector (BitVec 8) 2176)
@@ -64,7 +64,7 @@ def vaesDecrypt192Call (key : low.x86_64.aes.AesKey192) (token : low.x86_64.cpu.
     (fun out (_ : Unit) => (out.1, out.2.1))
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
-def vaesDecrypt256Call (key : low.x86_64.aes.AesKey256) (token : low.x86_64.cpu.HaveVaesForAesCbc)
+def vaesDecrypt256Call (key : low.x86_64.aes.AesKey256) (token : low.x86_64.cpu.HaveVaesForAes)
     (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hblocks : 16 * blocks.length < 2 ^ 63) :=
   CallDesc.callWith (β := Std.Array U8 16#usize × Slice (Std.Array U8 16#usize) × Vector (BitVec 8) 2176)

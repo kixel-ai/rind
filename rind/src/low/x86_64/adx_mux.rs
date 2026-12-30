@@ -5,13 +5,14 @@
 //! Ed25519 verification uses the generic Straus loop over s2n-bignum's proven
 //! point routines on every CPU. With
 //! AVX-512 IFMA, X25519 runs pyca/verified-garbage's routines,
-//! `super::curve25519_ifma`, and with AVX-IFMA alone their re-encoding,
-//! `super::curve25519_avx_ifma`.
+//! `super::curve25519_ifma`, and with AVX-IFMA alone its exchange re-encoded,
+//! `super::curve25519_avx_ifma`, which no Intel Mac has.
 //!
 //! The Karatsuba multipliers and `bignum_emontredc_8n` have no `_alt` twin;
 //! `super::mont` picks RSA's multiplication instead.
 
 use super::cpu::HaveBmi2Adx;
+#[cfg(not(target_vendor = "apple"))]
 use super::curve25519_avx_ifma::Curve25519AvxIfma;
 use super::curve25519_ifma::Curve25519Ifma;
 
@@ -71,11 +72,16 @@ mux! {
 pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
     match Curve25519Ifma::check() {
         Some(ifma) => ifma.x25519(res, scalar, point),
-        None => match (Curve25519AvxIfma::check(), HaveBmi2Adx::check()) {
-            (Some(avx_ifma), _) => avx_ifma.x25519(res, scalar, point),
-            (None, Some(_)) => super::curve25519_x25519::curve25519_x25519(res, scalar, point),
-            (None, None) => super::curve25519_x25519_alt::curve25519_x25519_alt(res, scalar, point),
-        },
+        None => {
+            #[cfg(not(target_vendor = "apple"))]
+            if let Some(avx_ifma) = Curve25519AvxIfma::check() {
+                return avx_ifma.x25519(res, scalar, point);
+            }
+            match HaveBmi2Adx::check() {
+                Some(_) => super::curve25519_x25519::curve25519_x25519(res, scalar, point),
+                None => super::curve25519_x25519_alt::curve25519_x25519_alt(res, scalar, point),
+            }
+        }
     }
 }
 

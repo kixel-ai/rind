@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.AesCtr128
+public import Rind.Armv7.AesQuic
 @[expose] public section
 open rind.armv7.aes rind.armv7.symmetric
 
@@ -189,14 +190,18 @@ theorem armParts (h : Crypto) : hypotheses_of% arm_partsFor := by
     show (16 * q + m) / 16 = q by omega, show (16 * q + m) % 16 = m by omega]
 
 theorem newKey (h : RunsAes) : hypotheses_of% aes_new :=
-  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
+  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, trivial⟩
 
 theorem cipherBlock (he : Entry) (h : Crypto) : hypotheses_of% aes_encrypt_block := by
   obtain ⟨k, hk⟩ := hwKey h
   exact ⟨he, .AES_128, key, .Hw k, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
 
 theorem headerNew (h : RunsAes) : hypotheses_of% aes_header_new :=
-  ⟨h, .AES_128, aead.quic.AES_128, .inl ⟨rfl, rfl⟩, bytes, trivial⟩
+  ⟨h, false, Array.repeat 16#usize 0#u8, trivial⟩
+
+theorem headerMask (he : Entry) (h : Crypto) : hypotheses_of% aes_header_mask := by
+  obtain ⟨k, hk⟩ := hwKey h
+  exact ⟨.AES_128, he, false, key, .Hw k, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
 
 theorem modeNew (h : CpuChecked) : hypotheses_of% mode_key_new :=
   ⟨.AES_128, bytes, valid, h, trivial⟩
@@ -235,10 +240,10 @@ theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
 /-! The cipher API. -/
 
 theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
-  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, 32#u8, trivial⟩
+  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, 32#u8, trivial⟩
 
 theorem cbcNew (h : RunsAes) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
-  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
+  ⟨h, .AES_128, { key_len := 16#usize }, rfl, bytes, trivial⟩
 
 theorem ctrApi (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨k, hk⟩ := hwKey h

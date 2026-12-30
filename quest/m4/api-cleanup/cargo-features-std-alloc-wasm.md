@@ -21,7 +21,6 @@ Implementation steps:
 1. **Explicit `alloc` feature & adapter forwarding (`rind/Cargo.toml`, `rind/src/`, adapters):**
    - Add `alloc` to `[features]` and `default` in `rind/Cargo.toml`, as `alloc = []`. Keep `ml-dsa = ["alloc"]`.
    - Gate `extern crate alloc;` in `rind/src/lib.rs` and every heap-requiring public module/type on `#[cfg(feature = "alloc")]`: `Boxed`, `encoding::{Pkcs8, Spki}`, `rind::KeyPair`, `rsa`, `ml_dsa`, `kem`, and `hpke` (or its heap-allocating parts).
-   - Provide a no-alloc fallback for the AVX-512 `Box`-allocated VG prepared table in `rind/src/low/x86_64/aes_gcm_vg.rs` when `!alloc` (falling back to the stack AES-GCM kernels).
    - Update adapter `rind` dependencies explicitly:
      - `rind-ring`: `rind = { ..., default-features = false }`, `alloc = ["rind/alloc"]`, removing `extern crate alloc;` when `not(feature = "alloc")` to match upstream `ring`.
      - `rind-rustls`, `rind-aws-lc-rs`: `rind = { ..., default-features = false, features = ["alloc", "ml-dsa"] }`.

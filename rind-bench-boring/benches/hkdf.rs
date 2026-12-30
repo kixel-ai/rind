@@ -76,11 +76,10 @@ macro_rules! rows {
                     let tag = key(&prk).seal(&[0; 12], b"", &mut buf);
                     let mut expected = [0; 32];
                     let expected_tag =
-                        rind::aead::Key::new(&rind::aead::AES_256_GCM, &expand::boringssl(&prk))
-                            .unwrap()
+                        rind::aead::Key::<rind::aead::Aes256Gcm>::new(&expand::boringssl(&prk))
                             .seal_in_place_separate_tag(
                                 rind::aead::Nonce::assume_unique_for_key([0; 12]),
-                                b"",
+                                &[],
                                 &mut expected,
                             )
                             .unwrap();

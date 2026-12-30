@@ -27,57 +27,16 @@ def Holds (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (W : ℕ) 
 theorem testBit_small (x k i : ℕ) (hx : x < 2 ^ k) (hi : k ≤ i) : x.testBit i = false :=
   Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by norm_num) hi))
 
-abbrev High := Std.Array U8 256#usize
-
-/-- The same coefficients in the byte rows used for packing and hints. -/
-def HighHolds (a : High) (w : Vector ℕ 256) (W : ℕ) : Prop :=
-  ∀ j < 256, (a.val[j]!).bv = BitVec.ofNat 8 (w[j]!) ∧ w[j]! < 2 ^ W
-
-theorem high_bytes_spec (row : High) (a : Coeffs) :
-    mid.mldsa.high_bytes row a ⦃ out => ∀ j < 256,
-      (out.val[j]!).bv = (a.val[j]!).bv.signExtend 8 ⦄ := by
-  unfold mid.mldsa.high_bytes mid.mldsa.high_bytes_loop
-  apply range_loop' (σ := High × Coeffs) 256
-    (fun t s => s.2 = a ∧ ∀ j < t, (s.1.val[j]!).bv = (a.val[j]!).bv.signExtend 8)
-    _ _ _ _ (row, a) (by simp [mid.mldsa.N]) (by simp) ⟨rfl, by simp⟩
-  rintro it ⟨r, a'⟩ he hs ⟨rfl, hinv⟩
-  unfold mid.mldsa.high_bytes_loop.body
-  step as ⟨o, it1, ho, he1⟩
-  split_ifs at ho with hlt
-  · obtain ⟨rfl, hst⟩ := ho
-    step*
-    refine ⟨by rw [he1]; exact he, hst, by omega, fun j hj => ?_⟩
-    rw [a1_post, Std.Array.set_val_eq, list_set_getElem! _ _ _ (by simp; omega)]
-    split
-    · subst j
-      rw [i1_post, i_post, ← getElem!_pos]
-      exact IScalar.hcast_bv_eq _ _
-    · exact hinv j (by omega)
-  · obtain ⟨rfl, hst⟩ := ho
-    simp only [WP.spec_ok]
-    exact fun j hj => hinv j (by omega)
-
-theorem high_holds (a : Coeffs) (r : High) (w : Vector ℕ 256) (W : ℕ)
-    (ha : Holds a w W) (hr : ∀ j < 256, (r.val[j]!).bv = (a.val[j]!).bv.signExtend 8) :
-    HighHolds r w W := by
-  intro j hj
-  refine ⟨?_, (ha j hj).2⟩
-  rw [hr j hj, (ha j hj).1]
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_ofNat, hi, show i < 32 by omega,
-    decide_true, ite_true, Bool.true_and]
-
-/-- One output byte takes `t` bits starting at bit `s` of the first byte,
-then the low bits of the second. -/
-theorem high_byte (w0 w1 s t : ℕ) (hs : s + t ≤ 8) (h0 : w0 < 2 ^ (s + t)) (b : ℕ) (hb : b < 8) :
-    ((BitVec.ofNat 8 w0 >>> s) ||| (BitVec.ofNat 8 w1) <<< t).getLsbD b =
-      if b < t then w0.testBit (b + s) else w1.testBit (b - t) := by
-  simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ofNat,
-    BitVec.getLsbD_ushiftRight, hb, decide_true, Bool.true_and, show b - t < 8 by omega]
-  by_cases h : b < t
-  · simp [h, show s + b < 8 by omega, Nat.add_comm b s]
-  · simp [h, Nat.add_comm s b, testBit_small w0 (s + t) (b + s) h0 (by omega)]
+/-- A byte of `pack_w1`: the `t` low bits of `w0`, then `w1`'s. -/
+theorem byte_lo (w0 w1 t : ℕ) (ht : t ≤ 8) (h0 : w0 < 2 ^ t) (b : ℕ) (hb : b < 8) :
+    (((BitVec.ofNat 32 w0) ||| (BitVec.ofNat 32 w1) <<< t).signExtend 8).getLsbD b =
+      if b < t then w0.testBit b else w1.testBit (b - t) := by
+  have h32 : b < 32 := by omega
+  simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ofNat,
+    h32, hb, decide_true, ite_true, Bool.true_and, show b - t < 32 by omega]
+  by_cases h4 : b < t
+  · simp [h4]
+  · simp [h4, testBit_small w0 t b h0 (by omega)]
 
 /-- A byte of `pack_w1_88`: `w0`'s bits from `s` on, `t` of them, then `w1`'s. -/
 theorem byte_mid (w0 w1 s t : ℕ) (ht : t ≤ 8) (hs : s ≤ 24) (h0 : w0 < 2 ^ (s + t)) (b : ℕ) (hb : b < 8) :
@@ -91,45 +50,48 @@ theorem byte_mid (w0 w1 s t : ℕ) (ht : t ≤ 8) (hs : s ≤ 24) (h0 : w0 < 2 ^
   · simp [h4, Nat.add_comm s b]
   · simp [h4, Nat.add_comm s b, testBit_small w0 (s + t) (b + s) h0 (by omega)]
 
-theorem pack_w1_32_loop_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 4)
+theorem pack_w1_32_loop_spec (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (ha : Holds a w 4)
     (iter : core.ops.range.Range Usize) (r : Std.Array U8 128#usize) (he : iter.end.val = 128)
     (hs : iter.start.val = 0) :
     mid.mldsa.pack_w1_32_loop iter a r ⦃ out => ∀ p < 128, ∀ b < 8,
       (out.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 4]!).testBit ((8 * p + b) % 4) ⦄ := by
   unfold mid.mldsa.pack_w1_32_loop
-  apply range_loop (σ := Std.Array U8 128#usize) 128
-    (fun t s => ∀ p < t, ∀ b < 8,
-      (s.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 4]!).testBit ((8 * p + b) % 4)) _ _ iter r he (by omega)
-    (by rw [hs]; intro p hp; omega)
-  intro it r' he' hs' hinv
+  apply range_loop' (σ := low.generic.mldsa_poly.MldsaPoly × Std.Array U8 128#usize) 128
+    (fun t s => s.1 = a ∧ ∀ p < t, ∀ b < 8,
+      (s.2.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 4]!).testBit ((8 * p + b) % 4)) _
+    (fun x => mid.mldsa.pack_w1_32_loop.body x.1 x.2.1 x.2.2) _ iter (a, r) he (by omega)
+    ⟨rfl, by rw [hs]; intro p hp; omega⟩
+  rintro it ⟨a', r'⟩ he' hs' ⟨rfl, hinv⟩
   unfold mid.mldsa.pack_w1_32_loop.body
   step as ⟨o', it1, ho, he1⟩
   split_ifs at ho with hlt
   · obtain ⟨rfl, hst⟩ := ho
     step*
+    simp only at ha
     refine ⟨by rw [he1]; exact he', hst, by omega, fun p hp b hb => ?_⟩
     rw [hst] at hp
-    have hl : a.val.length = 256 := by simp
-    have h2 : i2.bv = BitVec.ofNat 8 (w[2 * it.start.val]!) := by
-      rw [i2_post, ← getElem!_pos a.val i1.val (by omega), i1_post]
+    have hl : a'.val.length = 256 := by simp
+    have h2 : i2.bv = BitVec.ofNat 32 (w[2 * it.start.val]!) := by
+      rw [i2_post, ← getElem!_pos a'.val i1.val (by omega), i1_post]
       exact (ha _ (by omega)).1
-    have h4 : i4.bv = BitVec.ofNat 8 (w[2 * it.start.val + 1]!) := by
-      rw [i4_post, ← getElem!_pos a.val i3.val (by omega), i3_post, i1_post]
+    have h4 : i4.bv = BitVec.ofNat 32 (w[2 * it.start.val + 1]!) := by
+      rw [i4_post, ← getElem!_pos a'.val i3.val (by omega), i3_post, i1_post]
       exact (ha _ (by omega)).1
     rw [a1_post, Std.Array.set_val_eq]
     by_cases hpi : p = it.start.val
-    · rw [hpi, getElem!_set_self _ _ _ (by simp; omega)]
+    · rw [hpi, getElem!_set_self _ _ _ (by simp; omega), i7_post,
+        show U8.bv (IScalar.hcast UScalarTy.U8 i6) = (I32.bv i6).signExtend 8 from IScalar.hcast_bv_eq _ _]
       have q6 : i6.bv = i2.bv ||| i5.bv := i6_post1
       have q5 : i5.bv = i4.bv <<< 4 := i5_post1
       rw [q6, q5, h2, h4]
-      rw [show ((BitVec.ofNat 8 (w[2 * it.start.val]!)) ||| (BitVec.ofNat 8 (w[2 * it.start.val + 1]!)) <<< 4).getLsbD b = _ from
-        high_byte _ _ 0 4 (by omega) (ha _ (by omega)).2 b hb]
+      rw [byte_lo _ _ 4 (by omega) (ha _ (by omega)).2 b hb]
       split_ifs with hb4
       · rw [show (8 * it.start.val + b) / 4 = 2 * it.start.val by omega,
-          show (8 * it.start.val + b) % 4 = b by omega, Nat.add_zero]
+          show (8 * it.start.val + b) % 4 = b by omega]
       · rw [show (8 * it.start.val + b) / 4 = 2 * it.start.val + 1 by omega,
           show (8 * it.start.val + b) % 4 = b - 4 by omega]
     · rw [getElem!_set_ne _ _ _ _ (Ne.symm hpi)]
+      simp only at hinv
       exact hinv p (by omega) b hb
   · obtain ⟨rfl, hst⟩ := ho
     simp only [WP.spec_ok]
@@ -137,29 +99,31 @@ theorem pack_w1_32_loop_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w
     rw [this] at hinv
     exact hinv
 
-theorem pack_w1_88_loop_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 6)
+theorem pack_w1_88_loop_spec (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (ha : Holds a w 6)
     (iter : core.ops.range.Range Usize) (r : Std.Array U8 192#usize) (he : iter.end.val = 64)
     (hs : iter.start.val = 0) :
     mid.mldsa.pack_w1_88_loop iter a r ⦃ out => ∀ p < 192, ∀ b < 8,
       (out.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 6]!).testBit ((8 * p + b) % 6) ⦄ := by
   unfold mid.mldsa.pack_w1_88_loop
-  apply range_loop (σ := Std.Array U8 192#usize) 64
-    (fun t s => ∀ p < 3 * t, ∀ b < 8,
-      (s.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 6]!).testBit ((8 * p + b) % 6)) _ _ iter r he (by omega)
-    (by rw [hs]; intro p hp; omega)
-  intro it r' he' hs' hinv
+  apply range_loop' (σ := low.generic.mldsa_poly.MldsaPoly × Std.Array U8 192#usize) 64
+    (fun t s => s.1 = a ∧ ∀ p < 3 * t, ∀ b < 8,
+      (s.2.val[p]!).bv.getLsbD b = (w[(8 * p + b) / 6]!).testBit ((8 * p + b) % 6)) _
+    (fun x => mid.mldsa.pack_w1_88_loop.body x.1 x.2.1 x.2.2) _ iter (a, r) he (by omega)
+    ⟨rfl, by rw [hs]; intro p hp; omega⟩
+  rintro it ⟨a', r'⟩ he' hs' ⟨rfl, hinv⟩
   unfold mid.mldsa.pack_w1_88_loop.body
   step as ⟨o', it1, ho, he1⟩
   split_ifs at ho with hlt
   · obtain ⟨rfl, hst⟩ := ho
     step*
+    simp only at ha hinv
     refine ⟨by rw [he1]; exact he', hst, by omega, fun p hp b hb => ?_⟩
     rw [hst] at hp
-    have hl : a.val.length = 256 := by simp
-    have hc : ∀ (x : U8) (j : Usize) (hj : j.val < a.val.length), x = a.val[j.val] → j.val < 256 →
-        x.bv = BitVec.ofNat 8 (w[j.val]!) := by
+    have hl : a'.val.length = 256 := by simp
+    have hc : ∀ (x : I32) (j : Usize) (hj : j.val < a'.val.length), x = a'.val[j.val] → j.val < 256 →
+        x.bv = BitVec.ofNat 32 (w[j.val]!) := by
       intro x j hj hx hj'
-      rw [hx, ← getElem!_pos a.val j.val hj]
+      rw [hx, ← getElem!_pos a'.val j.val hj]
       exact (ha _ hj').1
     have h2 := hc i2 i1 _ i2_post (by omega)
     have h4 := hc i4 i3 _ i4_post (by omega)
@@ -171,30 +135,36 @@ theorem pack_w1_88_loop_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w
     rw [i7_post, i1_post] at h8
     have e9 : i9 = i2 := by rw [i9_post]; rfl
     have e10 : i10 = i4 := by rw [i10_post]; rfl
-    have e15 : i15 = i6 := by rw [i15_post]; rfl
-    have e20 : i20 = i8 := by rw [i20_post]; rfl
-    have k0 : (U8.bv i13).getLsbD b = if b < 6 then (w[4 * it.start.val]!).testBit b
+    have e16 : i16 = i6 := by rw [i16_post]; rfl
+    have e22 : i22 = i8 := by rw [i22_post]; rfl
+    have k0 : (U8.bv i14).getLsbD b = if b < 6 then (w[4 * it.start.val]!).testBit b
         else (w[4 * it.start.val + 1]!).testBit (b - 6) := by
-      have q13 : i13.bv = i9.bv ||| i11.bv := i13_post1
+      rw [i14_post, show U8.bv (IScalar.hcast UScalarTy.U8 i12) = (I32.bv i12).signExtend 8 from
+        IScalar.hcast_bv_eq _ _]
+      have q12 : i12.bv = i9.bv ||| i11.bv := i12_post1
       have q11 : i11.bv = i10.bv <<< 6 := i11_post1
-      rw [q13, q11, e9, e10, h2, h4]
-      exact high_byte _ _ 0 6 (by omega) (ha _ (by omega)).2 b hb
-    have k1 : (U8.bv i18).getLsbD b = if b < 4 then (w[4 * it.start.val + 1]!).testBit (b + 2)
+      rw [q12, q11, e9, e10, h2, h4]
+      exact byte_lo _ _ 6 (by omega) (ha _ (by omega)).2 b hb
+    have k1 : (U8.bv i20).getLsbD b = if b < 4 then (w[4 * it.start.val + 1]!).testBit (b + 2)
         else (w[4 * it.start.val + 2]!).testBit (b - 4) := by
-      have q18 : i18.bv = i14.bv ||| i16.bv := i18_post1
-      have q14 : i14.bv = i10.bv >>> 2 := i14_post1
-      have q16 : i16.bv = i15.bv <<< 4 := i16_post1
-      rw [q18, q14, q16, e10, e15, h4, h6]
-      exact high_byte _ _ 2 4 (by omega) (ha _ (by omega)).2 b hb
-    have k2 : (U8.bv i23).getLsbD b = if b < 2 then (w[4 * it.start.val + 2]!).testBit (b + 4)
+      rw [i20_post, show U8.bv (IScalar.hcast UScalarTy.U8 i18) = (I32.bv i18).signExtend 8 from
+        IScalar.hcast_bv_eq _ _]
+      have q18 : i18.bv = i15.bv ||| i17.bv := i18_post1
+      have q15 : i15.bv = i10.bv.sshiftRight 2 := i15_post1
+      have q17 : i17.bv = i16.bv <<< 4 := i17_post1
+      rw [q18, q15, q17, e10, e16, h4, h6]
+      exact byte_mid _ _ 2 4 (by omega) (by omega) (ha _ (by omega)).2 b hb
+    have k2 : (U8.bv i26).getLsbD b = if b < 2 then (w[4 * it.start.val + 2]!).testBit (b + 4)
         else (w[4 * it.start.val + 3]!).testBit (b - 2) := by
-      have q23 : i23.bv = i19.bv ||| i21.bv := i23_post1
-      have q19 : i19.bv = i15.bv >>> 4 := i19_post1
-      have q21 : i21.bv = i20.bv <<< 2 := i21_post1
-      rw [q23, q19, q21, e15, e20, h6, h8]
-      exact high_byte _ _ 4 2 (by omega) (ha _ (by omega)).2 b hb
-    have hr1 : (r'.val.set i12.val i13).length = 192 := by simp
-    have hr2 : ((r'.val.set i12.val i13).set i17.val i18).length = 192 := by simp
+      rw [i26_post, show U8.bv (IScalar.hcast UScalarTy.U8 i24) = (I32.bv i24).signExtend 8 from
+        IScalar.hcast_bv_eq _ _]
+      have q24 : i24.bv = i21.bv ||| i23.bv := i24_post1
+      have q21 : i21.bv = i16.bv.sshiftRight 4 := i21_post1
+      have q23 : i23.bv = i22.bv <<< 2 := i23_post1
+      rw [q24, q21, q23, e16, e22, h6, h8]
+      exact byte_mid _ _ 4 2 (by omega) (by omega) (ha _ (by omega)).2 b hb
+    have hr1 : (r'.val.set i13.val i14).length = 192 := by simp
+    have hr2 : ((r'.val.set i13.val i14).set i19.val i20).length = 192 := by simp
     rw [a1_post, Std.Array.set_val_eq, r2_post, Std.Array.set_val_eq, r1_post, Std.Array.set_val_eq,
       list_set_getElem! _ _ _ (by rw [hr2]; omega), list_set_getElem! _ _ _ (by rw [hr1]; omega),
       list_set_getElem! _ _ _ (by simp; omega)]
@@ -235,7 +205,7 @@ theorem bitlen_15 : bitlen 15 = 4 := by decide +kernel
 theorem bitlen_43 : bitlen 43 = 6 := by decide +kernel
 
 /-- `pack_w1_32` is `SimpleBitPack(w, 15)`. -/
-theorem pack_w1_32_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 4) :
+theorem pack_w1_32_spec (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (ha : Holds a w 4) :
     mid.mldsa.pack_w1_32 a ⦃ out => out.val.map (·.bv) = simpleBitPack w 15 ⦄ := by
   unfold mid.mldsa.pack_w1_32
   simp only [mid.mldsa.N]
@@ -246,7 +216,7 @@ theorem pack_w1_32_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 4) :
   exact bytes_simpleBitPack out.val w 15 4 bitlen_15 (by simp) (fun p hp b hb => hout p (by omega) b hb)
 
 /-- `pack_w1_88` is `SimpleBitPack(w, 43)`. -/
-theorem pack_w1_88_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 6) :
+theorem pack_w1_88_spec (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (ha : Holds a w 6) :
     mid.mldsa.pack_w1_88 a ⦃ out => out.val.map (·.bv) = simpleBitPack w 43 ⦄ := by
   unfold mid.mldsa.pack_w1_88
   simp only [mid.mldsa.N]
@@ -260,8 +230,8 @@ theorem pack_w1_88_spec (a : High) (w : Vector ℕ 256) (ha : HighHolds a w 6) :
 coefficient when `W1_PACKED` is 192 (ML-DSA-44), and 4 otherwise. -/
 theorem pack_w1_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (WP : Usize)
     (hW : P.W1_PACKED = ok WP) (r : Slice U8) (hr : r.length = WP.val)
-    (a : High) (w : Vector ℕ 256) (B : ℕ)
-    (hcase : (WP.val = 192 ∧ B = 43 ∧ HighHolds a w 6) ∨ (WP.val = 128 ∧ B = 15 ∧ HighHolds a w 4)) :
+    (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (B : ℕ)
+    (hcase : (WP.val = 192 ∧ B = 43 ∧ Holds a w 6) ∨ (WP.val = 128 ∧ B = 15 ∧ Holds a w 4)) :
     mid.mldsa.pack_w1 P r a ⦃ s => s.val.map (·.bv) = simpleBitPack w B ⦄ := by
   unfold mid.mldsa.pack_w1
   simp only [hW, bind_ok]

@@ -1,5 +1,6 @@
 import Rind.X86_64.CopyRowSpec
 import Rind.X86_64.S2nNist
+import Rind.X86_64.SysVProof
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nRsa
 open Aeneas Aeneas.Std rind.spec
@@ -122,6 +123,17 @@ example (d : CallDesc Unit) (sp16 : d.sp16 = true) (ret : d.ret = true) : d.stac
   have := d.room
   simp only [stack, sp16, ret, true_or, ↓reduceIte] at this
   omega
+
+-- A call of VG's code keeps its callee-saved registers, and memory outside its buffers and stack.
+example {α} (d : CallDesc Unit) (rust : Result α) (code) (value) (masks) (clobbers : d.clobbers = volatile)
+    (none : refMuts d.args = fun _ => []) (s u : VG.X86_64.State) (f : (d.vg rust code value masks).frame s u) :
+    u.gpr .rbx = s.gpr .rbx ∧ Outside [⟨s.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩] s.mem u.mem :=
+  ⟨f.gpr .rbx (by rw [clobbers]; decide), by simpa [Operands.owned, none, ofVg] using f.mem⟩
+
+-- Its seventh argument is the pointer that Rust pushed, whatever `rax` holds, and its buffer is where that points.
+example {α} (d : CallDesc Unit) (rust : Result α) (code) (value) (masks) (one) (tag : List (BitVec 8))
+    (arg : (.rax, .ref tag) ∈ d.args) (s : VG.X86_64.State) (e : (d.vg7 rust code value masks one).entry s) :
+    memoryBytes s.mem (s.mem.readW (s.gpr .rsp + 8) 64) tag.length = tag := (e.args _ arg).1
 
 -- A description that does not mention the vector registers, masks or return address keeps them all, and one
 -- that names no stack alignment, pushed argument, static, repeated register or limit has none.

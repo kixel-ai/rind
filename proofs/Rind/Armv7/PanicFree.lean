@@ -4,8 +4,7 @@ public import Rind.Armv7.X25519Agreement
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AesGcmApi
 public import Rind.Armv7.GcmKey
-public import Rind.Armv7.ChaCha20Poly1305
-public import Rind.Armv7.XChaCha20Poly1305
+public import Rind.Armv7.ChaChaSeals
 @[expose] public section
 open rind.armv7.aes rind.armv7.chacha20 rind.armv7.symmetric rind.armv7.curve25519 rind.armv7.curves
 open Aeneas Aeneas.Std Result rind.spec
@@ -17,8 +16,8 @@ As `Rind/X86_64/PanicFree.lean` states x86_64's: X25519 agreement with any
 peer key, Ed25519 public-key parsing with verification under any key it
 returns, from their total-correctness theorems over fiat-crypto's arithmetic, and
 AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. The
-ChaCha20-Poly1305 opens take `JointInputs`, that the AAD, message, and HACL*
-block state fit one 32-bit address space, as their theorems do.
+ChaCha20-Poly1305 opens take `OpensAad`, which `ChaChaSeals.lean` proves, as
+their theorems do.
 -/
 
 namespace rind.armv7
@@ -35,63 +34,72 @@ theorem x25519_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi
 section
 open rind.vale
 
-theorem aes_gcm_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce)
-    (aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
-  .of_spec (aes_gcm_open he hheld alg key k hk nonce aad in_out haad32)
+variable {A : Type} {n : Usize}
 
-theorem aes_gcm_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice U8)
-    (haad32 : aad.length < 2 ^ 32) (tag : aead.Tag) (in_out : Slice U8) :
-    PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
-  .of_spec (aes_gcm_open_separate_tag he hheld alg key k hk nonce aad haad32 tag in_out)
+theorem aes_gcm_open_panic_free {alg : Algorithm}
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (a : Algorithm) (key : List (BitVec 8))
+    (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) :
+    PanicFree (aead.Key.open_in_place (gcmApi a) k nonce aad in_out) :=
+  .of_spec (aes_gcm_open he hheld a key k hk nonce aad in_out haad32 hin32)
 
-theorem gcm_key_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61) (hiv32 : iv.bytes.length < 2 ^ 32)
-    (aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :
-    PanicFree (k.open_in_place iv aad in_out) :=
-  .of_spec (gcm_key_open he hheld alg key k hk iv hiv hiv32 aad in_out haad32)
+theorem aes_gcm_open_separate_tag_panic_free {alg : Algorithm}
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (a : Algorithm) (key : List (BitVec 8))
+    (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8)
+    (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) :
+    PanicFree (aead.Key.open_in_place_separate_tag (gcmApi a) k nonce aad tag in_out) :=
+  .of_spec (aes_gcm_open_separate_tag he hheld a key k hk nonce aad tag in_out haad32 hin32)
 
-theorem gcm_key_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61) (hiv32 : iv.bytes.length < 2 ^ 32)
-    (aad tag in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :
-    PanicFree (k.open_in_place_separate_tag iv aad tag in_out) :=
-  .of_spec (gcm_key_open_separate_tag he hheld alg key k hk iv hiv hiv32 aad tag in_out haad32)
+theorem gcm_key_open_panic_free
+    (J : aead.gcm.AesGcmAlgorithm A (Std.Array U8 n) mid.gcm_sealer.State) (alg : Algorithm)
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State)
+    (hk : KeyReady alg key k.key) (iv : Slice U8)
+    (hiv32 : iv.length < 2 ^ 32)
+    (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) :
+    PanicFree (aead.gcm.Key.open_in_place J k iv aad in_out) :=
+  .of_spec (gcm_key_open he hheld key k hk iv hiv32 aad in_out haad32 hin32)
 
-end
+theorem gcm_key_open_separate_tag_panic_free
+    (J : aead.gcm.AesGcmAlgorithm A (Std.Array U8 n) mid.gcm_sealer.State) (alg : Algorithm)
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State)
+    (hk : KeyReady alg key k.key) (iv : Slice U8)
+    (hiv32 : iv.length < 2 ^ 32)
+    (aad : Slice (Slice U8)) (tag in_out : Slice U8)
+    (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) :
+    PanicFree (aead.gcm.Key.open_in_place_separate_tag J k iv aad tag in_out) :=
+  .of_spec (gcm_key_open_separate_tag he hheld key k hk iv hiv32 aad tag in_out haad32 hin32)
 
-section
-open rind.armv7.chacha20poly1305 (ChaChaKeyHolds JointInputs)
+theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : ChaChaKey)
+    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (h : OpensAad aad (in_out.length - 16)) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
+    (hfit : in_out.length - 16 < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + (in_out.length - 16) + 200 ≤ 2 ^ 32)) :
+    PanicFree (aead.Key.open_in_place ChaCha k nonce aad in_out) :=
+  .of_spec (chacha20_poly1305_open key k hk nonce aad in_out h had hfit)
 
-theorem chacha20_poly1305_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) {o : Option low.arm.cpu.HaveNeon}
-    (ho : low.arm.cpu.HaveNeon.check = ok o) (key : List (BitVec 8)) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8) (live : JointInputs aad in_out) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
-  .of_spec (rind.armv7.chacha20poly1305.chacha20_poly1305_open he hheld ho key k hk nonce aad in_out live)
+theorem chacha20_poly1305_open_separate_tag_panic_free (key : List (BitVec 8)) (k : ChaChaKey)
+    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag)
+    (in_out : Slice U8) (h : OpensAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
+    (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) :
+    PanicFree (aead.Key.open_in_place_separate_tag ChaCha k nonce aad tag in_out) :=
+  .of_spec (chacha20_poly1305_open_separate_tag key k hk nonce aad tag in_out h had hfit)
 
-theorem chacha20_poly1305_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) {o : Option low.arm.cpu.HaveNeon}
-    (ho : low.arm.cpu.HaveNeon.check = ok o) (key : List (BitVec 8)) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (in_out : Slice U8)
-    (live : JointInputs aad in_out) :
-    PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
-  .of_spec (rind.armv7.chacha20poly1305.chacha20_poly1305_open_separate_tag he hheld ho key k hk nonce aad tag
-    in_out live)
-
-theorem randomized_nonce_key_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) {o : Option low.arm.cpu.HaveNeon}
-    (ho : low.arm.cpu.HaveNeon.check = ok o) (k : aead.RandomizedNonceKey)
-    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (live : JointInputs aad in_out) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
-  .of_spec (rind.armv7.chacha20poly1305.randomized_nonce_key_open he hheld ho k nonce aad in_out live)
+theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
+    (nonce : aead.RandomNonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (h : OpensAad aad (in_out.length - 16)) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
+    (hfit : in_out.length - 16 < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + (in_out.length - 16) + 200 ≤ 2 ^ 32)) :
+    PanicFree (aead.RandomizedNonceKey.open_in_place k nonce aad in_out) :=
+  .of_spec (randomized_nonce_key_open k nonce aad in_out h had hfit)
 
 end
 

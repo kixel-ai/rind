@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Poly1305 in five 26-bit limbs held in `u32`s, for `aead::Sealer` on 32-bit
-//! targets without NEON, and for the portable backend where build.rs selects
-//! it (`rind_poly1305_32`). Each limb product is one 32x32->64-bit multiply,
-//! which a 32-bit core does in one or two instructions, where HACL*'s 26-bit
-//! limbs, which `portable::mac_poly1305` keeps in `u64`s, take 64-bit
-//! multiplies and adds a 32-bit compiler cannot always narrow.
+//! Poly1305 in five 26-bit limbs held in `u32`s, for `aead::Sealer` and
+//! associated data in more than one part on 32-bit targets without NEON, and
+//! for the portable backend where build.rs selects it (`rind_poly1305_32`).
+//! Each limb product is one 32x32->64-bit multiply, which a 32-bit core does
+//! in one or two instructions, where HACL*'s 26-bit limbs, which
+//! `portable::mac_poly1305` keeps in `u64`s, take 64-bit multiplies and adds a
+//! 32-bit compiler cannot always narrow.
 //!
 //! The radix and the carry chain are Andrew Moon's poly1305-donna-32 (public
 //! domain or MIT). proofs/Rind/Mcu/Poly1305Stream.lean proves this code against

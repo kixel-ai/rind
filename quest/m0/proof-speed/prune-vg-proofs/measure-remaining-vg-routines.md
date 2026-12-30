@@ -31,5 +31,4 @@ Decided 2026-12-24 (maintainer, `/quest-plan`, see [prune-vg-proofs](/quest/m0/p
 
 ## Related
 
-- [Audit and prune unproven microarch-stepping, crossover, and VEX re-encoding tiers](/quest/m0/proof-speed/isa-two-tier-budget-audit.md) - audits non-VG microarch stepping and crossover branches on the same hosts
 - [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - already-measured x86_64 cuts

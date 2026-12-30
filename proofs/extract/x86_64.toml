@@ -251,7 +251,6 @@ siblings = ["AesOps"]
 args = [
     "family",
     "aes",
-    "--start-from crate::mid::aes_gcm::AesGcm::release",
     "x86_aes",
     "--start-from crate::low::x86_64::aes::AesDecKey::new",
     "--start-from crate::low::x86_64::aes::AesDecKey::decrypt_block",
@@ -274,9 +273,6 @@ args = [
     "--opaque crate::low::x86_64::aes_gcm::_cipher_avx512",
     "--opaque crate::low::x86_64::aes_gcm::Counter",
     "--opaque crate::low::x86_64::aes_gcm::Counter512",
-    "--opaque crate::low::x86_64::aes_gcm_vg",
-    "--start-from crate::low::x86_64::aes_gcm_vg::_::seal",
-    "--start-from crate::low::x86_64::aes_gcm_vg::_::open",
 ]
 
 [[translation]]
@@ -316,14 +312,6 @@ siblings = ["AesOps", "Aes", "ChaCha20"]
 args = [
     "family",
     "symmetric",
-]
-
-[[translation]]
-name = "X86_64.ChaChaApi"
-siblings = ["ChaCha20"]
-args = [
-    "family",
-    "chacha_api",
 ]
 
 [[translation]]
@@ -393,6 +381,7 @@ args = [
 
 [[translation]]
 name = "X86_64.Kdf"
+siblings = ["AesOps", "Aes", "ChaCha20", "Symmetric"]
 aeneas_defaults = true
 args = [
     "kdf",
@@ -402,7 +391,7 @@ args = [
 
 [[translation]]
 name = "X86_64.Setup"
-siblings = ["Curves", "Kdf", "MlKem", "XWing"]
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "AesOps", "Aes", "ChaCha20", "Symmetric"]
 args = [
     "family",
     "setup",

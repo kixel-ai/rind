@@ -75,7 +75,6 @@ For example, AES-GCM on x86-64 matches ring and BoringSSL except when:
 
 - Records are ≤ 64 bytes: ~3× faster seals and ~1.8× faster opens.
 - The CPU has AVX-512: ~1.7× faster.
-- Records are ≥ 9 KB on Zen 5: ~7% faster.
 
 These niche optimizations are only feasible with LLMs to write them and proofs to check them.
 

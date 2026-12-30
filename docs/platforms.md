@@ -68,8 +68,8 @@ macOS and the `x86_64` iOS simulator are untested.
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
   [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
-  Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
-  its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
+  Arrow Lake, X25519 runs [verified-garbage]'s AVX-512 IFMA routine re-encoded
+  for it, except on macOS. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
@@ -80,9 +80,7 @@ macOS and the `x86_64` iOS simulator are untested.
   For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](https://github.com/kixel-ai/rind/pull/1727),
-  so the exception is limited to 44h. On AMD's Zen 5,
-  AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages. With
+  so the exception is limited to 44h. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
   [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while
@@ -243,7 +241,8 @@ secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
 the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
-`aead::Sealer` or with `--cfg rind_poly1305_32`), which
+`aead::Sealer`, for associated data in more than one part, or with
+`--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
 plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
 either have no `umull` or end it early, and the same `mul`s
@@ -392,7 +391,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
   with AVX2 or AVX-512, verified-garbage's AVX2 and AVX-512 IFMA Poly1305
-  updates (`aead::Sealer`), its AVX2 P-384 public key derivation and ECDSA
+  updates (`aead::Sealer`, and associated data in more than one part), its AVX2 P-384 public key derivation and ECDSA
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then

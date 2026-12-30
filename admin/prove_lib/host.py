@@ -320,6 +320,8 @@ def open_lock(path, inherited=True):
 # ------------------------------------------------------------------ Lean slots
 
 lean_slot = None
+# The most slots any host has, which `admin/memory-budget` lowers to what this one fits.
+MAX_SLOTS = 16
 # The process that ends this run at the end of its budget.
 budget = None
 
@@ -366,12 +368,14 @@ def stop_lean_budget():
 
 def hold_lean_host():
     """Bound the heavy local Lean phases across one user's concurrent checkouts:
-    one at a time, or on Linux up to eight as CPUs, RAM and cgroup limits allow.
+    one at a time, or on Linux up to `MAX_SLOTS` as CPUs, RAM and cgroup limits
+    allow.
 
     Only the head of lean-queue.lock may take a slot beyond lean.lock, which
     older checkouts also hold. We count those holders, but an older script
-    starting later cannot check slots it does not know about. Rebase such
-    checkouts before mixing them on a large host. CI skips these locks so jobs on
+    starting later cannot check slots it does not know about, such as those past
+    lean-8.lock, so a run takes the lowest free one. Rebase such checkouts
+    before mixing them on a large host. CI skips these locks so jobs on
     shared runner slices do not hit timeout-minutes.
 
     A run that waits too long for a slot exits 75, and a taken slot starts the
@@ -387,7 +391,7 @@ def hold_lean_host():
     first = open_lock(locks / "lean.lock")
     if platform.system() == "Linux":
         # Pass the whole range so a smaller host limit never hides a holder.
-        slots = [first, *(open_lock(locks / f"lean-{n}.lock") for n in range(2, 9))]
+        slots = [first, *(open_lock(locks / f"lean-{n}.lock") for n in range(2, MAX_SLOTS + 1))]
         # `nix develop` sets no cap, and `quest gate` leaves the scope
         # `sh/subshell.sh` capped. Without one, this run waits to run alone.
         status_of(["bash", "-c", 'source "$1" && cap_gate_scope', "bash", ROOT / "sh/memory-cap.sh"])

@@ -23,5 +23,4 @@ rind_external rind.aarch64.low.aarch64.cpu.HaveCryptoExt.check
 rind_external rind.aarch64.low.aarch64.p384_vg.MulBase.check
 rind_external rind.aarch64.low.aarch64.p384_vg.Verify.check
 rind_external rind.aarch64.low.aarch64.curve25519_ifma.Curve25519Ifma.check
-rind_external rind.aarch64.low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check
 rind_external rind.aarch64.chacha20.low.aarch64.cpu.HaveSve2.check

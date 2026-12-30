@@ -112,7 +112,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/SimdTypes.lean",
-        "proofs/Rind/X86_64/VgAesGcmModel.lean",
     }
 )
 
@@ -353,7 +352,6 @@ TRUSTED_API_POLICIES = {
 # routine is bound to it, or an audit replaces it. A wrapper that never touches
 # the data belongs here never.
 COMPUTING_HAND_MODELS = {
-    "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
 }
 
 
@@ -375,7 +373,6 @@ ENVIRONMENT = frozenset({
     "low.aarch64.cpu.HaveSha3.check",
     "low.aarch64.cpu.HaveSha3.check_fast",
     "low.aarch64.cpu.HaveSve2.check",
-    "low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check",
     "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
     "low.aarch64.p384_vg.MulBase.check",
     "low.aarch64.p384_vg.Verify.check",
@@ -387,7 +384,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx2.check_edwards25519",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
-    "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
@@ -418,11 +414,7 @@ ENVIRONMENT = frozenset({
 # the target's namespace, and the caller limit each documents. A caller must
 # meet it, so no pinned theorem has to prove it. Never list a claim about code:
 # that needs a proof, and admin/lean_dependencies.py refuses it here anyway.
-INPUT_PRECONDITIONS: dict[str, str] = {
-    "chacha20poly1305.JointInputs":
-        "the AAD, the message, and Poly1305's state of at least 200 bytes are live at once in armv7's 32-bit "
-        "address space, so the two inputs hold at most 2^32 - 200 bytes together, as `jointInputs_iff` proves",
-}
+INPUT_PRECONDITIONS: dict[str, str] = {}
 
 
 class Category(NamedTuple):

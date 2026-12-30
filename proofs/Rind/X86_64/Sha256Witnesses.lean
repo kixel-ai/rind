@@ -35,7 +35,7 @@ theorem sha1BlocksModel {T : Type} (t : T) : Compresses sha1.compress (sha1Model
   fun h m _ => (WP.spec_ok _).mpr (stateWords h m.val)
 
 def sha1PaddedModel (h : Std.Array U32 5#usize) (m : Slice U8)
-    (length : Std.Array U8 8#usize) (_ : low.x86_64.cpu.HaveSha1) :=
+    (length : Std.Array U8 8#usize) (_ : low.x86_64.cpu.HaveSha256) :=
   ok (sha1State h (m.val ++ [128#u8] ++
     List.replicate (padZeros 64 8 m.length) 0#u8 ++ length.val))
 

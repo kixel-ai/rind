@@ -302,17 +302,15 @@ theorem edwards25519_pdouble_alt_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Ar
     (projective_xyz (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
 /-- The AVX-IFMA check returned `a`: a token on CPUs with AVX-IFMA, where
-X25519's variable-point ladder, without AVX-512 IFMA, and Ed25519
-verification of a key loaded from its bytes run rind's AVX-IFMA re-encoding of
-pyca/verified-garbage's routines, which `Rind.X86_64.AvxIfmaCurve25519`
-restates, and `none` where they run s2n-bignum's and rind's glue. The check
-reads no input. -/
+X25519's variable-point ladder, without AVX-512 IFMA, runs rind's AVX-IFMA
+re-encoding of pyca/verified-garbage's routine, which
+`Rind.X86_64.AvxIfmaCurve25519` restates, and `none` where it runs
+s2n-bignum's. The check reads no input. -/
 def AvxIfma (a : Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma) : Prop :=
   low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok a
 
-/-- The AVX-IFMA check returned none, so a key loaded from its bytes, where
-the AVX-512 IFMA check returns none too, verifies on rind's own arithmetic;
-`Rind.X86_64.Ed25519AvxIfma` proves the other case. -/
+/-- The AVX-IFMA check returned none, so X25519's ladder, where the AVX-512
+IFMA check returns none too, runs s2n-bignum's routine. -/
 def NoAvxIfma : Prop := AvxIfma none
 
 /-- The CPU check for pyca/verified-garbage's AVX-512 IFMA X25519 and Ed25519
@@ -329,10 +327,8 @@ need only `CurveIfma o`. The checks read no input. -/
 def CurveIfmaLadder (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o ∧ (o = none → ∃ a, AvxIfma a)
 
-/-- The CPU lacks AVX-512 IFMA, so Ed25519 signing runs s2n-bignum's routines
-and rind's glue, as verification does where `NoAvxIfma` holds too. Ed25519's
-proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`, and on rind's
-AVX-IFMA re-encoding of its verification in `Rind.X86_64.Ed25519AvxIfma`. -/
+/-- The CPU lacks AVX-512 IFMA, so Ed25519 runs s2n-bignum's routines and
+rind's glue. Its proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`. -/
 def NoCurveIfma : Prop := low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none
 
 /-- RFC 7748's X25519, common to every proven path of the variable-point

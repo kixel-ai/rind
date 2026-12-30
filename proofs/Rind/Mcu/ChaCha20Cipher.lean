@@ -102,3 +102,12 @@ theorem cipher_spec (c : low.portable.chacha20.ChaCha20) (buffer : Slice U8) :
     BitVec.toNat_ofFin, BitVec.toNat_ofNat, UScalarTy.U32_numBits_eq]
 
 end rind.mcu.chacha
+
+namespace rind.mcu
+
+/-- The entry check the portable ChaCha20 runs behind returns. The cipher reads
+no CPU feature. -/
+structure RunsCipher : Prop where
+  entry : ∃ e, low.entry.Entry.new_secret = ok e
+
+end rind.mcu

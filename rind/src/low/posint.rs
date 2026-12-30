@@ -578,7 +578,14 @@ impl<const N: usize> PosInt<N> {
         // Each word above `used` is zero.
         let mut r = Self::zero();
         r.used = n.used;
-        let Ok(out) = (&mut r.words[..16]).try_into() else {
+        #[expect(
+            clippy::question_mark,
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, \"Aeneas cannot translate several kinds of Rust\")"
+        )]
+        let Some(out) = r.words.get_mut(0..16) else {
+            return None;
+        };
+        let Ok(out) = out.try_into() else {
             return None;
         };
         rsaz.mod_exp(

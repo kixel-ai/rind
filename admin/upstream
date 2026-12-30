@@ -84,7 +84,10 @@ if ! clean "$entry"; then
     git init -q "$partial"
     # Upstream's bytes, which the checks compare, whatever core.autocrlf says.
     git -C "$partial" config core.autocrlf false
-    git -C "$partial" fetch -q --depth 1 "$url" "$rev"
+    # Prevent detached maintenance from changing files while the checkout is published read-only.
+    git -C "$partial" config maintenance.auto false
+    git -C "$partial" config gc.auto 0
+    git -C "$partial" fetch -q --no-auto-maintenance --depth 1 "$url" "$rev"
     git -C "$partial" -c advice.detachedHead=false checkout -q FETCH_HEAD
     clean "$partial" || { echo "admin/upstream: expected a clean $key" >&2; exit 1; }
     # Leave directories writable so a runner can clean its workspace cache.

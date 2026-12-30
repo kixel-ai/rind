@@ -26,7 +26,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 ## Hosts
 
 - linux - Lean replays and byte checks run on Linux (`azure-x64` or `azure-arm`)
-
-## Required
-
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - supplies the `#check_spec_boundary` entry/output satisfiability checks exercised by mutation 4

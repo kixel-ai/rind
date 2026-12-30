@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fullReplay, type Report, proofId, proofNumber, report, staleProof } from "./benchmarks";
+import { proofHref as benchmarkHref, fullReplay, type Report, proofId, proofNumber, report, staleProof } from "./benchmarks";
 import { axiomTotals, catalog, checkmarkGroups, foundationsPage, groupFoundations } from "./foundations";
 import { html, lex } from "./markdown";
 import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
@@ -282,7 +282,7 @@ test("replay failures keep audit pages and demote only Rind's ✓s after two fai
 			checked.state === "demoted" && status === "full" ? "assumed" : status));
 		for (const audit of data.audits) {
 			expect(data.verified[audit.index].id).toBe(proofId(audit.index));
-			expect(proofHref(audit.index)).toBe(`/verified/${audit.slug}`);
+			expect(benchmarkHref(audit.index, "", data)).toBe(`/verified/${audit.slug}`);
 			const page = auditMarkdown(audit, data.replay);
 			const firstParagraph = page.split("\n\n")[1];
 			expect(page).toContain(checked.full!.commit);

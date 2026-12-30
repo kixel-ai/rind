@@ -51,10 +51,10 @@ input returns an error, never a panic (which Lean proves of the entry points
 [Panic freedom](../../proofs/docs/panic-freedom.md#panic-freedom) lists), and its cost is
 bounded by design;
 secret-dependent code runs in constant time; and a key type wipes its whole
-value on drop, with keyed state and heap scratch derived from a private key
-([Wiping keys](../../README.md#wiping-keys)). Wiping is a
+value on drop, with keyed state, RSA-OAEP plaintexts, and heap scratch derived
+from a private key ([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
-dump; it does not wipe digest contexts, bulk decrypted messages, or stack
+dump; it does not wipe digest contexts, other decrypted messages, or stack
 temporaries.
 
 Outside the model:
@@ -134,7 +134,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
-| libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
+| libc | 0.2.192 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
@@ -225,7 +225,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
   On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
   kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
-  from 2 KB with it, with selected Zen 5 lengths starting at 256 bytes.
+  from 2 KB with it, or from 256 bytes on Zen 5.
   aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
@@ -327,7 +327,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
 
   The x86_64 columns take the VAES and IFMA paths that
-  `rind-timing/src/cases.rs` names. They also ran Marvin's RSA-OAEP test at
+  `rind-timing/src/cases.rs` names, but for the 9216-byte rows, which timed
+  verified-garbage's AES-GCM on x86_64, since removed. They also ran Marvin's RSA-OAEP test at
   2048, 3072 and 4096 bits on the same two cores. It reported no side channel:
   its lowest Friedman p-value was 0.024, and it reports one below 0.00001. That
   test is coarse here, with 95% intervals on the mean difference as wide as

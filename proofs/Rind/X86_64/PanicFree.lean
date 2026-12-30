@@ -11,7 +11,6 @@ public import Rind.X86_64.RsaLoad
 public import Rind.X86_64.Ed25519Verify
 -- COPY-BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
-public import Rind.X86_64.Ed25519AvxIfma
 -- COPY-END x86_64
 public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.P256Agreement
@@ -51,11 +50,11 @@ namespace rind.x86_64
 /-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
 any key it returns, on CPUs without AVX-512 IFMA. -/
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
-    (ha : NoAvxIfma) (key : Slice U8) :
+    (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new h hs hi ha key)
+  apply WP.spec_mono (ed25519_public_key_new h hs hi key)
   rintro r hr pk rfl msg sig hm
   split_ifs at hr
   simp at hr
@@ -69,19 +68,6 @@ theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.asser
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new_ifma h hheld hi key)
-  rintro r hr pk rfl msg sig
-  split_ifs at hr
-  simp at hr
-  exact .of_spec (hr msg sig)
-
-/-- As `ed25519_verify_panic_free`, on CPUs whose AVX-IFMA verifies. -/
-theorem ed25519_verify_avx_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hi : NoCurveIfma) {t : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma} (ha : AvxIfma (some t))
-    (key : Slice U8) :
-    high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
-        PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new_avx_ifma h hheld hi ha key)
   rintro r hr pk rfl msg sig
   split_ifs at hr
   simp at hr
@@ -249,52 +235,62 @@ theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_h
 section
 open rind.vale
 
-theorem aes_gcm_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce)
-    (aad in_out : Slice U8) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
-  .of_spec (aes_gcm_open he hheld alg key k hk nonce aad in_out)
+variable {A : Type} {n : Usize}
 
-theorem aes_gcm_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice U8)
-    (tag : aead.Tag) (in_out : Slice U8) :
-    PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
-  .of_spec (aes_gcm_open_separate_tag he hheld alg key k hk nonce aad tag in_out)
+theorem aes_gcm_open_panic_free {alg : Algorithm}
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (a : Algorithm) (key : List (BitVec 8))
+    (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8) :
+    PanicFree (aead.Key.open_in_place (gcmApi a) k nonce aad in_out) :=
+  .of_spec (aes_gcm_open he hheld a key k hk nonce aad in_out)
 
-theorem gcm_key_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
-    (aad in_out : Slice U8) :
-    PanicFree (k.open_in_place iv aad in_out) :=
-  .of_spec (gcm_key_open he hheld alg key k hk iv hiv aad in_out)
+theorem aes_gcm_open_separate_tag_panic_free {alg : Algorithm}
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (a : Algorithm) (key : List (BitVec 8))
+    (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8) :
+    PanicFree (aead.Key.open_in_place_separate_tag (gcmApi a) k nonce aad tag in_out) :=
+  .of_spec (aes_gcm_open_separate_tag he hheld a key k hk nonce aad tag in_out)
 
-theorem gcm_key_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
-    (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
-    (aad tag in_out : Slice U8) :
-    PanicFree (k.open_in_place_separate_tag iv aad tag in_out) :=
-  .of_spec (gcm_key_open_separate_tag he hheld alg key k hk iv hiv aad tag in_out)
+theorem gcm_key_open_panic_free
+    (J : aead.gcm.AesGcmAlgorithm A (Std.Array U8 n) mid.gcm_sealer.State) (alg : Algorithm)
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State)
+    (hk : KeyReady alg key k.key) (iv : Slice U8)
+    (aad : Slice (Slice U8)) (in_out : Slice U8) :
+    PanicFree (aead.gcm.Key.open_in_place J k iv aad in_out) :=
+  .of_spec (gcm_key_open he hheld key k hk iv aad in_out)
 
-theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8)
-    (h : Opens aad (in_out.length - 16)) (had : aad.length < 2 ^ 63) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
+theorem gcm_key_open_separate_tag_panic_free
+    (J : aead.gcm.AesGcmAlgorithm A (Std.Array U8 n) mid.gcm_sealer.State) (alg : Algorithm)
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State)
+    (hk : KeyReady alg key k.key) (iv : Slice U8)
+    (aad : Slice (Slice U8)) (tag in_out : Slice U8) :
+    PanicFree (aead.gcm.Key.open_in_place_separate_tag J k iv aad tag in_out) :=
+  .of_spec (gcm_key_open_separate_tag he hheld key k hk iv aad tag in_out)
+
+theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : ChaChaKey)
+    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (h : OpensAad aad (in_out.length - 16)) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63) :
+    PanicFree (aead.Key.open_in_place ChaCha k nonce aad in_out) :=
   .of_spec (chacha20_poly1305_open key k hk nonce aad in_out h had)
 
-theorem chacha20_poly1305_open_separate_tag_panic_free (key : List (BitVec 8))
-    (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag)
-    (in_out : Slice U8) (h : Opens aad in_out.length) (had : aad.length < 2 ^ 63) :
-    PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
+theorem chacha20_poly1305_open_separate_tag_panic_free (key : List (BitVec 8)) (k : ChaChaKey)
+    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag)
+    (in_out : Slice U8) (h : OpensAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63) :
+    PanicFree (aead.Key.open_in_place_separate_tag ChaCha k nonce aad tag in_out) :=
   .of_spec (chacha20_poly1305_open_separate_tag key k hk nonce aad tag in_out h had)
 
 theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
-    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens aad (in_out.length - 16))
-    (had : aad.length < 2 ^ 63) :
-    PanicFree (k.open_in_place nonce aad in_out) :=
+    (nonce : aead.RandomNonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
+    (h : OpensAad aad (in_out.length - 16)) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63) :
+    PanicFree (aead.RandomizedNonceKey.open_in_place k nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h had)
 
 end

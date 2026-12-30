@@ -72,7 +72,9 @@ assembly or its wrappers, and the nightly `abi-check-extended` both suites for
 any change to `rind`. `just abi-check` runs the changed families' part of it. An
 assembly call needs a test in `rind` that reaches it. A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry in the map,
-which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
+which the `scope` and `structure-source` tasks check. So does an algorithm `rind`
+newly exports: the map's `[oracles]` name each primitive's Wycheproof, aws-lc,
+and independent tests and its fuzz target. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
 
 A primitive `rind` newly exports, or a new module of `rind/src/high` or

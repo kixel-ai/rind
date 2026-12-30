@@ -420,7 +420,7 @@ def HoldsPoint (vk : mid.ed25519.VerifyingKey) (P : EdPoint) : Prop :=
   ∃ pt, vk.path = .Rind pt ∧ pairNat pt.val = edModEncodePair P
 
 open Classical in
-theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (bytes : Slice U8) :
+theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (bytes : Slice U8) :
     mid.ed25519.VerifyingKey.from_bytes bytes ⦃ r =>
       if bytes.length = 32 then
         if edValidEncode (leNat bytes.val) then
@@ -439,7 +439,7 @@ theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha 
     split_ifs at hr1 ⊢ with hv
     · obtain ⟨pt, rfl, hpt⟩ := hr1
       -- COPY-BEGIN assembly
-      rw [hi, ha]
+      rw [hi]
       -- COPY-END assembly
       simp [core.result.Result.Insts.CoreOpsTry.branch, HoldsPoint, ha', hpt]
     · subst hr1
@@ -563,7 +563,7 @@ theorem high_from_bytes_of (h : Runs) (Q : mid.ed25519.VerifyingKey → Prop) (b
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 open Classical in
-theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (bytes : Slice U8) :
+theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (bytes : Slice U8) :
     high.ed25519.Ed25519VerifyingKey.from_bytes bytes ⦃ r =>
       if bytes.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat bytes.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -571,7 +571,7 @@ theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha
         ∃ vk, r = .Ok vk ∧ (mid.ed25519.VerifyingKey.bytes vk).val = bytes.val ∧
           HoldsPoint vk (edDecode (leNat bytes.val))
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ :=
-  high_from_bytes_of h (fun vk => HoldsPoint vk (edDecode (leNat bytes.val))) bytes (mid_from_bytes_spec h hs hi ha bytes)
+  high_from_bytes_of h (fun vk => HoldsPoint vk (edDecode (leNat bytes.val))) bytes (mid_from_bytes_spec h hs hi bytes)
 
 /-! ## Signing, `mid::ed25519::SigningKey` -/
 

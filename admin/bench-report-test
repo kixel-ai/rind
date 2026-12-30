@@ -241,6 +241,14 @@ class Render(unittest.TestCase):
                 line, = [line for line in md.splitlines() if f"[Source]({e['link']})" in line]
                 self.assertIn(f"[Coverage](https://rind.kixel.me/verified{target})", line)
 
+    def test_audit_pages_have_distinct_addresses(self):
+        full = next(e for e in br.load_verified() if e.get("id") == "sha3-x86-64")
+        twin = full | {"id": "sha3-twin"}
+        with self.assertRaisesRegex(SystemExit, "sha3-x86-64 and sha3-twin share the audit page /verified/sha-3-x86-64"):
+            br.report(hosts(), None, [full, twin], [])
+        # Only a ✓ has a page.
+        br.report(hosts(), None, [full, twin | {"status": "assumed", "note": "n"}], [])
+
     def test_marks_each_status(self):
         verified = [
             {"library": "rind", "id": "x25519-status", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
@@ -908,7 +916,10 @@ class Verified(unittest.TestCase):
             ({"library": '"ring"', "id": '"other"'}, "only valid for Rind"),
             *[({"id": value}, "lowercase kebab-case") for value in ['"Upper"', '"a_b"', '"a--b"', '""', "5"]],
             ({"id": '"proof-007"'}, "legacy"),
-            *[({"id": json.dumps(name)}, "reserved") for name in ("coverage", "legend", "summary", "operations", "proofs")],
+            *[({"id": json.dumps(name)}, "reserved") for name in (
+                "coverage", "legend", "summary", "operations", "proofs",
+                "record-protection", "encrypted-clienthello-and-quic", "tls-13-with-rustls", "other-algorithms",
+            )],
         ]:
             with self.subTest(fields=fields), self.assertRaisesRegex(SystemExit, message):
                 self.load(self.entry(**fields))

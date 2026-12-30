@@ -424,11 +424,11 @@ const auditByIndex = new Map(report.audits.map((audit) => [audit.index, audit]))
 export const auditFor = (index: number) => auditByIndex.get(index);
 
 // A replay can temporarily demote a mark while its audit remains published.
-export function proofHref(index: number, coverage = "/verified") {
-	const proof = report.verified[index];
+export function proofHref(index: number, coverage = "/verified", from: Pick<Report, "verified" | "audits"> = report) {
+	const proof = from.verified[index];
 	if (proof.library !== "rind") return proof.link;
-	const audit = auditFor(index);
-	return audit ? `/verified/${audit.slug}` : `${coverage}#${proofId(index)}`;
+	const audit = from === report ? auditFor(index) : from.audits.find((a) => a.index === index);
+	return audit ? `/verified/${audit.slug}` : `${coverage}#${proof.id}`;
 }
 
 // What each library's cell in a row says beyond its time: whether it counts

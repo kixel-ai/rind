@@ -15,7 +15,6 @@ use core::mem;
 use super::aes::{load_stored, store};
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vaes::VaesKernel;
-use super::aes_gcm_vg::LazyVgKey;
 use super::cpu::{
     HaveAesHardware, HaveAvx512ForAesGcm, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
 };
@@ -79,20 +78,8 @@ impl GhashTable {
     }
 }
 
-impl GhashTable {
-    /// Wipes and frees what the table keeps on the heap, VG's key context:
-    /// a whole-value wipe of a key holding this table, which skips its drop,
-    /// must call this first.
-    pub(crate) fn release(&mut self) {
-        if let Self::Avx512(GhashTableAvx512 { vg: Some(vg), .. }) = self {
-            vg.wipe();
-        }
-    }
-}
-
 impl Drop for GhashTable {
     fn drop(&mut self) {
-        self.release();
         low::zeroise_value(self);
     }
 }
@@ -491,27 +478,16 @@ pub(crate) struct GhashTableAvx512 {
     /// table also holds the powers the 512-bit multiplies here take, and the
     /// PCLMULQDQ path's, for inputs too short to fill the 512-bit vectors.
     pub(crate) vaes: VaesKernel,
-    /// pyca/verified-garbage's key context, made on first use, for the
-    /// messages its AES-GCM is faster at, on the CPUs where it is.
-    pub(crate) vg: Option<LazyVgKey>,
-    /// Enables the short VAES dispatch and the long VG path.
+    /// Runs the VAES kernels from 256 bytes rather than 2 KB.
     pub(super) zen5: bool,
     pub(crate) token: HaveAvx512ForAesGcm,
 }
 
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
-        let vaes = VaesKernel::avx512(h, token);
-        let zen5 = token.is_zen5();
-        let vg = if zen5 {
-            Some(LazyVgKey::with(token.vg_anywhere()))
-        } else {
-            None
-        };
         Self {
-            vaes,
-            vg,
-            zen5,
+            vaes: VaesKernel::avx512(h, token),
+            zen5: token.is_zen5(),
             token,
         }
     }

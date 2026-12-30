@@ -42,6 +42,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
     sha3_keccak_f1600_alt_spec_generated,
     sha3_keccak_f1600_spec_generated,
     rind.aarch64.aapcs64_call.vgmlkem]
+#check_witness rind.aarch64.XWing.xwing_parse_ciphertext using rind.aarch64.witness.xwingParseCiphertext
 #bv_witness rind.aarch64.XWing.xwing_encapsulate using rind.aarch64.witness.xwingEncapsulate with [
     mlkem_basemul_k2_generated,
     mlkem_basemul_k3_generated,

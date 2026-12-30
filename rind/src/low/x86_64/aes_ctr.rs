@@ -2,7 +2,7 @@
 
 use super::aes::{AesKey, HwKey};
 use super::aes_nohw::NohwKey;
-use super::cpu::HaveVaesForVgAesCtr;
+use super::cpu::HaveVaesForAes;
 use super::curve25519_ifma::Scratch;
 use super::vg::vg_aes_ctr_vaes::vg_aes_ctr_vaes;
 use super::vpaes_x86_64::VpaesKey;
@@ -20,6 +20,27 @@ pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u
     }
 }
 
+/// XORs AES-CTR keystream into `inout` as [`apply`] does, from a counter that
+/// may be secret: it never takes VG's routine, whose runs end where the counter
+/// wraps.
+pub(crate) fn apply_from_secret(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+    match key {
+        AesKey::Hw(key) => ctr::blocks(&FromSecret(key), nonce, counter, inout),
+        AesKey::Vpaes(key) => ctr::blocks(key, nonce, counter, inout),
+        AesKey::Nohw(key) => ctr::blocks(key, nonce, counter, inout),
+    }
+}
+
+/// aws-lc's AES-NI routine at every length, whose steps do not depend on the
+/// counter.
+struct FromSecret<'a>(&'a HwKey);
+
+impl Ctr32 for FromSecret<'_> {
+    fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
+        hw_ctr32(self.0, ivec, blocks)
+    }
+}
+
 /// The fewest blocks VG's VAES routine takes: below them aws-lc's AES-NI
 /// routine, with less to set up, is faster. On a Zen 3+ CPU and an Arrow Lake
 /// P-core, AES-128 took aws-lc's 17-18% less time than VG's over 12 blocks and
@@ -30,7 +51,7 @@ const VG_MIN_BLOCKS: usize = 16;
 impl Ctr32 for HwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if blocks.len() >= VG_MIN_BLOCKS
-            && let Some(token) = HaveVaesForVgAesCtr::check()
+            && let Some(token) = HaveVaesForAes::check()
         {
             return vg_ctr32(self, token, ivec, blocks);
         }
@@ -82,9 +103,9 @@ unsafe fn hw_ctr32_unchecked(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]
 /// VG's routine increments all 128 bits of the counter block, so this calls
 /// it on each run of blocks up to where the 32-bit counter wraps, starting
 /// the next run at `ivec`'s first 12 bytes again. The counter is public, as
-/// VG's constant-time theorem and aws-lc's routine, which splits there too,
-/// let it be.
-fn vg_ctr32(key: &HwKey, token: HaveVaesForVgAesCtr, ivec: &[u8; 16], mut inout: &mut [[u8; 16]]) {
+/// VG's constant-time theorem lets it be: a secret counter goes through
+/// `apply_from_secret` instead.
+fn vg_ctr32(key: &HwKey, token: HaveVaesForAes, ivec: &[u8; 16], mut inout: &mut [[u8; 16]]) {
     let ivec = u128::from_be_bytes(*ivec);
     let nonce = ivec & !u128::from(u32::MAX);
     let mut counter = ivec as u32;
@@ -108,7 +129,7 @@ fn vg_run_len(counter: u32, blocks: usize) -> usize {
 
 /// XORs one run of whole blocks with VG's 128-bit counter.
 #[inline(always)]
-fn vg_ctr128(key: &HwKey, _: HaveVaesForVgAesCtr, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
+fn vg_ctr128(key: &HwKey, _: HaveVaesForAes, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
     let (schedule, rounds) = key.vg_schedule();
     let mut scratch = Scratch::<272>::new();
     // SAFETY: `schedule` is 240 readable bytes holding the FIPS 197 key
@@ -160,17 +181,8 @@ mod tests {
     use super::*;
     use crate::low::x86_64::cpu::{HaveAesHardware, HaveSsse3};
 
-    /// aws-lc's AES-NI routine, whichever the CPU would pick.
-    struct AwsLc<'a>(&'a HwKey);
-
-    impl Ctr32 for AwsLc<'_> {
-        fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
-            hw_ctr32(self.0, ivec, blocks)
-        }
-    }
-
     /// VG's VAES routine.
-    struct Vg<'a>(&'a HwKey, HaveVaesForVgAesCtr);
+    struct Vg<'a>(&'a HwKey, HaveVaesForAes);
 
     impl Ctr32 for Vg<'_> {
         fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
@@ -211,10 +223,10 @@ mod tests {
                     ctr::blocks(&vpaes, &nonce, counter, &mut want);
 
                     let mut got = bytes(len, counter);
-                    ctr::blocks(&AwsLc(hw), &nonce, counter, &mut got);
+                    ctr::blocks(&FromSecret(hw), &nonce, counter, &mut got);
                     assert_eq!(got, want, "aws-lc, {what}");
 
-                    if let Some(token) = HaveVaesForVgAesCtr::check() {
+                    if let Some(token) = HaveVaesForAes::check() {
                         let mut got = bytes(len, counter);
                         ctr::blocks(&Vg(hw, token), &nonce, counter, &mut got);
                         assert_eq!(got, want, "VG, {what}");
@@ -233,7 +245,7 @@ mod tests {
         use crate::low::x86_64::adx_mux::tests::Rng;
         use crate::low::x86_64::ct_sde;
         let mut rng = Rng(ct_sde::seed());
-        let token = HaveVaesForVgAesCtr::check().expect("VAES");
+        let token = HaveVaesForAes::check().expect("VAES");
         let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
         for key_len in [16, 24, 32] {
             let key = bytes(key_len);
@@ -245,6 +257,26 @@ mod tests {
             ivec[12..].copy_from_slice(&7u32.to_be_bytes());
             let mut blocks: Vec<[u8; 16]> = bytes(16 * 27).as_chunks().0.to_vec();
             ct_sde::traced(|| vg_ctr32(key, token, &ivec, &mut blocks));
+        }
+    }
+
+    // The path a secret counter takes, on a CPU that has VAES. One run's
+    // counter wraps partway through the message, where VG's routine would
+    // split it.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_aes_ctr_vaes_avx2_from_secret() {
+        use crate::low::x86_64::adx_mux::tests::Rng;
+        use crate::low::x86_64::ct_sde;
+        let mut rng = Rng(ct_sde::seed());
+        HaveVaesForAes::check().expect("VAES");
+        let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
+        let counter = if ct_sde::extreme() { u32::MAX - 4 } else { 7 };
+        for key_len in [16, 24, 32] {
+            let key = AesKey::new(&bytes(key_len));
+            let nonce = bytes(12).try_into().unwrap();
+            let mut msg = bytes(16 * 27 + 5);
+            ct_sde::traced(|| apply_from_secret(&key, &nonce, counter, &mut msg));
         }
     }
 

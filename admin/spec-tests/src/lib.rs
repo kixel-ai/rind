@@ -72,16 +72,10 @@ const MODELS: &[&str] = &[
 
 /// Requests served by the executable of the portable translation. Aeneas names
 /// some instances alike in every target's, so each links apart.
-const PORTABLE_MODELS: &[&str] = &[
-    "digest-model",
-    "hmac-model",
-    "hkdf-model",
-    "pbkdf2-model",
-    "hp-model",
-];
+const PORTABLE_MODELS: &[&str] = &["digest-model", "hmac-model", "hkdf-model", "pbkdf2-model"];
 
 /// Requests served by the executable of the microcontroller's translation.
-const MCU_MODELS: &[&str] = &["aead-model", "gcm-model", "xchacha-model", "rsa-model"];
+const MCU_MODELS: &[&str] = &["rsa-model"];
 
 /// A compiled Lean executable that answers requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

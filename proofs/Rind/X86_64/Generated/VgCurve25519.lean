@@ -117,24 +117,4 @@ axiom avx_ifma_x25519_ffi (self : Curve25519AvxIfma) (res scalar point : Std.Arr
         VG.Spec.X25519.bytesAt m' o 32 = vgLimbBytes r ∧
         avx_ifma_x25519_post o s p tmp m m' v ⦄
 
--- rind.vg.x86_64.vexVerify
-def avx_ifma_ed25519_verify_post : (VG.Spec.Ed25519.verifySig).Post 64 :=
-  fun pk message len signature _scratch m _m' r =>
-    r =
-      if
-          VG.Spec.Ed25519.verify (VG.Spec.Ed25519.bytesAt m pk 32) (VG.Spec.Ed25519.bytesAt m message (BitVec.toNat len))
-              (VG.Spec.Ed25519.bytesAt m signature 64) =
-            true then
-        1
-      else 0
-
-axiom avx_ifma_ed25519_verify_ffi (self : Curve25519AvxIfma) (pk : Std.Array U8 32#usize) (msg : Slice U8)
-    (sig : Std.Array U8 64#usize) :
-    Curve25519AvxIfma.ed25519_verify self pk msg sig ⦃ b =>
-      ∃ (p d s tmp : VG.Addr) (m m' : VG.Mem) (n : BitVec 64) (v : BitVec 32),
-        n.toNat = msg.length ∧ VG.Spec.Ed25519.bytesAt m p 32 = pk.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m d msg.length = msg.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m s 64 = sig.val.map (·.bv) ∧
-        b = decide (v = 1) ∧ avx_ifma_ed25519_verify_post p d n s tmp m m' v ⦄
-
 end rind.x86_64

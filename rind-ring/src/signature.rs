@@ -60,7 +60,9 @@ impl Signature {
 
 impl AsRef<[u8]> for Signature {
     fn as_ref(&self) -> &[u8] {
-        &self.value[..self.len]
+        self.value
+            .get(..self.len)
+            .expect("`new` held the length to the buffer's")
     }
 }
 
@@ -148,7 +150,10 @@ mod public_key {
         /// Copies `key`, which rind encoded for a curve rind-ring offers.
         pub(crate) fn new(key: &[u8]) -> Self {
             let mut bytes = [0; MAX_LEN];
-            bytes[..key.len()].copy_from_slice(key);
+            bytes
+                .get_mut(..key.len())
+                .expect("P-384's point, the longest, fills the buffer")
+                .copy_from_slice(key);
             Self {
                 bytes,
                 len: key.len(),
@@ -163,7 +168,9 @@ mod public_key {
 
     impl AsRef<[u8]> for PublicKey {
         fn as_ref(&self) -> &[u8] {
-            &self.bytes[..self.len]
+            self.bytes
+                .get(..self.len)
+                .expect("`new` held the length to the buffer's")
         }
     }
 

@@ -34,7 +34,7 @@ generic = ["Armv7", "Portable", "Mcu"]
 [families]
 "Der" = {}
 "ReuseCache" = {}
-"X86_64" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"X86_64" = {}
 "X86_64.MlKem" = { imports = ["X86_64"] }
 "X86_64.MlDsa" = { imports = ["X86_64", "Der", "ReuseCache"] }
 "X86_64.Rsa" = { imports = ["X86_64", "Der"] }
@@ -42,26 +42,26 @@ generic = ["Armv7", "Portable", "Mcu"]
 "X86_64.Aes" = { imports = ["X86_64.AesOps"] }
 "X86_64.ChaCha20" = { imports = ["X86_64"] }
 "X86_64.Symmetric" = { imports = ["X86_64.Aes", "X86_64.ChaCha20"] }
-"X86_64.ChaChaApi" = { imports = ["X86_64.ChaCha20"] }
+"X86_64.Kdf" = { imports = ["X86_64.Symmetric"] }
 "X86_64.Curve25519" = { imports = ["X86_64", "Der"] }
 "X86_64.Nist" = { imports = ["X86_64", "Der", "ReuseCache"] }
 "X86_64.XWing" = { imports = ["X86_64.MlKem", "X86_64.Curve25519"] }
 "X86_64.Curves" = { imports = ["X86_64.Curve25519", "X86_64.Nist"] }
-"X86_64.Setup" = { imports = ["X86_64.XWing", "X86_64.Symmetric", "X86_64.Curves"], over = ["X86_64.Curves", "X86_64.Kdf", "X86_64.MlKem", "X86_64.XWing"] }
-"Aarch64" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"X86_64.Setup" = { imports = ["X86_64.XWing", "X86_64.Kdf", "X86_64.Curves"], over = ["X86_64.Curves", "X86_64.Kdf", "X86_64.MlKem", "X86_64.XWing", "X86_64.AesOps", "X86_64.Aes", "X86_64.ChaCha20", "X86_64.Symmetric"] }
+"Aarch64" = {}
 "Aarch64.MlKem" = { imports = ["Aarch64"] }
 "Aarch64.MlDsa" = { imports = ["Aarch64", "Der", "ReuseCache"] }
 "Aarch64.Rsa" = { imports = ["Aarch64", "Der"] }
 "Aarch64.Aes" = { imports = ["Aarch64"] }
 "Aarch64.ChaCha20" = { imports = ["Aarch64"] }
 "Aarch64.Symmetric" = { imports = ["Aarch64.Aes", "Aarch64.ChaCha20"] }
-"Aarch64.ChaChaApi" = { imports = ["Aarch64.ChaCha20"] }
+"Aarch64.Kdf" = { imports = ["Aarch64.Symmetric"] }
 "Aarch64.Curve25519" = { imports = ["Aarch64", "Der"] }
 "Aarch64.Nist" = { imports = ["Aarch64", "Der", "ReuseCache"] }
 "Aarch64.XWing" = { imports = ["Aarch64.MlKem", "Aarch64.Curve25519"] }
 "Aarch64.Curves" = { imports = ["Aarch64.Curve25519", "Aarch64.Nist"] }
-"Aarch64.Setup" = { imports = ["Aarch64.XWing", "Aarch64.Symmetric", "Aarch64.Curves"], over = ["Aarch64.Curves", "Aarch64.Kdf", "Aarch64.MlKem", "Aarch64.XWing"] }
-"Armv7" = { modules = ["Types", "Funs", "Kdf.Types", "Kdf.Funs"] }
+"Aarch64.Setup" = { imports = ["Aarch64.XWing", "Aarch64.Kdf", "Aarch64.Curves"], over = ["Aarch64.Curves", "Aarch64.Kdf", "Aarch64.MlKem", "Aarch64.XWing", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric"] }
+"Armv7" = {}
 "Armv7.Nist" = { imports = ["Armv7", "Der", "ReuseCache"] }
 "Armv7.Rsa" = { imports = ["Armv7", "Der"] }
 "Armv7.Curve25519" = { imports = ["Armv7", "Der"] }
@@ -69,14 +69,16 @@ generic = ["Armv7", "Portable", "Mcu"]
 "Armv7.Aes" = { imports = ["Armv7"] }
 "Armv7.ChaCha20" = { imports = ["Armv7"] }
 "Armv7.Symmetric" = { imports = ["Armv7.Aes", "Armv7.ChaCha20"] }
+"Armv7.Kdf" = { imports = ["Armv7.Symmetric"] }
 "Armv7.MlKem" = { imports = ["Armv7"] }
 "Armv7.MlDsa" = { imports = ["Armv7", "Der", "ReuseCache"] }
 "Armv7.XWing" = { imports = ["Armv7.MlKem", "Armv7.Curve25519"] }
-"Armv7.Setup" = { imports = ["Armv7.XWing", "Armv7.Symmetric", "Armv7.Curves"], over = ["Armv7.Curves", "Armv7.Kdf", "Armv7.MlKem", "Armv7.XWing"] }
+"Armv7.Setup" = { imports = ["Armv7.XWing", "Armv7.Kdf", "Armv7.Curves"], over = ["Armv7.Curves", "Armv7.Kdf", "Armv7.MlKem", "Armv7.XWing", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric"] }
 # `Curves.Funs` holds the agreement API, whose key loader alone needs `Der`.
-"Portable" = { modules = ["Types", "Funs", "Curves.Funs", "Kdf.Types", "Kdf.Funs"] }
+"Portable" = { modules = ["Types", "Funs", "Curves.Funs"] }
 "Portable.Aes" = { imports = ["Portable"] }
 "Portable.Symmetric" = { imports = ["Portable.Aes"] }
+"Portable.Kdf" = { imports = ["Portable.Symmetric"] }
 "Portable.Rsa" = { imports = ["Portable", "Der"] }
 "Portable.MlDsa" = { imports = ["Portable", "Der", "ReuseCache"] }
 "Portable.MlKem" = { imports = ["Portable"] }
@@ -140,14 +142,6 @@ base-chacha = [
   { on = '^open ', find = ' rind\.x86_64\.chacha20$', with = '' },
   { find = 'rind\.x86_64\.chacha20\b', with = 'rind.x86_64' },
 ]
-# The proofs over the translation that leaves AES opaque, in its namespace.
-chacha-api = [
-  { text = "Rind.{From}.Symmetric.", with = "Rind.{From}.ChaChaApi." },
-  { find = 'Rind\.{From}\.(QuicDispatch|AeadDispatch|ChaChaQuic|ChaCha20Poly1305Api|ChaChaSealerApi|ChaChaWitnesses|ChaChaApiWitnesses)\b', with = 'Rind.{From}.ChaChaApi.\1' },
-  { on = '^open ', find = ' rind\.{from}\.(?:aes|symmetric)\b', with = '' },
-  { find = '^(namespace|end) rind\.{from}(?:\.symmetric)?$', with = '\1 rind.{from}.chachaapi' },
-  { find = '^(namespace|end) rind\.{from}\.witness$', with = '\1 rind.{from}.chachaapi.witness' },
-]
 # The CPU check that picks armv7's routine is NEON's, where x86_64's is IFMA's.
 neon = [
   { text = "low.x86_64.curve25519_ifma.Curve25519Ifma", with = "low.arm.cpu.HaveNeon" },
@@ -160,13 +154,15 @@ aes-family = [
   { text = "low.x86_64.", with = "low.portable." },
 ]
 # One `AesGcm` proves what x86_64's `AesGcmAead` and `AesGcmAny` do.
-one-gcm = [
-  { delete = 'public import Rind\.X86_64\.AesGcmAny' },
-  { find = '^public import Rind\.X86_64\.AesGcmAead$', with = 'public import Rind.X86_64.AesGcm' },
-]
+one-gcm = [{ find = '^public import Rind\.X86_64\.AesGcm(?:Aead|Any)$', with = 'public import Rind.X86_64.AesGcm' }]
 # `Vec`'s `extend` model tracks no capacity, and growth can ask for twice the old
 # one, so a 32-bit target's `Vec` theorems bound the result by 2^30 bytes, within
-# `isize::MAX`, as `Rind/Armv7/XChaCha20Poly1305.lean` does.
+# `isize::MAX`, and the AEADs' `room_32` gives back the bound that replaces.
+aead-vec-32 = [
+  { text = "(hroom : in_out.length + 16 ≤ Usize.max)", with = "(hroom : in_out.length + 16 ≤ 2 ^ 30)" },
+  { text = "exact hroom)", with = "exact room_32 hroom)" },
+  { text = "`Vec<u8>` with room for the tag", with = "`Vec<u8>` whose tag fits in 2^30 bytes" },
+]
 cbc-vec-32 = [
   { text = "/-- When the padded vector fits Rust's object-size bound, encryption returns", with = "/-- When the padded vector is at most 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity, encryption returns" },
   { in = "aes_cbc_encrypt_vec_spec", find = '(\(hroom : .*) ≤ Usize\.max / 2\)', with = '\1 ≤ 2 ^ 30)' },
@@ -176,6 +172,15 @@ cbc-vec-32 = [
 ecdsa-message-32 = [
   { text = "msg.length ≤ maxInput", with = "msg.length ≤ min maxInput (2 ^ 32 - 1)" },
   { find = '\.hash_spec msg hm$', with = '.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)' },
+]
+# A 32-bit target's ChaCha20-Poly1305 seals in separate passes, none of them
+# VG's stream cipher, over `ChaChaSeals.lean`'s proofs of what each runs.
+chacha-parts-32 = [
+  { text = " (streams : StreamRuns)", with = "" },
+  { find = ' streams\b', with = '' },
+  { text = "low.x86_64.chacha20poly1305", with = "low.generic.chacha20poly1305" },
+  { find = 'ChaChaSealerApi$', with = 'ChaChaSeals' },
+  { delete = 'public import .*ChaChaDispatchWitnesses' },
 ]
 # armv7 passes the digest's length in a 32-bit register. HMAC and PSS both
 # discharge that premise from the same 64-byte bound.
@@ -215,6 +220,14 @@ nist-agree-armv7 = [
   { in = ["p521_agree", "p521_agree_panic_free"], text = "high.agreement.PrivateKey.agree key peer", with = "high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer" },
   { find = '\((p(?:256|384|521)_agree) h key k hk ', with = '(\1 h k ' },
 ]
+# The MCU's 26-bit Poly1305 under armv7's names, beside its HACL* one.
+poly26 = [
+  { find = '^public import Rind\.Mcu\.Funs$', with = 'public import Rind.Armv7.ChaCha20.Funs' },
+  { find = 'Rind\.Mcu\.Poly1305(Radix|Words|Reduce|Block|Tag|Blocks)$', with = 'Rind.Armv7.Poly26\1' },
+  { find = 'rind\.mcu\.poly$', with = 'rind.armv7.poly26' },
+  { find = '^open low\.generic\.poly1305_32$', with = 'open rind.armv7.chacha20\n\g<0>' },
+  { find = '\b(Blockwise\.[a-mo-z])', with = 'rind.armv7.chacha20.low.generic.blockwise.\1' },
+]
 # X-Wing over the portable backend's X25519, which has no dispatch.
 xwing-portable = [
   { delete = 'variable \{o : [^}\n]*\}' },
@@ -230,8 +243,7 @@ xwing-portable = [
 # point routines, so Ed25519's proofs are x86_64's without its routes.
 ed25519-fiat = [
   { delete = 'public import Rind\.X86_64\.Ed25519Msm' },
-  { find = ' \((?:hi : NoCurveIfma|ha : NoAvxIfma)\)', with = '' },
-  { text = " hs hi ha ", with = " hs " },
+  { text = " (hi : NoCurveIfma)", with = "" },
   { find = ' hs hi\b', with = ' hs' },
   { text = "Msm.msm_point_spec h ", with = "msm_point_spec " },
 ]
@@ -273,12 +285,11 @@ p256-no-vg-witnesses = [
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "AeadDispatch", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AesQuicDispatch", "AgreementApi",
-  "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApi.FunsExternal",
-  "ChaChaApi.TypesExternal", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
+  "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AgreementApi",
+  "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaParts", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
   "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
-  "GcmKey", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
+  "GcmKey", "GcmParts", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
   "HmacApi", "HmacDispatch", "Hpke", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses",
   "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
   "MlKemTail", "MlKemWitnesses", "Naf", "Nist.FunsExternal", "Nist.TypesExternal", "NistAfp", "NistBytes", "NistField",
@@ -286,7 +297,7 @@ modules = [
   "P256Mont", "P384", "P384Agreement", "P384AgreementKeyLoad", "P384Decompress", "P384Ecdsa",
   "P384Keygen", "P384Signature", "P384Table", "P521", "P521Agreement", "P521AgreementKeyLoad", "P521Ecdsa",
   "P521KeyLoad", "P521Keygen", "P521Signature", "P521Table", "Pbkdf2", "Poly1305Finish", "Poly1305Scalar",
-  "Poly1305Unbounded", "QuicDispatch", "Rfc6979", "Rng", "Sha", "Sha3", "Sha3Witnesses", "Sha512",
+  "Poly1305Unbounded", "Rfc6979", "Rng", "Sha", "Sha3", "Sha3Witnesses", "Sha512",
   "Sha512Context", "VgHmac", "X25519", "X25519Agreement", "X25519Bytes", "XWing", "XWing.FunsExternal",
   "XWing.TypesExternal",
 ]
@@ -314,7 +325,7 @@ edits = [
 [[copy]]
 from = "X86_64"
 to = "Aarch64"
-modules = ["ChaChaSealer", "ChaChaSealerApi"]
+modules = ["ChaChaKeyed", "ChaChaSealer", "ChaChaSealerApi", "ChaChaState"]
 edits = [
   { text = " (polys : poly_simd.RunsPoly)", with = "" },
   { find = ' polys\b', with = '' },
@@ -412,31 +423,6 @@ edits = [
   { text = "Armv7.AesHw", with = "Armv7.AesKey" },
 ]
 
-# ChaCha20's APIs again over the family that leaves AES opaque, for the rows
-# that must rest on no AES model. XChaCha20 reaches none through
-# `RandomizedNonceKey`, so its theorems stay in the shared modules.
-[[copy]]
-from = "X86_64"
-to = "X86_64.ChaChaApi"
-modules = [
-  "AeadDispatch", "ChaCha20Poly1305Api", "ChaChaApiWitnesses", "ChaChaQuic", "ChaChaSealerApi", "ChaChaWitnesses",
-  "QuicDispatch",
-]
-drop = ["xchacha"]
-use = ["chacha-api"]
-rename = {}
-
-[[copy]]
-from = "Aarch64"
-to = "Aarch64.ChaChaApi"
-modules = [
-  "AeadDispatch", "ChaCha20Poly1305Api", "ChaChaApiWitnesses", "ChaChaQuic", "ChaChaSealerApi", "ChaChaWitnesses",
-  "QuicDispatch",
-]
-drop = ["xchacha"]
-use = ["chacha-api"]
-rename = {}
-
 # ----------------------------------------------------- The portable backend
 
 # Its hash, HMAC, KDF, and header-protection proofs are over its own block
@@ -447,7 +433,7 @@ to = "Portable"
 modules = [
   "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestAlgorithm", "DigestApi", "DigestDispatch",
   "HashWitnesses", "Hkdf", "Hmac", "HmacApi", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "Md5", "Pbkdf2",
-  "QuicDispatch", "Sha", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context",
+  "Sha", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context",
 ]
 use = ["base-chacha"]
 edits = [{ text = "Rind.X86_64.AwsLc", with = "Rind.Portable.Sha512Entry" }]
@@ -627,7 +613,7 @@ to = ["Portable", "Mcu"]
 modules = ["GcmBackend"]
 edits = [
   { text = "length < 2 ^ 32", with = "length < 2 ^ 61" },
-  { text = "Correct d (2 ^ 32)", with = "Correct d (2 ^ 61)" },
+  { find = '(Correct d|Whole alg key) \(2 \^ 32\)', with = '\1 (2 ^ 61)' },
 ]
 
 # The portable backend's `Symmetric` family has x86_64's shape. The AES-GCM API
@@ -642,7 +628,7 @@ edits = [{ text = "Rind.Armv7.ChaCha20.", with = "Rind.Armv7." }]
 [[copy]]
 from = "X86_64"
 to = ["Portable", "Mcu"]
-modules = ["AeadDispatch", "AeadVec", "AesQuic", "AesQuicDispatch", "GcmKey", "GcmSealer", "GcmState"]
+modules = ["AeadApi", "AeadVec", "AesQuic", "GcmKey", "GcmParts", "GcmSealer", "GcmState"]
 use = ["base-chacha", "one-gcm"]
 
 [[copy]]
@@ -655,12 +641,8 @@ use = ["one-gcm"]
 from = "X86_64"
 to = "Mcu"
 modules = ["AesGcmApi"]
-use = ["one-gcm"]
-edits = [
-  { text = "/-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the", with = "/-- Sealing a `Vec<u8>` whose tag fits in 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity: the vector becomes the" },
-  { in = "aes_gcm_seal_append_tag_vec", text = "(hroom : in_out.length + 16 ≤ Usize.max)", with = "(hroom : in_out.length + 16 ≤ 2 ^ 30)" },
-  { in = "aes_gcm_seal_append_tag_vec", find = '^  have hl : .*', with = '\g<0>\n  have hmax : 2 ^ 32 - 1 ≤ Usize.max := by\n    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h]\n  replace hroom : in_out.length + 16 ≤ Usize.max := by omega' },
-]
+use = ["one-gcm", "aead-vec-32"]
+forbid = 'hroom : .*Usize\.max'
 
 # RSA verification runs the same generic bignum routines and proofs over each
 # target's own Montgomery products. None has x86_64's IFMA or VG
@@ -682,7 +664,7 @@ to = "Mcu"
 modules = [
   "AesKey", "AesModesLow", "AesModesWitnesses", "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "CtEqual",
   "CtEqualBindings", "DigestAlgorithm", "DigestApi", "DigestDispatch", "Entry", "GcmPanicFree", "GcmWitnesses",
-  "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Md5", "QuicDispatch", "Sha", "Sha1Compress", "Sha256Compress",
+  "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Md5", "Sha", "Sha1Compress", "Sha256Compress",
   "Sha256Witnesses", "Sha512", "Sha512Context", "VgHmac",
 ]
 
@@ -691,6 +673,23 @@ from = "X86_64"
 to = "Mcu"
 modules = ["ChaCha20Generic"]
 use = ["base-chacha"]
+
+# The 26-bit Poly1305 calls none of VG's routines, and HChaCha20 is the rolled
+# one.
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = [
+  "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApiWitnesses", "ChaChaKeyed", "ChaChaParts", "ChaChaState",
+  "CipherBytes",
+]
+use = ["aead-vec-32", "chacha-parts-32", "base-chacha"]
+edits = [
+  { text = " (polys : poly_simd.RunsPoly)", with = "" },
+  { find = ' polys\b', with = '' },
+  { text = "low.x86_64.chacha20.", with = "low.portable.chacha20." },
+]
+forbid = 'hroom : .*Usize\.max'
 
 [[copy]]
 from = "X86_64"
@@ -732,8 +731,8 @@ edits = [
 
 # ------------------------------------------------------------------- armv7
 
-# Its header-protection, agreement, and AEAD models and its ChaCha20, X25519,
-# AEAD, and hash proofs are x86_64's. SHA-512's context is over
+# Its agreement model and its ChaCha20, X25519, AEAD, header-protection, and hash
+# proofs are x86_64's. SHA-512's context is over
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is. Its compares are its own `CtEqual.lean`, over its generated
 # axioms.
@@ -741,10 +740,10 @@ edits = [
 from = "X86_64"
 to = "Armv7"
 modules = [
-  "AeadDispatch", "AeadVec", "AgreementApi", "AgreementKeyWitnesses", "AesQuicDispatch", "Blockwise", "ChaCha20",
+  "AeadApi", "AeadVec", "AgreementApi", "AgreementKeyWitnesses", "Blockwise", "ChaCha20",
   "ChaChaQuic", "ChaChaWitnesses", "CipherConstants", "DerDecode", "DerLink", "DigestAlgorithm", "DigestDispatch",
-  "GcmSealer", "Hkdf", "Hmac", "HmacDispatch", "Kdf.FunsExternal", "Kdf.TypesExternal", "Md5", "NistKeyWitnesses",
-  "P384Table", "QuicDispatch", "Rfc6979", "Rng", "Sha", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
+  "Hkdf", "Hmac", "HmacDispatch", "Kdf.FunsExternal", "Kdf.TypesExternal", "Md5", "NistKeyWitnesses",
+  "P384Table", "Rfc6979", "Rng", "Sha", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
   "X25519Agreement", "X25519Bytes",
 ]
 use = ["neon"]
@@ -790,15 +789,79 @@ use = ["neon"]
 edits = [{ text = "Rind.X86_64.S2nCurve25519", with = "Rind.Armv7.Curve25519" }]
 
 # `Rind.Armv7.AesGcm` proves under x86_64's names what x86_64's `AesGcmAead` and
-# `AesGcmAny` do. The `Vec` model does not account for 32-bit capacity overflow,
-# which AES-GCM's `Vec` theorem's premise does not rule out, so armv7 keeps the
-# generic seal theorem alone, which assumes the buffer's extend succeeds.
+# `AesGcmAny` do, and `Rind.Armv7.AesModes` what its `AesCipher` does.
 [[copy]]
 from = "X86_64"
 to = "Armv7"
-modules = ["AesGcmApi", "GcmKey", "GcmState"]
-use = ["one-gcm"]
-edits = [{ find = '^public import Rind\.X86_64\.AeadVec$', with = 'public import Rind.X86_64.AeadDispatch' }]
+modules = ["AesGcmApi", "AesQuic", "GcmKey", "GcmParts", "GcmSealer", "GcmState"]
+use = ["one-gcm", "aead-vec-32"]
+edits = [
+  { find = '^public import Rind\.X86_64\.AesCipher$', with = 'public import Rind.X86_64.AesModes' },
+  { text = "expand_key_mode_spec h alg key hk", with = "expand_key_spec h alg key hk" },
+]
+forbid = 'hroom : .*Usize\.max'
+
+# ChaCha20-Poly1305 checks for NEON and takes 32-bit lengths, and armv7's own
+# `ChaChaKeyed.lean` lays out its cipher's state.
+[[copy]]
+from = "X86_64"
+to = "Armv7"
+modules = [
+  "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaApiWitnesses", "ChaChaParts", "ChaChaState", "CipherBytes",
+]
+use = ["aead-vec-32", "chacha-parts-32"]
+forbid = 'hroom : .*Usize\.max'
+
+# armv7 without NEON runs the MCU's 26-bit Poly1305 for associated data in
+# parts, over its ChaCha20 family's translation, and never the one-shot MAC.
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Radix"]
+as = "Poly26Radix"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Words"]
+as = "Poly26Words"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Reduce"]
+as = "Poly26Reduce"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Block"]
+as = "Poly26Block"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Tag"]
+as = "Poly26Tag"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Blocks"]
+as = "Poly26Blocks"
+use = ["poly26"]
+
+[[copy]]
+from = "Mcu"
+to = "Armv7"
+modules = ["Poly1305Stream"]
+as = "Poly26Stream"
+use = ["poly26"]
 
 # The CTR and CBC APIs over `Rind/Armv7/AesModes.lean`, which covers every tier,
 # proves `expand_dec_key_spec` itself, and calls x86_64's `AesIs` and `AesDecIs`
@@ -825,9 +888,7 @@ edits = [
 
 # HPKE with a DHKEM, with each caller's slice under the 32-bit length the hash
 # and AEAD APIs take, and without X-Wing, which armv7 does not prove.
-# ChaCha20-Poly1305's premises are `Rind/Armv7/ChaCha20Poly1305.lean`'s, and a
-# sealed `Vec` is bounded by 2^30 bytes as `Rind/Armv7/XChaCha20Poly1305.lean`
-# bounds one.
+# A sealed `Vec` is bounded by 2^30 bytes, as `aead-vec-32` bounds one.
 [[copy]]
 from = "X86_64"
 to = "Armv7"
@@ -837,10 +898,7 @@ edits = [
   { text = "≤ 2 ^ 56", with = "< 2 ^ 32" },
   { text = "buf.length + 16 ≤ Usize.max) {", with = "buf.length + 16 ≤ 2 ^ 30) {" },
   { find = '\(room : buf\.length \+ 16 ≤ Usize\.max\)$', with = '(room : buf.length + 16 ≤ 2 ^ 30)' },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad buf.slice ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["sender_seal_spec", "first_seal"] },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad buf ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_spec", "first_open"] },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Seals aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["sender_seal_separate_spec"] },
-  { text = "(fun len => aad.length < 2 ^ 63 ∧ Opens aad len)", with = "(fun _ => JointInputs aad in_out ∧ ∃ o, low.arm.cpu.HaveNeon.check = ok o)", in = ["recipient_open_separate_spec"] },
+  { text = "(fun len => aad.length < 2 ^ 63 ∧ ", with = "(fun len => aad.length + len + 200 ≤ 2 ^ 32 ∧ " },
   { find = ' \(hv(?:g(?:384)?)? : RunsP(?:256|384)\)', with = '' },
   { find = ' hvg(?:384)?$', with = '' },
   { find = '\| p(256|384) hv ', with = '| p\1 ' },
@@ -1678,9 +1736,3 @@ with = 'rind.portable.edwards32.'
 copies = 'Rind\.Armv7\.Curve25519\..+'
 find = '^rind\.armv7\.(?!curve25519\.)(?:rsa\.)?'
 with = 'rind.armv7.curve25519.'
-
-# ChaCha20's APIs over the translation that leaves AES opaque.
-[[declarations]]
-copies = 'Rind\.(X86_64|Aarch64)\.ChaChaApi\..+'
-find = '^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)'
-with = 'rind.\1.chachaapi.'
