@@ -308,6 +308,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [AeneasVerif/aeneas#1264](https://github.com/AeneasVerif/aeneas/issues/1264).
 - **Goes when:** Aeneas translates such a group.
 
+### Aeneas mistranslates `ok_or` on a mutable borrow
+
+- **Breaks:** `option.ok_or(error)?` on an `Option<&mut [T]>` translates to a definition whose write-back does not type-check, as in `rsa::KeyPair::sign`.
+- **Reproduce:** write that method's `let … else` as `.ok_or(Error::WrongLength)?` and run `admin/prove lean Rind.X86_64.Rsa.Funs`.
+- **Workaround:** `let Some(output) = … else { return Err(…) }`.
+- **Reported:** not yet: the maintainer approves each report outside rind's organizations.
+- **Goes when:** Aeneas translates it.
+
 ### Aeneas emits slice inequality only when reached
 
 - **Breaks:** the target translation emits a slice `PartialEq` dictionary with the default `ne` field omitted, while the ML-KEM family reaches the field and emits it explicitly using `impl_def`.

@@ -48,7 +48,9 @@
 //!
 //! Runtime dispatch can link algorithms the caller never selects. An
 //! X25519 exchange through [`agreement`] can link all four curves, and
-//! [`hpke`] with X25519 can also link ML-KEM and X-Wing.
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing. An RSA-OAEP key links
+//! OAEP with every hash, and [`rsa`] signing or verifying with an algorithm
+//! chosen at run time links every padding and hash.
 //!
 //! # What to expect
 //!

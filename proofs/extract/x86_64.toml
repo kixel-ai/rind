@@ -172,6 +172,7 @@ name = "X86_64.Rsa"
 args = [
     "family",
     "rsa",
+    "rsa_private",
     "checking",
     "--include crate::low::x86_64::rsa_ifma::RsaIfma",
     "--include crate::low::x86_64::rsa_ifma::_::check",
@@ -197,6 +198,8 @@ args = [
     "--opaque crate::high::asn1::pkix::_::fmt",
     "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
     "--start-from crate::high::rsa::SigningKey::generate",
+    "--start-from crate::high::signature::rsa::KeyPair::generate",
+    "--start-from crate::high::oaep::DecryptingKey::generate",
     "--opaque crate::mid::rsa_priv::generate::is_prime",
     "--start-from crate::mid::rsa_priv::RsaPrivateKey::new",
     "--start-from crate::mid::rsa_priv::RsaPrivateKey::private_op",

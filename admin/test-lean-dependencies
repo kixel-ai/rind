@@ -711,7 +711,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     for loader, uses, expected in [
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoad", [f"rind.{ours}.x962Hybrid"], [hybrid]),
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoadDer", [f"rind.{ours}.x962Hybrid", "rind.der.keys.decode"], ["Rind.Der.Keys", hybrid]),
-        (f"Rind.{target}.RsaDispatch:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
+        (f"Rind.{target}.RsaApi:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
     ]:
         tree = [[loader, *uses], [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"], [f"Rind.{target}.RsaKey:rind.{ours}.KeyOk"], decoded]
         assert stated(*tree) == expected, loader

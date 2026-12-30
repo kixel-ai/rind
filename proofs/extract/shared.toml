@@ -44,10 +44,11 @@ triple = "x86_64-unknown-linux-gnu"
 #
 # Aeneas cannot translate function pointers, through which
 # `HeaderProtectionKey` reaches each cipher's `Mask` impl, `digest::Context`
-# each hash's, and the ECDSA and RSA signature modules' keys each algorithm's,
-# so the translation starts below that dispatch, and
-# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`,
-# `EcdsaDispatch.lean`, and `RsaDispatch.lean` model it by hand.
+# each hash's, and the ECDSA signature module's keys each algorithm's, so the
+# translation starts below that dispatch, and
+# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`, and
+# `EcdsaDispatch.lean` model it by hand. RSA's and OAEP's keys match on their
+# algorithm's enums instead, so theirs is translated.
 # `digest::Algorithm` holds the digest API's, so it is opaque, and
 # `DigestAlgorithm.lean` models it.
 # SHA-1's and SHA-256's
@@ -89,9 +90,9 @@ triple = "x86_64-unknown-linux-gnu"
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean` proves. It translates public DER encoding on x86_64 and aarch64. Its DER
-# decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
-# `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
-# OAEP's function pointers and buffer writes over the translated operations.
+# decoding is `Rind.Der`'s. Loading and using `signature::rsa`'s and OAEP's
+# keys above it is translated too, which `RsaApi.lean`, `RsaLoad.lean`,
+# `OaepApi.lean`, and `OaepLoad.lean` prove.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # ML-KEM is translated, in a family of its own on each target (`mlkem`
@@ -626,8 +627,57 @@ args = [
     "--start-from crate::high::rsa::VerifyingKey::verify_pss_sha512",
     "--opaque crate::high::rsa::pkcs1_components",
     "--opaque crate::high::rsa::spki_components",
+    # The signature API above them: a match on the algorithm's padding, hash
+    # and salt picks the key's code.
+    "--include crate::high::signature::HashId",
+    "--include crate::high::signature::_::len",
+    "--start-from crate::high::signature::rsa::verify",
+    "--start-from crate::high::signature::rsa::PublicKey::from_pkcs1",
+    "--start-from crate::high::signature::rsa::PublicKey::from_spki",
+    "--start-from crate::high::signature::rsa::PublicKey::from_components",
+    "--start-from crate::high::signature::rsa::PublicKey::verify",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha512",
     "--include crate::low::posint",
     "--include crate::low::ct::public_slice",
+]
+
+# RSA key pairs on the three targets with a private operation.
+[groups.rsa_signing]
+args = [
+    "--include crate::low::generic::zeroise::ZeroableRef",
+    "--include crate::low::generic::zeroise::_::get",
+    "--include crate::low::generic::zeroise::_::new",
+    "--include crate::high::signature::_::encoded",
+    "--start-from crate::high::signature::rsa::sign",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs8",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs1",
+    "--start-from crate::high::signature::rsa::KeyPair::from_components",
+    "--start-from crate::high::signature::rsa::KeyPair::public_key",
+    "--start-from crate::high::signature::rsa::KeyPair::sign",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha512",
+]
+
+# OAEP also uses the signing key on x86_64 and aarch64.
+[groups.rsa_private]
+args = [
+    "rsa_signing",
+    "--start-from crate::high::oaep::OAEP_SHA1",
+    "--start-from crate::high::oaep::OAEP_SHA256",
+    "--start-from crate::high::oaep::OAEP_SHA384",
+    "--start-from crate::high::oaep::OAEP_SHA512",
+    "--start-from crate::high::oaep::EncryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::EncryptingKey::from_spki",
+    "--start-from crate::high::oaep::EncryptingKey::from_components",
+    "--start-from crate::high::oaep::EncryptingKey::encrypt",
+    "--start-from crate::high::oaep::EncryptingKey::max_message_len",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs8",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::DecryptingKey::public_key",
+    "--start-from crate::high::oaep::DecryptingKey::decrypt",
 ]
 
 # Incremental AES-GCM's steps, over whichever `AesGcm` the target runs.

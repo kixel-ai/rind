@@ -24,7 +24,7 @@ algorithm, move it to a compatible provider before upgrading.
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
-| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, and HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519` are constants with no stable address. |
+| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
 | Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
 
@@ -397,6 +397,9 @@ encryption.
 | `max_plaintext_size(alg)` | `max_message_len()` |
 | `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
+
+`rsa`'s algorithms, its OAEP ones included, are constants: compare them with
+`==`, not by address.
 
 An `rsa::PublicKey` takes a modulus of 1024 to 8192 bits and no algorithm.
 `verify` takes the algorithm, and refuses a modulus below its floor with

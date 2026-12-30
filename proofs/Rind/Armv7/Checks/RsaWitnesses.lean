@@ -19,8 +19,9 @@ theorem mont (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) : hypotheses_of% mo
 
 private theorem loaded (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     ∃ pk : high.signature.rsa.PublicKey, ∃ N E, KeyLoaded pk.key N E := by
-  obtain ⟨_, _, n, e, pk, hpk, _⟩ := rsaComponents h held
-  exact ⟨pk, _, _, (rsa_signature_from_components_spec h held n e pk hpk).1⟩
+  obtain ⟨_, _, der, pk, hpk, _⟩ := rsaFromPkcs1 h held
+  obtain ⟨_, _, _, hk, _⟩ := rsa_signature_from_pkcs1_spec h held der pk hpk
+  exact ⟨pk, _, _, hk⟩
 
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 
@@ -85,6 +86,9 @@ end rind.armv7.witness
 #check_witness rind.armv7.private_op_spec using rind.armv7.witness.privateOp
 #check_witness rind.armv7.rsa2048_pkcs1_sha256_sign_spec using rind.armv7.witness.sign2048
 #check_witness rind.armv7.rsa2048_pss_sha256_sign_spec using rind.armv7.witness.signPss2048
+#check_witness rind.armv7.rsa_pss_with_sign_spec using rind.armv7.witness.signPssWith with [
+  sha256_block_data_order_hw_spec_generated, sha256_block_data_order_neon_spec_generated,
+  sha256_block_data_order_nohw_spec_generated]
 #check_witness rind.armv7.rsa4096_pkcs1_sha256_sign_spec using rind.armv7.witness.sign4096
 #check_witness rind.armv7.rsa_private_key_new_spec using rind.armv7.witness.privateNew
 #check_witness rind.armv7.rsa_key_pair_from_pkcs1_spec using rind.armv7.witness.loadKey

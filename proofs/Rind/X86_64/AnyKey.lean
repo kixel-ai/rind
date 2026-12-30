@@ -198,7 +198,7 @@ open Aeneas Aeneas.Std Result rind.spec
 noncomputable section
 namespace rind.x86_64.anyKey
 
-open rind.x86_64.mldsa rind.x86_64.curve25519
+open rind.x86_64.mldsa rind.x86_64.curve25519 rind.x86_64.rsa
 
 abbrev Oid := rind.der.high.asn1.ObjectId
 

@@ -23,14 +23,14 @@ Implementation steps:
 
 1. **Typed `rsa::OaepLabel<'a>` (`rind/src/high/oaep.rs`, `rind/src/lib.rs`):**
    - Define `pub struct OaepLabel<'a>(&'a [u8]);` (exported as `rind::rsa::OaepLabel`) with `pub const EMPTY: Self = Self(&[]);`, `pub const fn new(bytes: &'a [u8]) -> Self`, `pub const fn as_bytes(&self) -> &'a [u8]`, `AsRef<[u8]>`, `Clone`, `Copy`, `Debug`, `PartialEq`, and `Eq`.
-   - Update `EncryptingKey::encrypt(&self, message: &[u8], label: OaepLabel<'_>) -> Result<Ciphertext, Error>` and `DecryptingKey::decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>) -> Result<Plaintext, Error>`, passing `label.as_bytes()` to the internal `Encrypt`/`Decrypt` function pointers.
+   - Update `EncryptingKey::encrypt(&self, message: &[u8], label: OaepLabel<'_>) -> Result<Ciphertext, Error>` and `DecryptingKey::decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>) -> Result<Plaintext, Error>`, passing `label.as_bytes()` to `encrypt_with` and `decrypt_with` respectively.
    - Add unit tests confirming `OaepLabel::EMPTY == OaepLabel::new(b"")` and a `compile_fail` doctest confirming swapping `(OaepLabel::EMPTY, message)` fails to compile.
 2. **Remaining `#[must_use]` sweep:**
    - Add `#[must_use = "..."]` on `ml_dsa::Signer<'a, P>` and `ml_dsa::Verifier<'a, P>` (`rind/src/high/signature/ml_dsa.rs`).
    - Add `#[must_use]` on `aead::quic::HeaderProtectionKey::mask` (`rind/src/aead/quic.rs`), `kem::Ciphertext<A>` (`rind/src/high/kem.rs`), `rsa::Ciphertext` and `rsa::Plaintext` (`rind/src/high/oaep.rs`), `aead::RandomNonce`, `aead::Nonce` (`rind/src/aead.rs`), `aead::gcm::Iv<'a>` (`rind/src/aead/gcm.rs`), and `cipher::CbcIv` (`rind/src/mid/aes_cbc.rs`).
 3. **Update callers, docs, and proofs:**
    - Update `rind-aws-lc-rs/src/rsa.rs`, `rind/src/lib.rs` doctests, `rind-tests/`, `rind-bench/`, `fuzz/`, and `docs/migrating/guide.md`.
-   - Re-extract with Aeneas if `high::oaep::{EncryptingKey::encrypt, DecryptingKey::decrypt}` is in the extracted set and update RSA-OAEP Lean proofs (`RsaOaepApi`); verify with `just prove lean --changed`, `admin/ctgrind`, and `just ci`.
+   - Re-extract `high::oaep::{EncryptingKey::encrypt, DecryptingKey::decrypt}` with Aeneas and update the RSA-OAEP Lean proofs in `OaepApi`. Verify with `just prove lean --changed`, `admin/ctgrind`, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
 ## Hosts

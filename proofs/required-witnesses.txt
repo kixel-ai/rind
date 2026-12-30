@@ -361,6 +361,7 @@ rind.aarch64.rsa_oaep_encrypting_from_pkcs1_panic_free
 rind.aarch64.rsa_oaep_encrypting_from_pkcs1_spec
 rind.aarch64.rsa_oaep_encrypting_from_spki_panic_free
 rind.aarch64.rsa_oaep_encrypting_from_spki_spec
+rind.aarch64.rsa_oaep_max_message_len_spec
 rind.aarch64.rsa_pkcs1_sha256_sign_panic_free
 rind.aarch64.rsa_pkcs1_sha256_sign_spec
 rind.aarch64.rsa_pkcs1_sha384_sign_panic_free
@@ -376,6 +377,7 @@ rind.aarch64.rsa_pss_sha384_sign_spec
 rind.aarch64.rsa_pss_sha512_sign_panic_free
 rind.aarch64.rsa_pss_sha512_sign_spec
 rind.aarch64.rsa_pss_sign_spec
+rind.aarch64.rsa_pss_with_sign_spec
 rind.aarch64.rsa_sha1_verify_panic_free
 rind.aarch64.rsa_sha256_verify_panic_free
 rind.aarch64.rsa_sha512_verify_panic_free
@@ -802,6 +804,7 @@ rind.armv7.rsa_pkcs1_sha512_verify_spec
 rind.armv7.rsa_private_key_new_spec
 rind.armv7.rsa_pss_sha384_verify_spec
 rind.armv7.rsa_pss_sha512_verify_spec
+rind.armv7.rsa_pss_with_sign_spec
 rind.armv7.rsa_sha1_verify_panic_free
 rind.armv7.rsa_sha256_any_salt_1024_verify_panic_free
 rind.armv7.rsa_sha256_verify_panic_free
@@ -1484,6 +1487,7 @@ rind.x86_64.rsa_oaep_encrypting_from_pkcs1_spec
 rind.x86_64.rsa_oaep_encrypting_from_spki_panic_free
 rind.x86_64.rsa_oaep_encrypting_from_spki_spec
 rind.x86_64.rsa_oaep_generate_spec
+rind.x86_64.rsa_oaep_max_message_len_spec
 rind.x86_64.rsa_pkcs1_sha256_sign_spec
 rind.x86_64.rsa_pkcs1_sha256_verify_spec
 rind.x86_64.rsa_pkcs1_sha384_sign_spec
@@ -1500,6 +1504,7 @@ rind.x86_64.rsa_pss_sha384_verify_spec
 rind.x86_64.rsa_pss_sha512_sign_spec
 rind.x86_64.rsa_pss_sha512_verify_spec
 rind.x86_64.rsa_pss_sign_spec
+rind.x86_64.rsa_pss_with_sign_spec
 rind.x86_64.rsa_sha1_verify_panic_free
 rind.x86_64.rsa_sha256_any_salt_1024_verify_panic_free
 rind.x86_64.rsa_sha256_verify_panic_free

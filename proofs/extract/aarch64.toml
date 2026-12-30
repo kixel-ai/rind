@@ -101,6 +101,7 @@ name = "Aarch64.Rsa"
 args = [
     "family",
     "rsa",
+    "rsa_private",
     "checking",
     "--include crate::high::asn1",
     "--opaque crate::high::asn1::_::fmt",

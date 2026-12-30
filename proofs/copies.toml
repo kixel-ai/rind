@@ -336,7 +336,7 @@ use = ["mldsa-simd"]
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "RsaBytes", "RsaDer", "RsaDispatch", "RsaIfma", "RsaKey", "RsaLoad", "RsaOaep", "RsaOaepApi", "RsaOaepLoad",
+  "RsaBytes", "RsaDer", "RsaApi", "RsaIfma", "RsaKey", "RsaLoad", "RsaOaep", "OaepApi", "OaepLoad",
   "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaPss", "RsaPublic", "RsaSign", "RsaVerify", "RsaWindow",
 ]
 use = ["rsa-window", "rsa-ifma"]
@@ -626,7 +626,7 @@ edits = [
 [[copy]]
 from = "X86_64"
 to = "Portable"
-modules = ["Buffer", "RsaBytes", "RsaDispatch", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
 use = ["rsa-ifma"]
 
 # ------------------------------------------------ 32-bit microcontrollers
@@ -658,7 +658,7 @@ drop = ["sec1"]
 [[copy]]
 from = "X86_64"
 to = "Mcu"
-modules = ["Buffer", "RsaBytes", "RsaDispatch", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
+modules = ["Buffer", "RsaBytes", "RsaApi", "RsaIfma", "RsaKey", "RsaPss", "RsaPublic", "RsaVerify", "RsaWitnesses"]
 use = ["rsa-ifma"]
 edits = [{ find = 'Rind\.X86_64\.PanicFree$', with = 'Rind.X86_64.RsaPanicFree' }]
 
@@ -835,7 +835,7 @@ edits = [
 [[copy]]
 from = "X86_64"
 to = "Armv7"
-modules = ["RsaDispatch", "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaSign", "RsaWindow"]
+modules = ["RsaApi", "RsaPadding", "RsaPrivKey", "RsaPrivate", "RsaSign", "RsaWindow"]
 use = ["rsa-window", "rsa-ifma"]
 edits = [
   { text = "(mont_products _)", with = "(mont_products hc (by omega))" },

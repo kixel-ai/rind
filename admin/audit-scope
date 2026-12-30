@@ -63,7 +63,7 @@ LEAN_MODEL = re.compile(
     r"|^proofs/Rind/(Core/\w+|Spec/\w+|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|HaclCurve25519|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|EverParseDer|HaclRfc8439|S2nMlKem"
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
-    r"|/(RsaOaepApi|GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
+    r"|/(GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
 LEAN_MODELS = "Lean TCB: hand models, ISA models, and transliterated specs"
