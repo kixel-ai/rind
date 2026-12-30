@@ -88,6 +88,7 @@ impl<A: QuicAlgorithm> HeaderProtectionKey<A> {
 
     /// Computes the mask for `sample`: its first byte masks the packet's first
     /// byte, and the rest mask the packet number.
+    #[must_use = "the header-protection mask must be applied"]
     pub fn mask(&self, sample: &[u8; SAMPLE_LEN]) -> [u8; 5] {
         self.0.mask(sample)
     }

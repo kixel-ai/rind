@@ -136,8 +136,15 @@ fn rsa() {
     assert_hides(&key, secret);
     assert_hides(&KeyPair::from_pkcs1(der).unwrap(), secret);
     let message = b"a message to hide";
-    let ciphertext = key.public_key().encrypt(message, b"").unwrap();
-    assert_hides(&key.decrypt(ciphertext.as_ref(), b"").unwrap(), message);
+    let ciphertext = key
+        .public_key()
+        .encrypt(message, rind::rsa::OaepLabel::EMPTY)
+        .unwrap();
+    assert_hides(
+        &key.decrypt(ciphertext.as_ref(), rind::rsa::OaepLabel::EMPTY)
+            .unwrap(),
+        message,
+    );
     assert_redacted(|byte| {
         let private = [byte; 1];
         let public_key = PublicKeyComponents {

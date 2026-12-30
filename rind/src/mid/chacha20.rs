@@ -13,6 +13,7 @@ pub struct ChaCha20 {
 }
 
 /// A nonce for one ChaCha20 operation. It is consumed and cannot be copied.
+#[must_use = "a ChaCha20 nonce must be used for one operation"]
 pub struct ChaChaNonce {
     nonce: [u8; 12],
     counter: u32,

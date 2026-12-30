@@ -177,8 +177,9 @@ fn rsa_oaep() {
         include_bytes!("../../rind/src/high/rsa/rsa8192.der"),
     )
     .unwrap();
-    let ciphertext = key.public_key().encrypt(b"plaintext", b"").unwrap();
-    check_zeroed_on_drop(Box::pin(key.decrypt(ciphertext.as_ref(), b"").unwrap()));
+    let label = OaepLabel::EMPTY;
+    let ciphertext = key.public_key().encrypt(b"plaintext", label).unwrap();
+    check_zeroed_on_drop(Box::pin(key.decrypt(ciphertext.as_ref(), label).unwrap()));
     check_zeroed_on_drop(Box::pin(key));
 }
 
@@ -548,7 +549,7 @@ fn aead() {
 
     // Its next sequence number is past 0, so it has bits to wipe too.
     let mut nonces = NonceCounter::new(&[0xff; 12]);
-    nonces.next().unwrap();
+    let _ = nonces.next().unwrap();
     check_zeroed_on_drop(Box::pin(nonces));
 }
 

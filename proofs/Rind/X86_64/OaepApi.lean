@@ -44,7 +44,8 @@ theorem oaep_encrypt_eq {Self C S : Type} {inst : high.hash.Hash Self C S} {pk :
   obtain ⟨a, ha, hu⟩ := ha
   have hw : pk.encrypt message label = high.oaep.EncryptingKey.encrypt_with inst pk message label := by
     unfold high.oaep.EncryptingKey.encrypt high.oaep.EncryptingKey.impl.algorithm
-    cases hu <;> simp [ha, rsa.low.generic.zeroise.ZeroableRef.get, core.option.Option.expect]
+    cases hu <;> simp [ha, high.oaep.OaepLabel.as_bytes, rsa.low.generic.zeroise.ZeroableRef.get,
+      core.option.Option.expect]
   rw [hw]
   unfold high.oaep.EncryptingKey.encrypt_with oaepBuffer
   simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
@@ -70,7 +71,8 @@ theorem oaep_decrypt_eq {Self C S : Type} {inst : high.hash.Hash Self C S} {dk :
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
   rw [← hw]
   unfold high.oaep.DecryptingKey.decrypt high.oaep.DecryptingKey.algorithm high.oaep.EncryptingKey.impl.algorithm
-  cases hu <;> simp [ha, rsa.low.generic.zeroise.ZeroableRef.get, core.option.Option.expect]
+  cases hu <;> simp [ha, high.oaep.OaepLabel.as_bytes, rsa.low.generic.zeroise.ZeroableRef.get,
+    core.option.Option.expect]
 
 /-- The caller sees exactly the returned span if the underlying operation
 wrote it at the front of the buffer, or the same error. -/

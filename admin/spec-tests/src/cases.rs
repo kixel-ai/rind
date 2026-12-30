@@ -2942,7 +2942,9 @@ fn rsa_oaep(run: &mut Run) {
         let (hm, hl) = (hex(&m), hex(&label));
 
         // rind's ciphertext, which the spec decrypts to the message.
-        let c = public.encrypt(&m, &label).unwrap();
+        let c = public
+            .encrypt(&m, rind::rsa::OaepLabel::new(&label))
+            .unwrap();
         run.check(
             Rind,
             "random",
@@ -2962,7 +2964,9 @@ fn rsa_oaep(run: &mut Run) {
         // The spec's, from its own seed, which rind decrypts to the message.
         let seed = hex(&run.rng.bytes(hlen));
         let got = run.ask(Rind, &["rsa-oaep-encrypt", op, &n, &e, &hm, &hl, &seed]);
-        let decrypted = key.decrypt(&unhex(&got), &label).map(|pt| hex(pt.as_ref()));
+        let decrypted = key
+            .decrypt(&unhex(&got), rind::rsa::OaepLabel::new(&label))
+            .map(|pt| hex(pt.as_ref()));
         if decrypted.as_deref() != Ok(hm.as_str()) {
             run.fail(format!(
                 "random: rind decrypts the spec's {op} ciphertext {got} of {hm} to {decrypted:?}"
@@ -2973,7 +2977,7 @@ fn rsa_oaep(run: &mut Run) {
         let mut bad = c.as_ref().to_vec();
         let at = run.rng.below(bad.len());
         bad[at] ^= 1 << run.rng.below(8);
-        let want = match key.decrypt(&bad, &label) {
+        let want = match key.decrypt(&bad, rind::rsa::OaepLabel::new(&label)) {
             Ok(pt) => hex(pt.as_ref()),
             Err(_) => "none".to_owned(),
         };

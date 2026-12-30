@@ -180,9 +180,9 @@ fn ct_binsec_quic_header_protection() {
     use crate::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
 
     checked(|| {
-        HeaderProtectionKey::<Aes128Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
-        HeaderProtectionKey::<Aes256Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
-        HeaderProtectionKey::<ChaCha20Poly1305>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
+        black_box(HeaderProtectionKey::<Aes128Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
+        black_box(HeaderProtectionKey::<Aes256Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
+        black_box(HeaderProtectionKey::<ChaCha20Poly1305>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
     });
 }
 
@@ -570,10 +570,13 @@ fn ct_binsec_rsa2048_oaep() {
 
     let der = include_bytes!("../high/rsa/rsa2048.pkcs8.der");
     let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
-    let ciphertext = key.public_key().encrypt(&[1; 40], b"").unwrap();
+    let ciphertext = key
+        .public_key()
+        .encrypt(&[1; 40], OaepLabel::EMPTY)
+        .unwrap();
     checked(|| {
         let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
-        black_box(key.decrypt(ciphertext.as_ref(), b"").is_ok());
+        black_box(key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY).is_ok());
     });
 }
 

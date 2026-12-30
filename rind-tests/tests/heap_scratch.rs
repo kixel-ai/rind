@@ -199,11 +199,15 @@ fn rsa_oaep() {
     for pkcs8 in rsa_keys() {
         let keys = pkcs8.map(|der| {
             let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, &der).unwrap();
-            let ciphertext = key.public_key().encrypt(b"message", b"").unwrap();
+            let ciphertext = key
+                .public_key()
+                .encrypt(b"message", rind::rsa::OaepLabel::EMPTY)
+                .unwrap();
             (key, ciphertext)
         });
         assert_independent("RSA decryption", keys.each_ref(), |(key, ciphertext)| {
-            key.decrypt(ciphertext.as_ref(), b"").unwrap()
+            key.decrypt(ciphertext.as_ref(), rind::rsa::OaepLabel::EMPTY)
+                .unwrap()
         });
         // The first key's ciphertext, cleared in its top byte to fall below
         // both moduli and changed in its last so it is never the ciphertext
@@ -213,7 +217,8 @@ fn rsa_oaep() {
         forged[0] = 0;
         *forged.last_mut().unwrap() ^= 1;
         assert_independent("RSA refused decryption", keys, |(key, _)| {
-            key.decrypt(&forged, b"").unwrap_err()
+            key.decrypt(&forged, rind::rsa::OaepLabel::EMPTY)
+                .unwrap_err()
         });
     }
 }

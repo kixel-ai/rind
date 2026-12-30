@@ -134,7 +134,7 @@ COVERED = {
     "rsa::(DecryptingKey|EncryptingKey|Plaintext)|rsa::OAEP_SHA(256|384|512)|rsa::legacy::OAEP_SHA1": ("RSA-OAEP decryption",),
     "rsa::verify::(PKCS1|PSS)_SHA(256|384|512)|rsa::verify::PSS_SHA(256|384|512)_ANY_SALT": ("RSA verification",),
     "rsa::verify::legacy::(PKCS1_1024_SHA1|PKCS1_1024_SHA256|PKCS1_1024_SHA512|PKCS1_3072_SHA384|PKCS1_SHA1)": ("RSA verification",),
-    "rsa::(Ciphertext|KeySize|OaepAlgorithm|PssSaltLength|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
+    "rsa::(Ciphertext|KeySize|OaepAlgorithm|OaepLabel|PssSaltLength|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
     "rsa::PublicKey": ("RSA verification",),
     "ecdsa::(KeyPair|Scalar)": ("ECDSA signing", "Key encodings"),
     "ecdsa::sign::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)": ("ECDSA signing",),

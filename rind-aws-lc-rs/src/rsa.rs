@@ -1198,7 +1198,10 @@ impl OaepPublicEncryptingKey {
         let encrypted = self
             .public_key
             .key(algorithm)?
-            .encrypt(plaintext, label.unwrap_or_default())
+            .encrypt(
+                plaintext,
+                ::rind::rsa::OaepLabel::new(label.unwrap_or_default()),
+            )
             .map_err(unspecified)?;
         let output = ciphertext
             .get_mut(..encrypted.as_ref().len())
@@ -1271,7 +1274,10 @@ impl OaepPrivateDecryptingKey {
         let decrypted = self
             .private_key
             .key(algorithm)?
-            .decrypt(ciphertext, label.unwrap_or_default())
+            .decrypt(
+                ciphertext,
+                ::rind::rsa::OaepLabel::new(label.unwrap_or_default()),
+            )
             .map_err(unspecified)?;
         let output = plaintext
             .get_mut(..decrypted.as_ref().len())

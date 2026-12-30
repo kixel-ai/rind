@@ -81,6 +81,7 @@ impl<A: Algorithm> AesCbcEncryptingKey<A> {
 ///
 /// It is not `Clone`, so one value encrypts at most one message. Read it with
 /// [`CbcIv::as_bytes`] before encrypting to send it alongside the ciphertext.
+#[must_use = "a CBC IV must be used for one encryption"]
 pub struct CbcIv([u8; 16]);
 
 impl CbcIv {

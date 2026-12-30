@@ -104,7 +104,7 @@ not-primitives = [
     'agreement::(Algorithm|PrivateKey|PublicKey|Scalar|SharedSecret)',
     'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|MlKem|Seed|SharedSecret)',
     'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
-    'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|Plaintext|KeyPair|KeyPairComponents|KeySize)',
+    'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|OaepLabel|Plaintext|KeyPair|KeyPairComponents|KeySize)',
     'rsa::(PssSaltLength|PublicKey|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)',
     'ecdsa::(KeyPair|PublicKey|Scalar|Signature|SigningAlgorithm|VerificationAlgorithm)',
     'ed25519::(Seed|Signature)',

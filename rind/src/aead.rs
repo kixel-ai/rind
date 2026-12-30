@@ -564,6 +564,7 @@ const _: () = {
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///
 /// It is not `Clone`, so one value seals at most one message.
+#[must_use = "a nonce must be used for one operation"]
 pub struct Nonce([u8; NONCE_LEN]);
 
 impl Nonce {
@@ -825,6 +826,7 @@ impl fmt::Debug for RandomizedNonceKey {
 }
 
 /// The 192-bit nonce a [`RandomizedNonceKey`] picked, to send with its ciphertext.
+#[must_use = "a random nonce must be sent with its ciphertext"]
 #[derive(Clone, Copy, Debug)]
 pub struct RandomNonce([u8; 24]);
 

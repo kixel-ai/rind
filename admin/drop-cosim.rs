@@ -469,8 +469,9 @@ fn signatures(r: &mut Runner) {
     entry::drop_boxed_rsa_key_pair(r, "-", rind::Boxed::new(rsa()));
     let decrypting =
         rind::rsa::DecryptingKey::from_pkcs1(&rind::rsa::OAEP_SHA256, RSA).unwrap();
-    let ciphertext = decrypting.public_key().encrypt(b"message", b"").unwrap();
-    entry::drop_rsa_plaintext(r, "-", decrypting.decrypt(ciphertext.as_ref(), b"").unwrap());
+    let label = rind::rsa::OaepLabel::EMPTY;
+    let ciphertext = decrypting.public_key().encrypt(b"message", label).unwrap();
+    entry::drop_rsa_plaintext(r, "-", decrypting.decrypt(ciphertext.as_ref(), label).unwrap());
     entry::drop_rsa_decrypting_key(r, "-", decrypting);
 
     macro_rules! ml_dsa {
@@ -729,7 +730,7 @@ fn symmetric(r: &mut Runner) {
     );
     entry::drop_aead_randomized_nonce_key(r, "-", aead::RandomizedNonceKey::new(&[0xffu8; 32]));
     let mut nonces = aead::NonceCounter::new(&[0xff; 12]);
-    nonces.next().unwrap();
+    let _ = nonces.next().unwrap();
     entry::drop_aead_nonce_counter(r, "-", nonces);
     macro_rules! gcm {
         ($($algorithm:ident, $entry:ident;)*) => {$({

@@ -364,10 +364,10 @@ pub mod hpke {
 /// // The sender parses the public key for the same algorithm, and encrypts
 /// // a message to it.
 /// let encrypting_key = EncryptingKey::from_spki(&OAEP_SHA256, public_key.as_ref())?;
-/// let ciphertext = encrypting_key.encrypt(b"hello", b"")?;
+/// let ciphertext = encrypting_key.encrypt(b"hello", OaepLabel::EMPTY)?;
 ///
 /// // The recipient decrypts it with the same label.
-/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), b"")?;
+/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY)?;
 /// assert_eq!(plaintext.as_ref(), b"hello");
 /// # Ok(())
 /// # }
@@ -375,7 +375,7 @@ pub mod hpke {
 pub mod rsa {
     pub use crate::high::oaep::{
         Ciphertext, DecryptingKey, EncryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512,
-        OaepAlgorithm, Plaintext,
+        OaepAlgorithm, OaepLabel, Plaintext,
     };
     pub use crate::high::signature::rsa::{
         KeyPair, KeyPairComponents, PssSaltLength, PublicKey, PublicKeyComponents, Signature,

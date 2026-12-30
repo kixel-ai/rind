@@ -66,6 +66,7 @@ impl<A: Algorithm> core::panic::RefUnwindSafe for Aes<A> {}
 
 /// A nonce for one AES-CTR operation. It is consumed by [`AesCtr::apply_keystream`]
 /// and cannot be copied for reuse.
+#[must_use = "a CTR nonce must be used for one operation"]
 pub struct CtrNonce([u8; 16]);
 
 impl CtrNonce {

@@ -12,6 +12,41 @@ use crate::low;
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
+/// A public label that both sides must supply to RSA-OAEP.
+/// Use [`Self::EMPTY`] when the protocol specifies no label.
+///
+/// The label and message cannot trade places.
+///
+/// ```compile_fail,E0308
+/// # use rind::rsa::{EncryptingKey, OaepLabel};
+/// # fn swapped(key: &EncryptingKey, message: &[u8]) {
+/// let _ = key.encrypt(OaepLabel::EMPTY, message);
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OaepLabel<'a>(&'a [u8]);
+
+impl<'a> OaepLabel<'a> {
+    /// The empty OAEP label.
+    pub const EMPTY: Self = Self(&[]);
+
+    /// Borrows the label bytes.
+    pub const fn new(bytes: &'a [u8]) -> Self {
+        Self(bytes)
+    }
+
+    /// Returns the label bytes.
+    pub const fn as_bytes(&self) -> &'a [u8] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for OaepLabel<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
 /// An RSA-OAEP algorithm: a hash, which MGF1 also uses.
 #[derive(PartialEq, Eq)]
 pub struct OaepAlgorithm {
@@ -129,10 +164,10 @@ impl DecryptingKey {
     /// modulus, or with bad padding, fails with the same
     /// [`Error::DecryptFailed`], and bad padding takes as long to find as
     /// good, so a caller that reveals the failure is no padding oracle.
-    pub fn decrypt(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
+    pub fn decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>) -> Result<Plaintext, Error> {
         let _entry = low::Entry::new_secret();
         with_oaep_hash!(self.algorithm().hash, |H| self
-            .decrypt_with::<H>(ciphertext, label))
+            .decrypt_with::<H>(ciphertext, label.as_bytes()))
     }
 
     fn decrypt_with<H: Hash>(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
@@ -233,9 +268,9 @@ impl EncryptingKey {
     ///
     /// A message longer than [`Self::max_message_len`] fails with
     /// [`Error::WrongLength`].
-    pub fn encrypt(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
+    pub fn encrypt(&self, message: &[u8], label: OaepLabel<'_>) -> Result<Ciphertext, Error> {
         with_oaep_hash!(self.algorithm().hash, |H| self
-            .encrypt_with::<H>(message, label))
+            .encrypt_with::<H>(message, label.as_bytes()))
     }
 
     fn encrypt_with<H: Hash>(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
@@ -304,6 +339,7 @@ impl fmt::Debug for EncryptingKey {
 }
 
 /// An RSA-OAEP ciphertext, as long as the modulus.
+#[must_use = "an RSA-OAEP ciphertext must be sent or decrypted"]
 #[derive(Clone)]
 pub struct Ciphertext(Buffer<MAX_PUBLIC_MODULUS_BYTES>);
 
@@ -320,6 +356,7 @@ impl fmt::Debug for Ciphertext {
 }
 
 /// A decrypted message.
+#[must_use = "an RSA-OAEP plaintext must be processed"]
 pub struct Plaintext(Buffer<MAX_PUBLIC_MODULUS_BYTES>);
 
 impl AsRef<[u8]> for Plaintext {
@@ -397,6 +434,7 @@ mod tests {
                     let max = public.max_message_len();
                     for (len, label) in [(0, &b""[..]), (1, b"label"), (max, b"")] {
                         let message = vec![0xa5; len];
+                        let label = OaepLabel::new(label);
                         let ciphertext = public.encrypt(&message, label).unwrap();
                         assert_eq!(ciphertext.as_ref().len(), max + 2 * hash_len(algorithm) + 2);
                         let plaintext = key.decrypt(ciphertext.as_ref(), label).unwrap();
@@ -404,7 +442,7 @@ mod tests {
                         assert_eq!(plaintext.as_ref(), message);
                     }
                     assert_eq!(
-                        public.encrypt(&vec![0; max + 1], b"").err(),
+                        public.encrypt(&vec![0; max + 1], OaepLabel::EMPTY).err(),
                         Some(Error::WrongLength)
                     );
                 }

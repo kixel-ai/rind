@@ -580,6 +580,7 @@ impl fmt::Debug for Message {
 }
 
 /// A ciphertext carrying an encapsulated secret, to send to the key's holder.
+#[must_use = "a KEM ciphertext must be sent or decapsulated"]
 pub struct Ciphertext<A: Algorithm>(A::Ciphertext);
 
 impl<A: Algorithm> Ciphertext<A> {

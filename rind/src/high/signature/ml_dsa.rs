@@ -362,6 +362,7 @@ impl<P: ParameterSet> Drop for KeyPair<P> {
 
 /// A signature under way by one ML-DSA key pair and context, over a message
 /// hashed as it arrives, so that one of any length costs constant memory.
+#[must_use = "an ML-DSA signer must be used to produce a signature"]
 pub struct Signer<'a, P: ParameterSet> {
     key: &'a KeyPair<P>,
     hasher: mldsa::MuHasher,
@@ -400,6 +401,7 @@ impl<P: ParameterSet> fmt::Debug for Signer<'_, P> {
 /// A verification under way by one ML-DSA public key and context, over a
 /// message hashed as it arrives, so that one of any length costs constant
 /// memory.
+#[must_use = "an ML-DSA verifier must be used to verify a signature"]
 pub struct Verifier<'a, P: ParameterSet> {
     key: &'a PublicKey<P>,
     hasher: mldsa::MuHasher,

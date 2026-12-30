@@ -22,6 +22,7 @@ algorithm, move it to a compatible provider before upgrading.
 | Reusing a digest or HMAC context after `finish()` or `sign()` | These calls consume the context. Use `finish_reset()` or `sign_reset()` for another message. |
 | ECDSA `PublicKey::new` or `from_spki` with a borrowed algorithm | Pass a `&'static VerificationAlgorithm`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`. |
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
+| `rsa::EncryptingKey::encrypt(message, label)` and `rsa::DecryptingKey::decrypt(ciphertext, label)` with a `&[u8]` label | Pass `rsa::OaepLabel::EMPTY` for `b""`, or `rsa::OaepLabel::new(label)`. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
 | Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
@@ -396,7 +397,7 @@ encryption.
 | `PublicEncryptingKey::as_der()` | `EncryptingKey::to_spki()` |
 | `OAEP_SHA256_MGF1SHA256`, `OAEP_SHA384_MGF1SHA384`, `OAEP_SHA512_MGF1SHA512` | `OAEP_SHA256`, `OAEP_SHA384`, `OAEP_SHA512` |
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |
-| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop; `None` for the label is `b""` |
+| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop. Use `OaepLabel::EMPTY` for `None` and `OaepLabel::new(bytes)` for `Some(bytes)`. |
 | `max_plaintext_size(alg)` | `max_message_len()` |
 | `key_size_bits()` | `EncryptingKey::modulus_bits()`, through `public_key()` on a `DecryptingKey` |
 | `key_size_bytes()`, `ciphertext_size()`, `min_output_size()` | `EncryptingKey::modulus().len()` |

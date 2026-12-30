@@ -928,7 +928,7 @@ fn test_rsa_oaep_decrypt() {
             for test in group.tests {
                 summary.start(&test);
 
-                let result = key.decrypt(&test.ct, &test.label);
+                let result = key.decrypt(&test.ct, rsa::OaepLabel::new(&test.label));
                 match (test.result, &result) {
                     (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(plaintext)) => {
                         assert_eq!(plaintext.as_ref(), test.msg)

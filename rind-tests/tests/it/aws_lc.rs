@@ -913,7 +913,7 @@ fn evp() {
                     .unwrap_or_default();
                 let key = rind::rsa::DecryptingKey::from_pkcs8(algorithm, &pkcs8).unwrap();
                 let result = key
-                    .decrypt(&test.bytes("Input"), &label)
+                    .decrypt(&test.bytes("Input"), rind::rsa::OaepLabel::new(&label))
                     .map(|pt| pt.as_ref().to_vec());
                 *ran.entry("Decrypt").or_default() += 1;
                 match test.get("Error") {
@@ -936,9 +936,14 @@ fn evp() {
                     .unwrap_or_default();
                 let key = rind::rsa::DecryptingKey::from_pkcs8(algorithm, &pkcs8).unwrap();
                 let msg = test.bytes("Input");
-                let ct = key.public_key().encrypt(&msg, &label).unwrap();
+                let ct = key
+                    .public_key()
+                    .encrypt(&msg, rind::rsa::OaepLabel::new(&label))
+                    .unwrap();
                 assert_eq!(
-                    key.decrypt(ct.as_ref(), &label).unwrap().as_ref(),
+                    key.decrypt(ct.as_ref(), rind::rsa::OaepLabel::new(&label))
+                        .unwrap()
+                        .as_ref(),
                     msg,
                     "{test}"
                 );
