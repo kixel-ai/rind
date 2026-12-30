@@ -2273,10 +2273,11 @@ def candidates(verified, library, row, host):
     # Reports from before rind-cpuid read `zen3` lack it; an Intel CPU is none.
     if cpuid.get("intel") == 1:
         cpuid = {"zen3": 0} | cpuid
+    arch, os_kind = host_arch(host), host_os(host)
     for e in verified:
-        if e["library"] != library or e.get("arch", host_arch(host)) != host_arch(host):
+        if e["library"] != library or e.get("arch", arch) != arch:
             continue
-        if e.get("os", host_os(host)) != host_os(host):
+        if e.get("os", os_kind) != os_kind:
             continue
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
             continue
@@ -4293,15 +4294,14 @@ def window_warnings(hosts, tiers, *, public=False):
             yield f"- Timing window mismatch for `{key}` on {place} — " + ", ".join(parts) + "."
 
 
-def report(hosts, tiers, verified, gaps, checks=(), replay=None):
-    """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
-    comparison, by path."""
+def published(hosts, tiers, verified, gaps):
+    """The hosts, proofs, and gaps the report shows, without the rivals it only times."""
     hosts = {name: public_host(h) for name, h in hosts.items()}
     verified = [e for e in verified if e["library"] not in TIMED]
     # The full collection has already passed load_gaps. Removing a rival
     # can shrink or close a gap, or change which library leads it.
     public = gaps_of(hosts, tiers)
-    published = []
+    shown = []
     for entry, covered in gaps:
         visible = {k: public[k] for k in covered if k in public}
         if visible:
@@ -4309,8 +4309,18 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
                 pattern for pattern in entry["operations"]
                 if any(fnmatch.fnmatchcase(op, pattern) for op, _ in visible)
             ]
-            published.append((entry | {"operations": patterns}, visible))
-    gaps = published
+            shown.append((entry | {"operations": patterns}, visible))
+    return hosts, verified, shown
+
+
+def site_json(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def report(hosts, tiers, verified, gaps, checks=()):
+    """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
+    comparison, by path."""
+    hosts, verified, gaps = published(hosts, tiers, verified, gaps)
     files = {}
     shown = [name for name in HOSTS if name in hosts]
     missing = [f"`{name}`" for name in HOSTS if name not in hosts]
@@ -4352,7 +4362,7 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
     warnings = list(window_warnings(hosts, tiers, public=True))
     if warnings:
         md += ["## Timing windows", "", "These timings cover different parts of a call.", "", *warnings, ""]
-    data = site_data(hosts, tiers, verified, gaps, checks, replay)
+    data = site_data(hosts, tiers, verified, gaps, checks)
     measured_hosts = [hosts[n] for n in shown]
     if shown:
         md += methodology(hosts, shown)
@@ -4578,7 +4588,7 @@ def report(hosts, tiers, verified, gaps, checks=(), replay=None):
     ]
     files = {os.path.join(REPORT_DIR, k): v for k, v in files.items()}
     files[REPORT] = "\n".join(md)
-    files[SITE_DATA] = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+    files[SITE_DATA] = site_json(data)
     files[README] = readme_with_comparison(
         [*family_comparison(data, measured_hosts, highlights=True), "", BASELINE_APIS]
     )
@@ -4665,20 +4675,23 @@ def render(args):
         return
     if getattr(args, "replay", None) and not args.site:
         fail("--replay needs --site: the committed report shows no recheck")
-    replay = json.loads(pathlib.Path(args.replay).read_text(encoding="utf-8")) if getattr(args, "replay", None) else None
+    gaps, checks = load_gaps(hosts, tiers), load_constant_time()
     if args.site:
-        # Audit URLs come from the published proof entries even when a replay
-        # failure temporarily changes the corresponding coverage marks.
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
-        for entry in verified:
-            if entry["library"] == "rind" and status_of(entry) == "full":
-                entry["audit"] = proof_audit(entry, tracked, replay)
-    verified = apply_replay(verified, replay)
-    files = report(hosts, tiers, verified, load_gaps(hosts, tiers), load_constant_time(), replay)
-    site = files.pop(SITE_DATA)
-    if args.site:
-        sys.stdout.write(site)
+        hosts, verified, gaps = published(hosts, tiers, verified, gaps)
+        for path in args.replay or [None]:
+            replay = json.loads(pathlib.Path(path).read_text(encoding="utf-8")) if path else None
+            # Audit URLs come from the published proof entries even when a replay
+            # failure temporarily changes the corresponding coverage marks.
+            audited = [
+                e | {"audit": proof_audit(e, tracked, replay)}
+                if e["library"] == "rind" and status_of(e) == "full" else e
+                for e in verified
+            ]
+            sys.stdout.write(site_json(site_data(hosts, tiers, apply_replay(audited, replay), gaps, checks, replay)))
         return
+    files = report(hosts, tiers, verified, gaps, checks)
+    del files[SITE_DATA]
     if args.check:
         # Only a benchmark or build-cost refresh pins the table snapshot.
         # Ordinary checks still construct the entire report and check the
@@ -5130,7 +5143,8 @@ def main():
         action="store_true",
         help="also require the input digest in benchmarks/lean-proofs/meta.json to match the current tree",
     )
-    p.add_argument("--replay", metavar="FILE", help="with --site, apply admin/replay_status.py's output to rind's marks")
+    p.add_argument("--replay", metavar="FILE", action="append",
+                   help="with --site, apply admin/replay_status.py's output to rind's marks; repeat to print a line of JSON for each")
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")
