@@ -23,6 +23,7 @@ cache = [
   "devShells.aarch64",
   "devShells.armv7",
   "devShells.artifact-cache",
+  "devShells.binsec",
   "devShells.ct-vartime",
   "devShells.ctgrind",
   "devShells.msrv",
@@ -144,13 +145,15 @@ cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/wasm-fixture.sh"]
 run = "sh/dispatch.sh task wasm-fixture"
 
-# Every unaudited VG routine has a CT trace and a BINSEC contract, and every
-# ct_sde test runs in ctgrind.yml.
+# What rind exports that takes a secret has a constant-time check, every
+# unaudited VG routine has a CT trace and a BINSEC contract, and every ct_sde
+# test runs in ctgrind.yml.
 [tests.vg-traces]
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
   "admin/check-vg-traces",
+  "admin/constant_time.py", "benchmarks/constant-time.toml",
   "admin/ct-binsec",
   "admin/ct-sde",
   "admin/import-vg",

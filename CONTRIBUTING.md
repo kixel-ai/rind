@@ -75,6 +75,14 @@ assembly call needs a test in `rind` that reaches it. A test added to
 which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
 
+A primitive `rind` newly exports, or a new module of `rind/src/high` or
+`rind/src/aead`, needs an entry in `COVERED` in `admin/constant_time.py` naming
+its constant-time check, such as a `ct_binsec_...` harness in
+`rind/src/test/binsec.rs`, or that it takes no secret. The `vg-traces` task
+fails without one, or once the harness is gone. It runs no harness: nightly
+does, so run the ones your change reaches, such as
+`sh/subshell.sh binsec -- admin/ct-binsec mlkem`.
+
 For one part of the code while you edit it:
 
 | Command | Runs |
@@ -153,8 +161,9 @@ sh/subshell.sh binsec -- admin/ct-binsec
 sh/subshell.sh ct-vartime -- admin/ct-vartime
 ```
 
-`sh/dispatch.sh task vg-traces` checks VG trace coverage and BINSEC contracts
-without running the emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
+`sh/dispatch.sh task vg-traces` checks the constant-time coverage of what
+`rind` exports, VG trace coverage and BINSEC contracts without running the
+emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
 for target-specific shells and [the proof guide](proofs/README.md) for
 host requirements and individual proof commands.
 
@@ -367,9 +376,12 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 ## Scheduled workflows
 
 [Nightly](.github/workflows/nightly.yml) runs checks, lints,
-proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
-runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
-Miri, x86 CPU tests and a full proof run. The 32-bit Windows build runs weekly
+proofs, regeneration and the nightly legs of build, ctgrind and sanitizers. [Weekly](.github/workflows/weekly.yml)
+runs fuzzing, benchmarks, the weekly legs of build, ctgrind and sanitizers,
+Miri, x86 CPU tests and a full proof run. ctgrind's nightly legs are valgrind
+and BINSEC on native x86_64 and aarch64 Linux; its weekly ones are the denied CPU
+tiers, the portable backend, SDE, QEMU, 32-bit ARM, and the LTO and size
+profiles. The 32-bit Windows build runs weekly
 and at release. Both 64-bit Windows targets and macOS run nightly.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.

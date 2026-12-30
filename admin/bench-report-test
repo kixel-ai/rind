@@ -2794,7 +2794,7 @@ class Replay(unittest.TestCase):
 
         def shown(replay):
             entries = br.apply_replay(verified, replay)
-            data = json.loads(br.report(hosts(), None, entries, [], replay=replay)[br.SITE_DATA])
+            data = br.site_data(hosts(), None, entries, [], replay=replay)
             marks = {}
             for host in data["hosts"]:
                 for libs in host["proofs"].values():
@@ -2829,21 +2829,29 @@ class Replay(unittest.TestCase):
             load_constant_time=mock.Mock(return_value=[]),
             proof_audit=mock.Mock(side_effect=lambda entry, *_: {"slug": entry["proof"]}),
         ):
-            replay_file = pathlib.Path(directory, "replay.json")
-            for failures in range(3):
-                replay = self.fetch(sunday, *[bad] * failures)
-                replay_file.write_text(json.dumps(replay), encoding="utf-8")
-                out = io.StringIO()
-                with self.subTest(state=replay["state"]), contextlib.redirect_stdout(out):
-                    br.render(argparse.Namespace(collection=None, site=True, replay=replay_file))
-                    data = json.loads(out.getvalue())
+            def render(files):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    br.render(argparse.Namespace(collection=None, site=True, replay=files))
+                return out.getvalue().splitlines()
+
+            replays = [self.fetch(sunday, *[bad] * failures) for failures in range(3)]
+            files = [pathlib.Path(directory, f"{replay['state']}.json") for replay in replays]
+            alone = []
+            for failures, (replay, file) in enumerate(zip(replays, files)):
+                file.write_text(json.dumps(replay), encoding="utf-8")
+                with self.subTest(state=replay["state"]):
+                    [line] = render([file])
+                    alone.append(line)
+                    data = json.loads(line)
                     self.assertEqual([audit["index"] for audit in data["audits"]], [0, 1, 3])
                     expected = "assumed" if failures == 2 else "full"
                     self.assertEqual(data["verified"][0]["status"], expected)
+            # One process renders each as its own would, whatever came before it.
+            self.assertEqual(render(files[::-1]), alone[::-1])
 
     def test_only_the_site_takes_a_recheck(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay="replay.json"))
+            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay=["replay.json"]))
 
 
 if __name__ == "__main__":

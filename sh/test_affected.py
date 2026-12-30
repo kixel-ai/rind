@@ -130,6 +130,13 @@ class Selection(unittest.TestCase):
         self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
         self.check("abi-check-extended", callers, ["docs/architecture.md"])
 
+    def test_constant_time(self):
+        # The manifest, on any change to rind or to what it names.
+        code = ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/mlkem.rs", "rind/src/high/kem.rs", "rind/src/aead/gcm.rs",
+                "rind/src/cipher.rs", "rind/src/test/binsec.rs", "admin/ct-binsec"]
+        self.check("vg-traces", [*code, "rind/src/lib.rs", "admin/constant_time.py", "benchmarks/constant-time.toml"], ["docs/architecture.md"])
+        self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
+
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.
         self.check("structure-source", [

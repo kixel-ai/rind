@@ -134,8 +134,8 @@ the locked Quest revision for the full gate. The [review guide](overview.md#chec
 |---|---|---|
 | Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
 | CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
-| Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
-| Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
+| Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Nightly in CI on x86_64 and aarch64, weekly elsewhere. Sees only the paths the tests take. |
+| Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Nightly in CI on x86_64 and aarch64, weekly on the portable backend. Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on i686. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point (see [scan rules](../../admin/ct-vartime.toml)). |
 | Windows' stack | `sh/subshell.sh ct-vartime -- admin/win64-stack` | Disassembles the x86_64 release build for Windows, where nothing may be kept below the stack pointer. |

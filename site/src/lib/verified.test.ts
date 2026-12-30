@@ -225,15 +225,18 @@ const fresh = replay("fresh", 0);
 const stale = replay("stale", 1);
 const demoted = replay("demoted", 2);
 
-// The report as a build after those rechecks reads it.
-function rendered(state: Replay): Report {
+// The reports as builds after those rechecks read them. One process renders them
+// all, since a render's cost is checking the proof tree, which no recheck changes.
+function rendered(states: Replay[]): Report[] {
 	const dir = mkdtempSync(path.join(tmpdir(), "rind-replay-"));
 	try {
-		const file = path.join(dir, "replay.json");
-		writeFileSync(file, JSON.stringify(state));
-		return JSON.parse(
-			execFileSync("python3", ["admin/bench-report", "render", "--site", "--replay", file], { cwd: root, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY }),
-		);
+		const replays = states.flatMap((state) => {
+			const file = path.join(dir, `${state.state}.json`);
+			writeFileSync(file, JSON.stringify(state));
+			return ["--replay", file];
+		});
+		const lines = execFileSync("python3", ["admin/bench-report", "render", "--site", ...replays], { cwd: root, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY });
+		return lines.trimEnd().split("\n").map((line) => JSON.parse(line));
 	} finally {
 		rmSync(dir, { recursive: true });
 	}
@@ -272,8 +275,11 @@ test("replay failures keep audit pages and demote only Rind's ✓s after two fai
 		expect(expectedPaths).toContain(`/verified/${slug}`);
 	}
 	expect(others(report).some((v) => v.status === "full")).toBe(true);
-	for (const checked of [fresh, stale, demoted]) {
-		const data = rendered(checked);
+	const states = [fresh, stale, demoted];
+	const reports = rendered(states);
+	expect(reports.map((data) => data.replay)).toEqual(states);
+	for (const [i, checked] of states.entries()) {
+		const data = reports[i];
 		expect(data.audits.map(({ slug }) => `/verified/${slug}`)).toEqual(expectedPaths);
 		expect(others(data)).toEqual(others(report));
 		expect(rind(data)).toEqual(rind(report).map((status) =>
