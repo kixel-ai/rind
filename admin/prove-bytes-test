@@ -206,7 +206,6 @@ class ResultKeyTests(unittest.TestCase):
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
             ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/X86_64/Rattle.lean", "", "edit", {"bytes"}),
             ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:

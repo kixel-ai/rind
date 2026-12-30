@@ -125,8 +125,7 @@ also tests the rest of VG. Each row records where the form passed when
 the inventory was updated. To refresh it, run
 `sh/subshell.sh vg -- admin/prove vg --update-inventory` on an x86_64 CPU
 with AVX512-IFMA and VAES. The update refuses to replace a CPU result
-with an Intel SDE result. Review the diff and run `admin/ledger check`. The site
-build refreshes the [second-source matches](https://rind.kixel.me/rigor/second-sources).
+with an Intel SDE result. Review the diff.
 
 On AArch64, `admin/prove vg` also compares the
 [instruction inventory](../verified-garbage/Cosim/aarch64-inventory.txt)

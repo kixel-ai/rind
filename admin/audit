@@ -48,17 +48,10 @@ SHA = r"([0-9a-f]{40})"
 REV = rf'^REV = "{SHA}"$'
 
 # Each pin: the upstream, what rind takes from it at that pin, the file that
-# pins it, and the pattern whose group is the pin there. A file's second pin
-# adds its name after a `#`.
+# pins it, and the pattern whose group is the pin there.
 PINS = [
     ("aws-lc", "copied and ported code", "admin/import-aws-lc", REV),
     ("aws-lc-verification", "SAW and NSym SHA-512 proof excerpts", "admin/import-proof-quotes", REV),
-    (
-        "Rattle",
-        "Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with",
-        "admin/import-proof-quotes#RATTLE_REV",
-        rf'^RATTLE_REV = "{SHA}"$',
-    ),
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs", "admin/import-hacl", REV),
@@ -103,7 +96,6 @@ CRATES = {
 
 
 def pin(path, pattern):
-    path = path.partition("#")[0]
     found = re.findall(pattern, (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
         sys.exit(f"error: {path} has {len(found)} lines matching {pattern}, not one")
@@ -210,7 +202,7 @@ def render_pins():
         "|---|---|---|---|",
     ]
     for name, what, path, pattern in PINS:
-        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path.partition('#')[0]}` | {what} |")
+        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path}` | {what} |")
     for name, version in crates():
         if name not in CRATES:
             sys.exit(f"error: admin/audit's CRATES does not say what rind takes from {name}")
@@ -233,7 +225,7 @@ def render_sources():
         lines.extend(["", f"### {source['name']}", ""])
         if "pin" in source:
             path = source["pin"]
-            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path.partition('#')[0]})")
+            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path})")
         if "license_from" in source:
             license = licenses[source["license_from"]] + source.get("license_note", "")
         else:
