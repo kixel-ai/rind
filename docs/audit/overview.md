@@ -121,7 +121,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend |
 | mlkem-native | `7665bc06b6a3` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
-| s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
+| s2n-bignum | `8426974d94b1` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
 | ACVP-Server | `3adf0837732e` | `admin/sync-acvp` | test vectors |
 | aws-lc | `99ba05918ab9` | `admin/sync-vectors` | test vectors |

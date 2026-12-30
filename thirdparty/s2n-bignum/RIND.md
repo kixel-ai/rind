@@ -5,7 +5,7 @@ This directory is rind's fork of
 proofs build, from which `admin/parse-asm` transliterates rind's s2n-bignum
 routines, and whose proofs `admin/prove bytes` checks rind's code against.
 
-Base: `aa59eba476b9f08fd1f09b6db5ede656f2f48eb0`
+Base: `8426974d94b1d64539658dffcba70ae8eca135f0`
 
 Every file here is upstream's at that commit, unchanged, except this one and
 those listed under "Changed files", so each change can be offered upstream.

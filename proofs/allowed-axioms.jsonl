@@ -114,7 +114,7 @@
 ["rind","aarch64","p256_scalarmulbase_spec_generated"]
 ["rind","aarch64","p384_montjadd_spec_generated"]
 ["rind","aarch64","p384_montjdouble_spec_generated"]
-["rind","aarch64","p384_montjmixadd_unequal_spec_generated"]
+["rind","aarch64","p384_montjmixadd_spec_generated"]
 ["rind","aarch64","p384_montjscalarmul_spec_generated"]
 ["rind","aarch64","p521_jadd_spec_generated"]
 ["rind","aarch64","p521_jdouble_spec_generated"]

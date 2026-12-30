@@ -59,8 +59,9 @@ pin = "thirdparty/s2n-bignum/RIND.md"
 license = "Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0"
 use = '''
 copied: its assembly for the elliptic curves, RSA, ML-KEM, ML-DSA, Keccak-f, and aarch64
-AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which ends each x86_64 routine
-using 256-bit registers with `vzeroupper`
+AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which keeps Keccak x4's
+`vzeroupper` before its stack restore and adds one at exit for other x86_64 routines
+using 256-bit registers
 '''
 verification = '''
 HOL Light proofs ([x86_64](thirdparty/s2n-bignum/x86/proofs),

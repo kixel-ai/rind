@@ -47,8 +47,9 @@ secret:
 
 - An `asm!` block lacks the routine's final `ret`, since the Rust function
   around it returns. Its execution is a prefix of the proof's.
-- An x86_64 block using 256-bit registers ends with `vzeroupper`, which
-  zeroes the upper halves of vector registers the routine leaves no result in.
+- An x86_64 block using 256-bit registers can add `vzeroupper` at exit to
+  zero the upper halves of vector registers the routine leaves no result in.
+  Keccak x4 already does this before restoring rsp, within the proven bytes.
 - An aarch64 block starts without the `BTI c` landing pad, as in s2n-bignum's
   `NO_IBT` build, whose code its `_NOIBT_` theorems cover. A naked function
   starts without aws-lc's `ENDBR64`, which runs as a NOP.

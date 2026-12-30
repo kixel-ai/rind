@@ -2978,7 +2978,7 @@ class Axiom:
 
     def translate_arm_block(self, th, core, insns):
         vs, ant, pre, post, frame = ensures(th, "arm")
-        subroutine = self.entry["theorem"].endswith("_SUBROUTINE_CORRECT")
+        subroutine = self.entry["theorem"].endswith(("_SUBROUTINE_CORRECT", "_SUBROUTINE_LEMMA"))
         depth = 0
         if subroutine and core is None and not self.wrapper.naked and any(
                 read_of(c, "SP", pre[1]) is not None for c in conjuncts(pre[2])):
@@ -3098,13 +3098,16 @@ class Axiom:
         if len(prologue) != len(epilogue):
             self.fail("the core theorem leaves unequal prologue and epilogue instruction counts")
         for save, restore in zip(prologue, reversed(epilogue), strict=True):
-            # STP Xt,Xt2,[SP,#-16]! and LDP Xt,Xt2,[SP],#16 preserve all
-            # caller-saved registers when both operands are callee-saved.
+            # STP Xt,Xt2,[SP,#-n]! and LDP Xt,Xt2,[SP],#n. Both offsets
+            # are signed imm7 scaled by 8. P-384 allocates the entire frame
+            # on the first save, but the pair occupies just its low 16 bytes.
             first, second = save & 31, (save >> 10) & 31
-            if (save & 0xffff83e0 == 0xa9bf03e0 and restore == save ^ 0x017e0000
+            units = 128 - ((save >> 15) & 0x7f)
+            if (slot(save, 0xa9800000) and units < 64 and units % 2 == 0
+                    and restore == 0xa8c00000 | (units << 15) | (save & 0x7fff)
                     and 19 <= first <= 30 and 19 <= second <= 30 and first != second):
-                saved.append((-depth - 16, -depth, {f"X{first}", f"X{second}"}))
-                depth += 16
+                depth += 8 * units
+                saved.append((-depth, -depth + 16, {f"X{first}", f"X{second}"}))
             # SUB SP,SP,#n and ADD SP,SP,#n allocate and free local stack.
             elif save & 0xffc003ff == 0xd10003ff and restore == save ^ 0x40000000:
                 n = (save >> 10) & 0xfff

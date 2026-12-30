@@ -17,21 +17,21 @@
 
 
 [generated-hol-axiom]
-"Rind.Aarch64.Generated.S2nBignum:rind.aarch64.bignum_eq_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_eq.ml#L49"
-"Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519_byte_alt.ml#L5089"
+"Rind.Aarch64.Generated.S2nBignum:rind.aarch64.bignum_eq_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_eq.ml#L49"
+"Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519_byte_alt.ml#L5089"
 "Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519base_spec_generated" = [
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876",
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3085",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3085",
 ]
-"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_alt_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600_alt.ml#L245"
-"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600.ml#L460"
-"Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/sha3_keccak_f1600.ml#L736"
+"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_alt_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/sha3_keccak_f1600_alt.ml#L245"
+"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/sha3_keccak_f1600.ml#L460"
+"Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/sha3_keccak_f1600.ml#L736"
 
 [transliterated-spec]
-"Rind.Exec.Keccak:rind.spec.keccak" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L169-L171"
-"Rind.Exec.Keccak:rind.spec.keccakRound" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L54-L165"
-"Rind.Exec.Keccak:rind.spec.keccakRoundConstants" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L25-L50"
-"Rind.Exec.Keccak:rind.spec.keccakRoundWith" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L54-L165"
+"Rind.Exec.Keccak:rind.spec.keccak" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L169-L171"
+"Rind.Exec.Keccak:rind.spec.keccakRound" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L54-L165"
+"Rind.Exec.Keccak:rind.spec.keccakRoundConstants" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L25-L50"
+"Rind.Exec.Keccak:rind.spec.keccakRoundWith" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L54-L165"
 "Rind.Exec.Sha3:rind.spec.absorb" = "FIPS 202, section 4, Algorithm 8 steps 2 to 6"
 "Rind.Exec.Sha3:rind.spec.keccakF" = "FIPS 202, section 3.4"
 "Rind.Exec.Sha3:rind.spec.sha3_256" = "FIPS 202, section 6.1"
@@ -75,8 +75,8 @@
   "RFC 7748, section 5",
 ]
 "Rind.Spec.Bytes:rind.spec.wordsNat" = [
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L391-L395",
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L228-L231",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/common/bignum.ml#L391-L395",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/common/bignum.ml#L228-L231",
 ]
 "Rind.HaclHpke:rind.haclHpke.Aead" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L27-L36"
 "Rind.HaclHpke:rind.haclHpke.CipherSuite" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L46-L66"

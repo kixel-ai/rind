@@ -659,9 +659,12 @@ pub(crate) fn sha3_keccak4_f1600(
         Q!("    vmovhpd         " "[rdi + 0x188], xmm3"),
         Q!("    vmovq           " "[rdi + 0x250], xmm15"),
         Q!("    vmovhpd         " "[rdi + 0x318], xmm15"),
+
+        // Clear upper YMM state so that legacy SSE code in the caller, and the
+        // Windows ABI register restores below, avoid SSE/AVX transition costs
+        Q!("    vzeroupper      " ),
         Q!("    mov             " "rsp, r11"),
 
-        Q!("    vzeroupper      " ),
         inout("rdi") a.as_mut_ptr() => _,
         inout("rsi") rc.as_ptr() => _,
         inout("rdx") rho8.as_ptr() => _,

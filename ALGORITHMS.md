@@ -329,13 +329,14 @@ including the proof and test inputs that differ from the shipped code.
 
 ### [s2n-bignum]
 
-- **Pin** [`aa59eba476b9`](thirdparty/s2n-bignum/RIND.md)
+- **Pin** [`8426974d94b1`](thirdparty/s2n-bignum/RIND.md)
 - **License** Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from
   mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and
   x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0
 - **Use** copied: its assembly for the elliptic curves, RSA, ML-KEM, ML-DSA, Keccak-f, and aarch64
-  AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which ends each x86_64 routine
-  using 256-bit registers with `vzeroupper`
+  AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which keeps Keccak x4's
+  `vzeroupper` before its stack restore and adds one at exit for other x86_64 routines using 256-bit
+  registers
 - **Verification** HOL Light proofs ([x86_64](thirdparty/s2n-bignum/x86/proofs),
   [aarch64](thirdparty/s2n-bignum/arm/proofs)) that each routine's object code computes its
   specified result for all inputs; some also prove that its memory accesses stay in bounds and that
@@ -872,7 +873,7 @@ release builds.
 | `bignum_emontredc_8n` | `bignum_emontredc_8n`: none | not imported |
 | `bignum_eq` | `bignum_eq`: none | `bignum_eq`: none |
 | `bignum_inv_p256` | `bignum_inv_p256`: none | `bignum_inv_p256`: none |
-| `bignum_inv_p384` | `bignum_inv_p384`: none | `bignum_inv_p384`: none |
+| `bignum_inv_p384` | `bignum_inv_p384`: `BIGNUM_INV_P384_SUBROUTINE_SAFE` | `bignum_inv_p384`: `BIGNUM_INV_P384_SUBROUTINE_SAFE` |
 | `bignum_inv_p521` | `bignum_inv_p521`: `BIGNUM_INV_P521_SUBROUTINE_SAFE` | `bignum_inv_p521`: `BIGNUM_INV_P521_SUBROUTINE_SAFE` |
 | `bignum_kmul_16_32` | `bignum_kmul_16_32`: none | not imported |
 | `bignum_kmul_32_64` | `bignum_kmul_32_64`: none | not imported |
@@ -969,15 +970,15 @@ release builds.
 | `p256_montjdouble_alt` | `p256_montjdouble_alt`: `P256_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` | not imported |
 | `p256_montjmixadd` | `p256_montjmixadd`: none | `p256_montjmixadd_alt`: none |
 | `p256_montjmixadd_alt` | `p256_montjmixadd_alt`: none | not imported |
-| `p256_scalarmul` | `p256_scalarmul`: none | `p256_scalarmul_alt`: none; not in the Linux build |
+| `p256_scalarmul` | `p256_scalarmul`: none | `p256_scalarmul_alt`: none |
 | `p256_scalarmul_alt` | `p256_scalarmul_alt`: none | not imported |
-| `p256_scalarmulbase` | not imported | `p256_scalarmulbase_alt`: none; not in the Linux build |
+| `p256_scalarmulbase` | not imported | `p256_scalarmulbase_alt`: none |
 | `p384_montjadd` | `p384_montjadd`: `P384_MONTJADD_SUBROUTINE_SAFE` | `p384_montjadd_alt`: `P384_MONTJADD_ALT_SUBROUTINE_SAFE` |
 | `p384_montjadd_alt` | `p384_montjadd_alt`: `P384_MONTJADD_ALT_SUBROUTINE_SAFE` | not imported |
 | `p384_montjdouble` | `p384_montjdouble`: `P384_MONTJDOUBLE_SUBROUTINE_SAFE` | `p384_montjdouble_alt`: `P384_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` |
 | `p384_montjdouble_alt` | `p384_montjdouble_alt`: `P384_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` | not imported |
-| `p384_montjmixadd` | `p384_montjmixadd`: none | `p384_montjmixadd_alt`: none |
-| `p384_montjmixadd_alt` | `p384_montjmixadd_alt`: none | not imported |
+| `p384_montjmixadd` | `p384_montjmixadd`: `P384_MONTJMIXADD_SUBROUTINE_SAFE` | `p384_montjmixadd_alt`: `P384_MONTJMIXADD_ALT_SUBROUTINE_SAFE` |
+| `p384_montjmixadd_alt` | `p384_montjmixadd_alt`: `P384_MONTJMIXADD_ALT_SUBROUTINE_SAFE` | not imported |
 | `p384_montjscalarmul` | `p384_montjscalarmul`: `P384_MONTJSCALARMUL_SUBROUTINE_SAFE` | `p384_montjscalarmul_alt`: `P384_MONTJSCALARMUL_ALT_SUBROUTINE_SAFE` |
 | `p384_montjscalarmul_alt` | `p384_montjscalarmul_alt`: `P384_MONTJSCALARMUL_ALT_SUBROUTINE_SAFE` | not imported |
 | `p521_jadd` | `p521_jadd`: `P521_JADD_SUBROUTINE_SAFE` | `p521_jadd_alt`: none |
@@ -1257,8 +1258,10 @@ over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
 On targets without compare-and-swap, keys retain no cached multiples between uses. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
-and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
-Lean on AArch64 and x86_64 that mixed addition leaves z zero
+and settles equal or opposite points by cases. On AArch64, P-384's
+`P384_MONTJMIXADD_ALT_STRONG_SUBROUTINE_LEMMA` proves the equal case and
+Rind's Lean proof derives the opposite case from the group sum. For P-256 and
+x86_64 P-384, rind proves in Lean that mixed addition leaves z zero
 for equal or opposite points. The formulas over fiat-crypto's fields on
 armv7 and the portable backend do this by construction. These curves add
 first and compare y's only when z is zero. The portable

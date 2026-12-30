@@ -4,7 +4,7 @@
 
 Revert [PR #3189](https://github.com/kixel-ai/rind/pull/3189)'s unmerged upstream draft fork additions (`awslabs/s2n-bignum#500`) from `thirdparty/s2n-bignum/` and regenerate Rind's AArch64 `mldsa_rej_uniform_vartime` assembly and HOL Light proof bindings back to unmodified upstream `s2n-bignum` (`aa59eba4`), while keeping `#3189`'s exhaustive mask unit test (`rind/src/low/generic/mldsa_poly.rs`) and recorded A/B benchmark notes (`benchmarks/mldsa-native-december.md`).
 
-Non-goals: dropping the new exhaustive accept/reject mask unit test in `rind/src/low/generic/mldsa_poly.rs`, erasing the measured benchmark table in `benchmarks/mldsa-native-december.md`, or changing `thirdparty/s2n-bignum`'s base commit (tracked in [s2n-december](/quest/m4/s2n-december.md) and [upstream-updates](/quest/m1/upstream-updates.md)).
+Non-goals: dropping the new exhaustive accept/reject mask unit test in `rind/src/low/generic/mldsa_poly.rs`, erasing the measured benchmark table in `benchmarks/mldsa-native-december.md`, or changing `thirdparty/s2n-bignum`'s base commit (tracked in s2n-december and [upstream-updates](/quest/m1/upstream-updates.md)).
 
 ## Plan
 
@@ -27,4 +27,3 @@ Decided 2026-12-30 (maintainer, `/quest-plan` 24h PR audit): ✅ revert `#3189`'
 ## Related
 
 - [Take what rind's upstreams changed since their pins](/quest/m1/upstream-updates.md) - will pick up `awslabs/s2n-bignum#500` cleanly once upstream merges it
-- [Refresh s2n-bignum for the December P-384 changes](/quest/m4/s2n-december.md) - removes fork conflict surface when bumping `thirdparty/s2n-bignum`'s base

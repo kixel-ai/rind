@@ -30,7 +30,8 @@ including the following kernel changes.
 RustCrypto's NEON and AVX2 NTT designs at `40bcd241` and `2864a363` were
 also checked as independent alternatives. Neither is a proven Rind backend.
 
-Rind's fork is pinned at s2n-bignum `aa59eba4`. s2n-bignum main is
+Rind's fork was pinned at s2n-bignum `aa59eba4` when this comparison ran. The
+s2n-bignum fork has since moved to
 `8426974d`, and it has no changes to these ML-DSA files relative to the pin.
 Open draft [s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500),
 head `65711e59`, ports mldsa-native#1549, the AArch64 `rej_uniform` load and

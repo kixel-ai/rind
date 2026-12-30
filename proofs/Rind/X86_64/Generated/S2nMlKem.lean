@@ -14,24 +14,24 @@ open Aeneas Aeneas.Std
 namespace rind.x86_64
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_reduce.ml#L328.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_reduce.ml#L328.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_reduce_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r =>
       ∀ i, ((i < 256) → ((r.val[i]!).bv.toInt = ((a.val[i]!).bv.toInt % ((3329 : Nat) : Int)))) ⦄
 
 /-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tomont.ml#L310, whose registers `MLKEM_TOMONT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tomont.ml#L182.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_tomont.ml#L310, whose registers `MLKEM_TOMONT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_tomont.ml#L182.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_tomont_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_tomont.mlkem_tomont a ⦃ r =>
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.tomont3329 (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((3329 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((3328 : Nat) : Int)))) ⦄
 
 /-- `MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k2.ml#L1078, whose registers `MLKEM_BASEMUL_K2_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k2.ml#L853.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k2.ml#L1078, whose registers `MLKEM_BASEMUL_K2_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k2.ml#L853.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_basemul_k2_generated (r : Std.Array I16 256#usize) (a b : Std.Array (Std.Array I16 256#usize) 2#usize) (bt : Std.Array (Std.Array I16 128#usize) 2#usize) :
     low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2 r a b bt ⦃ r' =>
@@ -40,8 +40,8 @@ axiom mlkem_basemul_k2_generated (r : Std.Array I16 256#usize) (a b : Std.Array 
       (∀ i, ((i < 16) → (∀ j, ((j < 8) → (((|((a.val[0]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[0]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[1]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ (|((a.val[1]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12))))) → ((r'.val[32 * j + i + 16]!).bv.toInt ≡ (rind.spec.s2n.pmulaccred1K2 ((a.val[0]!).val[32 * j + i]!).bv.toInt ((a.val[0]!).val[32 * j + i + 16]!).bv.toInt ((b.val[0]!).val[32 * j + i]!).bv.toInt ((b.val[0]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[0]!).val[16 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i + 16]!).bv.toInt ((b.val[1]!).val[32 * j + i]!).bv.toInt ((b.val[1]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[1]!).val[16 * j + i]!).bv.toInt) [ZMOD ((3329 : Nat) : Int)])))))) ⦄
 
 /-- `MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k3.ml#L1548, whose registers `MLKEM_BASEMUL_K3_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k3.ml#L1273.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k3.ml#L1548, whose registers `MLKEM_BASEMUL_K3_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k3.ml#L1273.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_basemul_k3_generated (r : Std.Array I16 256#usize) (a b : Std.Array (Std.Array I16 256#usize) 3#usize) (bt : Std.Array (Std.Array I16 128#usize) 3#usize) :
     low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3 r a b bt ⦃ r' =>
@@ -50,8 +50,8 @@ axiom mlkem_basemul_k3_generated (r : Std.Array I16 256#usize) (a b : Std.Array 
       (∀ i, ((i < 16) → (∀ j, ((j < 8) → (((|((a.val[0]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[0]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[1]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[1]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[2]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ (|((a.val[2]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12))))))) → ((r'.val[32 * j + i + 16]!).bv.toInt ≡ (rind.spec.s2n.pmulaccred1K3 ((a.val[0]!).val[32 * j + i]!).bv.toInt ((a.val[0]!).val[32 * j + i + 16]!).bv.toInt ((b.val[0]!).val[32 * j + i]!).bv.toInt ((b.val[0]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[0]!).val[16 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i + 16]!).bv.toInt ((b.val[1]!).val[32 * j + i]!).bv.toInt ((b.val[1]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[1]!).val[16 * j + i]!).bv.toInt ((a.val[2]!).val[32 * j + i]!).bv.toInt ((a.val[2]!).val[32 * j + i + 16]!).bv.toInt ((b.val[2]!).val[32 * j + i]!).bv.toInt ((b.val[2]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[2]!).val[16 * j + i]!).bv.toInt) [ZMOD ((3329 : Nat) : Int)])))))) ⦄
 
 /-- `MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k4.ml#L2025, whose registers `MLKEM_BASEMUL_K4_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k4.ml#L1700.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k4.ml#L2025, whose registers `MLKEM_BASEMUL_K4_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_basemul_k4.ml#L1700.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_basemul_k4_generated (r : Std.Array I16 256#usize) (a b : Std.Array (Std.Array I16 256#usize) 4#usize) (bt : Std.Array (Std.Array I16 128#usize) 4#usize) :
     low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4 r a b bt ⦃ r' =>
@@ -60,23 +60,23 @@ axiom mlkem_basemul_k4_generated (r : Std.Array I16 256#usize) (a b : Std.Array 
       (∀ i, ((i < 16) → (∀ j, ((j < 8) → (((|((a.val[0]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[0]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[1]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[1]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[2]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[2]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ ((|((a.val[3]!).val[32 * j + i]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12)) ∧ (|((a.val[3]!).val[32 * j + i + 16]!).bv.toInt| ≤ (((2 : Nat) : Int) ^ 12))))))))) → ((r'.val[32 * j + i + 16]!).bv.toInt ≡ (rind.spec.s2n.pmulaccred1K4 ((a.val[0]!).val[32 * j + i]!).bv.toInt ((a.val[0]!).val[32 * j + i + 16]!).bv.toInt ((b.val[0]!).val[32 * j + i]!).bv.toInt ((b.val[0]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[0]!).val[16 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i]!).bv.toInt ((a.val[1]!).val[32 * j + i + 16]!).bv.toInt ((b.val[1]!).val[32 * j + i]!).bv.toInt ((b.val[1]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[1]!).val[16 * j + i]!).bv.toInt ((a.val[2]!).val[32 * j + i]!).bv.toInt ((a.val[2]!).val[32 * j + i + 16]!).bv.toInt ((b.val[2]!).val[32 * j + i]!).bv.toInt ((b.val[2]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[2]!).val[16 * j + i]!).bv.toInt ((a.val[3]!).val[32 * j + i]!).bv.toInt ((a.val[3]!).val[32 * j + i + 16]!).bv.toInt ((b.val[3]!).val[32 * j + i]!).bv.toInt ((b.val[3]!).val[32 * j + i + 16]!).bv.toInt ((bt.val[3]!).val[16 * j + i]!).bv.toInt) [ZMOD ((3329 : Nat) : Int)])))))) ⦄
 
 /-- `MLKEM_FROMBYTES_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_frombytes.ml#L443, whose registers `MLKEM_FROMBYTES_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_frombytes.ml#L319.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_frombytes.ml#L443, whose registers `MLKEM_FROMBYTES_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_frombytes.ml#L319.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_frombytes_generated (r : Std.Array I16 256#usize) (a : Std.Array U8 384#usize) :
     low.x86_64.mlkem_frombytes.mlkem_frombytes r a ⦃ r' =>
       ∀ (l : (List (BitVec 12))), (rind.spec.leNat a.val) = (rind.spec.s2n.numOfWords 12 (l.map (·.toNat))) → ((l.length = 256) → ((rind.spec.s2n.numOfWords 16 (r'.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 (((rind.spec.s2n.unpermuteList l).map (BitVec.setWidth 16)).map (·.toNat))))) ⦄
 
 /-- `MLKEM_UNPACK_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_unpack.ml#L383, whose registers `MLKEM_UNPACK_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_unpack.ml#L285.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_unpack.ml#L383, whose registers `MLKEM_UNPACK_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_unpack.ml#L285.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_unpack_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_unpack.mlkem_unpack a ⦃ r =>
       ∀ (l : (List (BitVec 16))), (rind.spec.s2n.numOfWords 16 (a.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 (l.map (·.toNat))) → ((l.length = 256) → ((rind.spec.s2n.numOfWords 16 (r.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 ((rind.spec.s2n.unpermuteList l).map (·.toNat))))) ⦄
 
 /-- `MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_rej_uniform_vartime_unchecked_generated (r : Std.Array I16 256#usize) (input : Slice U8) :
     input.length % 12 = 0 →
@@ -86,15 +86,15 @@ axiom mlkem_rej_uniform_vartime_unchecked_generated (r : Std.Array I16 256#usize
       (∀ i < (MlKemRoutines.rejOut input.val).length, (r'.2.val[i]!).val = ((MlKemRoutines.rejOut input.val)[i]! : ℤ)) ⦄
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tobytes.ml#L401, whose registers `MLKEM_TOBYTES_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tobytes.ml#L284.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_tobytes.ml#L401, whose registers `MLKEM_TOBYTES_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_tobytes.ml#L284.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_tobytes_generated (r : Std.Array U8 512#usize) (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' =>
       ∀ (l : (List (BitVec 16))), (rind.spec.s2n.numOfWords 16 (a.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 (l.map (·.toNat))) → ((l.length = 256) → ((∀ i, ((i < l.length) → ((l[i]!).toNat < 3329))) → ((rind.spec.leNat (r'.val.take 384)) = (rind.spec.s2n.numOfWords 12 (((rind.spec.s2n.permuteList l).map (BitVec.setWidth 12)).map (·.toNat)))))) ⦄
 
 /-- `MLKEM_NTT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_ntt.ml#L1256.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_ntt.ml#L1256.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_ntt_generated (a : Std.Array I16 256#usize) (qdata : Std.Array I16 624#usize) :
     (qdata.val.map (·.bv)) = (rind.x86_64.MlKemTables.qdataFull.map (BitVec.ofInt 16)) →
@@ -103,7 +103,7 @@ axiom mlkem_ntt_generated (a : Std.Array I16 256#usize) (qdata : Std.Array I16 6
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.avx2ForwardNtt (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((3329 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((23594 : Nat) : Int)))) ⦄
 
 /-- `MLKEM_INTT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_intt.ml#L1248.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_intt.ml#L1248.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_intt_generated (a : Std.Array I16 256#usize) (qdata : Std.Array I16 624#usize) :
     (qdata.val.map (·.bv)) = (rind.x86_64.MlKemTables.qdataFull.map (BitVec.ofInt 16)) →
@@ -111,7 +111,7 @@ axiom mlkem_intt_generated (a : Std.Array I16 256#usize) (qdata : Std.Array I16 
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.avx2InverseNtt (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((3329 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((26631 : Nat) : Int)))) ⦄
 
 /-- `MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_mulcache_compute.ml#L321.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/mlkem_mulcache_compute.ml#L321.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_mulcache_compute_generated (x : Std.Array I16 128#usize) (a : Std.Array I16 256#usize) (qdata : Std.Array I16 624#usize) :
     (qdata.val.map (·.bv)) = (rind.x86_64.MlKemTables.qdataFull.map (BitVec.ofInt 16)) →

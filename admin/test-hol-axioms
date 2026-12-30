@@ -401,6 +401,24 @@ def arm_exits_at_helper(stmts, manifest):
     return passed or not injected and failed("did not insert the AArch64 helper")
 
 
+def arm_mismatched_restore(stmts, manifest):
+    """Restore 64 bytes after the first paired store allocated 80."""
+    module = ha.prove_bytes
+    proven = module.proven
+
+    def with_short_restore(arch, source):
+        insns = proven(arch, source)
+        if arch == "aarch64" and source == "arm/p384/bignum_montmul_p384_alt":
+            restore = int.from_bytes(insns[-2].data, "little")
+            assert (restore >> 15) & 0x7f == 80 // 8
+            insns[-2] = module.Insn(list((restore - (2 << 15)).to_bytes(4, "little")))
+        return insns
+
+    with patch.object(module, "proven", with_short_restore):
+        return expect_failure("an AArch64 restore with a shorter post-increment", stmts, manifest,
+                              "outside matching stack saves and restores")
+
+
 def arm_constant_span(stmts):
     """Whether AArch64's `bignum_cmp_lt`, no checking wrapper's routine,
     generates with `x` read whole at a constant 4 words, as `x.length = 4`, since
@@ -833,7 +851,7 @@ CASES = [
             lambda t, th: replace(t, range_of(t, "res"), range_of(th, "scalar"))),
      "which is not a `&mut` argument's"),
     ("an AArch64 block whose theorem stops after the stripped ret", ARM_EXITS_LATE, "is not a single exit condition at the stripped ret"),
-    ("an AArch64 core theorem that starts in the stack saves", arm_read("BIGNUM_MONTMUL_P384_ALT_CORRECT", "pre", "PC", 8, 4),
+    ("an AArch64 core theorem that starts in the stack saves", arm_read("BIGNUM_MONTMUL_P384_ALT_CORRECT", "pre", "PC", 20, 16),
      "leaves unequal prologue and epilogue instruction counts"),
     # The core has 64 bytes of scratch below the register saves. Another eight
     # reach the lowest saved register.
@@ -1134,12 +1152,14 @@ def generator_checks(stmts, base):
     checks.append(partial(with_wrapper, frees_register(path, "X0"), "an undeclared optsub borrow", stmts, single, "C_RETURN names a word"))
     checks += [
         partial(arm_exits_at_helper, stmts.copy(), base),
+        partial(arm_mismatched_restore, stmts, base),
         partial(arm_constant_span, stmts.copy()),
         partial(keeps_nonoverlap, stmts, base),
     ]
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
+        ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", "X3"),
     ):
         checks.append(partial(with_wrapper, frees_register(path, reg), f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}"))
     checks.append(partial(with_wrapper, byte_slice_at_by_value_count, "a byte slice read at a by-value word count", stmts, base, "cannot read"))
