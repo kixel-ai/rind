@@ -10,9 +10,9 @@ import importlib.machinery
 import importlib.util
 import os
 import runpy
+import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -32,8 +32,23 @@ def row(arch, op, proof, **extra):
 
 class Inventory(unittest.TestCase):
     def test_inline_blocks_proved_only_in_lean(self):
-        blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
-        self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
+        with tempfile.TemporaryDirectory() as root:
+            objects = os.path.join(root, "proofs", "hol-light", "objects.txt")
+            os.makedirs(os.path.dirname(objects))
+            with open(objects, "w") as f:
+                f.write("# synthetic\n")
+            proven = os.path.join(root, "proofs", "verified-garbage", "RindIsa", "Proven", "Aarch64", "Cpu.lean")
+            os.makedirs(os.path.dirname(proven))
+            with open(proven, "w") as f:
+                f.write(
+                    'def f := { path := "rind::low::aarch64::cpu::zero_bytes" }\n'
+                    'def blocks := [("rind::low::aarch64::cpu::ct_compare_16", blk)]\n'
+                )
+            fake_run = lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, stdout="", stderr="")
+            with patch.object(ab, "ROOT", root), patch.object(ab.subprocess, "run", fake_run):
+                blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
+            self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
+            self.assertIn("rind::low::aarch64::cpu::zero_bytes", blocks)
 
 
 class Policy(unittest.TestCase):
@@ -124,29 +139,11 @@ class Policy(unittest.TestCase):
         _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("fragile", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
         self.assertFalse(any(r.startswith("liftable") for r in report))
 
-    def test_aarch64_scalar_sha512_rows_are_not_apple_only_exceptions(self):
-        rows = [
-                row
-                for row in ab.load_verified_inventory(os.path.join(ab.ROOT, "benchmarks/verified"))
-                if row.get("arch") == "aarch64"
-                and row.get("cpu") == ["!sha3"]
-                and "sha512_block_data_order_nohw" in row["proof"]
-            ]
-        self.assertTrue(rows)
-        saved = ab.rows
-        try:
-            ab.rows = lambda: rows
-            _, report, _ = ab.judge(
-                {
-                    (
-                        "aarch64",
-                        "sha512_block_data_order_nohw",
-                        "rind::low::aarch64::sha512::sha512_block_data_order_nohw",
-                    ): ("same", "")
-                }
-            )
-        finally:
-            ab.rows = saved
+    def test_an_unmarked_row_matching_is_not_reported_liftable(self):
+        ab.rows = lambda: [row("aarch64", "sha512/*", "sha512_block_data_order_nohw", cpu=["!sha3"])]
+        _, report, _ = ab.judge({
+            ("aarch64", "sha512_block_data_order_nohw", "rind::low::aarch64::sha512::sha512_block_data_order_nohw"): ("same", ""),
+        })
         self.assertFalse(any(line.startswith("liftable") for line in report))
 
 
@@ -333,15 +330,19 @@ class Extraction(unittest.TestCase):
         instructions but for a bit of instruction `flip` and `changes`."""
         pb = ab.prove_bytes()
         arch = "aarch64"
-        source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
-        # As rind's block holds them: no landing pad and no final return.
-        words = [bytes(i.data) for i in pb.proven(arch, source)]
-        words = words[words[0] == pb.ARM_BTI_C:-1]
+        # Synthetic AArch64 routine: BTI c, 24 NOPs, RET.
+        body = [bytes.fromhex("1f2003d5")] * 24
+        proven_insns = [pb.Insn(list(w)) for w in (pb.ARM_BTI_C, *body, pb.ARM_RET)]
+        words = list(body)
         if flip is not None:
             words[flip] = bytes([words[flip][0] ^ 1]) + words[flip][1:]
         app = {"insns": [[4 * i, w, ""] for i, w in enumerate(words)], "data": b"".join(words), "relocs": [], "fragile": 0, **changes}
         here, gone = {path: [("a.o", "f")]}, {}
-        with patch.object(ab, "extract", lambda *a: app):
+        with (
+            patch.object(ab, "extract", lambda *a: app),
+            patch.object(ab, "outlined", lambda: {(arch, path): "arm/sha3/synthetic"}),
+            patch.object(pb, "proven", lambda a, s: proven_insns),
+        ):
             return ab.compare(arch, "block", path, *((here, gone) if linux else (gone, here)))[0]
 
     def test_a_routine_only_apple_holds_is_compared_with_its_proof(self):
@@ -355,8 +356,9 @@ class Extraction(unittest.TestCase):
     def test_a_routine_only_linux_holds_is_unused_if_never_inlined(self):
         path = "rind::low::aarch64::sha3_keccak4_f1600::sha3_keccak4_f1600"
         self.assertEqual(self.one_build(path, linux=True), "unused")
-        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {})[0], "differs")
-        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {}, {"rind::low::f": [("a.o", "f")]})[0], "differs")
+        with patch.object(ab, "outlined", lambda: {}):
+            self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {})[0], "differs")
+            self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {}, {"rind::low::f": [("a.o", "f")]})[0], "differs")
 
     def test_a_symbol_defined_twice_in_a_build_refuses(self):
         with self.assertRaises(SystemExit):

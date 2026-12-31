@@ -44,24 +44,34 @@
 #   attribute [...]), initialize, or unsafe or partial declaration that
 #   admin/tcb-allowlist does not pin, a pin nothing matches, and any
 #   debug.skipKernelTC or Lean.trustCompiler. admin/prove audits the compiled
-#   .olean files against the same list, as admin/olean-audit.lean describes.
+#   .olean files against the same list, as admin/olean-audit.lean describes;
+# - ChaCha20 docs that cite no ABI rule or an unknown one, a declaration in
+#   Rind.Der.FunsExternal beside its shims and stand-ins, an upstream proof or
+#   routine an axiom cites that rind's s2n-bignum fork changes, an axiom whose
+#   Rust cannot be found, a kernel replay fixture the scan above would pass, a
+#   pinned theorem no module proves, or an import that joins translations
+#   `admin/lean-translations` must keep apart.
 #
 # This inventories sources. Kernel replay checks the compiled declarations
 # against proofs/allowed-axioms.jsonl and supplies the theorem dependencies
 # that admin/lean_dependencies.py records in benchmarks/lean-proofs/.
 
 import ast, bisect, collections, functools, json, pathlib, re, runpy, shutil, subprocess, sys, tomllib
+from unittest.mock import patch
 
 import foundation_sources
+import lean_copies
 import lean_registry
 from verified import load as load_verified_inventory
 from lean_axioms import load_allowed
-from lean_dependencies import audited_axioms, edited, read_summary, theorem_roots
+from lean_dependencies import audited_axioms, edited, hol_axioms, read_summary, rust_binding, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
     AWAITING_HUMAN_REVIEW,
     CATEGORIES,
     COMPUTING_HAND_MODELS,
+    DER_EXTERNAL,
+    DER_SHIMS,
     HUMAN_REVIEWED_FOUNDATIONS,
     NON_TRIVIAL_HAND_MODELS,
     SHA,
@@ -82,13 +92,16 @@ from lean_foundations import (
     inventory,
     lean_path,
     lineages,
+    quoted_axioms,
     reviewed_modules,
     signature,
     translated,
+    unsignable,
     untargeted,
     within,
 )
 from lean_source import strip
+from s2n_fork import changed_files, forked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERIFIED = ROOT / "benchmarks/verified"
@@ -1023,13 +1036,15 @@ def declarations(path):
     return declared_in(path.read_text()) if path.is_file() else ()
 
 
-def check_foundation_sources(sources=None):
+def check_foundation_sources(sources=None, root=ROOT, tracked=None):
     """Fail if admin/foundation-sources.toml is wrong, or silent on what a ✓ rests on."""
+    seen = committed() if tracked is None else tracked
+
     @functools.cache
     def names(module):
         modules = [module.replace(".*.", f".{t}.", 1) for t in TARGETS] if ".*." in module else [module]
-        return {any_target(copied(name, chain)) for m in modules for chain in lineages(m, committed())
-                for name in declarations(ROOT / lean_path(chain[0]))}
+        return {any_target(copied(name, chain)) for m in modules for chain in lineages(m, seen)
+                for name in declarations(root / lean_path(chain[0]))}
 
     generated = audited_axioms()
 
@@ -1041,12 +1056,12 @@ def check_foundation_sources(sources=None):
                 or any_target(re.sub(r"\.match_\d+$", "", name)) in names(module))
 
     try:
-        foundation_sources.check(foundation_sources.load() if sources is None else sources, foundations(), declared)
+        foundation_sources.check(foundation_sources.load() if sources is None else sources, foundations(), declared, root=root)
     except ValueError as e:
         sys.exit(f"error: {e}")
 
 
-def check_listed_definitions(root=ROOT):
+def check_listed_definitions(root=ROOT, tracked=None):
     """Fail if admin/lean_foundations.py's lists are malformed, or name a module
     or a definition that its committed source lacks. A copy need not exist: a
     full replay checks those."""
@@ -1055,11 +1070,19 @@ def check_listed_definitions(root=ROOT):
     except ValueError as e:
         sys.exit(f"error: {e}")
 
+    if tracked is None and root == ROOT:
+        tracked = committed()
     missing = []
+    untracked = []
     for _, key in inventory():
         module, _, name = key.partition(":")
-        if not any(within(n, name) for n in declarations(root / lean_path(module))):
+        path = lean_path(module)
+        if tracked is not None and path not in tracked:
+            untracked.append(f"{key} ({path})")
+        if not any(within(n, name) for n in declarations(root / path)):
             missing.append(key)
+    if untracked:
+        sys.exit(f"error: admin/lean_foundations.py lists definitions in untracked sources: {', '.join(sorted(untracked))}")
     if missing:
         sys.exit(f"error: admin/lean_foundations.py lists definitions their sources lack: {', '.join(sorted(missing))}")
 
@@ -1073,6 +1096,191 @@ def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
             + ", ".join(missing)
             + "; remove retired entries"
         )
+
+
+def check_chacha_abi_docs(root=ROOT):
+    """Fail if the ChaCha20 low-level module docs fail to cite their ABI rule or cite an unknown one."""
+    for target, prefix in ABI.items():
+        arch = target.lower()
+        rules = {
+            rule
+            for path in (root / "proofs/Rind" / target / "Abi").glob("*.lean")
+            for rule in re.findall(r"^axiom (\S+)", path.read_text(), re.M)
+        }
+        for module in ("chacha20", "chacha20poly1305"):
+            path = root / "rind/src/low" / arch / f"{module}.rs"
+            docs = "\n".join(line for line in path.read_text().splitlines() if line.startswith("//!"))
+            names = set(re.findall(r"`(\w+_call(?:\.\w+)?)`", docs))
+            expected = f"{prefix}.vg{module}"
+            if expected not in names:
+                sys.exit(f"error: {path.relative_to(root)} docs do not cite `{expected}`")
+            if unknown := sorted(names - rules):
+                sys.exit(f"error: {path.relative_to(root)} docs cite unknown ABI rule(s): {', '.join(unknown)}")
+
+
+def check_der_external(root=ROOT):
+    """Fail if Rind.Der.FunsExternal declares anything but its shims, or a shim cannot be signed."""
+    path = root / "proofs/Rind/Der/FunsExternal.lean"
+    named = {f"rind.der.{name}" for name in re.findall(r"^(?:axiom|def|opaque)\s+([\w.]+)", path.read_text(), re.M)}
+    if named != set(DER_SHIMS):
+        sys.exit(f"error: {path.relative_to(root)} declares {sorted(named)}, not {sorted(DER_SHIMS)}")
+    for name in DER_SHIMS:
+        if why := unsignable(DER_EXTERNAL, name):
+            sys.exit(f"error: {path.relative_to(root)} declares {name}, which cannot be signed: {why}")
+
+
+def check_s2n_fork_axioms(root=ROOT):
+    """Fail if thirdparty/s2n-bignum/RIND.md marks any proof or routine that hol-axioms cites as changed."""
+    fork, _ = changed_files((root / "thirdparty/s2n-bignum/RIND.md").read_text())
+    if changed := sorted(n for n, e in hol_axioms().items() if forked(e, fork)):
+        sys.exit(f"error: s2n-bignum fork changes proof(s) or routine(s) cited by hol-axioms: {changed}")
+
+
+def check_rust_bindings():
+    """Fail if any HOL or quoted axiom's Rust wrapper fails binding discovery or misses expected taken files."""
+    bindings = {}
+    try:
+        for name in hol_axioms():
+            bindings[name] = set(rust_binding(name)[1])
+        for _, name in quoted_axioms():
+            bindings[name] = set(rust_binding(name)[1])
+    except (OSError, ValueError) as e:
+        sys.exit(f"error: {e}")
+    expected = (
+        (("rind", "aarch64", "mlkem_compress_d5_generated"), (
+            "rind/src/low/aarch64/mlkem.rs",
+            "rind/src/low/aarch64/mlkem_native/mlkem_poly_compress_d5_aarch64_asm.s",
+            "rind/src/low/aarch64/mlkem_native/compress_d5_table.rs",
+        )),
+        (("rind", "x86_64", "curve25519_x25519base_alt_spec_generated"), (
+            "rind/src/low/x86_64/curve25519_x25519base.rs",
+        )),
+        (("rind", "x86_64", "gcm128_encrypt_opt_spec"), (
+            "rind/src/low/x86_64/hacl/gcm128_encrypt_opt.linux.s",
+        )),
+        (("rind", "x86_64", "compress_avx_spec"), (
+            "rind/src/low/x86_64/aws_lc/sha512_block_data_order_avx.linux.s",
+        )),
+        (("rind", "aarch64", "compress_aligned_spec"), (
+            "rind/src/low/aarch64/aws_lc/sha512_block_data_order_nohw.linux.s",
+        )),
+        (("rind", "portable", "edwards32", "fiat_25519_carry_mul_spec"), (
+            "rind/src/low/generic/fiat/curve25519_32.rs",
+        )),
+    )
+    for name, expected_files in expected:
+        files = bindings.get(name)
+        if files is None:
+            sys.exit(f"error: rust_binding missing expected axiom {'.'.join(name)}")
+        if missing := [f for f in expected_files if f not in files]:
+            sys.exit(f"error: rust_binding({'.'.join(name)}) missed {', '.join(missing)}")
+
+
+def check_kernel_replay_fixture(root=ROOT):
+    """Fail unless proofs/KernelReplayFixture.lean still trips the banned-construct scan."""
+    path = root / "proofs/KernelReplayFixture.lean"
+    text = strip(path.read_text(), elab=True)
+    try:
+        tcb_findings("proofs/Rind/KernelReplayFixtureCheck.lean", text)
+    except SystemExit as e:
+        if "trust its compiler or skip the kernel" in str(e):
+            return
+        raise
+    sys.exit("error: proofs/KernelReplayFixture.lean no longer triggers the banned-construct check")
+
+
+def check_foundation_modules():
+    """Map every theorem that could become a ✓ to a module we can build."""
+    try:
+        pinned = {t for entry in load_verified_inventory(VERIFIED) for t in entry.get("theorems", [])}
+        if not foundation_sources.modules(pinned, declarations):
+            sys.exit("error: foundation_sources.modules found no modules for benchmarks/verified/")
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+
+
+def check_translation_boundaries():
+    """Check the real import graph and the scope of a single AES edit."""
+    def translations(*args):
+        return subprocess.check_output([sys.executable, "admin/lean-translations", *args], cwd=ROOT, text=True).split()
+
+    def leaves(*modules):
+        return set(translations("--leaves", *(f"Rind.X86_64.{module}" for module in modules)))
+
+    # Only the link module joins a target's types to DER's decoders.
+    for module, expected in (
+        ("TypesExternal", set()),
+        ("DerLink", {"Rind.X86_64.Types", "Rind.Der.Funs"}),
+        ("MlKem.TypesExternal", {"Rind.X86_64.Types"}),
+    ):
+        if (found := leaves(module)) != expected:
+            sys.exit(f"error: Rind.X86_64.{module} reaches {sorted(found)}, expected {sorted(expected)}")
+
+    # The shared ABI needs AES types. Importing the bodies too makes a CTR
+    # edit rebuild both the curve and ChaCha20 proofs.
+    for model in ("AesGcmModel", "GhashNohw"):
+        if "Rind.X86_64.AesOps.Funs" not in leaves(model):
+            sys.exit(f"error: Rind.X86_64.{model} no longer reaches Rind.X86_64.AesOps.Funs")
+    controls = leaves("P256", "ChaCha20Cipher")
+    if not ({"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= controls):
+        sys.exit(f"error: P256/ChaCha20Cipher leaves missing expected families: {sorted(controls)}")
+    if not {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls):
+        sys.exit(f"error: P256/ChaCha20Cipher import boundary leaked into AES: {sorted(controls)}")
+
+    manifest = lean_copies.manifest(ROOT)
+
+    def rind_imports(module):
+        return {name for name in manifest.imports(f"Rind.{module}") if name.startswith("Rind.")}
+
+    for name in ("X86_64.SimdTypes", "Spec.Bytes"):
+        if imports := rind_imports(name):
+            sys.exit(f"error: Rind.{name} imports {sorted(imports)}")
+    if "Rind.X86_64.Simd" in rind_imports("X86_64.TypesExternal"):
+        sys.exit("error: Rind.X86_64.TypesExternal imports Rind.X86_64.Simd")
+    # No target's base translation, nor a family that decodes no key, needs DER.
+    for name in (*lean_copies.TARGETS, "X86_64.MlKem", "Aarch64.Symmetric", "Portable.XWing"):
+        if "Der" in translations(f"Rind.{name}.Funs"):
+            sys.exit(f"error: Rind.{name}.Funs unexpectedly needs DER")
+    if translations("Rind.Portable.Curves.Funs") != ["Der", "Portable"]:
+        sys.exit("error: Rind.Portable.Curves.Funs should need just Der and Portable")
+    if "Der" not in translations("Rind.X86_64.Curve25519.Funs"):
+        sys.exit("error: Rind.X86_64.Curve25519.Funs no longer needs DER")
+    # Every proof and copy imports only what exists or can be made.
+    translations(*sorted(manifest.generated))
+
+    selector = runpy.run_path(str(ROOT / "admin/lean-modules"))
+    affected = selector["affected"]
+
+    def one_edit(*args):
+        if args[0] == "diff":
+            return {"rind/src/low/x86_64/aes_gcm.rs"}
+        return selector["paths"](*args)
+
+    # Simulate one edit against identical copies, regardless of what is in
+    # the current branch or working tree.
+    same = (manifest, {copy: manifest.render(copy) for copy in manifest.rules})
+    with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False, copies_at=lambda _: same):
+        modules, checks, builds, policy, _, _ = affected("HEAD")
+    if policy or "verdicts-delta" not in checks:
+        sys.exit(f"error: aes_gcm.rs edit gave unexpected policy={policy!r} checks={checks!r}")
+    if not ({"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)):
+        sys.exit(f"error: aes_gcm.rs edit missed core AES modules: {modules}")
+    if "Rind.X86_64.Checks.GcmWitnesses" not in modules:
+        sys.exit(f"error: aes_gcm.rs edit missed its witnesses: {modules}")
+    if "Rind.X86_64.AesOps.Funs" in modules + builds:
+        sys.exit(f"error: aes_gcm.rs edit leaked into the shared AES rounds: {modules + builds}")
+    if not ({"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
+             "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)):
+        sys.exit(f"error: aes_gcm.rs edit missed expected API modules: {modules}")
+    if selector["extraction_owners"](pathlib.Path("low/x86_64/aes_gcm.rs")) != {"Aes"}:
+        sys.exit("error: extraction_owners(low/x86_64/aes_gcm.rs) != {'Aes'}")
+    translated = translations(*modules, *builds)
+    expected = translations(
+        "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer",
+        "Rind.X86_64.HpkeConstructors", "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit",
+        "Rind.X86_64.ChaCha20Audit")
+    if translated != expected:
+        sys.exit(f"error: aes_gcm.rs translations {translated} != {expected}")
 
 
 def main():
@@ -1092,6 +1300,13 @@ def main():
             if sys.argv[1] == "render":
                 print(json.dumps(pages))
                 return
+            check_chacha_abi_docs()
+            check_der_external()
+            check_s2n_fork_axioms()
+            check_rust_bindings()
+            check_kernel_replay_fixture()
+            check_foundation_modules()
+            check_translation_boundaries()
             subprocess.run([sys.executable, ROOT / "admin/assembly-wrapper-bindings"], check=True)
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")

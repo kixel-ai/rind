@@ -956,31 +956,31 @@ class Graph:
         return names[::-1]
 
 
-def rust_binding(name):
+def rust_binding(name, root=ROOT):
     """The Rust an upstream theorem's axiom speaks for: how HOL Light's manifest
     binds it, where that generates it, and the file holding the wrapper and its
     `asm!` block, with every file that one takes assembly or tables from."""
     if entry := hol_axioms().get(name):
-        start = (ROOT / "rind/src" / "/".join(entry["wrapper"].split("::")[1:-1])).with_suffix(".rs")
+        start = (root / "rind/src" / "/".join(entry["wrapper"].split("::")[1:-1])).with_suffix(".rs")
     else:
-        start, = (ROOT / rust for (_, quoted), rust in quoted_axioms().items() if quoted == name)
+        start, = (root / rust for (_, quoted), rust in quoted_axioms().items() if quoted == name)
     todo, texts = [start], {}
     while todo:
         path = todo.pop()
-        shown = path.relative_to(ROOT).as_posix()
+        shown = path.relative_to(root).as_posix()
         if shown not in texts:
             texts[shown] = path.read_text()
             if path.suffix == ".rs":
-                todo.extend(taken_files(path, texts[shown]))
+                todo.extend(taken_files(path, texts[shown], root=root))
     return [entry, texts]
 
 
-def taken_files(path, text):
+def taken_files(path, text, root=ROOT):
     """The files a Rust file's `include!`s and foreign `asm!` symbols name."""
     for symbol in re.findall(r"\bsym\s+(\w+(?:::\w+)+)", text):
         first, *modules, _ = symbol.split("::")
-        root = {"crate": ROOT / "rind/src", "super": path.parent, "vg": path.parent / "vg"}.get(first)
-        if not (root and modules and (file := root.joinpath(*modules).with_suffix(".rs")).is_file()):
+        base = {"crate": root / "rind/src", "super": path.parent, "vg": path.parent / "vg"}.get(first)
+        if not (base and modules and (file := base.joinpath(*modules).with_suffix(".rs")).is_file()):
             raise ValueError(f"{path}: cannot tell which file holds {symbol}")
         yield file
     for include in re.finditer(r"\binclude(?:_str|_bytes)?!\s*\(\s*", text):
@@ -1049,7 +1049,7 @@ def edited(foundations, root=ROOT, tracked=None):
             same = not held or any(declares(shared(text), shared(record["source"])) for text in held)
         if not same:
             changed[key] = "changed since the last replay"
-        elif "rust" in record and record["rust"] != checksum(rust_binding(tuple(name.split(".")))):
+        elif "rust" in record and record["rust"] != checksum(rust_binding(tuple(name.split(".")), root=root)):
             changed[key] = "speaks for Rust that changed since the last replay"
     return changed
 

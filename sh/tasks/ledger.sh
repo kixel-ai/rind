@@ -8,6 +8,7 @@ task() {
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
+            run python3 admin/ledger-test --live
             if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-quote\.sh$|admin/proof-quotes(|-hand-models)$)' "$changed"; then
                 run python3 admin/proof-quotes hand-models
             fi
