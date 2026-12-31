@@ -427,6 +427,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; upstream sets it on purpose for its own one-file proof runs.
 - **Goes when:** each cited proof loads in a session of its own, or upstream restores the flag after its proofs.
 
+### s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length
+
+- **Breaks:** s2n-bignum's x86_64 `CURVE25519_X25519BASE_ALT_CORRECT` and `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64` twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms` accepts that only where the wrapper's register restores fill those bytes, and a flat naked function has none.
+- **Reproduce:** the subroutine theorem in `thirdparty/s2n-bignum/x86/proofs/curve25519_x25519base_alt.ml` assumes `0x2f51` bytes, and the routine is `0x2f4d` long.
+- **Workaround:** `admin/parse-asm/flat.py` leaves the routine out, so `admin/parse-asm/driver.x25519.py` emits it as inline `asm!`, whose wrapper restores registers after it.
+- **Reported:** no; posting upstream needs the maintainer's approval.
+- **Goes when:** the pinned theorems assume the routine's own length, or rind retires its HOL Light X25519.
+
 ## Emulators
 
 ### cross's i686 Android image cannot run its binaries natively

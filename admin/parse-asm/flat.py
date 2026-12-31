@@ -143,5 +143,7 @@ if __name__ == "__main__":
     for driver in sys.argv[1:] or pilots:
         if driver in pilots:
             family, name, *sizes = pilots[driver]
-            for suffix in ("", "_alt"):
+            # curve25519_x25519base_alt stays inline asm! (driver.x25519.py). See
+            # UPSTREAM.md, "s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length".
+            for suffix in ("",) if driver == "x25519" else ("", "_alt"):
                 emit(family, name + suffix, *sizes)

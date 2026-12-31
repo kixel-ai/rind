@@ -771,7 +771,7 @@ files = [
   "rind/src/low/x86_64/p256_scalarmul*.s",
   "rind/src/low/x86_64/p384_montjscalarmul*.s",
   "rind/src/low/x86_64/p521_jscalarmul*.s",
-  "rind/src/low/x86_64/curve25519_x25519base*.s",
+  "rind/src/low/x86_64/curve25519_x25519base.s",
   "rind/src/low/x86_64/edwards25519_scalarmulbase*.s",
 ]
 
