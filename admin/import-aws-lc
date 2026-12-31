@@ -3,20 +3,11 @@
 
 Usage: admin/import-aws-lc <aws-lc checkout at REV>
 
-Every output starts from one of aws-lc's assembly files, all but three
-pregenerated under `generated-src`, run through cpp, and is escaped for Rust's assembly macros: braces doubled,
+Every output starts from one of aws-lc's assembly files, pregenerated under
+`generated-src`, run through cpp, and is escaped for Rust's assembly macros: braces doubled,
 each table a routine loads a `{name}` operand, and each local label tagged
 with its file, since the blocks can share an assembler scope. Undoing those
 edits gives aws-lc's text line for line.
-
-32-bit ARM: one file per source, for `global_asm!`, from the `linux-arm`
-flavor cut down to the routines rind calls, the tables they load, and the
-`helpers`, local routines and tables, they reach, or kept whole for the
-handwritten NEON Poly1305. Each routine's name is a `{name}` operand that
-rind binds to a crate-version qualified symbol; a helper keeps its local name.
-An import's `drops` delete runs of consecutive lines, each spelled as given
-and found exactly once, optionally after lines that stay: deliberate changes
-to aws-lc's code, each saying why.
 
 x86_64 and aarch64: one file per routine and flavor, holding the routine's
 body from after its label through its return, for `naked_asm!` in a naked
@@ -46,14 +37,11 @@ there from the routine's entry state. An import's `entries` map rind routine
 names to upstream symbols where they differ. Its `aliases` name the
 routine an entry label calls, where that label shares the routine's own,
 which another import may hold. Its `inserts` add an instruction before the
-first that names a symbol, its `replaces` swap one instruction for another,
+first that names a symbol,
 its `drops` delete every line spelled as given, and its `renames` move a
 routine's general register, which it holds across its calls, to one that
 neither it nor any helper of the import names: deliberate changes to
-aws-lc's code, each saying why. Its `dispatches` drop
-a routine's CPU check, from its load of `OPENSSL_ia32cap_P` through its jump
-to a twin, since rind picks the twin itself; a twin that is not global keeps
-its name unprefixed in Apple's flavor. A `vzeroupper` import
+aws-lc's code, each saying why. A `vzeroupper` import
 gains that instruction before each return: mlkem-native's routines return
 with the upper halves of the ymm registers dirty, which costs the SSE code
 that runs next a transition on Intel's cores, so rind ends them as
@@ -67,200 +55,9 @@ import re
 import subprocess
 import sys
 
-REV = "aab3ef02096e74352532e22ed1664588d65aad90"
+REV = "99ba05918ab9a80159d7404f8aefc2c21fb668ed"
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low")
-
-# ARM mode, little-endian, built for ARMv7 with the ARMv8 routines kept, as
-# aws-lc builds them for 32-bit Android and Linux.
-ARM_CPP = [
-    "-D__ARMEL__",
-    "-D__ARM_ARCH=7",
-    "-D__ARM_MAX_ARCH__=8",
-    "-DOPENSSL_ARM",
-    "-D__ELF__",
-    "-DAARCH64_VALID_CALL_TARGET=",
-]
-
-ARM_IMPORTS = [
-    {
-        "source": "aesv8-armx.S",
-        "tag": "aes",
-        "perlasm": "crypto/fipsmodule/aes/asm/aesv8-armx.pl",
-        "copyright": "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [(".Lrcon:", 3)],
-        "routines": [
-            "aes_hw_set_encrypt_key",
-            "aes_hw_set_decrypt_key",
-            "aes_hw_encrypt",
-            "aes_hw_decrypt",
-            "aes_hw_ctr32_encrypt_blocks",
-            "aes_hw_cbc_encrypt",
-        ],
-    },
-    {
-        "source": "ghashv8-armx.S",
-        "tag": "ghash",
-        "perlasm": "crypto/fipsmodule/modes/asm/ghashv8-armx.pl",
-        "copyright": "Copyright 2014-2020 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [],
-        "routines": ["gcm_init_v8", "gcm_ghash_v8"],
-    },
-    # For NEON without the crypto extension, as aws-lc picks them: vpaes for
-    # key setup, single blocks, and short CTR runs, bsaes for longer CTR runs
-    # and CBC decryption, from a vpaes key converted to the plain schedule
-    # bsaes reads, and NEON GHASH.
-    {
-        "source": "vpaes-armv7.S",
-        "tag": "vpaes",
-        "perlasm": "crypto/fipsmodule/aes/asm/vpaes-armv7.pl",
-        "copyright": "Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [],
-        "helpers": [
-            "_vpaes_consts",
-            "_vpaes_preheat",
-            "_vpaes_encrypt_core",
-            "_vpaes_decrypt_consts",
-            "_vpaes_decrypt_core",
-            "_vpaes_key_consts",
-            "_vpaes_key_preheat",
-            "_vpaes_schedule_core",
-            "_vpaes_schedule_192_smear",
-            "_vpaes_schedule_round",
-            "_vpaes_schedule_transform",
-            "_vpaes_schedule_mangle",
-            "_vpaes_convert_consts",
-        ],
-        "routines": [
-            "vpaes_encrypt",
-            "vpaes_decrypt",
-            "vpaes_set_encrypt_key",
-            "vpaes_set_decrypt_key",
-            "vpaes_encrypt_key_to_bsaes",
-            "vpaes_decrypt_key_to_bsaes",
-            "vpaes_ctr32_encrypt_blocks",
-        ],
-        # The key schedule's and the bsaes conversions' zeroing of the
-        # registers they used: rind wipes no temporaries (AGENTS.md), and the
-        # routines are unproven. Each conversion's ends after its last store.
-        "drops": [
-            ["@ cleanup"]
-            + [f"veor q{i}, q{i}, q{i} @ vpxor %xmm{i}, %xmm{i}, %xmm{i}" for i in range(8)],
-        ]
-        + [
-            (
-                [f"vst1.64 {{q0}}, [r0]{suffix}", ""],
-                ["@ Wipe registers which contained key material."]
-                + [f"veor q{i}, q{i}, q{i}" for i in range(3)]
-                + [""],
-            )
-            for suffix in ("", "!")
-        ],
-    },
-    {
-        "source": "bsaes-armv7.S",
-        "tag": "bsaes",
-        "perlasm": "crypto/fipsmodule/aes/asm/bsaes-armv7.pl",
-        "copyright": "Copyright 2012-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [],
-        "helpers": ["_bsaes_decrypt8", "_bsaes_const", "_bsaes_encrypt8", "_bsaes_key_convert"],
-        "routines": ["bsaes_cbc_encrypt", "bsaes_ctr32_encrypt_blocks"],
-        # Each routine's wipe of the bitsliced schedule it builds on the
-        # stack, 1,184 to 1,696 bytes stored on every call: rind wipes no
-        # stack temporaries (AGENTS.md), and the routines are unproven. The
-        # `mov sp, r9` after each frees the schedule as before.
-        "drops": [
-            [
-                "vmov.i32 q0, #0",
-                "vmov.i32 q1, #0",
-                f".L{mode}_bzero:@ wipe key schedule [if any]",
-                "vstmia sp!, {q0,q1}",
-                "cmp sp, r9",
-                f"bne .L{mode}_bzero",
-            ]
-            for mode in ("cbc_dec", "ctr_enc")
-        ],
-    },
-    {
-        "source": "ghash-armv4.S",
-        "tag": "ghash_neon",
-        "perlasm": "crypto/fipsmodule/modes/asm/ghash-armv4.pl",
-        "copyright": "Copyright 2010-2018 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [],
-        "routines": ["gcm_init_neon", "gcm_ghash_neon"],
-    },
-    {
-        "source": "sha1-armv4-large.S",
-        "tag": "sha1",
-        "perlasm": "crypto/fipsmodule/sha/asm/sha1-armv4-large.pl",
-        "copyright": "Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [(".LK_00_19:.word", 3)],
-        "routines": [
-            "sha1_block_data_order_nohw",
-            "sha1_block_data_order_neon",
-            "sha1_block_data_order_hw",
-        ],
-    },
-    {
-        "source": "sha256-armv4.S",
-        "tag": "sha256",
-        "perlasm": "crypto/fipsmodule/sha/asm/sha256-armv4.pl",
-        "copyright": "Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        # `sha256_block_data_order_neon` ends its rounds on the zero word
-        # after the table.
-        "constants": [("K256:", 18), (".LK256_shortcut_neon:", 2), (".LK256_shortcut_hw:", 2)],
-        "routines": [
-            "sha256_block_data_order_nohw",
-            "sha256_block_data_order_neon",
-            "sha256_block_data_order_hw",
-        ],
-    },
-    {
-        "source": "sha512-armv4.S",
-        "tag": "sha512",
-        "perlasm": "crypto/fipsmodule/sha/asm/sha512-armv4.pl",
-        "copyright": "Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [("K512:", 40)],
-        "routines": ["sha512_block_data_order_nohw", "sha512_block_data_order_neon"],
-    },
-    # Montgomery multiplication, as aws-lc's `bn_mul_mont` picks between them:
-    # NEON for widths of eight 32-bit words, and integer code otherwise.
-    {
-        "source": "armv4-mont.S",
-        "tag": "mont",
-        "perlasm": "crypto/fipsmodule/bn/asm/armv4-mont.pl",
-        "copyright": "Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [],
-        "routines": ["bn_mul_mont_nohw", "bn_mul8x_mont_neon"],
-    },
-    {
-        "source": "chacha-armv4.S",
-        "dir": "generated-src/linux-arm/crypto/chacha",
-        "tag": "chacha",
-        "perlasm": "crypto/chacha/asm/chacha-armv4.pl",
-        "copyright": "Copyright 2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "constants": [(".Lsigma:", 3)],
-        "routines": ["ChaCha20_ctr32_nohw", "ChaCha20_ctr32_neon"],
-    },
-    # Written by hand rather than generated, its routines end without `.size`
-    # and its local labels start `._`, so the whole file is kept. aws-lc keeps
-    # BoringSSL's ISC license for it.
-    {
-        "source": "poly1305_arm_asm.S",
-        "dir": "crypto/poly1305",
-        "tag": "poly1305",
-        "notice": [
-            "Copyright (c) 2014, Google Inc.",
-            "Public domain: the neon2 version in SUPERCOP by D. J. Bernstein and",
-            "Peter Schwabe, as BoringSSL imported it.",
-            "SPDX-License-Identifier: ISC",
-        ],
-        "local": "._",
-        "whole": True,
-        "constants": [],
-        "routines": ["openssl_poly1305_neon2_blocks", "openssl_poly1305_neon2_addmulmod"],
-    },
-]
 
 # Per architecture: the comment leader, and per flavor its directory, the
 # defines that select it, its symbol prefix, and its local label prefix.
@@ -345,6 +142,10 @@ IMPORTS_64 = [
             "ecp_nistz256_point_add_affine",
             "ecp_nistz256_point_add_affinex",
         ],
+        "entries": {
+            "ecp_nistz256_point_add_affine": "ecp_nistz256_point_add_affine_nohw",
+            "ecp_nistz256_point_add_affinex": "ecp_nistz256_point_add_affine_adx",
+        },
         "carries": {
             "ecp_nistz256_point_add_affine": [
                 "__ecp_nistz256_mul_montq",
@@ -360,7 +161,6 @@ IMPORTS_64 = [
             ],
         },
         "drops": {"ecp_nistz256_point_add_affinex": [".byte 0x67", ".byte 0x67,0x67"]},
-        "dispatches": ["ecp_nistz256_point_add_affine"],
     },
     # The rest of the x86_64 imports are for CPUs without AVX2.
     {
@@ -493,10 +293,9 @@ IMPORTS_64 = [
     },
     # ChaCha20-Poly1305 in one pass, with SSE4.1 or AVX2: the input of
     # `admin/chacha20poly1305-x86/generate`, which writes rind's structured
-    # copies of each half, and which no build of rind includes. The routine
-    # picks its AVX2 half from aws-lc's `OPENSSL_ia32cap_P`, which rind does
-    # not have, so the text reads the same bits from the data block, which
-    # the copies, testing nothing, restate without.
+    # copies of each half, and which no build of rind includes. AWS-LC now
+    # dispatches in C, so the importer selects the SSE4.1 and AVX2 entries
+    # explicitly.
     {
         "arch": "x86_64",
         "source": "chacha20_poly1305_x86_64.S",
@@ -507,6 +306,10 @@ IMPORTS_64 = [
         "tables": ["chacha20_consts", "and_masks"],
         "packed": ["chacha20_consts"],
         "routines": ["chacha20_poly1305_open", "chacha20_poly1305_seal"],
+        "entries": {
+            "chacha20_poly1305_open": "chacha20_poly1305_open_sse41",
+            "chacha20_poly1305_seal": "chacha20_poly1305_seal_sse41",
+        },
         "copied": ["chacha20_poly1305_open", "chacha20_poly1305_seal"],
         # rind's structured copy, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
         # proves, in `rind/src/low/x86_64/poly_hash_ad.s`, which the copies inline.
@@ -515,10 +318,6 @@ IMPORTS_64 = [
         "carries": {
             "chacha20_poly1305_open": ["chacha20_poly1305_open_avx2"],
             "chacha20_poly1305_seal": ["chacha20_poly1305_seal_avx2"],
-        },
-        "replaces": {
-            name: [("movl", "OPENSSL_ia32cap_P+8(%rip),%eax", "movl\t64(%r9),%eax")]
-            for name in ["chacha20_poly1305_open", "chacha20_poly1305_seal"]
         },
     },
     *[
@@ -618,9 +417,9 @@ IMPORTS_64 = [
         ],
         "inner": ["_vpaes_schedule_low_round"],
         "carries": {"vpaes_cbc_encrypt": ["vpaes_cbc_decrypt"]},
-        # As on armv7, omit the key schedule's wipe of v0 through v7 after
-        # its last store. These are temporaries (AGENTS.md). Each line is
-        # unique to the wipe, comment included.
+        # Omit the key schedule's wipe of v0 through v7 after its last store.
+        # These are temporaries (AGENTS.md). Each line is unique to the wipe,
+        # comment included.
         "drops": {
             "vpaes_schedule_core": ["// cleanup"]
             + [f"eor v{i}.16b, v{i}.16b, v{i}.16b // vpxor %xmm{i}, %xmm{i}, %xmm{i}" for i in range(8)],
@@ -675,52 +474,6 @@ def find(lines, words, start=0):
         if lines[i].split() == words:
             return i
     sys.exit(f"missing line: {' '.join(words)}")
-
-
-def constant(lines, label, following):
-    """`label`'s line and the `following` lines, after any `.align` before it."""
-    for i, line in enumerate(lines):
-        if line.startswith(label):
-            if lines[i - 1].split()[:1] == [".align"]:
-                i -= 1
-                following += 1
-            return lines[i : i + 1 + following]
-    sys.exit(f"missing constant: {label}")
-
-
-def routine(lines, name):
-    """`name` from its `.globl` through its `.size`."""
-    start = find(lines, [".globl", name])
-    end = find(lines, [".size", f"{name},.-{name}"], start)
-    return lines[start : end + 1]
-
-
-def helper(lines, name):
-    """`name`, a local routine or table, from its `.type` through its `.size`,
-    or without one, as `_vpaes_preheat` is, through its last line before the
-    next routine or table."""
-    for kind in ("%function", "%object"):
-        if [".type", f"{name},{kind}"] in map(str.split, lines):
-            start = find(lines, [".type", f"{name},{kind}"])
-            break
-    else:
-        sys.exit(f"missing helper: {name}")
-    for end in range(start + 1, len(lines)):
-        words = lines[end].split()
-        if words == [".size", f"{name},.-{name}"]:
-            return lines[start : end + 1]
-        if words[:1] in ([".type"], [".globl"]):
-            break
-    else:
-        sys.exit(f"helper runs to the end: {name}")
-    while lines[end - 1].split()[:1] in ([], [".align"]) or lines[end - 1].lstrip().startswith("@"):
-        end -= 1
-    return lines[start:end]
-
-
-def source_index(lines, piece):
-    """Where `piece`, a run of `lines`, starts in them."""
-    return next(i for i in range(len(lines)) if lines[i : i + len(piece)] == piece)
 
 
 def spelling(lines, name, local):
@@ -865,44 +618,6 @@ def write(path, lines):
     os.replace(tmp, path)
 
 
-def drop_run(text, run):
-    """`text` without `run`, consecutive lines spelled as given, which must
-    occur exactly once. A run given as `(after, lines)` drops `lines` where
-    `after`, which stays, comes right before them."""
-    after, lines = run if isinstance(run, tuple) else ([], run)
-    words = [line.split() for line in after + lines]
-    split = [line.split() for line in text]
-    at = [i + len(after) for i in range(len(text)) if split[i : i + len(words)] == words]
-    if len(at) != 1:
-        sys.exit(f"expected one run of {(after + lines)[0]!r} ...: found {len(at)}")
-    return text[: at[0]] + text[at[0] + len(lines) :]
-
-
-def import_arm(aws_lc):
-    out_dir = os.path.join(ROOT, "arm", "aws_lc")
-    for spec in ARM_IMPORTS:
-        directory = spec.get("dir", "generated-src/linux-arm/crypto/fipsmodule")
-        source = os.path.join(directory, spec["source"])
-        lines = preprocess(os.path.join(aws_lc, source), ARM_CPP)
-
-        if spec.get("whole"):
-            text = "\n".join(lines).strip("\n").split("\n")
-        else:
-            # In aws-lc's order, which keeps each routine's `adr` and literal
-            # `ldr` within reach of the constants it loads.
-            pieces = [constant(lines, label, following) for label, following in spec["constants"]]
-            pieces += [helper(lines, name) for name in spec.get("helpers", [])]
-            pieces += [routine(lines, name) for name in spec["routines"]]
-            text = [line for piece in sorted(pieces, key=lambda p: source_index(lines, p)) for line in piece]
-        for run in spec.get("drops", []):
-            text = drop_run(text, run)
-
-        out = os.path.join(out_dir, spec["source"].removesuffix(".S") + ".s")
-        operands = {name: (name, 0) for name in spec["routines"]}
-        local = spec.get("local", ".L")
-        write(out, header("@", spec, source) + list(escape(text, operands, local, spec["tag"], "@")))
-
-
 def import_64(aws_lc):
     for spec in IMPORTS_64:
         arch = ARCHES[spec["arch"]]
@@ -987,13 +702,6 @@ def import_64(aws_lc):
                 directives = [line.split()[:1] for line in text]
                 if label[:-1] in inner and [".cfi_endproc"] in directives and [".cfi_startproc"] not in directives:
                     text = [".cfi_startproc"] + text
-                # Its CPU check, through the jump to its twin.
-                if name in spec.get("dispatches", []):
-                    at = [i for i, old in enumerate(text) if "OPENSSL_ia32cap_P" in old]
-                    if len(at) != 1:
-                        sys.exit(f"{name}: expected one CPU check")
-                    end = next(i for i in range(at[0], len(text)) if text[i].split()[0].startswith("j"))
-                    del text[at[0] : end + 1]
                 # Before the first instruction that names this symbol, which
                 # has no prefix if it is not global.
                 for op, symbol, line in spec.get("inserts", {}).get(name, []):
@@ -1006,12 +714,6 @@ def import_64(aws_lc):
                     if len(kept) == len(text):
                         sys.exit(f"{name}: expected {line}")
                     text = kept
-                # The one instruction with these operands, which name a symbol.
-                for op, args, line in spec.get("replaces", {}).get(name, []):
-                    at = [i for i, old in enumerate(text) if old.split() == [op, prefix + args]]
-                    if len(at) != 1:
-                        sys.exit(f"{name}: expected one {op} {args}")
-                    text[at[0]] = "\t" + line
                 # Its register, in both widths, which must stay the routine's
                 # own across every call to a helper.
                 if name in spec.get("renames", {}):
@@ -1045,7 +747,6 @@ def main():
     if rev != REV:
         sys.exit(f"aws-lc is at {rev}, expected {REV}")
 
-    import_arm(aws_lc)
     import_64(aws_lc)
 
 

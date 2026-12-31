@@ -75,7 +75,6 @@ id = "mlkem768-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -92,7 +91,6 @@ id = "mlkem768-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -109,7 +107,6 @@ id = "mlkem768-encaps-aarch64-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -127,7 +124,6 @@ id = "mlkem768-encaps-aarch64-no-sha3-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -145,7 +141,6 @@ id = "mlkem768-encaps-aarch64-no-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -180,7 +175,6 @@ id = "mlkem512-1024-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -197,7 +191,6 @@ id = "mlkem512-1024-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -231,7 +224,6 @@ id = "mlkem512-1024-encaps-aarch64-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -248,7 +240,6 @@ id = "mlkem512-1024-encaps-aarch64"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -282,7 +273,6 @@ id = "mlkem768-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -315,7 +305,6 @@ id = "mlkem512-1024-encaps-x86-64-no-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -332,7 +321,6 @@ id = "mlkem512-1024-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -445,7 +433,6 @@ theorems = [
     "rind.portable.MlKemApi.from_seed_fips",
     "rind.portable.MlKemApi.encapsulation_key_new_fips",
     "rind.portable.MlKemApi.encapsulate_fips",
-    "rind.portable.MlKemApi.message_encapsulate_fips",
     "rind.portable.MlKemApi.new_fips",
     "rind.portable.MlKemApi.decapsulate_fips",
 ]
@@ -502,23 +489,3 @@ status = "assumed"
 proof = "rind's Lean proof against draft-connolly-cfrg-xwing-kem through Aeneas. Decapsulation parses the ciphertext and uses the loaded key, including ML-KEM implicit rejection and the SHA3-256 combiner."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean"
 copy = "Rind.Portable.XWingApi"
-
-[[verified]]
-_order = 211000
-library = "rind"
-id = "mlkem-armv7"
-theorems = [
-    "rind.armv7.MlKemApi.generate_fips",
-    "rind.armv7.MlKemApi.from_seed_fips",
-    "rind.armv7.MlKemApi.encapsulation_key_new_fips",
-    "rind.armv7.MlKemApi.encapsulate_fips",
-    "rind.armv7.MlKemApi.message_encapsulate_fips",
-    "rind.armv7.MlKemApi.new_fips",
-    "rind.armv7.MlKemApi.decapsulate_fips",
-]
-operations = ["mlkem512-keygen", "mlkem512-encaps", "mlkem512-decaps", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mlkem1024-keygen", "mlkem1024-encaps", "mlkem1024-decaps"]
-arch = "armv7"
-status = "assumed"
-proof = "rind's Lean proof of ML-KEM key generation, key parsing, encapsulation and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It uses Aeneas's translation of the portable backend's Rust, which armv7 runs, through the polynomial arithmetic and SHA-3 and SHAKE, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers and constant-time compares. Drop-time wipes remain opaque. Invalid keys are refused before sampling. Sampling returns exactly when SampleNTT finishes on every required input and diverges otherwise."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
-copy = "Rind.Armv7.MlKem"

@@ -17,25 +17,9 @@
 pub(crate) use crate::low::generic::vg::Table;
 
 #[rustfmt::skip]
-pub(crate) mod vg_aes_ctr32_to_vaes;
-#[rustfmt::skip]
 pub(crate) mod vg_aes_ctr32_vaes;
 #[rustfmt::skip]
 pub(crate) mod vg_aes_ctr_vaes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_bounded_seal_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_decrypt_blocks_prepared_vaes_vpclmul_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_decrypt_blocks_vaes_vpclmul_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_open_prepared_vaes_vpclmul_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_prepare_vpclmul_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_seal_blocks_prepared_vaes_vpclmul_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_apply_avx2;
 #[rustfmt::skip]
@@ -99,10 +83,6 @@ pub(crate) mod vg_ec_p384_public_key;
 #[rustfmt::skip]
 pub(crate) mod vg_ec_p384_public_key_avx2;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdh_p256_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_ecdh_p256_ifma;
-#[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify_ifma;
@@ -149,11 +129,7 @@ pub(crate) mod vg_ed25519_verify_base_table;
 #[rustfmt::skip]
 pub(crate) mod vg_ed25519_verify_equation_ifma;
 #[rustfmt::skip]
-pub(crate) mod vg_gcm_consts_table;
-#[rustfmt::skip]
 pub(crate) mod vg_gf25519_r64_invert;
-#[rustfmt::skip]
-pub(crate) mod vg_ghash_vpclmul;
 #[rustfmt::skip]
 pub(crate) mod vg_hmac_sha384_init_avx512;
 #[rustfmt::skip]
@@ -196,8 +172,6 @@ pub(crate) mod vg_keccak_squeeze_scratch;
 pub(crate) mod vg_keccak_squeeze_scratch_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_keccak_zmm_tbl_table;
-#[rustfmt::skip]
-pub(crate) mod vg_mcdt_enter;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_cbd2_avx2;
 #[rustfmt::skip]
@@ -298,10 +272,11 @@ pub(crate) mod vg_mlkem_yconsts_table;
 pub(crate) mod vg_mlkem_zetas_avx512_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_check_point_adx;
+#[cfg(test)]
+#[rustfmt::skip]
+pub(crate) mod vg_p256_comb_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_double_half_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_p256_ecdh_table_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_gtab_table;
 #[rustfmt::skip]

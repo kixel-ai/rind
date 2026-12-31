@@ -20,7 +20,7 @@ partial one `WP.dspec m P` gives it at once, by `of_spec` and `of_dspec`.
 
 namespace rind
 
-open Aeneas.Std
+open Aeneas.Std Result
 
 /-- `m` ends in no Aeneas failure: it returns or diverges. -/
 def PanicFree {α : Type u} (m : Result α) : Prop := ∀ e, m ≠ Result.fail e
@@ -39,6 +39,13 @@ theorem PanicFree.of_dspec {α : Type u} {m : Result α} {P : α → Prop} (h : 
   intro e he
   subst he
   exact (WP.dspec_fail e).mp h
+
+/-- What a total-correctness post says: a value comes back, and it holds. -/
+theorem spec_eq_ok {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m P) : ∃ x, m = ok x ∧ P x := by
+  cases m with
+  | ret x => exact ⟨x, rfl, (WP.spec_ok x).mp h⟩
+  | vis e k => exact absurd h (by simp [WP.spec_vis])
+  | div => exact absurd h (by simp [WP.spec_div])
 
 /-- The predicate is not vacuous: every failure, a panic or an out-of-bounds
 index alike, breaks it. -/

@@ -34,4 +34,7 @@ fi
 # Only the `vg` shell has the tools `admin/prove vg` needs, such as llvm-mc.
 shell=prove
 if [[ $mode == vg ]]; then shell=vg; fi
+# The run keeps its gate slot while it waits for a Lean slot. It has to: admission
+# charges the memory cap of the scope the run is in, which is the one this gate
+# creates and `cap_gate_scope` lowers.
 exec quest gate --timeout 12h sh/subshell.sh "$shell" -- admin/prove "$@"

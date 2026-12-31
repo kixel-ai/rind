@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 
-from prove_lib import host, lake, lean
+from prove_lib import cargo, host, lake, lean
 from prove_lib.host import ROOT, capture, run
 from prove_lib.lake import PROOFS
 
@@ -46,18 +46,19 @@ def build_server():
 
 
 def build_models():
-    host.hold("lake")
     lake.lean_deps()
     jobs = host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(2, 4, 8))
     lake.build(MODELS, env=dict(os.environ, LEAN_NUM_THREADS=str(jobs)))
     lake.olean_audit(MODELS.values())
+    host.release_lean_host()
     print(capture(["admin/spec-tests/check-core-models", "coverage"], input=driver(["--list-core-models"], capture) + "\n"))
 
 
 def driver(args, call=run, **environment):
     """Run `admin/spec-tests`."""
+    target = cargo.link_target(ROOT)
     return call(["cargo", "run", "--release", "--locked", "-q", "-p", "spec-tests", "--", *args],
-                env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target"), **environment})
+                env={**os.environ, "CARGO_TARGET_DIR": str(target), **environment})
 
 
 def spec_tests(linked=None):

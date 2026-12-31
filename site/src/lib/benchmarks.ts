@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type { ConstantTime } from "./constant-time";
-import { lex, link, section } from "./markdown";
+import { link } from "./markdown";
 import type { Page } from "./pages";
 import { type Replay, staleRun, warning } from "./replay";
 import { read, repoUrl, root } from "./repo";
@@ -137,7 +137,7 @@ export interface Gap {
 	reason: string | null;
 }
 
-// What the maintainer signed, and its Lean verbatim.
+// What the maintainer signed, and its Lean verbatim (legacy map keyed by declaration).
 export interface Foundation {
 	module: string;
 	declaration: string;
@@ -152,6 +152,97 @@ export interface Foundation {
 	// How much hand-written Lean it rests on, itself included.
 	lines: number;
 	source: string;
+}
+
+export interface FoundationSource {
+	kind: "rust" | "standard" | "upstream" | "note";
+	label: string;
+	href?: string;
+}
+
+// One deduplicated Rind-authored foundation behind a ✓ proof (signed or awaiting signature).
+export interface AuditFoundation {
+	name: string;
+	module: string;
+	declaration: string;
+	targets: string[];
+	category: string;
+	axiom: boolean;
+	signed: boolean;
+	sha256: string;
+	// How much hand-written Lean it rests on, itself included.
+	lines: number;
+	// Non-blank, non-comment lines of this declaration alone.
+	own_lines: number;
+	source: string;
+	sources: FoundationSource[];
+	reviewer?: string;
+	date?: string;
+	justification?: string;
+	upstream?: string;
+}
+
+export interface CatalogFoundation extends AuditFoundation {
+	audits: { slug: string; title: string }[];
+}
+
+export interface FoundationCategory {
+	id: string;
+	title: string;
+	axiom: boolean;
+	max_lines: number;
+	description: string;
+}
+
+export interface LedgerAxiomFile {
+	file: string;
+	href: string;
+	axioms: number;
+	declarations?: string[];
+}
+
+export interface LedgerAxiomGroup {
+	id: string;
+	title: string;
+	arch: string;
+	foundation: "unaudited" | "mixed" | "audited";
+	axioms: number;
+	files: number;
+	summary: string;
+	items: LedgerAxiomFile[];
+}
+
+export interface LedgerAxiomSection {
+	id: "unaudited" | "mixed" | "audited";
+	title: string;
+	lead: string;
+	axioms: number;
+	files: number;
+	groups: LedgerAxiomGroup[];
+}
+
+export interface UnauditedSpec {
+	module: string;
+	href: string;
+	standard: string;
+	definitions: string[] | null;
+}
+
+export interface ComputingModel {
+	label: string;
+	href: string;
+	kind: "declaration" | "file";
+	summary: string;
+}
+
+export interface FoundationCatalog {
+	categories: FoundationCategory[];
+	checkmark_foundations: CatalogFoundation[];
+	checkmark_loc: number;
+	signed_loc: number;
+	axiom_sections: LedgerAxiomSection[];
+	unaudited_specs: UnauditedSpec[];
+	computing_models: ComputingModel[];
 }
 
 export interface AuditTheorem {
@@ -170,8 +261,11 @@ export interface Audit {
 	scope: string;
 	claim: string;
 	theorems: AuditTheorem[];
-	foundations: Foundation[];
+	foundations: AuditFoundation[];
 	reviewed_loc: number;
+	total_loc: number;
+	signed_count: number;
+	total_count: number;
 	awaiting: boolean;
 	upstream: { name: string; owner: string; pin: string; revision: string; link: string }[];
 	replay: { commit: string; date: string; url: string } | null;
@@ -196,6 +290,7 @@ export interface Report {
 	tiers: {
 		// The libraries any tier's fastest is drawn from.
 		rivals: string[];
+		features: string;
 		run: number;
 		url: string;
 		date: string;
@@ -206,6 +301,7 @@ export interface Report {
 	gaps: Gap[];
 	// The maintainer's review of each declaration of rind's own that a ✓ rests on, by the key `verified` lists.
 	foundations: Record<string, Foundation>;
+	foundation_catalog: FoundationCatalog;
 	audits: Audit[];
 	verified: {
 		library: string;
@@ -336,11 +432,11 @@ const auditByIndex = new Map(report.audits.map((audit) => [audit.index, audit]))
 export const auditFor = (index: number) => auditByIndex.get(index);
 
 // A replay can temporarily demote a mark while its audit remains published.
-export function proofHref(index: number, coverage = "/verified") {
-	const proof = report.verified[index];
+export function proofHref(index: number, coverage = "/verified", from: Pick<Report, "verified" | "audits"> = report) {
+	const proof = from.verified[index];
 	if (proof.library !== "rind") return proof.link;
-	const audit = auditFor(index);
-	return audit ? `/verified/${audit.slug}` : `${coverage}#${proofId(index)}`;
+	const audit = from === report ? auditFor(index) : from.audits.find((a) => a.index === index);
+	return audit ? `/verified/${audit.slug}` : `${coverage}#${proof.id}`;
 }
 
 // What each library's cell in a row says beyond its time: whether it counts
@@ -363,11 +459,9 @@ export function untimed(host: Host): string[] {
 const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
-// The report's first CPU tiers paragraph describes what each tier denies.
-const benchmarksMd = lex(read("docs/benchmarks.md"));
-const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
-if (!tierIntro) throw new Error("docs/benchmarks.md's CPU tiers section has no paragraph");
-export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
+const tierIntro = read("benchmarks/tiers-intro.md").trim();
+if (!tierIntro) throw new Error("Missing CPU tiers introduction");
+export const tierMarkdown = `${tierIntro}\n\n${tiers.features}\n\nEach tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
 
 export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 

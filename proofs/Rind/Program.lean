@@ -71,3 +71,10 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
           return .done (← mkAuxTheorem ty x)
         throwError "cannot specialize {x.getAppFn}"
       return .continue)
+
+/-- Close an equality by reduction in the kernel alone, which computes the closed
+inverse defining Ed25519's d directly, where the elaborator would unfold it. -/
+elab "program_rfl" : tactic => do
+  let g ← Tactic.getMainGoal
+  let some (_, lhs, _) := (← g.getType).eq? | throwError "expected program equality"
+  g.assign (← mkEqRefl lhs)

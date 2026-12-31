@@ -1983,6 +1983,13 @@ mod tests {
                             test.str("reason")
                         );
                     }
+                    ("encapsulation", "none") => {
+                        let ek = ek().unwrap();
+                        let message = Message(test.hex("m").try_into().unwrap());
+                        let (secret, ciphertext) = ek.encaps_internal(message);
+                        assert_eq!(low::ct::into_public(*secret.as_ref()), &test.hex("k")[..]);
+                        assert_eq!(ciphertext.as_ref(), &test.hex("c")[..]);
+                    }
                     other => panic!("unexpected function {other:?}"),
                 }
             }
@@ -1990,11 +1997,6 @@ mod tests {
 
         let mut sets = Vec::new();
         for group in acvp("ML-KEM-encapDecap-FIPS203-tr1") {
-            // `high::kem::acvp_encapsulation_through_the_public_message`
-            // replays the encapsulation groups through `kem::Message`.
-            if group.str("function") == "encapsulation" {
-                continue;
-            }
             let set = group.str("parameterSet");
             match set {
                 "ML-KEM-512" => check::<MlKem512>(&group),

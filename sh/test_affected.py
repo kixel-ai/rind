@@ -77,7 +77,7 @@ class Selection(unittest.TestCase):
     def test_ledger(self):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [
-            "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "proofs/ledger/x86_64.md",
+            "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "benchmarks/lean-proofs/x86_64/aes.json",
             "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
@@ -87,13 +87,14 @@ class Selection(unittest.TestCase):
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
         self.check("bench", ["quest/README.md", proof], [])
         self.check("bench-test", [
-            "quest/m2/README.md", "benchmarks/verified/", "proofs/Rind/X86_64/Axioms.lean",
+            "quest/m2/README.md", "benchmarks/verified/", "benchmarks/lean-proofs/aarch64/mlkem.json",
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
-        self.check("audit", ["quest/README.md", rust], ["admin/audit-test"])
+        sail = ["admin/sail-snapshot", "admin/import-sail", "admin/sail/provenance", "admin/sail/Armv9.lean.txt"]
+        self.check("audit", ["quest/README.md", rust, *sail], ["admin/audit-test"])
         self.check("audit-test", [
             "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
-            "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh",
+            "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh", *sail,
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
@@ -130,13 +131,21 @@ class Selection(unittest.TestCase):
         self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
         self.check("abi-check-extended", callers, ["docs/architecture.md"])
 
+    def test_constant_time(self):
+        # The manifest, on any change to rind or to what it names.
+        code = ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/mlkem.rs", "rind/src/high/kem.rs", "rind/src/aead/gcm.rs",
+                "rind/src/cipher.rs", "rind/src/test/binsec.rs", "admin/ct-binsec"]
+        self.check("vg-traces", [*code, "rind/src/lib.rs", "admin/constant_time.py", "benchmarks/constant-time.toml"], ["docs/architecture.md"])
+        self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
+
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.
         self.check("structure-source", [
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
             "rind-tests/tests/crosschecks_rsa.rs", "admin/test-scope.toml",
-            "admin/aeneas-lint-test",
-        ], ["rind-tests/Cargo.toml", "docs/architecture.md"])
+            "admin/aeneas-lint-test", "admin/panic-lints", "rind-ring/src/lib.rs", "rind-ring/Cargo.toml",
+            "fuzz/Cargo.toml", "fuzz/fuzzer/sha2.rs",
+        ], ["rind-ring/src/aead.rs", "docs/architecture.md"])
 
     def test_aeneas_lint(self):
         self.check("aeneas-lint", [

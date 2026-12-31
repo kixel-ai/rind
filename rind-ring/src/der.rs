@@ -1,5 +1,5 @@
-//! The little DER that ring's API needs rind-ring to read itself: an RSA
-//! public key's fields, a PKCS#8 document's version, an ECDSA PKCS#8
+//! The little DER that ring's API needs rind-ring to read itself: a PKCS#8
+//! document's version, an ECDSA PKCS#8
 //! document's public key, and an Ed25519 PKCS#8 document's structure, whose
 //! secret seed it slices out but never branches on.
 
@@ -9,21 +9,6 @@ use crate::io::der::Tag::{
     OctetString, Sequence,
 };
 use crate::io::der::expect_tag_and_get_value as read;
-
-/// Reads a PKCS#1 `RSAPublicKey`, returning the modulus and the exponent.
-#[cfg(feature = "alloc")]
-pub(crate) fn rsa_public_key(der: &[u8]) -> Result<(&[u8], &[u8]), error::Unspecified> {
-    untrusted::Input::from(der).read_all(error::Unspecified, |input| {
-        read(input, Sequence)?.read_all(error::Unspecified, |input| {
-            let n = crate::io::der::positive_integer(input)?;
-            let e = crate::io::der::positive_integer(input)?;
-            Ok((
-                n.big_endian_without_leading_zero(),
-                e.big_endian_without_leading_zero(),
-            ))
-        })
-    })
-}
 
 /// Refuses a PKCS#8 v2 document, as ring's ECDSA and RSA loaders do, where
 /// rind follows aws-lc-rs in taking one without its public key.

@@ -24,7 +24,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
 # In the order they run: openssl's importer reads a table aws-lc's writes.
-upstreams=(aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm)
+upstreams=(aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm)
 usage="usage: admin/regenerate [--only <upstream>]... | --list"
 only=()
 while (($#)); do
@@ -94,7 +94,7 @@ generated=()
 
 # Validate every set of quote inputs before replacing any output.
 quoted=()
-for name in hacl-star aws-lc-verification rattle; do
+for name in hacl-star aws-lc-verification; do
     if covers "$name"; then quoted+=("$name"); fi
 done
 if ((${#quoted[@]})); then
@@ -109,7 +109,6 @@ if ((${#quoted[@]})); then
         generated+=("proofs/upstream-statements/$name")
     done
 fi
-if covers rattle; then generated+=(proofs/Rind/X86_64/Rattle.lean); fi
 
 # The files admin/parse-asm writes from s2n-bignum, by the line it starts each
 # with.

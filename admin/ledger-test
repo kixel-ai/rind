@@ -4,6 +4,7 @@
 from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
+import io
 import json
 import random
 import re
@@ -316,12 +317,15 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
-    def test_vg_leakage_axiom(self):
-        files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
-                 ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
-        render = self.rendering(lean_files=lambda: files, GROUPS=[g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")])
-        with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
-            render()
+    def test_vg_axioms(self):
+        """Neither a VG bridge nor a leakage contract may assume anything: the family's ABI rule is the one axiom."""
+        for path in ("VgAesCtr.lean", "Generated/VgAesCtr.lean", "Generated/VgAesCtrLinked.lean", "VgAesCtrCt.lean",
+                     "VaesUpdate.lean"):
+            files = [(f"proofs/Rind/X86_64/{path}", "axiom extra : True")]
+            groups = [group for group in LEDGER["GROUPS"] if re.fullmatch(group[0], f"X86_64/{path}")]
+            render = self.rendering(lean_files=lambda files=files: files, GROUPS=groups)
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*" + re.escape(path)):
+                render()
 
     def test_chacha_abi_docs(self):
         for target, prefix in LEDGER["ABI"].items():
@@ -364,7 +368,7 @@ class RenderTests(unittest.TestCase):
         docs.mkdir()
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
-        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
         self.enterContext(without("assembly-wrapper-bindings", "run", None))
@@ -390,13 +394,13 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "foundations are stale"):
             run("check")
         run("fix")
-        for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
-                           ("retired.md", lambda p: p.write_text("retired\n"))]:
-            with self.subTest(page=name):
-                edit(ledger / name)
-                with self.assertRaisesRegex(SystemExit, "ledger/ is stale"):
-                    run("check")
-                run("fix")
+        self.assertFalse(ledger.exists())
+        with patch.object(sys, "argv", ["ledger", "render", "--site"]), patch("sys.stdout", new_callable=io.StringIO) as out:
+            main()
+            self.assertEqual(json.loads(out.getvalue()), pages)
+        # check must still build and validate the pages, even with no snapshots.
+        with patch.dict(main.__globals__, render=unittest.mock.Mock(side_effect=SystemExit("bad evidence"))):
+            with self.assertRaisesRegex(SystemExit, "bad evidence"):
                 run("check")
         audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
@@ -606,7 +610,7 @@ class SignatureTests(unittest.TestCase):
 
     def test_a_copy_shares_its_review_but_an_axiom_does_not(self):
         policy = self.SHIM._replace(module="Rind.X86_64.Policy", declaration="rind.x86_64.KeyOk")
-        self.assertEqual(signature("Rind.Armv7.Policy:rind.armv7.KeyOk", self.RECORD, [policy]), (policy, None))
+        self.assertEqual(signature("Rind.Portable.Policy:rind.portable.KeyOk", self.RECORD, [policy]), (policy, None))
         rule = policy._replace(module="Rind.X86_64.Abi", category="minimal-abi-axiom")
         self.assertEqual(signature("Rind.Aarch64.Abi:rind.aarch64.KeyOk", self.RECORD | {"axiom": True}, [rule]), (None, "has no review"))
 
@@ -646,8 +650,7 @@ class SignatureTests(unittest.TestCase):
         self.assertLess(quoted_axioms().keys(), audited_axioms())
         # A copy of a quoted axiom is quoted too, by its own target's name.
         rust = "rind/src/low/generic/fiat/curve25519_scalar_32.rs"
-        for module, name in (("Armv7.Curve25519", "armv7.curve25519"), ("Mcu.Edwards.Curve25519", "mcu.edwards"),
-                             ("Portable.Edwards32.Curve25519", "portable.edwards32")):
+        for module, name in (("Mcu.Edwards.Curve25519", "mcu.edwards"), ("Portable.Edwards32.Curve25519", "portable.edwards32")):
             key = tuple(f"Rind.{module}.FiatScalar".split(".")), tuple(f"rind.{name}.fiat_25519_scalar_add_spec".split("."))
             self.assertEqual(quoted_axioms()[key], rust)
         for module, name in quoted_axioms():
@@ -657,7 +660,7 @@ class SignatureTests(unittest.TestCase):
             self.KEYS["minimal-abi-axiom"],
             # VG's contract and an instruction's meaning, which rind wrote.
             ("Rind.X86_64.VgP256Public", "rind.x86_64.vg_p256_verify_ffi"),
-            ("Rind.X86_64.RattleMatch", "rind.x86_64.vpmadd52"),
+            ("Rind.X86_64.VaesRound", "rind.x86_64.vaes.aesenc_eq"),
             # Beside a quote, or a quote's name elsewhere.
             ("Rind.X86_64.ValeAesGcm", "rind.x86_64.another_spec"),
             ("Rind.X86_64.AwsLc", "rind.x86_64.counter_block_spec"),
@@ -678,28 +681,24 @@ class SignatureTests(unittest.TestCase):
             with self.subTest(category=category), self.assertRaisesRegex(ValueError, f"cannot be a {category}"):
                 check_reviews([quote._replace(module=module, declaration=declaration, category=category)])
 
-    def test_signs_only_the_stand_ins_and_shims_of_rind_der(self):
+    def test_signs_only_the_shims_of_rind_der(self):
         """By name. admin/test-lean-dependencies tests what each must also be in compiled Lean."""
         text = (ROOT / "proofs/Rind/Der/FunsExternal.lean").read_text()
-        named = re.findall(r"^(axiom|def|opaque)\s+([\w.]+)", text, re.M)
-        stand_ins = [f"rind.der.{name}" for kind, name in named if kind == "opaque"]
-        self.assertEqual({f"rind.der.{name}" for kind, name in named if kind != "opaque"},
-                         {*DER_SHIMS, "rind.der.high.asn1.Type.encode.default"})
-        self.assertGreater(len(stand_ins), 42)
+        self.assertEqual({f"rind.der.{name}" for name in re.findall(r"^(?:axiom|def|opaque)\s+([\w.]+)", text, re.M)}, set(DER_SHIMS))
         shim = self.SHIM._replace(module=DER_EXTERNAL)
-        check_reviews([shim._replace(declaration=name) for name in (*stand_ins, *DER_SHIMS)])
+        check_reviews([shim._replace(declaration=name) for name in DER_SHIMS])
         for change in (
             *({"declaration": name} for name in (
-                "rind.der.high.asn1.Type.encode.default", "rind.der.high.asn1.read_length", "rind.der.low.ct.is_canonical",
-                "rind.der.low.ct.is_zero.rule", "rind.der.low.ct.is_zero._proof_1", f"{stand_ins[0]}.rule")),
-            {"module": "Rind.Der.Keys", "declaration": stand_ins[0]},
-            {"module": "Rind.Der.FunsExternal.More", "declaration": stand_ins[0]},
+                "rind.der.high.asn1.der.read_length", "rind.der.low.ct.is_canonical",
+                "rind.der.low.ct.is_zero.rule", "rind.der.low.ct.is_zero._proof_1")),
+            {"module": "Rind.Der.Keys", "declaration": DER_SHIMS[0]},
+            {"module": "Rind.Der.FunsExternal.More", "declaration": DER_SHIMS[0]},
         ):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "is not allowed: DER specs"):
                 check_reviews([shim._replace(**change)])
         for category in CATEGORIES.keys() - {"core-or-shim"}:
             with self.subTest(category=category), self.assertRaisesRegex(ValueError, "cannot be a|must be a core-or-shim"):
-                check_reviews([shim._replace(declaration=stand_ins[0], category=category, upstream=self.LINK)])
+                check_reviews([shim._replace(declaration=DER_SHIMS[0], category=category, upstream=self.LINK)])
 
     def test_only_a_marked_theorem_may_await_signature(self):
         entry = {"library": "rind", "theorems": ["rind.a", "rind.b"]}
@@ -710,12 +709,12 @@ class SignatureTests(unittest.TestCase):
 
     def test_an_edit_voids_a_review_before_the_next_replay(self):
         root = scratch(self)
-        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Armv7/Own.lean"
+        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Mcu/Own.lean"
         for path in (original, copy, rust):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text("namespace rind.x86_64\ndef KeyOk := 1\ndef asX86_64 := KeyOk\n")
         copied = {"Rind.Aarch64.RsaKey:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
-        own = {"Rind.Armv7.Own:rind.armv7.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
+        own = {"Rind.Mcu.Own:rind.mcu.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
         tracked = [original, rust]
         self.assertEqual(edited(copied | own, root, tracked), {})
         # An untracked copy may be stale, so only its original counts.
@@ -746,18 +745,18 @@ class SignatureTests(unittest.TestCase):
 
     def test_a_rewritten_copy_answers_for_all_of_its_original(self):
         root = scratch(self)
-        original, key = "proofs/Rind/X86_64/P384.lean", "Rind.Armv7.P384Field:rind.armv7.HashSpec"
+        original, key = "proofs/Rind/X86_64/X25519Bytes.lean", "Rind.Mcu.Edwards.Bytes:rind.mcu.edwards.HashSpec"
         (root / original).parent.mkdir(parents=True)
-        (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 2 ∧\n  True\n")
+        (root / original).write_text("def HashSpec : Prop :=\n  -- mcu: 1 < 2 ∧\n  True\n")
         evidence = {"rind.x": {"foundations": {key: self.RECORD | {"source": "def HashSpec : Prop :=\n  1 < 2 ∧\n  True"}}}}
         found = evidence["rind.x"]["foundations"]
         self.assertEqual(edited(found, root, [original]).keys(), {key})
         pin_originals(evidence, root, [original])
         self.assertEqual(edited(found, root, [original]), {})
-        (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 3 ∧\n  True\n")
+        (root / original).write_text("def HashSpec : Prop :=\n  -- mcu: 1 < 3 ∧\n  True\n")
         self.assertEqual(edited(found, root, [original]).keys(), {key})
         # Its rule in proofs/copies.toml says which of two files it copies.
-        other = "proofs/Rind/X86_64/P384Field.lean"
+        other = "proofs/Rind/X86_64/Bytes.lean"
         (root / other).write_text("def HashSpec := 1\n")
         named = {key: self.RECORD | {"source": "def HashSpec := 1"}}
         self.assertEqual(edited(named, root, [original, other]).keys(), {key})
@@ -774,7 +773,7 @@ class SignatureTests(unittest.TestCase):
             (("rind", "x86_64", "gcm128_encrypt_opt_spec"), "x86_64/hacl/gcm128_encrypt_opt.linux.s"),
             (("rind", "x86_64", "compress_avx_spec"), "x86_64/aws_lc/sha512_block_data_order_avx.linux.s"),
             (("rind", "aarch64", "compress_aligned_spec"), "aarch64/aws_lc/sha512_block_data_order_nohw.linux.s"),
-            (("rind", "armv7", "nist", "P521", "fiat_p521_carry_mul_spec"), "generic/fiat/p521_32.rs"),
+            (("rind", "portable", "edwards32", "fiat_25519_carry_mul_spec"), "generic/fiat/curve25519_32.rs"),
         ):
             with self.subTest(name=name):
                 self.assertIn(f"rind/src/low/{file}", rust_binding(name)[1])
@@ -820,14 +819,22 @@ class SignatureTests(unittest.TestCase):
 
     def test_page_shows_each_reviewed_text(self):
         page = LEDGER["reviews_page"]
-        self.assertIn("None yet.", page([], {}, AWAITING_HUMAN_REVIEW))
-        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, AWAITING_HUMAN_REVIEW))
+        awaiting = frozenset({"rind.aarch64.x25519_agree"})
+        self.assertIn("None yet.", page([], {}, awaiting))
+        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, awaiting))
         text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}, ()))
         for shown in ("Reviewed by kixelated on 2026-12-23", "0" * 64, "It is Rust's.", "Upstream: Rust 1.90",
                       "Covers `Rind.Core.Basic:rind.core.min`, 1 lines", self.RECORD["source"]):
             self.assertIn(shown, text)
         self.assertNotIn("rind.other", text)
         self.assertNotIn("Awaiting", text)
+        data = LEDGER["reviews_data"]()
+        # `Pre-signed` holds what no ✓ rests on, last, whenever there is any.
+        self.assertEqual([g["name"] for g in data["groups"] if g["name"] != "Pre-signed"],
+                         ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
+        self.assertNotIn("Pre-signed", [g["name"] for g in data["groups"][:-1]])
+        self.assertGreater(data["exempt_aliases"], 0)
+        self.assertEqual(data["axioms"], 6)
 
     def test_excludes_what_upstream_never_proved(self):
         fork, _ = changed_files((ROOT / "thirdparty/s2n-bignum/RIND.md").read_text())
@@ -966,52 +973,6 @@ end VG"""
         self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
 
 
-class SecondSourceTests(unittest.TestCase):
-    """`admin/ledger check` refuses a second-source match whose theorem or forms are gone."""
-
-    def problems(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted", rev=None, **options):
-        source = LEDGER["SECOND_SOURCES"][0]._replace(matches=((theorem, forms, kind),))
-        return LEDGER["second_source_problems"]([source._replace(rev=rev or source.rev)], **options)
-
-    def test_recorded_matches_pass(self):
-        self.assertEqual(LEDGER["second_source_problems"](), [])
-
-    def test_refuses_what_does_not_match(self):
-        for change, why in [
-            ({"rev": "0" * 40}, "does not cite"),
-            ({"theorem": "rind.x86_64.rattle.no_such_theorem"}, "no_such_theorem is gone"),
-            ({"theorem": "rind.x86_64.elsewhere.vpmadd52_ymm"}, "is gone"),
-            ({"forms": ("vg vop.no_such_form",)}, "which the x86_64 inventory lacks"),
-            ({"kind": "rewritten"}, "not copied or adapted"),
-        ]:
-            with self.subTest(change=change):
-                problems = self.problems(**change)
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn(why, problems[0])
-
-    def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
-        root, source = scratch(self), LEDGER["SECOND_SOURCES"][0]
-        imported, match_file = root / source.imported, root / "proofs/Rind/X86_64/Match.lean"
-        imported.parent.mkdir(parents=True)
-        imported.write_text(f"-- {source.url} at {source.rev}\n")
-        theorem = "theorem vpmadd52_ymm : True := trivial\n"
-        for text, gone in (
-            # Both the namespace and the theorem exist in the file, but in different scopes.
-            ("namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
-             f"namespace rind.x86_64.other\n{theorem}end rind.x86_64.other\n", True),
-            # Theorem placed after closing the namespace.
-            (f"namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n{theorem}", True),
-            # Private theorem in the right namespace is not a public match.
-            (f"namespace rind.x86_64.rattle\nprivate {theorem}end rind.x86_64.rattle\n", True),
-            (f"namespace rind.x86_64\nnamespace rattle\n{theorem}end rattle\nend rind.x86_64\n", False),
-            (f"namespace rind.x86_64.rattle\nnamespace sub\nend sub\n{theorem}end rind.x86_64.rattle\n", False),
-        ):
-            with self.subTest(text=text):
-                match_file.write_text(text)
-                problems = self.problems(root=root, inventory={"vg vop.vpmadd52luq.l256": "cpu"})
-                self.assertEqual(["is gone" in p for p in problems], [True] * gone, problems)
-
-
 class X86InventoryTests(unittest.TestCase):
     """`admin/x86-inventory` checks forms on every host and records CPU or SDE only on update."""
 
@@ -1119,28 +1080,29 @@ make! {
         check = LEDGER["check_foundation_sources"]
         check()
         shim, rust = "Rind.Core.Basic:core.slice.Slice.first", "rind/src/low/ct.rs::is_zero"
-        for key, category, sources, why in [
-            ("Rind.Core.Basic:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
-            ("Rind.Gone:core.result.Result.map", "core-or-shim", [rust], "is declared nowhere"),
-            ("Rind.Aarch64.Generated.S2nBignum:rind.aarch64.gone_spec_generated", "generated-hol-axiom", [rust], "is declared nowhere"),
-            ("Rind.Aarch64.Md5:rind.aarch64.RunsMd5", "routine-contract", [rust], "should leave its target open, as Rind.*.Md5:rind.*.RunsMd5"),
-            (shim, "shim", [rust], "unknown category 'shim'"),
-            (shim, "generated-hol-axiom", [rust], "cannot be a generated-hol-axiom"),
-            (shim, "core-or-shim", [], "lists no source"),
-            (shim, "core-or-shim", ["rind/src/low/ct.rs::is_one"], "names no is_one in rind/src/low/ct.rs"),
-            (shim, "core-or-shim", ["rind/src/low/gone.rs::is_zero"], "names no file rind/src/low/gone.rs"),
-            (shim, "core-or-shim", ["https://github.com/rust-lang/rust/blob/main/library/core/src/option.rs#L1"], "is no link to a line at a full commit"),
-            (shim, "core-or-shim", ["RFC 1321"], "is no link"),
-            (shim, "core-or-shim", ["unknown:"], "is no link"),
-            (shim, "core-or-shim", [f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-"], "is no link"),
-        ]:
-            with self.subTest(key=key, sources=sources), self.assertRaisesRegex(SystemExit, re.escape(why)):
-                check({key: (category, sources)})
-        # Lean calls a private one by its module too.
-        check({"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract": ("routine-contract", [rust])})
-        for source in (rust, "RFC 7748, section 5", "FIPS 202, appendix B.2, Table 6", "own: a name", "unknown: nobody looked",
-                       f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-L2"):
-            check({shim: ("core-or-shim", [source])})
+        with patch.dict(check.__globals__, foundations=lambda: {}):
+            for key, category, sources, why in [
+                ("Rind.Core.Basic:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
+                ("Rind.Gone:core.result.Result.map", "core-or-shim", [rust], "is declared nowhere"),
+                ("Rind.Aarch64.Generated.S2nBignum:rind.aarch64.gone_spec_generated", "generated-hol-axiom", [rust], "is declared nowhere"),
+                ("Rind.Aarch64.Md5:rind.aarch64.RunsMd5", "routine-contract", [rust], "should leave its target open, as Rind.*.Md5:rind.*.RunsMd5"),
+                (shim, "shim", [rust], "unknown category 'shim'"),
+                (shim, "generated-hol-axiom", [rust], "cannot be a generated-hol-axiom"),
+                (shim, "core-or-shim", [], "lists no source"),
+                (shim, "core-or-shim", ["rind/src/low/ct.rs::is_one"], "names no is_one in rind/src/low/ct.rs"),
+                (shim, "core-or-shim", ["rind/src/low/gone.rs::is_zero"], "names no file rind/src/low/gone.rs"),
+                (shim, "core-or-shim", ["https://github.com/rust-lang/rust/blob/main/library/core/src/option.rs#L1"], "is no link to a line at a full commit"),
+                (shim, "core-or-shim", ["RFC 1321"], "is no link"),
+                (shim, "core-or-shim", ["unknown:"], "is no link"),
+                (shim, "core-or-shim", [f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-"], "is no link"),
+            ]:
+                with self.subTest(key=key, sources=sources), self.assertRaisesRegex(SystemExit, re.escape(why)):
+                    check({key: (category, sources)})
+            # Lean calls a private one by its module too.
+            check({"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract": ("routine-contract", [rust])})
+            for source in (rust, "RFC 7748, section 5", "FIPS 202, appendix B.2, Table 6", "own: a name", "unknown: nobody looked",
+                           f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-L2"):
+                check({shim: ("core-or-shim", [source])})
         record = {"axiom": False}
         with patch.dict(check.__globals__, foundations=lambda: {"Rind.Aarch64.Md5:rind.aarch64.RunsMd5": record}):
             check()
@@ -1153,13 +1115,13 @@ make! {
         def modules(*theorems):
             return foundation_sources.modules(set(theorems), LEDGER["declarations"])
 
-        # Armv7's is a copy `admin/prove` makes, so no committed file names it.
-        self.assertEqual(modules("rind.armv7.md5_digest_api_spec", "rind.x86_64.md5_digest_api_spec"), ["Rind.Armv7.Md5", "Rind.X86_64.Md5"])
+        # The portable backend's is a copy `admin/prove` makes, so no committed file names it.
+        self.assertEqual(modules("rind.portable.md5_digest_api_spec", "rind.x86_64.md5_digest_api_spec"), ["Rind.Portable.Md5", "Rind.X86_64.Md5"])
         self.assertEqual(modules("rind.x86_64.sha2.hkdf_fill"), ["Rind.X86_64.Sha2Audit"])
-        # X86_64.AesCipher proves its twin, but is never copied to Armv7.
-        self.assertEqual(modules("rind.armv7.aes_new"), ["Rind.Armv7.AesModes"])
-        with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):
-            modules("rind.armv7.gone", "rind.armv7.md5_digest_api_spec")
+        # X86_64.AesGcmAead proves its twin, but is never copied to Aarch64.
+        self.assertEqual(modules("rind.aarch64.aes_gcm_new_spec"), ["Rind.Aarch64.AesGcmAead"])
+        with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.portable.gone$"):
+            modules("rind.portable.gone", "rind.portable.md5_digest_api_spec")
         # Every theorem that could become a ✓, so that one doing so breaks no list.
         from verified import load as load_verified_inventory
         pinned = {t for entry in load_verified_inventory(ROOT / "benchmarks/verified") for t in entry.get("theorems", [])}

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Rsa.AssemblyExternal
 
+-- quote: rind/src/low/generic/wait_once.rs|    pub(crate) const fn new(placeholder: T)
 -- quote: rind/src/low/x86_64/rsaz.rs|fn storage_crosses_page(
 
 @[expose] public section
@@ -16,14 +17,21 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64.rsa
 
-/- The encoder's Type instances carry Debug, which encoding never calls. -/
-opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
-  high.asn1.Integer → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+/-- `WaitOnce::new`, an empty cell holding `placeholder`:
 
-opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt :
-  high.asn1.pkix.RSAPublicKey → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+```rust
+    pub(crate) const fn new(placeholder: T) -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: UnsafeCell::new(placeholder),
+        }
+    }
+
+```
+-/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
 
 /-- `is_prime`, Miller-Rabin over the witness source. No theorem assumes
 anything of it: `RsaGenerate`'s say what holds of a returned key whichever

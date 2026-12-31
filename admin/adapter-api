@@ -59,6 +59,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 from prove_lib import cargo
 
 ROOT = Path(__file__).resolve().parent.parent

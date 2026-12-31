@@ -16,9 +16,8 @@ set_option linter.dupNamespace false
 
 /-!
 The rind functions the aarch64 translation leaves opaque.
-No proof assumes anything about them beyond the axioms
-`Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
-as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
+Kernel replay checks the axioms each proof assumes about them.
+The family witness checks cover assumptions passed as hypotheses. `Rind.Aarch64.RsaMont` states the contract for
 `bn_mul_mont`.
 -/
 

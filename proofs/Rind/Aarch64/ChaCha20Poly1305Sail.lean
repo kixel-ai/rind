@@ -7,7 +7,7 @@ public import Rind.Aarch64.Release.ChaCha20Poly1305
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # ChaCha20-Poly1305's NEON seal and open on Arm's Sail model, from the loaded words through RET
+/-! # ChaCha20-Poly1305's NEON seal and open on ArmPilot, from the loaded words through RET
 
 The buffer, AAD and stack addresses, their lengths, and the constants'
 address are public. The key, nonce and every byte are secret, so no fetched

@@ -32,7 +32,7 @@ arch = "x86_64"
 status = "partial"
 note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml"
 
 [[verified]]
 _order = 153000
@@ -42,7 +42,7 @@ arch = "aarch64"
 status = "partial"
 note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519_byte.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519_byte.ml"
 
 # graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
 # routines under unverified Rust.
@@ -54,7 +54,7 @@ arch = "x86_64"
 status = "partial"
 note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml"
 
 [[verified]]
 _order = 170000
@@ -64,7 +64,7 @@ arch = "aarch64"
 status = "partial"
 note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519.ml"
 
 # libcrux: portable Rust that KaRaMeL generates from HACL*, with no CPU
 # dispatch. libcrux records no HACL* revision, so these link to HACL*'s main

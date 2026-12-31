@@ -53,14 +53,14 @@ def fits (c : Curve) (l : Loc) := l.index < count c l.space
 instance (c : Curve) (l : Loc) : Decidable (fits c l) := inferInstanceAs (Decidable (_ < _))
 
 theorem small {c : Curve} {l : Loc} (h : fits c l) : l.index < 32 :=
-  lt_of_lt_of_le h (by cases c <;> cases l.space <;> decide)
+  lt_of_lt_of_le h (by cases c; cases l.space <;> decide)
 
 theorem within {c : Curve} {l : Loc} (h : fits c l) (a : Args) :
     (region c a l.space).Contains (address a l) 8 ∧
     (region c a l.space).Contains (address a l + 8) 8 := by
   have bound : 16 * (l.index + 1) ≤ (region c a l.space).len := by
     apply Nat.le_trans (Nat.mul_le_mul_left 16 h)
-    cases c <;> cases l.space <;> simp [region, size, count, Curve.width]
+    cases c; cases l.space <;> simp [region, size, count, Curve.width]
   have eight : (8 : Addr).toNat = 8 := rfl
   simp only [Region.Contains, address, shift, region, BitVec.add_assoc, add_sub_left,
     BitVec.toNat_add, BitVec.toNat_ofNat, eight] at bound ⊢
@@ -70,7 +70,7 @@ theorem inside {c : Curve} {a : Args} {l : Loc} {b : Addr} (hl : fits c l)
     (h : (cell (address a l)).Contains b 1) : (region c a l.space).Contains b 1 := by
   have hi := (in_cell (small hl) h).2
   have bound : 16 * count c l.space ≤ (region c a l.space).len := by
-    cases c <;> cases l.space <;> simp [region, size, count, Curve.width]
+    cases c; cases l.space <;> simp [region, size, count, Curve.width]
   change (b - a.base l.space).toNat + 1 ≤ (region c a l.space).len
   unfold fits at hl
   omega

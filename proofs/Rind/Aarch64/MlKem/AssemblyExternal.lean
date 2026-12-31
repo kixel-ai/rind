@@ -78,7 +78,7 @@ opaque low.aarch64.mlkem.mlkem_compress_d11
   : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
 
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.Aarch64.VgMlKem` states. -/
+whose contracts `Rind.Aarch64.VgMlKemAudit` proves. -/
 
 /-- VG's key generation and decapsulation, which never run on aarch64: the
 token proving they do is an empty enum, which `check` never returns. -/
@@ -97,17 +97,18 @@ def low.generic.mlkem768_vg.KeyPair.decaps (k : low.generic.mlkem768_vg.KeyPair)
 opaque low.aarch64.mlkem768_vg.Encaps.check_ek
   : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool
 
-opaque low.aarch64.mlkem768_vg.Encaps.encaps
+opaque low.aarch64.mlkem768_vg.Encaps.call_encaps
   :
   low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8
-    32#usize → Result (Option ((Array Std.U8 32#usize) × (Array Std.U8
-    1088#usize)))
+    32#usize → Array Std.U8 32#usize → Array Std.U8 1088#usize → Result
+    (Std.U32 × (Array Std.U8 32#usize) × (Array Std.U8 1088#usize))
 
-opaque low.aarch64.mlkem768_vg.Encaps.encaps_hashed
+opaque low.aarch64.mlkem768_vg.Encaps.call_encaps_h
   :
   low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8
-    32#usize → Array Std.U8 32#usize → Result (Option ((Array Std.U8
-    32#usize) × (Array Std.U8 1088#usize)))
+    32#usize → Array Std.U8 32#usize → Array Std.U8 32#usize → Array Std.U8
+    1088#usize → Result (Std.U32 × (Array Std.U8 32#usize) ×
+    (Array Std.U8 1088#usize))
 
 /-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
 its noise and public-key hash, a check of the CPU that reads no input,

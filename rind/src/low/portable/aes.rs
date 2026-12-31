@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! AES for the portable backend and armv7 without NEON: the bitsliced AES of
-//! `aes_nohw`, with the round keys held bitsliced so each call skips that
+//! AES for the portable backend: the bitsliced AES of `aes_nohw`, with the round keys held bitsliced so each call skips that
 //! step.
 
 use super::aes_nohw::{BATCH, NohwKey, Schedule};
@@ -61,11 +60,6 @@ impl AesKey {
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.0.cbc_encrypt(iv, blocks);
-    }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        self.0.key_len()
     }
 }
 

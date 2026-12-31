@@ -2,36 +2,23 @@ module
 meta import Cosim.ProgsAArch64
 meta import Rind.Aarch64.VgCallSail
 public import Rind.Aarch64.VgCallSail
-public import Rind.Aarch64.Generated.VgPbkdf2
 public import Rind.Aarch64.VgReleased
 public import Rind.Aarch64.RsaPrecompute
 public import Rind.Aarch64.VgSha512Ct
+public import Rind.Aarch64.VgMlKemReleased
+public import Rind.Aarch64.VgMlKem768Ct
 public import Rind.VgLeakage
 import Rind.Aarch64.VgReady
 public import Rind.VgAudit.Artifacts.ChaCha20.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20.AArch64
 public import Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
-public import Rind.VgAudit.Artifacts.EcP256.AArch64
-import all Rind.VgAudit.Artifacts.EcP256.AArch64
 public import Rind.VgAudit.Artifacts.EcP384.AArch64
 import all Rind.VgAudit.Artifacts.EcP384.AArch64
-public import Rind.VgAudit.Artifacts.EcdhP256.AArch64
-import all Rind.VgAudit.Artifacts.EcdhP256.AArch64
-public import Rind.VgAudit.Artifacts.EcdsaP256.AArch64
-import all Rind.VgAudit.Artifacts.EcdsaP256.AArch64
 public import Rind.VgAudit.Artifacts.EcdsaP384.AArch64
 import all Rind.VgAudit.Artifacts.EcdsaP384.AArch64
 public import Rind.VgAudit.Artifacts.MlKem.AArch64
 import all Rind.VgAudit.Artifacts.MlKem.AArch64
-public import Rind.VgAudit.Artifacts.Pbkdf2Sha1.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha1.AArch64
-public import Rind.VgAudit.Artifacts.Pbkdf2Sha256.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha256.AArch64
-public import Rind.VgAudit.Artifacts.Pbkdf2Sha384.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha384.AArch64
-public import Rind.VgAudit.Artifacts.Pbkdf2Sha512.AArch64
-import all Rind.VgAudit.Artifacts.Pbkdf2Sha512.AArch64
 public import Rind.VgAudit.Artifacts.Rsa.AArch64
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 public import Rind.VgAudit.Proof.Sha512.AArch64.Sha3Backend
@@ -42,7 +29,7 @@ import all Init.Util
 @[expose] public section
 
 /-! Every registered VG routine meets its contract, and leaks only its public
-inputs, in runs of Arm's Sail model from its loaded words. -/
+inputs, in ArmPilot runs from its loaded words. -/
 
 namespace ArmPilot.Routine.Linked
 open VG VG.AArch64 rind.vg.aarch64 rind.aarch64
@@ -75,41 +62,22 @@ theorem vg_chacha20_poly1305_seal_neon_sail : OnSail vg_chacha20_poly1305_seal_n
 theorem vg_chacha20_poly1305_open_neon_sail : OnSail vg_chacha20_poly1305_open_neon :=
   onSail _ (artifactInputs vg_chacha20_poly1305_open_neon.artifact rfl) (vgReady.placeable open_neon_ready rfl)
 
-theorem vg_ec_p256_public_key_sail : OnSail vg_ec_p256_public_key :=
-  onSail _ (artifactInputs vg_ec_p256_public_key.artifact rfl) (vgReady.placeable vg_p256_public_key_ready rfl)
-
 theorem vg_ec_p384_public_key_sail : OnSail vg_ec_p384_public_key :=
   onSail _ (artifactInputs vg_ec_p384_public_key.artifact rfl) (vgReady.placeable vg_p384_public_key_ready rfl)
-
-theorem vg_ecdh_p256_sail : OnSail vg_ecdh_p256 :=
-  onSail _ (artifactInputs vg_ecdh_p256.artifact rfl) (vgReady.placeable vg_p256_ecdh_ready rfl)
-
-theorem vg_ecdsa_p256_verify_sail : OnSail vg_ecdsa_p256_verify :=
-  onSail _ (artifactInputs vg_ecdsa_p256_verify.artifact rfl) (vgReady.placeable vg_p256_verify_ready rfl)
 
 theorem vg_ecdsa_p384_verify_sail : OnSail vg_ecdsa_p384_verify :=
   onSail _ (artifactInputs vg_ecdsa_p384_verify.artifact rfl) (vgReady.placeable vg_p384_verify_ready rfl)
 
 theorem vg_mlkem768_check_ek_sail : OnSail vg_mlkem768_check_ek :=
-  onSail _ (artifactInputs vg_mlkem768_check_ek.artifact rfl) (by decide +kernel)
+  onSail _ (artifactInputs vg_mlkem768_check_ek.artifact rfl) (vgReady.placeable mlkem768_check_ek_ready rfl)
 
 theorem vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail : OnSail vg_mlkem768_encaps_x2_sha3_keccak_sha3 :=
-  onSail _ (artifactInputs vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact rfl) (by decide +kernel)
+  onSail _ (artifactInputs vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact rfl)
+    (vgReady.placeable (mlkem768_encaps_ready false) rfl)
 
 theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_sail : OnSail vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 :=
-  onSail _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact rfl) (by decide +kernel)
-
-theorem vg_pbkdf2_hmac_sha1_sha2_sail : OnSail vg_pbkdf2_hmac_sha1_sha2 :=
-  onSail _ (artifactInputs vg_pbkdf2_hmac_sha1_sha2.artifact rfl) (vgReady.placeable (pbkdf2_ready .Sha1) rfl)
-
-theorem vg_pbkdf2_hmac_sha256_sha2_sail : OnSail vg_pbkdf2_hmac_sha256_sha2 :=
-  onSail _ (artifactInputs vg_pbkdf2_hmac_sha256_sha2.artifact rfl) (vgReady.placeable (pbkdf2_ready .Sha256) rfl)
-
-theorem vg_pbkdf2_hmac_sha384_sha512_sail : OnSail vg_pbkdf2_hmac_sha384_sha512 :=
-  onSail _ (artifactInputs vg_pbkdf2_hmac_sha384_sha512.artifact rfl) (vgReady.placeable (pbkdf2_ready .Sha384) rfl)
-
-theorem vg_pbkdf2_hmac_sha512_sha512_sail : OnSail vg_pbkdf2_hmac_sha512_sha512 :=
-  onSail _ (artifactInputs vg_pbkdf2_hmac_sha512_sha512.artifact rfl) (vgReady.placeable (pbkdf2_ready .Sha512) rfl)
+  onSail _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact rfl)
+    (vgReady.placeable (mlkem768_encaps_ready true) rfl)
 
 theorem vg_rsa_public_precompute_sail : OnSail vg_rsa_public_precompute :=
   onSail _ (artifactInputs vg_rsa_public_precompute.artifact rfl) (vgReady.placeable rsa_ready rfl)
@@ -302,26 +270,6 @@ theorem verify_pub {len : Nat} (cs) {s u : State} {a b : Machine} (rel : Related
     cases h
     exact congrArg (List.map BitVec.toNat) same.2) syms
 
-theorem p256PublicKey : release.vg.vg_ec_p256_public_key.ConstantTime
-    (Described vg_p256_public_key_code 0 (publicKeyContract 32 (abi.withConsts vg_p256_public_key_consts) 0).pre)
-    (Public [0, 1, 2]) :=
-  released Linked.vg_ec_p256_public_key_sail rfl vg_p256_public_key_released vg_p256_public_key_ready rfl
-    fun rel rel' => publicKey_pub _ rel rel'
-
-theorem p256Ecdh : release.vg.vg_ecdh_p256.ConstantTime
-    (Described vg_p256_ecdh_code 0 (exchangeContract abi 0).pre)
-    (Leaks (fun a => memoryBytes a.mem (a.x 2) 65) [0, 1, 2, 3]) :=
-  released Linked.vg_ecdh_p256_sail rfl vg_p256_ecdh_released vg_p256_ecdh_ready rfl fun rel rel' _ same =>
-    inputs_pub (n := 4) rfl rfl rfl rel rel' same.1 fun _ h => by
-      cases h
-      exact congrArg (List.map BitVec.toNat) same.2
-
-theorem p256Verify : release.vg.vg_ecdsa_p256_verify.ConstantTime
-    (Described vg_p256_verify_code 80 (verifyHashContract 32 (abi.withConsts vg_p256_verify_consts) 80).pre)
-    (Leaks (verified 32) [0, 1, 2, 3, 4]) :=
-  released Linked.vg_ecdsa_p256_verify_sail rfl vg_p256_verify_released vg_p256_verify_ready rfl
-    fun rel rel' => verify_pub _ rel rel'
-
 theorem p384PublicKey : release.vg.vg_ec_p384_public_key.ConstantTime
     (Described vg_p384_public_key_code 0 (publicKeyContract 48 (abi.withConsts vg_p384_public_key_consts) 0).pre)
     (Public [0, 1, 2]) :=
@@ -334,33 +282,36 @@ theorem p384Verify : release.vg.vg_ecdsa_p384_verify.ConstantTime
   released Linked.vg_ecdsa_p384_verify_sail rfl vg_p384_verify_released vg_p384_verify_ready rfl
     fun rel rel' => verify_pub _ rel rel'
 
-/-- `Public`, for a routine whose callees' addresses are public too. -/
-theorem pbkdf2_pub {h : low.aarch64.pbkdf2_vg.Hash} {s u : State} {a b : Machine} (rel : Related s a)
-    (rel' : Related u b) (syms : s.syms = u.syms) (same : Public [0, 1, 2, 3, 4, 5, 6] a b) :
-    (pbkdf2Inputs h).pub s u := by
-  have ⟨mode, rest⟩ : (inputs abi (pbkdf2Stack h) pbkdf2Sig
-      (fun _ _ _ _ c _ n _ => 0 < c.toNat ∧ n.toNat ≤ (2 ^ 32 - 1) * pbkdf2Digest h)).pub s u :=
-    inputs_pub (n := 7) rfl rfl rfl rel rel' same nofun
-  cases h <;> exact ⟨⟨mode, fun _ _ => congrFun syms _⟩, rest⟩
+theorem mlkemCheckEk : release.vg.vg_mlkem768_check_ek.ConstantTime
+    (Described VG.Impl.MlKem.AArch64.Fn.checkEk 0 (checkEkContract abi).pre) (Public [0]) :=
+  released Linked.vg_mlkem768_check_ek_sail rfl mlkem768_check_ek_released mlkem768_check_ek_ready rfl
+    fun rel rel' _ same => inputs_pub (n := 1) rfl rfl rfl rel rel' same nofun
 
-theorem pbkdf2Sha1 : release.vg.vg_pbkdf2_hmac_sha1_sha2.ConstantTime
-    (Described (pbkdf2Code .Sha1) (pbkdf2Stack .Sha1) (pbkdf2Inputs .Sha1).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
-  released Linked.vg_pbkdf2_hmac_sha1_sha2_sail rfl pbkdf2_sha1_released (pbkdf2_ready .Sha1) rfl
-    fun rel rel' => pbkdf2_pub rel rel'
+def rho (a : Machine) : List (BitVec 8) := (memoryBytes a.mem (a.x 0) 1184).drop 1152
 
-theorem pbkdf2Sha256 : release.vg.vg_pbkdf2_hmac_sha256_sha2.ConstantTime
-    (Described (pbkdf2Code .Sha256) (pbkdf2Stack .Sha256) (pbkdf2Inputs .Sha256).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
-  released Linked.vg_pbkdf2_hmac_sha256_sha2_sail rfl pbkdf2_sha256_released (pbkdf2_ready .Sha256) rfl
-    fun rel rel' => pbkdf2_pub rel rel'
+theorem mlkemAbi_pub {s u : State} (h : abi.pub s u) (syms : s.syms = u.syms) :
+    (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee).pub s u :=
+  ⟨⟨h, fun _ _ => congrFun syms _⟩, fun _ _ => congrFun syms _⟩
 
-theorem pbkdf2Sha384 : release.vg.vg_pbkdf2_hmac_sha384_sha512.ConstantTime
-    (Described (pbkdf2Code .Sha384) (pbkdf2Stack .Sha384) (pbkdf2Inputs .Sha384).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
-  released Linked.vg_pbkdf2_hmac_sha384_sha512_sail rfl pbkdf2_sha384_released (pbkdf2_ready .Sha384) rfl
-    fun rel rel' => pbkdf2_pub rel rel'
+theorem mlkemEncaps : release.vg.vg_mlkem768_encaps_x2_sha3_keccak_sha3.ConstantTime
+    (Described (mlkem768EncapsCode false) 192
+      (encapsContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pre)
+    (Leaks rho [0, 1, 2, 3, 4]) :=
+  released Linked.vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail rfl mlkem768_encaps_released
+    (mlkem768_encaps_ready false) rfl fun rel rel' syms same => by
+      have plain : (encapsContract abi 192).pub _ _ := inputs_pub (n := 5) rfl rfl rfl rel rel' same.1 fun _ h => by
+        cases h
+        exact congrArg (fun bs => (bs.take 32).map BitVec.toNat) same.2
+      exact ⟨⟨mlkemAbi_pub plain.1.1 syms, plain.1.2⟩, plain.2⟩
 
-theorem pbkdf2Sha512 : release.vg.vg_pbkdf2_hmac_sha512_sha512.ConstantTime
-    (Described (pbkdf2Code .Sha512) (pbkdf2Stack .Sha512) (pbkdf2Inputs .Sha512).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
-  released Linked.vg_pbkdf2_hmac_sha512_sha512_sail rfl pbkdf2_sha512_released (pbkdf2_ready .Sha512) rfl
-    fun rel rel' => pbkdf2_pub rel rel'
-
+theorem mlkemEncapsH : release.vg.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.ConstantTime
+    (Described (mlkem768EncapsCode true) 192
+      (encapsHContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pre)
+    (Leaks rho [0, 1, 2, 3, 4, 5]) :=
+  released Linked.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_sail rfl mlkem768_encaps_h_released
+    (mlkem768_encaps_ready true) (encapsH_eq ..) fun rel rel' syms same => by
+      have plain : (encapsHContract abi 192).pub _ _ := inputs_pub (n := 6) rfl rfl rfl rel rel' same.1 fun _ h => by
+        cases h
+        exact congrArg (fun bs => (bs.take 32).map BitVec.toNat) same.2
+      exact ⟨⟨mlkemAbi_pub plain.1.1 syms, plain.1.2⟩, plain.2⟩
 end rind.aarch64.vgTiming

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Kraken.Link
 public import RindIsa.X86_64.Compare
+public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.RsazNorm2Red
 public import RindIsa.X86_64.RsazRed2Norm
@@ -50,7 +51,10 @@ def functions : List Routine :=
 /-- The routines that are `asm!` blocks. They have no return, and the
 compiler's code goes on after them. -/
 def blocks : List Routine :=
-  [{ path := "cpu::ct_compare_16", code := Compare.fixed }]
+  { path := "cpu::ct_compare_16", code := Compare.fixed } ::
+    [("p256_montjmixadd", MixAdd.block256 MixAdd.p256), ("p256_montjmixadd_alt", MixAdd.block256 MixAdd.p256Alt),
+      ("p384_montjmixadd", MixAdd.block384 MixAdd.p384), ("p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt)].map
+      fun (name, code) => { path := s!"{name}::{name}", needs := { stack := true }, code }
 
 def routines : List Routine := functions ++ blocks
 

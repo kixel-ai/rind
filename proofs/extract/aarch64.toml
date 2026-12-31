@@ -32,13 +32,6 @@ args = [
     "--include crate::low::aarch64::sha256",
     "--opaque crate::low::aarch64::sha256::compress_hw",
     "--opaque crate::low::aarch64::sha256::compress_nohw",
-    "--include crate::low::aarch64::pbkdf2_vg",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha1",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha256",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha384",
-    "--start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha512",
-    "--start-from crate::low::aarch64::pbkdf2_vg::_::derive",
-    "--opaque crate::low::aarch64::pbkdf2_vg::_::derive",
 ]
 
 [[translation]]
@@ -58,11 +51,19 @@ args = [
     "--opaque crate::low::aarch64::mlkem::mlkem_compress_d11",
     "--opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime",
     "--include crate::low::aarch64::mlkem768_vg::Encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps_hashed",
+    "--include crate::low::aarch64::mlkem768_vg::_::run_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
     "--include crate::low::aarch64::mlkem768_vg::_::check",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps",
     "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::run_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
 ]
 
 [[translation]]
@@ -93,10 +94,8 @@ name = "Aarch64.Rsa"
 args = [
     "family",
     "rsa",
+    "rsa_private",
     "checking",
-    "--include crate::high::asn1",
-    "--opaque crate::high::asn1::_::fmt",
-    "--opaque crate::high::asn1::pkix::_::fmt",
     "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
     "--include crate::high::oaep",
     "--start-from crate::high::rsa::VerifyingKey::encrypt_oaep",
@@ -223,14 +222,6 @@ args = [
 ]
 
 [[translation]]
-name = "Aarch64.ChaChaApi"
-siblings = ["ChaCha20"]
-args = [
-    "family",
-    "chacha_api",
-]
-
-[[translation]]
 name = "Aarch64.Curve25519"
 args = [
     "family",
@@ -252,6 +243,7 @@ args = [
     "family",
     "nist",
     "checking",
+    "--include crate::low::generic::p256_vg",
     "--opaque crate::low::aarch64::p384_vg",
     "--include crate::low::aarch64::bignum_point_select",
     "--opaque crate::low::aarch64::bignum_point_select::bignum_aff_point_select_p521",
@@ -267,12 +259,12 @@ args = [
 
 [[translation]]
 name = "Aarch64.Kdf"
+siblings = ["Aes", "ChaCha20", "Symmetric"]
 aeneas_defaults = true
 args = [
     "kdf",
     "aead_key_from",
     "hpke",
-    "--include crate::mid::pbkdf2_vg",
     "--include crate::mid::sha1::_::BLOCK_SZ",
     "--include crate::mid::sha1::_::OUTPUT_SZ",
     "--include crate::mid::sha2::_::BLOCK_SZ",
@@ -281,7 +273,7 @@ args = [
 
 [[translation]]
 name = "Aarch64.Setup"
-siblings = ["Curves", "Kdf", "MlKem", "XWing"]
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "Aes", "ChaCha20", "Symmetric"]
 args = [
     "family",
     "setup",

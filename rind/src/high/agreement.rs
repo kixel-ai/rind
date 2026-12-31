@@ -2,11 +2,13 @@
 
 use core::fmt;
 
-use super::asn1::{self, Type};
+use super::asn1;
 use super::curve::{self, Curve, MAX_SCALAR_LEN};
 use super::pkcs8;
 use super::sec1;
-use super::signature::{Buffer, MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
+use super::signature::Buffer;
+#[cfg(feature = "alloc")]
+use super::signature::{MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use super::spki;
 use crate::error::{Error, KeyFormatError};
 use crate::low;
@@ -253,6 +255,7 @@ impl PrivateKey {
     /// curve as [`ecdsa::KeyPair::to_pkcs8`](crate::ecdsa::KeyPair::to_pkcs8)
     /// does, with its public key.
     #[inline]
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
@@ -427,21 +430,7 @@ macro_rules! montgomery_curve {
         // PKCS#8 v1 omits the public key.
         fn $encode<'a>(key: &$curve::PrivateKey, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
             let _entry = low::Entry::new_secret();
-            let mut private_key = [0u8; $len + 2];
-            let len = asn1::OctetString::new(&key.secret_bytes())
-                .encode(&mut private_key, 0)
-                .map_err(|_| Error::WrongLength)?;
-            let encoded = pkcs8::Key::construct(
-                #[expect(
-                    clippy::indexing_slicing,
-                    reason = "encode returns the bytes it wrote into private_key, so len fits"
-                )]
-                &private_key[..len],
-                None,
-                asn1::oid::$oid.clone(),
-                None,
-            )
-            .encode(output)?;
+            let encoded = pkcs8::encode_curve(&key.secret_bytes(), None, &asn1::oid::$oid, output)?;
             // The caller owns the encoding, as with the key's scalar.
             low::ct::public_slice(encoded);
             Ok(encoded)
@@ -589,6 +578,7 @@ impl PublicKey {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo`: RFC 8410, or
     /// `id-ecPublicKey` on the key's curve.
+    #[cfg(feature = "alloc")]
     pub fn to_spki(&self) -> Spki {
         let ec = &asn1::oid::id_ecPublicKey;
         let (algorithm, curve) = match self.algorithm().id {
@@ -640,6 +630,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// The secret both parties agree on, wiped on drop.
+#[must_use]
 pub struct SharedSecret(Secret);
 
 // As `Private`: all-bits-zero is a valid `X25519` secret.

@@ -165,7 +165,7 @@ theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 3
 /-- `EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
 @[step]
 theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -195,7 +195,7 @@ theorem edwards25519_decode_alt_spec (z : Std.Array U64 8#usize) (c : Std.Array 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
 @[step]
 theorem edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -302,17 +302,15 @@ theorem edwards25519_pdouble_alt_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Ar
     (projective_xyz (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
 /-- The AVX-IFMA check returned `a`: a token on CPUs with AVX-IFMA, where
-X25519's variable-point ladder, without AVX-512 IFMA, and Ed25519
-verification of a key loaded from its bytes run rind's AVX-IFMA re-encoding of
-pyca/verified-garbage's routines, which `Rind.X86_64.AvxIfmaCurve25519`
-restates, and `none` where they run s2n-bignum's and rind's glue. The check
-reads no input. -/
+X25519's variable-point ladder, without AVX-512 IFMA, runs rind's AVX-IFMA
+re-encoding of pyca/verified-garbage's routine, which
+`Rind.X86_64.AvxIfmaCurve25519` restates, and `none` where it runs
+s2n-bignum's. The check reads no input. -/
 def AvxIfma (a : Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma) : Prop :=
   low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok a
 
-/-- The AVX-IFMA check returned none, so a key loaded from its bytes, where
-the AVX-512 IFMA check returns none too, verifies on rind's own arithmetic;
-`Rind.X86_64.Ed25519AvxIfma` proves the other case. -/
+/-- The AVX-IFMA check returned none, so X25519's ladder, where the AVX-512
+IFMA check returns none too, runs s2n-bignum's routine. -/
 def NoAvxIfma : Prop := AvxIfma none
 
 /-- The CPU check for pyca/verified-garbage's AVX-512 IFMA X25519 and Ed25519
@@ -329,10 +327,8 @@ need only `CurveIfma o`. The checks read no input. -/
 def CurveIfmaLadder (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o ∧ (o = none → ∃ a, AvxIfma a)
 
-/-- The CPU lacks AVX-512 IFMA, so Ed25519 signing runs s2n-bignum's routines
-and rind's glue, as verification does where `NoAvxIfma` holds too. Ed25519's
-proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`, and on rind's
-AVX-IFMA re-encoding of its verification in `Rind.X86_64.Ed25519AvxIfma`. -/
+/-- The CPU lacks AVX-512 IFMA, so Ed25519 runs s2n-bignum's routines and
+rind's glue. Its proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`. -/
 def NoCurveIfma : Prop := low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none
 
 /-- RFC 7748's X25519, common to every proven path of the variable-point
@@ -342,9 +338,8 @@ def cpuX25519 (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → N
   rfcx25519
 
 /-- X25519 of a scalar and the base point, 9, as the dispatch computes it
-where `CurveIfma o`: `rfcx25519` at 9 on every path. armv7, whose proofs
-are this target's renamed, runs its public key on other code than its shared
-secret, so the shared proofs name this apart. -/
+where `CurveIfma o`: `rfcx25519` at 9 on every path. The shared proofs name
+this apart from the shared secret, which other code may compute. -/
 def cpuX25519Base (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
   rfcx25519 k 9
 

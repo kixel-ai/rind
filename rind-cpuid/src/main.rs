@@ -19,8 +19,8 @@ fn main() {
     // Family 19h without AVX-512 is Zen 3's, or a Zen 4 whose hypervisor
     // hides AVX-512.
     let zen3 = has(cpuid::FAMILY_19H) && !has(cpuid::AVX512F);
-    // Family 1Ah is Zen 5's, whose AES-GCM runs verified-garbage's AVX-512
-    // code for long messages.
+    // Family 1Ah is Zen 5's, whose AES-GCM runs the VAES AVX-512 kernels from
+    // 256 bytes.
     let zen5 = has(cpuid::FAMILY_1AH);
     // Family 1Ah model 44h, Zen 5's Granite Ridge die, where RSA-2048's CRT
     // takes verified-garbage's form for two 512-bit multipliers.

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! X25519 and Ed25519 verification on CPUs with AVX-IFMA and no AVX-512,
-//! through [`super::avx_ifma`]'s re-encoding of pyca/verified-garbage's
-//! AVX-512 IFMA routines. On a Core Ultra 7 270K Plus (Arrow Lake) X25519
-//! took 0.90 of s2n-bignum's mulx routine's time on a P-core and 0.66 on an
-//! E-core, and Ed25519 verification 0.89 and 0.94.
+//! X25519 on CPUs with AVX-IFMA and no AVX-512, through [`super::avx_ifma`]'s
+//! re-encoding of pyca/verified-garbage's AVX-512 IFMA routine. On a Core
+//! Ultra 7 270K Plus (Arrow Lake) s2n-bignum's mulx routine took 10 to 13%
+//! longer on a P-core and 36 to 52% longer on an E-core. No Intel Mac has
+//! AVX-IFMA, so no Apple target builds this.
 
 use super::avx_ifma;
 use super::cpu::HaveAvxIfmaForCurve25519;
 use super::curve25519_ifma::{Scratch, as_bytes, as_bytes_mut};
 use crate::low;
 
-/// Proof that the CPU runs the AVX-IFMA X25519 and Ed25519 verification.
+/// Proof that the CPU runs the AVX-IFMA X25519.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Curve25519AvxIfma(HaveAvxIfmaForCurve25519);
 
@@ -42,30 +42,6 @@ impl Curve25519AvxIfma {
         };
         // Its return value says whether `res` is zero, which the caller
         // checks itself, as on every other CPU.
-    }
-
-    /// Whether `sig` is an Ed25519 signature of `msg` by `public` (RFC 8032
-    /// section 5.1.7), as [`super::curve25519_ifma::Curve25519Ifma`]'s.
-    // Never inlined, holding its `Mcdt`, as `Self::x25519`, though every
-    // input is public: `admin/ct-vartime` finds every IFMA multiply.
-    #[inline(never)]
-    pub(crate) fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
-        let _mcdt = low::Mcdt::enter();
-        let mut scratch = Scratch::<1024>::new();
-        // SAFETY: `public` is 32 bytes, `msg` `msg.len()`, `sig` 64, and
-        // `scratch` 8192, distinct objects, so none overlaps another, the
-        // return address, or the stack below it, or wraps the address space.
-        // The token proves the CPU features.
-        let ok = unsafe {
-            asm_call!(unsafe extern "sysv64" (avx_ifma::vg_ed25519_verify_avx2_ifma::vg_ed25519_verify_avx2_ifma)(
-                public,
-                msg.as_ptr(),
-                msg.len(),
-                sig,
-                scratch.as_mut_ptr()
-            ))
-        };
-        ok == 1
     }
 }
 

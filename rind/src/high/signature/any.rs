@@ -10,7 +10,8 @@ use core::ops::Deref;
 use super::ml_dsa;
 use super::{ecdsa, ed25519, rsa};
 use crate::error::{Error, KeyFormatError};
-use crate::high::asn1::{self, oid, pkix};
+use crate::high::asn1::{self, oid};
+use crate::high::pkcs8;
 use crate::low;
 #[cfg(feature = "ml-dsa")]
 use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
@@ -170,9 +171,8 @@ impl KeyPair {
     /// feature.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
-        let algorithm = &key.privateKeyAlgorithm;
-        let id = &algorithm.algorithm;
+        let algorithm = pkcs8::Key::parse(der)?.algorithm;
+        let id = &algorithm.oid;
 
         if *id == oid::id_ecPublicKey {
             let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
@@ -216,7 +216,6 @@ impl KeyPair {
 mod tests {
     use super::*;
     use crate::high::agreement;
-    use crate::high::pkcs8;
 
     /// The variant's name and its public key's bytes.
     fn describe(key: &KeyPair) -> (&'static str, Vec<u8>) {
@@ -382,7 +381,7 @@ mod tests {
                 KeyFormatError::MismatchedPkcs8Parameters,
             ),
             (
-                document(&oid::id_ecPublicKey, Some(asn1::Any::Null(asn1::Null))),
+                document(&oid::id_ecPublicKey, Some(asn1::Any::Null)),
                 KeyFormatError::MismatchedPkcs8Parameters,
             ),
         ] {

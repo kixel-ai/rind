@@ -56,7 +56,7 @@ def mismatches (proven release : List (String × List String)) : List String :=
 -- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
 #guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
 #guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
-#guard [aarch64, x86_64].all fun gs => gs.length = 68 ∧ (gs.map (·.name)).Nodup
+#guard [aarch64, x86_64].all fun gs => gs.length = 81 ∧ (gs.map (·.name)).Nodup
 #guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 8)]
 #guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 
@@ -651,6 +651,31 @@ def armFrees (body : Words) (sh : Shape := owns 8 [block]) (null : Bool := true)
 -- The box of an X-Wing key leaked where its pointer is set, and freed with its key's block still live.
 #guard !armSet "box_decapsulation_key_xwing" [(5, 0xb5000133)]
 #guard !armSet "box_decapsulation_key_xwing" [(7, 0x910003fd)] (·.drop 1)
+
+/-- What the wipe that ends a leaf does, where `cmp w9, #2` picks its length and `select` its address: `x9` is the tag,
+`x8` byte 16 of a value of 64 bytes, `x10` 32 and `x11` 48. -/
+def armSelects (tag : Nat) (length : Nat := 0x9a8b3141) (address : Nat := 0x9a803500) (test : Nat := 0x7100093f) : Option (List (List Effect)) :=
+  let f : AArch64.Fun := {
+    name := "leaf", relocs := [AArch64.tail 28 AArch64.zeroName]
+    words := [0x52800009 + 0x20 * tag, test, 0x91004008, 0x5280040a, 0x5280060b, length, address, 0x14000000] }
+  (explore (AArch64.step [] (owns 64) 0) 20 { fn := f }).map (·.map (·.effects))
+
+-- csel x1, x10, x11, lo and csinc x0, x8, x0, lo, below, at and above the tag compared with.
+#guard armSelects 1 = some [[.wipe [] 16 (.const 32)]]
+#guard armSelects 2 = some [[.wipe [] 1 (.const 48)]]
+#guard armSelects 3 = some [[.wipe [] 1 (.const 48)]]
+-- csel on hs, and with its registers swapped; csinc on hs, and csel for it.
+#guard armSelects 1 (length := 0x9a8b2141) = some [[.wipe [] 16 (.const 48)]]
+#guard armSelects 1 (length := 0x9a8a3161) = some [[.wipe [] 16 (.const 48)]]
+#guard armSelects 1 (address := 0x9a802500) = some [[.wipe [] 1 (.const 32)]]
+#guard armSelects 2 (address := 0x9a803100) = some [[.wipe [] 0 (.const 48)]]
+-- Of 32 bits, csinv, from xzr, and with no cmp.
+#guard (armSelects 1 (length := 0x1a8b3141)).isNone
+#guard (armSelects 1 (address := 0x1a803500)).isNone
+#guard (armSelects 1 (address := 0xda803100)).isNone
+#guard (armSelects 1 (address := 0x9a9f3500)).isNone
+#guard (armSelects 1 (length := 0x9a9f3141)).isNone
+#guard (armSelects 1 (test := 0x910003fd)).isNone
 
 /-! ### x86_64 -/
 

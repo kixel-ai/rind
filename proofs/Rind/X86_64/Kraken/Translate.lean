@@ -99,6 +99,7 @@ def legacyRegisters : (i : Instr) → Option { j : _root_.Instr // RindRefines i
   | .imul32 d r => some ⟨_, imul32 d r⟩
   | .shift0 op d => some ⟨_, shift0 op d⟩
   | .vg (.shiftCl op d) => some ⟨_, (shiftClRefines op d).lift⟩
+  | .endbr64 => some ⟨_, endbr64⟩
   | _ => none
 
 /-- The VEX and EVEX register forms. -/

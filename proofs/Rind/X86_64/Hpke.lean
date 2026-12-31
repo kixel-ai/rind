@@ -1,6 +1,5 @@
 module
 public import Rind.X86_64.HkdfAead
-public import Rind.X86_64.AeadVec
 public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.Sha3
 public import Rind.HpkeSpec
@@ -19,14 +18,10 @@ mode's `KeySchedule` (`KeySchedule::new` and `KeySchedule::exporter`, and
 KDF pass alongside the sender and recipient operations and the PQ seed
 derivation. The AEAD and SHAKE256 proofs apply across translation families. Every input the caller passes is taken to be at most
 2^56 bytes, far below the hashes' 2^61-byte limit. `admin/prove` writes the
-aarch64 proof from this file with the target renamed, and the armv7 one with
-each input under 2^32 bytes, as a 32-bit target's slices are, though the model
-of `usize` does not say so.
+aarch64 proof from this file with the target renamed.
 -/
 
 namespace rind.x86_64.kdf
-open rind.x86_64.symmetric (aead.AES_128_GCM aead.AES_256_GCM aead.CHACHA20_POLY1305)
--- armv7: open rind.armv7.chacha20poly1305 (ChaChaKeyHolds JointInputs)
 
 /-! ## Bytes -/
 
@@ -184,27 +179,27 @@ theorem labels_extract_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid : L
   have h10 := hl.2.2.1
   unfold high.hpke.Labels.extract
   simp only [high.hkdf.Algorithm.hmac, bind_ok, hl.1]
-  apply WP.spec_bind (key_new_spec a hr salt (by omega) /- armv7: hs -/)
+  apply WP.spec_bind (key_new_spec a hr salt (by omega))
   intro k hk
   apply WP.spec_bind (key_start_spec a hr _ k hk)
   intro c0 hc0
   apply WP.spec_bind (stream_update_spec a hr _ [] c0 hc0 high.hpke.VERSION (by
-    rw [version_length]; simp; omega) /- armv7: (by rw [version_length]; decide) -/)
+    rw [version_length]; simp; omega))
   intro c1 hc1
   apply WP.spec_bind (suite_id_spec a sid l hl)
   rintro s ⟨hsv, hsl⟩
   have hv7 := version_length
   simp only [Slice.length] at hv7
   apply WP.spec_bind (stream_update_spec a hr _ _ c1 hc1 s (by
-    simp only [Slice.length, List.nil_append] at hsl ⊢; omega) /- armv7: (by omega) -/)
+    simp only [Slice.length, List.nil_append] at hsl ⊢; omega))
   intro c2 hc2
   apply WP.spec_bind (stream_update_spec a hr _ _ c2 hc2 label (by
     simp only [List.length_append, List.length_nil]
-    have := version_length; simp only [Slice.length] at *; omega) /- armv7: hlab -/)
+    have := version_length; simp only [Slice.length] at *; omega))
   intro c3 hc3
   apply WP.spec_bind (stream_update_spec a hr _ _ c3 hc3 ikm (by
     simp only [List.length_append, List.length_nil]
-    have := version_length; simp only [Slice.length] at *; omega) /- armv7: hikm -/)
+    have := version_length; simp only [Slice.length] at *; omega))
   intro c4 hc4
   apply WP.spec_mono (stream_finish_spec a hr _ _ c4 hc4 (by
     simp only [List.length_append, List.length_nil]
@@ -228,7 +223,7 @@ theorem labels_extract_prk_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid
   step with digest_as_ref_spec d as ⟨s, hsl, hsb⟩
   simp only [high.hkdf.Prk.new]
   rw [hl.1]
-  apply WP.spec_bind (key_new_spec a hr s (by rw [hsl, h1]; omega) /- armv7: (by rw [hsl, h1]; omega) -/)
+  apply WP.spec_bind (key_new_spec a hr s (by rw [hsl, h1]; omega))
   intro k hk
   rw [hsb, h2] at hk
   exact (WP.spec_ok _).mpr hk
@@ -275,14 +270,7 @@ theorem labeled_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : L
       simp only [List.length_append, bv_length, version, ascii, i2osp2, List.length_map]
       simp only [Slice.length] at hsid hlab hinfo htail
       simp; omega
-    -- armv7: have hparts32 : ∀ b ∈ parts.val, b.length < 2 ^ 32 := by
-    -- armv7:   intro b hb
-    -- armv7:   simp only [parts, Array.val_to_slice, Array.make_val, List.mem_cons, List.not_mem_nil, or_false] at hb
-    -- armv7:   rcases hb with rfl | rfl | rfl | rfl | rfl | rfl
-    -- armv7:   · simp [Slice.length]
-    -- armv7:   · rw [version_length]; decide
-    -- armv7:   all_goals omega
-    apply WP.spec_mono (prk_fill_spec a hr prk k hk parts (by omega) /- armv7: hparts32 -/ out)
+    apply WP.spec_mono (prk_fill_spec a hr prk k hk parts (by omega) out)
     intro r hr'
     split
     · rename_i hfit
@@ -611,7 +599,7 @@ theorem key_schedule_exporter_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (
   subst h1
   simp only [Std.uncurry_apply_pair, core.result.Result.expect, bind_ok, high.hkdf.Prk.new,
     Aeneas.Std.bind_pure]
-  apply WP.spec_bind (key_new_spec a hr r2 (by rw [h2, hb2, hnv]; omega) /- armv7: (by rw [h2, hb2, hnv]; omega) -/)
+  apply WP.spec_bind (key_new_spec a hr r2 (by rw [h2, hb2, hnv]; omega))
   intro k hk
   simp only [WP.spec_ok]
   refine ⟨h10, ?_, ?_⟩
@@ -642,26 +630,39 @@ theorem exporter_schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (kdf 
   exact key_schedule_exporter_spec a hr _ l hl (by simp [hpkeSuiteId, labelHpke, ascii, i2osp2])
     ss _ ks hks
 
+/-- The key lengths RFC 9180, section 7.3, gives its AEADs. -/
+def high.hpke.Cipher.keyBytes : high.hpke.Cipher → Nat
+  | .Aes128Gcm => 16
+  | .Aes256Gcm => 32
+  | .ChaCha20Poly1305 => 32
+
 /-- The suite's AEAD and the key invariant its seal and open proofs consume. -/
-inductive HpkeAead : aead.Algorithm → (List Byte → aead.Key → Prop) → Prop where
-  | aes (alg : Algorithm) (h : RunsAesGcm) (algorithm : aead.Algorithm)
-      (halg : (algorithm = aead.AES_128_GCM ∧ alg = .AES_128) ∨
-        (algorithm = aead.AES_256_GCM ∧ alg = .AES_256)) :
-      HpkeAead algorithm (KeyReady alg)
-  | chacha : HpkeAead aead.CHACHA20_POLY1305 ChaChaKeyHolds
+inductive HpkeAead : high.hpke.Cipher → (List Byte → high.hpke.AeadKey → Prop) → Prop where
+  | aes128 (h : RunsAesGcm) :
+      HpkeAead .Aes128Gcm fun key k => ∃ g, k = .Aes128Gcm g ∧ KeyReady .AES_128 key g
+  | aes256 (h : RunsAesGcm) :
+      HpkeAead .Aes256Gcm fun key k => ∃ g, k = .Aes256Gcm g ∧ KeyReady .AES_256 key g
+  | chacha : HpkeAead .ChaCha20Poly1305 fun key k => ∃ g, k = .ChaCha20Poly1305 g ∧ ChaChaKeyHolds key g
 
 /-- Each HPKE key fits the schedule's buffer and keys its AEAD. -/
-theorem HpkeAead.key_spec {algorithm : aead.Algorithm} {holds : List Byte → aead.Key → Prop}
-    (haead : HpkeAead algorithm holds) :
-    (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val ≤ 32 ∧
-    ∀ key : Slice U8, key.length = (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val →
-      aead.Key.new algorithm key ⦃ r => ∃ k, r = .Ok k ∧ holds (bv key.val) k ⦄ := by
-  cases haead with
-  | aes alg h algorithm halg =>
-    rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨by decide, aead_key_new_spec .AES_128 h _ (.inl ⟨rfl, rfl⟩)⟩
-    · exact ⟨by decide, aead_key_new_spec .AES_256 h _ (.inr (.inr ⟨rfl, rfl⟩))⟩
-  | chacha => exact ⟨by decide, aead_key_new_chacha20_poly1305_spec⟩
+theorem HpkeAead.key_spec {cipher : high.hpke.Cipher} {holds : List Byte → high.hpke.AeadKey → Prop}
+    (haead : HpkeAead cipher holds) :
+    (∃ n : Usize, high.hpke.Cipher.key_len cipher = ok n ∧ n.val = cipher.keyBytes ∧ n.val ≤ 32) ∧
+    ∀ key : Slice U8, key.length = cipher.keyBytes →
+      high.hpke.AeadKey.expand cipher key ⦃ k => holds (bv key.val) k ⦄ := by
+  cases haead <;>
+    refine ⟨⟨_, rfl, by simp only [high.hpke.Cipher.keyBytes, global_simps]; decide,
+      by simp only [global_simps]; decide⟩, fun key hk => ?_⟩ <;>
+    unfold high.hpke.AeadKey.expand
+  case aes128 h =>
+    apply WP.spec_bind (aes_gcm_expand h aes_128_gcm key hk)
+    exact fun k hk => (WP.spec_ok _).2 ⟨k, rfl, hk⟩
+  case aes256 h =>
+    apply WP.spec_bind (aes_gcm_expand h aes_256_gcm key hk)
+    exact fun k hk => (WP.spec_ok _).2 ⟨k, rfl, hk⟩
+  case chacha =>
+    apply WP.spec_bind (chacha20_poly1305_expand key hk)
+    exact fun k hk => (WP.spec_ok _).2 ⟨k, rfl, hk⟩
 
 /-- Base mode's `KeySchedule` initializes the suite's AEAD with the derived key,
 sets the base nonce and sequence number, and keys the exporter. -/
@@ -669,11 +670,11 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
     (ha : suite.kdf.hkdf = a) (kem : high.hpke.Kem) (ss : List Byte)
     (sh : high.hpke.SharedSecret) (hss : SharedSecretOf kem ss sh) (info : Slice U8)
     (hinfo : info.length ≤ 2 ^ 56)
-    {holds : List Byte → aead.Key → Prop} (haead : HpkeAead suite.aead.algorithm holds) :
+    {holds : List Byte → high.hpke.AeadKey → Prop} (haead : HpkeAead suite.aead.cipher holds) :
     high.hpke.schedule suite sh info ⦃ r =>
       holds
         (scheduleKey (hmacOf a) (tagLen a) (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val)
-          ss (bv info.val) (rind.x86_64.symmetric.aead.Algorithm.key_len suite.aead.algorithm).val) r.1.key ∧
+          ss (bv info.val) suite.aead.cipher.keyBytes) r.1.key ∧
       bv r.1.base_nonce.val = scheduleBaseNonce (hmacOf a) (tagLen a)
         (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val) ss (bv info.val) 12 ∧
       r.1.seq = 0#u64 ∧
@@ -682,7 +683,7 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
           (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val) ss (bv info.val)) r.2 ⦄ := by
   have h64 := tagLen_le_64 a
   have hpos := tagLen_pos a
-  obtain ⟨hnk, hnew⟩ := haead.key_spec
+  obtain ⟨⟨n, hlen, hn, hnk⟩, hnew⟩ := haead.key_spec
   unfold high.hpke.schedule
   rw [hss.1]
   apply WP.spec_bind (labels_hpke_spec kem suite.kdf suite.aead.id)
@@ -690,9 +691,9 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   rw [ha] at hl
   apply WP.spec_bind (key_schedule_new_spec a hr _ l hl kem ss sh hss info hinfo)
   intro ks hks
-  simp only [aead.Algorithm.key_len, bind_ok]
+  simp only [hlen, bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 32#usize 0#u8)
-    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len suite.aead.algorithm } (by scalar_tac))
+    { «end» := n } (by scalar_tac))
   rintro ⟨key1, back⟩ ⟨hk1, hk2, -⟩
   simp only at hk2
   simp only [lift, bind_ok]
@@ -717,14 +718,14 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   simp only at h21 h22 h23
   subst h21
   simp only [Std.uncurry_apply_pair, bind_ok]
-  apply WP.spec_bind (hnew key2 (by rw [h2, hk2]))
-  rintro _ ⟨k, rfl, hk⟩
-  simp only [bind_ok]
+  apply WP.spec_bind (hnew key2 (by rw [h2, hk2]; exact hn))
+  intro k hk
+  simp only [core.mem.manually_drop.ManuallyDrop.new, bind_ok]
   apply WP.spec_bind (key_schedule_exporter_spec a hr _ l hl
     (by simp [hpkeSuiteId, labelHpke, ascii, i2osp2]) ss _ ks hks)
   intro ex hex
   simp only [WP.spec_ok]
-  rw [h3, lit_key, lit_empty, hcb, hk2, List.append_nil] at hk
+  rw [h3, lit_key, lit_empty, hcb, hk2, show ({ «end» := n } : core.ops.range.RangeTo Usize).end.val = n.val from rfl, hn, List.append_nil] at hk
   refine ⟨hk, ?_, trivial, hex⟩
   rw [show (Array.from_slice (Array.repeat 12#usize 0#u8) nonce2).val = nonce2.val by
     simp [Array.from_slice, h22]]
@@ -807,6 +808,45 @@ theorem sealing_step_spec (s : high.hpke.Sealing) :
     intro n hn
     exact (WP.spec_ok _).2 ⟨n, next, rfl, h.2.1, hn⟩
 
+/-- `NonceCounter::new` starts from sequence number 0 under `iv`. -/
+theorem nonce_counter_new_spec (iv : Std.Array U8 12#usize) :
+    symmetric.aead.NonceCounter.new iv ⦃ c => c.iv = iv ∧ c.next = some 0#u64 ⦄ := by
+  simp [symmetric.aead.NonceCounter.new, WP.spec_ok]
+
+/-- `NonceCounter::next` gives its sequence number's nonce, as HPKE computes
+it, and moves to the next number, or to none after 2^64 - 1. With none left it
+fails, and stays so. -/
+theorem nonce_counter_next_spec (c : symmetric.aead.NonceCounter) :
+    aead.NonceCounter.impl.next c ⦃ r => match (generalizing := false) c.next with
+      | none => r = (.Err .MessageLimitReached, c)
+      | some seq => r.2.iv = c.iv ∧
+          (∃ n, r.1 = .Ok n ∧ bv n.val = computeNonce (bv c.iv.val) seq.bv) ∧
+          r.2.next.map (·.val) = if seq.val < 2 ^ 64 - 1 then some (seq.val + 1) else none ⦄ := by
+  obtain ⟨iv, next⟩ := c
+  unfold aead.NonceCounter.impl.next
+  cases next with
+  | none =>
+    simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, WP.spec_ok]
+  | some seq =>
+    have h := U64.checked_add_bv_spec seq 1#u64
+    simp only [lift, bind_ok, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch]
+    apply WP.spec_bind (nonce_spec iv seq)
+    intro n hn
+    refine (WP.spec_ok _).2 ⟨rfl, ⟨n, rfl, hn⟩, ?_⟩
+    dsimp only
+    cases he : seq.checked_add 1#u64 with
+    | none =>
+      rw [he] at h
+      simp [U64.max_eq] at h
+      rw [ite_eq_right (by omega)]
+      rfl
+    | some next =>
+      rw [he] at h
+      simp [U64.max_eq] at h
+      rw [ite_eq_left (by omega), Option.map_some, h.2.1]
+
 /-- The draft's SHAKE256 LabeledDerive, for both ML-KEM's 64-byte d || z
 and X-Wing's 32-byte seed. -/
 theorem labeled_derive_seed_spec (h : RunsSha3) (kem : high.hpke.Kem) (ikm out : Slice U8)
@@ -845,24 +885,220 @@ theorem labeled_derive_seed_spec (h : RunsSha3) (kem : high.hpke.Kem) (ikm out :
 
 /-- The AEAD operation selected by an initialized context. ChaCha's two
 assembly contracts stay explicit, so AES never depends on them. -/
-inductive Cipher (key : List Byte) (k : aead.Key) (len : Nat) (chachaOp : Nat → Prop) :
+inductive Cipher (key : List Byte) (len : Nat) (chachaOp : Nat → Prop) :
+    high.hpke.AeadKey →
     (List Byte → List Byte → List Byte → List Byte × List Byte) →
     (List Byte → List Byte → List Byte → List Byte → List Byte × Bool) →
     (Nat → Prop) → Prop where
-  | aes (alg : Algorithm) (hk : KeyReady alg key k) :
-      Cipher key k len chachaOp (fun n a m => gcmEncrypt alg key n m a)
-        (fun n a c t => gcmDecrypt alg key n c a t)
+  | aes128 (k) (hk : KeyReady .AES_128 key k) :
+      Cipher key len chachaOp (.Aes128Gcm k) (fun n a m => gcmEncrypt .AES_128 key n m a)
+        (fun n a c t => gcmDecrypt .AES_128 key n c a t)
         (fun aad => 2^61 ≤ aad ∨ 2^36 - 32 < len)
-  | chacha (hk : ChaChaKeyHolds key k) (hop : chachaOp len) :
-      Cipher key k len chachaOp (chacha20poly1305.seal key) (chacha20poly1305.open key)
+  | aes256 (k) (hk : KeyReady .AES_256 key k) :
+      Cipher key len chachaOp (.Aes256Gcm k) (fun n a m => gcmEncrypt .AES_256 key n m a)
+        (fun n a c t => gcmDecrypt .AES_256 key n c a t)
+        (fun aad => 2^61 ≤ aad ∨ 2^36 - 32 < len)
+  | chacha (k) (hk : ChaChaKeyHolds key k) (hop : chachaOp len) :
+      Cipher key len chachaOp (.ChaCha20Poly1305 k) (chacha20poly1305.seal key) (chacha20poly1305.open key)
         (fun _ => 2^38 - 64 < len)
+
+/-- HPKE gives the AEAD its associated data as one part. -/
+private abbrev onePart (aad : Slice U8) : Slice (Slice U8) := (Array.make 1#usize [aad]).to_slice
+
+private theorem one_part (aad : Slice U8) : (onePart aad).val = [aad] := rfl
+
+private theorem gcm_too_long (aad : Slice U8) : gcm.AadTooLong (onePart aad) ↔ 2 ^ 61 ≤ aad.length := by
+  have : aad.val.length ≤ Usize.max := aad.property
+  rw [gcm.AadTooLong, joined_one aad _ (one_part aad), Slice.length]
+  omega
+
+private theorem chacha_too_long (aad : Slice U8) (len : Nat) :
+    chacha20.TooLong (onePart aad) len ↔ 2 ^ 38 - 64 < len := by
+  have : aad.val.length ≤ Usize.max := aad.property
+  rw [chacha20.TooLong, joined_one aad _ (one_part aad)]
+  omega
+
+/-- The context's key seals one message as the suite's AEAD does. -/
+theorem aead_key_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.AeadKey)
+    (key : List Byte) (n : Std.Array U8 12#usize) (aad : Slice U8) (buf : alloc.vec.Vec U8)
+    (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
+    (hc : Cipher key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) k enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.AeadKey.seal_in_place_append_tag VecAsMut VecExtend k n aad buf ⦃ r =>
+      if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = buf
+      else r.1 = .Ok () ∧ r.2.length = buf.length + 16 ∧
+        (bv (r.2.val.take buf.length), bv (r.2.val.drop buf.length)) = enc (bv n.val) (bv aad.val) (bv buf.val) ⦄ := by
+  have hj := joined_one aad _ (one_part aad)
+  unfold high.hpke.AeadKey.seal_in_place_append_tag
+  cases hc with
+  | aes128 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_seal_append_tag_vec he .AES_128 key k hk n (onePart aad) buf room)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact hr
+  | aes256 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_seal_append_tag_vec he .AES_256 key k hk n (onePart aad) buf room)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact hr
+  | chacha k hk hs =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (chacha20_poly1305_seal_append_tag_vec key k hk n (onePart aad) buf (seals_one hs.2 (one_part aad))
+      (by simp only [one_part, List.mem_singleton, forall_eq]; have := hs.1; omega)
+      room)
+    intro r hr
+    simp only [chacha_too_long, hj] at hr
+    exact hr
+
+/-- The context's key seals one message, its tag apart, as the suite's AEAD does. -/
+theorem aead_key_seal_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.AeadKey)
+    (key : List Byte) (n : Std.Array U8 12#usize) (aad in_out : Slice U8)
+    {enc dec limit}
+    (hc : Cipher key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) k enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.AeadKey.seal_in_place_separate_tag k n aad in_out ⦃ r =>
+      if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
+      else ∃ tag : rind.x86_64.symmetric.aead.Tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
+        (bv r.2.val, bv tag.val) = enc (bv n.val) (bv aad.val) (bv in_out.val) ⦄ := by
+  have hj := joined_one aad _ (one_part aad)
+  unfold high.hpke.AeadKey.seal_in_place_separate_tag
+  cases hc with
+  | aes128 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_seal he .AES_128 key k hk n (onePart aad) in_out)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact hr
+  | aes256 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_seal he .AES_256 key k hk n (onePart aad) in_out)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact hr
+  | chacha k hk hs =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (chacha20_poly1305_seal key k hk n (onePart aad) in_out (seals_one hs.2 (one_part aad))
+      (by simp only [one_part, List.mem_singleton, forall_eq]; have := hs.1; omega)
+     )
+    intro r hr
+    simp only [chacha_too_long, hj] at hr
+    exact hr
+
+/-- What opening says of the result alone. -/
+private theorem opened {α : Type} {short long good : Prop} [Decidable short] [Decidable long] [Decidable good]
+    {r : core.result.Result (Slice U8) error.Error × α} {out : List Byte}
+    {p₁ p₂ p₄ : Prop} {p₃ : Slice U8 → Prop}
+    (h : if short then r.1 = .Err .DecryptFailed ∧ p₁ else if long then r.1 = .Err .WrongLength ∧ p₂
+      else if good then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out ∧ p₃ p else r.1 = .Err .DecryptFailed ∧ p₄) :
+    if short then r.1 = .Err .DecryptFailed else if long then r.1 = .Err .WrongLength
+      else if good then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out else r.1 = .Err .DecryptFailed := by
+  split at h
+  · rw [ite_eq_left (by assumption)]; exact h.1
+  rw [ite_eq_right (by assumption)]
+  split at h
+  · rw [ite_eq_left (by assumption)]; exact h.1
+  rw [ite_eq_right (by assumption)]
+  split at h
+  · rw [ite_eq_left (by assumption)]; obtain ⟨p, hp, hb, _⟩ := h; exact ⟨p, hp, hb⟩
+  · rw [ite_eq_right (by assumption)]; exact h.1
+
+/-- The context's key opens one message as the suite's AEAD does. -/
+theorem aead_key_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (held : low.entry.Entry.assert_held = ok ()) (k : high.hpke.AeadKey)
+    (key : List Byte) (n : Std.Array U8 12#usize) (aad buf : Slice U8)
+    {enc dec limit}
+    (hc : Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) k enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.AeadKey.open_in_place k n aad buf ⦃ r =>
+      let out := dec (bv n.val) (bv aad.val) (bv (buf.val.take (buf.length - 16)))
+        (bv (buf.val.drop (buf.length - 16)))
+      if buf.length < 16 then r.1 = .Err .DecryptFailed
+      else if limit aad.length then r.1 = .Err .WrongLength
+      else if out.2 then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out.1
+      else r.1 = .Err .DecryptFailed ⦄ := by
+  have hj := joined_one aad _ (one_part aad)
+  unfold high.hpke.AeadKey.open_in_place
+  cases hc with
+  | aes128 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_open he held .AES_128 key k hk n (onePart aad) buf)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact opened hr
+  | aes256 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_open he held .AES_256 key k hk n (onePart aad) buf)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact opened hr
+  | chacha k hk ho =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (chacha20_poly1305_open key k hk n (onePart aad) buf (opens_one ho.2 (one_part aad))
+      (by simp only [one_part, List.mem_singleton, forall_eq]; have := ho.1; omega)
+     )
+    intro r hr
+    simp only [chacha_too_long, hj] at hr
+    exact opened hr
+
+/-- What opening with a separate tag says of the result alone. -/
+private theorem openedSeparate {α : Type} {long good : Prop} [Decidable long] [Decidable good]
+    {r : core.result.Result (Slice U8) error.Error × α} {out : List Byte}
+    {p₁ p₃ : Prop} {p₂ : Slice U8 → Prop}
+    (h : if long then r.1 = .Err .WrongLength ∧ p₁
+      else if good then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out ∧ p₂ p else r.1 = .Err .DecryptFailed ∧ p₃) :
+    if long then r.1 = .Err .WrongLength
+      else if good then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out else r.1 = .Err .DecryptFailed := by
+  split at h
+  · rw [ite_eq_left (by assumption)]; exact h.1
+  rw [ite_eq_right (by assumption)]
+  split at h
+  · rw [ite_eq_left (by assumption)]; obtain ⟨p, hp, hb, _⟩ := h; exact ⟨p, hp, hb⟩
+  · rw [ite_eq_right (by assumption)]; exact h.1
+
+/-- The context's key opens one message against a separate tag as the suite's AEAD does. -/
+theorem aead_key_open_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (held : low.entry.Entry.assert_held = ok ()) (k : high.hpke.AeadKey)
+    (key : List Byte) (n : Std.Array U8 12#usize) (aad : Slice U8) (tag : rind.x86_64.symmetric.aead.Tag) (in_out : Slice U8)
+    {enc dec limit}
+    (hc : Cipher key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) k enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.AeadKey.open_in_place_separate_tag k n aad tag in_out ⦃ r =>
+      let out := dec (bv n.val) (bv aad.val) (bv in_out.val) (bv tag.val)
+      if limit aad.length then r.1 = .Err .WrongLength
+      else if out.2 then ∃ p : Slice U8, r.1 = .Ok p ∧ bv p.val = out.1
+      else r.1 = .Err .DecryptFailed ⦄ := by
+  have hj := joined_one aad _ (one_part aad)
+  unfold high.hpke.AeadKey.open_in_place_separate_tag
+  cases hc with
+  | aes128 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_open_separate_tag he held .AES_128 key k hk n (onePart aad) tag in_out)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact openedSeparate hr
+  | aes256 k hk =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (aes_gcm_open_separate_tag he held .AES_256 key k hk n (onePart aad) tag in_out)
+    intro r hr
+    simp only [gcm_too_long, hj] at hr
+    exact openedSeparate hr
+  | chacha k hk ho =>
+    simp only [lift, bind_ok]
+    apply WP.spec_mono (chacha20_poly1305_open_separate_tag key k hk n (onePart aad) tag in_out (opens_one ho.2 (one_part aad))
+      (by simp only [one_part, List.mem_singleton, forall_eq]; have := ho.1; omega)
+     )
+    intro r hr
+    simp only [chacha_too_long, hj] at hr
+    exact openedSeparate hr
 
 /-- Seal one message. A failed operation leaves both the vector and the
 sender unchanged. Success appends the tag and advances exactly once. -/
 theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (key : List Byte) (aad : Slice U8) (buf : alloc.vec.Vec U8)
-    /- armv7: (haad32 : aad.length < 2 ^ 32) -/ (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
-    (hc : Cipher key s.sealing.key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) enc dec limit)
+    (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
+    (hc : Cipher key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) s.sealing.key enc dec limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
@@ -886,34 +1122,57 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
   rename_i h
   obtain ⟨n, next, rfl, hn, hv⟩ := hs
-  have sealOp : rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag s.sealing.key ⟨n⟩ aad buf.slice
-      ⦃ r => if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = buf.slice
-        else ∃ tag, r.1 = .Ok tag ∧ r.2.length = buf.length ∧
-          (bv r.2.val, bv tag.bytes.val) = enc (bv n.val) (bv aad.val) (bv buf.val) ⦄ := by
-    cases hc with
-    | aes alg hk =>
-      apply WP.spec_mono (aes_gcm_seal ⟨e, he⟩ alg key _ hk ⟨n⟩ aad buf.slice /- armv7: haad32 -/)
-      intro r hr
-      split at hr
-      · rw [ite_eq_left (by assumption)]; exact hr
-      · rw [ite_eq_right (by assumption)]; exact hr
-    | chacha hk hs =>
-      -- COPY-BEGIN assembly
-      apply WP.spec_mono (chacha20_poly1305_seal key _ hk ⟨n⟩ aad buf.slice hs.2 hs.1)
-      intro r hr
-      split at hr
-      · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
-      · rw [ite_eq_left (by change 2^38 - 64 < buf.slice.length; omega)]; exact hr
-      -- COPY-END assembly
-      -- armv7: obtain ⟨live, o, ho⟩ := hs
-      -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_seal ⟨e, he⟩ ho key _ hk ⟨n⟩ aad buf.slice live)
-      -- armv7: intro r hr
-      -- armv7: have := chacha20poly1305.jointInputs_iff.1 live
-      -- armv7: rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
-  simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, vec_as_mut, alloc.vec.Vec.deref_mut, Std.uncurry_apply_pair,
-    aead.Key.seal_in_place_separate_tag, Std.bind_assoc]
-  apply WP.spec_bind sealOp
-  rintro ⟨r, ct⟩ hr
+  simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Std.uncurry_apply_pair,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref]
+  apply WP.spec_bind (aead_key_seal_spec ⟨e, he⟩ s.sealing.key key n aad buf room hc)
+  rintro ⟨r, out⟩ hr
+  split at hr
+  · rename_i long
+    obtain ⟨rfl, rfl⟩ := hr
+    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_left long,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+  · rename_i short
+    obtain ⟨rfl, hl, henc⟩ := hr
+    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_right short]
+    refine (WP.spec_ok _).2 ⟨next, hn, rfl, rfl, hl, ?_⟩
+    rw [← hv]
+    exact henc
+
+/-! Detached-tag context operations. These mirror the append/open contracts
+above while keeping the tag outside the mutable message buffer. -/
+
+theorem sender_seal_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (s : high.hpke.Sender) (key : List Byte) (aad in_out : Slice U8)
+    {enc dec limit}
+    (hc : Cipher key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) s.sealing.key enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.Sender.seal_in_place_separate_tag s aad in_out ⦃ r =>
+      if s.sealing.seq.val < 2^64 - 1 then
+        if limit aad.length then r = (.Err .WrongLength, s, in_out)
+        else ∃ (tag : rind.x86_64.symmetric.aead.Tag) (next : U64), next.val = s.sealing.seq.val + 1 ∧
+          r.1 = .Ok tag ∧ r.2.1 = {s with sealing := {s.sealing with seq := next}} ∧
+          r.2.2.length = in_out.length ∧
+          (bv r.2.2.val, bv tag.val) =
+            enc (computeNonce (bv s.sealing.base_nonce.val) s.sealing.seq.bv) (bv aad.val) (bv in_out.val)
+      else r = (.Err .MessageLimitReached, s, in_out) ⦄ := by
+  obtain ⟨e, he⟩ := he
+  unfold high.hpke.Sender.seal_in_place_separate_tag
+  simp only [he, bind_ok]
+  apply WP.spec_bind (sealing_step_spec s.sealing)
+  intro step hs
+  split at hs
+  case isFalse h =>
+    subst step
+    simp only [ite_eq_right h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+  rename_i h
+  obtain ⟨n, next, rfl, hn, hv⟩ := hs
+  simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Std.uncurry_apply_pair,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref]
+  apply WP.spec_bind (aead_key_seal_separate_spec ⟨e, he⟩ s.sealing.key key n aad in_out hc)
+  rintro ⟨r, out⟩ hr
   split at hr
   · rename_i long
     obtain ⟨rfl, rfl⟩ := hr
@@ -922,24 +1181,18 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
   · rename_i short
     obtain ⟨tag, rfl, hl, henc⟩ := hr
-    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_right short,
-      aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref]
-    -- armv7: have room : buf.length + 16 ≤ Usize.max := by
-    -- armv7:   have := Usize.bounds_eq
-    -- armv7:   simp only [U32.max_eq, U64.max_eq] at this
-    -- armv7:   omega
-    apply WP.spec_bind (vec_extend_tag ct tag.bytes buf.length hl room)
-    rintro out ⟨hlen, ht, hd⟩
-    refine (WP.spec_ok _).2 ⟨next, hn, rfl, rfl, hlen, ?_⟩
-    rw [ht, hd, ← hv]
+    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_right short]
+    refine (WP.spec_ok _).2 ⟨tag, next, hn, rfl, rfl, hl, ?_⟩
+    rw [← hv]
     exact henc
 
 /-- Open one message. Authentication failure, short input, excessive length
 and sequence exhaustion all preserve the entire context for a retry. -/
 theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
-    (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
+    (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8)
+    {enc dec limit}
+    (hc : Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) s.sealing.key enc dec limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
@@ -962,44 +1215,10 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     simp only [ite_eq_right h, WP.spec_ok, and_self]
   rename_i h
   obtain ⟨n, next, rfl, hn, hv⟩ := hs
-  have openOp : rind.x86_64.symmetric.aead.Key.open_in_place s.sealing.key ⟨n⟩ aad buf ⦃ r =>
-      if buf.length < 16 then r.1 = .Err .DecryptFailed else
-      if limit aad.length then r.1 = .Err .WrongLength ∧ r.2.val = buf.val.take (buf.length - 16) else
-      let out := dec (bv n.val) (bv aad.val) (bv (buf.val.take (buf.length - 16)))
-        (bv (buf.val.drop (buf.length - 16)))
-      if out.2 then r.1 = .Ok r.2 ∧ bv r.2.val = out.1
-      else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate (buf.length - 16) 0#u8 ⦄ := by
-    cases hc with
-    | aes alg hk =>
-      apply WP.spec_mono (aes_gcm_open ⟨e, he⟩ held alg key _ hk ⟨n⟩ aad buf /- armv7: haad32 -/)
-      intro r hr
-      split at hr
-      · rw [ite_eq_left (by assumption)]; exact hr
-      rw [ite_eq_right (by assumption)]
-      split at hr
-      · rw [ite_eq_left (by assumption)]; exact hr
-      · rw [ite_eq_right (by assumption)]; exact hr
-    | chacha hk ho =>
-      -- COPY-BEGIN assembly
-      apply WP.spec_mono (chacha20_poly1305_open key _ hk ⟨n⟩ aad buf ho.2 ho.1)
-      intro r hr
-      split at hr
-      · rw [ite_eq_left (by assumption)]; exact hr
-      rw [ite_eq_right (by assumption)]
-      split at hr
-      · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.length - 16; omega)]; exact hr
-      · rw [ite_eq_left (by change 2^38 - 64 < buf.length - 16; omega)]; exact hr
-      -- COPY-END assembly
-      -- armv7: obtain ⟨live, o, ho⟩ := ho
-      -- armv7: apply WP.spec_mono (chacha20poly1305.chacha20_poly1305_open ⟨e, he⟩ held ho key _ hk ⟨n⟩ aad buf live)
-      -- armv7: intro r hr
-      -- armv7: have := chacha20poly1305.jointInputs_iff.1 live
-      -- armv7: split at hr
-      -- armv7: · rw [ite_eq_left (by assumption)]; exact hr
-      -- armv7: rw [ite_eq_right (by assumption), ite_eq_right (by change ¬ 2^38 - 64 < buf.length - 16; omega)]; exact hr
-  simp only [ite_eq_left h, aead.Key.open_in_place, Std.bind_assoc, ← hv]
-  apply WP.spec_bind openOp
-  rintro ⟨r, pt⟩ hr
+  simp only [ite_eq_left h, aead.Nonce.Insts.CoreConvertAsRefArrayU812.as_ref, bind_ok, Std.uncurry_apply_pair,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, ← hv]
+  apply WP.spec_bind (aead_key_open_spec ⟨e, he⟩ held s.sealing.key key n aad buf hc)
+  rintro ⟨r, back⟩ hr
   dsimp only at hr
   split at hr
   · subst r
@@ -1007,18 +1226,68 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   rename_i notShort
   simp only [ite_eq_right notShort]
   split at hr
-  · obtain ⟨rfl, _⟩ := hr
+  · subst r
     simp [core.result.Result.is_ok, WP.spec_ok, *]
   rename_i fits
   simp only [ite_eq_right fits]
   split at hr
   · rename_i good
-    obtain ⟨rfl, hp⟩ := hr
+    obtain ⟨pt, rfl, hp⟩ := hr
     simp only [ite_eq_left good, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
       ite_true, WP.spec_ok]
     exact ⟨pt, next, rfl, hp, rfl, hn⟩
-  · obtain ⟨rfl, _⟩ := hr
-    rename_i bad _
+  · subst r
+    rename_i bad
+    simp only [ite_eq_right bad, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+      Bool.false_eq_true, ite_false, WP.spec_ok, and_self]
+
+/-- Opening with a detached tag has the same state-transition contract as
+`recipient_open_spec`, with the ciphertext and tag kept in separate inputs. -/
+theorem recipient_open_separate_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (held : low.entry.Entry.assert_held = ok ())
+    (s : high.hpke.Recipient) (key : List Byte) (aad in_out : Slice U8) (tag : rind.x86_64.symmetric.aead.Tag)
+    {enc dec limit}
+    (hc : Cipher key in_out.length (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) s.sealing.key enc dec limit)
+    [Decidable (limit aad.length)] :
+    high.hpke.Recipient.open_in_place_separate_tag s aad tag in_out ⦃ r =>
+      if s.sealing.seq.val < 2^64 - 1 then
+        if limit aad.length then r.1 = .Err .WrongLength ∧ r.2.2 = s else
+        let out := dec (computeNonce (bv s.sealing.base_nonce.val) s.sealing.seq.bv)
+          (bv aad.val) (bv in_out.val) (bv tag.val)
+        if out.2 then ∃ pt next, r.1 = .Ok pt ∧ bv pt.val = out.1 ∧
+          r.2.2 = {s with sealing := {s.sealing with seq := next}} ∧
+          next.val = s.sealing.seq.val + 1
+        else r.1 = .Err .DecryptFailed ∧ r.2.2 = s
+      else r.1 = .Err .MessageLimitReached ∧ r.2.2 = s ⦄ := by
+  obtain ⟨e, he⟩ := he
+  unfold high.hpke.Recipient.open_in_place_separate_tag
+  simp only [he, bind_ok]
+  apply WP.spec_bind (sealing_step_spec s.sealing)
+  intro step hs
+  split at hs
+  case isFalse h =>
+    subst step
+    simp only [ite_eq_right h, WP.spec_ok, and_self]
+  rename_i h
+  obtain ⟨n, next, rfl, hn, hv⟩ := hs
+  simp only [ite_eq_left h, aead.Nonce.Insts.CoreConvertAsRefArrayU812.as_ref, bind_ok, Std.uncurry_apply_pair,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, ← hv]
+  apply WP.spec_bind (aead_key_open_separate_spec ⟨e, he⟩ held s.sealing.key key n aad tag in_out hc)
+  rintro ⟨r, back⟩ hr
+  dsimp only at hr
+  split at hr
+  · subst r
+    simp [core.result.Result.is_ok, WP.spec_ok, *]
+  rename_i fits
+  simp only [ite_eq_right fits]
+  split at hr
+  · rename_i good
+    obtain ⟨pt, rfl, hp⟩ := hr
+    simp only [ite_eq_left good, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+      ite_true, WP.spec_ok]
+    exact ⟨pt, next, rfl, hp, rfl, hn⟩
+  · subst r
+    rename_i bad
     simp only [ite_eq_right bad, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
       Bool.false_eq_true, ite_false, WP.spec_ok, and_self]
 

@@ -63,11 +63,10 @@ import sys
 import tomllib
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode = True
 from verified import load as load_verified_inventory
 from prove_lib import cargo
 
-# admin/prove-bytes has no .py name to cache bytecode under.
-sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = cargo.assembly(Path(ROOT))
 ARCHES = ("x86_64", "aarch64")
@@ -119,9 +118,9 @@ def tool(name, *args):
 
 
 # A line of `proofs/hol-light/objects.txt`, as `admin/prove` parses it.
-HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(?:(bin|o) ([A-Za-z0-9_:.-]+)|ml)")
-HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([A-Za-z0-9_:.-]+)( [1-9][0-9]*)?")
-HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.ml( [A-Za-z0-9_]+\.(bin|o|offset|symbols))+")
+HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64) [A-Za-z0-9_]+\.(?:(bin|o) ([A-Za-z0-9_:.-]+)|ml)")
+HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64) [A-Za-z0-9_]+\.bin ([A-Za-z0-9_:.-]+)( [1-9][0-9]*)?")
+HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64) [A-Za-z0-9_]+\.ml( [A-Za-z0-9_]+\.(bin|o))+")
 
 
 @functools.cache
@@ -750,7 +749,7 @@ def proven(arch, path, app):
         return "differs", "only in the Apple build, and it has relocations, which this compares only with Linux's"
     pb = prove_bytes()
     try:
-        pb.compare(arch, pb.proven(arch, outlined()[arch, path]), [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
+        pb.compare_s2n(arch, path, outlined()[arch, path], [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
     except pb.Check as e:
         return "differs", f"only in the Apple build, and not its proof's bytes: {e}"
     if app["fragile"]:
@@ -788,8 +787,10 @@ def check(args):
 # nothing checked; an entry whose routine now matches fails too, so the list
 # stays exact.
 UNCHECKED = {
-    # HaveCryptoExt always succeeds on Apple. Key setup and scalar SHA-256
-    # disappear, and the unreachable VPAES cores can have different padding.
+    # HaveCryptoExt always succeeds on Apple. Encryption key setup and scalar
+    # SHA-256 disappear, and the unreachable VPAES cores can have different
+    # padding. Decryption key setup stays, since the ciphers' generic
+    # constructors inline it, and matches.
     **{
         ("aarch64", name): "Apple enables the crypto extension at compile time. Only Linux rows use this fallback"
         for name in (
@@ -800,14 +801,8 @@ UNCHECKED = {
             "vpaes_decrypt_core",
             "vpaes_encrypt_2x",
             "vpaes_encrypt_core",
-            "vpaes_key_preheat",
-            "vpaes_schedule_192_smear",
             "vpaes_schedule_core",
-            "vpaes_schedule_low_round",
             "vpaes_schedule_mangle",
-            "vpaes_schedule_round",
-            "vpaes_schedule_transform",
-            "vpaes_set_decrypt_key",
             "vpaes_set_encrypt_key",
         )
     },

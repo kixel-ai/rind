@@ -11,7 +11,7 @@
 //! (CIOS), in loops whose bounds and indices are public: the fiat-crypto
 //! crate has no arithmetic mod n, and for 32-bit limbs, the 17-limb output
 //! fiat-crypto's generator gives overflows rustc's stack in debug builds,
-//! and its 9-word one, in 64-bit words, measured 5x slower on armv7.  The rest
+//! and its 9-word one, in 64-bit words, measured 5x slower on an ARMv7 CPU.  The rest
 //! composes those: the point formulas repeat s2n-bignum's,
 //! and every coordinate is fully reduced, so results match it word for
 //! word; inversion is Fermat's little theorem, raising to a public exponent

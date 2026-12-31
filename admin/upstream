@@ -4,7 +4,7 @@
 # `RIND.md` names, or into .tmp/upstream/<name>@<rev> the revision `rev`,
 # fetching it shallowly unless a clean checkout of it is already in the shared cache.
 #
-# Usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum | rattle> [rev]
+# Usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum> [rev]
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -12,7 +12,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 git_env=$(git rev-parse --local-env-vars)
 # shellcheck disable=SC2086
 unset $git_env
-pin=REV
 case "${1:-}" in
 aws-lc) url=https://github.com/aws/aws-lc script=admin/import-aws-lc ;;
 aws-lc-verification) url=https://github.com/awslabs/aws-lc-verification script=admin/import-proof-quotes ;;
@@ -25,9 +24,8 @@ sail) url=https://github.com/rems-project/sail script=admin/sail-snapshot ;;
 fiat-crypto) url=https://github.com/mit-plv/fiat-crypto script=admin/import-fiat ;;
 mlkem-native) url=https://github.com/pq-code-package/mlkem-native script=admin/import-mlkem-native ;;
 s2n-bignum) url=https://github.com/awslabs/s2n-bignum script=thirdparty/s2n-bignum/RIND.md ;;
-rattle) url=https://github.com/anthropics/rattle script=admin/import-proof-quotes pin=RATTLE_REV ;;
 *)
-    echo "usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum | rattle> [rev]" >&2
+    echo "usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum> [rev]" >&2
     exit 2
     ;;
 esac
@@ -35,7 +33,7 @@ if [[ -n "${2:-}" ]]; then
     dir=.tmp/upstream/$1@$2 rev=$2
 else
     dir=.tmp/upstream/$1
-    rev=$(sed -n "s/^${pin} = \"\([0-9a-f]\{40\}\)\"\$/\1/p; s/^Base: \`\([0-9a-f]\{40\}\)\`\$/\1/p" "$script")
+    rev=$(sed -n "s/^REV = \"\([0-9a-f]\{40\}\)\"\$/\1/p; s/^Base: \`\([0-9a-f]\{40\}\)\`\$/\1/p" "$script")
 fi
 if [[ -z "$rev" ]]; then
     echo "admin/upstream: $script pins no REV" >&2
@@ -59,6 +57,14 @@ for stale in "$cache"/*@*; do
         fi
     ) 9>"$cache/.${stale##*/}.lock"
 done
+# What a killed fetch or replacement left. The lock's holder may still use its own.
+for stale in "$cache"/.*@*.partial "$cache"/.*@*.old; do
+    [[ -d $stale ]] || continue
+    (
+        flock -n 9 || exit 0
+        rm -rf -- "$stale"
+    ) 9>"${stale%.*}.lock"
+done
 
 # A directory that is not its own repository could resolve to a parent.
 # Do not let Git refresh the index in a shared, read-only checkout.
@@ -72,19 +78,26 @@ clean() {
 exec {lock_fd}>"$cache/.$key.lock"
 flock "$lock_fd"
 if ! clean "$entry"; then
-    partial=$cache/.$key.partial
-    rm -rf -- "$partial"
-    trap 'rm -rf -- "$partial"' EXIT
+    partial=$cache/.$key.partial old=$cache/.$key.old
+    rm -rf -- "$partial" "$old"
+    trap 'rm -rf -- "$partial" "$old"' EXIT
     git init -q "$partial"
     # Upstream's bytes, which the checks compare, whatever core.autocrlf says.
     git -C "$partial" config core.autocrlf false
-    git -C "$partial" fetch -q --depth 1 "$url" "$rev"
+    # Prevent detached maintenance from changing files while the checkout is published read-only.
+    git -C "$partial" config maintenance.auto false
+    git -C "$partial" config gc.auto 0
+    git -C "$partial" fetch -q --no-auto-maintenance --depth 1 "$url" "$rev"
     git -C "$partial" -c advice.detachedHead=false checkout -q FETCH_HEAD
     clean "$partial" || { echo "admin/upstream: expected a clean $key" >&2; exit 1; }
     # Leave directories writable so a runner can clean its workspace cache.
     find "$partial" -type f -exec chmod a-w {} +
-    rm -rf -- "$entry"
+    # Another checkout may be reading the dirty one, whose files would go one by one.
+    if [[ -e $entry || -L $entry ]]; then
+        mv -- "$entry" "$old"
+    fi
     mv -- "$partial" "$entry"
+    rm -rf -- "$old"
     trap - EXIT
 fi
 touch "$entry"

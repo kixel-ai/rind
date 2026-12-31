@@ -1,4 +1,4 @@
-"""`admin/prove cosim`: the CPU models HOL Light's proofs rest on, against CPUs."""
+"""`admin/prove cosim`: the x86 model HOL Light's proofs rest on, against this CPU."""
 
 from __future__ import annotations
 
@@ -16,14 +16,11 @@ from prove_lib.keys import Job
 
 DIR = OUT / "cosim"
 SHARDS = 4
-# Random AArch32 instructions, after the directed ones.
-CASES = 1500
 # Rounds of rind's additions to the x86 model.
 ROUNDS = 20
 FLAG_CASES = Path("proofs/hol-light/x86_flag_cases.tsv")
 FLAG_COVERAGE = Path("proofs/hol-light/x86_flag_coverage.tsv")
-AARCH32 = hol.FORK / "aarch32/proofs"
-PROGRAMS = ("aarch32", "cosim", "flags")
+PROGRAMS = ("cosim", "flags")
 
 INPUTS = ("admin/upstream",)
 
@@ -34,11 +31,8 @@ def job():
 
 
 def main(options):
-    """Cosimulate the fork's AArch32 model in `aarch32/` against qemu-arm, for
-    `CASES` random instructions after its directed ones, with
-    `aarch32/proofs/simulator.ml` and the executor `cosim_runner.c`, which this
-    builds as a static armv7 program. Then cosimulate rind's additions to
-    s2n-bignum's x86 model against this CPU with the fork's
+    """Cosimulate rind's additions to s2n-bignum's x86 model against this CPU with
+    the fork's
     `x86/proofs/rind_cosim.ml`, on s2n-bignum's simulator, whose executor
     assembles each case with the C toolchain. The simulator's list of s2n-bignum's
     own instructions is empty, so the one case of s2n-bignum's own campaign that
@@ -47,9 +41,8 @@ def main(options):
 
     First, four single-threaded shards replay the fixed Lean cases on the pinned
     upstream x86 model, alone on the runner's CPUs, each capped at 10 minutes of
-    CPU time (about 90 seconds each on an idle 24-CPU machine). Then the two CPU
-    campaigns each run in four single-threaded shards, all eight sharing the
-    runner's four CPUs. The AArch32 directed cases run in its first shard.
+    CPU time (about 90 seconds each on an idle 24-CPU machine). Then the campaign
+    against the CPU runs in four single-threaded shards too.
     """
     host.hold("cosim")
     run(["admin/upstream", "s2n-bignum"])
@@ -65,14 +58,11 @@ def main(options):
         return
     if platform.machine() != "x86_64" or "avx2" not in cpu.features:
         raise Failed("cosim needs an x86_64 CPU with AVX2")
-    run(["armv7-linux-gnueabihf-gcc", "-O2", "-marm", "-march=armv7-a", "-ffreestanding", "-fno-stack-protector",
-         "-fomit-frame-pointer", "-nostdlib", "-static", "-Wall", "-Wextra", "-Werror", "-Wl,--no-warn-rwx-segments",
-         "-o", DIR / "aarch32-runner", AARCH32 / "cosim_runner.c", AARCH32 / "cosim_start.S", "-lgcc"])
     for name in PROGRAMS:
         hol.compile(DIR, name)
     try:
         replay_flags(flags)
-        campaigns(cpu)
+        campaign(cpu)
     except BaseException:
         host.stop_all()
         raise
@@ -86,7 +76,7 @@ def inline_programs():
     instructions = DIR / "generated/x86/x86-insns.ml"
     instructions.parent.mkdir(parents=True)
     instructions.write_text("let iclasses_regreg = [];;\nlet iclasses_simplemem = [];;\n")
-    for name, program, upstream in (("aarch32", "aarch32/proofs/simulator.ml", None), ("cosim", "x86/proofs/rind_cosim.ml", None),
+    for name, program, upstream in (("cosim", "x86/proofs/rind_cosim.ml", None),
                                     ("flags", "x86_flag_definedness.ml", ROOT / ".tmp/upstream/s2n-bignum")):
         (DIR / f"{name}.ml").write_text(f'loadt "{program}";;\n')
         hol.inline(DIR, name, upstream)
@@ -138,15 +128,9 @@ def replay_flags(flags):
     run_shards(shards)
 
 
-def campaigns(cpu):
+def campaign(cpu):
     root, shards = ROOT / DIR, {}
     for shard in range(SHARDS):
-        shards[f"aarch32 {shard}"] = Shard(
-            ["./aarch32.native"], DIR / f"aarch32.{shard}.log",
-            f"Finished AArch32 cosimulation testing: {share(CASES, shard)} cases", {
-                **({"RIND_AARCH32_DIRECTED": "0"} if shard else {}),
-                "S2N_BIGNUM_SEMATEST_CASES": share(CASES, shard), "S2N_BIGNUM_SEMATEST_SECONDS": 1800,
-                "RIND_AARCH32_EXECUTOR": f"qemu-arm -cpu max {root}/aarch32-runner"})
         scratch = root / f"tmp/{shard}"
         scratch.mkdir(parents=True)
         shards[f"x86 {shard}"] = Shard(["./cosim.native"], DIR / f"x86.{shard}.log", None, {
@@ -193,12 +177,7 @@ def run_shards(shards):
         raise Failed(f"cosim failed: {' '.join(failed)}")
 
 
-NOISE = re.compile(r"^(OK: |Stepping to state|CPU time)")
-
-
 def print_logs():
-    for log in sorted(DIR.glob("aarch32.*.log")):
-        print(*(line for line in lines(log) if not NOISE.match(line)), sep="\n")
     for log in sorted(DIR.glob("x86.*.log")):
         print(*lines(log), sep="\n")
     for log in sorted(DIR.glob("flags.*.log")):

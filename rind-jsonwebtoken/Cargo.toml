@@ -10,6 +10,8 @@ keywords = ["jsonwebtoken", "jwt", "jws", "crypto", "verified"]
 categories = ["authentication", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 [package.metadata.rind]
 role = "adapter"
@@ -21,12 +23,17 @@ module = "crypto::aws_lc"
 features = ["aws_lc_rs"]
 
 [dependencies]
-rind = { version = "0.5.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc"] }
 jsonwebtoken = { version = "12", default-features = false }
-pkcs1 = { version = "0.8", default-features = false }
 
 [dev-dependencies]
-aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
-jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 rind-test-support = { path = "../rind-test-support" }
 serde_json = "1"
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen-test = "0.3"
+

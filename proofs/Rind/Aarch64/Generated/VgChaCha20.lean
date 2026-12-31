@@ -34,7 +34,7 @@ theorem vg_chacha20_init_ffi (run : chacha20_init_exec) (st : VgState) (key : St
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ vg_chacha20_init_post p k iv m m' 0 ⦄ := by
   refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run chacha20_init_released chacha20_init_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hk := h.ref (r := .x1) (.tail _ (.head _))

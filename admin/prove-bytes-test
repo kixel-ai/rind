@@ -125,14 +125,24 @@ class WrapperAbiTests(unittest.TestCase):
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
+class FlatS2nTests(unittest.TestCase):
+    def test_flat_byte_and_relocation_changes_are_rejected(self):
+        proof = [pb.Insn([0x90]), pb.Insn([0, 0, 0, 0], ("rel32", "table", 0))]
+        with patch.object(pb, "proven", return_value=proof):
+            with self.assertRaises(pb.Check):
+                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [pb.Insn([0x91]), proof[1]], set())
+            pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table"))], set())
+            with self.assertRaises(pb.Check):
+                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table+0x4"))], set())
+
+
 class ResultKeyTests(unittest.TestCase):
     """That each check's key covers what its result can depend on, and no more. The
     real modules compute the keys of a copy of the checkout, in which only the
     dev shells and the large source trees are stand-ins."""
 
     HOL = {"hol-light-x86_64", "hol-light-x86_64-unit"}
-    HOL_LIGHT = HOL | {"hol-light-armv7"}
-    ALL = HOL_LIGHT | {"cosim", "bytes", "lean"}
+    ALL = HOL | {"cosim", "bytes", "lean"}
 
     def setUp(self):
         self.work = scratch(self)
@@ -158,10 +168,10 @@ class ResultKeyTests(unittest.TestCase):
 
     def keys(self):
         with contextlib.chdir(self.work):
-            x86_64, armv7 = (hol_light.job(arch, Catalog(arch)) for arch in ("x86_64", "armv7"))
+            x86_64 = hol_light.job("x86_64", Catalog("x86_64"))
             return {
                 "hol-light-x86_64": x86_64.key("hol-light-x86_64"), "hol-light-x86_64-unit": x86_64.key("hol-light-x86_64-unit"),
-                "hol-light-armv7": armv7.key("hol-light-armv7"), "cosim": cosim.job().key("cosim"),
+                "cosim": cosim.job().key("cosim"),
                 "bytes": prove_bytes.job().key("bytes"), "lean": lean.job().key("lean", ["proofs/hol-light/objects.txt"]),
             }
 
@@ -182,15 +192,14 @@ class ResultKeyTests(unittest.TestCase):
         self.baseline = self.keys()
         for name, old, new, affected in [
             ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", self.HOL | {"bytes"}),
-            ("proofs/hol-light/objects.txt", "x25519_NEON", "changed", {"hol-light-armv7", "bytes"}),
             (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", self.HOL),
             (".github/workflows/prove.yml", "admin/prove bytes", "admin/prove changed", {"bytes"}),
             (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
             ("admin/prove", "", "edit", self.ALL),
             ("admin/vg-bytes", "", "edit", set()),
-            ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
+            ("admin/hol-axioms-aarch64.toml", "", "edit", {"bytes", "lean"}),
             ("admin/apple-bytes", "import argparse\n", "import argparse  # edit\n", {"bytes", "lean"}),
-            ("admin/verified.py", "", "# edit\n", self.HOL_LIGHT | {"bytes", "lean"}),
+            ("admin/verified.py", "", "# edit\n", self.HOL | {"bytes", "lean"}),
             ("admin/kernel-replay-fixtures/SorryFixture.lean", "", "edit", {"lean"}),
             # Of these files, `bytes` hashes only what it reads.
             ("ALGORITHMS.md", "", "edit", set()),
@@ -206,8 +215,7 @@ class ResultKeyTests(unittest.TestCase):
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
             ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/X86_64/Rattle.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
+            ("proofs/Rind/Aarch64/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:
             with self.subTest(name=name, old=old):
@@ -218,9 +226,9 @@ class ResultKeyTests(unittest.TestCase):
         affected = {
             **dict.fromkeys(("__init__", "__main__", "cli", "host", "keys"), self.ALL),
             "cargo": self.ALL,
-            "asm": self.HOL_LIGHT | {"cosim", "bytes", "lean"},
-            "hol": self.HOL_LIGHT | {"cosim", "bytes"},
-            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL_LIGHT),
+            "asm": self.HOL | {"cosim", "bytes", "lean"},
+            "hol": self.HOL | {"cosim", "bytes"},
+            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL),
             "cosim": {"cosim"},
             **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),
             **dict.fromkeys(("isa", "cache", "lake"), {"bytes", "lean"}),
@@ -284,7 +292,8 @@ class CallDescTests(unittest.TestCase):
         tables = (ROOT / f"proofs/Rind/{arch}/Generated").glob("*Linked.lean")
         self.assertEqual(sum(expected in table.read_text() for table in tables), 1)
         refuses_each(self, source, refused, describe, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
-                     "does not return|must return|is `nostack`, but its routine uses the stack")
+                     "does not return|must return|is `nostack`, but its routine uses the stack|"
+                     "'s body is more than its `asm!` block")
         for old, new, line in changed:
             with self.subTest(changed=new):
                 self.assertIn(old, source)
@@ -478,6 +487,76 @@ class CallDescTests(unittest.TestCase):
             (contract, contract.replace("unsafe fn", "fn")),
             ("m: &Red, n0: u64, count: i32) {\n    // SAFETY: as `mul_call`", "m: &Red, n0: u64, count: u32) {\n    // SAFETY: as `mul_call`"),
         ])
+
+    def test_vg_calls(self):
+        """The x86_64 calls of VG's routines, which `admin/vg-bridges` describes."""
+        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
+        low = Path(self.enterContext(tempfile.TemporaryDirectory())) / "low"
+        shutil.copytree(ROOT / "rind/src/low/x86_64/vg", low / "x86_64/vg")
+        spec = "VG.Spec.ChaCha20Poly1305."
+        contracts = {
+            "vg_chacha20_init": ("VG.Spec.ChaCha20.initSig", "post"),
+            **{f"vg_chacha20_apply_{v}": ("VG.Spec.ChaCha20.applySig", "post") for v in ("avx2", "avx512vl")},
+            "vg_chacha20_poly1305_seal_ifma": (f"{spec}sealSig", f"{spec}sealPost 64"),
+            "vg_chacha20_poly1305_open_ifma": (f"{spec}openSig", f"{spec}openZeroPost 64"),
+            **{f"vg_poly1305_update_{v}": ("VG.Spec.Poly1305.updateSig", "VG.Spec.Poly1305.updatePost 64")
+               for v in ("ifma", "avx2")},
+            **{f"vg_hmac_sha{bits}_init_avx512": (f"VG.Spec.Hmac.initSig VG.Spec.Hmac.sha{bits}S",
+                                                 f"VG.Spec.Hmac.initPost VG.Spec.Hmac.sha{bits}S 64") for bits in (384, 512)},
+        }
+        rows = {("x86_64", name): dict(source=f"rind.vg.x86_64.{name}", sig=sig, post=post,
+                                       pre="VG.Curry.const (fun _x => True) (({}).words 64)".format(sig)
+                                       if " " in sig else f"VG.Curry.const (fun _x => True) ({sig}.words 64)")
+                for name, (sig, post) in contracts.items()}
+
+        def calls(family):
+            module = bridges["descriptors"]("x86_64")[family]
+            with patch.dict(bridges["stream"].__globals__, LOW=low):
+                *_, linkage, _ = module["build"](SimpleNamespace(**bridges), rows, "x86_64")
+            return linkage
+
+        def changes(family, name, refused):
+            """`family`'s table is the committed one, and is refused after any one change to the file `name`."""
+            path = low / "x86_64" / f"{name}.rs"
+            source = (ROOT / "rind/src/low/x86_64" / f"{name}.rs").read_text()
+            path.write_text(source)
+            committed = ROOT / f"proofs/Rind/X86_64/Generated/{family}Linked.lean"
+            self.assertIn(calls(family), committed.read_text())
+            for old, new, why in refused:
+                with self.subTest(family=family, new=new):
+                    self.assertIn(old, source)
+                    path.write_text(source.replace(old, new))
+                    with self.assertRaisesRegex(SystemExit, why):
+                        calls(family)
+            path.write_text(source)
+
+        changes("VgChaCha20", "chacha20", [
+            ("buffer.as_mut_ptr(), buffer.len()", "buffer.as_mut_ptr(), buffer.len() - 1", "changed call"),
+            ("nonce.as_ptr().cast::<[u8; 16]>()", "nonce.as_ptr().cast::<[u8; 12]>()", "changed call"),
+        ])
+        changes("VgChaCha20Poly1305", "chacha20poly1305", [
+            ("aad.as_ptr(), aad.len(), data, len, tag)", "aad.as_ptr(), len, data, aad.len(), tag)", "changed call"),
+            # The pushed argument is where VG's routine writes the tag.
+            ("data, len, &mut tag)", "data, len, &mut [0u8; 16])", "changed call"),
+            ("let mut tag = [0u8; 16];", "let mut tag = [0u8; 12];", "changed call"),
+        ])
+        changes("VgPoly1305", "poly1305", [
+            ("blocks.as_ptr(), blocks.len()", "blocks.as_ptr(), blocks.len() / 16", "changed call"),
+            ("[state[0], state[1], state[2]]", "[state[0], state[1], state[3]]", "changed call"),
+            # These routines need Intel's MCDT mitigation, so each wrapper enters it.
+            ("let _mcdt = Mcdt::enter();", "", "changed call"),
+        ])
+        changes("VgHmac", "hmac_vg", [])
+        # A call reads `eax` only where the routine's declaration returns a `u32`.
+        for family, name in (("VgChaCha20", "vg_chacha20_apply_avx2"), ("VgChaCha20Poly1305", "vg_chacha20_poly1305_open_ifma")):
+            path = low / "x86_64/vg" / f"{name}.rs"
+            source = path.read_text()
+            self.assertEqual(source.count(") -> u32 {"), 1)
+            for result, why in ((" -> u64", "returns no u32"), ("", "no `value` reads")):
+                with self.subTest(name=name, result=result), self.assertRaisesRegex(SystemExit, why):
+                    path.write_text(source.replace(") -> u32 {", f"){result} {{"))
+                    calls(family)
+            path.write_text(source)
 
     def test_sysv_blocks(self):
         source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
@@ -789,6 +868,138 @@ class CallDescTests(unittest.TestCase):
             (open_, open_.replace("chacha20_poly1305_open", "chacha20_poly1305_seal")),
         ])
 
+    def test_vaes_init(self):
+        """BoringSSL's VAES GHASH initializers with aligned newtypes and const-generic static tables."""
+        check = self.sysv("VaesInit", ("aes_gcm_vaes",))
+        check("aes_gcm_vaes", "vaesInitAvx2", refused=[
+            ("unsafe fn init_avx2(", "fn init_avx2("),
+            ("htable: &mut Htable, h: &[u64; 2]) {\n    // SAFETY: The caller guarantees the initializer's CPU features. The\n    // table and the two input words are disjoint.\n    unsafe { asm_call!(unsafe extern \"sysv64\" gcm_init_vpclmulqdq_avx2",
+             "htable: &Htable, h: &[u64; 2]) {\n    // SAFETY: The caller guarantees the initializer's CPU features. The\n    // table and the two input words are disjoint.\n    unsafe { asm_call!(unsafe extern \"sysv64\" gcm_init_vpclmulqdq_avx2"),
+            ("gcm_init_vpclmulqdq_avx2(htable, h)", "gcm_init_vpclmulqdq_avx2(h, htable)"),
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(", "#[repr(C)]\n#[derive(Clone)]\nstruct Htable("),
+            ("#[repr(C, align(64))]\nstruct Table<const N: usize>([u64; N]);",
+             "#[repr(C)]\nstruct Table<const N: usize>([u64; N]);"),
+            ("struct Table<const N: usize>([u64; N]);", "struct Table<const N: usize>([usize; N]);"),
+            ("static AVX2_GFPOLY: Table<2> = Table(", "static AVX2_GFPOLY: [u64; 2] = ("),
+            ("gfpoly = AVX2_GFPOLY,", "gfpoly = OTHER,"),
+        ], changed=[
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(",
+             "#[repr(C, align(32))]\n#[derive(Clone)]\nstruct Htable(",
+             "(.rdi, .refMut (bytes htable) 32)"),
+            ("#[repr(C, align(64))]\nstruct Table<const N: usize>",
+             "#[repr(C, align(32))]\nstruct Table<const N: usize>",
+             'AVX2_GFPOLY", 32)'),
+        ])
+        check("aes_gcm_vaes", "vaesInitAvx512", refused=[
+            ("gcm_init_vpclmulqdq_avx512(htable, h)", "gcm_init_vpclmulqdq_avx2(htable, h)"),
+        ])
+
+    def test_vaes_update(self):
+        """BoringSSL's VAES update kernels over the key that `HwKey` points to and a newtype of bytes."""
+        check = self.sysv("VaesUpdate", ("aes_gcm_vaes", "aes"))
+        call = ("aes_gcm_enc_update_vaes_avx2(\n            inout.as_mut_ptr(), key.key_len(), inout.len(), "
+                "key.as_aes_key(), state, htable,")
+        check("aes_gcm_vaes", "vaesUpdateEncAvx2", refused=[
+            ("unsafe fn update_enc_avx2(", "fn update_enc_avx2("),
+            (call, call.replace("_enc_", "_dec_")),
+            (call, call.replace("state, htable", "htable, state")),
+            (call, call.replace("key.as_aes_key()", "key.as_aes_key().add(16)")),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &mut State",
+             "update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &State"),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey,", "update_enc_avx2(inout: &[u8], key: &HwKey,"),
+            ("#[repr(C)]\nstruct State(", "struct State("),
+            ("#[repr(C)]\nstruct State(", "#[repr(C, align(64))]\nstruct State("),
+            ("struct State([[u8; 16]; 2]);", "struct State([[u64; 2]; 2]);"),
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(", "#[repr(C)]\n#[derive(Clone)]\nstruct Htable("),
+            ("use super::aes::HwKey;\n", ""),
+        ], changed=[
+            ("struct State([[u8; 16]; 2]);", "struct State([[u8; 16]; 3]);", "(state : Std.Array (Std.Array U8 16#usize) 3#usize)"),
+            (call, call.replace("key.key_len(), inout.len()", "inout.len(), inout.len()"), "(.rsi, .imm (BitVec.ofNat 64 inout.length))"),
+        ])
+        points = ("AES-GCM kernels.\n    pub(crate) fn as_aes_key(&self) -> *const u8 {\n        match self {\n"
+                  "            Self::Aes128(a128) => (a128 as *const AesKey128).cast(),")
+        check("aes", "vaesUpdateEncAvx2", refused=[
+            # `HwDecKey` has the same helper, so name this one's comment too.
+            (points, points.replace("(a128 as *const AesKey128).cast()", "a128.round_keys[1].as_ptr()")),
+            ("Self::Aes192(_) => 24,", "Self::Aes192(_) => 16,"),
+            ("enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey192),", "enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey256),"),
+        ])
+
+    def test_vaes_cbc(self):
+        """VAES CBC decryption over cross-module key records, prefix pointer casts, and unobservable scratch."""
+        check = self.sysv("VaesCbc", ("aes_cbc", "aes", "curve25519_ifma"))
+        check("aes_cbc", "vaesDecrypt128", refused=[
+            ("fn vaes_decrypt_128(", "unsafe fn vaes_decrypt_128("),
+            ("use super::curve25519_ifma::Scratch;\n", ""),
+            ("let mut scratch = Scratch::<272>::new();", "let mut scratch = Scratch::<0>::new();"),
+            ("let mut scratch = Scratch::<272>::new();", "let mut scratch = Scratch::<273>::new();"),
+            ("let mut scratch = Scratch::<272>::new();",
+             "let mut scratch = Scratch::<272>::new();\n    let mut extra = Scratch::<272>::new();"),
+            ("    let mut scratch = Scratch::<272>::new();\n    // SAFETY: `key` is 256 readable bytes holding the equivalent inverse\n    // cipher's 10-round schedule in its first 176; `iv`, `blocks`, and\n    // `scratch` are distinct Rust objects of 16 bytes, `blocks.len()` blocks,\n    // and 2176 bytes. The token proves AVX, AES-NI, AVX2, and VAES.\n    unsafe {\n        asm_call!(unsafe extern \"sysv64\" aes_cbc_decrypt_vaes(\n            core::ptr::from_ref(key).cast(),\n            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),\n        ))\n    }",
+             "    let mut scratch = Scratch::<272>::new();\n    let mut extra = Scratch::<272>::new();\n    unsafe {\n        asm_call!(unsafe extern \"sysv64\" aes_cbc_decrypt_vaes(\n            core::ptr::from_ref(key).cast(),\n            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            extra.as_mut_ptr(),\n        ))\n    }"),
+            ("schedule: *const [u8; 240],", "schedule: *const [u8; 245],"),
+            ("schedule: *const [u8; 240],", "schedule: *mut [u8; 240],"),
+            ("            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),",
+             "            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len() + 1,\n            scratch.as_mut_ptr(),"),
+            ("            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            scratch.as_mut_ptr(),",
+             "            10,\n            iv,\n            blocks.as_mut_ptr(),\n            blocks.len(),\n            iv,"),
+            ("use super::aes::{AesDecKey, AesKey, AesKey128,", "use super::aes::{AesDecKey, AesKey,"),
+        ], changed=[
+            ("            10,\n            iv,", "            12,\n            iv,", "(.rsi, .imm 12)"),
+        ])
+        check("aes", "vaesDecrypt128", refused=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "#[repr(C)]\n#[derive(Clone)]\npub(crate) struct AesKey128 {"),
+            ("    unused: [u8; 64],\n    rounds: u32,", "    unused: [u8; 62],\n    rounds: u32,"),
+        ], changed=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "#[repr(C, align(32))]\n#[derive(Clone)]\npub(crate) struct AesKey128 {",
+             "(.rdi, .ref (bytes key) 32)"),
+        ])
+        check("curve25519_ifma", "vaesDecrypt128", refused=[
+            ("#[repr(C, align(64))]\npub(super) struct Scratch", "#[repr(C)]\npub(super) struct Scratch"),
+            ("Scratch<const N: usize>(MaybeUninit<[u64; N]>);", "Scratch<const N: usize>(MaybeUninit<[u32; N]>);"),
+            ("Self(MaybeUninit::uninit())", "Self(MaybeUninit::zeroed())"),
+        ], changed=[
+            ("#[repr(C, align(64))]\npub(super) struct Scratch",
+             "#[repr(C, align(32))]\npub(super) struct Scratch",
+             "(.r9, .out 2176 32)"),
+        ])
+
+    def test_vpaes_x86(self):
+        """x86_64 VPAES: returned `i32`, `repr(C)` key records, aliased pointers, and shared statics across callees."""
+        check = self.sysv("Vpaes", ("vpaes_x86_64",))
+        safety = "`key` must hold 16, 24 or 32 bytes, and `bits` be 8 times as many."
+        check("vpaes_x86_64", "vpaesSetEncryptKey", refused=[
+            ("#[repr(C, align(16))]\n#[derive(Clone)]\npub(crate) struct VpaesKey {",
+             "#[repr(C)]\n#[derive(Clone)]\npub(crate) struct VpaesKey {"),
+            ("    rd_key: [u32; 60],\n    rounds: u32,\n}\n\nimpl VpaesKey",
+             "    rd_key: [u8; 242],\n    rounds: u32,\n}\n\nimpl VpaesKey"),
+            ("out: &mut VpaesKey) -> i32 {", "out: &mut VpaesKey) -> u32 {"),
+            (safety, safety.replace("8 times", "9 times")),
+            ("vpaes_routine!(vpaes_preheat() { vpaes_consts = VPAES_CONSTS });",
+             "vpaes_routine!(vpaes_preheat() { other = VPAES_CONSTS });"),
+            ('                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s"))\n                $(, $op = sym $sym)*,',
+             '                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s")),'),
+        ], changed=[
+            ("#[repr(C, align(64))]\nstruct Consts(", "#[repr(C, align(32))]\nstruct Consts(", 'VPAES_CONSTS", 32)]'),
+        ])
+        cbc = """            io,
+            io,
+            size_of_val(inout),
+            core::ptr::from_ref(key).cast(),
+            ivec,
+            1,"""
+        check("vpaes_x86_64", "vpaesCbcEncrypt", refused=[
+            (cbc, cbc.replace("io,\n            io,", "io,\n            ivec,")),
+            (cbc, cbc.replace("size_of_val(inout)", "size_of_val(key)")),
+            (cbc, cbc.replace("from_ref(key)", "from_ref(ivec)")),
+            ("/// `key.rounds` must be 9, 11 or 13.\n#[inline(always)]\nunsafe fn cbc_encrypt_asm(",
+             "/// `key.rounds` must be 9 or 11.\n#[inline(always)]\nunsafe fn cbc_encrypt_asm("),
+        ], changed=[
+            (cbc, cbc.replace("1,", "0,"), "(.r9, .imm32 0)"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.
@@ -864,7 +1075,6 @@ class CallDescTests(unittest.TestCase):
 
     def test_aarch64_inline_table(self):
         check = self.table("aarch64")
-        check("p384_montjmixadd.rs", "p384")
         jacobian, affine = 'inout("x1") p1.as_ptr() => _,', 'inout("x2") p2.as_ptr() => _,'
         check("p256_montjmixadd.rs", "p256", refused=[
             ("p3: &mut [u64; 12]", "p3: &[u64; 12]"),
@@ -982,6 +1192,27 @@ class CallDescTests(unittest.TestCase):
             ('in("rdi") powers.as_mut_ptr(),', 'in("rsi") powers.as_mut_ptr(),', "(.rsi, .refMut (bytes powers))"),
         ])
 
+        check("aes_ctr.rs", "xorCtr3", refused=[
+            ("fn xor_ctr3(data: &mut [[u8; 16]; 3]", "fn xor_ctr3(data: &[[u8; 16]; 3]"),
+            ("let counter = u128::from_ne_bytes(*counter);", "let counter = u128::from_be_bytes(*counter);"),
+            # The number of round keys goes with their address.
+            ("inout(\"rcx\") round_keys.len() => _,", "inout(\"rcx\") round_keys.len().wrapping_sub(2) => _,"),
+            ("(counter >> 64) as u64", "(counter >> 32) as u64"),
+        ], changed=[
+            ('in("rax") counter as u64', 'in("r9") counter as u64',
+             "(.r9, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64))"),
+        ])
+
+        check("aes.rs", "aes128Encrypt", refused=[
+            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_be_bytes(*block);"),
+            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_ne_bytes(*out);"),
+            ("(block >> 64) as u64", "(block >> 32) as u64"),
+        ], changed=[
+            ('in("rax") block as u64', 'in("r8") block as u64',
+             "(.r8, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
+        ])
+
         check("cpu.rs", "compare16", refused=[
             ("b: &[u8; 16]) -> usize", "b: &[u8; 16]) -> u64"),
             ("a: &[u8; 16], b: &[u8; 16]) -> usize", "a: &[u8; 32], b: &[u8; 32]) -> usize"),
@@ -997,9 +1228,13 @@ class CallDescTests(unittest.TestCase):
             ("diff as usize", "(diff >> 1) as usize"),
             ("options(pure, nomem, nostack)", "options(pure, readonly, nostack)"),
             ("options(pure, nomem, nostack)", "options(pure, nomem, nostack, preserves_flags)"),
+            # Kraken's rule for a block says that it uses no memory and keeps every vector register.
+            ("options(pure, nomem, nostack)", "options()"),
+            ("options(pure, nomem, nostack)", "options(pure, nomem)"),
+            ('in("rdx") b as u64,', 'in("rdx") b as u64,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16))),
         ], changed=[
             ('in("rdx") b as u64,\n            in("r8") (b >> 64) as u64,',
-             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
+             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, (BitVec.fromLEBytes (bytes b)).setWidth 64)"),
             ('in("r8") (b >> 64) as u64,', 'inout("r8") (b >> 64) as u64 => _,', "clobbers := [.r8, .rax, .rcx]"),
         ])
 
@@ -1216,7 +1451,7 @@ class VpaesKeyTests(unittest.TestCase):
             self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
 
     def test_its_module(self):
-        method = "    pub(crate) fn key_len(&self)"
+        method = "    pub(crate) fn ctr32(&self"
         for made in (
                 "fn zero() -> Self { Self { rd_key: [0; 60], rounds: 9 } }",
                 "fn zero() -> VpaesDecKey { unsafe { core::mem::zeroed() } }",
@@ -1341,7 +1576,7 @@ class ReleaseWordTests(unittest.TestCase):
                 alignment.__globals__["rust"] = {**sources, module: sources[module].replace(old, new)}.__getitem__
                 definition()
         alignment.__globals__["rust"] = real
-        closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
+        closure = self.script["vg_closure"](["vg::vg_ec_p384_public_key::vg_ec_p384_public_key"])
         [table] = {static for statics in closure.values() for _, static, _ in statics}
         self.assertEqual(alignment(table), 64)
 

@@ -21,8 +21,8 @@ ring = { package = "rind-ring", version = "0.17" }
 Every ring feature is accepted. As in ring, `alloc` gates RSA, `std` the
 errors' `std::error::Error` impls, and `wasm32_unknown_unknown_js` the
 browser's random source (see [WebAssembly](#webassembly)); the rest change
-nothing. Like ring, it builds without `std`, but always needs a global
-allocator, as rind does, even without `alloc`.
+nothing. Like ring, it builds without `std`, and needs a global allocator
+only with `alloc`.
 
 ## Patch a whole tree
 
@@ -113,7 +113,7 @@ too, fails to build:
 rind-ring builds for `wasm32-wasip2`, where CI runs its tests under wasmtime,
 and for `wasm32-unknown-unknown`, the browser, where its
 `wasm32_unknown_unknown_js` feature takes the JavaScript random source, as
-ring's does, and CI runs ring's own tests in Node. Neither needs the C compiler targeting wasm that ring needs.
+ring's does, and CI runs its browser tests in Node. Neither needs the C compiler targeting wasm that ring needs.
 rind's constant-time checks do not cover wasm; [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) says why.
 
 License: Apache-2.0 OR ISC OR MIT-0

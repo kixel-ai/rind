@@ -51,4 +51,4 @@ Eight local reservation tests pass, including release and timer cleanup against 
 
 ## Related
 
-- [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - runs admin/bench-report collect on nixos
+- [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - runs admin/bench-report collect on nixos

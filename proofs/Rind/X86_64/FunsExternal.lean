@@ -104,6 +104,17 @@ opaque low.entry.Entry.assert_secret_held : Result Unit
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
 
+opaque low.x86_64.cpu.HaveAdxForVg.check
+  : Result (Option low.x86_64.cpu.HaveAdxForVg)
+
+opaque low.x86_64.cpu.HaveIfmaForCurves.check
+  : Result (Option low.x86_64.cpu.HaveIfmaForCurves)
+
+opaque low.x86_64.cpu.HaveAvx512ForVgMlKem.check
+  : Result (Option low.x86_64.cpu.HaveAvx512ForVgMlKem)
+
+opaque low.x86_64.cpu.HaveAvx.check : Result (Option low.x86_64.cpu.HaveAvx)
+
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveSha256.check : Result (Option low.x86_64.cpu.HaveSha256)

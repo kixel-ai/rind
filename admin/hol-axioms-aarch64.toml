@@ -757,12 +757,12 @@ theorem = "P384_MONTJADD_ALT_SUBROUTINE_CORRECT"
 core = "P384_MONTJADD_ALT_CORRECT"
 
 [[axiom]]
-name = "p384_montjmixadd_unequal_spec_generated"
+name = "p384_montjmixadd_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
 file = "arm/proofs/p384_montjmixadd_alt.ml"
-theorem = "P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
-core = "P384_MONTJMIXADD_ALT_CORRECT"
+theorem = "P384_MONTJMIXADD_ALT_STRONG_SUBROUTINE_LEMMA"
+core = "P384_MONTJMIXADD_ALT_STRONG_CORRECT"
 
 [[vocab]]
 shape = "(group_mul p384_group ?0 ?1)"

@@ -16,24 +16,29 @@ open rind.x86_64.setup rind.x86_64.kdf rind.x86_64.curves rind.x86_64.mlkem
 
 namespace rind.x86_64.setup
 
-theorem recipient_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
-    (sk : high.hpke.PrivateKey) (wire info : Slice U8) :
+private theorem recipient_panic_free_typed (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
+    (sk : high.hpke.PrivateKey) (enc : high.hpke.EncapsulatedKey) (wire info : Slice U8)
+    (hkem : sk.public.kem.id = enc.kem.id)
+    (henc : high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = ok wire) :
     (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
-        {holds : List Byte → kdf.aead.Key → Prop},
-      RunsHmac k.hkdf → HpkeAead aead.algorithm holds → info.length ≤ 2 ^ 56 →
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+      RunsHmac k.hkdf → HpkeAead aead.cipher holds → info.length ≤ 2 ^ 56 →
       high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
         ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
-      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk wire info) ∧
-      PanicFree (high.hpke.Exporter.recipient k sk wire info)) ∧
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk enc info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk enc info)) ∧
     (∀ (aead : high.hpke.Aead) (e : error.Error),
       high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e) →
-      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk wire info) ∧
-      PanicFree (high.hpke.Exporter.recipient k sk wire info)) ∧
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk enc info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk enc info)) ∧
     (∀ (aead : high.hpke.Aead),
       high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div →
-      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk wire info) ∧
-      PanicFree (high.hpke.Exporter.recipient k sk wire info)) := by
-  obtain ⟨base, exportOnly, reject, diverge⟩ := recipient_result he k sk wire info
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk enc info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk enc info)) := by
+  change ok enc.enc = ok wire at henc
+  have hwire : enc.enc = wire := Result.ok_injective henc
+  subst wire
+  obtain ⟨base, exportOnly, reject, diverge⟩ := recipient_result he k sk enc info hkem
   refine ⟨fun a _ _ _ hr ha hi hk =>
     ⟨.of_spec (base a hr ha hi hk), .of_spec (exportOnly hr hi hk)⟩, ?_, ?_⟩
   · intro a e hk
@@ -43,6 +48,26 @@ theorem recipient_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e) (k 
   · intro a hk
     obtain ⟨hb, hx⟩ := diverge a hk
     exact ⟨.of_dspec hb, .of_dspec hx⟩
+
+theorem recipient_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
+    (sk : high.hpke.PrivateKey) (wire info : Slice U8) :
+    (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
+        {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+      RunsHmac k.hkdf → HpkeAead aead.cipher holds → info.length ≤ 2 ^ 56 →
+      high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk ⟨sk.public.kem, wire⟩ info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk ⟨sk.public.kem, wire⟩ info)) ∧
+    (∀ (aead : high.hpke.Aead) (e : error.Error),
+      high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e) →
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk ⟨sk.public.kem, wire⟩ info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk ⟨sk.public.kem, wire⟩ info)) ∧
+    (∀ (aead : high.hpke.Aead),
+      high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div →
+      PanicFree (high.hpke.Recipient.new ⟨k, aead⟩ sk ⟨sk.public.kem, wire⟩ info) ∧
+      PanicFree (high.hpke.Exporter.recipient k sk ⟨sk.public.kem, wire⟩ info)) := by
+  exact recipient_panic_free_typed he k sk ⟨sk.public.kem, wire⟩ wire info rfl
+    (pq_ciphertext sk.public.kem wire).2
 
 end rind.x86_64.setup
 
@@ -55,30 +80,44 @@ public setup calls are covered for every wire value, including failures to
 parse it and divergent rejection sampling. -/
 def RecipientSafe (sk : high.hpke.PrivateKey) (wire : Slice U8) : Prop :=
   PanicFree (high.hpke.PrivateKey.decapsulate sk wire) ∧
-  ∀ (k : high.hpke.Kdf) (a : high.hpke.Aead) (info : Slice U8) {holds : List Byte → kdf.aead.Key → Prop},
-    RunsHmac k.hkdf → HpkeAead a.algorithm holds → info.length ≤ 2 ^ 56 →
-    PanicFree (high.hpke.Recipient.new ⟨k, a⟩ sk wire info) ∧
-    PanicFree (high.hpke.Exporter.recipient k sk wire info)
+  ∀ (enc : high.hpke.EncapsulatedKey)
+    (henc : high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = ok wire)
+    (k : high.hpke.Kdf) (a : high.hpke.Aead) (info : Slice U8) {holds : List Byte → kdf.high.hpke.AeadKey → Prop},
+    RunsHmac k.hkdf → HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 →
+    PanicFree (high.hpke.Recipient.new ⟨k, a⟩ sk enc info) ∧
+    PanicFree (high.hpke.Exporter.recipient k sk enc info)
 
 private theorem setup_ok {sk : high.hpke.PrivateKey} {sh : high.hpke.SharedSecret} {ss : List Byte}
     (h : Runs) (hr : high.hpke.PrivateKey.decapsulate sk b = ok (.Ok sh)) (hs : SharedSecretOf kem ss sh) :
     RecipientSafe sk b := by
   refine ⟨by rw [hr]; intro e; simp, ?_⟩
-  intro k a info holds hk ha hi
-  exact (recipient_panic_free h.1 k sk b info).1 a (kem := kem) (ss := ss) hk ha hi
-    (by rw [hr, WP.spec_ok]; exact ⟨sh, rfl, hs⟩)
+  intro enc henc k a info holds hk ha hi
+  by_cases hkem : sk.public.kem.id = enc.kem.id
+  · exact (recipient_panic_free_typed h.1 k sk enc b info hkem henc).1 a (kem := kem) (ss := ss) hk ha hi
+      (by rw [hr, WP.spec_ok]; exact ⟨sh, rfl, hs⟩)
+  · obtain ⟨hr, he⟩ := recipient_mismatch h.1 ⟨k, a⟩ sk enc info hkem
+    rw [hr, he]
+    exact ⟨fun _ => by simp, fun _ => by simp⟩
 
 private theorem setup_err {sk : high.hpke.PrivateKey} {e : error.Error} (h : Runs)
     (hr : high.hpke.PrivateKey.decapsulate sk b = ok (.Err e)) : RecipientSafe sk b := by
   refine ⟨by rw [hr]; intro e; simp, ?_⟩
-  intro k a info _ _ _ _
-  exact (recipient_panic_free h.1 k sk b info).2.1 a e hr
+  intro enc henc k a info _ _ _ _
+  by_cases hkem : sk.public.kem.id = enc.kem.id
+  · exact (recipient_panic_free_typed h.1 k sk enc b info hkem henc).2.1 a e hr
+  · obtain ⟨hr', he⟩ := recipient_mismatch h.1 ⟨k, a⟩ sk enc info hkem
+    rw [hr', he]
+    exact ⟨fun _ => by simp, fun _ => by simp⟩
 
 private theorem setup_div {sk : high.hpke.PrivateKey} (h : Runs)
     (hd : high.hpke.PrivateKey.decapsulate sk b ⦃ _ => False ⦄div) : RecipientSafe sk b := by
   refine ⟨.of_dspec hd, ?_⟩
-  intro k a info _ _ _ _
-  exact (recipient_panic_free h.1 k sk b info).2.2 a hd
+  intro enc henc k a info _ _ _ _
+  by_cases hkem : sk.public.kem.id = enc.kem.id
+  · exact (recipient_panic_free_typed h.1 k sk enc b info hkem henc).2.2 a hd
+  · obtain ⟨hr, he⟩ := recipient_mismatch h.1 ⟨k, a⟩ sk enc info hkem
+    rw [hr, he]
+    exact ⟨fun _ => by simp, fun _ => by simp⟩
 
 section Agreement
 
@@ -168,6 +207,159 @@ end Agreement
 open Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
 open MlKemCoding MlKemLayout MlKemSample MlKemKem MlKemDecapKey MlKemApi
 open scoped Spec.Notations
+open XWingApi rind.spec.xwing XWing
+
+private theorem encapsulated_parse_mlkem512_total (b : Slice U8) :
+    high.hpke.EncapsulatedKey.parse_mlkem512 b ⦃ r =>
+      (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+  unfold high.hpke.EncapsulatedKey.parse_mlkem512
+  apply WP.spec_bind (ciphertext_new_spec .ML_KEM_512 b)
+  intro x hx
+  split at hx
+  · obtain ⟨c, hxc, _⟩ := hx
+    rw [hxc]
+    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_mlkem512.closure.Insts.CoreOpsFunctionFnOnceTupleCiphertextMlKem512DecapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842EncapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842CiphertextMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842SharedSecretArrayU864Enc.call_once,
+      high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
+    run_try
+    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+  · cases x with
+    | Err e =>
+      simp only [core.result.Result.map, core.result.Result.map_err,
+        high.hpke.EncapsulatedKey.parse_mlkem512.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once, core.convert.FromSame.from, bind_ok]
+      run_try
+      exact (WP.spec_ok _).2 (Or.inl ⟨.KeyRejected .WrongLength, rfl⟩)
+    | Ok c => simp_all
+
+private theorem encapsulated_parse_mlkem768_total (b : Slice U8) :
+    high.hpke.EncapsulatedKey.parse_mlkem768 b ⦃ r =>
+      (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+  unfold high.hpke.EncapsulatedKey.parse_mlkem768
+  apply WP.spec_bind (ciphertext_new_spec .ML_KEM_768 b)
+  intro x hx
+  split at hx
+  · obtain ⟨c, hxc, _⟩ := hx
+    rw [hxc]
+    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_mlkem768.closure.Insts.CoreOpsFunctionFnOnceTupleCiphertextMlKem768DecapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843EncapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843CiphertextMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843SharedSecretArrayU864Enc.call_once,
+      high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
+    run_try
+    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+  · cases x with
+    | Err e =>
+      simp only [core.result.Result.map, core.result.Result.map_err,
+        high.hpke.EncapsulatedKey.parse_mlkem768.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once, core.convert.FromSame.from, bind_ok]
+      run_try
+      exact (WP.spec_ok _).2 (Or.inl ⟨.KeyRejected .WrongLength, rfl⟩)
+    | Ok c => simp_all
+
+private theorem encapsulated_parse_mlkem1024_total (b : Slice U8) :
+    high.hpke.EncapsulatedKey.parse_mlkem1024 b ⦃ r =>
+      (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+  unfold high.hpke.EncapsulatedKey.parse_mlkem1024
+  apply WP.spec_bind (ciphertext_new_spec .ML_KEM_1024 b)
+  intro x hx
+  split at hx
+  · obtain ⟨c, hxc, _⟩ := hx
+    rw [hxc]
+    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_mlkem1024.closure.Insts.CoreOpsFunctionFnOnceTupleCiphertextMlKem1024DecapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844EncapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844CiphertextMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844SharedSecretArrayU864Enc.call_once,
+      high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
+    run_try
+    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+  · cases x with
+    | Err e =>
+      simp only [core.result.Result.map, core.result.Result.map_err,
+        high.hpke.EncapsulatedKey.parse_mlkem1024.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once, core.convert.FromSame.from, bind_ok]
+      run_try
+      exact (WP.spec_ok _).2 (Or.inl ⟨.KeyRejected .WrongLength, rfl⟩)
+    | Ok c => simp_all
+
+private theorem encapsulated_parse_xwing_total (b : Slice U8) :
+    high.hpke.EncapsulatedKey.parse_xwing b ⦃ r =>
+      (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+  unfold high.hpke.EncapsulatedKey.parse_xwing
+  apply WP.spec_bind (ciphertext_new b)
+  intro x hx
+  split at hx
+  · obtain ⟨c, hxc, _⟩ := hx
+    rw [hxc]
+    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_xwing.closure.Insts.CoreOpsFunctionFnOnceTupleCiphertextXWingDecapKeyEncapKeyCiphertextSharedSecretArrayU832Enc.call_once,
+      high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
+    run_try
+    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+  · cases x with
+    | Err e =>
+      simp only [core.result.Result.map, core.result.Result.map_err,
+        high.hpke.EncapsulatedKey.parse_xwing.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
+        core.convert.FromSame.from, bind_ok]
+      run_try
+      exact (WP.spec_ok _).2 (Or.inl ⟨.KeyRejected .WrongLength, rfl⟩)
+    | Ok c => simp_all
+
+private theorem encapsulated_parse_dh_total (h : Runs) (held : Held) (d : high.hpke.DhKem) (b : Slice U8) :
+    high.hpke.EncapsulatedKey.parse_dh d b ⦃ r =>
+      (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+  unfold high.hpke.EncapsulatedKey.parse_dh
+  apply WP.spec_bind (public_parse_total h held d.agreement b)
+  intro x hx
+  cases x with
+  | Err e =>
+    simp only [core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+    exact Or.inl ⟨e, rfl⟩
+  | Ok pk =>
+    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_dh.closure.Insts.CoreOpsFunctionFnOnceTuplePublicKeyEnc.call_once,
+      high.hpke.Enc.new, core.convert.IntoFrom.into,
+      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
+    run_try
+    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+
+private theorem finish_encapsulated_from_bytes (kem : high.hpke.Kem) (b : Slice U8)
+    (h : encapsulatedParse kem b ⦃ r =>
+      (∃ e, r = .Err e) ∨ r = .Ok b ⦄) :
+    high.hpke.EncapsulatedKey.from_bytes kem b ⦃ r =>
+      (∃ e, r = .Err e) ∨ r = .Ok ⟨kem, b⟩ ⦄ := by
+  refine WP.spec_mono (encapsulated_from_bytes (kem := kem) (b := b) (P := fun r =>
+    (∃ e, r = .Err e) ∨ r = .Ok b) h) ?_
+  rintro r ⟨x, hx, rfl⟩
+  cases x with
+  | Err e => exact Or.inl ⟨e, rfl⟩
+  | Ok enc =>
+    rcases hx with ⟨e, he⟩ | henc
+    · simp at he
+    · right
+      have : enc = b := by simpa using henc
+      simp [wrapEncapsulated, this]
+
+private theorem encapsulated_from_bytes_total (h : Runs) (held : Held) (kem : high.hpke.Kem) (b : Slice U8) :
+    high.hpke.EncapsulatedKey.from_bytes kem b ⦃ r =>
+      (∃ e, r = .Err e) ∨ r = .Ok ⟨kem, b⟩ ⦄ := by
+  cases hk : kem.kind with
+  | Dh d =>
+    exact finish_encapsulated_from_bytes kem b (by
+      simpa [encapsulatedParse, hk] using encapsulated_parse_dh_total h held d b)
+  | MlKem512 =>
+    exact finish_encapsulated_from_bytes kem b (by
+      simpa [encapsulatedParse, hk] using encapsulated_parse_mlkem512_total b)
+  | MlKem768 =>
+    exact finish_encapsulated_from_bytes kem b (by
+      simpa [encapsulatedParse, hk] using encapsulated_parse_mlkem768_total b)
+  | MlKem1024 =>
+    exact finish_encapsulated_from_bytes kem b (by
+      simpa [encapsulatedParse, hk] using encapsulated_parse_mlkem1024_total b)
+  | XWing =>
+    exact finish_encapsulated_from_bytes kem b (by
+      simpa [encapsulatedParse, hk] using encapsulated_parse_xwing_total b)
+
+/-- The hostile-input constructor either rejects the wire bytes or returns the
+selected KEM paired with exactly those bytes. -/
+theorem encapsulated_from_bytes_panic_free (h : Runs) (held : Held)
+    (kem : high.hpke.Kem) (b : Slice U8) :
+    PanicFree (high.hpke.EncapsulatedKey.from_bytes kem b) :=
+  .of_spec (encapsulated_from_bytes_total h held kem b)
 
 variable {recipient : high.hpke.Decap}
 
@@ -247,7 +439,7 @@ namespace rind.x86_64.kdf
 theorem recipient_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
+    (hc : Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) s.sealing.key enc dec limit)
     [Decidable (limit aad.length)] :
     PanicFree (high.hpke.Recipient.open_in_place s aad buf) :=
   .of_spec (recipient_open_spec he held s key aad buf hc)

@@ -59,8 +59,8 @@ gives the accumulator over those blocks and the new ones, which
 `vgAccumulate_eq` equates to `padBlocks`, so each call keeps `Streaming`.
 
 The closed SysV rule `sysv_x86_64_call.vgpoly1305` assumes each wrapper passes the
-routine the state's 128 bytes as `poly1305_update_state` lays them out and
-the blocks' bytes, and reads back the accumulator's 24 bytes. The specs take
+routine the state's 16 words, `h` and the clamped `r` first, and
+the blocks' bytes, and reads back the accumulator's three words. The specs take
 VG's checked executions as `PolyRuns`, which `VgPoly1305Audit` supplies, and
 that the CPU checks return (`PolyChecks`).
 -/
@@ -219,7 +219,7 @@ theorem update_ifma_spec (runs : PolyRuns) (t : low.x86_64.cpu.HaveIfmaForVgPoly
     (hh : hv h = padBlocks (wv r) 0 head) (hb : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.poly1305.update_ifma t h r whole blocks ⦃ h' =>
       Acc (wv r) h' (head ++ bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  apply WP.spec_mono (vg_poly1305_update_ifma_ffi runs.update_ifma t h r whole blocks
+  apply WP.spec_mono (vg_poly1305_update_ifma_ffi runs.update_ifma t h r whole blocks hb
     (sysv_x86_64_call.vgpoly1305 (.poly1305_update_ifma t h r whole blocks hb)))
   rintro h' ⟨p, d, m, m', n, hn, hst, hd, hout, post⟩
   rw [hw] at post
@@ -232,7 +232,7 @@ theorem update_avx2_spec (runs : PolyRuns) (t : low.x86_64.cpu.HaveAvx2) (whole 
     (hh : hv h = padBlocks (wv r) 0 head) (hb : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.poly1305.update_avx2 t h r whole blocks ⦃ h' =>
       Acc (wv r) h' (head ++ bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  apply WP.spec_mono (vg_poly1305_update_avx2_ffi runs.update_avx2 t h r whole blocks
+  apply WP.spec_mono (vg_poly1305_update_avx2_ffi runs.update_avx2 t h r whole blocks hb
     (sysv_x86_64_call.vgpoly1305 (.poly1305_update_avx2 t h r whole blocks hb)))
   rintro h' ⟨p, d, m, m', n, hn, hst, hd, hout, post⟩
   rw [hw] at post

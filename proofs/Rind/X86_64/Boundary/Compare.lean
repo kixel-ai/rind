@@ -1,16 +1,16 @@
 module
 import all Rind.X86_64.Abi.Compare
-import Rind.X86_64.Boundary
-import all Rind.X86_64.CompareAsm
-import Rind.X86_64.SysVProof
+import all Rind.X86_64.CtEqualBindings
+import Rind.X86_64.Kraken.Boundary
 
-theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.CompareLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.compare_possible {c : rind.x86_64.kraken.Block} :
+    rind.x86_64.CompareLinked c → c.Possible := by
+  have ok : Rind.X86_64.Ground.links "" rind.x86_64.kraken.Compare.code = true := by decide +kernel
+  rintro ⟨⟩; exact rind.x86_64.kraken.Block.possible (by simp [rind.x86_64.compare16Call]) ok
 
 -- Comparing 16 bytes, all in registers, has one trace.
-theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
-    (registered_program% "rind::low::x86_64::cpu::ct_compare_16") := ct_compare_16_correct.2.1
+theorem rind.x86_64.compare.ct_compare_16_timed : kraken.Block.Timed kraken.Compare.code FixedPre fun _ _ => True :=
+  ⟨_, _, ct_compare_16_binds, Rind.X86_64.Ground.ct_compare_16_oblivious⟩
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.compare using rind.x86_64.compare_possible
-  timed [rind.x86_64.compare.ct_compare_16_constant_time]
+  timed [rind.x86_64.compare.ct_compare_16_timed]

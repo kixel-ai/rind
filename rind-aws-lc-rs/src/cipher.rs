@@ -6,6 +6,8 @@
 
 use core::fmt;
 
+use rind::cipher::{Aes128, Aes192, Aes256, CtrNonce};
+
 use crate::error::Unspecified;
 use crate::hkdf;
 use crate::iv::{FixedLength, IV_LEN_128_BIT};
@@ -61,14 +63,6 @@ impl Algorithm {
     /// The length of a block, in bytes.
     pub const fn block_len(&self) -> usize {
         AES_BLOCK_LEN
-    }
-
-    fn rind(&self) -> &'static rind::cipher::Algorithm {
-        match self.id {
-            AlgorithmId::Aes128 => &rind::cipher::AES_128,
-            AlgorithmId::Aes192 => &rind::cipher::AES_192,
-            AlgorithmId::Aes256 => &rind::cipher::AES_256,
-        }
     }
 }
 
@@ -255,20 +249,181 @@ impl TryInto<private::SymmetricCipherKey> for UnboundCipherKey {
     }
 }
 
+enum CbcEncrypting {
+    Aes128(rind::cipher::AesCbcEncryptingKey<Aes128>),
+    Aes192(rind::cipher::AesCbcEncryptingKey<Aes192>),
+    Aes256(rind::cipher::AesCbcEncryptingKey<Aes256>),
+}
+impl CbcEncrypting {
+    fn padded_encrypt<InOut>(
+        &self,
+        iv: rind::cipher::CbcIv,
+        in_out: &mut InOut,
+    ) -> Result<(), rind::Error>
+    where
+        InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
+    {
+        match self {
+            Self::Aes128(k) => k.encrypt(iv, in_out),
+            Self::Aes192(k) => k.encrypt(iv, in_out),
+            Self::Aes256(k) => k.encrypt(iv, in_out),
+        }
+    }
+    fn encrypt(&self, iv: [u8; 16], in_out: &mut [u8]) -> Result<(), rind::Error> {
+        match self {
+            Self::Aes128(k) => {
+                k.encrypt_blocks(rind::cipher::CbcIv::assume_unpredictable(iv), in_out)
+            }
+            Self::Aes192(k) => {
+                k.encrypt_blocks(rind::cipher::CbcIv::assume_unpredictable(iv), in_out)
+            }
+            Self::Aes256(k) => {
+                k.encrypt_blocks(rind::cipher::CbcIv::assume_unpredictable(iv), in_out)
+            }
+        }
+    }
+}
+enum CtrEncrypting {
+    Aes128(rind::cipher::AesCtr<Aes128, 128>),
+    Aes192(rind::cipher::AesCtr<Aes192, 128>),
+    Aes256(rind::cipher::AesCtr<Aes256, 128>),
+}
+
+fn apply_ctr_wrapping<A: rind::cipher::Algorithm>(
+    key: &rind::cipher::AesCtr<A, 128>,
+    iv: [u8; 16],
+    in_out: &mut [u8],
+) -> Result<(), rind::Error> {
+    let counter = u128::from_be_bytes(iv);
+    let blocks = in_out.len().div_ceil(16) as u128;
+    if blocks.saturating_sub(1) <= u128::MAX.saturating_sub(counter) {
+        return key.apply_keystream(CtrNonce::assume_unique_for_key(iv), in_out);
+    }
+    let available = counter.wrapping_neg();
+    let first_len = in_out
+        .len()
+        .min(usize::try_from(available.saturating_mul(16)).unwrap_or(usize::MAX));
+    let (first, rest) = in_out.split_at_mut(first_len);
+    key.apply_keystream(CtrNonce::assume_unique_for_key(iv), first)?;
+    if !rest.is_empty() {
+        key.apply_keystream(CtrNonce::assume_unique_for_key([0; 16]), rest)?;
+    }
+    Ok(())
+}
+
+impl CtrEncrypting {
+    fn apply(&self, iv: [u8; 16], in_out: &mut [u8]) -> Result<(), rind::Error> {
+        match self {
+            Self::Aes128(k) => apply_ctr_wrapping(k, iv, in_out),
+            Self::Aes192(k) => apply_ctr_wrapping(k, iv, in_out),
+            Self::Aes256(k) => apply_ctr_wrapping(k, iv, in_out),
+        }
+    }
+}
+
+enum CbcDecrypting {
+    Aes128(rind::cipher::AesCbcDecryptingKey<Aes128>),
+    Aes192(rind::cipher::AesCbcDecryptingKey<Aes192>),
+    Aes256(rind::cipher::AesCbcDecryptingKey<Aes256>),
+}
+impl CbcDecrypting {
+    fn padded_decrypt<'a>(
+        &self,
+        iv: &[u8; 16],
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], rind::Error> {
+        match self {
+            Self::Aes128(k) => k.decrypt(iv, in_out),
+            Self::Aes192(k) => k.decrypt(iv, in_out),
+            Self::Aes256(k) => k.decrypt(iv, in_out),
+        }
+    }
+    fn decrypt(&self, iv: &[u8; 16], in_out: &mut [u8]) -> Result<(), rind::Error> {
+        match self {
+            Self::Aes128(k) => k.decrypt_blocks(iv, in_out),
+            Self::Aes192(k) => k.decrypt_blocks(iv, in_out),
+            Self::Aes256(k) => k.decrypt_blocks(iv, in_out),
+        }
+    }
+}
+enum CtrDecrypting {
+    Aes128(rind::cipher::AesCtr<Aes128, 128>),
+    Aes192(rind::cipher::AesCtr<Aes192, 128>),
+    Aes256(rind::cipher::AesCtr<Aes256, 128>),
+}
+impl CtrDecrypting {
+    fn apply(&self, iv: [u8; 16], in_out: &mut [u8]) -> Result<(), rind::Error> {
+        match self {
+            Self::Aes128(k) => apply_ctr_wrapping(k, iv, in_out),
+            Self::Aes192(k) => apply_ctr_wrapping(k, iv, in_out),
+            Self::Aes256(k) => apply_ctr_wrapping(k, iv, in_out),
+        }
+    }
+}
+
+fn cbc_encrypting(key: &UnboundCipherKey) -> CbcEncrypting {
+    match key.algorithm.id {
+        AlgorithmId::Aes128 => CbcEncrypting::Aes128(rind::cipher::AesCbcEncryptingKey::new(
+            key.bytes().try_into().expect("validated AES-128 key"),
+        )),
+        AlgorithmId::Aes192 => CbcEncrypting::Aes192(rind::cipher::AesCbcEncryptingKey::new(
+            key.bytes().try_into().expect("validated AES-192 key"),
+        )),
+        AlgorithmId::Aes256 => CbcEncrypting::Aes256(rind::cipher::AesCbcEncryptingKey::new(
+            key.bytes().try_into().expect("validated AES-256 key"),
+        )),
+    }
+}
+fn ctr_encrypting(key: &UnboundCipherKey) -> CtrEncrypting {
+    match key.algorithm.id {
+        AlgorithmId::Aes128 => CtrEncrypting::Aes128(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-128 key"),
+        )),
+        AlgorithmId::Aes192 => CtrEncrypting::Aes192(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-192 key"),
+        )),
+        AlgorithmId::Aes256 => CtrEncrypting::Aes256(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-256 key"),
+        )),
+    }
+}
+fn cbc_decrypting(key: &UnboundCipherKey) -> CbcDecrypting {
+    match key.algorithm.id {
+        AlgorithmId::Aes128 => CbcDecrypting::Aes128(rind::cipher::AesCbcDecryptingKey::new(
+            key.bytes().try_into().expect("validated AES-128 key"),
+        )),
+        AlgorithmId::Aes192 => CbcDecrypting::Aes192(rind::cipher::AesCbcDecryptingKey::new(
+            key.bytes().try_into().expect("validated AES-192 key"),
+        )),
+        AlgorithmId::Aes256 => CbcDecrypting::Aes256(rind::cipher::AesCbcDecryptingKey::new(
+            key.bytes().try_into().expect("validated AES-256 key"),
+        )),
+    }
+}
+fn ctr_decrypting(key: &UnboundCipherKey) -> CtrDecrypting {
+    match key.algorithm.id {
+        AlgorithmId::Aes128 => CtrDecrypting::Aes128(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-128 key"),
+        )),
+        AlgorithmId::Aes192 => CtrDecrypting::Aes192(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-192 key"),
+        )),
+        AlgorithmId::Aes256 => CtrDecrypting::Aes256(rind::cipher::AesCtr::new(
+            key.bytes().try_into().expect("validated AES-256 key"),
+        )),
+    }
+}
+
 enum Encrypting {
-    Cbc(rind::cipher::AesCbcEncryptingKey),
-    Ctr(rind::cipher::AesCtr),
+    Cbc(CbcEncrypting),
+    Ctr(CtrEncrypting),
 }
 
 impl Encrypting {
     fn new(key: &UnboundCipherKey, mode: OperatingMode) -> Result<Self, Unspecified> {
-        let algorithm = key.algorithm.rind();
         Ok(match mode {
-            OperatingMode::CBC => Self::Cbc(
-                rind::cipher::AesCbcEncryptingKey::new(algorithm, key.bytes())
-                    .map_err(crate::error::unspecified)?,
-            ),
-            OperatingMode::CTR => Self::Ctr(ctr(key)?),
+            OperatingMode::CBC => Self::Cbc(cbc_encrypting(key)),
+            OperatingMode::CTR => Self::Ctr(ctr_encrypting(key)),
         })
     }
 
@@ -278,11 +433,6 @@ impl Encrypting {
             Self::Ctr(_) => OperatingMode::CTR,
         }
     }
-}
-
-fn ctr(key: &UnboundCipherKey) -> Result<rind::cipher::AesCtr, Unspecified> {
-    rind::cipher::AesCtr::new(key.algorithm.rind(), key.bytes(), 128)
-        .map_err(crate::error::unspecified)
 }
 
 /// A key that encrypts in CBC, without padding, or CTR mode; wiped on drop.
@@ -334,11 +484,9 @@ impl EncryptingKey {
         let iv = context.iv()?;
         match &self.key {
             Encrypting::Cbc(key) => key
-                .encrypt_blocks(rind::cipher::CbcIv::assume_unpredictable(*iv), in_out)
+                .encrypt(*iv, in_out)
                 .map_err(crate::error::unspecified)?,
-            Encrypting::Ctr(key) => key
-                .apply_keystream(iv, in_out)
-                .map_err(crate::error::unspecified)?,
+            Encrypting::Ctr(key) => key.apply(*iv, in_out).map_err(crate::error::unspecified)?,
         }
         Ok(context.into())
     }
@@ -354,19 +502,15 @@ impl fmt::Debug for EncryptingKey {
 }
 
 enum Decrypting {
-    Cbc(rind::cipher::AesCbcDecryptingKey),
-    Ctr(rind::cipher::AesCtr),
+    Cbc(CbcDecrypting),
+    Ctr(CtrDecrypting),
 }
 
 impl Decrypting {
     fn new(key: &UnboundCipherKey, mode: OperatingMode) -> Result<Self, Unspecified> {
-        let algorithm = key.algorithm.rind();
         Ok(match mode {
-            OperatingMode::CBC => Self::Cbc(
-                rind::cipher::AesCbcDecryptingKey::new(algorithm, key.bytes())
-                    .map_err(crate::error::unspecified)?,
-            ),
-            OperatingMode::CTR => Self::Ctr(ctr(key)?),
+            OperatingMode::CBC => Self::Cbc(cbc_decrypting(key)),
+            OperatingMode::CTR => Self::Ctr(ctr_decrypting(key)),
         })
     }
 
@@ -420,12 +564,8 @@ impl DecryptingKey {
     ) -> Result<&'in_out mut [u8], Unspecified> {
         let iv = context.iv()?;
         match &self.key {
-            Decrypting::Cbc(key) => key
-                .decrypt_blocks(iv, in_out)
-                .map_err(crate::error::unspecified)?,
-            Decrypting::Ctr(key) => key
-                .apply_keystream(iv, in_out)
-                .map_err(crate::error::unspecified)?,
+            Decrypting::Cbc(key) => key.decrypt(iv, in_out).map_err(crate::error::unspecified)?,
+            Decrypting::Ctr(key) => key.apply(*iv, in_out).map_err(crate::error::unspecified)?,
         }
         Ok(in_out)
     }
@@ -443,7 +583,7 @@ impl fmt::Debug for DecryptingKey {
 /// A key that pads with PKCS#7 and encrypts in CBC mode; wiped on drop.
 pub struct PaddedBlockEncryptingKey {
     algorithm: &'static Algorithm,
-    key: rind::cipher::AesCbcEncryptingKey,
+    key: CbcEncrypting,
 }
 
 impl PaddedBlockEncryptingKey {
@@ -451,8 +591,7 @@ impl PaddedBlockEncryptingKey {
     pub fn cbc_pkcs7(key: UnboundCipherKey) -> Result<Self, Unspecified> {
         Ok(Self {
             algorithm: key.algorithm,
-            key: rind::cipher::AesCbcEncryptingKey::new(key.algorithm.rind(), key.bytes())
-                .map_err(crate::error::unspecified)?,
+            key: cbc_encrypting(&key),
         })
     }
 
@@ -474,7 +613,7 @@ impl PaddedBlockEncryptingKey {
         let iv = rind::cipher::CbcIv::random().map_err(crate::error::unspecified)?;
         let context = EncryptionContext::Iv128((*iv.as_bytes()).into());
         self.key
-            .encrypt(iv, in_out)
+            .padded_encrypt(iv, in_out)
             .map_err(crate::error::unspecified)?;
         Ok(context.into())
     }
@@ -490,7 +629,7 @@ impl PaddedBlockEncryptingKey {
         InOut: AsMut<[u8]> + for<'in_out> Extend<&'in_out u8>,
     {
         self.key
-            .encrypt(
+            .padded_encrypt(
                 rind::cipher::CbcIv::assume_unpredictable(*context.iv()?),
                 in_out,
             )
@@ -512,7 +651,7 @@ impl fmt::Debug for PaddedBlockEncryptingKey {
 /// A key that decrypts in CBC mode and removes PKCS#7 padding; wiped on drop.
 pub struct PaddedBlockDecryptingKey {
     algorithm: &'static Algorithm,
-    key: rind::cipher::AesCbcDecryptingKey,
+    key: CbcDecrypting,
 }
 
 impl PaddedBlockDecryptingKey {
@@ -520,8 +659,7 @@ impl PaddedBlockDecryptingKey {
     pub fn cbc_pkcs7(key: UnboundCipherKey) -> Result<Self, Unspecified> {
         Ok(Self {
             algorithm: key.algorithm,
-            key: rind::cipher::AesCbcDecryptingKey::new(key.algorithm.rind(), key.bytes())
-                .map_err(crate::error::unspecified)?,
+            key: cbc_decrypting(&key),
         })
     }
 
@@ -543,7 +681,7 @@ impl PaddedBlockDecryptingKey {
         context: DecryptionContext,
     ) -> Result<&'in_out mut [u8], Unspecified> {
         self.key
-            .decrypt(context.iv()?, in_out)
+            .padded_decrypt(context.iv()?, in_out)
             .map_err(crate::error::unspecified)
     }
 }

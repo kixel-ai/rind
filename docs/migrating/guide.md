@@ -22,10 +22,12 @@ algorithm, move it to a compatible provider before upgrading.
 | Reusing a digest or HMAC context after `finish()` or `sign()` | These calls consume the context. Use `finish_reset()` or `sign_reset()` for another message. |
 | ECDSA `PublicKey::new` or `from_spki` with a borrowed algorithm | Pass a `&'static VerificationAlgorithm`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`. |
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
+| `rsa::EncryptingKey::encrypt(message, label)` and `rsa::DecryptingKey::decrypt(ciphertext, label)` with a `&[u8]` label | Pass `rsa::OaepLabel::EMPTY` for `b""`, or `rsa::OaepLabel::new(label)`. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
-| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, and HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519` are constants with no stable address. |
+| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
+| `rind` with `default-features = false`, for RSA, ML-KEM, X-Wing, HPKE, `rind::KeyPair`, `rind::Boxed`, `to_pkcs8`, or `to_spki` | Add `features = ["alloc"]`. Without it, rind needs no global allocator. `ml-dsa` turns it on. |
 | Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
 
 Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to
@@ -47,7 +49,7 @@ and Dart callers to a maintained provider for their algorithms.
 
 | aws-lc-rs | rind |
 |---|---|
-| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static` |
+| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static`, but for `aead` and `aead::quic`, whose keys take the algorithm as a type, such as `aead::Key<Aes128Gcm>` |
 | A `&dyn SecureRandom` argument | none: rind draws through getrandom, from the system's random source by default (see [rand](#rand)) |
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
@@ -96,10 +98,10 @@ and Dart callers to a maintained provider for their algorithms.
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly |
+| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly. For an `aead` or `aead::quic` key, `alg` is the key's type: `prk.expand(info, PhantomData::<aead::Key<Aes128Gcm>>)` |
 | `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs |
-| your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
-| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the corresponding AEAD, QUIC, HMAC, or HKDF algorithm reference |
+| your own `KeyType` | none: it is sealed, for an `aead` or `aead::quic` key's `PhantomData`, or an `hmac` or `hkdf` algorithm |
+| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the AEAD or QUIC key's `PhantomData`, or the HMAC or HKDF algorithm reference |
 | `Salt::from(okm)` | none |
 | `Salt::algorithm()`, `Okm::len()`, `Algorithm::hmac_algorithm()` | none |
 
@@ -128,27 +130,28 @@ secret or associated data. PBKDF2 stays, for formats that call for it.
 
 | aws-lc-rs | rind |
 |---|---|
-| `LessSafeKey::new(UnboundKey::new(&alg, key)?)` | `Key::new(&alg, key)?` |
+| `LessSafeKey::new(UnboundKey::new(&AES_128_GCM, key)?)` | `Key::<Aes128Gcm>::new(key)`, with `key: &[u8; 16]`, so it cannot fail. For a key that arrives as a slice, `key.try_into()?` checks its length |
+| An algorithm picked at run time | an enum of your own over the `Key<A>`s you support, so the program links no others, and code generic over `A: Algorithm` below it |
 | ring's `LessSafeKey::clone` | `Key::clone`, which copies the expanded key and wipes the copy on its own drop. aws-lc-rs's `LessSafeKey` has no `clone`, but RustCrypto's AEADs and ring's key do, and code built on them, such as `hpke`, clones keys: without it, the caller would keep the key's bytes to expand it again |
-| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
-| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, aad, in_out)`, with `aad: &[u8]` |
-| `seal_in_place_separate_tag`, `open_in_place` | the same, with `aad: &[u8]` |
-| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, aad, Tag::try_from(tag)?, ciphertext)` |
+| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes. Where the protocol keeps no number, `NonceCounter::new(&iv)` counts from zero: `next()?` gives each nonce once, then fails with `Error::MessageLimitReached` |
+| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, with `aad: &[&[u8]]`, whose parts are authenticated as if joined, so a header in pieces needs no buffer |
+| `seal_in_place_separate_tag` | the same, with `aad: &[&[u8]]` |
+| `open_in_place(nonce, aad, in_out)` | `open_in_place(&nonce, &[aad], in_out)`, with the received nonce's `&[u8; 12]`: only sealing takes a `Nonce`, since only sealing must not repeat one |
+| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(&nonce, &[aad], Tag::try_from(tag)?, ciphertext)` |
 | `open_within(nonce, aad, in_out, range)` | `open_in_place` on the ciphertext's subslice, which leaves the plaintext there rather than moving it to the front |
-| `Aad::from(aad)`, `Aad::empty()` | `aad`, `&[]` |
+| `Aad::from(aad)`, `Aad::empty()` | `&[aad]`, `&[]` |
 | `Nonce::assume_unique_for_key` | the same |
 | `Nonce::try_assume_unique_for_key`, `Nonce::from` | `assume_unique_for_key`, given a `[u8; 12]` |
 | `Tag`, ring's `Tag::try_from` | `Tag`, from `TryFrom<&[u8]>`, failing with `Error::WrongLength` |
-| `Algorithm::{key_len, tag_len, nonce_len}` | the same |
-| `algorithm()` on each key | `Key::algorithm()` returns `&'static Algorithm` |
-| `NONCE_LEN`, `MAX_TAG_LEN` | `key.algorithm().nonce_len()` and `key.algorithm().tag_len()` give the lengths for that key |
-| `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the same |
+| `Algorithm::key_len` | `A::KEY_LEN`, of the `Algorithm` trait, and `A::KeyBytes` is an array of that length |
+| `Algorithm::{tag_len, nonce_len}`, `NONCE_LEN`, `MAX_TAG_LEN` | none: every nonce is 12 bytes and every tag 16 |
+| `algorithm()` on each key | none: it is the key's type |
+| `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the types `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm`, `ChaCha20Poly1305` |
 | `AES_128_GCM_SIV`, `AES_256_GCM_SIV` | none; open an issue if needed |
-| none | `Sealer::new(&key, nonce, aad)?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
-| none | `gcm::Key::new(&cipher::AES_128, key, TagLength::Full)?`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, with an `Iv` for the nonce: `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV |
+| none | `Sealer::new(&key, nonce, &[aad])?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
+| none | `gcm::Key::<Aes128Gcm>::new(key, TagLength::Full)`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, sealing with an `Iv` for the nonce, `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV, and opening with the IV's `&[u8]` |
 | `RandomizedNonceKey::new(&AES_256_GCM, key)`, with 96-bit random nonces | `RandomizedNonceKey::new(&key)`, XChaCha20-Poly1305 with 192-bit random nonces, which never collide in practice |
-| `RandomizedNonceKey::{seal_in_place_append_tag, open_in_place}` | the same, with the nonce a `RandomNonce` |
-| `RandomizedNonceKey::seal_in_place_separate_tag` | none |
+| `RandomizedNonceKey::{seal_in_place_append_tag, seal_in_place_separate_tag, open_in_place}` | the same, sealing with `aad: &[&[u8]]` and returning a `RandomNonce`, whose `as_bytes()` opening takes. `RandomNonce::try_from` reads a received one, failing with `Error::WrongLength`, and `open_in_place_separate_tag` opens against a tag kept apart |
 | `TlsRecordSealingKey`, `TlsRecordOpeningKey`, `TlsProtocolId` | `Key`, since rind checks no nonce rules |
 | `open_separate_gather`, `seal_in_place_scatter`, `seal_out_of_place_scatter`, `prepare_nonce`, `SealingKeyPreparedNonce`, `OpeningKeyPreparedNonce`, `seal_in_place` (deprecated) | none |
 | `chacha20_poly1305_openssh::{SealingKey, OpeningKey, KEY_LEN, TAG_LEN}` | none: only SSH transports use it, and rind has no SSH consumer |
@@ -157,10 +160,10 @@ secret or associated data. PBKDF2 stays, for formats that call for it.
 
 | aws-lc-rs | rind |
 |---|---|
-| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::new(&alg, key)`, `prk.expand(info, &alg)` |
+| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::<Aes128Gcm>::new(key)`, which cannot fail, and `prk.expand(info, PhantomData::<HeaderProtectionKey<Aes128Gcm>>)` |
 | `new_mask(sample)?` | `mask(&sample)`, which takes a `[u8; SAMPLE_LEN]` and cannot fail |
 | `Sample`, `Algorithm::sample_len()` | `[u8; SAMPLE_LEN]`, `SAMPLE_LEN` |
-| `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the same |
+| `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the packet key's `A::KEY_LEN`, `Aes128Gcm`, `Aes256Gcm`, `ChaCha20Poly1305`: one type names both of a suite's keys |
 | `HeaderProtectionKey::algorithm()` | none |
 
 ## cipher
@@ -170,16 +173,17 @@ protocols with their own integrity protection need. ring has none.
 
 | aws-lc-rs | rind |
 |---|---|
-| `UnboundCipherKey::new(&AES_128, key)` and `EncryptingKey::ctr` or `DecryptingKey::ctr` | `AesCtr::new(&AES_128, key, 128)?`, whose last argument is how many of the counter block's rightmost bits count, as WebCrypto's `length` |
-| `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))`, `decrypt` | `apply_keystream(&iv, in_out)?`, with `iv` the `[u8; 16]` counter block |
-| `PaddedBlockEncryptingKey::cbc_pkcs7(key)` and `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))` | `AesCbcEncryptingKey::new(&AES_128, key)?` and `encrypt(CbcIv::assume_unpredictable(iv), in_out)?`, which refuses, as aws-lc-rs does, a buffer whose `extend` leaves `as_mut` short of whole blocks |
-| `PaddedBlockDecryptingKey::cbc_pkcs7(key)` and `decrypt(in_out, DecryptionContext::Iv128(iv))` | `AesCbcDecryptingKey::new(&AES_128, key)?` and `decrypt(&iv, in_out)?`, which clears `in_out` if the padding is malformed |
+| `UnboundCipherKey::new(&AES_128, key)` and `EncryptingKey::ctr` or `DecryptingKey::ctr` | `AesCtr::<Aes128, 128>::new(key)`, whose type argument fixes how many of the counter block's rightmost bits count |
+| `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))`, `decrypt` | `apply_keystream(CtrNonce::assume_unique_for_key(iv), in_out)?`, with `iv` the `[u8; 16]` counter block |
+| `PaddedBlockEncryptingKey::cbc_pkcs7(key)` and `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))` | `AesCbcEncryptingKey::<Aes128>::new(key)` and `encrypt(CbcIv::assume_unpredictable(iv), in_out)?`, which refuses, as aws-lc-rs does, a buffer whose `extend` leaves `as_mut` short of whole blocks |
+| `PaddedBlockDecryptingKey::cbc_pkcs7(key)` and `decrypt(in_out, DecryptionContext::Iv128(iv))` | `AesCbcDecryptingKey::<Aes128>::new(key)` and `decrypt(&iv, in_out)?`, which clears `in_out` if the padding is malformed |
 | `EncryptingKey::cbc`, `DecryptingKey::cbc`, unpadded | `encrypt_blocks(CbcIv::assume_unpredictable(iv), in_out)?` and `decrypt_blocks(&iv, in_out)?` on the keys above |
-| `AES_128`, `AES_192`, `AES_256` | the same |
+| `AES_128`, `AES_192`, `AES_256` | `Aes128`, `Aes192`, `Aes256` type markers |
 | `EncryptingKey::encrypt` and `PaddedBlockEncryptingKey::encrypt`, which pick a random IV | for CBC, `CbcIv::random()?`, read with `as_bytes` before encrypting; for CTR, pick the counter block with `rand::fill` |
-| `DES_EDE3_FOR_LEGACY_USE_ONLY` and the other DES, the ECB, CFB, and OFB modes, `StreamingEncryptingKey`, `StreamingDecryptingKey` | none; open an issue if needed |
-| none | `Aes::new(&alg, key)?.encrypt_block(block)`, one AES block |
-| none | `ChaCha20::new(&key).apply_keystream(nonce, counter, in_out)?` |
+| `DES_EDE3_FOR_LEGACY_USE_ONLY` and the other DES, ECB, CFB, and OFB modes | none; open an issue if needed |
+| none | `Aes::<Aes128>::new(key).encrypt_block(block)`, one AES block |
+| none | `ChaCha20::new(&key).apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, counter), in_out)?` |
+| `StreamingEncryptingKey` and `StreamingDecryptingKey` for CTR | `AesCtr::stream(CtrNonce::assume_unique_for_key(counter))` or `ChaCha20::stream(ChaChaNonce::assume_unique_for_key(nonce, counter))`, then repeated `apply_keystream` calls. Other streaming modes have no equivalent |
 
 ## agreement
 
@@ -219,7 +223,7 @@ agreement keys refuse.
 | `encapsulation_key()?`, then `EncapsulationKey::key_bytes()?` | `public_key()`, a borrowed `EncapsulationKey` built once at load, and its bytes through `AsRef<[u8]>` |
 | `EncapsulationKey::new(&ML_KEM_768, bytes)`, `encapsulate()` | `EncapsulationKey::<MlKem768>::new(bytes)`, `encapsulate()` |
 | `decapsulate(Ciphertext::from(bytes))` | `decapsulate(&Ciphertext::<MlKem768>::new(bytes)?)`, where `new` checks the length and `decapsulate` cannot fail |
-| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | `DecapsulationKey::<MlKem768>::new(bytes)`, `to_bytes()`, FIPS 203's expanded form; or the 64-byte seed, `from_seed(seed)` and `to_seed()`, which aws-lc-rs lacks |
+| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | `DecapsulationKey::<MlKem768>::new(bytes)`, `to_bytes()`, FIPS 203's expanded form; or the 64-byte seed, `from_seed(&seed)` and `to_seed()`, which aws-lc-rs lacks. Use `seed.as_bytes()` to reload an exported seed |
 | `algorithm()`, `Algorithm::id()`, `AlgorithmId`, `AlgorithmIdentifier` | none |
 
 ring has no `kem`.
@@ -231,7 +235,10 @@ serializes every KEM's private key one way, a DHKEM's scalar or a
 post-quantum KEM's seed: `from_scalar(kem, bytes)` is `from_bytes(kem, bytes)`,
 and `to_scalar()`, which returned an `agreement::Scalar`, is `to_bytes()`,
 which returns an `hpke::PrivateKeyBytes` that wipes itself on drop. Both read
-its bytes through `AsRef<[u8]>`.
+its bytes through `AsRef<[u8]>`. Encapsulated wire keys use
+`EncapsulatedKey::from_bytes(kem, bytes)` and are passed by reference to
+`Recipient::new` and `Exporter::recipient`. Sender and recipient contexts also
+provide separate-tag calls when the tag is transported independently.
 
 ## signature
 
@@ -253,7 +260,7 @@ key pair before freeing the heap block, which moving the key pair out would not.
 | `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::from_pkcs1(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
-| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(&[], m, s)` |
+| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(ml_dsa::Context::EMPTY, m, s)` |
 | `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
@@ -307,8 +314,8 @@ stripped.
 |---|---|
 | `Ed25519KeyPair`, `ED25519`, `EdDSAParameters` | `ed25519::KeyPair`; `ed25519::PublicKey::new` takes no algorithm |
 | `Ed25519KeyPair::from_pkcs8_maybe_unchecked` | `from_pkcs8`, which takes v1 and v2 |
-| `Ed25519KeyPair::from_seed_unchecked` | `from_seed`, or `from_seed_and_public_key`, which checks the public key |
-| `Ed25519KeyPair::seed()?.as_be_bytes()` (not in ring) | `to_seed()`, an `ed25519::Seed` wiped on drop |
+| `Ed25519KeyPair::from_seed_unchecked` | `from_seed(&seed)` takes a 32-byte array and returns the key directly. `from_seed_and_public_key(&seed, &public)` checks an `ed25519::PublicKey` |
+| `Ed25519KeyPair::seed()?.as_be_bytes()` (not in ring) | `to_seed()`, an `ed25519::Seed` wiped on drop. Borrow the array with `as_bytes()` |
 | `Ed25519KeyPair::sign(m)`, `try_sign(m)` | `sign(m)`, an `ed25519::Signature` |
 | `verify_digest` for Ed25519 | none |
 | `ED25519_PUBLIC_KEY_LEN` | none: always 32 |
@@ -327,9 +334,9 @@ one set fails to compile where another's is expected.
 | aws-lc-rs | rind |
 |---|---|
 | `PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)` | `ml_dsa::KeyPair::<MlDsa65>::generate()` |
-| `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(seed)`, `from_pkcs8(der)`, which takes the seed, expanded, and both forms |
+| `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(&seed)` takes a 32-byte array and returns the key directly. `from_pkcs8(der)` takes the seed, expanded, and both forms |
 | `PqdsaKeyPair::to_pkcs8v1()`, `to_pkcs8()` | `to_pkcs8()`, the seed form, or the expanded form for a key loaded without its seed, where aws-lc-rs fails |
-| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(&[], m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
+| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(ml_dsa::Context::EMPTY, m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
 | `PqdsaKeyPair::from_raw_private_key`, `private_key().as_raw_bytes()` | none: load the expanded key as PKCS#8 |
 | `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87` for verification | `ml_dsa::PublicKey::<MlDsa44>::new(bytes)`, the raw key, or `from_spki(der)`, and so on |
 
@@ -337,10 +344,11 @@ one set fails to compile where another's is expected.
 takes, and `from_spki` takes it.
 
 From rind 0.4, `KeyPair::sign` and `PublicKey::verify` take FIPS 204's
-context string first, up to 255 bytes: pass `&[]` for the empty context that
-TLS and X.509 use, which is all aws-lc-rs's `sign` and `verify` offer. A
-longer context is `Error::WrongLength` to sign, and a bad signature to
-verify.
+typed context string first, up to 255 bytes. Pass `ml_dsa::Context::EMPTY` for
+the empty context that TLS and X.509 use. Construct a non-empty context with
+`ml_dsa::Context::new(bytes)?`, which returns `Error::WrongLength` above the
+FIPS 204 limit. The distinct context type prevents swapping it with the
+message.
 
 ## slh_dsa
 
@@ -380,7 +388,8 @@ encryption.
 | `RsaKeyPair::generate_fips(size)` | `generate(size)`, which follows FIPS 186-5 A.1.3 |
 | `public_modulus_len()` | `public_key().modulus_len()` |
 | `rsa::PublicKey::modulus_len` | the same |
-| `rsa::PublicKey::{modulus, exponent}`, `PublicKeyComponents::from(&key)` | none |
+| `rsa::PublicKey::{modulus, exponent}` | `rsa::PublicKey::{modulus, exponent}`, returning borrowed `&[u8]` components |
+| `PublicKeyComponents::from(&key)` | `rsa::PublicKeyComponents { n: key.modulus(), e: key.exponent() }` |
 | `PrivateDecryptingKey`, then `OaepPrivateDecryptingKey::new(key)` | `DecryptingKey`, which decrypts OAEP itself |
 | `PublicEncryptingKey`, then `OaepPublicEncryptingKey::new(key)` | `EncryptingKey`, which encrypts OAEP itself |
 | `PrivateDecryptingKey::from_pkcs8(der)`, `generate(size)`, `as_der()` | `DecryptingKey::from_pkcs8(alg, der)`, `from_pkcs1(alg, der)`, `generate(alg, size)`, `to_pkcs8()`, each key bound to one algorithm |
@@ -389,10 +398,15 @@ encryption.
 | `PublicEncryptingKey::as_der()` | `EncryptingKey::to_spki()` |
 | `OAEP_SHA256_MGF1SHA256`, `OAEP_SHA384_MGF1SHA384`, `OAEP_SHA512_MGF1SHA512` | `OAEP_SHA256`, `OAEP_SHA384`, `OAEP_SHA512` |
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |
-| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is not wiped on drop; `None` for the label is `b""` |
+| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop. Use `OaepLabel::EMPTY` for `None` and `OaepLabel::new(bytes)` for `Some(bytes)`. |
 | `max_plaintext_size(alg)` | `max_message_len()` |
-| `ciphertext_size()`, `min_output_size()`, `key_size_bytes()`, `key_size_bits()`, `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
+| `key_size_bits()` | `EncryptingKey::modulus_bits()`, through `public_key()` on a `DecryptingKey` |
+| `key_size_bytes()`, `ciphertext_size()`, `min_output_size()` | `EncryptingKey::modulus().len()` |
+| `EncryptionAlgorithmId`, `OaepAlgorithm::id()` | none |
 | `Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey` | none: PKCS#1 v1.5 encryption invites padding-oracle attacks |
+
+`rsa`'s algorithms, its OAEP ones included, are constants: compare them with
+`==`, not by address.
 
 An `rsa::PublicKey` takes a modulus of 1024 to 8192 bits and no algorithm.
 `verify` takes the algorithm, and refuses a modulus below its floor with
@@ -459,17 +473,17 @@ CPU the target does.
 
 ## key_wrap
 
-ring has none. A KEK wraps in either mode, RFC 3394's AES-KW or RFC 5649's
-AES-KWP, which each call names.
+ring has none. A KEK fixes both its AES size and its mode, RFC 3394's AES-KW or
+RFC 5649's AES-KWP, in `AesKek<A, M>`.
 
 | aws-lc-rs | rind |
 |---|---|
-| `AesKek::new(&AES_128, key)?`, `AES_128`, `AES_256` | the same |
-| none | `AES_192` |
-| `KeyWrap::wrap(kek, key, output)?`, which consumes the key and takes any longer `output` | `kek.wrap_key(Mode::Kw, key, wrapped)?`, which borrows it and takes `wrapped` exactly 8 bytes longer than `key` |
-| `KeyWrap::unwrap(kek, wrapped, output)?` | `kek.unwrap_key(Mode::Kw, wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify |
-| `KeyWrapPadded::wrap_with_padding(kek, key, output)?`, which takes any `output` at least 15 bytes longer than `key` | `kek.wrap_key(Mode::Kwp, key, wrapped)?`, with `wrapped` exactly `key.len().next_multiple_of(8) + 8` bytes |
-| `KeyWrapPadded::unwrap_with_padding(kek, wrapped, output)?` | `kek.unwrap_key(Mode::Kwp, wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify; both modes return the key |
+| `AesKek::new(&AES_128, key)?`, `AES_128`, `AES_256` | `AesKek::<Aes128, Kw>::new(key)` and `AesKek::<Aes256, Kw>::new(key)` |
+| none | `Aes192` |
+| `KeyWrap::wrap(kek, key, output)?`, which consumes the key and takes any longer `output` | `AesKek::<Aes128, Kw>::new(kek).wrap_key(key, wrapped)?`, which borrows it and takes `wrapped` exactly 8 bytes longer than `key` |
+| `KeyWrap::unwrap(kek, wrapped, output)?` | `AesKek::<Aes128, Kw>::new(kek).unwrap_key(wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify |
+| `KeyWrapPadded::wrap_with_padding(kek, key, output)?`, which takes any `output` at least 15 bytes longer than `key` | `AesKek::<Aes128, Kwp>::new(kek).wrap_key(key, wrapped)?`, with `wrapped` exactly `key.len().next_multiple_of(8) + 8` bytes |
+| `KeyWrapPadded::unwrap_with_padding(kek, wrapped, output)?` | `AesKek::<Aes128, Kwp>::new(kek).unwrap_key(wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify; the mode is fixed in the type |
 | `BlockCipherId`, `AesKek::block_cipher_id()` | none |
 
 ## Other modules
@@ -492,7 +506,7 @@ aws-lc-rs, and offers that backend's signatures.
 Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.
 In the browser, rind needs its JavaScript random source,
-`getrandom = { version = "0.4", features = ["wasm_js"] }`, or rind-ring's
+`rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`, or rind-ring's
 `wasm32_unknown_unknown_js`, as ring does; [docs/platforms.md](../platforms.md)
 lists what each adapter's upstream needs there with any backend.
 

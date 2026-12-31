@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! s2n-bignum's routines that are generic over an odd modulus, for armv7:
+//! s2n-bignum's routines that are generic over an odd modulus, for the portable backend:
 //! the arithmetic for the group orders it has, n_256, n_384, and n_521,
 //! and `bignum`'s and `safegcd`'s for any other modulus, as RSA's are. Montgomery
 //! multiplication and its inverse serve only the group orders, and refuse

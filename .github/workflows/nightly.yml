@@ -26,7 +26,7 @@ on:
         description: Suite to run
         type: choice
         default: all
-        options: [all, build, check, lints, prove, regenerate, sanitizers]
+        options: [all, build, check, ctgrind, lints, prove, regenerate, sanitizers]
 
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
     with:
       suites: >-
         ${{ inputs.suite && inputs.suite != 'all' && format('["{0}"]', inputs.suite) ||
-        '["build", "check", "lints", "prove", "regenerate", "sanitizers"]' }}
+        '["build", "check", "ctgrind", "lints", "prove", "regenerate", "sanitizers"]' }}
       promote: true
 
   build:
@@ -72,6 +72,15 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       ref: ${{ needs.batch.outputs.head }}
+
+  ctgrind:
+    needs: batch
+    if: contains(fromJSON(needs.batch.outputs.pending), 'ctgrind')
+    uses: ./.github/workflows/ctgrind.yml
+    with:
+      called: true
+      ref: ${{ needs.batch.outputs.head }}
+      tier: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'nightly' }}
 
   lints:
     needs: batch
@@ -110,7 +119,7 @@ jobs:
   # Only a schedule's verdicts count, and a suite whose tests never ran, such
   # as one whose setup failed, gets none.
   verdicts:
-    needs: [batch, build, check, lints, prove, regenerate, sanitizers]
+    needs: [batch, build, check, ctgrind, lints, prove, regenerate, sanitizers]
     if: "!cancelled() && github.event_name == 'schedule' && needs.batch.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 5

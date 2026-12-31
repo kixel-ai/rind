@@ -12,15 +12,17 @@
 # them.
 
 [repo]
+decisions = "orchestrator"
 task_cache = "public"
 cache = [
   "devShells.default",
+  "devShells.bench-native",
   "devShells.hol-light",
   "devShells.prove",
   # The shells check.yml's tasks enter besides the default.
   "devShells.aarch64",
-  "devShells.armv7",
   "devShells.artifact-cache",
+  "devShells.binsec",
   "devShells.ct-vartime",
   "devShells.ctgrind",
   "devShells.msrv",
@@ -39,11 +41,12 @@ paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/format.sh"]
 run = "sh/dispatch.sh task format"
 
-# admin/structure's passes over rind's source text, which build nothing. The
-# nightly `structure` runs them too, before the module graph.
+# admin/structure's passes over the source text, which the nightly `structure`
+# runs too, before the module graph, and admin/test-scope's check of the test
+# map's files and oracles. They build nothing.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "**/Cargo.toml", "rind*/src/lib.rs", "fuzz/fuzzer/", "admin/panic-lints", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
@@ -94,8 +97,8 @@ rind-loom = ["rind/src/low/generic/"]
 tier = "pr"
 cpu_features = true
 paths = [
-  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
-  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/",
+  "rind/src/low/abi*.rs", "rind/src/low/mod.rs",
   "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
   "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs",
   "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
@@ -110,8 +113,8 @@ run = "sh/dispatch.sh task abi-check"
 tier = "nightly"
 cpu_features = true
 paths = [
-  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
-  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/",
+  "rind/src/low/abi*.rs", "rind/src/low/mod.rs",
   "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
   "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-tests/build.rs",
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
@@ -142,17 +145,19 @@ cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/wasm-fixture.sh"]
 run = "sh/dispatch.sh task wasm-fixture"
 
-# Every unaudited VG routine has a CT trace and a BINSEC contract, and every
-# ct_sde test runs in ctgrind.yml.
+# What rind exports that takes a secret has a constant-time check, every
+# unaudited VG routine has a CT trace and a BINSEC contract, and every ct_sde
+# test runs in ctgrind.yml.
 [tests.vg-traces]
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
   "admin/check-vg-traces",
+  "admin/constant_time.py", "benchmarks/constant-time.toml",
   "admin/ct-binsec",
   "admin/ct-sde",
   "admin/import-vg",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/", "benchmarks/verified/", "admin/lean_*.py", "admin/verified.py", "admin/hol-axioms*.toml",
   "rind/src/",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vg-traces.sh"]
@@ -195,7 +200,8 @@ run = "sh/dispatch.sh task versions"
 # matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
-# quests it links name gaps that finishing them closes.
+# quests it links name gaps that finishing them closes. admin/sail/provenance
+# must match the recipe and snapshot it was exported with.
 [tests.audit]
 tier = "pr"
 paths = ["ALGORITHMS.md", "docs/audit/overview.md", "admin/verified.py", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
@@ -220,6 +226,7 @@ inputs = [
   "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
+  "admin/sail/",
   "admin/prove-bytes",
   "admin/sync-acvp",
   "Cargo.toml",
@@ -238,7 +245,7 @@ tier = "pr"
 paths = [
   "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
   "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
-  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot",
+  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot", "admin/sail/",
   "admin/sources.toml", "admin/upstream-licenses.toml",
   "ALGORITHMS.md", "benchmarks/verified/", "Cargo.lock", "**/Cargo.toml", "rind*/README.md", "rind*/src/lib.rs", "admin/*/src/lib.rs",
   "thirdparty/s2n-bignum/RIND.md",
@@ -303,11 +310,6 @@ paths = [
   "rind/src/low/aarch64/ghash.rs",
   "rind/src/low/aarch64/ghash_neon_armv8.rs",
   "rind/src/low/aarch64/vpaes_armv8.rs",
-  "rind/src/low/arm/aes.rs",
-  "rind/src/low/arm/aesv8_armx.rs",
-  "rind/src/low/arm/ghash_armv4.rs",
-  "rind/src/low/arm/ghashv8_armx.rs",
-  "rind/src/low/arm/vpaes_armv7.rs",
   "rind/src/low/cpu.rs",
   "rind/src/low/entry.rs",
   "rind/src/low/generic/aes_nohw.rs",
@@ -322,7 +324,6 @@ paths = [
   "rind/src/low/portable/aes.rs",
   "rind/src/low/posint.rs",
   "rind/src/low/x86_64/aes.rs",
-  "rind/src/low/x86_64/aes_gcm_vg.rs",
   "rind/src/low/x86_64/cpu.rs",
   "rind/src/low/x86_64/ghash.rs",
   "rind/src/low/x86_64/ghash_ssse3_x86_64.rs",
@@ -409,6 +410,8 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
+# Whether to require current Markdown tables depends on the diff against QUEST_BASE.
+cache = false
 # The offline Lean summary binds the proofs, the generators, and the Rust
 # sources and direct dependencies from which the full replay builds its
 # untracked translations, but not the proof shell, which the replay key covers.
@@ -441,8 +444,8 @@ paths = [
   "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/high/signature/any.rs",
   "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
   "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
-  "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
-  "admin/bench-report", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
+  "admin/bench-report", "admin/ledger", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",
 ]
@@ -503,9 +506,8 @@ inputs = [
   "admin/wrapper-abi/",
   "admin/hol-axioms",
   "admin/s2n_fork.py",
-  "admin/hol-axioms-armv7",
   "admin/check-quote.sh", "admin/proof-quotes-hand-models",
-  "benchmarks/lean-proofs.json", "benchmarks/verified/",
+  "benchmarks/lean-proofs/", "benchmarks/verified/",
   "admin/lean-copies",
   "admin/lean-reviewed",
   "admin/lean_axioms.py",
@@ -556,7 +558,7 @@ tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
   "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs.json", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
+  "benchmarks/lean-proofs/", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
   "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-vg-programs.lean",
@@ -583,7 +585,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -647,7 +649,7 @@ run = "sh/dispatch.sh task semver"
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
 # lists (sh/test_affected.py checks they agree). It also renders the benchmark
-# report, which reads files, such as benchmarks/lean-proofs.json, that can fail
+# report, which reads files, such as benchmarks/lean-proofs/, that can fail
 # the render but not change it; `bench` checks those. `just ci` also runs it on
 # a diff that deletes a file, since its link check catches a link to one gone.
 [tests.site]
@@ -660,6 +662,24 @@ paths = [
   ".github/actions/nix/",
   "README.md",
   "docs/benchmarks.md",
+  "benchmarks/tiers-intro.md",
+  "CONTRIBUTING.md",
+  "admin/ledger",
+  "admin/lean_dependencies.py",
+  "admin/lean_source.py",
+  "admin/lean_registry.py",
+  "admin/tcb-allowlist",
+  "admin/lean_axioms.py",
+  "admin/lean_copies.py",
+  "admin/foundation-sources.toml",
+  "admin/foundation_sources.py",
+  "admin/proof-quotes",
+  "admin/verified.py",
+  "proofs/allowed-axioms.jsonl",
+  "proofs/copies.toml",
+  "proofs/Rind/",
+  "proofs/Foundations/",
+  "proofs/verified-garbage/",
   "docs/migrating/guide.md",
   "admin/bench-report",
   "admin/constant_time.py",
@@ -671,13 +691,8 @@ paths = [
   "proofs/Rind/X86_64/X25519Agreement.lean",
   "proofs/Rind/X86_64/Md5.lean",
   "proofs/Rind/X86_64/Sha3.lean",
-  "proofs/Rind/X86_64/Axioms.lean",
-  "proofs/Rind/Aarch64/Axioms.lean",
-  "proofs/Rind/Armv7/Axioms.lean",
-  "proofs/Rind/Mcu/Axioms.lean",
-  "proofs/Rind/Portable/Axioms.lean",
   "benchmarks/gaps.toml",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/",
   "benchmarks/verified/",
   "benchmarks/data/azure-arm.json",
   "benchmarks/data/azure-x64.json",
@@ -710,7 +725,7 @@ paths = [
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/site.sh"]
 run = "sh/dispatch.sh task site"
 
-# rind's aarch64, armv7, portable, and wasm32 builds, which the host's own
+# rind's aarch64, portable, and wasm32 builds, which the host's own
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
@@ -826,13 +841,13 @@ run = "sh/dispatch.sh task patch"
 # source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "**/Cargo.toml", "rind*/src/lib.rs", "admin/panic-lints", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there
-# breaks them.
+# breaks them. admin/linked-aead checks what one of them links.
 [tests.fixtures]
 tier = "nightly"
 paths = [
@@ -846,6 +861,7 @@ paths = [
   "flake.nix",
   "flake.lock",
   "admin/build-cost-fixtures/",
+  "admin/linked-aead",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/fixtures.sh"]
 run = "sh/dispatch.sh task fixtures"

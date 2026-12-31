@@ -1,7 +1,7 @@
 module
-public import Rind.Portable.RsaDispatch
+public import Rind.Portable.RsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # RSA verification on the portable backend

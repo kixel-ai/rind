@@ -3,9 +3,9 @@
 
 use crate::Error;
 use crate::error::KeyFormatError;
-use crate::high::asn1::{self, Type, pkix};
+use crate::high::asn1::{self, der};
 use crate::high::hash::{self, Hash};
-use crate::high::{pkcs1, pkcs8};
+use crate::high::{pkcs1, pkcs8, spki};
 use crate::low::{Entry, PosInt, ct};
 use crate::mid::rng::SystemRandom;
 use crate::mid::rsa_key_size::RsaKeySize;
@@ -66,17 +66,20 @@ fn public_exponent(e: &[u8]) -> Result<u64, Error> {
 /// 3279 section 2.3.1 requires for `rsaEncryption`, or none, which aws-lc
 /// also takes.
 fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
-    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
-    if !spki.algorithm.algorithm.is_one_of(&key_algorithms!()) {
+    let (algorithm, key) = match spki::parse(bytes) {
+        Ok(spki) => spki,
+        Err(e) => return Err(KeyFormatError::Asn1(e).into()),
+    };
+    if !algorithm.oid.is_one_of(&key_algorithms!()) {
         return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
     }
     // Apart from the algorithm's check, which Aeneas cannot join with this
     // one.
-    match spki.algorithm.parameters {
-        None | Some(asn1::Any::Null(asn1::Null)) => {}
+    match algorithm.parameters {
+        None | Some(asn1::Any::Null) => {}
         _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
     }
-    pkcs1_components(spki.subjectPublicKey.as_octets())
+    pkcs1_components(key)
 }
 
 /// The big-endian modulus and exponent of PKCS#1 `RSAPublicKey` DER, refused
@@ -85,17 +88,17 @@ fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
 /// This format is defined in
 /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1).
 fn pkcs1_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
-    let decoded: pkix::RSAPublicKey<'_> = asn1::decode_key(bytes)?;
-    if decoded.modulus.is_negative() {
+    let (n, e) = match der::read_int_pair(bytes) {
+        Ok(key) => key,
+        Err(e) => return Err(KeyFormatError::Asn1(e).into()),
+    };
+    if der::is_negative(n) {
         return Err(KeyFormatError::RsaModulus.into());
     }
-    if decoded.publicExponent.is_negative() {
+    if der::is_negative(e) {
         return Err(KeyFormatError::RsaExponent.into());
     }
-    Ok((
-        decoded.modulus.as_bytes(),
-        decoded.publicExponent.as_bytes(),
-    ))
+    Ok((n, e))
 }
 
 /// How long an RSASSA-PSS salt is.
@@ -165,6 +168,11 @@ impl VerifyingKey {
         Self::from_unsigned(n, e)
     }
 
+    /// The ranges of the normalized public components in the PKCS#1 encoding.
+    pub(crate) fn component_ranges(&self, der_len: usize) -> [usize; 4] {
+        self.0.component_ranges(der_len)
+    }
+
     /// Loads an RSA public key from its big-endian modulus and exponent,
     /// which may have leading zero bytes, as DER's do when the top bit is set.
     fn from_unsigned(n: &[u8], e: &[u8]) -> Result<Self, Error> {
@@ -185,20 +193,12 @@ impl VerifyingKey {
         let mut pub_key_buffer = [0u8; MAX_PUBLIC_KEY_LEN];
         let pub_key_buffer = self.to_pkcs1_der(&mut pub_key_buffer)?;
 
-        let spki = pkix::SubjectPublicKeyInfo {
-            algorithm: pkix::AlgorithmIdentifier {
-                algorithm: asn1::oid::rsaEncryption.clone(),
-                parameters: Some(asn1::Any::Null(asn1::Null)),
-            },
-            subjectPublicKey: asn1::BitString::new(pub_key_buffer),
-        };
-
-        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "encode returns the bytes it wrote into output, so len <= output.len()"
-        )]
-        Ok(&output[..len])
+        spki::encode(
+            pub_key_buffer,
+            &asn1::oid::rsaEncryption,
+            Some(asn1::Any::Null),
+            output,
+        )
     }
 
     /// Encodes this RSA verification key to PKCS#1 DER format.
@@ -221,17 +221,13 @@ impl VerifyingKey {
         };
         let public_exponent = self.0.e.to_be_bytes();
 
-        let pub_key = pkix::RSAPublicKey {
-            modulus: asn1::Integer::new(public_modulus),
-            publicExponent: asn1::Integer::new(&public_exponent),
-        };
-        let used = match pub_key.encode(output, 0) {
+        let used = match der::write_uint_pair(output, public_modulus, &public_exponent) {
             Ok(used) => used,
             Err(_) => return Err(Error::WrongLength),
         };
         #[expect(
             clippy::indexing_slicing,
-            reason = "encode returns the bytes it wrote into output, so used <= output.len()"
+            reason = "write_uint_pair returns the bytes it wrote into output, so used <= output.len()"
         )]
         Ok(&output[..used])
     }
@@ -494,11 +490,54 @@ pub(crate) struct Components<'a> {
 
 /// The sign bit of a private key's INTEGER, read without branching on it:
 /// whether there is a first byte depends only on the public length.
-fn sign_bit(x: &asn1::Integer<'_>) -> u8 {
-    match x.as_bytes().first() {
+fn sign_bit(x: &[u8]) -> u8 {
+    match x.first() {
         Some(&b) => b >> 7,
         None => 0,
     }
+}
+
+/// Reads an `RSAPrivateKey`'s integers as two's complement, and whether it
+/// is a multi-prime key, whose further primes it does not read.
+fn read_private(der: &[u8]) -> Result<(bool, Components<'_>), asn1::Error> {
+    let (body, after) = der::read_seq(der)?;
+    let (multi, rest) = der::read_version(body)?;
+    let (n, rest) = der::read_int(rest)?;
+    let (e, rest) = der::read_int(rest)?;
+    let (d, rest) = der::read_secret_int(rest)?;
+    let (p, rest) = der::read_secret_int(rest)?;
+    let (q, rest) = der::read_secret_int(rest)?;
+    let (dp, rest) = der::read_secret_int(rest)?;
+    let (dq, rest) = der::read_secret_int(rest)?;
+    let (qi, rest) = der::read_secret_int(rest)?;
+    der::end(rest)?;
+    der::end(after)?;
+    Ok((
+        multi,
+        Components {
+            n,
+            e,
+            d,
+            p,
+            q,
+            dp,
+            dq,
+            qi,
+        },
+    ))
+}
+
+/// Writes a two-prime `RSAPrivateKey`.
+fn write_private(c: &Components<'_>, out: &mut [u8]) -> Result<usize, asn1::Error> {
+    let ints = [c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi];
+    let version = der::uint_len(&[]);
+    let len = ints
+        .iter()
+        .fold(version, |len, x| len.saturating_add(der::uint_len(x)));
+    let pos = der::write_seq(out, 0, len)?;
+    let pos = der::write_uint(out, pos, &[])?;
+    ints.iter()
+        .try_fold(pos, |pos, x| der::write_uint(out, pos, x))
 }
 
 /// The big-endian components of PKCS#1 `RSAPrivateKey` DER, refused unless
@@ -507,49 +546,38 @@ fn sign_bit(x: &asn1::Integer<'_>) -> u8 {
 /// This format is defined in
 /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.2).
 fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
-    let decoded: pkix::RSAPrivateKey<'_> = asn1::decode_key(bytes)?;
-
-    if !matches!(decoded.version, pkix::Version::two_prime) {
+    let (multi, c) = match read_private(bytes) {
+        Ok(key) => key,
+        Err(e) => return Err(KeyFormatError::Asn1(e).into()),
+    };
+    if multi {
         return Err(KeyFormatError::MultiPrimeRsa.into());
     }
-
-    if decoded.modulus.is_negative() {
+    if der::is_negative(c.n) {
         return Err(KeyFormatError::RsaModulus.into());
     }
-    if decoded.publicExponent.is_negative() {
+    if der::is_negative(c.e) {
         return Err(KeyFormatError::RsaExponent.into());
     }
     // The private integers are secret: only whether one is negative, as
     // aws-lc refuses, is revealed, as a word rather than a compared bool.
-    let primes = sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2);
+    let primes = sign_bit(c.p) | sign_bit(c.q);
     if ct::into_public(u64::from(primes)) != 0 {
         return Err(KeyFormatError::RsaPrimes.into());
     }
     // One that is negative cannot agree with the others.
-    let others = sign_bit(&decoded.privateExponent)
-        | sign_bit(&decoded.exponent1)
-        | sign_bit(&decoded.exponent2)
-        | sign_bit(&decoded.coefficient);
+    let others = sign_bit(c.d) | sign_bit(c.dp) | sign_bit(c.dq) | sign_bit(c.qi);
     if ct::into_public(u64::from(others)) != 0 {
         return Err(KeyFormatError::MismatchedRsaComponents.into());
     }
-    Ok(Components {
-        n: decoded.modulus.as_bytes(),
-        e: decoded.publicExponent.as_bytes(),
-        d: decoded.privateExponent.as_bytes(),
-        p: decoded.prime1.as_bytes(),
-        q: decoded.prime2.as_bytes(),
-        dp: decoded.exponent1.as_bytes(),
-        dq: decoded.exponent2.as_bytes(),
-        qi: decoded.coefficient.as_bytes(),
-    })
+    Ok(c)
 }
 
 /// [`private_components`] of the `RSAPrivateKey` in PKCS#8 DER, whose
 /// algorithm must be one of [`key_algorithms!`] with `NULL` parameters, as
 /// aws-lc requires, and which holds no public key.
 fn pkcs8_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
-    let key = pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?;
+    let key = pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null))?;
     private_components(key.v1_private_key()?)
 }
 
@@ -645,18 +673,19 @@ impl SigningKey {
         let mut buf = rsa_priv::RsaComponentsBuffer::default();
         let components = self.0.encode_components(&mut buf)?;
 
-        let used = pkix::RSAPrivateKey {
-            version: pkix::Version::two_prime,
-            modulus: asn1::Integer::new(components.public_modulus),
-            publicExponent: asn1::Integer::new(components.public_exponent),
-            prime1: asn1::Integer::new(components.p),
-            prime2: asn1::Integer::new(components.q),
-            privateExponent: asn1::Integer::new(components.d),
-            exponent1: asn1::Integer::new(components.dp),
-            exponent2: asn1::Integer::new(components.dq),
-            coefficient: asn1::Integer::new(components.iqmp),
-        }
-        .encode(output, 0)
+        let used = write_private(
+            &Components {
+                n: components.public_modulus,
+                e: components.public_exponent,
+                d: components.d,
+                p: components.p,
+                q: components.q,
+                dp: components.dp,
+                dq: components.dq,
+                qi: components.iqmp,
+            },
+            output,
+        )
         .map_err(|_| Error::WrongLength)?;
 
         output.get(..used).ok_or(Error::WrongLength)
@@ -680,7 +709,7 @@ impl SigningKey {
             self.to_pkcs1_der(&mut pkcs1_buffer)?,
             None,
             asn1::oid::rsaEncryption.clone(),
-            Some(asn1::Any::Null(asn1::Null)),
+            Some(asn1::Any::Null),
         )
         .encode(output)?;
         Ok(bytes)
@@ -973,7 +1002,10 @@ fn i2osp<const N: usize>(x: &PosInt<N>, out: &mut [u8]) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use num_bigint::BigInt;
+
     use super::*;
+    use crate::high::asn1::test::{rsa_private, tlv};
     use crate::high::hmac_drbg::HmacDrbg;
     use crate::mid::rng::SliceRandomSource;
     use crate::test::{Acvp, acvp};
@@ -1383,17 +1415,17 @@ mod tests {
 
     impl Pkcs1 {
         fn decode(der: &[u8]) -> Self {
-            let k = pkix::RSAPrivateKey::from_bytes(der).unwrap();
-            let int = |i: asn1::Integer<'_>| trim(i.as_ref()).to_vec();
+            let (_, ints) = rsa_private(der).unwrap();
+            let [n, e, d, p, q, dp, dq, iqmp] = ints.map(|x| trim(x).to_vec());
             Self {
-                n: int(k.modulus),
-                e: int(k.publicExponent),
-                d: int(k.privateExponent),
-                p: int(k.prime1),
-                q: int(k.prime2),
-                dp: int(k.exponent1),
-                dq: int(k.exponent2),
-                iqmp: int(k.coefficient),
+                n,
+                e,
+                d,
+                p,
+                q,
+                dp,
+                dq,
+                iqmp,
             }
         }
 
@@ -1410,23 +1442,11 @@ mod tests {
         /// Encodes two's complement `n`, `e`, `d`, `p`, `q`, `dp`, `dq`, and
         /// `iqmp`.
         fn encode_signed(ints: [Vec<u8>; 8]) -> Vec<u8> {
-            let [n, e, d, p, q, dp, dq, iqmp] = ints.each_ref().map(|x| asn1::Integer::new(x));
-            let mut out = vec![0u8; 8192];
-            let len = pkix::RSAPrivateKey {
-                version: pkix::Version::two_prime,
-                modulus: n,
-                publicExponent: e,
-                privateExponent: d,
-                prime1: p,
-                prime2: q,
-                exponent1: dp,
-                exponent2: dq,
-                coefficient: iqmp,
-            }
-            .encode(&mut out, 0)
-            .unwrap();
-            out.truncate(len);
-            out
+            let ints = ints.map(|x| {
+                let x = BigInt::from_signed_bytes_be(&x).to_signed_bytes_be();
+                tlv(2, &[&x])
+            });
+            tlv(0x30, &[&[2, 1, 0], &ints.concat()])
         }
     }
 
@@ -1723,17 +1743,8 @@ mod tests {
     fn loads_secret_integers_in_constant_time() {
         /// Marks secret the private integers of the PKCS#1 key `pkcs1`.
         fn mark(pkcs1: &mut [u8]) {
-            let key = pkix::RSAPrivateKey::from_bytes(pkcs1).unwrap();
-            let ranges = [
-                key.privateExponent,
-                key.prime1,
-                key.prime2,
-                key.exponent1,
-                key.exponent2,
-                key.coefficient,
-            ]
-            .map(|integer| {
-                let bytes = integer.as_ref();
+            let (_, [_, _, private @ ..]) = rsa_private(pkcs1).unwrap();
+            let ranges = private.map(|bytes| {
                 let start = bytes.as_ptr().addr() - pkcs1.as_ptr().addr();
                 start..start + bytes.len()
             });
@@ -1760,28 +1771,17 @@ mod tests {
 
             // The same integers given apart, each private one without DER's
             // sign byte and behind zero bytes, which may reach past its slot.
-            let ints = pkix::RSAPrivateKey::from_bytes(pkcs1).unwrap();
-            let unsigned = |x: &asn1::Integer<'_>| {
-                let bytes = x.as_ref();
-                bytes.strip_prefix(&[0]).unwrap_or(bytes).to_vec()
-            };
+            let (_, [n, e, private @ ..]) = rsa_private(pkcs1).unwrap();
+            let unsigned = |x: &[u8]| x.strip_prefix(&[0]).unwrap_or(x).to_vec();
             for pad in [0, 1, 2, 9] {
-                let mut private = [
-                    &ints.privateExponent,
-                    &ints.prime1,
-                    &ints.prime2,
-                    &ints.exponent1,
-                    &ints.exponent2,
-                    &ints.coefficient,
-                ]
-                .map(|x| [vec![0; pad], unsigned(x)].concat());
+                let mut private = private.map(|x| [vec![0; pad], unsigned(x)].concat());
                 for x in &mut private {
                     ct::secret_slice(x);
                 }
                 let [d, p, q, dp, dq, qi] = &private;
                 let key = SigningKey::from_components(&Components {
-                    n: &unsigned(&ints.modulus),
-                    e: &unsigned(&ints.publicExponent),
+                    n: &unsigned(n),
+                    e: &unsigned(e),
                     d,
                     p,
                     q,
@@ -1795,10 +1795,10 @@ mod tests {
         }
 
         let pkcs8 = include_bytes!("rsa/rsa2048.pkcs8.der");
-        let inner =
-            pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
-                .unwrap()
-                .private_key();
+        let inner = pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null))
+            .unwrap()
+            .into_parts()
+            .0;
         let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
         let mut der = pkcs8.to_vec();
         mark(&mut der[start..start + inner.len()]);
@@ -1873,12 +1873,7 @@ mod tests {
             (&[1, 0, 0, 0, 0, 0, 0, 0, 3], false),
         ] {
             let mut der = [0u8; 512];
-            let len = pkix::RSAPublicKey {
-                modulus: asn1::Integer::new(&n),
-                publicExponent: asn1::Integer::new(&[&[0][..], e].concat()),
-            }
-            .encode(&mut der, 0)
-            .unwrap();
+            let len = der::write_uint_pair(&mut der, &key.n, e).unwrap();
             let der = &der[..len];
             let want = match ok {
                 true => Ok(()),
@@ -1915,15 +1910,9 @@ mod tests {
         }
 
         // A negative exponent, whose bytes alone would read as 129.
-        let mut der = [0u8; 512];
-        let len = pkix::RSAPublicKey {
-            modulus: asn1::Integer::new(&n),
-            publicExponent: asn1::Integer::new(&[0x81]),
-        }
-        .encode(&mut der, 0)
-        .unwrap();
+        let der = tlv(0x30, &[&tlv(2, &[&n]), &tlv(2, &[&[0x81]])]);
         assert_eq!(
-            VerifyingKey::from_pkcs1_der(&der[..len]).map(|_| ()),
+            VerifyingKey::from_pkcs1_der(&der).map(|_| ()),
             Err(KeyFormatError::RsaExponent.into())
         );
 

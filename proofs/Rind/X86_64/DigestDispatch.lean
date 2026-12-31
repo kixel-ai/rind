@@ -167,8 +167,7 @@ The model departs from the Rust in two ways, and adds no axiom:
   as `Rind.X86_64.DigestAlgorithm` models `Algorithm`, each what that static
   holds there.
 
-`admin/prove` generates the armv7 model with the SHA-1, SHA-2 and MD5
-branches. A context created with one of them reaches only its own branches.
+A context created with one of them reaches only its own branches.
 -/
 
 namespace rind.x86_64

@@ -83,14 +83,14 @@ def shortSse : Prog I :=
     seqs [.block SealSse.upTo128Rounds_1, Rind.X86_64.PolyHashAd.prog]]
 
 def longSse : Prog I :=
-  seqs [.block SealSse.entry_2, .loop (.block SealSse.initRounds) (.vg .ne),
+  seqs [.block SealSse.entry0_1, .loop (.block SealSse.initRounds) (.vg .ne),
     seqs [.block SealSse.initRounds_1, Rind.X86_64.PolyHashAd.prog, .block SealSse.initRoundsAfterAd_1],
     initialBranch, SealHash.Pending.code false]
 
 def finishSse : Prog I :=
   .seq (OpenXor.vectorLoop false (SealHash.body false)) (Finish.code true false)
 
-theorem sealSse_eq : sealSse = seqs [.block SealSse.prologue, .block SealSse.entry_1,
+theorem sealSse_eq : sealSse = seqs [.block SealSse.prologue, .block SealSse.entry0,
     .ite .be shortSse longSse, finishSse] := rfl
 
 /-- The generated long branch puts the first stores in the AAD block
@@ -114,7 +114,7 @@ theorem short_after_ad (c : b.Cursor 0 s) (frame : b.Frame s kp r0 r1 key aad re
   obtain ⟨_,xor,final⟩ := Runs.split ⟨_,run⟩
   exact ⟨z,finish_sse xor final,ret⟩
 
-theorem rejoin {u v w z : S} (setup : Runs (.block SealSse.entry_2) s t)
+theorem rejoin {u v w z : S} (setup : Runs (.block SealSse.entry0_1) s t)
     (rounds : Runs (.loop (.block SealSse.initRounds) (.vg .ne)) t u)
     (feed : Runs (.block SealSse.initRounds_1) u v) (ad : Runs Rind.X86_64.PolyHashAd.prog v w)
     (run : Runs (.seq initialCode (SealHash.suffix false)) w z) :

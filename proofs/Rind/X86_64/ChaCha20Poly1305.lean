@@ -89,7 +89,7 @@ bytes on this CPU: its entry guard passes and holds, and of its CPU-feature
 checks, either `HaveIfmaForVgChaCha20Poly1305.check_seal` selects VG for
 this CPU and length and `HaveSse41.check` returns, or the IFMA check
 returns none and `HaveSse41.check` passes. The latter includes short seals
-on Intel, Zen 4, and Zen 5 with IFMA and AVX2. The hypothesis uses
+on Intel and Zen 4 with IFMA and AVX2. The hypothesis uses
 the result of the Rust check for any `Usize` of value `len`. -/
 def RunsSeal (len : Nat) : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧

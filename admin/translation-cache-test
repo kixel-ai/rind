@@ -4,6 +4,7 @@ a stand-in translator and a store on this host, Lake's Git checkouts, the
 translations `lean --reuse-key` finds, and Charon's build directories."""
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, wait
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -22,7 +23,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 
 import git_env
-from prove_lib import asm, cache, extract, host, lake, lean, manifest
+from prove_lib import asm, cache, extract, host, lake, lean, manifest, spec
 from prove_lib.cache import Cache
 from prove_lib.host import Failed
 
@@ -144,10 +145,12 @@ class Extractions(Scratch):
         Path(".cargo").mkdir()
         Path("Cargo.toml").write_text("[profile.dev]\n")
         Path("rind/Cargo.toml").write_text('[dependencies]\ndep = "1"\n')
-        Path("Cargo.lock").write_text('[[package]]\nname="dep"\nversion="1"\ndependencies=["child"]\n'
-                                     '[[package]]\nname="child"\nversion="1"\n')
+        Path("Cargo.lock").write_text('[[package]]\nname="dep"\nversion="1"\nchecksum="parent"\ndependencies=["child"]\n'
+                                     '[[package]]\nname="child"\nversion="1"\nchecksum="child"\n')
         for path in ("rind/src/lib.rs", "rind/build.rs", "rind/README.md", "proofs/extract/x86_64.toml"):
             Path(path).touch()
+        for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"):
+            os.environ.pop(name, None)
         self.translation = manifest.Translation("X86_64", "x86_64", "x86_64-unknown-linux-gnu", ("checking",))
         self.wrappers = {"x86_64": ["crate::one"]}
         self.charon = self.enterContext(mock.patch.object(extract, "charon", side_effect=self.write_llbc))
@@ -170,6 +173,7 @@ class Extractions(Scratch):
         extract.translate({"X86_64"})
         self.assertEqual(cache.WROTE.read_text(), f"{dest}\n")
         self.assertEqual((dest / "Funs.lean").read_text(), "translated\n")
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
         self.assertEqual(self.charon.call_count, expected_charon)
         self.assertEqual(len(Path("aeneas.runs").read_text().splitlines()), expected_aeneas)
 
@@ -180,23 +184,53 @@ class Extractions(Scratch):
         runs = 1
         for name, edit in (("Cargo.toml", "opt-level=1"), ("rind/Cargo.toml", "# changed"),
                            ("rind/src/lib.rs", "// edit"), ("rind/build.rs", "// edit"),
-                           ("Cargo.lock", 'checksum="changed"'), (".cargo/config.toml", "[build]"),
-                           ("proofs/extract/x86_64.toml", "# edit")):
+                           (".cargo/config.toml", "[build]")):
             with self.subTest(name=name):
                 with Path(name).open("a") as file:
                     print(edit, file=file)
                 runs += 1
                 self.translate(runs)
 
+        lock = Path("Cargo.lock")
+        lock.write_text(lock.read_text().replace('checksum="child"', 'checksum="changed"'))
+        self.translate(runs + 1)
+        lock.write_text(lock.read_text().replace('checksum="changed"', ''))
+        with self.assertRaisesRegex(Failed, "no checksum for child"):
+            extract.translate({"X86_64"})
+
+    def test_only_resolved_manifest_arguments_invalidate_the_translation(self):
+        self.translate(1)
+        Path("proofs/extract/mcu.toml").write_text("# unrelated edit")
+        Path("proofs/extract/x86_64.toml").write_text("# comment")
+        self.translate(1)
+        self.translation = replace(self.translation, args=("--include crate::extra",))
+        self.translate(2)
+
+    def test_command_and_environment_miss(self):
+        self.translate(1)
+        command = extract.charon_command(self.translation, self.wrappers["x86_64"], "@ROOT@")
+        command[command.index("--preset=aeneas")] = "--preset=changed"
+        with mock.patch.object(extract, "charon_command", return_value=command):
+            self.translate(2)
+        for runs, name in enumerate(("CHARON_OPTIONS", "RUSTC_BOOTSTRAP", "RUSTC_WRAPPER",
+                                     "RUSTC_WORKSPACE_WRAPPER", "CARGO_UNSTABLE_FEATURE"), 3):
+            with self.subTest(name=name):
+                os.environ[name] = "changed"
+                self.translate(runs)
+
     def test_flags_and_wrappers(self):
         self.translate(1)
         os.environ["RUSTFLAGS"] = "--cfg changed"
         self.translate(2)
-        self.translation = replace(self.translation, rustflags="--cfg fixed")
+        os.environ["CARGO_ENCODED_RUSTFLAGS"] = "--cfg\x1fencoded"
         self.translate(3)
         os.environ["RUSTFLAGS"] = "--cfg ignored"
         self.translate(3)
-        os.environ["CARGO_ENCODED_RUSTFLAGS"] = "--cfg\x1fencoded"
+        self.translation = replace(self.translation, rustflags="--cfg fixed")
+        self.translate(4)
+        os.environ["CARGO_ENCODED_RUSTFLAGS"] = ""
+        os.environ["CARGO_BUILD_RUSTFLAGS"] = "--cfg ignored"
+        os.environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"] = "--cfg ignored"
         self.translate(4)
         os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = "2"
         self.translate(5)
@@ -213,6 +247,7 @@ class Extractions(Scratch):
         with self.assertRaises(Failed):
             extract.translate({"X86_64"})
         self.assertEqual(cache.WROTE.read_text(), "")
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
 
     def test_source_change_during_charon_is_not_cached(self):
         def edit(translation, target, checking):
@@ -222,6 +257,7 @@ class Extractions(Scratch):
         with self.assertRaisesRegex(Failed, "Rust inputs changed"):
             extract.translate({"X86_64"})
         self.assertFalse(list(self.cache_files()))
+        self.assertFalse(list(host.OUT.glob("*.llbc")))
 
     def cache_files(self):
         return (host.CACHE / "translations").glob("*.tar.gz")
@@ -445,6 +481,36 @@ class Checkouts(Scratch):
         self.assertFalse(third.exists() or kept.exists())
         self.assertEqual(git(".", "remote", "get-url", "origin"), "https://example.com/rind")
 
+    def test_checkouts_share_kept_packages_at_once(self):
+        """None sweeps an entry another uses, or fails on one another keeps first."""
+        revision = git("dep", "rev-parse", "HEAD")
+        package = {"type": "git", "name": "dep", "url": "https://example.com/dep", "rev": revision}
+        trees = [Path(f"tree{number}") for number in range(4)]
+        for tree in trees:
+            tree.mkdir()
+            (tree / "lake-manifest.json").write_text(json.dumps({"packages": [package]}))
+            git(".", "clone", "-q", "dep", tree / ".lake/packages/dep")
+        with ThreadPoolExecutor(len(trees)) as pool:
+            list(pool.map(lambda tree: lake.lean_packages("save", tree), trees))
+            kept = host.CACHE / "lake-packages"
+            entry = kept / f"{revision}.git"
+            self.assertEqual([path.name for path in kept.iterdir() if path.suffix != ".lock"], [entry.name])
+            for tree in trees:
+                host.remove(tree / ".lake/packages/dep")
+            leftover = kept / ".tmp.killed"
+            leftover.mkdir()
+            for path in (entry, leftover):
+                os.utime(path, (0, 0))
+            with lake.entry_lock(entry):
+                restores = [pool.submit(lake.lean_packages, "restore", tree) for tree in trees]
+                self.assertFalse(wait(restores, timeout=0.5).done, "a restore read an entry another run held")
+                self.assertTrue(entry.is_dir())
+            for restore in restores:
+                restore.result()
+        self.assertFalse(leftover.exists())
+        for tree in trees:
+            self.assertEqual(git(tree / ".lake/packages/dep", "rev-parse", "HEAD"), revision)
+
     def test_reuse_key_takes_only_the_files_the_key_read(self):
         """Whether an edit is committed, staged, not yet, or a new file."""
         os.chdir("dep")
@@ -507,6 +573,39 @@ mkdir managed
         Path("Cargo.lock").write_text("updated")
         self.assertNotEqual(seeds, extract.prepare_target("first")[1])
 
+    def test_spec_driver_links_the_default_target_and_respects_an_override(self):
+        with mock.patch.object(spec, "ROOT", self.work):
+            def directory(command, env):
+                return Path(env["CARGO_TARGET_DIR"])
+
+            self.assertEqual(spec.driver([], directory).resolve(), self.work / "managed")
+            host.remove("managed")
+            os.environ["CARGO_TARGET_DIR"] = "other"
+            self.assertEqual(spec.driver([], directory), self.work / "other")
+            self.assertFalse(Path("target").exists())
+
+    def test_failed_link_stops_the_proof(self):
+        Path("cargo").write_text("#!/usr/bin/env bash\nexit 23\n")
+        with self.assertRaisesRegex(Failed, "cargo check .* exited 23") as failed:
+            extract.prepare_target("toolchain")
+        self.assertEqual(failed.exception.status, 23)
+        self.assertFalse(Path("target").exists())
+
+    def test_manifest_selects_the_backend_despite_encoded_flags(self):
+        targets = extract.prepare_target("toolchain")
+        for translation in manifest.load():
+            if translation.name not in ("Portable", "Mcu"):
+                continue
+            with self.subTest(translation.name):
+                triple = translation.triple.upper().replace("-", "_")
+                inherited = ("CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", f"CARGO_TARGET_{triple}_RUSTFLAGS")
+                os.environ.update(dict.fromkeys(inherited, "--cfg=ignored"))
+                with mock.patch.object(extract, "run") as run, mock.patch.object(extract, "publish_seed"):
+                    extract.charon(translation, targets, ())
+                env = run.call_args.kwargs["env"]
+                self.assertEqual(env["RUSTFLAGS"], translation.rustflags)
+                self.assertTrue(set(inherited).isdisjoint(env))
+
     def test_seed_keeps_dependencies_and_each_checkout_runs_charon(self):
         targets = builds, seeds = extract.prepare_target("toolchain")
         portable = manifest.Translation("Portable", "portable", "x86_64", (), "--cfg rind_portable", "portable")
@@ -553,12 +652,17 @@ mkdir managed
         builds, seeds = extract.prepare_target("old")
         seed = seeds / "mcu"
         seed.mkdir()
+        leftovers = [seeds / ".mcu.old-123", seeds / ".tmp.abandoned"]
+        for path in leftovers:
+            path.mkdir()
         os.utime(seed, (0, 0))
         with extract.seed_lock(seed) as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             extract.prepare_target("new")
             self.assertTrue(seed.is_dir())
+            self.assertTrue(all(path.exists() for path in leftovers))
         extract.prepare_target("new")
+        self.assertFalse(seeds.exists())
         self.assertFalse(seed.exists())
         self.assertTrue(builds.is_dir())
 

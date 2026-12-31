@@ -27,6 +27,8 @@ task() {
                 # buffers. rind has no bench or example, so --tests builds all
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
+                run cargo clippy -p rind --no-default-features --features alloc --lib --locked --profile test-fast -- --deny warnings
+                # And without an allocator.
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
                 # Compile the instrumentation on the host without starting Valgrind.
                 (

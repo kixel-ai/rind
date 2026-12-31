@@ -497,6 +497,36 @@ proptest! {
     }
 }
 
+#[test]
+fn ctr_wraps_the_counter_like_aws_lc_rs() {
+    let key = [0u8; 16];
+    let iv = [0xffu8; 16];
+    let mut ours = vec![0u8; 17];
+    let ours_key = ours::cipher::EncryptingKey::ctr(
+        ours::cipher::UnboundCipherKey::new(&ours::cipher::AES_128, &key).unwrap(),
+    )
+    .unwrap();
+    ours_key
+        .less_safe_encrypt(
+            &mut ours,
+            ours::cipher::EncryptionContext::Iv128(ours::iv::FixedLength::from(iv)),
+        )
+        .unwrap();
+
+    let mut theirs = vec![0u8; 17];
+    let theirs_key = theirs::cipher::EncryptingKey::ctr(
+        theirs::cipher::UnboundCipherKey::new(&theirs::cipher::AES_128, &key).unwrap(),
+    )
+    .unwrap();
+    theirs_key
+        .less_safe_encrypt(
+            &mut theirs,
+            theirs::cipher::EncryptionContext::Iv128(theirs::iv::FixedLength::from(iv)),
+        )
+        .unwrap();
+    assert_eq!(ours, theirs);
+}
+
 /// Compare every byte after a refused open, including the prefix and tag
 /// outside the output and buffers rejected before the AEAD runs.
 #[test]
@@ -584,11 +614,11 @@ fn rsa_range_at_verify() {
         Some(std::fs::read(&path).unwrap_or_else(|err| panic!("{path}: {err}")))
     };
     let signers = [
-        &include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.p8")[..],
-        include_bytes!("../aws-lc-rs/data/rsa_test_private_key_8192.p8"),
+        &include_bytes!("../data/aws-lc-rs/rsa_test_private_key_2048.p8")[..],
+        include_bytes!("../data/aws-lc-rs/rsa_test_private_key_8192.p8"),
     ]
     .map(|der| RsaKeyPair::from_pkcs8(der).unwrap());
-    let small = include_bytes!("../aws-lc-rs/data/rsa_test_public_key_1024.x509");
+    let small = include_bytes!("../data/aws-lc-rs/rsa_test_public_key_1024.x509");
     let keys = [
         (theirs::rsa::PublicKey::from_der(small).unwrap(), None),
         (signers[0].public_key().clone(), Some(&signers[0])),

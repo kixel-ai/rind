@@ -649,7 +649,7 @@ theorem public_key_new_parse (h : Runs) (hheld : Held)
 
 /-- `PublicKey::new` for `parse_ecdsa::<P384, H, Fixed>`, with any hash that
 meets `HashSpec`: a key it returns verifies as ECDSA does over `digestE`. -/
-theorem public_key_new_fixed (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S : Type}
+theorem public_key_new_fixed (h : Runs) (hvg384 : RunsP384) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
@@ -662,11 +662,11 @@ theorem public_key_new_fixed (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S :
   refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
-  exact WP.spec_mono (ecdsa_verify_spec h hvg hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d
+  exact WP.spec_mono (ecdsa_verify_spec h hvg384 hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d
     hd hdg) fun r hr => verdict_of_outcome hr
 
 /-- As `public_key_new_fixed`, for `parse_ecdsa::<P384, H, Asn1>`. -/
-theorem public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S : Type}
+theorem public_key_new_asn1 (h : Runs) (hvg384 : RunsP384) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
@@ -679,32 +679,32 @@ theorem public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S : 
   refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
-  exact ecdsa_verify_asn1_spec h hvg hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d hd hdg
+  exact ecdsa_verify_asn1_spec h hvg384 hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d hd hdg
 
 end P384
 
 /-- A P-384 public key parsed from its X9.62 encoding, uncompressed,
 compressed, or hybrid, as `P384.sec1Outcome` states: otherwise refused, its
 verification is ECDSA's of a message's SHA-384 under the point it names. -/
-theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_public_key_new (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg hheld hsha) bytes
+  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg384 hheld hsha) bytes
 
 /-- `p384_ecdsa_public_key_new` of an uncompressed key, one whose first byte
 is 4: refused unless it is 97 bytes naming a point on the curve, and otherwise its
 verification is ECDSA's of a message's SHA-384 under that point. -/
-theorem p384_ecdsa_public_key_new_uncompressed (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_public_key_new_uncompressed (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       bytes.val.head? = some 4#u8 →
         P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
           high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
             ecdsaVerdict384 (some (p384Coords bytes.val)) (sha384E msg.val) sig.val v ⦄) r ⦄ := by
-  refine WP.spec_mono (p384_ecdsa_public_key_new h hvg hheld hsha bytes) fun r hr h4 => ?_
+  refine WP.spec_mono (p384_ecdsa_public_key_new h hvg384 hheld hsha bytes) fun r hr h4 => ?_
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp [hb] at h4
   · obtain rfl : t = 4#u8 := by simpa [hb] using h4
@@ -715,13 +715,13 @@ theorem p384_ecdsa_public_key_new_uncompressed (h : Runs) (hvg : RunsP384) (hhel
 uncompressed, compressed, or hybrid, as `P384.sec1Outcome` states: otherwise
 refused, its verification is ECDSA's of a message's SHA-384 under the point
 it names, of the r and s a DER signature encodes. -/
-theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
+  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg384 hheld hsha) bytes
 
 namespace P521
 
@@ -1251,14 +1251,14 @@ theorem p256_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
   ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new h hvg hheld hsha b),
    spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
 
-theorem p384_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_spki_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA384_FIXED der) ∧
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA384_ASN1 der) :=
-  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new h hvg hheld hsha b),
-   spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
+  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new h hvg384 hheld hsha b),
+   spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new_asn1 h hvg384 hheld hsha b)⟩
 
 theorem p521_ecdsa_spki_panic_free (h : Runs) (hheld : Held)
     (hsha : RunsSha512) (der : Slice U8) :

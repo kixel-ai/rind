@@ -14,8 +14,8 @@ slice iterator.
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
-open rind.armv7.hacl (accumulate accumulate_append)
+open rind.poly1305 (Limbs)
+open rind.hacl.poly1305 (accumulate accumulate_append)
 open rind.spec.vg (wordBytes length_wordBytes)
 
 abbrev WordBlock := Std.Array U32 4#usize
@@ -75,7 +75,7 @@ theorem advance (st : Blocks) (w : WordBlock) (r : Limbs) (acc : Nat)
     have hpre : pre = [] := List.eq_nil_of_length_eq_zero (by omega)
     have hrest : rest = [] := List.eq_nil_of_length_eq_zero (by omega)
     simp only [hpre,hrest,List.nil_append,List.append_nil,wordBlock_val] at hnum
-    simp only [hpre,List.length_nil,List.take_zero,rind.armv7.hacl.accumulate_nil] at hs
+    simp only [hpre,List.length_nil,List.take_zero,rind.hacl.poly1305.accumulate_nil] at hs
     rw [hpre,List.length_nil,Nat.zero_add,List.take_of_length_le hlt.le]
     apply block_spec _ _ _ _ _ _ _ _ _ hs hr (Or.inl rfl) _ hne hlt.le
     simpa using hnum
@@ -137,7 +137,7 @@ theorem run_spec {T : Type} (f : T → Blocks → Result Blocks) (g : T → List
       rw [List.take_of_length_le hlen] at hst
       simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
       exact hst
-  · simpa [rind.armv7.hacl.accumulate_nil] using hs
+  · simpa [rind.hacl.poly1305.accumulate_nil] using hs
 
 theorem byte_loop (input : Slice ByteBlock) (st : Blocks) (r : Limbs) (acc : Nat)
     (flag : U32) (msg : List (BitVec 8)) (hs : Working st r flag acc) (hr : Tight r)

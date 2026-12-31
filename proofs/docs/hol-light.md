@@ -16,7 +16,7 @@ hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
 as changed, in nixpkgs' HOL Light, each target's base loaded once and its
 proofs in parallel, one per CPU. Each proof runs in a directory holding only
 the files `objects.txt` says it reads. `admin/prove hol-light <arch>
-<proof>...`, such as `admin/prove hol-light armv7 ct_compare_16`, checks only
+<proof>...`, such as `admin/prove hol-light x86_64 sha256_compress_blocks_shaext`, checks only
 those proofs and the proofs that load them, and `admin/prove --fast hol-light
 <arch>` skips each proof that passed under its current key before. A session,
 below, holds every object file, so check a new read with `admin/prove
@@ -26,9 +26,10 @@ hol-light` too.
 
 `admin/prove hol-light` also runs the s2n-bignum proof of every upstream
 theorem a ✓ in `benchmarks/verified/` reaches, so none rests on
-upstream's CI alone. `admin/hol_replays.py` finds them through the axioms each
-theorem's `#print axioms` guard or `#bv_axioms` pin in
-`Rind/<Arch>/Axioms.lean` lists. Each
+upstream's CI alone. `admin/hol_replays.py` reads each theorem's
+`hol_axioms` in `benchmarks/lean-proofs/`. Kernel replay follows the
+compiled proof and statement to the generated axioms and records their
+fully qualified names. It omits the field for an empty set. Each
 proof file is one more proof of its target, `upstream_<file>`, over the fork's
 files and the objects assembled from its sources. The run translates the
 theorem it proved to Lean and fails unless that is the committed axiom.
@@ -53,7 +54,7 @@ refused.
 
 `admin/hol-axioms` restates each HOL Light theorem about a routine as a Lean
 axiom about its Rust wrapper, in `Rind/<Arch>/Generated/`. Its docstring gives
-the rules, and `admin/hol-axioms-armv7`'s gives armv7's. `admin/prove bytes`
+the rules. `admin/prove bytes`
 fails if a committed axiom differs. What this trusts:
 
 - For upstream proofs, the run stubs `prove`, so it reads each statement and
@@ -63,8 +64,7 @@ fails if a committed axiom differs. What this trusts:
 - `DROPPED` lists the machine conditions it leaves out, each with its reason. The
   linker and Rust's calling convention must meet them.
 - An axiom keeps as a hypothesis any premise the wrapper does not guarantee. Two
-  shared `&` arguments may alias, so their separation is one. On armv7 so is
-  a length below 2^32 bytes, which Lean's `usize` does not imply.
+  shared `&` arguments may alias, so their separation is one.
 
 `proofs/hol-light/<arch>/statements.json` holds the statements of rind's own
 proofs. To refresh it, run `admin/prove hol-light <arch>` for every cited proof,
@@ -75,10 +75,10 @@ then copy `.tmp/prove/hol-light/<arch>-statements.json` over it.
 To develop one of rind's, `sh/subshell.sh hol-light -- admin/prove session
 <arch> [<file>]` starts a HOL Light session, on x86_64 Linux, in which a
 proof loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
-`x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
+`x86_64` or `aarch64` loaded, on the same
 load path, in the directory
 holding the object code the proofs read. Given a file, such as
-`proofs/hol-light/armv7/ct_compare_16.ml`, it loads it and exits, failing if
+`proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml`, it loads it and exits, failing if
 any of it fails; otherwise it reads OCaml from stdin. Loading `base.ml`
 takes minutes, so the first session on a set of inputs (HOL Light, DMTCP,
 the kernel, and the fork's files) checkpoints it with DMTCP into an image of
@@ -86,13 +86,9 @@ about 400 MB in `~/.cache/rind/hol-light/`, which every later session on
 those inputs, in any worktree, restores in under a second.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
-pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
-Poly1305, and ChaCha20-Poly1305, `common/chacha20poly1305.ml`, whose
-known-answer tests `admin/prove hol-light` runs, the SHA extensions and
-other instructions an s2n-bignum pull request adds to the x86 model, rind's
-own additions to it, which `x86/proofs/rind_cosim.ml` checks against the CPU
-with the pull request's, and `aarch32/`, an AArch32 model of the A32
-instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
-checks against qemu-arm.
-`sh/subshell.sh hol-light -- admin/prove cosim` runs both
-CPU cosimulations and the Lean-to-HOL comparison below, on an x86_64 CPU with AVX2.
+pull requests not yet merged, the SHA extensions and other instructions an
+s2n-bignum pull request adds to the x86 model, rind's own additions to it,
+which `x86/proofs/rind_cosim.ml` checks against the CPU with the pull
+request's.
+`sh/subshell.sh hol-light -- admin/prove cosim` runs that
+CPU cosimulation and the Lean-to-HOL comparison below, on an x86_64 CPU with AVX2.

@@ -46,7 +46,7 @@ Map of the repository's documentation.
 - [HOL Light replay in Lean](hol-light-replay.md) — experiment evaluating whether Lean can replay s2n-bignum HOL Light proofs.
 - [Axiom consistency structure spike](axiom-consistency-spike.md) — experiment evaluating whether bundling live `✓` axioms into one Lean structure improves consistency assurance.
 - [AArch64 Sail Keccak-f[1600] spike](sail-keccak-spike.md) — experiment evaluating whether to replace locally replayed HOL Light Keccak proofs with Lean proofs over ArmPilot Sail.
-- [Benchmark investigation notes](../benchmarks/) — focused studies on [AES-GCM key dispatch](../benchmarks/aead-key-ops.md), [short x86-64 AES-GCM](../benchmarks/x86-aes-gcm-short.md), [ARMv7 SHA-256/SHA-1](../benchmarks/armv7-sha256.md), [Arrow Lake RSA-2048 AVX-IFMA](../benchmarks/arrow-lake-rsa2048-ifma.md), and [RSA key generation](../benchmarks/private-key-operations.md).
+- [Benchmark investigation notes](../benchmarks/) — focused studies on [AES-GCM key dispatch](../benchmarks/aead-key-ops.md), [short x86-64 AES-GCM](../benchmarks/x86-aes-gcm-short.md), [Arrow Lake RSA-2048 AVX-IFMA](../benchmarks/arrow-lake-rsa2048-ifma.md), [RSA key generation](../benchmarks/private-key-operations.md), and [December mldsa-native ML-DSA kernels](../benchmarks/mldsa-native-december.md).
 
 ## Contributing
 

@@ -143,6 +143,14 @@ class StoppedWrite(io.FileIO):
         return size
 if "STOP_IN_WRITE" in os.environ:
     sys.stderr = io.TextIOWrapper(io.BufferedWriter(StoppedWrite(2, "w", closefd=False)), line_buffering=True)
+if "--lean-budget" in sys.argv and "LISTING" in os.environ:
+    kill = os.kill
+    def signal_owner(pid, number):
+        kill(pid, number)
+        if number == signal.SIGUSR1:
+            # Hold up the driver's listing of its processes until the helper exits.
+            os.open(os.environ["LISTING"], os.O_WRONLY)
+    os.kill = signal_owner
 sys.argv = [*sys.argv[1:], "--root", os.environ["FAKE_ROOT"]]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
@@ -159,6 +167,7 @@ done
 """
 NEW = """
 import os, shutil, sys
+from pathlib import Path
 sys.path.insert(0, "admin")
 sys.dont_write_bytecode = True
 from prove_lib import host
@@ -168,12 +177,42 @@ try:
     host.on_signals()
     sys.stdin.readline()
     host.START -= int(os.environ["ELAPSED"])
-    host.hold_lean_host()
-    print("held", os.readlink(f"/proc/self/fd/{host.lean_slot}"), flush=True)
+    def hold():
+        host.hold_lean_host()
+        print("held", os.readlink(f"/proc/self/fd/{host.lean_slot}"), flush=True)
+    hold()
     while command := sys.stdin.readline().split():
         if command[0] == "release":
             host.release_lean_host()
             print("released", flush=True)
+        elif command[0] == "hold":
+            hold()
+        elif command[0] == "stubborn":
+            # Its parent ends at once, so only its own record finds it.
+            host.GRACE = 0.5
+            host.run(["bash", "-c", "(trap '' TERM; echo working; while :; do sleep 0.1; done) & wait"])
+        elif command[0] == "capture":
+            listing, processes = Path(os.environ["LISTING"]), host.processes
+            def listed():
+                if listing.exists():
+                    with listing.open() as pipe:
+                        listing.unlink()
+                        pipe.read()
+                return processes()
+            host.processes = listed
+            host.capture(["bash", "-c", "echo capturing >&2; exec tail -f /dev/null"])
+        elif command[0] == "parallel":
+            processes, calls = host.processes, []
+            def listed():
+                calls.append(None)
+                if len(calls) == 2:
+                    # A worker is between STOP and CONT. Let the deadline fire.
+                    print("stopped", flush=True)
+                    assert host.budget.wait() == 0
+                return processes()
+            if command[1] == "term":
+                host.processes = listed
+            host.each(2, range(2), lambda _: host.run(["bash", "-c", "tail -f /dev/null & echo working; wait"]))
         elif command[0] == "prove":
             # A proof that never ends, whose failure the run would report.
             print("proving", flush=True)
@@ -188,6 +227,8 @@ except host.Failed as error:
     sys.exit(error.status)
 """
 CAP = 40 * GiB
+# The memory and swap a proof run may use, in GiB.
+SLOT_GIB = sum(map(int, bash("-c", 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; numfmt --from=iec --to-unit=Gi "$mem_max" "$swap_max"').stdout.split()))
 HOUR = 3600
 # For a run that keeps its slot while the clock moves.
 LONG = {"RIND_PROVE_BUDGET_MINUTES": "659"}
@@ -275,7 +316,7 @@ class LeanRun:
 
 
 class Host:
-    def __init__(self, available=200 * GiB, slice_high=None, *, ram=256, cpus=32):
+    def __init__(self, available=200 * GiB, slice_high=None, *, ram=256, cpus=16):
         self.directory = TemporaryDirectory(dir=ROOT / ".tmp")
         self.root = Path(self.directory.name)
         self.cache = self.root / "cache"
@@ -341,18 +382,18 @@ def three_runs():
         fourth.expect_held("lean")
 
 
-def scaled_slots():
+def scaled_slots(ram, cpus, count):
     """Both resources constrain the slot count. Tiny caps isolate the count
-    from the live headroom check. Refill a hole with higher slots occupied."""
-    for ram, cpus, count in ((32, 16, 2), (64, 128, 2), (502, 32, 2), (256, 64, 4), (502, 128, 8), (1024, 256, 8)):
-        with Host(ram * GiB, ram=ram, cpus=cpus) as host:
-            start(host, "lean", "old", cap=GiB)
-            second = start(host, "lean-2", cap=GiB)
-            for n in range(3, count + 1):
-                start(host, f"lean-{n}", cap=GiB)
-            next_run = wait(host, "slots are taken", cap=GiB)
-            second.release()
-            next_run.expect_held("lean-2")
+    from the live headroom check, and a slot takes all the RAM and swap that
+    `sh/memory-cap.sh` lets a run use. Refill a hole with higher slots occupied."""
+    with Host(ram * GiB, ram=ram, cpus=cpus) as host:
+        start(host, "lean", "old", cap=GiB)
+        second = start(host, "lean-2", cap=GiB)
+        for n in range(3, count + 1):
+            start(host, f"lean-{n}", cap=GiB)
+        next_run = wait(host, "slots are taken", cap=GiB)
+        second.release()
+        next_run.expect_held("lean-2")
 
 
 def aggregate_growth():
@@ -374,6 +415,17 @@ def aggregate_growth():
             fourth = wait(host, "110 GiB more, and only 105 GiB is free")
             third.release()
             fourth.expect_held(hole)
+
+
+def growth_past_eight():
+    """The count alone never admits a run whose growth does not fit."""
+    with Host(500 * GiB, ram=502, cpus=128) as host:
+        runs = [start(host, f"lean-{n}" if n > 1 else "lean", used=20 * GiB) for n in range(1, 11)]
+        host.available(250 * GiB)
+        waiting = wait(host, "240 GiB more, and only 219 GiB is free")
+        runs[9].release()
+        runs[8].release()
+        waiting.expect_held("lean-9")
 
 
 def wait_alone():
@@ -536,6 +588,62 @@ def budget_starts_at_slot():
         next_run.expect_held("lean-2")
 
 
+def budget_during_capture():
+    """The budget helper leaves the driver to stop its own processes, even when
+    the deadline interrupts a command whose output the driver reads."""
+    with Host() as host:
+        listing = host.root / "listing"
+        os.mkfifo(listing)
+        run = start(host, "lean", env={"LISTING": str(listing)})
+        run.say("capture", "capturing")
+        host.clock(4 * HOUR)
+        run.expect_exit(124, "timed out while proving")
+        assert not listing.exists()
+        start(host, "lean")
+
+
+def parallel_cleanup():
+    """Expire the budget during parallel work or during SIGTERM cleanup.
+    Both workers and their children hold the output pipe and the slot."""
+    for cause, status in (("deadline", 124), ("term", 143)):
+        with Host() as host:
+            run = start(host, "lean")
+            run.say(f"parallel {cause}", "working")
+            assert run.process.stdout.readline() == "working\n"
+            if cause == "term":
+                run.process.terminate()
+                assert run.process.stdout.readline() == "stopped\n"
+            host.clock(4 * HOUR)
+            run.expect_exit(status)
+            start(host, "lean")
+
+
+def ignored_term():
+    """A process that ignores SIGTERM is killed, so it does not keep the slot."""
+    with Host() as host:
+        run = start(host, "lean")
+        run.say("stubborn", "working")
+        run.process.terminate()
+        run.expect_exit(143)
+        start(host, "lean")
+
+
+def budget_per_slot():
+    """A budget ends with its slot, and the next slot starts another."""
+    with Host() as host:
+        run = start(host, "lean")
+        host.clock(3 * HOUR)
+        run.expect_unchanged()
+        run.release()
+        host.clock(5 * HOUR)
+        run.process.stdin.write("hold\n")
+        run.expect_held("lean")
+        host.clock(9 * HOUR - 1)
+        run.expect_unchanged()
+        host.clock(9 * HOUR)
+        run.expect_exit(124, "timed out while proving")
+
+
 def gives_up_waiting():
     """Late enough to leave the budget before `just prove`'s deadline."""
     with Host() as host:
@@ -579,9 +687,11 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, scaled_slots, aggregate_growth, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
+            *map(pool.submit, (three_runs, aggregate_growth, growth_past_eight, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
-                                gives_up_waiting, own_status, stopped_proof)),
+                                budget_during_capture, parallel_cleanup, ignored_term, budget_per_slot, gives_up_waiting, own_status, stopped_proof)),
+            *(pool.submit(scaled_slots, *shape) for shape in ((32, 16, 2), (3 * SLOT_GIB - 1, 128, 2), (3 * SLOT_GIB, 128, 3), (502, 32, 4),
+                                                              (256, 64, 8), (502, 128, 15), (1024, 256, 16))),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the proofs may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

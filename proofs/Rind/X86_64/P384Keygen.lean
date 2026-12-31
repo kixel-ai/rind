@@ -26,7 +26,7 @@ aarch64 CPU, key generation takes it instead, whose contract
 `Rind.X86_64.VgP384` states; each theorem assumes only `RunsP384`, so covers
 both.
 -- COPY-END assembly
-`admin/prove` replays the comb proof on aarch64 and on ARMv7's 32-bit backend.
+`admin/prove` replays the comb proof on aarch64.
 -/
 
 set_option exponentiation.threshold 400
@@ -53,7 +53,7 @@ def P384Checks : Prop :=
 
 /-- rind's calls into VG's P-384 routines compute rind's spec, as
 `vg_public_key_spec` and `vg_verify_spec` state. `Rind.Aarch64.VgCurveAudit`
-proves this from VG's proofs, carried to Arm's Sail model. -/
+proves this from VG's proofs, carried to ArmPilot. -/
 structure RunsP384Vg : Prop where
   public_key (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
       (hk : wordsNat k.scalar.val < n384) (x y : Nat)
@@ -228,7 +228,6 @@ theorem add_inplace_affine_spec (_h : Runs) (pt : mid.p384.JacobianMontPoint) (p
   step as ⟨a, ha'⟩
   have ha := (ha' P1 P2 h1 h2).1
 -- COPY-END assembly
-  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz pt.xyz p.xy h1 h2 as ⟨a, ha, _⟩
   step as ⟨r, hr⟩
   rw [hr]
   refine ⟨fun h0 => by simp [h0], fun h0 hne => ?_⟩
@@ -254,7 +253,6 @@ theorem double_inplace_n_spec (_h : Runs) (iter : core.ops.range.Range Usize) (p
       step as ⟨a, ha'⟩
       have ha := ha' _ hq
 -- COPY-END assembly
-      -- armv7: step with nist.P384.p384_montjdouble_spec q.xyz q.xyz hq as ⟨a, ha⟩
       have he1' : iter1.end.val = it.end.val := by rw [he1]
       refine ⟨by omega, by omega, by rw [he1, he], ?_, by omega⟩
       rw [show iter1.start.val - iter.start.val = (it.start.val - iter.start.val) + 1 by omega,
@@ -1045,7 +1043,6 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.P
   -- aarch64: · exact hv.public_key h vg k hk x y hq hc
   simp only
 -- COPY-END assembly
-  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
   exact ⟨hb4, hbc.trans (Prod.ext hpx hpy)⟩

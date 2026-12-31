@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! The constant-time check for what valgrind cannot run: the crypto
-//! extension, which it hides from armv7 programs, SHA3, which it hides from
-//! aarch64 ones, and the portable backend on i686. `admin/ct-qemu` runs each
+//! The constant-time check for what valgrind cannot run: SHA3, which it hides
+//! from aarch64 programs, and the portable backend on i686. `admin/ct-qemu` runs each
 //! test named `ct_qemu` twice under qemu-user, with a different [`seed`] each time, and compares the addresses of every
 //! instruction and memory access in the [`traced`] region.
 
@@ -44,11 +43,11 @@ pub(crate) fn bytes<const N: usize>() -> [u8; N] {
 ///
 /// The portable backend's tests compile on every portable target, so that
 /// `just portable` lints them, but trace only on those `admin/ct-qemu` runs
-/// them on: ARM before ARMv6K has no `hint`.
+/// them on.
 pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
     // Defined only for the targets with a mark below, since the others would
     // leave it unused, which their lints refuse.
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64", target_arch = "x86"))]
+    #[cfg(any(rind_backend = "aarch64", target_arch = "x86"))]
     macro_rules! between {
         ($start:literal, $stop:literal) => {{
             // SAFETY: a no-op, as each target's comment says.
@@ -59,18 +58,21 @@ pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
             r
         }};
     }
-    cfg_if::cfg_if! {
-        if #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))] {
-            // An unallocated hint, in ARM and A64.
-            between!("hint #82", "hint #83")
-        } else if #[cfg(target_arch = "x86")] {
-            // The multi-byte NOP, which reads neither its register nor the
-            // memory its operand names.
-            between!("nop dword ptr [eax + 82]", "nop dword ptr [eax + 83]")
-        } else {
-            let _ = f;
-            unreachable!("admin/ct-qemu has no mark for this target")
-        }
+    #[cfg(rind_backend = "aarch64")]
+    {
+        // An unallocated hint.
+        between!("hint #82", "hint #83")
+    }
+    #[cfg(target_arch = "x86")]
+    {
+        // The multi-byte NOP, which reads neither its register nor the
+        // memory its operand names.
+        between!("nop dword ptr [eax + 82]", "nop dword ptr [eax + 83]")
+    }
+    #[cfg(not(any(rind_backend = "aarch64", target_arch = "x86")))]
+    {
+        let _ = f;
+        unreachable!("admin/ct-qemu has no mark for this target")
     }
 }
 

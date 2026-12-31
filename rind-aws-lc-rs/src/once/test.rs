@@ -1,9 +1,14 @@
 use core::cell::Cell;
 use core::convert::Infallible;
 use core::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Barrier, MutexGuard};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Barrier;
+use std::sync::MutexGuard;
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
+#[cfg(not(target_arch = "wasm32"))]
 use std::vec::Vec;
 
 use super::OnceBox;
@@ -56,6 +61,7 @@ fn loser_is_dropped() {
 }
 
 /// Racing threads all get one value, and every value built is dropped once.
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn racing_threads_agree() {
     const THREADS: usize = 4;
@@ -88,6 +94,7 @@ fn racing_threads_agree() {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn stays_empty_after_a_failure() {
     let cell = OnceBox::new();

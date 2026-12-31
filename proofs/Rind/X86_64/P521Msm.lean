@@ -21,14 +21,6 @@ before it adds, so it is P-521's addition for any two points.
 `Rind.X86_64.P521Ecdsa`'s verification builds on them.
 -/
 -- COPY-END assembly
-/- COPY-BEGIN armv7
-/-!
-# P-521 point operations
-
-The field proof normalizes the Jacobian result of multiplication. Public
-addition stays in field limbs through both verification walks.
--/
-COPY-END armv7 -/
 namespace rind.x86_64.P521
 
 -- Jacobian and affine coordinates are fixed-length slices.

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: ISC
 
 //! GHASH in integer code alone, for x86_64 CPUs without SSSE3 and for
-//! AES-GCM from any IV on armv7 without the crypto extension and on the
-//! portable backend: aws-lc's `crypto/fipsmodule/modes/gcm_nohw.c` at commit
+//! AES-GCM from any IV on the portable backend: aws-lc's `crypto/fipsmodule/modes/gcm_nohw.c` at commit
 //! 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust, in its 64-bit
 //! configuration on 64-bit targets and its 32-bit one on 32-bit targets.
 //!
@@ -11,9 +10,9 @@
 //! masked to every fourth bit, so carries never reach the bits it keeps
 //! (<https://bearssl.org/constanttime.html#ghash-for-gcm>), and reduces as
 //! <https://crypto.stanford.edu/RealWorldCrypto/slides/gueron.pdf> describes.
-//! x86_64's 64-bit `mul` and armv7's `umull` take the same time for every
+//! x86_64's 64-bit `mul` and 32-bit ARM's `umull` take the same time for every
 //! operand, so its timing is independent of the key and data. Lean proves
-//! the 32-bit and 64-bit products in `proofs/Rind/Armv7/GhashNohw.lean` and
+//! the 32-bit and 64-bit products in `proofs/Rind/Mcu/GhashNohw.lean` and
 //! `proofs/Rind/X86_64/GhashNohw.lean`. Both use the key, reduction and
 //! block fold proof in `proofs/Rind/X86_64/GhashFold.lean`.
 

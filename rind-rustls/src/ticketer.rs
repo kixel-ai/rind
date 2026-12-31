@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use rind::aead::{RandomNonce, RandomizedNonceKey};
+use rind::aead::RandomizedNonceKey;
 use rind::rand;
 use rustls::crypto::GetRandomFailed;
 use rustls::server::ProducesTickets;
@@ -78,19 +78,29 @@ impl ProducesTickets for XChaCha20Ticketer {
         //
         // aad is key_name
 
-        let mut sealed = message.to_vec();
-        let nonce = self
+        let len = HEADER_LEN
+            .checked_add(message.len())?
+            .checked_add(TAG_LEN)?;
+        let mut ticket = Vec::with_capacity(len);
+        ticket.extend_from_slice(&self.key_name);
+        // The nonce, once sealing has picked it.
+        ticket.extend_from_slice(&[0; NONCE_LEN]);
+        ticket.extend_from_slice(message);
+
+        let (header, sealed) = ticket.split_first_chunk_mut::<HEADER_LEN>()?;
+        let (nonce, tag) = self
             .key
-            .seal_in_place_append_tag(&self.key_name, &mut sealed)
+            .seal_in_place_separate_tag(&[&self.key_name], sealed)
             .ok()?;
+        *header.last_chunk_mut()? = *nonce.as_bytes();
+        ticket.extend_from_slice(tag.as_ref());
 
-        let res = [&self.key_name[..], nonce.as_ref(), &sealed[..]].concat();
-
-        // Relaxed: the length guards no other memory.
+        // It orders no other memory: a ticket reaches `decrypt` through the
+        // client.
         self.maximum_ciphertext_len
-            .fetch_max(res.len(), Ordering::Relaxed);
+            .fetch_max(ticket.len(), Ordering::Relaxed);
 
-        Some(res)
+        Some(ticket)
     }
 
     fn decrypt(&self, ciphertext: &[u8]) -> Option<Vec<u8>> {
@@ -107,11 +117,10 @@ impl ProducesTickets for XChaCha20Ticketer {
 
         let (nonce, sealed) = rest.split_first_chunk::<NONCE_LEN>()?;
         let plain_len = sealed.len().checked_sub(TAG_LEN)?;
-        let nonce = RandomNonce::from(*nonce);
         let mut plain = sealed.to_vec();
 
         self.key
-            .open_in_place(nonce, alleged_key_name, &mut plain)
+            .open_in_place(nonce, &[alleged_key_name], &mut plain)
             .ok()?;
         plain.truncate(plain_len);
         Some(plain)
@@ -129,6 +138,7 @@ impl fmt::Debug for XChaCha20Ticketer {
 const ONE_TICKET_LIFETIME_SECS: u32 = 6 * 60 * 60;
 const KEY_NAME_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
+const HEADER_LEN: usize = KEY_NAME_LEN + NONCE_LEN;
 const TAG_LEN: usize = 16;
 
 #[cfg(test)]

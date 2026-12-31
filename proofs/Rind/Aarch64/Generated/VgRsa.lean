@@ -54,7 +54,7 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
       simpa [abi.memoryBytes_length] using this
     have words : rsaWordsAt b.mem (a.gpr .x0) pre.length = out.1.val.map (·.bv) := by
       rw [← len]
-      exact words_u64 final.symm
+      exact abi.words_u64 final.symm
     unfold rsaPrecomputePost at post
     rw [h1, h3, input, words] at post
     refine ⟨len, ?_⟩

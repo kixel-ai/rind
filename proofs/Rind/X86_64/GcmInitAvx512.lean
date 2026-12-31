@@ -560,6 +560,7 @@ structure Post (s s' : S) : Prop where
   mem : ∀ y, 256 ≤ (y - s.vg.gpr .rdi).toNat → s'.vg.mem y = s.vg.mem y
   gpr : ∀ r, r ≠ .rax → r ≠ .r8 → s'.vg.gpr r = s.vg.gpr r
   abi : abiPreserved s.vg s'.vg
+  mxcsr : s'.vg.mxcsr = s.vg.mxcsr
   rd : s'.vg.rd = s.vg.rd
   wr : s'.vg.wr = s.vg.wr
 
@@ -736,7 +737,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.GcmInitAvx512.p
   have E := Exec.seq (Exec.block hx) (Exec.seq (Exec.loopNext (Exec.block x₈) v₈ (Exec.loopNext (Exec.block x₉) v₉
       (Exec.loopExit (Exec.block x₁₀) v₁₀))) (Exec.block x₁₁))
   refine ⟨s₁₁, exec_trace E ?_, ?_, hmem, fun r h0 h8 => K.gpr r h0 h8, ⟨fun r hr => ?_, ?_, by rw [K.mxcsr]⟩,
-    K.rd, K.wr⟩
+    K.mxcsr, K.rd, K.wr⟩
   · simp only [trace, hr₅, hr₇, hr₈, hr₉, sub64 _ 64 (by norm_num) (by norm_num), sub64 _ 128 (by norm_num) (by norm_num),
       sub64 _ 192 (by norm_num) (by norm_num), Nat.reduceSub, List.append_nil, List.nil_append, List.cons_append,
       List.singleton_append]

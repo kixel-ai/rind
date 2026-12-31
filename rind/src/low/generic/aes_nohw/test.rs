@@ -23,7 +23,6 @@ fn fips197() {
         (32, 0x8ea2b7ca_516745bf_eafc4990_4b496089u128),
     ] {
         let key = NohwKey::new(&(0..key_len).collect::<Vec<u8>>()).schedule();
-        assert_eq!(key.key_len(), usize::from(key_len));
         let mut block = key.encrypt_block(&plaintext);
         assert_eq!(block, ciphertext.to_be_bytes(), "{key_len}-byte key");
         key.decrypt_block(&mut block);

@@ -4,20 +4,17 @@
 task() {
     case "$1:$2" in
         check:cross)
-            # The tests too, in the shells whose C toolchain builds their
-            # aws-lc-rs dev-dependency, so test code that only these targets
-            # compile is checked before it lands. Use release for aarch64 because
+            # The tests too, in the shell whose C toolchain builds their
+            # aws-lc-rs dev-dependency, so test code that only aarch64
+            # compiles is checked before it lands. Use release because
             # nixpkgs' cross gcc warns about _FORTIFY_SOURCE at -O0, which
             # fails aws-lc's compiler probes.
-            # Those shells are Linux-only, so elsewhere the library alone.
+            # That shell is Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
                 run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-tests --all-targets --locked --release \
                     --target aarch64-unknown-linux-gnu -- --deny warnings
-                run sh/subshell.sh armv7 -- cargo clippy -p rind -p rind-tests --all-targets --locked \
-                    --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
-                run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             fi
             # The portable backend, forced on a target; an explicit target keeps
             # its builds apart from the host's, and its build scripts unflagged.
@@ -26,21 +23,20 @@ task() {
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable" \
                 run cargo clippy -p rind --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
             # And on a 32-bit target, whose Poly1305 and GHASH differ.
-            CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUSTFLAGS="$portable" \
-                run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
+            run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             # wasm32 compiles on the portable backend; the browser target
             # needs getrandom's JavaScript source, WASI has its own.
             run cargo clippy -p rind --lib --locked --target wasm32-wasip2 -- --deny warnings
             run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
-                --features getrandom/wasm_js -- --deny warnings
+                --features wasm_js -- --deny warnings
             # The library clippy never builds rind's test binaries for
             # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
             # wasm-only code in place of aws-lc; the nightly `just wasm`
             # runs them.
             run cargo clippy -p rind-tests --test heap_scratch --test it --locked \
                 --target wasm32-wasip2 -- --deny warnings
-            # A target with no `std` for each architecture rind has assembly
-            # for; x86_64's, which disables SSE2, runs the portable backend.
+            # Targets with no `std`, those rind has assembly for among them;
+            # x86_64's, which disables SSE2, runs the portable backend.
             # Without an OS getrandom has no source but the one its caller
             # supplies, which a library build need not link. Built with
             # clippy as the compiler, which lints and generates code in one

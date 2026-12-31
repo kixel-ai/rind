@@ -25,7 +25,7 @@ fn rind_signing_key() -> rind::ed25519::KeyPair {
 }
 
 fn rind_sign(signing_key: &rind::ed25519::KeyPair) {
-    black_box(signing_key.sign(SIGNED));
+    black_box(signing_key.sign(SIGNED).as_ref());
 }
 
 // Generate a fresh key and make a PKCS8 document of it.
@@ -101,7 +101,6 @@ mod ed25519_keygen {
         assert_eq!(
             SigningKey::from_seed(&seed).verifying_key().as_bytes()[..],
             *rind::ed25519::KeyPair::from_seed(&seed)
-                .unwrap()
                 .public_key()
                 .as_ref()
         );
@@ -298,7 +297,7 @@ mod ed25519_sign {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).unwrap();
         let signing_key = verified_garbage::ed25519::SigningKey::from_seed(&seed);
-        let rind_key = KeyPair::from_seed(&seed).unwrap();
+        let rind_key = KeyPair::from_seed(&seed);
         let signature = signing_key.sign(SIGNED);
         assert_eq!(signature[..], *rind_key.sign(SIGNED).as_ref());
         PublicKey::new(signing_key.verifying_key().as_bytes())
@@ -381,7 +380,7 @@ mod ed25519_drop {
     use swole::bench;
 
     fn rind_key() -> rind::ed25519::KeyPair {
-        rind::ed25519::KeyPair::from_seed(&[7; 32]).unwrap()
+        rind::ed25519::KeyPair::from_seed(&[7; 32])
     }
 
     fn aws_key() -> aws_lc_rs::signature::Ed25519KeyPair {

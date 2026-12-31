@@ -24,10 +24,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 from prove_lib import cargo
 
 ADMIN = os.path.dirname(os.path.abspath(__file__))
-sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("ct_vartime", os.path.join(ADMIN, "ct-vartime"))
 ct_vartime = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(ct_vartime)

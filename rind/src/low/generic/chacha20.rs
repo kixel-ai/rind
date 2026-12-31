@@ -115,9 +115,7 @@ fn state(key: &[u8; 32], nonce: &[u8; 16]) -> [u32; 16] {
 // On 32-bit portable targets a fully unrolled `rounds` is ~5 KiB and misses
 // a small instruction cache on every short XChaCha input. A 10-iteration
 // loop is the same 10 double-rounds. `rounds` itself stays unrolled so
-// `proofs/` and the ChaCha20 cipher path stay as they are. armv7's assembly
-// backend keeps that unrolled `hchacha20`: it was not the cache this loop
-// is for, and ALGORITHMS.md describes the unrolled rounds there. 64-bit
+// `proofs/` and the ChaCha20 cipher path stay as they are. 64-bit
 // builds compile the rolled body only in tests, so ctgrind sees it; their
 // `hchacha20` keeps the output loop inside the function, which is what
 // Aeneas names `hchacha20_loop`.

@@ -12,7 +12,7 @@ public import Rind.S2nSha256
 # SHA-1's block function on AArch64
 
 `contract` in `Sha1HwRoutine` and `Sha1NohwRoutine` proves both aws-lc
-routines on Arm's Sail model. Here the loaded words supply their placement,
+routines on ArmPilot. Here the loaded words supply their placement,
 `aapcs64_call.sha1` carries both results to the Rust wrappers, and the
 translated dispatch computes FIPS 180-4's block function for either CPU check
 result. `hw_constant_time` and `nohw_constant_time` state each routine's
@@ -63,7 +63,7 @@ theorem hw_statics : release.sha1.sha1_block_data_order_hw.statics.map (fun t =>
 
 /-! ## The arguments -/
 
-/-- The call rule's arguments, on the Sail machine. -/
+/-- The call rule's arguments on ArmPilot. -/
 abbrev Args (state : Std.Array U32 5#usize) (bs : Slice U8) (a : Machine) (stack : Nat) : Prop :=
   shaCall.Args (a.x ·.index) a.sp a.mem state bs stack
 

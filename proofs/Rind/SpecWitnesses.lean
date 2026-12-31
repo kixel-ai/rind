@@ -84,7 +84,7 @@ theorem derDecodeSpki : hypotheses_of% rind.der.decodeSpki_der := by
 
 private abbrev emptyInput := (Array.repeat 0#usize 0#u8).to_slice
 
-theorem derBytesInput : hypotheses_of% rind.der.decode_rsa_public_key_panic_free :=
+theorem derBytesInput : hypotheses_of% rind.der.read_int_pair_panic_free :=
   ⟨emptyInput, trivial⟩
 
 theorem derWithOid : hypotheses_of% rind.der.sec1_decode_panic_free :=

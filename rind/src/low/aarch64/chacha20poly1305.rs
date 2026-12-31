@@ -16,8 +16,9 @@
 //! VG proves in Lean that its routines meet RFC 8439 and take the same
 //! branches and memory addresses whatever the key, nonce, and data, but for
 //! whether open authenticated, which its contract lets it reveal.
-//! `proofs/Rind/Aarch64/VgCallSail.lean` carries those proofs to Arm's Sail
-//! model. `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the
+//! `proofs/Rind/Aarch64/VgCallSail.lean` carries those proofs to ArmPilot,
+//! rind's unaudited AArch64 model.
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the
 //! resulting SVE2 and NEON runs to the wrapper proofs using
 //! `aapcs64_call.vgchacha20poly1305`. rind proves in Lean, and carries to the same
 //! model in `ChaCha20Poly1305Sail.lean`, that its copy of aws-lc's meets RFC 8439

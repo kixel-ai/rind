@@ -113,13 +113,16 @@ row select, for calls that agree on the pointers, whatever the secret index.
 16-byte comparison behind `ct_equal` to the word after its block, whatever bytes
 it compares, and [ChaCha20Poly1305Sail.lean](../Rind/Aarch64/ChaCha20Poly1305Sail.lean)
 the NEON ChaCha20-Poly1305 seal and open, whatever the key, nonce and data.
-[MixSail.lean](../Rind/Aarch64/MixSail.lean) lifts the inline P-256 and P-384
-mixed additions, for calls that agree on the pointers and SP, whatever the
+[MixSail.lean](../Rind/Aarch64/MixSail.lean) lifts the inline P-256 mixed
+addition, for calls that agree on the pointers and SP, whatever the
 points, and [MlDsaAccSail.lean](../Rind/Aarch64/MlDsaAccSail.lean) ML-DSA's three
 inner products, for calls that agree on the pointers and SP, whatever the
-coefficients. `plain_placed` places the mixed additions, straight-line blocks of
-1,361 and 3,057 words, in one pass over their instructions, since
+coefficients. `plain_placed` places the 1,361-word block in one pass
+over its instructions, since
 `placedInline`'s cost is quadratic in a block's length.
+For P-384, s2n-bignum's `P384_MONTJMIXADD_ALT_STRONG_SUBROUTINE_LEMMA`
+now proves the equal-input case directly. [S2nNist.lean](../Rind/Aarch64/S2nNist.lean)
+derives the opposite-point case from the group sum.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -212,8 +215,8 @@ and attached callee. The standalone tool computes branch displacements,
 cold arm offsets and alignment without an assembler. `VgListing.lean` proves
 that this layout is the program. The release sections must match every word and
 every relocation by offset, type, target and addend. The
-fourteen read-only tables must contain the Lean constants. PBKDF2 and
-ML-KEM build their BLR dispatch tables on the stack and in registers.
+nine read-only tables must contain the Lean constants. ML-KEM builds its BLR
+dispatch tables on the stack and in registers.
 For each registration, the function addresses loaded must cover exactly
 its indirect alternatives. The word comparison checks the load, store
 and BLR instructions, including which address goes into each slot.
@@ -352,10 +355,10 @@ every one reads release words, as below.
 
 Every `aapcs64_call` rule names the release build's words, and neither RindIsa nor
 VG. They cover the AES instructions' blocks, key schedules, CTR and CBC,
-the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+the 16-byte comparison, the P-256 mixed addition, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
 `R² mod n`, VPAES, one-pass AES-GCM, aws-lc's NEON ChaCha20-Poly1305, both GHASHes,
-SHA-1 and SHA-256, and VG's SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and
+SHA-1 and SHA-256, and VG's SHA-512, ChaCha20, ChaCha20-Poly1305, and
 P-384. Such a call is `CallDesc.call`,
 `CallDesc.callUsize` for the comparison, which returns a register, or
 `CallDesc.callWith` for VPAES calls that return a status or repeat a pointer,
@@ -380,8 +383,7 @@ statement is:
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the
 build. ADRP, ADD and BL, whose operands the linker fills in, are pieces of their
-own. An ADRP and ADD may load a table's address or a callee's, as PBKDF2 does for
-the functions it calls through a register.
+own. An ADRP and ADD may load a table's address or a callee's.
 
 [Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) turns the rule into the one a
 routine's proof needs. `Sound.sail` takes a function, `Sound.sailBlock` an inline

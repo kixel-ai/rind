@@ -61,11 +61,13 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
 /-- The registers a System V function may change. -/
 def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]
 
+section
 variable {α : Type} [Layout α] (d : CallDesc α)
 
-/-- What Rust leaves for the code in memory alone, each with its address. -/
+/-- What Rust leaves for the code in memory alone, each with its address: the
+pushed arguments, in one block above the return address, and the statics. -/
 def CallDesc.constants (s : S) : List (Addr × Arg) :=
-  d.pushed.mapIdx (fun i value => (s.vg.gpr .rsp + BitVec.ofNat 64 (8 * i + 8), .ref value.toLEBytes)) ++
+  (if d.pushed = [] then [] else [(s.vg.gpr .rsp + 8, .ref (d.pushed.flatMap BitVec.toLEBytes))]) ++
     d.statics.map (Prod.map s.vg.syms id)
 
 /-- `rd` and `wr` let the code access exactly its buffers, its constants and,
@@ -103,10 +105,77 @@ def CallDesc.u128 (rust : Result (U128 × α)) (code : Prog I) (d : CallDesc α)
   ⟨rust, code, Entry d, Frame d, fun s u r =>
     r.1.bv = u.vg.gpr .rdx ++ u.vg.gpr .rax ∧ d.Returned s.vg.gpr u.vg.mem r.2⟩
 
-/-- `CallDesc.call` for code that writes no buffer and returns `reg`. This says
-only whether the result is zero: Lean allows a 32-bit `usize`, which cannot
-equal every register. -/
-def CallDesc.usize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) : Call I Usize :=
-  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
+/-! ## VG's programs
+
+These run on VG's own state, which has no limit on the stack but address 0 and
+no opmask registers. VG's masked moves write `k1` without saying so, so a
+description must let the code change them. -/
+
+variable {β : Type} [Layout β]
+
+/-- VG emits each constant table as a static aligned to 64 bytes. -/
+def vgStatics (ts : List (String × List (BitVec 64))) : List (String × Arg) :=
+  ts.map fun t => (t.1, .ref (t.2.flatMap BitVec.toLEBytes) 64)
+
+/-- VG's state as a description reads it. -/
+def ofVg (s : VG.X86_64.State) : S := { vg := s, lo := 0 }
+
+/-- Rust's `rust` runs VG's `code` as described. Its result is `value` of the
+buffers' final contents and of the `u32` that the code returns in `eax`. The
+generator refuses to read that `u32` when Rust declares no result. -/
+def CallDesc.vg (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (value : β → U32 → α)
+    (_ : d.masks = true := by rfl) : abi.Call VG.X86_64.isa α where
+  rust := rust
+  code := code
+  entry s := Entry d (ofVg s)
+  frame s u := Frame d (ofVg s) (ofVg u)
+  output s u r := ∃ b, d.Returned s.gpr u.mem b ∧ r = value b ⟨(u.gpr .rax).setWidth 32⟩
+
+/-- The `i`th word that Rust pushes above the return address. -/
+def pushedWord (s : VG.X86_64.State) (i : Nat) : Addr := s.mem.readW (s.gpr .rsp + BitVec.ofNat 64 (8 * (i + 1))) 64
+
+/-- `s` with those words in the registers that stand for them. -/
+def standIn (ptrs : List (Reg × Nat)) (s : VG.X86_64.State) : VG.X86_64.State :=
+  { s with gpr := fun r => ((ptrs.lookup r).map (pushedWord s)).getD (s.gpr r) }
+
+/-- `d`, pushing what `s` holds at each word that a register stands for. -/
+def CallDesc.push (d : CallDesc β) (ptrs : List (Reg × Nat)) (s : VG.X86_64.State) : CallDesc β :=
+  { d with
+    pushed := d.pushed.mapIdx fun i w => if i ∈ ptrs.map (·.2) then pushedWord s i else w
+    room := by simpa using d.room }
+
+/-- `CallDesc.vg` for a call that pushes pointers to buffers. `d` describes each
+such buffer as that of a register that stands for the pushed word, which `ptrs`
+pairs with the word's place in `pushed`. The code finds the address on the stack
+alone: this says nothing of what the machine's own register holds, and a
+register that a function saves keeps that. -/
+def CallDesc.vgPushed (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (ptrs : List (Reg × Nat))
+    (value : β → U32 → α) (_ : d.masks = true := by rfl)
+    (_ : (.rsp :: ptrs.map (·.1)).Nodup ∧ (ptrs.map (·.2)).Nodup ∧ ∀ p ∈ ptrs, p.2 < d.pushed.length := by simp) :
+    abi.Call VG.X86_64.isa α where
+  rust := rust
+  code := code
+  entry s := Entry (d.push ptrs s) (ofVg (standIn ptrs s))
+  frame s u := (∀ r ∉ d.clobbers, u.gpr r = s.gpr r) ∧
+    Frame (d.push ptrs s) (ofVg (standIn ptrs s)) (ofVg { u with gpr := (standIn ptrs s).gpr })
+  output s u r := ∃ b, d.Returned (standIn ptrs s).gpr u.mem b ∧ r = value b ⟨(u.gpr .rax).setWidth 32⟩
+
+end
+
+/-- Code whose Rust declaration returns `ρ` leaves it in the low bits of `rdx` and `rax`,
+`rdx` above `rax`. System V leaves the bits above `ρ`'s own unspecified, so `read` drops them. -/
+class Returns (ρ : Type) where
+  read : BitVec 128 → ρ
+
+instance : Returns Unit := ⟨fun _ => ()⟩
+instance {ty : UScalarTy} : Returns (UScalar ty) := ⟨fun x => ⟨x.setWidth ty.numBits⟩⟩
+instance {ty : IScalarTy} : Returns (IScalar ty) := ⟨fun x => ⟨x.setWidth ty.numBits⟩⟩
+
+/-- `CallDesc.call` for code that returns a `ρ` or writes a buffer Rust drops. Rust's result
+is `value` of the buffers' final contents and that `ρ`. -/
+def CallDesc.callWith {α β ρ : Type} [Layout β] [Returns ρ] (rust : Result α) (code : Prog I)
+    (d : CallDesc β) (value : β → ρ → α) : Call I α :=
+  ⟨rust, code, Entry d, Frame d, fun s u r =>
+    ∃ b, d.Returned s.vg.gpr u.vg.mem b ∧ r = value b (Returns.read (u.vg.gpr .rdx ++ u.vg.gpr .rax))⟩
 
 end rind.x86_64.sysv

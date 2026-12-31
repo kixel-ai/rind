@@ -2,8 +2,6 @@ module
 public import Rind.Aarch64.VgStreamAudit
 public import Rind.Aarch64.ChaChaSealerApi
 public import Rind.Aarch64.ChaChaApiWitnesses
-public import Rind.Aarch64.ChaChaApi.ChaChaSealerApi
-public import Rind.Aarch64.ChaChaApi.ChaChaApiWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -17,53 +15,35 @@ ordinary proofs take as `StreamRuns`. -/
 the block counter, and the nonce, if the counter covers it before it wraps;
 otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
-  chacha20_apply_keystream_of_runs streamRuns h k nonce counter inout
+  chacha20_apply_keystream_of_runs streamRuns h k nonce inout
 
 /-- The public API, from key expansion through any partition and consuming
-finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
-theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
-    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
-        ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
-          (spec.bvs aad.val) s [] [] pieces ⦄
-      else r = .Err .WrongLength ⦄ :=
+finish, computes RFC 8439's ciphertext and tag on the accepted pieces. Parts of
+associated data whose total length overflows are refused. -/
+theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Std.Array U8 32#usize)
+    (nonce : aead.Nonce) (aad : Slice (Slice U8)) (pieces : List (Slice U8)) :
+    aead.Key.new ChaCha key ⦃ k => aead.Sealer.new ChaCha k nonce aad ⦃ started =>
+      if Usize.max < (joined aad).length then started = .Err .WrongLength
+      else ∃ s, started = .Ok s ∧
+        ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.val) (spec.bvs (joined aad)) s [] [] pieces ⦄ ⦄ :=
   chacha20_poly1305_sealer_of_runs streamRuns runs key nonce aad pieces
-
-namespace chachaapi
-
-/-- The public API, from key expansion through any partition and consuming
-finish, computes RFC 8439's ciphertext and tag on the accepted pieces, over the translation that leaves AES opaque. -/
-theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
-    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
-        ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
-          (spec.bvs aad.val) s [] [] pieces ⦄
-      else r = .Err .WrongLength ⦄ :=
-  chacha20_poly1305_sealer_of_runs streamRuns runs key nonce aad pieces
-
-end chachaapi
 
 namespace witness
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
-private abbrev nonce : aead.Nonce := ⟨Array.repeat 12#usize 0#u8⟩
+private abbrev nonce : aead.Nonce := Array.repeat 12#usize 0#u8
 
 theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
-  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, Array.repeat 12#usize 0#u8, 0#u32, bytes 0#usize, trivial⟩
+  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 12#usize 0#u8, 0#u32⟩, bytes 0#usize, trivial⟩
 
 theorem chachaSealer (h : RunsCipher) : hypotheses_of% chacha20_poly1305_sealer :=
-  ⟨h, bytes 32#usize, nonce, bytes 13#usize, [bytes 1#usize, bytes 1152#usize], trivial⟩
-
-theorem chachaApiSealer (h : RunsCipher) : hypotheses_of% chachaapi.chacha20_poly1305_sealer :=
-  ⟨h, bytes 32#usize, ⟨nonce.bytes⟩, bytes 13#usize, [bytes 1#usize, bytes 1152#usize], trivial⟩
+  ⟨h, Array.repeat 32#usize 0#u8, nonce, (Array.repeat 2#usize (bytes 13#usize)).to_slice, [bytes 1#usize, bytes 1152#usize], trivial⟩
 
 end witness
 

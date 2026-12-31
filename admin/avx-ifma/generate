@@ -4,7 +4,7 @@ set -eu
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-all=vg_x25519_ifma,vg_x25519_exchange_ifma,vg_ed25519_verify_equation_ifma,vg_ed25519_verify_avx2_ifma
+all=vg_x25519_ifma,vg_x25519_exchange_ifma
 mkdir -p "$repo/rind/src/low/x86_64/avx_ifma"
 # Twice: the first pass learns how much stack each function allocates, which the
 # second pass documents in every function's contract.

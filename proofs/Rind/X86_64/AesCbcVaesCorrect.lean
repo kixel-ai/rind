@@ -26,14 +26,11 @@ open Rind.Spec.Cbc (eqInvCipher InvKeySchedule)
 
 /-- The buffers and round count needed by the in-place CBC program. -/
 private structure CbcPre (s : VgState) : Prop where
-  rd : s.rd = [schR s]
+  rd : ∃ n, 240 ≤ n ∧ ⟨W s, n⟩ ∈ s.rd ∧ (⟨W s, n⟩ : Region).Disjoint (dataR s)
   wr : s.wr = [ivR s, dataR s, scrR s]
-  sch_data : (schR s).Disjoint (dataR s)
   iv_data : (ivR s).Disjoint (dataR s)
   iv_scr : (ivR s).Disjoint (scrR s)
   data_scr : (dataR s).Disjoint (scrR s)
-  ret_iv : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint (ivR s)
-  ret_data : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint (dataR s)
   data_wrap : (Dp s).toNat + 16 * N s ≤ 2 ^ 64
   rounds : R s = 10 ∨ R s = 12 ∨ R s = 14
 
@@ -62,18 +59,20 @@ private structure Inv (s₀ : VgState) (c p : Nat) (s : VgState) : Prop where
 private theorem keys_readable {s₀ s : VgState} (hp : CbcPre s₀)
     (hg : s.gpr .rdi = W s₀) (hr : s.rd = s₀.rd) (hw : s.wr = s₀.wr) : KeyReadable s (R s₀) := by
   intro j hj
-  rw [hg, hr, hw, hp.rd]
+  obtain ⟨n, hn, hrd, _⟩ := hp.rd
+  rw [hg, hr, hw]
   have hround := hp.rounds
-  exact ⟨schR s₀, by simp, Offset.contains_base _ (by omega) (by omega)⟩
+  exact ⟨⟨W s₀, n⟩, List.mem_append_left _ hrd, Offset.contains_base _ (by omega) (by omega)⟩
 
 private theorem schedule_eq {s₀ s : VgState} {c p : Nat} (hp : CbcPre s₀) (hi : Inv s₀ c p s) :
     bytesAt s.mem (s.gpr .rdi) (16 * (R s₀ + 1)) = schedule s₀ := by
   rw [hi.rdi, schedule]
+  obtain ⟨n, hn, _, hdisj⟩ := hp.rd
   have hround := hp.rounds
   exact VG.Proof.Cmac.bytesAt_frame hi.frame (fun r hr => by
     simp only [List.mem_singleton] at hr
     subst hr
-    exact hp.sch_data.sub_left (Region.sub_prefix (by omega))) (by omega)
+    exact hdisj.sub_left (Region.sub_prefix (by omega))) (by omega)
 
 private theorem Inv.afterStores {s₀ s t : VgState} {c p k : Nat} (hi : Inv s₀ c p s) (hk : k ≤ N s₀)
     (hg : t.gpr = s.gpr) (hr : t.rd = s.rd) (hw : t.wr = s.wr) (hf : Frame [dataR s₀] s.mem t.mem)
@@ -342,15 +341,12 @@ private theorem block_bytes (s₀ : VgState) (key : List Byte) (hk : InvKeySched
     vector_listD _ _ hi, vector_listD _ _ hi, getD_st _ hi]
   exact getD_ofFn hi
 
-private def returned (s t : VgState) : Prop :=
-  t.mem.readW (s.gpr .rsp) 64 = s.mem.readW (s.gpr .rsp) 64 ∧ Frame s.wr s.mem t.mem
-
 private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp : CbcPre s₀.vg)
     (hi : Inv s₀.vg (N s₀.vg) (N s₀.vg) s.vg) :
     WP Rind.X86_64.isa (.block [.vg (.movdquStore (at_ .r11 0) .xmm15)]) s fun t =>
-      contract.post s₀ t ∧ returned s₀.vg t.vg := by
+      contract.post s₀ t ∧ Frame [ivR s₀.vg, dataR s₀.vg] s₀.vg.mem t.vg.mem := by
   refine vgBlock (s := s) (xs := [.movdquStore (at_ .r11 0) .xmm15])
-    (Q := fun t => contract.post s₀ {s with vg := t} ∧ returned s₀.vg t) ?_
+    (Q := fun t => contract.post s₀ {s with vg := t} ∧ Frame [ivR s₀.vg, dataR s₀.vg] s₀.vg.mem t.mem) ?_
   rw [WP.block_cons_iff]
   refine ⟨_, VG.Proof.AesCbc.X86_64.Encrypt.exec_store (by
     rw [hi.wr, hi.r11, hp.wr, BitVec.add_zero]
@@ -359,19 +355,7 @@ private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp
   have hf : Frame [ivR s₀.vg] s.vg.mem m :=
     (Frame.refl _ _).writeW List.mem_cons_self _ (Region.contains_self _ _)
   simp only [hi.r11, BitVec.add_zero]
-  refine ⟨?_, ?returnSlot⟩
-  case returnSlot =>
-    refine ⟨?_, ?outside⟩
-    case outside =>
-      intro a ha
-      rw [hp.wr] at ha
-      exact (hf a (by simpa using ha _ (by simp : ivR s₀.vg ∈ [ivR s₀.vg, dataR s₀.vg, scrR s₀.vg]))).trans
-        (hi.frame a (by simpa using ha _ (by simp : dataR s₀.vg ∈ [ivR s₀.vg, dataR s₀.vg, scrR s₀.vg])))
-    refine Eq.trans (b := s.vg.mem.readW (s₀.vg.gpr .rsp) 64) ?_ ?_
-    · exact hf.readW (r := ⟨s₀.vg.gpr .rsp, 8⟩) (Region.contains_self _ _)
-        (by simpa using hp.ret_iv) (by decide)
-    · exact hi.frame.readW (r := ⟨s₀.vg.gpr .rsp, 8⟩) (Region.contains_self _ _)
-        (by simpa using hp.ret_data) (by decide)
+  refine ⟨?_, fun a ha => (hf a (by simpa using ha _ (by simp))).trans (hi.frame a (by simpa using ha _ (by simp)))⟩
   change (∀ key, InvKeySchedule s₀.vg.mem (W s₀.vg) (R s₀.vg) key →
       Spec.Cbc.blocksAt m (Dp s₀.vg) (N s₀.vg) = Spec.Cbc.decrypt (Spec.Cbc.aesInv key) (iv0 s₀.vg) (blks s₀.vg) ∧
       bytesAt m (Iv s₀.vg) 16 = Spec.Cbc.next (iv0 s₀.vg) (blks s₀.vg)) ∧
@@ -400,17 +384,18 @@ private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp
     exact .inl ((hf a (by simpa using fun h => hp.iv_scr a h ha)).trans
       (hi.frame a (by simpa using fun h => hp.data_scr a h ha)))
 
-private theorem CbcPre.of_contract {s : Rind.X86_64.State} (h : contract.pre s) : CbcPre s.vg := by
+private theorem CbcPre.of_contract {s : Rind.X86_64.State} (h : contract.pre s) :
+    CbcPre s.vg ∧ (⟨s.vg.gpr .rsp, 8⟩ : Region).Disjoint (ivR s.vg) ∧
+      (⟨s.vg.gpr .rsp, 8⟩ : Region).Disjoint (dataR s.vg) := by
   have h' : (Rind.Spec.Cbc.aesDecryptInvContract VG.X86_64.abi).pre s.vg := h
   sig_pre [Rind.Spec.Cbc.aesDecryptInvContract, VG.Spec.Cbc.aesSig, VG.X86_64.abi, VG.X86_64.argRegs] at h'
   sig_split h'
   have hm : (s.vg.gpr .r8).toNat * 16 = 16 * N s.vg := Nat.mul_comm _ _
   simp only [hm] at *
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by omega, h'⟩ <;> assumption
+  refine ⟨⟨⟨240, Nat.le_refl _, by simp [*], by assumption⟩, ?_, ?_, ?_, ?_, by omega, h'⟩, ?_, ?_⟩ <;> assumption
 
-private theorem body (s : Rind.X86_64.State) (h : contract.pre s) :
-    WP Rind.X86_64.isa prog s fun t => contract.post s t ∧ returned s.vg t.vg := by
-  have hp := CbcPre.of_contract h
+private theorem body (s : Rind.X86_64.State) (hp : CbcPre s.vg) :
+    WP Rind.X86_64.isa prog s fun t => contract.post s t ∧ Frame [ivR s.vg, dataR s.vg] s.vg.mem t.vg.mem := by
   refine WP.seq (WP.mono (setup_ok s hp) fun u ⟨hu, hf⟩ => ?_)
   refine WP.seq (WP.mono (wide_ok (by decide : 0 < 16) hu (by simpa using hf)
     (fun hn hi => blocks16_ok hp hn hi)) fun v ⟨c, _, hv⟩ => ?_)
@@ -442,11 +427,35 @@ private theorem saved {s t : Rind.X86_64.State} {tr : List Leak}
   rw [Code.allInstrs_eq, List.all_eq_true] at hc
   refine Exec.keep (M := Rind.X86_64.isa) (fun u => (u.vg.gpr r, u.vg.mxcsr))
     (keeps_step r hr) (fun _ h => nomatch h) hc (.inl (by decide +kernel)) e
+/-- As `correct`, for any entry state whose key buffer holds at least 240 bytes
+disjoint from the data, without requiring the return slot to be tracked separately. -/
+theorem run (s : Rind.X86_64.State)
+    (hrd : ∃ n, 240 ≤ n ∧ ⟨s.vg.gpr .rdi, n⟩ ∈ s.vg.rd ∧
+      (⟨s.vg.gpr .rdi, n⟩ : Region).Disjoint ⟨s.vg.gpr .rcx, 16 * (s.vg.gpr .r8).toNat⟩)
+    (hwr : s.vg.wr = [⟨s.vg.gpr .rdx, 16⟩, ⟨s.vg.gpr .rcx, 16 * (s.vg.gpr .r8).toNat⟩, ⟨s.vg.gpr .r9, 2176⟩])
+    (hiv : (⟨s.vg.gpr .rdx, 16⟩ : Region).Disjoint ⟨s.vg.gpr .rcx, 16 * (s.vg.gpr .r8).toNat⟩)
+    (hscr1 : (⟨s.vg.gpr .rdx, 16⟩ : Region).Disjoint ⟨s.vg.gpr .r9, 2176⟩)
+    (hscr2 : (⟨s.vg.gpr .rcx, 16 * (s.vg.gpr .r8).toNat⟩ : Region).Disjoint ⟨s.vg.gpr .r9, 2176⟩)
+    (hwrap : (s.vg.gpr .rcx).toNat + 16 * (s.vg.gpr .r8).toNat ≤ 2 ^ 64)
+    (hrounds : (s.vg.gpr .rsi).toNat = 10 ∨ (s.vg.gpr .rsi).toNat = 12 ∨ (s.vg.gpr .rsi).toNat = 14) :
+    WP Rind.X86_64.isa prog s fun t =>
+      (∀ r ∈ calleeSaved, t.vg.gpr r = s.vg.gpr r) ∧ t.vg.mxcsr = s.vg.mxcsr ∧
+        Frame s.vg.wr s.vg.mem t.vg.mem ∧ contract.post s t := by
+  obtain ⟨tr, t, exec, post, frame⟩ := body s ⟨hrd, hwr, hiv, hscr1, hscr2, hwrap, hrounds⟩
+  refine ⟨tr, t, exec, fun r hr => congrArg Prod.fst (saved exec r hr),
+    congrArg Prod.snd (saved exec .rsp (by decide)), ?_, post⟩
+  exact frame.mono (fun r hr => by rw [hwr]; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; rcases hr with rfl | rfl <;> simp)
+
 /-- The emitted kernel decrypts, scrubs scratch and preserves the SysV return state. -/
 theorem correct (s : Rind.X86_64.State) (h : contract.pre s) :
     WP Rind.X86_64.isa prog s fun t => abiPreserved s.vg t.vg ∧ Frame s.vg.wr s.vg.mem t.vg.mem ∧ contract.post s t := by
-  obtain ⟨tr, t, run, post, ret, frame⟩ := body s h
-  exact ⟨tr, t, run, ⟨fun r hr => congrArg Prod.fst (saved run r hr), ret,
-    congrArg (fun p => p.2.extractLsb' 6 10) (saved run .rsp (by decide))⟩, frame, post⟩
+  obtain ⟨hp, hret_iv, hret_data⟩ := CbcPre.of_contract h
+  obtain ⟨tr, t, exec, post, frame⟩ := body s hp
+  have hret : t.vg.mem.readW (s.vg.gpr .rsp) 64 = s.vg.mem.readW (s.vg.gpr .rsp) 64 :=
+    frame.readW (r := ⟨s.vg.gpr .rsp, 8⟩) (Region.contains_self _ _)
+      (fun r hr => by simp at hr; rcases hr with rfl | rfl; exact hret_iv; exact hret_data) (by decide)
+  exact ⟨tr, t, exec, ⟨fun r hr => congrArg Prod.fst (saved exec r hr), hret,
+    congrArg (fun p => p.2.extractLsb' 6 10) (saved exec .rsp (by decide))⟩,
+    frame.mono (fun r hr => by rw [hp.wr]; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; rcases hr with rfl | rfl <;> simp), post⟩
 
 end Rind.X86_64.AesCbcVaes

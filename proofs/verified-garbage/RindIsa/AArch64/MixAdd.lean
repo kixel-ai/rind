@@ -5,20 +5,19 @@ module
 public import RindIsa.AArch64
 @[expose] public section
 
-/-! s2n-bignum's arm/{p256,p384}/p*_montjmixadd_alt.S, in the form emitted
-by the inline Rust blocks. Each location indexes a pair of 64-bit limbs.
-The two curves share the scheduling and reuse of all six temporaries. -/
+/-! The P-256 mixed addition in the inline Rust block. Each location
+indexes a pair of 64-bit limbs. P-384 uses the upstream strong theorem. -/
 
 namespace Rind.AArch64.MixAdd
 open VG VG.AArch64
 
-inductive Curve | p256 | p384
+inductive Curve | p256
   deriving DecidableEq, Repr
 
-def Curve.width : Curve → Nat | .p256 => 2 | .p384 => 3
-def Curve.dst : Curve → Reg | .p256 => .x15 | .p384 => .x24
-def Curve.jac : Curve → Reg | .p256 => .x16 | .p384 => .x25
-def Curve.aff : Curve → Reg | .p256 => .x17 | .p384 => .x26
+def Curve.width : Curve → Nat | .p256 => 2
+def Curve.dst : Curve → Reg | .p256 => .x15
+def Curve.jac : Curve → Reg | .p256 => .x16
+def Curve.aff : Curve → Reg | .p256 => .x17
 
 inductive Space | jac | aff | tmp | out
   deriving DecidableEq, Repr
@@ -226,267 +225,12 @@ def select : List Op := [
 
 end P256
 
-namespace P384
-
-def almostSquare (dst a : Loc) : List Op := [
-  .load .x2 .x3 a, .calc .x9 (.mul .x2 .x3), .calc .x10 (.umulh .x2 .x3), .load .x4 .x5 (a.next 1),
-  .calc .x8 (.mul .x2 .x4), .calc .x10 (.adds .x10 .x8), .calc .x11 (.mul .x2 .x5),
-  .calc .x8 (.mul .x3 .x4), .calc .x11 (.adcs .x11 .x8), .calc .x12 (.umulh .x2 .x5),
-  .calc .x8 (.mul .x3 .x5), .calc .x12 (.adcs .x12 .x8), .load .x6 .x7 (a.next 2),
-  .calc .x13 (.mul .x2 .x7), .calc .x8 (.mul .x3 .x6), .calc .x13 (.adcs .x13 .x8),
-  .calc .x14 (.umulh .x2 .x7), .calc .x8 (.mul .x3 .x7), .calc .x14 (.adcs .x14 .x8),
-  .calc .x15 (.mul .x5 .x6), .calc .x15 (.adcsZr .x15), .calc .x16 (.umulh .x5 .x6),
-  .calc .x16 (.adcZr .x16), .calc .x8 (.umulh .x2 .x4), .calc .x11 (.adds .x11 .x8),
-  .calc .x8 (.umulh .x3 .x4), .calc .x12 (.adcs .x12 .x8), .calc .x8 (.umulh .x3 .x5),
-  .calc .x13 (.adcs .x13 .x8), .calc .x8 (.umulh .x3 .x6), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.umulh .x3 .x7), .calc .x15 (.adcs .x15 .x8), .calc .x16 (.adcZr .x16),
-  .calc .x8 (.mul .x2 .x6), .calc .x12 (.adds .x12 .x8), .calc .x8 (.mul .x4 .x5),
-  .calc .x13 (.adcs .x13 .x8), .calc .x8 (.mul .x4 .x6), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.mul .x4 .x7), .calc .x15 (.adcs .x15 .x8), .calc .x8 (.mul .x5 .x7),
-  .calc .x16 (.adcs .x16 .x8), .calc .x17 (.mul .x6 .x7), .calc .x17 (.adcsZr .x17),
-  .calc .x19 (.umulh .x6 .x7), .calc .x19 (.adcZr .x19), .calc .x8 (.umulh .x2 .x6),
-  .calc .x13 (.adds .x13 .x8), .calc .x8 (.umulh .x4 .x5), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.umulh .x4 .x6), .calc .x15 (.adcs .x15 .x8), .calc .x8 (.umulh .x4 .x7),
-  .calc .x16 (.adcs .x16 .x8), .calc .x8 (.umulh .x5 .x7), .calc .x17 (.adcs .x17 .x8),
-  .calc .x19 (.adcZr .x19), .calc .x9 (.adds .x9 .x9), .calc .x10 (.adcs .x10 .x10),
-  .calc .x11 (.adcs .x11 .x11), .calc .x12 (.adcs .x12 .x12), .calc .x13 (.adcs .x13 .x13),
-  .calc .x14 (.adcs .x14 .x14), .calc .x15 (.adcs .x15 .x15), .calc .x16 (.adcs .x16 .x16),
-  .calc .x17 (.adcs .x17 .x17), .calc .x19 (.adcs .x19 .x19), .calc .x20 .csetCs,
-  .calc .x8 (.umulh .x2 .x2), .calc .x2 (.mul .x2 .x2), .calc .x9 (.adds .x9 .x8),
-  .calc .x8 (.mul .x3 .x3), .calc .x10 (.adcs .x10 .x8), .calc .x8 (.umulh .x3 .x3),
-  .calc .x11 (.adcs .x11 .x8), .calc .x8 (.mul .x4 .x4), .calc .x12 (.adcs .x12 .x8),
-  .calc .x8 (.umulh .x4 .x4), .calc .x13 (.adcs .x13 .x8), .calc .x8 (.mul .x5 .x5),
-  .calc .x14 (.adcs .x14 .x8), .calc .x8 (.umulh .x5 .x5), .calc .x15 (.adcs .x15 .x8),
-  .calc .x8 (.mul .x6 .x6), .calc .x16 (.adcs .x16 .x8), .calc .x8 (.umulh .x6 .x6),
-  .calc .x17 (.adcs .x17 .x8), .calc .x8 (.mul .x7 .x7), .calc .x19 (.adcs .x19 .x8),
-  .calc .x8 (.umulh .x7 .x7), .calc .x20 (.adc .x20 .x8), .calc .x5 (.lsl .x2), .calc .x2 (.add .x5 .x2),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x2), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x2),
-  .calc .x4 (.umulh .x4 .x2), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x2), .calc .x3 .adcZero,
-  .calc .x9 (.subs .x9 .x5), .calc .x10 (.sbcs .x10 .x4), .calc .x11 (.sbcs .x11 .x3),
-  .calc .x12 (.sbcsZr .x12), .calc .x13 (.sbcsZr .x13), .calc .x2 (.sbcZr .x2), .calc .x5 (.lsl .x9),
-  .calc .x9 (.add .x5 .x9), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x9), .calc .x4 (.mask 31 0),
-  .calc .x3 (.mul .x4 .x9), .calc .x4 (.umulh .x4 .x9), .calc .x5 (.adds .x5 .x3),
-  .calc .x4 (.adcs .x4 .x9), .calc .x3 .adcZero, .calc .x10 (.subs .x10 .x5), .calc .x11 (.sbcs .x11 .x4),
-  .calc .x12 (.sbcs .x12 .x3), .calc .x13 (.sbcsZr .x13), .calc .x2 (.sbcsZr .x2), .calc .x9 (.sbcZr .x9),
-  .calc .x5 (.lsl .x10), .calc .x10 (.add .x5 .x10), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x10),
-  .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x10), .calc .x4 (.umulh .x4 .x10),
-  .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x10), .calc .x3 .adcZero, .calc .x11 (.subs .x11 .x5),
-  .calc .x12 (.sbcs .x12 .x4), .calc .x13 (.sbcs .x13 .x3), .calc .x2 (.sbcsZr .x2),
-  .calc .x9 (.sbcsZr .x9), .calc .x10 (.sbcZr .x10), .calc .x5 (.lsl .x11), .calc .x11 (.add .x5 .x11),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x11), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x11),
-  .calc .x4 (.umulh .x4 .x11), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x11), .calc .x3 .adcZero,
-  .calc .x12 (.subs .x12 .x5), .calc .x13 (.sbcs .x13 .x4), .calc .x2 (.sbcs .x2 .x3),
-  .calc .x9 (.sbcsZr .x9), .calc .x10 (.sbcsZr .x10), .calc .x11 (.sbcZr .x11), .calc .x5 (.lsl .x12),
-  .calc .x12 (.add .x5 .x12), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x12),
-  .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x12), .calc .x4 (.umulh .x4 .x12),
-  .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x12), .calc .x3 .adcZero, .calc .x13 (.subs .x13 .x5),
-  .calc .x2 (.sbcs .x2 .x4), .calc .x9 (.sbcs .x9 .x3), .calc .x10 (.sbcsZr .x10),
-  .calc .x11 (.sbcsZr .x11), .calc .x12 (.sbcZr .x12), .calc .x5 (.lsl .x13), .calc .x13 (.add .x5 .x13),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x13), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x13),
-  .calc .x4 (.umulh .x4 .x13), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x13), .calc .x3 .adcZero,
-  .calc .x2 (.subs .x2 .x5), .calc .x9 (.sbcs .x9 .x4), .calc .x10 (.sbcs .x10 .x3),
-  .calc .x11 (.sbcsZr .x11), .calc .x12 (.sbcsZr .x12), .calc .x13 (.sbcZr .x13),
-  .calc .x2 (.adds .x2 .x14), .calc .x9 (.adcs .x9 .x15), .calc .x10 (.adcs .x10 .x16),
-  .calc .x11 (.adcs .x11 .x17), .calc .x12 (.adcs .x12 .x19), .calc .x13 (.adcs .x13 .x20),
-  .calc .x14 (.mask 32 32), .calc .x15 (.mask 31 0), .calc .x14 (.cselZr .x14 .hs),
-  .calc .x15 (.cselZr .x15 .hs), .calc .x16 .csetCs, .calc .x2 (.adds .x2 .x14),
-  .calc .x9 (.adcs .x9 .x15), .calc .x10 (.adcs .x10 .x16), .calc .x11 (.adcsZr .x11),
-  .calc .x12 (.adcsZr .x12), .calc .x13 (.adcZr .x13), .store .x2 .x9 dst, .store .x10 .x11 (dst.next 1),
-  .store .x12 .x13 (dst.next 2)]
-
-def multiply (dst a b : Loc) : List Op := [
-  .load .x3 .x4 a, .load .x5 .x6 b, .calc .x12 (.mul .x3 .x5), .calc .x13 (.umulh .x3 .x5),
-  .calc .x11 (.mul .x3 .x6), .calc .x14 (.umulh .x3 .x6), .calc .x13 (.adds .x13 .x11),
-  .load .x7 .x8 (b.next 1), .calc .x11 (.mul .x3 .x7), .calc .x15 (.umulh .x3 .x7),
-  .calc .x14 (.adcs .x14 .x11), .calc .x11 (.mul .x3 .x8), .calc .x16 (.umulh .x3 .x8),
-  .calc .x15 (.adcs .x15 .x11), .load .x9 .x10 (b.next 2), .calc .x11 (.mul .x3 .x9),
-  .calc .x17 (.umulh .x3 .x9), .calc .x16 (.adcs .x16 .x11), .calc .x11 (.mul .x3 .x10),
-  .calc .x19 (.umulh .x3 .x10), .calc .x17 (.adcs .x17 .x11), .calc .x19 (.adcZr .x19),
-  .calc .x11 (.mul .x4 .x5), .calc .x13 (.adds .x13 .x11), .calc .x11 (.mul .x4 .x6),
-  .calc .x14 (.adcs .x14 .x11), .calc .x11 (.mul .x4 .x7), .calc .x15 (.adcs .x15 .x11),
-  .calc .x11 (.mul .x4 .x8), .calc .x16 (.adcs .x16 .x11), .calc .x11 (.mul .x4 .x9),
-  .calc .x17 (.adcs .x17 .x11), .calc .x11 (.mul .x4 .x10), .calc .x19 (.adcs .x19 .x11),
-  .calc .x20 .csetCs, .calc .x11 (.umulh .x4 .x5), .calc .x14 (.adds .x14 .x11),
-  .calc .x11 (.umulh .x4 .x6), .calc .x15 (.adcs .x15 .x11), .calc .x11 (.umulh .x4 .x7),
-  .calc .x16 (.adcs .x16 .x11), .calc .x11 (.umulh .x4 .x8), .calc .x17 (.adcs .x17 .x11),
-  .calc .x11 (.umulh .x4 .x9), .calc .x19 (.adcs .x19 .x11), .calc .x11 (.umulh .x4 .x10),
-  .calc .x20 (.adc .x20 .x11), .load .x3 .x4 (a.next 1), .calc .x11 (.mul .x3 .x5),
-  .calc .x14 (.adds .x14 .x11), .calc .x11 (.mul .x3 .x6), .calc .x15 (.adcs .x15 .x11),
-  .calc .x11 (.mul .x3 .x7), .calc .x16 (.adcs .x16 .x11), .calc .x11 (.mul .x3 .x8),
-  .calc .x17 (.adcs .x17 .x11), .calc .x11 (.mul .x3 .x9), .calc .x19 (.adcs .x19 .x11),
-  .calc .x11 (.mul .x3 .x10), .calc .x20 (.adcs .x20 .x11), .calc .x21 .csetCs,
-  .calc .x11 (.umulh .x3 .x5), .calc .x15 (.adds .x15 .x11), .calc .x11 (.umulh .x3 .x6),
-  .calc .x16 (.adcs .x16 .x11), .calc .x11 (.umulh .x3 .x7), .calc .x17 (.adcs .x17 .x11),
-  .calc .x11 (.umulh .x3 .x8), .calc .x19 (.adcs .x19 .x11), .calc .x11 (.umulh .x3 .x9),
-  .calc .x20 (.adcs .x20 .x11), .calc .x11 (.umulh .x3 .x10), .calc .x21 (.adc .x21 .x11),
-  .calc .x11 (.mul .x4 .x5), .calc .x15 (.adds .x15 .x11), .calc .x11 (.mul .x4 .x6),
-  .calc .x16 (.adcs .x16 .x11), .calc .x11 (.mul .x4 .x7), .calc .x17 (.adcs .x17 .x11),
-  .calc .x11 (.mul .x4 .x8), .calc .x19 (.adcs .x19 .x11), .calc .x11 (.mul .x4 .x9),
-  .calc .x20 (.adcs .x20 .x11), .calc .x11 (.mul .x4 .x10), .calc .x21 (.adcs .x21 .x11),
-  .calc .x22 .csetCs, .calc .x11 (.umulh .x4 .x5), .calc .x16 (.adds .x16 .x11),
-  .calc .x11 (.umulh .x4 .x6), .calc .x17 (.adcs .x17 .x11), .calc .x11 (.umulh .x4 .x7),
-  .calc .x19 (.adcs .x19 .x11), .calc .x11 (.umulh .x4 .x8), .calc .x20 (.adcs .x20 .x11),
-  .calc .x11 (.umulh .x4 .x9), .calc .x21 (.adcs .x21 .x11), .calc .x11 (.umulh .x4 .x10),
-  .calc .x22 (.adc .x22 .x11), .load .x3 .x4 (a.next 2), .calc .x11 (.mul .x3 .x5),
-  .calc .x16 (.adds .x16 .x11), .calc .x11 (.mul .x3 .x6), .calc .x17 (.adcs .x17 .x11),
-  .calc .x11 (.mul .x3 .x7), .calc .x19 (.adcs .x19 .x11), .calc .x11 (.mul .x3 .x8),
-  .calc .x20 (.adcs .x20 .x11), .calc .x11 (.mul .x3 .x9), .calc .x21 (.adcs .x21 .x11),
-  .calc .x11 (.mul .x3 .x10), .calc .x22 (.adcs .x22 .x11), .calc .x2 .csetCs,
-  .calc .x11 (.umulh .x3 .x5), .calc .x17 (.adds .x17 .x11), .calc .x11 (.umulh .x3 .x6),
-  .calc .x19 (.adcs .x19 .x11), .calc .x11 (.umulh .x3 .x7), .calc .x20 (.adcs .x20 .x11),
-  .calc .x11 (.umulh .x3 .x8), .calc .x21 (.adcs .x21 .x11), .calc .x11 (.umulh .x3 .x9),
-  .calc .x22 (.adcs .x22 .x11), .calc .x11 (.umulh .x3 .x10), .calc .x2 (.adc .x2 .x11),
-  .calc .x11 (.mul .x4 .x5), .calc .x17 (.adds .x17 .x11), .calc .x11 (.mul .x4 .x6),
-  .calc .x19 (.adcs .x19 .x11), .calc .x11 (.mul .x4 .x7), .calc .x20 (.adcs .x20 .x11),
-  .calc .x11 (.mul .x4 .x8), .calc .x21 (.adcs .x21 .x11), .calc .x11 (.mul .x4 .x9),
-  .calc .x22 (.adcs .x22 .x11), .calc .x11 (.mul .x4 .x10), .calc .x2 (.adcs .x2 .x11), .calc .x1 .csetCs,
-  .calc .x11 (.umulh .x4 .x5), .calc .x19 (.adds .x19 .x11), .calc .x11 (.umulh .x4 .x6),
-  .calc .x20 (.adcs .x20 .x11), .calc .x11 (.umulh .x4 .x7), .calc .x21 (.adcs .x21 .x11),
-  .calc .x11 (.umulh .x4 .x8), .calc .x22 (.adcs .x22 .x11), .calc .x11 (.umulh .x4 .x9),
-  .calc .x2 (.adcs .x2 .x11), .calc .x11 (.umulh .x4 .x10), .calc .x1 (.adc .x1 .x11),
-  .calc .x7 (.lsl .x12), .calc .x12 (.add .x7 .x12), .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x12),
-  .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x12), .calc .x6 (.umulh .x6 .x12),
-  .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x12), .calc .x5 .adcZero, .calc .x13 (.subs .x13 .x7),
-  .calc .x14 (.sbcs .x14 .x6), .calc .x15 (.sbcs .x15 .x5), .calc .x16 (.sbcsZr .x16),
-  .calc .x17 (.sbcsZr .x17), .calc .x12 (.sbcZr .x12), .calc .x7 (.lsl .x13), .calc .x13 (.add .x7 .x13),
-  .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x13), .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x13),
-  .calc .x6 (.umulh .x6 .x13), .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x13), .calc .x5 .adcZero,
-  .calc .x14 (.subs .x14 .x7), .calc .x15 (.sbcs .x15 .x6), .calc .x16 (.sbcs .x16 .x5),
-  .calc .x17 (.sbcsZr .x17), .calc .x12 (.sbcsZr .x12), .calc .x13 (.sbcZr .x13), .calc .x7 (.lsl .x14),
-  .calc .x14 (.add .x7 .x14), .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x14),
-  .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x14), .calc .x6 (.umulh .x6 .x14),
-  .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x14), .calc .x5 .adcZero, .calc .x15 (.subs .x15 .x7),
-  .calc .x16 (.sbcs .x16 .x6), .calc .x17 (.sbcs .x17 .x5), .calc .x12 (.sbcsZr .x12),
-  .calc .x13 (.sbcsZr .x13), .calc .x14 (.sbcZr .x14), .calc .x7 (.lsl .x15), .calc .x15 (.add .x7 .x15),
-  .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x15), .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x15),
-  .calc .x6 (.umulh .x6 .x15), .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x15), .calc .x5 .adcZero,
-  .calc .x16 (.subs .x16 .x7), .calc .x17 (.sbcs .x17 .x6), .calc .x12 (.sbcs .x12 .x5),
-  .calc .x13 (.sbcsZr .x13), .calc .x14 (.sbcsZr .x14), .calc .x15 (.sbcZr .x15), .calc .x7 (.lsl .x16),
-  .calc .x16 (.add .x7 .x16), .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x16),
-  .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x16), .calc .x6 (.umulh .x6 .x16),
-  .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x16), .calc .x5 .adcZero, .calc .x17 (.subs .x17 .x7),
-  .calc .x12 (.sbcs .x12 .x6), .calc .x13 (.sbcs .x13 .x5), .calc .x14 (.sbcsZr .x14),
-  .calc .x15 (.sbcsZr .x15), .calc .x16 (.sbcZr .x16), .calc .x7 (.lsl .x17), .calc .x17 (.add .x7 .x17),
-  .calc .x7 (.mask 32 32), .calc .x7 (.umulh .x7 .x17), .calc .x6 (.mask 31 0), .calc .x5 (.mul .x6 .x17),
-  .calc .x6 (.umulh .x6 .x17), .calc .x7 (.adds .x7 .x5), .calc .x6 (.adcs .x6 .x17), .calc .x5 .adcZero,
-  .calc .x12 (.subs .x12 .x7), .calc .x13 (.sbcs .x13 .x6), .calc .x14 (.sbcs .x14 .x5),
-  .calc .x15 (.sbcsZr .x15), .calc .x16 (.sbcsZr .x16), .calc .x17 (.sbcZr .x17),
-  .calc .x12 (.adds .x12 .x19), .calc .x13 (.adcs .x13 .x20), .calc .x14 (.adcs .x14 .x21),
-  .calc .x15 (.adcs .x15 .x22), .calc .x16 (.adcs .x16 .x2), .calc .x17 (.adcs .x17 .x1),
-  .calc .x10 .adcZero, .calc .x11 (.mask 32 32), .calc .x19 (.adds .x12 .x11), .calc .x11 (.mask 31 0),
-  .calc .x20 (.adcs .x13 .x11), .calc .x11 .movOne, .calc .x21 (.adcs .x14 .x11),
-  .calc .x22 (.adcsZr .x15), .calc .x2 (.adcsZr .x16), .calc .x1 (.adcsZr .x17),
-  .calc .x10 (.adcsZr .x10), .calc .x12 (.csel .x12 .x19 .eq), .calc .x13 (.csel .x13 .x20 .eq),
-  .calc .x14 (.csel .x14 .x21 .eq), .calc .x15 (.csel .x15 .x22 .eq), .calc .x16 (.csel .x16 .x2 .eq),
-  .calc .x17 (.csel .x17 .x1 .eq), .store .x12 .x13 dst, .store .x14 .x15 (dst.next 1),
-  .store .x16 .x17 (dst.next 2)]
-
-def subtract (dst a b : Loc) : List Op := [
-  .load .x5 .x6 a, .load .x4 .x3 b, .calc .x5 (.subs .x5 .x4), .calc .x6 (.sbcs .x6 .x3),
-  .load .x7 .x8 (a.next 1), .load .x4 .x3 (b.next 1), .calc .x7 (.sbcs .x7 .x4),
-  .calc .x8 (.sbcs .x8 .x3), .load .x9 .x10 (a.next 2), .load .x4 .x3 (b.next 2),
-  .calc .x9 (.sbcs .x9 .x4), .calc .x10 (.sbcs .x10 .x3), .calc .x3 .csetmCc, .calc .x4 (.mask 31 0),
-  .calc .x4 (.logic .and .x4 .x3), .calc .x5 (.adds .x5 .x4), .calc .x4 (.logic .eor .x4 .x3),
-  .calc .x6 (.adcs .x6 .x4), .calc .x4 (.movn 1), .calc .x4 (.logic .and .x4 .x3),
-  .calc .x7 (.adcs .x7 .x4), .calc .x8 (.adcs .x8 .x3), .calc .x9 (.adcs .x9 .x3),
-  .calc .x10 (.adc .x10 .x3), .store .x5 .x6 dst, .store .x7 .x8 (dst.next 1),
-  .store .x9 .x10 (dst.next 2)]
-
-def square (dst a : Loc) : List Op := [
-  .load .x2 .x3 a, .calc .x9 (.mul .x2 .x3), .calc .x10 (.umulh .x2 .x3), .load .x4 .x5 (a.next 1),
-  .calc .x8 (.mul .x2 .x4), .calc .x10 (.adds .x10 .x8), .calc .x11 (.mul .x2 .x5),
-  .calc .x8 (.mul .x3 .x4), .calc .x11 (.adcs .x11 .x8), .calc .x12 (.umulh .x2 .x5),
-  .calc .x8 (.mul .x3 .x5), .calc .x12 (.adcs .x12 .x8), .load .x6 .x7 (a.next 2),
-  .calc .x13 (.mul .x2 .x7), .calc .x8 (.mul .x3 .x6), .calc .x13 (.adcs .x13 .x8),
-  .calc .x14 (.umulh .x2 .x7), .calc .x8 (.mul .x3 .x7), .calc .x14 (.adcs .x14 .x8),
-  .calc .x15 (.mul .x5 .x6), .calc .x15 (.adcsZr .x15), .calc .x16 (.umulh .x5 .x6),
-  .calc .x16 (.adcZr .x16), .calc .x8 (.umulh .x2 .x4), .calc .x11 (.adds .x11 .x8),
-  .calc .x8 (.umulh .x3 .x4), .calc .x12 (.adcs .x12 .x8), .calc .x8 (.umulh .x3 .x5),
-  .calc .x13 (.adcs .x13 .x8), .calc .x8 (.umulh .x3 .x6), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.umulh .x3 .x7), .calc .x15 (.adcs .x15 .x8), .calc .x16 (.adcZr .x16),
-  .calc .x8 (.mul .x2 .x6), .calc .x12 (.adds .x12 .x8), .calc .x8 (.mul .x4 .x5),
-  .calc .x13 (.adcs .x13 .x8), .calc .x8 (.mul .x4 .x6), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.mul .x4 .x7), .calc .x15 (.adcs .x15 .x8), .calc .x8 (.mul .x5 .x7),
-  .calc .x16 (.adcs .x16 .x8), .calc .x17 (.mul .x6 .x7), .calc .x17 (.adcsZr .x17),
-  .calc .x19 (.umulh .x6 .x7), .calc .x19 (.adcZr .x19), .calc .x8 (.umulh .x2 .x6),
-  .calc .x13 (.adds .x13 .x8), .calc .x8 (.umulh .x4 .x5), .calc .x14 (.adcs .x14 .x8),
-  .calc .x8 (.umulh .x4 .x6), .calc .x15 (.adcs .x15 .x8), .calc .x8 (.umulh .x4 .x7),
-  .calc .x16 (.adcs .x16 .x8), .calc .x8 (.umulh .x5 .x7), .calc .x17 (.adcs .x17 .x8),
-  .calc .x19 (.adcZr .x19), .calc .x9 (.adds .x9 .x9), .calc .x10 (.adcs .x10 .x10),
-  .calc .x11 (.adcs .x11 .x11), .calc .x12 (.adcs .x12 .x12), .calc .x13 (.adcs .x13 .x13),
-  .calc .x14 (.adcs .x14 .x14), .calc .x15 (.adcs .x15 .x15), .calc .x16 (.adcs .x16 .x16),
-  .calc .x17 (.adcs .x17 .x17), .calc .x19 (.adcs .x19 .x19), .calc .x20 .csetCs,
-  .calc .x8 (.umulh .x2 .x2), .calc .x2 (.mul .x2 .x2), .calc .x9 (.adds .x9 .x8),
-  .calc .x8 (.mul .x3 .x3), .calc .x10 (.adcs .x10 .x8), .calc .x8 (.umulh .x3 .x3),
-  .calc .x11 (.adcs .x11 .x8), .calc .x8 (.mul .x4 .x4), .calc .x12 (.adcs .x12 .x8),
-  .calc .x8 (.umulh .x4 .x4), .calc .x13 (.adcs .x13 .x8), .calc .x8 (.mul .x5 .x5),
-  .calc .x14 (.adcs .x14 .x8), .calc .x8 (.umulh .x5 .x5), .calc .x15 (.adcs .x15 .x8),
-  .calc .x8 (.mul .x6 .x6), .calc .x16 (.adcs .x16 .x8), .calc .x8 (.umulh .x6 .x6),
-  .calc .x17 (.adcs .x17 .x8), .calc .x8 (.mul .x7 .x7), .calc .x19 (.adcs .x19 .x8),
-  .calc .x8 (.umulh .x7 .x7), .calc .x20 (.adc .x20 .x8), .calc .x5 (.lsl .x2), .calc .x2 (.add .x5 .x2),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x2), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x2),
-  .calc .x4 (.umulh .x4 .x2), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x2), .calc .x3 .adcZero,
-  .calc .x9 (.subs .x9 .x5), .calc .x10 (.sbcs .x10 .x4), .calc .x11 (.sbcs .x11 .x3),
-  .calc .x12 (.sbcsZr .x12), .calc .x13 (.sbcsZr .x13), .calc .x2 (.sbcZr .x2), .calc .x5 (.lsl .x9),
-  .calc .x9 (.add .x5 .x9), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x9), .calc .x4 (.mask 31 0),
-  .calc .x3 (.mul .x4 .x9), .calc .x4 (.umulh .x4 .x9), .calc .x5 (.adds .x5 .x3),
-  .calc .x4 (.adcs .x4 .x9), .calc .x3 .adcZero, .calc .x10 (.subs .x10 .x5), .calc .x11 (.sbcs .x11 .x4),
-  .calc .x12 (.sbcs .x12 .x3), .calc .x13 (.sbcsZr .x13), .calc .x2 (.sbcsZr .x2), .calc .x9 (.sbcZr .x9),
-  .calc .x5 (.lsl .x10), .calc .x10 (.add .x5 .x10), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x10),
-  .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x10), .calc .x4 (.umulh .x4 .x10),
-  .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x10), .calc .x3 .adcZero, .calc .x11 (.subs .x11 .x5),
-  .calc .x12 (.sbcs .x12 .x4), .calc .x13 (.sbcs .x13 .x3), .calc .x2 (.sbcsZr .x2),
-  .calc .x9 (.sbcsZr .x9), .calc .x10 (.sbcZr .x10), .calc .x5 (.lsl .x11), .calc .x11 (.add .x5 .x11),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x11), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x11),
-  .calc .x4 (.umulh .x4 .x11), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x11), .calc .x3 .adcZero,
-  .calc .x12 (.subs .x12 .x5), .calc .x13 (.sbcs .x13 .x4), .calc .x2 (.sbcs .x2 .x3),
-  .calc .x9 (.sbcsZr .x9), .calc .x10 (.sbcsZr .x10), .calc .x11 (.sbcZr .x11), .calc .x5 (.lsl .x12),
-  .calc .x12 (.add .x5 .x12), .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x12),
-  .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x12), .calc .x4 (.umulh .x4 .x12),
-  .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x12), .calc .x3 .adcZero, .calc .x13 (.subs .x13 .x5),
-  .calc .x2 (.sbcs .x2 .x4), .calc .x9 (.sbcs .x9 .x3), .calc .x10 (.sbcsZr .x10),
-  .calc .x11 (.sbcsZr .x11), .calc .x12 (.sbcZr .x12), .calc .x5 (.lsl .x13), .calc .x13 (.add .x5 .x13),
-  .calc .x5 (.mask 32 32), .calc .x5 (.umulh .x5 .x13), .calc .x4 (.mask 31 0), .calc .x3 (.mul .x4 .x13),
-  .calc .x4 (.umulh .x4 .x13), .calc .x5 (.adds .x5 .x3), .calc .x4 (.adcs .x4 .x13), .calc .x3 .adcZero,
-  .calc .x2 (.subs .x2 .x5), .calc .x9 (.sbcs .x9 .x4), .calc .x10 (.sbcs .x10 .x3),
-  .calc .x11 (.sbcsZr .x11), .calc .x12 (.sbcsZr .x12), .calc .x13 (.sbcZr .x13),
-  .calc .x2 (.adds .x2 .x14), .calc .x9 (.adcs .x9 .x15), .calc .x10 (.adcs .x10 .x16),
-  .calc .x11 (.adcs .x11 .x17), .calc .x12 (.adcs .x12 .x19), .calc .x13 (.adcs .x13 .x20),
-  .calc .x6 .adcZero, .calc .x8 (.mask 32 32), .calc .x14 (.adds .x2 .x8), .calc .x8 (.mask 31 0),
-  .calc .x15 (.adcs .x9 .x8), .calc .x8 .movOne, .calc .x16 (.adcs .x10 .x8), .calc .x17 (.adcsZr .x11),
-  .calc .x19 (.adcsZr .x12), .calc .x20 (.adcsZr .x13), .calc .x6 (.adcsZr .x6),
-  .calc .x2 (.csel .x2 .x14 .eq), .calc .x9 (.csel .x9 .x15 .eq), .calc .x10 (.csel .x10 .x16 .eq),
-  .calc .x11 (.csel .x11 .x17 .eq), .calc .x12 (.csel .x12 .x19 .eq), .calc .x13 (.csel .x13 .x20 .eq),
-  .store .x2 .x9 dst, .store .x10 .x11 (dst.next 1), .store .x12 .x13 (dst.next 2)]
-
-def select : List Op := [
-  .load .x0 .x1 ⟨.jac, 6⟩, .load .x2 .x3 ⟨.jac, 7⟩, .load .x4 .x5 ⟨.jac, 8⟩,
-  .calc .x6 (.logic .orr .x0 .x1), .calc .x7 (.logic .orr .x2 .x3), .calc .x8 (.logic .orr .x4 .x5),
-  .calc .x6 (.logic .orr .x6 .x7), .calc .x6 (.logic .orr .x6 .x8), .calc .x6 .cmpZr,
-  .load .x0 .x1 ⟨.tmp, 0⟩, .load .x19 .x20 ⟨.aff, 0⟩, .calc .x0 (.csel .x0 .x19 .ne),
-  .calc .x1 (.csel .x1 .x20 .ne), .load .x2 .x3 ⟨.tmp, 1⟩, .load .x19 .x20 ⟨.aff, 1⟩,
-  .calc .x2 (.csel .x2 .x19 .ne), .calc .x3 (.csel .x3 .x20 .ne), .load .x4 .x5 ⟨.tmp, 2⟩,
-  .load .x19 .x20 ⟨.aff, 2⟩, .calc .x4 (.csel .x4 .x19 .ne), .calc .x5 (.csel .x5 .x20 .ne),
-  .load .x6 .x7 ⟨.tmp, 12⟩, .load .x19 .x20 ⟨.aff, 3⟩, .calc .x6 (.csel .x6 .x19 .ne),
-  .calc .x7 (.csel .x7 .x20 .ne), .load .x8 .x9 ⟨.tmp, 13⟩, .load .x19 .x20 ⟨.aff, 4⟩,
-  .calc .x8 (.csel .x8 .x19 .ne), .calc .x9 (.csel .x9 .x20 .ne), .load .x10 .x11 ⟨.tmp, 14⟩,
-  .load .x19 .x20 ⟨.aff, 5⟩, .calc .x10 (.csel .x10 .x19 .ne), .calc .x11 (.csel .x11 .x20 .ne),
-  .load .x12 .x13 ⟨.tmp, 15⟩, .calc .x19 (.mask 32 32), .calc .x20 (.mask 31 0),
-  .calc .x12 (.csel .x12 .x19 .ne), .calc .x13 (.csel .x13 .x20 .ne), .load .x14 .x15 ⟨.tmp, 16⟩,
-  .calc .x19 .movOne, .calc .x14 (.csel .x14 .x19 .ne), .calc .x15 (.cselZr .x15 .ne),
-  .load .x16 .x17 ⟨.tmp, 17⟩, .calc .x16 (.cselZr .x16 .ne), .calc .x17 (.cselZr .x17 .ne),
-  .store .x0 .x1 ⟨.out, 0⟩, .store .x2 .x3 ⟨.out, 1⟩, .store .x4 .x5 ⟨.out, 2⟩, .store .x6 .x7 ⟨.out, 3⟩,
-  .store .x8 .x9 ⟨.out, 4⟩, .store .x10 .x11 ⟨.out, 5⟩, .store .x12 .x13 ⟨.out, 6⟩,
-  .store .x14 .x15 ⟨.out, 7⟩, .store .x16 .x17 ⟨.out, 8⟩]
-
-end P384
-
 def core (c : Curve) : List Op :=
-  let sq := match c with | .p256 => P256.almostSquare | .p384 => P384.almostSquare
-  let mul := match c with | .p256 => P256.multiply | .p384 => P384.multiply
-  let sub := match c with | .p256 => P256.subtract | .p384 => P384.subtract
-  let square := match c with | .p256 => P256.square | .p384 => P384.square
-  let select := match c with | .p256 => P256.select | .p384 => P384.select
+  let sq := P256.almostSquare
+  let mul := P256.multiply
+  let sub := P256.subtract
+  let square := P256.square
+  let select := P256.select
   let tmp := fun i => Loc.mk .tmp (c.width * i)
   let x₁ := Loc.mk .jac 0
   let y₁ := Loc.mk .jac c.width
@@ -505,13 +249,9 @@ def core (c : Curve) : List Op :=
 
 def save : Curve → List Instr
   | .p256 => [.subSp 192]
-  | .p384 => [.savePair .x19 .x20, .savePair .x21 .x22, .savePair .x23 .x24,
-              .savePair .x25 .x26, .subSp 288]
 
 def restore : Curve → List Instr
   | .p256 => [.addSp 192]
-  | .p384 => [.addSp 288, .restorePair .x25 .x26, .restorePair .x23 .x24,
-              .restorePair .x21 .x22, .restorePair .x19 .x20]
 
 def pointers (c : Curve) : List Instr :=
   [.movReg c.dst .x0, .movReg c.jac .x1, .movReg c.aff .x2]

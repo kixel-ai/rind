@@ -135,12 +135,6 @@ pub const SECTIONS: &[Section] = &[
         hand::run(run, "digest-model")
     }),
     ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
-    ("aead-model", "models", |run| hand::run(run, "aead-model")),
-    ("gcm-model", "models", |run| hand::run(run, "gcm-model")),
-    ("xchacha-model", "models", |run| {
-        hand::run(run, "xchacha-model")
-    }),
-    ("hp-model", "models", |run| hand::run(run, "hp-model")),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "models", crate::core_models::run),
@@ -937,7 +931,10 @@ fn chacha_random(run: &mut Run) {
             }
         };
         let m = hex(&c);
-        if let Err(e) = rind::cipher::ChaCha20::new(&k).apply_keystream(&n, ctr, &mut c) {
+        if let Err(e) = rind::cipher::ChaCha20::new(&k).apply_keystream(
+            rind::cipher::ChaChaNonce::assume_unique_for_key(n, ctr),
+            &mut c,
+        ) {
             run.fail(format!(
                 "random: rind's chacha20 refuses counter {ctr} for {m}: {e:?}"
             ));
@@ -954,14 +951,18 @@ fn chacha_random(run: &mut Run) {
     }
     for op in ["chacha20poly1305", "chacha20poly1305-s2n"] {
         for _ in 0..run.random {
-            let k = run.rng.bytes(32);
+            let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
             let n: [u8; 12] = run.rng.bytes(12).try_into().unwrap();
             let a = run.rng.message(100);
             let m = run.rng.message(1000);
             let mut c = m.clone();
-            let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &k).unwrap();
+            let key = rind::aead::Key::<rind::aead::ChaCha20Poly1305>::new(&k);
             let t = key
-                .seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(n), &a, &mut c)
+                .seal_in_place_separate_tag(
+                    rind::aead::Nonce::assume_unique_for_key(n),
+                    &[&a],
+                    &mut c,
+                )
                 .unwrap();
             aead_random(run, op, &k, &n, &a, &m, &c, t.as_ref());
         }
@@ -981,18 +982,17 @@ fn chacha_random(run: &mut Run) {
 fn xchacha_seal(k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24], Vec<u8>) {
     let mut c = msg.to_vec();
     let n = rind::aead::RandomizedNonceKey::new(k)
-        .seal_in_place_append_tag(aad, &mut c)
+        .seal_in_place_append_tag(&[aad], &mut c)
         .unwrap();
     (n.as_ref().try_into().unwrap(), c)
 }
 
 fn hp_chacha_random(run: &mut Run) {
     for _ in 0..run.random {
-        let k = run.rng.bytes(32);
+        let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
         let s: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-        let mask = rind::aead::quic::HeaderProtectionKey::new(&rind::aead::quic::CHACHA20, &k)
-            .unwrap()
-            .mask(&s);
+        let mask =
+            rind::aead::quic::HeaderProtectionKey::<rind::aead::ChaCha20Poly1305>::new(&k).mask(&s);
         run.check(
             Rind,
             "random",
@@ -1004,11 +1004,94 @@ fn hp_chacha_random(run: &mut Run) {
 
 // ## AES
 
-fn cipher_alg(len: usize) -> &'static rind::cipher::Algorithm {
-    match len {
-        16 => &rind::cipher::AES_128,
-        24 => &rind::cipher::AES_192,
-        _ => &rind::cipher::AES_256,
+fn aes_encrypt(key: &[u8], block: &mut [u8; 16]) {
+    match key.len() {
+        16 => rind::cipher::Aes::<rind::cipher::Aes128>::new(key.try_into().expect("key length"))
+            .encrypt_block(block),
+        24 => rind::cipher::Aes::<rind::cipher::Aes192>::new(key.try_into().expect("key length"))
+            .encrypt_block(block),
+        _ => rind::cipher::Aes::<rind::cipher::Aes256>::new(key.try_into().expect("key length"))
+            .encrypt_block(block),
+    }
+}
+fn aes_cbc_enc(key: &[u8], iv: [u8; 16], data: &mut Vec<u8>) -> Result<(), rind::Error> {
+    match key.len() {
+        16 => rind::cipher::AesCbcEncryptingKey::<rind::cipher::Aes128>::new(
+            key.try_into().expect("key length"),
+        )
+        .encrypt(rind::cipher::CbcIv::assume_unpredictable(iv), data),
+        24 => rind::cipher::AesCbcEncryptingKey::<rind::cipher::Aes192>::new(
+            key.try_into().expect("key length"),
+        )
+        .encrypt(rind::cipher::CbcIv::assume_unpredictable(iv), data),
+        _ => rind::cipher::AesCbcEncryptingKey::<rind::cipher::Aes256>::new(
+            key.try_into().expect("key length"),
+        )
+        .encrypt(rind::cipher::CbcIv::assume_unpredictable(iv), data),
+    }
+}
+fn aes_cbc_dec<'a>(
+    key: &[u8],
+    iv: &[u8; 16],
+    data: &'a mut [u8],
+) -> Result<&'a mut [u8], rind::Error> {
+    match key.len() {
+        16 => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes128>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt(iv, data),
+        24 => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes192>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt(iv, data),
+        _ => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes256>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt(iv, data),
+    }
+}
+fn aes_cbc_dec_blocks(key: &[u8], iv: &[u8; 16], data: &mut [u8]) -> Result<(), rind::Error> {
+    match key.len() {
+        16 => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes128>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt_blocks(iv, data),
+        24 => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes192>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt_blocks(iv, data),
+        _ => rind::cipher::AesCbcDecryptingKey::<rind::cipher::Aes256>::new(
+            key.try_into().expect("key length"),
+        )
+        .decrypt_blocks(iv, data),
+    }
+}
+fn aes_ctr_apply(key: &[u8], bits: u8, iv: [u8; 16], data: &mut [u8]) -> Result<(), rind::Error> {
+    macro_rules! apply {
+        ($a:ty) => {
+            match bits {
+                1 => rind::cipher::AesCtr::<$a, 1>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                8 => rind::cipher::AesCtr::<$a, 8>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                16 => rind::cipher::AesCtr::<$a, 16>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                32 => rind::cipher::AesCtr::<$a, 32>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                48 => rind::cipher::AesCtr::<$a, 48>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                64 => rind::cipher::AesCtr::<$a, 64>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                128 => rind::cipher::AesCtr::<$a, 128>::new(key.try_into().expect("key length"))
+                    .apply_keystream(rind::cipher::CtrNonce::assume_unique_for_key(iv), data),
+                _ => Err(rind::Error::WrongLength),
+            }
+        };
+    }
+    match key.len() {
+        16 => apply!(rind::cipher::Aes128),
+        24 => apply!(rind::cipher::Aes192),
+        _ => apply!(rind::cipher::Aes256),
     }
 }
 
@@ -1054,9 +1137,7 @@ fn aes_random(run: &mut Run) {
         let k = run.rng.aes_key();
         let p: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
         let mut c = p;
-        rind::cipher::Aes::new(cipher_alg(k.len()), &k)
-            .unwrap()
-            .encrypt_block(&mut c);
+        aes_encrypt(&k, &mut c);
         run.check(
             Rind,
             "random",
@@ -1065,10 +1146,7 @@ fn aes_random(run: &mut Run) {
         );
         // Decrypting one block of CBC from a zero IV is the inverse cipher.
         let mut d = c;
-        rind::cipher::AesCbcDecryptingKey::new(cipher_alg(k.len()), &k)
-            .unwrap()
-            .decrypt_blocks(&[0; 16], &mut d)
-            .unwrap();
+        aes_cbc_dec_blocks(&k, &[0; 16], &mut d).unwrap();
         run.check(
             Rind,
             "random",
@@ -1080,16 +1158,15 @@ fn aes_random(run: &mut Run) {
 
 fn hp_aes_random(run: &mut Run) {
     for _ in 0..run.random {
-        let (alg, len) = if run.rng.below(2) == 0 {
-            (&rind::aead::quic::AES_128, 16)
-        } else {
-            (&rind::aead::quic::AES_256, 32)
-        };
+        use rind::aead::quic::HeaderProtectionKey;
+        use rind::aead::{Aes128Gcm, Aes256Gcm};
+        let len = [16, 32][run.rng.below(2)];
         let k = run.rng.bytes(len);
         let s: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-        let mask = rind::aead::quic::HeaderProtectionKey::new(alg, &k)
-            .unwrap()
-            .mask(&s);
+        let mask = match len {
+            16 => HeaderProtectionKey::<Aes128Gcm>::new(k[..].try_into().unwrap()).mask(&s),
+            _ => HeaderProtectionKey::<Aes256Gcm>::new(k[..].try_into().unwrap()).mask(&s),
+        };
         run.check(Rind, "random", &["hp-aes", &hex(&k), &hex(&s)], &hex(&mask));
     }
 }
@@ -1262,31 +1339,38 @@ fn gcm_stream_case(
     from: crate::From,
     StreamInput { key, iv, aad, a, b }: StreamInput<'_>,
 ) {
-    use rind::aead;
-    let algorithm = match key.len() {
-        16 => &aead::AES_128_GCM,
-        24 => &aead::AES_192_GCM,
-        32 => &aead::AES_256_GCM,
-        _ => unreachable!(),
-    };
-    let expanded = aead::Key::new(algorithm, key).unwrap();
-    let mut sealer =
-        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), aad).unwrap();
+    use rind::aead::{Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, Key, Nonce, Sealer};
+    fn seal<A: Algorithm>(
+        key: &A::KeyBytes,
+        iv: [u8; 12],
+        aad: &[u8],
+        pieces: [&mut [u8]; 2],
+    ) -> String {
+        let key = Key::<A>::new(key);
+        let mut sealer = Sealer::new(&key, Nonce::assume_unique_for_key(iv), &[aad]).unwrap();
+        for piece in pieces {
+            sealer.update(piece).unwrap();
+        }
+        hex(sealer.finish().as_ref())
+    }
     let mut ciphertext = [a, b].concat();
     let (first, second) = ciphertext.split_at_mut(a.len());
-    sealer.update(first).unwrap();
-    sealer.update(second).unwrap();
-    let tag = hex(sealer.finish().as_ref());
+    let pieces = [first, second];
+    let tag = match key.len() {
+        16 => seal::<Aes128Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        24 => seal::<Aes192Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        32 => seal::<Aes256Gcm>(key.try_into().unwrap(), iv, aad, pieces),
+        _ => unreachable!(),
+    };
     let c = hex(&ciphertext);
     let m = hex(&[a, b].concat());
-    // The two AES-NI paths and the composed one each seal and open what
-    // Rust's sealer made of the two pieces.
-    let pair = format!("{c} {tag} {m} {tag}");
+    // The composed path seals and opens what Rust's sealer made of the two
+    // pieces.
     run.check(
         from,
         "gcm-kernels",
         &["gcm-kernels", &hex(key), &hex(&iv), &hex(aad), &m, &c],
-        &[&*pair; 3].join(" "),
+        &format!("{c} {tag} {m} {tag}"),
     );
 }
 
@@ -1305,18 +1389,28 @@ fn gcm_random(run: &mut Run) {
         let a = run.rng.message(100);
         let m = run.rng.message(1000);
         let mut c = m.clone();
-        let key =
-            rind::aead::gcm::Key::new(cipher_alg(k.len()), &k, rind::aead::gcm::TagLength::Full)
-                .unwrap();
-        let t = key
-            .seal_in_place_separate_tag(
-                rind::aead::gcm::Iv::assume_unique_for_key(&iv).unwrap(),
-                &a,
-                &mut c,
-            )
-            .unwrap();
-        aead_random(run, "aes-gcm", &k, &iv, &a, &m, &c, t.as_ref());
+        let t = match k.len() {
+            16 => gcm_seal::<rind::aead::Aes128Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+            24 => gcm_seal::<rind::aead::Aes192Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+            _ => gcm_seal::<rind::aead::Aes256Gcm>(k[..].try_into().unwrap(), &iv, &a, &mut c),
+        };
+        aead_random(run, "aes-gcm", &k, &iv, &a, &m, &c, &t);
     }
+}
+
+/// `text` sealed in place under any IV, and its full tag.
+fn gcm_seal<A: rind::aead::gcm::AesGcmAlgorithm>(
+    key: &A::KeyBytes,
+    iv: &[u8],
+    aad: &[u8],
+    text: &mut [u8],
+) -> Vec<u8> {
+    use rind::aead::gcm::{Iv, Key, TagLength};
+    Key::<A>::new(key, TagLength::Full)
+        .seal_in_place_separate_tag(Iv::assume_unique_for_key(iv).unwrap(), &[aad], text)
+        .unwrap()
+        .as_ref()
+        .to_vec()
 }
 
 fn aes_modes(run: &mut Run) {
@@ -1400,8 +1494,8 @@ fn aes_modes(run: &mut Run) {
 
     // Key wrap, with and without padding.
     for (file, op, mode) in [
-        ("aes_wrap_test", "aes-kw", rind::key_wrap::Mode::Kw),
-        ("aes_kwp_test", "aes-kwp", rind::key_wrap::Mode::Kwp),
+        ("aes_wrap_test", "aes-kw", false),
+        ("aes_kwp_test", "aes-kwp", true),
     ] {
         let (wrap, unwrap) = (format!("{op}-wrap"), format!("{op}-unwrap"));
         // The lengths each spec takes, as `AesKek`'s theorems in
@@ -1410,14 +1504,13 @@ fn aes_modes(run: &mut Run) {
         // more, and unwraps three or more; KWP wraps any length from a byte
         // and unwraps two semiblocks or more.
         let wraps = match mode {
-            rind::key_wrap::Mode::Kw => 16,
-            _ => 1,
+            false => 16,
+            true => 1,
         };
         for (_, t) in wycheproof(run, file) {
             let (k, m, c) = (jh(&t, "key"), jh(&t, "msg"), jh(&t, "ct"));
             let ml = unhex(js(&t, "msg")).len();
-            let wrappable =
-                ml >= wraps && (mode == rind::key_wrap::Mode::Kwp || ml.is_multiple_of(8));
+            let wrappable = ml >= wraps && (mode || ml.is_multiple_of(8));
             if !wrappable {
                 run.check(Vector, &label(file, &t), &[&wrap, &k, &m], "none");
             } else if valid(&t) {
@@ -1434,18 +1527,24 @@ fn ctr_random(run: &mut Run) {
     for _ in 0..run.random {
         // Drawn again past the counter's 2^bits blocks, which rind refuses
         // and the server answers `none`.
-        let (bits, mut c) = loop {
-            let bits = [32u8, 64, 128, 1 + run.rng.below(128) as u8][run.rng.below(4)];
+        let (bits, mut c, t0) = loop {
+            let bits = [8u8, 16, 32, 48, 64, 128][run.rng.below(6)];
             let c = run.rng.message(1000);
-            if bits >= 64 || c.len().div_ceil(16) as u64 <= 1 << bits {
-                break (bits, c);
+            let t0: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
+            let blocks = c.len().div_ceil(16) as u128;
+            let counter = u128::from_be_bytes(t0);
+            let mask = if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
+            if blocks.saturating_sub(1) <= mask.saturating_sub(counter & mask) {
+                break (bits, c, t0);
             }
         };
         let k = run.rng.aes_key();
-        let t0: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
         let m = hex(&c);
-        let ctr = rind::cipher::AesCtr::new(cipher_alg(k.len()), &k, bits).unwrap();
-        if let Err(e) = ctr.apply_keystream(&t0, &mut c) {
+        if let Err(e) = aes_ctr_apply(&k, bits, t0, &mut c) {
             run.fail(format!(
                 "random: rind's aes-ctr refuses {bits} bits for {m}: {e:?}"
             ));
@@ -1462,9 +1561,6 @@ fn ctr_random(run: &mut Run) {
     for bits in [0u8, 129] {
         let k = run.rng.aes_key();
         let t0 = hex(&run.rng.bytes(16));
-        if rind::cipher::AesCtr::new(cipher_alg(k.len()), &k, bits).is_ok() {
-            run.fail(format!("random: rind's aes-ctr takes {bits} bits"));
-        }
         run.check(
             Rind,
             "edge",
@@ -1479,16 +1575,21 @@ fn ctr_random(run: &mut Run) {
         let t0: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
         let mut c = run.rng.bytes(len);
         let m = hex(&c);
-        let want = match rind::cipher::AesCtr::new(cipher_alg(k.len()), &k, 1)
-            .unwrap()
-            .apply_keystream(&t0, &mut c)
-        {
+        let before = c.clone();
+        let blocks = len.div_ceil(16) as u128;
+        let counter = u128::from_be_bytes(t0) & 1;
+        let refused = blocks.saturating_sub(1) > 1
+            || counter > 1u128.saturating_sub(blocks.saturating_sub(1));
+        let want = match aes_ctr_apply(&k, 1, t0, &mut c) {
             Ok(()) => hex(&c),
-            Err(_) => "none".to_owned(),
+            Err(_) => {
+                assert_eq!(c, before);
+                "none".to_owned()
+            }
         };
-        if (want == "none") != (len == 33) {
+        if (want == "none") != refused {
             run.fail(format!(
-                "random: rind's 1-bit aes-ctr on {len} bytes gives {want}"
+                "random: rind's 1-bit aes-ctr at counter {counter} on {len} bytes gives {want}"
             ));
         }
         run.check(
@@ -1542,10 +1643,7 @@ fn cbc_random(run: &mut Run) {
         let iv: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
         let m = run.rng.message(1000);
         let mut c = m.clone();
-        rind::cipher::AesCbcEncryptingKey::new(cipher_alg(k.len()), &k)
-            .unwrap()
-            .encrypt(rind::cipher::CbcIv::assume_unpredictable(iv), &mut c)
-            .unwrap();
+        aes_cbc_enc(&k, iv, &mut c).unwrap();
         run.check(
             Rind,
             "random",
@@ -1561,10 +1659,7 @@ fn cbc_random(run: &mut Run) {
         long.push(run.rng.u64() as u8);
         for (i, c) in [c, bad, long].into_iter().enumerate() {
             let mut d = c.clone();
-            let want = match rind::cipher::AesCbcDecryptingKey::new(cipher_alg(k.len()), &k)
-                .unwrap()
-                .decrypt(&iv, &mut d)
-            {
+            let want = match aes_cbc_dec(&k, &iv, &mut d) {
                 Ok(m) => hex(m),
                 Err(_) => "none".to_owned(),
             };
@@ -1585,22 +1680,71 @@ fn cbc_random(run: &mut Run) {
     }
 }
 
-fn wrap_random(run: &mut Run, wrap: &str, unwrap: &str, mode: rind::key_wrap::Mode) {
+fn wrap_apply(padded: bool, key: &[u8], msg: &[u8], out: &mut [u8]) -> Result<(), rind::Error> {
+    macro_rules! go {
+        ($a:ty) => {
+            if padded {
+                rind::key_wrap::AesKek::<$a, rind::key_wrap::Kwp>::new(
+                    key.try_into().expect("key length"),
+                )
+                .wrap_key(msg, out)
+            } else {
+                rind::key_wrap::AesKek::<$a, rind::key_wrap::Kw>::new(
+                    key.try_into().expect("key length"),
+                )
+                .wrap_key(msg, out)
+            }
+        };
+    }
+    match key.len() {
+        16 => go!(rind::cipher::Aes128),
+        24 => go!(rind::cipher::Aes192),
+        _ => go!(rind::cipher::Aes256),
+    }
+}
+fn unwrap_apply<'a>(
+    padded: bool,
+    key: &[u8],
+    wrapped: &[u8],
+    out: &'a mut [u8],
+) -> Result<&'a mut [u8], rind::Error> {
+    macro_rules! go {
+        ($a:ty) => {
+            if padded {
+                rind::key_wrap::AesKek::<$a, rind::key_wrap::Kwp>::new(
+                    key.try_into().expect("key length"),
+                )
+                .unwrap_key(wrapped, out)
+            } else {
+                rind::key_wrap::AesKek::<$a, rind::key_wrap::Kw>::new(
+                    key.try_into().expect("key length"),
+                )
+                .unwrap_key(wrapped, out)
+            }
+        };
+    }
+    match key.len() {
+        16 => go!(rind::cipher::Aes128),
+        24 => go!(rind::cipher::Aes192),
+        _ => go!(rind::cipher::Aes256),
+    }
+}
+
+fn wrap_random(run: &mut Run, wrap: &str, unwrap: &str, padded: bool) {
     for _ in 0..run.random {
         let k = run.rng.aes_key();
-        let m = match mode {
-            rind::key_wrap::Mode::Kw => {
+        let m = match padded {
+            false => {
                 let n = 8 * (2 + run.rng.below(30));
                 run.rng.bytes(n)
             }
-            _ => {
+            true => {
                 let n = 1 + run.rng.below(240);
                 run.rng.bytes(n)
             }
         };
-        let kek = rind::key_wrap::AesKek::new(cipher_alg(k.len()), &k).unwrap();
         let mut c = vec![0; m.len().div_ceil(8) * 8 + 8];
-        kek.wrap_key(mode, &m, &mut c).unwrap();
+        wrap_apply(padded, &k, &m, &mut c).unwrap();
         run.check(Rind, "random", &[wrap, &hex(&k), &hex(&m)], &hex(&c));
         let mut bad = c.clone();
         let at = run.rng.below(bad.len());
@@ -1608,14 +1752,14 @@ fn wrap_random(run: &mut Run, wrap: &str, unwrap: &str, mode: rind::key_wrap::Mo
         // A partial semiblock, and one semiblock too few.
         let mut long = c.clone();
         long.push(run.rng.u64() as u8);
-        let short = c[..c.len().min(match mode {
-            rind::key_wrap::Mode::Kw => 16,
-            _ => 8,
+        let short = c[..c.len().min(match padded {
+            false => 16,
+            true => 8,
         })]
             .to_vec();
         for (i, c) in [c, bad, long, short].into_iter().enumerate() {
             let mut out = vec![0; c.len().saturating_sub(8)];
-            let want = match kek.unwrap_key(mode, &c, &mut out) {
+            let want = match unwrap_apply(padded, &k, &c, &mut out) {
                 Ok(m) => hex(m),
                 Err(_) => "none".to_owned(),
             };
@@ -2388,7 +2532,7 @@ fn ed25519_random(run: &mut Run) {
     for _ in 0..run.random {
         let seed = run.rng.bytes(32);
         let m = run.rng.message(500);
-        let key = rind::ed25519::KeyPair::from_seed(&seed).unwrap();
+        let key = rind::ed25519::KeyPair::from_seed(seed.as_slice().try_into().unwrap());
         let public = hex(key.public_key().as_ref());
         let sig = key.sign(&m);
         run.check(Rind, "random", &["ed25519-public", &hex(&seed)], &public);
@@ -2555,7 +2699,7 @@ fn rsa(run: &mut Run) {
 
     // NIST's SigGenPSS vectors include the salt, so the spec can reproduce
     // salted signatures that rind's randomized signing API cannot.
-    let rel = "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt";
+    let rel = "ring/tests/rsa_pss_sign_tests.txt";
     for (i, case) in records(run, rel).iter().enumerate() {
         let [n, d, p, q] = rsa_pkcs1(&case.bytes("Key")).map(|x| hex(&x));
         let op = hash_name(case.s("Digest")).unwrap();
@@ -2797,7 +2941,9 @@ fn rsa_oaep(run: &mut Run) {
         let (hm, hl) = (hex(&m), hex(&label));
 
         // rind's ciphertext, which the spec decrypts to the message.
-        let c = public.encrypt(&m, &label).unwrap();
+        let c = public
+            .encrypt(&m, rind::rsa::OaepLabel::new(&label))
+            .unwrap();
         run.check(
             Rind,
             "random",
@@ -2817,7 +2963,9 @@ fn rsa_oaep(run: &mut Run) {
         // The spec's, from its own seed, which rind decrypts to the message.
         let seed = hex(&run.rng.bytes(hlen));
         let got = run.ask(Rind, &["rsa-oaep-encrypt", op, &n, &e, &hm, &hl, &seed]);
-        let decrypted = key.decrypt(&unhex(&got), &label).map(|pt| hex(pt.as_ref()));
+        let decrypted = key
+            .decrypt(&unhex(&got), rind::rsa::OaepLabel::new(&label))
+            .map(|pt| hex(pt.as_ref()));
         if decrypted.as_deref() != Ok(hm.as_str()) {
             run.fail(format!(
                 "random: rind decrypts the spec's {op} ciphertext {got} of {hm} to {decrypted:?}"
@@ -2828,7 +2976,7 @@ fn rsa_oaep(run: &mut Run) {
         let mut bad = c.as_ref().to_vec();
         let at = run.rng.below(bad.len());
         bad[at] ^= 1 << run.rng.below(8);
-        let want = match key.decrypt(&bad, &label) {
+        let want = match key.decrypt(&bad, rind::rsa::OaepLabel::new(&label)) {
             Ok(pt) => hex(pt.as_ref()),
             Err(_) => "none".to_owned(),
         };
@@ -3097,7 +3245,7 @@ fn xwing_vector(run: &mut Run, label: &str, t: &Value, [sk, pk, eseed, ct, ss]: 
 fn xwing_random(run: &mut Run) {
     use rind::kem::{Ciphertext, DecapsulationKey, EncapsulationKey, XWing};
     let seed = run.rng.bytes(32);
-    let key = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
+    let key = DecapsulationKey::<XWing>::from_seed(seed.as_slice().try_into().unwrap());
     let pk = hex(key.public_key().as_ref());
     let sk = hex(&seed);
     run.check(Rind, "random", &["xwing-keygen", &sk], &pk);
@@ -3371,7 +3519,7 @@ fn mldsa<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, part: usize, p
 
 fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
     let seed = run.rng.bytes(32);
-    let key = rind::ml_dsa::KeyPair::<P>::from_seed(&seed).unwrap();
+    let key = rind::ml_dsa::KeyPair::<P>::from_seed(seed.as_slice().try_into().unwrap());
     let pk = hex(key.public_key().as_ref());
     let got = run.ask(Rind, &["mldsa-keygen", set, &hex(&seed)]);
     let spec_pk = got.split_once(' ').map_or(got.as_str(), |(pk, _)| pk);
@@ -3383,18 +3531,19 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
     }
     let ctx = run.rng.message(256);
     let msg = run.rng.message(1000);
-    let sig = key.sign(&ctx, &msg).unwrap();
+    let ctx = rind::ml_dsa::Context::new(&ctx).unwrap();
+    let sig = key.sign(ctx, &msg).unwrap();
     let mut bad = sig.as_ref().to_vec();
     let at = run.rng.below(bad.len());
     bad[at] ^= 1 << run.rng.below(8);
     // The spec must accept rind's signature, and match rind's verdict on
     // the copy with a bit flipped.
-    if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
+    if key.public_key().verify(ctx, &msg, sig.as_ref()).is_err() {
         run.fail(format!(
             "random: rind refused its own ML-DSA-{set} signature"
         ));
     }
-    let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
+    let bad_want = match key.public_key().verify(ctx, &msg, &bad) {
         Ok(()) => "1",
         Err(_) => "0",
     };
@@ -3408,7 +3557,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 &pk,
                 &hex(s),
                 "external",
-                &hex(&ctx),
+                &hex(ctx.as_bytes()),
                 &hex(&msg),
             ],
             want,

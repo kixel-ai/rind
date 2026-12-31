@@ -97,14 +97,19 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Every x86_64 function and block rind proves over RindIsa whose forms Kraken all
-has is bound: the 16-byte constant-time comparison, both zeroing loops, the
-scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
-blocks, the scalar SHA-256 and SHA-512 blocks and ten vpaes routines. The ten are
+Every x86_64 function and block that has a functional proof over RindIsa and only
+forms with a witness is bound: the 16-byte constant-time comparison, both zeroing
+loops, the scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
+blocks, the scalar SHA-256 and SHA-512 blocks, s2n-bignum's four P-256 and P-384 mixed
+additions and ten vpaes routines. The ten are
 the table preheat, the schedule's transform and mangle, the three round cores,
 and the one-block, CTR and CBC entries, which call the others. Every proof goes
-through the routine's return but that of the comparison, an `asm!` block, which
-has none. `Enters` at each
+through the routine's return but those of the comparison and the mixed additions,
+`asm!` blocks, which have none. A mixed addition's contract is that it runs safely, keeps
+its frame and leaves the z its core computes from those inputs. That it adds points is
+HOL Light's theorem. Every form of s2n-bignum's scalar Keccak permutation has a witness
+too, but its functional proof is in HOL Light and Lean has only its constant time, so
+it is not bound. `Enters` at each
 caller, the wrapper and the specification each contract states are separate
 obligations. The vpaes specifications also rest on the `bv_decide` certificates
 `admin/check-bv-lrat` rechecks
@@ -140,6 +145,16 @@ text, and that the call's entry state meets the contract's precondition.
 code, an entry state and a result, without which the rule would prove `False`.
 [Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
 
+An `asm!` block has no return address, and the compiler's code goes on right
+after it. `Block` in the same file is one that takes and gives registers alone,
+as the 16-byte comparison does, and `Block.Sound` is its rule. Every run of its
+code must reach the address after its last line with memory, the vector registers
+and each general register the block does not list as they were. It may read no
+memory either, because the machine it enters may have none mapped.
+`Block.sound` proves the rule's premise from a routine's `Grounded`, which already
+ends with the block, and `Block.possible` shows that such a block can run.
+[CtEqualBindings](../../Rind/X86_64/CtEqualBindings.lean) uses both.
+
 ## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
@@ -170,6 +185,14 @@ general-purpose register. It also covers SHL, SHR and SAR by CL, whose count
 may be zero, and an immediate shift by zero, which changes nothing. OF after a shift by more than one is undefined in both models, so
 the proofs hold for each value Kraken may choose. MUL and IMUL of a memory
 quadword have access witnesses for every choice of their undefined flags.
+
+Kraken has no ENDBR64, so its witness is Kraken's NOP of the same length, four bytes.
+What makes that the instruction is upstream s2n-bignum, whose decoder reads
+`F3 0F 1E FA` as ENDBR64 and whose `x86.ml` leaves the state as it was, as for a NOP.
+`admin/prove cosim` replays RindIsa's ENDBR64 on that model. No model here has CET's
+indirect branch tracker, which is all the instruction can change. The encoding and link
+checks give Kraken's parser `nop 4` where objdump prints `endbr64`, and refuse padding
+in its place or it in the place of padding.
 
 Kraken witnesses also cover unmasked VMOVDQA64 register copies and VMOVDQU64
 loads and stores on `ymm0`–`ymm31` (EVEX.256) and `zmm0`–`zmm31` (EVEX.512).

@@ -1788,9 +1788,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libcrux-aead"
@@ -1822,8 +1822,8 @@ version = "0.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ce02454d84a881abbf3c296e51ed56eca8972fc1dee5291729b0b459bfd661c"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-poly1305",
  "libcrux-secrets",
  "libcrux-traits",
@@ -1835,8 +1835,8 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d5e3b4ea279b2ba7c8501e65641fe957b03166ca075eeebfe783d2fd8e51d20"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-secrets",
  "libcrux-traits",
 ]
@@ -1872,19 +1872,10 @@ version = "0.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8944c60d79b54abdc89aeff71afce81599c71e77f05b7e6edeefc513680a1ec5"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-sha2",
  "rand_core 0.10.1",
-]
-
-[[package]]
-name = "libcrux-hacl-rs"
-version = "0.0.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "762189c1588b1b79ebd035cb7685d9c4eb5ecf4a8cd39806e33f3850ac25bc8c"
-dependencies = [
- "libcrux-macros 0.0.4",
 ]
 
 [[package]]
@@ -1893,7 +1884,7 @@ version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "97ee551d9b8d0819a50b0de481e6a53914d58d1fff89b392f0fd8b878066f463"
 dependencies = [
- "libcrux-macros 0.0.5",
+ "libcrux-macros",
 ]
 
 [[package]]
@@ -1902,7 +1893,7 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8807b62a55dc237cf1e875a89be55cb28b3bd908c335f654a3b9387d8d08e9bc"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
+ "libcrux-hacl-rs",
  "libcrux-hmac",
  "libcrux-secrets",
 ]
@@ -1913,8 +1904,8 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7f92240b4f18d5cc2ea24fd67c5fda319c02220bccb8ead294b39f1de263944"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-secrets",
  "libcrux-sha2",
  "libcrux-sha3",
@@ -1959,16 +1950,6 @@ dependencies = [
 
 [[package]]
 name = "libcrux-macros"
-version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2afdd4da30d6e23f76bd6f3ad61be5c773720349eef3e791f8b79cfea3fe1436"
-dependencies = [
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "libcrux-macros"
 version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "53ad01308a93d9ba66b6b77b596766a6dd1a38a62eecdfc5337bc0d320a13a2e"
@@ -1986,7 +1967,7 @@ dependencies = [
  "core-models",
  "hax-lib 0.4.2",
  "libcrux-intrinsics",
- "libcrux-macros 0.0.5",
+ "libcrux-macros",
  "libcrux-platform",
  "libcrux-secrets",
  "libcrux-sha3",
@@ -2015,8 +1996,8 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7cfd6a39a99ea9975cd0f5be62b8c7e602c73c9355cb35e74cf68f29ca305210"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-secrets",
  "libcrux-sha2",
  "libcrux-traits",
@@ -2047,8 +2028,8 @@ version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63810fd2ba42055e19befe5468da3bf97a084a31d093c6e5d25dbd91afd8376f"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
 ]
 
 [[package]]
@@ -2057,8 +2038,8 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b2f9dfb0ce319320710ccba16928a01eecf4b52d795dfc4e2299b94fecef4a6"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-secrets",
  "libcrux-sha2",
  "libcrux-traits",
@@ -2080,8 +2061,8 @@ version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e64b97997dc1ce9a094ae81abbfa6c32372a34c3c0cc55528100a618bd801fa"
 dependencies = [
- "libcrux-hacl-rs 0.0.8",
- "libcrux-macros 0.0.5",
+ "libcrux-hacl-rs",
+ "libcrux-macros",
  "libcrux-secrets",
  "libcrux-traits",
 ]
@@ -2217,9 +2198,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "mio"
-version = "1.2.4"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1788edb87fdc09c7e26304471e2f5be8cdefb1b6930d6e3985fc02ff53bf86ee"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "wasi",
@@ -2905,13 +2886,10 @@ name = "rind"
 version = "0.5.0"
 dependencies = [
  "aws-lc-rs",
- "cfg-if",
  "chacha20",
  "getrandom 0.4.4",
  "hex",
  "libc",
- "libcrux-hacl-rs 0.0.7",
- "libcrux-macros 0.0.4",
  "num-bigint 0.5.1",
  "proptest",
  "rind-test-support",
@@ -2926,7 +2904,7 @@ name = "rind-aws-lc-rs"
 version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
- "hex",
+ "getrandom 0.4.4",
  "hmac",
  "p256",
  "p384",
@@ -2935,10 +2913,10 @@ dependencies = [
  "rind",
  "rind-aws-lc-rs",
  "rind-test-support",
- "serde",
  "serde_json",
  "sha2",
  "untrusted 0.7.1",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3027,6 +3005,7 @@ version = "0.9.6"
 dependencies = [
  "aws-lc-rs",
  "dimpl",
+ "getrandom 0.4.4",
  "p256",
  "p384",
  "pem",
@@ -3035,6 +3014,7 @@ dependencies = [
  "rind",
  "rind-test-support",
  "serde_json",
+ "wasm-bindgen-test",
  "x509-cert",
  "zeroize",
 ]
@@ -3092,11 +3072,12 @@ name = "rind-jsonwebtoken"
 version = "12.1.0"
 dependencies = [
  "aws-lc-rs",
+ "getrandom 0.4.4",
  "jsonwebtoken",
- "pkcs1",
  "rind",
  "rind-test-support",
  "serde_json",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -3113,12 +3094,15 @@ dependencies = [
  "async-trait",
  "aws-lc-rs",
  "base64ct",
+ "getrandom 0.4.4",
+ "hex",
  "http",
  "object_store",
  "rind",
  "rind-test-support",
  "rustls-pki-types",
  "tokio",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3127,6 +3111,7 @@ name = "rind-rcgen"
 version = "0.14.6"
 dependencies = [
  "base64ct",
+ "getrandom 0.4.4",
  "rcgen",
  "rind",
  "rind-rcgen",
@@ -3134,6 +3119,7 @@ dependencies = [
  "rind-test-support",
  "rustls",
  "rustls-pki-types",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3142,13 +3128,11 @@ name = "rind-ring"
 version = "0.17.6"
 dependencies = [
  "aws-lc-rs",
- "getrandom 0.4.4",
  "hex",
  "proptest",
  "rind",
  "rind-test-support",
  "ring",
- "serde",
  "untrusted 0.9.0",
  "wasm-bindgen-test",
  "zeroize",
@@ -3181,6 +3165,8 @@ name = "rind-str0m"
 version = "0.26.1"
 dependencies = [
  "dimpl",
+ "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "rcgen",
  "rind",
  "rind-dimpl",
@@ -3189,6 +3175,7 @@ dependencies = [
  "str0m",
  "str0m-aws-lc-rs",
  "time",
+ "wasm-bindgen-test",
  "x509-cert",
 ]
 
@@ -3316,9 +3303,9 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags",
  "errno",
@@ -3763,8 +3750,8 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swole"
-version = "0.2.0"
-source = "git+https://github.com/kixel-ai/swole?rev=f71ab4f5698518430d13efc46183c6b5597a4a29#f71ab4f5698518430d13efc46183c6b5597a4a29"
+version = "0.4.0"
+source = "git+https://github.com/kixel-ai/swole?rev=148b50bcd0bbc37fde242c0d63ee5a250c4f7fab#148b50bcd0bbc37fde242c0d63ee5a250c4f7fab"
 dependencies = [
  "inventory",
  "swole-macros",
@@ -3772,8 +3759,8 @@ dependencies = [
 
 [[package]]
 name = "swole-macros"
-version = "0.2.0"
-source = "git+https://github.com/kixel-ai/swole?rev=f71ab4f5698518430d13efc46183c6b5597a4a29#f71ab4f5698518430d13efc46183c6b5597a4a29"
+version = "0.4.0"
+source = "git+https://github.com/kixel-ai/swole?rev=148b50bcd0bbc37fde242c0d63ee5a250c4f7fab#148b50bcd0bbc37fde242c0d63ee5a250c4f7fab"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3866,6 +3853,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
+ "js-sys",
  "num-conv",
  "powerfmt",
  "serde_core",
@@ -3922,9 +3910,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
@@ -3932,7 +3920,7 @@ dependencies = [
  "pin-project-lite",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -4392,8 +4380,9 @@ name = "wasm-fixture"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
- "getrandom 0.4.4",
+ "rind",
  "rustls-pki-types",
+ "time",
 ]
 
 [[package]]

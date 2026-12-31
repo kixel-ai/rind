@@ -34,7 +34,7 @@ INPUTS = (
 def build_aarch64_asm():
     """Build aarch64's library and extract its SHA-1 routines.
 
-    The SHA-1 contracts execute the release symbols directly in Sail. The
+    The SHA-1 contracts execute the release symbols directly in ArmPilot. The
     crypto-extension routine reads its table through ADRP and ADD, so its check
     also reads their relocations and the bytes of their target. Like `rind_isa`,
     the scoped check takes the scratch lock around the rlib.

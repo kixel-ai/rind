@@ -7,7 +7,7 @@
 #
 # Each ENTRY is a job ID, which runs the job whole, or `job:value,...`, which
 # runs only the rows of its matrix that take each named value on that value's
-# axis, as `armv7:no-neon` runs armv7's one no-NEON row. A job whose `exclude`
+# axis, as `portable:32` runs portable's one 32-bit row. A job whose `exclude`
 # falls back to rows of its own skips those when named whole, as the schedule
 # does, and runs them only when its entry names their values. Entries are
 # separated by single spaces, which the concurrency group reads them by, and
@@ -102,6 +102,18 @@ fi
     echo "$usage" >&2
     exit 2
 }
+
+# Lean's full replay is intentionally unavailable as a targeted branch
+# dispatch. The workflow passes these values explicitly because GitHub does
+# not expose workflow inputs to a shell step as environment variables. Keep
+# the check here as well as in the workflow guard so a direct script call
+# cannot accidentally start the unbounded path.
+dispatch_mode=${WORKFLOW_MODE:-${INPUTS_MODE:-}}
+dispatch_all=${WORKFLOW_ALL:-${INPUTS_ALL:-false}}
+if [[ -n ${GITHUB_REF:-} && $GITHUB_REF != refs/heads/main && -z $dispatch_mode && $dispatch_all != true && $2 =~ (^|[[:space:]])lean([[:space:]]|$) ]]; then
+    echo "sh/select-jobs.sh: cannot dispatch Lean jobs off main; run 'just prove lean --changed' locally or pass -f all=true" >&2
+    exit 1
+fi
 
 # shellcheck disable=SC2016 # A jq program, not a shell expansion.
 yq -o=json . "$1" | jq -r --arg entries "$2" '

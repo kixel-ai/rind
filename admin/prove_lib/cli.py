@@ -21,8 +21,7 @@ its current key before. `session` checks nothing: it starts a HOL Light session
 for developing the proofs of a target.
 
 `cosim`, which no other run includes since it needs an x86_64 CPU with AVX2,
-checks the AArch32 model against qemu-arm and the instructions rind adds to
-s2n-bignum's x86 model against this CPU. `vg`, which no other run includes either,
+checks the instructions rind adds to s2n-bignum's x86 model against this CPU. `vg`, which no other run includes either,
 checks pyca/verified-garbage's code for this CPU's target against VG's Lean models.
 
 `lean` translates rind's Rust and checks the Lean proofs. Given modules, it builds
@@ -68,12 +67,12 @@ from pathlib import Path
 from prove_lib import host
 from prove_lib.host import OUT, ROOT, Failed, capture
 
-ARCHES = ("x86_64", "aarch64", "armv7")
+ARCHES = ("x86_64", "aarch64")
 USAGE = """usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] \
-[bytes [--routine <name>] | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg [--update-inventory] | \
+[bytes [--routine <name>] | hol-light [<x86_64 | aarch64> [<proof>...]] | cosim | vg [--update-inventory] | \
 lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | \
-drop-listings [--check | --self-test] | session <x86_64 | aarch64 | armv7> [<file>] | \
-key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"""
+drop-listings [--check | --self-test] | session <x86_64 | aarch64> [<file>] | \
+key <hol-light <x86_64 | aarch64> | cosim | bytes | lean>]"""
 
 # The module that runs each check, by name, since a key that hashed this file's
 # imports would hash every check's.

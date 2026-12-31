@@ -172,27 +172,6 @@ opaque low.aarch64.p384_montjadd.p384_montjadd
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-/-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
-and its routines behind their Rust wrappers, whose contracts
-`Rind.Aarch64.VgP256` states. -/
-
-opaque low.aarch64.p256_vg.P256.check : Result (Option low.aarch64.p256_vg.P256)
-
-opaque low.aarch64.p256_vg.P256.check_public_key : Result (Option low.aarch64.p256_vg.P256)
-
-opaque low.aarch64.p256_vg.P256.public_key
-  : low.aarch64.p256_vg.P256 → Array Std.U8 32#usize → Result (Option (Array Std.U8 65#usize))
-
-opaque low.aarch64.p256_vg.P256.ecdh
-  :
-  low.aarch64.p256_vg.P256 → Array Std.U8 32#usize → Array Std.U8 65#usize → Result (Option
-    (Array Std.U8 32#usize))
-
-opaque low.aarch64.p256_vg.P256.verify
-  :
-  low.aarch64.p256_vg.P256 → Array Std.U8 65#usize → Array Std.U8 32#usize → Array Std.U8
-    64#usize → Result Bool
-
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 

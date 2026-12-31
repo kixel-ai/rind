@@ -59,8 +59,10 @@ def main(options):
     # the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets VG's
     # contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's standard
     # axioms.
+    host.hold("lake")
     lake.build(["vg-cosim", "vg-print", "rind-asm", "AvxIfma"], cwd=VG)
     lake.olean_audit(["AvxIfma:modules", "Cosim.Main", "Cosim.PrintMain"], cwd=VG)
+    host.release("lake")
     failed = False
     if arch == "x86_64":
         # A changed fixture fails the run after the CPU cosimulation, rather than

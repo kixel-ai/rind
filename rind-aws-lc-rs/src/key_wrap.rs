@@ -2,10 +2,12 @@
 
 use core::fmt;
 
-use rind::key_wrap::Mode;
+use rind::cipher::{Aes128, Aes256};
+use rind::key_wrap::{AesKek as RindAesKek, Kw, Kwp};
 
 use crate::error::{Unspecified, unspecified};
 use crate::sealed::Sealed;
+use crate::wipe::Wiped;
 
 /// A block cipher's identity.
 #[non_exhaustive]
@@ -30,15 +32,6 @@ pub trait BlockCipher: 'static + fmt::Debug + Sealed {
 pub struct AesBlockCipher {
     id: BlockCipherId,
     key_len: usize,
-}
-
-impl BlockCipherId {
-    fn rind(self) -> &'static rind::cipher::Algorithm {
-        match self {
-            Self::Aes128 => &rind::key_wrap::AES_128,
-            Self::Aes256 => &rind::key_wrap::AES_256,
-        }
-    }
 }
 
 impl BlockCipher for AesBlockCipher {
@@ -117,15 +110,26 @@ pub type AesKek = KeyEncryptionKey<AesBlockCipher>;
 /// A key encryption key, which wraps other keys.
 pub struct KeyEncryptionKey<Cipher: BlockCipher> {
     cipher: &'static Cipher,
-    kek: rind::key_wrap::AesKek,
+    key: Wiped<[u8; 32]>,
 }
 
 impl<Cipher: BlockCipher> KeyEncryptionKey<Cipher> {
     /// Makes a key encryption key from `key`, which must be `cipher`'s key
     /// length.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the checked cipher key length is at most the fixed 32-byte storage"
+    )]
     pub fn new(cipher: &'static Cipher, key: &[u8]) -> Result<Self, Unspecified> {
-        let kek = rind::key_wrap::AesKek::new(cipher.id().rind(), key).map_err(unspecified)?;
-        Ok(Self { cipher, kek })
+        if key.len() != cipher.key_len() {
+            return Err(Unspecified);
+        }
+        let mut copy = [0u8; 32];
+        copy[..key.len()].copy_from_slice(key);
+        Ok(Self {
+            cipher,
+            key: Wiped::new(copy),
+        })
     }
 
     /// The block cipher's identity.
@@ -144,9 +148,18 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
     ) -> Result<&'output mut [u8], Unspecified> {
         let len = plaintext.len().checked_add(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek
-            .wrap_key(Mode::Kw, plaintext, output)
-            .map_err(unspecified)?;
+        let key = *self.key;
+        match self.cipher.id() {
+            BlockCipherId::Aes128 => {
+                RindAesKek::<Aes128, Kw>::new(&key[..16].try_into().expect("validated AES-128 key"))
+                    .wrap_key(plaintext, output)
+            }
+            BlockCipherId::Aes256 => {
+                RindAesKek::<Aes256, Kw>::new(&key[..32].try_into().expect("validated AES-256 key"))
+                    .wrap_key(plaintext, output)
+            }
+        }
+        .map_err(unspecified)?;
         Ok(output)
     }
 
@@ -157,9 +170,18 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
     ) -> Result<&'output mut [u8], Unspecified> {
         let len = ciphertext.len().checked_sub(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek
-            .unwrap_key(Mode::Kw, ciphertext, output)
-            .map_err(unspecified)
+        let key = *self.key;
+        match self.cipher.id() {
+            BlockCipherId::Aes128 => {
+                RindAesKek::<Aes128, Kw>::new(&key[..16].try_into().expect("validated AES-128 key"))
+                    .unwrap_key(ciphertext, output)
+            }
+            BlockCipherId::Aes256 => {
+                RindAesKek::<Aes256, Kw>::new(&key[..32].try_into().expect("validated AES-256 key"))
+                    .unwrap_key(ciphertext, output)
+            }
+        }
+        .map_err(unspecified)
     }
 }
 
@@ -175,9 +197,18 @@ impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
             .and_then(|len| len.checked_add(8))
             .ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek
-            .wrap_key(Mode::Kwp, plaintext, output)
-            .map_err(unspecified)?;
+        let key = *self.key;
+        match self.cipher.id() {
+            BlockCipherId::Aes128 => RindAesKek::<Aes128, Kwp>::new(
+                &key[..16].try_into().expect("validated AES-128 key"),
+            )
+            .wrap_key(plaintext, output),
+            BlockCipherId::Aes256 => RindAesKek::<Aes256, Kwp>::new(
+                &key[..32].try_into().expect("validated AES-256 key"),
+            )
+            .wrap_key(plaintext, output),
+        }
+        .map_err(unspecified)?;
         Ok(output)
     }
 
@@ -188,9 +219,18 @@ impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
     ) -> Result<&'output mut [u8], Unspecified> {
         let len = ciphertext.len().checked_sub(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek
-            .unwrap_key(Mode::Kwp, ciphertext, output)
-            .map_err(unspecified)
+        let key = *self.key;
+        match self.cipher.id() {
+            BlockCipherId::Aes128 => RindAesKek::<Aes128, Kwp>::new(
+                &key[..16].try_into().expect("validated AES-128 key"),
+            )
+            .unwrap_key(ciphertext, output),
+            BlockCipherId::Aes256 => RindAesKek::<Aes256, Kwp>::new(
+                &key[..32].try_into().expect("validated AES-256 key"),
+            )
+            .unwrap_key(ciphertext, output),
+        }
+        .map_err(unspecified)
     }
 }
 
