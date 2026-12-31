@@ -19,10 +19,12 @@ private theorem as_ref_eq {n : Usize} (key : Std.Array U8 n) :
 theorem aes128_key_len : cipher.Aes128.Insts.RindCipherAlgorithmArrayU816.KEY_LEN.val = 4 * nk .AES_128 := by
   simp [cipher.Aes128.Insts.RindCipherAlgorithmArrayU816.KEY_LEN, nk]
 
-/-- `AesKek::<Aes128, M>::new` holds the key it is given. -/
+/-- `AesKek::<Aes128, M>::new` holds the key it is given. `KeyBytes` is spelled
+out, here and below, so that this is the assumption the other contracts make
+term for term, as `admin/lean_dependencies.py` matches them. -/
 theorem kek128_new_spec (h : RunsAes) {M : Type} (mode : mid.aes_kw.Mode M) (key : Std.Array U8 16#usize) :
     mid.aes_kw.AesKek.new cipher.Aes128.Insts.RindCipherAlgorithmArrayU816 mode key
-      ⦃ k => KekIs .AES_128 (bvs key.val) k ⦄ := by
+      ⦃ k => KekIs (KeyBytes := Std.Array U8 16#usize) .AES_128 (bvs key.val) k ⦄ := by
   refine WP.spec_mono (kek_new_spec h .AES_128 cipher.Aes128.Insts.RindCipherAlgorithmArrayU816 mode ⟨_, rfl, aes128_key_len⟩
     key ⟨_, as_ref_eq key, by simp [nk]⟩) ?_
   rintro r ⟨s, k, hs, rfl, hk⟩
@@ -79,7 +81,7 @@ theorem aes192_key_len : cipher.Aes192.Insts.RindCipherAlgorithmArrayU824.KEY_LE
 /-- `AesKek::<Aes192, M>::new` holds the key it is given. -/
 theorem kek192_new_spec (h : RunsAes) {M : Type} (mode : mid.aes_kw.Mode M) (key : Std.Array U8 24#usize) :
     mid.aes_kw.AesKek.new cipher.Aes192.Insts.RindCipherAlgorithmArrayU824 mode key
-      ⦃ k => KekIs .AES_192 (bvs key.val) k ⦄ := by
+      ⦃ k => KekIs (KeyBytes := Std.Array U8 24#usize) .AES_192 (bvs key.val) k ⦄ := by
   refine WP.spec_mono (kek_new_spec h .AES_192 cipher.Aes192.Insts.RindCipherAlgorithmArrayU824 mode ⟨_, rfl, aes192_key_len⟩
     key ⟨_, as_ref_eq key, by simp [nk]⟩) ?_
   rintro r ⟨s, k, hs, rfl, hk⟩
@@ -136,7 +138,7 @@ theorem aes256_key_len : cipher.Aes256.Insts.RindCipherAlgorithmArrayU832.KEY_LE
 /-- `AesKek::<Aes256, M>::new` holds the key it is given. -/
 theorem kek256_new_spec (h : RunsAes) {M : Type} (mode : mid.aes_kw.Mode M) (key : Std.Array U8 32#usize) :
     mid.aes_kw.AesKek.new cipher.Aes256.Insts.RindCipherAlgorithmArrayU832 mode key
-      ⦃ k => KekIs .AES_256 (bvs key.val) k ⦄ := by
+      ⦃ k => KekIs (KeyBytes := Std.Array U8 32#usize) .AES_256 (bvs key.val) k ⦄ := by
   refine WP.spec_mono (kek_new_spec h .AES_256 cipher.Aes256.Insts.RindCipherAlgorithmArrayU832 mode ⟨_, rfl, aes256_key_len⟩
     key ⟨_, as_ref_eq key, by simp [nk]⟩) ?_
   rintro r ⟨s, k, hs, rfl, hk⟩
