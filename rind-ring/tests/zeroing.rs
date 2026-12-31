@@ -170,11 +170,12 @@ fn agreement_key() {
         let [block] = blocks.as_slice() else {
             panic!("expected one block, got {}", blocks.len());
         };
-        // What is left is the reference to the algorithm and the curve's tag,
-        // whose word may have padding.
+        // Past the longest key, only the reference to the algorithm, the
+        // curve's tag and padding are left.
+        let longest = size_of::<rind::agreement::PrivateKey<rind::agreement::EcdhP384>>();
         let left = block.iter().filter(|&&byte| byte != 0).count();
         assert!(
-            left <= 2 * size_of::<usize>(),
+            left <= block.len() - longest,
             "{algorithm:?}: {left} bytes left"
         );
     }
