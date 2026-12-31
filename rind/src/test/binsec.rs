@@ -341,6 +341,36 @@ fn ct_binsec_hmac() {
     });
 }
 
+// The generator the tests draw from, and the one signing draws its nonces
+// from.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_hmac_drbg() {
+    use crate::high::hash::{Hash, Sha256, Sha384, Sha512};
+    use crate::high::hmac_drbg::{HmacDrbg, Rfc6979};
+    use crate::mid::rng::RandomSource;
+
+    fn draw<H: Hash>() {
+        let mut drbg = HmacDrbg::<H>::new(&secret::<32>(1), &[2; 16], b"");
+        drbg.reseed(&secret::<32>(3), b"");
+        let mut out = [0; 100];
+        drbg.generate(&mut out, b"additional");
+        black_box(&out);
+
+        // The second draw runs the update the first put off.
+        let mut nonces = Rfc6979::<H>::new(&secret::<48>(4), &[5; 48], b"");
+        let mut out = [0; 48];
+        nonces.fill(&mut out).unwrap();
+        nonces.fill(&mut out).unwrap();
+        black_box(&out);
+    }
+    checked(|| {
+        draw::<Sha256>();
+        draw::<Sha384>();
+        draw::<Sha512>();
+    });
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_hkdf() {
@@ -429,6 +459,22 @@ fn mlkem<P: crate::mid::mlkem::Operations>() {
     checked(|| {
         let (dk, ek) = DecapKey::<P>::keygen_internal(&[1; 64]);
         dk.decaps(&ek, &ciphertext)
+    });
+}
+
+// X-Wing's own Rust around ML-KEM-768 and X25519: a key from its seed, a
+// shared secret from fixed coins, as `mlkem` fixes its message, and its
+// decapsulation.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_xwing() {
+    use crate::mid::xwing::DecapKey;
+
+    let ciphertext = DecapKey::from_seed(&[1; 32]).1.encaps_internal(&[1; 64]).1;
+    checked(|| {
+        let (dk, ek) = DecapKey::from_seed(&secret(1));
+        black_box(ek.encaps_internal(&secret(1)));
+        black_box(dk.decaps(&ek, &ciphertext));
     });
 }
 
@@ -621,21 +667,52 @@ fn ct_binsec_rsa2048_oaep_refused() {
     checked(|| black_box(decrypt()));
 }
 
-// `KeyPair`, which picks the algorithm by the encoding's. The secret
-// becomes one once it is parsed.
+// Each key format, read and written. `KeyPair` picks the algorithm by the
+// encoding's. An elliptic-curve scalar or a seed is secret in the document
+// too, and an RSA key once it is parsed.
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_key_pair_from_pkcs8() {
+fn ct_binsec_key_encodings() {
+    use crate::{KeyPair, agreement, ecdsa, ed25519, rsa};
+
+    const P256: &[u8] = include_bytes!("../high/ecdsa/secp256r1.pkcs8.der");
+    const P384: &[u8] = include_bytes!("../high/ecdsa/secp384r1.pkcs8.der");
+    const P521: &[u8] = include_bytes!("../high/ecdsa/secp521r1.pkcs8.der");
+    const ED25519: &[u8] = include_bytes!("../high/asn1/testdata/ed25519-p8v2.bin");
+    const SEC1: &[u8] = include_bytes!("../high/asn1/testdata/nistp256-sec1.bin");
+    const RSA: &[u8] = include_bytes!("../high/rsa/rsa2048.pkcs8.der");
+
+    /// `der` with the `len` bytes after `prefix`, its private key's OCTET
+    /// STRING header, marked secret.
+    fn marked(der: &[u8], prefix: &[u8], len: usize) -> Vec<u8> {
+        let mut der = der.to_vec();
+        let at = der.windows(prefix.len()).position(|w| w == prefix).unwrap() + prefix.len();
+        ct::secret_slice(&mut der[at..at + len]);
+        der
+    }
+
     checked(|| {
-        for der in [
-            &include_bytes!("../high/ecdsa/secp256r1.pkcs8.der")[..],
-            include_bytes!("../high/ecdsa/secp384r1.pkcs8.der"),
-            include_bytes!("../high/ecdsa/secp521r1.pkcs8.der"),
-            include_bytes!("../high/asn1/testdata/ed25519-p8v2.bin"),
-            include_bytes!("../high/rsa/rsa2048.pkcs8.der"),
+        for (der, prefix, len) in [
+            (P256, &[0x02, 0x01, 0x01, 0x04, 32][..], 32),
+            (P384, &[0x02, 0x01, 0x01, 0x04, 48], 48),
+            (P521, &[0x02, 0x01, 0x01, 0x04, 66], 66),
+            (ED25519, &[0x04, 34, 0x04, 32], 32),
         ] {
-            black_box(&crate::KeyPair::from_pkcs8(der).unwrap());
+            black_box(&KeyPair::from_pkcs8(&marked(der, prefix, len)).unwrap());
         }
+        black_box(&KeyPair::from_pkcs8(RSA).unwrap());
+
+        let sec1 = marked(SEC1, &[0x02, 0x01, 0x01, 0x04, 32], 32);
+        let key = ecdsa::KeyPair::from_sec1(&ecdsa::sign::P256_SHA256_ASN1, &sec1).unwrap();
+        black_box((key.to_pkcs8().as_ref(), key.to_sec1().as_ref()));
+        let key =
+            ed25519::KeyPair::from_pkcs8(&marked(ED25519, &[0x04, 34, 0x04, 32], 32)).unwrap();
+        black_box((key.to_pkcs8().as_ref(), key.to_pkcs8v1().as_ref()));
+        let p256 = marked(P256, &[0x02, 0x01, 0x01, 0x04, 32], 32);
+        let key = agreement::PrivateKey::from_pkcs8(&agreement::ECDH_P256, &p256).unwrap();
+        black_box(key.to_pkcs8().as_ref());
+        let key = rsa::KeyPair::from_pkcs8(RSA).unwrap();
+        black_box(key.to_pkcs8().as_ref());
     });
 }
 
