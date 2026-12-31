@@ -27,6 +27,7 @@ algorithm, move it to a compatible provider before upgrading.
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
 | Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
+| `rind` with `default-features = false`, for RSA, ML-KEM, X-Wing, HPKE, `rind::KeyPair`, `rind::Boxed`, `to_pkcs8`, or `to_spki` | Add `features = ["alloc"]`. Without it, rind needs no global allocator. `ml-dsa` turns it on. |
 | Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
 
 Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to
@@ -505,7 +506,7 @@ aws-lc-rs, and offers that backend's signatures.
 Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.
 In the browser, rind needs its JavaScript random source,
-`getrandom = { version = "0.4", features = ["wasm_js"] }`, or rind-ring's
+`rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`, or rind-ring's
 `wasm32_unknown_unknown_js`, as ring does; [docs/platforms.md](../platforms.md)
 lists what each adapter's upstream needs there with any backend.
 

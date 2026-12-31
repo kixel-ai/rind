@@ -21,8 +21,8 @@ ring = { package = "rind-ring", version = "0.17" }
 Every ring feature is accepted. As in ring, `alloc` gates RSA, `std` the
 errors' `std::error::Error` impls, and `wasm32_unknown_unknown_js` the
 browser's random source (see [WebAssembly](#webassembly)); the rest change
-nothing. Like ring, it builds without `std`, but always needs a global
-allocator, as rind does, even without `alloc`.
+nothing. Like ring, it builds without `std`, and needs a global allocator
+only with `alloc`.
 
 ## Patch a whole tree
 

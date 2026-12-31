@@ -29,4 +29,3 @@ Implementation steps:
 - [Expose API map and platforms pages on the site and upgrade /llms.txt](/quest/m4/consumer-docs/generated-api-and-llms-txt.md) - indexes `/cookbook.md` in `/llms.txt`
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
-- [Explicit additive alloc and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - simplifies the `no_std` and `wasm` links/docs once landed

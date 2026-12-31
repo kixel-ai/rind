@@ -41,9 +41,15 @@
 //!
 //! # Features
 //!
-//! - `ml-dsa`, on by default: the ML-DSA module and its [`KeyPair`] variants.
+//! - `alloc`, on by default: what needs a global allocator, which is
+//!   [`rsa`], [`ml_dsa`](ml_dsa/index.html), [`kem`], [`hpke`], [`KeyPair`],
+//!   and exporting keys as [`encoding::Pkcs8`] or [`encoding::Spki`].
+//!   Everything else builds without one, loading those encodings included.
+//! - `ml-dsa`, on by default, with `alloc`: the ML-DSA module and its [`KeyPair`] variants.
 //!   Turn it off where [`KeyPair::from_pkcs8`] would link an algorithm the
 //!   program never uses.
+//! - `wasm_js`: random bytes from the JavaScript host's Web Crypto on
+//!   `wasm32-unknown-unknown`, through getrandom's feature of that name.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
 //! Runtime dispatch can link algorithms the caller never selects. An
@@ -55,8 +61,9 @@
 //!
 //! # What to expect
 //!
-//! - **`no_std`:** rind needs `alloc`, and `std` only where the target has an
-//!   operating system and a build needs one, which it detects itself.
+//! - **`no_std`:** rind needs a global allocator only for its `alloc` feature,
+//!   and `std` only where the target has an operating system and a build needs
+//!   one, which it detects itself.
 //! - **Randomness:** every random byte comes from getrandom 0.4, and no call
 //!   takes a source. A target that getrandom does not support needs
 //!   [a source of its own](https://github.com/kixel-ai/rind/blob/main/docs/randomness.md).
@@ -92,6 +99,18 @@
     unused_qualifications
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+// Without an allocator, the helpers only RSA, the KEMs, HPKE, and the owned
+// encodings call go unused. The build with one is a superset, which still
+// flags code nothing uses.
+#![cfg_attr(
+    not(feature = "alloc"),
+    expect(
+        dead_code,
+        unreachable_pub,
+        unused_imports,
+        reason = "helpers of what needs an allocator"
+    )
+)]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
 // Library code never panics by accident: what can fail returns an error, and
@@ -105,6 +124,7 @@
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
+#[cfg(feature = "alloc")]
 extern crate alloc;
 
 // Only where a build needs an operating system: aarch64's run-time CPU
@@ -171,6 +191,7 @@ mod build_rs;
 
 // vvv Public API
 pub use error::{Error, KeyRejected};
+#[cfg(feature = "alloc")]
 pub use high::signature::any::{Boxed, KeyPair};
 
 /// Runs the examples in the README, which crates.io shows.
@@ -270,6 +291,7 @@ pub mod agreement {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(feature = "alloc")]
 pub mod kem {
     pub use crate::high::kem::{
         Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem,
@@ -320,6 +342,7 @@ pub mod kem {
 ///
 /// [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
 /// [draft-ietf-hpke-pq]: https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/
+#[cfg(feature = "alloc")]
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
@@ -372,6 +395,7 @@ pub mod hpke {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(feature = "alloc")]
 pub mod rsa {
     pub use crate::high::oaep::{
         Ciphertext, DecryptingKey, EncryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512,
@@ -715,7 +739,9 @@ pub mod aead;
 ///
 /// Every key type that exports itself returns these, whatever its module.
 pub mod encoding {
-    pub use crate::high::signature::{Pkcs8, Sec1, Spki};
+    pub use crate::high::signature::Sec1;
+    #[cfg(feature = "alloc")]
+    pub use crate::high::signature::{Pkcs8, Spki};
 }
 
 /// Unauthenticated ciphers, for protocols that specify one alongside their own integrity protection.

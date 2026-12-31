@@ -35,8 +35,8 @@ Nothing: it computes every digest, HMAC, and signature object_store's `CryptoPro
 ## WebAssembly
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, where
-rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
+rind needs its JavaScript random source, `rind = { version = "0.6",
+default-features = false, features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
 upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0
