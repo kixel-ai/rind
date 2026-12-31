@@ -138,7 +138,9 @@ class Target:
     def batch(self, mode, names):
         """Run `hol_batch` on `names`: `plan`'s proof files, or `run`'s units.
         Returns the exit status of `run`."""
-        jobs = host.count("RIND_PROVE_HOL_JOBS", lambda: host.jobs_fitting(3, 2))
+        # sha256_block_data_order_avx2 alone grew to 13.7 GiB, and x86_64's whole
+        # run, eight jobs at a time, to 15.4.
+        jobs = host.count("RIND_PROVE_HOL_JOBS", lambda: host.jobs_fitting(2, 14 if self.arch == "x86_64" else 2))
         # `-B`, since bytecode beside the modules it imports from the fork would
         # name this checkout's mtimes, which every key hashes.
         command = [sys.executable, "-B", hol_batch.__file__, mode, DIR, self.arch, *names, jobs]

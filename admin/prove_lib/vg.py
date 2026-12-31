@@ -171,7 +171,9 @@ def cosimulate(arch, features, runners):
             raise Failed(f"cosimulating {part} failed")
 
     calls = [lambda number=number, part=part: check(number, part) for number, part in enumerate([*parts, "--rind"])]
-    errors = [error for error in host.together(len(calls), calls, keep_going=True) if error]
+    # A part takes one CPU, most of it the generator's, and all 17 at once peaked
+    # at 3.9 GiB. Its cases depend on its number alone, not on what runs beside it.
+    errors = [error for error in host.together(host.jobs_fitting(1, 1), calls, keep_going=True) if error]
     for error in errors:
         host.say(str(error))
     return bool(errors)
