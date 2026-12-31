@@ -70,7 +70,7 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "X25519 PKCS#8",
-            rind::agreement::PrivateKey::generate(&rind::agreement::X25519)
+            rind::agreement::PrivateKey::<rind::agreement::X25519>::generate()
                 .unwrap()
                 .to_pkcs8()
                 .as_ref()

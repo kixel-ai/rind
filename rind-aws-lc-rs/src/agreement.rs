@@ -32,15 +32,6 @@ pub struct Algorithm {
 }
 
 impl Algorithm {
-    fn rind(&self) -> &'static rind::agreement::Algorithm {
-        match self.id {
-            AlgorithmId::EcdhP256 => &rind::agreement::ECDH_P256,
-            AlgorithmId::EcdhP384 => &rind::agreement::ECDH_P384,
-            AlgorithmId::EcdhP521 => &rind::agreement::ECDH_P521,
-            AlgorithmId::X25519 => &rind::agreement::X25519,
-        }
-    }
-
     /// How a `SubjectPublicKeyInfo` names this algorithm's keys.
     fn spki(&self) -> Spki {
         match self.id {
@@ -111,9 +102,6 @@ impl PrivateKey {
         alg: &'static Algorithm,
         key_bytes: &[u8],
     ) -> Result<Self, KeyRejected> {
-        if alg.id == AlgorithmId::X25519 {
-            return Err(KeyRejected::invalid_encoding());
-        }
         let key = PrivateEngine::from_der(alg, key_bytes)?;
         Ok(Self { key, alg })
     }
@@ -156,7 +144,7 @@ impl AsDer<EcPrivateKeyRfc5915Der<'static>> for PrivateKey {
     /// Encodes a NIST curve's key as a SEC1 (RFC 5915) `ECPrivateKey`
     /// naming its curve and holding its public key; X25519 is refused.
     fn as_der(&self) -> Result<EcPrivateKeyRfc5915Der<'static>, Unspecified> {
-        Ok(EcPrivateKeyRfc5915Der::new(self.key.to_sec1(self.alg.id)?))
+        Ok(EcPrivateKeyRfc5915Der::new(self.key.to_sec1()?))
     }
 }
 
@@ -417,10 +405,10 @@ where
     if peer.alg != my_private_key.alg {
         return Err(error_value);
     }
-    match my_private_key.key.agree(peer.key.as_ref()) {
-        Some(secret) => kdf(secret.as_ref()),
-        None => Err(error_value),
-    }
+    my_private_key
+        .key
+        .agree(&peer.key, kdf)
+        .unwrap_or(Err(error_value))
 }
 
 /// A private key for one key agreement; wiped on drop.

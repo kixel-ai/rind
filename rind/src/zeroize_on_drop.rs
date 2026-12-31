@@ -21,9 +21,6 @@ wipes!(
     crate::KeyPair,
     crate::aead::NonceCounter,
     crate::aead::RandomizedNonceKey,
-    crate::agreement::PrivateKey,
-    crate::agreement::Scalar,
-    crate::agreement::SharedSecret,
     crate::cipher::ChaCha20,
     crate::ecdsa::KeyPair,
     crate::ecdsa::Scalar,
@@ -70,6 +67,9 @@ impl<A: crate::aead::quic::QuicAlgorithm> ZeroizeOnDrop
     for crate::aead::quic::HeaderProtectionKey<A>
 {
 }
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::PrivateKey<A> {}
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::Scalar<A> {}
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::SharedSecret<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::EncapsulationKey<A> {}

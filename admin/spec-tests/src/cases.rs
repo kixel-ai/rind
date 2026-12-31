@@ -1785,7 +1785,7 @@ struct Curve {
     len: usize,
     /// The group's order n, big-endian hex of `len` bytes (SEC 2).
     order: &'static str,
-    ecdh: &'static rind::agreement::Algorithm,
+    ecdh: fn(&[u8]) -> Result<EcdhKey, rind::Error>,
     sign: &'static rind::ecdsa::SigningAlgorithm,
     verify: &'static rind::ecdsa::VerificationAlgorithm,
     hash: &'static rind::digest::Algorithm,
@@ -1798,7 +1798,7 @@ const CURVES: &[Curve] = &[
         wycheproof: "secp256r1",
         len: 32,
         order: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
-        ecdh: &rind::agreement::ECDH_P256,
+        ecdh: EcdhKey::new::<rind::agreement::EcdhP256>,
         sign: &rind::ecdsa::sign::P256_SHA256_FIXED,
         verify: &rind::ecdsa::verify::P256_SHA256_FIXED,
         hash: &rind::digest::SHA256,
@@ -1809,7 +1809,7 @@ const CURVES: &[Curve] = &[
         wycheproof: "secp384r1",
         len: 48,
         order: "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
-        ecdh: &rind::agreement::ECDH_P384,
+        ecdh: EcdhKey::new::<rind::agreement::EcdhP384>,
         sign: &rind::ecdsa::sign::P384_SHA384_FIXED,
         verify: &rind::ecdsa::verify::P384_SHA384_FIXED,
         hash: &rind::digest::SHA384,
@@ -1820,7 +1820,7 @@ const CURVES: &[Curve] = &[
         wycheproof: "secp521r1",
         len: 66,
         order: "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
-        ecdh: &rind::agreement::ECDH_P521,
+        ecdh: EcdhKey::new::<rind::agreement::EcdhP521>,
         sign: &rind::ecdsa::sign::P521_SHA512_FIXED,
         verify: &rind::ecdsa::verify::P521_SHA512_FIXED,
         hash: &rind::digest::SHA512,
@@ -1878,10 +1878,36 @@ fn point(bytes: &[u8], len: usize) -> Option<(String, String)> {
         .then(|| (hex(&bytes[1..1 + len]), hex(&bytes[1 + len..])))
 }
 
+/// A rind agreement key on a [`Curve`], chosen at run time.
+struct EcdhKey {
+    scalar: Vec<u8>,
+    public: Vec<u8>,
+    agree: Box<AgreeFn>,
+}
+
+/// The secret agreed with a peer's encoded public key.
+type AgreeFn = dyn Fn(&[u8]) -> Result<Vec<u8>, rind::Error>;
+
+impl EcdhKey {
+    fn new<A: rind::agreement::NistCurve + 'static>(scalar: &[u8]) -> Result<Self, rind::Error> {
+        use rind::agreement::{PrivateKey, PublicKey};
+
+        let key = PrivateKey::<A>::from_scalar(scalar)?;
+        Ok(Self {
+            scalar: key.to_scalar().as_ref().to_vec(),
+            public: key.public_key().as_ref().to_vec(),
+            agree: Box::new(move |peer| {
+                let shared = key.agree(&PublicKey::new(peer)?)?;
+                Ok(shared.as_ref().to_vec())
+            }),
+        })
+    }
+}
+
 /// A random key on `c` from the section's source, so the seed reproduces
 /// it: a scalar drawn again until it is from 1 to n - 1, judged against the
 /// curve's order rather than by rind, which must then take it.
-fn nist_key(run: &mut Run, c: &Curve) -> rind::agreement::PrivateKey {
+fn nist_key(run: &mut Run, c: &Curve) -> EcdhKey {
     let n = unhex(c.order);
     let scalar = loop {
         let s = run.rng.bytes(c.len);
@@ -1889,7 +1915,7 @@ fn nist_key(run: &mut Run, c: &Curve) -> rind::agreement::PrivateKey {
             break s;
         }
     };
-    rind::agreement::PrivateKey::from_scalar(c.ecdh, &scalar).unwrap_or_else(|e| {
+    (c.ecdh)(&scalar).unwrap_or_else(|e| {
         panic!(
             "spec-tests: rind refuses the {} scalar {}: {e:?}",
             c.name,
@@ -2016,22 +2042,22 @@ fn nist_random(run: &mut Run) {
         for _ in 0..run.random {
             let ours = nist_key(run, c);
             let peer = nist_key(run, c);
-            let d = hex(ours.to_scalar().as_ref());
-            let (qx, qy) = point(ours.public_key().as_ref(), c.len).unwrap();
+            let d = hex(&ours.scalar);
+            let (qx, qy) = point(&ours.public, c.len).unwrap();
             run.check(
                 Rind,
                 "random",
                 &["ec-base", c.name, &d],
                 &format!("{qx} {qy}"),
             );
-            let (px, py) = point(peer.public_key().as_ref(), c.len).unwrap();
-            let shared = ours.agree(peer.public_key().as_ref()).unwrap();
+            let (px, py) = point(&peer.public, c.len).unwrap();
+            let shared = (ours.agree)(&peer.public).unwrap();
             let got = run.ask(Rind, &["ec-mul", c.name, &d, &px, &py]);
-            if pair(&got, c.len).map(|(x, _)| x) != Some(&hex(shared.as_ref())) {
+            if pair(&got, c.len).map(|(x, _)| x) != Some(&hex(&shared)) {
                 run.fail(format!(
                     "random: ec-mul {} {d} {px} {py}\n  spec: {got}\n  want: {}",
                     c.name,
-                    hex(shared.as_ref())
+                    hex(&shared)
                 ));
             }
         }
@@ -2117,8 +2143,8 @@ fn ecdsa_random(run: &mut Run) {
             let scalar = nist_key(run, c);
             let key = rind::ecdsa::KeyPair::from_scalar_and_public_key(
                 c.sign,
-                scalar.to_scalar().as_ref(),
-                scalar.public_key().as_ref(),
+                &scalar.scalar,
+                &scalar.public,
             )
             .unwrap();
             let d = hex(key.to_scalar().as_ref());
@@ -2143,7 +2169,7 @@ fn ecdsa_random(run: &mut Run) {
             // The spec's signature, from a random nonce from 1 to n - 1,
             // verifies under rind. Only an r or s of 0, with negligible odds,
             // would let the spec answer `none`.
-            let k = hex(nist_key(run, c).to_scalar().as_ref());
+            let k = hex(&nist_key(run, c).scalar);
             let e = hex(rind::digest::digest(c.hash, &m).as_ref());
             let got = run.ask(Rind, &["ecdsa-sign", c.name, &d, &k, &e]);
             let public = rind::ecdsa::PublicKey::new(c.verify, key.public_key().as_ref()).unwrap();
@@ -2292,8 +2318,8 @@ fn rfc6979_random(run: &mut Run) {
     for c in CURVES {
         for h in ["sha256", "sha384", "sha512"] {
             for _ in 0..run.random {
-                let x = nist_key(run, c).to_scalar();
-                let x = x.as_ref();
+                let x = nist_key(run, c).scalar;
+                let x = &x[..];
                 let m = run.rng.message(200);
                 run.check(
                     Rind,
@@ -2340,7 +2366,7 @@ fn x25519_acvp(run: &mut Run, base: &str) {
 fn x25519_edges(run: &mut Run, base: &[u8; 32]) {
     run.source("X25519 encoding edges");
     let key = |k: &[u8; 32]| {
-        rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, k).unwrap()
+        rind::agreement::PrivateKey::<rind::agreement::X25519>::from_scalar(k).unwrap()
     };
     // These scalar pairs differ in all five bits changed by clamping.
     for raw in [[0; 32], [0xff; 32]] {
@@ -2367,7 +2393,8 @@ fn x25519_edges(run: &mut Run, base: &[u8; 32]) {
     let key = key(&k);
     // rind runs on the same non-canonical bytes the spec does, and both must
     // also give rind's answer for the canonical residue.
-    let agree = |u: &[u8; 32]| match key.agree(u) {
+    let peer = |u: &[u8; 32]| rind::agreement::PublicKey::new(u).unwrap();
+    let agree = |u: &[u8; 32]| match key.agree(&peer(u)) {
         Ok(shared) => hex(shared.as_ref()),
         Err(_) => hex(&[0; 32]),
     };
@@ -2436,13 +2463,12 @@ fn montgomery_vectors<const N: usize>(run: &mut Run, name: &str) {
 }
 
 fn x25519_random(run: &mut Run) {
-    montgomery_random::<32>(run, "x25519", &rind::agreement::X25519, 9);
+    montgomery_random::<rind::agreement::X25519, 32>(run, "x25519", 9);
 }
 
-fn montgomery_random<const N: usize>(
+fn montgomery_random<A: rind::agreement::Algorithm, const N: usize>(
     run: &mut Run,
     name: &str,
-    algorithm: &'static rind::agreement::Algorithm,
     generator: u8,
 ) {
     let mut base = [0; N];
@@ -2451,7 +2477,7 @@ fn montgomery_random<const N: usize>(
     for _ in 0..run.random {
         let k = run.rng.bytes(N);
         let u = run.rng.bytes(N);
-        let key = rind::agreement::PrivateKey::from_scalar(algorithm, &k).unwrap();
+        let key = rind::agreement::PrivateKey::<A>::from_scalar(&k).unwrap();
         run.check(
             Rind,
             "random",
@@ -2460,7 +2486,7 @@ fn montgomery_random<const N: usize>(
         );
         // rind refuses exactly a peer of small order, whose shared secret
         // the spec computes as zero, and never returns that secret.
-        let want = match key.agree(&u) {
+        let want = match key.agree(&rind::agreement::PublicKey::new(&u).unwrap()) {
             Ok(shared) if shared.as_ref() == [0; N] => {
                 run.fail(format!(
                     "random: rind's {name} returns zero for {}",

@@ -28,9 +28,14 @@ fn agree(sk: &[u8; 32], peer: &[u8; 32]) -> [u8; 32] {
 #[cfg(unix)]
 fn checked() -> (Secret<[u8; 32]>, [u8; 32]) {
     let (pk, sk) = generate();
-    let peer = rind::agreement::PrivateKey::generate(&rind::agreement::X25519).unwrap();
+    let peer = rind::agreement::PrivateKey::<rind::agreement::X25519>::generate().unwrap();
     let bytes = peer.public_key().as_ref().try_into().unwrap();
-    assert_eq!(agree(&sk, &bytes), peer.agree(&pk).unwrap().as_ref());
+    assert_eq!(
+        agree(&sk, &bytes),
+        peer.agree(&rind::agreement::PublicKey::new(&pk).unwrap())
+            .unwrap()
+            .as_ref()
+    );
     (sk, bytes)
 }
 #[cfg(unix)]

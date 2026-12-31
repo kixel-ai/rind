@@ -4,11 +4,11 @@ rind's API is its own, shaped so that misuse fails to compile rather than at
 run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
 - Many operations take a `&'static` reference to an algorithm, such as
-  `&digest::SHA256` or `&agreement::X25519`. In `aead`, `kem` and `ml_dsa` the
-  algorithm or parameter set is a type, as in `aead::Key<Aes128Gcm>` or
-  `kem::DecapsulationKey<MlKem768>`, so a key holds and links only its own
-  algorithm, takes key bytes of exactly its length, and a ciphertext or key of
-  one set fails to compile against another's.
+  `&digest::SHA256`. In `aead`, `agreement`, `kem` and `ml_dsa` the
+  algorithm or parameter set is a type, as in `aead::Key<Aes128Gcm>`,
+  `agreement::PrivateKey<X25519>` or `kem::DecapsulationKey<MlKem768>`, so a
+  key holds and links only its own algorithm, and a ciphertext or key of one
+  algorithm fails to compile against another's.
 - Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
   `ml_dsa`, and `rsa`, with a `KeyPair`, a `PublicKey`, and a
   `Signature`, so a key of one algorithm cannot reach another's call.
@@ -20,14 +20,15 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   signing module. Disabling the default `ml-dsa` feature leaves out
   ML-DSA and its `KeyPair` variants.
 - Runtime dispatch can keep code for algorithms the caller never selects.
-  The `agreement` algorithms and `hpke` KEMs are `pub const`, so the compiler
-  can specialize key construction. The HPKE KDFs and AEADs are `pub static`.
-  Agreement and HPKE setup still match on the stored key. In
+  An `agreement` exchange links only the curve its keys name. The `hpke` KEMs
+  are `pub const`, so the compiler can specialize key construction, and the
+  HPKE KDFs and AEADs are `pub static`. HPKE setup still matches on the stored
+  key. In
   [AArch64 Linux release builds](https://github.com/kixel-ai/rind/pull/3102)
-  with and without ThinLTO, X25519 exchanges through `rind-ring`,
-  `rind-rustls` and `rind-dimpl` linked P-256, P-384 and P-521 too.
-  Sealing and opening with X25519 through `hpke` or the rustls ECH suite
-  also linked all three ML-KEM parameter sets and X-Wing.
+  with and without ThinLTO, sealing and opening with X25519 through `hpke` or
+  the rustls ECH suite also linked the NIST curves, all three ML-KEM parameter
+  sets and X-Wing. `rind-ring` and `rind-aws-lc-rs` keep their upstreams'
+  algorithm values, so an exchange through either links every curve it offers.
   RSA matches on paddings and hashes. A call to sign or verify with a constant
   algorithm links only that one's code, and one whose algorithm is a variable
   links them all. rind-ring's algorithms are variables, so a program that

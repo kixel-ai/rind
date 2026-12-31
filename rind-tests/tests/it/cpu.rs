@@ -113,13 +113,13 @@ fn upper_vector_state_left_clean() {
         });
     }
     let ours = check("X25519 generate", || {
-        agreement::PrivateKey::generate(&X25519).unwrap()
+        agreement::PrivateKey::<X25519>::generate().unwrap()
     });
-    let theirs = agreement::PrivateKey::generate(&X25519)
+    let theirs = agreement::PrivateKey::<X25519>::generate()
         .unwrap()
         .public_key()
         .clone();
-    let _ = check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
+    let _ = check("X25519 agree", || ours.agree(&theirs).unwrap());
     let rsa = rsa::KeyPair::from_pkcs8(include_bytes!(
         "../../../rind/src/high/rsa/rsa2048.pkcs8.der"
     ))

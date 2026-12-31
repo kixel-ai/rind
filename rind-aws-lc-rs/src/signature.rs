@@ -493,9 +493,9 @@ impl EcdsaVerificationAlgorithm {
     /// AWS-LC reads the scalar as a big-endian integer. Normalize its
     /// width only to classify a refused pair. Rind checks its range.
     fn takes_scalar(&self, scalar: &[u8]) -> bool {
-        use rind::agreement::{self, PrivateKey};
+        use rind::agreement::{EcdhP256, EcdhP384, EcdhP521, NistCurve, PrivateKey};
 
-        fn valid<const N: usize>(algorithm: &'static agreement::Algorithm, scalar: &[u8]) -> bool {
+        fn valid<A: NistCurve, const N: usize>(scalar: &[u8]) -> bool {
             // Split by public length. The low N bytes, left-padded with
             // zeros, represent the input iff every excess byte is zero.
             let (excess, low) = scalar.split_at(scalar.len().saturating_sub(N));
@@ -503,7 +503,7 @@ impl EcdsaVerificationAlgorithm {
             for (out, byte) in padded.iter_mut().rev().zip(low.iter().rev()) {
                 *out = *byte;
             }
-            let invalid = PrivateKey::from_scalar(algorithm, &padded).is_err();
+            let invalid = PrivateKey::<A>::from_scalar(&padded).is_err();
             // OR consumes the entire prefix, without locating its first
             // nonzero byte. Reveal only the combined refusal decision.
             let high = excess.iter().fold(0u8, |acc, byte| acc | byte);
@@ -511,9 +511,9 @@ impl EcdsaVerificationAlgorithm {
         }
 
         match self.id {
-            CurveId::ECDSA_P256 => valid::<32>(&agreement::ECDH_P256, scalar),
-            CurveId::ECDSA_P384 => valid::<48>(&agreement::ECDH_P384, scalar),
-            CurveId::ECDSA_P521 => valid::<66>(&agreement::ECDH_P521, scalar),
+            CurveId::ECDSA_P256 => valid::<EcdhP256, 32>(scalar),
+            CurveId::ECDSA_P384 => valid::<EcdhP384, 48>(scalar),
+            CurveId::ECDSA_P521 => valid::<EcdhP521, 66>(scalar),
         }
     }
 

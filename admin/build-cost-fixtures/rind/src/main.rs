@@ -22,9 +22,9 @@ fn main() {
         .verify(message, signature.as_ref())
         .unwrap();
 
-    let alice = agreement::PrivateKey::generate(&agreement::X25519).unwrap();
-    let bob = agreement::PrivateKey::generate(&agreement::X25519).unwrap();
-    let secret = alice.agree(bob.public_key().as_ref()).unwrap();
+    let alice = agreement::PrivateKey::<agreement::X25519>::generate().unwrap();
+    let bob = agreement::PrivateKey::<agreement::X25519>::generate().unwrap();
+    let secret = alice.agree(bob.public_key()).unwrap();
 
     black_box((hash.as_ref(), secret.as_ref()));
 }

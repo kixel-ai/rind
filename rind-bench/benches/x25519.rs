@@ -24,23 +24,27 @@ fn vg_agrees_with_rind() {
     use verified_garbage::x25519::{PrivateKey, PublicKey};
     let key = PrivateKey::from_bytes(&SCALAR);
     let rind_key =
-        rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
+        rind::agreement::PrivateKey::<rind::agreement::X25519>::from_scalar(&SCALAR).unwrap();
     assert_eq!(
         key.public_key().as_bytes()[..],
         *rind_key.public_key().as_ref()
     );
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(PUBLIC_KEY)).unwrap()[..],
-        *rind_key.agree(PUBLIC_KEY).unwrap().as_ref()
+        *rind_key.agree(&rind_peer()).unwrap().as_ref()
     );
 }
 
 /// Generates a key, encodes its public key, and agrees with a fixed peer.
+fn rind_peer() -> rind::agreement::PublicKey<rind::agreement::X25519> {
+    rind::agreement::PublicKey::new(PUBLIC_KEY).unwrap()
+}
+
 fn rind_ecdh() {
     use rind::agreement::*;
-    let our_private_key = PrivateKey::generate(&X25519).unwrap();
+    let our_private_key = PrivateKey::<X25519>::generate().unwrap();
     black_box(our_private_key.public_key());
-    black_box(our_private_key.agree(PUBLIC_KEY).unwrap().as_ref());
+    black_box(our_private_key.agree(&rind_peer()).unwrap().as_ref());
 }
 
 mod x25519_ecdh {
@@ -55,13 +59,13 @@ mod x25519_ecdh {
         let mut parser = ossl_evp::PublicParser::new(c"X25519");
         let peer = parser.parse(PUBLIC_KEY);
         let rind_key =
-            rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
+            rind::agreement::PrivateKey::<rind::agreement::X25519>::from_scalar(&SCALAR).unwrap();
         assert_eq!(
             ossl_evp::raw_public_key::<32, _>(&priv_key),
             *rind_key.public_key().as_ref()
         );
         let secret = ossl_evp::agree::<32>(&priv_key, &peer);
-        assert_eq!(secret, *rind_key.agree(PUBLIC_KEY).unwrap().as_ref());
+        assert_eq!(secret, *rind_key.agree(&rind_peer()).unwrap().as_ref());
         (ossl_evp::Keygen::new(c"X25519"), parser)
     }
 
@@ -210,7 +214,7 @@ mod x25519_keygen {
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
-        let key = PrivateKey::generate(&X25519).unwrap();
+        let key = PrivateKey::<X25519>::generate().unwrap();
         black_box(key.public_key());
     }
 
@@ -243,10 +247,16 @@ mod x25519_keygen {
         let key = keygen.generate();
         let pub_bytes = ossl_evp::raw_public_key::<32, _>(&key);
         let rind_key =
-            rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
+            rind::agreement::PrivateKey::<rind::agreement::X25519>::from_scalar(&SCALAR).unwrap();
         let peer = ossl_evp::PublicParser::new(c"X25519").parse(rind_key.public_key().as_ref());
         let secret = ossl_evp::agree::<32>(&key, &peer);
-        assert_eq!(secret, *rind_key.agree(&pub_bytes).unwrap().as_ref());
+        assert_eq!(
+            secret,
+            *rind_key
+                .agree(&rind::agreement::PublicKey::new(&pub_bytes).unwrap())
+                .unwrap()
+                .as_ref()
+        );
         keygen
     }
 
@@ -282,15 +292,14 @@ mod x25519_ecdh_stored {
         .unwrap();
     }
 
-    fn rind_key() -> Dit<rind::agreement::PrivateKey> {
+    fn rind_key() -> Dit<rind::agreement::PrivateKey<rind::agreement::X25519>> {
         use rind::agreement::*;
-        Dit::hold(PrivateKey::from_scalar(&X25519, &SCALAR).unwrap())
+        Dit::hold(PrivateKey::from_scalar(&SCALAR).unwrap())
     }
 
     #[bench(setup = rind_key)]
-    fn rind(key: &Dit<rind::agreement::PrivateKey>) {
-        let public_key: &[u8] = PUBLIC_KEY;
-        black_box(key.agree(public_key).unwrap().as_ref());
+    fn rind(key: &Dit<rind::agreement::PrivateKey<rind::agreement::X25519>>) {
+        black_box(key.agree(&rind_peer()).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<verified_garbage::x25519::PrivateKey> {

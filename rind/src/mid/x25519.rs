@@ -9,7 +9,7 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 /// An X25519 private key.
 ///
 /// It is not wiped on drop: `agreement::PrivateKey` wipes it.
-pub(crate) struct PrivateKey([u64; 4]);
+pub struct PrivateKey([u64; 4]);
 
 impl PrivateKey {
     const BYTES: usize = 32;
@@ -93,6 +93,7 @@ impl PrivateKey {
 const ZERO: [u64; 4] = [0; 4];
 
 /// An X25519 public key.
+#[derive(Clone)]
 pub(crate) struct PublicKey([u64; 4]);
 
 impl PublicKey {

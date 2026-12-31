@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn refuses_other_algorithms_saying_why() {
-        let x25519 = agreement::PrivateKey::generate(&agreement::X25519).unwrap();
+        let x25519 = agreement::PrivateKey::<agreement::X25519>::generate().unwrap();
         let p256 = asn1::Any::ObjectId(oid::id_prime256v1.clone());
         for (der, error) in [
             (

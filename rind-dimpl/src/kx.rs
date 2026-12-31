@@ -1,45 +1,46 @@
 use std::fmt;
+use std::marker::PhantomData;
 
 use dimpl::crypto::{ActiveKeyExchange, Buf, NamedGroup, SupportedKxGroup};
 use dimpl::{CryptoError, CryptoOperation};
-use rind::agreement::{self, PrivateKey, PublicKey};
+use rind::agreement::{Algorithm, EcdhP256, EcdhP384, PrivateKey, PublicKey, X25519};
 
 use crate::spki::{self, Spki};
 
 #[derive(Debug)]
-struct Group {
+struct Group<A> {
     name: NamedGroup,
-    algorithm: &'static agreement::Algorithm,
+    algorithm: PhantomData<fn() -> A>,
     /// How a share wrapped in a `SubjectPublicKeyInfo` names the group.
     spki: Spki,
 }
 
 /// Key exchange groups, in order of preference.
 pub(crate) static ALL: &[&dyn SupportedKxGroup] = &[
-    &Group {
+    &Group::<X25519> {
         name: NamedGroup::X25519,
-        algorithm: &agreement::X25519,
+        algorithm: PhantomData,
         spki: Spki::X25519,
     },
-    &Group {
+    &Group::<EcdhP256> {
         name: NamedGroup::Secp256r1,
-        algorithm: &agreement::ECDH_P256,
+        algorithm: PhantomData,
         spki: Spki::Curve(&spki::P256),
     },
-    &Group {
+    &Group::<EcdhP384> {
         name: NamedGroup::Secp384r1,
-        algorithm: &agreement::ECDH_P384,
+        algorithm: PhantomData,
         spki: Spki::Curve(&spki::P384),
     },
 ];
 
-impl SupportedKxGroup for Group {
+impl<A: Algorithm + 'static> SupportedKxGroup for Group<A> {
     fn name(&self) -> NamedGroup {
         self.name
     }
 
     fn start_exchange(&self, mut pub_key: Buf) -> Result<Box<dyn ActiveKeyExchange>, CryptoError> {
-        let key = PrivateKey::generate(self.algorithm).or(Err(CryptoError::OperationFailed(
+        let key = PrivateKey::<A>::generate().or(Err(CryptoError::OperationFailed(
             CryptoOperation::GenerateEphemeralKey,
         )))?;
         pub_key.clear();
@@ -53,14 +54,14 @@ impl SupportedKxGroup for Group {
     }
 }
 
-struct Exchange {
+struct Exchange<A: Algorithm> {
     group: NamedGroup,
-    key: PrivateKey,
+    key: PrivateKey<A>,
     pub_key: Buf,
     spki: Spki,
 }
 
-impl fmt::Debug for Exchange {
+impl<A: Algorithm> fmt::Debug for Exchange<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Exchange")
             .field("group", &self.group())
@@ -68,44 +69,22 @@ impl fmt::Debug for Exchange {
     }
 }
 
-/// Uncompressed P-384, the longest point a share is rewritten to.
-const MAX_POINT: usize = 97;
-
-impl Exchange {
-    /// `share` as [`PrivateKey::agree`] takes it, read as dimpl's aws-lc-rs
-    /// provider reads it.
+impl<A: Algorithm> Exchange<A> {
+    /// The key `share` holds, read as dimpl's aws-lc-rs provider reads it.
     ///
     /// A `SubjectPublicKeyInfo` naming the group gives its key; X25519 reads
-    /// the share raw unless that key is 32 bytes. A NIST point may then be
-    /// compressed or hybrid, and is rewritten uncompressed.
-    fn peer<'a>(
-        &self,
-        share: &'a [u8],
-        point: &'a mut [u8; MAX_POINT],
-    ) -> Result<&'a [u8], rind::Error> {
+    /// the share raw unless that key is 32 bytes. A NIST point may be
+    /// uncompressed, compressed, or hybrid.
+    fn peer(&self, share: &[u8]) -> Result<PublicKey<A>, rind::Error> {
         let nist = self.group != NamedGroup::X25519;
-        let key = match self.spki.key(share) {
+        PublicKey::new(match self.spki.key(share) {
             Some(key) if nist || key.len() == 32 => key,
             _ => share,
-        };
-        match key.first() {
-            // `PublicKey::new` leaves an X25519 key as it is, and takes
-            // every form of a NIST point, so only the forms `agree` refuses
-            // are parsed.
-            Some(0x02 | 0x03 | 0x06 | 0x07) if nist => {
-                let public = PublicKey::new(self.key.algorithm(), key)?;
-                let out = point
-                    .get_mut(..public.as_ref().len())
-                    .ok_or(rind::Error::WrongLength)?;
-                out.copy_from_slice(public.as_ref());
-                Ok(out)
-            }
-            _ => Ok(key),
-        }
+        })
     }
 }
 
-impl ActiveKeyExchange for Exchange {
+impl<A: Algorithm> ActiveKeyExchange for Exchange<A> {
     fn pub_key(&self) -> &[u8] {
         &self.pub_key
     }
@@ -113,10 +92,9 @@ impl ActiveKeyExchange for Exchange {
     fn complete(self: Box<Self>, peer_pub: &[u8], out: &mut Buf) -> Result<(), CryptoError> {
         // Covers a malformed or off-curve point, and X25519's all-zero output
         // from a low-order point (RFC 7748 section 6.1).
-        let mut point = [0; MAX_POINT];
         let secret = self
-            .peer(peer_pub, &mut point)
-            .and_then(|peer| self.key.agree(peer))
+            .peer(peer_pub)
+            .and_then(|peer| self.key.agree(&peer))
             .map_err(|_| CryptoError::InvalidPublicKey(self.group))?;
         out.clear();
         out.extend_from_slice(secret.as_ref());

@@ -341,19 +341,21 @@ fn span<T>(value: &T) -> (usize, usize) {
 #[test]
 fn ecdh() {
     use rind::agreement::*;
-    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
-        let key = PrivateKey::generate(algorithm).unwrap();
-        let peer = PrivateKey::generate(algorithm)
-            .unwrap()
-            .public_key()
-            .clone();
-        check_zeroed_on_drop(Box::pin(key.agree(peer.as_ref()).unwrap()));
+
+    fn check<A: Algorithm>() {
+        let key = PrivateKey::<A>::generate().unwrap();
+        let peer = PrivateKey::<A>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.agree(peer.public_key()).unwrap()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
-        let loaded = PrivateKey::from_pkcs8(algorithm, key.to_pkcs8().as_ref()).unwrap();
+        let loaded = PrivateKey::<A>::from_pkcs8(key.to_pkcs8().as_ref()).unwrap();
         check_zeroed_on_drop(Box::pin(loaded));
         check_zeroed_on_drop(Box::pin(key));
     }
+    check::<X25519>();
+    check::<EcdhP256>();
+    check::<EcdhP384>();
+    check::<EcdhP521>();
 }
 
 #[test]

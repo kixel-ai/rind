@@ -23,9 +23,6 @@ macro_rules! glue {
 
 glue!(drop_aead_nonce_counter, SIZE_AEAD_NONCE_COUNTER, rind::aead::NonceCounter);
 glue!(drop_aead_randomized_nonce_key, SIZE_AEAD_RANDOMIZED_NONCE_KEY, rind::aead::RandomizedNonceKey);
-glue!(drop_private, SIZE_PRIVATE, rind::agreement::PrivateKey);
-glue!(drop_agreement_scalar, SIZE_AGREEMENT_SCALAR, rind::agreement::Scalar);
-glue!(drop_secret, SIZE_SECRET, rind::agreement::SharedSecret);
 glue!(drop_chacha20, SIZE_CHACHA20, rind::cipher::ChaCha20);
 glue!(drop_ecdsa_key_pair, SIZE_ECDSA_KEY_PAIR, rind::ecdsa::KeyPair);
 glue!(drop_ecdsa_scalar, SIZE_ECDSA_SCALAR, rind::ecdsa::Scalar);
@@ -71,6 +68,18 @@ glue!(drop_gcm_key_aes_256_gcm, SIZE_GCM_KEY_AES_256_GCM, rind::aead::gcm::Key<r
 glue!(drop_quic_header_protection_key_aes_128_gcm, SIZE_QUIC_HEADER_PROTECTION_KEY_AES_128_GCM, rind::aead::quic::HeaderProtectionKey<rind::aead::Aes128Gcm>);
 glue!(drop_quic_header_protection_key_aes_256_gcm, SIZE_QUIC_HEADER_PROTECTION_KEY_AES_256_GCM, rind::aead::quic::HeaderProtectionKey<rind::aead::Aes256Gcm>);
 glue!(drop_quic_header_protection_key_chacha20_poly1305, SIZE_QUIC_HEADER_PROTECTION_KEY_CHACHA20_POLY1305, rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>);
+glue!(drop_agreement_private_key_ecdh_p256, SIZE_AGREEMENT_PRIVATE_KEY_ECDH_P256, rind::agreement::PrivateKey<rind::agreement::EcdhP256>);
+glue!(drop_agreement_private_key_ecdh_p384, SIZE_AGREEMENT_PRIVATE_KEY_ECDH_P384, rind::agreement::PrivateKey<rind::agreement::EcdhP384>);
+glue!(drop_agreement_private_key_ecdh_p521, SIZE_AGREEMENT_PRIVATE_KEY_ECDH_P521, rind::agreement::PrivateKey<rind::agreement::EcdhP521>);
+glue!(drop_agreement_private_key_x25519, SIZE_AGREEMENT_PRIVATE_KEY_X25519, rind::agreement::PrivateKey<rind::agreement::X25519>);
+glue!(drop_agreement_scalar_ecdh_p256, SIZE_AGREEMENT_SCALAR_ECDH_P256, rind::agreement::Scalar<rind::agreement::EcdhP256>);
+glue!(drop_agreement_scalar_ecdh_p384, SIZE_AGREEMENT_SCALAR_ECDH_P384, rind::agreement::Scalar<rind::agreement::EcdhP384>);
+glue!(drop_agreement_scalar_ecdh_p521, SIZE_AGREEMENT_SCALAR_ECDH_P521, rind::agreement::Scalar<rind::agreement::EcdhP521>);
+glue!(drop_agreement_scalar_x25519, SIZE_AGREEMENT_SCALAR_X25519, rind::agreement::Scalar<rind::agreement::X25519>);
+glue!(drop_agreement_shared_secret_ecdh_p256, SIZE_AGREEMENT_SHARED_SECRET_ECDH_P256, rind::agreement::SharedSecret<rind::agreement::EcdhP256>);
+glue!(drop_agreement_shared_secret_ecdh_p384, SIZE_AGREEMENT_SHARED_SECRET_ECDH_P384, rind::agreement::SharedSecret<rind::agreement::EcdhP384>);
+glue!(drop_agreement_shared_secret_ecdh_p521, SIZE_AGREEMENT_SHARED_SECRET_ECDH_P521, rind::agreement::SharedSecret<rind::agreement::EcdhP521>);
+glue!(drop_agreement_shared_secret_x25519, SIZE_AGREEMENT_SHARED_SECRET_X25519, rind::agreement::SharedSecret<rind::agreement::X25519>);
 glue!(drop_kem_seed_1024, SIZE_KEM_SEED_1024, rind::kem::Seed<rind::kem::MlKem1024>);
 glue!(drop_kem_seed_512, SIZE_KEM_SEED_512, rind::kem::Seed<rind::kem::MlKem512>);
 glue!(drop_kem_seed_768, SIZE_KEM_SEED_768, rind::kem::Seed<rind::kem::MlKem768>);

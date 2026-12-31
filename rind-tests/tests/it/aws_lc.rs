@@ -8,7 +8,9 @@ use rind::aead::{
     Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce, RandomizedNonceKey,
     Tag, gcm,
 };
-use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
+use rind::agreement::{
+    self, EcdhP256, EcdhP384, EcdhP521, NistCurve, PrivateKey, PublicKey, X25519,
+};
 use rind::cipher::{
     Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv, CtrNonce,
 };
@@ -416,61 +418,68 @@ fn uncompressed(test: &Test, x: &str, y: &str) -> Vec<u8> {
 #[test]
 fn ec_scalar_base_mult() {
     for test in tests("aws-lc/crypto/fipsmodule/ec/ec_scalar_base_mult_tests.txt") {
-        let (algorithm, order) = match test.str("Curve") {
-            "P-256" => (
-                &ECDH_P256,
+        match test.str("Curve") {
+            "P-256" => scalar_base_mult::<EcdhP256>(
+                &test,
                 "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
             ),
-            "P-384" => (
-                &ECDH_P384,
+            "P-384" => scalar_base_mult::<EcdhP384>(
+                &test,
                 "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf\
                  581a0db248b0a77aecec196accc52973",
             ),
-            "P-521" => (
-                &ECDH_P521,
+            "P-521" => scalar_base_mult::<EcdhP521>(
+                &test,
                 "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\
                  fffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e9138\
                  6409",
             ),
-            "P-224" | "secp256k1" => continue,
+            "P-224" | "secp256k1" => {}
             other => panic!("{test}: unexpected curve {other}"),
-        };
-        let order = hex::decode(order).unwrap();
-        let n = test.bytes("N");
-        let n = &n[n.iter().position(|b| *b != 0).unwrap_or(n.len())..];
-        let scalar = [&vec![0; order.len().saturating_sub(n.len())][..], n].concat();
-        let key = agreement::PrivateKey::from_scalar(algorithm, &scalar);
-        if n.is_empty() || scalar.len() > order.len() || scalar >= order {
-            assert!(key.is_err(), "{test}");
-            continue;
         }
-        assert_eq!(
-            key.unwrap().public_key().as_ref(),
-            uncompressed(&test, "X", "Y"),
-            "{test}"
-        );
     }
+}
+
+fn scalar_base_mult<A: NistCurve>(test: &Test, order: &str) {
+    let order = hex::decode(order).unwrap();
+    let n = test.bytes("N");
+    let n = &n[n.iter().position(|b| *b != 0).unwrap_or(n.len())..];
+    let scalar = [&vec![0; order.len().saturating_sub(n.len())][..], n].concat();
+    let key = PrivateKey::<A>::from_scalar(&scalar);
+    if n.is_empty() || scalar.len() > order.len() || scalar >= order {
+        assert!(key.is_err(), "{test}");
+        return;
+    }
+    assert_eq!(
+        key.unwrap().public_key().as_ref(),
+        uncompressed(test, "X", "Y"),
+        "{test}"
+    );
 }
 
 // NIST's ECDH vectors. P-224 and secp256k1 rind doesn't offer.
 #[test]
 fn ecdh() {
-    for test in tests("aws-lc/crypto/ecdh_extra/ecdh_tests.txt") {
-        let algorithm = match test.str("Curve") {
-            "P-256" => &ECDH_P256,
-            "P-384" => &ECDH_P384,
-            "P-521" => &ECDH_P521,
-            "P-224" | "secp256k1" => continue,
-            other => panic!("{test}: unexpected curve {other}"),
-        };
-        let key = agreement::PrivateKey::from_scalar(algorithm, &test.bytes("Private")).unwrap();
+    fn check<A: NistCurve>(test: &Test) {
+        let key = PrivateKey::<A>::from_scalar(&test.bytes("Private")).unwrap();
         assert_eq!(
             key.public_key().as_ref(),
-            uncompressed(&test, "X", "Y"),
+            uncompressed(test, "X", "Y"),
             "{test}"
         );
-        let secret = key.agree(&uncompressed(&test, "PeerX", "PeerY")).unwrap();
+        let peer = PublicKey::new(&uncompressed(test, "PeerX", "PeerY")).unwrap();
+        let secret = key.agree(&peer).unwrap();
         assert_eq!(secret.as_ref(), test.bytes("Z"), "{test}");
+    }
+
+    for test in tests("aws-lc/crypto/ecdh_extra/ecdh_tests.txt") {
+        match test.str("Curve") {
+            "P-256" => check::<EcdhP256>(&test),
+            "P-384" => check::<EcdhP384>(&test),
+            "P-521" => check::<EcdhP521>(&test),
+            "P-224" | "secp256k1" => {}
+            other => panic!("{test}: unexpected curve {other}"),
+        }
     }
 }
 
@@ -497,10 +506,40 @@ enum EvpKey {
     },
 }
 
-const EC_CURVES: [(&agreement::Algorithm, &ecdsa::SigningAlgorithm); 3] = [
-    (&ECDH_P256, &ecdsa::sign::P256_SHA256_ASN1),
-    (&ECDH_P384, &ecdsa::sign::P384_SHA384_ASN1),
-    (&ECDH_P521, &ecdsa::sign::P521_SHA512_ASN1),
+/// rind's key agreement on one curve, by the encodings an EVP test holds.
+struct Ecdh {
+    /// The SPKI of a PKCS#8 key's public key.
+    private: fn(&[u8]) -> Result<Vec<u8>, Error>,
+    public: fn(&[u8]) -> Result<(), Error>,
+    /// The secret a PKCS#8 key and a peer's SPKI agree on.
+    agree: AgreeFn,
+}
+
+type AgreeFn = fn(&[u8], &[u8]) -> Result<Vec<u8>, Error>;
+
+impl Ecdh {
+    const fn new<A: agreement::Algorithm>() -> Self {
+        Self {
+            private: |der| {
+                let key = PrivateKey::<A>::from_pkcs8(der)?;
+                Ok(key.public_key().to_spki().as_ref().to_vec())
+            },
+            public: |der| PublicKey::<A>::from_spki(der).map(|_| ()),
+            agree: |pkcs8, peer| {
+                let private = PrivateKey::<A>::from_pkcs8(pkcs8).unwrap();
+                let secret = private.agree(&PublicKey::from_spki(peer)?)?;
+                Ok(secret.as_ref().to_vec())
+            },
+        }
+    }
+}
+
+const ECDH_X25519: Ecdh = Ecdh::new::<X25519>();
+
+const EC_CURVES: [(Ecdh, &ecdsa::SigningAlgorithm); 3] = [
+    (Ecdh::new::<EcdhP256>(), &ecdsa::sign::P256_SHA256_ASN1),
+    (Ecdh::new::<EcdhP384>(), &ecdsa::sign::P384_SHA384_ASN1),
+    (Ecdh::new::<EcdhP521>(), &ecdsa::sign::P521_SHA512_ASN1),
 ];
 
 /// Parses an RSA public key as rind verifies with it: a key under 2048 bits
@@ -530,9 +569,8 @@ fn parse_evp_key(kind: &str, der: &[u8], private: bool) -> Result<EvpKey, Error>
             let mut last = Error::Unsupported;
             for (curve, (ecdh, _)) in EC_CURVES.iter().enumerate() {
                 let parsed = match private {
-                    true => agreement::PrivateKey::from_pkcs8(ecdh, der)
-                        .map(|key| key.public_key().to_spki().as_ref().to_vec()),
-                    false => agreement::PublicKey::from_spki(ecdh, der).map(|_| der.to_vec()),
+                    true => (ecdh.private)(der),
+                    false => (ecdh.public)(der).map(|()| der.to_vec()),
                 };
                 match parsed {
                     Ok(spki) => {
@@ -552,18 +590,11 @@ fn parse_evp_key(kind: &str, der: &[u8], private: bool) -> Result<EvpKey, Error>
             pkcs8: None,
             spki: der.to_vec(),
         }),
-        ("X25519", true) => {
-            agreement::PrivateKey::from_pkcs8(&agreement::X25519, der).map(|key| EvpKey::X25519 {
-                pkcs8,
-                spki: key.public_key().to_spki().as_ref().to_vec(),
-            })
-        }
-        ("X25519", false) => {
-            agreement::PublicKey::from_spki(&agreement::X25519, der).map(|_| EvpKey::X25519 {
-                pkcs8: None,
-                spki: der.to_vec(),
-            })
-        }
+        ("X25519", true) => (ECDH_X25519.private)(der).map(|spki| EvpKey::X25519 { pkcs8, spki }),
+        ("X25519", false) => (ECDH_X25519.public)(der).map(|()| EvpKey::X25519 {
+            pkcs8: None,
+            spki: der.to_vec(),
+        }),
         _ => Err(Error::Unsupported),
     }
 }
@@ -956,7 +987,7 @@ fn evp() {
                 let (Some(private), Some(peer)) = (key(name), key(test.str("DerivePeer"))) else {
                     continue;
                 };
-                let (algorithm, pkcs8, peer) = match (private, peer) {
+                let (agree, pkcs8, peer) = match (private, peer) {
                     (
                         EvpKey::Ec {
                             curve,
@@ -973,20 +1004,17 @@ fn evp() {
                             assert!(test.get("Error").is_some(), "{test}");
                             continue;
                         }
-                        (EC_CURVES[curve].0, pkcs8, spki)
+                        (EC_CURVES[curve].0.agree, pkcs8, spki)
                     }
                     (
                         EvpKey::X25519 {
                             pkcs8: Some(pkcs8), ..
                         },
                         EvpKey::X25519 { spki, .. },
-                    ) => (&agreement::X25519, pkcs8, spki),
+                    ) => (ECDH_X25519.agree, pkcs8, spki),
                     _ => continue,
                 };
-                let private = agreement::PrivateKey::from_pkcs8(algorithm, &pkcs8).unwrap();
-                let result = agreement::PublicKey::from_spki(algorithm, &peer)
-                    .and_then(|peer| private.agree(peer.as_ref()))
-                    .map(|secret| secret.as_ref().to_vec());
+                let result = agree(&pkcs8, &peer);
                 *ran.entry("Derive").or_default() += 1;
                 match test.get("Error") {
                     None => assert_eq!(result, Ok(test.bytes("Output")), "{test}"),

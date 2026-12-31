@@ -396,25 +396,30 @@ fn pbkdf2() {
 
 #[test]
 fn ecdh() {
-    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, X25519};
-    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
+    use rind::agreement::{Algorithm, EcdhP256, EcdhP384, EcdhP521, PrivateKey, X25519};
+
+    fn check<A: Algorithm>() {
         assert_zeroed("ECDH key generation", || {
-            PrivateKey::generate(algorithm).unwrap()
+            PrivateKey::<A>::generate().unwrap()
         });
-        let peer = PrivateKey::generate(algorithm).unwrap();
+        let peer = PrivateKey::<A>::generate().unwrap();
         let pkcs8 = [(); 2].map(|()| {
-            let key = PrivateKey::generate(algorithm).unwrap();
+            let key = PrivateKey::<A>::generate().unwrap();
             key.to_pkcs8().as_ref().to_vec()
         });
         assert_independent("ECDH load", pkcs8.clone(), |der| {
-            PrivateKey::from_pkcs8(algorithm, der).unwrap()
+            PrivateKey::<A>::from_pkcs8(der).unwrap()
         });
-        let keys = pkcs8.map(|der| PrivateKey::from_pkcs8(algorithm, &der).unwrap());
+        let keys = pkcs8.map(|der| PrivateKey::<A>::from_pkcs8(&der).unwrap());
         assert_independent("ECDH export", keys.each_ref(), |key| key.to_pkcs8());
         assert_independent("ECDH agreement", keys.each_ref(), |key| {
-            key.agree(peer.public_key().as_ref()).unwrap()
+            key.agree(peer.public_key()).unwrap()
         });
     }
+    check::<X25519>();
+    check::<EcdhP256>();
+    check::<EcdhP384>();
+    check::<EcdhP521>();
 }
 
 #[test]

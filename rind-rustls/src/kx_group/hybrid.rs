@@ -1,7 +1,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use rind::kem;
+use rind::{agreement, kem};
 use rustls::crypto::{ActiveKeyExchange, CompletedKeyExchange, SharedSecret, SupportedKxGroup};
 use rustls::ffdhe_groups::FfdheGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved, ProtocolVersion};
@@ -11,8 +11,8 @@ use super::mlkem;
 
 /// A hybrid key exchange, which concatenates its parts' shares and secrets.
 #[derive(Debug)]
-pub(super) struct Hybrid<A: kem::Algorithm + 'static> {
-    pub(super) classical: &'static KxGroup,
+pub(super) struct Hybrid<C: agreement::Algorithm + 'static, A: kem::Algorithm + 'static> {
+    pub(super) classical: &'static KxGroup<C>,
     pub(super) post_quantum: &'static mlkem::MlKem<A>,
     pub(super) name: NamedGroup,
     pub(super) layout: Layout,
@@ -52,7 +52,9 @@ impl Layout {
     }
 }
 
-impl<A: kem::Algorithm + 'static> SupportedKxGroup for Hybrid<A> {
+impl<C: agreement::Algorithm + 'static, A: kem::Algorithm + 'static> SupportedKxGroup
+    for Hybrid<C, A>
+{
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
         let classical = self.classical.generate()?;
         let post_quantum = self.post_quantum.generate()?;
@@ -98,15 +100,15 @@ impl<A: kem::Algorithm + 'static> SupportedKxGroup for Hybrid<A> {
 
 /// Both parts' private keys lie in the one box. Completing it borrows them, so
 /// they are wiped there when the box drops, not moved out and left behind.
-struct ActiveHybrid<A: kem::Algorithm> {
-    classical: super::Active,
+struct ActiveHybrid<C: agreement::Algorithm, A: kem::Algorithm> {
+    classical: super::Active<C>,
     post_quantum: mlkem::Active<A>,
     name: NamedGroup,
     layout: Layout,
     combined_pub_key: Vec<u8>,
 }
 
-impl<A: kem::Algorithm> ActiveKeyExchange for ActiveHybrid<A> {
+impl<C: agreement::Algorithm, A: kem::Algorithm> ActiveKeyExchange for ActiveHybrid<C, A> {
     fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
         let (post_quantum_share, classical_share) = self
             .layout

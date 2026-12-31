@@ -356,6 +356,10 @@ paths = [
   "proofs/Rind/Drop/X86_64Listing.lean",
   "proofs/verified-garbage/RindIsa/Drop.lean",
   "sh/subshell.sh",
+  "rind/src/mid/p256.rs",
+  "rind/src/mid/p384.rs",
+  "rind/src/mid/p521.rs",
+  "rind/src/mid/x25519.rs",
 ]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/drop-listings.sh"]

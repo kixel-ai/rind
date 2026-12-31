@@ -24,8 +24,11 @@ algorithm, move it to a compatible provider before upgrading.
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
 | `rsa::EncryptingKey::encrypt(message, label)` and `rsa::DecryptingKey::decrypt(ciphertext, label)` with a `&[u8]` label | Pass `rsa::OaepLabel::EMPTY` for `b""`, or `rsa::OaepLabel::new(label)`. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
+| `agreement` with `&X25519` or `&ECDH_P256` | Name the curve as a type: `PrivateKey::<X25519>::generate()`. `ECDH_P256`, `ECDH_P384`, and `ECDH_P521` are now `EcdhP256`, `EcdhP384`, and `EcdhP521`, and `from_sec1` exists only on those three. Code that takes any curve is generic over `A: agreement::Algorithm`, or `NistCurve` for `from_sec1`. A curve picked at run time needs an enum of the typed keys. |
+| `agreement::PrivateKey::agree(peer_bytes)` | Parse the peer's key first: `key.agree(&PublicKey::new(peer_bytes)?)?`. `PublicKey::new` also takes compressed and hybrid points, so a protocol that takes only uncompressed ones, such as TLS, must first check that the point starts with `0x04`. |
+| `algorithm()` on an `agreement` key | Read the key's type. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
-| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
+| Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
 | Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
 
@@ -188,26 +191,26 @@ protocols with their own integrity protection need. ring has none.
 
 | aws-lc-rs | rind |
 |---|---|
-| `EphemeralPrivateKey::generate(alg, rng)`, `PrivateKey::generate(alg)` | `PrivateKey::generate(&alg)?` |
+| `EphemeralPrivateKey::generate(alg, rng)`, `PrivateKey::generate(alg)` | `PrivateKey::<X25519>::generate()?` |
 | `compute_public_key()?` | `public_key()`, which cannot fail |
-| `agree_ephemeral(key, &UnparsedPublicKey::new(alg, peer), err, kdf)` | `key.agree(peer)?`, returning a `SharedSecret` wiped on drop; run a KDF such as `hkdf` on it, as `kdf` did |
-| `agree(&key, peer, err, kdf)` | `key.agree(peer)?`, which borrows the key, so it agrees again |
-| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
-| `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
+| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(point)?`, which takes an uncompressed, compressed, or hybrid point |
+| `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(der)?`, which also takes WebCrypto's `id-ecDH` |
+| `agree_ephemeral(key, &peer, err, kdf)`, `agree(&key, peer, err, kdf)` | `key.agree(&peer)?`, which borrows the key, so it agrees again, and returns a `SharedSecret` wiped on drop; run a KDF such as `hkdf` on it, as `kdf` did |
 | `ParsedPublicKeyFormat` | none |
 | `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
-| `X25519`, `ECDH_P256`, `ECDH_P384`, `ECDH_P521` | the same |
-| `PrivateKey::from_private_key(alg, bytes)` | `PrivateKey::from_scalar(&alg, bytes)` |
-| `PrivateKey::from_private_key_der(alg, der)` | `from_pkcs8(&alg, der)` or `from_sec1(&alg, der)`, whichever the caller holds |
+| `X25519`, `ECDH_P256`, `ECDH_P384`, `ECDH_P521` | the types `X25519`, `EcdhP256`, `EcdhP384`, `EcdhP521`, which parameterize every key and secret |
+| `PrivateKey::from_private_key(alg, bytes)` | `PrivateKey::<X25519>::from_scalar(bytes)` |
+| `PrivateKey::from_private_key_der(alg, der)` | `PrivateKey::<EcdhP256>::from_pkcs8(der)` or `from_sec1(der)`, whichever the caller holds |
 | `as_be_bytes()` to `EcPrivateKeyBin` or `Curve25519SeedBin` | `to_scalar()`, a `Scalar` wiped on drop |
 | `AsDer<Pkcs8V1Der>::as_der()` | `to_pkcs8()`, which X25519 keys also have |
 | `PublicKey::as_der()` | `PublicKey::to_spki()`, with an uncompressed point |
 | `AsDer<EcPrivateKeyRfc5915Der>::as_der()`, `PublicKey::as_be_bytes()` | none; an ECDSA key pair's `to_sec1()` |
 | `algorithm()` on each type | none |
 
-`agree` refuses a compressed, hybrid, or DER-encoded peer key, which
-aws-lc-rs takes; `PublicKey::new` and `from_spki` parse them first.
-`from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
+A key agrees only with a peer's key on its own curve; another fails to
+compile. ring refuses a compressed or hybrid peer point, which aws-lc-rs and
+`PublicKey::new` take, so check that a point starts with `0x04` where only an
+uncompressed one is allowed. `from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
 bytes after it and curve parameters written out, and takes WebCrypto's
 `id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's

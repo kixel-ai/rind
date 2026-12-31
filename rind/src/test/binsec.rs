@@ -353,44 +353,42 @@ fn ct_binsec_pbkdf2() {
 fn ct_binsec_x25519() {
     use crate::agreement::*;
 
-    let peer = PrivateKey::from_scalar(&X25519, &[7; 32]).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = PrivateKey::<X25519>::from_scalar(&[7; 32]).unwrap();
     checked(|| {
-        let key = PrivateKey::from_scalar(&X25519, &[1; 32]).unwrap();
-        black_box(key.agree(&peer).is_ok());
+        let key = PrivateKey::<X25519>::from_scalar(&[1; 32]).unwrap();
+        black_box(key.agree(peer.public_key()).is_ok());
     });
 }
 
-fn ecdh(algorithm: &'static crate::agreement::Algorithm, len: usize) {
-    use crate::agreement::*;
+fn ecdh<A: crate::agreement::NistCurve>(len: usize) {
+    use crate::agreement::PrivateKey;
 
     // Each scalar is below its curve's order, P-521's having a top byte of 1.
     let mut scalar = vec![1; len];
     scalar[len - 1] = 2;
-    let peer = PrivateKey::from_scalar(algorithm, &scalar).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = PrivateKey::<A>::from_scalar(&scalar).unwrap();
     checked(|| {
-        let key = PrivateKey::from_scalar(algorithm, &vec![1; len]).unwrap();
-        black_box(key.agree(&peer).is_ok());
+        let key = PrivateKey::<A>::from_scalar(&vec![1; len]).unwrap();
+        black_box(key.agree(peer.public_key()).is_ok());
     });
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p256() {
-    ecdh(&crate::agreement::ECDH_P256, 32);
+    ecdh::<crate::agreement::EcdhP256>(32);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p384() {
-    ecdh(&crate::agreement::ECDH_P384, 48);
+    ecdh::<crate::agreement::EcdhP384>(48);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p521() {
-    ecdh(&crate::agreement::ECDH_P521, 66);
+    ecdh::<crate::agreement::EcdhP521>(66);
 }
 
 fn mlkem<P: crate::mid::mlkem::Operations>() {

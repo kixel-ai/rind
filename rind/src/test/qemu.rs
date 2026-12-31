@@ -243,12 +243,11 @@ pub(crate) fn ct_qemu_x25519() {
 
     let s = bytes::<600>();
 
-    let peer = PrivateKey::from_scalar(&X25519, &[7; 32]).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = PrivateKey::<X25519>::from_scalar(&[7; 32]).unwrap();
     traced(|| {
-        let key = PrivateKey::from_scalar(&X25519, &s[..32]).unwrap();
+        let key = PrivateKey::<X25519>::from_scalar(&s[..32]).unwrap();
         black_box(key.public_key());
-        black_box(key.agree(&peer).is_ok());
+        black_box(key.agree(peer.public_key()).is_ok());
     });
 }
 
@@ -271,18 +270,28 @@ const NIST: [(usize, [u8; 2]); 3] = [(32, [0x7f, 0xff]), (48, [0x7f, 0xff]), (66
 pub(crate) fn ct_qemu_ecdh() {
     use crate::agreement::*;
 
-    for (algorithm, (len, top)) in [&ECDH_P256, &ECDH_P384, &ECDH_P521].into_iter().zip(NIST) {
+    fn ecdh<A: NistCurve>((len, top): (usize, [u8; 2])) {
         let mut peer = vec![1; len];
         peer[len - 1] = 2;
-        let peer = PrivateKey::from_scalar(algorithm, &peer).unwrap();
-        let peer = peer.public_key().as_ref().to_vec();
+        let peer = PrivateKey::<A>::from_scalar(&peer).unwrap();
         let scalar = nist_scalar(len, top);
         traced(|| {
-            let key = PrivateKey::from_scalar(algorithm, &scalar).unwrap();
+            let key = PrivateKey::<A>::from_scalar(&scalar).unwrap();
             black_box(key.public_key());
-            black_box(key.agree(&peer).is_ok());
+            black_box(key.agree(peer.public_key()).is_ok());
         });
     }
+
+    let [p256, p384, p521] = NIST;
+    ecdh::<EcdhP256>(p256);
+    ecdh::<EcdhP384>(p384);
+    ecdh::<EcdhP521>(p521);
+}
+
+/// The public key of `scalar` on `A`.
+fn nist_public<A: crate::agreement::NistCurve>(scalar: &[u8]) -> Vec<u8> {
+    let key = crate::agreement::PrivateKey::<A>::from_scalar(scalar).unwrap();
+    key.public_key().as_ref().to_vec()
 }
 
 // The fixed encoding only: DER's length depends on `r` and `s`, public once
@@ -290,18 +299,20 @@ pub(crate) fn ct_qemu_ecdh() {
 #[cfg_attr(not(target_os = "none"), test)]
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_ecdsa() {
-    use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
+    use crate::agreement::{EcdhP256, EcdhP384, EcdhP521};
     use crate::ecdsa::{KeyPair, sign::*};
 
     let curves = [
-        (&ECDH_P256, &P256_SHA256_FIXED),
-        (&ECDH_P384, &P384_SHA384_FIXED),
-        (&ECDH_P521, &P521_SHA512_FIXED),
+        (
+            nist_public::<EcdhP256> as fn(&[u8]) -> Vec<u8>,
+            &P256_SHA256_FIXED,
+        ),
+        (nist_public::<EcdhP384>, &P384_SHA384_FIXED),
+        (nist_public::<EcdhP521>, &P521_SHA512_FIXED),
     ];
-    for ((ecdh, algorithm), (len, top)) in curves.into_iter().zip(NIST) {
+    for ((public, algorithm), (len, top)) in curves.into_iter().zip(NIST) {
         let scalar = nist_scalar(len, top);
-        let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
-        let public = public.public_key().as_ref().to_vec();
+        let public = public(&scalar);
         traced(|| {
             let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
             black_box(key.sign(&[1; 40]).unwrap().as_ref());
@@ -572,37 +583,29 @@ pub(crate) fn ct_qemu_agreement_keys() {
 
     let s = bytes::<32>();
     let [p256, p384, p521] = NIST.map(|(len, top)| nist_scalar(len, top));
-    for (algorithm, scalar) in [
-        (&X25519, &s[..]),
-        (&ECDH_P256, &p256),
-        (&ECDH_P384, &p384),
-        (&ECDH_P521, &p521),
-    ] {
+    fn keys<A: Algorithm>(scalar: &[u8]) {
         traced(|| {
-            let key = PrivateKey::from_scalar(algorithm, scalar).unwrap();
+            let key = PrivateKey::<A>::from_scalar(scalar).unwrap();
             black_box(key.to_scalar());
             let der = key.to_pkcs8();
-            black_box(PrivateKey::from_pkcs8(algorithm, der.as_ref()).unwrap());
-            black_box(PrivateKey::generate(algorithm).unwrap());
+            black_box(PrivateKey::<A>::from_pkcs8(der.as_ref()).unwrap());
+            black_box(PrivateKey::<A>::generate().unwrap());
         });
     }
+    keys::<X25519>(&s);
+    keys::<EcdhP256>(&p256);
+    keys::<EcdhP384>(&p384);
+    keys::<EcdhP521>(&p521);
 
-    let signing = [
-        &crate::ecdsa::sign::P256_SHA256_FIXED,
-        &crate::ecdsa::sign::P384_SHA384_FIXED,
-        &crate::ecdsa::sign::P521_SHA512_FIXED,
-    ];
-    for ((algorithm, signing), scalar) in [&ECDH_P256, &ECDH_P384, &ECDH_P521]
-        .into_iter()
-        .zip(signing)
-        .zip([&p256, &p384, &p521])
-    {
-        let public = PrivateKey::from_scalar(algorithm, scalar).unwrap();
-        let public = public.public_key().as_ref().to_vec();
+    fn sec1<A: NistCurve>(signing: &'static crate::ecdsa::SigningAlgorithm, scalar: &[u8]) {
+        let public = nist_public::<A>(scalar);
         let key = crate::ecdsa::KeyPair::from_scalar_and_public_key(signing, scalar, &public);
         let sec1 = key.unwrap().to_sec1();
-        traced(|| black_box(PrivateKey::from_sec1(algorithm, sec1.as_ref()).unwrap()));
+        traced(|| black_box(PrivateKey::<A>::from_sec1(sec1.as_ref()).unwrap()));
     }
+    sec1::<EcdhP256>(&crate::ecdsa::sign::P256_SHA256_FIXED, &p256);
+    sec1::<EcdhP384>(&crate::ecdsa::sign::P384_SHA384_FIXED, &p384);
+    sec1::<EcdhP521>(&crate::ecdsa::sign::P521_SHA512_FIXED, &p521);
 }
 
 // ECDSA's keys, generated, and through each encoding, and signing a secret
@@ -610,29 +613,28 @@ pub(crate) fn ct_qemu_agreement_keys() {
 #[cfg_attr(not(target_os = "none"), test)]
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_ecdsa_keys() {
-    use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
+    use crate::agreement::{EcdhP256, EcdhP384, EcdhP521};
     use crate::digest::{SHA256, SHA384, SHA512, digest};
     use crate::ecdsa::{KeyPair, sign::*};
 
     let curves = [
         (
-            &ECDH_P256,
+            nist_public::<EcdhP256> as fn(&[u8]) -> Vec<u8>,
             [&P256_SHA256_FIXED, &P256_SHA384_FIXED, &P256_SHA512_FIXED],
         ),
         (
-            &ECDH_P384,
+            nist_public::<EcdhP384>,
             [&P384_SHA256_FIXED, &P384_SHA384_FIXED, &P384_SHA512_FIXED],
         ),
         (
-            &ECDH_P521,
+            nist_public::<EcdhP521>,
             [&P521_SHA256_FIXED, &P521_SHA384_FIXED, &P521_SHA512_FIXED],
         ),
     ];
     let message = bytes::<40>();
-    for ((ecdh, algorithms), (len, top)) in curves.into_iter().zip(NIST) {
+    for ((public, algorithms), (len, top)) in curves.into_iter().zip(NIST) {
         let scalar = nist_scalar(len, top);
-        let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
-        let public = public.public_key().as_ref().to_vec();
+        let public = public(&scalar);
         for (algorithm, hash) in algorithms.into_iter().zip([&SHA256, &SHA384, &SHA512]) {
             traced(|| {
                 let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();

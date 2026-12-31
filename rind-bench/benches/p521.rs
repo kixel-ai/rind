@@ -163,11 +163,13 @@ mod p521_ecdh {
     #[bench(setup = rind_input)]
     fn rind(public_key: &Dit<Vec<u8>>) {
         use rind::agreement::*;
-        let our_private_key = PrivateKey::generate(&ECDH_P521).unwrap();
+        let our_private_key = PrivateKey::<EcdhP521>::generate().unwrap();
         let our_public_key = our_private_key.public_key();
         black_box(our_public_key);
 
-        let secret = our_private_key.agree(public_key).unwrap();
+        let secret = our_private_key
+            .agree(&PublicKey::new(public_key).unwrap())
+            .unwrap();
         black_box(secret.as_ref());
     }
 
@@ -204,7 +206,7 @@ mod p521_ecdh {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
         let mut curve = openssl_curve();
-        curve.verify_ecdh_against_rind::<133, 66>(&rind::agreement::ECDH_P521);
+        curve.verify_ecdh_against_rind::<rind::agreement::EcdhP521, 133, 66>();
         (curve, public_key())
     }
 
@@ -239,7 +241,7 @@ mod p521_keygen {
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
-        let our_private_key = PrivateKey::generate(&ECDH_P521).unwrap();
+        let our_private_key = PrivateKey::<EcdhP521>::generate().unwrap();
         black_box(our_private_key.public_key());
     }
 
@@ -612,16 +614,25 @@ mod p521_ecdh_stored {
         .unwrap();
     }
 
-    fn rind_key() -> Dit<(rind::agreement::PrivateKey, Vec<u8>)> {
+    fn rind_key() -> Dit<(
+        rind::agreement::PrivateKey<rind::agreement::EcdhP521>,
+        Vec<u8>,
+    )> {
         use rind::agreement::*;
-        let key = PrivateKey::from_scalar(&ECDH_P521, &SCALAR).unwrap();
+        let key = PrivateKey::from_scalar(&SCALAR).unwrap();
         Dit::hold((key, public_key()))
     }
 
     #[bench(setup = rind_key)]
-    fn rind(input: &Dit<(rind::agreement::PrivateKey, Vec<u8>)>) {
+    fn rind(
+        input: &Dit<(
+            rind::agreement::PrivateKey<rind::agreement::EcdhP521>,
+            Vec<u8>,
+        )>,
+    ) {
         let (key, public_key) = &**input;
-        black_box(key.agree(public_key).unwrap().as_ref());
+        let peer = rind::agreement::PublicKey::new(public_key).unwrap();
+        black_box(key.agree(&peer).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<(
@@ -657,19 +668,20 @@ fn vg_checked() -> Dit<()> {
 // Checks verified-garbage's public key and exchange against rind's, from a
 // fixed scalar, before any of its rows times them.
 fn vg_agrees_with_rind() {
-    use rind::agreement::{self, ECDH_P521};
+    use rind::agreement::{self, EcdhP521};
     use verified_garbage::ec::{PrivateKey, PublicKey};
     let public_key = public_key();
     let key = PrivateKey::<verified_garbage::ec::P521>::from_bytes(&SCALAR);
     let peer_bytes: [u8; 133] = public_key[..].try_into().unwrap();
-    let rind_key = agreement::PrivateKey::from_scalar(&ECDH_P521, &SCALAR).unwrap();
+    let rind_key = agreement::PrivateKey::<EcdhP521>::from_scalar(&SCALAR).unwrap();
+    let peer = agreement::PublicKey::new(&public_key).unwrap();
     assert_eq!(
         key.public_key().unwrap().as_bytes()[..],
         *rind_key.public_key().as_ref()
     );
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(&peer_bytes)).unwrap()[..],
-        *rind_key.agree(&public_key).unwrap().as_ref()
+        *rind_key.agree(&peer).unwrap().as_ref()
     );
 }
 

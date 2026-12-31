@@ -1,4 +1,5 @@
 use alloc::boxed::Box;
+use core::marker::PhantomData;
 
 use crypto::SupportedKxGroup;
 use rind::agreement;
@@ -11,26 +12,17 @@ mod mlkem;
 /// Key exchange with X25519.
 pub static X25519: &dyn SupportedKxGroup = &X25519_GROUP;
 
-static X25519_GROUP: KxGroup = KxGroup {
-    name: rustls::NamedGroup::X25519,
-    algorithm: &agreement::X25519,
-};
+static X25519_GROUP: KxGroup<agreement::X25519> = KxGroup::new(rustls::NamedGroup::X25519);
 
 /// Key exchange with ECDH on P-256, also known as secp256r1.
 pub static SECP256R1: &dyn SupportedKxGroup = &SECP256R1_GROUP;
 
-static SECP256R1_GROUP: KxGroup = KxGroup {
-    name: rustls::NamedGroup::secp256r1,
-    algorithm: &agreement::ECDH_P256,
-};
+static SECP256R1_GROUP: KxGroup<agreement::EcdhP256> = KxGroup::new(rustls::NamedGroup::secp256r1);
 
 /// Key exchange with ECDH on P-384, also known as secp384r1.
 pub static SECP384R1: &dyn SupportedKxGroup = &SECP384R1_GROUP;
 
-static SECP384R1_GROUP: KxGroup = KxGroup {
-    name: rustls::NamedGroup::secp384r1,
-    algorithm: &agreement::ECDH_P384,
-};
+static SECP384R1_GROUP: KxGroup<agreement::EcdhP384> = KxGroup::new(rustls::NamedGroup::secp384r1);
 
 /// Hybrid key exchange with X25519 and ML-KEM-768, for TLS 1.3 only.
 pub static X25519MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
@@ -83,14 +75,21 @@ static MLKEM1024_GROUP: mlkem::MlKem1024 = mlkem::MlKem1024::new(rustls::NamedGr
 
 /// An elliptic-curve key exchange group.
 #[derive(Debug)]
-struct KxGroup {
+struct KxGroup<A: agreement::Algorithm> {
     name: rustls::NamedGroup,
-    algorithm: &'static agreement::Algorithm,
+    algorithm: PhantomData<A>,
 }
 
-impl KxGroup {
-    fn generate(&self) -> Result<Active, rustls::Error> {
-        let priv_key = agreement::PrivateKey::generate(self.algorithm)
+impl<A: agreement::Algorithm> KxGroup<A> {
+    const fn new(name: rustls::NamedGroup) -> Self {
+        Self {
+            name,
+            algorithm: PhantomData,
+        }
+    }
+
+    fn generate(&self) -> Result<Active<A>, rustls::Error> {
+        let priv_key = agreement::PrivateKey::generate()
             .or(Err(rustls::Error::from(crypto::GetRandomFailed)))?;
         Ok(Active {
             group: self.name,
@@ -99,7 +98,7 @@ impl KxGroup {
     }
 }
 
-impl SupportedKxGroup for KxGroup {
+impl<A: agreement::Algorithm + 'static> SupportedKxGroup for KxGroup<A> {
     fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
         Ok(Box::new(self.generate()?))
     }
@@ -126,17 +125,24 @@ impl SupportedKxGroup for KxGroup {
     }
 }
 
-struct Active {
+struct Active<A: agreement::Algorithm> {
     group: rustls::NamedGroup,
-    priv_key: agreement::PrivateKey,
+    priv_key: agreement::PrivateKey<A>,
 }
 
-impl Active {
+impl<A: agreement::Algorithm> Active<A> {
     /// The shared secret, by reference, so that a hybrid's key is wiped where
     /// it lies.
-    fn agree(&self, peer: &[u8]) -> Result<agreement::SharedSecret, rustls::Error> {
-        self.priv_key
-            .agree(peer)
+    ///
+    /// TLS takes only uncompressed points (RFC 8446 section 4.2.8.2, RFC 8422
+    /// section 5.1.1), where rind parses compressed and hybrid ones too.
+    fn agree(&self, peer: &[u8]) -> Result<agreement::SharedSecret<A>, rustls::Error> {
+        let uncompressed = self.group == rustls::NamedGroup::X25519 || peer.first() == Some(&4);
+        if !uncompressed {
+            return Err(rustls::PeerMisbehaved::InvalidKeyShare.into());
+        }
+        agreement::PublicKey::new(peer)
+            .and_then(|peer| self.priv_key.agree(&peer))
             .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))
     }
 
@@ -145,7 +151,7 @@ impl Active {
     }
 }
 
-impl crypto::ActiveKeyExchange for Active {
+impl<A: agreement::Algorithm> crypto::ActiveKeyExchange for Active<A> {
     fn complete(self: Box<Self>, peer: &[u8]) -> Result<crypto::SharedSecret, rustls::Error> {
         Ok(crypto::SharedSecret::from(self.agree(peer)?.as_ref()))
     }
@@ -176,27 +182,91 @@ mod tests {
 
     #[test]
     fn classical_groups() {
-        for (group, name, algorithm) in [
-            (X25519, NamedGroup::X25519, &agreement::X25519),
-            (SECP256R1, NamedGroup::secp256r1, &agreement::ECDH_P256),
-            (SECP384R1, NamedGroup::secp384r1, &agreement::ECDH_P384),
-        ] {
-            assert_eq!(group.name(), name);
-            assert_eq!(group.ffdhe_group(), None);
-            assert!(group.usable_for_version(ProtocolVersion::TLSv1_2));
-            assert!(group.usable_for_version(ProtocolVersion::TLSv1_3));
+        check_classical::<agreement::X25519>(X25519, NamedGroup::X25519);
+        check_classical::<agreement::EcdhP256>(SECP256R1, NamedGroup::secp256r1);
+        check_classical::<agreement::EcdhP384>(SECP384R1, NamedGroup::secp384r1);
+    }
 
-            // A key exchange with an invalid peer public key should fail.
-            let active = group.start().unwrap();
-            assert_eq!(active.group(), name);
-            assert!(active.complete(&[0u8]).is_err());
+    fn check_classical<A: agreement::Algorithm>(group: &dyn SupportedKxGroup, name: NamedGroup) {
+        assert_eq!(group.name(), name);
+        assert_eq!(group.ffdhe_group(), None);
+        assert!(group.usable_for_version(ProtocolVersion::TLSv1_2));
+        assert!(group.usable_for_version(ProtocolVersion::TLSv1_3));
 
-            // A key exchange with a valid peer public key should succeed.
-            let active = group.start().unwrap();
-            assert_eq!(active.ffdhe_group(), None);
-            let peer = agreement::PrivateKey::generate(algorithm).unwrap();
-            assert!(active.complete(peer.public_key().as_ref()).is_ok());
+        // A key exchange with an invalid peer public key should fail.
+        let active = group.start().unwrap();
+        assert_eq!(active.group(), name);
+        assert!(active.complete(&[0u8]).is_err());
+
+        // A key exchange with a valid peer public key should succeed.
+        let active = group.start().unwrap();
+        assert_eq!(active.ffdhe_group(), None);
+        let peer = agreement::PrivateKey::<A>::generate().unwrap();
+        assert!(active.complete(peer.public_key().as_ref()).is_ok());
+    }
+
+    /// The compressed and hybrid forms of an uncompressed point, with each
+    /// tag. The one whose parity is right names the same point, which rind
+    /// parses.
+    fn other_forms(point: &[u8]) -> [vec::Vec<u8>; 4] {
+        let x = &point[1..=point.len() / 2];
+        [2, 3, 6, 7].map(|tag| match tag {
+            2 | 3 => [&[tag], x].concat(),
+            _ => [&[tag], &point[1..]].concat(),
+        })
+    }
+
+    #[test]
+    fn nist_groups_refuse_compressed_and_hybrid_points() {
+        fn check<A: agreement::NistCurve>(
+            classical: &dyn SupportedKxGroup,
+            hybrid: &dyn SupportedKxGroup,
+        ) {
+            let invalid = rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare);
+            let key = agreement::PrivateKey::<A>::generate().unwrap();
+            let point = key.public_key().as_ref();
+            assert!(classical.start_and_complete(point).is_ok());
+
+            // A client's hybrid share, and a server's reply to it.
+            let client = hybrid.start().unwrap();
+            let client_share = client.pub_key().to_vec();
+            let server = hybrid.start_and_complete(&client_share).unwrap();
+            let (server_point, ciphertext) = server.pub_key.split_at(point.len());
+            let (client_point, encaps) = client_share.split_at(point.len());
+
+            let forms = other_forms(point);
+            let parsed = forms
+                .iter()
+                .filter(|form| agreement::PublicKey::<A>::new(form).is_ok());
+            // Both compressed forms, and the hybrid one of the right parity.
+            assert_eq!(parsed.count(), 3);
+            for form in &forms {
+                assert_eq!(
+                    classical.start_and_complete(form).err(),
+                    Some(invalid.clone())
+                );
+                let active = classical.start().unwrap();
+                assert_eq!(active.complete(form).err(), Some(invalid.clone()));
+                let active = hybrid.start().unwrap();
+                let component = active.complete_hybrid_component(form);
+                assert_eq!(component.err(), Some(invalid.clone()));
+            }
+            for form in other_forms(client_point) {
+                let share = [&form, encaps].concat();
+                assert_eq!(
+                    hybrid.start_and_complete(&share).err(),
+                    Some(invalid.clone())
+                );
+            }
+            for form in other_forms(server_point) {
+                let share = [&form, ciphertext].concat();
+                let active = hybrid.start().unwrap();
+                assert_eq!(active.complete(&share).err(), Some(invalid.clone()));
+            }
+            assert!(client.complete(&server.pub_key).is_ok());
         }
+        check::<agreement::EcdhP256>(SECP256R1, SECP256R1MLKEM768);
+        check::<agreement::EcdhP384>(SECP384R1, SECP384R1MLKEM1024);
     }
 
     #[test]

@@ -6,7 +6,6 @@ use crate::{error, rand};
 
 /// A key agreement algorithm, chosen by one of this module's statics.
 pub struct Algorithm {
-    rind: &'static rind::agreement::Algorithm,
     curve: CurveId,
 }
 
@@ -35,25 +34,97 @@ impl Eq for Algorithm {}
 
 /// X25519 (RFC 7748).
 pub static X25519: Algorithm = Algorithm {
-    rind: &rind::agreement::X25519,
     curve: CurveId::Curve25519,
 };
 
 /// ECDH on P-256, with uncompressed public keys.
 pub static ECDH_P256: Algorithm = Algorithm {
-    rind: &rind::agreement::ECDH_P256,
     curve: CurveId::P256,
 };
 
 /// ECDH on P-384, with uncompressed public keys.
 pub static ECDH_P384: Algorithm = Algorithm {
-    rind: &rind::agreement::ECDH_P384,
     curve: CurveId::P384,
 };
 
+/// One type of [`rind::agreement`], `$key`, for each [`CurveId`].
+macro_rules! per_curve {
+    ($(#[$meta:meta])* enum $name:ident of $key:ident) => {
+        $(#[$meta])*
+        enum $name {
+            Curve25519(rind::agreement::$key<rind::agreement::X25519>),
+            P256(rind::agreement::$key<rind::agreement::EcdhP256>),
+            P384(rind::agreement::$key<rind::agreement::EcdhP384>),
+        }
+    };
+}
+
+per_curve! {
+    enum Private of PrivateKey
+}
+
+per_curve! {
+    #[derive(Clone)]
+    enum Public of PublicKey
+}
+
+impl Private {
+    fn generate(curve: CurveId) -> Result<Self, rind::Error> {
+        use rind::agreement::PrivateKey;
+
+        match curve {
+            CurveId::Curve25519 => PrivateKey::generate().map(Self::Curve25519),
+            CurveId::P256 => PrivateKey::generate().map(Self::P256),
+            CurveId::P384 => PrivateKey::generate().map(Self::P384),
+        }
+    }
+
+    fn public_key(&self) -> Public {
+        match self {
+            Self::Curve25519(key) => Public::Curve25519(key.public_key().clone()),
+            Self::P256(key) => Public::P256(key.public_key().clone()),
+            Self::P384(key) => Public::P384(key.public_key().clone()),
+        }
+    }
+
+    /// Agrees with the peer's encoded key and returns `kdf` of the secret.
+    fn agree<R>(&self, peer: &[u8], kdf: impl FnOnce(&[u8]) -> R) -> Result<R, error::Unspecified> {
+        use rind::agreement::{Algorithm, PrivateKey, PublicKey};
+
+        fn agree<A: Algorithm, R>(
+            key: &PrivateKey<A>,
+            peer: &[u8],
+            kdf: impl FnOnce(&[u8]) -> R,
+        ) -> Result<R, error::Unspecified> {
+            let secret = PublicKey::new(peer).and_then(|peer| key.agree(&peer));
+            Ok(kdf(secret.map_err(|_| error::Unspecified)?.as_ref()))
+        }
+
+        // ring takes only an uncompressed point, where rind also parses
+        // compressed and hybrid ones.
+        let uncompressed = peer.first() == Some(&4);
+        match self {
+            Self::Curve25519(key) => agree(key, peer, kdf),
+            Self::P256(key) if uncompressed => agree(key, peer, kdf),
+            Self::P384(key) if uncompressed => agree(key, peer, kdf),
+            Self::P256(_) | Self::P384(_) => Err(error::Unspecified),
+        }
+    }
+}
+
+impl AsRef<[u8]> for Public {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Curve25519(key) => key.as_ref(),
+            Self::P256(key) => key.as_ref(),
+            Self::P384(key) => key.as_ref(),
+        }
+    }
+}
+
 /// A private key used for one key agreement; wiped on drop.
 pub struct EphemeralPrivateKey {
-    key: rind::agreement::PrivateKey,
+    key: Private,
     algorithm: &'static Algorithm,
 }
 
@@ -68,7 +139,7 @@ impl EphemeralPrivateKey {
     ) -> Result<Self, error::Unspecified> {
         let _ = rng;
         Ok(Self {
-            key: rind::agreement::PrivateKey::generate(alg.rind).map_err(|_| error::Unspecified)?,
+            key: Private::generate(alg.curve).map_err(|_| error::Unspecified)?,
             algorithm: alg,
         })
     }
@@ -76,7 +147,7 @@ impl EphemeralPrivateKey {
     /// Returns the public key to send to the peer.
     pub fn compute_public_key(&self) -> Result<PublicKey, error::Unspecified> {
         Ok(PublicKey {
-            bytes: self.key.public_key().clone(),
+            bytes: self.key.public_key(),
             algorithm: self.algorithm,
         })
     }
@@ -98,7 +169,7 @@ impl fmt::Debug for EphemeralPrivateKey {
 /// Our public key: 32 bytes for X25519, or an uncompressed point.
 #[derive(Clone)]
 pub struct PublicKey {
-    bytes: rind::agreement::PublicKey,
+    bytes: Public,
     algorithm: &'static Algorithm,
 }
 
@@ -175,9 +246,5 @@ pub fn agree_ephemeral<B: AsRef<[u8]>, R>(
     if peer_public_key.algorithm != my_private_key.algorithm {
         return Err(error::Unspecified);
     }
-    let secret = my_private_key
-        .key
-        .agree(peer_public_key.as_ref())
-        .map_err(|_| error::Unspecified)?;
-    Ok(kdf(secret.as_ref()))
+    my_private_key.key.agree(peer_public_key.as_ref(), kdf)
 }
