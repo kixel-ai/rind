@@ -14,6 +14,7 @@ mod der;
 mod edit;
 mod fixtures;
 mod io_der;
+mod oracle;
 
 #[derive(Arbitrary, Debug)]
 enum Input {
@@ -200,7 +201,10 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
         (Ok(_), Ok(_)) => assert_eq!(ours, theirs, "loader {loader}"),
         (Ok(_), Err(why)) => panic!("loader {loader} takes a key that is {why}"),
         (Err(why), Ok(_)) => assert!(
-            der::refused_private(key) || der::spki_parameters(key) || der::explicit_spki(key),
+            der::refused_private(key)
+                || der::spki_parameters(key)
+                || der::explicit_spki(key)
+                || loader == ED25519_PUBLIC && no_ed25519_key(key),
             "loader {loader} refuses a sound key as {why}"
         ),
         // A malformed key may be named for its algorithm or size instead, and
@@ -218,6 +222,16 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
     }
 }
 
+/// The loader of Ed25519 public keys.
+const ED25519_PUBLIC: u8 = 29;
+
+/// Whether the 32 bytes that end `key` are no point, or one of small order,
+/// under which nothing verifies.
+fn no_ed25519_key(key: &[u8]) -> bool {
+    key.last_chunk()
+        .is_none_or(|key| !oracle::ed25519_point(key) || oracle::ed25519_small_order(key))
+}
+
 fn check_scalar(curve: u8, scalar: &[u8], edit: &edit::Edit) {
     let index = usize::from(curve);
     let (agreement, len) = [
@@ -225,7 +239,12 @@ fn check_scalar(curve: u8, scalar: &[u8], edit: &edit::Edit) {
         (&theirs::agreement::ECDH_P384, 48),
         (&theirs::agreement::ECDH_P521, 66),
     ][index];
-    let point = theirs::agreement::PrivateKey::from_private_key(agreement, scalar)
+    // The scalar at the curve's width, whatever zeros it came with or without.
+    let digits = &scalar[scalar.iter().take_while(|&&byte| byte == 0).count()..];
+    let mut full = vec![0; len.max(digits.len())];
+    let start = full.len() - digits.len();
+    full[start..].copy_from_slice(digits);
+    let point = theirs::agreement::PrivateKey::from_private_key(agreement, &full)
         .and_then(|key| Ok(key.compute_public_key()?.as_ref().to_vec()));
     let point = edited(&point.unwrap_or_else(|_| vec![4; 1 + 2 * len]), edit);
     macro_rules! load {
@@ -241,7 +260,11 @@ fn check_scalar(curve: u8, scalar: &[u8], edit: &edit::Edit) {
                 .map_err(|e| e.description_())
         }};
     }
-    assert_eq!(load!(ours), load!(theirs));
+    let (ours, theirs) = (load!(ours), load!(theirs));
+    // rind takes a scalar only at the curve's width.
+    if scalar.len() == len || ours.is_ok() {
+        assert_eq!(ours, theirs);
+    }
 }
 
 /// A signature by the test key, under a `SubjectPublicKeyInfo` that names

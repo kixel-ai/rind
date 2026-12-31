@@ -12,7 +12,7 @@ Fix confirmed resource-bounding/ordering bugs and README gaps across `rind-objec
    - `rind-ring` vs `ring 0.17`: RSA PKCS#8 OIDs (`rind-ring/src/rsa.rs:19-24` accepting `id-RSAES-OAEP` / `id-ea-rsa` where `ring` accepts only `rsaEncryption`, coordinating with [PR #3171](https://github.com/kixel-ai/rind/pull/3171)) and `open_in_place_separate_tag` / `open_within` failure-zeroing slice range when `start > 0` (`rind-ring/src/aead.rs:274-282`).
    - `rind-aws-lc-rs` vs `aws-lc-rs 1.20`: `EcdsaKeyPair::from_private_key_and_public_key` error classification on matching non-fixed-width scalars (`rind-aws-lc-rs/src/signature.rs:880-890`), `PssOnly::new` modulus-range error classification on `id-RSASSA-PSS` SPKIs (`rind-aws-lc-rs/src/rsa/pss.rs:52-54`), and `open_within` failure-zeroing slice range when `start > 0` (`rind-aws-lc-rs/src/aead.rs:417-423`).
 
-Non-goals: introducing a shared published adapter-helper crate (adapters stay independent per crates.io semver/supply-chain policy), changing behavior already verified to match upstream (`rind-rcgen`'s `TryFrom<&PrivatePkcs8KeyDer>` and `pem::decode`, `rind-ring`'s `EcdsaKeyPair::from_pkcs8` missing-public-key and `pkcs8_v1_only` error ordering, `io::der::small_nonnegative_integer`, `Counter32/64::advance`, `TlsAesGcm::extract_keys`, `rind-dimpl/src/spki.rs`), or adding new fuzz targets (owned by [expand-adapter-and-primitive-fuzz-coverage](/quest/m4/expand-adapter-and-primitive-fuzz-coverage.md)).
+Non-goals: introducing a shared published adapter-helper crate (adapters stay independent per crates.io semver/supply-chain policy), changing behavior already verified to match upstream (`rind-rcgen`'s `TryFrom<&PrivatePkcs8KeyDer>` and `pem::decode`, `rind-ring`'s `EcdsaKeyPair::from_pkcs8` missing-public-key and `pkcs8_v1_only` error ordering, `io::der::small_nonnegative_integer`, `Counter32/64::advance`, `TlsAesGcm::extract_keys`, `rind-dimpl/src/spki.rs`), or adding new fuzz targets (owned by `expand-adapter-and-primitive-fuzz-coverage`).
 
 ## Plan
 
@@ -36,5 +36,4 @@ Implementation steps:
 
 ## Related
 
-- [Expand adapter differential fuzzing and close primitive fuzz coverage gaps](/quest/m4/expand-adapter-and-primitive-fuzz-coverage.md) - adds continuous differential fuzzing for adapter parsers
 - [Harden rind::rsa 2048-bit key floors and id-RSAES-OAEP OID separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - settles `id-RSAES-OAEP` OID handling in `rind` core

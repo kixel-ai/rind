@@ -403,7 +403,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
-  upstream's aws-lc-rs provider. The other adapters have none.
+  upstream's aws-lc-rs provider. Those for rind-ring, rind-aws-lc-rs,
+  rind-rcgen, rind-object-store, and rind-jsonwebtoken load the same keys, in
+  DER, PEM, and components, through each adapter and its upstream, and compare
+  what they refuse, sign, and verify.
 
 ## Where the checks are thinnest
 

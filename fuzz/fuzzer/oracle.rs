@@ -25,3 +25,8 @@ pub(crate) fn ed25519_small_order(key: &[u8; 32]) -> bool {
         .decode(key)
         .is_some_and(|point| curve.mul(&8u32.into(), &point) == reference::Edwards::identity())
 }
+
+/// Whether `key` decodes to an Ed25519 point.
+pub(crate) fn ed25519_point(key: &[u8; 32]) -> bool {
+    reference::edwards25519().decode(key).is_some()
+}
