@@ -26,8 +26,8 @@ theorem key_bytes (alg : Algorithm) (key : List (BitVec 8)) (h : key.length = 4 
 variable {alg : Algorithm} {key : List (BitVec 8)} {cap : Nat} {g : mid.aes_gcm.AesGcm}
 
 /-- The nonce and count of GCM's first counter block, under an IV of any length. -/
-theorem initial_counter_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g))
+theorem initial_counter_spec {fused} (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
+      (mid.aes_gcm.AesGcm.ghash g) fused)
     (iv : Slice U8) (hiv : iv.length < 2 ^ 61) (hcap : iv.length < cap) :
     mid.gcm_sealer.initial_counter g iv ⦃ r =>
       counterQ r.1 r.2.val =
@@ -67,8 +67,8 @@ theorem initial_counter_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (
     interval_cases i <;> rfl
 
 /-- The last block's hash under the first counter block's keystream. -/
-theorem masked_tag_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g))
+theorem masked_tag_spec {fused} (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
+      (mid.aes_gcm.AesGcm.ghash g) fused)
     (nonce : Std.Array U8 12#usize) (first : U32) (xi : Block) (aad_len len : Usize) (d : Spec) (c : Bytes)
     (hd : d.alg = alg ∧ d.key = key) (hx : poly xi = digest d c) (ha : aad_len.val = d.aad.length)
     (hl : len.val = c.length) (hc : c.length < 2 ^ 61) :
@@ -103,8 +103,8 @@ theorem masked_tag_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.a
 
 /-- `message_ctr` is GCTR from the block after the first, by whichever method
 `iv` calls for. -/
-theorem message_ctr_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g))
+theorem message_ctr_spec {fused} (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
+      (mid.aes_gcm.AesGcm.ghash g) fused)
     (iv : Slice U8) (nonce : Std.Array U8 12#usize) (first : U32) (inout : Slice U8) (hin : inout.length < cap) :
     mid.gcm_sealer.message_ctr g iv nonce first inout ⦃ out =>
       out.val.map (·.bv) = gctrEncrypt (counterQ nonce (core.num.U32.wrapping_add first 1#u32).val)
@@ -118,8 +118,8 @@ theorem message_ctr_spec (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.
 /-- `seal_parts` refuses what `check_gcm_iv` and `check_lengths` do, leaving
 the buffers as they were, and otherwise is AES-GCM of the parts' concatenation. -/
 theorem seal_parts_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g))
+    {fused} (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
+      (mid.aes_gcm.AesGcm.ghash g) fused)
     (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag_out : Slice U8) (htl : tag_out.length ≤ 16)
     (hiv : iv.length < 2 ^ 61 → iv.length < cap) (haad : (joined aad).length < 2 ^ 61 → (joined aad).length < cap)
     (hin : inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) :
@@ -195,8 +195,8 @@ and otherwise succeeds exactly when `tag` is the first bytes of AES-GCM's,
 leaving the plaintext in place, and otherwise fails, leaving zeros. -/
 theorem open_parts_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
-    (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g))
+    {fused} (W : Whole alg key cap (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
+      (mid.aes_gcm.AesGcm.ghash g) fused)
     (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag : Slice U8) (htl : tag.length ≤ 16)
     (hiv : iv.length < 2 ^ 61 → iv.length < cap) (haad : (joined aad).length < 2 ^ 61 → (joined aad).length < cap)
     (hin : inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) :

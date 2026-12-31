@@ -306,6 +306,7 @@ fn trace_avx512(key_len: usize) {
     };
     avx512.zen5 = true;
     traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
+    traced_seal_blocks(&mut rng, &key, &table, 512 + 64);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
@@ -321,6 +322,7 @@ fn ct_sde_aes_gcm_vaes_avx2() {
         assert!(matches!(table, GhashTable::VaesAvx2(..)), "VAES-AVX2");
         trace_short(&mut rng, &key, &table);
         traced_seal_open(&mut rng, &key, &table, len, 300);
+        traced_seal_blocks(&mut rng, &key, &table, len - 8);
     }
 }
 
@@ -355,4 +357,13 @@ fn traced_seal_open(rng: &mut Rng, key: &AesKey, table: &GhashTable, len: usize,
     let mut msg = bytes(rng, len);
     let tag = ct_sde::traced(|| seal(key, table, &nonce, &aad, &mut msg));
     ct_sde::traced(|| open(key, table, &nonce, &aad, &mut msg, &tag));
+}
+
+/// Seals secret whole blocks of a longer message into a secret GHASH state.
+fn traced_seal_blocks(rng: &mut Rng, key: &AesKey, table: &GhashTable, len: usize) {
+    let nonce = bytes(rng, 12).try_into().unwrap();
+    let mut xi = bytes(rng, 16).try_into().unwrap();
+    let mut blocks = bytes(rng, len);
+    let taken = ct_sde::traced(|| seal_blocks(key, table, &nonce, 2, &mut xi, &mut blocks));
+    assert!(taken, "a stitched kernel");
 }

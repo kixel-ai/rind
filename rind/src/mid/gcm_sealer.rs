@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! AES-GCM from separate AES-CTR and GHASH passes, for what the one-shot
-//! kernels cannot take: a message sealed in pieces, since they finish the tag
-//! in the same call, and the proven ones cannot stop part way without voiding
-//! their proofs; and associated data in several parts, since they read it from
-//! one slice, and joining the parts would allocate.
+//! AES-GCM for what the one-shot functions cannot take, since they finish the
+//! tag in the same call: a message sealed in pieces, and associated data in
+//! several parts, which they read from one slice, and joining the parts would
+//! allocate. A piece's whole blocks go through the one-shot path's stitched
+//! kernel, where the CPU has one that takes them, and the rest through separate
+//! AES-CTR and GHASH passes.
 
 use super::aes::{check_gcm_iv, check_gcm_lengths};
 use super::aes_gcm::AesGcm;
@@ -420,8 +421,8 @@ fn xor_saved_block(input: &mut [u8], block: &mut [u8; 16], offset: usize) {
     }
 }
 
-/// Encrypts and hashes whole blocks a bounded chunk at a time, and returns
-/// the next counter.
+/// Encrypts and hashes whole blocks, in one pass or a bounded chunk at a time,
+/// and returns the next counter.
 #[inline(always)]
 #[expect(
     clippy::indexing_slicing,
@@ -435,6 +436,9 @@ fn crypt_blocks(
     xi: &mut [u8; 16],
     blocks: &mut [u8],
 ) -> u32 {
+    if key.seal_blocks(nonce, counter, xi, blocks) {
+        return counter.wrapping_add((blocks.len() / 16) as u32);
+    }
     let mut done = 0;
     while done < blocks.len() {
         let n = (blocks.len() - done).min(16 * CHUNK_BLOCKS);

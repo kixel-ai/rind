@@ -10,7 +10,7 @@ Non-goals: ChaCha20-Poly1305, x86_64 without VAES, and messages below the crosso
 
 ## Plan
 
-- `Sealer` seals the two buffers in place, but encrypts and authenticates in separate passes. Calling it here instead of joining was measured on a Zen 3+ laptop, with a one-byte `extra_in`:
+- `Sealer` seals the two buffers in place, and since it runs the stitched kernels it may be fast enough to call here. While it encrypted and authenticated in separate passes, calling it instead of joining was measured on a Zen 3+ laptop, with a one-byte `extra_in`:
 
   | `in_out` | AES-128-GCM | AES-256-GCM | ChaCha20-Poly1305 |
   |---|---|---|---|
@@ -18,9 +18,5 @@ Non-goals: ChaCha20-Poly1305, x86_64 without VAES, and messages below the crosso
   | 1350 B | +52% | +53% | +35% |
   | 16 KiB | +51% | +46% | +21% |
 
-- Once the required quest lands, time the two again, and seal through `Sealer` only where it is no slower. If that is nowhere, delete this quest.
+- Time the two again, and seal through `Sealer` only where it is no slower. If that is nowhere, delete this quest.
 - Keep the length check that runs before anything is written. The differential, ctgrind and TLS record tests already cover the call.
-
-## Required
-
-- [Route GcmSealer through the existing stitched VAES and AArch64 PMULL kernels](/quest/m5/speed/gcm-sealer-stitched-kernels.md) - makes `Sealer` fast enough to call here

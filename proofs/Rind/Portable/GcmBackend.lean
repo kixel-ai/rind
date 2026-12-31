@@ -61,10 +61,12 @@ private theorem ghash_whole {d : gcm.Spec} {g : mid.aes_gcm.AesGcm} (hg : GcmRea
   rw [gcm.hash_blocks]
   exact hr
 
-/-- Both translated methods meet the steps' contract on whichever tier the key runs. -/
+/-- The translated methods meet the steps' contract on whichever tier the key runs. -/
 theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : SealerReady d.alg d.key g) :
-    gcm.Correct d (2 ^ 61) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g) := by
-  refine ⟨by decide, fun m c input hc _ => ?_, fun xi blocks _ _ => ?_⟩
+    gcm.Correct d (2 ^ 61) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce) := by
+  refine ⟨by decide, fun m c input hc _ => ?_, fun xi blocks _ _ => ?_,
+    fun m c xi blocks _ _ _ => by simp [mid.aes_gcm.AesGcm.seal_blocks]⟩
   · apply WP.spec_mono (ctr_spec hg d.nonce c input)
     rintro out ⟨hl, hb⟩
     refine ⟨hl, fun i hi => ?_⟩
@@ -85,7 +87,7 @@ private theorem ctr_whole {alg : Algorithm} {key : List (BitVec 8)} {g : mid.aes
 /-- The methods over a whole message, from any nonce and counter. -/
 theorem sealer_whole (alg : Algorithm) (key : List (BitVec 8)) (g : mid.aes_gcm.AesGcm) (hs : SealerReady alg key g) :
     gcm.Whole alg key (2 ^ 61) (mid.aes_gcm.AesGcm.ctr g) (mid.aes_gcm.AesGcm.ctr_from_secret g)
-      (mid.aes_gcm.AesGcm.ghash g) where
+      (mid.aes_gcm.AesGcm.ghash g) (mid.aes_gcm.AesGcm.seal_blocks g) where
   steps nonce aad := sealer_methods ⟨alg, key, nonce, aad⟩ g hs
   ctr nonce c input _ := ctr_whole hs nonce c input
   secret nonce c input _ := by
