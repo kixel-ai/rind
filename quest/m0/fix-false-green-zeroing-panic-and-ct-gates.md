@@ -20,7 +20,7 @@ Fix confirmed false-green bugs and blind spots in `rind`'s automated zeroing, pa
    - **`admin/ct-sde:193-204`:** Check child exit status and stream completeness on planted-leak tests so a crash/panic on one seed cannot false-green as a detected leak (matching `admin/ct-qemu:143-153`).
    - **`rind/src/mid/vartime_instances.rs` & `admin/ct-vartime` & `admin/ctgrind.supp`:** Instantiate missing generic public types in `vartime_instances.rs` (`AesCtr<Aes256, 32>`, `aead::Key`, `aead::Sealer`, `aead::gcm::Key`, `aead::quic::HeaderProtectionKey`, `kem::*`, `ml_dsa::*`), extend MCDT scanning to `x86_64+portable` and `i686` (or mechanically verify `Entry` coverage), and scope `rind-rcgen-pem-whitespace-strip` in `admin/ctgrind.supp:88-93` to `*10rind_rcgen3pem*`.
 
-Non-goals: loosening any check, requiring public ML-DSA verification caches to be wiped on drop, rewriting `admin/ct-vartime`'s Thumb-1 analyzer or consolidating `admin/`'s parsers (owned by [prune-admin-tooling](/quest/m0/scope-diet/prune-admin-tooling.md)), or fixing `prove-bytes`/`win64-stack`/`apple-bytes` (split into [harden-prove-bytes-win64-stack-and-apple-bytes](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md)).
+Non-goals: loosening any check, requiring public ML-DSA verification caches to be wiped on drop, rewriting `admin/ct-vartime`'s Thumb-1 analyzer or consolidating `admin/`'s parsers (owned by [prune-admin-tooling](/quest/m0/scope-diet/prune-admin-tooling.md)), or fixing `prove-bytes`/`win64-stack`/`apple-bytes` (split into a quest of their own).
 
 ## Plan
 
@@ -47,6 +47,5 @@ Implementation steps:
 
 ## Related
 
-- [Harden prove-bytes clobber checks, win64-stack tracking, and apple-bytes coverage](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md) - sibling verification-gate hardening quest
 - [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - downstream Lean panic-freedom guard over `#[expect]` sites
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - later consolidation of duplicated `admin/` Rust parsers
