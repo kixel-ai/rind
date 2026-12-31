@@ -37,5 +37,4 @@ Implementation steps:
 ## Related
 
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - uses `just sign-foundations` for subsequent signing batches
-- [Add end-to-end ✓ red-team mutation tests](/quest/m1/foundations/checkmark-red-team-mutation-suite.md) - exercises signature rejection end-to-end
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - back-syncs inherit the mechanical signature check automatically

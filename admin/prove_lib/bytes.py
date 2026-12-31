@@ -19,7 +19,7 @@ UPSTREAM = Path(".tmp/upstream")
 INPUTS = (
     *isa.INPUTS,
     "admin/assembly-wrapper-bindings", "admin/lean_axioms.py", "proofs/allowed-axioms.jsonl",
-    "admin/prove-bytes-test", "admin/test-hol-axioms", "admin/import-hacl", "admin/import-vg",
+    "admin/prove-bytes-test", "admin/apple-bytes-test", "admin/test-hol-axioms", "admin/red-team-test", "admin/import-hacl", "admin/import-vg",
     "admin/import-vg-models", "admin/vg-unused.toml",
     "Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src",
     "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64",
@@ -112,6 +112,7 @@ def main(options, cache=None):
     run(["cargo", "test", "--locked", "--manifest-path", "admin/wrapper-abi/Cargo.toml"])
     run(["admin/prove-bytes-test", "--smoke", DIR])
     run(["admin/apple-bytes", "check"])
+    run(["admin/apple-bytes-test", "--smoke"])
     host.release("scratch")
     host.hold("hol-axioms")
     hol_axioms.check(cache)

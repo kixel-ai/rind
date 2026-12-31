@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""Plant defects behind Rind's published ✓s, and check that each is refused.
+
+Usage: admin/red-team-test [Marks | Signatures | Snapshots | Sources]
+
+Every other self-test exercises one check on a fixture. These plant one defect
+at a time in a throwaway copy of this checkout, run the command CI runs, and
+require it to fail for that defect. So they show that a refusal reaches the ✓,
+and that no check in between accepts what the one before it would not. Where a
+defect takes a kernel replay to find, the copy's evidence is forged to say what
+an honest replay would, or, to show that the next check does not lean on the
+last, what a dishonest one could.
+
+A control in each class runs the same command without a defect. Otherwise a copy
+that is broken some other way would pass for a refusal.
+
+The `bench` task runs all of these. Defects in compiled code need the builds, so
+`admin/prove bytes` plants them, with `--smoke` of `admin/prove-bytes-test` and
+`admin/apple-bytes-test`. It also runs `admin/test-hol-axioms`, which plants the
+axioms below before the generator and changes the theorems they come from.
+`proofs/Rind/CallBoundaryTest.lean` has the calling rules that nothing can
+satisfy, which only Lean can tell.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import git_env
+import lean_dependencies
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent.parent
+
+X25519 = "proofs/Rind/Aarch64/Generated/S2nCurve25519.lean"
+KECCAK = "proofs/Rind/X86_64/Generated/S2nSha3.lean"
+# Ways a generated HOL Light axiom could claim what its theorem does not. Each
+# axiom is one a ✓ rests on.
+AXIOMS = {
+    "a dropped premise": (
+        KECCAK, "rind.x86_64.sha3_keccak_f1600_spec_generated",
+        "    (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →\n", ""),
+    "swapped operands": (
+        X25519, "rind.aarch64.curve25519_x25519_spec_generated",
+        "rfcx25519 (rind.spec.wordsNat scalar.val) (rind.spec.wordsNat point.val)",
+        "rfcx25519 (rind.spec.wordsNat point.val) (rind.spec.wordsNat scalar.val)"),
+    "a widened postcondition": (
+        X25519, "rind.aarch64.curve25519_x25519base_spec_generated",
+        "(rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ⦄",
+        "(rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ∨ True ⦄"),
+}
+# Definitions the ✓s' statements rest on, each with a change of its meaning.
+DEFINITIONS = {
+    "a transliterated spec": ("proofs/Rind/HolX25519.lean", "rind.spec.hol.A_25519", "Nat := 486662", "Nat := 486664"),
+    "a spec of Rind's own": ("proofs/Rind/Spec/Bytes.lean", "rind.spec.leNat", "Nat.ofDigits 256 (bytes", "Nat.ofDigits 255 (bytes"),
+    "a model of Rust's core": ("proofs/Rind/Core/Basic.lean", "core.slice.Slice.first", "ok s.val.head?", "ok s.val.getLast?"),
+}
+
+
+def planted(text, name, old, new):
+    """Lean's `text` with `old` made `new` in the axiom `name` alone."""
+    axiom = re.search(rf"^axiom {name.rpartition('.')[2]} .*?(?=\n\n)", text, re.M | re.S)
+    if not axiom or axiom[0].count(old) != 1:
+        raise AssertionError(f"{name} no longer holds {old!r} once, so update the defect that changes it")
+    return text.replace(axiom[0], axiom[0].replace(old, new))
+
+
+class Checkout:
+    """A copy of this checkout, its uncommitted changes included, to break."""
+
+    def __init__(self, root):
+        self.root = root
+
+    @classmethod
+    def copy(cls, root):
+        """The files Git tracks or would, with this repository's history."""
+        listed = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, text=True)
+        for name in filter(None, listed.split("\0")):
+            source, target = ROOT / name, root / name
+            if source.is_symlink() or source.is_file():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target, follow_symlinks=False)
+        git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
+        (root / ".git").write_text(f"gitdir: {git_dir}\n")
+        return cls(root)
+
+    def write(self, path, text):
+        """Replace a file, never writing through a link other copies share."""
+        file = self.root / path
+        file.unlink()
+        file.write_text(text, encoding="utf-8")
+
+    def replace(self, path, old, new):
+        text = (self.root / path).read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            raise AssertionError(f"{path} holds {old!r} {text.count(old)} times, so update the defect that changes it")
+        self.write(path, text.replace(old, new))
+
+    def run(self, *command):
+        """The status of a command in this copy, and all it printed."""
+        env = os.environ | {"GIT_OPTIONAL_LOCKS": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+        done = subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
+        return done.returncode, done.stdout, done.stderr
+
+    def python(self, code):
+        """Run `code` against this copy's own admin/ modules."""
+        status, out, err = self.run(sys.executable, "-c", f"import sys; sys.path.insert(0, 'admin')\n{code}")
+        if status:
+            raise AssertionError(err)
+        return out
+
+    def forge_evidence(self, change):
+        """Rewrite the committed replay's evidence as `change` has it, with
+        every checksum right."""
+        path = self.root / "benchmarks/lean-proofs"
+        inputs, evidence = lean_dependencies.load_summary(path)
+        inputs = change(evidence) or inputs
+        lean_dependencies.save_summary(path, inputs, evidence)
+
+    def forge_foundation(self, declaration, old, new):
+        """Forge a replay that found `declaration` changed from `old` to `new`,
+        everywhere it is recorded."""
+        def change(evidence):
+            keys = set()
+            for row in evidence.values():
+                for key, record in row.get("foundations", {}).items():
+                    if key.partition(":")[2] == declaration:
+                        assert old in record["source"]
+                        source = record["source"].replace(old, new)
+                        row["foundations"][key] = record | {"source": source, "sha256": lean_dependencies.checksum(source)}
+                        keys.add(key)
+            if not keys:
+                raise AssertionError(f"no ✓ rests on {declaration} now, so choose another")
+
+        self.forge_evidence(change)
+
+    def forge_hol_replays(self):
+        """Forge HOL Light runs that proved whatever this copy now says."""
+        self.python("""
+import hol_replays as hr
+records = {name: hr.record(hr.generated_axioms()[name]) for name in hr.json.loads(hr.RECORDS.read_text())}
+hr.RECORDS.unlink()
+hr.RECORDS.write_text(hr.dump(records))
+""")
+
+
+class Planted(unittest.TestCase):
+    scratch: Path
+    clean: Checkout
+
+    def checkout(self):
+        """A copy of its own for one defect. It links the clean copy's files,
+        never this checkout's, so nothing here can write to those."""
+        root = Path(tempfile.mkdtemp(dir=self.scratch)) / "rind"
+        shutil.copytree(self.clean.root, root, symlinks=True, copy_function=os.link)
+        self.addCleanup(shutil.rmtree, root.parent)
+        return Checkout(root)
+
+    def accepts(self, checkout, *command):
+        status, out, err = checkout.run(*command)
+        self.assertEqual(status, 0, err)
+        return out
+
+    def refuses(self, checkout, why, *command):
+        status, _, err = checkout.run(*command)
+        self.assertNotEqual(status, 0, "the defect passed")
+        self.assertRegex(err, why)
+
+
+CHECK = ("admin/bench-report", "check")
+SITE = ("admin/bench-report", "render", "--site")
+
+
+def marked(site):
+    """Rind's ✓s in the JSON the site publishes."""
+    return [e["id"] for e in json.loads(site)["verified"] if e["library"] == "rind" and e["status"] == "full"]
+
+
+class Marks(Planted):
+    """`admin/bench-report`, which decides each ✓, whoever has signed what."""
+
+    def test_control(self):
+        self.accepts(self.checkout(), *CHECK)
+
+    def test_an_axiom_that_is_not_its_theorem(self):
+        for defect, (path, name, old, new) in AXIOMS.items():
+            with self.subTest(defect):
+                checkout = self.checkout()
+                checkout.write(path, planted((checkout.root / path).read_text(), name, old, new))
+                self.refuses(checkout, rf"{re.escape(name)}, which has a stale replay record \(its statement changed\)", *CHECK)
+
+    def test_an_upstream_proof_that_no_run_checked(self):
+        checkout = self.checkout()
+        checkout.replace("thirdparty/s2n-bignum/x86/proofs/sha3_keccak_f1600.ml", "let SHA3_KECCAK_F1600_CORRECT = ",
+                         "let SHA3_KECCAK_F1600_CORRECT  = ")
+        self.refuses(checkout, r"sha3_keccak_f1600_spec_generated, which has a stale replay record \(its inputs changed\)", *CHECK)
+
+    def test_assembly_upstream_did_not_prove(self):
+        checkout = self.checkout()
+        path = "thirdparty/s2n-bignum/x86/sha3/sha3_keccak_f1600.S"
+        text = (checkout.root / path).read_text()
+        checkout.write(path, re.sub(r"\bxor\b", "or", text, count=1))
+        self.refuses(checkout, r"sha3_keccak_f1600_spec_generated, which has a stale replay record \(its inputs changed\)", *CHECK)
+
+    def test_an_axiom_no_theorem_generates(self):
+        def change(evidence):
+            evidence["rind.x86_64.sha3_family_digest"]["hol_axioms"].append("rind.x86_64.sha3_planted_spec_generated")
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        self.refuses(checkout, "reaches unknown HOL Light axiom rind.x86_64.sha3_planted_spec_generated", *CHECK)
+
+    def test_a_theorem_resting_on_an_unaudited_calling_rule(self):
+        # As a replay says of a proof that comes to use a new `*Linked` constructor.
+        def change(evidence):
+            evidence["rind.x86_64.sha3_family_digest"]["blockers"].append("Rind.X86_64.Generated.PlantedLinked")
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        self.refuses(checkout, "sha3_family_digest reaches Rind.X86_64.Generated.PlantedLinked, mark it assumed", *CHECK)
+
+    def test_an_open_assumption(self):
+        def change(evidence):
+            evidence["rind.x86_64.sha3_family_digest"]["assumes"].append({"assumption": "rind.x86_64.RunsPlanted", "by": []})
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        self.refuses(checkout, "sha3_family_digest assumes rind.x86_64.RunsPlanted, which no theorem of the entry proves", *CHECK)
+
+    def test_a_mark_its_evidence_does_not_support(self):
+        path = "benchmarks/verified/chacha.toml"
+        entries = (self.clean.root / path).read_text().split("[[verified]]")
+        entry, = (e for e in entries if 'id = "chacha20-quic-x86-64"' in e)
+        checkout = self.checkout()
+        checkout.replace(path, entry, entry.replace('status = "assumed"\n', ""))
+        self.refuses(checkout, "chacha20_mask reaches .*, mark it assumed with a note", *CHECK)
+
+    def test_a_theorem_no_replay_saw(self):
+        checkout = self.checkout()
+        checkout.replace("benchmarks/verified/hash.toml", '"rind.x86_64.sha3Family_fips202"', '"rind.x86_64.sha3Planted_fips202"')
+        self.refuses(checkout, "pins other theorems", *CHECK)
+
+    def test_edited_evidence(self):
+        checkout = self.checkout()
+        path = "benchmarks/lean-proofs/x86_64/chacha.json"
+        text = (checkout.root / path).read_text()
+        checkout.write(path, re.sub(r'"blockers": \[[^]]+\]', '"blockers": []', text, count=1))
+        self.assertNotEqual((checkout.root / path).read_text(), text)
+        self.refuses(checkout, "invalid Lean evidence", *CHECK)
+
+    def test_evidence_of_older_proofs(self):
+        checkout = self.checkout()
+        # The evidence on main may be behind already, which only a nightly replay mends.
+        digest = checkout.python("import lean_dependencies as ld; from verified import load; "
+                                 "print(ld.input_digest(ld.theorem_roots(load(ld.ROOT / 'benchmarks/verified'))))").strip()
+        checkout.forge_evidence(lambda _: digest)
+        strict = (*SITE, "--strict-lean")
+        self.assertTrue(marked(self.accepts(checkout, *strict)))
+        path = "proofs/Rind/HolX25519.lean"
+        checkout.write(path, (checkout.root / path).read_text() + "\n-- planted\n")
+        self.refuses(checkout, "stale Lean evidence", *strict)
+
+    def test_proofs_that_keep_failing_their_schedule(self):
+        checkout = self.checkout()
+        marks = marked(self.accepts(checkout, *SITE))
+        self.assertTrue(marks)
+        # Newest first, as admin/replay_status.py reads them from GitHub.
+        def status(*conclusions):
+            return checkout.python(f"""
+import json
+from replay_status import fetch
+runs = [dict(id=i, status="completed", head_sha="0" * 40, created_at=f"2026-01-{{20 - i:02}}T00:00:00Z", html_url="https://github.com",
+             run_attempt=1) for i in range({len(conclusions)})]
+def get(path):
+    if "/workflows/" in path:
+        return {{"workflow_runs": runs if "weekly.yml" in path else []}}
+    conclusion = {conclusions!r}[int(path.split("/runs/")[1].split("/")[0])]
+    return {{"total_count": 1, "jobs": [dict(name="prove / lean", conclusion=conclusion, status="completed", run_attempt=1)]}}
+print(json.dumps(fetch(get)))
+""")
+        for conclusions, expected in ((("success",), marks), (("failure", "failure", "success"), [])):
+            with self.subTest(conclusions):
+                replay = checkout.root.parent / "replay.json"
+                replay.write_text(status(*conclusions))
+                self.assertEqual(marked(self.accepts(checkout, *SITE, "--replay", str(replay))), expected)
+
+
+class Signatures(Planted):
+    """The rule that a ✓ rests only on declarations the maintainer has signed.
+    All that depends on how that rule is written is in this class."""
+
+    UNREPLAYED = "changed since the last replay"
+    UNSIGNED = "changed since its review of"
+
+    def test_control(self):
+        # The forgeries below change nothing on their own.
+        checkout = self.checkout()
+        checkout.forge_evidence(lambda _: None)
+        checkout.forge_hol_replays()
+        self.accepts(checkout, *CHECK)
+
+    def test_an_edited_definition(self):
+        for defect, (path, name, old, new) in DEFINITIONS.items():
+            with self.subTest(defect):
+                checkout = self.checkout()
+                checkout.replace(path, old, new)
+                self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
+                # A replay of it leaves only the signature to refuse it.
+                checkout.forge_foundation(name, old, new)
+                self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
+
+    def test_an_axiom_whose_every_record_agrees(self):
+        for defect, (path, name, old, new) in AXIOMS.items():
+            with self.subTest(defect):
+                checkout = self.checkout()
+                checkout.write(path, planted((checkout.root / path).read_text(), name, old, new))
+                checkout.forge_hol_replays()
+                self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
+                checkout.forge_foundation(name, old, new)
+                self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
+
+    def test_an_unsigned_definition(self):
+        def change(evidence):
+            row = evidence["rind.x86_64.sha3_family_digest"]["foundations"]
+            row["Rind.Core.Basic:core.planted"] = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": source}
+        source = "def core.planted : Nat := 0"
+        checkout = self.checkout()
+        path = "proofs/Rind/Core/Basic.lean"
+        checkout.write(path, f"{(checkout.root / path).read_text()}\n{source}\n")
+        checkout.forge_evidence(change)
+        self.refuses(checkout, "Rind.Core.Basic:core.planted has no review", *CHECK)
+
+    def test_rust_a_signed_axiom_no_longer_describes(self):
+        checkout = self.checkout()
+        path = "rind/src/low/x86_64/sha3_keccak_f1600.rs"
+        text = (checkout.root / path).read_text()
+        changed = text.replace('Q!("    not ', 'Q!("    neg ', 1)
+        self.assertNotEqual(changed, text)
+        checkout.write(path, changed)
+        self.refuses(checkout, "sha3_keccak_f1600_spec_generated speaks for Rust that changed since the last replay", *CHECK)
+
+
+class Snapshots(Planted):
+    """`admin/hol-axioms rind-snapshot`, which holds the statements that Rind's
+    own HOL Light proofs print to the ones its axioms are generated from."""
+
+    def compare(self, checkout):
+        out = checkout.root.parent / "hol-light"
+        run = out / "x86_64-run/all"
+        run.mkdir(parents=True, exist_ok=True)
+        committed = "proofs/hol-light/x86_64/statements.json"
+        # What the proofs print is what this checkout has committed.
+        (run / "statements.json").write_bytes((self.clean.root / committed).read_bytes())
+        (out / "x86_64-units.txt").write_text(" ".join(["all", *(p.stem for p in (checkout.root / "proofs/hol-light/x86_64").glob("*.ml"))]) + "\n")
+        return "admin/hol-axioms", "rind-snapshot", str(out), "x86_64", "all"
+
+    def test_control(self):
+        checkout = self.checkout()
+        self.accepts(checkout, *self.compare(checkout))
+
+    def test_a_statement_that_is_not_the_theorem(self):
+        checkout = self.checkout()
+        path = "proofs/hol-light/x86_64/statements.json"
+        text = (checkout.root / path).read_text()
+        changed = re.sub(r"\b64\b", "65", text, count=1)
+        self.assertNotEqual(changed, text)
+        checkout.write(path, changed)
+        self.refuses(checkout, "statements.json differs from the proven statements", *self.compare(checkout))
+
+
+class Sources(Planted):
+    """`admin/ledger check`, which reads every proof without building one."""
+
+    CHECK = ("admin/ledger", "check")
+    PROOF = "proofs/Rind/HolX25519.lean"
+
+    def plant(self, text, why):
+        checkout = self.checkout()
+        end = "\nend rind.spec.hol\n"
+        checkout.replace(self.PROOF, end, f"\n{text}\n{end}")
+        self.refuses(checkout, why, *self.CHECK)
+
+    def test_control(self):
+        self.accepts(self.checkout(), *self.CHECK)
+
+    def test_an_axiom_of_no_group(self):
+        self.plant("axiom planted : A_25519 = 0", "HolX25519")
+
+    def test_an_unfinished_proof(self):
+        self.plant("theorem planted : A_25519 = 0 := by sorry", "sorry")
+
+    def test_a_proof_by_the_compiler(self):
+        self.plant("theorem planted : A_25519 = 486662 := by native_decide", "native_decide")
+
+    def test_an_axiom_the_kernel_replay_would_not_expect(self):
+        checkout = self.checkout()
+        path = "proofs/allowed-axioms.jsonl"
+        lines = (checkout.root / path).read_text().splitlines()
+        checkout.write(path, "\n".join(sorted([*lines, lines[-1]])) + "\n")
+        self.refuses(checkout, "allowed-axioms.jsonl", *self.CHECK)
+
+
+def main():
+    classes = {c.__name__: c for c in Planted.__subclasses__()}
+    names = sys.argv[1:] or list(classes)
+    if not set(names) <= classes.keys():
+        sys.exit(__doc__.split("\n\n")[1])
+    git_env.clear()
+
+    def run(test):
+        result = unittest.TestResult()
+        test.run(result)
+        return result
+
+    with tempfile.TemporaryDirectory(prefix="rind-red-team-") as scratch:
+        Planted.scratch = Path(scratch)
+        Planted.clean = Checkout.copy(Planted.scratch / "clean")
+        tests = [test for name in names for test in unittest.defaultTestLoader.loadTestsFromTestCase(classes[name])]
+        # Each test waits on commands in a checkout of its own.
+        with ThreadPoolExecutor(min(4, os.process_cpu_count())) as pool:
+            results = list(pool.map(run, tests))
+    failures = [f for r in results for f in (*r.failures, *r.errors)]
+    for test, trace in failures:
+        print(f"{test}\n{trace}", file=sys.stderr)
+    if failures or not tests:
+        sys.exit(f"admin/red-team-test: {len(failures)} of {len(tests)} tests failed")
+    print(f"admin/red-team-test: {len(tests)} tests pass")
+
+
+if __name__ == "__main__":
+    main()

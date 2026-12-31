@@ -19,6 +19,7 @@ import importlib.util
 import json
 import multiprocessing
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -845,6 +846,13 @@ def main():
             found = ha.differences(files, ha.committed())
         if renamed_axiom == text or found == []:
             bad = failed(f"an edited {rel} passed the comparison")
+    # So does each defect that `admin/red-team-test` plants under a ✓.
+    red_team = runpy.run_path(os.path.join(ROOT, "admin", "red-team-test"))
+    for defect, (path, name, old, new) in red_team["AXIOMS"].items():
+        rel = path.removeprefix("proofs/Rind/")
+        edited_file = red_team["planted"](files[rel], name, old, new)
+        if not ha.differences(files, ha.committed() | {rel: edited_file}):
+            bad = failed(f"{name} with {defect} passed the comparison")
     if ha.differences(files, ha.committed()):
         bad = failed("the committed generated files fail the comparison")
     if bad:
