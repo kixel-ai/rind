@@ -1,7 +1,7 @@
 triple = "x86_64-unknown-linux-gnu"
 
-# The quote-checked composed GCM model calls translated block operations
-# and CTR. AesOps sits below that model and Aes above it.
+# AesOps sits below the quote-checked GCM models, whose types and `Ghash` it
+# translates, and Aes above them.
 [groups.x86_aes]
 args = [
     "--include crate::low::x86_64::aes",
@@ -276,7 +276,6 @@ args = [
     "--opaque crate::low::x86_64::aes::RoundKeys512",
     "x86_ghash",
     "--include crate::low::x86_64::aes_gcm",
-    "--opaque crate::low::x86_64::aes_gcm::composed",
     "--opaque crate::low::x86_64::aes_gcm::_cipher_avx512",
     "--opaque crate::low::x86_64::aes_gcm::Counter512",
 ]

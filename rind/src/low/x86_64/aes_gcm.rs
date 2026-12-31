@@ -259,9 +259,13 @@ fn cipher<const ENC: bool>(
 /// take turns over 3 KB at a time, as aws-lc's `GHASH_CHUNK`, which stays in
 /// L1 and spreads each routine's setup.
 #[expect(
-    clippy::arithmetic_side_effects,
+    clippy::needless_range_loop,
+    reason = "Aeneas translates no loop that writes through an iterator"
+)]
+#[expect(
     clippy::unwrap_used,
-    reason = "the 16-byte counter splits into 12 and 4 bytes, and a group holds at most 24 chunks, so 8 * 24 fits in u32"
+    clippy::indexing_slicing,
+    reason = "the 16-byte counter splits into 12 and 4 bytes, and i < groups.len()"
 )]
 fn composed<const ENC: bool>(
     key: &AesKey,
@@ -277,16 +281,17 @@ fn composed<const ENC: bool>(
     // The first counter block encrypts the tag.
     let mut ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
 
-    let (chunks, remainder) = cipher_inout.as_chunks_mut::<128>();
-    for group in chunks.chunks_mut(24) {
+    let (groups, remainder) = cipher_inout.as_chunks_mut::<3072>();
+    for i in 0..groups.len() {
         if !ENC {
-            ghash.add(group.as_flattened());
+            ghash.add(&groups[i]);
         }
-        aes_ctr::apply(key, nonce, ctr, group.as_flattened_mut());
+        aes_ctr::apply(key, nonce, ctr, &mut groups[i]);
         if ENC {
-            ghash.add(group.as_flattened());
+            ghash.add(&groups[i]);
         }
-        ctr = ctr.wrapping_add(8 * group.len() as u32);
+        // The blocks in a group.
+        ctr = ctr.wrapping_add(192);
     }
 
     if !ENC {
