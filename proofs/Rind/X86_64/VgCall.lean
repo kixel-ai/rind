@@ -43,32 +43,33 @@ variable {α β : Type} [Layout β] {rust : Aeneas.Std.Result α} {code : Prog i
 /-- `s` with the permissions that VG's contracts name: no write to the return address. -/
 def narrow (d : CallDesc β) (gpr : Reg → Addr) (s : State) : State := s.withRegions s.rd (refMuts d.args gpr)
 
-/-- `t` is the state that a description reads: `s`, but maybe for `rax`. -/
+/-- `t` is the state that a description reads: `s`, but maybe for the registers that stand for pushed words. -/
 structure Views (s t : State) : Prop where
-  gpr : ∀ r ≠ .rax, t.gpr r = s.gpr r
+  rsp : t.gpr .rsp = s.gpr .rsp
   rest : (t.rd, t.wr, t.mem, t.mxcsr) = (s.rd, s.wr, s.mem, s.mxcsr)
 
-theorem Views.same {s : State} : Views s s := ⟨fun _ _ => rfl, rfl⟩
-theorem Views.seventh {s : State} : Views s (withSeventh s) :=
-  ⟨fun r hr => by simp [withSeventh, State.setReg, hr], rfl⟩
+theorem Views.same {s : State} : Views s s := ⟨rfl, rfl⟩
+theorem Views.pushed {s : State} {ptrs : List (Reg × Nat)} (ok : (.rsp :: ptrs.map (·.1)).Nodup) :
+    Views s (standIn ptrs s) := by
+  refine ⟨?_, rfl⟩
+  have : ptrs.lookup .rsp = none := List.lookup_eq_none_iff.mpr fun p hp => by
+    simpa using fun e => (List.nodup_cons.mp ok).1 (List.mem_map.mpr ⟨p, hp, Eq.symm e⟩)
+  simp [standIn, this]
 
 private theorem VgRuns.frame (run : VgRuns code d.stack pre post) {s t : State} (v : Views s t)
-    (e : Entry d (ofVg t)) (enter : pre (narrow d t.gpr s)) (clobbers : d.clobbers = volatile)
-    (vectors : d.low = true ∧ d.high = true ∧ d.masks = true) :
-    ∃ l u, Exec isa code s l (u.withRegions s.rd s.wr) ∧ Frame d (ofVg t) (ofVg u) ∧ post (narrow d t.gpr s) u := by
+    (e : Entry d (ofVg t)) (enter : pre (narrow d t.gpr s)) (clobbers : d.clobbers = volatile) :
+    ∃ l u, Exec isa code s l (u.withRegions s.rd s.wr) ∧ (∀ r ∉ d.clobbers, u.gpr r = s.gpr r) ∧
+      u.mxcsr = t.mxcsr ∧ Outside (d.owned t.gpr (t.gpr .rsp)) t.mem u.mem ∧ post (narrow d t.gpr s) u := by
   obtain ⟨-, wr, mem, mxcsr⟩ := by simpa only [Prod.mk.injEq] using v.rest
   obtain ⟨l, u, exec, ⟨saved, -, -⟩, quiet, outside, post⟩ := run _ enter
   have own : Covers (refMuts d.args t.gpr) s.wr := .of_mem fun r hr => by
     rw [← wr]; exact e.wr ▸ List.mem_append_right _ hr
   have wide := X86_64.Exec.widen (s := narrow d t.gpr s) (rd := s.rd) (wr := s.wr) exec (.append (.refl _) own) own
-  refine ⟨l, u, wide, ⟨fun r hr => ?_, by simp [ofVg, vectors], by simp [ofVg, vectors],
-    by simp [ofVg, vectors], ?_, ?_⟩, post⟩
+  refine ⟨l, u, wide, fun r hr => ?_, quiet.trans mxcsr.symm, ?_, post⟩
   · rw [clobbers] at hr
-    exact (saved r (by cases r <;> first | decide | exact absurd (by decide) hr)).trans
-      (v.gpr r fun h => hr (h ▸ by decide)).symm
-  · exact quiet.trans mxcsr.symm
+    exact saved r (by cases r <;> first | decide | exact absurd (by decide) hr)
   · change Outside (⟨t.gpr .rsp - _, _⟩ :: _) t.mem u.mem
-    rw [mem, v.gpr .rsp nofun]
+    rw [mem, v.rsp]
     exact outside
 
 /-- The result of a Rust call, from VG's contract of its code. -/
@@ -78,21 +79,26 @@ theorem CallDesc.vg_spec (call : Sound (d.vg rust code value masks)) (run : VgRu
     Aeneas.Std.WP.spec rust fun r => ∃ s u out, Entry d (ofVg s) ∧ post (narrow d s.gpr s) u ∧
       d.Returned s.gpr u.mem out ∧ r = value out ⟨(u.gpr .rax).setWidth 32⟩ := by
   refine call _ fun s e => ?_
-  obtain ⟨l, u, exec, frame, post⟩ := run.frame .same e (enter s e) clobbers ⟨vectors.1, vectors.2, masks⟩
-  exact ⟨l, _, exec, { frame with }, fun r ⟨out, returned, eq⟩ => ⟨s, u, out, e, post, returned, eq⟩⟩
+  obtain ⟨l, u, exec, saved, mxcsr, mem, post⟩ := run.frame .same e (enter s e) clobbers
+  exact ⟨l, _, exec, ⟨saved, by simp [vectors], by simp [vectors], by simp [masks], mxcsr, mem⟩,
+    fun r ⟨out, returned, eq⟩ => ⟨s, u, out, e, post, returned, eq⟩⟩
 
-/-- `CallDesc.vg_spec` for a call whose seventh argument points to a buffer. -/
-theorem CallDesc.vg7_spec {one : d.pushed.length = 1} (call : Sound (d.vg7 rust code value masks one))
+/-- `CallDesc.vg_spec` for a call that pushes pointers to buffers. -/
+theorem CallDesc.vgPushed_spec {ptrs : List (Reg × Nat)}
+    {ok : (.rsp :: ptrs.map (·.1)).Nodup ∧ (ptrs.map (·.2)).Nodup ∧ ∀ p ∈ ptrs, p.2 < d.pushed.length}
+    (call : Sound (d.vgPushed rust code ptrs value masks ok))
     (run : VgRuns code d.stack pre post)
-    (enter : ∀ s, Entry (d.push (seventh s)) (ofVg (withSeventh s)) → pre (narrow d (withSeventh s).gpr s))
+    (enter : ∀ s, Entry (d.push ptrs s) (ofVg (standIn ptrs s)) → pre (narrow d (standIn ptrs s).gpr s))
     (clobbers : d.clobbers = volatile := by rfl) (vectors : d.low = true ∧ d.high = true := by exact ⟨rfl, rfl⟩) :
-    Aeneas.Std.WP.spec rust fun r => ∃ s u out, Entry (d.push (seventh s)) (ofVg (withSeventh s)) ∧
-      post (narrow d (withSeventh s).gpr s) u ∧ d.Returned (withSeventh s).gpr u.mem out ∧
+    Aeneas.Std.WP.spec rust fun r => ∃ s u out, Entry (d.push ptrs s) (ofVg (standIn ptrs s)) ∧
+      post (narrow d (standIn ptrs s).gpr s) u ∧ d.Returned (standIn ptrs s).gpr u.mem out ∧
       r = value out ⟨(u.gpr .rax).setWidth 32⟩ := by
   refine call _ fun s e => ?_
-  obtain ⟨l, u, exec, frame, post⟩ := VgRuns.frame (s := s) (t := withSeventh s) (d := d.push (seventh s)) run .seventh
-    e (enter s e) clobbers ⟨vectors.1, vectors.2, masks⟩
-  exact ⟨l, _, exec, { frame with }, fun r ⟨out, returned, eq⟩ => ⟨s, u, out, e, post, returned, eq⟩⟩
+  obtain ⟨l, u, exec, saved, mxcsr, mem, post⟩ := VgRuns.frame (s := s) (t := standIn ptrs s) (d := d.push ptrs s) run
+    (.pushed ok.1) e (enter s e) clobbers
+  exact ⟨l, _, exec, ⟨saved, fun _ _ => rfl, by simp [CallDesc.push, vectors], by simp [CallDesc.push, vectors],
+      by simp [CallDesc.push, masks], mxcsr, mem⟩,
+    fun r ⟨out, returned, eq⟩ => ⟨s, u, out, e, post, returned, eq⟩⟩
 
 section
 variable {s : State} (e : Entry d (sysv.ofVg s)) {r : Reg}
@@ -115,12 +121,60 @@ end
 theorem returned_u32 {w : BitVec 64} {v : Aeneas.Std.U32} : (⟨w.setWidth 32⟩ : Aeneas.Std.U32) = v ↔ w.setWidth 32 = v.bv :=
   (Aeneas.Std.UScalar.eq_equiv_bv_eq ..).trans Iff.rfl
 
-/-- The one word above the return address. -/
-theorem area7 {s : State} (one : d.pushed.length = 1) (statics : d.statics = []) :
-    [((⟨s.gpr .rsp + 8, 8⟩ : Region), false)] =
-      (refs ((d.push (seventh s)).constants (sysv.ofVg (withSeventh s))) id).map (·, false) := by
-  obtain ⟨w, pushed⟩ := List.length_eq_one_iff.mp one
-  simp [CallDesc.constants, CallDesc.push, pushed, statics, refs, sysv.ofVg, withSeventh, State.setReg, BitVec.toLEBytes_length]
+/-- The words above the return address, which VG's contracts name as one region. -/
+theorem pushed_area {s : State} {ptrs : List (Reg × Nat)} (some : d.pushed ≠ []) (statics : d.statics = []) :
+    refs ((d.push ptrs s).constants (sysv.ofVg (standIn ptrs s))) id =
+      [⟨(standIn ptrs s).gpr .rsp + 8, 8 * d.pushed.length⟩] := by
+  have : (d.push ptrs s).pushed ≠ [] := by simpa [CallDesc.push] using some
+  rw [CallDesc.constants, ite_eq_right this, show (d.push ptrs s).statics = [] from statics]
+  change [(⟨_, (le _).length⟩ : Region)] = _
+  rw [le_length (k := 8)]
+  simp [CallDesc.push, sysv.ofVg]
+
+/-- An integer that Rust pushes. -/
+theorem Entry.pushes {s : State} {ptrs : List (Reg × Nat)} (e : Entry (d.push ptrs s) (sysv.ofVg (standIn ptrs s)))
+    (ok : (.rsp :: ptrs.map (·.1)).Nodup) {i : Nat} (hi : i < d.pushed.length) (int : i ∉ ptrs.map (·.2)) :
+    pushedWord s i = d.pushed[i] := by
+  have size : (d.push ptrs s).pushed.length = d.pushed.length := List.length_mapIdx
+  have some : (d.push ptrs s).pushed ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have held := (e.const (p := (standIn ptrs s).gpr .rsp + 8) (b := le (d.push ptrs s).pushed) (align := 1) (by
+    rw [CallDesc.constants, ite_eq_right some]; exact .head _)).1
+  have word := read_le (k := 8) (by decide) held i (size ▸ hi)
+  rw [show (d.push ptrs s).pushed[i]'(size ▸ hi) = d.pushed[i] by simp [CallDesc.push, int]] at word
+  rw [← word, pushedWord, ← (Views.pushed ok).rsp]
+  change s.mem.readW _ 64 = s.mem.read ((standIn ptrs s).gpr .rsp + 8 + _) 8
+  rw [BitVec.add_assoc, show (8 : BitVec 64) + BitVec.ofNat 64 (8 * i) = BitVec.ofNat 64 (8 * (i + 1)) by
+    rw [Nat.mul_succ, Nat.add_comm, BitVec.ofNat_add]; rfl]
+  exact BitVec.setWidth_eq _
+
+/-- What VG's contracts ask of the regions of a call, for one that states them itself rather than by a signature. -/
+theorem Entry.regions {s t : State} {reads writes : List Region} (e : Entry d (sysv.ofVg t)) (v : Views s t)
+    (ret : d.ret = true) (limit : d.limit = some (2 ^ 64))
+    (rd : refs d.args t.gpr ++ refs (d.constants (sysv.ofVg t)) id = reads) (wr : refMuts d.args t.gpr = writes) :
+    narrow d t.gpr s = s.withRegions reads writes ∧ writes.Pairwise Region.Disjoint ∧
+    (∀ r ∈ reads, ∀ w ∈ writes, r.Disjoint w) ∧
+    (∀ r ∈ reads ++ writes, r.Disjoint ⟨s.gpr .rsp, 8⟩ ∧
+      r.Disjoint ⟨s.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ ∧ r.base.toNat + r.len ≤ 2 ^ 64) ∧
+    (s.gpr .rsp).toNat + 8 < 2 ^ 64 := by
+  subst wr
+  have held : t.rd = reads := e.rd.trans rd
+  have writes : t.wr = ⟨t.gpr .rsp, 8⟩ :: refMuts d.args t.gpr := e.wr.trans (by simp [ret, sysv.ofVg])
+  have whole := e.limit _ limit
+  have ret := e.ret ret
+  have frame := e.frame
+  have rest : t.rd = s.rd := congrArg Prod.fst v.rest
+  change ∀ r ∈ t.rd ++ t.wr, _ at whole
+  change ∀ r ∈ t.rd ++ _, r.Disjoint ⟨t.gpr .rsp, 8⟩ at ret
+  change ∀ r ∈ t.rd ++ _, r.Disjoint ⟨t.gpr .rsp - _, _⟩ at frame
+  rw [held] at whole ret frame
+  rw [writes] at whole
+  rw [← v.rsp]
+  refine ⟨by rw [narrow, ← rest, held], (List.pairwise_cons.mp e.owned).2, fun r hr w hw => ?_,
+    fun r hr => ⟨ret r hr, frame r hr, ?_⟩, whole ⟨t.gpr .rsp, 8⟩ (List.mem_append_right _ List.mem_cons_self)⟩
+  · rcases List.mem_append.mp (rd ▸ hr) with hr | hr
+    · exact e.shared r hr w (List.mem_cons_of_mem _ hw)
+    · exact e.constant r hr w (List.mem_cons_of_mem _ hw)
+  · exact (whole r (List.mem_append.mpr ((List.mem_append.mp hr).imp_right (List.mem_cons_of_mem _)))).le
 
 /-- What VG's contract asks of a call whose description passes the buffers and
 the words above the return address that the signature names. -/
@@ -135,7 +189,7 @@ theorem Entry.inputs {s t : State} (e : Entry d (sysv.ofVg t)) (v : Views s t) {
     (extra : Curry.apply _ pre vals s.mem) :
     (leakage.inputs X86_64.abi d.stack sig pre leak writeArgs).pre (narrow d t.gpr s) := by
   obtain ⟨-, wr, mem, -⟩ := by simpa only [Prod.mk.injEq] using v.rest
-  have sp : t.gpr .rsp = s.gpr .rsp := v.gpr .rsp nofun
+  have sp : t.gpr .rsp = s.gpr .rsp := v.rsp
   obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp args
   have reads : t.rd = refs d.args t.gpr ++ refs (d.constants (sysv.ofVg t)) id := e.rd
   have writes : t.wr = ⟨t.gpr .rsp, 8⟩ :: refMuts d.args t.gpr := e.wr.trans (by simp [ret, sysv.ofVg])
@@ -218,7 +272,7 @@ theorem Entry.tables {s : State} (e : Entry d (sysv.ofVg s)) {ts : List (String 
     refs (d.constants (sysv.ofVg s)) id = Abi.constRegions s.syms ts ∧
     Abi.constsHeld s.mem s.syms ts ∧ ∀ t ∈ Abi.constRegions s.syms ts, t.base.toNat % 64 = 0 := by
   have held := e.constants
-  rw [CallDesc.constants, pushed, statics] at held ⊢
+  rw [CallDesc.constants, pushed, statics, ite_eq_left rfl] at held ⊢
   have table (t) (ht : t ∈ ts) :
       Arg.At s.mem (s.syms t.1) (.ref (le t.2) 64) :=
     held _ (List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨t, ht, rfl⟩, rfl⟩))

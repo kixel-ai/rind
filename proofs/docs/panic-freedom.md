@@ -32,7 +32,8 @@ stated within that constructor's post, for every key it returns.
 - x86_64, aarch64, portable and MCU cover AES-KW and KWP unwrapping in
   `Rind/X86_64/AesKw.lean`, which `admin/prove` copies to the others;
 - x86_64, in `Rind/X86_64/PanicFree.lean` and its imports, also covers
-  Ed25519 public keys and verification under them on every CPU tier,
+  Ed25519 public keys and verification under them on every CPU tier, on
+  AVX-512 IFMA for messages below `2^63` bytes,
   X25519 agreement, RSA key pairs from PKCS#8 and PKCS#1, AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening; ML-KEM

@@ -226,7 +226,7 @@ the stack pointer.
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  ChaCha20, ChaCha20-Poly1305, Poly1305 and HMAC-SHA-2 key setups, which run on VG's own model, and both targets'
+  ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
   mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with

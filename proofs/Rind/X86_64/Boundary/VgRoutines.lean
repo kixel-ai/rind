@@ -3,20 +3,24 @@ module
 -- which the weekly independent kernel still checks.
 import all Rind.X86_64.Abi.VgChaCha20
 import all Rind.X86_64.Abi.VgChaCha20Poly1305
+import all Rind.X86_64.Abi.VgCurve25519
 import all Rind.X86_64.Abi.VgHmac
 import all Rind.X86_64.Abi.VgMlKem
 import all Rind.X86_64.Abi.VgP256
 import all Rind.X86_64.Abi.VgP384
 import all Rind.X86_64.Abi.VgPoly1305
+import all Rind.X86_64.Abi.VgRsa
 import Rind.X86_64.Boundary
 import Rind.X86_64.SysVProof
 import all Rind.X86_64.VgChaCha20Ct
 import all Rind.X86_64.VgChaCha20Poly1305Ct
+import all Rind.X86_64.VgCurve25519Ct
 import all Rind.X86_64.VgHmacCt
 import all Rind.X86_64.VgMlKem768Ct
 import all Rind.X86_64.VgP256Ct
 import all Rind.X86_64.VgP384Ct
 import all Rind.X86_64.VgPoly1305Ct
+import all Rind.X86_64.VgRsaCt
 
 namespace rind.x86_64
 variable {α : Type} {c : abi.Call VG.X86_64.isa α}
@@ -27,7 +31,9 @@ private theorem possible (h : (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s 
 theorem vgchacha20_possible : VgChaCha20Linked c → abi.Possible c := by
   rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vgchacha20poly1305_possible : VgChaCha20Poly1305Linked c → abi.Possible c := by
-  rintro ⟨⟩ <;> exact possible sysv.vg7_possible
+  rintro ⟨⟩ <;> exact possible sysv.vgPushed_possible
+theorem vgcurve25519_possible : VgCurve25519Linked c → abi.Possible c := by
+  rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vghmac_possible : VgHmacLinked c → abi.Possible c := by
   rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vgmlkem_possible : VgMlKemLinked c → abi.Possible c := by
@@ -38,6 +44,8 @@ theorem vgp384_possible : VgP384Linked c → abi.Possible c := by
   rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vgpoly1305_possible : VgPoly1305Linked c → abi.Possible c := by
   rintro ⟨⟩ <;> exact possible sysv.vg_possible
+theorem vgrsa_possible : VgRsaLinked c → abi.Possible c := by
+  rintro ⟨⟩ <;> first | exact possible sysv.vgPushed_possible | exact possible sysv.vg_possible
 
 -- The constant-time theorems, of the programs that the calls name.
 namespace vgTiming
@@ -91,6 +99,26 @@ theorem p384PublicKeyAvx2 : ConstantTime X86_64.isa (publicKeyContract 48 (X86_6
     (publicKeyContract 48 (X86_64.abi.withConsts vg_p384_comb_consts) 16).pub vg_p384_public_key_avx2_code := vg_ec_p384_public_key_avx2_ct
 theorem p384Verify : ConstantTime X86_64.isa (verifyHashContract 48 (X86_64.abi.withConsts vg_p384v_comb_consts) 120).pre
     (verifyHashContract 48 (X86_64.abi.withConsts vg_p384v_comb_consts) 120).pub vg_p384_verify_code := vg_ecdsa_p384_verify_avx2_ct
+theorem x25519Exchange : ConstantTime X86_64.isa xExchangeInputs.pre xExchangeInputs.pub
+    vg_x25519_exchange_code := vg_x25519_exchange_ifma_ct
+theorem x25519ExchangeVex : ConstantTime X86_64.isa (xExchangeInputs 120).pre (xExchangeInputs 120).pub
+    avx_ifma_x25519_code := vex_x25519_exchange_ifma_ct
+theorem x25519Base : ConstantTime X86_64.isa xBaseInputs.pre xBaseInputs.pub
+    vg_x25519_base_code := vg_x25519_base_ifma_ct
+theorem ed25519KeyPair : ConstantTime X86_64.isa edKeyInputs.pre edKeyInputs.pub
+    vg_ed25519_key_pair_code := vg_ed25519_key_pair_avx2_ifma_ct
+theorem ed25519Sign : ConstantTime X86_64.isa edSignInputs.pre edSignInputs.pub
+    vg_ed25519_sign_code := vg_ed25519_sign_expanded_avx2_ifma_ct
+theorem ed25519Verify : ConstantTime X86_64.isa edVerifyInputs.pre edVerifyInputs.pub
+    vg_ed25519_verify_code := vg_ed25519_verify_avx2_ifma_ct
+theorem rsaPublic : ConstantTime X86_64.isa rsaPublicPrecomputedInputs.pre rsaPublicPrecomputedInputs.pub
+    rsa_ifma_public_code := vg_rsa_public_precomputed_checked_ifma_ct
+theorem rsaCrt : ConstantTime X86_64.isa rsaCrtInputs.pre rsaCrtInputs.pub
+    ifma_crt_code := vg_rsa_private_crt_precomputed_ifma_ct
+theorem rsaCrt512 : ConstantTime X86_64.isa rsaCrtInputs.pre rsaCrtInputs.pub
+    ifma_crt512_code := vg_rsa_private_crt_precomputed_ifma512_ct
+theorem rsaPrecompute : ConstantTime X86_64.isa (rsaPublicPrecomputeInputs X86_64.abi 8).pre (rsaPublicPrecomputeInputs X86_64.abi 8).pub
+    rsa_vg_precompute_code := vg_rsa_public_precompute_adx_ct
 end vgTiming
 end rind.x86_64
 
@@ -110,3 +138,10 @@ end rind.x86_64
   timed [rind.x86_64.vgTiming.p256PublicKey, rind.x86_64.vgTiming.p256VerifyAdx, rind.x86_64.vgTiming.p256VerifyIfma]
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgp384 using rind.x86_64.vgp384_possible
   timed [rind.x86_64.vgTiming.p384PublicKey, rind.x86_64.vgTiming.p384PublicKeyAvx2, rind.x86_64.vgTiming.p384Verify]
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgcurve25519 using rind.x86_64.vgcurve25519_possible
+  timed [rind.x86_64.vgTiming.x25519Exchange, rind.x86_64.vgTiming.x25519ExchangeVex,
+    rind.x86_64.vgTiming.x25519Base, rind.x86_64.vgTiming.ed25519KeyPair,
+    rind.x86_64.vgTiming.ed25519Sign, rind.x86_64.vgTiming.ed25519Verify]
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgrsa using rind.x86_64.vgrsa_possible
+  timed [rind.x86_64.vgTiming.rsaPublic, rind.x86_64.vgTiming.rsaCrt, rind.x86_64.vgTiming.rsaCrt512,
+    rind.x86_64.vgTiming.rsaPrecompute]

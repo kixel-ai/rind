@@ -89,23 +89,20 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : ke
     sha3_keccak4_f1600_spec_generated,
     sysv_x86_64_call.compare,
     sysv_x86_64_call.keccak,
-    sysv_x86_64_call.vgmlkem,
-    vg_x25519_base_ffi]
+    sysv_x86_64_call.vgmlkem]
 #check_witness rind.x86_64.XWingApi.keygen using rind.x86_64.witness.xwingApi.generate
 #check_witness rind.x86_64.XWingApi.encapsulate using rind.x86_64.witness.xwingApi.encapsulate with [
   rind.x86_64.mlkem_tomont_generated]
 #check_witness rind.x86_64.XWingApi.decapsulate using rind.x86_64.witness.xwingApi.decapsulate with [
   rind.x86_64.curve25519_x25519base_alt_spec_generated, rind.x86_64.curve25519_x25519base_spec_generated,
-  rind.x86_64.mlkem_tobytes_generated, rind.x86_64.mlkem_tomont_generated,
-  rind.x86_64.vg_x25519_base_ffi]
+  rind.x86_64.mlkem_tobytes_generated, rind.x86_64.mlkem_tomont_generated]
 #check_witness rind.x86_64.XWingApi.from_seed using rind.x86_64.witness.xwingApi.fromSeed
 #check_witness rind.x86_64.XWingApi.parse_encapsulation_key using rind.x86_64.witness.xwingApi.parse
 #check_witness rind.x86_64.XWingApi.from_seed_panic_free using rind.x86_64.witness.xwingApi.fromSeed
 #check_witness rind.x86_64.XWingApi.encapsulation_key_new_panic_free using rind.x86_64.witness.xwingApi.parse
 #check_witness rind.x86_64.XWingApi.decapsulate_panic_free using rind.x86_64.witness.xwingApi.decapsulate with [
   rind.x86_64.curve25519_x25519base_alt_spec_generated, rind.x86_64.curve25519_x25519base_spec_generated,
-  rind.x86_64.mlkem_tobytes_generated, rind.x86_64.mlkem_tomont_generated,
-  rind.x86_64.vg_x25519_base_ffi]
+  rind.x86_64.mlkem_tobytes_generated, rind.x86_64.mlkem_tomont_generated]
 #check_witness rind.x86_64.mlkem_decapsulate_panic_free using rind.x86_64.witness.mlkemDecapPanicFree
 #check_witness rind.x86_64.xwing_ciphertext_new_panic_free using rind.x86_64.witness.xwingCiphertext
 #check_witness rind.x86_64.xwing_encapsulation_key_new_panic_free using rind.x86_64.witness.xwingParseKey with [
@@ -140,5 +137,4 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : ke
     sha3_keccak4_f1600_spec_generated,
     sysv_x86_64_call.compare,
     sysv_x86_64_call.keccak,
-    sysv_x86_64_call.vgmlkem,
-    vg_x25519_base_ffi]
+    sysv_x86_64_call.vgmlkem]

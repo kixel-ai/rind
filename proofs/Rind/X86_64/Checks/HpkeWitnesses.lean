@@ -439,7 +439,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   sysv_x86_64_call.vgmlkem, sysv_x86_64_call.compare]
 #check_witness rind.x86_64.HpkeHacl.sender_x25519 using rind.x86_64.witness.hpke.sender_x25519
 #check_witness rind.x86_64.HpkeHacl.recipient_x25519 using rind.x86_64.witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
-  curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
+  curve25519_x25519base_spec_generated]
 #check_witness rind.x86_64.setup.recipient_panic_free using rind.x86_64.witness.hpke.recipient_panic_free
 #check_witness rind.x86_64.setup.recipient_mismatch using rind.x86_64.witness.hpke.recipientMismatch
 #check_witness rind.x86_64.setup.x25519_parse using rind.x86_64.witness.hpke.x25519_parse
@@ -604,8 +604,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   curve25519_x25519base_alt_spec_generated,
   curve25519_x25519base_spec_generated,
   mlkem_tobytes_generated,
-  mlkem_tomont_generated,
-  vg_x25519_base_ffi]
+  mlkem_tomont_generated]
 #check_witness rind.x86_64.constructors.parse using rind.x86_64.witness.hpke.parse
 #check_witness rind.x86_64.constructors.from_bytes using rind.x86_64.witness.hpke.from_bytes with [
     bignum_add_p521_spec_generated,
@@ -682,5 +681,4 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
     curve25519_x25519base_alt_spec_generated,
     curve25519_x25519base_spec_generated,
     mlkem_tobytes_generated,
-    mlkem_tomont_generated,
-    vg_x25519_base_ffi]
+    mlkem_tomont_generated]

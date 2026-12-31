@@ -65,13 +65,13 @@ theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma
 theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     {t : low.x86_64.curve25519_ifma.Curve25519Ifma} (hi : CurveIfma (some t)) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
+      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new_ifma h hheld hi key)
-  rintro r hr pk rfl msg sig
+  rintro r hr pk rfl msg sig hm
   split_ifs at hr
   simp at hr
-  exact .of_spec (hr msg sig)
+  exact .of_spec (hr msg sig hm)
 
 -- COPY-END x86_64
 

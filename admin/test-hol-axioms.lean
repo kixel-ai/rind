@@ -130,9 +130,10 @@ example {α} (d : CallDesc Unit) (rust : Result α) (code) (value) (masks) (clob
     u.gpr .rbx = s.gpr .rbx ∧ Outside [⟨s.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩] s.mem u.mem :=
   ⟨f.gpr .rbx (by rw [clobbers]; decide), by simpa [Operands.owned, none, ofVg] using f.mem⟩
 
--- Its seventh argument is the pointer that Rust pushed, whatever `rax` holds, and its buffer is where that points.
-example {α} (d : CallDesc Unit) (rust : Result α) (code) (value) (masks) (one) (tag : List (BitVec 8))
-    (arg : (.rax, .ref tag) ∈ d.args) (s : VG.X86_64.State) (e : (d.vg7 rust code value masks one).entry s) :
+-- A register that stands for a pushed pointer names what Rust pushed, whatever the register holds, and its buffer is
+-- where that points.
+example {α} (d : CallDesc Unit) (rust : Result α) (code) (value) (masks) (ok) (tag : List (BitVec 8))
+    (arg : (.rax, .ref tag) ∈ d.args) (s : VG.X86_64.State) (e : (d.vgPushed rust code [(.rax, 0)] value masks ok).entry s) :
     memoryBytes s.mem (s.mem.readW (s.gpr .rsp + 8) 64) tag.length = tag := (e.args _ arg).1
 
 -- A description that does not mention the vector registers, masks or return address keeps them all, and one

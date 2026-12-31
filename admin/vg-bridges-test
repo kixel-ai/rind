@@ -124,6 +124,57 @@ class TestReturned(unittest.TestCase):
             BRIDGES["contracts"]([json.dumps(row)])
 
 
+class TestJumps(unittest.TestCase):
+    """VG declares no arguments for a program it calls internal, so the Rust
+    function that jumps there gives the type a call returns."""
+
+    def test_the_jump_gives_the_type(self):
+        for name, (symbol, jump, *_) in BRIDGES["X86_RSA"].items():
+            with self.subTest(name=name):
+                path = jump and "rsa_ifma.rs"
+                self.assertEqual(BRIDGES["returned"]("x86_64", jump or symbol, path), "u32")
+                if jump:
+                    with self.assertRaisesRegex(SystemExit, "returns nothing"):
+                        BRIDGES["returned"]("x86_64", symbol)
+
+
+class TestCurve25519Calls(unittest.TestCase):
+    """Each Curve25519 method passes its arguments and scratch as its bridge says."""
+
+    def check(self, name, old=None, new=None):
+        file = f"curve25519_{'avx_' * name.startswith('avx')}ifma.rs"
+        rust = (ROOT / "rind/src/low/x86_64" / file).read_text()
+        if old:
+            before, body = rust.split(f"fn {BRIDGES['X86_CURVE25519'][name][0]}(")
+            self.assertIn(old, body)
+            rust = f"{before}fn {BRIDGES['X86_CURVE25519'][name][0]}({body.replace(old, new, 1)}"
+        with TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            Path(tmp, "x86_64").mkdir()
+            Path(tmp, "x86_64", file).write_text(rust)
+            with patch.dict(BRIDGES["check_curve25519_call"].__globals__, LOW=Path(tmp)):
+                BRIDGES["check_curve25519_call"](name)
+
+    def test_committed_passes(self):
+        for name in BRIDGES["X86_CURVE25519"]:
+            with self.subTest(name=name):
+                self.check(name)
+
+    def test_changes_refused(self):
+        changes = {
+            "vg_x25519_exchange": [("as_bytes(point)", "as_bytes(scalar)"), ("Scratch::<512>", "Scratch::<256>")],
+            "avx_ifma_x25519": [("as_bytes(point)", "as_bytes(scalar)"), ("avx_ifma::", "vg::")],
+            "vg_x25519_base": [("as_bytes(scalar)", "as_bytes(res)"), ("Scratch::<1024>", "Scratch::<512>")],
+            "vg_ed25519_key_pair": [("&mut public", "&mut other")],
+            "vg_ed25519_sign": [("msg.as_ptr()", "public.as_ptr()"), ("Scratch::<1024>", "Scratch::<512>")],
+            "vg_ed25519_verify": [("msg.as_ptr()", "sig.as_ptr()")],
+        }
+        self.assertEqual(changes.keys(), BRIDGES["X86_CURVE25519"].keys())
+        for name, edits in changes.items():
+            for old, new in edits:
+                with self.subTest(name=name, old=old), self.assertRaisesRegex(SystemExit, "wrong (call|scratch)"):
+                    self.check(name, old, new)
+
+
 class TestCrtArguments(unittest.TestCase):
     """RSA's CRT passes slices of one type through helpers by position, so the
     bridge refuses a swap in any of them, even one the quote was refreshed to."""
@@ -158,6 +209,20 @@ class TestCrtArguments(unittest.TestCase):
                     self.assertIn(old, body)
                     with self.assertRaisesRegex(SystemExit, "changed binding"):
                         self.check(before + helper + body.replace(old, new, 1))
+
+
+    def test_public_and_dispatch_are_pinned(self):
+        for old, new in (("                x.as_ptr(),\n                k,\n                scratch",
+                          "                e.as_ptr(),\n                k,\n                scratch"),
+                         ("true => crt_vg512", "true => crt_vg"),
+                         ("f = sym vg::vg_rsa_private_crt_precomputed_ifma512::vg_rsa_private_crt_precomputed_ifma512",
+                          "f = sym vg::vg_rsa_private_crt_precomputed_ifma::vg_rsa_private_crt_precomputed_ifma"),
+                         ("                n.as_ptr(),\n                k,\n                scratch",
+                          "                n.as_ptr(),\n                w,\n                scratch")):
+            with self.subTest(old=old):
+                self.assertEqual(self.rust.count(old), 1)
+                with self.assertRaisesRegex(SystemExit, "changed binding|wrong naked jump"):
+                    self.check(self.rust.replace(old, new))
 
 
 class TestCurveArguments(unittest.TestCase):

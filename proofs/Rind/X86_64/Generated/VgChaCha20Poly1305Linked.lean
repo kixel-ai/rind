@@ -19,7 +19,7 @@ def seal_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     abi.Call VG.X86_64.isa (Std.Array U8 16#usize × Slice U8) :=
-  CallDesc.vg7 (β := Slice U8 × Std.Array U8 16#usize)
+  CallDesc.vgPushed (β := Slice U8 × Std.Array U8 16#usize)
     (low.x86_64.chacha20poly1305.seal_ifma t key nonce aad inout) seal_ifma_code {
       args := [(.rdi, .ref (bytes key)), (.rsi, .ref (bytes nonce)), (.rdx, .ref (bytes aad)),
         (.rcx, .imm (BitVec.ofNat 64 aad.length)), (.r8, .refMut (bytes inout)),
@@ -33,6 +33,7 @@ def seal_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
       pushed := [0]
       limit := some (2 ^ 64)
       onto := fun _ _ => slice_fixed_onto inout _ (by simp [contents, refMuts, memoryBytes]) }
+    [(.rax, 0)]
     fun out _ => (out.2, out.1)
 end
 
@@ -45,7 +46,7 @@ def open_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     abi.Call VG.X86_64.isa (Bool × Slice U8) :=
-  CallDesc.vg7 (β := Slice U8)
+  CallDesc.vgPushed (β := Slice U8)
     (low.x86_64.chacha20poly1305.open_ifma t key nonce aad inout tag) open_ifma_code {
       args := [(.rdi, .ref (bytes key)), (.rsi, .ref (bytes nonce)), (.rdx, .ref (bytes aad)),
         (.rcx, .imm (BitVec.ofNat 64 aad.length)), (.r8, .refMut (bytes inout)),
@@ -59,6 +60,7 @@ def open_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
       pushed := [0]
       limit := some (2 ^ 64)
       onto := fun _ _ => slice_onto inout _ (by simp [contents, refMuts, memoryBytes]) }
+    [(.rax, 0)]
     fun out r => (decide (r = 1#u32), out)
 end
 

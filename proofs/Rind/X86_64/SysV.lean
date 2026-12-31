@@ -64,9 +64,10 @@ def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]
 section
 variable {α : Type} [Layout α] (d : CallDesc α)
 
-/-- What Rust leaves for the code in memory alone, each with its address. -/
+/-- What Rust leaves for the code in memory alone, each with its address: the
+pushed arguments, in one block above the return address, and the statics. -/
 def CallDesc.constants (s : S) : List (Addr × Arg) :=
-  d.pushed.mapIdx (fun i value => (s.vg.gpr .rsp + BitVec.ofNat 64 (8 * i + 8), .ref value.toLEBytes)) ++
+  (if d.pushed = [] then [] else [(s.vg.gpr .rsp + 8, .ref (d.pushed.flatMap BitVec.toLEBytes))]) ++
     d.statics.map (Prod.map s.vg.syms id)
 
 /-- `rd` and `wr` let the code access exactly its buffers, its constants and,
@@ -130,27 +131,34 @@ def CallDesc.vg (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β)
   frame s u := Frame d (ofVg s) (ofVg u)
   output s u r := ∃ b, d.Returned s.gpr u.mem b ∧ r = value b ⟨(u.gpr .rax).setWidth 32⟩
 
-/-- `d`, pushing `p`. -/
-def CallDesc.push (d : CallDesc β) (p : Addr) : CallDesc β :=
-  { d with pushed := d.pushed.map fun _ => p, room := by simpa using d.room }
+/-- The `i`th word that Rust pushes above the return address. -/
+def pushedWord (s : VG.X86_64.State) (i : Nat) : Addr := s.mem.readW (s.gpr .rsp + BitVec.ofNat 64 (8 * (i + 1))) 64
 
-/-- The pointer that Rust pushes as a function's seventh argument. -/
-def seventh (s : VG.X86_64.State) : Addr := s.mem.readW (s.gpr .rsp + 8) 64
+/-- `s` with those words in the registers that stand for them. -/
+def standIn (ptrs : List (Reg × Nat)) (s : VG.X86_64.State) : VG.X86_64.State :=
+  { s with gpr := fun r => ((ptrs.lookup r).map (pushedWord s)).getD (s.gpr r) }
 
-/-- `s` with that pointer in `rax`, where `CallDesc.vg7` looks for it. -/
-def withSeventh (s : VG.X86_64.State) : VG.X86_64.State := s.setReg .rax (seventh s)
+/-- `d`, pushing what `s` holds at each word that a register stands for. -/
+def CallDesc.push (d : CallDesc β) (ptrs : List (Reg × Nat)) (s : VG.X86_64.State) : CallDesc β :=
+  { d with
+    pushed := d.pushed.mapIdx fun i w => if i ∈ ptrs.map (·.2) then pushedWord s i else w
+    room := by simpa using d.room }
 
-/-- `CallDesc.vg` for a call whose seventh argument points to a buffer. `d`
-describes that buffer as `rax`'s, and has a word in `pushed` where Rust pushes
-its address. The code finds the address on the stack alone: this says nothing
-of what the machine's `rax` holds. -/
-def CallDesc.vg7 (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (value : β → U32 → α)
-    (masks : d.masks = true := by rfl) (_ : d.pushed.length = 1 := by rfl) : abi.Call VG.X86_64.isa α where
+/-- `CallDesc.vg` for a call that pushes pointers to buffers. `d` describes each
+such buffer as that of a register that stands for the pushed word, which `ptrs`
+pairs with the word's place in `pushed`. The code finds the address on the stack
+alone: this says nothing of what the machine's own register holds, and a
+register that a function saves keeps that. -/
+def CallDesc.vgPushed (rust : Result α) (code : Prog VG.X86_64.isa) (d : CallDesc β) (ptrs : List (Reg × Nat))
+    (value : β → U32 → α) (_ : d.masks = true := by rfl)
+    (_ : (.rsp :: ptrs.map (·.1)).Nodup ∧ (ptrs.map (·.2)).Nodup ∧ ∀ p ∈ ptrs, p.2 < d.pushed.length := by simp) :
+    abi.Call VG.X86_64.isa α where
   rust := rust
   code := code
-  entry s := ((d.push (seventh s)).vg rust code value masks).entry (withSeventh s)
-  frame s := ((d.push (seventh s)).vg rust code value masks).frame (withSeventh s)
-  output s := ((d.push (seventh s)).vg rust code value masks).output (withSeventh s)
+  entry s := Entry (d.push ptrs s) (ofVg (standIn ptrs s))
+  frame s u := (∀ r ∉ d.clobbers, u.gpr r = s.gpr r) ∧
+    Frame (d.push ptrs s) (ofVg (standIn ptrs s)) (ofVg { u with gpr := (standIn ptrs s).gpr })
+  output s u r := ∃ b, d.Returned (standIn ptrs s).gpr u.mem b ∧ r = value b ⟨(u.gpr .rax).setWidth 32⟩
 
 end
 

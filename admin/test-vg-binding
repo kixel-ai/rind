@@ -316,14 +316,6 @@ end A
                 with self.assertRaisesRegex(SystemExit, error):
                     render(rows)
 
-    def test_extra_raw_premise(self):
-        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-        frame = bridges["rsa_frame"](False)
-        row = dict(symbol="vg_rsa_public_precomputed_checked_ifma",
-                   pre=frame + "False ∧ VG.Spec.Rsa.lenValid k")
-        with self.assertRaisesRegex(SystemExit, "unknown frame or premise"):
-            bridges["rsa_terms"](row, "")
-
     def test_dispatch_contract_drift(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         arm = dict(rust="(input: *const u8)", sig="S", pre="P", post="Q")

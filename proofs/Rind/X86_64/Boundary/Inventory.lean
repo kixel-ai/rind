@@ -9,8 +9,10 @@ import Rind.X86_64.Abi.VaesCbc
 import Rind.X86_64.Abi.VaesInit
 import Rind.X86_64.Abi.VgChaCha20
 import Rind.X86_64.Abi.VgChaCha20Poly1305
+import Rind.X86_64.Abi.VgCurve25519
 import Rind.X86_64.Abi.VgHmac
 import Rind.X86_64.Abi.VgPoly1305
+import Rind.X86_64.Abi.VgRsa
 import Rind.X86_64.Abi.VgP256
 import Rind.X86_64.Abi.VgP384
 import Rind.X86_64.Abi.VgMlKem

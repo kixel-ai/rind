@@ -88,7 +88,7 @@ private theorem keyPair (hc : Ifma) : ∃ kp, VgKeyPairOf kp seed.val := by
 
 theorem edSignIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_sign_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc
-  exact ⟨h, kp, seed.val, hk, message, trivial⟩
+  exact ⟨h, kp, seed.val, hk, message, by decide, trivial⟩
 
 theorem edPublicIfma (hc : Ifma) : hypotheses_of% ed25519_key_pair_public_key_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc
@@ -96,7 +96,7 @@ theorem edPublicIfma (hc : Ifma) : hypotheses_of% ed25519_key_pair_public_key_if
 
 theorem edVerifyIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_key_pair_verify_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc
-  exact ⟨h, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, trivial⟩
+  exact ⟨h, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
 -- COPY-END x86_64
 
 /- COPY-BEGIN aarch64
