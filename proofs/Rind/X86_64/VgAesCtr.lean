@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Abi.VgAesCtr
 public import Rind.X86_64.Generated.VgAesCtr
 public import Rind.X86_64.AesKey
 public import Rind.VgAes
@@ -9,6 +10,7 @@ public import VerifiedGarbage.Spec.Ctr.Contract
 -- quote: rind/src/low/x86_64/aes_ctr.rs|fn vg_ctr128(
 
 import Rind.AesKw
+import Rind.X86_64.VgAesCtrAudit
 import VerifiedGarbage.Proof.AesCtr.Inc
 @[expose] public section
 
@@ -67,19 +69,21 @@ theorem vg_aes_ctr_vaes_spec (k : low.x86_64.aes.HwKey)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32)
     (hr : vgCtrRounds k = VG.Spec.Aes.rounds (key.length / 4))
     (hs : (hwRoundKeys k).flatMap leQuad32ToBytes = VG.Spec.Aes.expandKey key)
-    (hn : 16 * blocks.length < 2 ^ 64) :
+    (hn : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.aes_ctr.vg_ctr128 k token ctr blocks ⦃ result =>
       result.val.map (fun b => bvs b.val) =
         VG.Spec.Ctr.crypt (VG.Spec.Cbc.aes key) (bvs ctr.val) (blocks.val.map fun b => bvs b.val) ⦄ := by
-  apply WP.spec_mono (vg_aes_ctr_vaes_ffi k token ctr blocks hn (by
-    intro p r c d n s m h
-    change r.toNat = 10 ∨ r.toNat = 12 ∨ r.toNat = 14
-    rw [h]
-    cases k <;> simp [vgCtrRounds]))
+  apply WP.spec_mono (vg_aes_ctr_vaes_ffi vg_aes_ctr_vaes_runs k token ctr blocks hn
+    (sysv_x86_64_call.vgaesctr (.vg_aes_ctr_vaes k token ctr blocks hn)))
   rintro result ⟨p, c, d, s, m, m', r, n, hrounds, _, hbytes, hc, hd, hout, post⟩
+  have few : 16 * (vgCtrRounds k + 1) ≤ 240 := by cases k <;> simp [vgCtrRounds]
+  have read : VG.Spec.Aes.bytesAt m p (16 * (vgCtrRounds k + 1)) =
+      (VG.Spec.Aes.bytesAt m p 240).take (16 * (vgCtrRounds k + 1)) := by
+    simp only [VG.Spec.Aes.bytesAt, ← List.map_take, List.take_range, Nat.min_eq_left few]
   have sched : VG.Spec.Aes.KeySchedule m p r.toNat key := by
-    refine ⟨hk, hrounds.trans hr, hbytes.trans ?_⟩
-    cases k <;> exact hs
+    refine ⟨hk, hrounds.trans hr, ?_⟩
+    rw [hrounds, read, hbytes, List.take_take, Nat.min_eq_left few, ← hs]
+    exact hwKeyBytes_schedule k
   have he := (post key sched).1
   rw [hc, hd, hout] at he
   exact he
@@ -229,7 +233,7 @@ private theorem runLength (c : U32) (r : Blocks) :
 theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length = 4 * nk alg)
     (k : low.x86_64.aes.HwKey) (hk : HwKeyIs alg (seqNat8ToSeqNat32LE key) k)
     (token : low.x86_64.cpu.HaveVaesForAes) (iv : Std.Array U8 16#usize) (blocks : Blocks)
-    (hn : 16 * blocks.length < 2 ^ 64) :
+    (hn : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.aes_ctr.vg_ctr32 k token iv blocks ⦃ s =>
       blockBytes s = crypt32 (VG.Spec.Cbc.aes key) (ofBe (bvs iv.val)) (blockBytes blocks) ⦄ := by
   let cipher := VG.Spec.Cbc.aes key
@@ -244,7 +248,7 @@ theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length =
   simp only [lift, bind_ok]
   unfold low.x86_64.aes_ctr.vg_ctr32_loop
   apply loop.spec_decr_nat (fun x => x.2.1.length)
-    (fun x => 16 * x.2.1.length < 2 ^ 64 ∧
+    (fun x => 16 * x.2.1.length < 2 ^ 63 ∧
       ∀ r : Blocks, r.length = x.2.1.length →
         blockBytes r = crypt32 cipher (start x.2.2) (blockBytes x.2.1) →
         blockBytes (x.1 r) = crypt32 cipher input.val (blockBytes blocks))
@@ -281,7 +285,7 @@ theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length =
       have he := congrArg List.length hu
       simpa [blockBytes, Slice.length] using he
     refine (WP.spec_ok _).2 ?_
-    change (16 * tail.length < 2 ^ 64 ∧ _) ∧ tail.length < rest.length
+    change (16 * tail.length < 2 ^ 63 ∧ _) ∧ tail.length < rest.length
     refine ⟨⟨by omega, ?_⟩, by omega⟩
     intro r hrl hsv
     obtain ⟨hs, hfull⟩ := hsback updated r (hupdated.trans hr) (hrl.trans ht)
