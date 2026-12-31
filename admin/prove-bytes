@@ -822,6 +822,17 @@ def named(routine, path, name):
     return routine is None or routine in (name, path, fn, fn.removesuffix("_unchecked"))
 
 
+def rows(routine=None):
+    """What `list` prints of each routine `--routine` selects."""
+    found = [(arch, "s2n" if path.endswith("_asm") else "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
+    found += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
+    found += [
+        (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
+        for arch, path, _, obj, table in MLKEM_COMPRESS
+    ]
+    return [row for row in found if named(routine, *row[2:4])]
+
+
 def compare_s2n(arch, path, source, code, data):
     proof = proven(arch, source)
     if not path.endswith("_asm"):
@@ -929,16 +940,10 @@ def main():
             sys.exit(f"admin/prove-bytes: {error}")
         return
     if args == ["list"]:
-        rows = [(arch, "s2n" if path.endswith("_asm") else "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
-        rows += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
-        rows += [
-            (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
-            for arch, path, _, obj, table in MLKEM_COMPRESS
-        ]
-        rows = [row for row in rows if named(routine, *row[2:4])]
-        if not rows:
+        found = rows(routine)
+        if not found:
             sys.exit(f"admin/prove-bytes: no routine {routine}; `admin/prove-bytes list` prints them all")
-        for row in rows:
+        for row in found:
             print(*row)
         return
     if args == ["aws-lc-revision"]:
