@@ -5,10 +5,13 @@ which YAML cannot import, to quest.toml's map."""
 import json
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
+sys.path += ["sh", "admin"]
 from affected import glob, load, matcher, selector
+from prove_lib import bytes as prove_bytes, keys
 
 MANIFEST = load()
 TASKS = MANIFEST["tests"]
@@ -137,6 +140,39 @@ class Selection(unittest.TestCase):
                 "rind/src/cipher.rs", "rind/src/test/binsec.rs", "admin/ct-binsec"]
         self.check("vg-traces", [*code, "rind/src/lib.rs", "admin/constant_time.py", "benchmarks/constant-time.toml"], ["docs/architecture.md"])
         self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
+
+    def test_vartime(self):
+        self.check("vartime", ["admin/ct-vartime.toml", "rind/src/low/x86_64/aes_gcm.rs", "rind/src/high/rsa.rs"],
+                   ["docs/architecture.md", "quest/README.md", "site/build.py"])
+        self.assertEqual(TASKS["vartime"]["tier"], "pr")
+
+    def test_prove_bytes(self):
+        self.check("prove-bytes", [
+            "rind/src/low/x86_64/bignum_mux.rs", "admin/parse-asm/src/main.rs", "ALGORITHMS.md", "thirdparty/s2n-bignum/arm/proofs/base.ml",
+            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
+            # What the key takes only parts of: admin/apple-bytes reads the rows.
+            "benchmarks/verified/aes.toml", "Cargo.lock",
+            # What the key takes only where it exists.
+            ".cargo/config.toml",
+        ], ["docs/architecture.md", "quest/README.md", "site/build.py", "proofs/Rind/X86_64/Digest.lean", "rind-ring/src/aead.rs"])
+        self.assertEqual(TASKS["prove-bytes"]["tier"], "pr")
+        self.assertFalse(TASKS["prove-bytes"]["cache"])
+        # Every whole file that the key of prove.yml's `bytes` job hashes but the
+        # workflow itself, which the check does not read.
+        read = output("git", "ls-files", "--", *keys.expand([*prove_bytes.INPUTS, *keys.COMMON, *keys.closure("bytes")])).splitlines()
+        self.check("prove-bytes", read, [])
+
+    def test_queue_jobs(self):
+        # aarch64 alone runs prove-bytes, so each job's selection names it.
+        jobs = json.loads(output("yq", "-o=json", ".jobs", ".github/workflows/queue-build.yml"))
+        self.assertEqual(jobs["build"]["env"]["CHECK_MODULES"], "-prove-bytes")
+        self.assertIn("prove-bytes", jobs["linux-aarch64"]["env"]["CHECK_MODULES"].split())
+        # An entry is only found under the very path prove.yml saved it from.
+        bytes_job = json.loads(output("yq", "-o=json", ".jobs.bytes", ".github/workflows/prove.yml"))
+        restored, saved = ({step["with"]["path"] for step in job["steps"] if "the HOL Light statements" in step.get("name", "")}
+                           for job in (jobs["linux-aarch64"], bytes_job))
+        self.assertEqual(len(restored), 1)
+        self.assertEqual(restored, saved)
 
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.
