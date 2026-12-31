@@ -37,6 +37,10 @@ Implementation steps:
    - Because `admin/bench-report render` (`load_gaps` in `admin/bench-report:2323-2327`) refuses any `benchmarks/gaps.toml` entry that covers no gap in committed `benchmarks/data/` (where `benchmarks/data/tiers.json` currently holds November 28 run `46185734689`), refresh `benchmarks/data/tiers.json` via `admin/bench-report weekly` and run `admin/bench-report render` whenever adding new weekly `benchmarks/gaps.toml` entries, reconciling any entries that opened or closed since November 28.
    - Verify every row settled by a `benchmarks/gaps.toml` decision is no longer listed as undecided by `admin/bench-report gate DIR --scheduled 51984721209` (and the post-#3063 scheduled run once available), and every row closed by a code change is confirmed at or below `1.10×` by a paired measurement on the affected tier or a subsequent weekly `bench.yml` run (needing no `benchmarks/gaps.toml` entry). Verify `admin/bench-report render --check` and `just ci` pass (plus `just prove lean --changed` if any Rust or proof files change).
 
+## Waiting
+
+- kixel-ai/rind: Run the next scheduled weekly `bench.yml` after merged #3063, refresh `benchmarks/data/tiers.json` from that run, then record the aarch64 `aes192-gcm` gap and paired slowdown with the run gate's `first` SHA. The Dec 26 scheduled run predates #3063, and the Dec 31 hosted dispatch was scoped and unscheduled, so it cannot supply the durable slowdown baseline.
+
 ## Hosts
 
 - linux - `admin/bench-report`, artifact triage, and scoped `bench.yml` dispatches run on Linux
