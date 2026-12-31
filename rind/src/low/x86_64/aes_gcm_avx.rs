@@ -154,8 +154,8 @@ fn counter_block(
 ) {
     let iv = iv.as_mut_ptr();
     // SAFETY: `nonce` is 12 bytes, `iv` 16 writable ones, and `hkeys` the
-    // GHASH key powers. The length is 12, so the branch that overwrites `rbx`
-    // never runs. The token proves the CPU has PCLMULQDQ and AVX.
+    // GHASH key powers. The length is the 12 the routine requires. The token
+    // proves the CPU has PCLMULQDQ and AVX.
     unsafe {
         asm_call!(unsafe extern "sysv64" compute_iv_stdcall(nonce.as_ptr(), 12, 0, iv, iv, hkeys.as_ptr().cast()))
     };
@@ -269,8 +269,9 @@ routine!(
     /// # Safety
     ///
     /// `iv_len` must be 12, `iv` and `extra` readable for 12 and 16 bytes,
-    /// and `j0` writable for 16. The branch for any other length writes over
-    /// `rbx`, which this ABI has the callee save, and never restores it.
+    /// and `j0` writable for 16. Rind never uses the code for other lengths. Its
+    /// first copy writes over the callee-saved `rbx` without restoring it, and
+    /// only a repeated length check makes it unreachable. The second saves it.
     compute_iv_stdcall(
     iv: *const u8,
     iv_len: u64,
