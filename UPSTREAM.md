@@ -537,6 +537,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Ubuntu's AppArmor denies Intel SDE's sandbox
 
 - **Breaks:** the flake's `sde` runs Intel's unmodified binaries in a bubblewrap sandbox, which needs the unprivileged user namespaces Ubuntu's AppArmor denies a program it has no profile for.
-- **Workaround:** hosted jobs that run `sde` (`ctgrind.yml`, `fuzz.yml`, `prove.yml`, `x86-cpu.yml`) first set `kernel.apparmor_restrict_unprivileged_userns=0`, through `.github/actions/userns`. On self-hosted runners, that action probes `nix develop .#sde --command sde -version` without `sudo` and fails with the runner name, the probe output, the sysctl value, and the host fix if the sandbox is denied.
+- **Workaround:** hosted jobs that run `sde` (`ctgrind.yml`, `fuzz.yml`, `prove.yml`, `x86-cpu.yml`) and `build.yml`'s native Android job first set `kernel.apparmor_restrict_unprivileged_userns=0`, through `.github/actions/userns`. On self-hosted runners, that action probes `nix develop .#sde --command sde -version` without `sudo` and fails with the runner name, the probe output, the sysctl value, and the host fix if the sandbox is denied.
 - **Reported:** no; Ubuntu restricts unprivileged user namespaces on purpose.
-- **Goes when:** the runner image allows the Nix store's bubblewrap a user namespace.
+- **Goes when:** the runner image allows the Nix store's and Ubuntu's bubblewrap a user namespace.

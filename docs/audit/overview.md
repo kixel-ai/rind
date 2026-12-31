@@ -215,8 +215,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   and aws-lc's and BoringSSL's files, run on the tiers in
   [build.yml](../../.github/workflows/build.yml) and the SDE tiers in
   [x86-cpu.yml](../../.github/workflows/x86-cpu.yml). They check only the
-  cases published, and each tier only where CI runs it, natively, under
-  Intel SDE, or under qemu.
+  cases published, and each tier only where CI runs it, natively or under
+  Intel SDE.
 - **Differential tests** against aws-lc-rs, where it has the primitive, and
   against an independent Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's

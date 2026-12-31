@@ -6,8 +6,8 @@ rind has assembly for `x86_64` and little-endian `aarch64`. Other targets,
 ## CI target coverage
 
 CI tests Linux (glibc and musl) and Windows on `x86_64` and `aarch64`, macOS on
-`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android
-on `aarch64`, `x86_64`, and 32-bit `x86` (all but the `x86` ones under qemu),
+`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, and
+Android natively on `aarch64`, `x86_64`, and 32-bit `x86`,
 and WebAssembly (`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown`
 in Node). CI builds for `aarch64` iOS devices and for 32-bit `arm`
 (`armv7-unknown-linux-gnueabihf`, `armv7-linux-androideabi`, and ARMv5TE's

@@ -184,7 +184,7 @@ by property.
 | Wiping | `rind-tests/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |
-| CPU dispatch | The native and qemu tiers in [build.yml](../../.github/workflows/build.yml) and the SDE tiers in [x86-cpu.yml](../../.github/workflows/x86-cpu.yml) | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
+| CPU dispatch | The native tiers in [build.yml](../../.github/workflows/build.yml) and the SDE tiers in [x86-cpu.yml](../../.github/workflows/x86-cpu.yml) | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
 
 ### Where Phase 1 should spend its time
 
