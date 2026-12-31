@@ -8,6 +8,11 @@
 //! targets run rind's 64-bit limbs in `generic::poly1305`, as x86_64 does
 //! without SSE4.1, since AEAD messages there can be longer.
 
+#[cfg(all(target_pointer_width = "32", not(rind_poly1305_32)))]
+pub(crate) use Hacl as Poly1305;
+#[cfg(any(target_pointer_width = "64", rind_poly1305_32))]
+pub(crate) use Poly1305 as Unbounded;
+
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 use super::mac_poly1305::{self, error_code, state_t};
 #[cfg(all(target_pointer_width = "64", not(rind_poly1305_32)))]
@@ -18,10 +23,6 @@ pub(crate) use crate::low::generic::poly1305_32::Poly1305;
 /// more than 2^32 - 1 bytes in all, so where it runs, rind's 26-bit one.
 #[cfg(all(target_pointer_width = "32", not(rind_poly1305_32)))]
 pub(crate) use crate::low::generic::poly1305_32::Poly1305 as Unbounded;
-#[cfg(all(target_pointer_width = "32", not(rind_poly1305_32)))]
-pub(crate) use Hacl as Poly1305;
-#[cfg(any(target_pointer_width = "64", rind_poly1305_32))]
-pub(crate) use Poly1305 as Unbounded;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 pub(crate) struct Hacl([state_t; 1]);
