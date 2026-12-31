@@ -4,7 +4,7 @@ public import Rind.X86_64.P384AgreementKeyLoad
 public import Rind.X86_64.P521AgreementKeyLoad
 public import Rind.X86_64.P521Signature
 public import Rind.PanicFree
-public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.AgreementPublicKey
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
@@ -185,47 +185,47 @@ theorem p521_ecdsa_sha384_spki_panic_free (h : Runs) (hheld : Held)
 
 theorem p256_from_scalar_panic_free
     (h : Runs) (hvg : RunsP256) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P256 b) :=
+    PanicFree (high.agreement.PrivateKey.from_scalar p256Algorithm b) :=
   .of_spec (p256_from_scalar h hvg b)
 
 theorem p256_from_pkcs8_panic_free
     (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P256 der) :=
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 p256Algorithm der) :=
   .of_spec (p256_from_pkcs8 h hvg der)
 
 theorem p256_from_sec1_panic_free
     (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P256 der) :=
+    PanicFree (high.agreement.PrivateKey.from_sec1 p256NistCurve der) :=
   .of_spec (p256_from_sec1 h hvg der)
 
 theorem p384_from_scalar_panic_free
     (h : Runs) (hvg384 : RunsP384) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b) :=
+    PanicFree (high.agreement.PrivateKey.from_scalar p384Algorithm b) :=
   .of_spec (p384_from_scalar h hvg384 b)
 
 theorem p384_from_pkcs8_panic_free
     (h : Runs) (hvg384 : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der) :=
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 p384Algorithm der) :=
   .of_spec (p384_from_pkcs8 h hvg384 der)
 
 theorem p384_from_sec1_panic_free
     (h : Runs) (hvg384 : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der) :=
+    PanicFree (high.agreement.PrivateKey.from_sec1 p384NistCurve der) :=
   .of_spec (p384_from_sec1 h hvg384 der)
 
 theorem p521_from_scalar_panic_free
     (h : Runs) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P521 b) :=
+    PanicFree (high.agreement.PrivateKey.from_scalar p521Algorithm b) :=
   .of_spec (p521_from_scalar h b)
 
 theorem p521_from_pkcs8_panic_free
     (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 der) :=
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 p521Algorithm der) :=
   .of_spec (p521_from_pkcs8 h der)
 
 theorem p521_from_sec1_panic_free
     (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 der) :=
+    PanicFree (high.agreement.PrivateKey.from_sec1 p521NistCurve der) :=
   .of_spec (p521_from_sec1 h der)
 
 theorem p256_ecdsa_from_scalar_and_public_key_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
@@ -334,28 +334,36 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
   obtain ⟨_, hv⟩ := P521.sec1Outcome_ok hr
   exact .of_spec (hv msg sig hm)
 
-/-! ## Key agreement -/
+/-! ## Key agreement
 
-theorem p256_agree_panic_free
-    (h : Runs) (key : high.agreement.PrivateKey)
-    (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h key k hk hd peer)
+`PublicKey::new` takes the hostile bytes, and `agree` what it parsed. -/
 
-theorem p384_agree_panic_free
-    (h : Runs) (key : high.agreement.PrivateKey)
-    (k : mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer)
+theorem p256_public_key_new_panic_free (h : Runs) (hheld : Held) (bytes : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new p256Algorithm bytes) :=
+  .of_spec (p256_public_key_new h hheld bytes)
 
-theorem p521_agree_panic_free
-    (h : Runs) (key : high.agreement.PrivateKey)
-    (k : mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p521_agree h key k hk peer)
+theorem p256_agree_panic_free (h : Runs) (key : P256PrivateKey) (hd : wordsNat key.«private».scalar.val < n256)
+    (peer : P256PublicKey) (P : nist.Point) (hpeer : p256Peer P peer) :
+    PanicFree (high.agreement.PrivateKey.agree p256Algorithm key peer) :=
+  .of_spec (p256_agree h key hd peer P hpeer)
+
+theorem p384_public_key_new_panic_free (h : Runs) (bytes : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new p384Algorithm bytes) :=
+  .of_spec (p384_public_key_new h bytes)
+
+theorem p384_agree_panic_free (h : Runs) (key : P384PrivateKey)
+    (peer : P384PublicKey) (P : nist.Point) (hpeer : p384Peer P peer) :
+    PanicFree (high.agreement.PrivateKey.agree p384Algorithm key peer) :=
+  .of_spec (p384_agree h key peer P hpeer)
+
+theorem p521_public_key_new_panic_free (h : Runs) (bytes : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new p521Algorithm bytes) :=
+  .of_spec (p521_public_key_new h bytes)
+
+theorem p521_agree_panic_free (h : Runs) (key : P521PrivateKey)
+    (peer : P521PublicKey) (P : nist.Point) (hpeer : p521Peer P peer) :
+    PanicFree (high.agreement.PrivateKey.agree p521Algorithm key peer) :=
+  .of_spec (p521_agree h key peer P hpeer)
 
 /-- Any modeled P-256 signing descriptor's PKCS#8 loader is panic-free. -/
 theorem p256_signing_pkcs8_panic_free

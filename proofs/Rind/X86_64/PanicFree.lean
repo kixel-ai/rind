@@ -77,11 +77,14 @@ theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.asser
 
 /-! ## Key agreement with an untrusted peer key -/
 
-theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
-    (k : mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (x25519_agree h hi key k hk peer)
+theorem x25519_public_key_new_panic_free (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new x25519Algorithm b) :=
+  .of_spec (x25519_public_key_new h b)
+
+theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (key : X25519PrivateKey)
+    (peer : X25519PublicKey) :
+    PanicFree (high.agreement.PrivateKey.agree x25519Algorithm key peer) :=
+  .of_spec (x25519_agree h hi key peer)
 
 -- COPY-BEGIN x86_64
 /-! ## RSA keys and verification -/

@@ -224,7 +224,6 @@ theorem x25519_new_agree (h : Runs) (hi : CurveIfmaLadder o) (key : X25519Privat
 theorem x25519_shared_secret (s : Std.Array U8 32#usize) :
     high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref x25519Algorithm s ⦃ b =>
       b.val = s.val ⦄ := by
-  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.Insts.CoreConvertAsRefSlice.as_ref,
-    Array.val_to_slice]
+  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.Insts.CoreConvertAsRefSlice.as_ref]
 
 end rind.x86_64

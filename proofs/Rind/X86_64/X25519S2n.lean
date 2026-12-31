@@ -69,76 +69,15 @@ private theorem diffie_hellman_s2n (h : Runs) (hi : NoLadderIfma) (k : mid.x2551
     rw [s_post, Array.val_to_slice, res1_post, hz] at b1_post
     simp_all
 
-/-! ## The agreement API's X25519 impl, `high::agreement` -/
+/-! ## The agreement API, `high::agreement` -/
 
-private theorem encode_public_s2n (h : Runs) (hc : NoCurveIfma) (k : mid.x25519.PrivateKey)
-    (algorithm : high.agreement.Algorithm) :
-    high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        b.length = 32 ∧ leNat b.val = cpuX25519Base none (wordsNat k.val) ⦄ ⦄ := by
-  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
-    high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
+private theorem from_private_s2n (h : Runs) (hc : NoCurveIfma) (k : mid.x25519.PrivateKey) :
+    high.agreement.PrivateKey.from_private x25519Algorithm k ⦃ key => x25519Key none (wordsNat k.val) key ⦄ := by
+  unfold high.agreement.PrivateKey.from_private high.agreement.PrivateKey.from_pair
+  simp only [high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832.public_key]
   step with public_key_s2n h hc k as ⟨pk, hpk⟩
-  step as ⟨a, ha⟩
-  step as ⟨sl, hsl⟩
-  subst hsl
-  have hlen : a.to_slice.len.val = 32 := by simp
-  step as ⟨s, back, hs, hsl, hback⟩
-  step as ⟨x, hx⟩
-  step as ⟨b, hb, hbl⟩
-  have ha32 : (a.val).length = 32 := a.property
-  refine ⟨by rw [hbl, hlen], ?_⟩
-  have := take_setSlice! (Array.repeat 133#usize 0#u8).val a.val 0 (by
-    have : (Array.repeat 133#usize 0#u8).val.length = 133 := (Array.repeat 133#usize 0#u8).property
-    omega)
-  rw [hb, Array.val_to_slice, hback, hx, Array.val_to_slice, hlen, List.slice]
-  simp only [ha32, Nat.zero_add, List.take_zero, List.nil_append] at this
-  simp only [List.drop_zero, Nat.sub_zero, this, ha, hpk, cpuX25519Base]
-
-private theorem load_scalar_s2n (h : Runs) (hc : NoCurveIfma) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
-    high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.load algorithm (.Scalar b) ⦃ r =>
-      if b.length = 32 then ∃ k pk, r = .Ok (k, pk) ∧ wordsNat k.val = leNat b.val ∧
-        high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ e =>
-          e.length = 32 ∧ leNat e.val = cpuX25519Base none (wordsNat k.val) ⦄
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.load
-  step with from_bytes_spec h b as ⟨r, hr⟩
-  split_ifs at hr ⊢
-  · obtain ⟨k, rfl, hk⟩ := hr
-    step with core.result.Result.Insts.CoreOpsTry.branch_Ok.spec as ⟨cf, hcf⟩
-    subst hcf
-    simp only
-    step with encode_public_s2n h hc k algorithm as ⟨pk, hpk⟩
-    exact ⟨k, pk, rfl, hk, hpk⟩
-  · subst hr
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-private theorem agree_s2n (h : Runs) (hi : NoLadderIfma) (k : mid.x25519.PrivateKey) (peer : Slice U8) :
-    high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      if peer.length = 32 then
-        if rfcx25519 (wordsNat k.val) (leNat peer.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = rfcx25519 (wordsNat k.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree
-  step as ⟨r, hr⟩
-  by_cases hp : peer.length = 32
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    obtain ⟨pk, rfl, hpk⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch]
-    step with diffie_hellman_s2n h hi k pk as ⟨r1, hr1⟩
-    rw [hpk] at hr1
-    split_ifs at hr1 ⊢ with hz
-    · subst hr1
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    · obtain ⟨sec, rfl, hsec⟩ := hr1
-      simp [hsec]
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    subst hr
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-! ## The agreement API, `high::agreement`, through its dispatch -/
+  step with as_bytes_spec h pk as ⟨b, hb⟩
+  exact ⟨rfl, hb.trans hpk⟩
 
 /-- `x25519_generate` where the AVX-512 IFMA check returns no token: a generated
 key's scalar is the 32 bytes the random source drew, read little-endian, and a
@@ -147,18 +86,17 @@ theorem x25519_generate_s2n (h : Runs)
     (hc : low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
-    high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
+    high.agreement.PrivateKey.generate x25519Algorithm ⦃ key =>
       (r = .Ok () → ∃ key', key = core.result.Result.Ok key' ∧ x25519Key none (leNat out.val) key') ∧
         ∀ e, r = .Err e → key = core.result.Result.Err error.Error.RngFailed ⦄ := by
-  unfold high.agreement.PrivateKey.generate high.agreement.X25519 high.agreement.PrivateKey.generate_on
-  simp only
-  step with random_spec h r out hfill as ⟨key, hkey⟩
+  unfold high.agreement.PrivateKey.generate
+  simp only [high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832.generate]
+  step with X25519.random_spec h r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with encode_public_s2n h hc k _ as ⟨pk, hpk⟩
-    simp only [high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.wrap, bind_ok, WP.spec_ok]
-    exact ⟨⟨_, rfl, hk ▸ private_key_spec k pk hpk⟩, by simp⟩
+    step with from_private_s2n h hc k as ⟨key, hkey⟩
+    exact ⟨⟨_, rfl, hk ▸ hkey⟩, by simp⟩
   · subst hkey
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -168,54 +106,52 @@ refused unless it is 32 bytes, and otherwise is those bytes, read
 little-endian. -/
 theorem x25519_from_scalar_s2n (h : Runs)
     (hc : low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.X25519 b ⦃ key =>
+    high.agreement.PrivateKey.from_scalar x25519Algorithm b ⦃ key =>
       if b.length = 32 then ∃ key', key = core.result.Result.Ok key' ∧ x25519Key none (leNat b.val) key'
       else key = core.result.Result.Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.PrivateKey.from_scalar high.agreement.X25519 high.agreement.PrivateKey.load
-    high.agreement.PrivateKey.load_on
-  simp only
-  step with load_scalar_s2n h hc _ b as ⟨r, hr⟩
+  unfold high.agreement.PrivateKey.from_scalar
+  simp only [high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832.from_scalar]
+  step with from_bytes_spec h b as ⟨r, hr⟩
   split_ifs at hr ⊢
-  · obtain ⟨k, pk, rfl, hk, hpk⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
-      WP.spec_ok]
-    exact ⟨_, rfl, hk ▸ private_key_spec k pk hpk⟩
+  · obtain ⟨k, rfl, hk⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with from_private_s2n h hc k as ⟨key, hkey⟩
+    exact ⟨_, rfl, hk ▸ hkey⟩
   · subst hr
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- `x25519_public_key` where the AVX-512 IFMA check returns no token, of the
 keys `x25519_generate_s2n` and `x25519_from_scalar_s2n` make. -/
-theorem x25519_public_key_s2n (key : high.agreement.PrivateKey) (d : Nat) (hkey : x25519Key none d key) :
+theorem x25519_public_key_s2n (key : X25519PrivateKey) (d : Nat) (hkey : x25519Key none d key) :
     (do
-      let pk ← high.agreement.PrivateKey.public_key key
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk) ⦃ b =>
+      let pk ← high.agreement.PrivateKey.public_key x25519Algorithm key
+      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref x25519Algorithm pk) ⦃ b =>
       b.length = 32 ∧ leNat b.val = rfcx25519 d 9 ⦄ :=
   x25519_public_key key d hkey
 
-/-- `x25519_agree` where neither IFMA check returns a token: a peer's encoded
-public key is refused unless it is 32 bytes, refused for the all-zero output of
-a small-order point, and otherwise gives RFC 7748's X25519 of this key's scalar
-and the peer's u-coordinate. -/
+/-- `x25519_agree` where neither IFMA check returns a token: refused for the
+all-zero output of a small-order point, and otherwise RFC 7748's X25519 of this
+key's scalar and the peer's u-coordinate. `x25519_public_key_new`, which every
+CPU shares, says what the peer's encoding gives. -/
 theorem x25519_agree_s2n (h : Runs)
     (hc : low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none)
     (ha : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none)
-    (key : high.agreement.PrivateKey)
-    (k : mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
-      if peer.length = 32 then
-        if rfcx25519 (wordsNat k.val) (leNat peer.val) = 0 then
-          r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = rfcx25519 (wordsNat k.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+    (key : X25519PrivateKey) (peer : X25519PublicKey) :
+    high.agreement.PrivateKey.agree x25519Algorithm key peer ⦃ r =>
+      if rfcx25519 (wordsNat key.«private».val) (leNat peer.val) = 0 then
+        r = .Err (.KeyRejected .SmallOrder)
+      else ∃ s, r = .Ok s ∧ leNat s.val = rfcx25519 (wordsNat key.«private».val) (leNat peer.val) ⦄ := by
   unfold high.agreement.PrivateKey.agree
-  rw [hk]
-  step with agree_s2n h ⟨hc, ha⟩ k peer as ⟨r, hr⟩
-  split_ifs at hr ⊢ <;> first
-    | (subst hr; simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual])
-    | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs, core.result.Result.Insts.CoreOpsTry.branch])
+  simp only [high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832.agree]
+  step with public_from_array_spec h peer as ⟨pk, hpk⟩
+  step with diffie_hellman_s2n h ⟨hc, ha⟩ key.«private» pk as ⟨r, hr⟩
+  rw [hpk] at hr
+  split_ifs at hr ⊢
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · obtain ⟨s, rfl, hs⟩ := hr
+    simp [hs, core.result.Result.Insts.CoreOpsTry.branch]
 
 end rind.x86_64
