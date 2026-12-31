@@ -2173,11 +2173,10 @@ theorem store_spec (v : Interleaved) (j : Usize) (hj : j.val < 8)
   unfold Interleaved.store
   have hmul : core.num.Usize.is_multiple_of output.len 8#usize = ok true := by
     simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
-    simp [hm]
-  step with massert_spec _ hj
-  step with massert_spec _ (by simpa using h)
-  rw [hmul]
-  simp only [bind_ok, massert, if_true]
+    simpa [Slice.len_val] using hm
+  have hj' : j < 8#usize := by scalar_tac
+  have hl' : output.len ≤ 200#usize := by scalar_tac
+  simp only [hj', hl', hmul, massert, bind_ok, ↓reduceIte]
   step with as_chunks_mut_spec 8#usize output (by decide)
     as ⟨words, tail, back, hlen, _, htail, hback⟩
   have hk : words.length = output.length / 8 := hlen
