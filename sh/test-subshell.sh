@@ -83,16 +83,24 @@ ln -s "$stubs/capped/uname" "$stubs/capped/id" "$stubs/status/"
 # shellcheck disable=SC2016 # The stubs expand these when they run.
 {
     printf '#!%s\nexit "$STATUS"\n' "$bash" >"$stubs/status/nix"
-    printf '#!%s\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' "$bash" >"$stubs/status/systemd-run"
+    printf '#!%s\necho >"$SCOPED"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' "$bash" >"$stubs/status/systemd-run"
 }
 chmod +x "$stubs/status/nix" "$stubs/status/systemd-run"
 for want in 0 1 2 65 69 143; do
     for ci in '' true; do
         status=0
-        STATUS=$want GITHUB_ACTIONS=$ci RIND_SUBSHELL_SCOPED='' RIND_SYSTEMD_BUS="$stubs/fake-bus" \
+        rm -f "$stubs/scoped"
+        STATUS=$want SCOPED=$stubs/scoped GITHUB_ACTIONS=$ci RIND_SUBSHELL_SCOPED='' \
+            RIND_SUBSHELL_MEMORY_MAX='' RIND_SUBSHELL_MEMORY_HIGH='' RIND_SUBSHELL_SWAP_MAX='' \
+            RIND_SYSTEMD_BUS="$stubs/fake-bus" \
             PATH="$stubs/status" "$bash" "$root/sh/subshell.sh" prove -- admin/prove lean || status=$?
         [ "$status" = "$want" ] || {
             echo "sh/subshell.sh prove exited $status where admin/prove exited $want" >&2
+            exit 1
+        }
+        # Only outside CI does it run in a scope.
+        if [ -n "$ci" ]; then [ ! -e "$stubs/scoped" ]; else [ -e "$stubs/scoped" ]; fi || {
+            echo "sh/subshell.sh prove took the wrong path with GITHUB_ACTIONS='$ci'" >&2
             exit 1
         }
     done

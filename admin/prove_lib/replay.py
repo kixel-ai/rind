@@ -58,8 +58,9 @@ def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS
         lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}",
                    *(f"--passed={passed}" for passed in partial[:1]), *extra, f"@{manifest}"], cwd=cwd, proofs=True)
     except Failed:
+        # Whether or not this publishes, the run ends with the replay's status.
         if partial:
-            run([sys.executable, CACHE, "--publish", options.verdict_dir, keys, *partial], cwd=cwd)
+            host.status_of([sys.executable, CACHE, "--publish", options.verdict_dir, keys, *partial], cwd=cwd)
         raise
     if options.verdict_dir:
         run([sys.executable, CACHE, "--publish", options.verdict_dir, keys], cwd=cwd)

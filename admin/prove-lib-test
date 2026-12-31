@@ -380,6 +380,7 @@ class LeanSchedulingTests(unittest.TestCase):
         for ended in (None, Failed(status=143), Failed("timed out", 124), Failed("rejected", 1)):
             for ci, cache, kept in [("", "verdicts", True), ("true", "verdicts", False), ("", "", False)]:
                 with self.subTest(ended=ended, ci=ci, cache=cache), patch.object(replay, "run") as run, \
+                        patch.object(host, "status_of", return_value=1) as kept_by, \
                         patch.object(replay.lake, "environment", return_value=[]), patch.object(replay.lake, "lean", side_effect=ended) as checked:
                     os.environ["GITHUB_ACTIONS"] = ci
                     options = cli.Options(verdict_dir=cache)
@@ -390,7 +391,7 @@ class LeanSchedulingTests(unittest.TestCase):
                     else:
                         replay.replay_modules(self.work, ["Rind.A"], "replay", [], options, jobs=1)
                     self.assertEqual(f"--passed={self.work / 'passed'}" in checked.call_args.args[0], kept)
-                    published = [call.args[0][4:] for call in run.call_args_list if "--publish" in call.args[0]]
+                    published = [call.args[0][4:] for call in (*run.call_args_list, *kept_by.call_args_list) if "--publish" in call.args[0]]
                     whole, partial = [self.work / "newkeys"], [self.work / "newkeys", self.work / "passed", self.work / "hits"]
                     self.assertEqual(published, ([partial] if kept else []) if ended else [whole] if cache else [])
 

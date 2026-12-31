@@ -33,10 +33,10 @@ def publish():
     subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new"], check=True)
 
 
-def replay(modules="modules", error=None, options=(), first=()):
+def replay(modules="modules", error=None, options=(), first=(), workers=()):
     result = subprocess.run(
         ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
-         "--skip-replay=hits", *first, "--allowed-axioms=allowed", *options, f"@{modules}"],
+         *workers, "--skip-replay=hits", *first, "--allowed-axioms=allowed", *options, f"@{modules}"],
         text=True, stderr=subprocess.PIPE,
     )
     if error is None:
@@ -189,12 +189,12 @@ def early():
     for workers in ("1", "4"):
         shutil.rmtree("cache")
         assert keys() == ""
-        replay(error="the kernel rejects a declaration", first=("--passed=passed",))
+        replay(error="the kernel rejects a declaration", first=("--passed=passed",), workers=(f"--workers={workers}",))
         assert sorted(Path("passed").read_text().splitlines()) == ["Trial.A", "Trial.One"], workers
         subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new", "passed", "hits"], check=True)
         # The next one starts there, and still rejects what this one did.
         assert keys() == "Trial.A\nTrial.One\n"
-        replay(error="the kernel rejects a declaration", first=("--passed=passed",))
+        replay(error="the kernel rejects a declaration", first=("--passed=passed",), workers=(f"--workers={workers}",))
         assert Path("passed").read_text() == "", Path("passed").read_text()
 
 

@@ -322,7 +322,7 @@ To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
 `admin/prove` runs on Linux. A `lean` run that is due checks its host cannot
 run, such as Kraken's anywhere but on x86_64 Linux, names them and exits 2 before
 it proves anything. `just prove lean --allow-partial` runs the rest, on aarch64
-macOS too, and exits 69 if that passes.
+macOS too, and exits 69 if that passes, even where a verdict it names differs.
 The proof runner does not support Windows, although the Windows library builds
 and unit or integration tests remain supported by their workflows.
 
