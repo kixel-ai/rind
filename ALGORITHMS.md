@@ -140,8 +140,9 @@ it, except on macOS, since no Intel Mac has AVX-IFMA.
   change without voiding their proofs, so these run each backend's AES-CTR and
   GHASH, or ChaCha20 and Poly1305, in separate passes. AES-GCM's sealer instead
   hands each update's whole blocks to the one-shot path's stitched kernels,
-  which can stop between blocks, on x86_64 with VAES from 256 bytes, and on
-  aarch64 with PMULL at any length but for AES-192. On 64-bit targets they
+  which can stop between blocks, on x86_64 with VAES from 256 bytes, or from
+  2048 with AVX-512 before Zen 5, and on aarch64 with PMULL at any length but
+  for AES-192. On 64-bit targets they
   use Graviola's scalar Poly1305. On x86_64 with AVX-512 IFMA or AVX2,
   each update of 512 bytes or more hands its whole blocks, after any buffered
   bytes, to verified-garbage's scrubbing streaming routine, chosen per call

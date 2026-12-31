@@ -18,5 +18,15 @@ Non-goals: ChaCha20-Poly1305, x86_64 without VAES, and messages below the crosso
   | 1350 B | +52% | +53% | +35% |
   | 16 KiB | +51% | +46% | +21% |
 
-- Time the two again, and seal through `Sealer` only where it is no slower. If that is nowhere, delete this quest.
+- Timed again on 2026-12-31 with the stitched kernels, `Sealer` pays only for long messages. With a one-byte `extra_in`, against the join, on a Core Ultra 9 275HX P-core (VAES with AVX2, while proofs ran on other cores) and a Raspberry Pi 5 (Cortex-A76, PMULL):
+
+  | `in_out` | 275HX AES-128 | 275HX AES-256 | Pi 5 AES-128 | Pi 5 AES-256 |
+  |---|---|---|---|---|
+  | 1350 B | +29% | +28% | -1% | +1% |
+  | 4 KiB | +6% | +7% | -8% | -6% |
+  | 8 KiB | -3% | -2% | -11% | -8% |
+  | 16 KiB | -8% | -5% | -12% | -9% |
+
+  With a 300-byte `extra_in`, 8 KiB is even on the 275HX (+1%). No AVX-512 CPU was timed.
+- Seal through `Sealer` only where it is no slower: from about 12 KiB on both, so mostly for full TLS records. First give the adapter a way to ask whether the CPU has a stitched kernel, since without one the join stays faster at every length.
 - Keep the length check that runs before anything is written. The differential, ctgrind and TLS record tests already cover the call.

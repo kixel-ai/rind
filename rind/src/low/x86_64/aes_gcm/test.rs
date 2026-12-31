@@ -259,6 +259,103 @@ fn counter_wraps() {
     }
 }
 
+// `seal_blocks` on every path, against CTR a block at a time and the integer
+// GHASH, from a GHASH state and counters in the middle of a message: it takes
+// the pieces each tier's kernel is fastest for and leaves the rest unchanged.
+// Lengths around each tier's first and through each kernel's tails, with
+// counters that wrap within a piece or start at zero. A sealer on its own runs
+// only the tier the CPU picks.
+#[test]
+fn seal_blocks_matches_model() {
+    let bytes = |n: usize, seed: u32| -> Vec<u8> {
+        (0..n as u32)
+            .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
+            .collect()
+    };
+    let nonce: [u8; 12] = bytes(12, 4).try_into().unwrap();
+    for key_len in [16, 24, 32] {
+        let mut raw_key = bytes(key_len, 1);
+        ct::secret_slice(&mut raw_key);
+        let model = AesKey::Nohw(NohwKey::new(&raw_key));
+        let h = model.encrypt_block(&[0; 16]);
+        let model_table = GhashTable::Nohw(NohwTable::new(&h));
+
+        // Each path with the fewest bytes its kernel takes, if it has one.
+        let mut paths = vec![(
+            AesKey::Nohw(NohwKey::new(&raw_key)),
+            GhashTable::Nohw(NohwTable::new(&h)),
+            None,
+        )];
+        if let Some(token) = HaveSsse3::check() {
+            paths.push((
+                AesKey::Vpaes(VpaesKey::new(&raw_key, token)),
+                GhashTable::Ssse3(Ssse3Table::new(&h, token)),
+                None,
+            ));
+        }
+        if let Some(hw) = HaveAesHardware::check() {
+            let clmul = ClmulTable::new(u128::from_be_bytes(h), hw);
+            paths.push((AesKey::new(&raw_key), GhashTable::Clmul(clmul), None));
+            if let Some(token) = HaveAvxMovbeForAesGcm::check() {
+                let h = u128::from_be_bytes(h);
+                let clmul = ClmulTable::new(h, hw);
+                let kernel = AvxKernel::new(clmul.clmul(), h, token);
+                paths.push((AesKey::new(&raw_key), GhashTable::Avx(clmul, kernel), None));
+            }
+            if let Some(table) = vaes_avx2(h) {
+                paths.push((AesKey::new(&raw_key), table, Some(256)));
+            }
+            if let Some(token) = HaveAvx512ForAesGcm::check() {
+                for (zen5, from) in [(false, 2048), (true, 256)] {
+                    let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
+                    table.zen5 = zen5;
+                    paths.push((AesKey::new(&raw_key), GhashTable::Avx512(table), Some(from)));
+                }
+            }
+        }
+
+        let lens = [16, 240]
+            .into_iter()
+            .chain((256..=512).step_by(16))
+            .chain([1344, 2032])
+            .chain((2048..=2304).step_by(16))
+            .chain([5120]);
+        for len in lens {
+            for counter in [2, 0, u32::MAX, u32::MAX - 5, u32::MAX - 130] {
+                let plain = bytes(len, 3);
+                let start: [u8; 16] = bytes(16, 5).try_into().unwrap();
+                let mut want = plain.clone();
+                for (i, block) in want.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+                    let mut y = [0; 16];
+                    y[..12].copy_from_slice(&nonce);
+                    y[12..].copy_from_slice(&counter.wrapping_add(i as u32).to_be_bytes());
+                    let pad = model.encrypt_block(&y);
+                    *block = (u128::from_ne_bytes(*block) ^ u128::from_ne_bytes(pad)).to_ne_bytes();
+                }
+                let mut ghash = Ghash::new(&model_table);
+                ghash.current = start;
+                ghash.add(&want);
+                let want_xi = ct::into_public(ghash.current);
+                ct::public_slice(&mut want);
+
+                for (path, (key, table, from)) in paths.iter().enumerate() {
+                    let what = format!("{key_len} path {path} {len} {counter:x}");
+                    let (mut got, mut xi) = (plain.clone(), start);
+                    let taken = seal_blocks(key, table, &nonce, counter, &mut xi, &mut got);
+                    assert_eq!(taken, from.is_some_and(|from| len >= from), "{what}");
+                    ct::public_slice(&mut got);
+                    let xi = ct::into_public(xi);
+                    if taken {
+                        assert_eq!((&got, xi), (&want, want_xi), "{what}");
+                    } else {
+                        assert_eq!((&got, xi), (&plain, start), "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 // The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
 // kernels, both ways, with a secret key,
 // nonce, AAD, and message, for `admin/ct-sde`. After short records
@@ -301,12 +398,18 @@ fn trace_avx512(key_len: usize) {
         AVX512_KERNEL_MINIMUM_CIPHER_LEN + 200,
         300,
     );
+    traced_seal_blocks(
+        &mut rng,
+        &key,
+        &table,
+        AVX512_KERNEL_MINIMUM_CIPHER_LEN + 7 * 16,
+    );
     let GhashTable::Avx512(avx512) = &mut table else {
         panic!("AVX-512 VAES");
     };
     avx512.zen5 = true;
     traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
-    traced_seal_blocks(&mut rng, &key, &table, 512 + 64);
+    traced_seal_blocks(&mut rng, &key, &table, 512 + 7 * 16);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for

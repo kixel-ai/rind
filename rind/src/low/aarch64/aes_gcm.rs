@@ -585,6 +585,83 @@ mod tests {
         }
     }
 
+    // `seal_blocks` on each path, against CTR a block at a time and the NEON
+    // GHASH, from a GHASH state and counters in the middle of a message: the
+    // eight-way kernels where the CPU has SHA3, the four-way ones, and AES-192
+    // and vpaes, which leave the piece unchanged. Every tail of each kernel's
+    // loop, with counters that wrap within a piece or start at zero. A sealer
+    // on its own runs only the path the CPU picks.
+    #[test]
+    fn seal_blocks_matches_model() {
+        let bytes = |n: usize, seed: u32| -> Vec<u8> {
+            (0..n as u32)
+                .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
+                .collect()
+        };
+        let nonce: [u8; 12] = bytes(12, 4).try_into().unwrap();
+        for key_len in [16, 24, 32] {
+            let mut raw_key = bytes(key_len, 1);
+            ct::secret_slice(&mut raw_key);
+            let model = AesKey::Vpaes(VpaesKey::new(&raw_key));
+            let h = model.encrypt_block(&[0; 16]);
+            let model_table = GhashTable::Neon(NeonTable::new(&h));
+
+            // Each path, and whether it has a stitched kernel.
+            let mut paths = vec![(
+                AesKey::Vpaes(VpaesKey::new(&raw_key)),
+                GhashTable::Neon(NeonTable::new(&h)),
+                false,
+            )];
+            if let Some(token) = HaveCryptoExt::check() {
+                let detected = PmullTable::new(u128::from_be_bytes(h), token);
+                let mut four_way = PmullTable::new(u128::from_be_bytes(h), token);
+                four_way.eight_way = None;
+                for table in [detected, four_way] {
+                    paths.push((
+                        AesKey::new(&raw_key),
+                        GhashTable::Pmull(table),
+                        key_len != 24,
+                    ));
+                }
+            }
+
+            for len in (16..=400).step_by(16).chain([1344, 4096]) {
+                for counter in [2, 0, u32::MAX, u32::MAX - 5, u32::MAX - 10] {
+                    let plain = bytes(len, 3);
+                    let start: [u8; 16] = bytes(16, 5).try_into().unwrap();
+                    let mut want = plain.clone();
+                    for (i, block) in want.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+                        let mut y = [0; 16];
+                        y[..12].copy_from_slice(&nonce);
+                        y[12..].copy_from_slice(&counter.wrapping_add(i as u32).to_be_bytes());
+                        let pad = model.encrypt_block(&y);
+                        *block =
+                            (u128::from_ne_bytes(*block) ^ u128::from_ne_bytes(pad)).to_ne_bytes();
+                    }
+                    let mut ghash = Ghash::new(&model_table);
+                    ghash.current = start;
+                    ghash.add(&want);
+                    let want_xi = ct::into_public(ghash.current);
+                    ct::public_slice(&mut want);
+
+                    for (path, (key, table, stitched)) in paths.iter().enumerate() {
+                        let what = format!("{key_len} path {path} {len} {counter:x}");
+                        let (mut got, mut xi) = (plain.clone(), start);
+                        let taken = seal_blocks(key, table, &nonce, counter, &mut xi, &mut got);
+                        assert_eq!(taken, *stitched, "{what}");
+                        ct::public_slice(&mut got);
+                        let xi = ct::into_public(xi);
+                        if taken {
+                            assert_eq!((&got, xi), (&want, want_xi), "{what}");
+                        } else {
+                            assert_eq!((&got, xi), (&plain, start), "{what}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // An IV other than 96 bits hashes to a counter block whose 32-bit
     // counter may wrap within one message, as GCM's increment does mod 2^32
     // without carrying into the rest of the block: on both paths, at lengths
