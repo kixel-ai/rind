@@ -8,7 +8,7 @@ Non-goals: gating these independent child quests on the promoted `m1/foundations
 
 ## Plan
 
-All independent children in this directory may run in parallel; only per-quest dependencies (such as `cargo-features-std-alloc-wasm` requiring `delete-libcrux-and-cfg-if-from-rind`) serialize individual quests.
+All independent children in this directory may run in parallel; only per-quest dependencies serialize individual quests.
 
 Moved the `[M]` closing verification sweep and its `## Required` links to [verify-pre-1-0-api](/quest/m4/verify-pre-1-0-api.md) on 2026-12-28 (`/quest-plan` parallel-unblocking audit) because `## Required` on an epic's `README.md` gates every child in its directory under Quest's model.
 

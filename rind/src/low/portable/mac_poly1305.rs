@@ -5,7 +5,9 @@
 //
 // Poly1305, from HACL*'s verified streaming `Hacl_MAC_Poly1305` as
 // libcrux-poly1305 0.0.8 ships it (`src/hacl/mac_poly1305.rs`), less the module
-// paths, `malloc`, and `mac`, which rind does not call. `reset` and `update`
+// paths, `malloc`, and `mac`, which rind does not call, with its endianness
+// helpers and `error_code` inlined so `rind` takes no `libcrux-hacl-rs`
+// dependency. `reset` and `update`
 // borrow `state[0]` once and reach its fields through that borrow, where
 // libcrux indexes it again for each field, and the key's locals are `k_` where
 // libcrux writes `k·`: see UPSTREAM.md, "Aeneas cannot translate repeated
@@ -33,7 +35,31 @@
     reason = "HACL*'s extracted code is kept as libcrux ships it"
 )]
 
-use libcrux_hacl_rs::prelude::*;
+pub(crate) enum error_code {
+    Success,
+    MaximumLengthExceeded,
+}
+
+#[inline]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "every caller passes at least 8 bytes from a 16-byte block or 32-byte key"
+)]
+fn load64_le(b: &[u8]) -> u64 {
+    // One range check, not eight, on the per-block path.
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&b[..8]);
+    u64::from_le_bytes(word)
+}
+
+#[inline]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "poly1305_finish writes two 8-byte halves into the 16-byte tag"
+)]
+fn store64_le(b: &mut [u8], x: u64) {
+    b[..8].copy_from_slice(&x.to_le_bytes());
+}
 
 #[expect(
     clippy::indexing_slicing,
@@ -48,9 +74,9 @@ fn poly1305_init(ctx: &mut [u64], key: &[u8]) {
     pre.0[2usize] = 0u64;
     pre.0[3usize] = 0u64;
     pre.0[4usize] = 0u64;
-    let u: u64 = lowstar::endianness::load64_le(&kr.1[0usize..]);
+    let u: u64 = load64_le(&kr.1[0usize..]);
     let lo: u64 = u;
-    let u0: u64 = lowstar::endianness::load64_le(&kr.1[8usize..]);
+    let u0: u64 = load64_le(&kr.1[8usize..]);
     let hi: u64 = u0;
     let mask0: u64 = 0x0ffffffc0fffffffu64;
     let mask1: u64 = 0x0ffffffc0ffffffcu64;
@@ -111,9 +137,9 @@ fn poly1305_update(ctx: &mut [u64], len: u32, text: &[u8]) {
     for i in 0u32..nb {
         let block: (&[u8], &[u8]) = text.split_at(i.wrapping_mul(16u32) as usize);
         let mut e: [u64; 5] = [0u64; 5usize];
-        let u: u64 = lowstar::endianness::load64_le(&block.1[0usize..]);
+        let u: u64 = load64_le(&block.1[0usize..]);
         let lo: u64 = u;
-        let u0: u64 = lowstar::endianness::load64_le(&block.1[8usize..]);
+        let u0: u64 = load64_le(&block.1[8usize..]);
         let hi: u64 = u0;
         let f0: u64 = lo;
         let f1: u64 = hi;
@@ -232,9 +258,9 @@ fn poly1305_update(ctx: &mut [u64], len: u32, text: &[u8]) {
         let mut e: [u64; 5] = [0u64; 5usize];
         let mut tmp: [u8; 16] = [0u8; 16usize];
         ((&mut tmp)[0usize..rem as usize]).copy_from_slice(&last.1[0usize..rem as usize]);
-        let u: u64 = lowstar::endianness::load64_le(&(&tmp)[0usize..]);
+        let u: u64 = load64_le(&(&tmp)[0usize..]);
         let lo: u64 = u;
-        let u0: u64 = lowstar::endianness::load64_le(&(&tmp)[8usize..]);
+        let u0: u64 = load64_le(&(&tmp)[8usize..]);
         let hi: u64 = u0;
         let f0: u64 = lo;
         let f1: u64 = hi;
@@ -440,9 +466,9 @@ fn poly1305_finish(tag: &mut [u8], key: &[u8], ctx: &mut [u64]) {
     let hi: u64 = f211.wrapping_shr(12u32) | f311.wrapping_shl(14u32) | f411.wrapping_shl(40u32);
     let f100: u64 = lo;
     let f112: u64 = hi;
-    let u: u64 = lowstar::endianness::load64_le(&ks.1[0usize..]);
+    let u: u64 = load64_le(&ks.1[0usize..]);
     let lo0: u64 = u;
-    let u0: u64 = lowstar::endianness::load64_le(&ks.1[8usize..]);
+    let u0: u64 = load64_le(&ks.1[8usize..]);
     let hi0: u64 = u0;
     let f200: u64 = lo0;
     let f212: u64 = hi0;
@@ -452,8 +478,8 @@ fn poly1305_finish(tag: &mut [u8], key: &[u8], ctx: &mut [u64]) {
     let r11: u64 = r1.wrapping_add(c);
     let f300: u64 = r0;
     let f312: u64 = r11;
-    lowstar::endianness::store64_le(&mut tag[0usize..], f300);
-    lowstar::endianness::store64_le(&mut tag[8usize..], f312)
+    store64_le(&mut tag[0usize..], f300);
+    store64_le(&mut tag[8usize..], f312)
 }
 
 #[derive(PartialEq, Clone)]
@@ -488,16 +514,12 @@ pub(crate) fn reset(state: &mut [state_t], key: &[u8]) {
     clippy::indexing_slicing,
     reason = "state holds one state_t and chunk chunk_len bytes, as Hacl::add_bytes passes them; the buffer holds sz1 <= 16 bytes, so each copy fits its 16 bytes: chunk_len <= 16 - sz1 in the first branch, the data2_len <= 16 tail of each other branch, and diff = 16 - sz1 in the last"
 )]
-pub(crate) fn update(
-    state: &mut [state_t],
-    chunk: &[u8],
-    chunk_len: u32,
-) -> streaming_types::error_code {
+pub(crate) fn update(state: &mut [state_t], chunk: &[u8], chunk_len: u32) -> error_code {
     let state0: &mut state_t = &mut state[0usize];
     let block_state: &mut [u64] = &mut state0.block_state;
     let total_len: u64 = state0.total_len;
     if chunk_len as u64 > 0xffffffffu64.wrapping_sub(total_len) {
-        streaming_types::error_code::MaximumLengthExceeded
+        error_code::MaximumLengthExceeded
     } else {
         let sz: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {
             16u32
@@ -603,7 +625,7 @@ pub(crate) fn update(
             state0.total_len = total_len10.wrapping_add(chunk_len.wrapping_sub(diff) as u64);
             state0.p_key = *k_10
         };
-        streaming_types::error_code::Success
+        error_code::Success
     }
 }
 
