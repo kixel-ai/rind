@@ -118,14 +118,13 @@ the stack pointer.
   axioms state their results.
 - That `admin/prove`'s text comparison of aarch64's rejection-sampling table
   with s2n-bignum's reads both correctly.
-- That `Rind/S2nGcm.lean` and `Rind/S2nGcmAe.lean` transliterate the
-  s2n-bignum AES, GHASH, GCM, and key-schedule specs they name.
+- That `Rind/S2nGcm.lean` transliterates the s2n-bignum AES, GHASH, and GCM
+  specs it names.
 - That `Rind/Exec/Fips256.lean` and `Rind/Exec/Fips512.lean` restate
   cryptol-specs' `processBlock_Common` for SHA-256 and SHA-512 respectively,
   `Rind/Sha2.lean` restates its SHA-512, `Rind/Exec/S2nSha256.lean` and
   `Rind/Exec/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
-  `Rind/HolSha1.lean` FIPS 180-4's SHA-1 block function, and
-  `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
+  and `Rind/HolSha1.lean` FIPS 180-4's SHA-1 block function.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 signing
   and verification, RSAES-OAEP encryption and decryption, and RSASP1 and RSADP
   by the CRT. `Rind/RsaPssHacl.lean` proves its RSASSA-PSS equal to

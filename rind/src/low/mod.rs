@@ -348,26 +348,33 @@ mod portable;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
 
-cfg_if::cfg_if! {
-    if #[cfg(rind_backend = "x86_64")] {
-        pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-        #[cfg(test)]
-        pub(crate) use x86_64::ct_sde;
-        #[cfg(test)]
-        pub(crate) use x86_64::cpu::force_vg_contracts;
-        #[cfg(all(test, feature = "ml-dsa"))]
-        pub(crate) use x86_64::cpu::HaveAvx512Vl;
-    } else if #[cfg(rind_backend = "aarch64")] {
-        pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use aarch64::cpu::HaveCryptoExt;
-        #[cfg(test)]
-        pub(crate) use aarch64::cpu::force_vg_contracts;
-    } else if #[cfg(rind_backend = "portable")] {
-        pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-    } else {
-        compile_error!("build.rs sets rind_backend");
-    }
-}
+#[cfg(rind_backend = "aarch64")]
+pub(crate) use aarch64::cpu::HaveCryptoExt;
+#[cfg(all(rind_backend = "aarch64", test))]
+pub(crate) use aarch64::cpu::force_vg_contracts;
+#[cfg(rind_backend = "aarch64")]
+pub(in crate::low) use aarch64::cpu::{
+    ct_compare_16, enter_cpu_state, leave_cpu_state, zero_bytes,
+};
+#[cfg(rind_backend = "portable")]
+pub(in crate::low) use portable::cpu::{
+    ct_compare_16, enter_cpu_state, leave_cpu_state, zero_bytes,
+};
+#[cfg(all(rind_backend = "x86_64", test, feature = "ml-dsa"))]
+pub(crate) use x86_64::cpu::HaveAvx512Vl;
+#[cfg(all(rind_backend = "x86_64", test))]
+pub(crate) use x86_64::cpu::force_vg_contracts;
+#[cfg(rind_backend = "x86_64")]
+pub(in crate::low) use x86_64::cpu::{ct_compare_16, enter_cpu_state, leave_cpu_state, zero_bytes};
+#[cfg(all(rind_backend = "x86_64", test))]
+pub(crate) use x86_64::ct_sde;
+
+#[cfg(not(any(
+    rind_backend = "x86_64",
+    rind_backend = "aarch64",
+    rind_backend = "portable"
+)))]
+compile_error!("build.rs sets rind_backend");
 
 // Each family selects its exports here without moving the definitions that
 // Charon names under generic and the architecture modules.

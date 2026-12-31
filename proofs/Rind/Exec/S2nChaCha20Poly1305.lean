@@ -2,20 +2,14 @@ module
 @[expose] public section
 
 /-!
-# rind's HOL Light ChaCha20-Poly1305 spec
+# RFC 8439, written as recursions on lists
 
-The RFC 8439 spec of ChaCha20, Poly1305, and AEAD_CHACHA20_POLY1305 in
-`thirdparty/s2n-bignum/common/chacha20poly1305.ml`, which rind's HOL
-Light proofs of aws-lc's routines state their results against, with
-s2n-bignum's `num_of_bytelist` and `bytelist_of_num` (`common/words2.ml`) and
-HOL Light's `MAP2` (`lists.ml`) it uses, transliterated:
-HOL Light's `EL n l` is `l[n]!`, `SUB_LIST (m,n) l` is `(l.drop m).take n`,
-`list_of_seq f n` is `(List.range n).map f`, `ITLIST f l b` is `l.foldr f b`,
-`REPLICATE` is `List.replicate`, `APPEND` is `++`, `word_rol` is `rotateLeft`,
-`word_add`, `word_xor`, and `word_and` are `+`, `^^^`, and `&&&`, `word n` is
-`BitVec.ofNat` and `val` is `toNat`, a boolean `=` is `decide`, and a
-recursion on `SUC n` is one on `n + 1`. The theorems in `Rind.S2nChaCha20Poly1305` prove each is
-`Rind.Exec.Rfc8439`'s.
+Rind's second spec of ChaCha20, Poly1305, and AEAD_CHACHA20_POLY1305, in the
+style of s2n-bignum's HOL Light specs: `numOfBytelist` and `bytelistOfNum` are
+its `num_of_bytelist` and `bytelist_of_num` (`common/words2.ml`), and `map2` is
+HOL Light's `MAP2` (`lists.ml`). The theorems in `Rind.S2nChaCha20Poly1305`
+prove these `Rind.Exec.Rfc8439`'s. `Rind.HaclRfc8439` builds on them, and the
+spec tests run them.
 -/
 
 namespace rind.spec.s2n
