@@ -109,12 +109,12 @@ reason = "The December 26 weekly snapshot ([run 51984721209](https://github.com/
 [[gap]]
 operations = ["chacha20poly1305/*/key"]
 on = ["aarch64"]
-reason = "The December 26 Neoverse N2 row measured 21.61 ns for rind against 15.02 ns for BoringSSL, or 1.44×, with matching `sample` windows ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The post-monomorphic-aead N2 rerun measured 3.49 ns for rind and no comparable BoringSSL key row in the changed harness, so the committed snapshot keeps this decision until the next full weekly refresh supplies a comparable row."
+reason = "The December 26 Neoverse N2 row measured 21.61 ns for rind against 15.02 ns for BoringSSL, or 1.44×, with matching `sample` windows ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The post-monomorphic-aead N2 rerun measured 3.49 ns for rind against 15.28 ns for BoringSSL, or 0.23×, with the same window ([run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812)). The committed snapshot keeps this decision until the next full weekly refresh records the closed row."
 
 [[gap]]
 operations = ["aes128-ctr/*/32B", "aes192-ctr/*/32B", "aes256-ctr/*/32B"]
 on = ["aarch64"]
-reason = "The Neoverse N2 weekly rows stayed over the gate in both [December 19](https://github.com/kixel-ai/rind/actions/runs/50515632258) (2.01 to 2.11× BoringSSL) and [December 26](https://github.com/kixel-ai/rind/actions/runs/51984721209) (1.30 to 1.42×). A scoped hosted N2 rerun after the current main merge, [run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812), measured 1.27×, 1.34×, and 1.37× with the same `sample` timing window for both libraries. `AesCtr::apply_keystream` and BoringSSL's `ctx.restart()` plus `EVP_EncryptUpdate` cover the operation, but rind's proven `ctr::by8` path copies a 32-byte tail into its 128-byte stack buffer and runs the eight-block kernel. A short-tail replacement would need a new proof and has no demonstrated benefit beyond these rows, so rind keeps the existing proven path."
+reason = "The Neoverse N2 weekly rows stayed over the gate in both [December 19](https://github.com/kixel-ai/rind/actions/runs/50515632258) (2.01 to 2.11× BoringSSL) and [December 26](https://github.com/kixel-ai/rind/actions/runs/51984721209) (1.30 to 1.42×). A scoped hosted N2 rerun after the current main merge, [run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812), measured 1.27×, 1.34×, and 1.37× with the same `sample` timing window for both libraries. `AesCtr::apply_keystream` and BoringSSL's `ctx.restart()` plus `EVP_EncryptUpdate` cover the operation. Rind's proven `ctr::by8` path copies a 32-byte tail into its 128-byte stack buffer and runs the eight-block kernel. A supported short-tail implementation would require a new constant-time, panic-free Lean proof for the alternate path and regression measurements at every block size. The current code is the only proven implementation available to this triage, so rind keeps it and records the measured decision."
 
 [[gap]]
 operations = ["aes192-gcm/*/16KB", "aes192-gcm-open/*/16KB"]
@@ -128,10 +128,15 @@ reason = "The December 26 snapshot measured key drop at 1.30× aws-lc-rs on x86_
 
 [[gap]]
 operations = ["p256-ecdsa-keygen/*", "p256-keygen/*", "p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*", "p256-ecdsa-sign/*", "p256-ecdsa-sign-digest/*"]
-on = ["x86_64", "no ADX", "no AVX2"]
-reason = "The December 26 snapshot measured P-256 key setup, loading and signing at 1.16 to 1.77× the fastest comparable library on x86_64, no ADX and no AVX2 ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). These are setup or scalar signing rows rather than TLS record hot paths, and their timing windows match within each row. No proof-preserving change was made in this benchmark-only triage, so the measured gap stays recorded for a focused P-256 refresh."
+on = ["no ADX", "no AVX2"]
+reason = "The December 26 snapshot measured P-256 key setup, loading and signing at 1.16 to 1.77× the fastest comparable library on the no-ADX and no-AVX2 tiers ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The apparent change from the November snapshot follows benchmark parity changes in [#2054](https://github.com/kixel-ai/rind/pull/2054) and [#2271](https://github.com/kixel-ai/rind/pull/2271), which moved public-key encoding and DIT guards into the timed setup and aligned rival inputs. No P-256 implementation file changed between the two snapshots. These setup or scalar signing rows are outside TLS record hot paths, so the measured gap remains recorded for a focused P-256 refresh."
+
+[[gap]]
+operations = ["p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*"]
+on = ["x86_64"]
+reason = "The December 26 x86_64 snapshot measured P-256 key loading at 1.71 to 1.74× BoringSSL ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)), with matching setup and call windows. The apparent change from the November snapshot follows benchmark parity changes in [#2054](https://github.com/kixel-ai/rind/pull/2054) and [#2271](https://github.com/kixel-ai/rind/pull/2271), which moved public-key encoding and DIT guards into the timed setup and aligned rival inputs. No P-256 implementation file changed between the two snapshots. Key loading is outside TLS record hot paths, so rind keeps the measured implementation pending a focused P-256 refresh."
 
 [[gap]]
 operations = ["jwt-es256-sign/*/token"]
 on = ["no AVX2"]
-reason = "The December 26 no-AVX2 snapshot measured JWT ES-256 signing at 1.42× aws-lc-rs ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The row includes the same token setup and signing work for both libraries. This isolated application-level row is retained as a measured decision for the next report refresh."
+reason = "The December 26 no-AVX2 snapshot measured JWT ES-256 signing at 1.42× aws-lc-rs ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The token row includes the same P-256 key loading and signing work tracked in the adjacent no-AVX2 P-256 decision, with matching setup and call windows. It remains recorded for the focused P-256 refresh."
