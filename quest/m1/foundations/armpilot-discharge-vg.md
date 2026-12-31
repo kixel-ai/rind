@@ -85,9 +85,8 @@ classifier in `admin/lean_dependencies.py` can count Arm ASL via Sail, meet
    ([trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151)).
 3. Account for the changes `prepare` in `admin/import-sail` makes to Sail's inputs.
 
-Earning `✓` also requires spec grounding from
-[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
-hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
+Pinned theorems no longer rest on VG's specifications. Earning `✓` also
+requires [grounded specs](/quest/m2/tcb/spec-grounding/README.md) and hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 [signed foundations](/CONTRIBUTING.md#signed-foundations). Keep the existing
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
@@ -133,7 +132,3 @@ Kernel-checked:
 ## Waiting
 
 - kixel-ai/rind: https://github.com/kixel-ai/rind/pull/2779 lands on `main`, implementing conditions 1–3 in `proofs/sail-trial/` (`Sail.lean`, `Armv9/`, `Trial/Relation.lean`, `TRUST.md`). Check with `gh pr view 2779 --repo kixel-ai/rind --json state`.
-
-## Related
-
-- [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
