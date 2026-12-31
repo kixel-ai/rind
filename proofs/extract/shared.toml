@@ -939,6 +939,13 @@ args = [
 [groups.portable_cipher]
 args = [
     "portable_aes",
+    "--start-from {impl crate::cipher::Algorithm for crate::cipher::Aes128}",
+    "--start-from {impl crate::cipher::Algorithm for crate::cipher::Aes192}",
+    "--start-from {impl crate::cipher::Algorithm for crate::cipher::Aes256}",
+    # `TypesExternal` declares these empty enums, which Aeneas otherwise repeats.
+    "--opaque crate::cipher::Aes128",
+    "--opaque crate::cipher::Aes192",
+    "--opaque crate::cipher::Aes256",
     "--include crate::cipher",
     "--include crate::low::ct",
     "--opaque crate::low::ct::opaque_u32",

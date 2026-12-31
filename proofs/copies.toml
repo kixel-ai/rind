@@ -428,7 +428,7 @@ edits = [
 [[copy]]
 from = "Portable"
 to = "Mcu"
-modules = ["AesSchedule", "AesScheduleWitnesses"]
+modules = ["AesKwApi", "AesKwApiWitnesses", "AesSchedule", "AesScheduleWitnesses"]
 
 # The cipher and key-wrap APIs over those keys are x86_64's, in the `Aes`
 # family's namespace, but for the key setup `Rind/Portable/AesKey.lean` proves.

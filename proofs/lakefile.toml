@@ -281,6 +281,8 @@ globs = [
   "Rind.Mcu.AesGcmApi",
   "Rind.Mcu.AesKey",
   "Rind.Mcu.AesKw",
+  "Rind.Mcu.AesKwApi",
+  "Rind.Mcu.AesKwApiWitnesses",
   "Rind.Mcu.AesModesApi",
   "Rind.Mcu.AesModesLow",
   "Rind.Mcu.AesModesWitnesses",

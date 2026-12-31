@@ -391,16 +391,36 @@ _order = 167000
 library = "rind"
 id = "aes-key-wrap-portable"
 theorems = [
-    "rind.portable.aes.kek_new_spec",
-    "rind.portable.aes.kek_wrap_key_spec",
-    "rind.portable.aes.kek_wrap_padded_key_spec",
-    "rind.portable.aes.kek_unwrap_key_spec",
-    "rind.portable.aes.kek_unwrap_padded_key_spec",
-    "rind.mcu.aes.kek_new_spec",
-    "rind.mcu.aes.kek_wrap_key_spec",
-    "rind.mcu.aes.kek_wrap_padded_key_spec",
-    "rind.mcu.aes.kek_unwrap_key_spec",
-    "rind.mcu.aes.kek_unwrap_padded_key_spec",
+    "rind.portable.aes.kek128_new_spec",
+    "rind.portable.aes.kek128_wrap_key_spec",
+    "rind.portable.aes.kek128_wrap_padded_key_spec",
+    "rind.portable.aes.kek128_unwrap_key_spec",
+    "rind.portable.aes.kek128_unwrap_padded_key_spec",
+    "rind.portable.aes.kek192_new_spec",
+    "rind.portable.aes.kek192_wrap_key_spec",
+    "rind.portable.aes.kek192_wrap_padded_key_spec",
+    "rind.portable.aes.kek192_unwrap_key_spec",
+    "rind.portable.aes.kek192_unwrap_padded_key_spec",
+    "rind.portable.aes.kek256_new_spec",
+    "rind.portable.aes.kek256_wrap_key_spec",
+    "rind.portable.aes.kek256_wrap_padded_key_spec",
+    "rind.portable.aes.kek256_unwrap_key_spec",
+    "rind.portable.aes.kek256_unwrap_padded_key_spec",
+    "rind.mcu.aes.kek128_new_spec",
+    "rind.mcu.aes.kek128_wrap_key_spec",
+    "rind.mcu.aes.kek128_wrap_padded_key_spec",
+    "rind.mcu.aes.kek128_unwrap_key_spec",
+    "rind.mcu.aes.kek128_unwrap_padded_key_spec",
+    "rind.mcu.aes.kek192_new_spec",
+    "rind.mcu.aes.kek192_wrap_key_spec",
+    "rind.mcu.aes.kek192_wrap_padded_key_spec",
+    "rind.mcu.aes.kek192_unwrap_key_spec",
+    "rind.mcu.aes.kek192_unwrap_padded_key_spec",
+    "rind.mcu.aes.kek256_new_spec",
+    "rind.mcu.aes.kek256_wrap_key_spec",
+    "rind.mcu.aes.kek256_wrap_padded_key_spec",
+    "rind.mcu.aes.kek256_unwrap_key_spec",
+    "rind.mcu.aes.kek256_unwrap_padded_key_spec",
 ]
 operations = [
     "aes128-kw-wrap/*", "aes128-kw-unwrap/*", "aes128-kwp-wrap/*", "aes128-kwp-unwrap/*",
@@ -409,8 +429,7 @@ operations = [
 arch = "portable"
 status = "assumed"
 proof = "rind's Lean proof through Aeneas of key setup, wrap and unwrap in KW and KWP with AES-128, AES-192 and AES-256 on both portable widths. It uses Vale's FIPS 197 specification and rind's transcription of SP 800-38F. Equivalence to the Cryptol specification covers AES-256 only, with KWP ciphertexts below 2^32 bytes. The bitsliced AES has no constant-time proof"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesKw.lean"
-copy = "Rind.Portable.AesKw"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/AesKwApi.lean"
 
 [[verified]]
 _order = 193000

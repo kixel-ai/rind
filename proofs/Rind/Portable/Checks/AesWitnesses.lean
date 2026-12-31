@@ -1,4 +1,5 @@
 module
+import Rind.Portable.AesKwApiWitnesses
 import Rind.Portable.AesModesWitnesses
 import Rind.Portable.KwWitnesses
 import Rind.Portable.WitnessMarks
@@ -40,3 +41,18 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.aes.kek_wrap_padded_key_spec using rind.portable.aes.witness.kekWrapPaddedKey
 #check_witness rind.portable.aes.kek_unwrap_padded_key_spec using rind.portable.aes.witness.kekUnwrapPaddedKey
 #check_witness rind.portable.aes.kek_unwrap_panic_free using rind.portable.aes.witness.kekUnwrapPanicFree
+#check_witness rind.portable.aes.kek128_new_spec using rind.portable.aes.witness.kek128New
+#check_witness rind.portable.aes.kek128_wrap_key_spec using rind.portable.aes.witness.kek128WrapKey
+#check_witness rind.portable.aes.kek128_wrap_padded_key_spec using rind.portable.aes.witness.kek128WrapPaddedKey
+#check_witness rind.portable.aes.kek128_unwrap_key_spec using rind.portable.aes.witness.kek128UnwrapKey
+#check_witness rind.portable.aes.kek128_unwrap_padded_key_spec using rind.portable.aes.witness.kek128UnwrapPaddedKey
+#check_witness rind.portable.aes.kek192_new_spec using rind.portable.aes.witness.kek192New
+#check_witness rind.portable.aes.kek192_wrap_key_spec using rind.portable.aes.witness.kek192WrapKey
+#check_witness rind.portable.aes.kek192_wrap_padded_key_spec using rind.portable.aes.witness.kek192WrapPaddedKey
+#check_witness rind.portable.aes.kek192_unwrap_key_spec using rind.portable.aes.witness.kek192UnwrapKey
+#check_witness rind.portable.aes.kek192_unwrap_padded_key_spec using rind.portable.aes.witness.kek192UnwrapPaddedKey
+#check_witness rind.portable.aes.kek256_new_spec using rind.portable.aes.witness.kek256New
+#check_witness rind.portable.aes.kek256_wrap_key_spec using rind.portable.aes.witness.kek256WrapKey
+#check_witness rind.portable.aes.kek256_wrap_padded_key_spec using rind.portable.aes.witness.kek256WrapPaddedKey
+#check_witness rind.portable.aes.kek256_unwrap_key_spec using rind.portable.aes.witness.kek256UnwrapKey
+#check_witness rind.portable.aes.kek256_unwrap_padded_key_spec using rind.portable.aes.witness.kek256UnwrapPaddedKey
