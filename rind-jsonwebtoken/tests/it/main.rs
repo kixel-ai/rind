@@ -4,6 +4,9 @@
 //! test executable per crate rather than one per file.
 
 #[path = "../common/mod.rs"]
+#[cfg(not(target_family = "wasm"))]
 mod common;
 mod ctgrind;
+#[cfg(not(target_family = "wasm"))]
 mod interop;
+mod portable;

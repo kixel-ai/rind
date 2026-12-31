@@ -7,6 +7,9 @@
 //! live on the heap too. The same allocator checks TLS append recovery from
 //! allocation failure.
 
+// The recording allocator and its threaded cache test require native threads.
+#![cfg(not(target_family = "wasm"))]
+
 use std::sync::Barrier;
 use std::thread;
 

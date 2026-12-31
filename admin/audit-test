@@ -314,8 +314,12 @@ class PackagedTestsTests(unittest.TestCase):
         for name, published in [("rind-test-support", False), ("rind-rustls", True)]:
             with self.subTest(name=name):
                 self.assertEqual(manifests[name]["package"].get("publish", True), published)
-                spec = rcgen["dev-dependencies"][name]
-                (error,) = self.errors({**rcgen, "dev-dependencies": {name: spec}})
+                spec = next(
+                    table["dev-dependencies"][name]
+                    for table in [rcgen, *rcgen.get("target", {}).values()]
+                    if name in table.get("dev-dependencies", {})
+                )
+                (error,) = self.errors({**rcgen, "target": {}, "dev-dependencies": {name: spec}})
                 self.assertIn("rind-rcgen/Cargo.toml", error)
                 self.assertIn(f"({name})", error)
 

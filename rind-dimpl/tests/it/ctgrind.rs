@@ -1,3 +1,4 @@
+#![cfg(not(target_family = "wasm"))]
 //! Constant-time checks for each secret path, run under valgrind by
 //! `admin/ctgrind`.
 //!

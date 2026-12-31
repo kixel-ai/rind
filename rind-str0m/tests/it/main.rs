@@ -4,6 +4,8 @@
 //! test executable per crate rather than one per file.
 
 mod ctgrind;
+#[cfg(not(target_family = "wasm"))]
 mod differential;
+#[cfg(not(target_family = "wasm"))]
 mod rtc;
 mod vectors;
