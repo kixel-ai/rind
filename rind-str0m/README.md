@@ -44,8 +44,8 @@ A generated certificate's private key is returned in dimpl's `DtlsCertificate`, 
 ## WebAssembly
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, where
-rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`, and str0m's DTLS certificate generator needs
+rind needs its JavaScript random source, `rind = { version = "0.6",
+default-features = false, features = ["wasm_js"] }`, and str0m's DTLS certificate generator needs
 `time = { version = "0.3", features = ["wasm-bindgen"] }` to read the browser
 clock. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md)
 lists what each adapter's upstream needs there too, and why rind's

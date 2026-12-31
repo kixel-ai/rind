@@ -80,15 +80,18 @@ theorem key_of_words (s : Rind.X86_64.State) (h : BitVec 128)
   rw [key, read_halves, hh, hl, swap, lo_append, hi_append]
   exact (BitVec.eq_extractLsb'_append_extractLsb' h 64 (by decide)).symm
 
-private theorem readW_block_eq {m : Mem} {p : Addr} {b : Std.Array U8 16#usize}
-    (h : memoryBytes m p 16 = abi.bytes b) : m.readW p 128 = decodeKeyBlock b := by
-  have hb := h.trans (abi.flatMap_u8 b.val)
+/-- A vector load reads its 16 bytes in memory order. -/
+theorem readW_load (m : Mem) (p : Addr) : m.readW p 128 = leBytesToQuad32 (memoryBytes m p 16) := by
   apply eq_of_byte_eq
   intro i hi
-  rw [decodeKeyBlock, byte_leBytesToQuad32 _ hi, ← hb, getElem!_pos _ i (by simpa [memoryBytes] using hi)]
+  rw [byte_leBytesToQuad32 _ hi, getElem!_pos _ i (by simpa [memoryBytes] using hi)]
   simp only [memoryBytes, List.getElem_map, List.getElem_range]
   exact (congrArg (BitVec.extractLsb' (8 * i) 8) (BitVec.setWidth_eq (m.read p 16))).trans
     (Mem.extractLsb'_read m p hi)
+
+theorem readW_block_eq {m : Mem} {p : Addr} {b : Std.Array U8 16#usize}
+    (h : memoryBytes m p 16 = abi.bytes b) : m.readW p 128 = decodeKeyBlock b := by
+  rw [readW_load, h.trans (abi.flatMap_u8 b.val), decodeKeyBlock]
 
 private theorem htable_of_memory {m : Mem} {p : Addr} {blocks : Fin 16 → BitVec 128} {r : Htable}
     (hr : abi.bytes r = memoryBytes m p 256)
@@ -389,13 +392,13 @@ theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/
 theorem avx2_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
-    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm) (movbe : low.x86_64.cpu.HaveAvxMovbeForAesGcm)
+    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hhw : low.x86_64.cpu.HaveAesHardware.check = ok (some hw))
     (h512 : low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none)
-    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token))
-    (hm : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe) :
+    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token)) :
     ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (initialized h (.Avx2 token)) v) ∧
       TableFor (toPoly h.bv) (initialized h (.Avx2 token)).lowPowers ∧ hkeysReqsPub (v.hkeys.val.map decodeKeyBlock) h.bv := by
+  obtain ⟨movbe, hm⟩ : ∃ m, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok m := ⟨_, rfl⟩
   have htable := low_powers_tableFor h (.Avx2 token)
   have he := tableFor_eq h.bv _ htable
   let v : low.x86_64.aes_gcm_avx.AvxKernel :=

@@ -30,5 +30,4 @@ Implementation steps:
 
 ## Related
 
-- [Promote vartime and prove-bytes to PR/queue gates and tighten --routine](/quest/m0/ci-speed/gate-vartime-and-prove-bytes-on-pr.md) - prevents `--routine` shortcuts and ungated `prove / bytes` regressions from landing on `main` again
 - [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - cleaner way to isolate `low/` compile cost if needed later

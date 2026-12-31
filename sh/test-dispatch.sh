@@ -167,6 +167,28 @@ test $q --only wasm-fixture --only rs"
 PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --json"
 
+# A leading `-` leaves a task out, as the x86_64 job does the one aarch64 runs.
+PICKED='{"include":[{"task":"prove-bytes","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES=-prove-bytes bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --json
+test $q --only rs"
+PICKED='{"include":[{"task":"prove-bytes","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES=-prove-bytes bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --json"
+CHECK_MODULES=-prove-bytes bash sh/ci.sh --all >/dev/null 2>&1
+expect "test --tier nightly --all --no-cache --skip prove-bytes"
+# It leaves out a named task too, and leaving out every one runs nothing.
+for base in "$parent" --all; do
+    CHECK_MODULES='rs prove-bytes -prove-bytes' bash sh/ci.sh "$base" >/dev/null 2>&1
+    if [[ "$base" == --all ]]; then
+        expect "test --tier nightly --all --no-cache --only rs"
+    else
+        expect "test --tier nightly --base $parent --only rs"
+    fi
+    CHECK_MODULES='prove-bytes -prove-bytes' bash sh/ci.sh "$base" >/dev/null 2>&1
+    [[ ! -e quest.calls ]]
+done
+out=$(CHECK_MODULES=-prove-byte bash sh/ci.sh "$parent" 2>&1) && exit 1
+[[ "$out" == *"'prove-byte', which is no quest.toml task"* && ! -e quest.calls ]]
+
 # Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
 # in the queue too.
 mkdir -p rind/src/mid

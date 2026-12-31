@@ -18,6 +18,8 @@ Decided 2026-12-29 (afk, /quest-afk):
 - ✅ Enforce `>= 2048` bits in `rsa::PublicKey::{from_pkcs1, from_spki, from_components}` and place 1017..=8192-bit loaders in `rind::rsa::legacy` (matching how `rsa-key-floors-and-oid-separation` quarantines 2047-bit `KeyPair` loading) — closes the 1017-bit public-key loading gap across all four main RSA key types while avoiding a duplicate `LegacyPublicKey` type and keeping `mid::rsa_pub::RsaPublicKey` / `KeyOk` intact for legacy verification (rejected: leaving `rsa::PublicKey` at 1017 bits; creating a separate `rsa::legacy::LegacyPublicKey` struct that duplicates `WaitOnce` DER encoding, component accessors, and Lean proofs).
 - ✅ Move `PSS_SHA{256,384,512}_ANY_SALT` from `rsa::verify` to `rsa::verify::legacy` — verified zero adapter callers across the workspace, keeping main `rsa::verify` strictly on standard fixed-salt schemes while preserving `ANY_SALT` under `verify::legacy` for callers that need OpenSSL `RSA_PSS_SALTLEN_AUTO` compatibility (rejected: deleting `ANY_SALT` outright; leaving it in main `rsa::verify`).
 
+Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ promote from `m4/api-cleanup/` into `m0` as a `rind` `0.6.0` release blocker (holding `0.6.0` for the remaining monomorphic/RSA breaking API wave, waiting on claimed [PR #3171](https://github.com/kixel-ai/rind/pull/3171) in `m4` rather than moving claimed `rsa-key-floors-and-oid-separation.md`).
+
 Implementation steps:
 
 1. **Enforce 2048-bit floor on `rsa::PublicKey` and move `PSS_*_ANY_SALT` (`rind/src/high/signature/rsa.rs`, `rind/src/lib.rs`):**
@@ -34,10 +36,12 @@ Implementation steps:
 
 - linux - Aeneas extraction, Lean proof checking, and `admin/ctgrind` run on Linux (`azure-x64` or `azure-arm`)
 
-## Required
+## Waiting
 
-- [Harden rind::rsa 2048-bit key floors and id-RSAES-OAEP OID separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - introduces `rind::rsa::legacy` and enforces `>= 2048` bits on `rsa::KeyPair`
+- kixel-ai/rind: [PR #3171](https://github.com/kixel-ai/rind/pull/3171) ([rsa-key-floors-and-oid-separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md)) lands on `main`, introducing `rind::rsa::legacy` and enforcing `>= 2048` bits on `rsa::KeyPair`. Check with `gh pr view 3171 --repo kixel-ai/rind --json state`.
 
 ## Related
 
+- [Harden rind::rsa 2048-bit key floors and id-RSAES-OAEP OID separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md) - introduces `rind::rsa::legacy` and enforces `>= 2048` bits on `rsa::KeyPair`
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - coordinates pre-1.0 API breaking changes
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - closing `0.6.0` API verification sweep waiting on this quest

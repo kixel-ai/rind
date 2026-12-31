@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.VaesCipher
+public import Rind.X86_64.VaesUpdateCall
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -9,66 +9,16 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 `VaesKernel::cipher` (`low/x86_64/aes_gcm_vaes.rs`) passes its whole blocks
 (AVX2) or its whole buffer (AVX-512) to one of rind's copies of BoringSSL's
-`aes_gcm_{enc,dec}_update_vaes_*` kernels, which `AesGcmModel.lean` leaves
-opaque as `VaesKernel.update`. `avx2_update_spec` and `avx512_update_spec`
-restate rind's Lean theorems of each pair about that call, and `avx2_bulk`
-and `avx512_bulk` prove the wrapper's contract, `VaesBulkSpec`, from them, so
-the VAES tiers' seal and open need no hypothesis about the kernels.
+`aes_gcm_{enc,dec}_update_vaes_*` kernels, whose results `VaesUpdateCall.lean`
+proves. `avx2_bulk` and `avx512_bulk` prove the wrapper's contract,
+`VaesBulkSpec`, from them, so the VAES tiers' seal and open need no hypothesis
+about the kernels.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.aes
 
 open low.x86_64.aes_gcm_vaes
-
-/-- The `k`th 16 bytes of `bytes`, as a vector load reads them. -/
-def blockAt (bytes : List U8) (k : Nat) : BitVec 128 := loadBytes ((bytes.drop (16 * k)).take 16)
-
-/-- `update`, rind's Lean theorem in `Rind/X86_64/AesGcmAvx2Update.lean`,
-which the same build checks: rind's copies of BoringSSL's
-`aes_gcm_enc_update_vaes_avx2` (`ENC`) and `aes_gcm_dec_update_vaes_avx2`,
-as rind's Linux release build emits them, run in rind's extension of
-pyca/verified-garbage's x86_64 model, write over each 16 bytes of `bulk` its
-AES-CTR output from the counter block in memory, each later block's counter
-incremented modulo `2^32`, and leave in the accumulator 16 bytes past it the
-GHASH, under the key whose powers the table holds, of the ciphertext blocks
-from the accumulator's value; the counter block stays in place. Both blocks
-are as memory holds them, so their byte-reversed forms are GHASH's and the
-counter's arithmetic order.
-
-Its hypotheses hold for every call `VaesKernel::cipher` makes on the AVX2
-tier: `bulk` is a `&mut` slice, so disjoint from the round keys, the table,
-the counter and accumulator, and the stack, and a whole number of blocks
-(`len & !15`); `key.key_len()` is the key's length in bytes, from which the
-kernels find the last round key; the round keys are `HwKey`'s, at the start
-of BoringSSL's `AES_KEY` layout `as_aes_key` passes; the table is the
-`Htable` `initialized` models, its blocks in order, each read as two
-little-endian words, of which the kernels read the first twelve; the
-counter and accumulator are `State`'s two blocks, `repr(C)` and in order;
-and the kernels' one push of `r12` lands in the caller's frame below the
-stack pointer, as Aeneas's model takes every call's frame to. As no Rust
-object wraps the address space, each of the others lies past the buffer's
-end, modulo `2^64`, as the theorem's offset hypotheses require. Those put the
-twelve blocks the kernels read past the buffer's end, so they hold only when
-`len + 192 ≤ 2 ^ 64`, which `hbig` implies and the range of a `usize` does not.
-`admin/prove lean` checks that the theorem's programs are the Linux build's
-objects. The restatement, and that the wrapper passes the pointers and length
-the theorem names, are trusted. -/
-axiom avx2_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (h16 : bulk.length % 16 = 0) (hbig : bulk.length < 2 ^ 63) :
-    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx2 t)) hk counter xi bulk = ok (counter, xi', out) ∧
-      out.length = bulk.length ∧
-      (∀ k < bulk.length / 16, blockAt out k =
-        aesEncrypt alg kw (reverseBytesQuad32 (inc32 (reverseBytesQuad32 counter) k)) ^^^ blockAt bulk k) ∧
-      toPoly (reverseBytesQuad32 xi') = ghashPoly (toPoly h.bv) (toPoly (reverseBytesQuad32 xi))
-        ((List.range (bulk.length / 16)).map fun k =>
-          toPoly (reverseBytesQuad32 (blockAt (if ENC then out else bulk) k)))
-
-theorem byte_blockAt (l : List U8) (k : Nat) {i : Nat} (hi : i < 16) :
-    byte (blockAt l k) i = (bvs l)[16 * k + i]! := by
-  rw [blockAt, loadBytes, List.map_take, List.map_drop, byte_leBytesToQuad32 _ hi,
-    getElem!_take_drop _ _ _ _ hi]
 
 /-- Zeros past a short block's bytes change nothing a load reads. -/
 theorem loadBytes_pad (b : List U8) : loadBytes (b ++ List.replicate (16 - b.length) 0#u8) = loadBytes b := by
@@ -112,7 +62,7 @@ theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAes
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
     (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx2 t)) hk alg kw j0 inout := by
-  intro c _
+  intro c some
   have hn : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length =
       16 * (inout.length / 16) := by
     have hle : 16 * (inout.length / 16) ≤ inout.val.length := by
@@ -121,10 +71,12 @@ theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAes
     exact Nat.min_eq_left hle
   have hbig : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 63 :=
     lt_of_le_of_lt (List.length_take_le' _ _) hbig
-  generalize inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig ⊢
+  have fits : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length ≤ Usize.max :=
+    (List.length_take_le' _ _).trans inout.property
+  generalize inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig fits some ⊢
   have h16 : bulk.length % 16 = 0 := by rw [hn]; omega
   obtain ⟨xi', out, hu, hl, hblocks, hacc⟩ := avx2_update_spec ENC h t hk alg kw hkey
-    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk h16 hbig
+    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk some h16 hbig fits
   refine ⟨reverseBytesQuad32 xi', out, ?_, ?_, ?_⟩
   · rw [reverseBytesQuad32_involutive]; exact hu
   · apply eq_gctr
@@ -140,36 +92,6 @@ theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAes
     rw [← hh, hacc, reverseBytesQuad32_involutive, padBlocks_blockAt, hX,
       show (bulk.length + 15) / 16 = bulk.length / 16 by omega]
 
-/-- `update`, rind's Lean theorem in `Rind/X86_64/AesGcmAvx512Update.lean`,
-which the same build checks: rind's copies of BoringSSL's
-`aes_gcm_enc_update_vaes_avx512` (`ENC`) and `aes_gcm_dec_update_vaes_avx512`,
-as rind's Linux release build emits them, run in rind's extension of
-pyca/verified-garbage's x86_64 model, XOR each byte of `bulk`, of any length,
-with GCTR's keystream from the counter block in memory, each later block's
-counter incremented modulo `2^32`, and leave in the accumulator 16 bytes past
-it the GHASH, under the key whose powers the table holds, of the ciphertext's
-blocks from the accumulator's value, the last zero-padded; the counter block
-stays in place. Both blocks are as memory holds them, as for
-`avx2_update_spec`.
-
-Its hypotheses hold for every call `VaesKernel::cipher` makes on the AVX-512
-tier, as `avx2_update_spec`'s do on the AVX2 tier, but that `bulk` is the
-whole buffer, of any length, and the kernels read all sixteen of the table's
-blocks, the key's powers from the sixteenth down, so the theorem needs
-`len + 256 ≤ 2 ^ 64`, which `hbig` implies. `admin/prove lean` checks that the
-theorem's programs are the Linux build's objects. The restatement, and that
-the wrapper passes the pointers and length the theorem names, are trusted. -/
-axiom avx512_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (hbig : bulk.length < 2 ^ 63) :
-    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx512 t)) hk counter xi bulk = ok (counter, xi', out) ∧
-      out.length = bulk.length ∧
-      (∀ k < bulk.length, (bvs out)[k]! = (bvs bulk)[k]! ^^^
-        byte (aesEncrypt alg kw (reverseBytesQuad32 (inc32 (reverseBytesQuad32 counter) (k / 16)))) (k % 16)) ∧
-      toPoly (reverseBytesQuad32 xi') = ghashPoly (toPoly h.bv) (toPoly (reverseBytesQuad32 xi))
-        ((List.range ((bulk.length + 15) / 16)).map fun k =>
-          toPoly (reverseBytesQuad32 (blockAt (if ENC then out else bulk) k)))
-
 /-- The AVX-512 kernels meet the naked call's contract for a table made from
 the hash key. -/
 theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
@@ -177,12 +99,14 @@ theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAes
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
     (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx512 t)) hk alg kw j0 inout := by
-  intro c _
+  intro c some
   have hbig : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 63 :=
     lt_of_le_of_lt (List.length_take_le' _ _) hbig
-  generalize inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length) = bulk at hbig ⊢
+  have fits : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length ≤ Usize.max :=
+    (List.length_take_le' _ _).trans inout.property
+  generalize inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length) = bulk at hbig fits some ⊢
   obtain ⟨xi', out, hu, hl, hbytes, hacc⟩ := avx512_update_spec ENC h t hk alg kw hkey
-    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk hbig
+    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk some hbig fits
   refine ⟨reverseBytesQuad32 xi', out, ?_, ?_, ?_⟩
   · rw [reverseBytesQuad32_involutive]; exact hu
   · apply eq_gctr

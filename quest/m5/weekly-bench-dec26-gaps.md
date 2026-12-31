@@ -4,11 +4,11 @@
 
 Every one of the eight recurring (>1.10× in both the [December 19](https://github.com/kixel-ai/rind/actions/runs/50515632258) and [December 26](https://github.com/kixel-ai/rind/actions/runs/51984721209) scheduled weekly runs) cross-library CPU-tier benchmark gaps reported in [kixel-ai/rind#2971](https://github.com/kixel-ai/rind/issues/2971) is investigated against equivalent setup, teardown, and timing windows and settled — each row either closed by a verified, proof-preserving change confirmed at or below `1.10×` on the affected CPU tier (via a paired measurement or a subsequent weekly `bench.yml` run, requiring no `benchmarks/gaps.toml` entry), or recorded with a measured, supported decision in `benchmarks/gaps.toml` alongside a `benchmarks/data/tiers.json` refresh (`admin/bench-report weekly` + `admin/bench-report render`) so `admin/bench-report gate DIR --scheduled 51984721209` leaves no recorded row undecided and `admin/bench-report render --check` passes. Once [PR #3063](https://github.com/kixel-ai/rind/pull/3063) lands and a subsequent scheduled weekly `bench.yml` run covers it, also record the `aarch64` `aes192-gcm` `[[gap]]`/`[[slowdown]]` entries `admin/bench-report gate` requires in `benchmarks/gaps.toml` ([kixel-ai/rind#3065](https://github.com/kixel-ai/rind/issues/3065)), copying `first` from that run's gate summary and citing `#3063` (via `pr`) and the 2026-12-27 maintainer decision without re-triaging AES-192-GCM.
 
-Non-goals: adding unproven assembly fast paths (any gap under 20% cannot take an unproven assembly exception under `AGENTS.md`), changing the `1.10×` weekly gate threshold or weakening `admin/bench-report gate`, refreshing the full six-host pre-0.6.0 benchmark report (owned by [bench-report-refresh](/quest/m5/bench-report-refresh.md)), or narrow RSA PKCS#1 row classification (owned by [PR #2974](https://github.com/kixel-ai/rind/pull/2974)).
+Non-goals: adding unproven assembly fast paths (any gap under 20% cannot take an unproven assembly exception under `AGENTS.md`), changing the `1.10×` weekly gate threshold or weakening `admin/bench-report gate`, refreshing the full six-host pre-0.6.0 benchmark report (owned by [bench-report-refresh](/quest/m0/bench-report-refresh.md)), or narrow RSA PKCS#1 row classification (owned by [PR #2974](https://github.com/kixel-ai/rind/pull/2974)).
 
 ## Plan
 
-Decided 2026-12-26 (maintainer, `/quest-import`): ✅ keep one combined `[M]` quest in `m5` (`quest/m5/weekly-bench-dec26-gaps.md`), keeping weekly benchmark triage behind `m1`–`m3` proofs and letting `m1`'s monomorphic-aead land first on the six `*/key` rows (rejected: moving to `m0` ahead of proof work; splitting per algorithm before verifying timing-window parity; folding into [bench-report-refresh](/quest/m5/bench-report-refresh.md)).
+Decided 2026-12-26 (maintainer, `/quest-import`): ✅ keep one combined `[M]` quest in `m5` (`quest/m5/weekly-bench-dec26-gaps.md`), keeping weekly benchmark triage behind `m1`–`m3` proofs and letting `m1`'s monomorphic-aead land first on the six `*/key` rows (rejected: moving to `m0` ahead of proof work; splitting per algorithm before verifying timing-window parity; folding into [bench-report-refresh](/quest/m0/bench-report-refresh.md)).
 
 The eight recurring gaps, without the two `armv7 NEON` ones, whose backend is gone (`rind` / fastest comparable library):
 
@@ -48,4 +48,4 @@ Implementation steps:
 
 ## Related
 
-- [Refresh the benchmark report before rind 0.6.0](/quest/m5/bench-report-refresh.md) - pre-release multi-host report refresh that rechecks recorded `benchmarks/gaps.toml` entries
+- [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - pre-release multi-host report refresh that rechecks recorded `benchmarks/gaps.toml` entries

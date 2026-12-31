@@ -31,7 +31,7 @@ features = ["aws-lc-rs"]
 dimpl = { version = "0.9", default-features = false, features = ["_crypto-common"] }
 # dimpl's own providers read PEM keys with it.
 pem-rfc7468 = { version = "1", default-features = false }
-rind = { version = "0.5.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc"] }
 x509-cert = { version = "0.3", default-features = false }
 zeroize = "1.9"
 

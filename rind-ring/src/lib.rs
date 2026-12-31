@@ -21,7 +21,7 @@
 // library on a target without std.
 #![cfg_attr(not(test), no_std)]
 
-// rind itself needs an allocator, so rind-ring always has one.
+#[cfg(feature = "alloc")]
 extern crate alloc;
 #[cfg(all(feature = "std", not(test)))]
 extern crate std;

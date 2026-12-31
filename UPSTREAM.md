@@ -261,8 +261,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas cannot translate several kinds of Rust
 
-- **Reproduce the loop failure:** In `proofs/extract/x86_64.toml`'s `X86_64.Aes`, removing the `aes_gcm::composed` exclusion generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`.
-- **x86_64 workaround:** A single-stride GCM loop translates but regresses at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesGcmModel.lean` quotes the retained loop and calls translated AES and CTR. In an indexed CBC decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
+- **Mutable chunk iteration:** A loop over `chunks_mut` generates `chunks_mut_back back` in each result branch. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`.
+- **x86_64 workaround:** The composed GCM loop indexes `as_chunks_mut::<3072>()` instead. In an indexed CBC decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
 - **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow. Aeneas cannot translate `generate_key`'s loop within a loop, so `rsa_priv/generate.rs` searches for each pair of primes in its own function, `pair`.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, closures that return a borrow of their argument, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m4/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. Random sources are `&mut impl RandomSource`, a `Digest` holds its `Id` instead of a `&'static Algorithm`, and the signature modules' `Buffer::from_slice` copies written bytes instead of taking a closure that returns them. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. The `State`s behind incremental AES-GCM (`mid/gcm_sealer.rs`) and ChaCha20-Poly1305 (`mid/chacha20poly1305.rs`) take their key by argument at each step, so their proofs need no key borrowed across mutable calls. `rind::aead` avoids five more forms: `?` in a function that returns a `Result` or `Option` of a `&mut`; a slice pattern on `&[&[u8]]`; a match on an `Option<&[u8]>` beside a live mutable borrow; a loop, or an `if` whose branches rejoin, while a `&[&[u8]]` is live (`Could not match the contexts`); and an `Option` of two `&mut [u8]` returned after another function's borrow ends, which prints a term Lean misparses.
@@ -388,14 +388,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `ETA_PACKED` multiplies, which can overflow, so Aeneas types it as fallible.
 - **Reported:** [AeneasVerif/aeneas#1640](https://github.com/AeneasVerif/aeneas/issues/1640).
 - **Goes when:** Aeneas types such a constant as `Result`, or writes its body without `do`.
-
-### Aeneas declares a generic impl's parameter at any universe
-
-- **Breaks:** Aeneas declares the type parameter of a generic trait impl, such as `high::asn1`'s `Type` impls for `Option<T>` and `Context<T>`, as `{T : Type _}`, but the impl's `from_bytes`, a trait default whose body binds a `Parser` in `Type`, fixes the universe at 0, and Lean refuses the mismatch.
-- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `.generated/Rind/Der/Funs.lean`.
-- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation in `admin/prove_lib/normalize.py`; every type it reaches is in `Type`.
-- **Reported:** [AeneasVerif/aeneas#1637](https://github.com/AeneasVerif/aeneas/issues/1637).
-- **Goes when:** Aeneas fixes the universe a trait default's body needs.
 
 ### dmtcp_command fails a checkpoint that succeeds
 

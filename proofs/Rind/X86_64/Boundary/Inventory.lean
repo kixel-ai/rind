@@ -7,6 +7,8 @@ import Rind.X86_64.Abi.MlDsa
 import Rind.X86_64.Abi.RsaMont
 import Rind.X86_64.Abi.VaesCbc
 import Rind.X86_64.Abi.VaesInit
+import Rind.X86_64.Abi.VaesUpdate
+import Rind.X86_64.Abi.VgAesCtr
 import Rind.X86_64.Abi.VgChaCha20
 import Rind.X86_64.Abi.VgChaCha20Poly1305
 import Rind.X86_64.Abi.VgCurve25519

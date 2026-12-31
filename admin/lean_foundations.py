@@ -252,11 +252,11 @@ SPECS_AWAITING_GROUNDING = {
         )),
     ),
     "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
-    # Rind.Der.X690 proves `decodeSpki` and `decodeCurve`, for the OIDs of
-    # Ed25519 and X25519, equal to Rind.EverParseDer, which transliterates
-    # EverParse's src/ASN1 at de81a0f33893b61309ee78c583f47bf35b7648e8. These
-    # modules' other readers, SEC 1's, RSA's, ML-DSA's and ECDSA signatures',
-    # await the same.
+    # Rind.Der.X690 proves every reader these modules specify equal to
+    # Rind.EverParseDer, which transliterates EverParse's src/ASN1 at
+    # de81a0f33893b61309ee78c583f47bf35b7648e8. They wait on the maintainer, who
+    # has signed neither it nor the schemas X690 states over it, which EverParse
+    # does not have.
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
@@ -1839,34 +1839,17 @@ UNSIGNABLE = (
 
 
 # The one part of `Rind.Der` a signature can cover, as a `core-or-shim`, since
-# it states no DER rule (maintainer, 2026-12-23): in this module, two shims, and
-# the `opaque` stand-ins for the encoders, encoded lengths and `Debug` impls that
-# no decoding calls. A stand-in claims nothing only while it names no more than
-# DER_STAND_IN_USES, the data its type takes and returns and the default value
-# Lean gives it, besides Aeneas's translation. So a type that states a rule, a
-# body, an axiom, or a declaration by any other name stays refused.
+# it states no DER rule (maintainer, 2026-12-23): two shims, each a definition.
 DER_EXTERNAL = "Rind.Der.FunsExternal"
 DER_SHIMS = ("rind.der.low.ct.into_public", "rind.der.low.ct.is_zero")
-DER_STAND_IN = re.compile(
-    r"rind\.der\.(core\.option\.Option|high\.asn1\.(pkix\.)?\w+)\.Insts\."
-    r"(CoreFmtDebug\.fmt|RindHighAsn1Type\.(encoded_len|encode_with_tag))")
-DER_STAND_IN_USES = frozenset({
-    *(f"Aeneas.Std.{name}" for name in (
-        "Result", "Result_Inhabited", "Slice", "U8", "Usize", "core.fmt.Debug", "core.fmt.Error", "core.fmt.Formatter",
-        "core.result.Result")),
-    "Bool", "Option", "Prod", "Unit", "Inhabited.default", "Pi.instInhabited",
-})
 
 
-def unsignable(module: str, name: str, kind: str | None = None, uses=()) -> str | None:
+def unsignable(module: str, name: str, kind: str | None = None) -> str | None:
     """Why no signature can cover the declaration `name` of `module`, or None.
-    The kernel replay also gives its `kind` and what it `uses` beyond Aeneas's
-    translation. Without those, only its names are judged."""
-    if module == DER_EXTERNAL:
-        if name in DER_SHIMS and kind in (None, "definition"):
-            return None
-        if DER_STAND_IN.fullmatch(name) and (kind is None or kind == "opaque" and DER_STAND_IN_USES.issuperset(uses)):
-            return None
+    The kernel replay also gives its `kind`. Without it, only its names are
+    judged."""
+    if module == DER_EXTERNAL and name in DER_SHIMS and kind in (None, "definition"):
+        return None
     return next((why for prefix, why in UNSIGNABLE if module == prefix or module.startswith(prefix + ".")), None)
 
 

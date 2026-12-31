@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std
 /-!
 # DER from EverParse's ASN1*
 
-A transliteration of the definitions rind's SPKI and PKCS#8 theorems need from
+A transliteration of the definitions rind's key and signature theorems need from
 EverParse's formalization of X.690's DER in F*, ASN1* (Ni, Delignat-Lavaud,
 Fournet, Ramananandro and Swamy, CPP 2023), at
 https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1,
@@ -244,6 +244,9 @@ def parseBitString : Parser BitString :=
   andThen (parseFilter parseU8 fun u => decide (u.val ≤ 7)) fun u =>
     parseSynth (parseFilter parseAllBytes (filterBitStringPayload u.val)) (BitString.mk u.val)
 
+/-- `parse_asn1_null`. -/
+def parseNull : Parser Unit := parseEmpty
+
 /-- `parse_asn1_octetstring`. -/
 def parseOctetString : Parser Bytes := parseAllBytes
 
@@ -290,6 +293,18 @@ def parseILCTwin (id : Id) (p : Parser α) (id' : Id) : Parser α :=
 /-- `parse_asn1_anyILC_twin`. -/
 def parseAnyILCTwin (id : Id) : Parser (Id × Bytes) :=
   nondepThen (parseRet id) (parseLC parseOctetString)
+
+/-! ## `ASN1.Spec.Choice` -/
+
+/-- `make_gen_choice_strong_payload_parser`. A choice's value there carries its
+identifier; here, `lp`'s parsers give one type, whose values tell which it was. -/
+def parseChoicePayloadStrong : List (Id × Parser α) → Id → Parser α
+  | [], _ => failParser
+  | (id', p) :: tl, id => if id = id' then p else parseChoicePayloadStrong tl id
+
+/-- `make_asn1_choice_parser`: `parse_tagged_union` of the identifier. -/
+def parseChoice (lp : List (Id × Parser α)) : Parser α :=
+  andThen parseIdentifierU32 (parseChoicePayloadStrong lp)
 
 /-! ## `ASN1.Spec.Sequence` -/
 
@@ -367,10 +382,11 @@ def parseChoicePayload (fb : Parser γ) : List (List Nat × Parser β) → List 
 
 /-! ## `ASN1.Syntax` and `ASN1.X509` -/
 
-/-- `octetstring_id`, `bitstring_id`, `integer_id`, `oid_id`, `sequence_id`. -/
+/-- `integer_id`, `bitstring_id`, `octetstring_id`, `null_id`, `oid_id`, `sequence_id`. -/
 def integerId : Id := ⟨.universal, .primitive, 2⟩
 def bitStringId : Id := ⟨.universal, .primitive, 3⟩
 def octetStringId : Id := ⟨.universal, .primitive, 4⟩
+def nullId : Id := ⟨.universal, .primitive, 5⟩
 def oidId : Id := ⟨.universal, .primitive, 6⟩
 def sequenceId : Id := ⟨.universal, .constructed, 16⟩
 
@@ -384,6 +400,9 @@ def parseAnyOidWithFallback (supported : List (List Nat × Parser β)) (fb : Par
     Parser (List Nat × (β ⊕ γ)) :=
   andThen (parseILC oidId parseOid) fun id =>
     parseSynth (parseChoicePayload fb supported id) fun x => (id, x)
+
+/-- `option_NULL_parameters`. -/
+@[reducible] def optionNullParameters : List Item := [optionILC nullId parseNull]
 
 /-- `ignoreUnknownCrypto`: any one value, or none. -/
 @[reducible] def ignoreUnknownCrypto : List Item := [.option (Id × Bytes) (fun _ => true) parseAnyILCTwin]

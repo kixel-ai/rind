@@ -14,6 +14,8 @@ Non-goals: reintroducing `.github/CODEOWNERS` (dropped in [#3081](https://github
 
 Decided 2026-12-29 (maintainer, `/quest-plan` vision/agents audit): ✅ delete dead `AWAITING_HUMAN_REVIEW` code, close the completed `maintainer-review-current-checkmarks` quest, and add an offline cryptographic maintainer-signature gate (`ssh-keygen -Y verify` in `admin/ledger` + `queue-build.yml`) protecting `HUMAN_REVIEWED_FOUNDATIONS`, `AUDITED_FOUNDATIONS`, `VENDORED_UPSTREAM`, and `PINNED_UPSTREAM` without `.github/CODEOWNERS` or bot-PR token ceremony (rejected: GitHub API approval check keeping bot-PR flow; leaving `HUMAN_REVIEWED_FOUNDATIONS` prose-only; dropping).
 
+Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ pause this quest behind [PR #3224](https://github.com/kixel-ai/rind/pull/3224) via `## Waiting` so no agent builds the rejected SSH-signing machinery while `#3224` is open (PR `#3224` retires `HUMAN_REVIEWED_FOUNDATIONS` signing, removes dead `AWAITING_HUMAN_REVIEW` code, and deletes this quest; only build this gate if `#3224` is closed unmerged).
+
 Implementation steps:
 
 1. **Delete dead `AWAITING_HUMAN_REVIEW` machinery:**
@@ -33,6 +35,10 @@ Implementation steps:
 ## Hosts
 
 - linux - verifies `ssh-keygen -Y` and runs `admin/ledger-test` and `just ci`
+
+## Waiting
+
+- kixel-ai/rind: [PR #3224](https://github.com/kixel-ai/rind/pull/3224) is resolved on `main` (it retires manual `HUMAN_REVIEWED_FOUNDATIONS` signing, removes dead `AWAITING_HUMAN_REVIEW` code, and deletes this quest; only implement this signing gate if PR `#3224` is closed unmerged). Check with `gh pr view 3224 --repo kixel-ai/rind --json state`.
 
 ## Related
 

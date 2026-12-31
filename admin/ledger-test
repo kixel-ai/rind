@@ -317,12 +317,15 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
-    def test_vg_leakage_axiom(self):
-        files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
-                 ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
-        render = self.rendering(lean_files=lambda: files, GROUPS=[g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")])
-        with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
-            render()
+    def test_vg_axioms(self):
+        """Neither a VG bridge nor a leakage contract may assume anything: the family's ABI rule is the one axiom."""
+        for path in ("VgAesCtr.lean", "Generated/VgAesCtr.lean", "Generated/VgAesCtrLinked.lean", "VgAesCtrCt.lean",
+                     "VaesUpdate.lean"):
+            files = [(f"proofs/Rind/X86_64/{path}", "axiom extra : True")]
+            groups = [group for group in LEDGER["GROUPS"] if re.fullmatch(group[0], f"X86_64/{path}")]
+            render = self.rendering(lean_files=lambda files=files: files, GROUPS=groups)
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*" + re.escape(path)):
+                render()
 
     def test_chacha_abi_docs(self):
         for target, prefix in LEDGER["ABI"].items():
@@ -678,28 +681,24 @@ class SignatureTests(unittest.TestCase):
             with self.subTest(category=category), self.assertRaisesRegex(ValueError, f"cannot be a {category}"):
                 check_reviews([quote._replace(module=module, declaration=declaration, category=category)])
 
-    def test_signs_only_the_stand_ins_and_shims_of_rind_der(self):
+    def test_signs_only_the_shims_of_rind_der(self):
         """By name. admin/test-lean-dependencies tests what each must also be in compiled Lean."""
         text = (ROOT / "proofs/Rind/Der/FunsExternal.lean").read_text()
-        named = re.findall(r"^(axiom|def|opaque)\s+([\w.]+)", text, re.M)
-        stand_ins = [f"rind.der.{name}" for kind, name in named if kind == "opaque"]
-        self.assertEqual({f"rind.der.{name}" for kind, name in named if kind != "opaque"},
-                         {*DER_SHIMS, "rind.der.high.asn1.Type.encode.default"})
-        self.assertGreater(len(stand_ins), 42)
+        self.assertEqual({f"rind.der.{name}" for name in re.findall(r"^(?:axiom|def|opaque)\s+([\w.]+)", text, re.M)}, set(DER_SHIMS))
         shim = self.SHIM._replace(module=DER_EXTERNAL)
-        check_reviews([shim._replace(declaration=name) for name in (*stand_ins, *DER_SHIMS)])
+        check_reviews([shim._replace(declaration=name) for name in DER_SHIMS])
         for change in (
             *({"declaration": name} for name in (
-                "rind.der.high.asn1.Type.encode.default", "rind.der.high.asn1.read_length", "rind.der.low.ct.is_canonical",
-                "rind.der.low.ct.is_zero.rule", "rind.der.low.ct.is_zero._proof_1", f"{stand_ins[0]}.rule")),
-            {"module": "Rind.Der.Keys", "declaration": stand_ins[0]},
-            {"module": "Rind.Der.FunsExternal.More", "declaration": stand_ins[0]},
+                "rind.der.high.asn1.der.read_length", "rind.der.low.ct.is_canonical",
+                "rind.der.low.ct.is_zero.rule", "rind.der.low.ct.is_zero._proof_1")),
+            {"module": "Rind.Der.Keys", "declaration": DER_SHIMS[0]},
+            {"module": "Rind.Der.FunsExternal.More", "declaration": DER_SHIMS[0]},
         ):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "is not allowed: DER specs"):
                 check_reviews([shim._replace(**change)])
         for category in CATEGORIES.keys() - {"core-or-shim"}:
             with self.subTest(category=category), self.assertRaisesRegex(ValueError, "cannot be a|must be a core-or-shim"):
-                check_reviews([shim._replace(declaration=stand_ins[0], category=category, upstream=self.LINK)])
+                check_reviews([shim._replace(declaration=DER_SHIMS[0], category=category, upstream=self.LINK)])
 
     def test_only_a_marked_theorem_may_await_signature(self):
         entry = {"library": "rind", "theorems": ["rind.a", "rind.b"]}
@@ -830,7 +829,10 @@ class SignatureTests(unittest.TestCase):
         self.assertNotIn("rind.other", text)
         self.assertNotIn("Awaiting", text)
         data = LEDGER["reviews_data"]()
-        self.assertEqual([g["name"] for g in data["groups"]], ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
+        # `Pre-signed` holds what no ✓ rests on, last, whenever there is any.
+        self.assertEqual([g["name"] for g in data["groups"] if g["name"] != "Pre-signed"],
+                         ["SHA-3", "X25519", "MD5", "Shared across algorithms"])
+        self.assertNotIn("Pre-signed", [g["name"] for g in data["groups"][:-1]])
         self.assertGreater(data["exempt_aliases"], 0)
         self.assertEqual(data["axioms"], 6)
 

@@ -3,6 +3,7 @@ import all Rind.X86_64.Abi.AesNi
 import all Rind.X86_64.Abi.Ghash
 import all Rind.X86_64.Abi.GhashClmul
 import all Rind.X86_64.Abi.VaesInit
+import all Rind.X86_64.Abi.VaesUpdate
 import all Rind.X86_64.AesCtr
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
@@ -147,6 +148,37 @@ theorem rind.x86_64.gcm_init_avx512.constant_time_registered :
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaesinit using rind.x86_64.vaesinit_possible
   timed [rind.x86_64.gcm_init_avx2.constant_time_registered, rind.x86_64.gcm_init_avx512.constant_time_registered]
+
+theorem rind.x86_64.vaesupdate_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.VaesUpdateLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+
+theorem rind.x86_64.aesgcmavx2asm.enc_update_constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I (fun _ => True) Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::aes_gcm_enc_update_vaes_avx2") :=
+  enc_update_constant_time
+
+theorem rind.x86_64.aesgcmavx2asm.dec_update_constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I (fun _ => True) Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::aes_gcm_dec_update_vaes_avx2") :=
+  dec_update_constant_time
+
+theorem rind.x86_64.aesgcmavx512asm.enc_update_constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I (fun _ => True) Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::aes_gcm_enc_update_vaes_avx512") :=
+  enc_update_constant_time
+
+theorem rind.x86_64.aesgcmavx512asm.dec_update_constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I (fun _ => True) Pub
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::aes_gcm_dec_update_vaes_avx512") :=
+  dec_update_constant_time
+
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vaesupdate using rind.x86_64.vaesupdate_possible
+  timed [rind.x86_64.aesgcmavx2asm.enc_update_constant_time_registered,
+    rind.x86_64.aesgcmavx2asm.dec_update_constant_time_registered,
+    rind.x86_64.aesgcmavx512asm.enc_update_constant_time_registered,
+    rind.x86_64.aesgcmavx512asm.dec_update_constant_time_registered]
+
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.update

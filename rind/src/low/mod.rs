@@ -223,6 +223,7 @@ mod generic {
     // pyca/verified-garbage's constant tables shared by x86_64 and aarch64.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod vg;
+    #[cfg(feature = "alloc")]
     pub(super) mod zeroable_box;
     pub(super) mod zeroise;
 }
@@ -304,6 +305,7 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
     path = "mcdt_none.rs"
 )]
 mod mcdt;
+#[cfg(feature = "alloc")]
 mod posint;
 
 pub(crate) use entry::Entry;
@@ -316,6 +318,7 @@ pub(crate) use generic::reuse_cache::ReuseCache;
 pub(crate) use generic::reuse_none::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
+#[cfg(feature = "alloc")]
 pub(crate) use generic::zeroable_box::ZeroableBox;
 pub(crate) use generic::zeroise::{
     Zeroable, ZeroableBorrow, ZeroableRef, zeroable, zeroise, zeroise_value,
@@ -384,6 +387,7 @@ mod chacha;
 mod curves;
 mod hash;
 mod pq;
+#[cfg(feature = "alloc")]
 mod rsa;
 mod sha3;
 
@@ -393,6 +397,7 @@ pub(crate) use chacha::*;
 pub(crate) use curves::*;
 pub(crate) use hash::*;
 pub(crate) use pq::*;
+#[cfg(feature = "alloc")]
 pub(crate) use rsa::*;
 pub(crate) use sha3::*;
 

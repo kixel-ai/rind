@@ -3,7 +3,7 @@
 use core::fmt;
 
 use crate::error::{Error, KeyFormatError};
-use crate::high::asn1::{self, Type, pkix};
+use crate::high::asn1::{self, der, test as reference};
 use crate::high::{pkcs8, spki};
 use crate::low;
 #[cfg(feature = "ml-dsa")]
@@ -211,9 +211,8 @@ fn rsa_public_key_components() {
     let signature = signature.as_ref();
 
     let der = pair.public_key();
-    let parsed = pkix::RSAPublicKey::from_bytes(der.as_ref()).unwrap();
-    let n = parsed.modulus.as_ref().strip_prefix(&[0]).unwrap();
-    let e = parsed.publicExponent.as_ref();
+    let (n, e) = reference::int_pair(der.as_ref()).unwrap();
+    let n = n.strip_prefix(&[0]).unwrap();
     assert_eq!(der.modulus(), n);
     assert_eq!(der.exponent(), e);
     let key = PublicKeyComponents { n, e };
@@ -282,18 +281,11 @@ fn rsa_public_key_component_shapes() {
 }
 
 #[cfg(feature = "ml-dsa")]
-/// A PKCS#8 ML-DSA key of `oid` holding `private_key`, and `public_key` if
-/// given (v2).
-fn ml_dsa_pkcs8(
-    oid: &asn1::ObjectId,
-    private_key: pkix::MlDsaPrivateKey<'_>,
-    public_key: Option<&[u8]>,
-) -> Vec<u8> {
-    let mut inner = vec![0; 10_000];
-    let len = private_key.encode(&mut inner, 0).unwrap();
-    assert_eq!(private_key.encoded_len(), len);
+/// A PKCS#8 ML-DSA key of `oid` holding `private_key`, DER of one of RFC
+/// 9881's forms, and `public_key` if given (v2).
+fn ml_dsa_pkcs8(oid: &asn1::ObjectId, private_key: &[u8], public_key: Option<&[u8]>) -> Vec<u8> {
     let mut out = vec![0; 20_000];
-    let der = pkcs8::Key::construct(&inner[..len], public_key, oid.clone(), None)
+    let der = pkcs8::Key::construct(private_key, public_key, oid.clone(), None)
         .encode(&mut out)
         .unwrap();
     der.to_vec()
@@ -309,34 +301,30 @@ fn ml_dsa_encodings() {
         let pair = KeyPair::<P>::generate().unwrap();
         let seed: [u8; 32] = pair.to_seed().unwrap().as_ref().try_into().unwrap();
         let seed = low::ct::into_public(seed);
-        let seed = asn1::OctetString::new(&seed);
+        let seed_der = &reference::tlv(0x80, &[&seed]);
         let sk = low::ct::into_public(pair.inner().secret_key().clone());
         let sk = sk.as_ref();
-        let expanded = asn1::OctetString::new(sk);
         let pk = pair.public_key().as_ref();
         let oid = KeyPair::<P>::oid();
         let load = |der: &[u8]| KeyPair::<P>::from_pkcs8(der);
-        let seed_form = ml_dsa_pkcs8(oid, pkix::MlDsaPrivateKey::Seed(seed.clone()), None);
+        let seed_form = ml_dsa_pkcs8(oid, seed_der, None);
         assert_eq!(pair.to_pkcs8().as_ref(), seed_form);
 
         // Each form loads, and a key without its seed writes the expanded
         // form.
-        let both = |expanded| {
-            pkix::MlDsaPrivateKey::Both(pkix::MlDsaSeedAndKey {
-                seed: seed.clone(),
-                expandedKey: expanded,
-            })
+        let expanded = |sk: &[u8]| reference::tlv(4, &[sk]);
+        let both = |sk: &[u8]| {
+            reference::tlv(
+                0x30,
+                &[&reference::tlv(4, &[&seed]), &reference::tlv(4, &[sk])],
+            )
         };
-        let expanded_form = ml_dsa_pkcs8(
-            oid,
-            pkix::MlDsaPrivateKey::ExpandedKey(expanded.clone()),
-            None,
-        );
+        let expanded_form = ml_dsa_pkcs8(oid, &expanded(sk), None);
         for (der, has_seed) in [
             (seed_form.clone(), true),
             (expanded_form.clone(), false),
-            (ml_dsa_pkcs8(oid, both(expanded.clone()), None), true),
-            (ml_dsa_pkcs8(oid, both(expanded.clone()), Some(pk)), true),
+            (ml_dsa_pkcs8(oid, &both(sk), None), true),
+            (ml_dsa_pkcs8(oid, &both(sk), Some(pk)), true),
         ] {
             let key = load(&der).unwrap();
             assert_eq!(key.public_key().as_ref(), pk);
@@ -350,40 +338,28 @@ fn ml_dsa_encodings() {
         // A seed and expanded key that disagree.
         let mut wrong = sk.to_vec();
         wrong[sk.len() - 1] ^= 1;
-        let der = ml_dsa_pkcs8(oid, both(asn1::OctetString::new(&wrong)), None);
+        let der = ml_dsa_pkcs8(oid, &both(&wrong), None);
         assert_eq!(
             rejected(load(&der)),
             KeyFormatError::MismatchedMlDsaSeed.into()
         );
-        let der = ml_dsa_pkcs8(oid, both(asn1::OctetString::new(&sk[1..])), None);
+        let der = ml_dsa_pkcs8(oid, &both(&sk[1..]), None);
         assert_eq!(
             rejected(load(&der)),
             KeyFormatError::MismatchedMlDsaSeed.into()
         );
 
         // An expanded key whose parts disagree: its `t0`, its `tr`.
-        let der = ml_dsa_pkcs8(
-            oid,
-            pkix::MlDsaPrivateKey::ExpandedKey(asn1::OctetString::new(&wrong)),
-            None,
-        );
+        let der = ml_dsa_pkcs8(oid, &expanded(&wrong), None);
         assert_eq!(rejected(load(&der)), KeyFormatError::MlDsaSecretKey.into());
         let mut wrong = sk.to_vec();
         wrong[2 * 32] ^= 1;
-        let der = ml_dsa_pkcs8(
-            oid,
-            pkix::MlDsaPrivateKey::ExpandedKey(asn1::OctetString::new(&wrong)),
-            None,
-        );
+        let der = ml_dsa_pkcs8(oid, &expanded(&wrong), None);
         assert_eq!(rejected(load(&der)), KeyFormatError::MlDsaSecretKey.into());
 
         // A public key (v2) that does not match.
         let other_pair = KeyPair::<P>::generate().unwrap();
-        let der = ml_dsa_pkcs8(
-            oid,
-            pkix::MlDsaPrivateKey::Seed(seed.clone()),
-            Some(other_pair.public_key().as_ref()),
-        );
+        let der = ml_dsa_pkcs8(oid, seed_der, Some(other_pair.public_key().as_ref()));
         assert_eq!(
             rejected(load(&der)),
             KeyFormatError::MismatchedPkcs8PublicKey.into()
@@ -391,20 +367,12 @@ fn ml_dsa_encodings() {
 
         // Lengths, another parameter set, and trailing bytes.
         for bad in [&sk[..31], &[0; 33][..]] {
-            let der = ml_dsa_pkcs8(
-                oid,
-                pkix::MlDsaPrivateKey::Seed(asn1::OctetString::new(bad)),
-                None,
-            );
+            let der = ml_dsa_pkcs8(oid, &reference::tlv(0x80, &[bad]), None);
             assert_eq!(rejected(load(&der)), KeyFormatError::WrongLength.into());
         }
-        let der = ml_dsa_pkcs8(
-            oid,
-            pkix::MlDsaPrivateKey::ExpandedKey(asn1::OctetString::new(&sk[1..])),
-            None,
-        );
+        let der = ml_dsa_pkcs8(oid, &expanded(&sk[1..]), None);
         assert_eq!(rejected(load(&der)), KeyFormatError::WrongLength.into());
-        let der = ml_dsa_pkcs8(other, pkix::MlDsaPrivateKey::Seed(seed.clone()), None);
+        let der = ml_dsa_pkcs8(other, seed_der, None);
         assert_eq!(
             rejected(load(&der)),
             KeyFormatError::MismatchedPkcs8Algorithm.into()
@@ -478,9 +446,7 @@ fn ed25519_seed_and_public_key() {
 fn ed25519_pkcs8_rejects_wrong_seed_lengths() {
     for len in [0, 31, 33] {
         let mut inner = [0; 35];
-        let used = asn1::OctetString::new(&[0; 33][..len])
-            .encode(&mut inner, 0)
-            .unwrap();
+        let used = der::write_octet_string(&mut inner, 0, &[0; 33][..len]).unwrap();
         let mut out = [0; 49];
         let der = pkcs8::Key::construct(&inner[..used], None, asn1::oid::id_ed25519.clone(), None)
             .encode(&mut out)
@@ -526,12 +492,9 @@ fn ecdsa_sec1_round_trips() {
 
         // It names its curve and holds its public key, as the
         // `ECPrivateKey` inside PKCS#8 does, which names neither.
-        let decoded = pkix::EcPrivateKey::from_bytes(sec1.as_ref()).unwrap();
-        assert_eq!(decoded.parameters.0, Some(signing.curve_oid()));
-        assert_eq!(
-            decoded.publicKey.0.as_ref().map(|key| key.as_octets()),
-            Some(pair.public_key().as_ref())
-        );
+        let (_, curve, public) = reference::ec_private(sec1.as_ref()).unwrap();
+        assert_eq!(curve, Some(signing.curve_oid().as_ref()));
+        assert_eq!(public, Some(pair.public_key().as_ref()));
     }
 }
 
@@ -601,11 +564,8 @@ fn encodings_fit_the_largest_keys() {
     let pkcs8 = rsa.to_pkcs8();
     assert_eq!(pkcs8.as_ref(), include_bytes!("../rsa/rsa8192.pkcs8.der"));
     let spki = rsa.public_key().to_spki();
-    let parsed = pkix::SubjectPublicKeyInfo::from_bytes(spki.as_ref()).unwrap();
-    assert_eq!(
-        parsed.subjectPublicKey.as_octets(),
-        rsa.public_key().as_ref()
-    );
+    let (_, key) = reference::spki(spki.as_ref()).unwrap();
+    assert_eq!(key, rsa.public_key().as_ref());
     let signature = rsa.sign(&rsa::sign::PSS_SHA512, b"message").unwrap();
     assert_eq!(signature.as_ref().len(), 1024);
     rsa.public_key()
@@ -618,21 +578,15 @@ fn encodings_fit_the_largest_keys() {
     let reloaded = ecdsa::KeyPair::from_pkcs8(signing, ecdsa.to_pkcs8().as_ref()).unwrap();
     assert_eq!(reloaded.public_key().as_ref(), ecdsa.public_key().as_ref());
     let spki = ecdsa.public_key().to_spki();
-    let parsed = pkix::SubjectPublicKeyInfo::from_bytes(spki.as_ref()).unwrap();
-    assert_eq!(
-        parsed.subjectPublicKey.as_octets(),
-        ecdsa.public_key().as_ref()
-    );
+    let (_, key) = reference::spki(spki.as_ref()).unwrap();
+    assert_eq!(key, ecdsa.public_key().as_ref());
 
     #[cfg(feature = "ml-dsa")]
     {
         let ml_dsa = ml_dsa::KeyPair::<MlDsa87>::generate().unwrap();
         let spki = ml_dsa.public_key().to_spki();
-        let parsed = pkix::SubjectPublicKeyInfo::from_bytes(spki.as_ref()).unwrap();
-        assert_eq!(
-            parsed.subjectPublicKey.as_octets(),
-            ml_dsa.public_key().as_ref()
-        );
+        let (_, key) = reference::spki(spki.as_ref()).unwrap();
+        assert_eq!(key, ml_dsa.public_key().as_ref());
     }
 
     let ed25519 = ed25519::KeyPair::generate().unwrap();
@@ -642,9 +596,6 @@ fn encodings_fit_the_largest_keys() {
         ed25519.public_key().as_ref()
     );
     let spki = ed25519.public_key().to_spki();
-    let parsed = pkix::SubjectPublicKeyInfo::from_bytes(spki.as_ref()).unwrap();
-    assert_eq!(
-        parsed.subjectPublicKey.as_octets(),
-        ed25519.public_key().as_ref()
-    );
+    let (_, key) = reference::spki(spki.as_ref()).unwrap();
+    assert_eq!(key, ed25519.public_key().as_ref());
 }
