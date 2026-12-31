@@ -39,7 +39,8 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, a
 
 Remaining work. The first needs x86_64 and aarch64 hosts:
 
-- Measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encapsulation on AVX-512 together with key generation and decapsulation, since only a key pair rind generates keeps the decoded form its own encapsulation needs, P-256 ECDSA verify on a second CPU without AVX-512 (`vg_ecdsa_p256_verify_adx`, `17.61–18.45%` in Slice 9), P-256 key generation on an Intel CPU without AVX-512 (`vg_ec_p256_public_key_adx`, which AMD's CPUs run only with AVX-512), and the four x86_64 routines for CPUs with fewer features (`vg_mlkem768_check_ek`, `vg_mlkem768_encaps{,_avx}` and `vg_ec_p384_public_key`) against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%. The Zen 5 prehashed-key encapsulation timing below is recorded now. A second AVX-512 CPU measurement is strictly additive and can follow without blocking this record.
+- Measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encapsulation on AVX-512 together with key generation and decapsulation, since only a key pair rind generates keeps the decoded form its own encapsulation needs, P-256 ECDSA verify on a second CPU without AVX-512 (`vg_ecdsa_p256_verify_adx`, `17.61–18.45%` in Slice 9), P-256 key generation on an Intel CPU without AVX-512 (`vg_ec_p256_public_key_adx`, which AMD's CPUs run only with AVX-512) against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%. The Zen 5 prehashed-key encapsulation timing below is recorded now. A second AVX-512 CPU measurement is strictly additive and can follow without blocking this record.
+- Drop `vg_mlkem768_check_ek` and `vg_mlkem768_encaps{,_avx}`, which Slice 11 measured at 8.6–10.6%.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
@@ -291,6 +292,46 @@ use the edits listed after the Ryzen 9 9950X table, and return `None` from
 the sealer's Poly1305 VG check alone for its row. Lower `VG_MIN_BLOCKS` in
 the native build to time VG at 2 to 15 blocks, which otherwise take the
 fallback.
+
+### Slice 11
+
+The routines for x86_64 CPUs with fewer features, as the change in elapsed
+time of rind's fallback relative to VG's routine, on the Ryzen 5 7535HS of
+Slice 9 at `48138812f7`. `RIND_CPU_DISABLE_*` denied the features the weekly
+benchmark's tiers deny, in a release build with `--cfg rind_cpu_disable`, so
+this is a Zen 3+ core on older code paths and not an older CPU.
+
+One binary ran both sides, with a temporary variable that turned the VG
+checks off, so code layout is the same in both. Each figure is the median of
+54 pairs over three runs pinned to one core, with its 95% interval.
+Breakpoints confirmed that each row calls the routine named with VG on, and no
+VG routine with it off. A second run with VG on stayed within 0.4%.
+
+| Routine | Row | Tier | Fallback time change |
+|---|---|---|---:|
+| `vg_ec_p384_public_key` | P-384 key generation | no ADX | 34.59% (33.80–34.86%) |
+| | | no AVX2 | 34.09% (33.09–34.71%) |
+| | | no AVX | 34.38% (34.01–34.87%) |
+| | | SSE2 | 34.13% (33.88–34.58%) |
+| | P-384 PKCS#8 load | no ADX | 33.22% (32.68–33.57%) |
+| | | no AVX2 | 33.71% (33.07–34.28%) |
+| | | no AVX | 33.10% (32.46–33.73%) |
+| | | SSE2 | 33.74% (32.89–34.34%) |
+| | P-384 ECDSA sign | no ADX | 27.01% (26.49–27.75%) |
+| | | no AVX2 | 27.13% (26.64–27.49%) |
+| | | no AVX | 26.71% (26.28–27.24%) |
+| | | SSE2 | 26.88% (26.69–27.14%) |
+| | P-384 ECDH | no ADX | 5.53% (5.35–5.80%) |
+| | | no AVX2 | 5.52% (4.88–5.92%) |
+| | | no AVX | 5.45% (5.12–5.84%) |
+| | | SSE2 | 5.36% (5.06–5.76%) |
+| `vg_mlkem768_check_ek`, `vg_mlkem768_encaps_avx` | ML-KEM-768 encapsulation | no AVX2 | 10.56% (10.01–10.99%) |
+| `vg_mlkem768_check_ek`, `vg_mlkem768_encaps` | ML-KEM-768 encapsulation | no AVX | 8.69% (8.38–8.93%) |
+| | | no AES-NI | 8.64% (8.30–9.09%) |
+| | | SSE2 | 8.66% (8.32–9.13%) |
+
+`vg_ec_p384_public_key` clears the 20% bar on three rows and stays. The three
+ML-KEM-768 routines miss it.
 
 ### Historical prehashed-key ML-KEM-768 encapsulation on Zen 5
 
