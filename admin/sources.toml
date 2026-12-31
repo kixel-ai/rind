@@ -459,7 +459,7 @@ proofs rather than its trusted specification. `admin/prove vg` cosimulates those
 each instruction of VG's code, on the CPU or, where it lacks a feature, under Intel SDE or
 qemu-aarch64, but for `jmp`/`b`, static addresses, and a lone `ret`, which its bytes check
 covers, and checks that rind's copies are VG's text. rind vendors VG's Lean proofs and checks
-them through Lean's kernel and compiled axiom audit. `admin/prove lean` generates the FFI axioms
+them through Lean's kernel and compiled axiom audit. `admin/prove lean` generates the bridges
 from checked contracts and pins the Rust calls. The [spec bridges](proofs/README.md) connect
 them to rind's algorithms. A mark also requires coverage of the Rust wrapper.
 [`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems and proves
