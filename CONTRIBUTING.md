@@ -218,9 +218,9 @@ and add `--replay` before the module to check its local import closure.
 [Proofs](proofs/README.md) describes the separate outputs and caches.
 
 Stage any file deletions first. If a verdict that the change can affect differs,
-it fails once the proofs have run. It says what each theorem gains and loses and
-which changes need the maintainer, and writes the new verdicts. Review them,
-then commit what this updates:
+it exits 65 once the proofs have passed, where a failed proof exits 1. It says
+what each theorem gains and loses and which changes need the maintainer, and
+writes the new verdicts. Review them, then commit what this updates:
 
 ```shell
 rm -rf benchmarks/lean-proofs && cp -a .tmp/prove/changed-replay/lean-proofs benchmarks/
@@ -319,7 +319,10 @@ To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
 
 ## Proof hosts
 
-`admin/prove` runs on Linux. Its `lean` target also runs on aarch64 macOS.
+`admin/prove` runs on Linux. A `lean` run that is due checks its host cannot
+run, such as Kraken's anywhere but on x86_64 Linux, names them and exits 2 before
+it proves anything. `just prove lean --allow-partial` runs the rest, on aarch64
+macOS too, and exits 69 if that passes.
 The proof runner does not support Windows, although the Windows library builds
 and unit or integration tests remain supported by their workflows.
 

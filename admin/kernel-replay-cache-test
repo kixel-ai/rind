@@ -33,10 +33,10 @@ def publish():
     subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new"], check=True)
 
 
-def replay(modules="modules", error=None, options=()):
+def replay(modules="modules", error=None, options=(), first=()):
     result = subprocess.run(
         ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
-         "--skip-replay=hits", "--allowed-axioms=allowed", *options, f"@{modules}"],
+         "--skip-replay=hits", *first, "--allowed-axioms=allowed", *options, f"@{modules}"],
         text=True, stderr=subprocess.PIPE,
     )
     if error is None:
@@ -112,12 +112,12 @@ def markers():
     subprocess.run(["lake", "build", "Trial"], check=True)
     keys()
     publish()
-    first = {path.name for path in Path("new").iterdir()}
+    first = {path.name for path in Path("new").glob("*.key")}
     Path("Trial.lean").write_text("def second := 2\n")
     subprocess.run(["lake", "build", "Trial"], check=True)
     assert keys() == "Trial.Dep\n"
     publish()
-    second = {path.name for path in Path("new").iterdir()}
+    second = {path.name for path in Path("new").glob("*.key")}
     assert len(first) == len(second) == 1 and first != second, (first, second)
     assert keys() == Path("modules").read_text()
     Path("Trial.lean").write_text("def first := 1\n")
@@ -149,6 +149,53 @@ def markers():
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda other: publish_keys(cache, other), others))
     assert {path.name for path in cache.iterdir()} == kept | {f"Trial.replay.{i}.key" for i in range(4)}
+
+
+def early():
+    """What a replay that ends early leaves for the next."""
+    def after(passed, hits=""):
+        """The next run's hits, where a replay from `hits` ended with `passed`."""
+        shutil.rmtree("cache", ignore_errors=True)
+        keys()
+        Path("passed").write_text(passed)
+        Path("hits").write_text(hits)
+        subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new", "passed", "hits"], check=True)
+        return keys()
+
+    build_chain()
+    assert after("Trial.A\nTrial.B\n") == "Trial.A\nTrial.B\n"
+    assert after("Trial.A\nTrial.D\n") == "Trial.A\nTrial.D\n"
+    assert after("") == ""
+    # A kill can cut the last line short, which may still name a module.
+    assert after("Trial.A\nTrial.B") == "Trial.A\n"
+    # A module counts only with all it imports, checked now or before.
+    assert after("Trial.C\n") == after("Trial.A\nTrial.C\n").replace("Trial.A\n", "") == ""
+    assert after("Trial.B\n", hits="Trial.A\n") == "Trial.A\nTrial.B\n"
+    # B was a hit but A was not, so B had to replay again and had yet to pass.
+    assert after("Trial.C\n", hits="Trial.B\n") == ""
+    assert after("Trial.A\nTrial.C\n", hits="Trial.B\n") == "Trial.A\n"
+    Path("passed").unlink()
+    keys()
+    subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new", "passed", "hits"], check=True)
+
+    # A real replay names each chunk's modules once it passes, and never those of
+    # one the kernel rejects. One and Two declare one name, so each has its own.
+    unchecked = (admin.parent / "proofs/KernelReplayFixture.lean").read_text()
+    Path("modules").write_text("Trial.A\nTrial.One\nTrial.Two\n")
+    Path("Trial/A.lean").write_text("def payload := 1\n")
+    for module, body in ("One", ""), ("Two", unchecked):
+        Path(f"Trial/{module}.lean").write_text(f"{'import Lean' if body else ''}\nimport Trial.A\n{body.replace('import Lean', '')}\ntheorem same : payload = 1 := rfl\n")
+    subprocess.run(["lake", "build", "Trial.One", "Trial.Two"], check=True)
+    for workers in ("1", "4"):
+        shutil.rmtree("cache")
+        assert keys() == ""
+        replay(error="the kernel rejects a declaration", first=("--passed=passed",))
+        assert sorted(Path("passed").read_text().splitlines()) == ["Trial.A", "Trial.One"], workers
+        subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new", "passed", "hits"], check=True)
+        # The next one starts there, and still rejects what this one did.
+        assert keys() == "Trial.A\nTrial.One\n"
+        replay(error="the kernel rejects a declaration", first=("--passed=passed",))
+        assert Path("passed").read_text() == "", Path("passed").read_text()
 
 
 def heavy():
@@ -268,7 +315,7 @@ def graphs():
         assert (["other"] in proof) == (leaf == "Two"), rows
 
 
-sections = {f.__name__: f for f in (markers, heavy, slow, chain, graphs)}
+sections = {f.__name__: f for f in (markers, early, heavy, slow, chain, graphs)}
 if sys.argv[1:]:
     with tempfile.TemporaryDirectory() as directory, chdir(directory):
         shutil.copyfile(admin.parent / "proofs/lean-toolchain", "lean-toolchain")

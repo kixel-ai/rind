@@ -1206,8 +1206,12 @@ class Verified(unittest.TestCase):
                 self.assertEqual(load_summary(replay / summary.name), load_summary(summary))
                 # A verdict that differs fails, and still leaves the right ones to upload.
                 changed = {"rind.ok": evidence("Unaudited")}
-                with self.assertRaisesRegex(SystemExit, "differs from replay"):
+                said = io.StringIO()
+                with self.assertRaises(SystemExit) as stale, contextlib.redirect_stderr(said):
                     write_summary(replay / "dependencies", set(changed), inputs, changed, strict_inputs=False)
+                # Unlike 1, which a broken comparison exits with.
+                self.assertEqual(stale.exception.code, 65)
+                self.assertIn("differs from replay", said.getvalue())
                 self.assertEqual(load_summary(replay / summary.name), (inputs, changed))
 
     @UNREPLAYED

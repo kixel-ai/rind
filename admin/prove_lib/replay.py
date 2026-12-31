@@ -41,7 +41,11 @@ def workers():
 def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS):
     """Replay the modules that `directory/modules` lists.
 
-    It publishes only after every chunk and the full axiom audit pass.
+    It publishes a marker for every module only after every chunk and the full
+    axiom audit pass. A local run that ends before that, on a rejected proof, a
+    signal or its time budget, still publishes those of the modules whose own
+    chunk passed, and their local imports' too, so the next one starts there.
+    CI saves no verdicts from a run that fails.
     """
     manifest = directory / "modules"
     write_lines(manifest, modules)
@@ -49,8 +53,14 @@ def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS
     hits.write_text("")
     if options.verdict_dir:
         run([*lake.environment(cwd, proofs=True), "python3", CACHE, options.verdict_dir, keys, manifest, hits, mode], cwd=cwd)
-    lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"],
-              cwd=cwd, proofs=True)
+    partial = [directory / "passed", hits] if options.verdict_dir and os.environ.get("GITHUB_ACTIONS") != "true" else []
+    try:
+        lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}",
+                   *(f"--passed={passed}" for passed in partial[:1]), *extra, f"@{manifest}"], cwd=cwd, proofs=True)
+    except Failed:
+        if partial:
+            run([sys.executable, CACHE, "--publish", options.verdict_dir, keys, *partial], cwd=cwd)
+        raise
     if options.verdict_dir:
         run([sys.executable, CACHE, "--publish", options.verdict_dir, keys], cwd=cwd)
 
@@ -233,7 +243,8 @@ class Certificates:
     """cake_lpr's check of `bv_decide`'s LRAT certificates.
 
     Linux has cake_lpr in the prove and vg shells, so a run that needs it fails at
-    once without it; elsewhere the run names the check as not run at its end.
+    once without it. Elsewhere one sure to need it starts only with
+    `--allow-partial`, and any run names the check as not run at its end.
     """
 
     SKIPPED = "the bv_decide LRAT certificates (flake.nix builds cake_lpr only for Linux)"
@@ -244,6 +255,11 @@ class Certificates:
         self.missed = False
         if self.absent and platform.system() == "Linux":
             raise Failed("no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it")
+
+    def require(self):
+        """End a run whose modules pass but for a check that this host lacks."""
+        if self.missed:
+            raise Failed(f"not run on this host: {self.SKIPPED}; everything else passes", host.PARTIAL)
 
     def check(self, directory, manifest, cwd=PROOFS, allow_empty=False):
         """Check the certificate behind each `bv_decide` axiom of the modules the

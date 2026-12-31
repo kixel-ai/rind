@@ -84,6 +84,8 @@ class Lean:
         # What this host cannot run of the checks, which the run names at its end
         # and fails for, so a partial run never passes as the whole one.
         self.skipped = []
+        # How the comparison with `benchmarks/lean-proofs` exited.
+        self.compared = 0
         self.vectors = False
         self.certificates = None
         self.inputs = ""
@@ -145,22 +147,31 @@ class Lean:
             say(f"left to main's nightly run: {step}")
 
     def find_skipped(self):
-        """Decided before any translation, so a key this host cannot compute fails
-        at once. `--changed` counts only what its diff reaches. The intrinsic vectors
-        run x86_64's instructions on this CPU, and need AVX2."""
+        """Decided before any translation, so a run this host cannot finish, or a
+        key it cannot compute, fails at once, unless `--allow-partial` asks for the
+        rest of a run. `--changed` counts only what its diff reaches. The intrinsic
+        vectors run x86_64's instructions on this CPU, and need AVX2."""
         host_name = platform.system(), platform.machine()
         if self.due("vectors"):
             cpu = Path("/proc/cpuinfo")
             self.vectors = host_name[1] == "x86_64" and cpu.is_file() and "avx2" in cpu.read_text().split()
             if not self.vectors:
                 self.skipped.append("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
-        if self.changed and host_name != ("Linux", "x86_64") and (self.due("kraken") or self.due("isa")):
+        if host_name != ("Linux", "x86_64") and (self.due("kraken") or self.due("listings")):
             self.skipped.append("the Kraken encoding and release-listing checks (need Linux on x86_64)")
         if self.options.key_only:
             if self.skipped:
                 raise Failed(f"no key for a host that cannot run {' '.join(self.skipped)}")
-        elif not self.modules or self.options.replay or self.changed or self.modules == ["ArmPilot"]:
+            return
+        pilot = self.modules == ["ArmPilot"] and not self.options.replay
+        if not self.modules or self.options.replay or self.changed or pilot:
             self.certificates = replay.Certificates()
+            # Other modules may hold no certificate, which only their replay tells.
+            if self.certificates.absent and (self.due("pilot") or pilot):
+                self.skipped.append(replay.Certificates.SKIPPED)
+        if self.skipped and not self.options.allow_partial:
+            raise Failed(f"this host cannot run {' or '.join(self.skipped)}, so this run stops before it proves anything. Run it on "
+                         "x86_64 Linux with AVX2, such as azure-x64, or run the rest here with `lean --allow-partial`", 2)
 
     # ------------------------------------------------------------------- proving
 
@@ -209,7 +220,7 @@ class Lean:
                 write_vectors()
             if self.due("isa"):
                 host.hold("lake")
-                isa.rind_isa()
+                isa.rind_isa(self.due("listings"))
                 host.release("lake")
         if not self.skipped and not self.changed:
             self.key(reused)
@@ -222,8 +233,7 @@ class Lean:
 
     def arm_pilot(self):
         replay.arm_pilot(self.options, self.certificates)
-        if self.certificates.missed:
-            raise Failed(f"not run on this host: {replay.Certificates.SKIPPED}")
+        self.certificates.require()
 
     def sha1_routines(self):
         """The aarch64 SHA-1 routines whose release words the run checks."""
@@ -285,8 +295,7 @@ class Lean:
         say("scoped replay status: passed")
         say("scoped bv_decide LRAT check: running")
         self.certificates.check(ROOT / OUT / "scoped-bv-lrat", directory / "modules", allow_empty=True)
-        if self.certificates.missed:
-            raise Failed(f"not run on this host: {replay.Certificates.SKIPPED}")
+        self.certificates.require()
         say("scoped bv_decide LRAT check: passed")
 
     def prove_all(self, sha1, then):
@@ -363,7 +372,7 @@ class Lean:
         """Check that `benchmarks/lean-proofs` holds the verdicts these proofs
         reach. A stale summary fails the run at its end, after the spec tests still
         run. Returns `rerun` where a delta run cannot decide them."""
-        self.stale = False
+        self.compared = 0
         # Eight workers peaked at 15.6 GiB in all.
         command = ["python3", DEPENDENCIES, f"--workers={host.jobs_fitting(2, 4, 8)}"]
         if self.certificates.missed:
@@ -373,7 +382,7 @@ class Lean:
         if certain and not self.changed:
             graphs = OUT / "kernel-replay/dependencies"
             (OUT / "kernel-replay/receipt").write_text(host.files_hash([NORMALIZED, graphs]))
-            self.stale = bool(status_of([*command, graphs, self.inputs]))
+            self.compared = status_of([*command, graphs, self.inputs])
         elif certain and self.due_verdicts():
             # The change answers for a verdict it can reach, or for every one where it
             # changes what decides them. Kept graphs show why one changed (`--reach`).
@@ -382,7 +391,7 @@ class Lean:
             status = status_of([*command, *(["--delta"] if delta else []), "--changed", graphs, self.inputs, *reached])
             if status == 3 and delta:
                 return "rerun"
-            self.stale = bool(status)
+            self.compared = status
         elif self.due_verdicts():
             self.skipped.append("the verdicts in benchmarks/lean-proofs (they need every other check listed here)")
         return None
@@ -392,17 +401,22 @@ class Lean:
         host.release_lean_host()
         if then:
             then()
-        if self.certificates.missed:
+        if self.certificates.missed and replay.Certificates.SKIPPED not in self.skipped:
             self.skipped.append(replay.Certificates.SKIPPED)
         for check in self.skipped:
             say(f"not run on this host: {check}")
-        if self.skipped:
-            raise Failed()
-        if self.changed:
+        if self.changed and not self.skipped:
             self.report_left()
-        if self.stale:
-            raise Failed("the affected proofs pass, but benchmarks/lean-proofs or a mark does not match them, as said above"
-                         if self.changed else "")
+        proofs = "the affected proofs" if self.changed else "the proofs"
+        # Not a verdict that differs: the comparison itself failed.
+        if self.compared not in (0, host.STALE):
+            raise Failed(f"{proofs} pass, but comparing their verdicts with benchmarks/lean-proofs failed, as said above", self.compared)
+        if self.compared:
+            say(f"{proofs} pass, but benchmarks/lean-proofs or a mark does not match them, as said above")
+        if self.skipped:
+            raise Failed("everything else passes; this is not a proof failure, and not a whole run", host.PARTIAL)
+        if self.compared:
+            raise Failed("this is not a proof failure: review and commit the new verdicts", host.STALE)
         if self.changed:
             host.remove(OUT / "changed-replay")
             say("the affected proofs pass (partial Lean check)")

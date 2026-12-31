@@ -19,7 +19,8 @@ PARTS = (".olean", ".olean.server", ".olean.private")
 UNUSED_SECONDS = 14 * 24 * 60 * 60
 # The hash is optional, since markers once kept it inside. Any other file in a
 # directory the caller picked, such as a private key, is not this script's.
-MARKER = re.compile(r".+\.(replay|total)(\.[0-9a-f]{64})?\.key")
+MARKER = re.compile(r"(.+)\.(?:replay|total)(?:\.[0-9a-f]{64})?\.key")
+CLOSURES = "closures.json"
 
 
 def toolchain_identity(prefix: Path) -> str:
@@ -55,6 +56,7 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
         return digest.digest()
 
     names = modules.read_text().splitlines()
+    index, imported = {name: number for number, name in enumerate(names)}, []
     # Match repo_closure's batch size for the Windows command-line limit.
     with hits.open("w", newline="\n") as output:
         for start in range(0, len(names), 256):
@@ -64,9 +66,10 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
                 text=True,
             ).splitlines()
             for module, line in zip(batch, closures, strict=True):
-                key = seed.copy()
-                for name in sorted({module, *json.loads(line)}):
+                key, closure = seed.copy(), {module, *json.loads(line)}
+                for name in sorted(closure):
                     key.update(fingerprint(name))
+                imported.append(sorted(index[name] for name in closure if name in index))
                 marker = f"{module}.{mode}.{key.hexdigest()}.key"
                 try:
                     # Looks up the marker and renews it in one step, since
@@ -75,12 +78,30 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
                     print(module, file=output)
                 except FileNotFoundError:
                     (new / marker).touch()
+    # What `checked` reads: the modules replayed with each, itself included.
+    (new / CLOSURES).write_text(json.dumps([names, imported]))
 
 
-def publish(verdicts: Path, new: Path) -> None:
-    """Add each passed marker, then evict those no run has used for 14 days."""
+def checked(new: Path, passed: Path, hits: Path) -> set[str]:
+    """The modules a replay that ended early did check, each with every module
+    of the replay it imports: those `passed` names, and the earlier hits."""
+    names, imported = json.loads((new / CLOSURES).read_text())
+    # A killed replay can leave its last line cut short, as another module's name.
+    replayed = set(passed.read_text().rpartition("\n")[0].splitlines()) if passed.is_file() else set()
+    earlier = set(hits.read_text().splitlines())
+    earlier = {number for number, name in enumerate(names) if name in earlier}
+    # A hit whose import missed replays again, so it counts only if it passed.
+    sound = {number for number in earlier if earlier.issuperset(imported[number])}
+    sound |= {number for number, name in enumerate(names) if name in replayed}
+    return {names[number] for number in sound if sound.issuperset(imported[number])}
+
+
+def publish(verdicts: Path, new: Path, only: set[str] | None = None) -> None:
+    """Add each passed marker, or those of the modules `only`, then evict those
+    no run has used for 14 days."""
     for marker in new.glob("*.key"):
-        (verdicts / marker.name).touch()
+        if only is None or MARKER.fullmatch(marker.name)[1] in only:
+            (verdicts / marker.name).touch()
     oldest = time.time() - UNUSED_SECONDS
     for marker in verdicts.glob("*.key"):
         if not MARKER.fullmatch(marker.name):
@@ -94,6 +115,7 @@ def publish(verdicts: Path, new: Path) -> None:
 
 if __name__ == "__main__":
     if sys.argv[1] == "--publish":
-        publish(Path(sys.argv[2]), Path(sys.argv[3]))
+        verdicts, new, *partial = map(Path, sys.argv[2:])
+        publish(verdicts, new, checked(new, *partial) if partial else None)
     else:
         write_keys(*map(Path, sys.argv[1:5]), sys.argv[5])

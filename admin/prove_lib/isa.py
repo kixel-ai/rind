@@ -161,7 +161,7 @@ def named_target(function, arch, obj, reloc, build, statics, targets, direct):
     return static + addend
 
 
-def rind_isa():
+def rind_isa(listings=True):
     """Check that each function rind proves in its own extension of VG's AArch64
     and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build the
     machine code its theorem is about.
@@ -177,7 +177,8 @@ def rind_isa():
     rind defines by its Rust path, which `rind-asm` checks against the program in
     the call. `admin/linked-words` then checks the AArch64 functions, inline blocks and VG registration closure in an
     lld link of those objects. `admin/aarch64-words` compares the words that the
-    aarch64 calling rule names.
+    aarch64 calling rule names. With `listings`, `admin/kraken-objects` compares
+    the x86_64 code that Kraken runs, which no AArch64 file reaches.
     """
     host.hold("scratch")
     directory = host.fresh(OUT / "rind-isa")
@@ -205,9 +206,9 @@ def rind_isa():
            directory / "release-words", directory / "vg", offsets, directory / "linked")
 
     # What `Rind.X86_64.Kraken.Call` runs. It needs GNU objdump's native target.
-    if (platform.system(), platform.machine()) == ("Linux", "x86_64"):
+    if listings and (platform.system(), platform.machine()) == ("Linux", "x86_64"):
         python("admin/kraken-objects", "check", directory / "got")
-    else:
+    elif listings:
         host.say("skipped the Kraken listings of the release build (require Linux x86_64)")
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.

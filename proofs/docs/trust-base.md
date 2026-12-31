@@ -9,7 +9,9 @@ vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs t
 maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](https://rind.kixel.me/rigor/reviews) lists.
 
-`admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
+`admin/prove` runs on Linux. Its `lean` target also runs on aarch64 macOS. Where
+the host cannot run a check that is due, it proves nothing unless
+`--allow-partial` asks for the rest, and then names what it left out and fails.
 
 The `prove` shell's slean elaborates proof terms. Its kernel has no say in
 a ✓. Stock Lake computes the repository import closure and builds every

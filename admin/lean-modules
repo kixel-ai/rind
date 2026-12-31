@@ -243,6 +243,8 @@ class Check(NamedTuple):
 
 # What rind's release build of the targets with assembly compiles.
 RELEASE = r"rind/(build\.rs|src/(?!low/portable/).*\.(rs|s|bin))"
+# And of x86_64 alone, whose build compiles nothing of low/aarch64/.
+RELEASE_X86_64 = RELEASE.replace("(?!low/portable/)", "(?!low/(portable|aarch64)/)")
 
 CHECKS = {
     # The release build's bytes and drop glue against the RindIsa programs.
@@ -254,6 +256,13 @@ CHECKS = {
         r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
+    ),
+    # Within `isa`, the x86_64 code Kraken runs, listed by an objdump only x86_64
+    # Linux has. `rind-asm` names the code to list, from its x86_64 programs.
+    "listings": Check(
+        RELEASE_X86_64 + r"|admin/(kraken-objects|prove-bytes|lean_registry\.py)|proofs/Rind/X86_64/Release/.*"
+        r"|proofs/verified-garbage/RindIsa/(Main|Hex)\.lean",
+        ("RindIsa.Proven.X86_64",),
     ),
     # The release build's bytes for Apple against those for Linux. The full Lean
     # run leaves it to the workflow's `bytes` job, which runs only on main.
@@ -636,7 +645,7 @@ def affected(base):
     handled = package - driver
     if driver:
         # It holds the steps' own code. These two run only on x86_64, and `left`
-        # names the file.
+        # names the file. `listings` does too, but the code of `isa` runs it.
         checks |= CHECKS.keys() - {"vectors", "kraken", "verdicts"}
         checks.add("verdicts-full")
     # Their checks run the release words, which no import shows.

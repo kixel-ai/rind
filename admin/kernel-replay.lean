@@ -25,6 +25,10 @@ which `admin/prove` sizes by memory (`lean --run` ignores
 chunks without checking them, since their own chunks check them. A chunk that
 takes more than a few seconds is named on stderr while it runs.
 
+With `--passed=<file>` it writes each module's name there as soon as its chunk
+passes, so `admin/prove` can keep the markers of a replay that ends early. The
+audit doesn't wait on those: it reads every module on every run.
+
 With `--required-witnesses=<file>`, names in that file must each have at
 most one declaring module across all groups. The same module may occur in
 more than one group's import closure.
@@ -232,6 +236,13 @@ unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environ
     discard <| reporting chunk (env.replay newConstants)
   catch e =>
     throw <| IO.userError s!"kernel-replay: the kernel rejects a declaration of one of {chunk}: {e}"
+
+/-- Names `chunk`'s modules in `passed`, a line each, in one write that a run
+killed at any time either leaves whole or cuts before its last newline. -/
+def record (passed : Option IO.FS.Handle) (chunk : Array Name) : IO Unit := do
+  if let some out := passed then
+    out.putStr (chunk.foldl (fun text m => text ++ s!"{m}\n") "")
+    out.flush
 
 /-- The components of `n`, as JSON, so a reader can compare names without
 parsing Lean's escapes. -/
@@ -968,6 +979,10 @@ unsafe def main (args : List String) : IO UInt32 := do
     for line in ← IO.FS.lines path do
       let name := line.toName
       unless name.isAnonymous do skipped := skipped.insert name
+  let (passedFile, args) := match args with
+    | arg :: rest => if arg.startsWith "--passed=" then (some (arg.drop 9).toString, rest) else (none, args)
+    | [] => (none, [])
+  let passed ← passedFile.mapM fun path => IO.FS.Handle.mk path .write
   -- The standalone Arm slice admits no partial definitions, including
   -- private helpers in the local models its proof statements depend on.
   let total := args.head? == some "--total"
@@ -1027,7 +1042,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir> [--roots=<file>] [--describe=<file>]] [--required-witnesses=<file>] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--passed=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir> [--roots=<file>] [--describe=<file>]] [--required-witnesses=<file>] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   -- Check each module once, before a name collision can split its importers
   -- into separate replay groups. Even a cached module contributes declarations.
@@ -1124,6 +1139,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       for chunk in chunks do
         try
           replayChunk mods baseKernel chunk
+          record passed chunk
         catch e =>
           IO.eprintln e
           failed := true
@@ -1141,6 +1157,7 @@ unsafe def main (args : List String) : IO UInt32 := do
             if h : idx < chunks.size then
               try
                 replayChunk mods baseKernel chunks[idx]
+                record passed chunks[idx]
               catch e =>
                 IO.eprintln e
                 workerFailed := true

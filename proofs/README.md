@@ -11,7 +11,9 @@ every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
 code its own proof is about.
-`admin/prove lean` also runs on aarch64 macOS.
+On another host, `admin/prove lean` stops before it proves anything if a check
+that the host cannot run is due, unless `--allow-partial` asks for the rest. That
+also runs on aarch64 macOS, and never passes as the whole run.
 The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
 those that main has not passed on the same inputs. A push to main checks
 them only when it lands a release PR. Nights and pushes reuse matching passes. On a miss, the

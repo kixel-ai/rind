@@ -297,6 +297,10 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/X86_64/Simd.lean", "module\n")
     write(root / "proofs/Rind/X86_64/Program.lean", "module\n")
     write(root / "proofs/Rind/Drop/Aarch64Code.lean", "module\n")
+    write(root / "proofs/verified-garbage/RindIsa/Main.lean", "module\nimport RindIsa.Proven\n")
+    write(root / "proofs/verified-garbage/RindIsa/Proven.lean", "module\nimport RindIsa.Proven.AArch64\nimport RindIsa.Proven.X86_64\n")
+    for target in ("AArch64", "X86_64"):
+        write(root / f"proofs/verified-garbage/RindIsa/Proven/{target}.lean", "module\n")
     write(root / "proofs/Rind/Drop/X86_64Code.lean", "module\n")
     for routine in ("Nohw", "Hw"):
         write(root / f"proofs/Rind/Aarch64/Sha1{routine}Routine.lean", "module\n")
@@ -393,7 +397,22 @@ if __name__ == "__main__":
         write(root / "rind/src" / path, "")
         found = select()
         assert {"apple", "isa"} <= set(found["check"]) and modules in (None, found["module"]), found
+        # Only x86_64 Linux can list the x86_64 code, which no AArch64 file is in.
+        assert ("listings" in found["check"]) == ("aarch64" not in path), found
         (root / "rind/src" / path).unlink()
+    for path, listed in (("rind/build.rs", True), ("rind/src/high/any.rs", True), ("rind/src/low/generic/any.rs", True),
+                         ("rind/src/low/aarch64/any.rs", False), ("admin/kraken-objects", True), ("admin/prove-bytes", True),
+                         ("admin/aarch64-words", False), ("proofs/Rind/X86_64/Release/Any.lean", True), ("proofs/Rind/Aarch64/Release/Any.lean", False),
+                         ("proofs/verified-garbage/RindIsa/Main.lean", True), ("proofs/verified-garbage/RindIsa/Proven/X86_64.lean", True),
+                         ("proofs/verified-garbage/RindIsa/Proven/AArch64.lean", False)):
+        kept = (root / path).read_text() if (root / path).exists() else None
+        write(root / path, "module\n-- edit\n")
+        found = select()
+        assert "isa" in found["check"] and ("listings" in found["check"]) == listed, (path, found)
+        if kept is None:
+            (root / path).unlink()
+        else:
+            write(root / path, kept)
 
     # Leaf Rust extraction roots narrow by algorithm and target, while shared
     # module plumbing remains conservative.
@@ -483,7 +502,7 @@ if __name__ == "__main__":
     for path in ("admin/prove", "admin/prove_lib/lean.py", "admin/prove_lib/extract.py", "admin/prove_lib/cache.py"):
         write(root / path, (root / path).read_text() + "# edit\n")
         found = select()
-        assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
+        assert {"apple", "isa", "listings", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
         assert "Rind.X86_64.MlKem.Funs" in found["module"], found
         # `extract.py` lists the Aeneas output that the verdicts trust.
         assert found["policy"] == ([path] if path.endswith(("cache.py", "extract.py")) else []), found
@@ -582,18 +601,52 @@ if __name__ == "__main__":
         refused(1, message)
     restore("proofs/Rind/CallBoundary.lean")
 
-    # A host that cannot run a step fails only where the diff reaches it.
-    for changed, modules, checks, want in [
-        ("", [], [], 1),
-        ("main", ["Rind.Keccak"], ["isa"], 1),
-        ("main", ["Rind.X86_64.Simd"], ["vectors"], 1),
-        ("main", ["Rind.X86_64.Simd"], ["vectors", "kraken"], 2),
+    # A host that cannot run a step stops there only where the diff reaches it, and
+    # with --allow-partial runs the rest. A key is of a whole run, whatever it asks.
+    kraken, vectors, certificates = "Kraken", "vectors", "LRAT"
+    for system, changed, modules, checks, want in [
+        ("Linux", "", [], [], [vectors, kraken]),
+        ("Darwin", "", [], [], [vectors, kraken, certificates]),
+        ("Linux", "main", ["Rind.Keccak"], ["isa"], []),
+        ("Linux", "main", ["Rind.Keccak"], ["isa", "listings"], [kraken]),
+        ("Linux", "main", ["Rind.X86_64.Simd"], ["vectors"], [vectors]),
+        ("Linux", "main", ["Rind.X86_64.Simd"], ["vectors", "kraken"], [vectors, kraken]),
+        # Whether other modules hold a certificate shows only after their replay.
+        ("Darwin", "main", ["Rind.Keccak"], ["isa"], []),
+        ("Darwin", "main", ["Rind.Keccak"], ["pilot"], [certificates]),
+        ("Darwin", "", ["ArmPilot"], [], [certificates]),
+        ("Darwin", "", ["Rind.Keccak"], [], []),
     ]:
+        def on_host(run):
+            with (mock.patch("platform.system", lambda: system), mock.patch("platform.machine", lambda: "aarch64"),
+                  mock.patch.object(replay.shutil, "which", lambda _: "cake_lpr" if system == "Linux" else None)):
+                run.find_skipped()
+            return run
+
+        found = on_host(scoped(modules, checks, changed, allow_partial=True)).skipped
+        assert len(found) == len(want) and all(name in check for name, check in zip(want, found, strict=True)), (system, changed, checks, found)
         run = scoped(modules, checks, changed)
-        with (mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda: "aarch64"),
-              mock.patch.object(replay, "Certificates")):
-            run.find_skipped()
-        assert len(run.skipped) == want, (changed, checks, run.skipped)
+        try:
+            on_host(run)
+            assert not want, (system, changed, checks)
+        except host.Failed as error:
+            assert want and error.status == 2 and "--allow-partial" in str(error) and "proves anything" in str(error), error
+        for partial in (False, True) if not modules else ():
+            try:
+                on_host(scoped(allow_partial=partial, changed="", key_only=True))
+                raise AssertionError("a key left out what this host cannot run")
+            except host.Failed as error:
+                assert error.status == 1 and "no key" in str(error), error
+
+    # It stops before any translation or build, which `check_sources` runs none of.
+    with (mock.patch("platform.machine", lambda: "aarch64"), mock.patch.object(lean, "run"), mock.patch.object(lean, "capture", lambda *_, **__: ""),
+          mock.patch.object(lean.quotes, "main"), mock.patch.object(lean, "translate", reached), mock.patch.object(lean.lake, "build", reached),
+          mock.patch.object(replay.shutil, "which", lambda _: "cake_lpr")):
+        try:
+            lean.main(cli.parse(["lean"]))
+            raise AssertionError("a partial run began unasked")
+        except host.Failed as error:
+            assert error.status == 2, error
 
     # Report a skipped comparison only when this run was due to make it.
     unjudged = "the verdicts in benchmarks/lean-proofs (they need every other check listed here)"
@@ -622,7 +675,30 @@ if __name__ == "__main__":
     with mock.patch.object(lean, "status_of", lambda args: 3), mock.patch.object(host, "jobs_fitting", lambda *_: 1):
         assert run.check_verdicts("affected") == "rerun"
         run.checks = ["verdicts-full"]
-        assert run.check_verdicts("affected") is None and run.stale
+        assert run.check_verdicts("affected") is None and run.compared == 3
+
+    # How a run ends whose proofs passed. None of these is a pass, and only a
+    # comparison that broke, rather than one that found a difference, is a failure.
+    for compared, skipped, missed, want, text in [
+        (0, [], False, 0, ""),
+        (host.STALE, [], False, host.STALE, "not a proof failure"),
+        (0, ["vectors"], False, host.PARTIAL, "not a whole run"),
+        (0, [], True, host.PARTIAL, "not a whole run"),
+        (host.STALE, ["vectors"], False, host.PARTIAL, "not a whole run"),
+        (1, [], False, 1, "comparing"),
+        (3, ["vectors"], False, 3, "comparing"),
+    ]:
+        for changed in ("main", ""):
+            run, after = scoped(["Rind.Keccak"] if changed else [], ["verdicts-full"], changed), []
+            run.compared, run.skipped, run.certificates = compared, list(skipped), SimpleNamespace(missed=missed)
+            with mock.patch.object(host, "release"), mock.patch.object(host, "release_lean_host"), mock.patch.object(host, "remove"):
+                try:
+                    run.finish(lambda: after.append("specs"))
+                    status = 0
+                except host.Failed as error:
+                    status = error.status
+                    assert text in str(error), error
+            assert (status, after) == (want, ["specs"]), (compared, skipped, missed, changed, status)
 
     write(root / "proofs/lakefile.toml", 'name = "trial"\n' + (root / "proofs/lakefile.toml").read_text())
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")

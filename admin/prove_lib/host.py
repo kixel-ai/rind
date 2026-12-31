@@ -26,6 +26,13 @@ CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rind
 START = time.monotonic()
 
 
+# How a run ends whose proofs all passed, unlike 1: with `benchmarks/lean-proofs`
+# left to refresh, or with checks this host cannot run left out. No command a run
+# starts ends with either, but admin/lean_dependencies.py with the first.
+STALE = 65
+PARTIAL = 69
+
+
 class Failed(Exception):
     """Ends the run with `status`, after `message` if it has one."""
 

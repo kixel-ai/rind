@@ -188,16 +188,14 @@ def lake(args, env, stdout=None, *, binary="lake", cwd=None):
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     # Sample at build time, including after a failed Lean check.
     threads = env.get("RIND_PROVE_BUILD_THREADS") or env.get("LEAN_NUM_THREADS")
-    # Standalone VG has no Mathlib. Keep Lake's own default
-    # there, including on recovery, unless the caller sets a budget (ArmPilot).
-    if not threads and Path.cwd().name == "verified-garbage":
-        return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
         budget = Path(__file__).with_name("memory-budget")
         live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
         gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-        # See admin/prove's Lake measurements: 9 GiB for one, then 3 GiB each.
-        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 6) // 3)))
+        # See prove_lib/lake.py's measurements. Without Mathlib, standalone VG
+        # fits 4 GiB for one, then 1 GiB each, and gains little past 8.
+        most, fitting = (8, gib - 3) if Path.cwd().name == "verified-garbage" else (4, (gib - 6) // 3)
+        threads = str(max(1, min(most, int(subprocess.check_output(["nproc"])), fitting)))
     return subprocess.run([binary, *args], cwd=cwd, env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 
