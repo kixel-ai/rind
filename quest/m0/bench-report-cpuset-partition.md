@@ -43,7 +43,7 @@ Keep diffs tightly localized to `admin/bench-report` lines 595–728 and `run()`
 
 ### Remaining verification
 
-Eight local reservation tests pass, including release and timer cleanup against temporary cgroup files. On nixos with systemd 262, verify an idle reservation clears inherited sibling masks on release and allows a later `bench.slice` start. Repeat with an active partition and confirm `bench.slice` keeps its CPUs and the reservation selects CPUs outside it. Run `just ci` with access to the Nix daemon.
+The local reservation tests cover release and timer cleanup against temporary cgroup files. On nixos with systemd 262, verify an idle reservation clears inherited sibling masks on release and allows a later `bench.slice` start. Repeat with an active partition and confirm `bench.slice` keeps its CPUs and the reservation selects CPUs outside it. In both states, also let the timer do the release (`systemctl start --wait bench-report-release.service` after killing the collector) and confirm the masks clear.
 
 ## Closes
 

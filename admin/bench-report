@@ -738,7 +738,13 @@ def read_optional(path):
 def member_slice(path):
     partition = read_optional(path / "cpuset.cpus.partition")
     # A slice can have no partition file before systemd enables its cpuset.
-    return path.is_dir() if partition is None else partition.strip() == "member"
+    if partition is None:
+        return path.is_dir()
+    # An invalid partition owns no CPUs, so its tasks could run on the reserved
+    # ones, and it needs its owner's attention rather than a mask from here.
+    if " invalid" in partition:
+        fail(f"{path.name} is an invalid cpuset partition ({partition.strip()}); fix or stop it first")
+    return partition.strip() == "member"
 
 
 @contextlib.contextmanager
@@ -771,14 +777,25 @@ def reservation(cpus):
         # these cores; the lock means no live run's does.
         sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         release_timer = f"{RESERVE_RELEASE_UNIT}.timer"
-        if sudo("systemctl", "is-active", "--quiet", release_timer, check=False).returncode == 0:
+        release_service = f"{RESERVE_RELEASE_UNIT}.service"
+
+        def active(unit):
+            return sudo("systemctl", "is-active", "--quiet", unit, check=False).returncode == 0
+
+        if active(release_timer) or active(release_service):
             # Wait for the previous cleanup shell to exit before saving the
             # slices' settings. A simple service starts before its command runs.
-            sudo("systemctl", "start", "--wait", f"{RESERVE_RELEASE_UNIT}.service")
-            sudo("systemctl", "stop", "--quiet", release_timer)
+            # The timer can fire first, and systemd then forgets both units.
+            released = sudo("systemctl", "start", "--wait", release_service, check=False).returncode == 0
+            if not released and active(release_timer):
+                fail(f"could not release the previous reservation; see journalctl -u {release_service}")
+            sudo("systemctl", "stop", "--quiet", release_timer, check=False, stderr=subprocess.DEVNULL)
 
         restrictions, drop_ins, masks = [], [], []
         quote = shlex.quote
+        # The timer's shell gets systemd's own PATH, which on NixOS has no
+        # coreutils, so it runs builtins, systemctl and this path alone.
+        rm = quote(shutil.which("rm") or "/bin/rm")
         for group in sorted(CGROUP_ROOT.glob("*.slice")):
             if group.name == RESERVE_SLICE or not member_slice(group):
                 continue
@@ -794,7 +811,7 @@ def reservation(cpus):
             drop_file, mask_file = quote(str(drop_in)), quote(str(cpuset))
             partition_file = quote(str(group / "cpuset.cpus.partition"))
             if original is None:
-                restore_drop_in = f"rm -f -- {drop_file}"
+                restore_drop_in = f"{rm} -f -- {drop_file}"
             else:
                 restore_drop_in = f"printf '%s' {quote(original)} > {drop_file}"
             drop_ins.append(f"if member {partition_file}; then {restore_drop_in} || status=1; fi")
@@ -811,7 +828,7 @@ def reservation(cpus):
         def release(count):
             return ("sh", "-c", "\n".join([
                 "status=0",
-                'member() { [ ! -e "$1" ] || [ "$(cat -- "$1")" = member ]; }',
+                'member() { [ ! -e "$1" ] || { read -r state < "$1" && [ "$state" = member ]; }; }',
                 *drop_ins[:count],
                 "systemctl daemon-reload || status=1",
                 *masks[:count],

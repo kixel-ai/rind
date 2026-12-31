@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -2292,7 +2293,7 @@ class Reserve(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "reservation needs Linux's cgroups")
     def test_reservation_releases_its_constraints_on_exit_and_on_timer(self):
-        for release in ("exit", "timer", "new partition", "interrupted", "partial failure"):
+        for release in ("exit", "timer", "new partition", "interrupted", "releasing", "released", "partial failure"):
             with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
                 root = pathlib.Path(directory)
                 cgroups, runtime = root / "cgroups", root / "runtime"
@@ -2332,7 +2333,8 @@ class Reserve(unittest.TestCase):
                 timer = None
                 cleanup = None
                 restricted = {}
-                if release == "interrupted":
+                active = []
+                if release in ("interrupted", "releasing"):
                     # A killed collector left its mask and release timer behind.
                     (cgroups / "user.slice/cpuset.cpus").write_text("0-3\n")
                     user_override.write_text("[Slice]\nAllowedCPUs=0-3\n")
@@ -2342,7 +2344,17 @@ class Reserve(unittest.TestCase):
                     if command[0] == "systemd-run":
                         timer = command[-3:]
                     elif command[1] == "is-active":
-                        return subprocess.CompletedProcess(command, 0 if release == "interrupted" else 3)
+                        active.append(command[-1])
+                        # "releasing": the timer is gone but its shell runs on.
+                        # "released": it fired between our check and our start.
+                        found = {
+                            "interrupted": command[-1].endswith(".timer"),
+                            "releasing": command[-1].endswith(".service"),
+                            "released": len(active) == 1,
+                        }.get(release, False)
+                        return subprocess.CompletedProcess(command, 0 if found else 3)
+                    elif command[1] == "start" and release == "released":
+                        return subprocess.CompletedProcess(command, 5)
                     elif command[1] == "start":
                         # A simple service can return from start before the shell runs.
                         if "--wait" in command:
@@ -2382,7 +2394,9 @@ class Reserve(unittest.TestCase):
                     })
                     if release == "timer":
                         self.assertIsNotNone(timer)
-                        subprocess.run(timer, env=env, check=True)
+                        # systemd's own PATH on NixOS, without coreutils.
+                        shell = shutil.which(timer[0])
+                        subprocess.run([shell, *timer[1:]], env=dict(env, PATH=str(root)), check=True)
                         self.assertEqual((cgroups / "user.slice/cpuset.cpus").read_text(), "\n")
                         self.assertFalse(user_override.exists())
                     if release == "new partition":
@@ -2407,6 +2421,36 @@ class Reserve(unittest.TestCase):
                     self.assertEqual(legacy_override.read_text(), "[Slice]\nAllowedCPUs=20-23\n")
                 else:
                     self.assertFalse(legacy_override.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "reservation needs Linux's cgroups")
+    def test_reservation_refuses_what_it_cannot_keep_off_the_cores(self):
+        for broken in ("invalid partition", "failed release"):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as directory:
+                cgroups = pathlib.Path(directory)
+                (cgroups / "cpuset.cpus.effective").write_text("0-7\n")
+                group = cgroups / "bench.slice"
+                group.mkdir()
+                partition = "root invalid (Cpu list in cpuset.cpus not exclusive)" if broken == "invalid partition" else "member"
+                (group / "cpuset.cpus.partition").write_text(partition + "\n")
+                commands = []
+
+                def sudo(*command, **kwargs):
+                    commands.append(command)
+                    failed = command[1] == ("is-active" if broken == "invalid partition" else "start")
+                    return subprocess.CompletedProcess(command, int(failed))
+
+                stderr = io.StringIO()
+                with (
+                    mock.patch.object(br, "CGROUP_ROOT", cgroups),
+                    mock.patch.object(br, "sudo", sudo),
+                    contextlib.redirect_stderr(stderr),
+                    self.assertRaises(SystemExit) as refused,
+                    br.reservation([6, 7]),
+                ):
+                    self.fail("reserved")
+                message = f"{refused.exception.code}{stderr.getvalue()}"
+                self.assertIn("bench.slice is an invalid" if broken == "invalid partition" else "previous reservation", message)
+                self.assertFalse([c for c in commands if "set-property" in c or c[0] == "systemd-run"])
 
     def test_refuses_too_few_cores(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
