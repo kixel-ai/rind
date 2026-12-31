@@ -399,7 +399,7 @@ Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` doe
 Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. `just ci` before the PR adds `rs-extended`, `semver` and `site`. The nightly and weekly suites run the rest, and alert on a break that two PRs make only together.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 
-The queue also runs `just prove lean --changed` on the Lean proofs a candidate affects (the `Prove changed` job). A broken proof, a stale quote, or a verdict that differs from `benchmarks/lean-proofs` fails the candidate. A diff that reaches no proof skips it in seconds. `sh/queue-prove.sh select <base>` prints which check a diff gets.
+The queue also runs `just prove lean --changed` on the Lean proofs a candidate affects (the `Prove changed` job). A broken proof, a stale quote, or a verdict that differs from `benchmarks/lean-proofs` fails that job, which reports without blocking the landing until `main`'s ruleset requires `Queue build / Prove changed`. A diff that reaches no proof skips it in seconds. `sh/queue-prove.sh select <base>` prints which check a diff gets.
 
 ### Lean toolchain and Mathlib bumps
 
