@@ -39,7 +39,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, a
 
 Remaining work. The first needs x86_64 and aarch64 hosts:
 
-- Measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encapsulation on AVX-512 together with key generation and decapsulation, since only a key pair rind generates keeps the decoded form its own encapsulation needs, P-256 ECDSA verify on a second CPU without AVX-512 (`vg_ecdsa_p256_verify_adx`, `17.61–18.45%` in Slice 9), P-256 key generation on an Intel CPU without AVX-512 (`vg_ec_p256_public_key_adx`, which AMD's CPUs run only with AVX-512) against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%. The Zen 5 prehashed-key encapsulation timing below is recorded now. A second AVX-512 CPU measurement is strictly additive and can follow without blocking this record.
+- Measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encapsulation on AVX-512 together with key generation and decapsulation, since only a key pair rind generates keeps the decoded form its own encapsulation needs, against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%. The Zen 5 prehashed-key encapsulation timing below is recorded now. A second AVX-512 CPU measurement is strictly additive and can follow without blocking this record.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
@@ -332,6 +332,28 @@ VG routine with it off. A second run with VG on stayed within 0.4%.
 `vg_ec_p384_public_key` clears the 20% bar on three rows and stays. The three
 ML-KEM-768 routines miss it, so this slice drops them, with the 10 helpers only
 they reached, and CPUs without AVX2 run rind's own encapsulation.
+
+### Slice 12
+
+The two P-256 routines without AVX-512, as the change in elapsed time of
+rind's fallback relative to VG's routine, on an Intel Core Ultra 9 275HX at
+`48138812f7`. It has no AVX-512 and two kinds of core, so each was timed. The
+method is Slice 11's: one binary, paired and pinned, with breakpoints
+confirming each row calls its routine with VG on and not with it off. Each
+range covers three runs, and a second run with VG on stayed within 0.51%.
+
+| Routine | Row | Performance core | Efficiency core |
+|---|---|---:|---:|
+| `vg_ec_p256_public_key_adx` | P-256 key generation | 96.58–98.41% | 111.45–112.10% |
+| | P-256 ECDSA key generation | 91.70–92.65% | 106.12–106.72% |
+| | P-256 ECDSA sign | 71.62–72.37% | 82.13–82.58% |
+| `vg_ecdsa_p256_verify_adx` | P-256 ECDSA verify | 20.88–21.18% | 32.34–32.57% |
+| | P-256 ECDSA verify, DER | 20.73–21.13% | 32.05–32.52% |
+
+Key generation stays. Verify clears the 20% bar here and misses it on the
+Ryzen 5 7535HS: 17.61–18.45% in Slice 9, and 17.0–17.2% with Slice 11's
+method. The bar doesn't say how to weigh two CPUs that disagree. Every
+routine dropped after timing on two CPUs missed it on both, so verify stays.
 
 ### Historical prehashed-key ML-KEM-768 encapsulation on Zen 5
 
