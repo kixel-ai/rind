@@ -439,7 +439,6 @@
   "rind/src/mid/sha3.rs::Sha3_384Context",
   "rind/src/mid/sha3.rs::Sha3_512Context",
 ]
-"Rind.*.X25519Agreement:rind.*.random_spec.match_1" = "own: the two cases, `Ok` and `Err`, of the `match` in this theorem's statement"
 "Rind.*.X25519Agreement:rind.*.x25519Key" = [
   "own: what an X25519 private key holds",
   "rind/src/high/agreement.rs::PrivateKey",
@@ -447,10 +446,6 @@
 ]
 
 [core-or-shim]
-"Rind.*.Curves.FunsExternal:rind.*.high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::montgomery_curve!::<$curve_type as Agree>::encode_pkcs8"
-"Rind.*.Curves.FunsExternal:rind.*.high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::nist_curve!::<$curve_type as Agree>::encode_pkcs8"
-"Rind.*.Curves.FunsExternal:rind.*.high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::nist_curve!::<$curve_type as Agree>::encode_pkcs8"
-"Rind.*.Curves.FunsExternal:rind.*.high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::nist_curve!::<$curve_type as Agree>::encode_pkcs8"
 "Rind.*.DerLink:rind.*.asn1ErrOfDer" = "rind/src/high/asn1.rs::Error"
 "Rind.*.DerLink:rind.*.asn1ResultOfDer" = "rind/src/high/asn1.rs::Error"
 "Rind.*.DerLink:rind.*.decodedOfDer" = [

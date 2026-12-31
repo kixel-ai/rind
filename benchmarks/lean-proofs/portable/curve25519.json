@@ -1,5 +1,5 @@
 {
-  "checksum": "96d5f8202b6c2810c1d04e6f92dbcb747eb1eeefcb47d7d581b9d8cf23911a87",
+  "checksum": "45aaa706b69509924055a22db25187e2cfc0421ee2354c29502029bccdbf8313",
   "theorems": {
     "rind.portable.edwards.ed25519_from_seed_and_public_key": {"assumes": [], "blockers": []},
     "rind.portable.edwards.ed25519_generate": {"assumes": [], "blockers": []},
@@ -17,6 +17,7 @@
     "rind.portable.x25519_from_scalar": {"assumes": [], "blockers": []},
     "rind.portable.x25519_generate": {"assumes": [], "blockers": []},
     "rind.portable.x25519_public_key": {"assumes": [{"assumption": "rind.portable.x25519Key", "by": ["rind.portable.x25519_from_scalar", "rind.portable.x25519_generate"]}], "blockers": []},
+    "rind.portable.x25519_public_key_new": {"assumes": [], "blockers": []},
     "rind.portable.x25519_shared_secret": {"assumes": [], "blockers": []}
   }
 }
