@@ -235,6 +235,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   aws-lc and independent Rust implementations where available. Every CPU tier
   replays the native corpus. The portable backend also replays its own corpus
   and fuzzes `kx`, `sign`, `verify`, `kem` and `symmetric_kdf` for three minutes each.
+  The weekly suite also replays the portable backend with 32-bit limbs, covering
+  the `limb32` curves while they remain outside the Lean proof target set
+  ([#3140](https://github.com/kixel-ai/rind/issues/3140)).
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
 - **ctgrind** (`admin/ctgrind`, in release builds, nightly on x86_64 and aarch64
   Linux, and weekly on their denied CPU tiers and the other targets) runs the
@@ -432,7 +435,7 @@ from:
   (`low::generic::limb32`) but fiat-crypto's field arithmetic, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs and, as the MCU translation runs them,
   on 32-bit limbs. Vectors and independent differential tests reach each, fuzzing
-  reaches all but the 32-bit limbs, and each Montgomery routine's unit tests compare it with proven or
+  reaches each, with the 32-bit limbs covered by corpus replay only, and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's

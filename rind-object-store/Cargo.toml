@@ -10,6 +10,8 @@ keywords = ["object-store", "s3", "cloud", "crypto", "verified"]
 categories = ["cryptography"]
 rust-version = "1.95"
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 [package.metadata.rind]
 role = "adapter"
@@ -23,11 +25,18 @@ rind = { version = "0.5.0", path = "../rind", default-features = false }
 zeroize = "1.9"
 
 [dev-dependencies]
-aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
 async-trait = "0.1"
 http = "1"
 object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base"] }
 rind-test-support = { path = "../rind-test-support" }
+hex = "0.4"
 # object_store's own providers read PEM keys with it: the differential reference.
 rustls-pki-types = { version = "1.9", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["macros", "rt"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen-test = "0.3"

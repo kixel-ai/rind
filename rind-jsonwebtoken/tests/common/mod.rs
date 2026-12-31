@@ -1,11 +1,12 @@
 use std::sync::OnceLock;
 
+#[cfg(not(target_family = "wasm"))]
 use aws_lc_rs::rand::SystemRandom;
+#[cfg(not(target_family = "wasm"))]
 use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED_SIGNING, EcdsaKeyPair,
     EcdsaSigningAlgorithm, Ed25519KeyPair, KeyPair,
 };
-use jsonwebtoken::crypto::aws_lc;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
 use rind::{ecdsa, ed25519, rsa};
 
@@ -95,14 +96,17 @@ pub fn all() -> Vec<Key> {
             ));
         }
     }
-    keys.push(aws_lc_ecdsa(
-        Algorithm::ES256,
-        &ECDSA_P256_SHA256_FIXED_SIGNING,
-    ));
-    keys.push(aws_lc_ecdsa(
-        Algorithm::ES384,
-        &ECDSA_P384_SHA384_FIXED_SIGNING,
-    ));
+    #[cfg(not(target_family = "wasm"))]
+    {
+        keys.push(aws_lc_ecdsa(
+            Algorithm::ES256,
+            &ECDSA_P256_SHA256_FIXED_SIGNING,
+        ));
+        keys.push(aws_lc_ecdsa(
+            Algorithm::ES384,
+            &ECDSA_P384_SHA384_FIXED_SIGNING,
+        ));
+    }
 
     let ed_pair = ed25519::KeyPair::generate().unwrap();
     keys.push(Key::new(
@@ -117,19 +121,23 @@ pub fn all() -> Vec<Key> {
         EncodingKey::from_ed_der(ed_pair.to_pkcs8().as_ref()),
         DecodingKey::from_ed_der(ed_pair.public_key().to_spki().as_ref()),
     ));
-    // aws-lc-rs writes PKCS#8 v2, which carries the public key too.
-    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-    let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-    keys.push(Key::new(
-        Algorithm::EdDSA,
-        "aws-lc-rs",
-        EncodingKey::from_ed_der(pkcs8.as_ref()),
-        DecodingKey::from_ed_der(pair.public_key().as_ref()),
-    ));
+    #[cfg(not(target_family = "wasm"))]
+    {
+        // aws-lc-rs writes PKCS#8 v2, which carries the public key too.
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        keys.push(Key::new(
+            Algorithm::EdDSA,
+            "aws-lc-rs",
+            EncodingKey::from_ed_der(pkcs8.as_ref()),
+            DecodingKey::from_ed_der(pair.public_key().as_ref()),
+        ));
+    }
 
     let (private, public) = rsa_key();
-    // The components come from aws-lc-rs, so they check rind's parsing independently.
-    let (n, e) = (aws_lc::DEFAULT_PROVIDER
+    // Extract through the provider under test, then feed the components back
+    // through jsonwebtoken's raw-component API.
+    let (n, e) = (rind_jsonwebtoken::DEFAULT_PROVIDER
         .key_utils
         .rsa_pub_components_from_public_key)(public)
     .unwrap();
@@ -151,6 +159,7 @@ pub fn all() -> Vec<Key> {
     keys
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub fn aws_lc_ecdsa(algorithm: Algorithm, signing: &'static EcdsaSigningAlgorithm) -> Key {
     let pkcs8 = EcdsaKeyPair::generate_pkcs8(signing, &SystemRandom::new()).unwrap();
     let pair = EcdsaKeyPair::from_pkcs8(signing, pkcs8.as_ref()).unwrap();
@@ -188,7 +197,7 @@ pub fn public_api() {
     let (_, public) = rsa_key();
     let spki = rsa::PublicKey::from_pkcs1(public).unwrap().to_spki();
     let alg = Some(Algorithm::RS256);
-    let (n, e) = (aws_lc::DEFAULT_PROVIDER
+    let (n, e) = (rind_jsonwebtoken::DEFAULT_PROVIDER
         .key_utils
         .rsa_pub_components_from_public_key)(public)
     .unwrap();

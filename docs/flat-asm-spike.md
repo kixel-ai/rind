@@ -17,12 +17,23 @@ selected `swole` comparison covered P-256, P-384, X25519, and Ed25519 rows
 against `aws-lc-rs`. The reported rind rows stayed within the harness's
 unchanged headline ranges, with no call-overhead regression.
 
+## Exception
+
+Nine of the ten routines remain flat. `curve25519_x25519base_alt` is inline
+`asm!` again because upstream's `CURVE25519_X25519BASE_ALT_CORRECT` and
+`CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64`
+twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms`
+accepts that only where the wrapper's register restores fill those bytes, and
+a flat function has none. It can be flat again once upstream fixes the length
+or rind retires its HOL Light X25519. The measurements above include all ten.
+
 ## Recommendation
 
 Proceed with a second, maintainer-reviewed migration of the remaining
 macro-heavy x86_64 s2n-bignum routines. Treat the aarch64 routines as unmeasured
 until the same flat representation is prototyped on that target. Keep the existing parser for routines
 that are not yet in the pilot, and require the same byte, ABI, Windows, Apple,
-and Lean checks for each batch. Do not delete `extract-rind-low.md` yet. Its
+and Lean checks for each batch. Run `just prove-bytes` in full: with `--routine`
+it returns before `admin/apple-bytes` and `admin/hol-axioms`. Do not delete `extract-rind-low.md` yet. Its
 crate-boundary work remains independently useful until a broader migration
 repeats these measurements across all consumers.

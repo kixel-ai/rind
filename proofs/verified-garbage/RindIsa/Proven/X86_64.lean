@@ -1,5 +1,6 @@
 module
 public import RindIsa.Proven.X86_64.AesGcm
+public import RindIsa.Proven.X86_64.AesNi
 public import RindIsa.Proven.X86_64.Affine
 public import RindIsa.Proven.X86_64.ChaCha20
 public import RindIsa.Proven.X86_64.ChaCha20Poly1305
@@ -36,7 +37,8 @@ def proven : List Proven :=
    functions.Zero].flatten
 
 def provenBlocks : List (String × VG.Prog isa) :=
-  [blocks.Compare,
+  [blocks.AesNi,
+   blocks.Compare,
    blocks.GhashClmul,
    blocks.Keccak,
    blocks.MixAdd,

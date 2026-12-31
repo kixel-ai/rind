@@ -21,6 +21,6 @@ Split from [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) on 20
 
 ## Related
 
-- [Replace x86_64 AES-NI CTR/block intrinsics with assembly and clean up apply_by8](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - parallel AES-NI Slice 4 sibling
+- [Clean up apply_by8 and the last AES-NI hand models on x86_64](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - parallel AES-NI Slice 4 sibling
 - [Replace x86_64 AVX-512 AES-GCM, VAES wrappers, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md) - parallel AVX-512 and VAES wrapper sibling
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - closing cleanup deleting `Simd.lean` once all children merge

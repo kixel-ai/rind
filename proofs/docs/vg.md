@@ -48,7 +48,7 @@ renders `Rind/<Arch>/Generated/Vg*.lean`. Some VG calls still use
 routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream, on
 AArch64, SHA-512 and the two P-384 curve calls and, on x86_64, Poly1305, the
 HMAC-SHA-384 and HMAC-SHA-512 key setups, the P-256 and P-384 calls and
-ML-KEM-768 each use a family ABI rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
+ML-KEM-768, and x86_64's Curve25519 and RSA, each use a family ABI rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -58,18 +58,20 @@ program satisfying the checked contract. The family rules remain
 unaudited. `#check_spec_boundary` checks their types and that their calls are
 possible, which `VgWitness.lean` proves on AArch64 and
 `Rind/X86_64/Boundary/VgRoutines.lean` on x86_64. There each table describes its
-calls with `CallDesc.vg` or, when Rust pushes a seventh argument, `CallDesc.vg7`,
-both over VG's own model. `Rind/X86_64/VgCall.lean` turns VG's contract into what
+calls with `CallDesc.vg` or, when Rust pushes pointers past the sixth argument,
+`CallDesc.vgPushed`, both over VG's own model. `Rind/X86_64/VgCall.lean` turns VG's contract into what
 those rules ask. A routine may change only its buffers and stack in memory, and
 nothing of MXCSR. The closed tables
 import programs, layouts and contract definitions (`*Layout.lean`), never
 execution proofs. `just ci` checks that from the import lines
 (`admin/vg-bridges --imports`), and the full proof run from Lake's graph.
 
-x86_64's P-256, P-384 and ML-KEM-768 tables have a constructor per dispatch arm,
-which holds the arm's CPU token or the checks that found none. The curves'
-descriptions also pass VG's constant tables as statics aligned to 64 bytes.
-`VgP256Audit.lean`, `VgP384Audit.lean` and `VgMlKemAudit.lean` prove each `VgRuns`
+x86_64's P-256, P-384, ML-KEM-768 and RSA tables have a constructor per dispatch arm,
+which holds the arm's CPU token or the checks that found none, and for RSA's CRT the
+choice that `IfmaCrt::takes_512` made. The curves'
+and Curve25519's descriptions also pass VG's constant tables as statics aligned to 64 bytes.
+`VgP256Audit.lean`, `VgP384Audit.lean`, `VgMlKemAudit.lean`, `VgCurve25519Audit.lean`
+and `VgRsaAudit.lean` prove each `VgRuns`
 premise from the program's registration.
 
 The ordinary proofs take this execution evidence as `AeadRuns` only as far
@@ -300,8 +302,8 @@ they share about the key's and counter and nonce's words from
 `Rind/VgChaCha20Glue.lean`.
 
 `Rind/X86_64/VgCurve25519.lean` uses the generated bridges to VG's theorems about its x86_64
-AVX-512 IFMA X25519 and Ed25519 routines, one axiom per wrapper in
-`low::x86_64::curve25519_ifma`, over its specs as `Rind/VgCurve25519.lean`
+AVX-512 IFMA X25519 and Ed25519 routines, whose calls in
+`low::x86_64::curve25519_ifma` share one rule, over its specs as `Rind/VgCurve25519.lean`
 reads them. `Rind/X86_64/X25519.lean` and `Rind/X86_64/Ed25519Ifma.lean`
 prove rind's X25519 and Ed25519 from them.
 

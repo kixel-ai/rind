@@ -5,6 +5,7 @@ import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 
 #check_witness rind.x86_64.vg_x25519_exchange_ifma_ct using rind.x86_64.vg_x25519_exchange_ifma_ct.witness
+#check_witness rind.x86_64.vex_x25519_exchange_ifma_ct using rind.x86_64.vex_x25519_exchange_ifma_ct.witness
 #check_witness rind.x86_64.vg_x25519_base_ifma_ct using rind.x86_64.vg_x25519_base_ifma_ct.witness
 #check_witness rind.x86_64.vg_ed25519_key_pair_avx2_ifma_ct using rind.x86_64.vg_ed25519_key_pair_avx2_ifma_ct.witness
 #check_witness rind.x86_64.vg_ed25519_sign_expanded_avx2_ifma_ct using rind.x86_64.vg_ed25519_sign_expanded_avx2_ifma_ct.witness

@@ -365,6 +365,49 @@
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
+          # Only the proof libraries use slean. Keep its multicall binary
+          # off PATH: elan's Lean and Lake build and run every checker.
+          slean = pkgs.stdenv.mkDerivation (final: {
+            pname = "slean";
+            version = "4.36.0-slean.1.27.0";
+            src =
+              let
+                platform =
+                  {
+                    x86_64-linux = "linux";
+                    aarch64-linux = "linux_aarch64";
+                    x86_64-darwin = "darwin";
+                    aarch64-darwin = "darwin_aarch64";
+                  }
+                  .${system};
+              in
+              pkgs.fetchurl {
+                url = "https://github.com/vjeux/slean/releases/download/v${final.version}/slean-${final.version}-${platform}.tar.zst";
+                hash =
+                  {
+                    linux = "sha256-Bs74P5AbkGGSAoXWdOCtaeeAYRMuGxwGmbeYIhrZLhM=";
+                    linux_aarch64 = "sha256-3I34Q18xJNJH7aE9NbDSf94Na9miUkYLz04/v2c20DQ=";
+                    darwin = "sha256-+unfjzUVCGbaIUqIaUJVyHpxw1e+DiyMZKsXD1YtCJM=";
+                    darwin_aarch64 = "sha256-gk6B9oBgZFm3F+JU+rjSbmweldgIsibujTSzanZASxA=";
+                  }
+                  .${platform};
+              };
+            nativeBuildInputs = [ pkgs.zstd ] ++ pkgs.lib.optional (!isDarwin) pkgs.autoPatchelfHook;
+            buildInputs = pkgs.lib.optional (!isDarwin) pkgs.stdenv.cc.cc.lib;
+            dontStrip = true;
+            installPhase = ''
+              mkdir -p "$out"
+              cp -r bin lib share include slean-release.json "$out/"
+            '';
+            # Expand the core library once, after patching the ELF loader
+            # and before the Nix store becomes read-only.
+            doInstallCheck = true;
+            installCheckPhase = ''
+              SLEAN_PACK=0 SLEAN_CDN=0 "$out/bin/lean" --stdin < /dev/null
+              test -s "$out/lib/lean/core.slean"
+            '';
+          });
+
           # The nightly Charon's driver links, from its `rust-toolchain`.
           rust-charon = pkgs.rust-bin.nightly."2026-11-25".minimal.override {
             extensions = [
@@ -815,6 +858,7 @@
             # `sha256sum`.
             prove = mkDevShell {
               inputsFrom = [ hol-light ];
+              RIND_SLEAN_BIN = "${slean}/bin";
               packages = [
                 aeneas
                 pkgs.git

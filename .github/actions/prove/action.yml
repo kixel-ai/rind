@@ -9,7 +9,7 @@ inputs:
     description: The key to look up, empty to check regardless of what main passed.
     required: true
   restore:
-    description: Whether a check whose key main lacks reuses the verdicts under main's last one, checking only what changed since.
+    description: Whether a check whose key main lacks reuses read-only verdicts under main's last one, checking only what changed since. Only main may save a verdict.
     default: "false"
 
 runs:

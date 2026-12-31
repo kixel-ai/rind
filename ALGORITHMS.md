@@ -653,7 +653,10 @@ including the proof and test inputs that differ from the shipped code.
   pin byte for byte. rind also adapts VG’s x86_64 AES-CBC decryption with AVX2 and VAES,
   `vg_aes_cbc_decrypt_unwiped_vaes`, which rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean`
   restates reading the equivalent inverse cipher's key schedule rather than writing one from the
-  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks
+  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks, and its
+  AES-NI key schedules, `vg_aes_expand_key_scratch_aesni`, whose instructions the inline assembly of
+  `aes128_expand`, `aes192_expand` and `aes256_expand` in `rind/src/low/x86_64/aes.rs` runs for
+  every key with AES-NI, under rind's Lean programs in `RindIsa/X86_64/AesNi.lean`
 - **Verification** LLM-generated, so none of its models, specs, proofs or axioms counts as audited:
   rind vendors and owns the code, and every rind proof resting on it is unaudited (?), never ✓, as
   [benchmarks/verified/](benchmarks/verified/) rules. [Lean
@@ -1595,7 +1598,8 @@ update kernel earlier took 0.78–1.42× on P-cores and 1.12–1.42× on E-cores
 
 On the SSE path, a message of at most four blocks whose padded AAD,
 padded ciphertext and length block fit in eight blocks uses one reduction.
-AES-NI encrypts the tag mask and four counters in parallel. The existing
+AES-NI encrypts the tag mask and the message's counters in one pass of three
+blocks, or of five for a message of three or four blocks. The existing
 PCLMULQDQ GHASH takes the packed blocks in one call, with descending powers
 of H.
 The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
@@ -1603,8 +1607,9 @@ extending this to multiple groups lost at some lengths and that replacing
 Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds
 and key layout stay unchanged. The fused path took 0.59–0.72 times the
 previous seal time for 32- and 64-byte QUIC records on Zen 3, Zen 5 and
-Arrow Lake. The by-8 tail still encrypts serially because computing eight
-lanes for every remainder lost up to 24% on Arrow Lake P-cores.
+Arrow Lake. The by-8 tail also takes one pass, of three or five blocks up to
+80 bytes and of eight above, since computing eight lanes for every remainder
+lost up to 24% on Arrow Lake P-cores.
 
 [`proofs/`](proofs/README.md) proves the AEAD API on VAES cores down to
 every path above: BoringSSL's update kernels and key setups, as rind's

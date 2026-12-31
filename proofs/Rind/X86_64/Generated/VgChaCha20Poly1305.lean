@@ -13,7 +13,7 @@ open rind.x86_64.chacha20
 
 example : leakage.sealSig = VG.Spec.ChaCha20Poly1305.sealSig := rfl
 example : VG.X86_64.abi.args ((leakage.sealSig.words 64).map (·.bits 64)) = some (fun s =>
-    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.seventh s]) := rfl
+    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.pushedWord s 0]) := rfl
 
 def seal_ifma_exec : Prop :=
   sysv.VgRuns seal_ifma_code 1768 (leakage.sealContract VG.X86_64.abi 1768).pre
@@ -30,12 +30,12 @@ theorem vg_chacha20_poly1305_seal_ifma_ffi (run : seal_ifma_exec) (t : low.x86_6
         bytesAt m a aad.length = aad.val.map (·.bv) ∧ bytesAt m d inout.length = inout.val.map (·.bv) ∧
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt m' t 16 = r.1.val.map (·.bv) ∧
         VG.Spec.ChaCha20Poly1305.sealPost 64 k iv a an d n t m m' 0 ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg7_spec call run fun s e => ?_) ?_
+  refine WP.spec_mono (sysv.CallDesc.vgPushed_spec call run fun s e => ?_) ?_
   · have ha : (s.gpr .rcx).toNat = _ := e.size (.tail _ (.tail _ (.tail _ (.head _)))) (by omega)
     have hn : (s.gpr .r9).toNat = _ := e.size (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) (by omega)
-    refine e.inputs .seventh rfl rfl rfl (sysv.area7 rfl rfl) rfl ?_ trivial
-    change [((⟨s.gpr .rdi, _⟩ : VG.Region), false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false), (⟨s.gpr .r8, (s.gpr .r9).toNat * 1⟩, true), (⟨sysv.seventh s, _⟩, true)] =
-      [(⟨s.gpr .rdi, _⟩, false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, _⟩, false), (⟨s.gpr .r8, _⟩, true), (⟨sysv.seventh s, _⟩, true)]
+    refine e.inputs (.pushed (by simp)) rfl rfl rfl (by rw [sysv.pushed_area (by simp) rfl]; rfl) rfl ?_ trivial
+    change [((⟨s.gpr .rdi, _⟩ : VG.Region), false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false), (⟨s.gpr .r8, (s.gpr .r9).toNat * 1⟩, true), (⟨sysv.pushedWord s 0, _⟩, true)] =
+      [(⟨s.gpr .rdi, _⟩, false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, _⟩, false), (⟨s.gpr .r8, _⟩, true), (⟨sysv.pushedWord s 0, _⟩, true)]
     simp [ha, hn, VG.Elem.size]
   rintro r ⟨s, u, out, e, post, ret, rfl⟩
   have ha := e.size (.tail _ (.tail _ (.tail _ (.head _)))) (by omega)
@@ -49,13 +49,13 @@ theorem vg_chacha20_poly1305_seal_ifma_ffi (run : seal_ifma_exec) (t : low.x86_6
   replace ht := (abi.contents_one ht).symm.trans (abi.flatMap_u8 _)
   rw [abi.bytes_length] at hk hiv
   simp only [abi.slice_length, abi.size_u8, Nat.one_mul] at had hd ho
-  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.seventh s, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
+  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.pushedWord s 0, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
     hk.trans (abi.flatMap_u8 _), hiv.trans (abi.flatMap_u8 _), had.trans (abi.flatMap_u8 _), hd.trans (abi.flatMap_u8 _),
     ho, ht, post⟩
 
 example : leakage.openSig = VG.Spec.ChaCha20Poly1305.openSig := rfl
 example : VG.X86_64.abi.args ((leakage.openSig.words 64).map (·.bits 64)) = some (fun s =>
-    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.seventh s]) := rfl
+    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.pushedWord s 0]) := rfl
 
 def open_ifma_exec : Prop :=
   sysv.VgRuns open_ifma_code 1784 (leakage.openZeroContract VG.X86_64.abi 1784).pre
@@ -73,12 +73,12 @@ theorem vg_chacha20_poly1305_open_ifma_ffi (run : open_ifma_exec) (t : low.x86_6
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt m t 16 = tag.val.map (·.bv) ∧
         ∃ v : BitVec 32, r.1 = decide (v = 1) ∧
         VG.Spec.ChaCha20Poly1305.openZeroPost 64 k iv a an d n t m m' v ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg7_spec call run fun s e => ?_) ?_
+  refine WP.spec_mono (sysv.CallDesc.vgPushed_spec call run fun s e => ?_) ?_
   · have ha : (s.gpr .rcx).toNat = _ := e.size (.tail _ (.tail _ (.tail _ (.head _)))) (by omega)
     have hn : (s.gpr .r9).toNat = _ := e.size (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) (by omega)
-    refine e.inputs .seventh rfl rfl rfl (sysv.area7 rfl rfl) rfl ?_ trivial
-    change [((⟨s.gpr .rdi, _⟩ : VG.Region), false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false), (⟨s.gpr .r8, (s.gpr .r9).toNat * 1⟩, true), (⟨sysv.seventh s, _⟩, false)] =
-      [(⟨s.gpr .rdi, _⟩, false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, _⟩, false), (⟨s.gpr .r8, _⟩, true), (⟨sysv.seventh s, _⟩, false)]
+    refine e.inputs (.pushed (by simp)) rfl rfl rfl (by rw [sysv.pushed_area (by simp) rfl]; rfl) rfl ?_ trivial
+    change [((⟨s.gpr .rdi, _⟩ : VG.Region), false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, (s.gpr .rcx).toNat * 1⟩, false), (⟨s.gpr .r8, (s.gpr .r9).toNat * 1⟩, true), (⟨sysv.pushedWord s 0, _⟩, false)] =
+      [(⟨s.gpr .rdi, _⟩, false), (⟨s.gpr .rsi, _⟩, false), (⟨s.gpr .rdx, _⟩, false), (⟨s.gpr .r8, _⟩, true), (⟨sysv.pushedWord s 0, _⟩, false)]
     simp [ha, hn, VG.Elem.size]
   rintro r ⟨s, u, out, e, post, ret, rfl⟩
   have ha := e.size (.tail _ (.tail _ (.tail _ (.head _)))) (by omega)
@@ -93,7 +93,7 @@ theorem vg_chacha20_poly1305_open_ifma_ffi (run : open_ifma_exec) (t : low.x86_6
   replace ht := ht.trans (abi.flatMap_u8 _)
   rw [abi.bytes_length] at hk hiv
   simp only [abi.slice_length, abi.size_u8, Nat.one_mul] at had hd ho
-  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.seventh s, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
+  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.pushedWord s 0, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
     hk.trans (abi.flatMap_u8 _), hiv.trans (abi.flatMap_u8 _), had.trans (abi.flatMap_u8 _), hd.trans (abi.flatMap_u8 _),
     ho, ht, _, decide_eq_decide.mpr sysv.returned_u32, post⟩
 

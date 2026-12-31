@@ -752,6 +752,15 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
     store_vector(unsafe { _mm_set_epi64x(hi as i64, lo as i64) })
 }
 
+/// `block`, written by one full-width store where the compiler would write its
+/// two words apart, so the 16-byte load that reads it does not stall.
+#[inline]
+pub(super) fn one_store(block: [u8; 16]) -> [u8; 16] {
+    let block = u128::from_le_bytes(block);
+    // SAFETY: every x86_64 CPU has SSE2
+    store_vector(unsafe { _mm_set_epi64x((block >> 64) as i64, block as i64) })
+}
+
 /// One full-width store, so the 16-byte loads that read it are forwarded.
 #[inline]
 fn store_vector(block: __m128i) -> [u8; 16] {
@@ -793,14 +802,6 @@ pub(crate) fn store_partial(out: &mut [u8], block: [u8; 16]) {
         }
         0 => {}
     }
-}
-
-/// `v` as a vector, its bits unchanged: computed from its halves, rather than
-/// transmuted, so that Aeneas translates it.
-#[inline]
-pub(super) fn u128_to_m128i(v: u128) -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe { _mm_set_epi64x((v >> 64) as i64, v as i64) }
 }
 
 /// Constant for vpternlogd which is three-operand XOR.

@@ -41,11 +41,12 @@ theorem avx_ifma_x25519_spec (self : Curve25519AvxIfma) (res scalar point : Std.
       VG.Spec.Ed25519.encodeLE 32 (wordsNat r.val) =
         VG.Spec.X25519.x25519 (VG.Spec.Ed25519.encodeLE 32 (wordsNat scalar.val))
           (VG.Spec.Ed25519.encodeLE 32 (wordsNat point.val)) ⦄ := by
-  apply WP.spec_mono (avx_ifma_x25519_ffi self res scalar point)
+  apply WP.spec_mono (avx_ifma_x25519_ffi avx_ifma_x25519_runs self res scalar point
+    (sysv_x86_64_call.vgcurve25519 (.avx_ifma_x25519 self res scalar point)))
   rintro r ⟨o, s, p, tmp, m, m', v, hs, hp, ho, post⟩
   unfold avx_ifma_x25519_post at post
   rw [hs, hp, ho] at post
-  simp only [vgLimbBytes_eq] at post
+  simp only [bytes_limbs] at post
   exact post.1
 
 end rind.x86_64

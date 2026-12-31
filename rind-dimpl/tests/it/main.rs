@@ -4,5 +4,7 @@
 //! test executable per crate rather than one per file.
 
 mod ctgrind;
+#[cfg(not(target_family = "wasm"))]
 mod handshake;
+#[cfg(not(target_family = "wasm"))]
 mod provider;

@@ -2926,6 +2926,7 @@ name = "rind-aws-lc-rs"
 version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
+ "getrandom 0.4.4",
  "hmac",
  "p256",
  "p384",
@@ -2937,6 +2938,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "untrusted 0.7.1",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3025,6 +3027,7 @@ version = "0.9.6"
 dependencies = [
  "aws-lc-rs",
  "dimpl",
+ "getrandom 0.4.4",
  "p256",
  "p384",
  "pem",
@@ -3033,6 +3036,7 @@ dependencies = [
  "rind",
  "rind-test-support",
  "serde_json",
+ "wasm-bindgen-test",
  "x509-cert",
  "zeroize",
 ]
@@ -3090,10 +3094,12 @@ name = "rind-jsonwebtoken"
 version = "12.1.0"
 dependencies = [
  "aws-lc-rs",
+ "getrandom 0.4.4",
  "jsonwebtoken",
  "rind",
  "rind-test-support",
  "serde_json",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -3110,12 +3116,15 @@ dependencies = [
  "async-trait",
  "aws-lc-rs",
  "base64ct",
+ "getrandom 0.4.4",
+ "hex",
  "http",
  "object_store",
  "rind",
  "rind-test-support",
  "rustls-pki-types",
  "tokio",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3124,6 +3133,7 @@ name = "rind-rcgen"
 version = "0.14.6"
 dependencies = [
  "base64ct",
+ "getrandom 0.4.4",
  "rcgen",
  "rind",
  "rind-rcgen",
@@ -3131,6 +3141,7 @@ dependencies = [
  "rind-test-support",
  "rustls",
  "rustls-pki-types",
+ "wasm-bindgen-test",
  "zeroize",
 ]
 
@@ -3177,6 +3188,8 @@ name = "rind-str0m"
 version = "0.26.1"
 dependencies = [
  "dimpl",
+ "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "rcgen",
  "rind",
  "rind-dimpl",
@@ -3185,6 +3198,7 @@ dependencies = [
  "str0m",
  "str0m-aws-lc-rs",
  "time",
+ "wasm-bindgen-test",
  "x509-cert",
 ]
 
@@ -3862,6 +3876,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
+ "js-sys",
  "num-conv",
  "powerfmt",
  "serde_core",
@@ -4390,6 +4405,7 @@ dependencies = [
  "getrandom 0.3.4",
  "getrandom 0.4.4",
  "rustls-pki-types",
+ "time",
 ]
 
 [[package]]

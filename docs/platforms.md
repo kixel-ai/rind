@@ -113,18 +113,18 @@ simulator are untested.
   for a ring caller; the WASI target uses its system random source. There the
   adapters' upstreams need what they need with any backend, which
   [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
-  (`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
-  The nightly `build.yml` runs rind's vector tests and rind-rustls's and
-  rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`), without
-  the differential tests, since aws-lc does not build for wasm; Ed25519's CCTV
-  vectors and the expanded ML-DSA wipe check run against data recorded from
-  aws-lc instead, and the adapters' handshakes run rind against itself. It
-  runs rind-rustls's and rind-ring's tests again on `wasm32-unknown-unknown`
-  in Node, under wasm-bindgen's test runner, where rind takes its random
-  source and rustls its clock from JavaScript; rind's own tests read their
-  vectors from files, which that target cannot open. Constant time is unchecked on
-  wasm: ctgrind and the trace checks inspect native code, and a wasm engine
-  compiles rind again, so its JIT may turn a select into a branch.
+  (`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
+  `time/wasm-bindgen` for str0m's browser certificate clock. The nightly
+  `build.yml` runs rind's vector tests, rind-aws-lc-rs's own API and vector
+  tests, and each adapter's selected non-differential tests on `wasm32-wasip2`
+  under wasmtime (`just wasm`), excluding the slow RSA-8192 generation cases.
+  Differential tests stay native, since aws-lc does not build for wasm. Node
+  runs each adapter's file-free `tests/wasm.rs` smoke test on
+  `wasm32-unknown-unknown`, along with str0m's SRTP vectors and DTLS
+  certificate clock test, under wasm-bindgen's test runner. Rind's and
+  aws-lc-rs's file-backed vector tests stay on WASI. Constant time is unchecked on wasm:
+  ctgrind and the trace checks inspect native code, and a wasm engine compiles
+  rind again, so its JIT may turn a select into a branch.
   RSA and the NIST curves run on 64-bit limbs on 64-bit targets and on
   `wasm32` built with `-C target-feature=+wide-arithmetic` (stable from Rust
   1.101), whose 128-bit products take one or two multiply instructions, and

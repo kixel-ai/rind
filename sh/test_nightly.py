@@ -12,7 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_prove_nightly import ROOT, evaluate, parsed
+try:
+    from test_prove_nightly import ROOT, evaluate, parsed
+except ModuleNotFoundError:
+    from sh.test_prove_nightly import ROOT, evaluate, parsed
 
 NIGHTLY, WEEKLY = (parsed(f".github/workflows/{name}.yml") for name in ("nightly", "weekly"))
 LOCAL = "./.github/workflows/"
@@ -41,6 +44,18 @@ def run(args, stubs, env, cwd=ROOT):
 
 
 class Callers(unittest.TestCase):
+    def test_proof_trigger_ownership_is_single_and_explicit(self):
+        prove = suite("prove")
+        self.assertEqual(set(prove["on"]), {"workflow_call", "workflow_dispatch", "push"})
+        # Every scheduled owner calls the same workflow exactly once, with its
+        # own cache policy. Direct pushes remain the release-only owner.
+        self.assertEqual(NIGHTLY["jobs"]["prove"]["uses"], f"{LOCAL}prove.yml")
+        self.assertEqual(NIGHTLY["jobs"]["prove"]["with"]["mode"], "push")
+        self.assertEqual(WEEKLY["jobs"]["prove"]["uses"], f"{LOCAL}prove.yml")
+        self.assertEqual(WEEKLY["jobs"]["prove"]["with"]["mode"], "full")
+        self.assertEqual(prove["on"]["push"]["branches"], ["main"])
+        self.assertEqual(set(prove["on"]["workflow_dispatch"]["inputs"]), {"jobs", "all"})
+
     def test_batch(self):
         listed = json.loads(re.search(r"'(\[\"build\".*\])'", NIGHTLY["jobs"]["batch"]["with"]["suites"])[1])
         self.assertEqual(listed, sorted(GATING))
@@ -264,7 +279,8 @@ class Verdicts(unittest.TestCase):
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
         commands = {"Boot a simulator", "Dev shell", "Install bubblewrap", "Install musl-gcc",
-                    "Install the armhf linker and runtime", "Install the armhf toolchain", "Let i686 run natively"}
+                    "Install the armhf linker and runtime",
+                    "Install the armhf toolchain", "Let i686 run natively", "Restore the Lake artifact cache"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():
@@ -408,10 +424,45 @@ echo "${0##*/} $1 ${*: -2}" >>calls
             self.assertEqual([c for c in calls if "-merge=1" in c], [
                 f"{t} -merge=1 minimized fuzz/corpus-portable/{t}" for t in arithmetic])
 
+    def test_portable_limb32_replay_uses_dedicated_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binaries = root / "inputs/fuzz-targets-portable-limb32"
+            binaries.mkdir(parents=True)
+            (root / "inputs/fuzz-corpus-kx").mkdir()
+            (root / "fuzz/corpus-portable/kx").mkdir(parents=True)
+            binary = binaries / "kx"
+            binary.write_text("#!/usr/bin/env bash\nprintf '%s %s\\n' \"$0\" \"$*\" >>calls\n")
+            binary.chmod(0o755)
+
+            result = run([ROOT / "sh/fuzz-batch.sh", "portable-limb32", "kx"], {}, {}, directory)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (root / "calls").read_text().splitlines()
+            self.assertEqual(len(calls), 1)
+            call = calls[0]
+            self.assertIn("inputs/fuzz-targets-portable-limb32/kx", call)
+            self.assertIn("-runs=0", call)
+            self.assertIn("fuzz/corpus-portable/kx", call)
+            self.assertIn("inputs/fuzz-corpus-kx", call)
+            self.assertNotIn("-max_total_time=180", call)
     def test_unreadable_history_fails(self):
         status, corpus = self.restored([], [(1, 4, "schedule", 1)], FAIL="1")
         self.assertNotEqual(status, 0)
         self.assertIsNone(corpus)
+
+
+class FuzzWorkflow(unittest.TestCase):
+    def test_portable_limb32_build_and_replay_are_wired(self):
+        workflow = suite("fuzz")
+        rows = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
+        limb32 = next(row for row in rows if row["arch"] == "portable-limb32")
+        self.assertEqual(limb32["target"], "x86_64-unknown-linux-gnu")
+        build = next(step for step in workflow["jobs"]["build"]["steps"] if step.get("name") == "Build fuzz targets")
+        self.assertIn("rind_limb=\\\"32\\\"", build["run"])
+        self.assertIn("fuzz-targets-${{ matrix.arch }}", workflow["jobs"]["build"]["steps"][-1]["with"]["name"])
+        replay = workflow["jobs"]["fuzz-portable-limb32"]
+        self.assertIn("fuzz-targets-portable-limb32", replay["steps"][1]["with"]["pattern"])
+        self.assertIn("fuzz-batch.sh portable-limb32", replay["steps"][3]["run"])
 
 
 if __name__ == "__main__":

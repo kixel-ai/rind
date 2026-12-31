@@ -32,7 +32,7 @@ little-endian from the `AES_KEY` 16 bytes apart, and its round count `r`, the
 generator checks each wrapper's pointers, count, direction, and key layout.
 It maps the HOL Light operations to `Rind.X86_64.AesModesSpec`. The correspondence
 between HOL Light's `aesenc`, `aesenclast`, `aesdec`, and `aesdeclast` and the
-instructions of `Rind.X86_64.Simd` is trusted. This file proves that
+FIPS 197 round functions that module uses is trusted. This file proves that
 those blocks are FIPS 197's cipher and inverse cipher of the key, through
 `Rind.X86_64.AesKey`, and that `ctr::blocks` and the wrappers compute
 `Rind.AesModes`'s SP 800-38A modes. The CTR driver uses the same block contract

@@ -15,4 +15,4 @@ instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.call @VG.ConstantTime 3
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.u128 @VG.ConstantTime 3 := ⟨⟩
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.callWith @VG.ConstantTime 3 := ⟨⟩
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.vg @VG.ConstantTime 3 := ⟨⟩
-instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.vg7 @VG.ConstantTime 3 := ⟨⟩
+instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.vgPushed @VG.ConstantTime 3 := ⟨⟩

@@ -414,8 +414,35 @@ theorem read_words {n : Nat} {xs : List U64} (h : memoryBytes m p n = xs.flatMap
   have := read_le (k := 8) (by decide) (h.trans (flatMap_le UScalar.bv xs)) i (by simpa using hi)
   rwa [List.getElem_map] at this
 
+/-- The words that VG's specifications read are the ones whose bytes memory holds. -/
+theorem words_u64 {n : Nat} {xs : List U64} (h : memoryBytes m p n = xs.flatMap bytes) :
+    ((List.range xs.length).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) :=
+  List.ext_getElem (by simp) fun i _ hi => by
+    rw [List.getElem_map, List.getElem_range, List.getElem_map]
+    exact (BitVec.setWidth_eq _).trans (read_words h i (by simpa using hi))
+
+/-- `words_u64` for words whose number is known. -/
+theorem held_u64 {n : Nat} {xs : List U64} (len : xs.length = n)
+    (h : memoryBytes m p (xs.flatMap bytes).length = xs.flatMap bytes) :
+    ((List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) := len ▸ words_u64 h
+
 theorem flatMap_u8 (xs : List U8) : xs.flatMap bytes = xs.map (·.bv) :=
   (List.flatMap_congr fun x _ => by simp [bytes, BitVec.toLEBytes]).trans (List.map_eq_flatMap ..).symm
+
+/-- The bytes that VG's specifications read are the ones memory holds. -/
+theorem held_u8 {n : Nat} {xs : List U8} (len : xs.length = n)
+    (h : memoryBytes m p (xs.flatMap bytes).length = xs.flatMap bytes) : memoryBytes m p n = xs.map (·.bv) := by
+  rw [flatMap_u8, List.length_map, len] at h
+  exact h
+
+/-- What code leaves in a slice's buffer is a slice as long. -/
+theorem slice_left {β : Type} [Layout β] [Fixed β] {x y : Slice β} (pos : 0 < Fixed.size β)
+    (h : bytes y = memoryBytes m p (bytes x).length) :
+    y.val.length = x.val.length ∧ memoryBytes m p (bytes y).length = bytes y := by
+  have len := congrArg List.length h
+  rw [memoryBytes_length] at len
+  refine ⟨Nat.eq_of_mul_eq_mul_left pos (by rwa [slice_length, slice_length] at len), ?_⟩
+  rw [len, ← h]
 
 /-- The 32-bit words a proof reads are the ones whose bytes memory holds. -/
 theorem words_held {n : Nat} {c : Usize} {a : Array U32 c} (h : memoryBytes m p n = bytes a) :

@@ -90,6 +90,7 @@ class Jobs(unittest.TestCase):
     # A call for a release candidate, on a branch.
     strict = context("push", "refs/heads/candidate", mode="strict")
     dispatch = context("workflow_dispatch")
+    branch_all = {**context("workflow_dispatch", "refs/heads/x"), "inputs.all": True}
     push = context("push")
     release = context("push", release=True)
     every = (night, week, strict, dispatch, push, release)
@@ -117,7 +118,16 @@ class Jobs(unittest.TestCase):
                     self.assertEqual(s["with"]["ref"], "${{ inputs.ref }}", job)
 
     def test_no_run_replaces_another(self):
-        self.assertFalse([name for name, spec in [("workflow", PROVE), *JOBS.items()] if "concurrency" in spec])
+        self.assertEqual(set(PROVE["concurrency"]), {"group", "cancel-in-progress"})
+        self.assertFalse([name for name, spec in JOBS.items() if "concurrency" in spec])
+
+    def test_branch_dispatch_concurrency_is_canonical_and_read_only(self):
+        group = PROVE["concurrency"]["group"]
+        self.assertIn("github.workflow", group)
+        self.assertIn("github.ref", group)
+        self.assertIn("github.run_id", group)
+        self.assertIn("inputs.jobs", group)
+        self.assertIn("cancel-in-progress", PROVE["concurrency"])
 
     def test_cancelled_keys_check_nothing(self):
         hol = {j for j in JOBS if j.startswith("hol-light-")}
@@ -168,23 +178,43 @@ class Jobs(unittest.TestCase):
         branch = context("workflow_dispatch", "refs/heads/x")
         for ctx, looks_up, restores in [
             (self.night, True, True), (self.push, True, True), (self.release, True, True), (self.strict, True, False),
-            (self.week, False, False), (self.dispatch, False, False), (branch, False, False),
+            (self.week, False, False), (self.dispatch, False, False), (branch, False, True),
         ]:
             for check, lookup in lookups.items():
-                self.assertEqual(bool(evaluate(lookup["if"], {**ctx, "steps.key.outputs.key": "k"})), looks_up, (check, ctx))
+                expected_lookup = looks_up or (check == "lean" and ctx is branch)
+                self.assertEqual(bool(evaluate(lookup["if"], {**ctx, "steps.key.outputs.key": "k"})), expected_lookup, (check, ctx))
             # A branch's dispatch may reuse main's statements, whose keys pin their inputs.
             self.assertEqual(bool(evaluate(statements["if"], ctx)), restores or ctx is branch, ctx)
             for check, expression in restore.items():
-                inputs = {**ctx, "inputs.check": check, "inputs.key": "key" if looks_up else "",
+                expected_lookup = looks_up or (check == "lean" and ctx is branch)
+                expected_restore = restores and not (ctx is branch and check != "lean")
+                inputs = {**ctx, "inputs.check": check, "inputs.key": "key" if expected_lookup else "",
                           "inputs.restore": str(bool(evaluate(expression, ctx))).lower()}
-                self.assertEqual(bool(evaluate(step(ACTION, "Look up")["if"], inputs)), looks_up, ctx)
-                inputs |= {"steps.cache.outcome": "success" if looks_up else "skipped"}
-                self.assertEqual(bool(evaluate(step(ACTION, "Prefix")["if"], inputs)), restores, (check, ctx))
+                self.assertEqual(bool(evaluate(step(ACTION, "Look up")["if"], inputs)), expected_lookup, ctx)
+                inputs |= {"steps.cache.outcome": "success" if expected_lookup else "skipped"}
+                self.assertEqual(bool(evaluate(step(ACTION, "Prefix")["if"], inputs)), expected_restore, (check, ctx))
                 # A verdict for exactly this key is the only thing that skips the check.
                 self.assertTrue(evaluate(step(ACTION, "Check")["if"], inputs))
                 self.assertFalse(evaluate(step(ACTION, "Check")["if"], {**inputs, "steps.cache.outputs.cache-hit": "true"}))
+        lean_key = step(JOBS["lean"]["steps"], "Key")
+        self.assertTrue(evaluate(lean_key["if"], self.branch_all))
+        self.assertTrue(evaluate(restore["lean"], self.branch_all))
         lookup = step(ACTION, "Look up")["with"]
         self.assertEqual((lookup["key"], lookup.get("restore-keys")), ("${{ inputs.key }}", None))
+
+    def test_branch_lake_restore_is_bounded_before_key(self):
+        steps = JOBS["lean"]["steps"]
+        prepare = next(s for s in steps if s.get("name") == "Prepare the Lake cache tooling")
+        lake = next(s for s in steps if s.get("name") == "Restore the Lake artifact cache")
+        key = next(s for s in steps if s.get("name") == "Key")
+        self.assertLess(steps.index(prepare), steps.index(lake))
+        self.assertIn("timeout --foreground 10m", prepare["run"])
+        self.assertIn("ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)", prepare["run"])
+        self.assertLess(steps.index(lake), steps.index(key))
+        self.assertEqual(lake["timeout-minutes"], 90)
+        self.assertIn("--mappings-only", lake["run"])
+        self.assertIn("timeout --foreground 60m", lake["run"])
+        self.assertIn("exit 1", lake["run"])
 
     def test_main_uploads_every_lean_summary(self):
         steps = JOBS["lean"]["steps"]

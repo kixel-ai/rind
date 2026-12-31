@@ -18,7 +18,8 @@
 # overview's pins and the file licenses checked by admin/check-upstream-license.
 # `check` also fails on a published crate whose docs.rs page would hide which
 # items need a feature, or whose README links outside its own folder, which
-# breaks on crates.io and docs.rs.
+# breaks on crates.io and docs.rs, or which packages tests that need a
+# dev-dependency `cargo package` strips.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
@@ -188,13 +189,49 @@ def docs_rs_errors(manifest, lib, readme):
     return errors
 
 
+def packaged_tests_errors(manifest, workspace_dependencies, has_tests):
+    """Whether a published crate ships tests that cannot compile from crates.io.
+
+    `cargo package` strips each dev-dependency that names no version, whether or
+    not its target is published, but keeps the tests that import it.
+    """
+    package = manifest["package"]
+    if package.get("publish", True) in (False, []) or not has_tests:
+        return []
+    stripped = set()
+    for table in [manifest, *manifest.get("target", {}).values()]:
+        for name, spec in table.get("dev-dependencies", {}).items():
+            if isinstance(spec, dict) and spec.get("workspace"):
+                spec = workspace_dependencies[name]
+            if isinstance(spec, dict) and "version" not in spec:
+                stripped.add(name)
+    # Cargo ignores `exclude` beside `include`, and a `!` pattern adds files back.
+    exclude = package.get("exclude", [])
+    if not stripped or ("tests/**" in exclude and "include" not in package and not any(e.startswith("!") for e in exclude)):
+        return []
+    return [
+        f"{package['name']}/Cargo.toml packages tests/, but `cargo package` strips its versionless dev-dependencies "
+        f'({", ".join(sorted(stripped))}); set exclude = ["tests/**"], with no `include` or `!` pattern'
+    ]
+
+
+def workspace():
+    """The workspace manifest's `[workspace]` table."""
+    return tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]
+
+
+def members():
+    """Each workspace member's folder and manifest."""
+    for path in sorted(p for m in workspace()["members"] for p in ROOT.glob(m)):
+        yield path, tomllib.loads((path / "Cargo.toml").read_text(encoding="utf-8"))
+
+
 def crate_pages():
     """Each workspace member's manifest, crate root and README."""
-    members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
-    for path in sorted(p for m in members for p in ROOT.glob(m)):
+    for path, manifest in members():
         lib, readme = path / "src/lib.rs", path / "README.md"
         yield (
-            tomllib.loads((path / "Cargo.toml").read_text(encoding="utf-8")),
+            manifest,
             lib.read_text(encoding="utf-8") if lib.is_file() else "",
             readme.read_text(encoding="utf-8") if readme.is_file() else "",
         )
@@ -699,6 +736,13 @@ def main():
             if errors := sail_provenance_errors():
                 sys.exit("\n".join(errors))
             if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
+                sys.exit("\n".join(f"error: {e}" for e in errors))
+            dependencies = workspace().get("dependencies", {})
+            if errors := [
+                e
+                for path, manifest in members()
+                for e in packaged_tests_errors(manifest, dependencies, (path / "tests").is_dir())
+            ]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["unsafe"]:
             for area, n in unsafe_counts().items():

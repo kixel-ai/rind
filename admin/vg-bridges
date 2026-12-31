@@ -42,19 +42,19 @@ def signature(text):
     return "".join(out) + text[at:]
 
 
-def declaration(arch, symbol, directory="vg"):
-    """What follows the name of a routine in its Rust declaration."""
+def declaration(arch, symbol, path=None):
+    """What follows the name of a routine in its Rust declaration, in `path` if not in its own file."""
     abi = "sysv64" if arch == "x86_64" else "C"
-    decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{',
-                     (LOW / arch / directory / f"{symbol}.rs").read_text())
+    decl = re.search(rf'^(?:pub\(crate\) )?unsafe extern "{abi}" fn {symbol}([^{{]+){{',
+                     (LOW / arch / (path or f"vg/{symbol}.rs")).read_text(), re.M)
     require(decl, f"no Rust declaration of {symbol}")
     return signature(decl[1])
 
 
-def returned(arch, symbol):
+def returned(arch, symbol, path=None):
     """The type of integer that Rust declares a routine returns. A call's
     `value` takes it, so it names every bit that AAPCS64 specifies and no other."""
-    result = declaration(arch, symbol).rpartition(")")[2].removeprefix("->")
+    result = declaration(arch, symbol, path).rpartition(")")[2].removeprefix("->")
     require(result in ("u32", "u64", "usize"), f"{symbol} returns {result or 'nothing'}, which no `value` reads")
     return result
 
@@ -72,7 +72,7 @@ def contracts(lines):
         _, _, arch, short = name.split(".")
         if "rust" in row:
             directory = "avx_ifma" if short.startswith("vex") else "vg"
-            require(declaration(arch, symbol, directory) == signature(row["rust"]), f"ABI mismatch for {name}")
+            require(declaration(arch, symbol, f"{directory}/{symbol}.rs") == signature(row["rust"]), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
     return result
@@ -137,16 +137,21 @@ def linked_modules(arch, family):
     return ("Rind.CallLayout", "Rind.X86_64.SysV", *descriptors(arch)[family]["imports"])
 
 
-def described(symbol, prefix, binders, result, rust, view, args, onto, value, *, stack=0, seventh=False, statics=None):
+def described(symbol, prefix, binders, result, rust, view, args, onto, value, *, stack=0, pushed=(), statics=None, path=None):
     """A Rust call of an x86_64 program. `value` makes the result from `out`,
     the mutable buffers' final contents, and `r`, the `u32` the code returns.
-    `seventh` says that `rax` stands for the argument Rust pushes. `statics`
-    names the constant tables the program reads."""
+    `pushed` lists the words Rust pushes: a register that stands for a pointer,
+    whose buffer `args` describes, or an integer's Lean term. `statics` names the
+    constant tables the program reads, and `path` the file that declares
+    `symbol` if not its own."""
+    pointers = [(word, i) for i, word in enumerate(pushed) if word.startswith(".")]
+    words = ", ".join("0" if word.startswith(".") else word for word in pushed)
+    ptrs = ", ".join(f"({reg}, {i})" for reg, i in pointers)
     if re.match(r"fun \w+ r\b", value):
-        require(returned("x86_64", symbol) == "u32", f"{symbol} returns no u32")
+        require(returned("x86_64", symbol, path) == "u32", f"{symbol} returns no u32")
     fields = [f"args := [{args}]", *[f"stack := {stack}"] * bool(stack), "clobbers := volatile", "low := true",
               "high := true", "masks := true", "ret := true",
-              *["pushed := [0]"] * seventh, "limit := some (2 ^ 64)",
+              *[f"pushed := [{words}]"] * bool(pushed), "limit := some (2 ^ 64)",
               *[f"statics := vgStatics {statics}"] * bool(statics),
               f"onto := fun _ _ => {onto} _ (by simp [contents, refMuts, memoryBytes]) }}"]
     return f"""
@@ -154,9 +159,9 @@ section
 open abi sysv
 def {prefix}_call {binders} :
     abi.Call VG.X86_64.isa {result} :=
-  CallDesc.vg{"7" * seventh} (β := {view})
+  CallDesc.vg{"Pushed" * bool(pushed)} (β := {view})
     ({rust}) {prefix}_code {{
-      {(chr(10) + "      ").join(fields)}
+      {(chr(10) + "      ").join(fields)}{f"{chr(10)}    [{ptrs}]" * bool(pushed)}
     {value}
 end
 """
@@ -177,11 +182,12 @@ def member(i):
 
 
 def x86_audit_module(family, artifacts, evidence):
-    """Prove each `runs` premise of an x86_64 family from its VG registration."""
+    """Prove each `runs` premise of an x86_64 family from its VG registration,
+    which the modules `artifacts` below `Rind` hold."""
     text = f"""module
 {HEADER}
 public import Rind.X86_64.Generated.{family}
-{chr(10).join(f"import all Rind.VgAudit.Artifacts.{artifact}.X86_64" for artifact in artifacts)}
+{chr(10).join(f"import all Rind.{artifact}" for artifact in artifacts)}
 public section
 
 namespace rind.x86_64
@@ -190,6 +196,10 @@ set_option maxRecDepth 100000
     for prefix, source in evidence:
         # Rind states the cached hash's precondition with its own SHA3-256.
         same = f"    unfold {prefix}_exec\n    rw [leakage.encapsH_eq]\n" if "encaps_h" in prefix else ""
+        if prefix == "vg_ed25519_verify":
+            same = f"""    have tables : vg_ed25519_odd_consts = VG.Impl.Ed25519.X86_64.baseOddConsts := by program_rfl
+    rw [{prefix}_exec, tables]
+"""
         text += f"""
 theorem {prefix}_runs : {prefix}_exec := by
 {same}{vg_runs(prefix, source)}"""
@@ -360,7 +370,7 @@ noncomputable def {prefix}_code : VG.Prog VG.X86_64.isa := specialize_program% w
       {family}Linked ({prefix}_call self {names})""")
         evidence.append((prefix, rows["x86_64", symbol]["source"]))
         bridge += _x86_curve_theorem(bits, op, prefix, ty, method, n, width, stack, tables)
-    artifacts = [f"{kind}P{bits}" for kind in ["Ec", "Ecdsa"]]
+    artifacts = [f"VgAudit.Artifacts.{kind}P{bits}.X86_64" for kind in ["Ec", "Ecdsa"]]
     return bridge + "\nend rind.x86_64\n", x86_audit_module(family, artifacts, evidence), layout, constructors
 
 
@@ -443,7 +453,7 @@ noncomputable def {symbol}_code : VG.Prog VG.X86_64.isa := specialize_program% {
                 stem = "vg_mlkem768_" + ("check_ek" if start == "check" else start)
                 text = re.sub(rf"\b{stem}_(ffi|exec|call)\b", rf"{stem}{name.removeprefix(start)}_\1", text)
         bridge += "\n" + text
-    return bridge + "\nend rind.x86_64\n", x86_audit_module("VgMlKem", ["MlKem"], evidence), layout, constructors
+    return bridge + "\nend rind.x86_64\n", x86_audit_module("VgMlKem", ["VgAudit.Artifacts.MlKem.X86_64"], evidence), layout, constructors
 
 
 # The proof of each kind's contract from its described call and its program's run.
@@ -991,9 +1001,13 @@ end rind.aarch64
 
 
 def vg_runs(prefix, source):
-    """The proof of `runs` from the registration of the printed x86_64 program."""
-    return f"""    have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "{source.split('.')[-1]}" =
-        some {prefix}_code := rfl
+    """The proof of `runs` from the registration of the printed x86_64 program.
+    Only the kernel can compare Ed25519's programs and tables."""
+    kernel = ".vg_ed25519_" in source or source.endswith(".vg_x25519_base_ifma")
+    vex = source.endswith(".vexExchange")
+    routines = "AvxIfma.vexRoutines" if vex else "Cosim.ProgsX86_64.x86_64Routines"
+    return f"""    have printed : {routines}.lookup "{'vg_x25519_exchange_ifma' if vex else source.split('.')[-1]}" =
+        some {prefix}_code := {"by program_rfl" if kernel else "rfl"}
     have code := Option.some.inj ({source}.printed.symm.trans printed)
     exact .of (code ▸ {source}.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 """
@@ -1312,12 +1326,12 @@ def {method}_code : VG.Prog VG.{isa}.isa := {program}
         (.r9, .imm (BitVec.ofNat 64 inout.length)), (.rax, {".ref (bytes tag)" if opening else ".out 16"})""",
                 "slice_onto inout" if opening else "slice_fixed_onto inout",
                 "fun out r => (decide (r = 1#u32), out)" if opening else "fun out _ => (out.2, out.1)",
-                stack=stack, seventh=True)
+                stack=stack, pushed=[".rax"])
             # Check the actual ABI placement, including the seventh SysV argument on the stack.
             bufs = ", ".join(f"(⟨{p}, {size}⟩, {own})" for p, size, own in (
                 ("s.gpr .rdi", "SIZE", "false"), ("s.gpr .rsi", "SIZE", "false"),
                 ("s.gpr .rdx", "(s.gpr .rcx).toNat * 1", "false"), ("s.gpr .r8", "(s.gpr .r9).toNat * 1", "true"),
-                ("sysv.seventh s", "SIZE", "false" if opening else "true")))
+                ("sysv.pushedWord s 0", "SIZE", "false" if opening else "true")))
             meant = bufs.replace("SIZE", "_").replace("(⟨s.gpr .rdi, _⟩", "((⟨s.gpr .rdi, _⟩ : VG.Region)", 1)
             passed = re.sub(r"\(s\.gpr \.\w+\)\.toNat \* 1|SIZE", "_", bufs)
             if opening:
@@ -1332,7 +1346,7 @@ def {method}_code : VG.Prog VG.{isa}.isa := {program}
             text += f"""
 example : leakage.{op}Sig = {row['sig']} := rfl
 example : VG.{isa}.abi.args ((leakage.{op}Sig.words 64).map (·.bits 64)) = some (fun s =>
-    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.seventh s]) := rfl
+    [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx, s.gpr .r8, s.gpr .r9, sysv.pushedWord s 0]) := rfl
 {runs(method, stack, f"({layout}).pre", f"(VG.Spec.ChaCha20Poly1305.{post}Contract VG.{isa}.abi {stack}).post")}
 theorem {sym}_ffi (run : {method}_exec){binders}{bounds}
     (call : abi.Sound ({method}_call{rust_args} ha hm)) :
@@ -1343,10 +1357,10 @@ theorem {sym}_ffi (run : {method}_exec){binders}{bounds}
         bytesAt m a aad.length = aad.val.map (·.bv) ∧ bytesAt m d inout.length = inout.val.map (·.bv) ∧
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt {result} ∧
         {ret}{row['post']} k iv a an d n t m m' {'v' if opening else '0'} ⦄ := by
-  refine WP.spec_mono (sysv.CallDesc.vg7_spec call run fun s e => ?_) ?_
+  refine WP.spec_mono (sysv.CallDesc.vgPushed_spec call run fun s e => ?_) ?_
   · have ha : (s.gpr .rcx).toNat = _ := e.size ({member(3)}) (by omega)
     have hn : (s.gpr .r9).toNat = _ := e.size ({member(5)}) (by omega)
-    refine e.inputs .seventh rfl rfl rfl (sysv.area7 rfl rfl) rfl ?_ trivial
+    refine e.inputs (.pushed (by simp)) rfl rfl rfl (by rw [sysv.pushed_area (by simp) rfl]; rfl) rfl ?_ trivial
     change [{meant}] =
       [{passed}]
     simp [ha, hn, VG.Elem.size]
@@ -1360,7 +1374,7 @@ theorem {sym}_ffi (run : {method}_exec){binders}{bounds}
 {last}
   rw [abi.bytes_length] at hk hiv
   simp only [abi.slice_length, abi.size_u8, Nat.one_mul] at had hd ho
-  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.seventh s, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
+  exact ⟨s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .r8, sysv.pushedWord s 0, s.mem, u.mem, s.gpr .rcx, s.gpr .r9, ha, hn,
     hk.trans (abi.flatMap_u8 _), hiv.trans (abi.flatMap_u8 _), had.trans (abi.flatMap_u8 _), hd.trans (abi.flatMap_u8 _),
     ho, ht, {"_, decide_eq_decide.mpr sysv.returned_u32, " if opening else ""}post⟩
 """
@@ -1805,10 +1819,175 @@ theorem {name}_ffi (run : {name}_exec) {binders}
 """
 
 
-def curve25519(rows):
-    text = f"""module
+# The x86_64 Curve25519 calls: Rust method, VG program, stack and constant table.
+X86_CURVE25519 = {
+    "vg_x25519_exchange": ("x25519", "vg_x25519_exchange_ifma", "Cosim.ProgsX86_64.exchangeIfma", 24, None),
+    "vg_ed25519_verify": ("ed25519_verify", "vg_ed25519_verify_avx2_ifma", "Cosim.ProgsX86_64.verifyAvx2Ifma", 184,
+                          "vg_ed25519_odd_consts"),
+    "vg_x25519_base": ("x25519_base", "vg_x25519_base_ifma", "VG.Impl.X25519.X86_64.Base.Fn.x25519BaseIfma", 8,
+                       "vg_ed25519_comb_consts"),
+    "vg_ed25519_key_pair": ("ed25519_key_pair", "vg_ed25519_key_pair_avx2_ifma", "Cosim.ProgsX86_64.keyPair", 1632,
+                            "vg_ed25519_comb_consts"),
+    "vg_ed25519_sign": ("ed25519_sign", "vg_ed25519_sign_expanded_avx2_ifma",
+                        """(VG.Impl.Ed25519.X86_64.SignCached.Fn.signExpanded .avx
+    VG.Impl.Ed25519.X86_64.scalarBase_ifma "_ifma" .avx2 "_avx2")""", 264, "vg_ed25519_comb_consts"),
+    "avx_ifma_x25519": ("x25519", "vexExchange", "AvxIfma.exchange", 120, None),
+}
+
+
+def x86_curve25519_theorem(name, method, receiver, names, stack, tables, sig, needs_pre):
+    """A Curve25519 wrapper's contract from its described call and its program's run."""
+    bytes_at = f"VG.Spec.{'X25519' if 'x25519' in name else 'Ed25519'}.bytesAt"
+    # Each argument's name, and its buffer: the size, whether the code writes it, and the Rust value it holds.
+    if method.endswith(".x25519"):
+        regs, ret = ["o", "s", "p", "tmp"], "v"
+        bufs = [(32, True, None), (32, False, "scalar"), (32, False, "point"), (4096, True, None)]
+    elif method.endswith("x25519_base"):
+        regs, ret = ["o", "s", "tmp"], "0"
+        bufs = [(32, True, None), (32, False, "scalar"), (8192, True, None)]
+    elif method.endswith("key_pair"):
+        regs, ret = ["p", "d", "s", "tmp"], "0"
+        bufs = [(32, True, None), (64, True, None), (32, False, "seed"), (8192, True, None)]
+    elif method.endswith("sign"):
+        regs, ret = ["o", "d", "p", "a", "n", "tmp"], "0"
+        bufs = [(64, True, None), (64, False, "expanded"), (32, False, "pk"), (None, False, "msg"), None, (8192, True, None)]
+    else:
+        regs, ret = ["p", "d", "n", "s", "tmp"], "v"
+        bufs = [(32, False, "pk"), (None, False, "msg"), None, (64, False, "sig"), (8192, True, None)]
+    hw = [f"s.gpr .{reg}" for reg in ("rdi", "rsi", "rdx", "rcx", "r8", "r9")]
+    length = regs.index("n") if "n" in regs else None
+    words = "x25519" in name
+    value = (lambda x: f"abi.bytes {x}") if words else (lambda x: f"{x}.val.map (·.bv)")
+    ens, proofs, given = [], [], []
+    if length is not None:
+        ens.append("n.toNat = msg.length")
+        given.append("hn")
+        proofs.append(f"have hn : ({hw[length]}).toNat = _ := e.size ({member(length)}) (by omega)")
+    for i, buf in enumerate(bufs):
+        if buf is None or buf[2] is None:
+            continue
+        size = "msg.length" if buf[0] is None else buf[0]
+        ens.append(f"{bytes_at} m {regs[i]} {size} = {value(buf[2])}")
+        given.append(f"h{regs[i]}")
+        proofs.append(f"have h{regs[i]} := e.shares ({member(i)})")
+        proofs.append(f"rw [abi.{'slice_length' if buf[0] is None else 'bytes_length'}] at h{regs[i]}")
+        if not words:
+            proofs.append(f"replace h{regs[i]} := h{regs[i]}.trans (abi.flatMap_u8 _)")
+        if buf[0] is None:
+            proofs.append(f"rw [abi.size_u8, Nat.one_mul] at h{regs[i]}")
+    finals = {"o": "r"} if "o" in regs else {"d": "r.1", "p": "r.2"} if "key_pair" in name else {}
+    if "key_pair" in name:
+        proofs += ["obtain ⟨hp, rest⟩ := abi.contents_pair ret (.inl (by simp))",
+                   "replace hp := hp.symm.trans (abi.flatMap_u8 _)",
+                   "replace rest := (abi.contents_pair rest (.inl (by simp))).1.symm.trans (abi.flatMap_u8 _)"]
+        given += ["rest", "hp"]
+    elif "o" in regs:
+        proofs.append("have ho := (abi.contents_pair ret (.inl (by simp))).1.symm" +
+                      ("" if words else ".trans (abi.flatMap_u8 _)"))
+        if words:
+            proofs.append("rw [abi.bytes_length] at ho")
+        given.append("ho")
+    for reg, out in finals.items():
+        size = next(b[0] for r, b in zip(regs, bufs) if r == reg)
+        ens.append(f"{bytes_at} m' {reg} {size} = {value(out)}")
+    if method.endswith("verify"):
+        ens.append("r = decide (v = 1)")
+        given.append("decide_eq_decide.mpr sysv.returned_u32")
+    ens.append(f"{name}_post {' '.join(regs)} m m' {ret}")
+    given.append("post")
+    addresses = " ".join(r for r in regs if r != "n")
+    extra = (" (n : BitVec 64)" if length is not None else "") + (" (v : BitVec 32)" if ret == "v" else "")
+    lhs = ", ".join(f"((⟨{hw[i]}, {f'({hw[length]}).toNat * 1' if b[0] is None else b[0]}⟩ : VG.Region), {str(b[1]).lower()})"
+                    for i, b in enumerate(bufs) if b)
+    applied = f"{name}_post {' '.join(f'({r})' for r in hw[:len(regs)])} s.mem u.mem"
+    rax = "((u.gpr .rax).setWidth 32)" if ret == "v" else "0"
+    pre = f"(leakage.inputs (sysv.tableAbi {tables}) {stack} {sig}{f' {name}_pre' * needs_pre}).pre"
+    bound = "\n    (hm : msg.length < 2 ^ 63)" if length is not None else ""
+    seeds = f"""
+    (pre : ∀ (o d p a tmp : VG.Addr) (n : BitVec 64) (m : VG.Mem),
+      {bytes_at} m d 64 = expanded.val.map (·.bv) →
+      {bytes_at} m p 32 = pk.val.map (·.bv) →
+      {name}_pre o d p a n tmp m)""" if needs_pre else ""
+    enter = [f"have hn : ({hw[length]}).toNat = _ := e.size ({member(length)}) (by omega)"] if length is not None else []
+    if needs_pre:
+        enter += [f"have hd := (e.shares ({member(1)})).trans (abi.flatMap_u8 _)",
+                  f"have hp := (e.shares ({member(2)})).trans (abi.flatMap_u8 _)",
+                  "rw [abi.bytes_length] at hd hp"]
+    enter.append(f"""refine e.fixed (sig := {sig}) (pre := {f"{name}_pre" if needs_pre else "VG.Curry.const (fun _ => True) _"}) (ts := {tables})
+      rfl rfl rfl rfl (by decide) rfl rfl ?_ {"(pre (s.gpr .rdi) _ _ (s.gpr .rcx) (s.gpr .r9) (s.gpr .r8) _ hd hp)" if needs_pre else "trivial"}""")
+    enter.append(f"""change [{lhs}] = _
+    simp [abi.buffers{", hn" if length is not None else ""}]""")
+    nl = "\n"
+    return runs(name, stack, pre, f"fun s u =>\n      {applied} {rax}") + f"""
+theorem {name}_ffi (run : {name}_exec)
+    {receiver}{bound}{seeds}
+    (call : abi.Sound ({name}_call self {names}{" hm" if length is not None else ""})) :
+    {method} self {names} ⦃ r =>
+      ∃ ({addresses} : VG.Addr) (m m' : VG.Mem){extra},
+        {f" ∧{nl}        ".join(ens)} ⦄ := by
+  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · {f"{nl}    ".join(enter)}
+  rintro r ⟨s, u, out, e, post, ret, rfl⟩
+  {f"{nl}  ".join(proofs)}
+  exact ⟨{", ".join("_" for _ in range(len(addresses.split()) + 2 + (length is not None) + (ret == "v")))}, {", ".join(given)}⟩
+"""
+
+
+def check_curve25519_call(name):
+    """Pin the Rust that calls one of `X86_CURVE25519`'s programs."""
+    method, short, *_ = X86_CURVE25519[name]
+    vex = short.startswith("vex")
+    module, sym = ("avx_ifma", "vg_x25519_exchange_ifma") if vex else ("vg", short)
+    passed = {
+        "x25519": "as_bytes_mut(res),as_bytes(scalar),as_bytes(point)",
+        "ed25519_verify": "public,msg.as_ptr(),msg.len(),sig",
+        "x25519_base": "as_bytes_mut(res),as_bytes(scalar)",
+        "ed25519_key_pair": "&mutpublic,&mutexpanded,seed",
+        "ed25519_sign": "&mutout,expanded,public,msg.as_ptr(),msg.len()",
+    }
+    rust = (LOW / "x86_64" / f"curve25519_{'avx_' * vex}ifma.rs").read_text()
+    rust = signature(re.sub(r"//[^\n]*", "", rust.split("#[cfg(test)]")[0]))
+    call = f"{module}::{sym}::{sym}({passed[method]},scratch.as_mut_ptr())"
+    body = rust.split(f"fn{method}(", 1)[1].split("{", 1)[1].split("}", 1)[0]
+    size = 512 if method == "x25519" else 1024
+    require(body.endswith(call) and rust.count(call) == 1, f"wrong call to {short}")
+    require(body.count(f"letmutscratch=Scratch::<{size}>::new();") == 1, f"wrong scratch for {short}")
+
+
+def x86_curve25519_family(rows):
+    """Render Curve25519's closed table, bridge and audit from its calls."""
+    family, limbs = "VgCurve25519", "Std.Array U64 4#usize"
+    key, wide = "Std.Array U8 32#usize", "Std.Array U8 64#usize"
+    scratch = "Vector (BitVec 8) 8192"
+    # Each method's binders, arguments, result, view, registers, value and proof.
+    exchange = (f"(res scalar point : {limbs})", f"({limbs})", f"{limbs} × Vector (BitVec 8) 4096",
+                "(.rdi, .refMut (bytes res)), (.rsi, .ref (bytes scalar)), (.rdx, .ref (bytes point)), (.rcx, .out 4096)",
+                "fun out _ => out.1")
+    shapes = {
+        "x25519": exchange,
+        "x25519_base": (f"(res scalar : {limbs})", f"({limbs})", f"{limbs} × {scratch}",
+                        "(.rdi, .refMut (bytes res)), (.rsi, .ref (bytes scalar)), (.rdx, .out 8192)", "fun out _ => out.1"),
+        "ed25519_key_pair": (f"(seed : {key})", f"({wide} × {key})", f"{key} × ({wide} × {scratch})",
+                             "(.rdi, .out 32), (.rsi, .out 64), (.rdx, .ref (bytes seed)), (.rcx, .out 8192)",
+                             "fun out _ => (out.2.1, out.1)"),
+        "ed25519_sign": (f"(expanded : {wide}) (pk : {key}) (msg : Slice U8)", f"({wide})", f"{wide} × {scratch}",
+                         """(.rdi, .out 64), (.rsi, .ref (bytes expanded)), (.rdx, .ref (bytes pk)), (.rcx, .ref (bytes msg)),
+        (.r8, .imm (BitVec.ofNat 64 msg.length)), (.r9, .out 8192)""", "fun out _ => out.1"),
+        "ed25519_verify": (f"(pk : {key}) (msg : Slice U8) (sig : {wide})", "Bool", scratch,
+                           """(.rdi, .ref (bytes pk)), (.rsi, .ref (bytes msg)), (.rdx, .imm (BitVec.ofNat 64 msg.length)),
+        (.rcx, .ref (bytes sig)), (.r8, .out 8192)""", "fun _ r => decide (r = 1#u32)"),
+    }
+    layout = """set_option maxHeartbeats 1000000
+set_option maxRecDepth 100000
+
+noncomputable def vg_ed25519_comb_consts := specialize_program% whnf VG.Impl.Ed25519.X86_64.combConsts
+noncomputable def vg_ed25519_odd_consts := specialize_program% whnf VG.Impl.Ed25519.X86_64.baseOddConsts
+"""
+    bridge = f"""module
 {HEADER}
-public import Rind.X86_64.Curve25519.AssemblyExternal
+public import Rind.X86_64.Generated.{family}Linked
+public import Rind.X86_64.VgCall
+public import Rind.Leakage
 public import VerifiedGarbage.Spec.X25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
 public import VerifiedGarbage.Spec.Ed25519.ExpandedSign
@@ -1816,89 +1995,35 @@ public import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64
-open low.x86_64.curve25519_ifma (Curve25519Ifma)
-open low.x86_64.curve25519_avx_ifma (Curve25519AvxIfma)
-
-def vgLimbBytes (a : Std.Array U64 4#usize) : List VG.Byte :=
-  VG.Spec.Ed25519.encodeLE 32 (a.val.foldr (fun w n => w.val + 2 ^ 64 * n) 0)
 """
-    for vex in (False, True):
-        module = "avx_ifma" if vex else "vg"
-        ty = "Curve25519AvxIfma" if vex else "Curve25519Ifma"
-        rust = (LOW / "x86_64" / ("curve25519_avx_ifma.rs" if vex else "curve25519_ifma.rs")).read_text()
-        rust = signature(re.sub(r"//[^\n]*", "", rust.split("#[cfg(test)]")[0]))
-        for method, sym, args in [
-            ("x25519", "vg_x25519_exchange_ifma", "as_bytes_mut(res),as_bytes(scalar),as_bytes(point)"),
-            ("ed25519_verify", "vg_ed25519_verify_avx2_ifma", "public,msg.as_ptr(),msg.len(),sig"),
-            ("x25519_base", "vg_x25519_base_ifma", "as_bytes_mut(res),as_bytes(scalar)"),
-            ("ed25519_key_pair", "vg_ed25519_key_pair_avx2_ifma", "&mutpublic,&mutexpanded,seed"),
-            ("ed25519_sign", "vg_ed25519_sign_expanded_avx2_ifma", "&mutout,expanded,public,msg.as_ptr(),msg.len()"),
-        ]:
-            if vex and method != "x25519":
-                continue
-            short = "vexExchange" if vex else sym
-            name = "avx_ifma_" + method if vex else "vg_" + ("x25519_exchange" if method == "x25519" else method)
-            row = rows["x86_64", short]
-            call = f"{module}::{sym}::{sym}({args},scratch.as_mut_ptr())"
-            body = rust.split(f"fn{method}(", 1)[1].split("{", 1)[1].split("}", 1)[0]
-            require(body.endswith(call) and rust.count(call) == 1, f"wrong call to {short}")
-            if method == "ed25519_sign":
-                text += f"""
--- {row['source']}
-def {name}_pre : VG.Curry ({row['sig']}.words 64) (VG.Mem → Prop) :=
-  {row['pre'].replace(chr(10), chr(10)+'  ')}
-
-def {name}_post : {row['sig']}.Post 64 :=
-  {row['post'].replace(chr(10), chr(10)+'  ')}
-"""
-            else:
-                text += common(rows, "x86_64", [short], name)
-            text += f"\naxiom {name}_ffi (self : {ty})"
-            if method.startswith("x25519"):
-                exchange = method == "x25519"
-                point = " point" if exchange else ""
-                extra = "VG.Spec.X25519.bytesAt m p 32 = vgLimbBytes point ∧\n        " if exchange else ""
-                text += f""" (res scalar{point} : Std.Array U64 4#usize) :
-    {ty}.{method} self res scalar{point} ⦃ r =>
-      ∃ (o s{' p' if exchange else ''} tmp : VG.Addr) (m m' : VG.Mem){' (v : BitVec 32)' if exchange else ''},
-        VG.Spec.X25519.bytesAt m s 32 = vgLimbBytes scalar ∧
-        {extra}VG.Spec.X25519.bytesAt m' o 32 = vgLimbBytes r ∧
-        {name}_post o s{' p' if exchange else ''} tmp m m' {'v' if exchange else '0'} ⦄
-"""
-            elif method == "ed25519_verify":
-                text += f""" (pk : Std.Array U8 32#usize) (msg : Slice U8)
-    (sig : Std.Array U8 64#usize) :
-    {ty}.{method} self pk msg sig ⦃ b =>
-      ∃ (p d s tmp : VG.Addr) (m m' : VG.Mem) (n : BitVec 64) (v : BitVec 32),
-        n.toNat = msg.length ∧ VG.Spec.Ed25519.bytesAt m p 32 = pk.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m d msg.length = msg.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m s 64 = sig.val.map (·.bv) ∧
-        b = decide (v = 1) ∧ {name}_post p d n s tmp m m' v ⦄
-"""
-            elif method == "ed25519_key_pair":
-                text += f""" (seed : Std.Array U8 32#usize) :
-    {ty}.{method} self seed ⦃ r =>
-      ∃ (p d s tmp : VG.Addr) (m m' : VG.Mem),
-        VG.Spec.Ed25519.bytesAt m s 32 = seed.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m' d 64 = r.1.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m' p 32 = r.2.val.map (·.bv) ∧
-        {name}_post p d s tmp m m' 0 ⦄
-"""
-            else:
-                text += f""" (expanded : Std.Array U8 64#usize)
-    (pk : Std.Array U8 32#usize) (msg : Slice U8)
-    (pre : ∀ (o d p a tmp : VG.Addr) (n : BitVec 64) (m : VG.Mem),
-      VG.Spec.Ed25519.bytesAt m d 64 = expanded.val.map (·.bv) →
-      VG.Spec.Ed25519.bytesAt m p 32 = pk.val.map (·.bv) →
-      {name}_pre o d p a n tmp m) :
-    {ty}.{method} self expanded pk msg ⦃ r =>
-      ∃ (o d p a tmp : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
-        n.toNat = msg.length ∧ VG.Spec.Ed25519.bytesAt m d 64 = expanded.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m a msg.length = msg.val.map (·.bv) ∧
-        VG.Spec.Ed25519.bytesAt m' o 64 = r.val.map (·.bv) ∧
-        {name}_post o d p a n tmp m m' 0 ⦄
-"""
-    return text + "\nend rind.x86_64\n"
+    constructors, evidence = [], []
+    for name, (method, short, program, stack, tables) in X86_CURVE25519.items():
+        vex = short.startswith("vex")
+        sym = "vg_x25519_exchange_ifma" if vex else short
+        ty = "low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma" if vex else "low.x86_64.curve25519_ifma.Curve25519Ifma"
+        check_curve25519_call(name)
+        row = rows["x86_64", short]
+        binders, result, view, args, value = shapes[method]
+        names = " ".join(re.sub(r" : [^)]*|[()]", "", binders).split())
+        slice_ = "msg" in names.split()
+        bound = " (hm : msg.length < 2 ^ 63)" if slice_ else ""
+        held = " hm" if slice_ else ""
+        receiver = f"(self : {ty}) {binders}"
+        layout += f"""
+noncomputable def {name}_code : VG.Prog VG.X86_64.isa := specialize_program% whnf {program}
+""" + described(sym, name, receiver + bound, result, f"{ty}.{method} self {names}", view, args, "Fixed.onto", value,
+                stack=stack, statics=tables).replace("\ndef ", "\nnoncomputable def ")
+        constructors.append(f"""  | {name}
+      {receiver}{bound} :
+      {family}Linked ({name}_call self {names}{held})""")
+        evidence.append((name, row["source"]))
+        needs_pre = method == "ed25519_sign"
+        bridge += common(rows, "x86_64", [short], name, needs_pre)
+        tables = tables or "[]"
+        bridge += x86_curve25519_theorem(name, f"{ty}.{method}", receiver, names, stack, tables, row["sig"], needs_pre)
+    return (bridge + "\nend rind.x86_64\n", x86_audit_module(
+        family, ["VgAudit.Artifacts.X25519.X86_64", "VgAudit.Artifacts.Ed25519.X86_64", "VgAvxIfma"], evidence),
+        layout, constructors)
 
 
 # HMAC-SHA-384's and HMAC-SHA-512's AVX-512 initializers: the hash and its
@@ -2077,143 +2202,333 @@ end rind.x86_64
 """
 
 
-def sysv_arg(i):
-    regs = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
-    return f"s.gpr VG.X86_64.Reg.{regs[i]}" if i < 6 else f"VG.X86_64.stackArg s {i-6}"
+# The x86_64 RSA calls: VG symbol, the function of `rsa_ifma.rs` that jumps to it
+# where VG declares no arguments, program and stack. Each passes its buffers as
+# a pointer and a length: the length of the Rust value, and whether it counts words.
+X86_RSA = {
+    "rsa_ifma_public": ("vg_rsa_public_precomputed_checked_ifma", "public_vg", """(VG.Impl.Rsa.X86_64.PubIfma.checked
+    VG.Impl.Bignum.X86_64.AdxTiledSquare.dispatch VG.Impl.Rsa.X86_64.PubIfma.ammCall
+    VG.Impl.Rsa.X86_64.PubIfma.to52Call
+    (VG.Impl.Rsa.X86_64.Folded.expCall VG.Impl.Bignum.X86_64.AdxTiledSquare.dispatch))""", 8),
+    "ifma_crt": ("vg_rsa_private_crt_precomputed_ifma", "crt_vg",
+                 "(Cosim.ProgsX86_64.crt VG.Impl.Rsa.X86_64.CrtIfma.lay2048)", 16),
+    "ifma_crt512": ("vg_rsa_private_crt_precomputed_ifma512", "crt_vg512",
+                    "(Cosim.ProgsX86_64.crt VG.Impl.Rsa.X86_64.CrtIfma.lay2048z)", 16),
+    "rsa_vg_precompute": ("vg_rsa_public_precompute_adx", None, "VG.Impl.Rsa.X86_64.Fn.publicPrecomputeAdx", 8),
+}
+X86_RSA_PUBLIC = [("out", "out.length", False), ("pre", "pre.length", True), ("e", "e.length", False),
+                  ("x", "out.length", False), (None, "(8 * ((out.length + 7) / 8) + 48)", True)]
+X86_RSA_CRT = [
+    ("out", "out.length", False), ("(firstOf self.n out.length)", "out.length", False), ("x", "out.length", False),
+    *((f"(firstOf self.{prime} (8 * self.w.val))", "(8 * self.w.val)", False) for prime in "pq"),
+    *((value, "(8 * self.w.val)", False) for value in ("dp", "dq", "qinv")),
+    (None, "(16 * out.length + 32)", True), ("(firstOf self.pre (6 * self.w.val))", "(6 * self.w.val)", True)]
+X86_RSA_PRECOMPUTE = [("pre", "pre.length", True), ("n", "n.length", False),
+                      (None, "(8 * ((n.length + 7) / 8) + 48)", True)]
 
 
-def rsa_frame(private):
-    """Reconstruct exactly the frame discharged by SysV and distinct Rust buffers."""
-    inputs = "n inp p q dp dq qi pr".split() if private else ["pre", "e", "inp"]
-    regions = ["out", *inputs, "scr"]
-    if private:
-        regions[-2:] = ["scr", "pr"]
-    frame = "fun s => "
-    bounds = []
-    for i, name in enumerate(regions):
-        ptr, size = f"({sysv_arg(2*i)})", f"({sysv_arg(2*i+1)}).toNat"
-        words = name in ("scr", "pr", "pre")
-        if words:
-            size += " * 8"
-        bounds.append(f"{ptr}.toNat + {size} ≤ 2 ^ 64")
-        frame += f"have {name} := VG.Region.mk {ptr} " + (f"({size})" if words else size) + "; "
-    stack = 16 * (len(regions) - 3)
-    frame += f"have args := VG.Region.mk (VG.X86_64.stackArgAddr s 0) {stack}; "
-    frame += "have ret := VG.Region.mk (s.gpr VG.X86_64.Reg.rsp) 8; "
-    clauses = [f"(s.gpr VG.X86_64.Reg.rsp).toNat + {stack + 8} ≤ 2 ^ 64",
-               f"s.rd = [{', '.join(inputs)}, args]", "s.wr = [out, scr]"]
-    clauses.extend(f"out.Disjoint {name}" for name in [*inputs, "scr", "args"])
-    clauses.extend(f"{name}.Disjoint scr" for name in inputs)
-    clauses.append("scr.Disjoint args")
-    clauses.extend(f"ret.Disjoint {name}" for name in ["out", *inputs, "scr", "args"])
-    return frame + " ∧ ".join(clauses + bounds) + " ∧ "
+class PairedCall:
+    """An x86_64 call of pointer and length pairs, whose first buffer the code
+    overwrites and whose nameless one is its scratch space."""
+
+    REGS = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+    # What stands for each pointer that Rust pushes.
+    STAND_INS = [".rax", ".r10", ".r11", ".rbx", ".rbp", ".r12", ".r13"]
+
+    def __init__(self, pairs):
+        self.pairs = pairs
+        self.pushed = [word for i, (_, length, _) in enumerate(pairs[3:])
+                       for word in (self.STAND_INS[i], f"(BitVec.ofNat 64 {length})")]
+
+    def loc(self, i):
+        """Where the code finds its `i`th integer."""
+        return f"s.gpr .{self.REGS[i]}" if i < 6 else f"VG.X86_64.stackArg s {i - 6}"
+
+    def reg(self, i):
+        """The register that holds the pointer to buffer `i`, or stands for it."""
+        return f".{self.REGS[2 * i]}" if i < 3 else self.STAND_INS[i - 3]
+
+    def member(self, i):
+        """The proof that the description passes buffer `i`."""
+        return member(2 * i if i < 3 else 3 + i)
+
+    def args(self):
+        """The description's arguments."""
+        text = []
+        for i, (value, length, words) in enumerate(self.pairs):
+            text.append(f"({self.reg(i)}, " + (f".out (8 * {length}))" if value is None else
+                                       f".{'ref' if i else 'refMut'} (bytes {value}))"))
+            if i < 3:
+                text.append(f"(.{self.REGS[2 * i + 1]}, .imm (BitVec.ofNat 64 {length}))")
+        return ",\n        ".join(text)
+
+    def lengths(self, indent):
+        """`h<i>`: the lengths the code finds."""
+        text = []
+        for i, (_, length, _) in enumerate(self.pairs):
+            size = f"have h{i} : ({self.loc(2 * i + 1)}).toNat = {length} :="
+            text.append(f"{size} entry.size ({member(2 * i + 1)}) (by omega)" if i < 3 else
+                        f"{size}\n{indent}  (congrArg BitVec.toNat (entry.pushes (i := {2 * i - 5}) (by simp) (by simp) (by simp))).trans\n"
+                        f"{indent}    (Nat.mod_eq_of_lt (by omega))")
+        return f"\n{indent}".join(text)
+
+    def values(self, indent):
+        """`v<i>`: the Rust values the code reads."""
+        text = []
+        for i, (value, length, words) in enumerate(self.pairs):
+            if i == 0 or value is None:
+                continue
+            known = "(by simp; omega)" if value.startswith("(") else "rfl" if length == f"{value}.length" else f"h{value}"
+            text.append(f"have v{i} : {'words' if words else 'bytes'}At s.mem ({self.loc(2 * i)}) {length} = {value}.val.map (·.bv) :=\n"
+                        f"{indent}  abi.held_u{64 if words else 8} {known}\n"
+                        f"{indent}    (entry.shares (r := {self.reg(i)}) ({self.member(i)}))")
+        return f"\n{indent}".join(text)
+
+    def facts(self, contract):
+        """The `lengths` and `values` that rewrite a contract VG printed."""
+        def printed(i):
+            return self.loc(i).replace("gpr .", "gpr VG.X86_64.Reg.")
+
+        read = [i for i, (value, *_) in enumerate(self.pairs) if i and value]
+        return ", ".join([*(f"h{i}" for i in range(len(self.pairs)) if f"({printed(2 * i + 1)}).toNat" in contract),
+                          *(f"v{i}" for i in read if f"At s.mem ({printed(2 * i)})" in contract)])
+
+    def regions(self, contract):
+        """The clauses of the contract on the call's regions, and `rest`, which holds of its values."""
+        def region(i, known=True):
+            size = f"({self.loc(2 * i + 1)}).toNat{' * 8' * self.pairs[i][2]}" if known else "_"
+            return f"⟨{self.loc(2 * i)}, {size}⟩"
+
+        writes = [i for i, (value, *_) in enumerate(self.pairs) if i == 0 or value is None]
+        reads = [i for i in range(len(self.pairs)) if i not in writes]
+        area = 8 * len(self.pushed)
+        held, left = (", ".join(f"h{i}" for i in part) for part in (reads, writes))
+        # The contract's clauses, in its order.
+        whole = [f"List.mem_append_left _ ({member(k)})" for k in range(len(reads) + 1)]
+        ours = [f"List.mem_append_right _ ({member(k)})" for k in range(2)]
+        place = {**{i: whole[k] for k, i in enumerate(reads)}, **{i: ours[k] for k, i in enumerate(writes)}}
+        clauses = ["high", "rfl", "rfl",
+                   *(f"(shared _ ({member(k)}) _ (.head _)).symm" for k in range(len(reads))),
+                   "(List.pairwise_cons.mp own).1 _ (.head _)", f"(shared _ ({member(len(reads))}) _ (.head _)).symm",
+                   *(f"shared _ ({member(k)}) _ (.tail _ (.head _))" for k in range(len(reads))),
+                   f"(shared _ ({member(len(reads))}) _ (.tail _ (.head _))).symm",
+                   *(f"(clear _ ({at})).1.symm" for at in [ours[0], *whole[:-1], ours[1], whole[-1]]),
+                   *(f"(clear _ ({place[i]})).2.2" for i in range(len(self.pairs))), "rest"]
+        sep = ",\n        "
+        return f"""obtain ⟨narrowed, own, shared, clear, top⟩ := entry.regions
+      (reads := [{sep.join(map(region, reads))}{sep}⟨VG.X86_64.stackArgAddr s 0, {area}⟩])
+      (writes := [{sep.join(map(region, writes))}])
+      (.pushed (by simp)) rfl rfl
+      (by
+        rw [sysv.pushed_area (by simp) rfl]
+        change ([{", ".join(region(i, False) for i in reads)}, ⟨VG.X86_64.stackArgAddr s 0, _⟩] : List VG.Region) = _
+        simp [{held}, Slice.length, Nat.mul_comm]; omega)
+      (by
+        change ([{", ".join(region(i, False) for i in writes)}] : List VG.Region) = _
+        simp [{left}, Slice.length, Nat.mul_comm])
+    have above := (clear ⟨VG.X86_64.stackArgAddr s 0, {area}⟩ (by simp)).2.2
+    change (s.gpr .rsp + 8).toNat + {area} ≤ _ at above
+    rw [BitVec.toNat_add] at above
+    change ((s.gpr .rsp).toNat + 8) % _ + _ ≤ _ at above
+    have high : (s.gpr .rsp).toNat + {area + 8} ≤ 2 ^ 64 := by omega
+    exact Eq.mp (congrArg {contract}Entry narrowed.symm) ⟨⟨{(","+chr(10)+"      ").join(clauses)}⟩,
+      fun r hr => (clear r hr).2.1⟩"""
 
 
-def rsa_terms(row, args):
-    """Lower the SysV register and stack reads. The FFI supplies the frame,
-    non-aliasing, address bounds and clear stack gap. Keep every value premise."""
-    pre = " ".join(row["pre"].split())
-    frame = rsa_frame(row["symbol"].startswith("vg_rsa_private"))
-    require(pre.startswith(frame + "VG.Spec.Rsa.lenValid"), f"unknown frame or premise for {row['symbol']}")
-    pre = pre.removeprefix(frame)
-    post = " ".join(row["post"].split()).removeprefix("fun s s' => ")
-    for i, arg in enumerate(args.split()):
-        loc = sysv_arg(i)
-        old = f"({loc})" + (".toNat" if i % 2 else "")
-        pre, post = pre.replace(old, arg), post.replace(old, arg)
-    post = post.replace("(BitVec.setWidth 32 (s'.gpr VG.X86_64.Reg.rax))", "v")
-    post = post.replace("s'.mem", "m'")
-    for old, new in [("s.mem", "m"), ("VG.Spec.Rsa.", "")]:
-        pre, post = pre.replace(old, new), post.replace(old, new)
-    require("VG.X86_64" not in pre + post and "⋯" not in pre + post, "unbound RSA argument")
-    return pre.replace(" ∧ ", " ∧\n  "), post.replace(" → ", " →\n      ").replace(" (bytesAt", "\n        (bytesAt")
+def rsa_contract(row, name, stack):
+    """The state predicates of a contract that no signature gives, as VG prints
+    them, and that no buffer reaches the stack that the program uses."""
+    pre, post = (" ".join(row[field].split()) for field in ("pre", "post"))
+    pre = pre.replace("fun s => ", "fun s =>\n  ", 1).replace("; ", ";\n  ").replace(" ∧ ", " ∧\n    ")
+    post = post.replace("fun s s' => ", "fun s s' =>\n  ", 1).replace(" → ", " →\n    ").replace(" (VG.Spec.Rsa.bytesAt", "\n      (VG.Spec.Rsa.bytesAt")
+    return f"""
+def {name}Pre : VG.X86_64.State → Prop := {pre}
+
+def {name}Entry (s : VG.X86_64.State) : Prop :=
+  {name}Pre s ∧ ∀ r ∈ s.rd ++ s.wr, r.Disjoint ⟨s.gpr .rsp - {stack}, {stack}⟩
+
+def {name}Post : VG.X86_64.State → VG.X86_64.State → Prop := {post}
+"""
 
 
-def rsa(rows):
-    public = rows["x86_64", "vg_rsa_public_precomputed_checked_ifma"]
-    crt = rows["x86_64", "vg_rsa_private_crt_precomputed_ifma"]
-    wide = rows["x86_64", "vg_rsa_private_crt_precomputed_ifma512"]
+def rsa_paired_theorem(name, row, call, contract, stack, method, binders, names, hyps, premise, result, facts, known=""):
+    """An RSA wrapper's contract from its described call and its program's run.
+    `facts` proves what the contract asks of the values, after its regions."""
+    _, found, rest = " ".join(row["pre"].split()).partition("VG.Spec.Rsa.lenValid")
+    rest = (found + rest).replace(" ∧ ", " ∧\n      ")
+    return runs(name, stack, f"{contract}Entry", f"{contract}Post") + f"""
+theorem {name}_ffi (run : {name}_exec)
+    {binders}{premise}
+    (call : abi.Sound ({name}_call {names} {hyps})) :
+    {method} {names} ⦃ r =>
+      ∃ (dst : VG.Addr) (m' : VG.Mem) (v : BitVec 32),
+        bytesAt m' dst out.length = r.2.val.map (·.bv) ∧ r.1 = decide (v = 1) ∧
+        {result} ⦄ := by
+  have input : x.val.length = out.val.length := hx
+  {known}refine WP.spec_mono (sysv.CallDesc.vgPushed_spec call run fun s entry => ?_) ?_
+  · {call.lengths("    ")}
+    {call.values("    ")}
+    have rest : {rest} := by
+      simp only [{call.facts(rest)}]
+      exact ⟨{facts}⟩
+    {call.regions(contract)}
+  rintro r ⟨s, u, out', entry, post, ret, rfl⟩
+  {call.lengths("  ")}
+  {call.values("  ")}
+  obtain ⟨same, held⟩ := abi.slice_left (by decide) (abi.contents_pair ret (.inr (by simp))).1
+  refine ⟨s.gpr .rdi, u.mem, (u.gpr .rax).setWidth 32, abi.held_u8 same held,
+    decide_eq_decide.mpr sysv.returned_u32, ?_⟩
+  replace post : {contract}Post s u := post
+  simp only [{contract}Post, {call.facts(row["post"])}] at post
+  exact post
+"""
+
+
+def x86_rsa_family(rows):
+    """Render RSA's closed table, bridge and audit from its calls."""
+    family = "VgRsa"
+    found = {name: rows["x86_64", symbol] for name, (symbol, *_) in X86_RSA.items()}
     for field in ("pre", "post"):
-        require(crt[field] == wide[field], "different CRT contracts")
-    pub_pre, pub_post = rsa_terms(public, "dst k pr plen ep elen inp xlen tmp slen")
-    crt_pre, crt_post = rsa_terms(crt, "dst olen np k inp xlen pp pl qp ql dp dl dq rl qi il tmp sl pr wl")
-    text = f"""module
+        require(found["ifma_crt"][field] == found["ifma_crt512"][field], "different CRT contracts")
+    require(found["rsa_vg_precompute"]["sig"] == "VG.Spec.Rsa.publicPrecomputeSig",
+            "unexpected RSA precompute signature")
+    crt = """(self : low.x86_64.rsa_ifma.IfmaCrt) (out x dp dq qinv : Slice U8)
+    (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
+    (hk : out.length = ((vgWordValue (self.pre.val.take (2 * self.w.val))).size + 7) / 8) (hb : out.length ≤ 512)
+    (hx : x.length = out.length)
+    (hc : dp.length = 8 * self.w.val ∧ dq.length = 8 * self.w.val ∧ qinv.length = 8 * self.w.val)"""
+    shapes = {
+        "rsa_ifma_public": (X86_RSA_PUBLIC, """(self : low.x86_64.rsa_ifma.RsaIfma) (out : Slice U8) (pre : Slice U64)
+    (e x : Slice U8) (hk : 64 ≤ out.length ∧ out.length ≤ 1024) (hp : pre.length = 2 * ((out.length + 7) / 8))
+    (hx : x.length = out.length) (he : 1 ≤ e.length ∧ e.length ≤ out.length)""", "low.x86_64.rsa_ifma.RsaIfma.public",
+                            "self out pre e x", "hk hp hx he"),
+        **{name: (X86_RSA_CRT, crt, "low.x86_64.rsa_ifma.IfmaCrt.call", "self out x dp dq qinv", "hw hk hb hx hc")
+           for name in ("ifma_crt", "ifma_crt512")},
+        "rsa_vg_precompute": (X86_RSA_PRECOMPUTE, """(self : low.x86_64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+    (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8))""",
+                              "low.x86_64.rsa_vg.Precompute.call", "self pre n", "hk hp"),
+    }
+    # Rust tests the CPU, then picks the CRT's form.
+    token = """
+    (t : low.x86_64.cpu.HaveAvx512ForRsa) (_ : low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t))
+    (_ : """
+    choice = {"ifma_crt": f"{token}¬ low.x86_64.rsa_ifma.IfmaCrt.takes_512 self t = ok true)",
+              "ifma_crt512": f"{token}low.x86_64.rsa_ifma.IfmaCrt.takes_512 self t = ok true)"}
+    layout = """set_option maxRecDepth 100000
+open rind.x86_64.rsa
+
+def vgWordValue (words : List U64) : Nat := Nat.ofDigits (2 ^ 64) (words.map (·.val))
+
+/-- The Rust slice `&a[..k]`. -/
+def firstOf {α : Type} {n : Usize} (a : Std.Array α n) (k : Nat) : Slice α :=
+  .from (a.val.take k) (by have := a.property; rw [List.length_take]; scalar_tac)
+
+theorem firstOf_val {α : Type} {n : Usize} (a : Std.Array α n) (k : Nat) : (firstOf a k).val = a.val.take k :=
+  Slice.from_val _ _
+
+@[simp] theorem firstOf_length {α : Type} {n : Usize} (a : Std.Array α n) (k : Nat) :
+    (firstOf a k).val.length = min k n.val := by
+  rw [firstOf_val, List.length_take, a.property]
+"""
+    constructors = []
+    for name, (pairs, binders, method, names, hyps) in shapes.items():
+        symbol, jump, program, stack = X86_RSA[name]
+        call = PairedCall(pairs)
+        first, elem = ("pre", "U64") if name == "rsa_vg_precompute" else ("out", "U8")
+        layout += f"""
+noncomputable def {name}_code : VG.Prog VG.X86_64.isa := specialize_program% whnf {program}
+""" + described(jump or symbol, name, binders, f"(Bool × Slice {elem})", f"{method} {names}",
+                f"Slice {elem} × Vector (BitVec 8) (8 * {next(n for v, n, _ in pairs if v is None)})", call.args(),
+                f"slice_fixed_onto {first}", "fun out r => (decide (r = 1#u32), out.1)", stack=stack,
+                pushed=call.pushed, path=jump and "rsa_ifma.rs").replace("\ndef ", "\nnoncomputable def ")
+        constructors.append(f"""  | {name} {binders}{choice.get(name, "")} :
+      {family}Linked ({name}_call {names} {hyps})""")
+    bridge = f"""module
 {HEADER}
-public import Rind.X86_64.Rsa.Funs
-public import Mathlib.Data.Nat.Digits.Defs
+public import Rind.X86_64.Generated.{family}Linked
+public import Rind.X86_64.VgCall
+public import Rind.Leakage
+public import VerifiedGarbage.Spec.Rsa.Contract
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.x86_64.rsa VG.Spec.Rsa
 namespace rind.x86_64
+set_option maxRecDepth 100000
 
--- {public['source']}
-def rsaPublicPre (k plen elen xlen slen : Nat) : Prop :=
-  {pub_pre}
+-- {found["rsa_ifma_public"]["source"]}{rsa_contract(found["rsa_ifma_public"], "rsaPublic", 8)}"""
+    pairs, binders, method, names, hyps = shapes["rsa_ifma_public"]
+    bridge += rsa_paired_theorem(
+        "rsa_ifma_public", found["rsa_ifma_public"], PairedCall(pairs), "rsaPublic", 8, method, binders, names, hyps, "",
+        """∀ nB : List VG.Byte, nB.length = out.length → publicPrecompute nB = some (pre.val.map (·.bv)) →
+          written m' dst out.length v (publicOpChecked nB (e.val.map (·.bv)) (x.val.map (·.bv)))""", "hk, hp, trivial, he.1, he.2, le_rfl")
+    bridge += f"""
+-- {found["ifma_crt"]["source"]}
+-- {found["ifma_crt512"]["source"]}{rsa_contract(found["ifma_crt"], "rsaCrt", 16)}"""
+    pairs, binders, method, names, hyps = shapes["ifma_crt"]
+    values = [f"({value}.val.map (·.bv))" for value, *_ in pairs[1:] if value]
+    n, x, p, q, dp, dq, qinv, pre = values
+    for name in ("ifma_crt", "ifma_crt512"):
+        bridge += rsa_paired_theorem(
+            name, found[name], PairedCall(pairs), "rsaCrt", 16, method, binders, names, hyps, f"""
+    (hn : lenValid out.length) (hl : 8 * self.w.val < out.length)
+    (hs : 6 * self.w.val = privatePrecomputedWords out.length (8 * self.w.val) (8 * self.w.val))
+    (hv : privatePrecompute {n} {p}
+      {q} = some {pre})""",
+            f"""written m' dst out.length v (privateCrt {n} {x}
+          {p} {q}
+          {dp} {dq} {qinv})""",
+            "hn, trivial, trivial, by omega, hl, by omega, hl, trivial, trivial, trivial, le_rfl, hs, hv",
+            known="obtain ⟨hdp, hdq, hqinv⟩ : dp.val.length = 8 * self.w.val ∧ dq.val.length = 8 * self.w.val ∧\n"
+                  "      qinv.val.length = 8 * self.w.val := hc\n  have short : out.val.length ≤ 512 := hb\n  ")
+    sig = "VG.Spec.Rsa.publicPrecomputeSig"
+    pairs, binders, method, names, hyps = shapes["rsa_vg_precompute"]
+    call = PairedCall(pairs)
+    regs = [f"(s.gpr .{reg})" for reg in PairedCall.REGS]
+    bridge += common(rows, "x86_64", [X86_RSA["rsa_vg_precompute"][0]], "rsa_vg_precompute", True)
+    bridge += runs("rsa_vg_precompute", 8, f"(leakage.inputs (sysv.tableAbi []) 8 {sig} rsa_vg_precompute_pre).pre",
+                   f"""fun s u =>
+      rsa_vg_precompute_post {" ".join(regs)} s.mem u.mem ((u.gpr .rax).setWidth 32)""")
+    buffers = ", ".join(f"((⟨{call.loc(2 * i)}, ({call.loc(2 * i + 1)}).toNat * {8 if words else 1}⟩ : VG.Region), "
+                        f"{str(i != 1).lower()})" for i, (_, _, words) in enumerate(pairs))
+    bridge += f"""
+theorem rsa_vg_precompute_ffi (run : rsa_vg_precompute_exec)
+    {binders}
+    (call : abi.Sound (rsa_vg_precompute_call {names} {hyps})) :
+    {method} {names} ⦃ r => r.2.length = pre.length ∧
+      match publicPrecompute (n.val.map (·.bv)) with
+      | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
+      | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
+  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s entry => ?_) ?_
+  · {call.lengths("    ")}
+    refine entry.fixed (sig := {sig}) (pre := rsa_vg_precompute_pre) (ts := [])
+      rfl rfl rfl rfl (by decide) rfl rfl ?_ ?_
+    · change [{buffers}] = _
+      simp [abi.buffers, h0, h1, h2, Nat.mul_comm]
+    · change lenValid (s.gpr .rcx).toNat ∧ (s.gpr .rsi).toNat = precomputedWords (s.gpr .rcx).toNat ∧
+        publicScratchWords (s.gpr .rcx).toNat ≤ (s.gpr .r9).toNat
+      rw [h0, h1, h2]
+      exact ⟨hk, hp, le_rfl⟩
+  rintro r ⟨s, u, out, entry, post, ret, rfl⟩
+  {call.lengths("  ")}
+  {call.values("  ")}
+  obtain ⟨same, held⟩ := abi.slice_left (by decide) (abi.contents_pair ret (.inr (by simp))).1
+  have words : wordsAt u.mem (s.gpr .rdi) pre.length = out.1.val.map (·.bv) := abi.held_u64 same held
+  replace post : rsa_vg_precompute_post {" ".join(regs)} s.mem u.mem ((u.gpr .rax).setWidth 32) := post
+  unfold rsa_vg_precompute_post at post
+  simp only [h0, h1, v1, words] at post
+  refine ⟨same, ?_⟩
+  split at post <;> rename_i known <;> rw [known] <;> simp only
+  · exact ⟨decide_eq_true (sysv.returned_u32.mpr post.1), post.2⟩
+  · exact ⟨decide_eq_false (sysv.returned_u32.not.mpr (by rw [post.1]; exact (by decide : (0 : BitVec 32) ≠ 1))), post.2⟩
 
-axiom rsa_ifma_public_ffi (self : low.x86_64.rsa_ifma.RsaIfma) (out : Slice U8) (pre : Slice U64)
-    (e x : Slice U8) (guard : rsaPublicPre out.length pre.length e.length x.length
-      (8 * ((out.length + 7) / 8) + 48)) :
-    low.x86_64.rsa_ifma.RsaIfma.public self out pre e x ⦃ r =>
-      ∃ (dst pr ep inp : VG.Addr) (m m' : VG.Mem) (v : BitVec 32),
-        let k := out.length
-        let plen := pre.length
-        let elen := e.length
-        wordsAt m pr plen = pre.val.map (·.bv) ∧ bytesAt m ep elen = e.val.map (·.bv) ∧
-        bytesAt m inp k = x.val.map (·.bv) ∧ bytesAt m' dst k = r.2.val.map (·.bv) ∧
-        r.1 = decide (v = 1) ∧
-        {pub_post} ⦄
-
--- {crt['source']}
--- {wide['source']}
-def rsaCrtPre (olen k xlen pl ql dl rl il sl wl : Nat) (np pp qp pr : VG.Addr) (m : VG.Mem) : Prop :=
-  {crt_pre}
-
-def vgWordValue (words : List U64) : Nat := Nat.ofDigits (2 ^ 64) (words.map (·.val))
-
-axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice U8)
-    (t : low.x86_64.cpu.HaveAvx512ForRsa) (hcpu : low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t))
-    (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
-    (hk : out.length = ((vgWordValue (self.pre.val.take (2 * self.w.val))).size + 7) / 8)
-    (guard : ∀ np pp qp pr m,
-      let w := self.w.val
-      bytesAt m np out.length = (self.n.val.take out.length).map (·.bv) →
-      bytesAt m pp (8 * w) = (self.p.val.take (8 * w)).map (·.bv) →
-      bytesAt m qp (8 * w) = (self.q.val.take (8 * w)).map (·.bv) →
-      wordsAt m pr (6 * w) = (self.pre.val.take (6 * w)).map (·.bv) →
-      rsaCrtPre out.length out.length x.length (8 * w) (8 * w) d.length e.length qinv.length
-        (16 * out.length + 32) (6 * w) np pp qp pr m) :
-    low.x86_64.rsa_ifma.IfmaCrt.call self out x d e qinv ⦃ r =>
-      ∃ (dst np inp pp qp dp dq qi : VG.Addr) (m m' : VG.Mem) (v : BitVec 32),
-        let w := self.w.val
-        let k := out.length
-        let pl := 8 * w
-        let ql := 8 * w
-        bytesAt m np k = (self.n.val.take k).map (·.bv) ∧
-        bytesAt m inp k = x.val.map (·.bv) ∧
-        bytesAt m pp pl = (self.p.val.take pl).map (·.bv) ∧
-        bytesAt m qp ql = (self.q.val.take ql).map (·.bv) ∧
-        bytesAt m dp pl = d.val.map (·.bv) ∧ bytesAt m dq ql = e.val.map (·.bv) ∧
-        bytesAt m qi pl = qinv.val.map (·.bv) ∧ bytesAt m' dst k = r.2.val.map (·.bv) ∧
-        r.1 = decide (v = 1) ∧
-        {crt_post} ⦄
+end rind.x86_64
 """
-    return text + precompute(rows) + "\nend rind.x86_64\n"
-
-
-def precompute(rows):
-    arch = "x86_64"
-    sym = "vg_rsa_public_precompute_adx"
-    return common(rows, arch, [sym], "rsa_vg_precompute", True) + f"""
-axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
-    (guard : ∀ p q s (i j k : BitVec 64) m, i.toNat = pre.length → j.toNat = n.length →
-      k.toNat = 8 * ((n.length + 7) / 8) + 48 → rsa_vg_precompute_pre p i q j s k m) :
-    low.{arch}.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
-      ∃ (p q s : VG.Addr) (i j k : BitVec 64) (m m' : VG.Mem) (v : BitVec 32),
-        i.toNat = pre.length ∧ bytesAt m q j.toNat = n.val.map (·.bv) ∧
-        wordsAt m' p i.toNat = r.2.val.map (·.bv) ∧ r.1 = decide (v = 1) ∧
-        rsa_vg_precompute_post p i q j s k m m' v ⦄
-"""
+    audit = x86_audit_module(family, [
+        "VgAudit.Artifacts.Rsa.X86_64", "VgAudit.Proof.Variants.RsaPrivateCrt.X86_64.Ifma",
+        "VgAudit.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma"],
+        [(name, row["source"]) for name, row in found.items()])
+    return bridge, audit, layout, constructors
 
 
 def rsa_linkage():
@@ -2299,7 +2614,7 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
       simpa [abi.memoryBytes_length] using this
     have words : rsaWordsAt b.mem (a.gpr .x0) pre.length = out.1.val.map (·.bv) := by
       rw [← len]
-      exact words_u64 final.symm
+      exact abi.words_u64 final.symm
     unfold rsaPrecomputePost at post
     rw [h1, h3, input, words] at post
     refine ⟨len, ?_⟩
@@ -2465,11 +2780,6 @@ def check_sources(path, arch, rows):
         if arch == "x86_64" and path.stem in descriptors(arch) and module in (
                 "Rind.X86_64.VgCall", "Rind.ChaChaLeakage", "Rind.Leakage", "Rind.VgLeakage"):
             continue
-        if arch == "x86_64" and module == {
-            "VgRsa": "Mathlib.Data.Nat.Digits.Defs",
-            "VgCurve25519": "Rind.X86_64.Curve25519.AssemblyExternal",
-        }.get(path.stem):
-            continue
         if path.stem == "VgRsa" and arch == "aarch64" and module == "Rind.Aarch64.RsaPrecompute":
             continue
         if path.stem == "VgCurvePrograms" and module in ("Rind.Program", *CURVE_PROGRAM_MODULES):
@@ -2545,9 +2855,7 @@ if __name__ == "__main__":
             (out / "VgCurvePrograms.lean").write_text(curve_programs())
             audits.append(("VgCurveAudit", curve_audit()))
         else:
-            (out / "VgCurve25519.lean").write_text(curve25519(rows))
             (out / "VgAesCtr.lean").write_text(ctr(rows))
-            (out / "VgRsa.lean").write_text(rsa(rows))
         for family, spec in descriptors(arch).items():
             bridge, audit, layout, constructors = spec["build"](SimpleNamespace(**globals()), rows, arch)
             (out / f"{family}.lean").write_text(bridge)

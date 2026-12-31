@@ -301,6 +301,59 @@ class DocsRsTests(unittest.TestCase):
         self.assertEqual([e for page in pages for e in audit.docs_rs_errors(*page)], [])
 
 
+class PackagedTestsTests(unittest.TestCase):
+    def errors(self, manifest, workspace_dependencies=None, has_tests=True):
+        return audit.packaged_tests_errors(manifest, workspace_dependencies or {}, has_tests)
+
+    def test_a_published_crate_must_keep_its_exclude(self):
+        manifests = {m["package"]["name"]: m for _, m in audit.members()}
+        rcgen = manifests["rind-rcgen"]
+        self.assertEqual(self.errors(rcgen), [])
+        del rcgen["package"]["exclude"]
+        # An unpublished path target, and a published one.
+        for name, published in [("rind-test-support", False), ("rind-rustls", True)]:
+            with self.subTest(name=name):
+                self.assertEqual(manifests[name]["package"].get("publish", True), published)
+                spec = next(
+                    table["dev-dependencies"][name]
+                    for table in [rcgen, *rcgen.get("target", {}).values()]
+                    if name in table.get("dev-dependencies", {})
+                )
+                (error,) = self.errors({**rcgen, "target": {}, "dev-dependencies": {name: spec}})
+                self.assertIn("rind-rcgen/Cargo.toml", error)
+                self.assertIn(f"({name})", error)
+
+    def test_finds_every_stripped_dev_dependency(self):
+        path = {"path": "../x"}
+        for manifest, workspace_dependencies in [
+            ({"target": {"cfg(unix)": {"dev-dependencies": {"x": path}}}}, {}),
+            ({"dev-dependencies": {"x": {"workspace": True}}}, {"x": path}),
+            ({"dev-dependencies": {"x": {"git": "https://a.b/x"}}}, {}),
+        ]:
+            with self.subTest(manifest=manifest):
+                (error,) = self.errors({"package": {"name": "k"}, **manifest}, workspace_dependencies)
+                self.assertIn("(x)", error)
+
+    def test_only_an_effective_exclude_counts(self):
+        dev = {"dev-dependencies": {"x": {"path": "../x"}}}
+        self.assertEqual(self.errors({"package": {"name": "k", "exclude": ["a", "tests/**"]}, **dev}), [])
+        for package in [
+            {"exclude": ["a"]},
+            {"exclude": ["tests/**"], "include": ["src", "tests"]},
+            {"exclude": ["tests/**", "!tests/a.rs"]},
+        ]:
+            with self.subTest(package=package):
+                self.assertEqual(len(self.errors({"package": {"name": "k", **package}, **dev})), 1)
+
+    def test_a_crate_whose_tests_compile_is_exempt(self):
+        dev = {"dev-dependencies": {"x": {"path": "../x"}}}
+        for publish in (False, []):
+            self.assertEqual(self.errors({"package": {"name": "k", "publish": publish}, **dev}), [])
+        self.assertEqual(self.errors({"package": {"name": "k"}, **dev}, has_tests=False), [])
+        kept = {"a": "1", "x": {"version": "1", "path": "../x"}, "w": {"workspace": True}}
+        self.assertEqual(self.errors({"package": {"name": "k"}, "dev-dependencies": kept}, {"w": "1"}), [])
+
+
 class MarksTests(unittest.TestCase):
     """The marks benchmarks/verified/'s entries give cells of ALGORITHMS.md's tables."""
 

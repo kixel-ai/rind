@@ -230,6 +230,7 @@ info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  avx2_update_spec,
+ sysv_x86_64_call.aesni,
  sysv_x86_64_call.ghashclmul]
 -/
 #guard_msgs in
@@ -240,6 +241,7 @@ info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  avx512_update_spec,
+ sysv_x86_64_call.aesni,
  sysv_x86_64_call.ghashclmul]
 -/
 #guard_msgs in
@@ -250,6 +252,7 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  Classical.choice,
  Quot.sound,
  avx512_update_spec,
+ sysv_x86_64_call.aesni,
  rind.x86_64.sysv_x86_64_call.compare,
  sysv_x86_64_call.ghashclmul]
 -/

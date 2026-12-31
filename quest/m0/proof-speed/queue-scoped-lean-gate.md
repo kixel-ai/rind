@@ -13,7 +13,7 @@ Decided 2026-12-29 (maintainer, `/quest-plan` vision/agents audit): ✅ gate `qu
 Implementation steps:
 
 1. **Measure post-`slean` scoped wall time and memory budget:**
-   - Once [slean-hybrid-builds](/quest/m0/proof-speed/slean-hybrid-builds.md) lands, measure warm p50/p95 wall time and peak RSS of `just prove lean --changed` on representative single-family Rust and Lean diffs on `azure-x64`. Confirm warm scoped runs fit comfortably inside the queue's 60-minute budget without starving concurrent candidates.
+   - Once slean-hybrid-builds lands, measure warm p50/p95 wall time and peak RSS of `just prove lean --changed` on representative single-family Rust and Lean diffs on `azure-x64`. Confirm warm scoped runs fit comfortably inside the queue's 60-minute budget without starving concurrent candidates.
 2. **Add fast-path selection, exit-2 full-prove handoff, and `prove-changed` queue job (`.github/workflows/queue-build.yml`):**
    - Run `python3 admin/lean-modules --changed "$BASE"` before entering the `prove` dev shell or acquiring a Lean slot:
      - **Zero affected modules/checks:** fast-path skip the job in seconds.
@@ -27,12 +27,7 @@ Implementation steps:
 
 - x86_64 - measures and validates `just prove lean --changed` on Linux x86_64 (`azure-x64`)
 
-## Required
-
-- [Pin slean and run hybrid slean builds with stock Lean replay](/quest/m0/proof-speed/slean-hybrid-builds.md) - brings warm scoped Lean elaboration times low enough to gate the merge queue without tail-latency stalls
-
 ## Related
 
 - [Sync slean Lake cache through artifacts.kixel.quest and raise slean build concurrency](/quest/m0/proof-speed/slean-cache-and-concurrency.md) - further cuts cold/warm scoped wall times on queue runners
-- [Bound hosted prove.yml workflow_dispatch Lean runs](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md) - enables read-only `main` caches for matching-toolchain `-f all=true` dispatches (does not cover cold exit-2 toolchain/upstream bumps)
 - [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - replaces custom cache sync once Lean 4.38 lands

@@ -11,6 +11,24 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
+The `prove` shell's slean elaborates proof terms. Its kernel has no say in
+a ✓. Stock Lake computes the repository import closure and builds every
+upstream dependency, executable, checker import and `#guard` test. Proofs
+that use a checker definition import the same stock file that the checker
+executes. Replay sees only the selected modules from each build. The witness
+and calling-rule commands leave no proof term, so stock Lean also elaborates
+their source files against that view, with executable IR from stock alone.
+Source files containing `example` or `#guard` commands follow the same stock
+re-elaboration path because those checks leave no declaration for kernel replay
+to inspect.
+`#guard_msgs` runs only where its module is elaborated, which for a proof is
+slean. Its pinned axiom lists catch drift early, but the replay's axiom audit
+decides what a proof may use.
+Stock Lean checks each declaration in a fresh kernel or reuses a successful replay keyed by
+the compiled module and its imports. The axiom audit, compiler override
+audit and certificate extraction read the same proof files. A scoped build
+without replay confers no verdict.
+
 What is said below of the code rind's build emits holds for its Linux ELF builds, which
 `admin/prove-bytes` and the drop-glue proofs read, and for the assembly in its Mach-O ones that
 `admin/apple-bytes` checks against them. It never holds for Windows' PE/COFF builds, whose object
@@ -208,7 +226,7 @@ the stack pointer.
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  ChaCha20, ChaCha20-Poly1305, Poly1305 and HMAC-SHA-2 key setups, which run on VG's own model, and both targets'
+  ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
   mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
@@ -222,6 +240,13 @@ the stack pointer.
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
+- For x86_64's AES-NI key schedules, single blocks and three-, five- and eight-block
+  CTR, the same rule as `sysv_x86_64_call.aesni`, for the 15 calls
+  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. Four of these kernels,
+  `xor_ctr8` and `aes{128,192,256}_encrypt`, are `#[inline(always)]`. The byte check reads
+  the out-of-line copy a `#[used]` static keeps, and nothing compares the inlined copies
+  callers run, so trust that the compiler assembles both from the one template alike.
+  [A quest](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) plans to close this gap.
 - The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
   set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
   virtual address layout. For every read and write range in the entry state,

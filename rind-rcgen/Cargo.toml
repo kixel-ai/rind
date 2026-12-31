@@ -10,6 +10,8 @@ keywords = ["rcgen", "certificate", "x509", "crypto", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
@@ -47,9 +49,15 @@ zeroize = "1.9"
 # Tests see `zeroize`, so `zeroing.rs` runs in every test build, while normal
 # builds keep only the requested features.
 rind-rcgen = { path = ".", features = ["zeroize"] }
+rind-test-support = { path = "../rind-test-support" }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 # Its `crypto` feature, which the tests then share, gives rcgen's own key
 # identifiers to compare against.
 rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs"] }
 rind-rustls = { path = "../rind-rustls" }
-rind-test-support = { path = "../rind-test-support" }
 rustls = { version = "0.23.23", default-features = false, features = ["aws-lc-rs", "std"] }
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen-test = "0.3"
+

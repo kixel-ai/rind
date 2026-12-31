@@ -3,7 +3,9 @@
 
 use rcgen::{PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384, PKCS_ED25519, SignatureAlgorithm};
 use rind_rcgen::KeyPair;
-use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls_pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use wasm_bindgen_test::wasm_bindgen_test as test;
 
 const ALGORITHMS: [&SignatureAlgorithm; 3] = [
     &PKCS_ECDSA_P256_SHA256,
@@ -25,6 +27,7 @@ fn pem_keys_load_for_their_algorithm() {
             assert_eq!(loaded.algorithm(), alg);
             assert_eq!(loaded.serialize_der(), key.serialize_der());
         }
+        #[cfg(not(target_family = "wasm"))]
         assert!(rcgen::KeyPair::from_pem_and_sign_algo(&pem, alg).is_ok());
     }
 }
@@ -42,10 +45,14 @@ fn malformed_pem_is_refused_as_rcgen_refuses_it() {
         for result in [
             KeyPair::from_pem_and_sign_algo(bad_base64, alg).err(),
             KeyPair::from_pkcs8_pem_and_sign_algo(bad_base64, alg).err(),
-            rcgen::KeyPair::from_pem_and_sign_algo(bad_base64, alg).err(),
         ] {
             assert!(matches!(result, Some(rcgen::Error::PemError(_))));
         }
+        #[cfg(not(target_family = "wasm"))]
+        assert!(matches!(
+            rcgen::KeyPair::from_pem_and_sign_algo(bad_base64, alg).err(),
+            Some(rcgen::Error::PemError(_))
+        ));
     }
 
     let cases = [
@@ -54,6 +61,7 @@ fn malformed_pem_is_refused_as_rcgen_refuses_it() {
     ];
     for pem in &cases {
         for alg in ALGORITHMS {
+            #[cfg(not(target_family = "wasm"))]
             assert_eq!(
                 KeyPair::from_pem_and_sign_algo(pem, alg).err(),
                 rcgen::KeyPair::from_pem_and_sign_algo(pem, alg).err(),
@@ -79,6 +87,7 @@ fn owned_der_loads_and_converts_back() {
             PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(der))
         );
     }
+    #[cfg(not(target_family = "wasm"))]
     assert_eq!(
         KeyPair::try_from(vec![0x30, 0x00]).err(),
         rcgen::KeyPair::try_from(vec![0x30, 0x00]).err()

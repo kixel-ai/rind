@@ -81,10 +81,8 @@ def pshufb (a b : BitVec 128) : BitVec 128 :=
 
 theorem shuffle_epi8_eq (a b : BitVec 128) : core.core_arch.x86.ssse3._mm_shuffle_epi8 a b = ok (pshufb a b) := rfl
 
-/-- `PADDD`'s lanes, as `_mm_add_epi32` computes them. -/
+/-- `PADDD`'s lanes. -/
 def paddd (a b : BitVec 128) : BitVec 128 := ofLanes32 fun i => lane32 a i + lane32 b i
-
-theorem add_epi32_eq (a b : BitVec 128) : core.core_arch.x86.sse2._mm_add_epi32 a b = ok (paddd a b) := rfl
 
 section lanes
 variable (f g h : Nat → BitVec 128)

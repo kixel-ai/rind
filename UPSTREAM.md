@@ -237,6 +237,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** No upstream post. Rind owns its vendored model.
 - **Goes when:** The pinned model defines only CF after BTR and its proof checks with that change.
 
+### slean refuses external modules with Lake traces
+
+- **Breaks:** [slean](https://github.com/vjeux/slean)'s Lake replaces `LEAN_PATH` when elaborating and rejects stock dependencies with adjacent `.trace` files as stale outputs of the workspace.
+- **Reproduce:** With stock Aeneas built, point a package with no targets in the proof-only workspace at its library directory. Building `Rind.Core.Basic` reports that `Aeneas` is from an earlier build.
+- **Workaround:** `admin/lean_cache.py` exposes the stock dependencies' module and IR files as links in a package without build rules. slean hashes the imports itself. Stock Lean builds the checkers and replays the proof declarations in a separate environment.
+- **Reported:** No. This is [slean's deliberate stale-output check](https://github.com/vjeux/slean/blob/v4.36.0-slean.1.27.0/ports/slean-lake/src/build/nobodys.rs).
+- **Goes when:** slean can consume a read-only stock Lake dependency build directly and track changes to its imports.
+
 ### Lake restores empty artifacts
 
 - **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
@@ -426,6 +434,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `admin/hol-axioms-x86_64.toml` cites both ETA routines last in the default print session, after the Keccak routines.
 - **Reported:** no; upstream sets it on purpose for its own one-file proof runs.
 - **Goes when:** each cited proof loads in a session of its own, or upstream restores the flag after its proofs.
+
+### s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length
+
+- **Breaks:** s2n-bignum's x86_64 `CURVE25519_X25519BASE_ALT_CORRECT` and `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64` twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms` accepts that only where the wrapper's register restores fill those bytes, and a flat naked function has none.
+- **Reproduce:** the subroutine theorem in `thirdparty/s2n-bignum/x86/proofs/curve25519_x25519base_alt.ml` assumes `0x2f51` bytes, and the routine is `0x2f4d` long.
+- **Workaround:** `admin/parse-asm/flat.py` leaves the routine out, so `admin/parse-asm/driver.x25519.py` emits it as inline `asm!`, whose wrapper restores registers after it.
+- **Reported:** no; posting upstream needs the maintainer's approval.
+- **Goes when:** the pinned theorems assume the routine's own length, or rind retires its HOL Light X25519.
 
 ## Emulators
 

@@ -173,12 +173,4 @@ private theorem flat_u8 (xs : List U8) : xs.flatMap bytes = xs.map (·.bv) := by
 theorem bytes_slice (xs : Slice U8) : bytes xs = xs.val.map (·.bv) := flat_u8 _
 theorem bytes_array {n} (xs : Aeneas.Std.Array U8 n) : bytes xs = xs.val.map (·.bv) := flat_u8 _
 
-/-- The words that VG's specifications read are the ones whose bytes memory holds. -/
-theorem words_u64 {m : Mem} {p : Addr} {n : Nat} {xs : List U64}
-    (h : memoryBytes m p n = xs.flatMap bytes) :
-    ((List.range xs.length).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) :=
-  List.ext_getElem (by simp) fun i _ hi => by
-    rw [List.getElem_map, List.getElem_range, List.getElem_map]
-    exact read_words h i (by simpa using hi)
-
 end ArmPilot.Routine

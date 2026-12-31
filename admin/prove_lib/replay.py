@@ -38,31 +38,24 @@ def workers():
     return host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, ONE_WORKER - 3, 4))
 
 
-def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS, affected=None):
+def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS):
     """Replay the modules that `directory/modules` lists.
 
-    It publishes only after every chunk and the full axiom audit pass. With
-    `affected`, only those modules replay; the audit still reads all of them.
+    It publishes only after every chunk and the full axiom audit pass.
     """
     manifest = directory / "modules"
     write_lines(manifest, modules)
     hits, keys = directory / "hits", directory / "newkeys"
     hits.write_text("")
-    recheck = manifest
-    if affected is not None:
-        recheck = directory / "affected"
-        write_lines(recheck, sorted(affected))
     if options.verdict_dir:
-        run(["lake", "env", "python3", CACHE, options.verdict_dir, keys, recheck, hits, mode], cwd=cwd)
-    if affected is not None:
-        with open(hits, "a") as file:
-            file.writelines(f"{module}\n" for module in sorted(set(modules) - set(affected)))
-    lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"], cwd=cwd)
+        run([*lake.environment(cwd, proofs=True), "python3", CACHE, options.verdict_dir, keys, manifest, hits, mode], cwd=cwd)
+    lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"],
+              cwd=cwd, proofs=True)
     if options.verdict_dir:
         run([sys.executable, CACHE, "--publish", options.verdict_dir, keys], cwd=cwd)
 
 
-def kernel_replay(options):
+def kernel_replay(directory, modules, options):
     """Replay the declarations of the modules the proofs build from this repository
     through a fresh copy of Lean's kernel, as `admin/kernel-replay.lean` describes.
     Check the axiom allowlist and record dependencies from the declarations
@@ -75,16 +68,13 @@ def kernel_replay(options):
     checked, so a replay that checks nothing fails too.
     """
     replay_fixtures()
-    directory = host.fresh(ROOT / OUT / "kernel-replay")
-    modules = lake.repo_closure()
     if (budget := host.memory_gib()) < ONE_WORKER:
         say(f"the kernel replay may take {ONE_WORKER} GiB with one worker, more than this run's {budget} GiB live budget "
             f"(admin/memory-budget --live, capped at {host.count('RIND_PROVE_MAX_MEMORY_GIB', 32)} GiB); it runs anyway and may be killed")
     replay_graphs(directory, modules, options)
-    return modules
 
 
-def replay_graphs(directory, modules, options, affected=None, delta=False):
+def replay_graphs(directory, modules, options, delta=False):
     """Replay `modules`, all of the default libraries' among them, and write what
     each declaration rests on to `directory/dependencies`, for
     `admin/lean_dependencies.py`, only once every group has passed. Beside that
@@ -101,7 +91,7 @@ def replay_graphs(directory, modules, options, affected=None, delta=False):
             run([sys.executable, DEPENDENCIES, option], cwd=PROOFS, stdout=file)
         extra.append(f"{flag}={path}")
     extra.append("--required-witnesses=required-witnesses.txt")
-    replay_modules(directory, modules, "replay", extra, options, jobs=workers(), affected=affected)
+    replay_modules(directory, modules, "replay", extra, options, jobs=workers())
     templates = [f"--modules={directory / 'modules'}"] if delta else []
     run(["lake", "env", "python3", DEPENDENCIES, "--templates", pending, *templates], cwd=PROOFS)
     pending.rename(directory / "dependencies")
@@ -270,12 +260,13 @@ class Certificates:
         if self.absent:
             # A scoped run misses nothing where its modules hold no certificate.
             if allow_empty and not lake.lean(["--run", ROOT / "admin/check-bv-lrat.lean", "--scan", f"@{manifest}"],
-                                             cwd=cwd, capture=True):
+                                             cwd=cwd, capture=True, proofs=True):
                 return
             self.missed = True
             say(f"no cake_lpr on this host, so {self.SKIPPED} are not checked")
             return
-        run([ROOT / "admin/check-bv-lrat", *(["--allow-empty"] if allow_empty else []), "-j", host.jobs_fitting(3, 3, 4),
+        run([ROOT / "admin/check-bv-lrat", *(["--proofs"] if cwd == PROOFS else []),
+             *(["--allow-empty"] if allow_empty else []), "-j", host.jobs_fitting(3, 3, 4),
              directory, manifest], cwd=cwd)
 
 
