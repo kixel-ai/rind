@@ -37,6 +37,3 @@ Implementation steps:
 ## Hosts
 
 - linux - builds and runs `cargo fuzz` targets under libFuzzer/ASan
-
-## Related
-
