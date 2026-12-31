@@ -5,61 +5,20 @@ public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
+/-! X25519's key encoders and SPKI's decoder, which the agreement proofs do not
+reach. The API's NIST curves lie outside this translation. -/
+
 namespace rind.portable
 
-/-! The NIST curves share the agreement enum but lie outside the X25519 proof. -/
+namespace high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832
 
-namespace high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
-opaque random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-opaque load : high.agreement.Algorithm → high.agreement.Source →
-  Result (core.result.Result (mid.p256.PrivateKey × high.agreement.PublicKey) error.Error)
-opaque wrap : mid.p256.PrivateKey → Result high.agreement.Private
-opaque encode_public : mid.p256.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p256.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
-opaque encode_pkcs8 : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque encode_scalar : mid.p256.PrivateKey → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
-  Result (core.result.Result high.agreement.PublicKey error.Error)
-end high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
+opaque to_pkcs8 : high.agreement.Internal → mid.x25519.PrivateKey → Array Std.U8 32#usize → Result high.signature.Pkcs8
 
-namespace high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
-opaque random : Result (core.result.Result mid.p384.PrivateKey error.Error)
-opaque load : high.agreement.Algorithm → high.agreement.Source →
-  Result (core.result.Result (mid.p384.PrivateKey × high.agreement.PublicKey) error.Error)
-opaque wrap : mid.p384.PrivateKey → Result high.agreement.Private
-opaque encode_public : mid.p384.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p384.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
-opaque encode_pkcs8 : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque encode_scalar : mid.p384.PrivateKey → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
-  Result (core.result.Result high.agreement.PublicKey error.Error)
-end high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
+opaque to_spki : high.agreement.Internal → Array Std.U8 32#usize → Result high.signature.Spki
 
-namespace high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
-opaque random : Result (core.result.Result mid.p521.PrivateKey error.Error)
-opaque load : high.agreement.Algorithm → high.agreement.Source →
-  Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
-opaque wrap : mid.p521.PrivateKey → Result high.agreement.Private
-opaque encode_public : mid.p521.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
-opaque agree : mid.p521.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
-opaque encode_pkcs8 : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque encode_scalar : mid.p521.PrivateKey → Slice Std.U8 →
-  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
-  Result (core.result.Result high.agreement.PublicKey error.Error)
-end high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
+opaque decode_spki : high.agreement.Internal → Slice Std.U8 →
+  Result (core.result.Result (Slice Std.U8) error.Error)
 
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.x25519.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+end high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832
 
 end rind.portable

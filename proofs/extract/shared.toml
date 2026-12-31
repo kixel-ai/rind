@@ -402,7 +402,8 @@ args = [
 ]
 
 # Key agreement's private keys, generic over the algorithm, from their
-# constructors to `agree`, on every target. The encoders are opaque.
+# constructors to `agree`, on every target. The encoders and SPKI's decoder are
+# opaque: they build an `asn1::Any`, whose fields Aeneas cannot list here.
 [groups.agreement_api]
 args = [
     "--start-from crate::high::agreement::PrivateKey",
@@ -416,6 +417,8 @@ args = [
     "--start-from {impl core::convert::AsRef for crate::high::agreement::SharedSecret<_>}",
     "--opaque crate::high::asn1::oid::id_X25519",
     "--opaque crate::high::pkcs8::decode_curve",
+    "--include crate::high::signature::Pkcs8",
+    "--include crate::high::signature::Spki",
     "--opaque crate::high::agreement::_::to_pkcs8",
     "--opaque crate::high::agreement::_::to_spki",
     "--opaque crate::high::agreement::_::decode_spki",

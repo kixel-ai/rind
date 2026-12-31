@@ -43,7 +43,7 @@ theorem vg_p384_verify_runs : vg_p384_verify_exec := by
     (ArmPilot.Routine.Linked.artifactInputs rind.vg.aarch64.vg_ecdsa_p384_verify.artifact rfl) rfl (by decide) vg_p384_verify_ready
 
 theorem p384Vg : RunsP384Vg where
-  public_key h := P384.vg_public_key_spec h vg_p384_public_key_runs
+  public_pair h := P384.vg_public_spec h vg_p384_public_key_runs
   verify h := P384.vg_verify_spec h vg_p384_verify_runs
 
 theorem runsP384 (h : P384Checks) : RunsP384 := ⟨h, p384Vg⟩

@@ -27,8 +27,4 @@ nothing, since `Hashing::start` builds the only one, of `C`'s own
 that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
-opaque mid.p256.PrivateKey : Type
-opaque mid.p384.PrivateKey : Type
-opaque mid.p521.PrivateKey : Type
-
 end rind.portable

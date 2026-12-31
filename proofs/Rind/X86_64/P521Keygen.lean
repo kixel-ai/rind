@@ -918,16 +918,26 @@ theorem as_bytes_uncompressed_spec (pt : mid.p521.AffinePoint) (hx : wordsNat (p
       simp [List.slice, List.drop_left' ha66, List.take_of_length_le, ha166]
     rw [h1, h2, a_post, a1_post, fe_post, fe1_post]
 
-theorem public_key_uncompressed_spec (h : Runs) (k : mid.p521.PrivateKey) (x y : Nat)
+/-- `PublicKey::as_bytes_uncompressed` encodes the point the key holds. -/
+theorem public_as_bytes_spec (h : Runs) (pk : mid.p521.PublicKey) (x y : Nat)
+    (hrep : p521Affine (some (x, y)) pk.point.xy.val) :
+    mid.p521.PublicKey.as_bytes_uncompressed pk ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p521Coords b.val = (x, y) ⦄ := by
+  obtain ⟨hx, hy, hxy⟩ := hrep
+  unfold mid.p521.PublicKey.as_bytes_uncompressed
+  step with new_public_spec h
+  step with as_bytes_uncompressed_spec pk.point hx hy as ⟨b, hb4, hbc⟩
+  exact ⟨hb4, hbc.trans (Option.some.inj hxy)⟩
+
+theorem public_key_spec (h : Runs) (k : mid.p521.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n521)
     (hq : p521Pow p521G (wordsNat k.scalar.val) = some (x, y)) (hc : p521OnCurve (some (x, y))) :
-    mid.p521.PrivateKey.public_key_uncompressed k ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p521Coords b.val = (x, y) ⦄ := by
-  unfold mid.p521.PrivateKey.public_key_uncompressed
+    mid.p521.PrivateKey.public_key k ⦃ pk =>
+      p521Affine (some (x, y)) pk.point.xy.val ⦄ := by
+  unfold mid.p521.PrivateKey.public_key
   step with new_secret_spec h
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
-  step with as_bytes_uncompressed_spec pt hx hy as ⟨b, hb4, hbc⟩
-  exact ⟨hb4, hbc.trans (by rw [hpx, hpy])⟩
+  exact ⟨hx, hy, congrArg some (Prod.ext hpx hpy)⟩
 
 /-! ## Key generation -/
 

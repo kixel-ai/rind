@@ -8,8 +8,9 @@ public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
 
--- quote: rind/src/high/agreement.rs|    fn decode_spki<
--- quote: rind/src/high/agreement.rs|    pub fn from_spki(algorithm:
+-- quote: rind/src/high/agreement.rs|scope: impl Algorithm for X25519 {|    fn decode_spki(
+-- quote: rind/src/high/agreement.rs|scope: from:macro_rules! nist_curve {|            fn decode_spki(
+-- quote: rind/src/high/agreement.rs|    pub fn from_spki(der:
 
 -- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
@@ -1328,19 +1329,20 @@ theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 reader. NIST accepts both RFC 5480 algorithm identifiers.
 
 ```rust
-    fn decode_spki<'a>(&self, der: &'a [u8]) -> Result<&'a [u8], Error> {
-        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
-        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
-        match self.id {
-            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
-            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
-            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
-            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
-        }
+    fn decode_spki(_: Internal, der: &[u8]) -> Result<&[u8], Error> {
+        spki::decode(der, &[&asn1::oid::id_X25519], None)
     }
 
-    pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
-        Self::new(algorithm, algorithm.decode_spki(der)?)
+            fn decode_spki(_: Internal, der: &[u8]) -> Result<&[u8], Error> {
+                spki::decode(
+                    der,
+                    &[&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH],
+                    Some(asn1::Any::ObjectId(<$curve_type>::oid())),
+                )
+            }
+
+    pub fn from_spki(der: &[u8]) -> Result<Self, Error> {
+        Self::new(A::decode_spki(Internal(()), der)?)
     }
 
 ```
