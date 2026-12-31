@@ -8,6 +8,7 @@ Replace `rind::ecdsa`'s dynamic `&'static SigningAlgorithm` / `&'static Verifica
 - Parameterize `ecdsa::PublicKey<S: Scheme>` and `ecdsa::KeyPair<S: Scheme>` over `S`, storing the concrete curve key directly without dynamic `Ops` function pointers or enum bloat, and change `ecdsa::KeyPair::<S>::from_scalar_and_public_key` from `(&[u8], &[u8])` to `(scalar: &S::ScalarBytes, public_key: &ecdsa::PublicKey<S>) -> Result<Self, Error>` (making `(scalar, public_key)` swaps, wrong-length scalars, and cross-curve public keys compile-time errors).
 - Type `PublicKey::<S>::verify_digest(&self, digest: &digest::Digest<S::Hash>, signature: &[u8]) -> Result<(), Error>` and `KeyPair::<S>::sign_digest(&self, digest: &digest::Digest<S::Hash>) -> Result<Signature, Error>` over `S::Hash` so passing a digest from a mismatched hash algorithm is a compile-time error instead of a runtime `Error::Unsupported`.
 - Update `rind::KeyPair` (`rind/src/high/signature/any.rs`) to hold concrete `ecdsa::KeyPair<P256Sha256Asn1>` / `P384Sha384Asn1` / `P521Sha512Asn1` variants (or preserve multi-hash signing where adapters need it via concrete helpers without dynamic `Ops`).
+- Before this quest closes, settle the current P-256 benchmark gaps on the no-ADX, no-AVX2, and x86_64 tiers with paired `swole` measurements. If the typed API leaves the low-level path unchanged, document that result and carry a supported measured decision or a focused follow-up owner instead of treating the gap as fixed by typing alone.
 
 All workspace callers, adapters, tests, benchmarks, `docs/migrating/guide.md`, and ECDSA Lean proofs pass.
 
@@ -35,6 +36,10 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ fold typed `ecd
    - Reuse what still fits from the paused enum-dispatch branch [`quest/enum-dispatch-ecdsa-paused`](https://github.com/kixel-ai/rind/tree/quest/enum-dispatch-ecdsa-paused) (`d8c7b242b`), split from [PR #2973](https://github.com/kixel-ai/rind/pull/2973): it translates `ecdsa` and `rind::KeyPair::from_pkcs8`, turns `any.rs`'s `POST_QUANTUM` table into a `match`, drops ML-DSA's `UnwindSafe` supertraits, and adds an `AnyKey` family to `admin/prove`.
    - Verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, paired `swole` benchmarks, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
+
+4. **P-256 benchmark follow-up:**
+   - Compare the landed implementation with the pre-December benchmark commit on one CPU under the no-ADX and no-AVX2 masks, and recheck the x86_64 loading rows. Keep the timing windows and setup inputs matched across libraries.
+   - Attribute any remaining gap to the measured low-level path or close it with a proof-preserving change. Do not leave the rows assigned to this quest without a measured conclusion.
 
 ## Hosts
 
