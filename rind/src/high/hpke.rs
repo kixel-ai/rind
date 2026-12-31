@@ -748,7 +748,7 @@ fn decapsulate<A: kem::Algorithm>(
     ))
 }
 
-// SAFETY: a `Decap`, an `Encap`, and a `ZeroableRef`.
+// SAFETY: a `Decap` and a `PublicKey`.
 low::zeroable!(unsafe impl Zeroable for PrivateKey);
 
 impl Drop for PrivateKey {
@@ -797,10 +797,23 @@ impl Drop for PrivateKeyBytes {
 }
 
 /// A recipient's public key.
+//
+// Its drop wipes it: moving an `Encap` copies the bytes a shorter variant
+// leaves unused, which may hold a stale copy of a private key from the stack.
 #[derive(Clone)]
 pub struct PublicKey {
     kem: low::ZeroableRef<Kem>,
     key: Encap,
+}
+
+// SAFETY: a `ZeroableRef` and an `Encap`.
+low::zeroable!(unsafe impl Zeroable for PublicKey);
+
+impl Drop for PublicKey {
+    fn drop(&mut self) {
+        self.key.free();
+        low::zeroise_value(self);
+    }
 }
 
 // As `Decap`.

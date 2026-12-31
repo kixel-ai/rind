@@ -140,43 +140,54 @@ fn ed25519_key_pair() {
     assert_eq!(leaked, 0);
 }
 
-/// An agreement key leaves nothing on the heap: neither its key nor bytes
-/// from the stack that moving a shorter curve's key could carry along.
+/// An agreement key leaves on the heap no private key, and no bytes from the
+/// stack that moving a shorter curve's key could carry along.
 #[test]
 fn agreement_key() {
-    use rind_ring::agreement;
+    use rind::agreement::{EcdhP256, EcdhP384, PrivateKey, PublicKey, X25519};
+    use rind_ring::agreement::{self, EphemeralPrivateKey};
 
-    /// Generates a key above a used stretch of stack.
     #[inline(never)]
-    fn boxed(algorithm: &'static agreement::Algorithm) -> Box<agreement::EphemeralPrivateKey> {
+    fn private(algorithm: &'static agreement::Algorithm) -> Box<EphemeralPrivateKey> {
         let rng = rind_ring::rand::SystemRandom::new();
-        Box::new(agreement::EphemeralPrivateKey::generate(algorithm, &rng).unwrap())
+        Box::new(EphemeralPrivateKey::generate(algorithm, &rng).unwrap())
     }
 
-    /// Fills the stack `boxed` is about to use.
+    #[inline(never)]
+    fn public(algorithm: &'static agreement::Algorithm) -> Box<agreement::PublicKey> {
+        Box::new(private(algorithm).compute_public_key().unwrap())
+    }
+
+    /// Fills the stack the next call uses.
     #[inline(never)]
     fn dirty_stack() {
         std::hint::black_box([0xa5u8; 16 << 10]);
     }
 
-    for algorithm in [
-        &agreement::X25519,
-        &agreement::ECDH_P256,
-        &agreement::ECDH_P384,
-    ] {
-        dirty_stack();
-        let key = boxed(algorithm);
-        let ((), blocks) = freed::freed(|| drop(std::hint::black_box(key)));
+    /// How many bytes that are not zero are left of `value`, one block, past
+    /// the reference to the algorithm, the curve's tag and padding, which are
+    /// all it holds beside a key as long as the `longest`.
+    fn left<T>(value: Box<T>, longest: usize) -> usize {
+        let ((), blocks) = freed::freed(|| drop(std::hint::black_box(value)));
         let [block] = blocks.as_slice() else {
             panic!("expected one block, got {}", blocks.len());
         };
-        // Past the longest key, only the reference to the algorithm, the
-        // curve's tag and padding are left.
-        let longest = size_of::<rind::agreement::PrivateKey<rind::agreement::EcdhP384>>();
         let left = block.iter().filter(|&&byte| byte != 0).count();
-        assert!(
-            left <= block.len() - longest,
-            "{algorithm:?}: {left} bytes left"
-        );
+        left.saturating_sub(block.len() - longest)
+    }
+
+    for (algorithm, public_len) in [
+        (&agreement::X25519, size_of::<PublicKey<X25519>>()),
+        (&agreement::ECDH_P256, size_of::<PublicKey<EcdhP256>>()),
+        (&agreement::ECDH_P384, size_of::<PublicKey<EcdhP384>>()),
+    ] {
+        dirty_stack();
+        let left_private = left(private(algorithm), size_of::<PrivateKey<EcdhP384>>());
+        assert_eq!(left_private, 0, "{algorithm:?}");
+
+        dirty_stack();
+        // A public key is not wiped, so its own bytes are left.
+        let left_public = left(public(algorithm), size_of::<PublicKey<EcdhP384>>());
+        assert!(left_public <= public_len, "{algorithm:?}: {left_public}");
     }
 }

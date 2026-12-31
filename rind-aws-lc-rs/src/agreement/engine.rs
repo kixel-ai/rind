@@ -39,8 +39,8 @@ macro_rules! with_key {
 /// A private key, wiped on drop.
 ///
 /// Boxed, since moving an enum copies the bytes a shorter variant leaves
-/// unused, which may hold a stale copy of the key from the stack and which the
-/// key's own wipe does not reach.
+/// unused, which may hold a stale copy of a private key from the stack and
+/// which no key's own wipe reaches.
 pub(super) enum PrivateEngine {
     P256(Box<rind::agreement::PrivateKey<EcdhP256>>),
     P384(Box<rind::agreement::PrivateKey<EcdhP384>>),
@@ -86,10 +86,10 @@ impl PrivateEngine {
 
     pub(super) fn public_key(&self) -> PublicEngine {
         match self {
-            Self::P256(key) => PublicEngine::P256(key.public_key().clone()),
-            Self::P384(key) => PublicEngine::P384(key.public_key().clone()),
-            Self::P521(key) => PublicEngine::P521(key.public_key().clone()),
-            Self::X25519(key) => PublicEngine::X25519(key.public_key().clone()),
+            Self::P256(key) => PublicEngine::P256(Box::new(key.public_key().clone())),
+            Self::P384(key) => PublicEngine::P384(Box::new(key.public_key().clone())),
+            Self::P521(key) => PublicEngine::P521(Box::new(key.public_key().clone())),
+            Self::X25519(key) => PublicEngine::X25519(Box::new(key.public_key().clone())),
         }
     }
 
@@ -137,18 +137,18 @@ impl PrivateEngine {
     }
 }
 
-/// A public key.
+/// A public key, boxed as [`PrivateEngine`]'s is.
 #[derive(Clone)]
 pub(super) enum PublicEngine {
-    P256(rind::agreement::PublicKey<EcdhP256>),
-    P384(rind::agreement::PublicKey<EcdhP384>),
-    P521(rind::agreement::PublicKey<EcdhP521>),
-    X25519(rind::agreement::PublicKey<X25519>),
+    P256(Box<rind::agreement::PublicKey<EcdhP256>>),
+    P384(Box<rind::agreement::PublicKey<EcdhP384>>),
+    P521(Box<rind::agreement::PublicKey<EcdhP521>>),
+    X25519(Box<rind::agreement::PublicKey<X25519>>),
 }
 
 impl PublicEngine {
     pub(super) fn new(alg: &Algorithm, bytes: &[u8]) -> Option<Self> {
-        for_algorithm!(alg, rind::agreement::PublicKey::new(bytes)).ok()
+        for_algorithm!(alg, rind::agreement::PublicKey::new(bytes).map(Box::new)).ok()
     }
 
     pub(super) fn to_spki(&self) -> Vec<u8> {
@@ -158,7 +158,7 @@ impl PublicEngine {
 
 impl AsRef<[u8]> for PublicEngine {
     fn as_ref(&self) -> &[u8] {
-        with_key!(self, |key| key.as_ref())
+        with_key!(self, |key| (**key).as_ref())
     }
 }
 

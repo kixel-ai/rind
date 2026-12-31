@@ -47,38 +47,49 @@ pub static ECDH_P384: Algorithm = Algorithm {
     curve: CurveId::P384,
 };
 
-type X25519Key = rind::agreement::PrivateKey<rind::agreement::X25519>;
-type P256Key = rind::agreement::PrivateKey<rind::agreement::EcdhP256>;
-type P384Key = rind::agreement::PrivateKey<rind::agreement::EcdhP384>;
-
-/// A private key, wiped on drop.
+/// One type of [`rind::agreement`], `$key`, for each [`CurveId`].
 ///
 /// Moving an enum copies the bytes a shorter variant leaves unused, which may
-/// hold a stale copy of the key from the stack and which the key's own wipe
-/// does not reach. So zeros fill each variant to [`P384Key`]'s size.
-#[expect(
-    dead_code,
-    reason = "nothing reads the zeros, but moving the enum copies them"
-)]
-enum Private {
-    Curve25519(X25519Key, [u8; unused::<X25519Key>()]),
-    P256(P256Key, [u8; unused::<P256Key>()]),
-    P384(P384Key),
+/// hold a stale copy of a private key from the stack and which no key's own
+/// wipe reaches. So zeros fill each variant to P-384's size.
+macro_rules! per_curve {
+    ($(#[$meta:meta])* enum $name:ident of $key:ident) => {
+        $(#[$meta])*
+        #[expect(
+            dead_code,
+            reason = "nothing reads the zeros, but moving the enum copies them"
+        )]
+        enum $name {
+            Curve25519(
+                rind::agreement::$key<rind::agreement::X25519>,
+                [u8; size_of::<rind::agreement::$key<rind::agreement::EcdhP384>>()
+                    .saturating_sub(size_of::<rind::agreement::$key<rind::agreement::X25519>>())],
+            ),
+            P256(
+                rind::agreement::$key<rind::agreement::EcdhP256>,
+                [u8; size_of::<rind::agreement::$key<rind::agreement::EcdhP384>>()
+                    .saturating_sub(size_of::<rind::agreement::$key<rind::agreement::EcdhP256>>())],
+            ),
+            P384(rind::agreement::$key<rind::agreement::EcdhP384>),
+        }
+
+        // Only the tag's word lies outside the keys and the zeros.
+        const _: () = assert!(
+            size_of::<$name>()
+                <= size_of::<rind::agreement::$key<rind::agreement::EcdhP384>>()
+                    + align_of::<$name>()
+        );
+    };
 }
 
-/// How many bytes shorter than a [`P384Key`] a `K` is.
-const fn unused<K>() -> usize {
-    size_of::<P384Key>().saturating_sub(size_of::<K>())
+per_curve! {
+    /// A private key, wiped on drop.
+    enum Private of PrivateKey
 }
 
-// Only the tag's word lies outside the keys and their fill.
-const _: () = assert!(size_of::<Private>() <= size_of::<P384Key>() + align_of::<Private>());
-
-#[derive(Clone)]
-enum Public {
-    Curve25519(rind::agreement::PublicKey<rind::agreement::X25519>),
-    P256(rind::agreement::PublicKey<rind::agreement::EcdhP256>),
-    P384(rind::agreement::PublicKey<rind::agreement::EcdhP384>),
+per_curve! {
+    #[derive(Clone)]
+    enum Public of PublicKey
 }
 
 impl Private {
@@ -94,8 +105,8 @@ impl Private {
 
     fn public_key(&self) -> Public {
         match self {
-            Self::Curve25519(key, _) => Public::Curve25519(key.public_key().clone()),
-            Self::P256(key, _) => Public::P256(key.public_key().clone()),
+            Self::Curve25519(key, _) => Public::Curve25519(key.public_key().clone(), [0; _]),
+            Self::P256(key, _) => Public::P256(key.public_key().clone(), [0; _]),
             Self::P384(key) => Public::P384(key.public_key().clone()),
         }
     }
@@ -128,8 +139,8 @@ impl Private {
 impl AsRef<[u8]> for Public {
     fn as_ref(&self) -> &[u8] {
         match self {
-            Self::Curve25519(key) => key.as_ref(),
-            Self::P256(key) => key.as_ref(),
+            Self::Curve25519(key, _) => key.as_ref(),
+            Self::P256(key, _) => key.as_ref(),
             Self::P384(key) => key.as_ref(),
         }
     }
