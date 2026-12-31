@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The release's gate on rind's proofs, which gate no merge: for each release
+# The release's gate on prove.yml, which gates no merge: for each release
 # PR's commit that `main` gained since BEFORE, as sh/release.sh walks them,
 # waits for a run of the prove workflow on main whose inputs are the release
 # commit's, and fails unless one passed with its `lean` job. Such a run checked

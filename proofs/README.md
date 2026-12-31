@@ -18,7 +18,9 @@ them only when it lands a release PR. Nights and pushes reuse matching passes. O
 self-hosted Lean job replays each module that changed, or imports one that did,
 through a fresh kernel, and audits every module's axioms. A failure alerts and
 blocks publication of the affected release. A PR runs `just prove lean --changed`, which
-[CONTRIBUTING.md](../CONTRIBUTING.md#benchmark-proof-marks) describes. While editing a proof, `admin/prove lean
+[CONTRIBUTING.md](../CONTRIBUTING.md#benchmark-proof-marks) describes, and the merge
+queue runs it again on the candidate. A change to the Lean toolchain or Mathlib needs
+[a full replay](../CONTRIBUTING.md#lean-toolchain-and-mathlib-bumps) before it lands. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](docs/release-rust.md#release-rust).

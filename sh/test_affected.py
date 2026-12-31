@@ -171,6 +171,8 @@ class Selection(unittest.TestCase):
         self.check("abi-check", ["sh/tasks/abi-check.sh"], ["sh/tasks/bench.sh"])
         for name in ("quest", "shell"):
             self.check(name, ["quest.toml"], [])
+        # sh/test_queue_prove.py's subjects.
+        self.check("shell", ["sh/queue-prove.sh", ".github/workflows/queue-build.yml", ".github/actions/prove/action.yml"], [])
 
     def test_exclude(self):
         manifest = {"tests": {"a": {"paths": ["a/"], "exclude": ["a/*.md"]}}}
