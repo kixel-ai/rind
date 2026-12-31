@@ -1,6 +1,5 @@
 module
 public import Cosim.ProgsX86_64
-public import Cosim.ProgsX86_64P256
 public import VerifiedGarbage.Impl.Bignum.X86_64.AdxTiledSquareDispatch
 public import VerifiedGarbage.Impl.Bignum.X86_64.MontFnAdx
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
@@ -75,8 +74,6 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_ec_p256_public_key_adx", EcKey.X86_64.Fn.publicKeyP256Adx),
    ("vg_ec_p384_public_key", EcKey.X86_64.Fn.publicKeyP384),
    ("vg_ec_p384_public_key_avx2", EcKey.X86_64.Fn.publicKeyP384Avx2),
-   ("vg_ecdh_p256_adx", Ecdh.X86_64.Fn.exchangeP256Adx),
-   ("vg_ecdh_p256_ifma", ecdhP256Ifma),
    ("vg_ecdsa_p256_verify_adx", Fn.verifyHash 32 false jointVerifyP256Adx 112),
    ("vg_ecdsa_p256_verify_ifma", Fn.verifyHashEvex 32 false jointVerifyP256Ifma 112),
    ("vg_ecdsa_p384_verify_avx2", Fn.verifyHashAvx 48 false jointVerifyP384Avx2 120),

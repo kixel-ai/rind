@@ -70,8 +70,8 @@ LEAN_PROOFS = "Lean: proofs and Aeneas glue (machine-checked)"
 AXIOM = re.compile(r"^\s*(private |protected )?axiom ", re.M)
 
 # The files of rind's s2n-bignum fork that rind wrote, which its ledger marks
-# "rind's": the AArch32 model and the specs and cosimulators beside it. The
-# fork's other files are upstream's, or upstream's with a few edits.
+# "rind's": its specs and cosimulator. The fork's other files are upstream's,
+# or upstream's with a few edits.
 FORK = "thirdparty/s2n-bignum/"
 HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
@@ -143,7 +143,7 @@ def classify(f):
         if not f.endswith((".rs", ".s")):
             return None
         if rest[0] == "low":
-            if len(rest) > 2 and rest[1] in ("x86_64", "aarch64", "arm", "generic", "portable"):
+            if len(rest) > 2 and rest[1] in ("x86_64", "aarch64", "generic", "portable"):
                 layer = f"`low/{rest[1]}`"
                 tail = "/".join(rest[1:])
             elif len(rest) > 2 and rest[1] == "abi":

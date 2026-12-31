@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.RsaExp
 public import Rind.X86_64.RsaIfma
--- armv7: public import Rind.Armv7.Mont
 -- COPY-BEGIN x86_64
 public import Rind.X86_64.RsazPosInt
 -- COPY-END x86_64
@@ -23,7 +22,7 @@ dispatcher, including the 24-word fused windows and partially filled rows. `RsaP
 `RsaPrivateKey::new` establishes `PrivKeyInv`.
 -/
 -- COPY-END x86_64
--- arm: /-! RSA private-key arithmetic and the invariant established by loading on aarch64. -/
+-- aarch64: /-! RSA private-key arithmetic and the invariant established by loading on aarch64. -/
 
 namespace rind.x86_64
 
@@ -113,14 +112,14 @@ theorem from_montgomery_spec {N : Usize} (self n : low.posint.PosInt N)
 theorem mod_exp_mont_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
 -- COPY-END x86_64
--- arm: /-- Modular exponentiation for 16- and 32-word RSA factors. -/
--- arm: theorem mod_exp_spec {N : Usize}
+-- aarch64: /-- Modular exponentiation for 16- and 32-word RSA factors. -/
+-- aarch64: theorem mod_exp_spec {N : Usize}
     (self e n montifier : low.posint.PosInt N) (n0 : U64)
 -- COPY-BEGIN x86_64
     (hsel : low.posint.PosInt.rsaz e n = ok none) (hpower : Power5Runs adx n.used.val)
     (hP : MontProducts n.used.val) (hk : 2 ≤ n.used.val ∧ n.used.val ≤ 64) (hN : n.used.val ≤ N.val)
 -- COPY-END x86_64
--- arm:     (hP : MontProducts n.used.val) (hk : n.used.val = 16 ∨ n.used.val = 32) (hN : n.used.val ≤ N.val)
+-- aarch64:     (hP : MontProducts n.used.val) (hk : n.used.val = 16 ∨ n.used.val = 32) (hN : n.used.val ≤ N.val)
     (he : e.used.val ≤ N.val) (hel : 64 * e.used.val ≤ Usize.max)
     (hodd : wordsNat (lowWords n n.used) % 2 = 1) (hM1 : 1 < wordsNat (lowWords n n.used))
     (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
@@ -158,9 +157,8 @@ theorem mod_exp_mont_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.che
     hodd hn0 hsm homp as ⟨pe, hpeu, hpe⟩
   step with from_montgomery_spec pe n hP hk2 (by omega) hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
 -- COPY-END x86_64
--- arm:   step with posint_mont_exp_spec (mont_gather _) sm om e n n0 (wordsNat (lowWords self n.used)) hP hk2
--- arm:     (by omega) (by scalar_tac) hN he hel hodd hn0 hsm homu homp as ⟨pe, hpeu, hpe⟩
--- armv7:   step with from_montgomery_spec pe n hP hk2 (by omega) hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
+-- aarch64:   step with posint_mont_exp_spec (mont_gather _) sm om e n n0 (wordsNat (lowWords self n.used)) hP hk2
+-- aarch64:     (by omega) (by scalar_tac) hN he hel hodd hn0 hsm homu homp as ⟨pe, hpeu, hpe⟩
 -- aarch64:   step with from_montgomery_spec pe n hpeu hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
   exact ⟨hru, hr⟩
 
@@ -172,7 +170,7 @@ def ModExpArgs {N : Usize} (x : low.posint.ModExp N) : Prop :=
 -- COPY-BEGIN x86_64
   MontProducts x.n.used.val ∧ (2 ≤ x.n.used.val ∧ x.n.used.val ≤ 64) ∧ x.n.used.val ≤ N.val ∧
 -- COPY-END x86_64
--- arm:   MontProducts x.n.used.val ∧ (x.n.used.val = 16 ∨ x.n.used.val = 32) ∧ x.n.used.val ≤ N.val ∧
+-- aarch64:   MontProducts x.n.used.val ∧ (x.n.used.val = 16 ∨ x.n.used.val = 32) ∧ x.n.used.val ≤ N.val ∧
     x.e.used.val ≤ N.val ∧ 64 * x.e.used.val ≤ Usize.max ∧
     wordsNat (lowWords x.n x.n.used) % 2 = 1 ∧ 1 < wordsNat (lowWords x.n x.n.used) ∧
     (wordsNat (lowWords x.n x.n.used) * x.n_0.val + 1) % 2 ^ 64 = 0 ∧
@@ -185,18 +183,18 @@ def ModExpResult {N : Usize} (x : low.posint.ModExp N) (r : low.posint.PosInt N)
   r.used = x.n.used ∧ wordsNat (lowWords r x.n.used) =
     wordsNat (lowWords x.base x.n.used) ^ wordsNat (lowWords x.e x.e.used) % wordsNat (lowWords x.n x.n.used)
 
--- arm: /-- The two CRT exponentiations use the same Montgomery algorithm. -/
--- arm: theorem mod_exp_pair_spec {N : Usize}
--- arm:     (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y) :
--- arm:     low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄ := by
--- arm:   unfold low.posint.PosInt.mod_exp_pair
--- arm:   obtain ⟨hP, hk, hN, he, hel, hodd, hM1, hn0, hmont, hb⟩ := hx
--- arm:   step with mod_exp_spec x.base x.e x.n x.n_montifier x.n_0 hP hk hN he hel hodd hM1 hn0
--- arm:     hmont hb as ⟨r1, h1u, h1v⟩
--- arm:   obtain ⟨hP', hk', hN', he', hel', hodd', hM1', hn0', hmont', hb'⟩ := hy
--- arm:   step with mod_exp_spec y.base y.e y.n y.n_montifier y.n_0 hP' hk' hN' he' hel' hodd' hM1'
--- arm:     hn0' hmont' hb' as ⟨r2, h2u, h2v⟩
--- arm:   exact ⟨⟨h1u, h1v⟩, ⟨h2u, h2v⟩⟩
+-- aarch64: /-- The two CRT exponentiations use the same Montgomery algorithm. -/
+-- aarch64: theorem mod_exp_pair_spec {N : Usize}
+-- aarch64:     (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y) :
+-- aarch64:     low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄ := by
+-- aarch64:   unfold low.posint.PosInt.mod_exp_pair
+-- aarch64:   obtain ⟨hP, hk, hN, he, hel, hodd, hM1, hn0, hmont, hb⟩ := hx
+-- aarch64:   step with mod_exp_spec x.base x.e x.n x.n_montifier x.n_0 hP hk hN he hel hodd hM1 hn0
+-- aarch64:     hmont hb as ⟨r1, h1u, h1v⟩
+-- aarch64:   obtain ⟨hP', hk', hN', he', hel', hodd', hM1', hn0', hmont', hb'⟩ := hy
+-- aarch64:   step with mod_exp_spec y.base y.e y.n y.n_montifier y.n_0 hP' hk' hN' he' hel' hodd' hM1'
+-- aarch64:     hn0' hmont' hb' as ⟨r2, h2u, h2v⟩
+-- aarch64:   exact ⟨⟨h1u, h1v⟩, ⟨h2u, h2v⟩⟩
 
 -- COPY-BEGIN x86_64
 /-- Reading the exponent at the CRT factor width preserves its value. -/
@@ -293,7 +291,7 @@ def CrtPair (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
 /-- `mont_redc` at `n`'s width `k`: `self·R⁻¹ mod n`, for `self` below `R·n`,
 where `R = 2^(64k)`. -/
 theorem mont_redc_spec {N M : Usize} (self : low.posint.PosInt N) (n : low.posint.PosInt M)
-    (hk : n.used.val ≤ M.val) (hk61 : n.used.val < 2 ^ 61 /- armv7: ∧ n.used.val ≤ 128 ∧ 1 ≤ n.used.val -/) (hsu : self.used.val ≤ N.val)
+    (hk : n.used.val ≤ M.val) (hk61 : n.used.val < 2 ^ 61) (hsu : self.used.val ≤ N.val)
     (hs61 : self.used.val < 2 ^ 61) (hodd : wordsNat (lowWords n n.used) % 2 = 1)
     (hX : wordsNat (lowWords self self.used) < 2 ^ (64 * n.used.val) * wordsNat (lowWords n n.used)) :
     low.posint.PosInt.mont_redc self n ⦃ r => r.used = n.used ∧
@@ -317,27 +315,19 @@ theorem mont_redc_spec {N M : Usize} (self : low.posint.PosInt N) (n : low.posin
   have hXR : wordsNat (lowWords self self.used) < 2 ^ (64 * (n.used.val + n.used.val)) := by
     rw [mul_add, pow_add]
     exact lt_of_lt_of_le hX (Nat.mul_le_mul_left _ hMR.le)
--- COPY-BEGIN not-armv7
   step with bignum_montredc_spec s s1 s2 (UScalar.cast UScalarTy.U64 s2.len) (by rw [hs2l, x_post1])
     (by rw [hcv]; omega) (by rw [hs1l]; omega) as ⟨s3, hs3l, hs3⟩
--- COPY-END not-armv7
--- armv7:   step with bignum_montredc_spec s s1 s2 (UScalar.cast UScalarTy.U64 s2.len) (by rw [hs2l, x_post1])
--- armv7:     (by omega) (by omega) (by omega) (by rw [hs2]; exact hodd)
--- armv7:     (by rw [hcv, hs1, hs2, x_post1, Nat.mod_eq_of_lt hXR]; exact hX) as ⟨s3, hs3l, hs3⟩
   intro i hi
   obtain ⟨h1, -⟩ := mont_into_post ({ n with words := Array.repeat M 0#u64 } : low.posint.PosInt M) n back
     x_post2 hk s3 (by rw [hs3l, x_post1])
   rw [hcv, x_post1, hs1, hs2] at hs3
--- COPY-BEGIN not-armv7
   rw [h1, hs3 hodd (by rw [Nat.mod_eq_of_lt hXR]; exact hX.le) i hi, Nat.mod_eq_of_lt hXR]
--- COPY-END not-armv7
--- armv7:   rw [h1, hs3 i hi, Nat.mod_eq_of_lt hXR]
 
 /-- `reduce` at `n`'s width `k`: `self mod n`, for `self` below `R·n`, where
 `R = 2^(64k)`, given `n`'s montifier, `R² mod n`. -/
 theorem posint_reduce_spec {N M : Usize} (self : low.posint.PosInt N) (n montifier : low.posint.PosInt M)
     (hMN : M.val < N.val) (hP : MontProducts n.used.val) (hk2 : 2 ≤ n.used.val) (hk : n.used.val ≤ M.val)
-    (hk29 : n.used.val < 2 ^ 29 /- armv7: ∧ n.used.val ≤ 128 -/) (hsu : self.used.val ≤ N.val) (hs61 : self.used.val < 2 ^ 61)
+    (hk29 : n.used.val < 2 ^ 29) (hsu : self.used.val ≤ N.val) (hs61 : self.used.val < 2 ^ 61)
     (hodd : wordsNat (lowWords n n.used) % 2 = 1) (hM1 : 1 < wordsNat (lowWords n n.used))
     (hmont : wordsNat (lowWords montifier n.used) = 2 ^ (128 * n.used.val) % wordsNat (lowWords n n.used))
     (hX : wordsNat (lowWords self self.used) < 2 ^ (64 * n.used.val) * wordsNat (lowWords n n.used)) :
@@ -405,7 +395,7 @@ theorem sub_mod_spec {N : Usize} (self b p : low.posint.PosInt N) (hk : p.used.v
   rw [h1, hs4, hs1, hs2, hs3]
 
 /-- `PosInt::mul`: `a·b`, as wide as both together. -/
-theorem posint_mul_spec {N : Usize} (M : Usize) (a b : low.posint.PosInt N) (hNM : N.val + N.val ≤ M.val /- armv7: ∧ M.val ≤ 256 -/)
+theorem posint_mul_spec {N : Usize} (M : Usize) (a b : low.posint.PosInt N) (hNM : N.val + N.val ≤ M.val)
     (hau : a.used.val ≤ N.val) (hbu : b.used.val ≤ N.val) :
     low.posint.PosInt.mul M a b ⦃ r => r.used.val = a.used.val + b.used.val ∧
       wordsNat (lowWords r r.used) = wordsNat (lowWords a a.used) * wordsNat (lowWords b b.used) ⦄ := by
@@ -419,7 +409,7 @@ theorem posint_mul_spec {N : Usize} (M : Usize) (a b : low.posint.PosInt N) (hNM
   have hs1 : s1.val = lowWords a a.used := by simp [hs1v, lowWords]
   have hs2 : s2.val = lowWords b b.used := by simp [hs2v, lowWords]
   step with bignum_mul_spec s s1 s2 (by rw [hs1l, hs2l, x_post1, i1_post])
-    /- armv7: (by omega) (by omega) (by omega) -/ as ⟨s3, hs3l, hs3⟩
+    as ⟨s3, hs3l, hs3⟩
   refine ⟨i1_post, ?_⟩
   obtain ⟨h1, -⟩ := mont_into_post ({ words := Array.repeat M 0#u64, used := i1 } : low.posint.PosInt M)
     ({ words := Array.repeat M 0#u64, used := i1 } : low.posint.PosInt M) back x_post2
@@ -512,7 +502,7 @@ for `R = 2^(64k)`; `p0` and `q0` are `-p⁻¹` and `-q⁻¹ mod 2^64`; `dp` and 
 fit the common width with zero extension; `iqmp` is below `p`; `iqmp_mont` is `iqmp·R mod p`; and
 pyca/verified-garbage's CRT values meet `IfmaCrtInv`. -/
 -- COPY-END x86_64
--- arm: /-- Public key, factor widths, Montgomery constants and CRT coefficient established by loading. -/
+-- aarch64: /-- Public key, factor widths, Montgomery constants and CRT coefficient established by loading. -/
 def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
   PubKeyInv key.public ∧ key.q.used = key.p.used ∧ key.p.used.val ≤ 64 ∧ 2 ≤ key.p.used.val ∧
     wordsNat (lowWords key.p key.p.used) % 2 = 1 ∧ wordsNat (lowWords key.q key.p.used) % 2 = 1 ∧
@@ -533,7 +523,7 @@ def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
         wordsNat (lowWords key.p key.p.used) ∧
     ExponentFits key.dp key.p.used ∧ ExponentFits key.dq key.p.used ∧ IfmaCrtInv key
 -- COPY-END x86_64
--- arm:         wordsNat (lowWords key.p key.p.used)
+-- aarch64:         wordsNat (lowWords key.p key.p.used)
 
 /-- RFC 8017's RSASP1, second form, of `c` with `key`'s components. -/
 def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
@@ -545,10 +535,10 @@ def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
 /-- CRT recombination given both factor exponentiations. -/
 theorem crt_spec
 -- COPY-END x86_64
--- arm: /-- CRT recombination for 16- and 32-word factors, with the high words cleared. -/
--- arm: theorem crt_spec
+-- aarch64: /-- CRT recombination for 16- and 32-word factors, with the high words cleared. -/
+-- aarch64: theorem crt_spec
     (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) (hP : MontProducts key.p.used.val)
--- arm:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
+-- aarch64:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
 -- COPY-BEGIN x86_64
     (pair : CrtPair key)
 -- COPY-END x86_64
@@ -561,7 +551,7 @@ theorem crt_spec
 -- COPY-BEGIN x86_64
   obtain ⟨hpub, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, -⟩ := hinv
 -- COPY-END x86_64
--- arm:   obtain ⟨hpub, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim⟩ := hinv
+-- aarch64:   obtain ⟨hpub, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim⟩ := hinv
   obtain ⟨hnk2, hnk, -⟩ := hpub
   have hk64' : key.p.used.val ≤ (64#usize : Usize).val := hk64
   have h128 : (128#usize : Usize).val = 128 := rfl
@@ -593,7 +583,7 @@ theorem crt_spec
   have hk : 2 ≤ key.p.used.val ∧ key.p.used.val ≤ 64 := ⟨hk2,hk64⟩
   have hkq : 2 ≤ key.q.used.val ∧ key.q.used.val ≤ 64 := by rw [hqk']; exact hk
 -- COPY-END x86_64
--- arm:   have hkq : key.q.used.val = 16 ∨ key.q.used.val = 32 := by rw [hqk']; exact hk
+-- aarch64:   have hkq : key.q.used.val = 16 ∨ key.q.used.val = 32 := by rw [hqk']; exact hk
   rw [← hqk] at hqo hq1 hqm hQ0 hQR hcQ hq0
   step with posint_reduce_spec c key.q key.q_montifier (by decide) hPq (by omega) (by omega) (by omega) hcu hc61
     hqo hq1 hqm hcQ as ⟨cmq, hcmqu, hcmq⟩
@@ -608,7 +598,7 @@ theorem crt_spec
 -- COPY-BEGIN x86_64
   step with pair cmp cmq hxa hya as ⟨m_1, m_2, hm1, hm2⟩
 -- COPY-END x86_64
--- arm:   step with mod_exp_pair_spec _ _ hxa hya as ⟨m_1, m_2, hm1, hm2⟩
+-- aarch64:   step with mod_exp_pair_spec _ _ hxa hya as ⟨m_1, m_2, hm1, hm2⟩
   obtain ⟨hm1u, hm1⟩ := hm1
   obtain ⟨hm2u, hm2⟩ := hm2
   simp only at hm1u hm1 hm2u hm2
@@ -911,12 +901,7 @@ theorem equals_spec {N : Usize} (x y : low.posint.PosInt N) (hx : x.used.val ≤
     low.posint.PosInt.equals x y ⦃ r =>
       r.val = if wordsNat (lowWords x x.used) = wordsNat (lowWords y y.used) then 1 else 0 ⦄ := by
   unfold low.posint.PosInt.equals low.posint.PosInt.as_words
--- COPY-BEGIN not-armv7
   step*
--- COPY-END not-armv7
--- armv7:   step as ⟨s, s_post⟩
--- armv7:   step as ⟨s1, s1_post⟩
--- armv7:   step with bignum_eq_any_spec s s1 as ⟨b, b_post⟩
   have hs : s.val = lowWords x x.used := by simp [lowWords, s_post]
   have hs1 : s1.val = lowWords y y.used := by simp [lowWords, s1_post]
   have hc : (core.convert.num.FromU64Bool.from b).val = b.toNat := by cases b <;> rfl
@@ -1007,9 +992,9 @@ theorem private_op_of_pair
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val)
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
 -- COPY-END x86_64
--- arm: theorem private_op_spec /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
--- arm:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
--- arm:     (c : RsaInt) (hcu : c.used.val ≤ 128) :
+-- aarch64: theorem private_op_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
+-- aarch64:     (c : RsaInt) (hcu : c.used.val ≤ 128) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ := by
   obtain ⟨hnk2, hnk, -⟩ := hinv.1
   unfold mid.rsa_priv.RsaPrivateKey.private_op
@@ -1029,8 +1014,8 @@ theorem private_op_of_pair
       by_contra hc
       have : b = 0#u64 := UScalar.eq_of_val_eq (by rw [hb, ite_eq_right hc]; rfl)
       revert hlt; rw [this]; decide
--- arm:     step with crt_spec key hinv (mont_products _) hk c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
--- arm:     exact fault_check_spec key hinv (mont_products _) c hcu hlt m hmu hmv hmz
+-- aarch64:     step with crt_spec key hinv (mont_products _) hk c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
+-- aarch64:     exact fault_check_spec key hinv (mont_products _) c hcu hlt m hmu hmv hmz
 -- COPY-BEGIN x86_64
     unfold low.x86_64.rsa_ifma.IfmaCrt.runs
     by_cases hw : key.ifma.w = 0#usize

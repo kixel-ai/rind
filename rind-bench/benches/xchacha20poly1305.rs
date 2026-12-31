@@ -24,7 +24,7 @@ fn test_rind_chacha(
 ) {
     // Drops the last iteration's tag; the capacity holds the next one.
     buf.truncate(len);
-    black_box(key.seal_in_place_append_tag(&[aad], buf).unwrap());
+    let _ = black_box(key.seal_in_place_append_tag(&[aad], buf).unwrap());
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a

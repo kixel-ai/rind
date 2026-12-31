@@ -14,8 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 `VerifyPanicFree` follows from each curve's `public_key_new_fixed` and
 `public_key_new_asn1` for cross-digest verification. SPKI decoding feeds
 the extracted bytes to the same point parser. `admin/prove` writes the
-aarch64 and armv7 copies. The armv7 proofs bound messages by the 32-bit
-slice length and use the P-384 multiplier's scalar bound.
+aarch64 copy.
 -/
 
 namespace rind.x86_64
@@ -338,18 +337,18 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 /-! ## Key agreement -/
 
 theorem p256_agree_panic_free
-    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+  .of_spec (p256_agree h key k hk hd peer)
 
 theorem p384_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) /- armv7: (hs : wordsNat k.scalar.val < n384) -/ :
+    (peer : Slice U8) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
+  .of_spec (p384_agree h key k hk peer)
 
 theorem p521_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)

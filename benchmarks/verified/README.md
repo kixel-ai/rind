@@ -38,7 +38,7 @@ can change without another.
 `verified-garbage` is not a foundation on its own unless its instruction models
 are refined against an audited ISA and its specs are proven equivalent to
 Rind/audited specs. Unaudited foundations—ungrounded VG or `RindIsa` models and
-specs, Rind-authored HOL Light ISA extensions (such as AArch32) or specs, and
+specs, Rind-authored HOL Light ISA extensions or specs, and
 non-trivial LLM-written Rust hand-models (`NON_TRIVIAL_HAND_MODELS`)—make an
 entry `assumed` (`?`) at best, with a note saying so. So does a Rind-authored
 spec that is neither audited upstream nor proven equal to an audited spec,
@@ -109,7 +109,7 @@ Each `[[verified]]` entry accepts:
   theorems' evidence (which otherwise writes it) does not say.
 - `operations`: report rows from `OPERATIONS` or weekly-only rows, without the
   library; `*` matches any message size.
-- `arch` (optional): `x86_64`, `aarch64`, `armv7`, or `portable` (the portable
+- `arch` (optional): `x86_64`, `aarch64`, or `portable` (the portable
   backend), unless the code is the same on all. An `arch` of `portable` names
   rind's portable backend (the report's portable tier): it takes no `cpu`, and
   no host's row shows it.
@@ -165,38 +165,35 @@ audited-foundation rule above leaves a `✓` only to proofs with no unaudited
 dependency; where a note below describes a proof as covering an operation, the
 shard entry's `status` gives its actual mark.
 
-- **Hashes, MACs, and KDFs:** SHA-1 and HMAC-SHA1 on aarch64 Linux, armv7, and
-  portable; SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64, armv7, portable,
+- **Hashes, MACs, and KDFs:** SHA-1 and HMAC-SHA1 on aarch64 Linux and
+  portable; SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64, portable,
   and every x86_64 tier; SHA-512 (plus HMAC and HKDF over SHA-384 and SHA-512
-  wherever SHA-512 is covered) on aarch64, armv7, portable, and all x86_64 CPUs
+  wherever SHA-512 is covered) on aarch64, portable, and all x86_64 CPUs
   (CPUs with the SHA512 instructions run the proven AVX2 routine when they have
   its whole feature set); SHA3-256 and SHA3-512 via SymCrypt's Lean FIPS 202
   spec and s2n-bignum's Keccak-f theorems; and MD5 on every architecture via
   rind's portable Rust proven against RFC 1321.
 - **AES and ChaCha:** AES header protection and AES-GCM on x86_64, aarch64,
-  armv7, and portable:
+  and portable:
   - on x86_64: bitsliced AES and integer GHASH without SSSE3 (functional proofs,
     with no constant-time proof), VPAES and SSSE3 GHASH with leakage contracts,
     and AES-NI/AVX/MOVBE against Vale's specs and theorems;
   - on aarch64: VPAES + NEON GHASH and the crypto extension;
-  - on armv7 (all tiers, with no constant-time proof of the Rust fallback
-    without NEON) and portable (64-bit and 32-bit targets over bitsliced AES and
-    integer GHASH, with no constant-time proof): `aes.toml` also registers
-    AES-CTR and AES-CBC on armv7 and portable, and AES key wrap (AES-KW and
-    AES-KWP) on portable.
-  - ChaCha20 header protection on all four architectures via RFC 8439 (HACL\*
+  - on portable (64-bit and 32-bit targets over bitsliced AES and integer
+    GHASH, with no constant-time proof): `aes.toml` also registers AES-CTR,
+    AES-CBC, and AES key wrap (AES-KW and AES-KWP).
+  - ChaCha20 header protection on all three architectures via RFC 8439 (HACL\*
     rounds included). ChaCha20-Poly1305 and XChaCha20-Poly1305 cover x86_64
     (VG's one-pass proofs with AVX-512 IFMA at dispatcher-selected lengths,
     rind's proven copies of aws-lc's routines with SSE4.1, and HACL\* + Graviola
-    without SSE4.1), aarch64 (VG's SVE2/NEON one-pass proofs alongside rind's
+    without SSE4.1) and aarch64 (VG's SVE2/NEON one-pass proofs alongside rind's
     proven copy of aws-lc's NEON routine, checked on macOS by
-    `admin/apple-bytes`), and armv7 (aws-lc's HOL Light routines or HACL\*
-    Poly1305). `Rind/Mcu/ChaCha20Poly1305Api.lean` proves both AEADs over the
+    `admin/apple-bytes`). `Rind/Mcu/ChaCha20Poly1305Api.lean` proves both AEADs over the
     26-bit Poly1305 on 32-bit targets, where one-shot AEADs run HACL\*'s
     instead, so no portable entry cites it.
-- **Elliptic curves:** X25519 and Ed25519 on x86_64, aarch64, armv7, and
-  portable (Ed25519 over both fiat-crypto limb widths); P-256, P-384, and P-521
-  ECDH and ECDSA on x86_64, aarch64, and armv7 only (`nist.toml` has no portable
+- **Elliptic curves:** X25519 and Ed25519 on x86_64, aarch64, and
+  portable (Ed25519 over both fiat-crypto limb widths, X25519 over 64-bit limbs
+  only); P-256, P-384, and P-521 ECDH and ECDSA on x86_64 and aarch64 only (`nist.toml` has no portable
   entries). On x86_64 with AVX-512 IFMA, X25519 and Ed25519 run VG's whole
   operations (from the VG pin in #1253). A CPU with AVX-IFMA but not AVX-512
   IFMA runs X25519's ladder on VG's routine re-encoded by `admin/avx-ifma`
@@ -212,15 +209,12 @@ shard entry's `status` gives its actual mark.
   before sampling. Portable ML-KEM keygen, encaps, and decaps (and X-Wing) are
   proven over the portable polynomial routines and sponge. ML-DSA keygen,
   signing, public key loading, and verification on aarch64, every x86_64 CPU,
-  armv7, and portable are proven against rind's FIPS 204 spec where FIPS 204's
+  and portable are proven against rind's FIPS 204 spec where FIPS 204's
   loops finish—with signing's loop bounded at 65535/ℓ attempts per FIPS 204
   Appendix C and invalid signature length or out-of-range `z` refused before
   sampling; otherwise rind runs forever too.
 - **RSA:** `rsa.toml` covers x86_64, aarch64 (including RSA-2048 OAEP on Linux),
-  armv7, and portable (RSA-2048 verification and SPKI loading). ARMv7 RSA
-  verification and SPKI loading start at the 32-bit bignum implementation
-  (RSA-2048 has no partial top limb); signing and private key loading start at
-  the index loops their proofs cover. RSA-2048 verification on x86_64 includes
+  and portable (RSA-2048 verification and SPKI loading). RSA-2048 verification on x86_64 includes
   loading the PKCS#1 key and is proven on every x86_64 CPU (s2n-bignum's
   Karatsuba products and VG's precompute with BMI2 and ADX, and rind's proven
   Montgomery routines and Rust precompute without them). The `since` commits

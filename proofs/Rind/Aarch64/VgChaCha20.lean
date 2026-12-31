@@ -302,11 +302,11 @@ with the buffer unchanged. -/
 theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : Option low.aarch64.cpu.HaveSve2)
     (hs : low.aarch64.cpu.HaveSve2.check = ok s) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ := by
   obtain ⟨e, he⟩ := he
   unfold mid.chacha20.ChaCha20.apply_keystream
@@ -316,14 +316,14 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
     split_ifs at r_post with hc
     · subst r_post
       simp only [hc, ↓reduceIte]
-      have hT : counter.bv.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
-      have hB : wordBytes cc.counter_nonce.val = counter.bv.toLEBytes ++ bvs nonce.val := by
+      have hT : nonce.counter.bv.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
+      have hB : wordBytes cc.counter_nonce.val = nonce.counter.bv.toLEBytes ++ bvs nonce.nonce.val := by
         rw [cc_post1, s3_post2, s5_post, s4_post, s_post2, s2_post, s1_post]
-        have hnl : nonce.val.length = 12 := nonce.property
+        have hnl : nonce.nonce.val.length = 12 := nonce.nonce.property
         simp [List.setSlice!, a_post, hT, bvs, Function.comp_def]
         rw [List.take_of_length_le (by rw [hT]), List.take_of_length_le (by simp [hnl])]
       obtain ⟨hcn0, hcnd⟩ := vg.counter_nonce_words _ _ _ (by simp) hB
-      have hcv : cc.counter_nonce.val[0]!.val = counter.val := by
+      have hcv : cc.counter_nonce.val[0]!.val = nonce.counter.val := by
         have := congrArg BitVec.toNat hcn0
         simpa only [UScalar.bv_toNat] using this
       step with cipher_spec runs cc inout (by rw [hcv]; exact hc)
@@ -344,13 +344,13 @@ the buffer under the key, the block counter, and the nonce, if the counter
 covers it before it wraps; otherwise `WrongLength`, with the buffer
 unchanged. -/
 theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
   let ⟨he, s, hs⟩ := h
-  apply_keystream_spec runs he s hs k nonce counter inout
+  apply_keystream_spec runs he s hs k nonce inout
 
 end rind.aarch64

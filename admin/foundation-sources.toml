@@ -17,21 +17,21 @@
 
 
 [generated-hol-axiom]
-"Rind.Aarch64.Generated.S2nBignum:rind.aarch64.bignum_eq_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_eq.ml#L49"
-"Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519_byte_alt.ml#L5089"
+"Rind.Aarch64.Generated.S2nBignum:rind.aarch64.bignum_eq_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_eq.ml#L49"
+"Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519_byte_alt.ml#L5089"
 "Rind.Aarch64.Generated.S2nCurve25519:rind.aarch64.curve25519_x25519base_spec_generated" = [
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876",
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3085",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3085",
 ]
-"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_alt_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600_alt.ml#L245"
-"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600.ml#L460"
-"Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/sha3_keccak_f1600.ml#L736"
+"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_alt_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/sha3_keccak_f1600_alt.ml#L245"
+"Rind.Aarch64.Generated.S2nSha3:rind.aarch64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/sha3_keccak_f1600.ml#L460"
+"Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/sha3_keccak_f1600.ml#L736"
 
 [transliterated-spec]
-"Rind.Exec.Keccak:rind.spec.keccak" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L169-L171"
-"Rind.Exec.Keccak:rind.spec.keccakRound" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L54-L165"
-"Rind.Exec.Keccak:rind.spec.keccakRoundConstants" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L25-L50"
-"Rind.Exec.Keccak:rind.spec.keccakRoundWith" = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/utils/keccak_spec.ml#L54-L165"
+"Rind.Exec.Keccak:rind.spec.keccak" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L169-L171"
+"Rind.Exec.Keccak:rind.spec.keccakRound" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L54-L165"
+"Rind.Exec.Keccak:rind.spec.keccakRoundConstants" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L25-L50"
+"Rind.Exec.Keccak:rind.spec.keccakRoundWith" = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/utils/keccak_spec.ml#L54-L165"
 "Rind.Exec.Sha3:rind.spec.absorb" = "FIPS 202, section 4, Algorithm 8 steps 2 to 6"
 "Rind.Exec.Sha3:rind.spec.keccakF" = "FIPS 202, section 3.4"
 "Rind.Exec.Sha3:rind.spec.sha3_256" = "FIPS 202, section 6.1"
@@ -75,8 +75,8 @@
   "RFC 7748, section 5",
 ]
 "Rind.Spec.Bytes:rind.spec.wordsNat" = [
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L391-L395",
-  "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L228-L231",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/common/bignum.ml#L391-L395",
+  "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/common/bignum.ml#L228-L231",
 ]
 "Rind.HaclHpke:rind.haclHpke.Aead" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L27-L36"
 "Rind.HaclHpke:rind.haclHpke.CipherSuite" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L46-L66"
@@ -561,18 +561,6 @@
 "Rind.*.Hash.FunsExternal:rind.*.low.aarch64.sha512.aligned.compress_aligned" = "rind/src/low/aarch64/sha512.rs::aligned::compress_aligned"
 "Rind.*.Hash.FunsExternal:rind.*.low.aarch64.sha512.aligned.is_aligned" = "rind/src/low/aarch64/sha512.rs::aligned::is_aligned"
 "Rind.*.Hash.FunsExternal:rind.*.low.aarch64.sha512.compress_hw" = "rind/src/low/aarch64/sha512.rs::compress_hw"
-"Rind.*.FunsExternal:rind.*.low.arm.cpu.HaveCryptoExt.check" = "rind/src/low/arm/cpu.rs::HaveCryptoExt::check"
-"Rind.*.FunsExternal:rind.*.low.arm.cpu.HaveNeon.check" = "rind/src/low/arm/cpu.rs::HaveNeon::check"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.keccak1600_armv4.permute_interleaved" = "rind/src/low/arm/keccak1600_armv4.rs::permute_interleaved"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.keccak1600_armv4.permute_neon" = "rind/src/low/arm/keccak1600_armv4.rs::permute_neon"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.compress_neon" = "rind/src/low/arm/sha_armv4.rs::compress_neon"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.compress_nohw" = "rind/src/low/arm/sha_armv4.rs::compress_nohw"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha1_compress_hw" = "rind/src/low/arm/sha_armv4.rs::sha1_compress_hw"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha1_compress_neon" = "rind/src/low/arm/sha_armv4.rs::sha1_compress_neon"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha1_compress_nohw" = "rind/src/low/arm/sha_armv4.rs::sha1_compress_nohw"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha256_compress_hw" = "rind/src/low/arm/sha_armv4.rs::sha256_compress_hw"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha256_compress_neon" = "rind/src/low/arm/sha_armv4.rs::sha256_compress_neon"
-"Rind.*.Hash.FunsExternal:rind.*.low.arm.sha_armv4.sha256_compress_nohw" = "rind/src/low/arm/sha_armv4.rs::sha256_compress_nohw"
 "Rind.*.FunsExternal:rind.*.low.ct.opaque_u32" = "rind/src/low/ct.rs::opaque_u32"
 "Rind.*.FunsExternal:rind.*.low.ct.opaque_u64" = "rind/src/low/ct.rs::opaque_u64"
 "Rind.*.FunsExternal:rind.*.low.entry.Entry.assert_held" = "rind/src/low/entry.rs::Entry::assert_held"
@@ -608,8 +596,6 @@
 "Rind.*.TypesExternal:rind.*.low.aarch64.cpu.HaveSha3" = "rind/src/low/aarch64/cpu.rs::HaveSha3"
 "Rind.*.TypesExternal:rind.*.low.aarch64.curve25519_ifma.Curve25519Ifma" = "rind/src/low/aarch64/curve25519_ifma.rs::Curve25519Ifma"
 "Rind.*.TypesExternal:rind.*.low.aarch64.p384_vg.MulBase" = "rind/src/low/aarch64/p384_vg.rs::MulBase"
-"Rind.*.TypesExternal:rind.*.low.arm.cpu.HaveCryptoExt" = "rind/src/low/arm/cpu.rs::HaveCryptoExt"
-"Rind.*.TypesExternal:rind.*.low.arm.cpu.HaveNeon" = "rind/src/low/arm/cpu.rs::HaveNeon"
 "Rind.*.TypesExternal:rind.*.low.entry.Entry" = "rind/src/low/entry.rs::Entry"
 "Rind.*.TypesExternal:rind.*.low.generic.zeroise.ZeroableRef" = "rind/src/low/generic/zeroise.rs::ZeroableRef"
 "Rind.*.TypesExternal:rind.*.low.x86_64.cpu.HaveAvx" = "rind/src/low/x86_64/cpu.rs::HaveAvx"

@@ -14,8 +14,7 @@ HKDF-Expand into a buffer and expands it. This file composes that with
 `chacha20_poly1305_expand`, so it holds ChaCha20-Poly1305 for them. A
 `RandomizedNonceKey` holds them for XChaCha20-Poly1305. It lives apart from
 `Hkdf` because the portable backend takes `Hkdf` alone. `admin/prove` writes
-aarch64's and armv7's copies, armv7's under a 32-bit bound on each slice;
-`HkdfAes` holds the expansion to an AES header-protection key.
+aarch64's copy; `HkdfAes` holds the expansion to an AES header-protection key.
 -/
 
 namespace rind.x86_64.kdf
@@ -25,14 +24,14 @@ open rind.x86_64.symmetric
 of HKDF-Expand, for AES-128-GCM, AES-192-GCM, and AES-256-GCM. -/
 theorem expand_aes_gcm_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ (h : RunsAesGcm)
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) (h : RunsAesGcm)
     {A : Type} {n : Usize}
     {I : aead.Algorithm A (Std.Array U8 n) rind.x86_64.aes.mid.aes_gcm.AesGcm rind.x86_64.aes.mid.gcm_sealer.State}
     {alg : Algorithm} (hI : GcmAlgorithm I alg) (hlen : I.KEY_LEN = ok n) :
     high.hkdf.Prk.expand (AeadKeyType I) k info () ⦃ key =>
       KeyReady alg (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (4 * nk alg)) key ⦄ := by
   have hnk : nk alg ≤ 8 := by cases alg <;> decide
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ (AeadKeyType I) () n (4 * nk alg) hlen hI.len (by omega)
+  apply prk_expand_spec a hr prk k hk info hinfo (AeadKeyType I) () n (4 * nk alg) hlen hI.len (by omega)
   intro bytes1 hl1 hbv
   simp only [AeadKeyType.from_bytes]
   rw [← hbv]
@@ -42,10 +41,10 @@ theorem expand_aes_gcm_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
 bytes of HKDF-Expand. -/
 theorem expand_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
     high.hkdf.Prk.expand (AeadKeyType ChaCha) k info () ⦃ key =>
       ChaChaKeyHolds (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32) key ⦄ := by
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ (AeadKeyType ChaCha) () 32#usize 32
+  apply prk_expand_spec a hr prk k hk info hinfo (AeadKeyType ChaCha) () 32#usize 32
     (by simp only [AeadKeyType.key_len, global_simps]) rfl (by decide)
   intro bytes1 hl1 hbv
   simp only [AeadKeyType.from_bytes]
@@ -56,10 +55,10 @@ theorem expand_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : RunsHmac a
 the 32 bytes of HKDF-Expand. -/
 theorem expand_randomized_nonce_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
     high.hkdf.Prk.expand RandomizedKeyType k info () ⦃ key =>
       randomKey key = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ RandomizedKeyType () 32#usize 32 rfl rfl (by decide)
+  apply prk_expand_spec a hr prk k hk info hinfo RandomizedKeyType () 32#usize 32 rfl rfl (by decide)
   intro bytes1 hl1 hbv
   simp only [RandomizedKeyType.from_bytes]
   obtain ⟨b, hb, hbs⟩ := try_from_len 32#usize bytes1 hl1

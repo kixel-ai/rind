@@ -3,9 +3,9 @@
 //! P-256 on pyca/verified-garbage's proven routines (`super::vg`).
 //!
 //! Each routine is a whole operation on encoded keys: a public key's
-//! derivation, ECDH with the peer's key validated, and ECDSA verification of
-//! a hash. Verification switches to rind's four-slice path once the key's
-//! table is ready. ECDH and one-shot verification measured faster on CPUs with
+//! derivation and ECDSA verification of a hash. Verification switches to
+//! rind's four-slice path once the key's table is ready. One-shot
+//! verification measured faster on CPUs with
 //! BMI2 and ADX, and faster still with AVX-512 IFMA, so those are what rind
 //! takes; without ADX, rind's own measured faster. The public key's
 //! derivation, which has no IFMA variant, measured faster on Intel and on
@@ -14,9 +14,8 @@
 //! only deterministically, so signing takes its public key derivation for
 //! the nonce's point and keeps rind's hedged nonce and arithmetic.
 //!
-//! Each routine's return code says only whether its inputs were valid: the
-//! private key's range, which rind's `Scalar` already holds it to, and the
-//! peer's point, which is public. So it is declassified for `admin/ctgrind`.
+//! Only public key derivation takes a secret. Its return code says whether
+//! the scalar is in range, which rind's `Scalar` already guarantees.
 
 use super::cpu::{HaveAdxForVg, HaveIfmaForCurves, is_intel};
 use super::curve25519_ifma::Scratch;
@@ -64,13 +63,6 @@ impl P256 {
         (ct::into_public(ok) == 1).then_some(out)
     }
 
-    /// The x-coordinate of `dQ`, big-endian, for the private key `d` and the
-    /// peer's public key `peer`, an X9.62 uncompressed point, or `None` if
-    /// `peer` is not a point on the curve or `d` is not in [1, n).
-    pub(crate) fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
-        ecdh(self.width(), d, peer)
-    }
-
     /// Whether `sig`, `r` then `s`, is a valid ECDSA signature of the
     /// message representative `e` by `public`, an X9.62 uncompressed
     /// point, all big-endian. A `public` not on the curve verifies nothing.
@@ -87,38 +79,12 @@ impl P256 {
     }
 }
 
-/// The variants of VG's ECDH and verification, each with proof that the
+/// The variants of VG's verification, each with proof that the
 /// CPU has its features.
 #[derive(Clone, Copy, Debug)]
 enum Width {
     Adx(HaveAdxForVg),
     Ifma(HaveIfmaForCurves),
-}
-
-/// [`P256::ecdh`], on the variant `width`.
-// Never inlined, holding its `Mcdt` throughout, as `low::mcdt` requires.
-#[inline(never)]
-fn ecdh(width: Width, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
-    use vg::*;
-    let mut out = [0u8; 32];
-    let mut scratch = Scratch::<1024>::new();
-    let (o, s) = (&mut out, scratch.as_mut_ptr());
-    // SAFETY: every pointer is to a distinct Rust object valid for its size,
-    // so none overlaps another, the stack, or the end of the address space.
-    // `width` proves the CPU has its variant's features.
-    let ok = unsafe {
-        match width {
-            Width::Adx(_) => {
-                asm_call!(unsafe extern "sysv64" (vg_ecdh_p256_adx::vg_ecdh_p256_adx)(o, d, peer, s))
-            }
-            Width::Ifma(_) => {
-                // `vpmadd52luq` and `vpmadd52huq` multiply the secret `d`.
-                let _mcdt = crate::low::Mcdt::enter();
-                asm_call!(unsafe extern "sysv64" (vg_ecdh_p256_ifma::vg_ecdh_p256_ifma)(o, d, peer, s))
-            }
-        }
-    };
-    (ct::into_public(ok) == 1).then_some(out)
 }
 
 /// [`P256::verify`], on the variant `width`.
@@ -128,7 +94,8 @@ fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool
     use vg::*;
     let mut scratch = Scratch::<1024>::new();
     let (p, s) = (e.as_ptr(), scratch.as_mut_ptr());
-    // SAFETY: as for `ecdh`, and `e` is valid for reads of its 32 bytes.
+    // SAFETY: `width` proves the CPU features. Each input is a distinct
+    // fixed-size object, disjoint from the writable scratch space.
     let ok = unsafe {
         match width {
             Width::Adx(_) => {
@@ -148,7 +115,7 @@ fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test::vg_ec::{check_ecdh, check_verify};
+    use crate::test::vg_ec::check_verify;
 
     /// The generator G, as an X9.62 uncompressed point.
     const G: [u8; 65] = *b"\x04\
@@ -178,7 +145,6 @@ mod tests {
         };
         let widths = [Some(Width::Adx(vg.adx)), vg.ifma.map(Width::Ifma)];
         for width in widths.into_iter().flatten() {
-            check_ecdh(|d, peer| ct::into_public(ecdh(width, d, peer)));
             check_verify(|public, e, sig| verify(width, public, e, sig));
         }
     }
@@ -196,11 +162,13 @@ mod tests {
         one[31] = 1;
         let g = vg.public_key(&ct::into_secret(one)).map(ct::into_public);
         assert_eq!(g, Some(G));
+        let peer = crate::mid::p256::PublicKey::from_x962_uncompressed(&G).unwrap();
         for byte in [0x01, 0x5a, 0xa5, 0xfe] {
             let d = ct::into_secret([byte; 32]);
             let public = vg.public_key(&d).map(ct::into_public).unwrap();
-            let shared = ecdh(vg.width(), &d, &G).map(ct::into_public).unwrap();
             assert_eq!(public[0], 4);
+            let key = crate::mid::p256::PrivateKey::from_bytes(&[byte; 32]).unwrap();
+            let shared = ct::into_public(key.diffie_hellman(&peer).unwrap().0);
             assert_eq!(public[1..33], shared);
         }
         let n = *b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff\
@@ -209,58 +177,17 @@ mod tests {
         assert_eq!(vg.public_key(&n), None);
     }
 
-    // VG's AVX-512 IFMA ECDH, which valgrind cannot run, for `admin/ct-sde`:
-    // a public peer, and private keys from the seed, then 1 in one run and
-    // n - 1 in the other, whose windows are nearly all zero or nearly all
-    // ones, so the sum is the identity until the last window or never.
-    // Verification takes no secret.
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_p256_ifma_ecdh() {
-        use crate::low::x86_64::adx_mux::tests::Rng;
-        use crate::low::x86_64::ct_sde;
-
-        let ifma = HaveIfmaForCurves::check().expect("AVX-512 IFMA");
-        let mut rng = Rng(ct_sde::seed());
-        let mut seeded: [u8; 32] = core::array::from_fn(|_| rng.next() as u8);
-        // Below n, whose top bit is set.
-        seeded[0] &= 0x7f;
-        let mut extreme = [0u8; 32];
-        extreme[31] = 1;
-        if ct_sde::extreme() {
-            extreme = *b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff\
-\xbc\xe6\xfa\xad\xa7\x17\x9e\x84\xf3\xb9\xca\xc2\xfc\x63\x25\x50";
-        }
-        for d in [&seeded, &extreme] {
-            assert!(ct_sde::traced(|| ecdh(Width::Ifma(ifma), d, &G)).is_some());
-        }
-    }
-
-    // Valgrind and BINSEC cannot run VG's AVX-512 IFMA ECDH and verification.
-    // Their leakage is VG's proven contracts, which `Rind.X86_64.VgP256Ct` imports;
-    // this checks the Rust around it, from rind's agreement API, as it runs
-    // where the CPU has IFMA: the test forces its CPU check, and
-    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`), so
-    // that the shared secret is fresh secrets and a secret byte of the peer's
-    // key it is given fails. The region loads a private key, whose public key
-    // VG's ADX routine derives, and agrees with G, then verifies: every input
-    // of verification is public, so a secret one fails.
+    // BINSEC stubs the IFMA routine using its leakage contract, checked
+    // by Rind.X86_64.VgP256Ct. All verification inputs must be public.
     #[test]
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
-    fn ct_binsec_p256_ifma_ecdh() {
-        use crate::agreement::{ECDH_P256, PrivateKey};
-
+    fn ct_binsec_p256_ifma_verify() {
         crate::low::force_vg_contracts();
         let vg = P256::check().expect("BMI2, ADX, AVX, and AVX2");
         assert!(
             matches!(vg.width(), Width::Ifma(_)),
             "the IFMA check is forced"
         );
-        crate::low::ct_binsec::checked(|| {
-            let scalar = ct::into_secret([1u8; 32]);
-            let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
-            core::hint::black_box(key.agree(&G).is_ok());
-            core::hint::black_box(vg.verify(&G, &[2; 32], &[3; 64]))
-        });
+        crate::low::ct_binsec::checked(|| core::hint::black_box(vg.verify(&G, &[2; 32], &[3; 64])));
     }
 }

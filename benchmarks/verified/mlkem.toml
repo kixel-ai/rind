@@ -502,23 +502,3 @@ status = "assumed"
 proof = "rind's Lean proof against draft-connolly-cfrg-xwing-kem through Aeneas. Decapsulation parses the ciphertext and uses the loaded key, including ML-KEM implicit rejection and the SHA3-256 combiner."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean"
 copy = "Rind.Portable.XWingApi"
-
-[[verified]]
-_order = 211000
-library = "rind"
-id = "mlkem-armv7"
-theorems = [
-    "rind.armv7.MlKemApi.generate_fips",
-    "rind.armv7.MlKemApi.from_seed_fips",
-    "rind.armv7.MlKemApi.encapsulation_key_new_fips",
-    "rind.armv7.MlKemApi.encapsulate_fips",
-    "rind.armv7.MlKemApi.message_encapsulate_fips",
-    "rind.armv7.MlKemApi.new_fips",
-    "rind.armv7.MlKemApi.decapsulate_fips",
-]
-operations = ["mlkem512-keygen", "mlkem512-encaps", "mlkem512-decaps", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mlkem1024-keygen", "mlkem1024-encaps", "mlkem1024-decaps"]
-arch = "armv7"
-status = "assumed"
-proof = "rind's Lean proof of ML-KEM key generation, key parsing, encapsulation and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It uses Aeneas's translation of the portable backend's Rust, which armv7 runs, through the polynomial arithmetic and SHA-3 and SHAKE, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers and constant-time compares. Drop-time wipes remain opaque. Invalid keys are refused before sampling. Sampling returns exactly when SampleNTT finishes on every required input and diverges otherwise."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
-copy = "Rind.Armv7.MlKem"

@@ -4,7 +4,7 @@ public import Rind.Aarch64.MixCore
 public import Rind.Aarch64.MixFrame
 @[expose] public section
 
-/-! The actual inline blocks, including their stack frames. Project the
+/-! The P-256 inline block, including its stack frame. Project the
 functional result to z, which is independent of the affine y coordinate.
 This lets us apply ordinary mixed addition to a different y with the same x. -/
 
@@ -19,7 +19,7 @@ def Seen (c : Curve) (jac x : List Pair) (z : List Addr) : Prop :=
 
 variable {c : Curve} {s t : S}
 
-theorem inputs (hs : Pre c s) (ht : Pre c t)
+theorem inputs (c : Curve)
     (hj : observe s.vg.mem (s.vg.gpr .x1) 0 (3*c.width) =
       observe t.vg.mem (t.vg.gpr .x1) 0 (3*c.width))
     (ha : observe s.vg.mem (s.vg.gpr .x2) 0 c.width = observe t.vg.mem (t.vg.gpr .x2) 0 c.width) :
@@ -27,21 +27,16 @@ theorem inputs (hs : Pre c s) (ht : Pre c t)
   refine ⟨⟨fun r hr => ?_, fun _ => by contradiction, rfl, by simp⟩, ?_⟩
   · simp [initial, taint.Taint.pub] at hr
   intro l hl
-  have unchanged (l : Loc) (fit : fits c l) (ne : l.space ≠ .tmp) (s : S) (h : Pre c s) :
-      get (start c s).vg.mem (address (args c s) l) = get s.vg.mem (address (args c s) l) :=
-    get_eq fun b hb => start_mem _ _ _ (h.sep _ ne _ (inside fit hb))
   rcases List.mem_append.mp hl with hj' | ha'
   · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hj'
     have fit : fits c ⟨.jac, 0+i⟩ := by simpa [fits, count] using List.mem_range.mp hi
     refine ⟨fit, ?_⟩
-    rw [unchanged _ fit (by simp) s hs, unchanged _ fit (by simp) t ht]
     exact List.map_inj_left.mp hj i hi
   · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ha'
     have fit : fits c ⟨.aff, 0+i⟩ := by
       have := List.mem_range.mp hi
       simp [fits, count]; omega
     refine ⟨fit, ?_⟩
-    rw [unchanged _ fit (by simp) s hs, unchanged _ fit (by simp) t ht]
     exact List.map_inj_left.mp ha i hi
 
 theorem certificate (c : Curve) : ∃ k, (core c).foldlM (step c) (initial c) = some k ∧
@@ -58,7 +53,7 @@ theorem Seen.unique {jac x : List Pair} {z z' : List Addr} (h : Seen c jac x z) 
   obtain ⟨s, u, hs, hu, rfl, rfl, rfl⟩ := h
   obtain ⟨t, v, ht, hv, hj, ha, rfl⟩ := h'
   obtain ⟨k, hk, result⟩ := certificate c
-  obtain ⟨u', v', hu', hv', eq⟩ := run hk (ready hs) (ready ht) (inputs hs ht hj ha)
+  obtain ⟨u', v', hu', hv', eq⟩ := run hk (ready hs) (ready ht) (inputs c hj ha)
   have eu := Prod.mk.inj (Option.some.inj (hu.run.symm.trans hu'.run)) |>.1
   have ev := Prod.mk.inj (Option.some.inj (hv.run.symm.trans hv'.run)) |>.1
   subst u'; subst v'
@@ -76,20 +71,19 @@ structure Post (c : Curve) (s u : S) : Prop where
     (observe s.vg.mem (s.vg.gpr .x2) 0 c.width)
     (limbs u.vg.mem (s.vg.gpr .x0) (2*c.width) c.width)
 
-def leaks (c : Curve) (s : S) :=
-  enterEvents c s.vg.sp ++ trace (args c s) (core c) ++ exitEvents c s.vg.sp
+def leaks (c : Curve) (s : S) := trace (args c s) (core c)
 
 theorem execute (h : Pre c s) : ∃ u, Exec I (program c) s (leaks c s) u ∧ Post c s u := by
   obtain ⟨_, hk, _⟩ := certificate c
-  obtain ⟨u, _, hu, _⟩ := run hk (ready h) (ready h) (inputs h h rfl rfl)
-  have mem : (finish c s u).vg.mem = u.vg.mem := by cases c <;> rfl
-  refine ⟨finish c s u, .block (execBlock_append_of (execBlock_append_of (enter h) hu.run)
-    (leave h hu.frame hu.mem)), finish_frame hu.frame, ?_, s, u, h, hu, rfl, rfl, by rw [mem]⟩
+  obtain ⟨u, _, hu, _⟩ := run hk (ready h) (ready h) (inputs c (s := s) (t := s) rfl rfl)
+  refine ⟨atSp u s.vg.sp, .block ?_, finish_frame hu.frame, ?_, s, u, h, hu, rfl, rfl, rfl⟩
+  · simpa only [leaks, List.nil_append, List.append_nil] using
+      execBlock_append_of (execBlock_append_of (enter c s) hu.run) (leave h hu.frame)
   intro b ho hs
-  rw [mem, hu.mem b ho, start_mem _ _ _ hs]
+  apply hu.mem b ho
   intro hb
   apply hs
-  exact Nat.le_trans hb (by cases c <;> simp [scratch, region, size, count, Curve.width])
+  exact Nat.le_trans hb (by cases c; simp [scratch, region, size, count, Curve.width])
 
 def Pub (s t : S) : Prop :=
   s.vg.gpr .x0 = t.vg.gpr .x0 ∧ s.vg.gpr .x1 = t.vg.gpr .x1 ∧
@@ -111,15 +105,11 @@ theorem correct (c : Curve) :
     rw [(rind.asm.exec_det xs ys).1, (rind.asm.exec_det xt yt).1]
     simp only [leaks, args, a, b, d, e]
   · intro k hk b hb hb'
-    cases c <;> cases k <;> simp [region, args, witness, Args.base, size, count, Curve.width,
+    cases c; cases k <;> simp [region, args, witness, Args.base, size, count, Curve.width,
       Region.Contains] at hk hb hb' <;> bv_omega
 
 theorem p256_correct :
     (∀ s, Pre .p256 s → ∃ t s', Exec I (program .p256) s t s' ∧ Post .p256 s s') ∧
     ConstantTime I (Pre .p256) Pub (program .p256) ∧ ∃ s, Pre .p256 s := correct .p256
-
-theorem p384_correct :
-    (∀ s, Pre .p384 s → ∃ t s', Exec I (program .p384) s t s' ∧ Post .p384 s s') ∧
-    ConstantTime I (Pre .p384) Pub (program .p384) ∧ ∃ s, Pre .p384 s := correct .p384
 
 end rind.aarch64.mix

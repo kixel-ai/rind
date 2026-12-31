@@ -22,6 +22,7 @@ algorithm, move it to a compatible provider before upgrading.
 | Reusing a digest or HMAC context after `finish()` or `sign()` | These calls consume the context. Use `finish_reset()` or `sign_reset()` for another message. |
 | ECDSA `PublicKey::new` or `from_spki` with a borrowed algorithm | Pass a `&'static VerificationAlgorithm`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`. |
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
+| `rsa::EncryptingKey::encrypt(message, label)` and `rsa::DecryptingKey::decrypt(ciphertext, label)` with a `&[u8]` label | Pass `rsa::OaepLabel::EMPTY` for `b""`, or `rsa::OaepLabel::new(label)`. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
 | HPKE `PrivateKey::from_scalar` and `to_scalar` | Use `from_bytes` and `to_bytes`. The latter returns `hpke::PrivateKeyBytes` (see [HPKE](#hpke)). |
 | Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
@@ -171,16 +172,17 @@ protocols with their own integrity protection need. ring has none.
 
 | aws-lc-rs | rind |
 |---|---|
-| `UnboundCipherKey::new(&AES_128, key)` and `EncryptingKey::ctr` or `DecryptingKey::ctr` | `AesCtr::new(&AES_128, key, 128)?`, whose last argument is how many of the counter block's rightmost bits count, as WebCrypto's `length` |
-| `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))`, `decrypt` | `apply_keystream(&iv, in_out)?`, with `iv` the `[u8; 16]` counter block |
-| `PaddedBlockEncryptingKey::cbc_pkcs7(key)` and `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))` | `AesCbcEncryptingKey::new(&AES_128, key)?` and `encrypt(CbcIv::assume_unpredictable(iv), in_out)?`, which refuses, as aws-lc-rs does, a buffer whose `extend` leaves `as_mut` short of whole blocks |
-| `PaddedBlockDecryptingKey::cbc_pkcs7(key)` and `decrypt(in_out, DecryptionContext::Iv128(iv))` | `AesCbcDecryptingKey::new(&AES_128, key)?` and `decrypt(&iv, in_out)?`, which clears `in_out` if the padding is malformed |
+| `UnboundCipherKey::new(&AES_128, key)` and `EncryptingKey::ctr` or `DecryptingKey::ctr` | `AesCtr::<Aes128, 128>::new(key)`, whose type argument fixes how many of the counter block's rightmost bits count |
+| `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))`, `decrypt` | `apply_keystream(CtrNonce::assume_unique_for_key(iv), in_out)?`, with `iv` the `[u8; 16]` counter block |
+| `PaddedBlockEncryptingKey::cbc_pkcs7(key)` and `less_safe_encrypt(in_out, EncryptionContext::Iv128(iv))` | `AesCbcEncryptingKey::<Aes128>::new(key)` and `encrypt(CbcIv::assume_unpredictable(iv), in_out)?`, which refuses, as aws-lc-rs does, a buffer whose `extend` leaves `as_mut` short of whole blocks |
+| `PaddedBlockDecryptingKey::cbc_pkcs7(key)` and `decrypt(in_out, DecryptionContext::Iv128(iv))` | `AesCbcDecryptingKey::<Aes128>::new(key)` and `decrypt(&iv, in_out)?`, which clears `in_out` if the padding is malformed |
 | `EncryptingKey::cbc`, `DecryptingKey::cbc`, unpadded | `encrypt_blocks(CbcIv::assume_unpredictable(iv), in_out)?` and `decrypt_blocks(&iv, in_out)?` on the keys above |
-| `AES_128`, `AES_192`, `AES_256` | the same |
+| `AES_128`, `AES_192`, `AES_256` | `Aes128`, `Aes192`, `Aes256` type markers |
 | `EncryptingKey::encrypt` and `PaddedBlockEncryptingKey::encrypt`, which pick a random IV | for CBC, `CbcIv::random()?`, read with `as_bytes` before encrypting; for CTR, pick the counter block with `rand::fill` |
-| `DES_EDE3_FOR_LEGACY_USE_ONLY` and the other DES, the ECB, CFB, and OFB modes, `StreamingEncryptingKey`, `StreamingDecryptingKey` | none; open an issue if needed |
-| none | `Aes::new(&alg, key)?.encrypt_block(block)`, one AES block |
-| none | `ChaCha20::new(&key).apply_keystream(nonce, counter, in_out)?` |
+| `DES_EDE3_FOR_LEGACY_USE_ONLY` and the other DES, ECB, CFB, and OFB modes | none; open an issue if needed |
+| none | `Aes::<Aes128>::new(key).encrypt_block(block)`, one AES block |
+| none | `ChaCha20::new(&key).apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, counter), in_out)?` |
+| `StreamingEncryptingKey` and `StreamingDecryptingKey` for CTR | `AesCtr::stream(CtrNonce::assume_unique_for_key(counter))` or `ChaCha20::stream(ChaChaNonce::assume_unique_for_key(nonce, counter))`, then repeated `apply_keystream` calls. Other streaming modes have no equivalent |
 
 ## agreement
 
@@ -395,7 +397,7 @@ encryption.
 | `PublicEncryptingKey::as_der()` | `EncryptingKey::to_spki()` |
 | `OAEP_SHA256_MGF1SHA256`, `OAEP_SHA384_MGF1SHA384`, `OAEP_SHA512_MGF1SHA512` | `OAEP_SHA256`, `OAEP_SHA384`, `OAEP_SHA512` |
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |
-| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop; `None` for the label is `b""` |
+| `encrypt(alg, m, &mut out, label)`, `decrypt(alg, c, &mut out, label)` | `encrypt(m, label)`, `decrypt(c, label)` with the key's algorithm, returning a `Ciphertext` or a `Plaintext`, which is wiped on drop. Use `OaepLabel::EMPTY` for `None` and `OaepLabel::new(bytes)` for `Some(bytes)`. |
 | `max_plaintext_size(alg)` | `max_message_len()` |
 | `key_size_bits()` | `EncryptingKey::modulus_bits()`, through `public_key()` on a `DecryptingKey` |
 | `key_size_bytes()`, `ciphertext_size()`, `min_output_size()` | `EncryptingKey::modulus().len()` |
@@ -470,17 +472,17 @@ CPU the target does.
 
 ## key_wrap
 
-ring has none. A KEK wraps in either mode, RFC 3394's AES-KW or RFC 5649's
-AES-KWP, which each call names.
+ring has none. A KEK fixes both its AES size and its mode, RFC 3394's AES-KW or
+RFC 5649's AES-KWP, in `AesKek<A, M>`.
 
 | aws-lc-rs | rind |
 |---|---|
-| `AesKek::new(&AES_128, key)?`, `AES_128`, `AES_256` | the same |
-| none | `AES_192` |
-| `KeyWrap::wrap(kek, key, output)?`, which consumes the key and takes any longer `output` | `kek.wrap_key(Mode::Kw, key, wrapped)?`, which borrows it and takes `wrapped` exactly 8 bytes longer than `key` |
-| `KeyWrap::unwrap(kek, wrapped, output)?` | `kek.unwrap_key(Mode::Kw, wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify |
-| `KeyWrapPadded::wrap_with_padding(kek, key, output)?`, which takes any `output` at least 15 bytes longer than `key` | `kek.wrap_key(Mode::Kwp, key, wrapped)?`, with `wrapped` exactly `key.len().next_multiple_of(8) + 8` bytes |
-| `KeyWrapPadded::unwrap_with_padding(kek, wrapped, output)?` | `kek.unwrap_key(Mode::Kwp, wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify; both modes return the key |
+| `AesKek::new(&AES_128, key)?`, `AES_128`, `AES_256` | `AesKek::<Aes128, Kw>::new(key)` and `AesKek::<Aes256, Kw>::new(key)` |
+| none | `Aes192` |
+| `KeyWrap::wrap(kek, key, output)?`, which consumes the key and takes any longer `output` | `AesKek::<Aes128, Kw>::new(kek).wrap_key(key, wrapped)?`, which borrows it and takes `wrapped` exactly 8 bytes longer than `key` |
+| `KeyWrap::unwrap(kek, wrapped, output)?` | `AesKek::<Aes128, Kw>::new(kek).unwrap_key(wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify |
+| `KeyWrapPadded::wrap_with_padding(kek, key, output)?`, which takes any `output` at least 15 bytes longer than `key` | `AesKek::<Aes128, Kwp>::new(kek).wrap_key(key, wrapped)?`, with `wrapped` exactly `key.len().next_multiple_of(8) + 8` bytes |
+| `KeyWrapPadded::unwrap_with_padding(kek, wrapped, output)?` | `AesKek::<Aes128, Kwp>::new(kek).unwrap_key(wrapped, key)?`, with `key` exactly 8 bytes shorter than `wrapped`, cleared if it fails to verify; the mode is fixed in the type |
 | `BlockCipherId`, `AesKek::block_cipher_id()` | none |
 
 ## Other modules

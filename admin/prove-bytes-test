@@ -125,14 +125,24 @@ class WrapperAbiTests(unittest.TestCase):
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
+class FlatS2nTests(unittest.TestCase):
+    def test_flat_byte_and_relocation_changes_are_rejected(self):
+        proof = [pb.Insn([0x90]), pb.Insn([0, 0, 0, 0], ("rel32", "table", 0))]
+        with patch.object(pb, "proven", return_value=proof):
+            with self.assertRaises(pb.Check):
+                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [pb.Insn([0x91]), proof[1]], set())
+            pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table"))], set())
+            with self.assertRaises(pb.Check):
+                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table+0x4"))], set())
+
+
 class ResultKeyTests(unittest.TestCase):
     """That each check's key covers what its result can depend on, and no more. The
     real modules compute the keys of a copy of the checkout, in which only the
     dev shells and the large source trees are stand-ins."""
 
     HOL = {"hol-light-x86_64", "hol-light-x86_64-unit"}
-    HOL_LIGHT = HOL | {"hol-light-armv7"}
-    ALL = HOL_LIGHT | {"cosim", "bytes", "lean"}
+    ALL = HOL | {"cosim", "bytes", "lean"}
 
     def setUp(self):
         self.work = scratch(self)
@@ -158,10 +168,10 @@ class ResultKeyTests(unittest.TestCase):
 
     def keys(self):
         with contextlib.chdir(self.work):
-            x86_64, armv7 = (hol_light.job(arch, Catalog(arch)) for arch in ("x86_64", "armv7"))
+            x86_64 = hol_light.job("x86_64", Catalog("x86_64"))
             return {
                 "hol-light-x86_64": x86_64.key("hol-light-x86_64"), "hol-light-x86_64-unit": x86_64.key("hol-light-x86_64-unit"),
-                "hol-light-armv7": armv7.key("hol-light-armv7"), "cosim": cosim.job().key("cosim"),
+                "cosim": cosim.job().key("cosim"),
                 "bytes": prove_bytes.job().key("bytes"), "lean": lean.job().key("lean", ["proofs/hol-light/objects.txt"]),
             }
 
@@ -182,15 +192,14 @@ class ResultKeyTests(unittest.TestCase):
         self.baseline = self.keys()
         for name, old, new, affected in [
             ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", self.HOL | {"bytes"}),
-            ("proofs/hol-light/objects.txt", "x25519_NEON", "changed", {"hol-light-armv7", "bytes"}),
             (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", self.HOL),
             (".github/workflows/prove.yml", "admin/prove bytes", "admin/prove changed", {"bytes"}),
             (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
             ("admin/prove", "", "edit", self.ALL),
             ("admin/vg-bytes", "", "edit", set()),
-            ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
+            ("admin/hol-axioms-aarch64.toml", "", "edit", {"bytes", "lean"}),
             ("admin/apple-bytes", "import argparse\n", "import argparse  # edit\n", {"bytes", "lean"}),
-            ("admin/verified.py", "", "# edit\n", self.HOL_LIGHT | {"bytes", "lean"}),
+            ("admin/verified.py", "", "# edit\n", self.HOL | {"bytes", "lean"}),
             ("admin/kernel-replay-fixtures/SorryFixture.lean", "", "edit", {"lean"}),
             # Of these files, `bytes` hashes only what it reads.
             ("ALGORITHMS.md", "", "edit", set()),
@@ -206,7 +215,7 @@ class ResultKeyTests(unittest.TestCase):
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
             ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
+            ("proofs/Rind/Aarch64/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:
             with self.subTest(name=name, old=old):
@@ -217,9 +226,9 @@ class ResultKeyTests(unittest.TestCase):
         affected = {
             **dict.fromkeys(("__init__", "__main__", "cli", "host", "keys"), self.ALL),
             "cargo": self.ALL,
-            "asm": self.HOL_LIGHT | {"cosim", "bytes", "lean"},
-            "hol": self.HOL_LIGHT | {"cosim", "bytes"},
-            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL_LIGHT),
+            "asm": self.HOL | {"cosim", "bytes", "lean"},
+            "hol": self.HOL | {"cosim", "bytes"},
+            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL),
             "cosim": {"cosim"},
             **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),
             **dict.fromkeys(("isa", "cache", "lake"), {"bytes", "lean"}),
@@ -1034,7 +1043,6 @@ class CallDescTests(unittest.TestCase):
 
     def test_aarch64_inline_table(self):
         check = self.table("aarch64")
-        check("p384_montjmixadd.rs", "p384")
         jacobian, affine = 'inout("x1") p1.as_ptr() => _,', 'inout("x2") p2.as_ptr() => _,'
         check("p256_montjmixadd.rs", "p256", refused=[
             ("p3: &mut [u64; 12]", "p3: &[u64; 12]"),
@@ -1167,9 +1175,13 @@ class CallDescTests(unittest.TestCase):
             ("diff as usize", "(diff >> 1) as usize"),
             ("options(pure, nomem, nostack)", "options(pure, readonly, nostack)"),
             ("options(pure, nomem, nostack)", "options(pure, nomem, nostack, preserves_flags)"),
+            # Kraken's rule for a block says that it uses no memory and keeps every vector register.
+            ("options(pure, nomem, nostack)", "options()"),
+            ("options(pure, nomem, nostack)", "options(pure, nomem)"),
+            ('in("rdx") b as u64,', 'in("rdx") b as u64,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16))),
         ], changed=[
             ('in("rdx") b as u64,\n            in("r8") (b >> 64) as u64,',
-             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
+             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, (BitVec.fromLEBytes (bytes b)).setWidth 64)"),
             ('in("r8") (b >> 64) as u64,', 'inout("r8") (b >> 64) as u64 => _,', "clobbers := [.r8, .rax, .rcx]"),
         ])
 
@@ -1386,7 +1398,7 @@ class VpaesKeyTests(unittest.TestCase):
             self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
 
     def test_its_module(self):
-        method = "    pub(crate) fn key_len(&self)"
+        method = "    pub(crate) fn ctr32(&self"
         for made in (
                 "fn zero() -> Self { Self { rd_key: [0; 60], rounds: 9 } }",
                 "fn zero() -> VpaesDecKey { unsafe { core::mem::zeroed() } }",

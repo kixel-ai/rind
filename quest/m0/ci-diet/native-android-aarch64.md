@@ -4,7 +4,7 @@
 
 `.github/workflows/build.yml`'s `aarch64-linux-android` leg runs natively on `ubuntu-24.04-arm` (using extracted `/system` libraries from the `Cross.toml` image inside a user namespace without QEMU), dropping `qemu-user-binfmt` from `build.yml`'s `android` job while keeping full AArch64 Android runtime coverage (`RIND_TEST_ARM_CRYPTO_EXT=1`).
 
-Non-goals: running 32-bit ARM (`armv7`, `armv7-linux-androideabi`, `arm-linux-androideabi`) runtime tests or using the Raspberry Pi runner (all 32-bit ARM targets become build-only in [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md)); removing `ct-qemu` instruction tracers exempted by [#2878](https://github.com/kixel-ai/rind/issues/2878).
+Non-goals: running 32-bit ARM (`armv7`, `armv7-linux-androideabi`, `arm-linux-androideabi`) runtime tests or using the Raspberry Pi runner (all 32-bit ARM targets are build-only since [kixel-ai/rind#3126](https://github.com/kixel-ai/rind/pull/3126)); removing `ct-qemu` instruction tracers exempted by [#2878](https://github.com/kixel-ai/rind/issues/2878).
 
 ## Plan
 
@@ -15,13 +15,9 @@ Implementation steps:
 1. **Build and run `aarch64-linux-android` natively on `ubuntu-24.04-arm`:**
    - Build `aarch64-linux-android` tests with `cross build --tests` on `ubuntu-latest` (or natively on `ubuntu-24.04-arm`) and extract `/system` (linker and shared libraries) from the `Cross.toml` Android image.
    - Run the test binaries natively on `ubuntu-24.04-arm` under bubblewrap in a user namespace (`.github/actions/userns`) with `/system` bound, passing `RIND_TEST_ARM_CRYPTO_EXT=1` and remapping `CARGO_MANIFEST_DIR` at runtime so vector tests find `thirdparty/`.
-   - Remove `qemu-user-binfmt` from `build.yml`'s `android` job (once [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) makes `armv7-linux-androideabi` and `arm-linux-androideabi` build-only).
+   - Remove `qemu-user-binfmt` from `build.yml`'s `android` job, which no 32-bit ARM target needs any more.
 2. **Verify:**
    - Dispatch `build.yml` on the branch and confirm `aarch64-linux-android` runs natively with no `qemu` process or binfmt handler and matching test counts, then update `docs/platforms.md` and `build.yml` comments.
-
-## Required
-
-- [Drop armv7 assembly, AArch32 HOL Light proofs, and 32-bit ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - moves 32-bit ARM (`armv7`, `armv7-linux-androideabi`, `arm-linux-androideabi`) to build-only so `qemu-user-binfmt` can leave `build.yml`'s `android` job
 
 ## Closes
 

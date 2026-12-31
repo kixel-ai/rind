@@ -220,7 +220,7 @@ theorem key_p256 {d : high.hpke.DhKem} {k : DhKey} {n pub ag} (key : Key d k n p
     (hd : d = constructors.p256 := by rfl) :
     n < n256 ∧ p256Key n k ∧ pub = p256PublicKey n ∧ ag = p256Agreement n := by
   cases key with
-  | p256 _ hn hk => exact ⟨hn, hk, rfl, rfl⟩
+  | p256 hn hk => exact ⟨hn, hk, rfl, rfl⟩
   | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
 
 theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : high.hpke.DhKem} {k : DhKey}
@@ -363,13 +363,13 @@ theorem p256_dh_off {sk : List U8} {b : List U8} (hn : beNat sk < n256) (hl : b.
     rind.haclHpke.dh .p256 (bv sk) (deserializePublicKey (suite .p256 kdf aead) (bv b)) = none :=
   p256_dh_err kdf aead hn hl h4 (e := .KeyRejected .NotOnCurve) (by simp [p256Agreement, h4, hl, hc])
 
-theorem decap_p256 (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256) (hv : RunsP256)
+theorem decap_p256 (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256)
     (k : DhKey) (sk : List U8) (hn : beNat sk < n256) (hk : p256Key (beNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 16)
     (b : Slice U8) (hl : b.length = 65) (h4 : b.val.head? = some 4#u8) :
     high.hpke.PrivateKey.decapsulate ⟨.Dh k constructors.p256, pk⟩ b ⦃ r =>
       Decapsulated pk.kem (rind.haclHpke.decap kemSha256 64 32 (suite .p256 kdf aead) (bv b.val) (bv sk)) r ⦄ := by
-  apply WP.spec_mono (constructors.decap_dh (d := constructors.p256) h held hr (.p256 hv hn hk) pk (by omega))
+  apply WP.spec_mono (constructors.decap_dh (d := constructors.p256) h held hr (.p256 hn hk) pk (by omega))
   rintro r ⟨p, hp, hres⟩
   have hp := p256_parsed hl h4 hp (beNat sk)
   cases p with
@@ -719,14 +719,14 @@ theorem sender_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 /-- `Recipient::new` for DHKEM(P-256, HKDF-SHA256) is `setupBaseR`. -/
 theorem recipient_p256 (ha : rustAead aead = some a) (h : Runs) (held : Held)
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
-    (hv : RunsP256) (k : DhKey) (sk : List U8) (hn : beNat sk < n256) (hkey : p256Key (beNat sk) k)
+    (k : DhKey) (sk : List U8) (hn : beNat sk < n256) (hkey : p256Key (beNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 16)
     (b : Slice U8) (hl : b.length = 65) (h4 : b.val.head? = some 4#u8)
     (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
     high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh k constructors.p256, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>
       RecipientSetup .p256 kdf aead holds (recipientOf .p256 kdf aead (bv b.val) (bv sk) (bv info.val)) r ⦄ :=
   recipient_of_decap ha hid (by rfl) hr hk info hi
-    (decap_p256 kdf aead h held hs hv k sk hn hkey pk hid b hl h4)
+    (decap_p256 kdf aead h held hs k sk hn hkey pk hid b hl h4)
 
 /-- `Recipient::new` for DHKEM(X25519, HKDF-SHA256) is `setupBaseR`. -/
 theorem recipient_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}

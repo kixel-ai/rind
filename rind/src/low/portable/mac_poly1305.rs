@@ -17,8 +17,8 @@
 // mask selects, into a branch on the tag where the CPU has no conditional move,
 // as s390x and 32-bit PowerPC have none: libcrux-hacl-rs 0.0.7 keeps its copies
 // out of line, which still branches on 32-bit PowerPC. See UPSTREAM.md,
-// "HACL\*'s Poly1305 finish selects with no value barrier". `proofs/`
-// translates this module and proves it against RFC 8439.
+// "HACL\*'s Poly1305 finish selects with no value barrier". No Lean
+// proof covers this copy: see ALGORITHMS.md.
 
 #![allow(
     non_snake_case,

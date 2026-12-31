@@ -134,7 +134,7 @@ COVERED = {
     "rsa::(DecryptingKey|EncryptingKey|Plaintext)|rsa::OAEP_SHA(256|384|512)|rsa::legacy::OAEP_SHA1": ("RSA-OAEP decryption",),
     "rsa::verify::(PKCS1|PSS)_SHA(256|384|512)|rsa::verify::PSS_SHA(256|384|512)_ANY_SALT": ("RSA verification",),
     "rsa::verify::legacy::(PKCS1_1024_SHA1|PKCS1_1024_SHA256|PKCS1_1024_SHA512|PKCS1_3072_SHA384|PKCS1_SHA1)": ("RSA verification",),
-    "rsa::(Ciphertext|KeySize|OaepAlgorithm|PssSaltLength|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
+    "rsa::(Ciphertext|KeySize|OaepAlgorithm|OaepLabel|PssSaltLength|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)": (NO_SECRET,),
     "rsa::PublicKey": ("RSA verification",),
     "ecdsa::(KeyPair|Scalar)": ("ECDSA signing", "Key encodings"),
     "ecdsa::sign::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)": ("ECDSA signing",),
@@ -164,12 +164,13 @@ COVERED = {
     "aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)": (NO_SECRET,),
     "aead::quic::HeaderProtectionKey": ("QUIC header protection",),
     "aead::quic::(QuicAlgorithm|SAMPLE_LEN)": (NO_SECRET,),
-    "cipher::(Aes|AesCtr)": ("AES block",),
+    "cipher::(Aes|AesCtr|AesCtrStream)": ("AES block",),
     "cipher::(AesCbcDecryptingKey|AesCbcEncryptingKey)": ("AES-CBC",),
-    "cipher::ChaCha20": ("ChaCha20",),
+    "cipher::(ChaCha20|ChaCha20Stream)": ("ChaCha20",),
     "key_wrap::AesKek": ("AES key wrap",),
-    # The key sizes the AES modes take, which run nothing themselves.
-    "cipher::(Algorithm|CbcIv)|key_wrap::Mode|(cipher|key_wrap)::AES_(128|192|256)": (NO_SECRET,),
+    # Nonces, which are public, and the markers of an AES key size or a wrapping
+    # mode, which run nothing themselves.
+    "cipher::(Algorithm|CbcIv|ChaChaNonce|CtrNonce)|key_wrap::(Kw|Kwp|Mode)|(cipher|key_wrap)::Aes(128|192|256)": (NO_SECRET,),
     "high/agreement": ("X25519", ECDH),
     "high/(asn1|asn1/der|asn1/oid|asn1/pkix|pkcs8|sec1)": ("Key encodings",),
     "high/(curve|ecdsa|signature/ecdsa)": ("ECDSA signing", ECDH),

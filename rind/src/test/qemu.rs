@@ -25,38 +25,42 @@ const MESSAGE: usize = 75;
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_aes() {
     use crate::cipher::*;
-    use crate::key_wrap::{AesKek, Mode};
+    use crate::key_wrap::{AesKek, Kw, Kwp};
 
     let s = bytes::<600>();
 
-    for (algorithm, key_len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        let key = &s[..key_len];
+    fn one<A: Algorithm>(key: &A::KeyBytes, s: &[u8; 600]) {
         traced(|| {
             let mut block: [u8; 16] = s[..16].try_into().unwrap();
-            Aes::new(algorithm, key).unwrap().encrypt_block(&mut block);
-            let ctr = AesCtr::new(algorithm, key, 32).unwrap();
-            ctr.apply_keystream(&[3; 16], &mut s[..MESSAGE].to_vec())
-                .unwrap();
+            Aes::<A>::new(key).encrypt_block(&mut block);
+            let ctr = AesCtr::<A, 32>::new(key);
+            ctr.apply_keystream(
+                CtrNonce::assume_unique_for_key([3; 16]),
+                &mut s[..MESSAGE].to_vec(),
+            )
+            .unwrap();
 
             let mut msg = s[..MESSAGE].to_vec();
             let iv = CbcIv::assume_unpredictable([3; 16]);
-            let encrypting = AesCbcEncryptingKey::new(algorithm, key).unwrap();
+            let encrypting = AesCbcEncryptingKey::<A>::new(key);
             encrypting.encrypt(iv, &mut msg).unwrap();
-            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
+            let decrypting = AesCbcDecryptingKey::<A>::new(key);
             black_box(decrypting.decrypt(&[3; 16], &mut msg).is_ok());
 
-            let kek = AesKek::new(algorithm, key).unwrap();
+            let kek = AesKek::<A, Kw>::new(key);
             let (mut wrapped, mut unwrapped) = ([0; 40], [0; 32]);
-            kek.wrap_key(Mode::Kw, &s[..32], &mut wrapped).unwrap();
-            black_box(kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).is_ok());
-            // The key buffer is 8 bytes shorter than the wrapped key, as
-            // unwrapping requires, so the unwrap runs rather than refusing
-            // the length.
+            kek.wrap_key(&s[..32], &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
+            let kek = AesKek::<A, Kwp>::new(key);
             let (mut wrapped, mut unwrapped) = ([0; 32], [0; 24]);
-            kek.wrap_key(Mode::Kwp, &s[..20], &mut wrapped).unwrap();
-            black_box(kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).is_ok());
+            kek.wrap_key(&s[..20], &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
         });
     }
+
+    one::<Aes128>(&s[..16].try_into().unwrap(), &s);
+    one::<Aes192>(&s[..24].try_into().unwrap(), &s);
+    one::<Aes256>(&s[..32].try_into().unwrap(), &s);
 }
 
 // `aes_nohw` and `ghash_nohw`, sealing and opening.
@@ -104,8 +108,11 @@ pub(crate) fn ct_qemu_chacha20_poly1305() {
 
     traced(|| {
         let key = crate::cipher::ChaCha20::new(&s[..32].try_into().unwrap());
-        key.apply_keystream(&[2; 12], 3, &mut s[..512 + MESSAGE].to_vec())
-            .unwrap();
+        key.apply_keystream(
+            crate::cipher::ChaChaNonce::assume_unique_for_key([2; 12], 3),
+            &mut s[..512 + MESSAGE].to_vec(),
+        )
+        .unwrap();
 
         seal_and_open(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
@@ -367,7 +374,7 @@ fn flipped(mac: &[u8]) -> Vec<u8> {
 pub(crate) fn ct_qemu_failures() {
     use crate::aead::*;
     use crate::cipher::{self, AesCbcDecryptingKey};
-    use crate::key_wrap::{AesKek, Mode};
+    use crate::key_wrap::{AesKek, Kw, Kwp};
     use crate::{hmac, pbkdf2};
 
     let s = bytes::<600>();
@@ -385,37 +392,41 @@ pub(crate) fn ct_qemu_failures() {
     refuse(&Key::<Aes256Gcm>::new(&start(&s)), &s);
     refuse(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
-    for (algorithm, len) in [
-        (&cipher::AES_128, 16),
-        (&cipher::AES_192, 24),
-        (&cipher::AES_256, 32),
-    ] {
-        let key = &s[..len];
+    for (key, mode) in [(&s[..16], 0u8), (&s[..24], 1u8), (&s[..32], 2u8)] {
         // One block, under a zero IV.
         let mut bad = match extreme() {
             true => [0; 16],
             false => [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 5, 5, 6, 5, 5],
         };
-        cipher::Aes::new(algorithm, key)
-            .unwrap()
-            .encrypt_block(&mut bad);
-        traced(|| {
-            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
-            assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
-        });
-
-        let kek = AesKek::new(algorithm, key).unwrap();
-        for (mode, other) in [(Mode::Kw, Mode::Kwp), (Mode::Kwp, Mode::Kw)] {
-            let (mut crossed, mut tampered) = ([0; 32], [0; 32]);
-            kek.wrap_key(other, &s[..24], &mut crossed).unwrap();
-            kek.wrap_key(mode, &s[..24], &mut tampered).unwrap();
-            tampered[16] ^= 1;
-            let wrapped = match extreme() {
-                true => crossed,
-                false => tampered,
-            };
-            let mut unwrapped = [0; 24];
-            traced(|| assert!(kek.unwrap_key(mode, &wrapped, &mut unwrapped).is_err()));
+        macro_rules! typed {
+            ($a:ty, $key:expr) => {{
+                let key = $key;
+                cipher::Aes::<$a>::new(key).encrypt_block(&mut bad);
+                traced(|| {
+                    let decrypting = AesCbcDecryptingKey::<$a>::new(key);
+                    assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
+                });
+                let kw = AesKek::<$a, Kw>::new(key);
+                let kwp = AesKek::<$a, Kwp>::new(key);
+                let (mut kw_wrapped, mut kwp_wrapped) = ([0; 32], [0; 32]);
+                kw.wrap_key(&s[..24], &mut kw_wrapped).unwrap();
+                kwp.wrap_key(&s[..24], &mut kwp_wrapped).unwrap();
+                let mut kw_tampered = kw_wrapped;
+                kw_tampered[16] ^= 1;
+                let mut kwp_tampered = kwp_wrapped;
+                kwp_tampered[16] ^= 1;
+                let kw_input = if extreme() { kwp_wrapped } else { kw_tampered };
+                let kwp_input = if extreme() { kw_wrapped } else { kwp_tampered };
+                let mut unwrapped = [0; 24];
+                traced(|| assert!(kw.unwrap_key(&kw_input, &mut unwrapped).is_err()));
+                let mut unwrapped = [0; 24];
+                traced(|| assert!(kwp.unwrap_key(&kwp_input, &mut unwrapped).is_err()));
+            }};
+        }
+        match mode {
+            0 => typed!(cipher::Aes128, key[..16].try_into().unwrap()),
+            1 => typed!(cipher::Aes192, key[..24].try_into().unwrap()),
+            _ => typed!(cipher::Aes256, key[..32].try_into().unwrap()),
         }
     }
 

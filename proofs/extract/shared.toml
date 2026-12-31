@@ -108,7 +108,7 @@ triple = "x86_64-unknown-linux-gnu"
 # (`xwing` below), over ML-KEM's; its combiner, ciphertext split, and the X25519
 # key wrappers it calls are in the target's own translation.
 
-# The SHA-3 sponge, which x86_64, aarch64, armv7, and the portable backend
+# The SHA-3 sponge, which x86_64, aarch64, and the portable backend
 # translate; the MCU pass leaves it opaque.
 [groups.sha3]
 args = [
@@ -129,7 +129,10 @@ args = [
 # family's APIs.
 [groups.portable_chacha20]
 args = [
+    "--include crate::mid::util",
     "--start-from crate::mid::chacha20::ChaCha20::new",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
     "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
     "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
     "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
@@ -176,7 +179,7 @@ args = [
 # Ed25519 from `high::signature::ed25519`'s key pair and public key, which
 # call no function pointer, which every target with a proof of its curve
 # arithmetic translates: s2n-bignum's on x86_64 and aarch64, and
-# fiat-crypto's on armv7 and the portable backend.
+# fiat-crypto's on the portable backend.
 [groups.ed25519]
 args = [
     "--start-from crate::high::signature::ed25519::KeyPair::from_pkcs8",
@@ -284,7 +287,7 @@ args = [
     "--start-from crate::high::asn1::OctetString::as_octets",
 ]
 
-# X25519 and Ed25519 share a family on x86_64, aarch64 and armv7.
+# X25519 and Ed25519 share a family on x86_64 and aarch64.
 [groups.curve25519]
 args = [
     "--include crate::high::ed25519",
@@ -314,7 +317,7 @@ args = [
 ]
 
 # The generic ECDSA entry points and their P-256 implementation, shared
-# by both assembly targets and armv7.
+# by both assembly targets.
 [groups.ecdsa_p256]
 args = [
     "--include crate::high::ecdsa",
@@ -520,7 +523,7 @@ args = [
     "--include crate::mid::x25519::SharedSecret",
 ]
 
-# Where no assembly runs, the portable backend and armv7, both VG probes
+# Where no assembly runs, on the portable backend, both VG probes
 # return None. Translate the empty tokens and their methods with the
 # polynomial arithmetic, without an assembly boundary.
 [groups.generic_mlkem]
@@ -543,7 +546,7 @@ args = [
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
-# them, `reduce` and `nttunpack`. On x86_64, armv7, and Portable, `low::generic::mldsa_poly`'s
+# them, `reduce` and `nttunpack`. On x86_64 and Portable, `low::generic::mldsa_poly`'s
 # routines, x86_64's for CPUs without AVX2, are translated too, and proven in
 # `Rind/X86_64/MlDsaPortable{,Ntt}.lean`. On
 # aarch64 the portable multiply-accumulate, which its dispatch reaches for no
@@ -596,7 +599,7 @@ args = [
     "--opaque crate::low::ct::opaque_u64",
 ]
 
-# Where no assembly runs, the portable backend and armv7, the target's own
+# Where no assembly runs, on the portable backend, the target's own
 # translation reaches neither of these.
 [groups.generic_mldsa]
 args = [
@@ -710,6 +713,7 @@ args = [
 # QUIC and AEAD dispatch call both families. Only AES needs cipher::Algorithm.
 [groups.aes]
 args = [
+    "--include crate::mid::util",
     "--include crate::cipher",
     "--include crate::mid::aes",
     "--include crate::low::ct",
@@ -724,6 +728,8 @@ args = [
     "--start-from crate::mid::aes::Aes::encrypt_block",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",
@@ -745,6 +751,7 @@ args = [
 
 [groups.chacha20]
 args = [
+    "--include crate::mid::util",
     "--include crate::low::generic::blockwise",
     "--include crate::mid::chacha20",
     "--include crate::mid::chacha20poly1305",
@@ -752,6 +759,8 @@ args = [
     "--include crate::low::generic::chacha20",
     "--start-from crate::mid::chacha20::ChaCha20::new",
     "--start-from crate::mid::chacha20::ChaCha20::apply_keystream",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
     "aad_parts",
     "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
     "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
@@ -769,6 +778,7 @@ args = [
 # backends prove them, and the others translate them for `Sealer`'s model.
 [groups.chacha20_sealer]
 args = [
+    "--include crate::mid::util",
     "--start-from crate::mid::chacha20poly1305::State::new",
     "--start-from crate::mid::chacha20poly1305::State::update",
     "--start-from crate::mid::chacha20poly1305::State::finish",
@@ -777,6 +787,8 @@ args = [
 [groups.symmetric]
 args = [
     "--include crate::aead",
+    # QUIC's header keys name the AES markers, whose impls read this.
+    "--include crate::cipher::_::KEY_LEN",
     "--include crate::low::generic::zeroise::ZeroableBorrow",
     "--include crate::low::generic::zeroise::_::new",
     "--include crate::low::generic::zeroise::_::get",
@@ -815,7 +827,7 @@ args = [
     "--start-from crate::aead::quic::_::mask",
 ]
 
-# Only the assembly targets and armv7 model AEAD key derivation.
+# Only the assembly targets model AEAD key derivation.
 # Reading each AEAD's key length lets their impls match `Symmetric`'s, which
 # `normalize.family` takes in their place.
 [groups.aead_key_from]
@@ -901,15 +913,14 @@ args = [
     "--start-from crate::high::hpke::Exporter::recipient",
 ]
 
-# Private key serialization, whose scalar encoders armv7 leaves opaque.
+# Private key serialization.
 [groups.setup_bytes]
 args = [
     "--start-from crate::high::hpke::PrivateKey::to_bytes",
     "--start-from {impl core::convert::AsRef for crate::high::hpke::PrivateKeyBytes}",
 ]
 
-# The keys of `low::portable::aes`, over the bitsliced AES, which armv7 without
-# NEON runs too.
+# The keys of `low::portable::aes`, over the bitsliced AES.
 [groups.portable_aes]
 args = [
     "--include crate::low::portable::aes",
@@ -943,6 +954,8 @@ args = [
     "--start-from crate::mid::aes::Aes::header_protection_mask",
     "--start-from crate::mid::aes::AesCtr::new",
     "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
     "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",

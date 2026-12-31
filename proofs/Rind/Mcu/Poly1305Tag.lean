@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
+open rind.poly1305 (Limbs)
 
 /-- One word of the pad addition, with its carry out. -/
 def sumWord (w s c : BitVec 32) : BitVec 32 × BitVec 32 :=

@@ -63,15 +63,6 @@ impl AesKey {
             Self::Nohw(key) => key.encrypt_block(block),
         }
     }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        match self {
-            Self::Hw(key) => key.key_len(),
-            Self::Vpaes(key) => key.key_len(),
-            Self::Nohw(key) => key.key_len(),
-        }
-    }
 }
 
 impl Drop for AesKey {
@@ -697,18 +688,6 @@ fn hw_decrypt_block<const N: usize>(round_keys: &[[u8; 16]; N], block_inout: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn key_len() {
-        for key in [&[0u8; 16][..], &[0u8; 24], &[0u8; 32]] {
-            assert_eq!(AesKey::new(key).key_len(), key.len());
-            if let Some(token) = HaveSsse3::check() {
-                let vpaes = AesKey::Vpaes(VpaesKey::new(key, token));
-                assert_eq!(vpaes.key_len(), key.len());
-            }
-            assert_eq!(AesKey::Nohw(NohwKey::new(key)).key_len(), key.len());
-        }
-    }
 
     #[test]
     fn test_block_128() {

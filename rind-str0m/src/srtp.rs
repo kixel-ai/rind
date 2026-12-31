@@ -1,7 +1,7 @@
 use std::fmt;
 
 use rind::aead::{Aes128Gcm, Aes256Gcm, Algorithm, Key, Nonce, Tag};
-use rind::cipher::{self, Aes, AesCtr};
+use rind::cipher::{Aes, Aes128, Aes256, AesCtr, CtrNonce};
 use str0m::crypto::{
     AeadAes128GcmCipher, AeadAes256GcmCipher, Aes128CmSha1_80Cipher, CryptoError, SrtpProvider,
     SupportedAeadAes128Gcm, SupportedAeadAes256Gcm, SupportedAes128CmSha1_80,
@@ -32,7 +32,7 @@ impl SrtpProvider for RindSrtp {
     /// Panics unless `key` is 16 bytes, `input` 16, and `output` at least 16:
     /// the trait returns `()`, so there is no error to report.
     fn srtp_aes_128_ecb_round(&self, key: &[u8], input: &[u8], output: &mut [u8]) {
-        ecb_round(&cipher::AES_128, key, input, output);
+        ecb_round_128(key, input, output);
     }
 
     /// Encrypts one SRTP key derivation block.
@@ -40,27 +40,31 @@ impl SrtpProvider for RindSrtp {
     /// Panics unless `key` is 32 bytes, `input` 16, and `output` at least 16:
     /// the trait returns `()`, so there is no error to report.
     fn srtp_aes_256_ecb_round(&self, key: &[u8], input: &[u8], output: &mut [u8]) {
-        ecb_round(&cipher::AES_256, key, input, output);
+        ecb_round_256(key, input, output);
     }
 }
 
 // str0m sizes these from fixed arrays, never from a packet, so a mismatch is a
 // str0m bug worth a panic.
-fn ecb_round(algorithm: &'static cipher::Algorithm, key: &[u8], input: &[u8], output: &mut [u8]) {
-    let aes = Aes::new(algorithm, key).expect("SRTP master key length");
+fn ecb_round_128(key: &[u8], input: &[u8], output: &mut [u8]) {
+    let key: &[u8; 16] = key.try_into().expect("SRTP master key length");
+    ecb_round_impl(Aes::<Aes128>::new(key), input, output)
+}
+fn ecb_round_256(key: &[u8], input: &[u8], output: &mut [u8]) {
+    let key: &[u8; 32] = key.try_into().expect("SRTP master key length");
+    ecb_round_impl(Aes::<Aes256>::new(key), input, output)
+}
+fn ecb_round_impl<A: rind::cipher::Algorithm>(aes: Aes<A>, input: &[u8], output: &mut [u8]) {
     let mut block: [u8; 16] = input.try_into().expect("SRTP key derivation block");
     aes.encrypt_block(&mut block);
     *output
         .first_chunk_mut::<16>()
         .expect("SRTP key derivation output") = block;
 }
-
 impl SupportedAes128CmSha1_80 for RindSrtp {
     fn create_cipher(&self, key: [u8; 16], _encrypt: bool) -> Box<dyn Aes128CmSha1_80Cipher> {
         // RFC 3711 counts over the whole block, IV + i mod 2^128, as aws-lc-rs does.
-        Box::new(Cm(AesCtr::new(&cipher::AES_128, &key, 128).expect(
-            "a 16-byte key is AES-128's, and 128 counter bits are valid",
-        )))
+        Box::new(Cm(AesCtr::<Aes128, 128>::new(&key)))
     }
 }
 
@@ -77,7 +81,34 @@ impl SupportedAeadAes256Gcm for RindSrtp {
 }
 
 /// AES counter mode, keyed for one SRTP or SRTCP direction.
-struct Cm(AesCtr);
+struct Cm(AesCtr<Aes128, 128>);
+
+fn apply_ctr_wrapping(
+    key: &AesCtr<Aes128, 128>,
+    iv: [u8; 16],
+    in_out: &mut [u8],
+) -> Result<(), CryptoError> {
+    let counter = u128::from_be_bytes(iv);
+    let blocks = in_out.len().div_ceil(16) as u128;
+    if blocks.saturating_sub(1) <= u128::MAX.saturating_sub(counter) {
+        return key
+            .apply_keystream(CtrNonce::assume_unique_for_key(iv), in_out)
+            .map_err(|e| CryptoError::Other(format!("AES-CM failed: {e:?}")));
+    }
+
+    let available = counter.wrapping_neg();
+    let first_len = in_out
+        .len()
+        .min(usize::try_from(available.saturating_mul(16)).unwrap_or(usize::MAX));
+    let (first, rest) = in_out.split_at_mut(first_len);
+    key.apply_keystream(CtrNonce::assume_unique_for_key(iv), first)
+        .map_err(|e| CryptoError::Other(format!("AES-CM failed: {e:?}")))?;
+    if !rest.is_empty() {
+        key.apply_keystream(CtrNonce::assume_unique_for_key([0; 16]), rest)
+            .map_err(|e| CryptoError::Other(format!("AES-CM failed: {e:?}")))?;
+    }
+    Ok(())
+}
 
 impl fmt::Debug for Cm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -91,9 +122,7 @@ impl Cm {
             .get_mut(..input.len())
             .ok_or_else(|| CryptoError::Other("AES-CM output too short".into()))?;
         output.copy_from_slice(input);
-        self.0
-            .apply_keystream(iv, output)
-            .map_err(|e| CryptoError::Other(format!("AES-CM failed: {e:?}")))
+        apply_ctr_wrapping(&self.0, *iv, output)
     }
 }
 

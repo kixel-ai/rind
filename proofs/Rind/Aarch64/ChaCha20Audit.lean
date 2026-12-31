@@ -15,13 +15,13 @@ ordinary proofs take as `StreamRuns`. -/
 the block counter, and the nonce, if the counter covers it before it wraps;
 otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
-  chacha20_apply_keystream_of_runs streamRuns h k nonce counter inout
+  chacha20_apply_keystream_of_runs streamRuns h k nonce inout
 
 /-- The public API, from key expansion through any partition and consuming
 finish, computes RFC 8439's ciphertext and tag on the accepted pieces. Parts of
@@ -40,7 +40,7 @@ private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private abbrev nonce : aead.Nonce := Array.repeat 12#usize 0#u8
 
 theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
-  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, Array.repeat 12#usize 0#u8, 0#u32, bytes 0#usize, trivial⟩
+  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 12#usize 0#u8, 0#u32⟩, bytes 0#usize, trivial⟩
 
 theorem chachaSealer (h : RunsCipher) : hypotheses_of% chacha20_poly1305_sealer :=
   ⟨h, Array.repeat 32#usize 0#u8, nonce, (Array.repeat 2#usize (bytes 13#usize)).to_slice, [bytes 1#usize, bytes 1152#usize], trivial⟩

@@ -20,10 +20,9 @@ target's `seal` or `open` dispatch computes RFC 8439's AEAD for a message that
 long. Each target's `ChaCha20Poly1305` proves them where a proof covers the one
 pass. A target whose dispatch also runs the separate passes proves those in
 `ChaCha20Poly1305Separate`. For more parts, it is `mid::chacha20poly1305`'s
-separate passes, which `ChaChaSealer` proves. Armv7's routines need the bytes
-they take to fit one 32-bit address space, which its copies state. `admin/prove` writes the aarch64
-copy of this file from the x86_64 one, as it does the other proofs both targets
-share.
+separate passes, which `ChaChaSealer` proves. `admin/prove` writes the aarch64
+and MCU copies of this file from the x86_64 one, as it does the other proofs the
+targets share.
 -/
 
 namespace rind.x86_64
@@ -35,9 +34,9 @@ open rind.x86_64.symmetric rind.x86_64.chacha20
 target's dispatch for one part or none, and separate passes for more. -/
 structure SealsAad (aad : Slice (Slice U8)) (len : Nat) : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
-  one : aad.val.length ≤ 1 → /- armv7: (joined aad).length + len + 200 ≤ 2 ^ 32 → -/
+  one : aad.val.length ≤ 1 →
     ∀ s : Slice U8, s.val = joined aad → Seals s len
-  parts : 1 < aad.val.length → /- armv7: len < 2 ^ 32 → -/
+  parts : 1 < aad.val.length →
     ∀ (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize)
       (inout : Slice U8) (tag : Std.Array U8 16#usize), inout.length = len →
     mid.chacha20poly1305.seal_parts g nonce aad inout tag ⦃ CipherSeals (TooLong aad len)
@@ -46,9 +45,9 @@ structure SealsAad (aad : Slice (Slice U8)) (len : Nat) : Prop where
 /-- What `open` runs, as `SealsAad` states for `seal`. -/
 structure OpensAad (aad : Slice (Slice U8)) (len : Nat) : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
-  one : aad.val.length ≤ 1 → /- armv7: (joined aad).length + len + 200 ≤ 2 ^ 32 → -/
+  one : aad.val.length ≤ 1 →
     ∀ s : Slice U8, s.val = joined aad → Opens s len
-  parts : 1 < aad.val.length → /- armv7: len < 2 ^ 32 → -/
+  parts : 1 < aad.val.length →
     ∀ (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize)
       (inout : Slice U8) (tag : Std.Array U8 16#usize), inout.length = len →
     mid.chacha20poly1305.open_parts g nonce aad inout tag ⦃ CipherOpens (TooLong aad len)
@@ -57,13 +56,13 @@ structure OpensAad (aad : Slice (Slice U8)) (len : Nat) : Prop where
 /-- One part of associated data needs only what its bytes do. -/
 theorem seals_one {s : Slice U8} {len : Nat} (h : Seals s len) {aad : Slice (Slice U8)} (ha : aad.val = [s]) :
     SealsAad aad len :=
-  ⟨h.1, fun _ /- armv7: _ -/ t ht => by rwa [show t = s from (Slice.eq_iff t s).2 (ht.trans (joined_one s aad ha))],
+  ⟨h.1, fun _ t ht => by rwa [show t = s from (Slice.eq_iff t s).2 (ht.trans (joined_one s aad ha))],
     fun hl => absurd hl (by simp [ha])⟩
 
 /-- `OpensAad`, as `seals_one`. -/
 theorem opens_one {s : Slice U8} {len : Nat} (h : Opens s len) {aad : Slice (Slice U8)} (ha : aad.val = [s]) :
     OpensAad aad len :=
-  ⟨h.1, fun _ /- armv7: _ -/ t ht => by rwa [show t = s from (Slice.eq_iff t s).2 (ht.trans (joined_one s aad ha))],
+  ⟨h.1, fun _ t ht => by rwa [show t = s from (Slice.eq_iff t s).2 (ht.trans (joined_one s aad ha))],
     fun hl => absurd hl (by simp [ha])⟩
 
 /-- One part is one of the caller's slices, or none. -/
@@ -87,16 +86,16 @@ ciphertext in place and the tag are RFC 8439's. -/
 theorem chacha20_poly1305_cipher_seal (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize)
     (aad : Slice (Slice U8)) (inout : Slice U8) (tag : Std.Array U8 16#usize) (h : SealsAad aad inout.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : inout.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + inout.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     mid.chacha20poly1305.ChaCha20Poly1305.seal g nonce aad inout tag ⦃ CipherSeals (TooLong aad inout.length)
       (chacha20poly1305.seal (bvs g.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val)) inout ⦄ := by
   unfold mid.chacha20poly1305.ChaCha20Poly1305.seal
   apply WP.spec_bind (sole_spec aad)
   rintro (_ | s) ⟨hnone, hsome⟩
-  · exact h.parts (hnone rfl) /- armv7: hfit.1 -/ g nonce inout tag rfl
+  · exact h.parts (hnone rfl) g nonce inout tag rfl
   · obtain ⟨hs, hl⟩ := hsome s rfl
     obtain ⟨hs63, hR⟩ := one_part had hs hl
-    apply WP.spec_mono (chacha20_poly1305_encrypt_spec g nonce s inout tag (h.one hl /- armv7: (hfit.2 hl) -/ s hs) hs63)
+    apply WP.spec_mono (chacha20_poly1305_encrypt_spec g nonce s inout tag (h.one hl s hs) hs63)
     intro r hr
     rw [hs] at hr
     unfold CipherSeals
@@ -109,16 +108,16 @@ succeeds exactly when RFC 8439's tag is `tag`, or leaves zeros. -/
 theorem chacha20_poly1305_cipher_open (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize)
     (aad : Slice (Slice U8)) (inout : Slice U8) (tag : Std.Array U8 16#usize) (h : OpensAad aad inout.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : inout.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + inout.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     mid.chacha20poly1305.ChaCha20Poly1305.open g nonce aad inout tag ⦃ CipherOpens (TooLong aad inout.length)
       (chacha20poly1305.open (bvs g.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val) (bvs tag.val)) inout ⦄ := by
   unfold mid.chacha20poly1305.ChaCha20Poly1305.open
   apply WP.spec_bind (sole_spec aad)
   rintro (_ | s) ⟨hnone, hsome⟩
-  · exact h.parts (hnone rfl) /- armv7: hfit.1 -/ g nonce inout tag rfl
+  · exact h.parts (hnone rfl) g nonce inout tag rfl
   · obtain ⟨hs, hl⟩ := hsome s rfl
     obtain ⟨hs63, hR⟩ := one_part had hs hl
-    apply WP.spec_mono (chacha20_poly1305_decrypt_spec g nonce s inout tag (h.one hl /- armv7: (hfit.2 hl) -/ s hs) hs63)
+    apply WP.spec_mono (chacha20_poly1305_decrypt_spec g nonce s inout tag (h.one hl s hs) hs63)
     intro r hr
     rw [hs] at hr
     unfold CipherOpens
@@ -171,7 +170,7 @@ otherwise the ciphertext in place and the tag are RFC 8439's. -/
 theorem chacha20_poly1305_seal (key : List (BitVec 8)) (k : ChaChaKey)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
     (h : SealsAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     aead.Key.seal_in_place_separate_tag ChaCha k nonce aad in_out ⦃ r =>
       if TooLong aad in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
@@ -179,7 +178,7 @@ theorem chacha20_poly1305_seal (key : List (BitVec 8)) (k : ChaChaKey)
           (bvs r.2.val, bvs tag.val) =
             chacha20poly1305.seal key (bvs nonce.val) (bvs (joined aad)) (bvs in_out.val) ⦄ := by
   obtain rfl := hk
-  exact key_seal ChaCha k nonce aad in_out (chacha20_poly1305_cipher_seal k nonce aad in_out _ h had /- armv7: hfit -/)
+  exact key_seal ChaCha k nonce aad in_out (chacha20_poly1305_cipher_seal k nonce aad in_out _ h had)
 
 /-- Sealing through any buffer `InOut`: past the limits it refuses before the
 buffer grows. Otherwise the buffer grows by the tag's 16 bytes, and a buffer
@@ -192,7 +191,6 @@ theorem chacha20_poly1305_seal_append_tag (key : List (BitVec 8)) (k : ChaChaKey
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back)) (h : SealsAad aad view.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : view.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + view.length + 200 ≤ 2 ^ 32)) -/
     (Q : Slice U8 → (Slice U8 → InOut) → Prop)
     (hgrow : ∀ zeros : Slice U8, zeros.val = List.replicate 16 0#u8 →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back view) zeros ⦃ g =>
@@ -210,8 +208,8 @@ theorem chacha20_poly1305_seal_append_tag (key : List (BitVec 8)) (k : ChaChaKey
     k nonce aad AsMutInst ExtendInst in_out view back hview
     (by rw [← Slice.len_val]; exact check_lengths_spec aad view.len)
     (fun m hm => by
-      rw [← hm] at h /- armv7: hfit -/ ⊢
-      exact chacha20_poly1305_cipher_seal k nonce aad m _ h had /- armv7: hfit -/) Q hgrow
+      rw [← hm] at h ⊢
+      exact chacha20_poly1305_cipher_seal k nonce aad m _ h had) Q hgrow
 
 /-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the
 ciphertext followed by the tag, RFC 8439's, or past the limits is refused, left
@@ -219,7 +217,6 @@ as it is. -/
 theorem chacha20_poly1305_seal_append_tag_vec (key : List (BitVec 8))
     (k : ChaChaKey) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8))
     (in_out : alloc.vec.Vec U8) (h : SealsAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/
     (hroom : in_out.length + 16 ≤ Usize.max) :
     aead.Key.seal_in_place_append_tag ChaCha VecAsMut VecExtend k nonce aad in_out ⦃ r =>
       if TooLong aad in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
@@ -229,7 +226,7 @@ theorem chacha20_poly1305_seal_append_tag_vec (key : List (BitVec 8))
             chacha20poly1305.seal key (bvs nonce.val) (bvs (joined aad)) (bvs in_out.val) ⦄ := by
   have hl : in_out.slice.length = in_out.length := rfl
   refine WP.spec_mono (chacha20_poly1305_seal_append_tag key k hk nonce aad VecAsMut VecExtend in_out
-    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) (by rw [hl]; exact h) had /- armv7: hfit -/
+    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) (by rw [hl]; exact h) had
     (fun g b => g.val = in_out.val ++ List.replicate 16 0#u8 ∧ ∀ s, b s = ⟨s⟩)
     fun z hz => by
       rw [← hz]
@@ -244,7 +241,7 @@ gives the buffer back once the caller is done with what `r.1` lends. -/
 theorem chacha20_poly1305_open_separate_tag (key : List (BitVec 8))
     (k : ChaChaKey) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag)
     (in_out : Slice U8) (h : OpensAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     aead.Key.open_in_place_separate_tag ChaCha k nonce aad tag in_out ⦃ r =>
       if TooLong aad in_out.length then r.1 = .Err .WrongLength ∧ r.2 r.1 = in_out
       else
@@ -252,7 +249,7 @@ theorem chacha20_poly1305_open_separate_tag (key : List (BitVec 8))
         if out.2 then ∃ p : Slice U8, r.1 = .Ok p ∧ bvs p.val = out.1 ∧ ∀ s, r.2 (.Ok s) = s
         else r.1 = .Err .DecryptFailed ∧ (r.2 r.1).val = List.replicate in_out.length 0#u8 ⦄ := by
   obtain rfl := hk
-  exact key_open_separate ChaCha k nonce aad tag in_out (chacha20_poly1305_cipher_open k nonce aad in_out tag h had /- armv7: hfit -/)
+  exact key_open_separate ChaCha k nonce aad tag in_out (chacha20_poly1305_cipher_open k nonce aad in_out tag h had)
 
 /-- Opening the ciphertext followed by its tag: shorter than a tag is refused,
 and otherwise the call opens the bytes before the tag against it, as
@@ -260,7 +257,7 @@ and otherwise the call opens the bytes before the tag against it, as
 theorem chacha20_poly1305_open (key : List (BitVec 8)) (k : ChaChaKey)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
     (h : OpensAad aad (in_out.length - 16)) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length - 16 < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + (in_out.length - 16) + 200 ≤ 2 ^ 32)) -/ :
+    :
     aead.Key.open_in_place ChaCha k nonce aad in_out ⦃ r =>
       let m := in_out.length - 16
       let out := chacha20poly1305.open key (bvs nonce.val) (bvs (joined aad)) (bvs (in_out.val.take m))
@@ -273,8 +270,8 @@ theorem chacha20_poly1305_open (key : List (BitVec 8)) (k : ChaChaKey)
   obtain rfl := hk
   exact key_open ChaCha (out := fun m tag => chacha20poly1305.open _ (bvs nonce.val) (bvs (joined aad)) m tag)
     k nonce aad in_out fun m tag hm => by
-      rw [← hm] at h /- armv7: hfit -/ ⊢
-      exact chacha20_poly1305_cipher_open k nonce aad m tag h had /- armv7: hfit -/
+      rw [← hm] at h ⊢
+      exact chacha20_poly1305_cipher_open k nonce aad m tag h had
 
 /-! ## `RandomizedNonceKey`, XChaCha20-Poly1305 under a random nonce -/
 
@@ -283,7 +280,7 @@ draft-irtf-cfrg-xchacha-03. -/
 theorem xchacha20_poly1305_cipher_seal (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.Array U8 24#usize)
     (aad : Slice (Slice U8)) (inout : Slice U8) (tag : Std.Array U8 16#usize) (h : SealsAad aad inout.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : inout.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + inout.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     mid.xchacha20poly1305.XChaCha20Poly1305.seal k nonce aad inout tag ⦃ CipherSeals (TooLong aad inout.length)
       (chacha20poly1305.xchacha chacha20poly1305.seal
         (bvs k.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val)) inout ⦄ := by
@@ -297,10 +294,10 @@ theorem xchacha20_poly1305_cipher_seal (k : mid.xchacha20poly1305.XChaCha20Poly1
     simp only [mid.chacha20poly1305.ChaCha20Poly1305.new, low.ct.secret_slice, Array.to_slice_mut,
       uncurry_apply_pair, Array.from_slice_self, bind_ok, lift]
     rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
-    exact h.parts (hnone rfl) /- armv7: hfit.1 -/ ⟨sk⟩ sn inout tag rfl
+    exact h.parts (hnone rfl) ⟨sk⟩ sn inout tag rfl
   · obtain ⟨hs, hl⟩ := hsome s rfl
     obtain ⟨hs63, hR⟩ := one_part had hs hl
-    apply WP.spec_mono (xchacha20_poly1305_encrypt_spec k nonce s inout tag (h.one hl /- armv7: (hfit.2 hl) -/ s hs) hs63)
+    apply WP.spec_mono (xchacha20_poly1305_encrypt_spec k nonce s inout tag (h.one hl s hs) hs63)
     intro r hr
     rw [hs] at hr
     unfold CipherSeals
@@ -313,7 +310,7 @@ draft-irtf-cfrg-xchacha-03. -/
 theorem xchacha20_poly1305_cipher_open (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.Array U8 24#usize)
     (aad : Slice (Slice U8)) (inout : Slice U8) (tag : Std.Array U8 16#usize) (h : OpensAad aad inout.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : inout.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + inout.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     mid.xchacha20poly1305.XChaCha20Poly1305.open k nonce aad inout tag ⦃ CipherOpens (TooLong aad inout.length)
       (chacha20poly1305.xchacha chacha20poly1305.open
         (bvs k.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val) (bvs tag.val)) inout ⦄ := by
@@ -327,10 +324,10 @@ theorem xchacha20_poly1305_cipher_open (k : mid.xchacha20poly1305.XChaCha20Poly1
     simp only [mid.chacha20poly1305.ChaCha20Poly1305.new, low.ct.secret_slice, Array.to_slice_mut,
       uncurry_apply_pair, Array.from_slice_self, bind_ok, lift]
     rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
-    exact h.parts (hnone rfl) /- armv7: hfit.1 -/ ⟨sk⟩ sn inout tag rfl
+    exact h.parts (hnone rfl) ⟨sk⟩ sn inout tag rfl
   · obtain ⟨hs, hl⟩ := hsome s rfl
     obtain ⟨hs63, hR⟩ := one_part had hs hl
-    apply WP.spec_mono (xchacha20_poly1305_decrypt_spec k nonce s inout tag (h.one hl /- armv7: (hfit.2 hl) -/ s hs) hs63)
+    apply WP.spec_mono (xchacha20_poly1305_decrypt_spec k nonce s inout tag (h.one hl s hs) hs63)
     intro r hr
     rw [hs] at hr
     unfold CipherOpens
@@ -371,7 +368,6 @@ limits, leaving the message either way. Otherwise it returns `nonce` with
 draft-irtf-cfrg-xchacha-03's ciphertext and tag. -/
 theorem randomized_nonce_key_seal_separate_tag (k : aead.RandomizedNonceKey) (aad : Slice (Slice U8))
     (in_out : Slice U8) (h : SealsAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
     aead.RandomizedNonceKey.seal_in_place_separate_tag k aad in_out ⦃ r =>
@@ -396,7 +392,7 @@ theorem randomized_nonce_key_seal_separate_tag (k : aead.RandomizedNonceKey) (aa
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok, WP.spec_ok]
   simp only [uncurry_apply_pair, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-  apply WP.spec_bind (xchacha20_poly1305_cipher_seal k _ aad in_out _ h had /- armv7: hfit -/)
+  apply WP.spec_bind (xchacha20_poly1305_cipher_seal k _ aad in_out _ h had)
   rintro ⟨r, ct, tag⟩ hr
   have hfrom : ((Std.Array.repeat 24#usize 0#u8).from_slice s2).val = s2.val :=
     Std.Array.from_slice_val _ _ hn
@@ -423,7 +419,6 @@ theorem randomized_nonce_key_seal_append_tag (k : aead.RandomizedNonceKey) (aad 
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back)) (h : SealsAad aad view.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : view.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + view.length + 200 ≤ 2 ^ 32)) -/
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce))
     (Q : Slice U8 → (Slice U8 → InOut) → Prop)
@@ -482,7 +477,7 @@ theorem randomized_nonce_key_seal_append_tag (k : aead.RandomizedNonceKey) (aad 
   dsimp only at h1 h2 h3 h4 ⊢
   have hml : m.length = view.length := by omega
   apply WP.spec_bind (xchacha20_poly1305_cipher_seal k _ aad m _ (by rw [hml]; exact h) had
-    /- armv7: (by rw [hml]; exact hfit) -/)
+   )
   rintro ⟨r, ct, tag⟩ hr
   rw [hml] at hr
   simp only [CipherSeals, hR, ite_false] at hr
@@ -511,7 +506,6 @@ it refuses, leaving the vector as it is. -/
 theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
     (aad : Slice (Slice U8)) (in_out : alloc.vec.Vec U8) (h : SealsAad aad in_out.length)
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/
     (hroom : in_out.length + 16 ≤ Usize.max)
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
@@ -526,7 +520,7 @@ theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
   have hl : in_out.slice.length = in_out.length := rfl
   have hvl : in_out.val.length = in_out.length := rfl
   refine WP.spec_mono (randomized_nonce_key_seal_append_tag k aad VecAsMut VecExtend in_out
-    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) (by rw [hl]; exact h) had /- armv7: hfit -/ rr nonce hfill
+    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) (by rw [hl]; exact h) had rr nonce hfill
     (fun g b => g.val = in_out.val ++ List.replicate 16 0#u8 ∧ ∀ s, b s = ⟨s⟩)
     fun z hz => by
       rw [← hz]
@@ -552,7 +546,7 @@ theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
 theorem randomized_nonce_key_open_separate_tag (k : aead.RandomizedNonceKey)
     (nonce : aead.RandomNonce) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8)
     (h : OpensAad aad in_out.length) (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + in_out.length + 200 ≤ 2 ^ 32)) -/ :
+    :
     aead.RandomizedNonceKey.open_in_place_separate_tag k nonce aad tag in_out ⦃ r =>
       if TooLong aad in_out.length then r.1 = .Err .WrongLength ∧ r.2 r.1 = in_out
       else
@@ -561,7 +555,7 @@ theorem randomized_nonce_key_open_separate_tag (k : aead.RandomizedNonceKey)
         if out.2 then ∃ p : Slice U8, r.1 = .Ok p ∧ bvs p.val = out.1 ∧ ∀ s, r.2 (.Ok s) = s
         else r.1 = .Err .DecryptFailed ∧ (r.2 r.1).val = List.replicate in_out.length 0#u8 ⦄ := by
   unfold aead.RandomizedNonceKey.open_in_place_separate_tag
-  apply WP.spec_bind (xchacha20_poly1305_cipher_open k nonce aad in_out tag h had /- armv7: hfit -/)
+  apply WP.spec_bind (xchacha20_poly1305_cipher_open k nonce aad in_out tag h had)
   rintro ⟨r, p⟩ hr
   have := opened_in_place hr
   rcases r with ⟨⟨⟩⟩ | e <;> exact this
@@ -573,7 +567,7 @@ leaving the tag after them. -/
 theorem randomized_nonce_key_open (k : aead.RandomizedNonceKey)
     (nonce : aead.RandomNonce) (aad : Slice (Slice U8)) (in_out : Slice U8) (h : OpensAad aad (in_out.length - 16))
     (had : ∀ p ∈ aad.val, p.length < 2 ^ 63)
-    /- armv7: (hfit : in_out.length - 16 < 2 ^ 32 ∧ (aad.val.length ≤ 1 → (joined aad).length + (in_out.length - 16) + 200 ≤ 2 ^ 32)) -/ :
+    :
     aead.RandomizedNonceKey.open_in_place k nonce aad in_out ⦃ r =>
       let m := in_out.length - 16
       let out := chacha20poly1305.xchacha chacha20poly1305.open
@@ -586,7 +580,7 @@ theorem randomized_nonce_key_open (k : aead.RandomizedNonceKey)
   open_split (out := fun m tag => chacha20poly1305.xchacha chacha20poly1305.open
       (randomKey k) (bvs nonce.val) (bvs (joined aad)) m tag)
     (aead.RandomizedNonceKey.open_in_place_separate_tag k nonce aad) in_out fun m tag hm => by
-      rw [← hm] at h /- armv7: hfit -/ ⊢
-      exact randomized_nonce_key_open_separate_tag k nonce aad tag m h had /- armv7: hfit -/
+      rw [← hm] at h ⊢
+      exact randomized_nonce_key_open_separate_tag k nonce aad tag m h had
 
 end rind.x86_64

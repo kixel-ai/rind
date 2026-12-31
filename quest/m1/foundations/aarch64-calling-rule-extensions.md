@@ -4,7 +4,7 @@
 
 Every aarch64 assembly calling rule names the CPU extensions its routine may use, taken from what the Rust has checked before the call. A routine that uses any other has no proof.
 
-Non-goals: x86_64's and armv7's rules, changing how rind detects features or picks a backend, or changing the statement of a published theorem.
+Non-goals: x86_64's rules, changing how rind detects features or picks a backend, or changing the statement of a published theorem.
 
 ## Plan
 

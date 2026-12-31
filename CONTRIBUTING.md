@@ -158,7 +158,7 @@ the relevant command on Linux from the repository root.
 ```shell
 sh/subshell.sh ctgrind -- admin/ctgrind --release
 sh/subshell.sh sde -- admin/ct-sde
-sh/subshell.sh ct-qemu -- admin/ct-qemu
+sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu
 sh/subshell.sh binsec -- admin/ct-binsec
 sh/subshell.sh ct-vartime -- admin/ct-vartime
 ```
@@ -381,7 +381,7 @@ and at release. Both 64-bit Windows targets and macOS run nightly.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
-On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc job and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
 
 ### Benchmark runners
 
@@ -389,8 +389,7 @@ On upstream `main`, `bench` pins x86_64 timing (including dispatch-only
 legacy rows) to `azure-x64` in `public-async` to keep runs off desktop's
 hybrid cores. It uses `public-async-arm64` for aarch64. Each job on Azure’s
 Xeon 6973P-C or Cobalt 200 exports the `bench-native` shell once.
-The armv7 rows stay on `ubuntu-24.04-arm` because
-Cobalt 200 lacks AArch32. The guard and scheduled gate stay on GitHub-hosted
+The guard and scheduled gate stay on GitHub-hosted
 Ubuntu. Branches and forks run every job on GitHub-hosted runners.
 
 Keep `instructions` on `ubuntu-24.04` so dispatches and the weekly

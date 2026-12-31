@@ -6,7 +6,7 @@ use dimpl::crypto::{
 };
 use dimpl::{CryptoError, CryptoOperation};
 use rind::aead::{self, Algorithm as _};
-use rind::cipher::{self, Aes, ChaCha20};
+use rind::cipher::{Aes, Aes128, Aes256, ChaCha20, ChaChaNonce};
 
 const TAG_LEN: usize = 16;
 
@@ -43,23 +43,33 @@ impl Algorithm {
     /// DTLS 1.3 record number protection (RFC 9147 section 4.2.3).
     fn mask(self, sn_key: &[u8], sample: &[u8; 16]) -> [u8; 16] {
         // dimpl derives `sn_key` at the suite's key length.
-        let aes = |algorithm| {
-            let mut mask = *sample;
-            Aes::new(algorithm, sn_key)
-                .expect("sn_key is the suite's AES key length")
-                .encrypt_block(&mut mask);
-            mask
-        };
         match self {
-            Self::Aes128Gcm => aes(&cipher::AES_128),
-            Self::Aes256Gcm => aes(&cipher::AES_256),
+            Self::Aes128Gcm => {
+                let mut mask = *sample;
+                let key: &[u8; 16] = sn_key
+                    .try_into()
+                    .expect("sn_key is the suite's AES key length");
+                Aes::<Aes128>::new(key).encrypt_block(&mut mask);
+                mask
+            }
+            Self::Aes256Gcm => {
+                let mut mask = *sample;
+                let key: &[u8; 32] = sn_key
+                    .try_into()
+                    .expect("sn_key is the suite's AES key length");
+                Aes::<Aes256>::new(key).encrypt_block(&mut mask);
+                mask
+            }
             Self::ChaCha20Poly1305 => {
-                let key = sn_key.try_into().expect("sn_key is a ChaCha20 key length");
+                let key: &[u8; 32] = sn_key.try_into().expect("sn_key is a ChaCha20 key length");
                 let [c0, c1, c2, c3, nonce @ ..] = sample;
                 let counter = u32::from_le_bytes([*c0, *c1, *c2, *c3]);
                 let mut mask = [0u8; 16];
                 ChaCha20::new(key)
-                    .apply_keystream(nonce, counter, &mut mask)
+                    .apply_keystream(
+                        ChaChaNonce::assume_unique_for_key(*nonce, counter),
+                        &mut mask,
+                    )
                     .expect("one block never wraps the counter");
                 mask
             }

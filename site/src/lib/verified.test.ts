@@ -56,7 +56,7 @@ test("a shared proof names the generated target alongside the template", () => {
 
 test("a shared entry lists each generated target", () => {
 	const md5 = proofs.find((p) => p.link.endsWith("/X86_64/Md5.lean"));
-	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
+	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
 });
 
 test("every full Rind proof has an audit with its kernel verdicts and signed source", () => {

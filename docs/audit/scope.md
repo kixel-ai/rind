@@ -90,7 +90,7 @@ separately checked `bv_decide` certificates, as
 Where the hand-written lines are, and what the reviewer does with each:
 
 - **`low` assembly glue and hand-written kernels** (`low/x86_64`,
-  `low/aarch64`, `low/arm`). The hand-written part is Rust
+  `low/aarch64`). The hand-written part is Rust
   `asm!` and intrinsics for what rind wrote itself (marked ⚡ or "rind" in
   [ALGORITHMS.md](../../ALGORITHMS.md)), the Rust that calls imported routines, CPU
   dispatch (`cpu.rs`, `entry.rs`), and the `Mcdt`/DIT guards. The generated
@@ -136,10 +136,10 @@ the locked Quest revision for the full gate. The [review guide](overview.md#chec
 | CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
 | Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Nightly in CI on x86_64 and aarch64, weekly elsewhere. Sees only the paths the tests take. |
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Nightly in CI on x86_64 and aarch64, weekly on the portable backend. Checks each `ct_binsec_...` region for every secret. |
-| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on i686. |
+| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu-aarch64 -- admin/ct-qemu --target aarch64-unknown-linux-gnu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and aarch64 paths valgrind cannot run, and the portable backend on i686. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point (see [scan rules](../../admin/ct-vartime.toml)). |
 | Windows' stack | `sh/subshell.sh ct-vartime -- admin/win64-stack` | Disassembles the x86_64 release build for Windows, where nothing may be kept below the stack pointer. |
-| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [the proof guide](../../proofs/README.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [the proof guide](../../proofs/README.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind-tests --test zeroing --test heap_scratch` | |
 
@@ -196,7 +196,7 @@ restated as a work list:
    portable RSA multiplication but its Montgomery products on 64-bit limbs
    and, as the MCU translation runs them, on 32-bit limbs.
 2. A hand port of aws-lc's integer GHASH, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
-   Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
+   Lean covers both's functional correctness on x86_64, and the AES's on the portable backend.
 3. Imported assembly, and rind's structured copies of it, on each path without a
    ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified/` says
    what each proof covers and assumes. Read the generated copies through their

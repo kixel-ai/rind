@@ -14,7 +14,6 @@ public import Rind.X86_64.EcdsaPublicKey
 -- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
 -- COPY-END assembly
--- armv7: public import Rind.Armv7.MlKemCoding
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
 open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist rind.x86_64.mlkem
@@ -27,9 +26,7 @@ open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist rind.x86_64.mlkem
 The KEM lemmas take the underlying primitive's result as a hypothesis.
 `PublicHandle` and `PrivateHandle` identify the KEM of a boxed key. The
 descriptors and matching keys are inputs. `HpkeConstructors` proves the public
-constructors and supplies the agreement and KEM results. armv7's copy, which proves
-DHKEM alone, leaves out the `assembly` sections: the post-quantum KEMs and private
-key serialization.
+constructors and supplies the agreement and KEM results.
 -/
 
 namespace rind.x86_64.setup
@@ -1010,7 +1007,7 @@ def firstNonce (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :
 
 theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad : Slice U8) (buf : alloc.vec.Vec U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ (room : buf.length + 16 ≤ Usize.max)
+    (aad : Slice U8) (buf : alloc.vec.Vec U8) (room : buf.length + 16 ≤ Usize.max)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
@@ -1028,11 +1025,11 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
   simpa only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add, firstKey, firstNonce, suiteId]
-    using sender_seal_spec he s _ aad buf /- armv7: haad32 -/ room (hc _ _ hk)
+    using sender_seal_spec he s _ aad buf room (hc _ _ hk)
 
 theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (s : high.hpke.Recipient) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) (hbuf32 : buf.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
+    (aad buf : Slice U8) {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
     (hc : ∀ key k, holds key k → Cipher key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) k
@@ -1048,7 +1045,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
       else r.1 = .Err .DecryptFailed ∧ r.2.2 = s ⦄ := by
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
-  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 hbuf32 -/ (hc _ _ hk)
+  have hop := recipient_open_spec he held s _ aad buf (hc _ _ hk)
   simp only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add] at hop
   exact hop
 
@@ -1237,7 +1234,6 @@ theorem dh_derive_p256 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
       Derived d p256Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 16 32 n256 (bv ikm.val)) r ⦄ := by
   have load : LoadsScalar d.agreement d.scalar_len.val n256 p256Key := by
     rw [ha, hn]
-    -- armv7: simp only [LoadsScalar, high.agreement.PrivateKey.from_scalar, P256.load_dispatch]
     exact p256_from_scalar h hvg
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n256 p256Key load ikm hi
@@ -1251,7 +1247,6 @@ theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
       Derived d p384Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 17 48 n384 (bv ikm.val)) r ⦄ := by
   have load : LoadsScalar d.agreement d.scalar_len.val n384 p384Key := by
     rw [ha, hn]
-    -- armv7: simp only [LoadsScalar, high.agreement.PrivateKey.from_scalar, P384.load_dispatch]
     exact p384_from_scalar h hvg384
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n384 p384Key load ikm hi
@@ -1265,7 +1260,6 @@ theorem dh_derive_p521 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
       Derived d p521Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 18 66 n521 (bv ikm.val)) r ⦄ := by
   have load : LoadsScalar d.agreement d.scalar_len.val n521 p521Key := by
     rw [ha, hn]
-    -- armv7: simp only [LoadsScalar, high.agreement.PrivateKey.from_scalar, P521.load_dispatch]
     exact p521_from_scalar h
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n521 p521Key load ikm hi

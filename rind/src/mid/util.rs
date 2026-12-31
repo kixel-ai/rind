@@ -1,12 +1,12 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-// 32-bit ARM swaps out the curves that use some of these.
+// The portable backend swaps out the curves that use some of these.
 #![cfg_attr(
-    any(rind_backend = "arm", rind_backend = "portable"),
+    rind_backend = "portable",
     allow(
         dead_code,
-        reason = "32-bit ARM and the portable backend run other code for some curves"
+        reason = "the portable backend runs other code for some curves"
     )
 )]
 
@@ -226,5 +226,16 @@ pub trait ByteArray:
 impl<const LEN: usize> ByteArray for [u8; LEN] {
     fn zeroed() -> Self {
         [0; LEN]
+    }
+}
+
+/// XORs a partial block with the corresponding suffix of buffered keystream.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the cursor splits bytes to at most the remaining keystream length"
+)]
+pub(super) fn xor_keystream(bytes: &mut [u8], stream: &[u8]) {
+    for i in 0..bytes.len() {
+        bytes[i] ^= stream[i];
     }
 }

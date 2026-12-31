@@ -88,7 +88,7 @@ impl Ctx {
 }
 #[cfg(unix)]
 macro_rules! cbc {
-    ($name:ident,$alg:ident,$cbc:ident,$len:literal,$enc:literal) => {
+    ($name:ident,$rind_alg:ty,$alg:ident,$cbc:ident,$len:literal,$enc:literal) => {
         mod $name {
             use super::*;
             type Input = (Ctx, Vec<u8>, Vec<u8>);
@@ -97,8 +97,7 @@ macro_rules! cbc {
                 let key = [0; $len];
                 let pt = vec![0; size.len];
                 let mut ct = pt.clone();
-                AesCbcEncryptingKey::new(&$alg, &key)
-                    .unwrap()
+                AesCbcEncryptingKey::<$rind_alg>::new(&key)
                     .encrypt(CbcIv::assume_unpredictable([0; 16]), &mut ct)
                     .unwrap();
                 let (input, expected) = if $enc { (pt, ct) } else { (ct, pt) };
@@ -135,14 +134,16 @@ impl StackCtx {
 }
 #[cfg(unix)]
 macro_rules! aes_rows {
-    ($ctr:ident,$key:ident,$alg:ident,$ctr_alg:ident,$cbc_alg:ident,$len:literal) => {
+    ($ctr:ident,$key:ident,$rind_alg:ty,$alg:ident,$ctr_alg:ident,$cbc_alg:ident,$len:literal) => {
         mod $ctr {
             use super::*;
             fn setup(size: Size) -> (Ctx, Buf) {
                 let mut expected = size.zeros();
-                rind::cipher::AesCtr::new(&rind::cipher::$alg, &[0; $len], 128)
-                    .unwrap()
-                    .apply_keystream(&[0; 16], &mut expected)
+                rind::cipher::AesCtr::<$rind_alg, 128>::new(&[0; $len])
+                    .apply_keystream(
+                        rind::cipher::CtrNonce::assume_unique_for_key([0; 16]),
+                        &mut expected,
+                    )
                     .unwrap();
                 let mut data = (Ctx::new(b::$ctr_alg, &[0; $len], true), size.zeros());
                 // Twice, so a restart must also reset any partial-block state.
@@ -198,8 +199,7 @@ macro_rules! aes_rows {
                 }
                 fn setup() {
                     let mut ct = vec![0; 32];
-                    rind::cipher::AesCbcEncryptingKey::new(&rind::cipher::$alg, &KEY)
-                        .unwrap()
+                    rind::cipher::AesCbcEncryptingKey::<$rind_alg>::new(&KEY)
                         .encrypt(rind::cipher::CbcIv::assume_unpredictable([0; 16]), &mut ct)
                         .unwrap();
                     let mut ctx = decrypting(&KEY, [0; 16].as_ptr());
@@ -238,7 +238,10 @@ mod chacha20 {
         let mut buf = size.zeros();
         let mut expected = size.zeros();
         rind::cipher::ChaCha20::new(&[7; 32])
-            .apply_keystream(&[9; 12], 0, &mut expected)
+            .apply_keystream(
+                rind::cipher::ChaChaNonce::assume_unique_for_key([9; 12], 0),
+                &mut expected,
+            )
             .unwrap();
         boringssl(&mut buf);
         assert_eq!(buf, expected);
@@ -324,38 +327,83 @@ mod quic_header_protection {
 aes_rows!(
     aes128_ctr,
     aes128_cbc_key,
+    rind::cipher::Aes128,
     AES_128,
     EVP_aes_128_ctr,
     EVP_aes_128_cbc,
     16
 );
 #[cfg(unix)]
-cbc!(aes128_cbc_encrypt, AES_128, EVP_aes_128_cbc, 16, true);
+cbc!(
+    aes128_cbc_encrypt,
+    rind::cipher::Aes128,
+    AES_128,
+    EVP_aes_128_cbc,
+    16,
+    true
+);
 #[cfg(unix)]
-cbc!(aes128_cbc_decrypt, AES_128, EVP_aes_128_cbc, 16, false);
+cbc!(
+    aes128_cbc_decrypt,
+    rind::cipher::Aes128,
+    AES_128,
+    EVP_aes_128_cbc,
+    16,
+    false
+);
 #[cfg(unix)]
 aes_rows!(
     aes192_ctr,
     aes192_cbc_key,
+    rind::cipher::Aes192,
     AES_192,
     EVP_aes_192_ctr,
     EVP_aes_192_cbc,
     24
 );
 #[cfg(unix)]
-cbc!(aes192_cbc_encrypt, AES_192, EVP_aes_192_cbc, 24, true);
+cbc!(
+    aes192_cbc_encrypt,
+    rind::cipher::Aes192,
+    AES_192,
+    EVP_aes_192_cbc,
+    24,
+    true
+);
 #[cfg(unix)]
-cbc!(aes192_cbc_decrypt, AES_192, EVP_aes_192_cbc, 24, false);
+cbc!(
+    aes192_cbc_decrypt,
+    rind::cipher::Aes192,
+    AES_192,
+    EVP_aes_192_cbc,
+    24,
+    false
+);
 #[cfg(unix)]
 aes_rows!(
     aes256_ctr,
     aes256_cbc_key,
+    rind::cipher::Aes256,
     AES_256,
     EVP_aes_256_ctr,
     EVP_aes_256_cbc,
     32
 );
 #[cfg(unix)]
-cbc!(aes256_cbc_encrypt, AES_256, EVP_aes_256_cbc, 32, true);
+cbc!(
+    aes256_cbc_encrypt,
+    rind::cipher::Aes256,
+    AES_256,
+    EVP_aes_256_cbc,
+    32,
+    true
+);
 #[cfg(unix)]
-cbc!(aes256_cbc_decrypt, AES_256, EVP_aes_256_cbc, 32, false);
+cbc!(
+    aes256_cbc_decrypt,
+    rind::cipher::Aes256,
+    AES_256,
+    EVP_aes_256_cbc,
+    32,
+    false
+);

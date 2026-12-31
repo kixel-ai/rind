@@ -6,7 +6,10 @@
 //! assembly, so nothing else checks their bounds.
 
 use crate::aead::{self, Nonce, gcm};
-use crate::cipher::{AES_128, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20};
+use crate::cipher::{
+    Aes128, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20, ChaChaNonce,
+    CtrNonce,
+};
 use crate::{constant_time, digest, hmac};
 
 /// Past the widest stride of every backend (AVX-512 ChaCha20's 1 KiB) and
@@ -171,23 +174,29 @@ fn aes_gcm_any_iv_and_tag() {
 #[test]
 fn ciphers() {
     let mut guarded = Guarded::new();
-    let ctr = AesCtr::new(&AES_256, &[7; 32], 32).unwrap();
+    let ctr = AesCtr::<Aes256>::new(&[7; 32]);
     let chacha = ChaCha20::new(&[7; 32]);
-    let cbc_enc = AesCbcEncryptingKey::new(&AES_128, &[7; 16]).unwrap();
-    let cbc_dec = AesCbcDecryptingKey::new(&AES_128, &[7; 16]).unwrap();
+    let cbc_enc = AesCbcEncryptingKey::<Aes128>::new(&[7; 16]);
+    let cbc_dec = AesCbcDecryptingKey::<Aes128>::new(&[7; 16]);
     for len in 0..=MAX_LEN {
         let src = message(len);
         let mut expect = src.clone();
-        ctr.apply_keystream(&[3; 16], &mut expect).unwrap();
+        ctr.apply_keystream(CtrNonce::assume_unique_for_key([3; 16]), &mut expect)
+            .unwrap();
         guarded.each(&src, |buf| {
-            ctr.apply_keystream(&[3; 16], buf).unwrap();
+            ctr.apply_keystream(CtrNonce::assume_unique_for_key([3; 16]), buf)
+                .unwrap();
             assert_eq!(buf, expect);
         });
 
         let mut expect = src.clone();
-        chacha.apply_keystream(&[3; 12], 1, &mut expect).unwrap();
+        chacha
+            .apply_keystream(ChaChaNonce::assume_unique_for_key([3; 12], 1), &mut expect)
+            .unwrap();
         guarded.each(&src, |buf| {
-            chacha.apply_keystream(&[3; 12], 1, buf).unwrap();
+            chacha
+                .apply_keystream(ChaChaNonce::assume_unique_for_key([3; 12], 1), buf)
+                .unwrap();
             assert_eq!(buf, expect);
         });
 

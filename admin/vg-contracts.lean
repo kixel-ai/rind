@@ -6,7 +6,6 @@ meta import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 meta import VerifiedGarbage.Spec.Ctr.Contract
 meta import VerifiedGarbage.Spec.EcKey.P256
 meta import VerifiedGarbage.Spec.EcKey.P384
-meta import VerifiedGarbage.Spec.Ecdh.Generic
 meta import VerifiedGarbage.Spec.Ecdsa.P256
 meta import VerifiedGarbage.Spec.Ecdsa.P384
 meta import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
@@ -26,7 +25,6 @@ import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.X86_64
 import all Rind.VgAudit.Artifacts.EcP256.X86_64
 import all Rind.VgAudit.Artifacts.EcP384.AArch64
 import all Rind.VgAudit.Artifacts.EcP384.X86_64
-import all Rind.VgAudit.Artifacts.EcdhP256.X86_64
 import all Rind.VgAudit.Artifacts.EcdsaP256.X86_64
 import all Rind.VgAudit.Artifacts.EcdsaP384.AArch64
 import all Rind.VgAudit.Artifacts.EcdsaP384.X86_64
@@ -180,8 +178,6 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p256_public_key_
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ec_p384_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key_avx2
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_adx
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdsa_p384_verify

@@ -21,7 +21,6 @@ cache = [
   "devShells.prove",
   # The shells check.yml's tasks enter besides the default.
   "devShells.aarch64",
-  "devShells.armv7",
   "devShells.artifact-cache",
   "devShells.binsec",
   "devShells.ct-vartime",
@@ -98,8 +97,8 @@ rind-loom = ["rind/src/low/generic/"]
 tier = "pr"
 cpu_features = true
 paths = [
-  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
-  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/",
+  "rind/src/low/abi*.rs", "rind/src/low/mod.rs",
   "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
   "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs",
   "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
@@ -114,8 +113,8 @@ run = "sh/dispatch.sh task abi-check"
 tier = "nightly"
 cpu_features = true
 paths = [
-  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
-  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/",
+  "rind/src/low/abi*.rs", "rind/src/low/mod.rs",
   "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
   "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-tests/build.rs",
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
@@ -201,7 +200,8 @@ run = "sh/dispatch.sh task versions"
 # matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
-# quests it links name gaps that finishing them closes.
+# quests it links name gaps that finishing them closes. admin/sail/provenance
+# must match the recipe and snapshot it was exported with.
 [tests.audit]
 tier = "pr"
 paths = ["ALGORITHMS.md", "docs/audit/overview.md", "admin/verified.py", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
@@ -226,6 +226,7 @@ inputs = [
   "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
+  "admin/sail/",
   "admin/prove-bytes",
   "admin/sync-acvp",
   "Cargo.toml",
@@ -244,7 +245,7 @@ tier = "pr"
 paths = [
   "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
   "admin/hol_replays.py", "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py", "admin/foundations.toml",
-  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot",
+  "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot", "admin/sail/",
   "admin/sources.toml", "admin/upstream-licenses.toml",
   "ALGORITHMS.md", "benchmarks/verified/", "Cargo.lock", "**/Cargo.toml", "rind*/README.md", "rind*/src/lib.rs", "admin/*/src/lib.rs",
   "thirdparty/s2n-bignum/RIND.md",
@@ -309,11 +310,6 @@ paths = [
   "rind/src/low/aarch64/ghash.rs",
   "rind/src/low/aarch64/ghash_neon_armv8.rs",
   "rind/src/low/aarch64/vpaes_armv8.rs",
-  "rind/src/low/arm/aes.rs",
-  "rind/src/low/arm/aesv8_armx.rs",
-  "rind/src/low/arm/ghash_armv4.rs",
-  "rind/src/low/arm/ghashv8_armx.rs",
-  "rind/src/low/arm/vpaes_armv7.rs",
   "rind/src/low/cpu.rs",
   "rind/src/low/entry.rs",
   "rind/src/low/generic/aes_nohw.rs",
@@ -514,7 +510,6 @@ inputs = [
   "admin/wrapper-abi/",
   "admin/hol-axioms",
   "admin/s2n_fork.py",
-  "admin/hol-axioms-armv7",
   "admin/check-quote.sh", "admin/proof-quotes-hand-models",
   "benchmarks/lean-proofs/", "benchmarks/verified/",
   "admin/lean-copies",
@@ -738,7 +733,7 @@ paths = [
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/site.sh"]
 run = "sh/dispatch.sh task site"
 
-# rind's aarch64, armv7, portable, and wasm32 builds, which the host's own
+# rind's aarch64, portable, and wasm32 builds, which the host's own
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"

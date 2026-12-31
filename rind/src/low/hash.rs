@@ -14,12 +14,6 @@ cfg_if::cfg_if! {
         pub(crate) use super::aarch64::sha1::{sha1_compress_blocks, sha1_compress_padded};
         pub(crate) use super::aarch64::sha256::{sha256_compress_blocks, sha256_finish};
         pub(crate) use super::aarch64::sha512::sha512_compress_blocks;
-    } else if #[cfg(rind_backend = "arm")] {
-        pub(crate) use super::arm::sha_armv4::{
-            sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
-            sha512_compress_blocks,
-        };
-        pub(crate) use super::generic::hmac_vg;
     } else if #[cfg(rind_backend = "portable")] {
         pub(crate) use super::portable::sha::{
             sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,

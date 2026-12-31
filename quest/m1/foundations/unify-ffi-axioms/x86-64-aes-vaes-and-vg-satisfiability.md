@@ -4,7 +4,7 @@
 
 Finish the remaining x86_64 symmetric FFI migrations. Replace `vg_aes_ctr_vaes_ffi` and `VaesUpdate`'s two assumptions (`avx2_update_spec`, `avx512_update_spec`) with closed `sysv_x86_64_call` rules targeting `SysV` `CallDesc` and `#check_spec_boundary` satisfiability witnesses.
 
-Non-goals: migrating x86_64 Curve25519/RSA/NIST/ML-KEM FFI axioms (owned by sibling quests in this epic).
+The [Curve25519 and RSA quest](/quest/m1/foundations/unify-ffi-axioms/x86-64-curve25519-and-rsa.md) covers the other remaining x86_64 families.
 
 ## Plan
 
@@ -19,5 +19,6 @@ Non-goals: migrating x86_64 Curve25519/RSA/NIST/ML-KEM FFI axioms (owned by sibl
 
 ## Related
 
+- [Measure remaining unmeasured VG routines under the 20% bar](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) - settles remaining x86_64 VG retention before migrating routines onto `CallDesc`
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses migrated x86_64 families
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m2/verified/axiom-generation/README.md) - retires `X86_64/VaesUpdate` before locking the final ledger rule

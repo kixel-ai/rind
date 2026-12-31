@@ -61,7 +61,6 @@ TARGET_LOCAL = {
     ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.CoreFmtDebug.fmt", "opaque"),
     ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.RindHighAsn1Type.encoded_len", "opaque"),
     ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.RindHighAsn1Type.encode_with_tag", "opaque"),
-    ("Rind.Armv7.FunsExternal", "rind.armv7.core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt", "opaque"),
 }
 
 

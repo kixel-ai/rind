@@ -67,8 +67,8 @@ ciphertext in place is AES-GCM's, and the tag, of the key's length, the first
 bytes of AES-GCM's. -/
 theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (hJ : GcmKeyAlgorithm J alg)
     (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.length ∧ iv.length < 2 ^ 61) /- armv7: (hiv32 : iv.length < 2 ^ 32) -/
-    (aad : Slice (Slice U8)) (in_out : Slice U8) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    (iv : aead.gcm.Iv) (hiv : 0 < iv.length ∧ iv.length < 2 ^ 61)
+    (aad : Slice (Slice U8)) (in_out : Slice U8) :
     aead.gcm.Key.seal_in_place_separate_tag J k iv aad in_out ⦃ r =>
       let out := gcmEncrypt alg key (bvs iv.val) (bvs in_out.val) (bvs (joined aad))
       if AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
@@ -85,7 +85,7 @@ theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (hJ : GcmKe
     obtain ⟨hv, -⟩ := hr
     simp only [aead.Nonce.assume_unique_for_key, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
       bind_ok]
-    apply WP.spec_bind (key_seal _ k.key nonce aad in_out (aes_gcm_cipher_seal he hJ hk nonce aad in_out _ /- armv7: haad32 hin32 -/))
+    apply WP.spec_bind (key_seal _ k.key nonce aad in_out (aes_gcm_cipher_seal he hJ hk nonce aad in_out _))
     rintro ⟨r, out⟩ hr
     by_cases hl : AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length
     · rw [ite_eq_left hl] at hr
@@ -110,7 +110,7 @@ theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (hJ : GcmKe
       (by scalar_tac))
     rintro ⟨s, back⟩ ⟨-, hs2, hback⟩
     apply WP.spec_bind (aes.mid.gcm_sealer.seal_any_spec he hk.1 hk.2 iv aad in_out s
-      (by rw [hs2]; exact hle) /- armv7: hiv32 haad32 hin32 -/)
+      (by rw [hs2]; exact hle))
     rintro ⟨r, out, s'⟩ hr
     simp only [show ¬ iv.length = 0 by omega, show ¬ 2 ^ 61 ≤ iv.length by omega, false_or] at hr
     by_cases hl : AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length
@@ -139,11 +139,10 @@ theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (hJ : GcmKe
 `aes_gcm_seal_append_tag`, with a tag of the key's length. -/
 theorem gcm_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) (hJ : GcmKeyAlgorithm J alg)
     (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State) (hk : KeyReady alg key k.key)
-    (iv : aead.gcm.Iv) (hiv : 0 < iv.length ∧ iv.length < 2 ^ 61) /- armv7: (hiv32 : iv.length < 2 ^ 32) -/
+    (iv : aead.gcm.Iv) (hiv : 0 < iv.length ∧ iv.length < 2 ^ 61)
     (aad : Slice (Slice U8)) {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back))
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : view.length < 2 ^ 32) -/
     (Q : Slice U8 → (Slice U8 → InOut) → Prop)
     (hgrow : ∀ zeros : Slice U8, zeros.val = List.replicate (tagBytes k.tag_len).val 0#u8 →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back view) zeros ⦃ g =>
@@ -184,7 +183,7 @@ theorem gcm_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
   rintro ⟨⟨m, rest⟩, join⟩ ⟨h1, h2, h3, h4⟩
   dsimp only at h1 h2 h3 h4 ⊢
   have hm : m.length = view.length := by omega
-  apply WP.spec_bind (gcm_key_seal he hJ key k hk iv hiv /- armv7: hiv32 -/ aad m /- armv7: haad32 (by omega) -/)
+  apply WP.spec_bind (gcm_key_seal he hJ key k hk iv hiv aad m)
   rintro ⟨r, ct⟩ hr
   rw [hm] at hr
   simp only [hR, ite_false] at hr
@@ -211,8 +210,8 @@ tag is the first bytes of AES-GCM's, and otherwise fails, leaving zeros. -/
 theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State) (hk : KeyReady alg key k.key)
-    (iv : Slice U8) /- armv7: (hiv32 : iv.length < 2 ^ 32) -/
-    (aad : Slice (Slice U8)) (tag in_out : Slice U8) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/
+    (iv : Slice U8)
+    (aad : Slice (Slice U8)) (tag in_out : Slice U8)
     (htl : tag.length ≤ 16) :
     aead.gcm.Key.open J k iv aad tag in_out ⦃
       CipherOpens (iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length)
@@ -221,7 +220,7 @@ theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
       CipherOpens (iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length)
         (gcmDecryptTrunc alg key (bvs iv.val) (bvs in_out.val) (bvs (joined aad)) (bvs tag.val)) in_out ⦄ := by
     apply WP.spec_mono (aes.mid.gcm_sealer.open_any_spec he hheld hk.1 hk.2 iv aad in_out tag htl
-      /- armv7: hiv32 haad32 hin32 -/)
+     )
     exact fun _ hr => hr
   unfold aead.gcm.Key.open
   simp only [aead.gcm.Key.aes_gcm, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, bind_ok]
@@ -231,7 +230,7 @@ theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
     · obtain ⟨a, ha, hav⟩ := try_from_len 16#usize tag h16
       simp only [hn, ha, bind_ok]
       rw [gcmDecryptTrunc_full _ _ _ _ _ _ (by simpa [bvs] using h16), ← hav, ← hnv]
-      apply WP.spec_mono (aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 n aad in_out a /- armv7: haad32 hin32 -/)
+      apply WP.spec_mono (aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 n aad in_out a)
       intro r hr
       simpa only [CipherOpens, show ¬ iv.length = 0 by omega, show ¬ 2 ^ 61 ≤ iv.length by omega, false_or] using hr
     · simp only [hn, try_from_ne 16#usize tag h16, bind_ok]
@@ -250,8 +249,8 @@ AES-GCM's, and otherwise fails, leaving zeros. -/
 theorem gcm_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State) (hk : KeyReady alg key k.key)
-    (iv : Slice U8) /- armv7: (hiv32 : iv.length < 2 ^ 32) -/
-    (aad : Slice (Slice U8)) (tag in_out : Slice U8) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    (iv : Slice U8)
+    (aad : Slice (Slice U8)) (tag in_out : Slice U8) :
     aead.gcm.Key.open_in_place_separate_tag J k iv aad tag in_out ⦃ r =>
       let out := gcmDecryptTrunc alg key (bvs iv.val) (bvs in_out.val) (bvs (joined aad)) (bvs tag.val)
       if tag.length ≠ (tagBytes k.tag_len).val ∨ iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length then
@@ -265,7 +264,7 @@ theorem gcm_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
   · have hne : (tag.len != tagBytes k.tag_len) = false := by
       rw [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq (by omega)
     simp only [hne, Bool.false_eq_true, ite_false, hlen, ne_eq, not_true_eq_false, false_or]
-    apply WP.spec_bind (gcm_key_open_chain he hheld key k hk iv /- armv7: hiv32 -/ aad tag in_out /- armv7: haad32 hin32 -/
+    apply WP.spec_bind (gcm_key_open_chain he hheld key k hk iv aad tag in_out
       (by rw [hlen]; exact tag_bytes_le _))
     rintro ⟨r, p⟩ hr
     have := opened_in_place hr
@@ -283,8 +282,8 @@ AES-GCM's tag, leaving the tag after them. -/
 theorem gcm_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (key : List (BitVec 8)) (k : aead.gcm.Key A (Std.Array U8 n) mid.gcm_sealer.State) (hk : KeyReady alg key k.key)
-    (iv : Slice U8) /- armv7: (hiv32 : iv.length < 2 ^ 32) -/
-    (aad : Slice (Slice U8)) (in_out : Slice U8) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    (iv : Slice U8)
+    (aad : Slice (Slice U8)) (in_out : Slice U8) :
     aead.gcm.Key.open_in_place J k iv aad in_out ⦃ r =>
       let m := in_out.length - (tagBytes k.tag_len).val
       let out := gcmDecryptTrunc alg key (bvs iv.val) (bvs (in_out.val.take m)) (bvs (joined aad))
@@ -318,8 +317,8 @@ theorem gcm_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     dsimp only at h1 h2 h3 h4 h5 ⊢
     rw [hn] at h1 h3 h4
     have htl : tag.length = (tagBytes k.tag_len).val := by omega
-    apply WP.spec_bind (gcm_key_open_chain he hheld key k hk iv /- armv7: hiv32 -/ aad tag body
-      /- armv7: haad32 (by omega) -/ (by omega))
+    apply WP.spec_bind (gcm_key_open_chain he hheld key k hk iv aad tag body
+      (by omega))
     rintro ⟨r, p⟩ hr
     have hj : ∀ s : Slice U8, s.length = in_out.length - (tagBytes k.tag_len).val →
         (join (s, tag)).val = s.val ++ in_out.val.drop (in_out.length - (tagBytes k.tag_len).val) :=

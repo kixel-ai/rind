@@ -18,13 +18,13 @@ and Poly1305 routines that the ordinary proofs take as `StreamRuns` and
 the block counter, and the nonce, if the counter covers it before it wraps;
 otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
-  chacha20_apply_keystream_of_runs streamRuns h k nonce counter inout
+  chacha20_apply_keystream_of_runs streamRuns h k nonce inout
 
 /-- The public API, from key expansion through any partition and consuming
 finish, computes RFC 8439's ciphertext and tag on the accepted pieces. Parts of
@@ -101,7 +101,7 @@ theorem openAadSeparate (h : RunsCipher) (hi : ∃ o, low.x86_64.cpu.HaveIfmaFor
   exact ⟨h, ⟨hi, h.2.2.1⟩, n, hs, parts, trivial⟩
 
 theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
-  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, Array.repeat 12#usize 0#u8, 0#u32, empty, trivial⟩
+  ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 12#usize 0#u8, 0#u32⟩, empty, trivial⟩
 
 theorem polyUnbounded (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o)
     (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o) :

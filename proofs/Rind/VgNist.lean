@@ -280,12 +280,6 @@ theorem ofVg_mul_pow [Fact p.Prime] [Fact (3 < p)] {P : Point C} (hP : nist.OnCu
   rw [ofVg_mul hM hX.symm, ← hX]
   exact (nist.pow_fromM X k).symm
 
-/-- rind's multiples of a point on the curve are on it. -/
-theorem pow_onCurve [Fact p.Prime] [Fact (3 < p)] (P : nist.Point) (hP : nist.OnCurve p b P) (k : Nat) : nist.OnCurve p b (nist.pow p P k) := by
-  obtain ⟨X, hX⟩ := exists_fromM hM _ hP
-  rw [← hX, nist.pow_fromM]
-  exact nist.onCurve_fromM _
-
 theorem g_onCurve : nist.OnCurve p b (ofVg (G C)) := hM.g_eq ▸ hM.g_on
 
 theorem ofVg_mul_G [Fact p.Prime] [Fact (3 < p)] (k : Nat) : ofVg (mul k (G C)) = nist.pow p g k := by

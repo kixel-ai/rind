@@ -17,5 +17,4 @@ results and verify the first scheduled comparison.
 
 ## Related
 
-- [Drop armv7 assembly, AArch32 HOL Light proofs, and armv7/Android ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - removes the `armv7` rows from `bench.yml`
 - [Second public-async rollout](https://github.com/kixel-ai/rind/blob/6b95129a824d40625fd767356ea3741b01730260/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows

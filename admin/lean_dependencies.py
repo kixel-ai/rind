@@ -118,17 +118,6 @@ def hol_axioms():
     return entries
 
 
-@functools.cache
-def generated_hol_axioms():
-    """Include ARMv7's local proofs for reachability only. They never qualify
-    as upstream contracts for auditing or signing."""
-    entries = hol_axioms().copy()
-    with (ROOT / "admin/hol-axioms-armv7.toml").open("rb") as manifest:
-        for entry in tomllib.load(manifest)["axiom"]:
-            entries["rind", "armv7", entry["name"]] = entry
-    return entries
-
-
 def audited_axioms(entries=None, changed=None):
     """Resolve upstream contracts by module and exact allowed name, even in mixed files."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
@@ -916,7 +905,7 @@ class Graph:
         Even an audited axiom needs replay evidence when a ✓ reaches it."""
         order = self.visit(roots)
         bits, hol, reach, stated_modules = {}, {}, {}, set()
-        generated = generated_hol_axioms()
+        generated = hol_axioms()
         for name, stated in order:
             mask = 0
             for _, reason in self.blockers(name, stated):
@@ -1841,7 +1830,7 @@ def read_summary(roots, *, check_inputs=True, path=None):
     # compare it. Only a report for the checkout needs today's manifest.
     for theorem, record in evidence.items():
         for name in record.get("hol_axioms", []):
-            if tuple(name.split(".")) not in generated_hol_axioms():
+            if tuple(name.split(".")) not in hol_axioms():
                 raise ValueError(f"{path}: {theorem} reaches unknown HOL Light axiom {name}")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")

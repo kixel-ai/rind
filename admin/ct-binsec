@@ -121,7 +121,9 @@ while True:
     if pc == int(gdb.parse_and_eval("(unsigned long)&rind_ct_binsec_stop")):
         break
     value, size = (int(gdb.parse_and_eval("(unsigned long)" + a)) for a in args)
-    print("PUBLIC " + bytes(gdb.selected_inferior().read_memory(value, size)).hex())
+    # gdb refuses to read no bytes, which an empty slice's marker names.
+    memory = bytes(gdb.selected_inferior().read_memory(value, size)) if size else b""
+    print("PUBLIC " + memory.hex())
 inside = False
 public.delete()
 stop.delete()
@@ -188,7 +190,6 @@ SEAL = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN), (6, 16)], [])
 OPEN = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN)], [])
 P256 = ([PTR] * 3, [(0, 65)], [])
 P384 = ([PTR] * 3, [(0, 97)], [])
-ECDH = ([PTR] * 4, [(0, 32)], [(2, 0, 65)])
 # Verification exposes all three inputs, including the entire digest.
 VERIFY256 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 65), (1, 0, LEN), (3, 0, 64)])
 VERIFY384 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 97), (1, 0, LEN), (3, 0, 96)])
@@ -236,13 +237,11 @@ CONTRACTS = {
         },
         "ct_binsec_mlkem768_vg": MLKEM_AVX512,
         "ct_binsec_mlkem768_vg_fallback": MLKEM_AVX512,
-        "ct_binsec_p256_ifma_ecdh": {
-            "vg_ecdh_p256_ifma": ECDH,
+        "ct_binsec_p256_ifma_verify": {
             "vg_ecdsa_p256_verify_ifma": VERIFY256,
         },
         "ct_binsec_vg_ec": {
             "vg_ec_p256_public_key_adx": P256,
-            "vg_ecdh_p256_adx": ECDH,
             "vg_ecdsa_p256_verify_adx": VERIFY256,
             "vg_ec_p384_public_key_avx2": P384,
             "vg_ecdsa_p384_verify_avx2": VERIFY384,

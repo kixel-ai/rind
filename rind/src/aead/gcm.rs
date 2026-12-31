@@ -64,6 +64,7 @@ impl TagLength {
 /// only once under a key.
 ///
 /// It is not `Clone`, so one value seals at most one message.
+#[must_use = "a GCM IV must be used for one operation"]
 pub struct Iv<'a>(&'a [u8]);
 
 impl<'a> Iv<'a> {

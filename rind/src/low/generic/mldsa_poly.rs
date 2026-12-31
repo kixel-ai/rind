@@ -1,8 +1,8 @@
 // Copyright (c) The mldsa-native project authors
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
 
-//! ML-DSA's polynomial arithmetic in natural coefficient order, for armv7 and
-//! x86_64 CPUs without AVX2: a Rust port of mldsa-native v2.0.0's portable C
+//! ML-DSA's polynomial arithmetic in natural coefficient order, for the
+//! portable backend and x86_64 CPUs without AVX2: a Rust port of mldsa-native v2.0.0's portable C
 //! (`poly.c`, `poly_kl.c`, `reduce.h`, and `rounding.h`), whose contracts
 //! s2n-bignum's routines share. mldsa-native's CBMC proofs of its C do not
 //! cover this port: rind's tests check it against s2n-bignum's AVX2 and Neon

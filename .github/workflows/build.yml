@@ -244,29 +244,57 @@ jobs:
         shell: bash
         run: env SLOW_TESTS=1 sh/crates.sh -- cargo nextest run -p rind-tests --locked --release
 
-  # 32-bit ARM runs libcrux, or aws-lc's assembly for ChaCha20, NEON, and the
-  # crypto extension. The recipe builds and lints Android and Linux gnueabihf,
-  # then runs the gnueabihf tests on each of rind's armv7 tiers, as a local
-  # run does: a hosted arm64 runner runs the crypto extension's tier and the
-  # NEON-denied one natively where its CPU has AArch32, and qemu the rest.
-  # public-async-arm64's CPU has none, so on main qemu runs all three.
-  armv7:
+  # 32-bit ARM runs the portable backend, which `portable`, `i686-windows`, and
+  # `wasm` run and ctgrind.yml's `armv6` job checks on ARM, so here it only has
+  # to compile, tests included.
+  arm32:
     if: inputs.tier != 'weekly'
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: armv7-unknown-linux-gnueabihf
+            cargo: cargo
+          - target: armv7-linux-androideabi
+            cargo: cross
+          - target: arm-linux-androideabi
+            cargo: cross
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
-      - uses: ./.github/actions/nix
-      - uses: ./.github/actions/slot-mbx
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
 
-      - name: Build, lint, and test
-        run: nix develop .#armv7 --command sh/armv7.sh
-      - name: Check assembly ABI under QEMU
-        run: nix develop .#armv7 --command sh/abi-check.sh armv7-unknown-linux-gnueabihf
+      # As in `android`, at the same revision.
+      - name: Install cross
+        if: matrix.cargo == 'cross'
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cross
+          source: --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+
+      # The tests' aws-lc-rs dev-dependency builds C for the target.
+      - name: Install the armhf toolchain
+        if: matrix.cargo == 'cargo'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+
+      - name: Build
+        env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+        run: sh/crates.sh -- ${{ matrix.cargo }} build --tests -p rind-tests --locked --target ${{ matrix.target }}
 
   # wasm32-wasip2 on the portable backend, under wasmtime: rind's vector tests
   # and rind-rustls's and rind-ring's tests, without the differential ones,
@@ -354,9 +382,8 @@ jobs:
           SLOW_TESTS=1 cargo test --tests "${packages[@]}" --target aarch64-apple-ios-sim --release
 
   # cross's images (see Cross.toml) hold an Android system for the tests, and
-  # run aarch64 and armv7 under qemu-user, whose CPUs have the crypto
-  # extension. armv7 Linux covers the paths without it. ARMv5TE and i686 run
-  # the portable backend, i686 natively, as x86_64 runs.
+  # run aarch64 under qemu-user, whose CPU has the crypto extension. i686 runs
+  # the portable backend natively, as x86_64 runs. `arm32` builds 32-bit ARM's.
   android:
     if: inputs.tier != 'nightly'
     strategy:
@@ -365,21 +392,15 @@ jobs:
           - target: aarch64-linux-android
             expect: RIND_TEST_ARM_CRYPTO_EXT=1
             minutes: 40
-          - target: armv7-linux-androideabi
-            expect: RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=1
-            minutes: 105
           - target: x86_64-linux-android
             expect: ""
             minutes: 25
           - target: i686-linux-android
             expect: ""
             minutes: 45
-          - target: arm-linux-androideabi
-            expect: ""
-            minutes: 140
 
     runs-on: ubuntu-latest
-    timeout-minutes: 160
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -164,7 +164,7 @@ pub fn aws_lc_ecdsa(algorithm: Algorithm, signing: &'static EcdsaSigningAlgorith
 
 /// rind's RSA-2048 test key, as PKCS#1 private and public DER.
 ///
-/// A fixture rather than a generated key, since armv7 cannot yet generate one.
+/// A fixture, which loads faster than a generated key.
 pub fn rsa_key() -> (&'static [u8], &'static [u8]) {
     const PRIVATE: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2048.der");
     static PUBLIC: OnceLock<Vec<u8>> = OnceLock::new();

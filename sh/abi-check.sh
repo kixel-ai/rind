@@ -49,11 +49,4 @@ if (( $# > 1 )); then
     shift
     exec "$@"
 fi
-profile=(--cargo-profile test-fast)
-if [[ $target == armv7-* ]]; then
-    # QEMU needs an optimized build with the debug checks kept.
-    export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
-    export NEXTEST_PROFILE=emulated QEMU_CPU=max
-    profile=(--release)
-fi
-exec cargo nextest run "${tests[@]}" --target "$target" --locked "${profile[@]}"
+exec cargo nextest run "${tests[@]}" --target "$target" --locked --cargo-profile test-fast

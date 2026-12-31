@@ -170,8 +170,7 @@ class TestCurveArguments(unittest.TestCase):
     def check_p256(self, rust):
         BRIDGES["check_arguments"](
             "VgP256", "x86_64", rust,
-            {"vg_ec_p256_public_key_adx", "vg_ecdh_p256_adx", "vg_ecdh_p256_ifma",
-             "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma"})
+            {"vg_ec_p256_public_key_adx", "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma"})
 
     def check_p384(self, rust):
         BRIDGES["check_arguments"](
@@ -219,16 +218,6 @@ class TestCurveArguments(unittest.TestCase):
             "fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {")
         with self.assertRaisesRegex(SystemExit, "wrong dispatch"):
             self.check_p256(changed)
-
-    def test_p256_ecdh_arms_are_pinned(self):
-        changed = self.swap(
-            self.p256,
-            "vg_ecdh_p256_adx::vg_ecdh_p256_adx",
-            "vg_ecdh_p256_ifma::vg_ecdh_p256_ifma",
-            "fn ecdh(width: Width, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {")
-        with self.assertRaisesRegex(SystemExit, "wrong dispatch"):
-            self.check_p256(changed)
-
 
 if __name__ == "__main__":
     (ROOT / ".tmp").mkdir(exist_ok=True)

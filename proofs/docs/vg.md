@@ -349,13 +349,14 @@ the registered contract with the Rust call and the stub in `admin/ct-binsec`.
 The harness checks the set of imports and that each region calls its routines,
 but cannot detect a changed observation in an unchanged signature.
 
-`Rind/X86_64/VgP256.lean` uses the generated bridges to VG's contracts for the P-256 public key,
-ECDH, and ECDSA verification routines rind runs on x86_64, one per wrapper in
-`low::x86_64::p256_vg`, over `VerifiedGarbage.Spec.EcKey`, `Spec.Ecdh`, and
-`Spec.Ecdsa`, whose contracts `admin/import-vg-models` vendors too. On
-x86_64 each bridge is a theorem from `sysv_x86_64_call.vgp256` and the closed
-`VgP256Linked` constructors, given the runs that `VgP256Audit.lean` proves. On
-aarch64 P-256 runs `s2n-bignum` directly, while P-384's bridges are theorems
+`Rind/X86_64/VgP256.lean` uses the generated bridges to VG's contracts for the P-256 public key
+and ECDSA verification routines rind runs on x86_64, one per wrapper in
+`low::x86_64::p256_vg`, over `VerifiedGarbage.Spec.EcKey` and `Spec.Ecdsa`, whose contracts
+`admin/import-vg-models` vendors too. Each bridge is a theorem from
+`sysv_x86_64_call.vgp256` and the closed `VgP256Linked` constructors, given the
+runs that `VgP256Audit.lean` proves. For x86_64 P-256 agreement,
+`Rind/X86_64/P256Agree.lean` proves the call to s2n-bignum's `p256_scalarmul`
+or its `_alt` form. On aarch64 P-256 runs `s2n-bignum` directly, while P-384's bridges are theorems
 from its curve's ABI rule (`aapcs64_call.vgp384`) and a
 closed `VgP384Linked` constructor, given the routine's
 contract over [the ArmPilot model](aarch64-sail.md) (`vg_p384_*_exec`), whose program and comb table
@@ -370,8 +371,8 @@ as `Rind/Aarch64/VgSha512Audit.lean` does for SHA-512.
 `nist.add` and `nist.pow`, through Mathlib's group of points
 (`Rind/NistGroup.lean`), its key validation is `nist.OnCurve`, its octet
 strings `beNat`'s, and its ECDSA verification `nist.ecdsaVerifies`.
-`Rind/VgP256.lean` proves VG's P-256 matches rind's, and its ECDH is
-`p256Pow`'s x-coordinate. `Rind/<Arch>/VgP384.lean` uses the generated bridges to VG's contracts
+`Rind/VgP256.lean` proves VG's P-256 public-key and ECDSA operations match rind's.
+`Rind/<Arch>/VgP384.lean` uses the generated bridges to VG's contracts
 for the P-384 public key and ECDSA verification routines, over
 `VerifiedGarbage.Spec.EcKey.P384` and `Spec.Ecdsa.Verify.P384`, and
 `Rind/VgP384.lean` proves VG's P-384 matches rind's. Rind's x86_64 P-256 and P-384
@@ -382,7 +383,7 @@ each (the routine and the scrub VG appends, from the vendored `Impl/` closure,
 whose two tables of points `admin/import-vg-models --tables` writes and checks
 are VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
 text. BINSEC checks both architectures' Rust calls in `ct_binsec_vg_ec`,
-the IFMA agreement and verification calls in `ct_binsec_p256_ifma_ecdh`
+the IFMA verification calls in `ct_binsec_p256_ifma_verify`
 and baseline P-384 multiplication in `ct_binsec_p384_base`.
 Since `Rind.X86_64.Checks.NistWitnesses` reaches the ignored tables, a direct Lake build or an editor session needs
 `admin/import-vg-models --tables` run first, as `admin/prove` does.

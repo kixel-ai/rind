@@ -26,7 +26,7 @@ theorem hkdfAesGcm (h : RunsHmac512) (hg : RunsClmulAesGcm) :
 theorem hkdfAesHeader (h : RunsHmac512) (ha : RunsAes) :
     hypotheses_of% kdf.expand_aes_header_spec := by
   obtain ⟨k, hk⟩ := key h
-  exact ⟨ha, .HMAC_SHA512, hmac512 h, [], k, hk, emptyInfo, inputBound, _, _, _, _, _, _,
+  exact ⟨ha, .HMAC_SHA512, hmac512 h, [], k, hk, emptyInfo, inputBound, _, _, _, _, _, _, _,
     aes_128_quic, by simp only [global_simps], trivial⟩
 
 theorem hkdfChaCha (h : RunsHmac512) : hypotheses_of% kdf.expand_chacha20_poly1305_spec := by

@@ -111,12 +111,12 @@ theorem aes_gcm_check_lengths (aad : Slice (Slice U8)) (len : Usize) :
 theorem aes_gcm_cipher_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) {a : Algorithm} (hI : GcmAlgorithm I a)
     {key : List (BitVec 8)} {k : mid.aes_gcm.AesGcm}
     (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
-    (tag : Std.Array U8 16#usize) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    (tag : Std.Array U8 16#usize) :
     I.sealedCipherInst.seal k nonce aad in_out tag ⦃
       CipherSeals (AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length)
         (gcmEncrypt alg key (bvs nonce.val) (bvs in_out.val) (bvs (joined aad))) in_out ⦄ := by
   rw [hI.cipher]
-  apply WP.spec_mono (aes.mid.gcm_sealer.seal_spec he hk.1 hk.2 nonce aad in_out tag /- armv7: haad32 hin32 -/)
+  apply WP.spec_mono (aes.mid.gcm_sealer.seal_spec he hk.1 hk.2 nonce aad in_out tag)
   intro r hr
   unfold CipherSeals
   split at hr
@@ -128,14 +128,14 @@ AAD past AES-GCM's limit, or a message past 2^36 - 32 bytes, is refused, the mes
 tag are Vale's `gcm_encrypt_LE` of the key, nonce, message, and AAD. -/
 theorem aes_gcm_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (a : Algorithm)
     (key : List (BitVec 8)) (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    :
     aead.Key.seal_in_place_separate_tag (gcmApi a) k nonce aad in_out ⦃ r =>
       if AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         ∃ tag : aead.Tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
           (bvs r.2.val, bvs tag.val) =
             gcmEncrypt alg key (bvs nonce.val) (bvs in_out.val) (bvs (joined aad)) ⦄ :=
-  key_seal (gcmApi a) k nonce aad in_out (aes_gcm_cipher_seal he (gcm_api a) hk nonce aad in_out _ /- armv7: haad32 hin32 -/)
+  key_seal (gcmApi a) k nonce aad in_out (aes_gcm_cipher_seal he (gcm_api a) hk nonce aad in_out _)
 
 /-- Sealing through any buffer `InOut`: AAD past AES-GCM's limit, or a view
 past 2^36 - 32 bytes, is refused before the buffer grows. Otherwise the buffer
@@ -147,7 +147,6 @@ theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
     {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back))
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : view.length < 2 ^ 32) -/
     (Q : Slice U8 → (Slice U8 → InOut) → Prop)
     (hgrow : ∀ zeros : Slice U8, zeros.val = List.replicate 16 0#u8 →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back view) zeros ⦃ g =>
@@ -165,7 +164,7 @@ theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
     (by rw [(gcm_api a).cipher]; simpa only [Slice.len_val] using aes_gcm_check_lengths aad view.len)
     (fun m hm => by
       rw [← hm]
-      exact aes_gcm_cipher_seal he (gcm_api a) hk nonce aad m _ /- armv7: haad32 (by rw [hm]; exact hin32) -/) Q hgrow
+      exact aes_gcm_cipher_seal he (gcm_api a) hk nonce aad m _) Q hgrow
 
 /-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the
 ciphertext followed by the tag, Vale's `gcm_encrypt_LE` of the message, or
@@ -173,7 +172,6 @@ AAD past AES-GCM's limit or a vector past 2^36 - 32 bytes is refused, the
 vector left as it is. -/
 theorem aes_gcm_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok e) (a : Algorithm)
     (key : List (BitVec 8)) (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8))
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) -/
     (in_out : alloc.vec.Vec U8) (hroom : in_out.length + 16 ≤ Usize.max) :
     aead.Key.seal_in_place_append_tag (gcmApi a) VecAsMut VecExtend k nonce aad in_out ⦃ r =>
       if AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
@@ -183,7 +181,7 @@ theorem aes_gcm_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok
             gcmEncrypt alg key (bvs nonce.val) (bvs in_out.val) (bvs (joined aad)) ⦄ := by
   have hl : in_out.slice.length = in_out.length := rfl
   refine WP.spec_mono (aes_gcm_seal_append_tag he a key k hk nonce aad VecAsMut VecExtend in_out
-    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) /- armv7: haad32 (Nat.lt_of_le_of_lt (Nat.le_add_right _ 16) (Nat.lt_of_le_of_lt hroom (by decide))) -/
+    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out)
     (fun g b => g.val = in_out.val ++ List.replicate 16 0#u8 ∧ ∀ s, b s = ⟨s⟩)
     fun z hz => by
       rw [← hz]
@@ -199,7 +197,7 @@ lends. -/
 theorem aes_gcm_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (a : Algorithm)
     (key : List (BitVec 8)) (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8)
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    :
     aead.Key.open_in_place_separate_tag (gcmApi a) k nonce aad tag in_out ⦃ r =>
       if AadTooLong aad ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 r.1 = in_out
       else
@@ -208,7 +206,7 @@ theorem aes_gcm_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
         else r.1 = .Err .DecryptFailed ∧ (r.2 r.1).val = List.replicate in_out.length 0#u8 ⦄ :=
   key_open_separate (gcmApi a) k nonce aad tag in_out (by
     rw [(gcm_api a).cipher]
-    exact aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 nonce aad in_out tag /- armv7: haad32 hin32 -/)
+    exact aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 nonce aad in_out tag)
 
 /-- Opening the ciphertext followed by its tag: shorter than a tag is refused,
 and otherwise the call opens the bytes before the tag against it, as
@@ -216,7 +214,7 @@ and otherwise the call opens the bytes before the tag against it, as
 theorem aes_gcm_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (a : Algorithm)
     (key : List (BitVec 8)) (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8)) (in_out : Slice U8)
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : in_out.length < 2 ^ 32) -/ :
+    :
     aead.Key.open_in_place (gcmApi a) k nonce aad in_out ⦃ r =>
       let m := in_out.length - 16
       let out := gcmDecrypt alg key (bvs nonce.val) (bvs (in_out.val.take m)) (bvs (joined aad))
@@ -229,6 +227,6 @@ theorem aes_gcm_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
   key_open (gcmApi a) (out := fun m tag => gcmDecrypt alg key (bvs nonce.val) m (bvs (joined aad)) tag)
     k nonce aad in_out fun m tag hm => by
       rw [(gcm_api a).cipher, ← hm]
-      exact aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 nonce aad m tag /- armv7: haad32 (by omega) -/
+      exact aes.mid.gcm_sealer.open_spec he hheld hk.1 hk.2 nonce aad m tag
 
 end rind.x86_64

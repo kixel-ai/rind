@@ -199,11 +199,15 @@ fn rsa_oaep() {
     for pkcs8 in rsa_keys() {
         let keys = pkcs8.map(|der| {
             let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, &der).unwrap();
-            let ciphertext = key.public_key().encrypt(b"message", b"").unwrap();
+            let ciphertext = key
+                .public_key()
+                .encrypt(b"message", rind::rsa::OaepLabel::EMPTY)
+                .unwrap();
             (key, ciphertext)
         });
         assert_independent("RSA decryption", keys.each_ref(), |(key, ciphertext)| {
-            key.decrypt(ciphertext.as_ref(), b"").unwrap()
+            key.decrypt(ciphertext.as_ref(), rind::rsa::OaepLabel::EMPTY)
+                .unwrap()
         });
         // The first key's ciphertext, cleared in its top byte to fall below
         // both moduli and changed in its last so it is never the ciphertext
@@ -213,7 +217,8 @@ fn rsa_oaep() {
         forged[0] = 0;
         *forged.last_mut().unwrap() ^= 1;
         assert_independent("RSA refused decryption", keys, |(key, _)| {
-            key.decrypt(&forged, b"").unwrap_err()
+            key.decrypt(&forged, rind::rsa::OaepLabel::EMPTY)
+                .unwrap_err()
         });
     }
 }
@@ -513,9 +518,10 @@ fn symmetric() {
     use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
     use rind::aead::*;
     use rind::cipher::{
-        AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
-        ChaCha20,
+        Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+        ChaCha20, ChaChaNonce, CtrNonce,
     };
+    use rind::key_wrap::{Kw, Kwp};
     let keys = [[0x11u8; 32], [0x22u8; 32]];
     // Associated data in one part, which the fused kernels take, and in two.
     const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
@@ -567,49 +573,71 @@ fn symmetric() {
     long_iv::<Aes128Gcm>(keys);
     long_iv::<Aes192Gcm>(keys);
     long_iv::<Aes256Gcm>(keys);
-    for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        use rind::key_wrap::{AesKek, Mode};
+    macro_rules! rind_aes {
+        ($key:expr, |$A:ident, $k:ident| $body:block) => {{
+            let $k = $key;
+            match $k.len() {
+                16 => {
+                    type $A = Aes128;
+                    $body
+                }
+                24 => {
+                    type $A = Aes192;
+                    $body
+                }
+                32 => {
+                    type $A = Aes256;
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        }};
+    }
+    for len in [16, 24, 32] {
+        use rind::key_wrap::AesKek;
         assert_independent("AES", keys, |key| {
             let mut block = [0x33u8; 16];
-            Aes::new(algorithm, &key[..len])
-                .unwrap()
-                .encrypt_block(&mut block);
             let mut stream = [0x33u8; 80];
-            AesCtr::new(algorithm, &key[..len], 32)
-                .unwrap()
-                .apply_keystream(&[0; 16], &mut stream)
-                .unwrap();
+            rind_aes!(&key[..len], |A, key| {
+                Aes::<A>::new(key.try_into().unwrap()).encrypt_block(&mut block);
+                AesCtr::<A, 32>::new(key.try_into().unwrap())
+                    .apply_keystream(CtrNonce::assume_unique_for_key([0; 16]), &mut stream)
+                    .unwrap();
+            });
             (block, stream)
         });
         assert_independent("AES-CBC", keys, |key| {
             let mut blocks = [0x33u8; 80];
-            AesCbcEncryptingKey::new(algorithm, &key[..len])
-                .unwrap()
-                .encrypt_blocks(CbcIv::assume_unpredictable([7; 16]), &mut blocks)
-                .unwrap();
+            rind_aes!(&key[..len], |A, key| {
+                AesCbcEncryptingKey::<A>::new(key.try_into().unwrap())
+                    .encrypt_blocks(CbcIv::assume_unpredictable([7; 16]), &mut blocks)
+                    .unwrap();
+            });
             // Its padding fails to check under either key.
             let mut padded = [0x44u8; 80];
-            let refused = AesCbcDecryptingKey::new(algorithm, &key[..len])
-                .unwrap()
-                .decrypt(&[7; 16], &mut padded)
-                .is_err();
+            let refused = rind_aes!(&key[..len], |A, key| {
+                AesCbcDecryptingKey::<A>::new(key.try_into().unwrap())
+                    .decrypt(&[7; 16], &mut padded)
+                    .is_err()
+            });
             (blocks, refused)
         });
         assert_independent("AES key wrap", keys, |key| {
-            let kek = AesKek::new(algorithm, &key[..len]).unwrap();
             let mut wrapped = [0u8; 40];
-            kek.wrap_key(Mode::Kw, &[0x33; 32], &mut wrapped).unwrap();
             let mut unwrapped = [0u8; 32];
-            let refused = kek
-                .unwrap_key(Mode::Kwp, &[0x44; 40], &mut unwrapped)
-                .is_err();
+            let refused = rind_aes!(&key[..len], |A, key| {
+                let kek = AesKek::<A, Kw>::new(key.try_into().unwrap());
+                kek.wrap_key(&[0x33; 32], &mut wrapped).unwrap();
+                let kek = AesKek::<A, Kwp>::new(key.try_into().unwrap());
+                kek.unwrap_key(&[0x44; 40], &mut unwrapped).is_err()
+            });
             (wrapped, refused)
         });
     }
     assert_independent("ChaCha20", keys, |key| {
         let mut stream = [0x33u8; 80];
         ChaCha20::new(key)
-            .apply_keystream(&[7; 12], 1, &mut stream)
+            .apply_keystream(ChaChaNonce::assume_unique_for_key([7; 12], 1), &mut stream)
             .unwrap();
         stream
     });

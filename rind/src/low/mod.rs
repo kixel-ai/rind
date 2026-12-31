@@ -4,11 +4,7 @@
 /// Calls an `extern` assembly routine, through `abi`'s trampoline in ABI checks,
 /// which checks it preserves what its ABI says it must.
 #[cfg(all(rind_abi_check, rind_std))]
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "aarch64",
-    rind_backend = "arm"
-))]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 macro_rules! asm_call {
     (unsafe extern $abi:tt $f:tt($($arg:expr),* $(,)?)) => {
         $crate::low::abi::call!(unsafe extern $abi $f, $($arg),*)
@@ -17,11 +13,7 @@ macro_rules! asm_call {
 
 #[cfg(all(
     not(all(rind_abi_check, rind_std)),
-    any(
-        rind_backend = "x86_64",
-        rind_backend = "aarch64",
-        rind_backend = "arm"
-    )
+    any(rind_backend = "x86_64", rind_backend = "aarch64")
 ))]
 macro_rules! asm_call {
     (unsafe extern $abi:tt $f:tt($($arg:expr),* $(,)?)) => {
@@ -63,11 +55,7 @@ pub(crate) mod ct;
 #[cfg(test)]
 pub(crate) mod ct_binsec;
 #[cfg(test)]
-#[cfg(any(
-    rind_backend = "arm",
-    rind_backend = "aarch64",
-    rind_backend = "portable"
-))]
+#[cfg(any(rind_backend = "aarch64", rind_backend = "portable"))]
 pub(crate) mod ct_qemu;
 pub(crate) mod ctgrind;
 
@@ -78,9 +66,9 @@ mod vartime_planted;
 pub mod inline_assembly_safety;
 
 mod generic {
-    // The portable backend's RSA arithmetic, which armv7 shares, also built
-    // in tests elsewhere to check it against s2n-bignum.
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+    // The portable backend's RSA arithmetic, also built in tests elsewhere to
+    // check it against s2n-bignum.
+    #[cfg(any(rind_backend = "portable", test))]
     pub(crate) mod bignum;
     pub(super) mod blockwise;
     pub(crate) mod chacha20;
@@ -102,10 +90,10 @@ mod generic {
     // through.
     pub(super) mod hide;
     // The portable backend's public-key arithmetic on limbs of `rind_limb`
-    // bits, whose 32-bit form armv7 shares, also built on both widths in
-    // x86_64 and aarch64 tests to check each against s2n-bignum.
+    // bits, also built on both widths in x86_64 and aarch64 tests to check
+    // each against s2n-bignum.
     #[cfg(any(
-        all(any(rind_backend = "arm", rind_backend = "portable"), rind_limb = "32"),
+        all(rind_backend = "portable", rind_limb = "32"),
         all(test, any(rind_backend = "x86_64", rind_backend = "aarch64"))
     ))]
     pub(crate) mod limb32;
@@ -114,7 +102,7 @@ mod generic {
         all(test, any(rind_backend = "x86_64", rind_backend = "aarch64"))
     ))]
     pub(crate) mod limb64;
-    #[cfg(all(any(rind_backend = "arm", rind_backend = "portable"), rind_limb = "32"))]
+    #[cfg(all(rind_backend = "portable", rind_limb = "32"))]
     pub(crate) use limb32 as limbs;
     #[cfg(all(rind_backend = "portable", rind_limb = "64"))]
     pub(crate) use limb64 as limbs;
@@ -140,10 +128,10 @@ mod generic {
     #[cfg(not(rind_backend = "x86_64"))]
     pub(crate) mod p256_vg;
     // pyca/verified-garbage's P-384 and RSA `R² mod n` where they do not run:
-    // armv7 and the portable backend.
-    #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+    // the portable backend.
+    #[cfg(rind_backend = "portable")]
     pub(crate) mod p384_vg;
-    #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+    #[cfg(rind_backend = "portable")]
     pub(crate) mod rsa_vg;
     // pyca/verified-garbage's HMAC key setup where it does not run: every
     // backend but x86_64.
@@ -154,7 +142,7 @@ mod generic {
     #[cfg(not(rind_backend = "aarch64"))]
     pub(crate) mod mlkem_poly;
     // The portable backend's group orders, picked from by modulus.
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     pub(crate) mod order;
     // The 26-bit Poly1305's 32x32->64-bit products from 16-bit halves, where
     // that multiply ends early, is missing, or is a library call (build.rs).
@@ -162,7 +150,6 @@ mod generic {
         all(
             any(
                 rind_poly1305_32,
-                rind_backend = "arm",
                 all(rind_backend = "portable", target_pointer_width = "32")
             ),
             rind_mul16
@@ -191,7 +178,6 @@ mod generic {
     // pieces can pass, the separate passes'. Every backend's tests check it.
     #[cfg(any(
         rind_poly1305_32,
-        rind_backend = "arm",
         all(rind_backend = "portable", target_pointer_width = "32"),
         test
     ))]
@@ -210,16 +196,10 @@ mod generic {
     // The portable SHA compressors also serve as assembly test oracles.
     #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    #[cfg(any(rind_backend = "portable", all(test, rind_backend = "x86_64")))]
     pub(super) mod sha256;
     // Only builds with the generic compressor need the FIPS 180-4 §4.2.2 table.
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    #[cfg(any(rind_backend = "portable", all(test, rind_backend = "x86_64")))]
     pub(super) mod sha256_k;
     // Eight Keccak-f states four at a time, which every backend but x86_64
     // with AVX-512 runs.
@@ -258,11 +238,11 @@ mod entry;
 /// variables whose names have one. A target without an OS has no variables.
 #[cfg(all(rind_std, any(debug_assertions, rind_cpu_disable)))]
 #[cfg_attr(
-    any(rind_backend = "portable", rind_backend = "arm"),
+    rind_backend = "portable",
     allow(
         clippy::allow_attributes,
         dead_code,
-        reason = "the portable backend asks only on x86, and arm only on Linux and Android"
+        reason = "the portable backend asks only on x86"
     )
 )]
 pub(crate) fn cpu_denied(id: &str) -> bool {
@@ -272,14 +252,14 @@ pub(crate) fn cpu_denied(id: &str) -> bool {
 }
 
 /// Denies nothing, in a release build or without an OS. The portable backend
-/// asks only on x86, and arm only on Linux and Android.
+/// asks only on x86.
 #[cfg(not(all(rind_std, any(debug_assertions, rind_cpu_disable))))]
 #[cfg_attr(
-    any(rind_backend = "portable", rind_backend = "arm"),
+    rind_backend = "portable",
     allow(
         clippy::allow_attributes,
         dead_code,
-        reason = "the portable backend asks only on x86, and arm only on Linux and Android"
+        reason = "the portable backend asks only on x86"
     )
 )]
 #[inline(always)]
@@ -289,7 +269,7 @@ pub(crate) fn cpu_denied(_id: &str) -> bool {
 
 /// Whether the build reads `RIND_CPU_DISABLE_*`: where `cpu_denied` can deny.
 #[cfg_attr(
-    any(rind_backend = "portable", rind_backend = "arm"),
+    rind_backend = "portable",
     expect(
         dead_code,
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
@@ -302,7 +282,7 @@ const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_dis
 /// for them is true at compile time, and the linker drops the kernels for
 /// CPUs without them.
 #[cfg_attr(
-    any(rind_backend = "portable", rind_backend = "arm"),
+    rind_backend = "portable",
     expect(
         dead_code,
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
@@ -361,12 +341,9 @@ pub(crate) mod abi;
 #[cfg(all(unix, not(rind_ctgrind), not(miri)))]
 mod guard_pages;
 
-// The portable backend, which armv7 builds on, and what both run alike.
 #[cfg(rind_backend = "aarch64")]
 mod aarch64;
-#[cfg(rind_backend = "arm")]
-mod arm;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 mod portable;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
@@ -385,9 +362,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
         pub(crate) use aarch64::cpu::force_vg_contracts;
-    } else if #[cfg(rind_backend = "arm")] {
-        pub(in crate::low) use arm::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use arm::cpu::{HaveCryptoExt, HaveNeon};
     } else if #[cfg(rind_backend = "portable")] {
         pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
     } else {

@@ -12,6 +12,8 @@ from pathlib import Path
 import re
 
 REV = "329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8"
+# The digest inputs() takes of the pinned Armv9.4-A files the export reads.
+INPUTS_SHA256 = "43bb1dc80f71c9bdbe39f1b9dfc7c4c757b5cb066fa85890ad38210e5fbe00e4"
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a"
 SNAPSHOT = ROOT / "admin/sail"
@@ -491,27 +493,33 @@ def check_files(root, expected, write):
         raise SystemExit(f"admin/import-sail: differing, missing or stale files in {root}: {changes}")
 
 
+def expected_provenance(root=ROOT, source=INPUTS_SHA256, raw=None):
+    """What admin/sail/provenance must hold. `admin/audit check` compares it offline."""
+    backend = (root / "admin/sail-snapshot").read_text()
+    version, = re.findall(r'^REV = "([0-9a-f]{40})"$', backend, re.M)
+    if raw is None:
+        raw = (root / "admin/sail/Armv9.lean.txt").read_bytes()
+    # Changing the compiler invocation, preprocessing or capture requires
+    # a fresh export. --write alone can never bless a modified snapshot.
+    helpers = (mask, disjoint, groups, clauses, prepare, definitions, capture)
+    recipe = backend + NOTICE + repr(PILOT) + "".join(inspect.getsource(f) for f in helpers)
+    return (f"sail-arm {REV}\nSail {version}\n"
+            f"inputs SHA256 {source}\nrecipe SHA256 {digest(recipe.encode())}\n"
+            f"Armv9.lean.txt SHA256 {digest(raw)}\n").encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="regenerate the checked-in slice")
     parser.add_argument("--capture", type=Path, help="compare fresh Sail output (from admin/sail-snapshot)")
     args = parser.parse_args()
-    backend = (ROOT / "admin/sail-snapshot").read_text()
-    version, = re.findall(r'^REV = "([0-9a-f]{40})"$', backend, re.M)
     source = inputs()
-    if source != "43bb1dc80f71c9bdbe39f1b9dfc7c4c757b5cb066fa85890ad38210e5fbe00e4":
+    if source != INPUTS_SHA256:
         raise SystemExit("admin/import-sail: changed Armv9.4-A inputs")
     forms = clauses()
     raw = capture(args.capture, forms) if args.capture else (SNAPSHOT / "Armv9.lean.txt").read_bytes()
-    # Changing the compiler invocation, preprocessing or capture requires
-    # a fresh export. --write alone can never bless a modified snapshot.
-    helpers = (mask, disjoint, groups, clauses, prepare, definitions, capture)
-    recipe = backend + NOTICE + repr(PILOT) + "".join(inspect.getsource(f) for f in helpers)
-    provenance = (f"sail-arm {REV}\nSail {version}\n"
-                  f"inputs SHA256 {source}\nrecipe SHA256 {digest(recipe.encode())}\n"
-                  f"Armv9.lean.txt SHA256 {digest(raw)}\n").encode()
     check_files(SNAPSHOT, {"LICENSE": (SRC / "LICENSE").read_bytes(), "Armv9.lean.txt": raw,
-                           "provenance": provenance}, args.write and args.capture)
+                           "provenance": expected_provenance(source=source, raw=raw)}, args.write and args.capture)
     defs = definitions(raw.decode())
     dispatch(defs, forms)
     check_files(OUTPUT, {"Decode.lean": decoder(forms).encode(),

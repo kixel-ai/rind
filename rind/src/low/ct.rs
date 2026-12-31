@@ -99,8 +99,8 @@ pub(crate) fn opaque<T: Opaque>(x: T) -> T {
 /// [`is_zero`]: PowerPC keeps a bool in a condition register bit, and
 /// without `isel` turns one into a value with a branch wherever it is
 /// returned, stored, widened, or met from two paths.
-// Only the code the portable backend and armv7 share reveals a verdict so.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+// Only the portable backend reveals a verdict so.
+#[cfg(rind_backend = "portable")]
 #[inline(always)]
 pub(crate) fn flag(bit: u64) -> bool {
     opaque(bit) & 1 == 1
@@ -198,11 +198,11 @@ impl Opaque for usize {
     }
 }
 
-// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+// fiat-crypto's arithmetic, which only the portable backend runs.
+#[cfg(any(rind_backend = "portable", test))]
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+#[cfg(any(rind_backend = "portable", test))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug

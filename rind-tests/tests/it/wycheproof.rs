@@ -4,9 +4,9 @@ use rind::aead::{
     Sealer, Tag, gcm,
 };
 use rind::cipher::{
-    AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20,
+    Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20, ChaChaNonce,
 };
-use rind::key_wrap::{self, AesKek, Mode};
+use rind::key_wrap::{AesKek, Kw, Kwp};
 use rind::rsa::verify::legacy;
 use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
 use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
@@ -545,6 +545,87 @@ fn check_open(valid: bool, malformed: bool, result: Result<(), Error>) {
     }
 }
 
+fn check_cbc_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let iv: [u8; 16] = test.iv[..].try_into().unwrap();
+    let enc = AesCbcEncryptingKey::<A>::new(key);
+    let dec = AesCbcDecryptingKey::<A>::new(key);
+
+    let mut in_out = test.ct.clone();
+    let result = dec.decrypt(&iv, &mut in_out).map(|pt| pt.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(pt)) => {
+            assert_eq!(pt, test.msg);
+            let mut ct = test.msg.clone();
+            enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ct)
+                .unwrap();
+            assert_eq!(ct, test.ct);
+        }
+        (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
+            assert!(in_out.iter().all(|b| *b == 0));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let mut in_out = test.ct.clone();
+    dec.decrypt_blocks(&iv, &mut in_out).unwrap();
+    enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut in_out)
+        .unwrap();
+    assert_eq!(in_out, test.ct);
+}
+
+fn check_kw_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let kek = AesKek::<A, Kw>::new(key);
+
+    let mut unwrapped = vec![0xaa; test.ct.len().saturating_sub(8)];
+    let result = kek
+        .unwrap_key(&test.ct, &mut unwrapped)
+        .map(|key| key.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
+        (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::DecryptFailed)) => {
+            assert!(unwrapped.iter().all(|b| *b == 0) || unwrapped.iter().all(|b| *b == 0xaa));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let output_len = test.msg.len() + 8;
+    let mut wrapped = vec![0u8; output_len];
+    let result = kek.wrap_key(&test.msg, &mut wrapped);
+    let wrappable = test.msg.len() >= 16 && test.msg.len().is_multiple_of(8);
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Ok(())) if wrappable => assert_ne!(wrapped, test.ct),
+        (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::WrongLength))
+            if !wrappable => {}
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+}
+
+fn check_kwp_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let kek = AesKek::<A, Kwp>::new(key);
+
+    let mut unwrapped = vec![0xaa; test.ct.len().saturating_sub(8)];
+    let result = kek
+        .unwrap_key(&test.ct, &mut unwrapped)
+        .map(|key| key.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
+        (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
+            assert!(unwrapped.iter().all(|b| *b == 0) || unwrapped.iter().all(|b| *b == 0xaa));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let mut wrapped = vec![0u8; test.msg.len().next_multiple_of(8) + 8];
+    let result = kek.wrap_key(&test.msg, &mut wrapped);
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Ok(())) => assert_ne!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.msg.is_empty() => {}
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+}
+
 #[test]
 fn test_aes_cbc_pkcs7() {
     let mut summary = Summary::new();
@@ -555,41 +636,12 @@ fn test_aes_cbc_pkcs7() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &AES_128,
-                24 => &AES_192,
-                32 => &AES_256,
+            match test.key.len() {
+                16 => check_cbc_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_cbc_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_cbc_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let iv: [u8; 16] = test.iv[..].try_into().unwrap();
-            let enc = AesCbcEncryptingKey::new(algorithm, &test.key).unwrap();
-            let dec = AesCbcDecryptingKey::new(algorithm, &test.key).unwrap();
-
-            let mut in_out = test.ct.clone();
-            let result = dec.decrypt(&iv, &mut in_out).map(|pt| pt.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(pt)) => {
-                    assert_eq!(pt, test.msg);
-                    let mut ct = test.msg.clone();
-                    enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ct)
-                        .unwrap();
-                    assert_eq!(ct, test.ct);
-                }
-                // Every invalid test is a whole number of blocks whose
-                // padding is malformed, so decryption clears it.
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
-                    assert!(in_out.iter().all(|b| *b == 0));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
-
-            // Without padding, every ciphertext decrypts to the padded
-            // plaintext and encrypts back.
-            let mut in_out = test.ct.clone();
-            dec.decrypt_blocks(&iv, &mut in_out).unwrap();
-            enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut in_out)
-                .unwrap();
-            assert_eq!(in_out, test.ct);
         }
     }
 }
@@ -604,41 +656,11 @@ fn test_aes_wrap() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &key_wrap::AES_128,
-                24 => &key_wrap::AES_192,
-                32 => &key_wrap::AES_256,
+            match test.key.len() {
+                16 => check_kw_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_kw_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_kw_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let kek = AesKek::new(algorithm, &test.key).unwrap();
-
-            let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
-            let result = kek
-                .unwrap_key(Mode::Kw, &test.ct, &mut key)
-                .map(|key| key.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
-                // RFC 3394 wraps no key shorter than 16 bytes, which the
-                // acceptable tests are.
-                (
-                    ExpectedResult::Invalid | ExpectedResult::Acceptable,
-                    Err(Error::DecryptFailed),
-                ) => {
-                    assert!(key.iter().all(|b| *b == 0) || key.iter().all(|b| *b == 0xaa));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
-            }
-
-            let mut wrapped = vec![0u8; test.msg.len() + 8];
-            let result = kek.wrap_key(Mode::Kw, &test.msg, &mut wrapped);
-            let wrappable = test.msg.len() >= 16 && test.msg.len().is_multiple_of(8);
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
-                // a key wrapped and then altered
-                (ExpectedResult::Invalid, Ok(())) if wrappable => assert_ne!(wrapped, test.ct),
-                (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::WrongLength))
-                    if !wrappable => {}
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
         }
     }
@@ -654,35 +676,11 @@ fn test_aes_kwp() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &key_wrap::AES_128,
-                24 => &key_wrap::AES_192,
-                32 => &key_wrap::AES_256,
+            match test.key.len() {
+                16 => check_kwp_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_kwp_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_kwp_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let kek = AesKek::new(algorithm, &test.key).unwrap();
-
-            let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
-            let result = kek
-                .unwrap_key(Mode::Kwp, &test.ct, &mut key)
-                .map(|key| key.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
-                    assert!(key.iter().all(|b| *b == 0) || key.iter().all(|b| *b == 0xaa));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
-            }
-
-            let mut wrapped = vec![0u8; test.msg.len().next_multiple_of(8) + 8];
-            let result = kek.wrap_key(Mode::Kwp, &test.msg, &mut wrapped);
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
-                // a key wrapped and then altered
-                (ExpectedResult::Invalid, Ok(())) => assert_ne!(wrapped, test.ct),
-                // RFC 5649 wraps no empty key
-                (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.msg.is_empty() => {}
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
         }
     }
@@ -930,7 +928,7 @@ fn test_rsa_oaep_decrypt() {
             for test in group.tests {
                 summary.start(&test);
 
-                let result = key.decrypt(&test.ct, &test.label);
+                let result = key.decrypt(&test.ct, rsa::OaepLabel::new(&test.label));
                 match (test.result, &result) {
                     (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(plaintext)) => {
                         assert_eq!(plaintext.as_ref(), test.msg)
@@ -1175,7 +1173,9 @@ fn test_chacha20() {
             let counter = u32::from_le_bytes(test.initial_counter.try_into().unwrap());
 
             let mut buf = test.msg.clone();
-            let result = ctx.apply_keystream(&test.iv.try_into().unwrap(), counter, &mut buf);
+            let nonce =
+                ChaChaNonce::assume_unique_for_key(test.iv.as_slice().try_into().unwrap(), counter);
+            let result = ctx.apply_keystream(nonce, &mut buf);
 
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => assert_eq!(buf, test.ct),

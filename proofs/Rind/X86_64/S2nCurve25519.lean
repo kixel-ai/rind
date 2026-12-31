@@ -165,7 +165,7 @@ theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 3
 /-- `EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
 @[step]
 theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -195,7 +195,7 @@ theorem edwards25519_decode_alt_spec (z : Std.Array U64 8#usize) (c : Std.Array 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
 @[step]
 theorem edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -338,9 +338,8 @@ def cpuX25519 (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → N
   rfcx25519
 
 /-- X25519 of a scalar and the base point, 9, as the dispatch computes it
-where `CurveIfma o`: `rfcx25519` at 9 on every path. armv7, whose proofs
-are this target's renamed, runs its public key on other code than its shared
-secret, so the shared proofs name this apart. -/
+where `CurveIfma o`: `rfcx25519` at 9 on every path. The shared proofs name
+this apart from the shared secret, which other code may compute. -/
 def cpuX25519Base (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
   rfcx25519 k 9
 

@@ -8,10 +8,8 @@ public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
 -- COPY-END x86_64
--- COPY-BEGIN not-armv7
 -- generic: public import Rind.X86_64.Rsa
 -- generic: public import Rind.X86_64.Sha256Witnesses
--- COPY-END not-armv7
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.OaepLoad
 @[expose] public section
@@ -84,7 +82,6 @@ theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
--- COPY-BEGIN not-armv7
 private abbrev p : Nat := rind.spec.rsa.prime1024P
 private abbrev q : Nat := rind.spec.rsa.prime1024Q
 private abbrev modulus := p * q
@@ -757,5 +754,4 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- aarch64:     hypotheses_of% rsa_sha512_verify_panic_free :=
 -- aarch64:   ⟨h, hs, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- COPY-END not-armv7
 end rind.x86_64.witness

@@ -2275,7 +2275,6 @@ theorem shake8x_from_states_spec (h : RunsSha3) (R : Usize)
     · simp [spongeBytes8]
   -- COPY-END x86_64
   -- aarch64: simp [spongeBytes8]
-  -- armv7: simp [spongeBytes8]
   -- portable: simp [spongeBytes8]
 
 /-- The state of SHAKE at rate `R` on `M` once absorbed. -/

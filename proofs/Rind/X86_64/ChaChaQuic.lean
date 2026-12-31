@@ -12,8 +12,8 @@ open Aeneas Aeneas.Std Result rind.spec
 The `chacha20_*` theorems state what `aead::quic::HeaderProtectionKey` returns
 for ChaCha20-Poly1305's header cipher, in terms of
 `chacha20.headerProtectionMask`. `Rind.X86_64.ChaCha20` proves the rounds
-and block function directly from Rust. `admin/prove` writes the aarch64, armv7, and portable
-proofs from this file by renaming the target.
+and block function directly from Rust. `admin/prove` writes the aarch64 and
+portable proofs from this file by renaming the target.
 -/
 
 namespace rind.x86_64

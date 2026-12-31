@@ -63,11 +63,13 @@ The modules:
   keys with IVs of any length and truncated tags, as WebCrypto takes, an
   XChaCha20-Poly1305 key that picks random nonces, and QUIC header-protection
   keys.
-- `cipher`: bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record number
-  protection and SRTP.
+- `cipher`: typed bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record
+  number protection and SRTP. AES key sizes and CTR widths are fixed in the
+  key type. `AesCtrStream` and `ChaCha20Stream` resume a partial block across
+  adjacent chunks.
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
-  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:
-  one KEK serves both, and each call names its mode.
+  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length.
+  The AES size and wrapping mode are fixed in `AesKek<A, M>`.
 - `agreement`: X25519 and ECDH on P-256, P-384, and P-521. All load
   and export scalars and PKCS#8, and parse raw keys or `SubjectPublicKeyInfo`.
   The NIST curves also load SEC1 and decompress peer points.
@@ -125,10 +127,9 @@ release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
 and the `Dit` guard's per-thread count on aarch64.
 
 `rind/build.rs` picks one backend per target and sets `rind_backend` to it:
-`x86_64`, `aarch64`, or `arm` on little-endian targets of those
-architectures (`aarch64` only with NEON, `arm` only for ARMv7+ A/R-profile ELF targets), and
-`portable` everywhere else, or wherever `--cfg rind_portable` forces it.
-`low::portable` is pure Rust and needs no CPU features; the `arm` backend wraps its types with the crypto extension's,
-NEON's, and aws-lc's assembly.
+`x86_64` or `aarch64` on little-endian targets of those architectures
+(`aarch64` only with NEON), and `portable` everywhere else, 32-bit `arm`
+included, or wherever `--cfg rind_portable` forces it.
+`low::portable` is pure Rust and needs no CPU features.
 
 [migrating]: migrating/guide.md

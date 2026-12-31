@@ -986,7 +986,8 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
     rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
 
-theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
+    (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by

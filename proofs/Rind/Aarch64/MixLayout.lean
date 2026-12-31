@@ -12,7 +12,7 @@ def get (m : Mem) (a : Addr) : Pair := (m.read a 8, m.read (a + 8) 8)
 
 def shift (a : Addr) (i : Nat) := a + BitVec.ofNat 64 (16 * i)
 
-def size (c : Curve) : Nat := match c with | .p256 => 192 | .p384 => 352
+def size (c : Curve) : Nat := match c with | .p256 => 192
 
 structure Args where
   dst : Addr

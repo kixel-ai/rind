@@ -47,7 +47,7 @@ on:
         type: string
         default: ""
   # A dispatch runs every job, unless `jobs` names some, such as
-  # `-f jobs='hol-light-armv7 cosim'`, on a branch other than main: see
+  # `-f jobs='hol-light-aarch64 cosim'`, on a branch other than main: see
   # sh/select-jobs.sh. There it has to name some or pass `-f all=true`.
   workflow_dispatch:
     inputs:
@@ -194,7 +194,7 @@ jobs:
       - name: Refuse a bare dispatch off main
         if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
-          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-armv7 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
+          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-aarch64 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a
@@ -356,10 +356,8 @@ jobs:
     outputs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
       hol-light-x86_64: ${{ steps.keys.outputs.hol-light-x86_64 }}
-      hol-light-armv7: ${{ steps.keys.outputs.hol-light-armv7 }}
       hit-hol-light-aarch64: ${{ steps.hol-light-aarch64.outputs.cache-hit }}
       hit-hol-light-x86_64: ${{ steps.hol-light-x86_64.outputs.cache-hit }}
-      hit-hol-light-armv7: ${{ steps.hol-light-armv7.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -374,9 +372,8 @@ jobs:
         run: |
           nix develop .#hol-light --command bash -euo pipefail -c '
             admin/prove key hol-light aarch64
-            admin/prove key hol-light x86_64
-            admin/prove key hol-light armv7'
-          for check in hol-light-aarch64 hol-light-x86_64 hol-light-armv7; do
+            admin/prove key hol-light x86_64'
+          for check in hol-light-aarch64 hol-light-x86_64; do
             key=$(<".tmp/prove/keys/$check")
             echo "$check=$key" >>"$GITHUB_OUTPUT"
           done
@@ -399,15 +396,6 @@ jobs:
           key: ${{ steps.keys.outputs.hol-light-x86_64 }}
           lookup-only: true
 
-      - name: Look up hol-light armv7
-        id: hol-light-armv7
-        if: ${{ !cancelled() && steps.keys.outcome == 'success' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tmp/prove/keys
-          key: ${{ steps.keys.outputs.hol-light-armv7 }}
-          lookup-only: true
-
   # Each target's HOL Light proofs run in their own job, so the wall time is
   # the slower target's rather than the sum. Each limit only catches a hang:
   # it sits well above the target's measured time, with room for the proofs
@@ -415,9 +403,9 @@ jobs:
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed, but not when it was cancelled, as at its time limit.
   #
-  # The Dec 15 public-async runs took up to 13m55s, 47m01s
-  # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
-  # below, which also cover twice those times under concurrent proof load.
+  # The Dec 15 public-async runs took up to 13m55s and 47m01s for aarch64
+  # and x86_64. Keep the hosted limits below, which also cover twice those
+  # times under concurrent proof load.
   #
   # aarch64's proofs are the upstream ones under a ✓, bounded by X25519's two,
   # which run side by side. They took 721 s and 1097 s on GitHub's runners, so
@@ -466,37 +454,11 @@ jobs:
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
           restore: ${{ (inputs.mode || github.event_name) == 'push' }}
 
-  # armv7's proofs took 1216 s to 1851 s on GitHub's runners, bounded by the
-  # NEON X25519 (989 s to 1465 s) and the proofs queued behind it, so the job
-  # ran 27 to 41 minutes. Its runs spread up to 1.65 times the median, so a
-  # slow runner takes about 60.
-  hol-light-armv7:
-    needs: [select, keys]
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - uses: ./.github/actions/prove
-        with:
-          check: hol-light armv7
-          key: ${{ needs.keys.outputs.hol-light-armv7 }}
-          restore: ${{ (inputs.mode || github.event_name) == 'push' }}
-
   # `admin/prove cosim` first replays the fixed Lean flag cases on upstream's
-  # HOL Light x86 model in four shards, then runs both CPU campaigns as four
-  # shards each on hosted runners. The timings below are for the
-  # CPU campaigns. On hosted AVX-512 runners, which also check the ZMM and
-  # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
-  # minutes and the job 21; on the slower runners without AVX-512, 20 and
-  # 22, and the job 27. Run one after the other on one CPU, the job took
-  # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
+  # HOL Light x86 model in four shards, then runs the CPU campaign as four
+  # shards on hosted runners. On hosted AVX-512 runners, which also check the
+  # ZMM and opmask registers, the campaign's slowest shard took 17 minutes; on
+  # the slower runners without AVX-512, 22. Keep room for hosted runs.
   cosim:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}

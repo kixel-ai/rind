@@ -15,6 +15,9 @@ Kraken runs assembly and has no decoder, so a `Line` puts an instruction's
 bytes beside the instruction. That one is the other is GNU objdump's word and
 Kraken's parser's, which `admin/kraken-objects` checks of the release build.
 
+An `asm!` block has no return address, so `Block` and `Block.Sound` say the same
+of one that takes and gives registers alone.
+
 `Rind.X86_64.Kraken.Calls` proves such a fact from a routine's contract, and
 that every call with a description is `Possible`.
 -/
@@ -129,5 +132,40 @@ def Sound {α : Type} [abi.Layout α] (c : Call α) : Prop :=
             (fun out => Frame c.desc k ra out ∧ ∀ r, c.desc.Returned (Place.at k) (memory out.data) r → Q r)
             ⟨k, prog.toExecutable.addrOf n⟩) →
     WP.spec c.rust Q
+
+/-- An `asm!` block of a Rust function that passes it no memory and says
+`nomem` and `nostack`. Rust learns only whether `result` is zero: Lean allows a
+32-bit `usize`, which cannot equal every register. -/
+structure Block where
+  rust : Result Usize
+  code : List Line
+  args : List (Reg64 × BitVec 64)
+  /-- The registers Rust lets it change, besides the status flags. -/
+  clobbers : List Reg64
+  result : Reg64
+
+/-- The registers hold what Rust passes. -/
+def Block.Entry (b : Block) (k : MachineData) : Prop := ∀ a ∈ b.args, k.regs.get64 a.1 = a.2
+
+/-- What the compiler's code relies on at `stop`, where it goes on. -/
+structure Block.Frame (b : Block) (k : MachineData) (stop : Int64) (out : MachineState) : Prop where
+  pc : out.pc = stop
+  gpr : ∀ r ∉ b.clobbers, out.data.regs.get64 r = k.regs.get64 r
+  zmm : ∀ r, out.data.zmms.get512 r = k.zmms.get512 r
+  mem : ∀ x ∈ k.dmem, out.data.dmem[x]? = k.dmem[x]?
+  df : out.data.df = k.df
+
+/-- What the block leaves in its result register, as Rust reads it. -/
+def Block.Returned (b : Block) (out : MachineState) (r : Usize) : Prop := r.val = 0 ↔ out.data.regs.get64 b.result = 0
+
+/-- `Sound` for a block, which writes no memory and ends at the address after its last line. -/
+def Block.Sound (b : Block) : Prop :=
+  ∀ Q : Usize → Prop,
+    (b.code.all (allowed ·.directive) = true ∧
+      ∀ (prog : Program) [Kraken.WellFormedLayout prog] (n : Nat), Holds b.code prog n → ∀ k, b.Entry k →
+        Eventually (step prog.toExecutable [])
+          (fun out => b.Frame k (prog.toExecutable.addrOf (n + b.code.length)) out ∧ ∀ r, b.Returned out r → Q r)
+          ⟨k, prog.toExecutable.addrOf n⟩) →
+    WP.spec b.rust Q
 
 end rind.x86_64.kraken

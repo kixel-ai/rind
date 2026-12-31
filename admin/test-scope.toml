@@ -68,9 +68,7 @@ full = [
     "rind/src/low/generic/zeroise.rs",
     # Tests over every family's routines, and what they share.
     "rind/src/low/abi.rs",
-    "rind/src/low/abi/",
     "rind/src/low/abi_inventory.rs",
-    "rind/src/low/arm/axiom_vectors.*",
     "rind/src/low/ct_binsec.rs",
     "rind/src/low/ct_qemu.rs",
     "rind/src/low/x86_64/ct_sde.rs",
@@ -79,6 +77,7 @@ full = [
     "rind/src/low/tests.rs",
     "rind/src/low/vartime_planted.rs",
     "rind/src/mid/mod.rs",
+    "rind/src/mid/vartime_instances.rs",
     "rind/src/mid/rng.rs",
     "rind/src/high/mod.rs",
     "rind/src/high/asn1.rs",
@@ -103,7 +102,7 @@ not-primitives = [
     'agreement::(Algorithm|PrivateKey|PublicKey|Scalar|SharedSecret)',
     'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|MlKem|Seed|SharedSecret)',
     'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
-    'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|Plaintext|KeyPair|KeyPairComponents|KeySize)',
+    'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|OaepLabel|Plaintext|KeyPair|KeyPairComponents|KeySize)',
     'rsa::(PssSaltLength|PublicKey|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)',
     'ecdsa::(KeyPair|PublicKey|Scalar|Signature|SigningAlgorithm|VerificationAlgorithm)',
     'ed25519::(Seed|Signature)',
@@ -112,14 +111,14 @@ not-primitives = [
     'hkdf::(Algorithm|KeyType|Prk|Salt)', 'pbkdf2::(Algorithm|Secret)',
     'aead::(Algorithm|Key|Nonce|NonceCounter|RandomNonce|Sealer|Tag)', 'aead::gcm::(AesGcmAlgorithm|Iv|Tag|TagLength)',
     'aead::quic::(QuicAlgorithm|SAMPLE_LEN)',
-    'cipher::(Algorithm|CbcIv)', 'key_wrap::Mode',
-    # The key sizes the AES modes take, which run nothing themselves.
-    '(cipher|key_wrap)::AES_(128|192|256)',
+    'cipher::(Algorithm|CbcIv|ChaChaNonce|CtrNonce)', 'key_wrap::Mode',
+    # The key sizes and wrap modes that name an algorithm, which run nothing themselves.
+    '(cipher|key_wrap)::Aes(128|192|256)', 'key_wrap::Kwp?',
 ]
 
 [families]
 aes = [
-    'aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic',
+    'aes[\w-]*', 'vpaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic',
     'vg_(aes|gcm|ghash)\w*',
 ]
 chacha = [
@@ -155,7 +154,7 @@ curve25519 = [
     'avx_ifma', 'xwing',
 ]
 rsa = [
-    'bignum', 'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
+    'bignum', 'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
     'bignum_(add|bitsize|cmp_lt|coprime|copy_row_from_table\w*|ctz|demont|digitsize|eq|modadd|modinv|modsub)',
     'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd',
@@ -501,7 +500,7 @@ independent = ["crosschecks_symmetric::cipher::quic_header_protection_mask"]
 fuzz = ["symmetric_kdf::cipher"]
 
 [oracles.aes-block-and-ctr]
-exports = ['cipher::(Aes|AesCtr)']
+exports = ['cipher::(Aes|AesCtr|AesCtrStream)']
 no-wycheproof = "Wycheproof has no vectors of the bare AES block or AES-CTR"
 aws-lc = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
 independent = ["crosschecks_symmetric::cipher::aes_block", "crosschecks_symmetric::cipher::aes_ctr"]
@@ -515,7 +514,7 @@ independent = ["crosschecks_symmetric::cipher::aes_cbc_pkcs7", "crosschecks_symm
 fuzz = ["symmetric_kdf::aes_cbc"]
 
 [oracles.chacha20]
-exports = ["cipher::ChaCha20"]
+exports = ['cipher::(ChaCha20|ChaCha20Stream)']
 wycheproof = ["it::wycheproof::test_chacha20"]
 aws-lc = ["crosschecks_symmetric::cipher::chacha20_keystream", "crosschecks_symmetric::cipher::chacha20_every_length"]
 independent = ["crosschecks_symmetric::cipher::chacha20_keystream"]

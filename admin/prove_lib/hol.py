@@ -14,9 +14,9 @@ from prove_lib.host import ROOT, Failed, capture, run
 
 FORK = Path("thirdparty/s2n-bignum")
 CATALOG = Path("proofs/hol-light/objects.txt")
-ARCHES = ("aarch64", "armv7", "x86_64")
+ARCHES = ("aarch64", "x86_64")
 # The file each target's proofs load first, which its session images hold loaded.
-BASE = {"x86_64": "x86/proofs/base.ml", "aarch64": "arm/proofs/base.ml", "armv7": "aarch32/proofs/base.ml"}
+BASE = {"x86_64": "x86/proofs/base.ml", "aarch64": "arm/proofs/base.ml"}
 
 
 def home():
@@ -47,8 +47,8 @@ class Catalog:
     LINE = re.compile(
         r"(?:proof (?P<proof_arch>ARCH) (?P<proof>NAME\.(?:(?:bin|o) ITEM|ml))"
         r"|data (?P<data_arch>ARCH) (?P<data>NAME\.bin ITEM(?: [1-9][0-9]*)?)"
-        r"|reads (?P<reads_arch>ARCH) (?P<reads>NAME\.ml(?: NAME\.(?:bin|o|offset|symbols))+))"
-        .replace("ARCH", "aarch64|x86_64|armv7").replace("NAME", "[A-Za-z0-9_]+").replace("ITEM", "[A-Za-z0-9_:.-]+"))
+        r"|reads (?P<reads_arch>ARCH) (?P<reads>NAME\.ml(?: NAME\.(?:bin|o))+))"
+        .replace("ARCH", "aarch64|x86_64").replace("NAME", "[A-Za-z0-9_]+").replace("ITEM", "[A-Za-z0-9_:.-]+"))
 
     def __init__(self, arch):
         self.arch = arch
@@ -73,7 +73,7 @@ class Catalog:
 
     def write_objects(self, directory):
         """Write to `directory` the object code each of the proofs reads, the bytes
-        of an `asm!` block or routine or the object of a function, and the statics
+        of an `asm!` block or the object of a function, and the statics
         they read. The caller holds `scratch`, since this rebuilds the asm."""
         build = Build(self.arch).make()
         host.fresh(directory)
@@ -82,7 +82,7 @@ class Catalog:
             if proof.file.endswith(".o"):
                 build.function(proof.path, dest)
             elif proof.file.endswith(".bin"):
-                (build.block if "::" in proof.path else build.routine)(proof.path, dest)
+                build.block(proof.path, dest)
         for name, path, count in self.data:
             code = build.static(path, directory / name)
             if count is not None:

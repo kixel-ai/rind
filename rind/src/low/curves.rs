@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 pub(crate) use super::generic::naf::public_naf;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     limbs::p256::{
         bignum_add_p256, bignum_demont_p256, bignum_inv_p256, bignum_mod_n256, bignum_montmul_p256,
@@ -20,7 +20,7 @@ pub(crate) use super::generic::{
         p521_jdouble, p521_jmixadd, p521_jscalarmul,
     },
 };
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::curve25519::{
     bignum_madd_n25519, bignum_mod_n25519, bignum_mul_p25519, bignum_neg_p25519,
     curve25519_x25519base, edwards25519_decode, edwards25519_msm, edwards25519_scalarmulbase,
@@ -133,10 +133,6 @@ cfg_if::cfg_if! {
         pub(crate) use super::aarch64::p521_jdouble::p521_jdouble;
         pub(crate) use super::aarch64::p521_jmixadd::p521_jmixadd;
         pub(crate) use super::aarch64::p521_jscalarmul::p521_jscalarmul;
-    } else if #[cfg(rind_backend = "arm")] {
-        pub(crate) use super::arm::curve25519::curve25519_x25519;
-        pub(crate) use super::generic::p256_vg;
-        pub(crate) use super::generic::p384_vg;
     } else if #[cfg(rind_backend = "portable")] {
         pub(crate) use super::portable::curve25519::curve25519_x25519;
         pub(crate) use super::generic::p256_vg;

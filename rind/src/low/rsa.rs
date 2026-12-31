@@ -1,7 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     bignum::{
         bignum_add, bignum_bitsize, bignum_copy_row_from_table, bignum_ctz, bignum_digitsize,
@@ -45,9 +45,6 @@ cfg_if::cfg_if! {
         pub(crate) use super::aarch64::word_recip::word_recip;
         pub(crate) use super::aarch64::rsa_vg;
         pub(crate) use super::aarch64::mont::{mont_mul, mont_sqr};
-    } else if #[cfg(rind_backend = "arm")] {
-        pub(crate) use super::arm::mont::{mont_mul, mont_sqr};
-        pub(crate) use super::generic::rsa_vg;
     } else if #[cfg(rind_backend = "portable")] {
         pub(crate) use super::generic::limbs::mont::{mont_mul, mont_sqr};
         pub(crate) use super::generic::rsa_vg;

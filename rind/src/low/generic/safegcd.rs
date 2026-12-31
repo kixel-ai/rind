@@ -4,8 +4,7 @@
 
 //! The s2n-bignum routines `low::PosInt` uses to invert modulo an odd number
 //! and to test coprimality, with their contracts, in portable Rust over
-//! limbs of the width the parent module picks, for armv7 and the portable
-//! backend.
+//! limbs of the width the parent module picks, for the portable backend.
 //!
 //! Both run Bernstein and Yang's safegcd: libsecp256k1's constant-time
 //! `secp256k1_modinv32` and `secp256k1_modinv64`, from `src/modinv32_impl.h`

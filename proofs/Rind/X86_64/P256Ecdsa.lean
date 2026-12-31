@@ -19,8 +19,8 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 The one-shot twin multiplication uses the generator table's first row.
 A reused key's four slices share a chain of 64 doublings and add the
 generator term from the whole table, with one signed digit per row.
-`admin/prove` shares this proof across targets, substituting the low-level
-scalar and point contracts of the generic backend on ARMv7.
+`admin/prove` shares this proof across targets, substituting each one's
+low-level scalar and point contracts.
 -/
 
 set_option exponentiation.threshold 400
@@ -422,9 +422,6 @@ theorem double_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : P256Poin
   exact a_post P h
 
 -- COPY-END assembly
-  -- armv7: simp only [bind_ok]
-  -- armv7: step with p256_montjdouble_spec _ _ h as ⟨r, hr⟩
-  -- armv7: exact hr
 /-- `p256_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
 theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint)
@@ -439,9 +436,6 @@ theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoi
   exact a_post P1 P2 h1 h2
 
 -- COPY-END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with p256_montjmixadd_spec r.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
-  -- armv7: exact ⟨hs, hz⟩
 @[step]
 theorem add_inplace_affine_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (p : mid.p256.AffineMontPoint)
     (P1 P2 : P256Point) (h1 : jrep P1 pt) (h2 : p256Represents2 P2 (pairNat p.xy.val)) (hne : P1 ≠ P2) :
@@ -460,9 +454,6 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p256.JacobianMontPoint) (P1 P2 : P
   exact a_post P1 P2 h1 h2 hne
 
 -- COPY-END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with p256_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
-  -- armv7: exact hs hne
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : P256Point) (hP : p256OnCurve P) (hQ : p256OnCurve Q)
     (h : p256Add P Q = none) : Q = p256Neg P := by

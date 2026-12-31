@@ -263,8 +263,8 @@ class Verdicts(unittest.TestCase):
         script = (ROOT / "sh/nightly-verdicts.sh").read_text()
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
-        commands = {"Boot a simulator", "Dev shell", "Install armhf toolchain and valgrind", "Install musl-gcc",
-                    "Install qemu-user's binfmt handlers", "Install the armhf linker and runtime", "Let i686 run natively"}
+        commands = {"Boot a simulator", "Dev shell", "Install musl-gcc", "Install qemu-user's binfmt handlers",
+                    "Install the armhf linker and runtime", "Install the armhf toolchain", "Let i686 run natively"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():

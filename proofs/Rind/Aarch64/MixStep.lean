@@ -10,7 +10,6 @@ def volatileRegs : List Reg :=
 
 def temps : Curve → List Reg
   | .p256 => volatileRegs.take 15
-  | .p384 => volatileRegs ++ [.x19, .x20, .x21, .x22, .x23]
 
 structure Ready (c : Curve) (a : Args) (s : S) extends Bounds c a s where
   sp : s.vg.sp = a.stack
@@ -22,7 +21,7 @@ variable {c : Curve} {a : Args} {s u : S}
 theorem Ready.frame (h : Ready c a s) (f : Frame s u [] (temps c)) : Ready c a u := by
   refine ⟨⟨f.rd.trans h.rd, f.wr.trans h.wr, h.sep⟩, f.sp.trans h.sp, f.sp ▸ h.aligned, ?_⟩
   intro k hk
-  exact (f.gpr _ (by cases c <;> cases k <;> first | contradiction | simp only [Space.base]; decide)).trans (h.ptr k hk)
+  exact (f.gpr _ (by cases c; cases k <;> first | contradiction | simp only [Space.base]; decide)).trans (h.ptr k hk)
 
 def accesses (a : Args) (l : Loc) : List Addr := [address a l, address a l + 8]
 

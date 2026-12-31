@@ -4,7 +4,7 @@
 
 Benchmark every remaining unmeasured `pyca/verified-garbage` routine against `rind`'s own non-VG fallback on the hardware tiers that reach it—AArch64 `VgSha512`, x86_64 AVX-512 FP16 HMAC, AVX-512 prehashed ML-KEM-768 encapsulation jointly with keygen and decapsulation, P-256 ECDSA verify (`vg_ecdsa_p256_verify_adx`) on a second non-AVX-512 CPU, P-256 keygen (`vg_ec_p256_public_key_adx`) on an Intel non-AVX-512 CPU, and the four lower-feature x86_64 routines (`vg_mlkem768_check_ek`, `vg_mlkem768_encaps{,_avx}`, `vg_ec_p384_public_key`)—and drop every routine whose audited fallback stays within `AGENTS.md`'s 20% threshold on published `docs/benchmarks.md` rows.
 
-Non-goals: re-measuring already-decided `<20%` cuts (AArch64 completed in [PR #3176](https://github.com/kixel-ai/rind/pull/3176); x86_64 owned by [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md)), or pruning unused declarations inside kept modules (owned by [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md)).
+Non-goals: re-measuring already-decided `<20%` cuts (AArch64 completed in [PR #3176](https://github.com/kixel-ai/rind/pull/3176), x86_64 in [PR #3183](https://github.com/kixel-ai/rind/pull/3183)), or pruning unused declarations inside kept modules (owned by [trim-unused-vg-declarations](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md)).
 
 ## Plan
 
@@ -28,7 +28,3 @@ Decided 2026-12-24 (maintainer, `/quest-plan`, see [prune-vg-proofs](/quest/m0/p
 
 - x86_64 - measures AVX-512 FP16 HMAC, AVX-512 ML-KEM, and non-AVX-512 P-256/P-384/ML-KEM routines on `azure-x64`, `desktop`, and `fedora`
 - aarch64 - measures AArch64 `VgSha512` against rind's own fallback on `azure-arm` or `mini`
-
-## Related
-
-- [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - already-measured x86_64 cuts

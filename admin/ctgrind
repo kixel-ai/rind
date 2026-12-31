@@ -22,30 +22,21 @@ set -e
 # See UPSTREAM.md, "Memcheck blames an s390x condition read on a register's
 # stale bits".
 #
-# Pass `--target armv7-unknown-linux-gnueabihf` on a host that executes
-# 32-bit ARM natively, such as an arm64 one, with an armhf valgrind.
-# Valgrind passes `AT_HWCAP2` only to ppc64 programs (3.22 through 3.28), so
-# the armv7 build never takes its ARMv8 crypto extension path here;
-# `admin/ct-qemu` checks that under qemu-arm. It passes `AT_HWCAP`, so the
-# NEON code is checked.
-# See UPSTREAM.md, "Valgrind hides the ARM crypto extension and SHA3".
-#
 # Valgrind (through 3.27) decodes no AVX-512, VAES, VPCLMULQDQ, or SHA
 # instruction and hides them from `cpuid`, so rind's AES-GCM on VAES, SHA-1
 # and SHA-256 on the SHA extensions, and AVX-512 ML-KEM, the eight-way
 # Keccak-f that ML-DSA, ML-KEM-512, and ML-KEM-1024 sample on, RSA, ChaCha20,
-# ChaCha20-Poly1305, X25519, Ed25519, and P-256 ECDH go unchecked here. `admin/ct-sde` checks
-# them under Intel SDE, all but verified-garbage's AVX-512 ML-KEM-768
-# and IFMA P-256 ECDH, whose leakage is their proven contract
-# (`Rind.X86_64.VgMlKem768Ct`, `Rind.X86_64.VgP256Ct`) and whose Rust
-# `admin/ct-binsec` checks with the routines stubbed.
+# ChaCha20-Poly1305, X25519 and Ed25519 go unchecked here. `admin/ct-sde`
+# checks them under Intel SDE, except for verified-garbage's AVX-512
+# ML-KEM-768. Its leakage is its proven contract (`Rind.X86_64.VgMlKem768Ct`).
+# `admin/ct-binsec` checks the Rust with the routines stubbed.
 # See UPSTREAM.md, "Valgrind cannot run x86_64's newest extensions".
 #
 # On aarch64 it hides SHA3, which rind takes for its eight-way AES-GCM
 # kernels, SHA-384 and SHA-512 on the SHA-512 instructions, and its SHA3
 # Keccak kernels, so `admin/ct-qemu --target aarch64-unknown-linux-gnu`
 # checks those.
-# See UPSTREAM.md, "Valgrind hides the ARM crypto extension and SHA3".
+# See UPSTREAM.md, "Valgrind hides aarch64's SHA3 and DIT".
 #
 # Release builds keep line tables so memcheck names inlined frames, which
 # the suppressions match.
@@ -54,7 +45,7 @@ set -e
 # return addresses, so a suppression still sees the caller of a std function
 # whose unwind entry valgrind cannot read. Other architectures ignore it.
 # See UPSTREAM.md, "Valgrind cannot unwind std's frame-pointer entries on
-# armv7".
+# 32-bit ARM".
 self="$(cd "$(dirname "$0")" && pwd)/ctgrind"
 valgrind="valgrind --error-exitcode=99 --expensive-definedness-checks=yes --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
 

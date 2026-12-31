@@ -31,7 +31,7 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ fold typed `ecd
    - Update `rind-rustls/src/{sign.rs, verify.rs}`, `rind-ring/src/signature.rs`, `rind-aws-lc-rs/src/signature.rs`, `rind-rcgen`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind-tests`, and `docs/migrating/guide.md`.
    - Confirm dead-code stripping: a binary using only `P256Sha256Asn1` links neither P-384 nor P-521 code.
 3. **Proofs & validation:**
-   - Re-extract with Aeneas and update ECDSA and `AnyKey` Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`), deleting `EcdsaDispatch.lean` and `AnyKey.lean` across x86_64, aarch64, armv7, and portable.
+   - Re-extract with Aeneas and update ECDSA and `AnyKey` Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`), deleting `EcdsaDispatch.lean` and `AnyKey.lean` across x86_64, aarch64, and portable.
    - Reuse what still fits from the paused enum-dispatch branch [`quest/enum-dispatch-ecdsa-paused`](https://github.com/kixel-ai/rind/tree/quest/enum-dispatch-ecdsa-paused) (`d8c7b242b`), split from [PR #2973](https://github.com/kixel-ai/rind/pull/2973): it translates `ecdsa` and `rind::KeyPair::from_pkcs8`, turns `any.rs`'s `POST_QUANTUM` table into a `match`, drops ML-DSA's `UnwindSafe` supertraits, and adds an `AnyKey` family to `admin/prove`.
    - Verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, paired `swole` benchmarks, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.

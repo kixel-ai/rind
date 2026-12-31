@@ -104,12 +104,6 @@ def CallDesc.u128 (rust : Result (U128 × α)) (code : Prog I) (d : CallDesc α)
   ⟨rust, code, Entry d, Frame d, fun s u r =>
     r.1.bv = u.vg.gpr .rdx ++ u.vg.gpr .rax ∧ d.Returned s.vg.gpr u.vg.mem r.2⟩
 
-/-- `CallDesc.call` for code that writes no buffer and returns `reg`. This says
-only whether the result is zero: Lean allows a 32-bit `usize`, which cannot
-equal every register. -/
-def CallDesc.usize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) : Call I Usize :=
-  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
-
 /-! ## VG's programs
 
 These run on VG's own state, which has no limit on the stack but address 0 and

@@ -256,7 +256,8 @@ mod cipher {
     use proptest::prelude::*;
     use rind::Error;
     use rind::cipher::{
-        self, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv, ChaCha20,
+        Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+        ChaCha20, ChaChaNonce, CtrNonce,
     };
 
     fn aes_key() -> impl Strategy<Value = Vec<u8>> {
@@ -264,12 +265,24 @@ mod cipher {
             .prop_flat_map(|len| prop::collection::vec(any::<u8>(), len))
     }
 
-    fn rind_aes_algorithm(key: &[u8]) -> &'static cipher::Algorithm {
-        match key.len() {
-            16 => &cipher::AES_128,
-            24 => &cipher::AES_192,
-            _ => &cipher::AES_256,
-        }
+    macro_rules! rind_aes {
+        ($key:expr, $body:block) => {
+            match $key.len() {
+                16 => {
+                    type A = Aes128;
+                    $body
+                }
+                24 => {
+                    type A = Aes192;
+                    $body
+                }
+                32 => {
+                    type A = Aes256;
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        };
     }
 
     fn aws_aes_key(key: &[u8]) -> UnboundCipherKey {
@@ -279,6 +292,23 @@ mod cipher {
             _ => &AES_256,
         };
         UnboundCipherKey::new(alg, key).unwrap()
+    }
+
+    // Lengths that leave, drain and cross partial blocks, some of them empty.
+    fn part_lengths() -> impl Strategy<Value = Vec<usize>> {
+        prop::collection::vec(prop_oneof![0..20usize, 0..200usize], 0..12)
+    }
+
+    // `message` in parts of `lengths`, as far as it goes, then the rest of it.
+    fn split<'a>(mut message: &'a mut [u8], lengths: &[usize]) -> Vec<&'a mut [u8]> {
+        let mut parts = Vec::new();
+        for &len in lengths {
+            let (part, rest) = message.split_at_mut(len.min(message.len()));
+            parts.push(part);
+            message = rest;
+        }
+        parts.push(message);
+        parts
     }
 
     // Counter blocks near a 32-bit or the 128-bit wrap exercise the carries.
@@ -297,7 +327,7 @@ mod cipher {
         #[test]
         fn aes_block(key in aes_key(), block in any::<[u8; 16]>()) {
             let mut ours = block;
-            Aes::new(rind_aes_algorithm(&key), &key).unwrap().encrypt_block(&mut ours);
+            rind_aes!(key, { Aes::<A>::new(key.as_slice().try_into().unwrap()).encrypt_block(&mut ours); });
 
             let mut theirs = block;
             EncryptingKey::ecb(aws_aes_key(&key))
@@ -316,13 +346,21 @@ mod cipher {
             key in aes_key(),
             counter_block in counter_block(),
             msg in prop::collection::vec(any::<u8>(), 0..1100),
+            parts in part_lengths(),
         ) {
             // aws-lc-rs's counter is the whole block
             let mut ours = msg.clone();
-            AesCtr::new(rind_aes_algorithm(&key), &key, 128)
-                .unwrap()
-                .apply_keystream(&counter_block, &mut ours)
-                .unwrap();
+            let result = rind_aes!(key, {
+                AesCtr::<A, 128>::new(key.as_slice().try_into().unwrap())
+                    .apply_keystream(CtrNonce::assume_unique_for_key(counter_block), &mut ours)
+            });
+            if let Err(error) = result {
+                // The typed API refuses a request whose final block would
+                // wrap the counter, before mutating the input.
+                prop_assert_eq!(error, Error::WrongLength);
+                prop_assert_eq!(ours, msg);
+                return Ok(());
+            }
 
             let mut theirs = msg.clone();
             if !theirs.is_empty() {
@@ -338,6 +376,18 @@ mod cipher {
                 .unwrap()
                 .apply_keystream(&mut independent));
             prop_assert_eq!(&ours, &independent);
+
+            // A cursor over uneven parts of the message.
+            let mut streamed = msg.clone();
+            rind_aes!(key, {
+                let ctr = AesCtr::<A, 128>::new(key.as_slice().try_into().unwrap());
+                let mut stream = ctr.stream(CtrNonce::assume_unique_for_key(counter_block));
+                for part in split(&mut streamed, &parts) {
+                    stream.apply_keystream(part).unwrap();
+                }
+            });
+            prop_assert_eq!(&streamed, &theirs);
+            prop_assert_eq!(&streamed, &independent);
         }
 
         // Both ways, then a ciphertext of whole blocks with its last two
@@ -351,14 +401,12 @@ mod cipher {
             forged in (1..70usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 16 * n)),
             tail in (0u8..=17, 0u8..=2),
         ) {
-            let algorithm = rind_aes_algorithm(&key);
-            let enc = AesCbcEncryptingKey::new(algorithm, &key).unwrap();
-            let dec = AesCbcDecryptingKey::new(algorithm, &key).unwrap();
             let theirs_dec = PaddedBlockDecryptingKey::cbc_pkcs7(aws_aes_key(&key)).unwrap();
-
             let mut ours = msg.clone();
-            enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                let enc = AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ours).unwrap();
+            });
             let mut theirs = msg.clone();
             PaddedBlockEncryptingKey::cbc_pkcs7(aws_aes_key(&key))
                 .unwrap()
@@ -369,7 +417,10 @@ mod cipher {
                 .unwrap()
                 .encrypt_padded_vec::<Pkcs7>(&msg));
             prop_assert_eq!(&ours, &independent);
-            prop_assert_eq!(dec.decrypt(&iv, &mut ours).unwrap(), &msg[..]);
+            rind_aes!(key, {
+                let dec = AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                prop_assert_eq!(dec.decrypt(&iv, &mut ours).unwrap(), &msg[..]);
+            });
 
             // Choose the plaintext's last bytes, then encrypt it unpadded.
             let mut forged = forged;
@@ -377,9 +428,15 @@ mod cipher {
             forged[len - 1] = tail.0;
             forged[len - 2] = if tail.1 == 0 { tail.0 } else { forged[len - 2] };
             let mut ct = forged.clone();
-            enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ct).unwrap();
+            rind_aes!(key, {
+                let enc = AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ct).unwrap();
+            });
             let mut ours = ct.clone();
-            let ours = dec.decrypt(&iv, &mut ours).map(|pt| pt.to_vec());
+            let ours = rind_aes!(key, {
+                let dec = AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                dec.decrypt(&iv, &mut ours).map(|pt| pt.to_vec())
+            });
             let mut theirs = ct.clone();
             let theirs = theirs_dec
                 .decrypt(&mut theirs, DecryptionContext::Iv128(iv.into()))
@@ -409,12 +466,12 @@ mod cipher {
             iv in any::<[u8; 16]>(),
             msg in (0..70usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 16 * n)),
         ) {
-            let algorithm = rind_aes_algorithm(&key);
             let mut ours = msg.clone();
-            AesCbcEncryptingKey::new(algorithm, &key)
-                .unwrap()
-                .encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap())
+                    .encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ours)
+                    .unwrap();
+            });
 
             let mut theirs = msg.clone();
             if !theirs.is_empty() {
@@ -433,10 +490,11 @@ mod cipher {
                 .decrypt_padded_vec::<NoPadding>(&ours));
             prop_assert_eq!(decrypted.unwrap(), &msg[..]);
 
-            AesCbcDecryptingKey::new(algorithm, &key)
-                .unwrap()
-                .decrypt_blocks(&iv, &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap())
+                    .decrypt_blocks(&iv, &mut ours)
+                    .unwrap();
+            });
             prop_assert_eq!(&ours, &msg);
             if !theirs.is_empty() {
                 DecryptingKey::cbc(aws_aes_key(&key))
@@ -507,9 +565,12 @@ mod cipher {
             key in any::<[u8; 32]>(),
             nonce in any::<[u8; 12]>(),
             msg in prop::collection::vec(any::<u8>(), 0..1100),
+            parts in part_lengths(),
         ) {
             let mut ours = msg.clone();
-            ChaCha20::new(&key).apply_keystream(&nonce, 1, &mut ours).unwrap();
+            ChaCha20::new(&key)
+                .apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, 1), &mut ours)
+                .unwrap();
 
             let mut theirs = msg.clone();
             let _tag = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap())
@@ -526,6 +587,16 @@ mod cipher {
             cipher.seek(64);
             cipher.apply_keystream(&mut independent);
             prop_assert_eq!(&ours, &independent);
+
+            // A cursor over uneven parts of the message.
+            let mut streamed = msg.clone();
+            let key = ChaCha20::new(&key);
+            let mut stream = key.stream(ChaChaNonce::assume_unique_for_key(nonce, 1));
+            for part in split(&mut streamed, &parts) {
+                stream.apply_keystream(part).unwrap();
+            }
+            prop_assert_eq!(&streamed, &theirs);
+            prop_assert_eq!(&streamed, &independent);
         }
     }
 
@@ -552,14 +623,15 @@ mod cipher {
         let ours = ChaCha20::new(&key);
         for len in 0..=600 {
             let mut at_once = vec![0u8; len];
-            ours.apply_keystream(&nonce, 1, &mut at_once).unwrap();
+            ours.apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, 1), &mut at_once)
+                .unwrap();
             assert_eq!(at_once, theirs[..len], "{len} bytes");
             for split in (64..len).step_by(64) {
                 let mut split_out = vec![0u8; len];
                 let (first, second) = split_out.split_at_mut(split);
-                ours.apply_keystream(&nonce, 1, first).unwrap();
-                ours.apply_keystream(&nonce, 1 + split as u32 / 64, second)
-                    .unwrap();
+                let mut stream = ours.stream(ChaChaNonce::assume_unique_for_key(nonce, 1));
+                stream.apply_keystream(first).unwrap();
+                stream.apply_keystream(second).unwrap();
                 assert_eq!(split_out, theirs[..len], "{len} bytes, split at {split}");
             }
         }
@@ -570,7 +642,31 @@ mod key_wrap {
     use aes_kw::KeyInit;
     use proptest::prelude::*;
     use rind::Error;
-    use rind::key_wrap::{self as ours, Mode};
+    use rind::cipher::{Aes128, Aes192, Aes256};
+    use rind::key_wrap::{AesKek, Kw, Kwp};
+
+    macro_rules! rind_kek {
+        ($key:expr, $mode:ty, $ctx:ident, $body:block) => {
+            match $key.len() {
+                16 => {
+                    type A = Aes128;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                24 => {
+                    type A = Aes192;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                32 => {
+                    type A = Aes256;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        };
+    }
 
     fn kek() -> impl Strategy<Value = Vec<u8>> {
         prop::sample::select(&[16, 24, 32][..])
@@ -689,15 +785,8 @@ mod key_wrap {
             key in (2..=12usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 8 * n)),
             flip in any::<prop::sample::Index>(),
         ) {
-            let algorithm = match kek.len() {
-                16 => &ours::AES_128,
-                24 => &ours::AES_192,
-                _ => &ours::AES_256,
-            };
-            let ours = ours::AesKek::new(algorithm, &kek).unwrap();
-
             let mut wrapped = vec![0u8; key.len() + 8];
-            ours.wrap_key(Mode::Kw, &key, &mut wrapped).unwrap();
+            rind_kek!(kek, Kw, ctx, { ctx.wrap_key(&key, &mut wrapped).unwrap(); });
             let mut wanted = vec![0u8; key.len() + 8];
             theirs(&kek).wrap(&key, &mut wanted).unwrap();
             prop_assert_eq!(&wrapped, &wanted);
@@ -709,13 +798,14 @@ mod key_wrap {
             prop_assert_eq!(&wrapped, &independent);
 
             let mut unwrapped = vec![0u8; key.len()];
-            ours.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).unwrap();
+            rind_kek!(kek, Kw, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).unwrap(); });
             prop_assert_eq!(&unwrapped, &key);
 
             // both refuse any single bit flipped
             let bit = flip.index(wrapped.len() * 8);
             wrapped[bit / 8] ^= 1 << (bit % 8);
-            prop_assert_eq!(ours.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).map(|_| ()), Err(Error::DecryptFailed));
+            let ours_err = rind_kek!(kek, Kw, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).map(|_| ()) });
+            prop_assert_eq!(ours_err, Err(Error::DecryptFailed));
             prop_assert!(theirs(&kek).unwrap(&wrapped, &mut vec![0u8; key.len()]).is_err());
             prop_assert!(rustcrypto_aes!(kek, Aes => aes_kw::AesKw::<Aes>::new_from_slice(&kek)
                 .unwrap()
@@ -729,15 +819,8 @@ mod key_wrap {
             key in prop::collection::vec(any::<u8>(), 1..100),
             flip in any::<prop::sample::Index>(),
         ) {
-            let algorithm = match kek.len() {
-                16 => &ours::AES_128,
-                24 => &ours::AES_192,
-                _ => &ours::AES_256,
-            };
-            let ours = ours::AesKek::new(algorithm, &kek).unwrap();
-
             let mut wrapped = vec![0u8; key.len().next_multiple_of(8) + 8];
-            ours.wrap_key(Mode::Kwp, &key, &mut wrapped).unwrap();
+            rind_kek!(kek, Kwp, ctx, { ctx.wrap_key(&key, &mut wrapped).unwrap(); });
             let mut wanted = vec![0u8; key.len() + 15];
             let wanted = theirs(&kek).wrap_with_padding(&key, &mut wanted).unwrap();
             prop_assert_eq!(&wrapped[..], &wanted[..]);
@@ -749,12 +832,14 @@ mod key_wrap {
             prop_assert_eq!(&wrapped, &independent);
 
             let mut unwrapped = vec![0u8; wrapped.len() - 8];
-            prop_assert_eq!(&ours.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).unwrap()[..], &key[..]);
+            let got = rind_kek!(kek, Kwp, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).unwrap().to_vec() });
+            prop_assert_eq!(&got[..], &key[..]);
 
             // both refuse any single bit flipped
             let bit = flip.index(wrapped.len() * 8);
             wrapped[bit / 8] ^= 1 << (bit % 8);
-            prop_assert_eq!(ours.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).map(|_| ()), Err(Error::DecryptFailed));
+            let ours_err = rind_kek!(kek, Kwp, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).map(|_| ()) });
+            prop_assert_eq!(ours_err, Err(Error::DecryptFailed));
             prop_assert!(theirs(&kek).unwrap_with_padding(&wrapped, &mut vec![0u8; wrapped.len()]).is_err());
             prop_assert!(rustcrypto_aes!(kek, Aes => aes_kw::AesKwp::<Aes>::new_from_slice(&kek)
                 .unwrap()

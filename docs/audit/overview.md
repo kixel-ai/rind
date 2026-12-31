@@ -17,7 +17,7 @@ what counts as a vulnerability. The code under review:
 
 - The `rind` crate, whose public modules wrap three private layers:
   `low`, the only one that may hold `unsafe`, with one backend per target
-  (`x86_64`, `aarch64`, `arm`, or `portable`), then `mid` and `high`, which
+  (`x86_64`, `aarch64`, or `portable`), then `mid` and `high`, which
   deny `unsafe_code` but for the [`zeroable!` claims](#unsafe). [docs/architecture.md](../architecture.md) describes them, and
   `admin/structure` fails on a reference from a lower layer to a higher one.
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
@@ -119,9 +119,9 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
-| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend |
+| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on the portable backend |
 | mlkem-native | `7665bc06b6a3` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
-| s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
+| s2n-bignum | `8426974d94b1` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
 | ACVP-Server | `3adf0837732e` | `admin/sync-acvp` | test vectors |
 | aws-lc | `99ba05918ab9` | `admin/sync-vectors` | test vectors |
@@ -134,7 +134,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
-| libc | 0.2.192 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
@@ -250,7 +249,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   every value of its secrets at once, nightly on x86_64 and aarch64, and weekly
   on the portable backend. No pull request runs it. Its public inputs are
   fixed, it cannot decode AES-NI, VAES, AVX-512, or aarch64's crypto extension
-  and SHA3, it does not run on armv7, and its lifter misses a secret branch whose two
+  and SHA3, and its lifter misses a secret branch whose two
   sides are empty. Under `#[cfg(all(test, not(rind_ctgrind)))]`,
   `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
   `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
@@ -338,7 +337,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
   declarations in a fresh kernel and checks their transitive axioms. This
   includes [rind's VG registrations](../../proofs/docs/vg.md#verified-garbages-models).
-  For each assembly root Lean binds the verified code to the program the
+  On x86_64, P-256 agreement uses s2n-bignum for scalar multiplication.
+  VG still provides P-256 public key derivation and ECDSA verification on
+  supported CPUs. For each assembly root Lean binds the verified code to the program the
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
@@ -425,25 +426,27 @@ from:
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
 - **rind's own** unverified code includes parts of portable P-384 and
-  P-521, and portable RSA multiplication except for its
+  P-521, all of its P-256, P-384, and P-521 on 32-bit limbs
+  (`low::generic::limb32`) but fiat-crypto's field arithmetic, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs and, as the MCU translation runs them,
-  on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
-  and each Montgomery routine's unit tests compare it with proven or
+  on 32-bit limbs. Vectors and independent differential tests reach each, fuzzing
+  reaches all but the 32-bit limbs, and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's
   own around aws-lc's S-box circuit. Lean proves both functionally correct on
-  x86_64 and armv7, and the AES's keys and block modes on the portable backend,
+  x86_64, and the AES's keys and block modes on the portable backend,
   but none of it constant-time.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **rind's Curve25519 over fiat-crypto's arithmetic**, X25519 and Ed25519 on armv7 and the
+- **rind's Curve25519 over fiat-crypto's arithmetic**, X25519 and Ed25519 on the
   portable backend: the Edwards comb, half-size double-scalar multiplication, Montgomery ladder,
-  decompression and scalar reduction. Lean proves them, from the APIs down, at both limb widths
-  over fiat-crypto's Coq synthesis lemmas, restated as axioms. The
+  decompression and scalar reduction. Lean proves them, from the APIs down,
+  over fiat-crypto's Coq synthesis lemmas, restated as axioms: Ed25519 at both limb widths, X25519
+  on 64-bit limbs only. The
   [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean) uses the X25519 theorems with
   portable ML-KEM-768, SHAKE256 and SHA3-256 for key generation, encapsulation and
-  decapsulation. A HOL Light proof covers armv7's NEON ladder.
+  decapsulation.
 
 Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
 differential tests compare with `hpke-rs`, another Rust crate, and its fuzz
@@ -476,10 +479,10 @@ counts out, since nearly every change to `low` moves them:
 |---|---|---|
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
-| `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
 | `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `ctgrind`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind/src/mid/aes.rs` | the AES-CTR stream cursor's `Zeroable` state claim | its `SAFETY:` comment and the compile-time check in `zeroise_value` |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox` |
 | `zeroable!` in `rind`'s other layers | claims that a type's all-zero bytes are a valid value, which a wipe leaves in it | each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes |

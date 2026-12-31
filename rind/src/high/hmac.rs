@@ -815,17 +815,6 @@ mod tests {
         }
     }
 
-    // Valgrind hides the ARMv7 crypto extension.
-    #[cfg(rind_backend = "arm")]
-    #[test]
-    #[ignore = "admin/ct-qemu runs it under qemu"]
-    fn ct_qemu_hmac() {
-        use crate::low::HaveCryptoExt;
-
-        assert!(HaveCryptoExt::check().is_some(), "the crypto extension");
-        trace_qemu([&HMAC_SHA1, &HMAC_SHA256]);
-    }
-
     // HMAC-SHA384 and HMAC-SHA512 on VG's compression, which takes aarch64's
     // SHA-512 instructions, which rind takes only with SHA3, which valgrind
     // hides.
@@ -837,7 +826,7 @@ mod tests {
         trace_qemu([&HMAC_SHA384, &HMAC_SHA512]);
     }
 
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "aarch64")]
     fn trace_qemu(algorithms: [&'static Algorithm; 2]) {
         use crate::low::ct_qemu;
 

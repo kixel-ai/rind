@@ -36,46 +36,6 @@ noncomputable def vg_p256_public_key_call (self : low.x86_64.p256_vg.P256) (d : 
     fun out r => if r = 1#u32 then some out.1 else none
 end
 
-noncomputable def vg_p256_ecdh_adx_code : VG.Prog VG.X86_64.isa := specialize_program% whnf VG.Impl.Ecdh.X86_64.Fn.exchangeP256Adx
-
-section
-open abi sysv
-noncomputable def vg_p256_ecdh_adx_call (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize) :
-    abi.Call VG.X86_64.isa (Option (Std.Array U8 32#usize)) :=
-  CallDesc.vg (β := Std.Array U8 32#usize × Vector (BitVec 8) 8192)
-    (low.x86_64.p256_vg.P256.ecdh self d peer) vg_p256_ecdh_adx_code {
-      args := [(.rdi, .out 32), (.rsi, .ref (bytes d)), (.rdx, .ref (bytes peer)), (.rcx, .out 8192)]
-      stack := 8
-      clobbers := volatile
-      low := true
-      high := true
-      masks := true
-      ret := true
-      limit := some (2 ^ 64)
-      onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-    fun out r => if r = 1#u32 then some out.1 else none
-end
-
-noncomputable def vg_p256_ecdh_ifma_code : VG.Prog VG.X86_64.isa := specialize_program% whnf Cosim.ProgsX86_64.ecdhP256Ifma
-
-section
-open abi sysv
-noncomputable def vg_p256_ecdh_ifma_call (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize) :
-    abi.Call VG.X86_64.isa (Option (Std.Array U8 32#usize)) :=
-  CallDesc.vg (β := Std.Array U8 32#usize × Vector (BitVec 8) 8192)
-    (low.x86_64.p256_vg.P256.ecdh self d peer) vg_p256_ecdh_ifma_code {
-      args := [(.rdi, .out 32), (.rsi, .ref (bytes d)), (.rdx, .ref (bytes peer)), (.rcx, .out 8192)]
-      stack := 16
-      clobbers := volatile
-      low := true
-      high := true
-      masks := true
-      ret := true
-      limit := some (2 ^ 64)
-      onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-    fun out r => if r = 1#u32 then some out.1 else none
-end
-
 noncomputable def vg_p256_verify_adx_code : VG.Prog VG.X86_64.isa := specialize_program% whnf (VG.Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash 32 false
     VG.Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx 112)
 
@@ -126,14 +86,6 @@ inductive VgP256Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop wher
   | vg_p256_public_key
       (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) :
       VgP256Linked (vg_p256_public_key_call self d)
-  | vg_p256_ecdh_adx
-      (_ : ¬ ∃ t, low.x86_64.cpu.HaveIfmaForCurves.check = ok (some t))
-      (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize) :
-      VgP256Linked (vg_p256_ecdh_adx_call self d peer)
-  | vg_p256_ecdh_ifma
-      (token : low.x86_64.cpu.HaveIfmaForCurves)
-      (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize) (peer : Std.Array U8 65#usize) :
-      VgP256Linked (vg_p256_ecdh_ifma_call self d peer)
   | vg_p256_verify_adx
       (_ : ¬ ∃ t, low.x86_64.cpu.HaveIfmaForCurves.check = ok (some t))
       (self : low.x86_64.p256_vg.P256) (pub : Std.Array U8 65#usize) (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :

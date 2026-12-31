@@ -247,7 +247,7 @@ theorem open_parts_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   intro want htag
   apply WP.spec_bind (index_tag want tag.len (by rw [Slice.len_val]; exact htl))
   rintro s ⟨hs1, hs2⟩
-  apply WP.spec_bind (ct_equal_spec hheld s tag /- armv7: (by rw [hs2, Slice.len_val]; omega) -/)
+  apply WP.spec_bind (ct_equal_spec hheld s tag)
   rintro b rfl
   simp only [show ¬ (iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < inout.length) by tauto,
     ite_false]
@@ -292,7 +292,7 @@ concatenation of the AAD's parts. -/
 theorem seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (hkl : key.length = 4 * nk alg)
     (hg : SealerReady alg key g) (nonce : Std.Array U8 12#usize) (aad : Slice (Slice U8)) (inout : Slice U8)
     (tag : Std.Array U8 16#usize)
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : inout.length < 2 ^ 32) -/ :
+    :
     mid.gcm_sealer.seal g nonce aad inout tag ⦃ r =>
       if AadTooLong aad ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -305,7 +305,7 @@ theorem seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (hkl : key.len
   cases o with
   | some s =>
     have hs := ho s rfl
-    apply WP.spec_mono (aes_gcm_encrypt_spec he alg _ g hg.gcm nonce s inout tag /- armv7: (by rw [Slice.length, hs]; exact haad32) -/)
+    apply WP.spec_mono (aes_gcm_encrypt_spec he alg _ g hg.gcm nonce s inout tag)
     intro r hr
     rw [key_bytes alg key hkl, hs] at hr
     simpa only [aad_too_long hs] using hr
@@ -338,7 +338,7 @@ theorem open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (hkl : key.length = 4 * nk alg)
     (hg : SealerReady alg key g) (nonce : Std.Array U8 12#usize) (aad : Slice (Slice U8)) (inout : Slice U8)
     (tag : Std.Array U8 16#usize)
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) (hin32 : inout.length < 2 ^ 32) -/ :
+    :
     mid.gcm_sealer.open g nonce aad inout tag ⦃ r =>
       if AadTooLong aad ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
       else
@@ -351,7 +351,7 @@ theorem open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   cases o with
   | some s =>
     have hs := ho s rfl
-    apply WP.spec_mono (aes_gcm_decrypt_spec he hheld alg _ g hg.gcm nonce s inout tag /- armv7: (by rw [Slice.length, hs]; exact haad32) -/)
+    apply WP.spec_mono (aes_gcm_decrypt_spec he hheld alg _ g hg.gcm nonce s inout tag)
     intro r hr
     rw [key_bytes alg key hkl, hs] at hr
     simpa only [aad_too_long hs] using hr
@@ -370,7 +370,7 @@ and writes the tag's first `tag_out.length` bytes, at most 16. -/
 theorem seal_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (hkl : key.length = 4 * nk alg)
     (hg : SealerReady alg key g) (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag_out : Slice U8)
     (htl : tag_out.length ≤ 16)
-    /- armv7: (hiv32 : iv.length < 2 ^ 32) (haad32 : (joined aad).length < 2 ^ 32) (hin32 : inout.length < 2 ^ 32) -/ :
+    :
     mid.gcm_sealer.seal_any g iv aad inout tag_out ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag_out
@@ -384,7 +384,7 @@ theorem seal_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (hkl : key
   cases o with
   | some s =>
     have hs := ho s rfl
-    apply WP.spec_mono (aes_gcm_encrypt_any_spec he alg _ g hg.gcm iv s inout tag_out htl /- armv7: hiv32 (by rw [Slice.length, hs]; exact haad32) -/)
+    apply WP.spec_mono (aes_gcm_encrypt_any_spec he alg _ g hg.gcm iv s inout tag_out htl)
     intro r hr
     rw [key_bytes alg key hkl, hs] at hr
     simpa only [aad_too_long hs] using hr
@@ -397,7 +397,7 @@ theorem open_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (hkl : key.length = 4 * nk alg)
     (hg : SealerReady alg key g) (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag : Slice U8)
     (htl : tag.length ≤ 16)
-    /- armv7: (hiv32 : iv.length < 2 ^ 32) (haad32 : (joined aad).length < 2 ^ 32) (hin32 : inout.length < 2 ^ 32) -/ :
+    :
     mid.gcm_sealer.open_any g iv aad inout tag ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ AadTooLong aad ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -411,7 +411,7 @@ theorem open_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   cases o with
   | some s =>
     have hs := ho s rfl
-    apply WP.spec_mono (aes_gcm_decrypt_any_spec he hheld alg _ g hg.gcm iv s inout tag htl /- armv7: hiv32 (by rw [Slice.length, hs]; exact haad32) -/)
+    apply WP.spec_mono (aes_gcm_decrypt_any_spec he hheld alg _ g hg.gcm iv s inout tag htl)
     intro r hr
     rw [key_bytes alg key hkl, hs] at hr
     simpa only [aad_too_long hs] using hr

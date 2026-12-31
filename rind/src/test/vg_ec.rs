@@ -1,60 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Wycheproof's P-256 and P-384 vectors for pyca/verified-garbage's routines,
-//! which rind's other tests reach only through its own choice of variant and,
-//! for verification on either curve, only until a key's multiples are ready.
+//! Wycheproof's P-256 and P-384 vectors for pyca/verified-garbage's routines.
 
-#[cfg(rind_backend = "x86_64")]
-use super::wycheproof;
 use super::{ExpectedResult, wycheproof_groups};
-#[cfg(rind_backend = "x86_64")]
-use crate::low::ct;
 #[cfg(rind_backend = "x86_64")]
 use crate::mid::sha2::Sha256Context;
 use crate::mid::sha2::Sha384Context;
-
-/// Checks `ecdh`, given a private key and a peer's X9.62 uncompressed point,
-/// against Wycheproof's P-256 ECDH vectors with such points, with the
-/// private key secret for `admin/ctgrind`.
-#[cfg(rind_backend = "x86_64")]
-pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>) {
-    #[derive(serde::Deserialize)]
-    struct Test {
-        #[serde(rename = "tcId")]
-        id: usize,
-        #[serde(with = "hex::serde")]
-        public: Vec<u8>,
-        #[serde(with = "hex::serde")]
-        private: Vec<u8>,
-        #[serde(with = "hex::serde")]
-        shared: Vec<u8>,
-        result: ExpectedResult,
-    }
-
-    let mut ran = 0;
-    for test in wycheproof::<Test>("ecdh_secp256r1_ecpoint_test.json") {
-        let Ok(public) = <[u8; 65]>::try_from(&test.public[..]) else {
-            continue;
-        };
-        // An integer, which may have a sign byte.
-        let digits = &test.private[test.private.len().saturating_sub(32)..];
-        let mut d = [0u8; 32];
-        d[32 - digits.len()..].copy_from_slice(digits);
-        let shared = ecdh(&ct::into_secret(d), &public);
-        match test.result {
-            ExpectedResult::Valid => assert_eq!(
-                shared.as_ref().map(|s| &s[..]),
-                Some(&test.shared[..]),
-                "{}",
-                test.id
-            ),
-            ExpectedResult::Invalid => assert_eq!(shared, None, "{}", test.id),
-            ExpectedResult::Acceptable => {}
-        }
-        ran += 1;
-    }
-    assert!(ran > 0);
-}
 
 /// Checks `verify`, given an X9.62 uncompressed public key, a SHA-256 hash,
 /// and a fixed-length signature, against Wycheproof's P-256 ECDSA vectors

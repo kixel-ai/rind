@@ -1,11 +1,10 @@
 # cross runs the Android tests in images holding the NDK and an Android 9
 # system built from AOSP, under qemu-user where the host's architecture
-# differs. Images are pinned, since cross publishes them only under moving tags.
+# differs, and build 32-bit ARM's without running them. Images are pinned, since cross publishes them only under moving tags.
 
 [build.env]
 passthrough = [
   "RIND_TEST_ARM_CRYPTO_EXT",
-  "RIND_TEST_ARM_NEON",
 ]
 
 [target.aarch64-linux-android]

@@ -72,7 +72,8 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
       let mut body := call
       repeat
         let build := body.getAppFn
-        if build.isConstOf `rind.x86_64.kraken.Call.mk || build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
+        if [`rind.x86_64.kraken.Call.mk, `rind.x86_64.kraken.Block.mk].any build.isConstOf ||
+            build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
           let type ← inferType build
           let level ← mkFreshLevelMVar
           let claimType ← mkFreshExprMVar (mkSort level)
@@ -111,10 +112,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    let kraken := result.isAppOfArity `rind.x86_64.kraken.Sound 3
-    unless kraken || result.isAppOfArity ``rind.abi.Sound 6 do
+    -- Each of Kraken's rules, and what a witness shows in its place.
+    let kraken := [(`rind.x86_64.kraken.Sound, 3, `rind.x86_64.kraken.Possible),
+      (`rind.x86_64.kraken.Block.Sound, 1, `rind.x86_64.kraken.Block.Possible)].findSome? fun (sound, arity, possible) =>
+        if result.isAppOfArity sound arity then some possible else none
+    unless kraken.isSome || result.isAppOfArity ``rind.abi.Sound 6 do
       if witness.isSome || !timed.isEmpty then throwError "{root} is not a calling rule, so it takes no witness"
-      if (seen.contains ``rind.abi.Invocation || seen.contains `rind.x86_64.kraken.Call) &&
+      if [``rind.abi.Invocation, `rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block].any seen.contains &&
           (info.type.isProp || (← rind.witness.isAxiom root)) then
         throwError "{root} assumes something of a call other than `Linked c → Sound c`"
       return
@@ -134,7 +138,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let possible ← if kraken then pure (mkAppN (mkConst `rind.x86_64.kraken.Possible) result.getAppArgs) else do
+    let possible ← if let some possible := kraken then pure (mkAppN (mkConst possible) result.getAppArgs) else do
       let_expr rind.abi.Sound σ ω α code run call := result | unreachable!
       let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
         | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \

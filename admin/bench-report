@@ -1660,8 +1660,6 @@ CPU_FEATURES = {
         "avx512fp16", "sha", "sha512",
     },
     "aarch64": {"aes", "dit", "neon", "pmull", "sha2", "sha3", "sve2"},
-    # rind-cpuid reads no armv7 features, so an armv7 entry names none.
-    "armv7": set(),
 }
 
 # The weekly bench's columns, by target, portability, and denied tier, as
@@ -1678,14 +1676,16 @@ TIERS = [
     (("aarch64-unknown-linux-gnu", False, ""), "aarch64"),
     (("aarch64-unknown-linux-gnu", True, "no-sha3"), "no SHA-3"),
     (("aarch64-unknown-linux-gnu", True, ""), "no crypto"),
-    (("armv7-unknown-linux-gnueabihf", False, ""), "armv7"),
-    (("armv7-unknown-linux-gnueabihf", True, "no-crypto"), "armv7 NEON"),
     (("x86_64-unknown-linux-gnu", True, "generic"), "portable"),
 ]
 
 # The tiers of bench.yml's `legacy` job, which only a dispatch times, so a
 # scheduled run has every other one.
 DISPATCHED = {("x86_64-unknown-linux-gnu", True, tier) for tier in ("no-avx", "no-aes", "no-ssse3", "generic")}
+
+# Tiers an older run may still hold, which no longer have a column. Drop one
+# once no run left on GitHub timed it.
+RETIRED = {("armv7-unknown-linux-gnueabihf", False, ""), ("armv7-unknown-linux-gnueabihf", True, "no-crypto")}
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
 # for algorithms that aws-lc-rs and ring lack on those tiers.
@@ -1808,7 +1808,7 @@ def bin_of(value, edges):
 
 def host_arch(host):
     arch = host["cpu"]["arch"]
-    return {"arm64": "aarch64", "amd64": "x86_64", "armv7l": "armv7", "armv8l": "armv7"}.get(arch, arch)
+    return {"arm64": "aarch64", "amd64": "x86_64"}.get(arch, arch)
 
 
 def applies(host, op):
@@ -2036,7 +2036,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     return entries
 
 
-PROOF_DIRS = {"x86_64": "X86_64", "aarch64": "Aarch64", "armv7": "Armv7", "mcu": "Mcu", "portable": "Portable"}
+PROOF_DIRS = {"x86_64": "X86_64", "aarch64": "Aarch64", "mcu": "Mcu", "portable": "Portable"}
 
 
 def historical_link(link):
@@ -2468,11 +2468,6 @@ def tier_features(timed):
         "The aarch64 tier uses the crypto extension. The no SHA-3 tier disables SHA-512, SHA-3, and SVE2. "
         "The no crypto tier also disables the crypto extension."
     )
-    if "armv7" in timed:
-        lines.append(
-            "The armv7 tiers use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. "
-            "The armv7 NEON tier disables the crypto extension."
-        )
     if "portable" in timed:
         lines.append(
             "The portable tier times rind’s portable backend (`--cfg rind_portable`) against aws-lc’s C code "
@@ -3615,14 +3610,6 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
             "models. Checked against compiled object bytes and ISA cosimulation, but every proof relying on them "
             "stays at ? until refined against an audited ISA.",
         )
-    if "AArch32 HOL Light" in restates:
-        return (
-            2,
-            f"hol-armv7-{arch_slug}",
-            "Rind's AArch32 HOL Light assembly axioms (armv7)",
-            "Generated axioms for Rind's own HOL Light proofs of AArch32 assembly. Statements and emitted Linux "
-            "object bytes are rechecked in CI, while the proofs and ARMv7 model remain Rind's own unaudited work.",
-        )
     if "BoringSSL's AVX2 and AVX-512 AES-GCM" in restates:
         return (
             3,
@@ -3692,7 +3679,7 @@ def ledger_axiom_sections():
         cwd=ROOT, text=True,
     ))
     buckets = {"unaudited": [], "mixed": [], "audited": []}
-    labels = {"x86_64": "x86_64", "aarch64": "AArch64", "armv7": "armv7", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
+    labels = {"x86_64": "x86_64", "aarch64": "AArch64", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
     for filename, markdown in sorted(rendered.items()):
         page = filename.removesuffix(".md")
         if page not in labels:
@@ -4428,8 +4415,8 @@ def report(hosts, tiers, verified, gaps, checks=()):
             tier_features(tier_columns(tiers)),
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
-            "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
-            "armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.",
+            "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64 and aarch64 "
+            "for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
@@ -4997,7 +4984,7 @@ def weekly(args):
         paths = sorted(glob.glob(os.path.join(scratch, "*", "bench-results.json")))
         if got.returncode != 0 or not paths:
             continue
-        tiers = load_run(paths)
+        tiers = [t for t in load_run(paths) if (t["target"], t["portable"], t["tier"]) not in RETIRED]
         order = {key: i for i, (key, _) in enumerate(TIERS)}
         missing = set(order) - DISPATCHED - {(t["target"], t["portable"], t["tier"]) for t in tiers}
         if missing:

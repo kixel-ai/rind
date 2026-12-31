@@ -180,9 +180,9 @@ fn ct_binsec_quic_header_protection() {
     use crate::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
 
     checked(|| {
-        HeaderProtectionKey::<Aes128Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
-        HeaderProtectionKey::<Aes256Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
-        HeaderProtectionKey::<ChaCha20Poly1305>::new(&secret(1)).mask(&[2; SAMPLE_LEN]);
+        black_box(HeaderProtectionKey::<Aes128Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
+        black_box(HeaderProtectionKey::<Aes256Gcm>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
+        black_box(HeaderProtectionKey::<ChaCha20Poly1305>::new(&secret(1)).mask(&[2; SAMPLE_LEN]));
     });
 }
 
@@ -192,15 +192,24 @@ fn ct_binsec_aes() {
     use crate::cipher::*;
 
     checked(|| {
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            let key = &secret::<32>(1)[..algorithm.key_len];
-            Aes::new(algorithm, key)
-                .unwrap()
-                .encrypt_block(&mut secret(2));
-            let ctr = AesCtr::new(algorithm, key, 32).unwrap();
-            ctr.apply_keystream(&[3; 16], &mut secret::<MESSAGE>(4))
+        fn one<A: Algorithm>(key: &A::KeyBytes) {
+            Aes::<A>::new(key).encrypt_block(&mut secret(2));
+            AesCtr::<A>::new(key)
+                .apply_keystream(
+                    CtrNonce::assume_unique_for_key([3; 16]),
+                    &mut secret::<MESSAGE>(4),
+                )
                 .unwrap();
+            // The cursor leaves part of a block, drains it, then runs on.
+            let ctr = AesCtr::<A>::new(key);
+            let mut stream = ctr.stream(CtrNonce::assume_unique_for_key([3; 16]));
+            for part in secret::<MESSAGE>(4).chunks_mut(21) {
+                stream.apply_keystream(part).unwrap();
+            }
         }
+        one::<Aes128>(&secret::<16>(1));
+        one::<Aes192>(&secret::<24>(1));
+        one::<Aes256>(&secret::<32>(1));
     });
 }
 
@@ -210,15 +219,17 @@ fn ct_binsec_aes_cbc() {
     use crate::cipher::*;
 
     checked(|| {
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            let key = &secret::<32>(1)[..algorithm.key_len];
+        fn one<A: Algorithm>(key: &A::KeyBytes) {
             let mut msg = secret::<MESSAGE>(2).to_vec();
             let iv = CbcIv::assume_unpredictable([3; 16]);
-            let encrypting = AesCbcEncryptingKey::new(algorithm, key).unwrap();
+            let encrypting = AesCbcEncryptingKey::<A>::new(key);
             encrypting.encrypt(iv, &mut msg).unwrap();
-            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
+            let decrypting = AesCbcDecryptingKey::<A>::new(key);
             black_box(decrypting.decrypt(&[3; 16], &mut msg).is_ok());
         }
+        one::<Aes128>(&secret::<16>(1));
+        one::<Aes192>(&secret::<24>(1));
+        one::<Aes256>(&secret::<32>(1));
     });
 }
 
@@ -231,11 +242,22 @@ fn ct_binsec_chacha20() {
         // Eight blocks through verified-garbage's routines and a tail,
         // then every shorter length, each of which takes its own path.
         let key = ChaCha20::new(&secret(1));
-        key.apply_keystream(&[2; 12], 3, &mut secret::<{ 512 + MESSAGE }>(4))
-            .unwrap();
+        key.apply_keystream(
+            ChaChaNonce::assume_unique_for_key([2; 12], 3),
+            &mut secret::<{ 512 + MESSAGE }>(4),
+        )
+        .unwrap();
         let mut msg = secret::<MESSAGE>(4);
-        key.apply_keystream(&[2; 12], 3, &mut msg[..length(MESSAGE)])
-            .unwrap();
+        key.apply_keystream(
+            ChaChaNonce::assume_unique_for_key([2; 12], 3),
+            &mut msg[..length(MESSAGE)],
+        )
+        .unwrap();
+        // The cursor leaves part of a block, drains it, then runs on.
+        let mut stream = key.stream(ChaChaNonce::assume_unique_for_key([2; 12], 3));
+        for part in secret::<{ 3 * MESSAGE }>(4).chunks_mut(70) {
+            stream.apply_keystream(part).unwrap();
+        }
     });
 }
 
@@ -245,20 +267,26 @@ fn ct_binsec_aes_kw() {
     use crate::key_wrap::*;
 
     checked(|| {
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            let kek = AesKek::new(algorithm, &secret::<32>(1)[..algorithm.key_len]).unwrap();
-            let (mut wrapped, mut key) = ([0; 24], [0; 16]);
-            kek.wrap_key(Mode::Kw, &secret::<16>(2), &mut wrapped)
-                .unwrap();
-            black_box(kek.unwrap_key(Mode::Kw, &wrapped, &mut key).is_ok());
+        fn one<A: crate::cipher::Algorithm>(key_bytes: &A::KeyBytes)
+        where
+            A::KeyBytes: Copy,
+        {
+            let kek = AesKek::<A, Kw>::new(key_bytes);
+            let (mut wrapped, mut unwrapped) = ([0; 24], [0; 16]);
+            kek.wrap_key(&secret::<16>(2), &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
             // The key buffer is 8 bytes shorter than the wrapped key, as
             // unwrapping requires, so the unwrap runs rather than refusing
             // the length.
-            let (mut wrapped, mut key) = ([0; 32], [0; 24]);
-            kek.wrap_key(Mode::Kwp, &secret::<20>(2), &mut wrapped)
-                .unwrap();
-            black_box(kek.unwrap_key(Mode::Kwp, &wrapped, &mut key).is_ok());
+            let (mut wrapped, mut unwrapped) = ([0; 32], [0; 24]);
+            let key_copy = *key_bytes;
+            let kek = AesKek::<A, Kwp>::new(&key_copy);
+            kek.wrap_key(&secret::<20>(2), &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
         }
+        one::<Aes128>(&secret::<16>(1));
+        one::<Aes192>(&secret::<24>(1));
+        one::<Aes256>(&secret::<32>(1));
     });
 }
 
@@ -542,10 +570,13 @@ fn ct_binsec_rsa2048_oaep() {
 
     let der = include_bytes!("../high/rsa/rsa2048.pkcs8.der");
     let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
-    let ciphertext = key.public_key().encrypt(&[1; 40], b"").unwrap();
+    let ciphertext = key
+        .public_key()
+        .encrypt(&[1; 40], OaepLabel::EMPTY)
+        .unwrap();
     checked(|| {
         let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
-        black_box(key.decrypt(ciphertext.as_ref(), b"").is_ok());
+        black_box(key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY).is_ok());
     });
 }
 
@@ -680,7 +711,6 @@ fn ct_binsec_vg_ec() {
         {
             let d = secret::<32>(1);
             black_box(p256.public_key(&d));
-            black_box(p256.ecdh(&d, &[2; 65]));
             black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
         }
         black_box(p384.public_key(&secret::<48>(1)));

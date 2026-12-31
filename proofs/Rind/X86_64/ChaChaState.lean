@@ -130,7 +130,7 @@ theorem state_new_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs
   intro cc hcc
   simp only [lift, Std.Array.to_slice_mut, bind_ok]
   have hz : (Std.Array.repeat 32#usize 0#u8).to_slice.length = 32 := by simp [Std.Array.to_slice, Slice.length]
-  apply WP.spec_bind (hcc.encrypts streams runs _ /- armv7: (by rw [hz]; decide) -/ (by rw [hz]; decide))
+  apply WP.spec_bind (hcc.encrypts streams runs _ (by rw [hz]; decide))
   rintro ⟨_, s1⟩ ⟨h1, h1l⟩
   dsimp only at h1 h1l ⊢
   have hv : (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) s1).val = s1.val :=
@@ -140,7 +140,7 @@ theorem state_new_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs
       simp only [Std.Array.to_slice, Slice.from_val, Std.Array.repeat_val, bvs, List.map_replicate]; rfl
     rw [h1, z, short _ _ _ _ (by simp), zeros]
     rfl
-  apply WP.spec_bind (Unbounded.new_spec /- armv7: polys -/ _)
+  apply WP.spec_bind (Unbounded.new_spec _)
   intro p hp
   rw [show spec.bvs _ = _ from (congrArg bvs hv).trans hkey] at hp
   have hcast : (UScalar.cast .U64 n).val = (joined aad).length := by
@@ -175,7 +175,7 @@ theorem state_tag_spec (polys : poly_simd.RunsPoly) {key aad ct : Bytes} {st : m
   intro p2 h2
   apply WP.spec_bind (Unbounded.update_spec polys h2 _)
   intro p3 h3
-  apply WP.spec_bind (Unbounded.new_spec /- armv7: polys -/ _)
+  apply WP.spec_bind (Unbounded.new_spec _)
   intro p4 _
   simp only [core.mem.replace]
   apply WP.spec_bind (Unbounded.finish_spec h3)
@@ -211,7 +211,7 @@ does. It refuses, leaving the message as it is, one past 2^38 - 64 bytes, or
 parts whose total length overflows. -/
 theorem seal_parts_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher)
     (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize) (aad : Slice (Slice U8))
-    (inout : Slice U8) /- armv7: (hin : inout.length < 2 ^ 32) -/ (tag : Std.Array U8 16#usize) :
+    (inout : Slice U8) (tag : Std.Array U8 16#usize) :
     mid.chacha20poly1305.seal_parts g nonce aad inout tag ⦃ r =>
       if Usize.max < (joined aad).length ∨ 2 ^ 38 - 64 < inout.length then r.1 = .Err .WrongLength ∧ r.2.1 = inout
       else r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
@@ -251,7 +251,7 @@ theorem seal_parts_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (run
   intro cc hcc
   rw [hs.nonce, hc] at hcc
   change Keyed _ _ 1 cc at hcc
-  apply WP.spec_bind (hcc.encrypts streams runs inout /- armv7: hin -/ (by
+  apply WP.spec_bind (hcc.encrypts streams runs inout (by
     rw [show (1 : BitVec 32).toNat = 1 by decide]; omega))
   rintro ⟨_, out⟩ ⟨ho, hol⟩
   dsimp only at ho hol
@@ -278,7 +278,7 @@ exactly when RFC 8439's tag is `tag`, and otherwise fails, leaving zeros. -/
 theorem open_parts_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher)
     (hheld : low.entry.Entry.assert_held = ok ())
     (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize) (aad : Slice (Slice U8))
-    (inout : Slice U8) /- armv7: (hin : inout.length < 2 ^ 32) -/ (tag : Std.Array U8 16#usize) :
+    (inout : Slice U8) (tag : Std.Array U8 16#usize) :
     mid.chacha20poly1305.open_parts g nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.open (bvs g.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val)
         (bvs tag.val)
@@ -324,7 +324,7 @@ theorem open_parts_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (run
   intro cc hcc
   rw [hs.nonce, hc] at hcc
   change Keyed _ _ 1 cc at hcc
-  apply WP.spec_bind (hcc.encrypts streams runs inout /- armv7: hin -/ (by
+  apply WP.spec_bind (hcc.encrypts streams runs inout (by
     rw [show (1 : BitVec 32).toNat = 1 by decide]; omega))
   rintro ⟨_, out⟩ ⟨ho, hol⟩
   dsimp only at ho hol
@@ -336,7 +336,7 @@ theorem open_parts_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (run
       rwa [List.append_nil] at hp) hs.aad_len (by rw [cast_len, hol]; simp [bvs, Slice.length]))
   rintro ⟨want, _⟩ hw
   dsimp only at hw ⊢
-  apply WP.spec_bind (ct_equal_spec hheld _ _ /- armv7: (by simp [Std.Array.to_slice, Slice.length]) -/)
+  apply WP.spec_bind (ct_equal_spec hheld _ _)
   rintro b rfl
   have h2 : (chacha20poly1305.open (bvs g.key.val) (bvs nonce.val) (bvs (joined aad)) (bvs inout.val)
       (bvs tag.val)).2 = decide (want.to_slice.val = tag.to_slice.val) := by

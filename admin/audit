@@ -22,12 +22,15 @@
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
+# `check` also fails on an admin/sail/provenance that doesn't match the export
+# recipe and snapshot beside it. `fix` leaves it, since only a fresh export may
+# rewrite it.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
 # a workaround, the docs' backticked paths exist, and README.md names no
 # LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
-import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
+import fnmatch, importlib.machinery, importlib.util, itertools, linecache, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
 import lean_copies
 from verified import load as load_verified_inventory
@@ -58,7 +61,7 @@ PINS = [
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
-    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
+    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (
         "s2n-bignum",
@@ -89,7 +92,6 @@ PINS = [
 CRATES = {
     "cfg-if": "a macro for `cfg` blocks",
     "getrandom": "the random source: the operating system's by default",
-    "libc": "`getauxval`, for armv7's crypto extension bits",
     "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 setup and Poly1305 rind copied",
     "libcrux-macros": "the loop macro in that ChaCha20 setup",
 }
@@ -238,8 +240,8 @@ def render_sources():
     return "\n".join(lines) + "\n"
 
 
-def load_bench_report():
-    loader = importlib.machinery.SourceFileLoader("bench_report", str(ROOT / "admin/bench-report"))
+def load_script(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     # Importing a script would leave its bytecode in admin/.
     before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
@@ -248,6 +250,31 @@ def load_bench_report():
     finally:
         sys.dont_write_bytecode = before
     return module
+
+
+def load_bench_report():
+    return load_script("bench_report", ROOT / "admin/bench-report")
+
+
+def sail_provenance_errors(root=ROOT):
+    """Whether admin/sail/provenance is what admin/import-sail derives, without its upstream."""
+    try:
+        # The recipe digest covers the importer's source, which `inspect` reads through this cache.
+        linecache.checkcache()
+        expected = load_script("import_sail", root / "admin/import-sail").expected_provenance(root=root)
+        actual = (root / "admin/sail/provenance").read_bytes()
+    except (OSError, ValueError) as e:
+        problem = f"cannot be checked ({e})"
+    else:
+        if actual == expected:
+            return []
+        lines = actual.splitlines(keepends=True)
+        stale = [line.rsplit(b" ", 1)[0].decode() for line in expected.splitlines(keepends=True) if line not in lines]
+        problem = f"is stale ({', '.join(stale) or 'extra or reordered lines'})"
+    return [
+        f"error: admin/sail/provenance {problem}; never edit it by hand. Re-export on Linux AArch64 with "
+        "`admin/upstream sail-arm && admin/sail-snapshot <sail-Linux-aarch64.tar.gz> --write`"
+    ]
 
 
 # The operations behind each row of ALGORITHMS.md's algorithm tables, as
@@ -318,7 +345,6 @@ COLUMNS = {
     "SSE2": ("x86_64", set(), {"intel"}),
     "aarch64": ("aarch64", {"neon", "aes", "pmull", "sha2", "sha3", "sve2"}, {"dit"}),
     "no crypto": ("aarch64", {"neon"}, {"dit"}),
-    "armv7": ("armv7", set(), set()),
     "portable": ("portable", set(), set()),
 }
 GLYPHS = "✓?◐"
@@ -366,8 +392,8 @@ class Marks:
     def cell(self, row, column):
         """The mark that starts a cell, or nothing."""
         parts = ROWS[row]
-        # macOS never runs the armv7 or portable backends.
-        systems = ("linux",) if column in ("armv7", "portable") else ("linux", "macos")
+        # macOS never runs the portable backend.
+        systems = ("linux",) if column == "portable" else ("linux", "macos")
         found = {p: [self.part(patterns, column, name) for name in systems] for p, patterns in parts.items()}
         proven = {p: statuses for p, statuses in found.items() if any(statuses)}
         if not proven:
@@ -482,7 +508,6 @@ UNSAFE = [
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind/src/low/aarch64/", "the same", "the same"),
-    ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
         "`ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty "
@@ -500,6 +525,11 @@ UNSAFE = [
         "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `ctgrind`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
+    ),
+    (
+        "rind/src/mid/aes.rs",
+        "the AES-CTR stream cursor's `Zeroable` state claim",
+        "its `SAFETY:` comment and the compile-time check in `zeroise_value`",
     ),
     (
         "rind/src/mid/chacha20poly1305/test.rs",
@@ -663,6 +693,8 @@ def main():
                 if not (ROOT / link[1:]).is_file():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
+                sys.exit("\n".join(errors))
+            if errors := sail_provenance_errors():
                 sys.exit("\n".join(errors))
             if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))
