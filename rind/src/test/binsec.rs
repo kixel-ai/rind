@@ -713,6 +713,12 @@ fn ct_binsec_key_encodings() {
         black_box(key.to_pkcs8().as_ref());
         let key = rsa::KeyPair::from_pkcs8(RSA).unwrap();
         black_box(key.to_pkcs8().as_ref());
+        #[cfg(feature = "ml-dsa")]
+        {
+            // Its encodings mark their seed.
+            let key = crate::ml_dsa::KeyPair::<crate::ml_dsa::MlDsa44>::from_seed(&secret(1));
+            black_box(&KeyPair::from_pkcs8(key.to_pkcs8().as_ref()).unwrap());
+        }
     });
 }
 
