@@ -991,8 +991,7 @@ mod tests {
     /// SSE4.1 alone must deny `HaveAvx2`.
     #[test]
     fn avx2_kernels_need_sse41() {
-        let without = u32::MAX & !SSE41;
-        assert_ne!(without & AVX2_KERNELS, AVX2_KERNELS);
+        assert_ne!(!SSE41 & AVX2_KERNELS, AVX2_KERNELS);
         if crate::low::cpu_denied("sse41") {
             assert!(HaveAvx2::check().is_none());
             assert!(HaveAvx512Vl::check().is_none());
