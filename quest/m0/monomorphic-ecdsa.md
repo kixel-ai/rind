@@ -21,6 +21,8 @@ Amended 2026-12-27 (maintainer, `/quest-plan` PR audit): ✅ promoted from `m4/a
 
 Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ fold typed `ecdsa::KeyPair::<S>::from_scalar_and_public_key(&S::ScalarBytes, &ecdsa::PublicKey<S>)` directly into this unstarted quest while dropping the separate X9.62 `ecdsa::legacy::*_x962` split from `#3145` (rejected: keeping a separate follow-up quest; adding 4 `ecdsa::legacy::*_x962` functions across 5 adapters while `crt-and-x962-hybrid.md` already signs `x962Hybrid`).
 
+Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ promote from `m1/foundations/` into `m0` as a `rind` `0.6.0` release blocker (holding `0.6.0` for the remaining monomorphic/RSA breaking API wave, waiting on claimed [PR #3152](https://github.com/kixel-ai/rind/pull/3152) in `m1` rather than moving claimed `monomorphic-digest.md`).
+
 1. **Monomorphic `ecdsa` trait and marker design (Aeneas-clean):**
    - Define sealed `ecdsa::Scheme` with `type Hash: digest::Algorithm`, `type ScalarBytes: AsRef<[u8]> + Copy` (`[u8; 32]` for P-256, `[u8; 48]` for P-384, `[u8; 66]` for P-521), and hidden concrete curve key/signing ops, following [PR #2699](https://github.com/kixel-ai/rind/pull/2699)'s Aeneas pattern (no `UnwindSafe`/`RefUnwindSafe` supertraits on the sealed trait; explicit impls + compile-time `const` assertions on `PublicKey<S>` and `KeyPair<S>`).
    - Type `ecdsa::KeyPair::<S>::from_scalar_and_public_key(scalar: &S::ScalarBytes, public_key: &ecdsa::PublicKey<S>) -> Result<Self, Error>` (and `ecdsa::Scalar<S>::as_bytes(&self) -> &S::ScalarBytes` if `Scalar` is typed), adding a `compile_fail` doctest confirming swapping `(public_key, scalar)` or mixing P-256/P-384 fails to compile.
@@ -40,6 +42,11 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ fold typed `ecd
 
 - linux - Lean proof checking and Aeneas extraction run on Linux (`azure-x64` or `azure-arm`)
 
-## Required
+## Waiting
 
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces typed `digest::Digest<H>` and `digest::Algorithm` markers that `ecdsa::Scheme::Hash` binds to
+- kixel-ai/rind: [PR #3152](https://github.com/kixel-ai/rind/pull/3152) ([monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)) lands on `main`, introducing typed `digest::Digest<H>` and `digest::Algorithm` markers that `ecdsa::Scheme::Hash` binds to. Check with `gh pr view 3152 --repo kixel-ai/rind --json state`.
+
+## Related
+
+- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces typed `digest::Digest<H>` and `digest::Algorithm` markers
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - closing `0.6.0` API verification sweep waiting on this quest
