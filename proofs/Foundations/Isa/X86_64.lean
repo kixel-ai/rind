@@ -395,6 +395,10 @@ example (d m n ws) : translate (.vg (.movdquTbl d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.vmovdquTbl d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.vmovdqu32Tbl d m n ws)) = none := by rfl
 
+/-- The bytes upstream's `decode.ml` reads as ENDBR64, and the NOP that stands for them. -/
+example : Rind.X86_64.Instr.endbr64.encode 0 = some [0xf3, 0x0f, 0x1e, 0xfa] ∧
+    encodingAst .endbr64 = some (.regular .W64 .W64 (.nop 4)) := by constructor <;> rfl
+
 /-- The address, size and AT&T text of each instruction objdump prints. -/
 private def disassemble (args : Array String) : IO (Array (Nat × Nat × String)) := do
   let output ← IO.Process.run { cmd := "objdump", args := #["-z", "--insn-width=16"] ++ args }
@@ -408,12 +412,16 @@ where
       throw (.userError s!"{digits} is not an address")
     return 16 * n + d
 
+/-- What Kraken's parser is to read for a line. It has no ENDBR64, whose
+witness is the NOP of its length (`Rind.X86_64.Ground.endbr64`). -/
+private def krakenText (asm : String) : String := if asm = "endbr64" then "nop 4" else asm
+
 /-- Require Kraken's parser to read each line as the instruction beside it. -/
 private def requireParsed (rows : Array (String × _root_.Instr)) : IO Unit := do
   -- Bound the size of the expression elaborated by the parser.
   for off in [0:rows.size:64] do
     let chunk := (rows.extract off (off + 64)).toList
-    let parsed ← Kraken.X64.Parser.parse (String.intercalate "\n" (chunk.map Prod.fst) ++ "\n")
+    let parsed ← Kraken.X64.Parser.parse (String.intercalate "\n" (chunk.map (krakenText ·.1)) ++ "\n")
     if parsed.length != chunk.length then throw (.userError "wrong directive count")
     for (asm, ast) in chunk, actual in parsed do
       unless decide (actual = .instr ast) do throw (.userError s!"{asm} differs from {repr ast}")
@@ -466,6 +474,10 @@ private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T 
     unless address = (T.pc start i).toBitVec.toNat ∧ size = piece.size do throw wrong
     match directive with
     | .instr (.regular .W64 .W64 (.nop _)) =>
+      -- ENDBR64 is no padding: neither may stand where the text has the other.
+      if let .instr .endbr64 _ := piece then
+        unless asm = "endbr64" do throw wrong
+        continue
       unless ["nop", "xchg"].any fun nop => (asm.splitOn nop).length = 2 do throw wrong
     | .instr (.regular .W64 .W64 (.jmp (.rel (.int64 distance)))) =>
       unless goesTo asm (T.pc start (i + 1) + distance) = some "jmp" do throw wrong
