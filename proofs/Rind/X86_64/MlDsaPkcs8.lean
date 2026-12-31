@@ -213,13 +213,13 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   simp only at hd
   rw [hd]
-  rcases k with ξ | sk | both
+  rcases k with ξ | sk | ⟨seed, expanded⟩
   all_goals
     simp only [mlDsaOfDer, rind.der.mlDsaV, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      high.asn1.OctetString.as_octets, uncurry_apply_pair]
-  · refine compose (hseed ξ.octets) (seed_total P p hgen ξ.octets) fun r hξ => ?_
+      uncurry_apply_pair]
+  · refine compose (hseed ξ) (seed_total P p hgen ξ) fun r hξ => ?_
     unfold Seeded
-    by_cases hl : ξ.octets.val.length = 32
+    by_cases hl : ξ.val.length = 32
     · simp only [hl, ↓reduceIte]
       obtain ⟨kp, rfl, b, pk, sk, hg, hx⟩ := hξ.1 hl
       simp only [bind_ok, Option.map_none, Option.getD_none,
@@ -227,12 +227,12 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       exact WP.spec_mono (check_public (valid_of_expanded hg hx) pub) fun r hc => ⟨b, pk, sk, hg, hc⟩
     · simp [hl, hξ.2 hl,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · refine compose (hload sk.octets)
-      (expanded_total _ ⟨e, he⟩ hM p hexp sk.octets) fun r hr => ?_
-    by_cases hl : sk.octets.val.length = m.val
+  · refine compose (hload sk)
+      (expanded_total _ ⟨e, he⟩ hM p hexp sk) fun r hr => ?_
+    by_cases hl : sk.val.length = m.val
     · simp only [hl, ↓reduceIte]
       obtain ⟨b, Ahat, hA, hld⟩ := hr.1 hl
-      by_cases hv : SkValid p Ahat (bv sk.octets.val)
+      by_cases hv : SkValid p Ahat (bv sk.val)
       · obtain ⟨kp, pk, rfl, hk⟩ := (hld.1 hl).1 hv
         simp only [bind_ok, KeyPair.from_parts, uncurry_apply_pair]
         refine WP.spec_mono (check_public (valid_of_loaded hA hv P kp pk hk) pub) fun r hc =>
@@ -243,15 +243,15 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
         exact ⟨b, Ahat, hA, by rw [ite_eq_right hv, core.convert.FromSame.from]⟩
     · simp [hl, hr.2 hl,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · refine compose (hseed both.seed.octets) (seed_total P p hgen both.seed.octets) fun r hξ => ?_
+  · refine compose (hseed seed) (seed_total P p hgen seed) fun r hξ => ?_
     unfold Seeded
-    by_cases hl : both.seed.octets.val.length = 32
+    by_cases hl : seed.val.length = 32
     · simp only [hl, ↓reduceIte]
       obtain ⟨kp, rfl, b, pk, sk, hg, hx⟩ := hξ.1 hl
       have hk := valid_of_expanded hg hx
       obtain ⟨v, hv, hv'⟩ := eq_ok_of_spec
-        (ct_equal_spec h.2.1 kp.pair.secret_key.to_slice both.expandedKey.octets)
-      have heq : v = true ↔ sk = bv both.expandedKey.octets.val := by
+        (ct_equal_spec h.2.1 kp.pair.secret_key.to_slice expanded)
+      have heq : v = true ↔ sk = bv expanded.val := by
         rw [hv', decide_eq_true_eq, Std.Array.val_to_slice, ← bv_eq_iff, hk.signs.1]
       have href : P.midmldsaOperationsInst.ParamsInst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst.as_ref
           kp.pair.secret_key = ok kp.pair.secret_key.to_slice := by
@@ -259,7 +259,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
         rfl
       simp only [bind_ok, mid.mldsa.KeyPair.impl.secret_key, utilByteArrayInst_secretKey,
         href, hv, low.ct.into_public, heq, Option.map_some, Option.getD_some]
-      by_cases hsk : sk = bv both.expandedKey.octets.val
+      by_cases hsk : sk = bv expanded.val
       · rw [ite_eq_left hsk]
         refine WP.spec_mono (check_public hk pub) fun r hc => ⟨b, pk, sk, hg, ?_⟩
         rwa [ite_eq_left hsk.symm]

@@ -28,7 +28,7 @@ Decided 2026-12-04 (maintainer, recorded in the [shared contract](https://github
 - ✅ Push every bump, breaking ones included, directly to `stable` through the release App's bypass. The manual promotion merge already chose it.
 - ✅ The Promotion PR previews each crate's next version with breaking bumps marked.
 
-The same day the maintainer [retired](https://github.com/kixel-ai/quest/blob/main/quest/README.md) `quest check --release` ([kixel-ai/quest#1391](https://github.com/kixel-ai/quest/issues/1391)), so an open `m0` quest never holds a release.
+The same day the maintainer [retired](https://github.com/kixel-ai/quest/blob/main/quest/README.md) `quest check --release` ([kixel-ai/quest#1391](https://github.com/kixel-ai/quest/issues/1391)), so milestones themselves gate no release (an unrelated open `m0` quest never holds one); a release still waits on the explicit blockers its release quest lists under `## Required` (for `0.6.0`, [unwedge-rind-0-6-0-release](/quest/m0/unwedge-rind-0-6-0-release.md)'s `## Required`, including [bench-report-refresh](/quest/m0/bench-report-refresh.md)).
 
 Still standing (maintainer, 2026-11-09, 2026-11-29 and 2026-12-02):
 
@@ -41,7 +41,7 @@ The plan:
 - **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls each of [`nightly.yml`](/.github/workflows/nightly.yml)'s gating suite workflows directly (`build.yml`, `check.yml`, `lints.yml`, `prove.yml`, `regenerate.yml`, `sanitizers.yml` — not through `nightly.yml`), passing each its `ref` and `runner` inputs plus `tier: full` (their `workflow_call` default) on `build.yml` and `sanitizers.yml` so release checks run every leg, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
 - **Extra checks by candidate**:
   - A promotion fails when its preview names another `stable` tip or latest release.
-  - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m5/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.
+  - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m0/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.
   - It fails while a crate it would publish has no version on crates.io, since trusted publishing cannot create one.
   - A backport fails `cargo-semver-checks` on any breaking change.
 - **Landing**: Quest's queue already lands both sync PRs as two-parent merges ([kixel-ai/quest#2343](https://github.com/kixel-ai/quest/pull/2343)), so this needs no landing route of its own. The new watcher treats `release-gate` as [candidate-only](https://github.com/kixel-ai/quest/blob/main/docs/merge-queue.md#the-watchers-own-queue).

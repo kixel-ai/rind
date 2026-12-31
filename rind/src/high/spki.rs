@@ -24,7 +24,9 @@ pub(crate) fn decode<'a>(
     Ok(key)
 }
 
-fn parse(der: &[u8]) -> Result<(Algorithm<'_>, &[u8]), asn1::Error> {
+/// The algorithm and key of any `SubjectPublicKeyInfo`, checking only its
+/// syntax.
+pub(crate) fn parse(der: &[u8]) -> Result<(Algorithm<'_>, &[u8]), asn1::Error> {
     let (body, after) = der::read_seq(der)?;
     let (algorithm, rest) = der::read_algorithm(body)?;
     let (key, rest) = der::read_bit_string(Tag::BIT_STRING, rest)?;

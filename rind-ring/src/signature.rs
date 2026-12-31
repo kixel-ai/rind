@@ -296,6 +296,7 @@ ecdsa_verification!(
 /// An ECDSA signing algorithm, which an [`EcdsaKeyPair`] is bound to.
 pub struct EcdsaSigningAlgorithm {
     rind: &'static rind::ecdsa::SigningAlgorithm,
+    pkcs8: &'static pkcs8::Template,
     id: &'static str,
 }
 
@@ -314,10 +315,11 @@ impl PartialEq for EcdsaSigningAlgorithm {
 impl Eq for EcdsaSigningAlgorithm {}
 
 macro_rules! ecdsa_signing {
-    ($name:ident, $rind:ident, $doc:expr) => {
+    ($name:ident, $curve:ident, $rind:ident, $doc:expr) => {
         #[doc = $doc]
         pub static $name: EcdsaSigningAlgorithm = EcdsaSigningAlgorithm {
             rind: &rind::ecdsa::sign::$rind,
+            pkcs8: &pkcs8::$curve,
             id: stringify!($name),
         };
     };
@@ -325,21 +327,25 @@ macro_rules! ecdsa_signing {
 
 ecdsa_signing!(
     ECDSA_P256_SHA256_ASN1_SIGNING,
+    P256,
     P256_SHA256_ASN1,
     "ECDSA on P-256 with SHA-256, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P256_SHA256_FIXED_SIGNING,
+    P256,
     P256_SHA256_FIXED,
     "ECDSA on P-256 with SHA-256, `r || s` signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_ASN1_SIGNING,
+    P384,
     P384_SHA384_ASN1,
     "ECDSA on P-384 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_FIXED_SIGNING,
+    P384,
     P384_SHA384_FIXED,
     "ECDSA on P-384 with SHA-384, `r || s` signatures."
 );
@@ -358,7 +364,11 @@ impl EcdsaKeyPair {
     ) -> Result<pkcs8::Document, error::Unspecified> {
         let _ = rng;
         let key = rind::ecdsa::KeyPair::generate(alg.rind).map_err(|_| error::Unspecified)?;
-        Ok(pkcs8::Document::new(key.to_pkcs8()))
+        Ok(pkcs8::Document::new(
+            alg.pkcs8,
+            key.to_scalar().as_ref(),
+            key.public_key().as_ref(),
+        ))
     }
 
     /// Loads a PKCS#8 `ECPrivateKey` on `alg`'s curve, refused unless it
@@ -484,7 +494,11 @@ impl Ed25519KeyPair {
     ) -> Result<pkcs8::Document, error::Unspecified> {
         let _ = rng;
         let key = rind::ed25519::KeyPair::generate().map_err(|_| error::Unspecified)?;
-        Ok(pkcs8::Document::new(key.to_pkcs8()))
+        Ok(pkcs8::Document::new(
+            &pkcs8::ED25519,
+            key.to_seed().as_ref(),
+            key.public_key().as_ref(),
+        ))
     }
 
     /// Loads a PKCS#8 v2 key, refused unless its public key matches.

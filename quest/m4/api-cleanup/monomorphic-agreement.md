@@ -42,4 +42,4 @@ Implementation steps:
 
 ## Related
 
-- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API
+- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m0/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API

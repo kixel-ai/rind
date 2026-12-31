@@ -4,13 +4,14 @@
 task() {
     case "$1:$2" in
         check:nostd)
-            # rind-ring with and without `alloc`, which gates RSA, and
+            # rind and rind-ring without `alloc`, which needs no allocator,
+            # rind-ring with it, which gates RSA, and
             # rind-rustls without `std`, which gates what it gates in rustls,
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
             # off. Build and lint x86_64-unknown-none for the same reasons
             # as check:cross.
             local nostd='--cfg getrandom_backend="custom"' args
-            for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
+            for args in 'rind --no-default-features' 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
                 rind-aws-lc-rs; do
                 # shellcheck disable=SC2086 # each row is a package and its flags

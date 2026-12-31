@@ -28,7 +28,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-o
 arch = "x86_64"
 cpu = ["!ssse3"]
 status = "assumed"
-proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced AES, CTR and integer GHASH, with hand models of padding and the composed loop, and the Lean proofs of tag comparison. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof"
+proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced AES, CTR and integer GHASH, and the Lean proofs of tag comparison. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]
@@ -91,7 +91,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-o
 arch = "x86_64"
 cpu = ["ssse3", "!aes"]
 status = "assumed"
-proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, models of padding and the composed loop, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
+proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]
@@ -109,7 +109,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-o
 arch = "x86_64"
 cpu = ["ssse3", "aes", "!pclmulqdq"]
 status = "assumed"
-proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, models of padding and the composed loop, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
+proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]
@@ -127,7 +127,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-o
 arch = "x86_64"
 cpu = ["ssse3", "aes", "pclmulqdq", "!sse4.1"]
 status = "assumed"
-proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, models of padding and the composed loop, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
+proof = "rind's Lean proof of AEAD key setup, seal and open for every accepted length against Vale's AES-GCM specification, through Aeneas, the vpaes and SSSE3 GHASH assembly proofs and Lean tag comparisons"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]

@@ -55,13 +55,6 @@ STD_IMPL = re.compile(r"(?P<receiver>(?:rind\.(?:.+\.)?)?[^.]+)\.Insts\.(?:Core|
 FN_ITEM = re.compile(r"(?:rind\.(?:.+\.)?)?P\.Insts\.CoreOpsFunction")
 # Modules whose core.core_arch models are checked against hardware vectors.
 INTRINSICS = {"Rind.X86_64.Simd", "Rind.X86_64.SimdTypes"}
-# Impls whose signatures name a target's own copy of a rind or core type, so
-# Rind.Core cannot hold them, by module, canonical name, and kind.
-TARGET_LOCAL = {
-    ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.CoreFmtDebug.fmt", "opaque"),
-    ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.RindHighAsn1Type.encoded_len", "opaque"),
-    ("Rind.Der.FunsExternal", "rind.der.core.option.Option.Insts.RindHighAsn1Type.encode_with_tag", "opaque"),
-}
 
 
 class Declaration(NamedTuple):
@@ -116,7 +109,6 @@ def placement(modules):
         return
     declarations = inventory(modules)
     declared = {d.user for d in declarations}
-    allowed = set()
     errors = [
         f"{d.module}: {EXPLICIT_ENDIAN}: {d.kind} {d.name}"
         for d in declarations if d.module in SHARED and NATIVE_ENDIAN.search(d.user)
@@ -134,9 +126,6 @@ def placement(modules):
             continue
         if d.module in INTRINSICS and d.user.startswith("core.core_arch."):
             continue
-        if (key := (d.module, d.name, d.kind)) in TARGET_LOCAL:
-            allowed.add(key)
-            continue
         if fn_item:
             advice = "apply this function item directly instead of modelling its FnOnce impl (UPSTREAM.md)"
         elif "core.core_arch." in d.user:
@@ -146,7 +135,6 @@ def placement(modules):
         else:
             advice = "place this standard-library model in the appropriate Rind.Core module"
         errors.append(f"{d.module}: {advice}: {d.kind} {d.name}")
-    errors += [f"stale target-local exemption: {key}" for key in sorted(TARGET_LOCAL - allowed) if key[0] in modules]
     if errors:
         raise SystemExit("\n".join(errors))
     print(

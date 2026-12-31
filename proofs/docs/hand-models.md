@@ -11,8 +11,6 @@ on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
-The composed loop in `X86_64`'s `AesGcmModel` also
-depends on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
 `Poly1305Blocks` relates the scalar state to VG's streaming
 Poly1305 update wrappers.
 `X86_64/MlKem`'s

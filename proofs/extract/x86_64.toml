@@ -1,7 +1,7 @@
 triple = "x86_64-unknown-linux-gnu"
 
-# The quote-checked composed GCM model calls translated block operations
-# and CTR. AesOps sits below that model and Aes above it.
+# AesOps sits below the quote-checked GCM models, whose types and `Ghash` it
+# translates, and Aes above them.
 [groups.x86_aes]
 args = [
     "--include crate::low::x86_64::aes",
@@ -66,6 +66,8 @@ args = [
     "--include crate::low::x86_64::aes_gcm_avx",
     "--opaque crate::low::x86_64::aes_gcm_avx::counter_block",
     "--opaque crate::low::x86_64::aes_gcm_avx::aead",
+    "--include crate::low::x86_64::cpu::HaveAvxMovbeForAesGcm",
+    "--include crate::low::x86_64::cpu::_::avx_movbe",
 ]
 
 # The interleaved Keccak states' assembly, which `KeccakLanesBridge` proves.
@@ -206,9 +208,6 @@ args = [
     "--opaque crate::low::x86_64::mont::mulx4x_call",
     "--opaque crate::low::x86_64::mont::sqr8x_call",
     "--opaque crate::low::x86_64::mont::sqrx8x_call",
-    "--include crate::high::asn1",
-    "--opaque crate::high::asn1::_::fmt",
-    "--opaque crate::high::asn1::pkix::_::fmt",
     "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
     "--start-from crate::high::rsa::SigningKey::generate",
     "--start-from crate::high::signature::rsa::KeyPair::generate",
@@ -279,7 +278,6 @@ args = [
     "--opaque crate::low::x86_64::aes::RoundKeys512",
     "x86_ghash",
     "--include crate::low::x86_64::aes_gcm",
-    "--opaque crate::low::x86_64::aes_gcm::composed",
     "--opaque crate::low::x86_64::aes_gcm::_cipher_avx512",
     "--opaque crate::low::x86_64::aes_gcm::Counter512",
 ]

@@ -46,4 +46,4 @@ Implementation steps:
 ## Related
 
 - [Re-export Sail provenance and gate recipe drift in CI](https://github.com/kixel-ai/rind/pull/3216) - fixes the companion `regenerate / regenerate` failure from `#3209`
-- [Verify scheduled replay and stable promotion for rind 0.6.0](/quest/m0/unwedge-rind-0-6-0-release.md) - unblocked once nightly turns green
+- [Gate and ship rind 0.6.0 as the settled pre-1.0 API release](/quest/m0/unwedge-rind-0-6-0-release.md) - unblocked once nightly turns green

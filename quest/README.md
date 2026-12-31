@@ -10,7 +10,7 @@ milestones ordered by priority.
 m0 holds urgent fixes, credibility/scope cuts, and ready formal-verification velocity work: security advisories, broken CI,
 anything that breaks MoQ on a published rind, a published adapter that diverges
 from its upstream,
-ready work that speeds up proofs and trims CI/test drag (`proof-speed`, `proof-ergonomics`, `ci-diet`, `ci-speed`), and rind's side of the
+ready work that speeds up proofs and trims CI/test drag (`proof-speed`, `proof-ergonomics`, `ci-speed`), and rind's side of the
 shared release pilot (`release-gate`). m1 holds hot-tier proof-trust
 foundations (minimizing untrusted Lean LOC, publicly maintained upstream
 foundations with named human reviewers, hash-pinned maintainer approval for

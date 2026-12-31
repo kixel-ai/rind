@@ -28,7 +28,7 @@ task() {
             # needs getrandom's JavaScript source, WASI has its own.
             run cargo clippy -p rind --lib --locked --target wasm32-wasip2 -- --deny warnings
             run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
-                --features getrandom/wasm_js -- --deny warnings
+                --features wasm_js -- --deny warnings
             # The library clippy never builds rind's test binaries for
             # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
             # wasm-only code in place of aws-lc; the nightly `just wasm`

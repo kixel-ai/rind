@@ -24,7 +24,9 @@ test("signed foundations are grouped by algorithm with axioms first and trivial 
 	expect(names).toContain("X25519");
 	expect(names).toContain("SHA-3");
 	expect(names).toContain("MD5");
-	expect(names.at(-1)).toBe("Shared across algorithms");
+	// `Pre-signed` holds what no ✓ rests on, after the rest, whenever there is any.
+	expect(names.filter((n) => n !== "Pre-signed").at(-1)).toBe("Shared across algorithms");
+	expect(names.slice(0, -1)).not.toContain("Pre-signed");
 	for (const algo of ["X25519", "SHA-3"]) {
 		const group = reviewsData.groups.find((g) => g.name === algo)!;
 		expect(group.tiers[0].id).toBe("axioms");
