@@ -335,8 +335,10 @@ class Extraction(unittest.TestCase):
         arch = "aarch64"
         source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
         # As rind's block holds them: no landing pad and no final return.
-        words = [bytes(i.data) for i in pb.proven(arch, source)]
-        words = words[words[0] == pb.ARM_BTI_C:-1]
+        # A made-up proof, since s2n-bignum's are not in this checkout.
+        proof = [pb.Insn(list(w)) for w in (pb.ARM_BTI_C, *((0x91000400 + (i << 10)).to_bytes(4, "little") for i in range(40)), pb.ARM_RET)]
+        self.enterContext(patch.object(pb, "proven", lambda a, s: proof if (a, s) == (arch, source) else self.fail(s)))
+        words = [bytes(i.data) for i in proof[1:-1]]
         if flip is not None:
             words[flip] = bytes([words[flip][0] ^ 1]) + words[flip][1:]
         app = {"insns": [[4 * i, w, ""] for i, w in enumerate(words)], "data": b"".join(words), "relocs": [], "fragile": 0, **changes}

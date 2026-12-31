@@ -9,7 +9,7 @@ from driver import generated
 from parse import unroll_repeats
 
 ROOT = Path(__file__).resolve().parents[2]
-S2N = ROOT / "thirdparty/s2n-bignum"
+S2N = ROOT / ".tmp/upstream/s2n-bignum-fork"
 
 
 def instructions(path, name):

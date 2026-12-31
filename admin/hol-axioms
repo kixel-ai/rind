@@ -83,7 +83,9 @@ import s2n_fork
 sys.setrecursionlimit(1 << 16)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
+# rind's fork, as `admin/upstream s2n-bignum-fork` checks it out, and its ledger.
+S2N = os.path.join(ROOT, ".tmp", "upstream", "s2n-bignum-fork")
+FORK_LEDGER = os.path.join(ROOT, "thirdparty", "s2n-bignum", "RIND.md")
 # The programs `program` writes per target, one per CPU of the prove
 # workflow's hosted runner.
 SHARDS = 4
@@ -1154,7 +1156,7 @@ class Axiom:
                 self.fail(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
             # The fork's proofs and routines changed in RIND.md are checked by hol_light_fork.
             self.fork = file in changed or self.asm in changed
-            self.url = f"thirdparty/s2n-bignum/{file}" if self.fork else f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
+            self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
             proof_path = os.path.join(S2N, file)
             insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
             self.arm_mc = f"{symbol(self.routine)}_mc"
@@ -3714,7 +3716,7 @@ def line_of(file, name):
 def changed_files(text=None):
     """The files rind's fork changes, from its RIND.md, and the base."""
     if text is None:
-        text = open(os.path.join(S2N, "RIND.md")).read()
+        text = open(FORK_LEDGER).read()
     try:
         return s2n_fork.changed_files(text)
     except ValueError as e:

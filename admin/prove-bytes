@@ -75,7 +75,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
+S2N = os.path.join(ROOT, ".tmp", "upstream", "s2n-bignum-fork")
 SOURCE = re.compile(r"^// Transliterated from s2n-bignum's ((x86|arm)/[\w/]+)\.S\.$")
 FN = re.compile(r"^(?:pub\(crate\) (?:unsafe )?fn (\w+)|unsafe fn (\w+_unchecked)\b)")
 # A checking wrapper, which `admin/parse-asm` emits for a routine that needs

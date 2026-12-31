@@ -7,10 +7,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from prove_lib import host
+from prove_lib import fork, host
 from prove_lib.host import GENERATED, Failed
 
-FORK = Path("thirdparty/s2n-bignum")
 # For each generated module, what its header calls the theorems, then each
 # table's file, its name there, its name in Lean, and its elements' type.
 TABLES = {
@@ -52,7 +51,7 @@ def write():
         target, name = module.split("/")
         namespace = f"rind.{target.lower()}.{name}"
         lines = ["module",
-                 f"-- Written by admin/prove from {FORK}: the tables s2n-bignum's",
+                 f"-- Written by admin/prove from {fork.FORK}: the tables s2n-bignum's",
                  f"-- {theorems} theorems assume. Do not edit.",
                  "@[expose] public section",
                  f"namespace {namespace}"]
@@ -64,7 +63,7 @@ def write():
 def hol_list(file, name):
     """The elements of the list `name` that the fork's `<file>.ml` defines, as Lean
     writes them: `-- &1600` is -1600 and `&630` is 630."""
-    path = FORK / f"{file}.ml"
+    path = fork.tree() / f"{file}.ml"
     found = re.search(rf"^let {name} = [^`]*`[^\[`]*\[([^\]`]*)\]", path.read_text(), re.M)
     if not found or not found[1].strip():
         raise Failed(f"no list {name} in {path}")

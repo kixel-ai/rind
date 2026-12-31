@@ -40,4 +40,3 @@ Implementation steps:
 
 - [Revert the remaining flat naked_asm! spike routines from PR #3147](/quest/m0/revert-flat-naked-asm-spike.md) - removes the remaining dual-format flat-asm paths (`#3230` already restored green `prove-bytes` on `main`)
 - [Gate merge queue on scoped Lean proofs (just prove lean --changed)](/quest/m0/proof-speed/queue-scoped-lean-gate.md) - sibling merge-queue proof gate
-- [Un-vendor thirdparty/s2n-bignum into admin/upstream plus a minimal patch overlay](/quest/m0/scope-diet/unvendor-s2n-bignum.md) - shares `admin/upstream` caching for `prove-bytes`

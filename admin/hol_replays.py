@@ -18,8 +18,10 @@ before, fails unless `benchmarks/hol-replays.json` holds it, and writes a copy
 that does to `<dir>`.
 
 That file holds, for each axiom, its proof file and theorems and two digests:
-- `inputs`: the files of rind's s2n-bignum fork the proof loads, the source and
-  headers of the objects it asserts the bytes of, and flake.nix's HOL Light.
+- `inputs`: the commit rind's s2n-bignum fork is based on, each of rind's changes
+  to it, and flake.nix's HOL Light. The first two fix every file the proof loads
+  and the source of every object it asserts the bytes of, since the proofs run on
+  the tree `admin/upstream s2n-bignum-fork` makes of them.
   The rest of the dev shell is in `admin/prove`'s key for the run alone, so a
   new compiler reruns the proofs on main without making every record stale.
 - `statement`: the committed Lean axiom, without its comment.
@@ -35,6 +37,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -42,11 +45,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verified import load as load_verified_inventory
 
 from lean_dependencies import read_summary, theorem_roots
+from s2n_fork import changed_files
 
 ROOT = Path(__file__).resolve().parents[1]
+# rind's changes to s2n-bignum, and the tree they make of it, which only
+# `program` and `check` read.
 FORK = ROOT / "thirdparty/s2n-bignum"
+TREE = ROOT / ".tmp/upstream/s2n-bignum-fork"
 RECORDS = ROOT / "benchmarks/hol-replays.json"
-OBJECT = re.compile(r'"((?:arm|x86)/[A-Za-z0-9_/]+)\.(?:o|obj)"')
 
 
 class Mismatch(Exception):
@@ -94,17 +100,17 @@ def generated_axioms():
     return {f"rind.{hol.entry_arch(e)}.{e['name']}": e for e in hol.manifest()["axiom"]}
 
 
-def proof_files(proof):
-    """The files under the fork that replaying `proof` reads: each it loads, its
-    target's base included, and the source of each object they name."""
-    hol = generator()
-    base = f"{proof.split('/')[0]}/proofs/base.ml"
-    if not (FORK / proof).is_file():
-        raise Mismatch(f"{proof} is not in thirdparty/s2n-bignum, the only proofs admin/prove hol-light replays")
-    loaded = hol.proof_closure(base).keys() | hol.proof_closure(proof).keys()
-    sources = {f"{obj}.S" for f in loaded for obj in OBJECT.findall((FORK / f).read_text(encoding="utf-8"))}
-    headers = {p.relative_to(FORK).as_posix() for p in (FORK / "include").glob("_internal_*.h")}
-    return loaded | sources | headers
+def fork_files():
+    """The base of rind's s2n-bignum fork, and each of rind's changes to it with
+    its digest. `RIND.md`'s prose is no input, but the base and list in it are."""
+    changed, base = changed_files((FORK / "RIND.md").read_text(encoding="utf-8"))
+    files = []
+    for file in sorted(changed):
+        path = FORK / file
+        if not path.is_file():
+            path = FORK / f"{file}.patch"
+        files.append((path.relative_to(FORK).as_posix(), sha256(path.read_bytes())))
+    return [base, *files]
 
 
 @functools.cache
@@ -132,7 +138,7 @@ def generated_file(entry):
 
 def record(entry):
     """What the committed evidence must say of a generated axiom."""
-    inputs = [hol_light(), *((f, sha256((FORK / f).read_bytes())) for f in sorted(proof_files(entry["file"])))]
+    inputs = [hol_light(), *fork_files()]
     committed = (ROOT / "proofs/Rind" / generated_file(entry)).read_text(encoding="utf-8")
     return {
         "proof": entry["file"],
@@ -203,7 +209,8 @@ def program(dir, arch):
     hol = generator()
     for unit, axioms in units(arch).items():
         proof, = {e["file"] for e in axioms.values()}
-        proof_files(proof)
+        if not (TREE / proof).is_file():
+            raise Mismatch(f"{proof} is not in rind's s2n-bignum fork, the only proofs admin/prove hol-light replays")
         lines = [f'needs "{proof.split("/")[0]}/proofs/base.ml";;', 'needs "hol-axioms.ml";;']
         if arch == "x86_64":
             lines.append('needs "hol-axioms-x86.ml";;')
@@ -227,14 +234,15 @@ def check(dir, arch, passed):
         axioms = units(arch)[unit]
         proof, = {e["file"] for e in axioms.values()}
         # `inline_load.ml` heads each file it loads with a comment of its path.
-        # The digest must miss none, whatever form the load took.
+        # Every s2n-bignum file it loaded must be the fork's, whatever form the
+        # load took, since the digest covers no other tree.
         inlined = Path(dir, f"{arch}-units", f"{unit}.ml").read_text(encoding="utf-8", errors="surrogateescape")
-        # Resolved, as FORK is, since the load path may name a symlink.
-        marks = (Path(mark).resolve() for mark in re.findall(r"^\(\* (/\S+) \*\)$", inlined, re.M))
-        loaded = {mark.relative_to(FORK).as_posix() for mark in marks if mark.is_relative_to(FORK)}
-        if proof not in loaded:
+        trees = [tree.resolve() for tree in (TREE, ROOT, Path(os.environ.get("HOLLIGHT_DIR", ROOT)))]
+        # Resolved, as the trees are, since the load path names a symlink.
+        loaded = [Path(mark).resolve() for mark in re.findall(r"^\(\* (/\S+) \*\)$", inlined, re.M)]
+        if trees[0] / proof not in loaded:
             raise Mismatch(f"{unit} did not load {proof}")
-        if missed := loaded - proof_files(proof):
+        if missed := [str(path) for path in loaded if not any(path.is_relative_to(tree) for tree in trees)]:
             raise Mismatch(f"{unit} loaded {', '.join(sorted(missed))}, which its input digest misses")
         statements = hol.statements(Path(dir, f"{arch}-run", unit, "statements.json"))
         translated = hol.generate(statements, hol.manifest() | {"axiom": list(axioms.values())})

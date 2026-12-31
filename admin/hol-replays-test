@@ -67,17 +67,24 @@ class Refusals(unittest.TestCase):
                     self.refused(f"{AXIOM}, which has a stale replay record \\(its {field} changed\\)", records)
 
     def test_stale_inputs(self):
-        for file, old in [
-            ("arm/proofs/bignum_eq.ml", "BIGNUM_EQ_CORRECT"),
-            ("arm/generic/bignum_eq.S", "S2N_BN_SYMBOL(bignum_eq)"),
-            # Only through the base file, and only through the assembly.
-            ("arm/proofs/instruction.ml", "let "),
-            ("include/_internal_s2n_bignum_arm.h", "S2N_BN_SYMBOL"),
+        for file, old, new in [
+            ("RIND.md", f"Base: `{hr.fork_files()[0]}`", f"Base: `{'0' * 40}`"),
+            # An added file, and a change to upstream's.
+            ("x86/proofs/utils/sha256_spec.ml", "let ", "let  "),
+            ("x86/proofs/x86.ml.patch", "let ", "let  "),
         ]:
-            with self.subTest(file=file), self.with_file(hr.FORK / file, old, f"{old} "):
+            with self.subTest(file=file), self.with_file(hr.FORK / file, old, new):
                 self.refused("stale replay record \\(its inputs changed\\)")
         with self.with_file(hr.ROOT / "flake.nix", "hol-light-pkg = ", "hol-light-pkg =  "):
             self.refused("stale replay record \\(its inputs changed\\)")
+
+    def test_prose_about_the_fork_is_no_input(self):
+        with self.with_file(hr.FORK / "RIND.md", "# rind's fork of s2n-bignum", "# Reworded"):
+            self.assertEqual(hr.refusals(ENTRIES, EVIDENCE), [])
+
+    def test_a_listed_change_that_is_missing(self):
+        with self.with_file(hr.FORK / "RIND.md", "- `x86/proofs/x86.ml`", "- `x86/proofs/gone.ml`"):
+            self.refused("cannot be checked: .*gone.ml.patch")
 
     def test_mismatched_statement(self):
         lean = hr.ROOT / "proofs/Rind" / hr.generated_file(hr.generated_axioms()[AXIOM])
@@ -127,7 +134,7 @@ class Check(unittest.TestCase):
 
     UNIT = "upstream_bignum_eq"
 
-    def run_check(self, loaded=None, proven=None, fork=hr.FORK):
+    def run_check(self, loaded=None, proven=None, tree=hr.TREE):
         entry = hr.generated_axioms()[AXIOM]
         file = hr.generated_file(entry)
         text = (hr.ROOT / "proofs/Rind" / file).read_text(encoding="utf-8")
@@ -135,7 +142,7 @@ class Check(unittest.TestCase):
             run = Path(directory)
             (run / "aarch64-units").mkdir()
             files = [entry["file"], "arm/proofs/base.ml"] if loaded is None else loaded
-            (run / "aarch64-units" / f"{self.UNIT}.ml").write_text("".join(f"(* {fork}/{f} *)\n" for f in files))
+            (run / "aarch64-units" / f"{self.UNIT}.ml").write_text("".join(f"(* {tree / f} *)\n" for f in files))
             hol = hr.generator()
             with mock.patch.object(hol, "statements", return_value={}), \
                     mock.patch.object(hol, "generate", return_value={file: proven(text) if proven else text}):
@@ -147,8 +154,8 @@ class Check(unittest.TestCase):
     def test_accepts_a_load_path_through_a_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
             link = Path(directory, "fork")
-            link.symlink_to(hr.FORK)
-            self.run_check(fork=link)
+            link.symlink_to(hr.TREE)
+            self.run_check(tree=link)
 
     def test_refuses_another_statement(self):
         with self.assertRaisesRegex(hr.Mismatch, "proves another statement"):
@@ -159,8 +166,8 @@ class Check(unittest.TestCase):
     def test_refuses_a_load_the_digest_misses(self):
         with self.assertRaisesRegex(hr.Mismatch, "did not load"):
             self.run_check(loaded=["arm/proofs/base.ml"])
-        with self.assertRaisesRegex(hr.Mismatch, "loaded arm/proofs/bignum_add.ml, which its input digest misses"):
-            self.run_check(loaded=["arm/proofs/bignum_eq.ml", "arm/proofs/bignum_add.ml"])
+        with self.assertRaisesRegex(hr.Mismatch, "loaded /upstream/arm/proofs/bignum_add.ml, which its input digest misses"):
+            self.run_check(loaded=["arm/proofs/bignum_eq.ml", "/upstream/arm/proofs/bignum_add.ml"])
 
 
 class Record(unittest.TestCase):

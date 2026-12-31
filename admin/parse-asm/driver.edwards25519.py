@@ -45,7 +45,7 @@ def emit(arch, source, symbol, rust_name, args, output_path):
 
 
 if __name__ == "__main__":
-    s2n = "../../thirdparty/s2n-bignum"
+    s2n = "../../.tmp/upstream/s2n-bignum-fork"
     low = "../../rind/src/low"
 
     for name, (args, has_alt) in ROUTINES.items():

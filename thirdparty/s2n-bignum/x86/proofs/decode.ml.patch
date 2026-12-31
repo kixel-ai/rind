@@ -1,0 +1,292 @@
+diff --git a/x86/proofs/decode.ml b/x86/proofs/decode.ml
+index 85214a87bb92c392224f8b80edbea3f100190aa7..6943068408c9650f967529975da421e06aa43f03 100644
+--- a/x86/proofs/decode.ml
++++ b/x86/proofs/decode.ml
+@@ -465,6 +465,9 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+       let rm = simd_of_RM sz rm in
+       let dest,src = if d then rm,reg else reg,rm in
+       SOME (MOVUPS dest src, l)
++    | [0x18:8] -> if has_pfxs pfxs then NONE else
++      read_opcode_ModRM_operand rex Lower_32 l >>= \((opc,rm),l).
++      if opc = word 1 then SOME (NOP_N rm,l) else NONE
+     | [0x1e:8] ->
+         read_byte l >>= \(b,l).
+         (bitmatch b with
+@@ -495,6 +498,10 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+       let rm = simd_of_RM sz rm in
+       let dest,src = if d then rm,reg else reg,rm in
+       SOME (MOVAPS dest src, l)
++    | [0x57:8] -> if has_pfxs pfxs then NONE else
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      SOME (PXOR (mmreg reg sz) (simd_of_RM sz rm), l)
+     | [0x38:8] -> read_byte l >>= \(b,l).
+       (bitmatch b with
+       | [0x00:8] ->
+@@ -527,6 +534,24 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+         (match pfxs with
+          | (T, Rep0, SG0) -> SOME (AESDECLAST (mmreg reg sz) (simd_of_RM sz rm), l)
+          | _ -> NONE)
++      | [0xcb:8] ->
++        let sz = Lower_128 in
++        read_ModRM rex l >>= \((reg,rm),l).
++        (match pfxs with
++         | (F, Rep0, SG0) -> SOME (SHA256RNDS2 (mmreg reg sz) (simd_of_RM sz rm), l)
++         | _ -> NONE)
++      | [0xcc:8] ->
++        let sz = Lower_128 in
++        read_ModRM rex l >>= \((reg,rm),l).
++        (match pfxs with
++         | (F, Rep0, SG0) -> SOME (SHA256MSG1 (mmreg reg sz) (simd_of_RM sz rm), l)
++         | _ -> NONE)
++      | [0xcd:8] ->
++        let sz = Lower_128 in
++        read_ModRM rex l >>= \((reg,rm),l).
++        (match pfxs with
++         | (F, Rep0, SG0) -> SOME (SHA256MSG2 (mmreg reg sz) (simd_of_RM sz rm), l)
++         | _ -> NONE)
+       | [0xf6:8] ->
+         let sz = if rex_W rex then Full_64 else Lower_32 in
+         read_ModRM_operand rex sz l >>= \((reg,rm),l).
+@@ -544,6 +569,42 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+         (match pfxs with
+          | (T, Rep0, SG0) -> SOME (PBLENDW (mmreg reg sz) (simd_of_RM sz rm) imm8, l)
+          | _ -> NONE)
++      | [0x0f:8] ->
++        let sz = Lower_128 in
++        read_ModRM rex l >>= \((reg,rm),l).
++        read_imm Byte l >>= \(imm8,l).
++        (match pfxs with
++         | (T, Rep0, SG0) -> SOME (PALIGNR (mmreg reg sz) (simd_of_RM sz rm) imm8, l)
++         | _ -> NONE)
++      | [0x14:8] -> if has_unhandled_pfxs pfxs then NONE else
++        read_ModRM rex l >>= \((reg,rm),l).
++        read_imm Byte l >>= \(imm8,l).
++        let src = mmreg reg Lower_128 in
++        let dest = if is_memop rm then operand_of_RM Lower_8 rm
++                   else operand_of_RM Lower_32 rm in
++        (match pfxs with
++         | (T, Rep0, SG0) ->
++           if rex_W rex then NONE else SOME (PEXTRB dest src imm8, l)
++         | _ -> NONE)
++      | [0x16:8] -> if has_unhandled_pfxs pfxs then NONE else
++        read_ModRM rex l >>= \((reg,rm),l).
++        read_imm Byte l >>= \(imm8,l).
++        let src = mmreg reg Lower_128 in
++        let dest = operand_of_RM Full_64 rm in
++        (match pfxs with
++         | (T, Rep0, SG0) ->
++           if rex_W rex then SOME (PEXTRQ dest src imm8, l) else NONE
++         | _ -> NONE)
++      | [0x20:8] -> if has_unhandled_pfxs pfxs then NONE else
++        read_ModRM rex l >>= \((reg,rm),l).
++        read_imm Byte l >>= \(imm8,l).
++        let dest = mmreg reg Lower_128 in
++        let src = if is_memop rm then operand_of_RM Lower_8 rm
++                  else operand_of_RM Lower_32 rm in
++        (match pfxs with
++         | (T, Rep0, SG0) ->
++           if rex_W rex then NONE else SOME (PINSRB dest src imm8, l)
++         | _ -> NONE)
+       | [0x22:8] -> if has_unhandled_pfxs pfxs then NONE else
+         read_ModRM rex l >>= \((reg,rm),l).
+         read_imm Byte l >>= \(imm8,l).
+@@ -574,6 +635,13 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+       let sz = op_size T (rex_W rex) T pfxs in
+       read_ModRM_operand rex sz l >>= \((reg,rm),l).
+       SOME (CMOV (decode_condition c) reg rm,l)
++    | [0x62:8] -> if has_unhandled_pfxs pfxs then NONE else
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) ->
++         SOME (PUNPCKLDQ (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
+     | [0x65:8] ->
+       let sz = Lower_128 in
+       read_ModRM rex l >>= \((reg,rm),l).
+@@ -586,6 +654,25 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+       (match pfxs with
+        | (T, Rep0, SG0) -> SOME (PCMPGTD (mmreg reg sz) (simd_of_RM sz rm), l)
+        | _ -> NONE)
++    | [0x6a:8] -> if has_unhandled_pfxs pfxs then NONE else
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) ->
++         SOME (PUNPCKHDQ (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
++    | [0x6c:8] ->
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) -> SOME (PUNPCKLQDQ (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
++    | [0x6d:8] ->
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) -> SOME (PUNPCKHQDQ (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
+     | [0x6e:8] -> if has_unhandled_pfxs pfxs then NONE else
+       read_ModRM rex l >>= \((reg,rm),l).
+       let dest = mmreg reg Lower_128 in
+@@ -633,6 +720,12 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+           | RM_reg _ -> if (word_zx reg):(3 word) = word 0b100 then
+             (read_imm Byte l >>= \(imm8,l).
+              SOME (PSRAD (simd_of_RM sz rm) imm8, l))
++            else if (word_zx reg):(3 word) = word 0b010 then
++            (read_imm Byte l >>= \(imm8,l).
++             SOME (PSRLD (simd_of_RM sz rm) imm8, l))
++            else if (word_zx reg):(3 word) = word 0b110 then
++            (read_imm Byte l >>= \(imm8,l).
++             SOME (PSLLD (simd_of_RM sz rm) imm8, l))
+             else NONE
+           | _ -> NONE)
+        | _ -> NONE)
+@@ -747,6 +840,12 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+                     else simd_of_RM Lower_128 rm in
+             SOME (MOVQ dst src, l)
+         | _ -> NONE)
++    | [0x76:8] ->
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) -> SOME (PCMPEQD (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
+     | [0xd7:8] ->
+       read_ModRM rex l >>= \((reg,rm),l).
+       if is_memop rm then NONE else
+@@ -761,6 +860,18 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+       (match pfxs with
+        | (T, Rep0, SG0) -> SOME (PAND (mmreg reg sz) (simd_of_RM sz rm), l)
+        | _ -> NONE)
++    | [0xdf:8] ->
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) -> SOME (PANDN (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
++    | [0xeb:8] ->
++      let sz = Lower_128 in
++      read_ModRM rex l >>= \((reg,rm),l).
++      (match pfxs with
++       | (T, Rep0, SG0) -> SOME (POR (mmreg reg sz) (simd_of_RM sz rm), l)
++       | _ -> NONE)
+     | [0xef:8] ->
+       let sz = Lower_128 in
+       read_ModRM rex l >>= \((reg,rm),l).
+@@ -1118,6 +1229,11 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+      | (F, RepZ, SG0) -> SOME (MOVSB T (%rdi) (%rsi) (%rcx),l)
+      | (F, RepNZ, SG0) -> SOME (MOVSB T (%rdi) (%rsi) (%rcx),l)
+      | _ -> NONE)
++  | [0xaa:8] ->
++    (match pfxs with
++     | (F, Rep0, SG0) -> SOME (STOSB F,l)
++     | (F, RepZ, SG0) -> SOME (STOSB T,l)
++     | _ -> NONE)
+   | [0b1010100:7; v] -> if has_pfxs pfxs then NONE else
+     let sz = op_size T (rex_W rex) v pfxs in
+     read_imm (to_wordsize sz) l >>= \(imm,l).
+@@ -1133,8 +1249,11 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+     if opc = word 6 then NONE else
+     read_byte l >>= \(b,l).
+     SOME (decode_binop (rex_reg T opc) rm (Imm8 b),l)
+-  | [0xc3:8] -> if has_pfxs pfxs then NONE else
+-    SOME (RET,l)
++  | [0xc3:8] ->
++    (match pfxs with
++     | (F, Rep0, SG0) -> SOME (RET,l)
++     | (F, RepZ, SG0) -> SOME (RET,l)
++     | _ -> NONE)
+   | [0xc9:8] -> if has_pfxs pfxs then NONE else
+     SOME (LEAVE,l)
+   | [0b1100010:7; vl] -> if has_pfxs pfxs then NONE else
+@@ -1263,6 +1382,19 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+               SOME (VPBROADCASTQ (mmreg reg sz) sop,l)
+             | _ -> NONE))
+           else NONE
++        | [0x5a:8] -> if word_not v = (word 0b1111:4 word) then
++          (if L then
++            (read_ModRM rex l >>= \((reg,rm),l).
++             if rex_W rex then NONE else
++             if is_memop rm then
++               (match pfxs with
++                | (T, Rep0, SG0) ->
++                  SOME (VBROADCASTI128 (mmreg reg Lower_256)
++                                       (simd_of_RM Lower_128 rm),l)
++                | _ -> NONE)
++             else NONE)
++           else NONE)
++          else NONE
+         | [0x79:8] -> if word_not v = (word 0b1111:4 word) then
+           (let sz = vexL_size L in
+            (read_ModRM rex l >>= \((reg,rm),l).
+@@ -1280,6 +1412,14 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+            match pfxs with
+            | (T, Rep0, SG0) -> SOME (VPMULLD (mmreg reg sz) (mmreg v sz) (simd_of_RM sz rm),l)
+            | _ -> NONE)
++        | [0xf2:8] ->
++          let sz = op_size_W rex T pfxs in
++          read_ModRM_operand rex sz l >>= \((reg,rm),l).
++          (match pfxs with
++          | (F, Rep0, SG0) ->
++             if L then NONE
++             else SOME (ANDN reg (%(Gpr v sz)) rm, l)
++          | _ -> NONE)
+         | [0xf5:8] ->
+           let sz = op_size_W rex T pfxs in
+           read_ModRM_operand rex sz l >>= \((reg,rm),l).
+@@ -1296,6 +1436,17 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+              if L then NONE
+              else SOME (MULX4 (reg, %(Gpr v sz)) (%(Gpr (word 2) sz), rm), l)
+           | _ -> NONE)
++        | [0xf7:8] ->
++          let sz = if rex_W rex then Full_64 else Lower_32 in
++          read_ModRM_operand rex sz l >>= \((reg,rm),l).
++          (match pfxs with
++          | (T, Rep0, SG0) ->
++             if L then NONE
++             else SOME (SHLX reg rm (%(Gpr v sz)), l)
++          | (F, RepNZ, SG0) ->
++             if L then NONE
++             else SOME (SHRX reg rm (%(Gpr v sz)), l)
++          | _ -> NONE)
+         | _ -> NONE)
+     | VEXM_0F ->
+         read_byte l >>= \(b,l).
+@@ -1699,6 +1850,22 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+             match pfxs with
+             | (T, Rep0, SG0) -> SOME (VPBLENDW (mmreg reg sz) (mmreg v sz) (simd_of_RM sz rm) imm8,l)
+             | _ -> NONE)
++        | [0x0f:8] ->
++          let sz = vexL_size L in
++          (read_ModRM rex l >>= \((reg,rm),l).
++            read_imm Byte l >>= \(imm8,l).
++            match pfxs with
++            | (T, Rep0, SG0) -> SOME (VPALIGNR (mmreg reg sz) (mmreg v sz) (simd_of_RM sz rm) imm8,l)
++            | _ -> NONE)
++        | [0xf0:8] -> if L then NONE else
++          if word_not v = (word 0b1111:4 word) then
++          let sz = op_size_W rex T pfxs in
++          (read_ModRM_operand rex sz l >>= \((reg,rm),l).
++           read_imm Byte l >>= \(imm8,l).
++           match pfxs with
++           | (F, RepNZ, SG0) -> SOME (RORX reg rm imm8,l)
++           | _ -> NONE)
++          else NONE
+         | [0x15:8] ->
+            if word_not v = (word 0b1111:4 word) then
+            (if L then NONE else
+@@ -1825,8 +1992,9 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
+     SOME (STD,l)
+   | [0xf:4; x; 0b11:2; v] -> if has_pfxs pfxs then NONE else
+     let sz = op_size_W rex v pfxs in
+-    read_opcode_ModRM_operand rex sz l >>= \((opc,rm),l).
+-    decode_hi x v (to_wordsize sz) opc rm l
++    read_opcode_ModRM rex l >>= \((opc,rm),l).
++    if x /\ v /\ opc = word 6 then SOME (PUSH (operand_of_RM Full_64 rm),l)
++    else let rm = operand_of_RM sz rm in decode_hi x v (to_wordsize sz) opc rm l
+   | _ -> NONE`;;
+ 
+ let decode = new_definition `decode l =

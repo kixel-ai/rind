@@ -38,8 +38,8 @@ MUST_FAIL = {READ: "No such file or directory", AXIOM: "check_axioms: ["}
 
 class Batch:
     def __init__(self, directory, arch, jobs):
-        # Loaded here, so that a check can import this module for its path alone.
-        sys.path.insert(0, "thirdparty/s2n-bignum/tools/proof_batch")
+        # From `fork.tree`, which the caller checked out. Loaded here, so that a check can import this module for its path alone.
+        sys.path.insert(0, ".tmp/upstream/s2n-bignum-fork/tools/proof_batch")
         import compiler
         import runner
 

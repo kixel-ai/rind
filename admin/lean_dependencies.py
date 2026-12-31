@@ -1647,7 +1647,7 @@ INPUT_PATHSPECS = (
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/verified.py", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings",
     "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*",
-    "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
+    "rind/src", "rind/build.rs", "admin/upstream", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )
 

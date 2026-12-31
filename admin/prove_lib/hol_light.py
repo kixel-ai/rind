@@ -9,8 +9,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from prove_lib import hol, hol_batch, host
-from prove_lib.hol import BASE, FORK, Catalog
+from prove_lib import fork, hol, hol_batch, host
+from prove_lib.hol import BASE, Catalog
 from prove_lib.host import OUT, ROOT, Failed, capture, python, run, say, status_of
 from prove_lib.keys import Job
 
@@ -53,6 +53,8 @@ def main(options):
     host.hold("hol-light")
     host.hold("scratch")
     host.fresh(DIR)
+    # Before the programs that read it by its path.
+    fork.tree()
     hol.generated(DIR)
     targets = [Target(arch, options) for arch in ([options.arch] if options.arch else hol.ARCHES)]
     for target in targets:
@@ -142,8 +144,8 @@ class Target:
         # `-B`, since bytecode beside the modules it imports from the fork would
         # name this checkout's mtimes, which every key hashes.
         command = [sys.executable, "-B", hol_batch.__file__, mode, DIR, self.arch, *names, jobs]
-        environment = dict(os.environ, RIND_PROVE_HOL_BASE=str(ROOT / FORK / BASE[self.arch]),
-                           HOLLIGHT_LOAD_PATH=f"{ROOT / DIR}/generated:{ROOT}/proofs/hol-light:{ROOT / FORK}")
+        environment = dict(os.environ, RIND_PROVE_HOL_BASE=str(ROOT / fork.tree() / BASE[self.arch]),
+                           HOLLIGHT_LOAD_PATH=f"{ROOT / DIR}/generated:{ROOT}/proofs/hol-light:{ROOT / fork.tree()}")
         if mode == "plan":
             run(command, env=environment)
             return 0
@@ -217,27 +219,29 @@ class Target:
         changed proof with no routine of its name, such as the model's own files,
         runs nothing; a changed routine with no proof fails.
         """
+        tree = fork.tree()
         sub, syntax = ("x86", "x86|x86_att") if self.arch == "x86_64" else ("arm", "arm")
         targets = []
-        for file in hol.changed_in_fork():
+        for file in fork.changed_in_fork():
             if proof := re.fullmatch(rf"{sub}/proofs/(.*)\.ml", file):
-                targets += sorted(str(source.relative_to(FORK / sub)) for source in (FORK / sub).glob(f"*/{proof[1]}.S"))
+                targets += sorted(str(source.relative_to(tree / sub)) for source in (tree / sub).glob(f"*/{proof[1]}.S"))
             elif routine := re.fullmatch(rf"(?:{syntax})/(.+)/([^/]+)\.S", file):
-                proof = FORK / sub / f"proofs/{routine[2]}.ml"
+                proof = tree / sub / f"proofs/{routine[2]}.ml"
                 if not proof.is_file():
-                    raise Failed(f"{FORK}/RIND.md lists {file}, but {proof} does not exist")
+                    raise Failed(f"{fork.FORK}/RIND.md lists {file}, but {proof} does not exist")
                 targets.append(f"{routine[1]}/{routine[2]}.S")
         if not targets:
             return
         # Each routine whose proof composes a changed one's theorem reruns too.
-        objects = capture(["admin/prove-fork-dependents", "--objects", FORK, sub, *targets]).splitlines()
-        targets = capture(["admin/prove-fork-dependents", FORK, sub, *targets]).splitlines()
+        objects = capture(["admin/prove-fork-dependents", "--objects", tree, sub, *targets]).splitlines()
+        targets = capture(["admin/prove-fork-dependents", tree, sub, *targets]).splitlines()
         copy = DIR / f"s2n-bignum-{self.arch}"
-        # Without outputs of an in-tree make, which would let make skip a proof.
-        shutil.copytree(FORK, copy, symlinks=True, ignore=shutil.ignore_patterns("*.correct", "*.native", "*.o", "*.obj"))
+        shutil.copytree(tree, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
         for tool in (copy / "tools").glob("*.sh"):
             text = tool.read_text()
             if text.startswith("#!/bin/bash\n"):
+                # The checkout's files are read-only.
+                tool.chmod(0o755)
                 tool.write_text(text.replace("#!/bin/bash", "#!/usr/bin/env bash", 1))
         # A proof reads the object code of each proof it loads, which its
         # Makefile rule builds only for the prerequisites it lists. x86's proofs

@@ -7,7 +7,7 @@ import re
 def changed_files(text):
     """The files rind's s2n-bignum fork changes, from its RIND.md, and the base."""
     base = re.search(r"^Base: `([0-9a-f]{40})`", text, re.M).group(1)
-    # As `fork_unchanged` in `admin/prove` reads it, which checks the list:
+    # As `admin/upstream` reads it, which checks the list:
     # its sed range would read a second such section, which this would not.
     if len(re.findall(r"^## Changed files$", text, re.M)) != 1:
         raise ValueError("thirdparty/s2n-bignum/RIND.md has no single `## Changed files` section")

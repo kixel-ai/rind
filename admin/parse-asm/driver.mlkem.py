@@ -47,7 +47,7 @@ def basemul_harness(k):
 
 if __name__ == "__main__":
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_ntt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_ntt.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_ntt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -63,7 +63,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_intt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_intt.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_intt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -79,7 +79,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_tobytes.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_tobytes.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_tobytes.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -98,7 +98,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_frombytes.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_frombytes.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_frombytes.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -114,7 +114,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_tomont.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_tomont.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_tomont.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -129,7 +129,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_unpack.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_unpack.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_unpack.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -147,7 +147,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_mulcache_compute.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_mulcache_compute.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_mulcache_compute.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -165,7 +165,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_basemul_k2.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_basemul_k2.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_basemul_k2.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -178,7 +178,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_basemul_k3.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_basemul_k3.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_basemul_k3.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -191,7 +191,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_basemul_k4.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_basemul_k4.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_basemul_k4.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -204,7 +204,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_reduce.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_reduce.S") as input,
         generated("../../rind/src/low/x86_64/mlkem_reduce.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -220,7 +220,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S"
         ) as input,
         generated("../../rind/src/low/x86_64/mlkem_rej_uniform_vartime.rs") as output,
     ):
@@ -243,7 +243,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_ntt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_ntt.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_ntt.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -260,7 +260,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_intt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_intt.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_intt.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -277,7 +277,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_tobytes.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_tobytes.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_tobytes.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -293,7 +293,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_tomont.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_tomont.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_tomont.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -308,7 +308,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_mulcache_compute.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_mulcache_compute.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_mulcache_compute.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -327,7 +327,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k2.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_basemul_k2.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_basemul_k2.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -340,7 +340,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k3.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_basemul_k3.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_basemul_k3.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -353,7 +353,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k4.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_basemul_k4.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_basemul_k4.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -366,7 +366,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_reduce.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_reduce.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_reduce.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -382,7 +382,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S"
         ) as input,
         generated("../../rind/src/low/aarch64/mlkem_rej_uniform_vartime.rs") as output,
     ):

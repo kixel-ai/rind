@@ -3,9 +3,9 @@
 `hol-light/<arch>/` holds rind's own [HOL Light](https://hol-light.github.io/)
 proofs of the `asm!` blocks it runs, for routines whose published proofs do
 not cover them, on [s2n-bignum](https://github.com/awslabs/s2n-bignum)'s
-instruction models, tactics, and specs in rind's fork of it,
-`thirdparty/s2n-bignum`, the revision rind's transliteration pins with rind's
-changes, which [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md) lists.
+instruction models, tactics, and specs in rind's fork of it, the revision
+rind's transliteration pins with rind's changes in `thirdparty/s2n-bignum`,
+which [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md) lists.
 Each proof's object code is the block's bytes as rind's release build emits
 them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
 transliteration is trusted: the proof lists the bytes and fails unless the
@@ -34,10 +34,10 @@ proof file is one more proof of its target, `upstream_<file>`, over the fork's
 files and the objects assembled from its sources. The run translates the
 theorem it proved to Lean and fails unless that is the committed axiom.
 
-`benchmarks/hol-replays.json` records each pass, by a digest of the files the
-proof read and one of the axiom it proved. `admin/bench-report` refuses a ✓
+`benchmarks/hol-replays.json` records each pass, by a digest of the fork's base
+and changes and of HOL Light, and one of the axiom it proved. `admin/bench-report` refuses a ✓
 that reaches an axiom without a record, or whose record the checkout no longer
-matches. After adding such a ✓ or changing what its proof reads, run
+matches. After adding such a ✓ or changing the fork or HOL Light, run
 
 ```sh
 sh/subshell.sh hol-light -- admin/prove hol-light aarch64 upstream_bignum_eq
@@ -45,8 +45,8 @@ sh/subshell.sh hol-light -- admin/prove hol-light aarch64 upstream_bignum_eq
 
 which `admin/bench-report` names for each missing record, then copy
 `.tmp/prove/hol-light/hol-replays.json` to `benchmarks/`. The record is a
-claim until main's `prove` run repeats the proof, which it does whenever a
-file the proof reads or the dev shell changes. Only the fork's proofs can run
+claim until main's `prove` run repeats the proof, which it does whenever the
+fork or the dev shell changes. Only the fork's proofs can run
 this way, so a ✓ that reached one of mlkem-native's, as none does, would be
 refused.
 

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Tests what `admin/upstream s2n-bignum-fork` makes and refuses, on a made-up
+upstream already in the shared cache, so it fetches nothing."""
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = "".join(f"line {i}\n" for i in range(20))
+LEDGER = """# rind's fork
+
+Base: `{base}`
+
+- `not/a/change`: outside the section.
+
+## Changed files
+
+- `x86/model.ml`: a change.
+- `x86/spec.ml`: rind's.
+
+## More
+
+- `also/not/one`: outside it too.
+"""
+
+
+class ForkTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.work = Path(work.name)
+        self.environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")} | {
+            "XDG_CACHE_HOME": str(self.work / "cache"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        self.rind = self.work / "rind"
+        self.overlay = self.rind / "thirdparty/s2n-bignum"
+        (self.rind / "admin").mkdir(parents=True)
+        shutil.copy(ROOT / "admin/upstream", self.rind / "admin")
+        self.git("init", "-q", self.rind)
+        self.base = self.upstream(MODEL)
+        self.write("RIND.md", LEDGER.format(base=self.base))
+        self.write("x86/spec.ml", "a spec\n")
+        self.write("x86/model.ml.patch", self.patch("x86/model.ml", MODEL, MODEL.replace("line 9\n", "line nine\n")))
+
+    def git(self, *arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *map(str, arguments)],
+                              env=self.environment, check=True, capture_output=True, text=True).stdout
+
+    def upstream(self, model):
+        """Cache an upstream whose model file reads `model`, returning its commit."""
+        tree = self.work / "upstream"
+        shutil.rmtree(tree, ignore_errors=True)
+        (tree / "x86").mkdir(parents=True)
+        (tree / "x86/model.ml").write_text(model)
+        (tree / "x86/other.ml").write_text("other\n")
+        self.git("init", "-q", tree)
+        self.git("-C", tree, "add", "-A")
+        self.git("-C", tree, "commit", "-q", "-m", "upstream")
+        commit = self.git("-C", tree, "rev-parse", "HEAD").strip()
+        entry = self.work / f"cache/rind/upstream/s2n-bignum@{commit}"
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        tree.rename(entry)
+        return commit
+
+    def patch(self, file, old, new):
+        """`git diff`'s patch of `file` from `old` to `new`."""
+        for side, text in (("a", old), ("b", new)):
+            path = self.work / "diff" / side / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        return subprocess.run(["git", "diff", "--no-index", "--no-prefix", "a", "b"], cwd=self.work / "diff",
+                              env=self.environment, capture_output=True, text=True).stdout
+
+    def write(self, file, text):
+        path = self.overlay / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def run_script(self, *arguments):
+        return subprocess.run(["admin/upstream", *(arguments or ["s2n-bignum-fork"])], cwd=self.rind,
+                              env=self.environment, capture_output=True, text=True)
+
+    def refused(self, why, *arguments):
+        result = self.run_script(*arguments)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, why)
+        # Nothing it refused may stay for a later run to take.
+        self.assertEqual([p for p in self.work.glob("cache/rind/upstream/*fork@*") if p.suffix != ".lock"], [])
+        self.assertFalse((self.rind / ".tmp/upstream/s2n-bignum-fork").exists())
+
+    def made(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.rind / ".tmp/upstream/s2n-bignum-fork"
+
+    def test_applies_the_changes_to_the_base(self):
+        fork = self.made()
+        self.assertEqual((fork / "x86/model.ml").read_text(), MODEL.replace("line 9\n", "line nine\n"))
+        self.assertEqual((fork / "x86/spec.ml").read_text(), "a spec\n")
+        self.assertEqual((fork / "x86/other.ml").read_text(), "other\n")
+        self.assertEqual(self.git("-C", fork, "diff", "--name-status", "HEAD^"), "M\tx86/model.ml\nA\tx86/spec.ml\n")
+        # The cached upstream is still upstream's.
+        self.assertEqual((self.rind / ".tmp/upstream/s2n-bignum/x86/model.ml").read_text(), MODEL)
+        self.assertEqual(self.made().resolve(), fork.resolve())
+
+    def test_an_edited_change_makes_another_tree(self):
+        before = self.made().resolve()
+        self.write("x86/spec.ml", "another spec\n")
+        after = self.made()
+        self.assertNotEqual(after.resolve(), before)
+        self.assertEqual((after / "x86/spec.ml").read_text(), "another spec\n")
+
+    def test_a_dirtied_tree_is_made_again(self):
+        fork = self.made()
+        for file, text in (("x86/other.ml", "edited\n"), ("x86/new.ml", "new\n")):
+            with self.subTest(file=file):
+                path = fork / file
+                if path.exists():
+                    path.chmod(0o644)
+                path.write_text(text)
+                fork = self.made()
+                self.assertEqual((fork / "x86/other.ml").read_text(), "other\n")
+                self.assertFalse((fork / "x86/new.ml").exists())
+
+    def test_a_file_the_ledger_does_not_list(self):
+        self.write("x86/extra.ml", "extra\n")
+        self.refused(r"(?s)\+x86/extra.ml.*RIND.md lists other files")
+
+    def test_a_listed_file_that_is_missing(self):
+        (self.overlay / "x86/spec.ml").unlink()
+        self.refused(r"(?s)-x86/spec.ml.*RIND.md lists other files")
+
+    def test_a_whole_file_upstream_has(self):
+        # The same as upstream's, and then a copy that would shadow upstream's.
+        (self.overlay / "x86/model.ml.patch").unlink()
+        for text in (MODEL, MODEL + "more\n"):
+            with self.subTest(text=text[-5:]):
+                self.write("x86/model.ml", text)
+                self.refused(r"(?s)-A\tx86/model.ml.*each other file be one upstream lacks")
+
+    def test_a_patch_of_another_file(self):
+        self.write("x86/model.ml.patch", self.patch("x86/other.ml", "other\n", "changed\n"))
+        self.refused(r"(?s)\+M\tx86/other.ml.*must change the file it is named for alone")
+
+    def test_an_empty_patch(self):
+        self.write("x86/model.ml.patch", "")
+        self.refused("model.ml.patch does not apply")
+
+    def test_a_patch_the_base_already_has_or_conflicts_with(self):
+        for line in ("line nine\n", "line IX\n"):
+            with self.subTest(line=line):
+                base = self.upstream(MODEL.replace("line 9\n", line))
+                self.write("RIND.md", LEDGER.format(base=base))
+                self.refused(f"model.ml.patch does not apply to upstream's {base}")
+
+    def test_a_base_the_patch_still_fits(self):
+        base = self.upstream("moved\n" + MODEL)
+        self.write("RIND.md", LEDGER.format(base=base))
+        self.assertTrue((self.made() / "x86/model.ml").read_text().startswith("moved\n"))
+
+    def test_no_revision_of_the_fork(self):
+        self.refused("takes no revision", "s2n-bignum-fork", self.base)
+
+    def test_no_base(self):
+        self.write("RIND.md", "no base\n")
+        self.refused("pins no REV")
+
+
+if __name__ == "__main__":
+    unittest.main()

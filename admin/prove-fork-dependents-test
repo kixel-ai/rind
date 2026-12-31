@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the dependents `admin/prove` reruns, on a fixture and the real fork."""
+"""Exercise the dependents `admin/prove` reruns, on a fixture and the real fork.
+
+`ForkTests` reads the fork that `admin/upstream s2n-bignum-fork` checks out, so
+`admin/regenerate` runs it and pull requests run `FixtureTests` alone."""
 
 import runpy
 import tempfile
@@ -8,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPENDENTS = runpy.run_path(str(ROOT / "admin/prove-fork-dependents"))
-FORK = ROOT / "thirdparty/s2n-bignum"
+FORK = ROOT / ".tmp/upstream/s2n-bignum-fork"
 
 NEEDS_HELPER = 'needs "x86/proofs/helper.ml";;\n'
 NEEDS_ALONE = 'needs "x86/proofs/alone.ml";;\n'

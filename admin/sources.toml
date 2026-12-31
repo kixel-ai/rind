@@ -60,8 +60,8 @@ AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which keeps Kecca
 using 256-bit registers
 '''
 verification = '''
-HOL Light proofs ([x86_64](thirdparty/s2n-bignum/x86/proofs),
-[aarch64](thirdparty/s2n-bignum/arm/proofs)) that each routine's object code computes its
+HOL Light proofs ([x86_64](https://github.com/awslabs/s2n-bignum/tree/main/x86/proofs),
+[aarch64](https://github.com/awslabs/s2n-bignum/tree/main/arm/proofs)) that each routine's object code computes its
 specified result for all inputs; some also prove that its memory accesses stay in bounds and
 that its branches and addresses depend on no secret. `admin/prove bytes` checks that rind's
 build of each routine holds the instructions its proof lists, with the differences

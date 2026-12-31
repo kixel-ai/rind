@@ -4,7 +4,12 @@
 # `RIND.md` names, or into .tmp/upstream/<name>@<rev> the revision `rev`,
 # fetching it shallowly unless a clean checkout of it is already in the shared cache.
 #
+# `s2n-bignum-fork` is that base with rind's changes, committed on top: the files under
+# thirdparty/s2n-bignum, each `<file>.patch` applied to upstream's file and any other one
+# added. It fails unless they are the files `RIND.md` lists and each applies to the base.
+#
 # Usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum> [rev]
+#        admin/upstream s2n-bignum-fork
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -24,8 +29,14 @@ sail) url=https://github.com/rems-project/sail script=admin/sail-snapshot ;;
 fiat-crypto) url=https://github.com/mit-plv/fiat-crypto script=admin/import-fiat ;;
 mlkem-native) url=https://github.com/pq-code-package/mlkem-native script=admin/import-mlkem-native ;;
 s2n-bignum) url=https://github.com/awslabs/s2n-bignum script=thirdparty/s2n-bignum/RIND.md ;;
+s2n-bignum-fork)
+    [[ $# == 1 ]] || { echo "admin/upstream: s2n-bignum-fork takes no revision" >&2; exit 2; }
+    script=thirdparty/s2n-bignum/RIND.md
+    admin/upstream s2n-bignum
+    url=$(realpath .tmp/upstream/s2n-bignum)
+    ;;
 *)
-    echo "usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum> [rev]" >&2
+    echo "usage: admin/upstream <aws-lc | aws-lc-verification | boringssl | openssl | hacl-star | verified-garbage | sail-arm | sail | fiat-crypto | mlkem-native | s2n-bignum> [rev] | s2n-bignum-fork" >&2
     exit 2
     ;;
 esac
@@ -44,6 +55,14 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind/upstream
 mkdir -p "$cache"
 cache=$(realpath "$cache")
 key=$1@$rev
+overlay=
+if [[ $1 == s2n-bignum-fork ]]; then
+    overlay=thirdparty/s2n-bignum
+    # This script too, since it decides what the files make.
+    key+=-$(find "$overlay" admin/upstream ! -type d | LC_ALL=C sort | while IFS= read -r file; do
+        echo "$(git hash-object --no-filters -- "$file") $file"
+    done | git hash-object --stdin)
+fi
 entry=$cache/$key
 
 # Check the age under the same lock as publication. Never unlink a
@@ -70,9 +89,42 @@ done
 # Do not let Git refresh the index in a shared, read-only checkout.
 clean() {
     local status
-    [[ ! -L $1 && -d $1/.git && $(git -C "$1" rev-parse HEAD) == "$rev" ]] &&
+    # A fork's one commit sits on the base.
+    [[ ! -L $1 && -d $1/.git && $(git -C "$1" rev-parse "HEAD${overlay:+^}") == "$rev" ]] &&
         status=$(git --no-optional-locks -C "$1" status --porcelain --untracked-files=all --ignored) &&
         [[ -z $status ]]
+}
+
+# Makes the checkout `$1` of the base the fork: commits rind's files to it, once it
+# has checked that they are the ones `RIND.md` lists, that each patch changes only the
+# file it is named for, and that each whole file is one upstream lacks.
+commit_overlay() {
+    local file path listed expected=() paths=()
+    while IFS= read -r file; do
+        path=${file#"$overlay/"}
+        if [[ $path == *.patch ]]; then
+            git -C "$1" apply --index --whitespace=nowarn - <"$file" ||
+                { echo "admin/upstream: $file does not apply to upstream's $rev" >&2; return 1; }
+            path=${path%.patch}
+            expected+=("M"$'\t'"$path")
+        else
+            mkdir -p "$(dirname "$1/$path")"
+            cp -- "$file" "$1/$path"
+            git -C "$1" add -f -- "$path"
+            expected+=("A"$'\t'"$path")
+        fi
+        paths+=("$path")
+    done < <(find "$overlay" ! -type d ! -path "$overlay/RIND.md")
+    diff -u --label "the files in $overlay" --label "what they change in upstream's" \
+        <(printf '%s\n' "${expected[@]}" | LC_ALL=C sort) \
+        <(git -C "$1" diff --cached --no-ext-diff --no-renames --name-status HEAD | LC_ALL=C sort) >&2 ||
+        { echo "admin/upstream: each patch in $overlay must change the file it is named for alone, and each other file be one upstream lacks" >&2; return 1; }
+    # One path a bullet, as `admin/s2n_fork.py` reads them.
+    listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$overlay/RIND.md" | LC_ALL=C sort)
+    diff -u --label "$overlay/RIND.md" --label "the files in $overlay" \
+        <(echo "$listed") <(printf '%s\n' "${paths[@]}" | LC_ALL=C sort) >&2 ||
+        { echo "admin/upstream: $overlay/RIND.md lists other files than those there" >&2; return 1; }
+    git -C "$1" -c user.name=rind -c user.email=rind@localhost commit -q --no-verify --no-gpg-sign -m "rind's changes"
 }
 
 exec {lock_fd}>"$cache/.$key.lock"
@@ -89,6 +141,7 @@ if ! clean "$entry"; then
     git -C "$partial" config gc.auto 0
     git -C "$partial" fetch -q --no-auto-maintenance --depth 1 "$url" "$rev"
     git -C "$partial" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    if [[ -n $overlay ]]; then commit_overlay "$partial"; fi
     clean "$partial" || { echo "admin/upstream: expected a clean $key" >&2; exit 1; }
     # Leave directories writable so a runner can clean its workspace cache.
     find "$partial" -type f -exec chmod a-w {} +

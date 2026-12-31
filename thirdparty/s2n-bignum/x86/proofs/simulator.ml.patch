@@ -1,0 +1,16 @@
+diff --git a/x86/proofs/simulator.ml b/x86/proofs/simulator.ml
+index e1c58f53b8f5ec3ac6ea1df47550f0d6a9551e3a..806b97e3e05257c24b3bd97c7f1b7eb20e31ca78 100755
+--- a/x86/proofs/simulator.ml
++++ b/x86/proofs/simulator.ml
+@@ -2146,9 +2146,9 @@ let x86_required_features instr =
+   match name with
+     "POPCNT" -> ["popcnt"]
+   | "LZCNT" -> ["abm"]
+-  | "TZCNT" -> ["bmi1"]
++  | "TZCNT" | "ANDN" -> ["bmi1"]
+   | "ADCX" | "ADOX" -> ["adx"]
+-  | "MULX4" | "PEXT" -> ["bmi2"]
++  | "MULX4" | "PEXT" | "RORX" | "SHLX" | "SHRX" -> ["bmi2"]
+   | "AESENC" | "AESENCLAST" | "AESDEC" | "AESDECLAST"
+   | "AESKEYGENASSIST" -> ["aes"]
+   | "PSHUFB" -> ["ssse3"]

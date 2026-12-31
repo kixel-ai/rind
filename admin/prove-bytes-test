@@ -157,7 +157,7 @@ class ResultKeyTests(unittest.TestCase):
                 shutil.copy(ROOT / name, path)
         # Fill each declared path with a tiny input. Expand globs in the real checkout.
         with contextlib.chdir(ROOT):
-            declared = keys.expand([*keys.COMMON, *hol_light.INPUTS, *cosim.INPUTS, *prove_bytes.INPUTS, *isa.INPUTS, *lean.INPUTS])
+            declared = keys.expand([*keys.COMMON, *hol_light.INPUTS, *prove_bytes.INPUTS, *isa.INPUTS, *lean.INPUTS])
         for name in declared:
             path = self.work / name
             if path.exists():
@@ -228,6 +228,7 @@ class ResultKeyTests(unittest.TestCase):
             "cargo": self.ALL,
             "asm": self.HOL | {"cosim", "bytes", "lean"},
             "hol": self.HOL | {"cosim", "bytes"},
+            "fork": self.HOL | {"cosim", "bytes", "lean"},
             **dict.fromkeys(("hol_light", "hol_batch"), self.HOL),
             "cosim": {"cosim"},
             **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),

@@ -308,7 +308,7 @@ COPIERS = {"admin/lean_copies.py", "admin/lean-copies"}
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
     "flake.nix", "flake.lock", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
-    "admin/spec-tests/list-core-models.lean", "admin/drop-manifest", "admin/upstream", "rind-tests/tests/zeroing.rs",
+    "admin/spec-tests/list-core-models.lean", "admin/drop-manifest", "rind-tests/tests/zeroing.rs",
 )
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
 # `just ci` or main's nightly run checks them, or the lines `left` always holds cover them.

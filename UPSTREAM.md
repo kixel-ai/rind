@@ -14,8 +14,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### s2n-bignum
 
 - **Breaks:** s2n-bignum's HOL Light x86_64 model cannot decode some instructions of aws-lc's ChaCha20-Poly1305 and ChaCha20 routines, or the SHA extensions rind's SHA-256 blocks run, and its SHA-256 and SHA-512 specs are in pull requests not yet merged, so those routines cannot be proven on it.
-- **Fork:** `thirdparty/s2n-bignum`, upstream's whole tree at the base its `RIND.md` names (maintainer, 2026-11-13, on [kixel-ai/rind#701](https://github.com/kixel-ai/rind/pull/701)).
-- **Changes:** listed in [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md), which `admin/regenerate` checks lists every file that differs from upstream's: the model additions of [awslabs/s2n-bignum#450](https://github.com/awslabs/s2n-bignum/pull/450), the SHA extensions among them, rind's own additions, both cosimulated against the CPU, rind's ChaCha20-Poly1305 spec, and the specs of [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415) and [#420](https://github.com/awslabs/s2n-bignum/pull/420).
+- **Fork:** `thirdparty/s2n-bignum` holds rind's changes, which `admin/upstream s2n-bignum-fork` applies to upstream's tree at the base its `RIND.md` names (maintainer, 2026-12-30).
+- **Changes:** listed in [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md), which `admin/upstream` checks lists every file that differs from upstream's: the model additions of [awslabs/s2n-bignum#450](https://github.com/awslabs/s2n-bignum/pull/450), the SHA extensions among them, rind's own additions, both cosimulated against the CPU, rind's ChaCha20-Poly1305 spec, and the specs of [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415) and [#420](https://github.com/awslabs/s2n-bignum/pull/420).
 - **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)). The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)). The faster AArch64 ML-DSA rejection sampler of upstream's draft [awslabs/s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500) was reverted from the fork, and waits for upstream to merge it (maintainer, 2026-12-30).
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
@@ -430,7 +430,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length
 
 - **Breaks:** s2n-bignum's x86_64 `CURVE25519_X25519BASE_ALT_CORRECT` and `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64` twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms` accepts that only where the wrapper's register restores fill those bytes, and a flat naked function has none.
-- **Reproduce:** the subroutine theorem in `thirdparty/s2n-bignum/x86/proofs/curve25519_x25519base_alt.ml` assumes `0x2f51` bytes, and the routine is `0x2f4d` long.
+- **Reproduce:** the subroutine theorem in s2n-bignum's `x86/proofs/curve25519_x25519base_alt.ml` assumes `0x2f51` bytes, and the routine is `0x2f4d` long.
 - **Workaround:** `admin/parse-asm/flat.py` leaves the routine out, so `admin/parse-asm/driver.x25519.py` emits it as inline `asm!`, whose wrapper restores registers after it.
 - **Reported:** no; posting upstream needs the maintainer's approval.
 - **Goes when:** the pinned theorems assume the routine's own length, or rind retires its HOL Light X25519.

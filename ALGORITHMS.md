@@ -327,11 +327,12 @@ including the proof and test inputs that differ from the shipped code.
   AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which keeps Keccak x4's
   `vzeroupper` before its stack restore and adds one at exit for other x86_64 routines using 256-bit
   registers
-- **Verification** HOL Light proofs ([x86_64](thirdparty/s2n-bignum/x86/proofs),
-  [aarch64](thirdparty/s2n-bignum/arm/proofs)) that each routine's object code computes its
-  specified result for all inputs; some also prove that its memory accesses stay in bounds and that
-  its branches and addresses depend on no secret. `admin/prove bytes` checks that rind's build of
-  each routine holds the instructions its proof lists, with the differences
+- **Verification** HOL Light proofs
+  ([x86_64](https://github.com/awslabs/s2n-bignum/tree/main/x86/proofs),
+  [aarch64](https://github.com/awslabs/s2n-bignum/tree/main/arm/proofs)) that each routine's object
+  code computes its specified result for all inputs; some also prove that its memory accesses stay
+  in bounds and that its branches and addresses depend on no secret. `admin/prove bytes` checks that
+  rind's build of each routine holds the instructions its proof lists, with the differences
   [below](#s2n-bignums-constant-time-theorems), so the proofs are of rind's code. The aarch64
   AES-GCM kernels' theorems cover the in-place calls rind makes.
 

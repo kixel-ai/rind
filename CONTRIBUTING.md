@@ -423,8 +423,8 @@ Add the paths to [the license manifest](admin/upstream-licenses.toml) and put
 the same notices in any generator that writes them. `just check` and `just ci`
 check those declarations.
 
-When rind needs a non-TCB upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it. Trusted verifiers, specs, and ISA foundations are excluded ([AGENTS.md](AGENTS.md#development)); do not expand the existing `thirdparty/s2n-bignum` fork with new ISA-model or spec edits.
-Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
+When rind needs a non-TCB upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: this repository holds only rind's changes, a patch for each upstream file they edit and each file they add, and `admin/upstream` applies them to a pinned upstream commit. Trusted verifiers, specs, and ISA foundations are excluded ([AGENTS.md](AGENTS.md#development)); do not expand the existing `thirdparty/s2n-bignum` fork with new ISA-model or spec edits.
+Never vendor a whole copy of an upstream file, changed or not: it silently shadows every later upstream commit to that file, where a patch still applies or fails.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
 A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash.
 

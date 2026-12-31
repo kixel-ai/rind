@@ -11,7 +11,7 @@
 #   a routine whose slices' lengths are related, the `<name>_unchecked` routine
 #   its checking wrapper calls, whose read of one slice at another's length
 #   becomes a hypothesis relating the two that the wrapper's assertions pass.
-# - `file`: the proof file under `thirdparty/s2n-bignum`, which must be
+# - `file`: the proof file in rind's s2n-bignum fork, which must be
 #   `admin/prove-bytes`' proof of the routine the wrapper transliterates.
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
