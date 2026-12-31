@@ -415,13 +415,14 @@ namespace rind.portable
 def a := 1
 
 /-- Loads a key. -/
-def high.agreement.x25519_from_pkcs8
+def
+  high.agreement.X25519.Insts.Algorithm.from_pkcs8
   := 2
 
 end rind.portable
 """
         base, agreement = normalize.split_agreement(text)
-        self.assertNotIn("x25519_from_pkcs8", base)
+        self.assertNotIn("from_pkcs8", base)
         self.assertNotIn("def a", agreement)
         self.assertIn("import Rind.Portable.Curves.FunsExternal", agreement)
         for module in (base, agreement):
