@@ -102,9 +102,10 @@ fn check_heap_wiped(f: impl FnOnce()) {
     // The first print on a thread allocates the buffer the test harness
     // captures it in, which outlives `f`.
     println!("checking the heap");
-    // On Darwin the ABI harness's mutex allocates on first lock. SHA-512
-    // enters the trampoline before we count blocks owned by the key.
-    #[cfg(target_vendor = "apple")]
+    // The first call into rind detects the CPU, which in a debug build frees
+    // the names of the variables that deny a feature. On Darwin the ABI
+    // harness's mutex allocates on first lock. SHA-512 does both before the
+    // count, so neither is taken for the value's.
     let _ = rind::digest::digest(&rind::digest::SHA512, b"");
     let live = LIVE.get();
     let outer = HEAP.replace(true);
