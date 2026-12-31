@@ -99,11 +99,11 @@ fn uses_black_box(text: &str) -> bool {
 
 #[test]
 fn black_box_scanner_keeps_code_after_test_modules() {
-    let pkix = include_str!("../high/asn1/pkix.rs");
+    let pkcs1 = include_str!("../high/pkcs1.rs");
     let ed25519 = include_str!("../mid/ed25519.rs");
-    assert!(pkix.contains("#[cfg(test)]\nmod tests {"));
+    assert!(pkcs1.contains("#[cfg(test)]\nmod tests {"));
     assert!(ed25519.contains("#[cfg(test)]\nmod test {"));
-    assert!(!uses_black_box(pkix));
+    assert!(!uses_black_box(pkcs1));
     assert!(!uses_black_box(ed25519));
 
     for header in ["mod test", "mod tests", "pub(super) mod tests"] {

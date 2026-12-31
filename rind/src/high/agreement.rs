@@ -7,6 +7,7 @@ use super::asn1;
 use super::curve::{self, Curve};
 use super::pkcs8;
 use super::sec1;
+#[cfg(feature = "alloc")]
 use super::signature::{MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use super::spki;
 use crate::error::{Error, KeyFormatError};
@@ -98,6 +99,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     fn agree(_: Internal, key: &Self::Private, peer: &Self::Public) -> Result<Self::Secret, Error>;
     /// `public` is `key`'s own.
     #[doc(hidden)]
+    #[cfg(feature = "alloc")]
     fn to_pkcs8(_: Internal, key: &Self::Private, public: &Self::Public) -> Pkcs8;
     #[doc(hidden)]
     fn to_scalar(_: Internal, key: &Self::Private) -> Self::ScalarBytes;
@@ -108,6 +110,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     #[doc(hidden)]
     fn decode_spki(_: Internal, der: &[u8]) -> Result<&[u8], Error>;
     #[doc(hidden)]
+    #[cfg(feature = "alloc")]
     fn to_spki(_: Internal, public: &Self::Public) -> Spki;
 }
 
@@ -175,6 +178,7 @@ impl Algorithm for X25519 {
     }
 
     // PKCS#8 v1 omits the public key.
+    #[cfg(feature = "alloc")]
     fn to_pkcs8(_: Internal, key: &Self::Private, _: &Self::Public) -> Pkcs8 {
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
         Pkcs8::encoded(x25519_to_pkcs8(key, &mut output))
@@ -192,6 +196,7 @@ impl Algorithm for X25519 {
         spki::decode(der, &[&asn1::oid::id_X25519], None)
     }
 
+    #[cfg(feature = "alloc")]
     fn to_spki(_: Internal, public: &Self::Public) -> Spki {
         Spki::encoded(spki::encode(
             public,
@@ -263,6 +268,7 @@ macro_rules! nist_curve {
                 Ok(key.diffie_hellman(&peer.point)?.0)
             }
 
+            #[cfg(feature = "alloc")]
             fn to_pkcs8(_: Internal, key: &Self::Private, public: &Self::Public) -> Pkcs8 {
                 let _entry = low::Entry::new_secret();
                 Pkcs8::encoded(sec1::encode_pkcs8(
@@ -298,6 +304,7 @@ macro_rules! nist_curve {
                 )
             }
 
+            #[cfg(feature = "alloc")]
             fn to_spki(_: Internal, public: &Self::Public) -> Spki {
                 Spki::encoded(spki::encode(
                     &public.encoded,
@@ -411,6 +418,7 @@ impl<A: Algorithm> PrivateKey<A> {
     /// Encodes the private key as PKCS#8: v1 for X25519, and for a NIST
     /// curve as [`ecdsa::KeyPair::to_pkcs8`](crate::ecdsa::KeyPair::to_pkcs8)
     /// does, with its public key.
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         A::to_pkcs8(Internal(()), &self.private, &self.public.0)
     }
@@ -509,6 +517,7 @@ impl<A: Algorithm> PublicKey<A> {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo`: RFC 8410, or
     /// `id-ecPublicKey` on the key's curve.
+    #[cfg(feature = "alloc")]
     pub fn to_spki(&self) -> Spki {
         A::to_spki(Internal(()), &self.0)
     }

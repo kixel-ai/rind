@@ -74,7 +74,7 @@ executable model, and exempts by name those with no behaviour to compare
 `NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean` runs the other,
 `placement`, after the build. It keeps every standard-library model in
 `Rind.Core.*`, refusing one in any other hand-written module but the intrinsic
-models and the target-local `opaque`s `TARGET_LOCAL` lists. It refuses a
+models. It refuses a
 native-endian one (`_ne_bytes`, `to_be`, and the like) anywhere, since the
 portable backend runs on targets of either byte order. Neither check reads
 names under `Aeneas.Std`, so `placement` does not classify such a

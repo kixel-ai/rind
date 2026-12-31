@@ -65,7 +65,9 @@ def claimed(source):
     if not listed:
         fail("cannot read the wipes! list in rind/src/zeroize_on_drop.rs")
     found = {}
-    for ty in filter(None, (t.strip() for t in listed.group(1).split(","))):
+    # The glue builds every feature, so a type's `cfg` does not matter here.
+    types = re.sub(r"#\[cfg\([^\]]*\)\]", "", listed.group(1))
+    for ty in filter(None, (t.strip() for t in types.split(","))):
         name, args = strip(ty)
         if name in found:
             fail(f"{name} implements ZeroizeOnDrop twice")

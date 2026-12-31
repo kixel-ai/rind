@@ -787,11 +787,9 @@ class Graph:
         return name
 
     def unsignable(self, name):
-        """Why no signature can cover `name`, judged by its kind and what it names."""
+        """Why no signature can cover `name`, judged by its kind."""
         owner, _, _, (kind, _) = self.contents[name]
-        uses = {format_name(dep) for _, _, types, bodies in self.declarations[name] for dep in (*types, *bodies)
-                if not any(translated(module) for module, *_ in self.declarations[dep])}
-        return unsignable(format_name(owner), format_name(name), kind, uses)
+        return unsignable(format_name(owner), format_name(name), kind)
 
     def key(self, name):
         """What a signature calls a declaration."""

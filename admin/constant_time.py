@@ -172,7 +172,7 @@ COVERED = {
     # mode, which run nothing themselves.
     "cipher::(Algorithm|CbcIv|ChaChaNonce|CtrNonce)|key_wrap::(Kw|Kwp|Mode)|(cipher|key_wrap)::Aes(128|192|256)": (NO_SECRET,),
     "high/agreement": ("X25519", ECDH),
-    "high/(asn1|asn1/der|asn1/oid|asn1/pkix|pkcs8|sec1)": ("Key encodings",),
+    "high/(asn1|asn1/der|asn1/oid|pkcs8|sec1)": ("Key encodings",),
     "high/(curve|ecdsa|signature/ecdsa)": ("ECDSA signing", ECDH),
     "high/(ed25519|signature/ed25519)": ("Ed25519 signing",),
     "high/signature/ml_dsa": ("ML-DSA signing",),

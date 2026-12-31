@@ -455,10 +455,8 @@ rind.der.decodeMlDsa_der
 rind.der.decodeSec1Pkcs8_der
 rind.der.decodeSec1_der
 rind.der.decodeSpki_der
-rind.der.decode_rsa_public_key_panic_free
 rind.der.der_to_fixed_correct
 rind.der.der_to_fixed_panic_free
-rind.der.ecdsa_sig_from_bytes_panic_free
 rind.der.ml_dsa_decode_pkcs8_spec
 rind.der.ml_dsa_decode_spki_spec
 rind.der.pkcs1Components_der
@@ -469,6 +467,7 @@ rind.der.pkcs8_private_components_panic_free
 rind.der.privateComponents_der
 rind.der.private_components_panic_free
 rind.der.readSpki_der
+rind.der.read_int_pair_panic_free
 rind.der.sec1_decode_panic_free
 rind.der.sec1_decode_pkcs8_panic_free
 rind.der.spki_components_panic_free

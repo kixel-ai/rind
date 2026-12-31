@@ -3128,7 +3128,6 @@ name = "rind-ring"
 version = "0.17.6"
 dependencies = [
  "aws-lc-rs",
- "getrandom 0.4.4",
  "hex",
  "proptest",
  "rind",
@@ -4381,7 +4380,7 @@ name = "wasm-fixture"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
- "getrandom 0.4.4",
+ "rind",
  "rustls-pki-types",
  "time",
 ]
