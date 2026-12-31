@@ -196,8 +196,8 @@ fuzz_target!(|input: Input| {
         &input.messages,
         &mut sender,
         &mut recipient,
-        &mut |aad, plaintext| sealer.seal(aad, plaintext).unwrap(),
-        &mut |aad, sealed| opener.open(aad, sealed).unwrap(),
+        |aad, plaintext| sealer.seal(aad, plaintext).unwrap(),
+        |aad, sealed| opener.open(aad, sealed).unwrap(),
     );
 
     // Each of rind and hpke-rs opens what the other seals.
@@ -256,8 +256,8 @@ fn later(
     messages: &[Message],
     sender: &mut Sender,
     recipient: &mut Recipient,
-    seal: &mut dyn FnMut(&[u8], &[u8]) -> Vec<u8>,
-    open: &mut dyn FnMut(&[u8], &[u8]) -> Vec<u8>,
+    mut seal: impl FnMut(&[u8], &[u8]) -> Vec<u8>,
+    mut open: impl FnMut(&[u8], &[u8]) -> Vec<u8>,
 ) {
     for message in messages.iter().take(MAX_MESSAGES) {
         let Message {
@@ -424,8 +424,8 @@ fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
             &input.messages,
             &mut sender,
             &mut our_recipient.unwrap(),
-            &mut |aad, plaintext| their_sender.seal(aad, plaintext).unwrap(),
-            &mut |aad, sealed| receiver.open(aad, sealed).unwrap(),
+            |aad, plaintext| their_sender.seal(aad, plaintext).unwrap(),
+            |aad, sealed| receiver.open(aad, sealed).unwrap(),
         );
     }
 

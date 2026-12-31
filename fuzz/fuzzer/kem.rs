@@ -55,6 +55,9 @@ fuzz_target!(|data: &[u8]| {
     }
 });
 
+/// Another implementation's decapsulation with a key it holds.
+type Oracle<'a> = &'a dyn Fn(&[u8]) -> Vec<u8>;
+
 /// Decapsulates `edit` of aws-lc-rs's encapsulation to a new key of set
 /// `$ours`, and of RustCrypto's from message `m`, and encapsulates to
 /// RustCrypto's key of `seed`, which decapsulates rind's secret. rind's key of
@@ -149,7 +152,7 @@ fn decapsulate<A: ours::Algorithm>(
     ciphertext: &[u8],
     secret: &[u8],
     edit: &edit::Edit,
-    theirs: &[&dyn Fn(&[u8]) -> Vec<u8>],
+    theirs: &[Oracle<'_>],
 ) {
     let mut ciphertext = ciphertext.to_vec();
     let len = ciphertext.len();
