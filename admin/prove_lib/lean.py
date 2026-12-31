@@ -17,7 +17,6 @@ import shutil
 import sys
 from pathlib import Path
 
-import lean_cache
 from prove_lib import cache, extract, host, isa, lake, quotes, replay, tables
 from prove_lib.host import GENERATED, OUT, ROOT, Failed, capture, python, run, say, status_of
 from prove_lib.keys import Job, write
@@ -28,6 +27,9 @@ MODULE = re.compile(r"[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*")
 AXIOMS = OUT / "assembly-axioms"
 NORMALIZED = OUT / "lean-normalized"
 REUSE = OUT / "lean-reuse"
+KRAKEN = "Foundations/Isa/X86_64.lean"
+HOL = [ROOT / f"admin/test-hol-axioms{suffix}.lean" for suffix in ("", "-aarch64")]
+VG = [ROOT / "admin/test-vg-programs.lean", ROOT / "admin/vg-contracts.lean"]
 
 # What the key hashes beside `isa.INPUTS` and the generated files `key` adds.
 INPUTS = (
@@ -241,22 +243,31 @@ class Lean:
     def build(self, sha1, libraries=()):
         """Build the modules in scope, or every default target, and check the SHA-1
         routines among them."""
-        # Lake resolves a bare target name as a library before looking for a module.
-        scope = [f"+{module}" for module in [*self.modules, *self.builds]]
-        if self.modules:
-            # Each SHA-1 check imports its routine, which a module below it leaves unbuilt.
-            scope += [f"+Rind.Aarch64.Sha1{routine.capitalize()}Routine" for routine in sha1] + list(libraries)
-        lake.build(scope)
+        drivers = [f"Sha1{routine.capitalize()}Check.lean" for routine in sha1]
+        if self.due("isa"):
+            drivers.extend(["DropCheck.lean", "DropPaths.lean"])
+        if self.due("kraken") or "Rind.X86_64.Kraken" in self.modules:
+            drivers.append(KRAKEN)
+        if self.due("hol"):
+            drivers.extend(HOL)
+        if self.due("vg"):
+            drivers.extend(VG)
+        if self.due("fixtures"):
+            drivers.append(replay.FIXTURES / "LocalWitness.lean")
+        if self.vectors:
+            drivers.append(ROOT / OUT / "SimdVectors.lean")
+        closure = lake.build_proofs([*(f"{library}:modules" for library in libraries), *self.modules], drivers)
         for routine in sha1:
             words = ROOT / OUT / f"sha1-{routine}.bin"
             read = [words, f"{words}.relocs", f"{words}.data"] if routine == "hw" else [words]
             lake.lean(["--run", f"Sha1{routine.capitalize()}Check.lean", *read])
+        return closure
 
     def prove_modules(self, sha1):
         """Build only the modules the caller named, and replay them if asked. Only a
         full run writes a key or summary."""
         hold_lean_host_after_deps()
-        self.build(sha1)
+        modules = self.build(sha1)
         if "Rind.X86_64.Kraken" in self.modules:
             kraken_bytes()
         if not self.options.replay:
@@ -265,7 +276,6 @@ class Lean:
         # Scoped replay is deliberately independent of the full-run allowlist.
         # Keep the exact local closure as the single manifest for both checks.
         directory = host.fresh(ROOT / OUT / "scoped-replay")
-        modules = lake.repo_closure(self.modules)
         say("scoped replay modules (exact local closure):")
         print("".join(f"  {module}\n" for module in modules), end="", file=sys.stderr, flush=True)
         (directory / "allowed").write_text("")
@@ -285,25 +295,18 @@ class Lean:
         hold_lean_host_after_deps()
         if self.due("pilot"):
             replay.arm_pilot(self.options, self.certificates)
-        libraries, placed = [], []
-        if self.changed:
-            directory = host.fresh(ROOT / OUT / "changed-replay")
-            # Any pinned theorem can prove what another assumes, so where a verdict
-            # can change, this also builds the default libraries, to audit but not
-            # replay.
-            if self.due("verdicts-full"):
-                libraries = lake.default_libraries()
-            # The modules to recheck and their local imports.
-            closure = lake.repo_closure([*(f"{library}:modules" for library in libraries), *self.modules])
-            placed = [directory / "modules"]
-            replay.write_lines(placed[0], closure)
         say("building Lean proofs")
-        self.build(sha1, libraries)
+        # A verdict can depend on a theorem anywhere in the default libraries.
+        libraries = lake.default_libraries() if self.changed and self.due("verdicts-full") else []
+        closure = self.build(sha1, libraries)
+        directory = host.fresh(ROOT / OUT / ("changed-replay" if self.changed else "kernel-replay"))
+        replayed = directory / "modules"
+        replay.write_lines(replayed, closure)
         if self.due("isa"):
             isa.drop_code()
         if self.due("kraken"):
             kraken_bytes()
-        run([ROOT / "admin/spec-tests/check-core-models", "placement", *placed], cwd=PROOFS)
+        run([ROOT / "admin/spec-tests/check-core-models", "placement", replayed], cwd=PROOFS)
         if self.due("axioms"):
             assembly_axioms()
         self.post_build_checks()
@@ -311,12 +314,12 @@ class Lean:
         if self.changed:
             if self.due("fixtures"):
                 replay.replay_fixtures()
-            replay.replay_graphs(directory, closure, self.options, affected=self.modules, delta=not self.due("verdicts-full"))
-            replayed = directory / "affected"
+            replay.replay_graphs(directory, closure, self.options, delta=not self.due("verdicts-full"))
+            # Attribute verdict changes only to the original diff, even though
+            # every imported proof must pass replay, LRAT and the compiled audit.
+            replay.write_lines(directory / "affected", sorted(self.modules))
         else:
-            replay.kernel_replay(self.options)
-            # `Rind` and its repository imports.
-            replayed = ROOT / OUT / "kernel-replay/modules"
+            replay.kernel_replay(directory, closure, self.options)
         say("checking bv_decide's LRAT certificates with cake_lpr")
         self.certificates.check(ROOT / OUT / "bv-lrat", replayed, allow_empty=bool(self.changed))
         say("auditing compiled .olean files for compiler overrides")
@@ -325,8 +328,8 @@ class Lean:
         witnesses = ROOT / OUT / "witnesses"
         witnesses.write_bytes(self.witnesses)
         lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist",
-                   "--witnesses", witnesses, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"])
-        if self.check_verdicts(replayed) == "rerun":
+                   "--witnesses", witnesses, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"], proofs=True)
+        if self.check_verdicts(directory / "affected" if self.changed else replayed) == "rerun":
             # Another target owns a dependent theorem. Rebuild once with all
             # statements, retaining the original diff for verdict attribution.
             for name in ("lake", "lean"):
@@ -345,19 +348,14 @@ class Lean:
         if self.due("hol"):
             # Aeneas emits same-named instances in both targets' Types modules.
             say("checking that a stronger statement does not follow from a generated axiom")
-            for suffix in ("", "-aarch64"):
-                checks.append(lambda suffix=suffix: lake.lean(["-j", 1, ROOT / f"admin/test-hol-axioms{suffix}.lean"]))
+            for driver in HOL:
+                checks.append(lambda driver=driver: lake.lean(["-j", 1, driver]))
         if self.vectors:
             say("checking x86_64 SIMD vectors")
             checks.append(lambda: lake.lean(["-j", 1, ROOT / OUT / "SimdVectors.lean"]))
         if not checks:
             return
-        # Use Lake's build allowance (see lake.build). Under the Lake lock these
-        # checks only read the build, unless lean_cache must repair empty outputs.
-        slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, 6, 4)))
-        if min(slots, len(checks)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
-            slots = 1
-        host.each(slots, checks, lambda check: check())
+        lake.check_each(checks, lambda check: check())
 
     # ------------------------------------------------------------------ verdicts
 
@@ -545,12 +543,8 @@ def kraken_bytes():
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         say("skipped Kraken encoding and rejection checks (require Linux x86_64)")
         return
-    driver = "Foundations/Isa/X86_64.lean"
-    imports = re.findall(r"^(?:public )?import (?:all )?(.*)", (PROOFS / driver).read_text(), re.M)
-    if not imports:
-        raise Failed(f"no imports in {driver}")
-    lake.build([f"+{module}" for module in imports])
-    lake.lean(["--run", driver])
+    lake.build([f"+{m}" for m in lake.checker_imports([KRAKEN])])
+    lake.lean(["--run", KRAKEN])
 
 
 # The Lean and HOL Light generators share the Generated directories. The header
@@ -572,11 +566,12 @@ def assembly_axioms():
 
 def vg_bridges():
     say("checking VG program bindings")
-    lake.lean(["-j", 1, ROOT / "admin/test-vg-programs.lean"])
+    programs, contracts_driver = VG
+    lake.lean(["-j", 1, programs])
     say("regenerating VG bridges from checked contracts")
     contracts, bridges = ROOT / OUT / "vg-contracts.jsonl", ROOT / OUT / "vg-bridges"
     host.remove(bridges)
     with open(contracts, "wb") as file:
-        lake.lean(["-j", 1, ROOT / "admin/vg-contracts.lean"], stdout=file)
+        lake.lean(["-j", 1, contracts_driver], stdout=file)
     with open(contracts, "rb") as file:
         run([ROOT / "admin/vg-bridges", bridges, "--check"], cwd=PROOFS, stdin=file)

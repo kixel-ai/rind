@@ -210,6 +210,13 @@ Check a change's proofs, and the verdicts it can change, with:
 just prove lean --changed
 ```
 
+The `prove` shell pins [slean](https://github.com/vjeux/slean) for the
+`Rind` and `RindGenerated` proof libraries. Stock Lean builds their dependencies
+and every checker, and replays the compiled declarations. A plain `lake build`
+uses stock Lean, so use `just prove lean <Module>` to exercise the proof build
+and add `--replay` before the module to check its local import closure.
+[Proofs](proofs/README.md) describes the separate outputs and caches.
+
 Stage any file deletions first. If a verdict that the change can affect differs,
 it fails once the proofs have run. It says what each theorem gains and loses and
 which changes need the maintainer, and writes the new verdicts. Review them,

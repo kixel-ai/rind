@@ -46,5 +46,4 @@ Implementation steps:
 ## Related
 
 - [Re-export Sail provenance and gate recipe drift in CI](https://github.com/kixel-ai/rind/pull/3216) - fixes the companion `regenerate / regenerate` failure from `#3209`
-- [Pin slean and run hybrid slean builds with stock Lean replay](/quest/m0/proof-speed/slean-hybrid-builds.md) - cuts elaboration wall time further
 - [Verify scheduled replay and stable promotion for rind 0.6.0](/quest/m0/unwedge-rind-0-6-0-release.md) - unblocked once nightly turns green

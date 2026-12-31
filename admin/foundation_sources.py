@@ -404,7 +404,7 @@ def graphs(theorems, before):
         imports = lean("lake", "query", "--json", *(f"+{m}:transImports" for m in roots), stdout=subprocess.PIPE).stdout
         under = set(roots).union(*map(json.loads, imports.splitlines()))
         manifest.write_text("\n".join(sorted(m for m in under if (ROOT / "proofs" / source_file(m.split("."))).is_file())) + "\n")
-        lean("python3", ROOT / "admin/lean_cache.py", "env", "lean", "-j4", "--run", ROOT / "admin/kernel-replay.lean",
+        lean("python3", ROOT / "admin/lean_cache.py", "proof-env", "lean", "-j4", "--run", ROOT / "admin/kernel-replay.lean",
              "--workers=4", f"--skip-replay={manifest}", "--allowed-axioms=allowed-axioms.jsonl",
              f"--dependencies={GRAPHS / 'dependencies'}", f"--roots={named}", f"--describe={named}", f"@{manifest}")
         # Which stand-ins have the type Aeneas gives them, and so need no signature.

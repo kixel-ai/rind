@@ -799,7 +799,7 @@ def affected(base):
         always = ["the replay, certificates and compiled files of every module outside those above",
                   "entries nothing uses in admin/tcb-allowlist"]
     else:
-        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs",
+        always = ["every proof outside the modules above and their imports", "the verdicts in benchmarks/lean-proofs",
                   "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed"]
     if checks and not modules:
         modules = {SAMPLE}

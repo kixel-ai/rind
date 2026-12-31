@@ -11,6 +11,24 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
+The `prove` shell's slean elaborates proof terms. Its kernel has no say in
+a ✓. Stock Lake computes the repository import closure and builds every
+upstream dependency, executable, checker import and `#guard` test. Proofs
+that use a checker definition import the same stock file that the checker
+executes. Replay sees only the selected modules from each build. The witness
+and calling-rule commands leave no proof term, so stock Lean also elaborates
+their source files against that view, with executable IR from stock alone.
+Source files containing `example` or `#guard` commands follow the same stock
+re-elaboration path because those checks leave no declaration for kernel replay
+to inspect.
+`#guard_msgs` runs only where its module is elaborated, which for a proof is
+slean. Its pinned axiom lists catch drift early, but the replay's axiom audit
+decides what a proof may use.
+Stock Lean checks each declaration in a fresh kernel or reuses a successful replay keyed by
+the compiled module and its imports. The axiom audit, compiler override
+audit and certificate extraction read the same proof files. A scoped build
+without replay confers no verdict.
+
 What is said below of the code rind's build emits holds for its Linux ELF builds, which
 `admin/prove-bytes` and the drop-glue proofs read, and for the assembly in its Mach-O ones that
 `admin/apple-bytes` checks against them. It never holds for Windows' PE/COFF builds, whose object

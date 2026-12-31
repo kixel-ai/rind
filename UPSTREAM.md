@@ -237,6 +237,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** No upstream post. Rind owns its vendored model.
 - **Goes when:** The pinned model defines only CF after BTR and its proof checks with that change.
 
+### slean refuses external modules with Lake traces
+
+- **Breaks:** [slean](https://github.com/vjeux/slean)'s Lake replaces `LEAN_PATH` when elaborating and rejects stock dependencies with adjacent `.trace` files as stale outputs of the workspace.
+- **Reproduce:** With stock Aeneas built, point a package with no targets in the proof-only workspace at its library directory. Building `Rind.Core.Basic` reports that `Aeneas` is from an earlier build.
+- **Workaround:** `admin/lean_cache.py` exposes the stock dependencies' module and IR files as links in a package without build rules. slean hashes the imports itself. Stock Lean builds the checkers and replays the proof declarations in a separate environment.
+- **Reported:** No. This is [slean's deliberate stale-output check](https://github.com/vjeux/slean/blob/v4.36.0-slean.1.27.0/ports/slean-lake/src/build/nobodys.rs).
+- **Goes when:** slean can consume a read-only stock Lake dependency build directly and track changes to its imports.
+
 ### Lake restores empty artifacts
 
 - **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
