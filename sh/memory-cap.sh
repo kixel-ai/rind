@@ -3,9 +3,11 @@
 # `admin/prove`'s Lean slots: `RIND_SUBSHELL_MEMORY_HIGH`, where the kernel
 # starts to throttle it, `RIND_SUBSHELL_MEMORY_MAX` (`0` disables the cap), and
 # `RIND_SUBSHELL_SWAP_MAX`, each a size such as `40G`.
-mem_high=${RIND_SUBSHELL_MEMORY_HIGH:-32G}
-mem_max=${RIND_SUBSHELL_MEMORY_MAX:-40G}
-swap_max=${RIND_SUBSHELL_SWAP_MAX:-8G}
+# A `--changed` run gets the same limits as a full one, since it can end by
+# deciding every verdict, which takes as much as anything a full run does.
+mem_high=${RIND_SUBSHELL_MEMORY_HIGH:-24G}
+mem_max=${RIND_SUBSHELL_MEMORY_MAX:-28G}
+swap_max=${RIND_SUBSHELL_SWAP_MAX:-4G}
 
 # Lowers the `quest gate` scope this shell runs in to those limits, keeping each
 # of its own that is lower, and fails outside one. A proof moved to a scope of its

@@ -11,24 +11,12 @@ use crate::low::{self, AesKey, Entry, aes_gcm, ct_equal};
 /// Making one of these is relatively expensive due to key
 /// expansion and precomputation.
 #[derive(Clone)]
-pub(crate) struct AesGcm {
+pub struct AesGcm {
     key: AesKey,
     gh: GhashTable,
 }
 
 impl AesGcm {
-    /// The AES key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        self.key.key_len()
-    }
-
-    /// Wipes and frees what the key keeps on the heap: a whole-value wipe
-    /// that skips this key's drop must call this first.
-    #[cfg(rind_backend = "x86_64")]
-    pub(crate) fn release(&mut self) {
-        self.gh.release();
-    }
-
     /// Expands a 16-, 24-, or 32-byte key, which the caller has checked,
     /// into an AES-128-GCM, AES-192-GCM, or AES-256-GCM key.
     pub(crate) fn new(key: &[u8]) -> Self {
@@ -44,6 +32,11 @@ impl AesGcm {
     /// first bytes into a short tail.
     pub(crate) fn ctr(&self, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
         low::aes_ctr::apply(&self.key, nonce, counter, inout);
+    }
+
+    /// XORs keystream as [`Self::ctr`] does, from a counter that may be secret.
+    pub(crate) fn ctr_from_secret(&self, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+        low::aes_ctr::apply_from_secret(&self.key, nonce, counter, inout);
     }
 
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.

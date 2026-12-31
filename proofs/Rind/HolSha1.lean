@@ -4,14 +4,12 @@ public import Rind.S2nSha256
 open rind.spec
 
 /-!
-# rind's HOL Light SHA-1 spec
+# SHA-1's block function
 
-`proofs/hol-light/sha1_spec.ml`'s FIPS 180-4 block function, transliterated:
-HOL Light's `EL n l` is `l[n]!`, `word_rol` is `rotateLeft`, and `word_add` is
-`+`, each grouped as the HOL Light is. Its `sha_choose` and `sha_maj` are
-s2n-bignum's, which `Rind.S2nSha256` transliterates. The theorems rind's
-armv7 SHA-1 proofs state are about these, and `block_words` proves this block
-function is `Rind.HashSpec`'s.
+FIPS 180-4's block function in the style of s2n-bignum's SHA-2 specs, whose
+`sha_choose` and `sha_maj`, which `Rind.S2nSha256` transliterates, it uses. The SHA-1 block
+proofs are about these, and `block_words` proves this block function is
+`Rind.HashSpec`'s.
 -/
 
 namespace rind.spec.holSha1

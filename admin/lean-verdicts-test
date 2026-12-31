@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise what `admin/prove lean --changed` says of benchmarks/lean-proofs.json,
-and the command that merges it, without Lean. admin/test-lean-dependencies holds
+"""Exercise what `admin/prove lean --changed` says of benchmarks/lean-proofs/
+without Lean. admin/test-lean-dependencies holds
 the first to a full classification of real modules."""
 
 from contextlib import redirect_stderr
 import importlib.machinery
 import importlib.util
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -14,6 +15,9 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verified import load as load_verified_inventory
 
 # Before anything of admin/ is read, for `Inputs`.
 READ = set()
@@ -64,14 +68,14 @@ class Changed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "committed").mkdir()
-            committed, written = root / "committed/lean-proofs.json", root / "lean-proofs.json"
-            committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
+            committed, written = root / "committed/lean-proofs", root / "lean-proofs"
+            d.save_summary(committed, FULL_RUN, self.committed)
             with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
                 roots = {name for name in evidence if ":" not in name} if delta else evidence.keys()
                 passed = d.compare_changed(root / "graphs", roots, self.entries, evidence, owners or self.owners,
                                            affected, delta=delta, refreshed=refreshed)
-            self.assertEqual(committed.read_text(), text)
-            return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
+            self.assertEqual(d.load_summary(committed), (FULL_RUN, self.committed))
+            return passed, said.getvalue(), d.load_summary(written) if written.exists() else None
 
     def test_delta_merges_only_reachable_theorems(self):
         changed = self.committed | {"rind.user": proof("Rind.New")}
@@ -231,6 +235,8 @@ class Changed(unittest.TestCase):
             ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", within=["C"])]), "+ assumes P, proven by rind.prover, within C"),
             ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", parts=[needs("P", "rind.prover")])]), "assumes differ only in structure"),
             ("rind.other", proof("Rind.Old"), "+ blockers Rind.Old"),
+            ("rind.other", proof() | {"hol_axioms": ["rind.aarch64.bignum_eq_spec_generated"]},
+             "+ hol_axioms rind.aarch64.bignum_eq_spec_generated"),
             ("rind.prover", proof(), "- blockers Rind.Old"),
         ]:
             with self.subTest(line=line):
@@ -277,94 +283,118 @@ class Shared(unittest.TestCase):
                 self.assertEqual(d.shared(term, "x86_64"), d.shared(expected, None))
 
 
-class Merge(unittest.TestCase):
-    base = {f"rind.{t}": proof("Rind.Old") for t in "abcd"}
+class Shards(unittest.TestCase):
+    left, right = "rind.x86_64.aes_new", "rind.aarch64.MlKemApi.key"
+    base = {left: proof("Rind.Old"), right: proof("Rind.Old")}
 
-    def test_theorem_by_theorem(self):
-        base, new, newer = self.base, proof("Rind.New"), proof("Rind.Newer")
-        without_a, without_d = ({t: e for t, e in base.items() if t != gone} for gone in ("rind.a", "rind.d"))
-        for ours, theirs, wants in [
-            (base | {"rind.a": new}, base | {"rind.b": newer}, base | {"rind.a": new, "rind.b": newer}),
-            (base | {"rind.a": new}, base | {"rind.a": new}, base | {"rind.a": new}),
-            (base | {"rind.e": new}, without_d, without_d | {"rind.e": new}),
-            (base | {"rind.a": new}, base | {"rind.a": newer}, ["rind.a"]),
-            (base | {"rind.a": new}, without_a, ["rind.a"]),
-            (base | {"rind.e": new}, base | {"rind.e": newer}, ["rind.e"]),
+    def test_disjoint_refreshes_merge(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        summary = root / "lean-proofs"
+
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args],
+                           cwd=root, check=True, capture_output=True)
+
+        git("init", "-q", "-b", "base")
+        for branch, inputs, evidence in [
+            ("base", FULL_RUN, self.base),
+            ("ours", FULL_RUN, self.base | {self.left: proof()}),
+            ("theirs", OTHER_RUN, self.base | {self.right: proof()}),
         ]:
-            for one, other in ((ours, theirs), (theirs, ours)):
-                evidence, clashes = d.merged(base, one, other)
-                self.assertEqual(clashes or evidence, wants)
-        # Theorems record a foundation they share once, so must agree on it.
-        ours, theirs = (base | {t: proof() | {"foundations": {"Rind.X:x": RECORD | {"lines": n}}}} for t, n in (("rind.a", 1), ("rind.b", 2)))
-        self.assertEqual(d.merged(base, ours, theirs)[1], ["rind.b"])
-        # One side signs what the other's theorem comes to rest on.
-        for lines, clashes in ((1, []), (2, ["rind.b"])):
-            signed = base | d.signed_ahead({"Rind.X:x": RECORD | {"lines": lines}}, base)
-            needed = base | {"rind.b": proof() | {"foundations": {"Rind.X:x": RECORD}}}
-            evidence, clashed = d.merged(base, signed, needed)
-            self.assertEqual(clashed, clashes)
-            if not clashes:
-                self.assertEqual(d.load_summary(d.summary_text(FULL_RUN, evidence), "it")[1], needed)
+            if branch != "base":
+                git("checkout", "-q", "-b", branch, "base")
+            d.save_summary(summary, inputs, evidence)
+            git("add", ".")
+            git("commit", "-qm", branch)
+        git("merge", "ours")
+        self.assertEqual(d.load_summary(summary), (OTHER_RUN, {self.left: proof(), self.right: proof()}))
 
-    def test_resolves_a_stopped_merge(self):
-        ours = self.base | {"rind.a": proof("Rind.New")}
-        theirs = self.base | {"rind.b": proof("Rind.Newer"), "rind.e": proof()}
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            summary = root / "benchmarks/lean-proofs.json"
-            summary.parent.mkdir()
+    def test_shards_are_complete_and_canonical(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        summary = root / "lean-proofs"
+        shard = summary / "x86_64/aes.json"
+        meta = summary / "meta.json"
+        shared = summary / "shared.json"
+        for issue in ["missing", "duplicate", "empty", "renamed", "tampered", "duplicate key", "extra", "symlink",
+                      "wrong inputs", "missing meta", "missing shared", "extra metadata", "rechecksummed extra theorem"]:
+            with self.subTest(issue=issue):
+                d.save_summary(summary, FULL_RUN, self.base)
+                self.assertEqual(d.read_summary(self.base.keys(), check_inputs=False, path=summary), self.base)
+                match issue:
+                    case "missing":
+                        shard.unlink()
+                        shard.parent.rmdir()
+                    case "duplicate":
+                        (summary / "extra.json").write_bytes(shard.read_bytes())
+                    case "empty":
+                        (summary / "extra.json").write_text('{"theorems": {}}')
+                    case "renamed":
+                        shard.rename(summary / "aes.json")
+                    case "tampered":
+                        shard.write_text(shard.read_text().replace("Rind.Old", "Rind.Bad"))
+                    case "duplicate key":
+                        shard.write_text(shard.read_text().replace('  "theorems":', '  "theorems": {}, "theorems":'))
+                    case "extra":
+                        (summary / "x86_64/extra").write_text("extra")
+                    case "symlink":
+                        (summary / "x86_64/other.json").symlink_to(shard.name)
+                    case "wrong inputs":
+                        meta.write_text(meta.read_text().replace(FULL_RUN, OTHER_RUN))
+                    case "missing meta":
+                        meta.unlink()
+                    case "missing shared":
+                        shared.unlink()
+                    case "extra metadata":
+                        meta.write_text(json.dumps({"inputs": FULL_RUN, "unused": 0}) + "\n")
+                    case "rechecksummed extra theorem":
+                        d.save_summary(summary, FULL_RUN, self.base | {"rind.portable.extra": proof()})
+                with self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
+                    d.read_summary(self.base.keys(), check_inputs=False, path=summary)
+        # Even with all checksums refreshed, strict consumers compare against this checkout.
+        d.save_summary(summary, OTHER_RUN, self.base)
+        with mock.patch.object(d, "input_digest", return_value=FULL_RUN), self.assertRaisesRegex(ValueError, "stale Lean evidence"):
+            d.read_summary(self.base.keys(), path=summary)
 
-            def git(*args, check=True):
-                return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args],
-                                      cwd=root, check=check, capture_output=True, text=True)
+    def test_shared_foundations_must_agree(self):
+        def relying(lines):
+            return proof() | {"foundations": {"Rind.X:x": RECORD | {"lines": lines}}}
 
-            git("init", "-q", "-b", "base")
-            for branch, inputs, evidence in [("base", FULL_RUN, self.base), ("ours", FULL_RUN, ours), ("theirs", OTHER_RUN, theirs),
-                                             ("clash", FULL_RUN, self.base | {"rind.a": proof("Rind.Newest")})]:
-                if branch != "base":
-                    git("checkout", "-q", "-b", branch, "base")
-                summary.write_text(d.summary_text(inputs, evidence))
-                git("add", ".")
-                git("commit", "-qm", branch)
-            git("checkout", "-q", "ours")
-            with mock.patch.multiple(d, ROOT=root, SUMMARY=summary), redirect_stderr(io.StringIO()):
-                with self.assertRaisesRegex(SystemExit, "no conflict"):
-                    d.merge_conflicted()
-                self.assertNotEqual(git("merge", "theirs", check=False).returncode, 0)
-                d.merge_conflicted()
-                # Main ran in full since, and both sides' theorems hold.
-                self.assertEqual(d.load_summary(summary.read_text(), summary), (OTHER_RUN, theirs | {"rind.a": ours["rind.a"]}))
-                git("merge", "--abort")
-                self.assertNotEqual(git("merge", "clash", check=False).returncode, 0)
-                conflicted = summary.read_text()
-                with self.assertRaisesRegex(SystemExit, "both sides changed these theorems.*\n  rind.a$"):
-                    d.merge_conflicted()
-                self.assertEqual(summary.read_text(), conflicted)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lean-proofs"
+        evidence = {self.left: relying(1), self.right: relying(1)}
+        d.save_summary(root, FULL_RUN, evidence)
+        self.assertEqual(d.load_summary(root), (FULL_RUN, evidence))
+        with self.assertRaisesRegex(ValueError, "disagree on Rind.X:x"):
+            d.save_summary(root, FULL_RUN, evidence | {self.left: relying(2)})
+        d.save_summary(root, FULL_RUN, self.base)
+        self.assertEqual(d.load_summary(root), (FULL_RUN, self.base))
 
 
 class Inputs(unittest.TestCase):
     def test_all_that_decides_a_verdict_checks_them(self):
         """Every file the classifier reads, apart from the graphs, is one whose
         change makes a scoped run check the verdicts."""
-        with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
-            entries = d.tomllib.load(f)["verified"]
+        entries = d.load_verified_inventory(d.ROOT / "benchmarks/verified")
         d.audited_axioms()
         d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
         # A copy's definitions are classified under its source's name.
         self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))
         d.described(entries)
-        d.load_summary(d.SUMMARY.read_text(), d.SUMMARY)
+        d.load_summary(d.SUMMARY)
         READ.update(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None))
         loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
         lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
                 if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
-        self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean_copies.py", "benchmarks/verified.toml",
-                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"}, read)
+        shards = {(d.ROOT / "benchmarks/verified" / name).relative_to(d.ROOT).as_posix()
+                  for name in (p.name for p in (d.ROOT / "benchmarks/verified").glob("*.toml"))}
+        verdicts = {p.relative_to(d.ROOT).as_posix() for p in d.SUMMARY.rglob("*.json")}
+        expected = {"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/verified.py", "admin/lean_copies.py",
+                    "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards | verdicts
+        self.assertLessEqual(expected, read)
         # `affected` compares what the manifest says, since most edits to it change no verdict but their copy's.
-        read -= {"benchmarks/lean-proofs.json", "proofs/copies.toml"}
+        read -= verdicts | {"proofs/copies.toml"}
         self.assertEqual(
             [p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
             [],

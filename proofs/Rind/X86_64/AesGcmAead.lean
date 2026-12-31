@@ -144,10 +144,8 @@ theorem vale_192_none (enc : Bool) (k : low.x86_64.aes.AesKey192) (gh : low.x86_
 
 private theorem composed_only (enc : Bool) {alg kw k t} (b : composed.Backend alg kw k t)
     (aad input : Slice U8) :
-    (low.x86_64.aes_gcm.vale enc k t aad input ⦃ o => o = none ⦄) ∧
-    (low.x86_64.aes_gcm.vg k t input.len ⦃ o => o = none ⦄) := by
-  cases b <;> refine ⟨?_, (WP.spec_ok _).2 rfl⟩ <;>
-    unfold low.x86_64.aes_gcm.vale <;> cases enc <;> step*
+    low.x86_64.aes_gcm.vale enc k t aad input ⦃ o => o = none ⦄ := by
+  cases b <;> unfold low.x86_64.aes_gcm.vale <;> cases enc <;> step*
 
 /-- On a key `By8Ready` holds of, `seal` or `open` runs Vale's routine, on its
 tier, or else hands `by8` its key and table. -/
@@ -187,8 +185,7 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   rcases hg with hg | hg | ⟨b, ht⟩
   case inr.inl => exact aes_gcm_encrypt_vaes he alg kw g hg nonce aad inout tag
   case inr.inr =>
-    obtain ⟨hv, hvg⟩ := composed_only true b aad inout
-    apply aes_gcm_encrypt_tagged he alg kw g.key g.gh nonce aad inout tag hv hvg
+    apply aes_gcm_encrypt_tagged he alg kw g.key g.gh nonce aad inout tag (composed_only true b aad inout)
     exact fun ha hin y hy => composed_tagged_from true b ht _ y hy aad inout ha hin
   rcases hg.cases true aad inout with ⟨hr, h1, h2, h3⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_encrypt_vale he alg kw g hr nonce aad inout tag h1 h2 (h3 rfl))
@@ -215,8 +212,7 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   rcases hg with hg | hg | ⟨b, ht⟩
   case inr.inl => exact aes_gcm_decrypt_vaes he hheld alg kw g hg nonce aad inout tag
   case inr.inr =>
-    obtain ⟨hv, hvg⟩ := composed_only false b aad inout
-    apply aes_gcm_decrypt_tagged he hheld alg kw g.key g.gh nonce aad inout tag hv hvg
+    apply aes_gcm_decrypt_tagged he hheld alg kw g.key g.gh nonce aad inout tag (composed_only false b aad inout)
     exact fun ha hin y hy => composed_tagged_from false b ht _ y hy aad inout ha hin
   rcases hg.cases false aad inout with ⟨hr, h1, h2, -⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_decrypt_vale he alg kw g hr nonce aad inout tag h1 h2)

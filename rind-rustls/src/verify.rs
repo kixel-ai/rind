@@ -195,7 +195,8 @@ fn verify_ml_dsa<P: ml_dsa::ParameterSet>(
     message: &[u8],
     signature: &[u8],
 ) -> Result<(), rind::Error> {
-    ml_dsa::PublicKey::<P>::new(public_key).and_then(|key| key.verify(b"", message, signature))
+    ml_dsa::PublicKey::<P>::new(public_key)
+        .and_then(|key| key.verify(ml_dsa::Context::EMPTY, message, signature))
 }
 
 impl SignatureVerificationAlgorithm for Verify {
@@ -334,7 +335,7 @@ mod tests {
 
             let key = MlDsaKeyPair::<P>::generate().unwrap();
             let message = message();
-            let signature = key.sign(b"", &message).unwrap();
+            let signature = key.sign(ml_dsa::Context::EMPTY, &message).unwrap();
             let (public_key, signature) = (key.public_key().as_ref(), signature.as_ref());
             assert_eq!(
                 (public_key.len(), signature.len()),
@@ -418,7 +419,7 @@ mod tests {
         ) {
             let key = MlDsaKeyPair::<P>::generate().unwrap();
             let message = message();
-            let signature = key.sign(b"", &message).unwrap();
+            let signature = key.sign(ml_dsa::Context::EMPTY, &message).unwrap();
             let (public_key, signature) = (key.public_key().as_ref(), signature.as_ref());
 
             let mut bad_key = public_key.to_vec();

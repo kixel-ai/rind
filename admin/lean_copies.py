@@ -41,7 +41,7 @@ LAKEFILE = "proofs/lakefile.toml"
 SOURCES = "proofs"
 OVERLAY = "proofs/.generated"
 LIBRARY = "RindGenerated"
-TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+TARGETS = ("X86_64", "Aarch64", "Portable", "Mcu")
 
 _TAG = r"[a-z0-9][a-z0-9_-]*"
 # One marker line. A dormant section opens with `/-` and closes with `-/`.
@@ -561,7 +561,10 @@ class Manifest:
                 return []
             below = [f"Rind.{other}.{leaf}" for other in self.over.get(family, ())]
             external = [f"{module}External"] * self.exists(f"{module}External")
-            return [f"{base}.Types"] * (leaf == "Funs") + (below or external)
+            # `Portable.Curves.Funs` is split from its family's own `Funs`, whose
+            # `Types` it shares.
+            types = f"{base}.Types" if f"{base}.Types" in self.translations else f"Rind.{family}.Types"
+            return [types] * (leaf == "Funs") + (below or external)
         return [] if module in self.tables else list(imports(self.text(module)))
 
     def closure(self, families: Iterable[str]) -> set[str]:

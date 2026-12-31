@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Tests of admin/win64-stack's reading of a disassembly."""
+
+import importlib.machinery
+import importlib.util
+import os
+import sys
+import unittest
+
+ADMIN = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("win64_stack", os.path.join(ADMIN, "win64-stack"))
+ws = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(ws)
+
+
+def failures(*insns):
+    lines = [f"{4 * i:8x}:      \t{insn}" for i, insn in enumerate(insns)]
+    functions, failed = ws.check("\n".join(["0000000000000000 <f>:", *lines]))
+    assert functions == ["f"]
+    return failed
+
+
+class Check(unittest.TestCase):
+    def test_refuses_the_red_zone(self):
+        for insn in [
+            "movq\t%rdi, -8(%rsp)",
+            "movq\t%rdi, -0x8(%rsp)",
+            "movq\t-0x8(%rsp), %rdi",
+            "pushq\t-0x8(%rsp)",
+            "vmovdqa\t%ymm0, -0x20(%rsp)",
+            "movl\t%eax, -0x4(%esp)",
+            "movq\t%rdi, -0x8(%rsp)          # imm = 0x8",
+            "jmpq\t*-0x8(%rsp)",
+        ]:
+            [failed] = failures("retq", insn)
+            self.assertIn("f+0x4: ", failed)
+            self.assertIn("below the stack pointer", failed)
+
+    def test_refuses_skipping_the_guard_page(self):
+        for insn in ["subq\t$0x1008, %rsp", "leaq\t-0x1008(%rsp), %rsp", "addq\t$-0x1008, %rsp"]:
+            [failed] = failures(insn)
+            self.assertIn("by 4104", failed)
+
+    def test_allows_the_rest(self):
+        self.assertEqual([], failures(
+            "leaq\t-0x40(%rsp), %rsp",
+            "leaq\t-0x1000(%rsp), %rsp",
+            "subq\t$0x1000, %rsp",
+            "andq\t$-0x400, %rsp",
+            "leaq\t0x1bf8(%rsp), %rsp",
+            "leaq\t-0x60(%rsp), %rsi",
+            "movq\t%rdi, 0x8(%rsp)",
+            "movq\t%rdi, (%rsp)",
+            "movq\t%rdi, -0x8(%rbp)",
+            "movq\t%r13, -0x8(%rsp,%r15,8)",
+        ))
+
+    def test_tells_openssls_flavors_apart(self):
+        """The routines this check exists for, as their flavors' text has them."""
+        for routine in ws.ROUTINES:
+            path = os.path.join(ADMIN, "..", "rind/src/low/x86_64/openssl", routine)
+            for flavor, broken in [("linux", True), ("windows", False)]:
+                with open(f"{path}.{flavor}.s") as f:
+                    text = [line.strip() for line in f if line.startswith("\t")]
+                self.assertEqual(broken, bool(failures(*text)), (routine, flavor))
+
+
+if __name__ == "__main__":
+    unittest.main()

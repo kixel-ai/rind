@@ -30,7 +30,6 @@ pub(crate) use super::aarch64::{
     bignum_sqr_p521::bignum_sqr_p521,
     bignum_tomont_p256::bignum_tomont_p256,
     bignum_tomont_p384::bignum_tomont_p384,
-    curve25519_avx_ifma::Curve25519AvxIfma,
     curve25519_ifma::Curve25519Ifma,
     curve25519_x25519::curve25519_x25519,
     curve25519_x25519base::curve25519_x25519base,
@@ -44,7 +43,6 @@ pub(crate) use super::aarch64::{
     p256_montjmixadd::p256_montjmixadd,
     p256_scalarmul::p256_scalarmul,
     p256_scalarmulbase::p256_scalarmulbase,
-    p256_vg,
     p384_montjadd::p384_montjadd,
     p384_montjdouble::p384_montjdouble,
     p384_montjmixadd::p384_montjmixadd,
@@ -55,12 +53,10 @@ pub(crate) use super::aarch64::{
     p521_jmixadd::p521_jmixadd,
     p521_jscalarmul::p521_jscalarmul,
 };
-#[cfg(rind_backend = "arm")]
-pub(crate) use super::arm::curve25519::curve25519_x25519;
-#[cfg(rind_backend = "aarch64")]
-pub(crate) use super::generic::edwards25519_msm::edwards25519_msm;
 pub(crate) use super::generic::naf::public_naf;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "aarch64")]
+pub(crate) use super::generic::{edwards25519_msm::edwards25519_msm, p256_vg};
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     limbs::p256::{
         bignum_add_p256, bignum_demont_p256, bignum_inv_p256, bignum_mod_n256, bignum_montmul_p256,
@@ -78,11 +74,11 @@ pub(crate) use super::generic::{
         p521_jdouble, p521_jmixadd, p521_jscalarmul,
     },
 };
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{p256_vg, p384_vg};
 #[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::curve25519::curve25519_x25519;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::curve25519::{
     bignum_madd_n25519, bignum_mod_n25519, bignum_mul_p25519, bignum_neg_p25519,
     curve25519_x25519base, edwards25519_decode, edwards25519_msm, edwards25519_scalarmulbase,
@@ -115,7 +111,6 @@ pub(crate) use super::x86_64::{
     bignum_point_select::{
         bignum_aff_point_select_p256, bignum_aff_point_select_p384, bignum_aff_point_select_p521,
     },
-    curve25519_avx_ifma::Curve25519AvxIfma,
     curve25519_ifma::Curve25519Ifma,
     ecp_nistz256::p256_point_add_affine,
     p256_vg, p384_vg,

@@ -27,10 +27,9 @@ PQ = re.compile(r"(^|/)mldsa")
 # ML-DSA kernels only signing and verifying run, not key loading.
 PQ_SIGN_ONLY = re.compile(r"mldsa_(decompose|poly_use_hint|polyz_unpack)|mldsa_pointwise\.rs$")
 
-# What a file under `rind/src/mid` or `rind/src/high` is for, by its stem.
+# What a file under `rind/src/high` is for, by its stem.
 # Anything not listed here is Phase 1: a primitive or encoding a TLS stack
 # reaches. The Phase 2 ones are reached by no TLS handshake.
-MID_PHASE2 = re.compile(r"^(portable/)?pbkdf2_vg\.rs$")
 HIGH_PHASE2 = re.compile(r"^(pbkdf2|hmac_drbg)(\.rs|/)")
 # The ML-DSA keys sit in Phase 1 whole, with the `mid` code that
 # expands and checks them, because their `from_pkcs8` loaders are methods inside
@@ -49,21 +48,21 @@ OUT = (
 # Lean files that state what a reviewer must read rather than check: a file
 # with an `axiom`, a hand model of Rust Aeneas cannot translate, a model of an
 # instruction, and a transliteration of a standard or an upstream spec. Chosen
-# by name, from proofs/README.md; proofs/ledger/ is authoritative.
+# by name, from proofs/README.md; admin/ledger is authoritative.
 LEAN_MODEL = re.compile(
     # ArmPilot and Kraken both have Compare and Simd proofs.
-    r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|SimdTypes|Avx512Vectors|Lanes512)\.lean$"
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Step|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
-    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallDesc|Leakage|Aarch64/Machine|X86_64/Kraken/Call|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
+    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|CallDesc|Leakage|ChaChaLeakage|Aarch64/Machine|X86_64/Kraken/Call|X86_64/Registry|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
-    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|Vale)\.lean$"
+    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rfc8439|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|Vale)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
-    r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|HaclCurve25519|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|HaclRfc8439|S2nMlKem"
+    r"|^proofs/Rind/(Core/\w+|Spec/\w+|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
+    r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|HaclCurve25519|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|EverParseDer|HaclRfc8439|S2nMlKem"
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
-    r"|/(RsaOaepApi|GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
+    r"|/(GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
 LEAN_MODELS = "Lean TCB: hand models, ISA models, and transliterated specs"
@@ -71,8 +70,8 @@ LEAN_PROOFS = "Lean: proofs and Aeneas glue (machine-checked)"
 AXIOM = re.compile(r"^\s*(private |protected )?axiom ", re.M)
 
 # The files of rind's s2n-bignum fork that rind wrote, which its ledger marks
-# "rind's": the AArch32 model and the specs and cosimulators beside it. The
-# fork's other files are upstream's, or upstream's with a few edits.
+# "rind's": its specs and cosimulator. The fork's other files are upstream's,
+# or upstream's with a few edits.
 FORK = "thirdparty/s2n-bignum/"
 HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
@@ -144,7 +143,7 @@ def classify(f):
         if not f.endswith((".rs", ".s")):
             return None
         if rest[0] == "low":
-            if len(rest) > 2 and rest[1] in ("x86_64", "aarch64", "arm", "generic", "portable"):
+            if len(rest) > 2 and rest[1] in ("x86_64", "aarch64", "generic", "portable"):
                 layer = f"`low/{rest[1]}`"
                 tail = "/".join(rest[1:])
             elif len(rest) > 2 and rest[1] == "abi":
@@ -160,8 +159,6 @@ def classify(f):
             name = "/".join(rest[1:])
             if PQ.search(name):
                 return "1", "`mid`: ML-DSA keys, for their PKCS#8 loaders"
-            if MID_PHASE2.search(name):
-                return "2", "`mid`: KDFs"
             return "1", "`mid`: primitives and constructions"
         if rest[0] == "high":
             name = "/".join(rest[1:])
@@ -213,7 +210,7 @@ def scan():
 
 
 def lean_trust():
-    """The Lean `axiom` and `sorry` counts, which proofs/ledger/ must list.
+    """The Lean `axiom` and `sorry` counts, which admin/ledger must list.
 
     Both scan the text with comments and strings masked, as `admin/ledger` does,
     so a doc comment that names `sorry` counts as none."""

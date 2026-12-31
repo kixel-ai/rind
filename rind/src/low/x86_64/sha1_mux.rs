@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use crate::low::x86_64;
-use crate::low::x86_64::cpu::{HaveAvx2, HaveSha1};
+use crate::low::x86_64::cpu::{HaveAvx2, HaveSha256};
 use crate::low::{pad, split_tail};
 
 /// The SHA-1 routine this CPU runs, with the proof it may.
 #[derive(Clone, Copy)]
 enum Path {
-    Shaext(HaveSha1),
+    Shaext(HaveSha256),
     Avx2(HaveAvx2),
     Nohw,
 }
@@ -45,7 +45,7 @@ pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length:
 /// The routine this CPU runs: a few tests of the features `cpu` read once.
 #[inline]
 fn path() -> Path {
-    if let Some(token) = HaveSha1::check() {
+    if let Some(token) = HaveSha256::check() {
         Path::Shaext(token)
     } else if let Some(token) = HaveAvx2::check() {
         Path::Avx2(token)

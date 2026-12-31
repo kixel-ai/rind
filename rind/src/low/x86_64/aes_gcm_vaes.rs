@@ -269,16 +269,13 @@ static AVX512_CTR_PATTERN: Table<8> =
 static AVX512_INC_4BLOCKS: Table<2> =
     Table(include!("boringssl/aes-gcm-avx512-x86_64.inc_4blocks.rs"));
 
-/// Declares a kernel as a naked function over its text in `boringssl/`, or in
-/// `$dir` for rind's copies, binding each table it loads.
+/// Declares a kernel as a naked function over its text in `$dir`, binding each
+/// table it loads.
 ///
 /// They take the System V ABI on every OS, since their text is BoringSSL's ELF
 /// and Mach-O flavors, or rind's copies written from the ELF one, which read
 /// their arguments from its registers.
 macro_rules! kernel {
-    (fn $name:ident($($arg:ident: $ty:ty),* $(,)?); $($op:ident = $table:ident),* $(,)?) => {
-        kernel! { fn $name($($arg: $ty),*) in "boringssl"; $($op = $table),* }
-    };
     (fn $name:ident($($arg:ident: $ty:ty),* $(,)?) in $dir:literal $(, $section:literal)?; $($op:ident = $table:ident),* $(,)?) => {
         #[unsafe(naked)]
         $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
@@ -300,7 +297,7 @@ macro_rules! kernel {
 }
 
 kernel! {
-    fn gcm_init_vpclmulqdq_avx2(htable: *mut Htable, h: *const [u64; 2]);
+    fn gcm_init_vpclmulqdq_avx2(htable: *mut Htable, h: *const [u64; 2]) in "boringssl";
     gfpoly = AVX2_GFPOLY,
     gfpoly_and_internal_carrybit = AVX2_GFPOLY_AND_INTERNAL_CARRYBIT,
 }
@@ -334,7 +331,7 @@ kernel! {
 }
 
 kernel! {
-    fn gcm_init_vpclmulqdq_avx512(htable: *mut Htable, h: *const [u64; 2]);
+    fn gcm_init_vpclmulqdq_avx512(htable: *mut Htable, h: *const [u64; 2]) in "boringssl";
     gfpoly = AVX512_GFPOLY,
     gfpoly_and_internal_carrybit = AVX512_GFPOLY_AND_INTERNAL_CARRYBIT,
 }

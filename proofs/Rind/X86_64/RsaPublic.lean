@@ -402,7 +402,7 @@ theorem lowWords_blockInt (key : mid.rsa_pub.RsaPublicKey) (i : Nat) (hk : key.w
 /-- `usize::div_ceil` by a nonzero divisor. -/
 theorem div_ceil_spec (a b : Usize) (hb : 0 < b.val) :
     core.num.Usize.div_ceil a b ⦃ r => r.val = (a.val + b.val - 1) / b.val ⦄ := by
-  unfold core.num.Usize.div_ceil
+  rw [div_ceil_eq]
   simp [show ¬ b.val = 0 by omega, WP.spec_ok, UScalar.ofNatCore_val_eq]
 
 theorem key_words_spec (key : mid.rsa_pub.RsaPublicKey) :

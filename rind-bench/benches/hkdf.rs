@@ -254,6 +254,7 @@ macro_rules! rows {
 
         mod expand_aes_256_gcm_key {
             use std::hint::black_box;
+use std::marker::PhantomData;
 
             use super::expand::{aws_prk, ring_prk, rind_prk};
             use super::*;
@@ -276,7 +277,7 @@ macro_rules! rows {
 
             #[bench(setup = rind_prk)]
             fn rind(prk: &Dit<rind::hkdf::Prk>) {
-                black_box(prk.expand(&INFO, &rind::aead::AES_256_GCM));
+                black_box(prk.expand(&INFO, PhantomData::<rind::aead::Key<rind::aead::Aes256Gcm>>));
             }
         }
     };

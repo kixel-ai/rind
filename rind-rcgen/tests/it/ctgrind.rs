@@ -5,13 +5,12 @@
 //! them. rind itself marks the private keys it generates and parses, so
 //! memcheck flags any branch or memory index that depends on them.
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
 use rcgen::{
     CertificateParams, PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384, PKCS_ED25519,
     PKCS_RSA_SHA256, PKCS_RSA_SHA384, PKCS_RSA_SHA512, PublicKeyData, SerialNumber,
     SignatureAlgorithm,
 };
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 use rind::{ecdsa, ed25519, rsa};
 use rind_rcgen::KeyPair;
 use rustls_pki_types::PrivatePkcs8KeyDer;
@@ -22,8 +21,8 @@ fn public<T: ?Sized>(value: &T) {
 }
 
 fn mark<T: ?Sized>(value: &T, state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
     }
 }
 

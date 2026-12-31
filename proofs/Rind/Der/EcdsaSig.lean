@@ -1,6 +1,5 @@
 module
 public import Rind.Der.Funs
-public import Rind.Spec
 public import Rind.Bytes
 public import Mathlib.Data.Nat.Digits.Lemmas
 @[expose] public section
@@ -26,7 +25,7 @@ integers that fit, and gives them back: `der_to_fixed_correct`.
 
 namespace rind.der
 
-/-- `Parser::take_len`: X.690's definite length octets, in the short form
+/-- `der::read_len`: X.690's definite length octets, in the short form
 below 128 and the long form of one or two octets above, each only in its
 fewest octets. -/
 def readLen : List U8 → Option (Nat × List U8)
@@ -46,15 +45,24 @@ def readLen : List U8 → Option (Nat × List U8)
 attribute [local simp] core.result.Result.Insts.CoreOpsTry.branch
   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual core.convert.FromSame
 
-theorem one_byte_nil {p : high.asn1.Parser} (h : p.input.val = []) :
-    high.asn1.Parser.one_byte p = ok (.Err .UnexpectedEof, p) := by
-  unfold high.asn1.Parser.one_byte core.slice.Slice.split_first
+theorem split_first_nil {T : Type} {s : Slice T} (h : s.val = []) :
+    core.slice.Slice.split_first s = ok none := by
+  unfold core.slice.Slice.split_first
   split <;> rename_i h' <;> simp_all
 
-theorem one_byte_cons {p : high.asn1.Parser} {b : U8} {t : List U8} (h : p.input.val = b :: t) :
-    ∃ p', high.asn1.Parser.one_byte p = ok (.Ok b, p') ∧ p'.input.val = t := by
-  unfold high.asn1.Parser.one_byte core.slice.Slice.split_first
+theorem split_first_cons {T : Type} {s : Slice T} {x : T} {rest : List T} (h : s.val = x :: rest) :
+    ∃ t : Slice T, core.slice.Slice.split_first s = ok (some (x, t)) ∧ t.val = rest := by
+  unfold core.slice.Slice.split_first
   split <;> rename_i h' <;> simp_all
+
+/-- A cursor function's result `x` on input `l` is what reader `R` makes of
+`l`, the value seen through `f`: the same value and rest when it reads one,
+and a refusal when it does not. -/
+def Takes {T α : Type} (R : List U8 → Option (α × List U8)) (f : T → α) (l : List U8)
+    (x : core.result.Result (T × Slice U8) high.asn1.Error) : Prop :=
+  match x with
+  | .Ok (v, rest) => R l = some (f v, rest.val)
+  | .Err _ => R l = none
 
 @[local simp] theorem val_129 : (129#u8).val = 129 := rfl
 @[local simp] theorem val_130 : (130#u8).val = 130 := rfl
@@ -63,37 +71,32 @@ theorem one_byte_cons {p : high.asn1.Parser} {b : U8} {t : List U8} (h : p.input
 theorem usize_size_ge : 65536 ≤ Usize.size := by
   cases System.Platform.numBits_eq <;> simp [Usize.size, Usize.numBits, *]
 
-theorem take_len_spec (p : high.asn1.Parser) :
-    high.asn1.Parser.take_len p ⦃ x => match x.1 with
-      | .Ok n => readLen p.input.val = some (n.val, x.2.input.val)
-      | .Err _ => readLen p.input.val = none ⦄ := by
-  unfold high.asn1.Parser.take_len
-  rcases hp : p.input.val with _ | ⟨b, t⟩
-  · simp [one_byte_nil hp, readLen]
-  obtain ⟨p1, h1, hp1⟩ := one_byte_cons hp
-  simp only [h1, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+theorem read_len_spec (input : Slice U8) :
+    high.asn1.der.read_len input ⦃ x => Takes readLen (·.val) input.val x ⦄ := by
+  unfold high.asn1.der.read_len
+  rcases hp : input.val with _ | ⟨b, t⟩
+  · simp [split_first_nil hp, core.option.Option.ok_or, Takes, readLen]
+  obtain ⟨s1, h1, hs1⟩ := split_first_cons hp
+  simp only [h1, bind_ok, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch]
   by_cases hb : b.val < 128
   · have hb' : b.val ≤ 127 := by omega
-    simp [hb', readLen, hb, lift, hp1]
+    simp [hb', Takes, readLen, hb, lift, hs1]
   have hb' : ¬ b.val ≤ 127 := by omega
   simp [hb']
   split
   · -- 0x81
     rcases t with _ | ⟨c, t⟩
-    · simp +decide [one_byte_nil hp1, readLen]
-    obtain ⟨p2, h2, hp2⟩ := one_byte_cons hp1
+    · simp +decide [split_first_nil hs1, Takes, readLen]
+    obtain ⟨s2, h2, hs2⟩ := split_first_cons hs1
     by_cases hc : c.val < 128
-    · simp +decide [h2, readLen, hc]
-    · simp +decide [h2, readLen, hc, lift, hp2]
+    · simp +decide [h2, Takes, readLen, hc]
+    · simp +decide [h2, Takes, readLen, hc, lift, hs2]
   · rcases t with _ | ⟨c, t⟩
-    · simp +decide [one_byte_nil hp1, readLen]
-    obtain ⟨p2, h2, hp2⟩ := one_byte_cons hp1
+    · simp +decide [split_first_nil hs1, Takes, readLen]
+    obtain ⟨s2, h2, hs2⟩ := split_first_cons hs1
     rcases t with _ | ⟨d, t⟩
-    · simp +decide [h2, one_byte_nil hp2, lift]
-      step
-      · cases System.Platform.numBits_eq <;> simp [*]
-      · simp +decide [readLen]
-    obtain ⟨p3, h3, hp3⟩ := one_byte_cons hp2
+    · simp +decide [h2, split_first_nil hs2, Takes, readLen]
+    obtain ⟨s3, h3, hs3⟩ := split_first_cons hs2
     simp +decide [h2, h3, lift]
     step as ⟨i1, hi1, hi1'⟩
     · cases System.Platform.numBits_eq <;> simp [*]
@@ -106,15 +109,15 @@ theorem take_len_spec (p : high.asn1.Parser) :
       rw [hi, show c.val * 256 = c.val <<< 8 by rw [Nat.shiftLeft_eq]]
       exact (Nat.shiftLeft_add_eq_or_of_lt (by simpa using hdv) _).symm
     by_cases hlt : c.val * 256 + d.val < 256
-    · simp +decide [hor, hlt, readLen]
-    · simp +decide [hor, hlt, readLen, hp3]
+    · simp +decide [hor, hlt, Takes, readLen]
+    · simp +decide [hor, hlt, Takes, readLen, hs3]
   · rename_i h129 h130
     have h129' : b.val ≠ 129 := fun h => h129 (UScalar.eq_of_val_eq (by simp [h]; rfl))
     have h130' : b.val ≠ 130 := fun h => h130 (UScalar.eq_of_val_eq (by simp [h]; rfl))
-    simp [readLen, hb, h129', h130']
+    simp [Takes, readLen, hb, h129', h130']
 
 
-/-- `Parser::take`: a tag, which must be `tag`, its length, and that many
+/-- `der::read_tlv`: a tag, which must be `tag`, its length, and that many
 content octets, which are returned with what follows them. -/
 def readTlv (tag : U8) : List U8 → Option (List U8 × List U8)
   | [] => none
@@ -123,30 +126,37 @@ def readTlv (tag : U8) : List U8 → Option (List U8 × List U8)
       | some (n, t) => if n ≤ t.length then some (t.take n, t.drop n) else none
       | none => none) else none
 
+theorem read_tlv_spec (tag : U8) (input : Slice U8) :
+    high.asn1.der.read_tlv tag input ⦃ x => Takes (readTlv tag) (·.val) input.val x ⦄ := by
+  unfold high.asn1.der.read_tlv
+  rcases hp : input.val with _ | ⟨b, t⟩
+  · simp [split_first_nil hp, core.option.Option.ok_or, Takes, readTlv]
+  obtain ⟨s1, h1, hs1⟩ := split_first_cons hp
+  by_cases hb : b = tag
+  · subst hb
+    simp [h1, core.option.Option.ok_or]
+    step with read_len_spec s1 as ⟨r, h2⟩
+    rcases r with ⟨n, s2⟩ | e
+    · simp only [Takes, hs1] at h2
+      simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get]
+      by_cases hn : n ≤ s2.length
+      · simp [hn, core.slice.Slice.split_at, Takes, readTlv, h2,
+          List.slice, Slice.length]
+      · have hn' : ¬ n.val ≤ s2.val.length := by simpa [Slice.length] using hn
+        simp [hn, Takes, readTlv, h2]
+    · simp only [Takes, hs1] at h2
+      simp [Takes, readTlv, h2]
+  · have hb' : ¬ b.val = tag.val := fun h => hb (UScalar.eq_of_val_eq h)
+    simp [h1, core.option.Option.ok_or, Takes, readTlv, hb, hb']
+
+/-- `Parser::take`, which moves its cursor past what `read_tlv` reads. -/
 theorem take_spec (p : high.asn1.Parser) (tag : U8) :
     high.asn1.Parser.take p tag ⦃ x => match x.1 with
       | .Ok (_, body) => readTlv tag p.input.val = some (body.val, x.2.input.val)
       | .Err _ => readTlv tag p.input.val = none ⦄ := by
   unfold high.asn1.Parser.take
-  rcases hp : p.input.val with _ | ⟨b, t⟩
-  · simp [one_byte_nil hp, readTlv]
-  obtain ⟨p1, h1, hp1⟩ := one_byte_cons hp
-  by_cases hb : tag = b
-  · subst hb
-    simp [h1, high.asn1.Tag.acceptable]
-    step with take_len_spec p1 as ⟨r, p2, h2⟩
-    rcases r with n | e
-    · simp only at h2
-      rw [hp1] at h2
-      simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get]
-      by_cases hn : n ≤ p2.input.length
-      · simp [hn, core.slice.Slice.split_at, high.asn1.Tag.Insts.CoreConvertFromU8.from, readTlv, h2,
-          List.slice, Slice.length]
-      · have hn' : ¬ n.val ≤ p2.input.val.length := by simpa [Slice.length] using hn
-        simp [hn, readTlv, h2]
-    · simp only at h2
-      simp [readTlv, ← hp1, h2]
-  · simp [h1, high.asn1.Tag.acceptable, hb, readTlv, Ne.symm hb]
+  step with read_tlv_spec tag p.input as ⟨r, h⟩
+  rcases r with ⟨body, rest⟩ | e <;> simpa [Takes] using h
 
 /-- X.690's minimal two's complement: one or more octets, the first not merely
 extending the second's sign. -/
@@ -154,11 +164,6 @@ def minimalInt : List U8 → Bool
   | [] => false
   | [_] => true
   | a :: b :: _ => a.val ≠ (if b.val < 128 then 0 else 255)
-
-theorem split_first_cons {T : Type} {s : Slice T} {x : T} {rest : List T} (h : s.val = x :: rest) :
-    ∃ t : Slice T, core.slice.Slice.split_first s = ok (some (x, t)) ∧ t.val = rest := by
-  unfold core.slice.Slice.split_first
-  split <;> rename_i h' <;> simp_all
 
 theorem minimum_magnitude_check_spec (c : Slice U8) :
     high.asn1.Integer.minimum_magnitude_check c ⦃ r => match r with
@@ -354,12 +359,12 @@ theorem is_negative_eq (i : high.asn1.Integer) :
     high.asn1.Integer.is_negative i = ok (isNeg i.twos_complement.val) := by
   unfold high.asn1.Integer.is_negative
   rcases h : i.twos_complement.val with _ | ⟨b, t⟩
-  · simp [core.slice.Slice.first, h, core.option.OptionShared0T.copied, isNeg, lift]
+  · simp [core.slice.Slice.first, h, isNeg, lift]
   · have key : ∀ x : BitVec 8, (x &&& 128#8 = 128#8 ↔ 128 ≤ x.toNat) := by decide
     have hb : (b &&& 128#u8 = 128#u8) ↔ 128 ≤ b.val := by
       rw [UScalar.eq_equiv_bv_eq, UScalar.bv_and]
       exact key b.bv
-    simp [core.slice.Slice.first, h, core.option.OptionShared0T.copied, isNeg, lift, hb]
+    simp [core.slice.Slice.first, h, isNeg, lift, hb]
 
 /-- `der_to_fixed` into `2 * L` bytes, as a reader. -/
 def derToFixed (L : Nat) (sig : List U8) : Option (List U8) :=

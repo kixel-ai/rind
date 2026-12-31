@@ -256,7 +256,8 @@ mod cipher {
     use proptest::prelude::*;
     use rind::Error;
     use rind::cipher::{
-        self, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv, ChaCha20,
+        Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+        ChaCha20, ChaChaNonce, CtrNonce,
     };
 
     fn aes_key() -> impl Strategy<Value = Vec<u8>> {
@@ -264,12 +265,24 @@ mod cipher {
             .prop_flat_map(|len| prop::collection::vec(any::<u8>(), len))
     }
 
-    fn rind_aes_algorithm(key: &[u8]) -> &'static cipher::Algorithm {
-        match key.len() {
-            16 => &cipher::AES_128,
-            24 => &cipher::AES_192,
-            _ => &cipher::AES_256,
-        }
+    macro_rules! rind_aes {
+        ($key:expr, $body:block) => {
+            match $key.len() {
+                16 => {
+                    type A = Aes128;
+                    $body
+                }
+                24 => {
+                    type A = Aes192;
+                    $body
+                }
+                32 => {
+                    type A = Aes256;
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        };
     }
 
     fn aws_aes_key(key: &[u8]) -> UnboundCipherKey {
@@ -279,6 +292,23 @@ mod cipher {
             _ => &AES_256,
         };
         UnboundCipherKey::new(alg, key).unwrap()
+    }
+
+    // Lengths that leave, drain and cross partial blocks, some of them empty.
+    fn part_lengths() -> impl Strategy<Value = Vec<usize>> {
+        prop::collection::vec(prop_oneof![0..20usize, 0..200usize], 0..12)
+    }
+
+    // `message` in parts of `lengths`, as far as it goes, then the rest of it.
+    fn split<'a>(mut message: &'a mut [u8], lengths: &[usize]) -> Vec<&'a mut [u8]> {
+        let mut parts = Vec::new();
+        for &len in lengths {
+            let (part, rest) = message.split_at_mut(len.min(message.len()));
+            parts.push(part);
+            message = rest;
+        }
+        parts.push(message);
+        parts
     }
 
     // Counter blocks near a 32-bit or the 128-bit wrap exercise the carries.
@@ -297,7 +327,7 @@ mod cipher {
         #[test]
         fn aes_block(key in aes_key(), block in any::<[u8; 16]>()) {
             let mut ours = block;
-            Aes::new(rind_aes_algorithm(&key), &key).unwrap().encrypt_block(&mut ours);
+            rind_aes!(key, { Aes::<A>::new(key.as_slice().try_into().unwrap()).encrypt_block(&mut ours); });
 
             let mut theirs = block;
             EncryptingKey::ecb(aws_aes_key(&key))
@@ -316,13 +346,21 @@ mod cipher {
             key in aes_key(),
             counter_block in counter_block(),
             msg in prop::collection::vec(any::<u8>(), 0..1100),
+            parts in part_lengths(),
         ) {
             // aws-lc-rs's counter is the whole block
             let mut ours = msg.clone();
-            AesCtr::new(rind_aes_algorithm(&key), &key, 128)
-                .unwrap()
-                .apply_keystream(&counter_block, &mut ours)
-                .unwrap();
+            let result = rind_aes!(key, {
+                AesCtr::<A, 128>::new(key.as_slice().try_into().unwrap())
+                    .apply_keystream(CtrNonce::assume_unique_for_key(counter_block), &mut ours)
+            });
+            if let Err(error) = result {
+                // The typed API refuses a request whose final block would
+                // wrap the counter, before mutating the input.
+                prop_assert_eq!(error, Error::WrongLength);
+                prop_assert_eq!(ours, msg);
+                return Ok(());
+            }
 
             let mut theirs = msg.clone();
             if !theirs.is_empty() {
@@ -338,6 +376,18 @@ mod cipher {
                 .unwrap()
                 .apply_keystream(&mut independent));
             prop_assert_eq!(&ours, &independent);
+
+            // A cursor over uneven parts of the message.
+            let mut streamed = msg.clone();
+            rind_aes!(key, {
+                let ctr = AesCtr::<A, 128>::new(key.as_slice().try_into().unwrap());
+                let mut stream = ctr.stream(CtrNonce::assume_unique_for_key(counter_block));
+                for part in split(&mut streamed, &parts) {
+                    stream.apply_keystream(part).unwrap();
+                }
+            });
+            prop_assert_eq!(&streamed, &theirs);
+            prop_assert_eq!(&streamed, &independent);
         }
 
         // Both ways, then a ciphertext of whole blocks with its last two
@@ -351,14 +401,12 @@ mod cipher {
             forged in (1..70usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 16 * n)),
             tail in (0u8..=17, 0u8..=2),
         ) {
-            let algorithm = rind_aes_algorithm(&key);
-            let enc = AesCbcEncryptingKey::new(algorithm, &key).unwrap();
-            let dec = AesCbcDecryptingKey::new(algorithm, &key).unwrap();
             let theirs_dec = PaddedBlockDecryptingKey::cbc_pkcs7(aws_aes_key(&key)).unwrap();
-
             let mut ours = msg.clone();
-            enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                let enc = AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ours).unwrap();
+            });
             let mut theirs = msg.clone();
             PaddedBlockEncryptingKey::cbc_pkcs7(aws_aes_key(&key))
                 .unwrap()
@@ -369,7 +417,10 @@ mod cipher {
                 .unwrap()
                 .encrypt_padded_vec::<Pkcs7>(&msg));
             prop_assert_eq!(&ours, &independent);
-            prop_assert_eq!(dec.decrypt(&iv, &mut ours).unwrap(), &msg[..]);
+            rind_aes!(key, {
+                let dec = AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                prop_assert_eq!(dec.decrypt(&iv, &mut ours).unwrap(), &msg[..]);
+            });
 
             // Choose the plaintext's last bytes, then encrypt it unpadded.
             let mut forged = forged;
@@ -377,9 +428,15 @@ mod cipher {
             forged[len - 1] = tail.0;
             forged[len - 2] = if tail.1 == 0 { tail.0 } else { forged[len - 2] };
             let mut ct = forged.clone();
-            enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ct).unwrap();
+            rind_aes!(key, {
+                let enc = AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ct).unwrap();
+            });
             let mut ours = ct.clone();
-            let ours = dec.decrypt(&iv, &mut ours).map(|pt| pt.to_vec());
+            let ours = rind_aes!(key, {
+                let dec = AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap());
+                dec.decrypt(&iv, &mut ours).map(|pt| pt.to_vec())
+            });
             let mut theirs = ct.clone();
             let theirs = theirs_dec
                 .decrypt(&mut theirs, DecryptionContext::Iv128(iv.into()))
@@ -409,12 +466,12 @@ mod cipher {
             iv in any::<[u8; 16]>(),
             msg in (0..70usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 16 * n)),
         ) {
-            let algorithm = rind_aes_algorithm(&key);
             let mut ours = msg.clone();
-            AesCbcEncryptingKey::new(algorithm, &key)
-                .unwrap()
-                .encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                AesCbcEncryptingKey::<A>::new(key.as_slice().try_into().unwrap())
+                    .encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut ours)
+                    .unwrap();
+            });
 
             let mut theirs = msg.clone();
             if !theirs.is_empty() {
@@ -433,10 +490,11 @@ mod cipher {
                 .decrypt_padded_vec::<NoPadding>(&ours));
             prop_assert_eq!(decrypted.unwrap(), &msg[..]);
 
-            AesCbcDecryptingKey::new(algorithm, &key)
-                .unwrap()
-                .decrypt_blocks(&iv, &mut ours)
-                .unwrap();
+            rind_aes!(key, {
+                AesCbcDecryptingKey::<A>::new(key.as_slice().try_into().unwrap())
+                    .decrypt_blocks(&iv, &mut ours)
+                    .unwrap();
+            });
             prop_assert_eq!(&ours, &msg);
             if !theirs.is_empty() {
                 DecryptingKey::cbc(aws_aes_key(&key))
@@ -459,15 +517,23 @@ mod cipher {
                 sample
             }),
         ) {
-            use rind::aead::quic as ours;
-            let (algorithm, theirs) = [
-                (&ours::AES_128, &quic::AES_128),
-                (&ours::AES_256, &quic::AES_256),
-                (&ours::CHACHA20, &quic::CHACHA20),
+            use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+            use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
+            fn mask<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+                key: &[u8],
+                sample: &[u8; 16],
+            ) -> [u8; 5] {
+                HeaderProtectionKey::<A>::new(&key.try_into().ok().unwrap()).mask(sample)
+            }
+            type Mask = fn(&[u8], &[u8; 16]) -> [u8; 5];
+            let (ours, theirs) = [
+                (mask::<Aes128Gcm> as Mask, &quic::AES_128),
+                (mask::<Aes256Gcm>, &quic::AES_256),
+                (mask::<ChaCha20Poly1305>, &quic::CHACHA20),
             ][index];
-            let key = &key[..algorithm.key_len()];
+            let key = &key[..theirs.key_len()];
 
-            let mask = ours::HeaderProtectionKey::new(algorithm, key).unwrap().mask(&sample);
+            let mask = ours(key, &sample);
             let wanted = quic::HeaderProtectionKey::new(theirs, key)
                 .unwrap()
                 .new_mask(&sample)
@@ -499,9 +565,12 @@ mod cipher {
             key in any::<[u8; 32]>(),
             nonce in any::<[u8; 12]>(),
             msg in prop::collection::vec(any::<u8>(), 0..1100),
+            parts in part_lengths(),
         ) {
             let mut ours = msg.clone();
-            ChaCha20::new(&key).apply_keystream(&nonce, 1, &mut ours).unwrap();
+            ChaCha20::new(&key)
+                .apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, 1), &mut ours)
+                .unwrap();
 
             let mut theirs = msg.clone();
             let _tag = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap())
@@ -518,6 +587,16 @@ mod cipher {
             cipher.seek(64);
             cipher.apply_keystream(&mut independent);
             prop_assert_eq!(&ours, &independent);
+
+            // A cursor over uneven parts of the message.
+            let mut streamed = msg.clone();
+            let key = ChaCha20::new(&key);
+            let mut stream = key.stream(ChaChaNonce::assume_unique_for_key(nonce, 1));
+            for part in split(&mut streamed, &parts) {
+                stream.apply_keystream(part).unwrap();
+            }
+            prop_assert_eq!(&streamed, &theirs);
+            prop_assert_eq!(&streamed, &independent);
         }
     }
 
@@ -544,14 +623,15 @@ mod cipher {
         let ours = ChaCha20::new(&key);
         for len in 0..=600 {
             let mut at_once = vec![0u8; len];
-            ours.apply_keystream(&nonce, 1, &mut at_once).unwrap();
+            ours.apply_keystream(ChaChaNonce::assume_unique_for_key(nonce, 1), &mut at_once)
+                .unwrap();
             assert_eq!(at_once, theirs[..len], "{len} bytes");
             for split in (64..len).step_by(64) {
                 let mut split_out = vec![0u8; len];
                 let (first, second) = split_out.split_at_mut(split);
-                ours.apply_keystream(&nonce, 1, first).unwrap();
-                ours.apply_keystream(&nonce, 1 + split as u32 / 64, second)
-                    .unwrap();
+                let mut stream = ours.stream(ChaChaNonce::assume_unique_for_key(nonce, 1));
+                stream.apply_keystream(first).unwrap();
+                stream.apply_keystream(second).unwrap();
                 assert_eq!(split_out, theirs[..len], "{len} bytes, split at {split}");
             }
         }
@@ -562,7 +642,31 @@ mod key_wrap {
     use aes_kw::KeyInit;
     use proptest::prelude::*;
     use rind::Error;
-    use rind::key_wrap::{self as ours, Mode};
+    use rind::cipher::{Aes128, Aes192, Aes256};
+    use rind::key_wrap::{AesKek, Kw, Kwp};
+
+    macro_rules! rind_kek {
+        ($key:expr, $mode:ty, $ctx:ident, $body:block) => {
+            match $key.len() {
+                16 => {
+                    type A = Aes128;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                24 => {
+                    type A = Aes192;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                32 => {
+                    type A = Aes256;
+                    let $ctx = AesKek::<A, $mode>::new($key.as_slice().try_into().unwrap());
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        };
+    }
 
     fn kek() -> impl Strategy<Value = Vec<u8>> {
         prop::sample::select(&[16, 24, 32][..])
@@ -681,15 +785,8 @@ mod key_wrap {
             key in (2..=12usize).prop_flat_map(|n| prop::collection::vec(any::<u8>(), 8 * n)),
             flip in any::<prop::sample::Index>(),
         ) {
-            let algorithm = match kek.len() {
-                16 => &ours::AES_128,
-                24 => &ours::AES_192,
-                _ => &ours::AES_256,
-            };
-            let ours = ours::AesKek::new(algorithm, &kek).unwrap();
-
             let mut wrapped = vec![0u8; key.len() + 8];
-            ours.wrap_key(Mode::Kw, &key, &mut wrapped).unwrap();
+            rind_kek!(kek, Kw, ctx, { ctx.wrap_key(&key, &mut wrapped).unwrap(); });
             let mut wanted = vec![0u8; key.len() + 8];
             theirs(&kek).wrap(&key, &mut wanted).unwrap();
             prop_assert_eq!(&wrapped, &wanted);
@@ -701,13 +798,14 @@ mod key_wrap {
             prop_assert_eq!(&wrapped, &independent);
 
             let mut unwrapped = vec![0u8; key.len()];
-            ours.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).unwrap();
+            rind_kek!(kek, Kw, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).unwrap(); });
             prop_assert_eq!(&unwrapped, &key);
 
             // both refuse any single bit flipped
             let bit = flip.index(wrapped.len() * 8);
             wrapped[bit / 8] ^= 1 << (bit % 8);
-            prop_assert_eq!(ours.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).map(|_| ()), Err(Error::DecryptFailed));
+            let ours_err = rind_kek!(kek, Kw, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).map(|_| ()) });
+            prop_assert_eq!(ours_err, Err(Error::DecryptFailed));
             prop_assert!(theirs(&kek).unwrap(&wrapped, &mut vec![0u8; key.len()]).is_err());
             prop_assert!(rustcrypto_aes!(kek, Aes => aes_kw::AesKw::<Aes>::new_from_slice(&kek)
                 .unwrap()
@@ -721,15 +819,8 @@ mod key_wrap {
             key in prop::collection::vec(any::<u8>(), 1..100),
             flip in any::<prop::sample::Index>(),
         ) {
-            let algorithm = match kek.len() {
-                16 => &ours::AES_128,
-                24 => &ours::AES_192,
-                _ => &ours::AES_256,
-            };
-            let ours = ours::AesKek::new(algorithm, &kek).unwrap();
-
             let mut wrapped = vec![0u8; key.len().next_multiple_of(8) + 8];
-            ours.wrap_key(Mode::Kwp, &key, &mut wrapped).unwrap();
+            rind_kek!(kek, Kwp, ctx, { ctx.wrap_key(&key, &mut wrapped).unwrap(); });
             let mut wanted = vec![0u8; key.len() + 15];
             let wanted = theirs(&kek).wrap_with_padding(&key, &mut wanted).unwrap();
             prop_assert_eq!(&wrapped[..], &wanted[..]);
@@ -741,12 +832,14 @@ mod key_wrap {
             prop_assert_eq!(&wrapped, &independent);
 
             let mut unwrapped = vec![0u8; wrapped.len() - 8];
-            prop_assert_eq!(&ours.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).unwrap()[..], &key[..]);
+            let got = rind_kek!(kek, Kwp, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).unwrap().to_vec() });
+            prop_assert_eq!(&got[..], &key[..]);
 
             // both refuse any single bit flipped
             let bit = flip.index(wrapped.len() * 8);
             wrapped[bit / 8] ^= 1 << (bit % 8);
-            prop_assert_eq!(ours.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).map(|_| ()), Err(Error::DecryptFailed));
+            let ours_err = rind_kek!(kek, Kwp, ctx, { ctx.unwrap_key(&wrapped, &mut unwrapped).map(|_| ()) });
+            prop_assert_eq!(ours_err, Err(Error::DecryptFailed));
             prop_assert!(theirs(&kek).unwrap_with_padding(&wrapped, &mut vec![0u8; wrapped.len()]).is_err());
             prop_assert!(rustcrypto_aes!(kek, Aes => aes_kw::AesKwp::<Aes>::new_from_slice(&kek)
                 .unwrap()
@@ -757,6 +850,8 @@ mod key_wrap {
 }
 
 mod hkdf {
+    use std::marker::PhantomData;
+
     use aws_lc_rs::{aead as their_aead, hkdf as theirs, hmac as their_hmac};
     use proptest::collection::vec;
     use proptest::prelude::*;
@@ -902,21 +997,22 @@ mod hkdf {
             let ours = hkdf::Salt::new(ours_prk_alg, b"salt").extract(&ikm);
             let theirs = theirs::Salt::new(theirs_prk_alg, b"salt").extract(&ikm);
 
-            for (ours_alg, theirs_alg) in [
-                (&aead::AES_128_GCM, &their_aead::AES_128_GCM),
-                (&aead::AES_256_GCM, &their_aead::AES_256_GCM),
-                (&aead::CHACHA20_POLY1305, &their_aead::CHACHA20_POLY1305),
-            ] {
-                let ours_key = ours.expand(&info, ours_alg);
-                let mut ours_sealed = msg.clone();
-                ours_key
+            fn seal<A: aead::Algorithm>(prk: &hkdf::Prk, info: &[&[u8]], msg: &[u8]) -> Vec<u8> {
+                let mut sealed = msg.to_vec();
+                prk.expand(info, PhantomData::<aead::Key<A>>)
                     .seal_in_place_append_tag(
                         aead::Nonce::assume_unique_for_key([0; 12]),
                         &[],
-                        &mut ours_sealed,
+                        &mut sealed,
                     )
                     .unwrap();
-
+                sealed
+            }
+            for (ours_sealed, theirs_alg) in [
+                (seal::<aead::Aes128Gcm>(&ours, &info, &msg), &their_aead::AES_128_GCM),
+                (seal::<aead::Aes256Gcm>(&ours, &info, &msg), &their_aead::AES_256_GCM),
+                (seal::<aead::ChaCha20Poly1305>(&ours, &info, &msg), &their_aead::CHACHA20_POLY1305),
+            ] {
                 let theirs_key = their_aead::LessSafeKey::new(their_aead::UnboundKey::from(
                     theirs.expand(&info, theirs_alg).unwrap(),
                 ));
@@ -1012,7 +1108,7 @@ mod aead {
     use aes_gcm::aead::consts::U12;
     use aes_gcm::aead::{AeadInOut, KeyInit};
     use aws_lc_rs::aead as theirs;
-    use chacha20poly1305::{ChaCha20Poly1305, XChaCha20Poly1305};
+    use chacha20poly1305::{ChaCha20Poly1305 as RustCryptoChaCha20Poly1305, XChaCha20Poly1305};
     use ghash::GHash;
     use ghash::universal_hash::UniversalHash;
     use proptest::collection::vec;
@@ -1020,10 +1116,9 @@ mod aead {
     use proptest::sample::Index;
     use rind::Error;
     use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, Algorithm, CHACHA20_POLY1305, Key, Nonce,
+        Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce,
         RandomizedNonceKey, Sealer, gcm,
     };
-    use rind::cipher::{AES_128, AES_192, AES_256};
 
     const TAG_LENGTHS: [gcm::TagLength; 7] = [
         gcm::TagLength::Full,
@@ -1103,22 +1198,35 @@ mod aead {
         })
     }
 
+    /// Associated data in the parts rind takes: one, which the fused kernels
+    /// take, or any number cut anywhere, which none do. The others take it whole.
+    fn aad_parts() -> impl Strategy<Value = Vec<Vec<u8>>> {
+        prop_oneof![
+            vec(vec(any::<u8>(), 0..100), 1),
+            vec(vec(any::<u8>(), 0..40), 0..6),
+        ]
+    }
+
+    fn slices(parts: &[Vec<u8>]) -> Vec<&[u8]> {
+        parts.iter().map(Vec::as_slice).collect()
+    }
+
     /// Seals on all three sides and compares, then opens aws-lc-rs's output,
     /// first with one bit of its ciphertext or tag flipped if `flip` is set.
     #[allow(clippy::too_many_arguments)]
-    fn check(
-        ours: &'static Algorithm,
+    fn check<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
         theirs: &'static theirs::Algorithm,
         independent: Independent,
         key: &[u8],
         nonce: [u8; 12],
-        aad: &[u8],
+        parts: &[&[u8]],
         msg: &[u8],
         flip: Option<Index>,
     ) -> Result<(), TestCaseError> {
-        let ours = Key::new(ours, key).unwrap();
+        let aad = &parts.concat()[..];
+        let ours = Key::<A>::new(&key.try_into().ok().unwrap());
         let mut ours_sealed = msg.to_vec();
-        ours.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), aad, &mut ours_sealed)
+        ours.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), parts, &mut ours_sealed)
             .unwrap();
 
         let mut theirs_sealed = msg.to_vec();
@@ -1137,7 +1245,7 @@ mod aead {
             theirs_sealed[index] ^= 1;
         }
         let result = ours
-            .open_in_place(Nonce::assume_unique_for_key(nonce), aad, &mut theirs_sealed)
+            .open_in_place(&nonce, parts, &mut theirs_sealed)
             .map(|plain| plain.to_vec());
         if flip.is_some() {
             prop_assert_eq!(result, Err(Error::DecryptFailed));
@@ -1158,19 +1266,107 @@ mod aead {
     fn aes_gcm_every_length() {
         let msg: Vec<u8> = (0..2048 + 256 + 15).map(|i| (i * 7 + 3) as u8).collect();
         let rc: Independent = rustcrypto_aes_gcm;
-        for (ours, theirs, key) in [
-            (&AES_128_GCM, &theirs::AES_128_GCM, &[1u8; 16][..]),
-            (&AES_192_GCM, &theirs::AES_192_GCM, &[4u8; 24][..]),
-            (&AES_256_GCM, &theirs::AES_256_GCM, &[2u8; 32][..]),
+        type Check = fn(
+            &'static theirs::Algorithm,
+            Independent,
+            &[u8],
+            [u8; 12],
+            &[&[u8]],
+            &[u8],
+            Option<Index>,
+        ) -> Result<(), TestCaseError>;
+        for (check, theirs, key) in [
+            (
+                check::<Aes128Gcm> as Check,
+                &theirs::AES_128_GCM,
+                &[1u8; 16][..],
+            ),
+            (check::<Aes192Gcm>, &theirs::AES_192_GCM, &[4u8; 24][..]),
+            (check::<Aes256Gcm>, &theirs::AES_256_GCM, &[2u8; 32][..]),
         ] {
             for len in 0..=32 * 16 + 15 {
-                check(ours, theirs, rc, key, [3; 12], b"aad", &msg[..len], None).unwrap();
-                check(ours, theirs, rc, key, [3; 12], &msg[..len], b"msg", None).unwrap();
+                check(theirs, rc, key, [3; 12], &[b"aad"], &msg[..len], None).unwrap();
+                check(theirs, rc, key, [3; 12], &[&msg[..len]], b"msg", None).unwrap();
             }
             for len in 2048 - 16..=msg.len() {
-                check(ours, theirs, rc, key, [3; 12], b"aad", &msg[..len], None).unwrap();
+                check(theirs, rc, key, [3; 12], &[b"aad"], &msg[..len], None).unwrap();
             }
         }
+    }
+
+    /// [`check`] for `gcm::Key`, whose IV and tag may be of any length.
+    fn check_any_iv<A: gcm::AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+        key: &[u8],
+        iv: &[u8],
+        tag_len: gcm::TagLength,
+        parts: &[&[u8]],
+        msg: Vec<u8>,
+        flip: Option<Index>,
+    ) -> Result<(), TestCaseError> {
+        let aad = &parts.concat()[..];
+        let ours = gcm::Key::<A>::new(&key.try_into().ok().unwrap(), tag_len);
+        let mut ours_sealed = msg.clone();
+        ours.seal_in_place_append_tag(
+            gcm::Iv::assume_unique_for_key(iv).unwrap(),
+            parts,
+            &mut ours_sealed,
+        )
+        .unwrap();
+
+        let mut theirs_sealed = msg.clone();
+        theirs_sealed.extend([0; 16]);
+        let (out, tag) = theirs_sealed.split_at_mut(msg.len());
+        let tag = &mut tag[..ours.tag_len()];
+        let mut written = 0;
+        // SAFETY: each pointer and length describes a live buffer, and
+        // the context is freed once, after its last use.
+        let sealed = unsafe {
+            let aead = match key.len() {
+                16 => aws_lc_sys::EVP_aead_aes_128_gcm(),
+                24 => aws_lc_sys::EVP_aead_aes_192_gcm(),
+                _ => aws_lc_sys::EVP_aead_aes_256_gcm(),
+            };
+            let ctx = aws_lc_sys::EVP_AEAD_CTX_new(aead, key.as_ptr(), key.len(), tag.len());
+            assert!(!ctx.is_null());
+            let sealed = aws_lc_sys::EVP_AEAD_CTX_seal_scatter(
+                ctx,
+                out.as_mut_ptr(),
+                tag.as_mut_ptr(),
+                &mut written,
+                tag.len(),
+                iv.as_ptr(),
+                iv.len(),
+                msg.as_ptr(),
+                msg.len(),
+                core::ptr::null(),
+                0,
+                aad.as_ptr(),
+                aad.len(),
+            );
+            aws_lc_sys::EVP_AEAD_CTX_free(ctx);
+            sealed
+        };
+        prop_assert_eq!((sealed, written), (1, ours.tag_len()));
+        theirs_sealed.truncate(msg.len() + ours.tag_len());
+        prop_assert_eq!(&ours_sealed, &theirs_sealed);
+        prop_assert_eq!(
+            &ours_sealed,
+            &rustcrypto_aes_gcm_any_iv(key, iv, ours.tag_len(), aad, &msg)
+        );
+
+        if let Some(flip) = flip {
+            let index = flip.index(theirs_sealed.len());
+            theirs_sealed[index] ^= 1;
+        }
+        let result = ours
+            .open_in_place(iv, parts, &mut theirs_sealed)
+            .map(|plain| plain.to_vec());
+        if flip.is_some() {
+            prop_assert_eq!(result, Err(Error::DecryptFailed));
+        } else {
+            prop_assert_eq!(result, Ok(msg));
+        }
+        Ok(())
     }
 
     // Messages and AAD span several blocks with ragged tails.
@@ -1179,33 +1375,33 @@ mod aead {
         fn aes_gcm(
             key in prop_oneof![vec(any::<u8>(), 16), vec(any::<u8>(), 24), vec(any::<u8>(), 32)],
             nonce in any::<[u8; 12]>(),
-            aad in vec(any::<u8>(), 0..100),
+            aad in aad_parts(),
             msg in vec(any::<u8>(), 0..1100),
             flip in any::<Option<Index>>(),
         ) {
-            let (ours, theirs) = match key.len() {
-                16 => (&AES_128_GCM, &theirs::AES_128_GCM),
-                24 => (&AES_192_GCM, &theirs::AES_192_GCM),
-                _ => (&AES_256_GCM, &theirs::AES_256_GCM),
-            };
-            check(ours, theirs, rustcrypto_aes_gcm, &key, nonce, &aad, &msg, flip)?;
+            let aad = slices(&aad);
+            let rc: Independent = rustcrypto_aes_gcm;
+            match key.len() {
+                16 => check::<Aes128Gcm>(&theirs::AES_128_GCM, rc, &key, nonce, &aad, &msg, flip)?,
+                24 => check::<Aes192Gcm>(&theirs::AES_192_GCM, rc, &key, nonce, &aad, &msg, flip)?,
+                _ => check::<Aes256Gcm>(&theirs::AES_256_GCM, rc, &key, nonce, &aad, &msg, flip)?,
+            }
         }
 
         #[test]
         fn chacha20_poly1305(
             key in any::<[u8; 32]>(),
             nonce in any::<[u8; 12]>(),
-            aad in vec(any::<u8>(), 0..100),
+            aad in aad_parts(),
             msg in vec(any::<u8>(), 0..1100),
             flip in any::<Option<Index>>(),
         ) {
-            check(
-                &CHACHA20_POLY1305,
+            check::<ChaCha20Poly1305>(
                 &theirs::CHACHA20_POLY1305,
-                seal::<ChaCha20Poly1305>,
+                seal::<RustCryptoChaCha20Poly1305>,
                 &key,
                 nonce,
-                &aad,
+                &slices(&aad),
                 &msg,
                 flip,
             )?;
@@ -1219,68 +1415,14 @@ mod aead {
             key in prop_oneof![vec(any::<u8>(), 16), vec(any::<u8>(), 24), vec(any::<u8>(), 32)],
             iv in prop_oneof![vec(any::<u8>(), 12), vec(any::<u8>(), 1..80)],
             tag_len in proptest::sample::select(&TAG_LENGTHS[..]),
-            aad in vec(any::<u8>(), 0..100),
+            aad in aad_parts(),
             msg in vec(any::<u8>(), 0..1100),
             flip in any::<Option<Index>>(),
         ) {
-            let aes = match key.len() {
-                16 => &AES_128,
-                24 => &AES_192,
-                _ => &AES_256,
-            };
-            let ours = gcm::Key::new(aes, &key, tag_len).unwrap();
-            let mut ours_sealed = msg.clone();
-            ours.seal_in_place_append_tag(gcm::Iv::assume_unique_for_key(&iv).unwrap(), &aad, &mut ours_sealed).unwrap();
-
-            let mut theirs_sealed = msg.clone();
-            theirs_sealed.extend([0; 16]);
-            let (out, tag) = theirs_sealed.split_at_mut(msg.len());
-            let tag = &mut tag[..ours.tag_len()];
-            let mut written = 0;
-            // SAFETY: each pointer and length describes a live buffer, and
-            // the context is freed once, after its last use.
-            let sealed = unsafe {
-                let aead = match key.len() {
-                    16 => aws_lc_sys::EVP_aead_aes_128_gcm(),
-                    24 => aws_lc_sys::EVP_aead_aes_192_gcm(),
-                    _ => aws_lc_sys::EVP_aead_aes_256_gcm(),
-                };
-                let ctx = aws_lc_sys::EVP_AEAD_CTX_new(aead, key.as_ptr(), key.len(), tag.len());
-                assert!(!ctx.is_null());
-                let sealed = aws_lc_sys::EVP_AEAD_CTX_seal_scatter(
-                    ctx,
-                    out.as_mut_ptr(),
-                    tag.as_mut_ptr(),
-                    &mut written,
-                    tag.len(),
-                    iv.as_ptr(),
-                    iv.len(),
-                    msg.as_ptr(),
-                    msg.len(),
-                    core::ptr::null(),
-                    0,
-                    aad.as_ptr(),
-                    aad.len(),
-                );
-                aws_lc_sys::EVP_AEAD_CTX_free(ctx);
-                sealed
-            };
-            prop_assert_eq!((sealed, written), (1, ours.tag_len()));
-            theirs_sealed.truncate(msg.len() + ours.tag_len());
-            prop_assert_eq!(&ours_sealed, &theirs_sealed);
-            prop_assert_eq!(&ours_sealed, &rustcrypto_aes_gcm_any_iv(&key, &iv, ours.tag_len(), &aad, &msg));
-
-            if let Some(flip) = flip {
-                let index = flip.index(theirs_sealed.len());
-                theirs_sealed[index] ^= 1;
-            }
-            let result = ours
-                .open_in_place(gcm::Iv::assume_unique_for_key(&iv).unwrap(), &aad, &mut theirs_sealed)
-                .map(|plain| plain.to_vec());
-            if flip.is_some() {
-                prop_assert_eq!(result, Err(Error::DecryptFailed));
-            } else {
-                prop_assert_eq!(result, Ok(msg));
+            match key.len() {
+                16 => check_any_iv::<Aes128Gcm>(&key, &iv, tag_len, &slices(&aad), msg, flip)?,
+                24 => check_any_iv::<Aes192Gcm>(&key, &iv, tag_len, &slices(&aad), msg, flip)?,
+                _ => check_any_iv::<Aes256Gcm>(&key, &iv, tag_len, &slices(&aad), msg, flip)?,
             }
         }
 
@@ -1289,13 +1431,15 @@ mod aead {
         #[test]
         fn xchacha20_poly1305(
             key in prop_oneof![Just([0; 32]), Just([0xff; 32]), any::<[u8; 32]>()],
-            aad in vec(any::<u8>(), 0..100),
+            aad in aad_parts(),
             msg in vec(any::<u8>(), 0..1100),
             flip in any::<Option<Index>>(),
         ) {
             let ours = RandomizedNonceKey::new(&key);
             let mut ours_sealed = msg.clone();
-            let nonce = ours.seal_in_place_append_tag(&aad, &mut ours_sealed).unwrap();
+            let parts = slices(&aad);
+            let nonce = ours.seal_in_place_append_tag(&parts, &mut ours_sealed).unwrap();
+            let aad = parts.concat();
 
             let mut theirs_sealed = msg.clone();
             theirs_sealed.extend([0; 16]);
@@ -1338,7 +1482,7 @@ mod aead {
                 theirs_sealed[index] ^= 1;
             }
             let result = ours
-                .open_in_place(nonce, &aad, &mut theirs_sealed)
+                .open_in_place(nonce.as_bytes(), &parts, &mut theirs_sealed)
                 .map(|plain| plain.to_vec());
             if flip.is_some() {
                 prop_assert_eq!(result, Err(Error::DecryptFailed));
@@ -1348,36 +1492,61 @@ mod aead {
         }
     }
 
-    /// Each algorithm with aws-lc-rs's and RustCrypto's.
-    const SEALERS: [(&Algorithm, &theirs::Algorithm, Independent); 4] = [
-        (&AES_128_GCM, &theirs::AES_128_GCM, rustcrypto_aes_gcm),
-        (&AES_192_GCM, &theirs::AES_192_GCM, rustcrypto_aes_gcm),
-        (&AES_256_GCM, &theirs::AES_256_GCM, rustcrypto_aes_gcm),
+    /// Each algorithm's [`check_sealer`], with aws-lc-rs's algorithm and
+    /// RustCrypto's seal.
+    const SEALERS: [(CheckSealer, &theirs::Algorithm, Independent); 4] = [
         (
-            &CHACHA20_POLY1305,
+            check_sealer::<Aes128Gcm>,
+            &theirs::AES_128_GCM,
+            rustcrypto_aes_gcm,
+        ),
+        (
+            check_sealer::<Aes192Gcm>,
+            &theirs::AES_192_GCM,
+            rustcrypto_aes_gcm,
+        ),
+        (
+            check_sealer::<Aes256Gcm>,
+            &theirs::AES_256_GCM,
+            rustcrypto_aes_gcm,
+        ),
+        (
+            check_sealer::<ChaCha20Poly1305>,
             &theirs::CHACHA20_POLY1305,
-            seal::<ChaCha20Poly1305>,
+            seal::<RustCryptoChaCha20Poly1305>,
         ),
     ];
+
+    type CheckSealer = fn(
+        &'static theirs::Algorithm,
+        Independent,
+        &[u8],
+        [u8; 12],
+        &[&[u8]],
+        &[u8],
+        &[usize],
+    ) -> Result<(), TestCaseError>;
 
     /// Seals `msg` through a `Sealer`, in the pieces `cuts` (offsets into it,
     /// in any order, repeats making empty pieces) split it into, then checks
     /// that aws-lc-rs's and RustCrypto's one-shot seals match, and that the
     /// one-shot open opens it.
-    fn check_sealer(
-        (ours, theirs, independent): (&'static Algorithm, &'static theirs::Algorithm, Independent),
+    fn check_sealer<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+        theirs: &'static theirs::Algorithm,
+        independent: Independent,
         key: &[u8],
         nonce: [u8; 12],
-        aad: &[u8],
+        parts: &[&[u8]],
         msg: &[u8],
         cuts: &[usize],
     ) -> Result<(), TestCaseError> {
-        let key = &key[..ours.key_len()];
-        let ours = Key::new(ours, key).unwrap();
+        let aad = &parts.concat()[..];
+        let key = &key[..A::KEY_LEN];
+        let ours = Key::<A>::new(&key.try_into().ok().unwrap());
         let mut cuts = cuts.to_vec();
         cuts.sort_unstable();
         let mut sealed = msg.to_vec();
-        let mut sealer = Sealer::new(&ours, Nonce::assume_unique_for_key(nonce), aad).unwrap();
+        let mut sealer = Sealer::new(&ours, Nonce::assume_unique_for_key(nonce), parts).unwrap();
         let mut start = 0;
         for &cut in cuts.iter().chain(&[msg.len()]) {
             sealer.update(&mut sealed[start..cut]).unwrap();
@@ -1397,7 +1566,7 @@ mod aead {
         prop_assert_eq!(&sealed, &independent(key, &nonce, aad, msg));
 
         let opened = ours
-            .open_in_place(Nonce::assume_unique_for_key(nonce), aad, &mut sealed)
+            .open_in_place(&nonce, parts, &mut sealed)
             .map(|plain| plain.to_vec());
         prop_assert_eq!(opened, Ok(msg.to_vec()));
         Ok(())
@@ -1411,22 +1580,22 @@ mod aead {
     fn sealer_block_boundaries() {
         let msg: Vec<u8> = (0..3200u32).map(|i| (i * 7 + 3) as u8).collect();
         let boundaries = [16, 32, 64, 128, 3072];
-        for algorithm in SEALERS {
+        for (check, theirs, rc) in SEALERS {
             for aad in [&b""[..], b"aad", &msg[..17], &msg[..1100]] {
-                check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[]).unwrap();
-                check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[0, 0]).unwrap();
-                check_sealer(algorithm, &[5; 32], [3; 12], aad, &msg[..1100], &[25]).unwrap();
+                check(theirs, rc, &[5; 32], [3; 12], &[aad], &[], &[]).unwrap();
+                check(theirs, rc, &[5; 32], [3; 12], &[aad], &[], &[0, 0]).unwrap();
+                check(theirs, rc, &[5; 32], [3; 12], &[aad], &msg[..1100], &[25]).unwrap();
             }
             for b in boundaries {
                 for cut in [b - 1, b, b + 1] {
                     let msg = &msg[..(b + 20).min(msg.len())];
-                    check_sealer(algorithm, &[5; 32], [3; 12], b"aad", msg, &[cut]).unwrap();
+                    check(theirs, rc, &[5; 32], [3; 12], &[b"aad"], msg, &[cut]).unwrap();
                 }
             }
             for piece in [1, 15, 16, 17, 63, 64, 65] {
                 let msg = &msg[..300];
                 let cuts: Vec<usize> = (piece..msg.len()).step_by(piece).collect();
-                check_sealer(algorithm, &[5; 32], [3; 12], b"aad", msg, &cuts).unwrap();
+                check(theirs, rc, &[5; 32], [3; 12], &[b"aad"], msg, &cuts).unwrap();
             }
         }
     }
@@ -1436,15 +1605,16 @@ mod aead {
         // them.
         #[test]
         fn sealer(
-            algorithm in proptest::sample::select(&SEALERS[..]),
+            index in 0..SEALERS.len(),
             key in any::<[u8; 32]>(),
             nonce in any::<[u8; 12]>(),
-            aad in vec(any::<u8>(), 0..100),
+            aad in aad_parts(),
             msg in vec(any::<u8>(), 0..1100),
             cuts in vec(any::<Index>(), 0..8),
         ) {
             let cuts: Vec<usize> = cuts.iter().map(|cut| cut.index(msg.len() + 1)).collect();
-            check_sealer(algorithm, &key, nonce, &aad, &msg, &cuts)?;
+            let (check, theirs, rc) = SEALERS[index];
+            check(theirs, rc, &key, nonce, &slices(&aad), &msg, &cuts)?;
         }
     }
 }

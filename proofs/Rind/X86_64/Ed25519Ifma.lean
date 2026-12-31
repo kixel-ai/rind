@@ -163,18 +163,15 @@ theorem ed25519_generate_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (s
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ :=
   ed25519_generate_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) r out hfill
 
-/-- `ed25519_from_seed_and_public_key` on VG's routines: refused unless the
-seed is 32 bytes and the public key is the one derived from it, and otherwise its private
-key is the seed. -/
+/-- The IFMA path checks the supplied public key against the seed's public bytes. -/
 theorem ed25519_from_seed_and_public_key_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (some t))
-    (seed pk : Slice U8) :
+    (seed : Std.Array U8 32#usize) (pk : high.signature.ed25519.PublicKey) :
     high.signature.ed25519.KeyPair.from_seed_and_public_key seed pk ⦃ r =>
-      if seed.length = 32 then
-        if ed25519PublicKey seed.val = pk.val then ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
-        else r = .Err (.KeyRejected .MismatchedPublicKey)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ :=
+      if ed25519PublicKey seed.val = (mid.ed25519.VerifyingKey.bytes pk).val then
+        ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
+      else r = .Err (.KeyRejected .MismatchedPublicKey) ⦄ :=
   ed25519_from_seed_and_public_key_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) seed pk
-    (ed25519PublicKey seed.val = pk.val)
+    (ed25519PublicKey seed.val = (mid.ed25519.VerifyingKey.bytes pk).val)
     (fun _ hk => by rw [← hk.2.2.1])
 
 /-- `ed25519_sign` on VG's routines: RFC 8032 PureEd25519 signature of the
@@ -244,16 +241,21 @@ theorem ed25519_public_key_new_ifma (h : Runs) (hheld : low.entry.Entry.assert_h
   unfold high.signature.ed25519.PublicKey.new
   step with high_from_bytes_of h (fun vk => vk.path = .Ifma t) key (mid_from_bytes_ifma_spec h hheld hi key) as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
-  · subst hr; simp [core.result.Result.map]
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-    simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleEd25519VerifyingKeyPublicKey.call_once,
-      high.signature.ed25519.PublicKey.constructor, bind_ok, WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, fun msg sig => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_ifma_spec h vk hvp sig msg
     simpa only [hvb, vgEd.verify_iff key.val msg.val sig.val (not_ne_iff.mp hl)
       (edDecode_spec _ hv).1 (edDecode_spec _ hv).2] using this
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end rind.x86_64

@@ -57,17 +57,15 @@ implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Ta
 # Elaboration metadata for witness checks.
 init proofs/Rind/HypothesisWitness.lean rind.witness.checked
 init proofs/Rind/HypothesisWitness.lean rind.witness.witnessMarks
-init proofs/Rind/HypothesisWitness.lean rind.witness.rind.requireWitness
 
 # Proof helpers.
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean VG.X86_64.Scrub.splitGoals
-partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.conjuncts
-partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.elems
 partial proofs/Rind/HypothesisWitness.lean rind.witness.contractBinders
 partial proofs/Rind/HypothesisWitness.lean rind.witness.existentialTelescope
 partial proofs/Rind/HypothesisWitness.lean rind.witness.outsideFact
 partial proofs/Rind/HypothesisWitness.lean rind.witness.resultFields
 partial proofs/Rind/X86_64/Acct.lean rind.x86_64.acct.innermost
+partial proofs/Rind/X86_64/Registry.lean rind.x86_64.registry.elems
 partial proofs/Rind/X86_64/Sqrx8xTriProof.lean rind.x86_64.sqrx8x.wordTerms
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.holds?
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.inst?

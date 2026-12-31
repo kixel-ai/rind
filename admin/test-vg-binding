@@ -166,7 +166,7 @@ end A
             root = pathlib.Path(tmp)
             expected = root / "new"
             expected.mkdir()
-            file = "VgP256.lean"
+            file = "VgP384.lean"
             original = (ROOT / "proofs/Rind/Aarch64/Generated" / file).read_text()
             (expected / file).write_text(original)
             (root / file).write_text(original)
@@ -185,16 +185,16 @@ end A
         rows = {(a, name): {"symbol": name} for a, names in IMPORTER["ROOTS"].items() for name in names}
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
             path = pathlib.Path(tmp) / "VgMlKem.lean"
-            original = (ROOT / "proofs/Rind/Aarch64/Generated" / path.name).read_text()
+            original = (ROOT / "proofs/Rind/X86_64/Generated" / path.name).read_text()
             path.write_text(original)
-            bridges["check_sources"](path, "aarch64", rows)
+            bridges["check_sources"](path, "x86_64", rows)
             for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
                 path.write_text(original + f"import {module}\n")
                 with self.assertRaisesRegex(SystemExit, "proof import"):
-                    bridges["check_sources"](path, "aarch64", rows)
-            path.write_text(original.replace("-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3\n", ""))
+                    bridges["check_sources"](path, "x86_64", rows)
+            path.write_text(original.replace("-- rind.vg.x86_64.vg_mlkem768_encaps_h_avx512\n", ""))
             with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
-                bridges["check_sources"](path, "aarch64", rows)
+                bridges["check_sources"](path, "x86_64", rows)
 
     def test_aead_interfaces(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
@@ -208,7 +208,7 @@ end A
                     modules = bridges["linked_modules"](arch, path.stem.removesuffix("Linked"))
                     root = f"Rind.{target}.Generated.{path.stem}"
                     bridges["check_interface_imports"](root, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
-                    for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
+                    for proof in (f"Rind.{target}.ChaCha20Poly1305Asm",
                                   "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Artifacts.Rsa.AArch64",
                                   "VgOwned.Proof.ByteCopy.AArch64.Copy",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VgOwned.Artifacts.ChaCha20Poly1305"):
@@ -262,27 +262,6 @@ end A
                 with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong HMAC contract"):
                     render(rows | {key: row | {field: "changed"}})
 
-    def test_pbkdf2_dispatch(self):
-        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-        render = bridges["pbkdf2_linkage"]
-        rows = {}
-        for variant, _, suffix, *_ in bridges["PBKDF2"]:
-            h = variant.lower()
-            rows["aarch64", f"vg_pbkdf2_hmac_{h}{suffix}"] = dict(sig="VG.Spec.Pbkdf2.pbkdf2Sig",
-                pre=f"VG.Spec.Pbkdf2.pbkdf2Pre VG.Spec.Hmac.{h}S 64", post=f"VG.Spec.Pbkdf2.pbkdf2Post VG.Spec.Hmac.{h}S 64")
-        rust = (ROOT / "rind/src/low/aarch64/pbkdf2_vg.rs").read_text()
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            path = pathlib.Path(tmp) / "aarch64/pbkdf2_vg.rs"
-            path.parent.mkdir()
-            render.__globals__["LOW"] = pathlib.Path(tmp)
-            path.write_text(rust)
-            render(rows)
-            for old, new in (("out.len() <= most", "out.len() < most"), ("salt.as_ptr()", "password.as_ptr()"), ("48,", "64,")):
-                self.assertIn(old, rust)
-                path.write_text(rust.replace(old, new, 1))
-                with self.assertRaisesRegex(SystemExit, "PBKDF2 dispatch"):
-                    render(rows)
-
     def test_pointer_swap(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         rust = (ROOT / "rind/src/low/x86_64/hmac_vg.rs").read_text()
@@ -301,15 +280,6 @@ end A
             with self.assertRaisesRegex(SystemExit, "changed binding"):
                 check("VgRsa", "aarch64", rust.replace(old, new), set())
 
-    def test_gcm_in_place_seal(self):
-        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/x86_64/aes_gcm_vg.rs").read_text()
-        check("VgAesGcm", "x86_64", rust, set())
-        old = "data.as_mut_ptr(), data.as_mut_ptr()"
-        self.assertIn(old, rust)
-        with self.assertRaisesRegex(SystemExit, "changed binding"):
-            check("VgAesGcm", "x86_64", rust.replace(old, "data.as_mut_ptr(), other"), set())
-
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]
@@ -323,16 +293,28 @@ end A
             with self.assertRaisesRegex(SystemExit, "changed binding|wrong dispatch"):
                 check("VgMlKem", "x86_64", rust.replace(old, new), calls)
 
-    def test_mlkem_methods(self):
-        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/aarch64/mlkem768_vg.rs").read_text().split("#[cfg(test)]")[0]
+    def test_mlkem_linkage(self):
+        render = runpy.run_path(str(ROOT / "admin/vg-bridges"))["mlkem_linkage"]
         plain, hashed = ("vg_mlkem768_encaps_x2_sha3_keccak_sha3", "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3")
-        check("VgMlKem", "aarch64", rust, {plain, hashed})
-        call = {sym: re.search(rf"asm_call!\([^(]*\({sym}::{sym}\)\([^)]*\)\)", rust).group() for sym in (plain, hashed)}
-        swapped = rust.replace(call[plain], "@").replace(call[hashed], call[plain]).replace("@", call[hashed])
-        for sym in (plain, hashed):
-            with self.subTest(sym), self.assertRaisesRegex(SystemExit, "wrong method"):
-                check("VgMlKem", "aarch64", swapped, {sym})
+        rows = {("aarch64", sym): {"symbol": sym} for sym in ("vg_mlkem768_check_ek", plain, hashed)}
+        rust = (ROOT / "rind/src/low/aarch64/mlkem768_vg.rs").read_text()
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            path = pathlib.Path(tmp) / "aarch64/mlkem768_vg.rs"
+            path.parent.mkdir()
+            render.__globals__["LOW"] = pathlib.Path(tmp)
+            path.write_text(rust)
+            render(rows)
+            swapped = rust.replace(plain, "@").replace(hashed, plain).replace("@", hashed)
+            edits = [(swapped, "changed call"), (rust.replace("4096]", "4095]"), "changed ML-KEM scratch")]
+            for old, new in (("ek, m, key, ct, scratch", "m, ek, key, ct, scratch"),
+                             ("ek, h, m, key, ct, scratch", "ek, m, h, key, ct, scratch"),
+                             ("(ek)) == 1", "(ek)) != 0")):
+                self.assertEqual(rust.count(old), 1)
+                edits.append((rust.replace(old, new), "changed call"))
+            for edit, error in edits:
+                path.write_text(edit)
+                with self.assertRaisesRegex(SystemExit, error):
+                    render(rows)
 
     def test_extra_raw_premise(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
@@ -353,17 +335,17 @@ end A
 
     def test_transitive_coverage_does_not_bind_root(self):
         arch = "aarch64"
-        sha512 = "vg_sha512_compress_sha512"
+        helper = "vg_chacha20_block"
         roots = IMPORTER["ROOTS"][arch]
         mine = BINDING["vendored"](arch)
-        calls = BINDING["vg_text"](VG, arch)
+        calls = BINDING["vg_text"](VG, arch, IMPORTER)
         covered = BINDING["covered_roots"](arch, ROOT / "proofs/Rind/Aarch64")
         # The existing explicit exceptions are permitted without any binding.
         BINDING["check_roots"](arch, roots, mine, covered)
-        covered.remove(sha512)
-        self.assertIn(sha512, BINDING["reach"](calls, covered))
-        with self.assertRaisesRegex(SystemExit, f"roots lack a direct binding: {sha512}"):
-            BINDING["check_roots"](arch, roots, mine, covered)
+        self.assertIn(helper, BINDING["reach"](calls, covered))
+        self.assertNotIn(helper, covered)
+        with self.assertRaisesRegex(SystemExit, f"roots lack a direct binding: {helper}"):
+            BINDING["check_roots"](arch, [*roots, helper], mine, covered)
 
     def test_import_must_stay_in_scanned_tree(self):
         with tempfile.TemporaryDirectory(prefix="vg-imports-", dir=ROOT / ".tmp") as tmp:

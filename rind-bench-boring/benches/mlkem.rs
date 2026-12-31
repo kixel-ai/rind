@@ -32,7 +32,7 @@ macro_rules! rows {
             }
             pub(super) fn check() -> (Public, (Secret<b::$sk>, Ct)) {
                 let (pk, sk, seed) = generate();
-                let key = rind::kem::DecapsulationKey::<rind::kem::$set>::from_seed(&seed.0).unwrap();
+                let key = rind::kem::DecapsulationKey::<rind::kem::$set>::from_seed(&seed.0);
                 assert_eq!(key.public_key().as_ref(), pk);
                 let (ct, secret) = $encaps::boringssl(&pk);
                 assert_eq!(

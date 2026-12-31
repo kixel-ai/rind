@@ -4,6 +4,7 @@
 task() {
     case "$1:$2" in
         check:adapters)
+            link_target
             run python3 admin/adapter-api
             ;;
         *)

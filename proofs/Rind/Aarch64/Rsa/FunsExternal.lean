@@ -1,5 +1,12 @@
 module
 public import Rind.Aarch64.Rsa.AssemblyExternal
+
+
+
+
+-- quote: rind/src/low/generic/wait_once.rs|    pub(crate) const fn new(placeholder: T)
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) fn zeroise<
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -10,6 +17,22 @@ Montgomery products and pyca/verified-garbage's `R² mod n` through
 `Rind.Aarch64.FunsExternal` and `Rind.Aarch64.Rsa.AssemblyExternal`. -/
 
 namespace rind.aarch64.rsa
+
+/-- `WaitOnce::new`, an empty cell holding `placeholder`:
+
+```rust
+    pub(crate) const fn new(placeholder: T) -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: UnsafeCell::new(placeholder),
+        }
+    }
+
+```
+-/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
 
 /-- `low::zeroise` replaces each table word with zero.
 

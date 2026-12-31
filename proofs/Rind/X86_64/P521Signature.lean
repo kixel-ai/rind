@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 The `p521_ecdsa_*` theorems state what the signature API's `ecdsa` module
 returns for `P521_SHA512_FIXED`, and verifies for `P521_SHA512_ASN1`, whose
-DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA,
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec.Nist`'s ECDSA,
 through the dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-512 as
 `Rind.X86_64.Sha512` states it. A signing key checks its public key as
 `Rind.X86_64.P521KeyCheck` states. The proof is `Rind.X86_64.P384Signature`'s
@@ -22,8 +22,8 @@ at P-521's lengths: 66-byte scalars, 133-byte points, and 132-byte
 signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. Its key
 pairs loaded from PKCS#8 and SEC 1 are `Rind.X86_64.KeyLoad`'s `ecLoadDer`,
 through `SigningKey::from_decoded`, as P-384's are. `admin/prove`
-reuses this proof on aarch64 and armv7, with armv7's slice length bound.
-On both Arm targets, `drbg_sha512` proves the nonce generator's `Drbg`
+reuses this proof on aarch64.
+There, `drbg_sha512` proves the nonce generator's `Drbg`
 from the signing theorem's SHA-512 checks. On x86-64 it takes `RunsHmac512`,
 which proves the same generator from HMAC's contract.
 -/
@@ -598,7 +598,6 @@ theorem p521_ecdsa_sign (h : Runs)
 -- COPY-END x86_64
 -- COPY-END assembly
   -- aarch64: (hsha : RunsSha512)
-  -- armv7: (hsha : RunsSha512)
     (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -616,7 +615,6 @@ theorem p521_ecdsa_sign (h : Runs)
 -- COPY-END x86_64
 -- COPY-END assembly
   -- aarch64: have hdrbg := drbg_sha512 hsha
-  -- armv7: have hdrbg := drbg_sha512 hsha
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha512_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.sign

@@ -3,10 +3,8 @@
 
 #[cfg(rind_backend = "aarch64")]
 pub(crate) use super::aarch64::{chacha20, chacha20poly1305, poly1305};
-#[cfg(rind_backend = "arm")]
-pub(crate) use super::arm::{chacha20, poly1305};
 pub(crate) use super::generic::chacha20::{chacha20_block, hchacha20};
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::chacha20poly1305;
 #[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::{chacha20, poly1305};

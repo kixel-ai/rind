@@ -60,7 +60,9 @@ impl Signature {
 
 impl AsRef<[u8]> for Signature {
     fn as_ref(&self) -> &[u8] {
-        &self.value[..self.len]
+        self.value
+            .get(..self.len)
+            .expect("`new` held the length to the buffer's")
     }
 }
 
@@ -148,7 +150,10 @@ mod public_key {
         /// Copies `key`, which rind encoded for a curve rind-ring offers.
         pub(crate) fn new(key: &[u8]) -> Self {
             let mut bytes = [0; MAX_LEN];
-            bytes[..key.len()].copy_from_slice(key);
+            bytes
+                .get_mut(..key.len())
+                .expect("P-384's point, the longest, fills the buffer")
+                .copy_from_slice(key);
             Self {
                 bytes,
                 len: key.len(),
@@ -163,7 +168,9 @@ mod public_key {
 
     impl AsRef<[u8]> for PublicKey {
         fn as_ref(&self) -> &[u8] {
-            &self.bytes[..self.len]
+            self.bytes
+                .get(..self.len)
+                .expect("`new` held the length to the buffer's")
         }
     }
 
@@ -464,11 +471,6 @@ pub static ED25519: EdDSAParameters = EdDSAParameters;
 /// The length of an Ed25519 public key, in bytes.
 pub const ED25519_PUBLIC_KEY_LEN: usize = 32;
 
-// RFC 8410's PKCS#8 v1 prefix for an Ed25519 key, before its 32-byte seed.
-const ED25519_PKCS8_V1_PREFIX: [u8; 16] = [
-    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-];
-
 /// An Ed25519 private key and its public key.
 pub struct Ed25519KeyPair {
     key: rind::ed25519::KeyPair,
@@ -511,23 +513,22 @@ impl Ed25519KeyPair {
         seed: &[u8],
         public_key: &[u8],
     ) -> Result<Self, error::KeyRejected> {
-        rind::ed25519::KeyPair::from_seed_and_public_key(seed, public_key)
-            .map(Self::new)
-            .map_err(error::KeyRejected::rind)
+        let pair = Self::from_seed_unchecked(seed)?;
+        if public_key.len() != ED25519_PUBLIC_KEY_LEN {
+            return Err(error::KeyRejected::invalid_encoding());
+        }
+        if pair.public_key().as_ref() != public_key {
+            return Err(error::KeyRejected::inconsistent_components());
+        }
+        Ok(pair)
     }
 
     /// Loads a 32-byte seed, computing its public key.
     pub fn from_seed_unchecked(seed: &[u8]) -> Result<Self, error::KeyRejected> {
-        if seed.len() != 32 {
-            return Err(error::KeyRejected::invalid_encoding());
-        }
-        let mut pkcs8 = [0u8; ED25519_PKCS8_V1_PREFIX.len() + 32];
-        let (prefix, key) = pkcs8.split_at_mut(ED25519_PKCS8_V1_PREFIX.len());
-        prefix.copy_from_slice(&ED25519_PKCS8_V1_PREFIX);
-        key.copy_from_slice(seed);
-        rind::ed25519::KeyPair::from_pkcs8(&pkcs8[..])
-            .map(Self::new)
-            .map_err(error::KeyRejected::rind)
+        let seed: &[u8; 32] = seed
+            .try_into()
+            .map_err(|_| error::KeyRejected::invalid_encoding())?;
+        Ok(Self::new(rind::ed25519::KeyPair::from_seed(seed)))
     }
 
     fn new(key: rind::ed25519::KeyPair) -> Self {

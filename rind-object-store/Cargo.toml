@@ -19,15 +19,12 @@ role = "adapter"
 object_store = { version = "0.14", default-features = false, features = ["gcp-base"] }
 # Constant-time base64, for the PEM keys object_store hands over.
 base64ct = "1.8"
-rind = { version = "0.6.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false }
 zeroize = "1.9"
 
 [dev-dependencies]
 aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
 async-trait = "0.1"
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does; otherwise they build as no-ops.
-crabgrind = { version = "0.4", default-features = false }
 http = "1"
 object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base"] }
 rind-test-support = { path = "../rind-test-support" }

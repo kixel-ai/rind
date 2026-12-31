@@ -2,6 +2,7 @@ module
 public import Rind.MlKem
 public import Rind.MlKemCoding
 public import Rind.MlKemSample
+public import Rind.VgOutcome
 public import Rind.VgSha3
 public import VerifiedGarbage.Spec.MlKem
 @[expose] public section

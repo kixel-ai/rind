@@ -2,6 +2,11 @@ module
 public import Rind.Aarch64.Generated.VgP384
 public import Rind.Aarch64.Abi.VgP384
 public import Rind.VgP384
+
+
+-- quote: rind/src/low/aarch64/p384_vg.rs|    pub(crate) fn public_key(
+-- quote: rind/src/low/aarch64/p384_vg.rs|    pub(crate) fn ecdsa_verify(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 

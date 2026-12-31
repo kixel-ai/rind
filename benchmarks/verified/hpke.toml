@@ -1,0 +1,99 @@
+# Setup uses the seal row for AES key setup, which has no row of its own.
+# Both context benchmarks time only the operation on an existing context.
+[[verified]]
+_order = 184000
+library = "rind"
+id = "hpke-x25519-setup-x86-64"
+theorems = [
+    "rind.x86_64.HpkeHacl.sender_x25519",
+    "rind.x86_64.HpkeHacl.recipient_x25519",
+    "rind.x86_64.hmacVg",
+]
+operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
+arch = "x86_64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["x25519-ecdh", "hkdf-sha256/extract-expand", "hkdf-sha256/expand", "aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas that base mode sender and recipient setup are HACL*'s `setupBaseS` and `setupBaseR` for DHKEM(X25519, HKDF-SHA256), under any of its KDFs and sealing AEADs: the encapsulated key and the key, base nonce, sequence number and exporter secret."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean"
+
+[[verified]]
+_order = 185000
+library = "rind"
+id = "hpke-x25519-aes-gcm-seal-x86-64"
+theorems = [
+    "rind.x86_64.kdf.sender_seal_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-seal/1350B"]
+arch = "x86_64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of RFC 9180 sender sealing with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+
+[[verified]]
+_order = 186000
+library = "rind"
+id = "hpke-x25519-aes-gcm-open-x86-64"
+theorems = [
+    "rind.x86_64.kdf.recipient_open_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-open/1350B"]
+arch = "x86_64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["aes128-gcm-open/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+
+[[verified]]
+_order = 187000
+library = "rind"
+id = "hpke-x25519-setup-aarch64"
+theorems = [
+    "rind.aarch64.HpkeHacl.sender_x25519",
+    "rind.aarch64.HpkeHacl.recipient_x25519",
+    "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
+]
+operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
+arch = "aarch64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["x25519-ecdh", "hkdf-sha256/extract-expand", "hkdf-sha256/expand", "aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas that base mode sender and recipient setup are HACL*'s `setupBaseS` and `setupBaseR` for DHKEM(X25519, HKDF-SHA256), under any of its KDFs and sealing AEADs: the encapsulated key and the key, base nonce, sequence number and exporter secret."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean"
+copy = "Rind.Aarch64.HpkeHacl"
+
+[[verified]]
+_order = 188000
+library = "rind"
+id = "hpke-x25519-aes-gcm-seal-aarch64"
+theorems = [
+    "rind.aarch64.kdf.sender_seal_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-seal/1350B"]
+arch = "aarch64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of RFC 9180 sender sealing with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+copy = "Rind.Aarch64.Hpke"
+
+[[verified]]
+_order = 189000
+library = "rind"
+id = "hpke-x25519-aes-gcm-open-aarch64"
+theorems = [
+    "rind.aarch64.kdf.recipient_open_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-open/1350B"]
+arch = "aarch64"
+since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
+needs = ["aes128-gcm-open/1350B"]
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+copy = "Rind.Aarch64.Hpke"

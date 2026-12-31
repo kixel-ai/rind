@@ -111,7 +111,7 @@ jobs:
       # 1.31.0 is the floor: older versions mishandle build-script outputs and
       # nested target directories (jdx/mr-boxington#896,
       # jdx/mr-boxington#993).
-      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         if: steps.select.outputs.needs_mbx == 'true'
         id: mbx
         with:
@@ -210,7 +210,7 @@ jobs:
       # MBX_CACHE_DIR, MBX_TARGET_ROOT, MBX_GC_AUTO=false, and job-boundary
       # `mbx gc`; `kx-arm64` has no remote cache). With no `version`, the action
       # runs the mbx the slot puts on PATH (1.31.0 floor, as in `Build`).
-      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         if: steps.select.outputs.needs_mbx == 'true'
         id: mbx
         with:

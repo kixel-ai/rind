@@ -140,6 +140,16 @@ text, and that the call's entry state meets the contract's precondition.
 code, an entry state and a result, without which the rule would prove `False`.
 [Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
 
+An `asm!` block has no return address, and the compiler's code goes on right
+after it. `Block` in the same file is one that takes and gives registers alone,
+as the 16-byte comparison does, and `Block.Sound` is its rule. Every run of its
+code must reach the address after its last line with memory, the vector registers
+and each general register the block does not list as they were. It may read no
+memory either, because the machine it enters may have none mapped.
+`Block.sound` proves the rule's premise from a routine's `Grounded`, which already
+ends with the block, and `Block.possible` shows that such a block can run.
+[CtEqualBindings](../../Rind/X86_64/CtEqualBindings.lean) uses both.
+
 ## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and

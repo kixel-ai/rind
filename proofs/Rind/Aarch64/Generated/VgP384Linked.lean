@@ -5,7 +5,7 @@ public import Rind.CallLayout
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Release.VgCurves
 public import Rind.Aarch64.VgTable
-public import Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Nist.AssemblyExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
 @[expose] public section
 

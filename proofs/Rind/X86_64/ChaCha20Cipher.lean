@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.VgChaCha20
 public import Rind.X86_64.ChaCha20Generic
-import Rind.X86_64.Generated.ChaCha20Ssse3
+import Rind.X86_64.ChaCha20Ssse3Bridge
 import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -22,12 +22,8 @@ API's `apply_keystream`, at every length.
 encryption in place for every nonempty length, including counter wrap.
 It also proves the System V frame and equal branch and address traces.
 `admin/prove` matches the instructions, relocations and aligned table
-prefixes to the release object. The generated binding follows the wrapper's
-two uses of the same buffer pointer, its byte length, key and counter/nonce.
-The mutable slice is disjoint from the statics and the call's frame, which
-extends from 328 bytes below RSP through the eight-byte return address.
-The routine writes only the first 320 bytes of scratch before releasing all
-328. The ABI aligns RSP plus eight to 16 bytes at entry.
+prefixes to the release object. `Rind.X86_64.ChaCha20Ssse3Bridge` carries the
+result to Rust through the generic call rule.
 
 `admin/prove` checks the `x86_64-unknown-linux-gnu` build's object. Apple's
 build assembles its own copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, in a Mach-O
@@ -51,9 +47,8 @@ theorem chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.A
     (hn : 0 < buffer.length) (hobj : buffer.length < 2 ^ 63) :
     low.x86_64.chacha20.cipher_ssse3_4x t key counter_nonce buffer ⦃ r =>
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
-        (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
-  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hobj hn
-    (length_lt_word buffer)) fun _ h => h.2
+        (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ :=
+  chacha20ssse3.cipher_spec t key counter_nonce buffer hn hobj
 
 /-- `cipher` runs VG's routine where `new` picked one, aws-lc's SSSE3 routine
 where it did not and found SSSE3, and HACL*'s rounds otherwise or below their
@@ -85,7 +80,7 @@ theorem cipher_spec_of (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
       simp only [bvs, List.length_map] at h
       rw [vg.length_encrypt _ _ _ _ hk hn] at h
       simpa [Slice.length] using h
-    simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
+    simp only [div_ceil_eq, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
       bind_ok]
     step*
     refine ⟨hb1, ?_⟩
@@ -162,12 +157,14 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
     (va : Option low.x86_64.cpu.HaveAvx512Vl) (vb : Option low.x86_64.cpu.HaveAvx2)
     (vs : Option low.x86_64.cpu.HaveSsse3) (ha : low.x86_64.cpu.HaveAvx512Vl.check = ok va)
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb) (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
-    (k : mid.chacha20.ChaCha20) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (k : mid.chacha20.ChaCha20) (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ := by
+  obtain ⟨nonce, counter⟩ := nonce
+  dsimp only
   obtain ⟨e, he⟩ := he
   unfold mid.chacha20.ChaCha20.apply_keystream
   simp only [he, bind_ok, low.ct.secret_slice, low.ct.public_slice]
@@ -197,13 +194,13 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
 key, the block counter, and the nonce, if the counter covers it before it
 wraps; otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    k.apply_keystream nonce counter inout ⦃ r inout' =>
-      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+    (nonce : mid.chacha20.ChaChaNonce) (inout : Slice U8) :
+    k.apply_keystream nonce inout ⦃ r inout' =>
+      if nonce.counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
-          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) nonce.counter.bv (bvs nonce.nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
   let ⟨he, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩ := h
-  apply_keystream_spec runs he a b s ha hb hs k nonce counter inout
+  apply_keystream_spec runs he a b s ha hb hs k nonce inout
 
 end rind.x86_64

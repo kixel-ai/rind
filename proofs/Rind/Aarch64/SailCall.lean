@@ -5,7 +5,7 @@ public import Rind.Aarch64.SailCallLayout
 public import Rind.Aarch64.SailRun
 
 /-!
-# Calls to call-free code on Arm's Sail model
+# Calls to call-free code on ArmPilot
 
 A terminating RindIsa run of a placed function or inline block supplies the
 `SailRun` or `SailBlock` that its ABI rule reads. `SailContract` states a

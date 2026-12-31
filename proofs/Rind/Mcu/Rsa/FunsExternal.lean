@@ -1,4 +1,5 @@
 module
+public import Rind.Mcu.DerLink
 public import Rind.Mcu.Funs
 public import Rind.Mcu.Rsa.Types
 @[expose] public section

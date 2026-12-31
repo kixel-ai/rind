@@ -33,7 +33,7 @@ def Writer.value (w : Writer) (a : Algorithm) (i : Nat) := w.keys a (w.index a i
 
 structure Writer.Layout (w : Writer) : Prop where
   stack : w.stack.Ready w.start
-  writable : w.array ∈ w.stack.wr
+  writable : ∃ n, 240 ≤ n ∧ (⟨w.out, n⟩ : Region) ∈ w.stack.wr
   separate : w.array.Disjoint w.stack.slot
   tables : Tables w.start
   apart : ∀ r ∈ w.changes, Apart (w.start.vg.syms constsName) r
@@ -60,7 +60,8 @@ theorem Writer.inside (w : Writer) (h : i ≤ nr a) : w.array.Contains (w.addr a
 theorem Writer.Layout.write (l : w.Layout) (p : Stack) (hw : p.wr = w.stack.wr)
     (hs : p.At s) (hi : i ≤ nr a) : InRegions s.vg.wr (w.addr a i) 16 := by
   rw [hs.wr, Stack.writes, hw]
-  exact ⟨_, List.mem_cons_of_mem _ l.writable, w.inside hi⟩
+  obtain ⟨n, hn, hr⟩ := l.writable
+  exact ⟨⟨w.out, n⟩, List.mem_cons_of_mem _ hr, le_trans (w.inside hi) hn⟩
 
 theorem Writer.advance_addr (w : Writer) (hi : i < nr a) :
     advance (w.addr a i) w.dec = w.addr a (i+1) := by

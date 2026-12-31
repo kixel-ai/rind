@@ -1,5 +1,4 @@
 import type { Page } from "./pages";
-import { kernels } from "./replay";
 import { report } from "./benchmarks";
 import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
@@ -75,25 +74,13 @@ const foundations: Group[] = [
 	},
 ];
 
-// Checks that a ✓ does not rest on or wait for.
-const rechecks: Group[] = [
-	{
-		name: "Lean kernels",
-		lead: `Independent kernels help catch bugs in Lean’s own kernel. Nanoda and con-leche share a weekly run. ${kernels(report.replay)}.`,
-		tools: [
-			{ name: "nanoda", href: "https://github.com/kixel-ai/nanoda", role: "an independently written Lean kernel, with Rind’s fixes, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
-			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
-		],
-	},
-];
-
 // The ✓s from before the maintainer had to sign what each rests on.
 const awaiting = report.verified.filter((v) => v.awaiting_review).length;
 
 // What the proofs assume beyond the foundations above.
 export const assumedTitle = "Also assumed";
 export const assumed = [
-	`**Rind’s own Lean** that a ✓ rests on, as the next items describe, is right. A new ✓ needs the maintainer’s signature on every part of it that makes a claim, pinned to a hash that any change voids. ${awaiting > 0 ? `The ${awaiting} proofs marked ✓ before that rule still await theirs. ` : ""}[What is signed](${repoUrl}/blob/main/proofs/ledger/reviews.md)`,
+	`**Rind’s own Lean** that a ✓ rests on, as the next items describe, is right. A new ✓ needs the maintainer’s signature on every part of it that makes a claim, pinned to a hash that any change voids. ${awaiting > 0 ? `The ${awaiting} proofs marked ✓ before that rule still await theirs. ` : ""}[Browse foundations & axioms](/foundations) · [What is signed](/rigor/reviews)`,
 	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
 	"**The toolchain** (compiler, assembler and linker) preserves the program. For proven assembly, Rind checks that the bytes it ships match the bytes proven. For compiled Rust, it checks only two small constant-time functions and the code that wipes keys, and trusts the compiler for the rest.",
 	"**Imported theorems** are restated correctly. LLM-written, unaudited scripts turn many HOL Light theorems into the Lean axioms Rind’s proofs use.",
@@ -180,12 +167,6 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 		groups: foundations,
 	},
 	{
-		id: "independent-rechecks",
-		name: "Independent rechecks",
-		lead: "Other programs check the proofs again. No **✓** rests on them.",
-		groups: rechecks,
-	},
-	{
 		id: "defense-in-depth",
 		name: "Defense in depth",
 		lead: "Testing and analysis that back the proofs up, and cover what they don’t yet.",
@@ -196,7 +177,7 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 export const certificationTitle = "Not FIPS 140-3 certified";
 export const certification = `Rind has no FIPS 140-3 validation and has had no independent security audit. Validation is expensive. If your organization needs it, [please sponsor it](${builtBy.href}).`;
 
-export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [Checks and their limits](${checks}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
+export const sources = `[Foundations & axioms](/foundations) · [TCB & Axiom Ledger](/rigor/ledger) · [Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [Checks and their limits](${checks}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
 
 export const auditLinks = audits.map((audit) => ({ label: audit.title, href: `/verified/${audit.slug}` }));
 

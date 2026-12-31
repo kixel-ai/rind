@@ -21,15 +21,11 @@ module = "crypto::aws_lc"
 features = ["aws_lc_rs"]
 
 [dependencies]
-rind = { version = "0.6.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false }
 jsonwebtoken = { version = "12", default-features = false }
-pkcs1 = { version = "0.8", default-features = false }
 
 [dev-dependencies]
 aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does; otherwise they build as no-ops.
-crabgrind = { version = "0.4", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 rind-test-support = { path = "../rind-test-support" }
 serde_json = "1"

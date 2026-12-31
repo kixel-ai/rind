@@ -1,7 +1,26 @@
 module
 public import Rind.X86_64.Generated.VgRsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
+
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn public_vg(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn crt_vg(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn crt_vg512(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const MAX_WORDS:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const MAX_PRIME_WORDS:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const STACK_BYTES:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    pub(crate) fn public(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    fn takes_512(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    pub(crate) fn crt(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_stack(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_heap(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_lines(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|type CrtRoutine =
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_call(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    fn words(
+-- quote: rind/src/low/x86_64/rsa_vg.rs|const MAX_WORDS:
+-- quote: rind/src/low/x86_64/rsa_vg.rs|    pub(crate) fn precompute(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.rsa
 

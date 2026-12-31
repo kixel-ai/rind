@@ -8,8 +8,8 @@ task() {
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
-            if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
-                run bash admin/check-hand-model-quotes
+            if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-quote\.sh$|admin/proof-quotes(|-hand-models)$)' "$changed"; then
+                run python3 admin/proof-quotes hand-models
             fi
             # Also holds the committed bindings to the Rust calls they describe.
             run python3 admin/prove-bytes-test

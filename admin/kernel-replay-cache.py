@@ -22,6 +22,11 @@ UNUSED_SECONDS = 14 * 24 * 60 * 60
 MARKER = re.compile(r".+\.(replay|total)(\.[0-9a-f]{64})?\.key")
 
 
+def toolchain_identity(prefix: Path) -> str:
+    """Identify an elan toolchain without baking the runner's home directory."""
+    return prefix.name
+
+
 def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) -> None:
     verdicts.mkdir(parents=True, exist_ok=True)
     new.mkdir(parents=True)
@@ -29,7 +34,7 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
     # The executable on PATH can be elan, shared across toolchains.
     prefix = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip())
     seed = hashlib.sha256(Path(__file__).with_name("kernel-replay.lean").read_bytes())
-    seed.update(json.dumps([str(prefix.resolve()), mode]).encode())
+    seed.update(json.dumps([toolchain_identity(prefix), mode]).encode())
 
     @cache
     def fingerprint(name):

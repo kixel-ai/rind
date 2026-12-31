@@ -1144,16 +1144,17 @@ impl Ed25519KeyPair {
 
     /// Loads a 32-byte seed, refused unless `public_key` is its public key.
     pub fn from_seed_and_public_key(seed: &[u8], public_key: &[u8]) -> Result<Self, KeyRejected> {
-        rind::ed25519::KeyPair::from_seed_and_public_key(seed, public_key)
-            .map(Self::new)
-            .map_err(|error| Self::refused_seed(seed).because(error))
+        let pair = Self::from_seed_unchecked(seed)?;
+        if pair.public_key().as_ref() != public_key {
+            return Err(KeyRejected::inconsistent_components());
+        }
+        Ok(pair)
     }
 
     /// Loads a 32-byte seed, deriving its public key.
     pub fn from_seed_unchecked(seed: &[u8]) -> Result<Self, KeyRejected> {
-        rind::ed25519::KeyPair::from_seed(seed)
-            .map(Self::new)
-            .map_err(|error| Self::refused_seed(seed).because(error))
+        let seed: &[u8; 32] = seed.try_into().map_err(|_| Self::refused_seed(seed))?;
+        Ok(Self::new(rind::ed25519::KeyPair::from_seed(seed)))
     }
 
     /// Why aws-lc-rs refuses `seed`, or a public key that is not its own.

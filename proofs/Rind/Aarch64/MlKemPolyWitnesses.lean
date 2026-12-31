@@ -102,7 +102,7 @@ private abbrev seed := Array.repeat 64#usize 0#u8
 
 theorem mlkemDecrypt : hypotheses_of% kpke_decrypt_fips :=
   ⟨trivial, ps, X, params ps, hP,
-    ⟨⟨ekBytes, bytes32, false, none⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩,
+    ⟨Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩,
     ctBytes, trivial⟩
 
 private abbrev ekVec : 𝔹 (384 * k ps + 32) := toVec _ ekBytes.val (ek_length ps ekBytes)
@@ -155,16 +155,18 @@ theorem mlkemEncrypt (h : RunsSha3) : hypotheses_of% kpke_encrypt_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
   exact ⟨trivial, h, ps, X, params ps, hP, d, ekVec, hd, bytes32, bytes32, trivial⟩
 
-private abbrev decapKey (d : Decoded ps X) : DecapKey ps X :=
-  ⟨⟨ekBytes, bytes32, false, some d⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩
+private abbrev encapKey (d : Decoded ps X) : EncapKey ps X := ⟨ekBytes, bytes32, false, some d⟩
+
+private abbrev decapKey : DecapKey ps X :=
+  ⟨Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩
 
 theorem mlkemDecapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, params ps, hP, decapKey d, d, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, decapKey, encapKey d, d, hd, ctBytes, trivial⟩
 
 theorem mlkemDecaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, params ps, hP, decapKey d, (decapKey d).ek_pke, d, Or.inl rfl, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, decapKey, encapKey d, d, rfl, hd, ctBytes, trivial⟩
 
 theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
@@ -178,7 +180,7 @@ theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
 theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
   obtain ⟨ek, he, hash, hashed, decoded⟩ := WP.spec_exists (encap_key_new_spec h ps (params ps) hP ekBytes d)
-  let key : DecapKey ps X := { decapKey d with ek_pke := ek }
+  let key := decapKey
   let D := dkBytes ps key.dk_pke ek.bytes ek.h_ek key.z
   have hf : (key.dk_pke.val.flatMap (·.val)).length = 1152 := enc_flat_length ps key.dk_pke
   have hekl : ek.bytes.val.length = 1184 := ek_length ps ek.bytes
@@ -197,7 +199,7 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
     apply h_eq
     rw [hE, MlKemCbd.toVec_toList, he]
     exact hash
-  refine ⟨trivial, h, ps, X, params ps, hP, key, fun _ => ⟨none, XWingApi.vgKeyPairNone⟩, D, (decapsKeyCheck_iff ps D).2 ?_,
+  refine ⟨trivial, h, ps, X, params ps, hP, key, ek, fun _ => ⟨none, XWingApi.vgKeyPairNone⟩, D, (decapsKeyCheck_iff ps D).2 ?_,
     ⟨rfl, hE.symm, fun _ => hh, ?_⟩, ctBytes, trivial⟩
   · rw [hH, hh]
   · intro d' hd'

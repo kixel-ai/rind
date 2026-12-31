@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Check admin/prove's command line, the translations that proofs/extract/ lists,
+and what admin/prove_lib does to the text it hands Lean. `admin/prove-bytes-test`
+checks each result's key, and `admin/translation-cache-test` the cache."""
+
+import contextlib
+import fcntl
+from importlib.machinery import SourceFileLoader
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+
+from prove_lib import cli, host, lean, manifest, normalize, replay, session, vg
+from prove_lib.host import ROOT, Failed
+
+SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
+COPIES = '[families.X86_64]\n[families."X86_64.Kdf"]\n[families."X86_64.Ops"]\n[families."X86_64.Aes"]\nimports = ["X86_64.Ops"]\n'
+X86_64 = """
+triple = "x86_64"
+[groups.own]
+args = ["base", "--opaque crate::low"]
+[[translation]]
+name = "X86_64"
+args = ["--start-from crate::a", "own", "checking"]
+[[translation]]
+name = "X86_64.Aes"
+siblings = ["Ops"]
+args = ["base"]
+[[translation]]
+name = "X86_64.Ops"
+args = ["base"]
+[[translation]]
+name = "X86_64.Kdf"
+args = ["base"]
+"""
+
+
+class ManifestTests(unittest.TestCase):
+    def resolve(self, copies=COPIES, **files):
+        texts = {stem: "translation = []\n" for stem in manifest.TARGETS} | {"shared": f"translation = []\n{SHARED}", "x86_64": X86_64}
+        return {t.name: t for t in manifest.resolve(texts | files, copies)}
+
+    def refuses(self, message, copies=COPIES, **files):
+        with self.assertRaisesRegex(Failed, message):
+            self.resolve(copies, **files)
+
+    def test_groups_compose_in_place(self):
+        made = self.resolve()
+        self.assertEqual(made["X86_64"].args, ("--start-from crate::a", "--include crate::base", "--opaque crate::low", "checking"))
+        self.assertEqual(made["X86_64"].charon(["crate::w"]), [
+            "--start-from", "crate::a", "--include", "crate::base", "--opaque", "crate::low", "--include", "crate::w"])
+        self.assertEqual((made["X86_64.Aes"].namespace, made["X86_64.Aes"].part), ("rind.x86_64.aes", "Aes"))
+
+    def test_a_target_is_translated_before_what_reads_it(self):
+        made = self.resolve()
+        self.assertEqual([t.name for t in manifest.layers([made["X86_64.Aes"], made["X86_64.Ops"], made["X86_64"]])],
+                         ["X86_64", "X86_64.Ops", "X86_64.Aes"])
+
+    def test_refuses(self):
+        for message, change in {
+            "groups that no translation uses: own": ('"own", ', ""),
+            "neither a flag nor a group": ('"own", ', '"other", "own", '),
+            "'--included crate::b', which is neither": ("--start-from crate::a", "--included crate::b"),
+            "the group own within itself": ('args = ["base", "--opaque', 'args = ["own", "base", "--opaque'),
+            "groups that shared.toml has: base": ("[groups.own]", '[groups.base]\nargs = []\n[groups.own]'),
+            "unknown keys: extends": ("[groups.own]", '[groups.own]\nextends = "base"'),
+            "unknown keys: sibling": ("siblings", "sibling"),
+            "unknown keys: groupz": ("[groups.own]", '[groupz.own]\nargs = []\n[groups.own]'),
+            "lists X86_64 twice": ('name = "X86_64.Kdf"', 'name = "X86_64"'),
+            "lists Aarch64, which is not of its target": ('name = "X86_64.Kdf"', 'name = "Aarch64"'),
+            "puts X86_64.Aes above X86_64.Rsa, which it does not list": ('["Ops"]', '["Rsa"]'),
+            "is not TOML": ("[groups.own]", "[groups.own"),
+        }.items():
+            with self.subTest(message):
+                self.assertIn(change[0], X86_64)
+                self.refuses(message, x86_64=X86_64.replace(*change, 1))
+        self.refuses("no such wrappers", portable='[groups.own]\nargs = ["checking"]\n[[translation]]\nname = "Portable"\ntriple = "a"\nargs = ["own"]\n')
+        self.refuses("differ on X86_64.Aes, X86_64.Rsa", copies=COPIES.replace('"X86_64.Aes"', '"X86_64.Rsa"'))
+        self.refuses("gives X86_64.Aes no import of X86_64.Ops", copies=COPIES.replace('imports = ["X86_64.Ops"]', ""))
+        self.refuses("not a file for each target", other="translation = []\n")
+
+    def test_the_repository_s(self):
+        made = {t.name: t for t in manifest.load()}
+        self.assertLessEqual({t.target.lower() for t in made.values() if t.manifest != "shared"}, set(manifest.TARGETS))
+        # Each group's flags stay together, so what is added to it reaches all that name it.
+        files = {path.stem: path.read_text() for path in (ROOT / manifest.DIRECTORY).glob("*.toml")}
+        copies = (ROOT / manifest.COPIES).read_text()
+        root = "--start-from crate::added"
+        for group, above in {"curve25519": {"X86_64", "Aarch64"}}.items():
+            holder = next(stem for stem, text in files.items() if f"[groups.{group}]\n" in text)
+            text = re.sub(rf"(\[groups\.{group}\]\nargs = \[)", rf'\1"{root}", ', files[holder], count=1)
+            self.assertNotEqual(text, files[holder])
+            added = {t.name for t in manifest.resolve(files | {holder: text}, copies) if root in t.args}
+            self.assertLessEqual(above, {name.split(".")[0] for name in added})
+            self.assertEqual(added, {name for name, t in made.items() if self.names(files, t, group)})
+
+    def test_an_edit_retranslates_what_it_changes(self):
+        modules = SourceFileLoader("lean_modules", str(ROOT / "admin/lean-modules")).load_module()
+        path = f"{manifest.DIRECTORY}/x86_64.toml"
+        now, copies = (ROOT / path).read_text(), (ROOT / manifest.COPIES).read_text()
+
+        def changed(then):
+            return modules.retranslated([path], lambda name: (then, now) if name == path else (copies, copies))
+
+        self.assertEqual(changed(f"# A comment.\n{now}"), set())
+        self.assertEqual(changed(now.replace('name = "X86_64.Rsa"\n', 'name = "X86_64.Rsa"\nrecdepth = 1\n')), {"X86_64.Rsa"})
+        self.assertGreater(len(changed(None)), 40)
+
+    @staticmethod
+    def names(files, translation, group):
+        """Whether the translation's file names the group, directly or through another."""
+        tables = {stem: manifest.tomllib.loads(text) for stem, text in files.items()}
+        groups = tables["shared"].get("groups", {}) | tables[translation.manifest].get("groups", {})
+        entry = next(e for e in tables[translation.manifest]["translation"] if e["name"] == translation.name)
+        left, seen = list(entry["args"]), set()
+        while left:
+            word = left.pop()
+            if word in groups and word not in seen:
+                seen.add(word)
+                left += groups[word]["args"]
+        return group in seen
+
+
+class CommandLineTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(contextlib.chdir(self.work))
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("SPEC_TESTS_SERVER", None)
+
+    def refuses(self, *args, status=2, message=""):
+        with self.assertRaisesRegex(Failed, message) as raised:
+            cli.parse(args)
+        self.assertEqual(raised.exception.status, status)
+
+    def test_usage(self):
+        for args in (["external-kernels"], ["key"], ["key", "vg"], ["key", "hol-light"], ["key", "lean", "Rind"], ["hol-light", "riscv"],
+                     ["bytes", "--routine"], ["cosim", "x"], ["vg", "--all"], ["drop-listings", "--all"], ["session"], ["session", "mips"],
+                     ["lean", "--changed="], ["lean", "--changed", "-x"], ["lean", "--reuse-key", "Rind"], ["lean", "--replay"], ["--verdict-dir"]):
+            with self.subTest(args):
+                self.refuses(*args, message="usage: admin/prove")
+        self.refuses("--fast", "lean", message="only to hol-light")
+        self.refuses("--no-verdict-cache", "bytes", message="verdict cache")
+        self.refuses("hol-light", "x86_64", "../x", message="not a proof's name")
+
+    def test_options(self):
+        self.assertEqual(cli.parse(["lean", "--changed"]).changed, "origin/main")
+        self.assertEqual(cli.parse(["lean", "--changed=HEAD~"]).changed, "HEAD~")
+        self.assertEqual(cli.parse(["--fast", "hol-light", "x86_64", "a", "b"]).proofs, ["a", "b"])
+        key = cli.parse(["key", "hol-light", "aarch64"])
+        self.assertEqual((key.key_only, key.arch), (True, "aarch64"))
+        self.assertEqual(cli.parse(["--no-verdict-cache", "lean"]).verdict_dir, "")
+
+    def test_the_caller_s_paths(self):
+        Path("proof.ml").touch()
+        server = Path("server")
+        server.touch()
+        self.assertEqual(cli.parse(["session", "x86_64", "proof.ml"]).file, str(self.work / "proof.ml"))
+        self.refuses("session", "x86_64", "missing.ml", status=1, message="No such file")
+        os.environ["SPEC_TESTS_SERVER"] = "server"
+        self.refuses("spec-tests", status=1, message="executable")
+        server.chmod(0o755)
+        self.assertEqual(cli.parse(["spec-tests"]).spec_server, str(self.work / "server"))
+        self.refuses("lean", message="only spec-tests")
+
+    def test_the_command(self):
+        ran = subprocess.run([ROOT / "admin/prove", "external-kernels"], capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout), (2, ""))
+        self.assertTrue(ran.stderr.startswith("usage: admin/prove"), ran.stderr)
+        uname = self.work / "uname"
+        uname.write_text("#!/bin/sh\necho MINGW64_NT\n")
+        uname.chmod(0o755)
+        ran = subprocess.run([ROOT / "admin/prove", "quotes"], capture_output=True, text=True, env=os.environ | {"PATH": f"{self.work}:{os.environ['PATH']}"})
+        self.assertEqual(ran.returncode, 2)
+        self.assertNotIn("Traceback", ran.stderr)
+
+    def test_a_session_refuses_a_host_dmtcp_fails_on(self):
+        for system, machine in [("Linux", "aarch64"), ("Darwin", "x86_64")]:
+            with patch("platform.system", return_value=system), patch("platform.machine", return_value=machine), \
+                    patch.object(session.host, "hold") as hold, self.assertRaisesRegex(Failed, "x86_64 Linux") as refused:
+                session.main(None)
+            self.assertEqual(refused.exception.status, 2)
+            hold.assert_not_called()
+        with patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="x86_64"), \
+                patch.object(session.host, "hold", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            session.main(None)
+
+    def test_every_check_runs_a_module(self):
+        for name in cli.MODULES:
+            self.assertTrue(callable(cli.check(name).main), name)
+
+    def test_modules_hold_no_other_language(self):
+        # Lean, OCaml and shell belong in files of their own, which their tools read.
+        for path in (ROOT / "admin/prove_lib").iterdir():
+            self.assertIn(path.suffix, (".py", ""), path)
+            self.assertTrue(path.suffix or path.name == "__pycache__", path)
+        self.assertNotIn("<<", (ROOT / "admin/prove").read_text())
+
+
+class LeanSchedulingTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(host, "OUT", self.work))
+        self.enterContext(patch.object(host, "held", {}))
+        self.enterContext(patch.object(lean, "say"))
+        self.enterContext(patch.dict(os.environ))
+        for name in ("LEAN_NUM_THREADS", "RIND_PROVE_BUILD_THREADS"):
+            os.environ.pop(name, None)
+
+    def tearDown(self):
+        for fd in host.held.values():
+            os.close(fd)
+
+    def other_command(self):
+        # Probe with a separate descriptor so an inversion fails immediately
+        # instead of deadlocking.
+        with (self.work / "lake.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def lake_held(self, *args, **options):
+        with self.assertRaises(BlockingIOError):
+            self.other_command()
+
+    def steps(self, warm):
+        """What a scoped build does, in order, where the dependencies are cached or
+        not. Whoever has the slot can take `lake` whenever this run asks for it."""
+        steps, slot = [], []
+
+        def lock_free_slot():
+            if not slot:
+                self.other_command()
+                slot.append(True)
+                steps.append("slot")
+
+        def step(name, status=None):
+            def ran(*args, **options):
+                self.lake_held()
+                steps.append(name)
+                return status
+            return ran
+
+        with patch.object(host, "CACHE", self.work), patch.object(host, "hold_lean_host", side_effect=lock_free_slot), \
+                patch.object(lean.lake, "CACHE", self.work), patch.object(lean.lake, "lean_packages", side_effect=lambda action: steps.append(action)), \
+                patch.object(lean.lake, "status_of", side_effect=step("check", 0 if warm else 3)), \
+                patch.object(lean.lake, "run", side_effect=step("fetch")), patch.object(lean.lake, "build", side_effect=step("build")):
+            lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
+        return steps
+
+    def test_only_cold_dependencies_wait_for_the_slot(self):
+        self.assertEqual(self.steps(warm=True), ["restore", "check", "save", "slot", "build"])
+        self.assertEqual(self.steps(warm=False), ["restore", "check", "slot", "check", "fetch", "fetch", "build", "save", "build"])
+
+    def test_the_release_check_holds_lake(self):
+        def deps():
+            host.hold("lake")
+
+        for modules in ([], ["RindIsa.Rust"]):
+            with self.subTest(modules), patch.object(lean, "run"), patch.object(lean, "translate"), patch.object(lean, "write_vectors"), \
+                    patch.object(lean.lake, "lean_deps", side_effect=deps), patch.object(host, "hold_lean_host") as slot, \
+                    patch.object(lean.isa, "rind_isa", side_effect=self.lake_held) as check, \
+                    patch.object(lean.isa, "drop_code", side_effect=self.lake_held) as drops:
+                proof = lean.Lean(cli.parse(["lean", *modules]))
+                with patch.object(proof, "key"), patch.object(proof, "prove_all", side_effect=lambda *_: self.other_command()) as rest:
+                    proof.prove()
+                check.assert_called_once()
+                self.assertEqual((drops.called, slot.called, rest.called), (bool(modules), bool(modules), not modules))
+
+    def test_vg_holds_lake_only_while_it_builds(self):
+        with patch.object(vg, "run"), patch.object(vg, "DIR", self.work / "vg"), patch("platform.machine", return_value="x86_64"), \
+                patch.object(vg.lake, "build", side_effect=self.lake_held) as build, \
+                patch.object(vg.lake, "olean_audit", side_effect=self.lake_held) as audit, \
+                patch.object(host, "status_of", side_effect=lambda *_: self.other_command()), \
+                patch.object(vg, "check_bytes", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            vg.main(cli.parse(["vg"]))
+        build.assert_called_once()
+        audit.assert_called_once()
+
+    def test_post_build_checks_keep_to_the_build_s_threads(self):
+        proof = lean.Lean(cli.parse(["lean"]))
+        for environment, want in [({}, 4), ({"LEAN_NUM_THREADS": "3"}, 3), ({"LEAN_NUM_THREADS": "3", "RIND_PROVE_BUILD_THREADS": "2"}, 2)]:
+            with self.subTest(environment), patch.dict(os.environ), patch.object(host, "cpus", return_value=64), \
+                    patch.object(host, "memory_gib", return_value=512), patch.object(host, "each") as each, \
+                    patch.object(lean.lean_cache, "libraries", return_value=[]):
+                os.environ.update(environment)
+                proof.post_build_checks()
+                self.assertEqual(each.call_args.args[0], want)
+
+    def test_workers_fit_the_memory_a_run_may_use(self):
+        """Four of each under `sh/memory-cap.sh`'s throttle, less the eighth that
+        `memory-budget --live` reserves and a GiB in use, and one on a hosted runner."""
+        script = 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; numfmt --from=iec --to-unit=Gi "$mem_high"'
+        high = int(subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+
+        def lake_threads(gib):
+            with patch.object(lean.lean_cache.subprocess, "check_output", side_effect=lambda args: gib << 30 if "--live" in args else 64), \
+                    patch.object(lean.lean_cache.subprocess, "run") as lake:
+                lean.lean_cache.lake(["build"], {})
+                return int(lake.call_args.kwargs["env"]["LEAN_NUM_THREADS"])
+
+        def check_slots(gib):
+            with patch.object(host, "each") as each, patch.object(lean.lean_cache, "libraries", return_value=[]):
+                lean.Lean(cli.parse(["lean"])).post_build_checks()
+                return each.call_args.args[0]
+
+        for gib, builds, replays in [(high * 7 // 8 - 1, 4, 4), (13, 2, 1), (4, 1, 1), (0, 1, 1), (512, 4, 4)]:
+            with self.subTest(gib), patch.dict(os.environ), patch.object(host, "cpus", return_value=64), \
+                    patch.object(host, "memory_gib", return_value=gib):
+                for name in ("LEAN_NUM_THREADS", "RIND_PROVE_BUILD_THREADS", "RIND_PROVE_MAX_MEMORY_GIB"):
+                    os.environ.pop(name, None)
+                self.assertEqual((lake_threads(gib), check_slots(gib), replay.workers()), (builds, builds, replays))
+
+    def test_the_replay_warns_only_below_what_one_worker_takes(self):
+        for gib, warned in [(replay.ONE_WORKER - 1, True), (replay.ONE_WORKER, False)]:
+            with self.subTest(gib), patch.object(host, "memory_gib", return_value=gib), patch.object(host, "fresh"), \
+                    patch.object(replay, "replay_fixtures"), patch.object(replay, "replay_graphs"), \
+                    patch.object(replay.lake, "repo_closure"), patch.object(replay, "say") as say:
+                replay.kernel_replay(None)
+                self.assertEqual(say.called, warned)
+
+    def test_a_failed_listing_leaves_nothing_frozen(self):
+        with subprocess.Popen(["sleep", "60"]) as process:
+            self.addCleanup(process.kill)
+            with patch.object(host, "processes", side_effect=OSError("no /proc")), self.assertRaises(OSError):
+                host.stop_tree(process.pid, signal.SIGTERM, {})
+            self.assertEqual(process.wait(10), -signal.SIGTERM)
+
+    def test_a_failing_post_build_check_stops_before_replay(self):
+        proof = lean.Lean(cli.parse(["lean", "Rind"]))
+        proof.checks = ["hol"]
+        failure = Failed("bad aarch64 axiom", 9)
+
+        def check(args):
+            if args[-1].name == "test-hol-axioms-aarch64.lean":
+                raise failure
+
+        with patch.object(lean, "hold_lean_host_after_deps"), patch.object(proof, "build"), patch.object(lean, "run"), \
+                patch.object(host, "jobs_fitting", return_value=2), patch.object(lean.lean_cache, "libraries", return_value=[]), \
+                patch.object(lean.lake, "lean", side_effect=check) as checks, patch.object(lean.replay, "kernel_replay") as replay, \
+                self.assertRaises(Failed) as raised:
+            proof.prove_all([], None)
+        self.assertIs(raised.exception, failure)
+        self.assertEqual(checks.call_count, 2)
+        replay.assert_not_called()
+
+    def test_only_serialize_checks_when_lake_may_repair_an_empty_output(self):
+        proof = lean.Lean(cli.parse(["lean"]))
+        proof.vectors = True
+        (self.work / "lake-manifest.json").write_text('{"name":"proofs","packages":[{"type":"path","dir":"dep","name":"dep"}]}')
+        artifact = self.work / "dep/.lake/build/lib/lean/Dep.olean"
+        artifact.parent.mkdir(parents=True)
+        for content, slots in [(b"built", 5), (b"", 1)]:
+            artifact.write_bytes(content)
+            with patch.object(lean, "PROOFS", self.work), patch.object(host, "jobs_fitting", return_value=5), \
+                    patch.object(host, "each", wraps=host.each) as each, patch.object(lean, "vg_bridges") as vg, \
+                    patch.object(lean.lake, "lean") as checks:
+                proof.post_build_checks()
+                self.assertEqual(each.call_args.args[0], slots)
+                vg.assert_called_once()
+                self.assertCountEqual([call.args[0][-1].name for call in checks.call_args_list],
+                                      ["test-hol-axioms.lean", "test-hol-axioms-aarch64.lean", "SimdVectors.lean"])
+
+
+class LeanTextTests(unittest.TestCase):
+    def test_byte_arrays(self):
+        types = "  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"
+        impl = "  utilByteArrayInst := bytes 3\n  utilByteArrayInst := bytes 4\n}\n"
+        named = "  utilByteArraySigInst := bytes 3\n  utilByteArrayPkInst := bytes 4\n}\n"
+        self.assertEqual(normalize.name_byte_arrays(types, 3 * impl),
+                         ("  utilByteArraySigInst : mid.util.ByteArray Self_Sig\n  utilByteArrayPkInst : mid.util.ByteArray Self_Pk", 3 * named))
+        with self.assertRaisesRegex(Failed, "has 2 Params impls"):
+            normalize.name_byte_arrays(types, 2 * impl)
+        with self.assertRaisesRegex(Failed, "has 1 ByteArray bounds"):
+            normalize.name_byte_arrays(types, 3 * impl.replace("  utilByteArrayInst := bytes 4\n", ""))
+
+    def test_agreement_leaves_the_base(self):
+        text = """import Rind.Portable.FunsExternal
+namespace rind.portable
+
+def a := 1
+
+/-- Loads a key. -/
+def high.agreement.x25519_from_pkcs8
+  := 2
+
+end rind.portable
+"""
+        base, agreement = normalize.split_agreement(text)
+        self.assertNotIn("x25519_from_pkcs8", base)
+        self.assertNotIn("def a", agreement)
+        self.assertIn("import Rind.Portable.Curves.FunsExternal", agreement)
+        for module in (base, agreement):
+            self.assertTrue(module.endswith("\n\nend rind.portable\n"))
+        with self.assertRaisesRegex(Failed, "X25519"):
+            normalize.split_agreement(text.replace("high.agreement", "low"))
+
+    def test_a_copy_of_a_trait_may_only_omit(self):
+        trait = "/-- Trait declaration: [x] -/\nstructure X (Self : Type) where\n  a : Self\n  b : Self → Self\n"
+        impl = "/-- Trait implementation: [x] -/\ndef x : X U8 := {\n  a := 1\n  b := f\n}"
+        for copy, original, same in [
+            (trait.replace("  a : Self\n", ""), trait, True),
+            (trait.replace("a : Self", "a : U8"), trait, False),
+            (trait + "  c : Self\n", trait, False),
+            (impl.replace("  b := f\n", ""), impl, True),
+            (impl.replace("a := 1", "a := ok 1"), impl.replace("a := 1", "a := ok 1"), True),
+            (impl.replace("a := 1", "a := 2"), impl, False),
+            (impl.replace("X U8", "X U16"), impl, False),
+            ("def x := 1", "def x := 2", False),
+        ]:
+            with self.subTest(copy=copy):
+                self.assertIs(bool(normalize.trait_subset(copy, original)), same)
+
+
+if __name__ == "__main__":
+    unittest.main()

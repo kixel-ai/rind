@@ -89,7 +89,7 @@ theorem kwq_lanes (m : List W) (g : Nat) (hg : g < 20) :
 theorem length_R4 (m H : List W) (hH : H.length = 5) (g : Nat) : (R4 m H g).length = 5 :=
   length_compressRounds m H hH _
 
-/-- A group's four Sail rounds are FIPS 180-4's rounds `4g` to `4g+3`. -/
+/-- A group's four ArmPilot rounds are FIPS 180-4's rounds `4g` to `4g+3`. -/
 theorem hash_ok (m H : List W) (hH : H.length = 5) (g : Nat) (hg : g < 20) :
     hashQ (F g) (stateQ m H g) (R4 m H g)[4]! (kwq m g) = stateQ m H (g+1) := by
   obtain ⟨w0, w1, w2, w3⟩ := kwq_lanes m g hg

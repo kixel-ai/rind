@@ -828,7 +828,7 @@ structure Pre (s : S) (norm red : Addr) : Prop where
   hred : red.toNat + 288 ≤ 2 ^ 64
   sep : norm.toNat + 128 ≤ red.toNat ∨ red.toNat + 288 ≤ norm.toNat
   rN : ⟨norm, 128⟩ ∈ s.vg.wr
-  rR : ⟨red, 288⟩ ∈ s.vg.rd ++ s.vg.wr
+  rR : ⟨red, 320⟩ ∈ s.vg.rd ++ s.vg.wr
   limbs : ∀ k < 36, (s.vg.mem.readW (red + BitVec.ofNat 64 (8 * k)) 64).toNat < 3 * 2 ^ 28
 
 /-- The routine's result: `norm`'s 1024 bits are the limbs' value (`val`) modulo `2^1024`; the rest of memory

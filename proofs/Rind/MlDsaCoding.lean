@@ -1,7 +1,7 @@
 module
 public import Rind.MlDsaSpec
 public import Rind.MlKemPacking
-public import Rind.Spec
+public import Rind.Spec.Bytes
 @[expose] public section
 
 /-!

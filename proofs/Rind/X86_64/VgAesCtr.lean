@@ -3,6 +3,11 @@ public import Rind.X86_64.Generated.VgAesCtr
 public import Rind.X86_64.AesKey
 public import Rind.VgAes
 public import VerifiedGarbage.Spec.Ctr.Contract
+
+-- quote: rind/src/low/x86_64/aes.rs|    pub(crate) fn vg_schedule(
+-- quote: rind/src/low/x86_64/aes.rs|scope: impl HwKey {|    pub(crate) fn as_aes_key(
+-- quote: rind/src/low/x86_64/aes_ctr.rs|fn vg_ctr128(
+
 import Rind.AesKw
 import VerifiedGarbage.Proof.AesCtr.Inc
 @[expose] public section
@@ -29,7 +34,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.spec
         }
     }
 
-fn vg_ctr128(key: &HwKey, _: HaveVaesForVgAesCtr, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
+fn vg_ctr128(key: &HwKey, _: HaveVaesForAes, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
     let (schedule, rounds) = key.vg_schedule();
     let mut scratch = Scratch::<272>::new();
     // SAFETY: `schedule` is 240 readable bytes holding the FIPS 197 key
@@ -57,7 +62,7 @@ namespace rind.x86_64
 open rind.x86_64.aes
 
 theorem vg_aes_ctr_vaes_spec (k : low.x86_64.aes.HwKey)
-    (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (ctr : Std.Array U8 16#usize)
+    (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
     (blocks : Slice (Std.Array U8 16#usize)) (key : List VG.Byte)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32)
     (hr : vgCtrRounds k = VG.Spec.Aes.rounds (key.length / 4))
@@ -140,7 +145,7 @@ theorem vgCtrSchedule (alg : Algorithm) (key : List VG.Byte) (hkey : key.length 
 /-- One invocation of the opaque wrapper implements a segment of CTR32. -/
 theorem vgCtr128_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length = 4 * nk alg)
     (k : low.x86_64.aes.HwKey) (hk : HwKeyIs alg (seqNat8ToSeqNat32LE key) k)
-    (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (ctr : Std.Array U8 16#usize)
+    (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
     (t : Nat) (hctr : bvs ctr.val = be128 t) (blocks : Slice (Std.Array U8 16#usize))
     (hw : blocks.length ≤ 2 ^ 32 - t % 2 ^ 32) :
     low.x86_64.aes_ctr.vg_ctr128 k token ctr blocks ⦃ result =>
@@ -223,7 +228,7 @@ private theorem runLength (c : U32) (r : Blocks) :
 /-- The wrap-splitting Rust loop composes calls to the single-run wrapper. -/
 theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length = 4 * nk alg)
     (k : low.x86_64.aes.HwKey) (hk : HwKeyIs alg (seqNat8ToSeqNat32LE key) k)
-    (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (iv : Std.Array U8 16#usize) (blocks : Blocks)
+    (token : low.x86_64.cpu.HaveVaesForAes) (iv : Std.Array U8 16#usize) (blocks : Blocks)
     (hn : 16 * blocks.length < 2 ^ 64) :
     low.x86_64.aes_ctr.vg_ctr32 k token iv blocks ⦃ s =>
       blockBytes s = crypt32 (VG.Spec.Cbc.aes key) (ofBe (bvs iv.val)) (blockBytes blocks) ⦄ := by

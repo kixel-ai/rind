@@ -487,7 +487,10 @@ mod rsa2048_oaep_sha256_encrypt {
 
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<EncryptingKey>) {
-        black_box(key.encrypt(&PLAINTEXT, b"").unwrap());
+        let _ = black_box(
+            key.encrypt(&PLAINTEXT, rind::rsa::OaepLabel::EMPTY)
+                .unwrap(),
+        );
     }
 
     /// verified-garbage's key, after checking rind decrypts what it encrypts.
@@ -499,7 +502,10 @@ mod rsa2048_oaep_sha256_encrypt {
             .encrypt_oaep(&PLAINTEXT, Hash::Sha256, Hash::Sha256, b"")
             .unwrap();
         assert_eq!(
-            private_key.decrypt(&ciphertext, b"").unwrap().as_ref(),
+            private_key
+                .decrypt(&ciphertext, rind::rsa::OaepLabel::EMPTY)
+                .unwrap()
+                .as_ref(),
             PLAINTEXT
         );
         key
@@ -668,7 +674,7 @@ macro_rules! large_oaep {
             }
             #[swole::bench(setup = setup)]
             fn rind(key: &Dit<rind::rsa::EncryptingKey>) {
-                black_box(key.encrypt(&[0; 32], b"").unwrap());
+                let _ = black_box(key.encrypt(&[0; 32], rind::rsa::OaepLabel::EMPTY).unwrap());
             }
         }
     };

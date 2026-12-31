@@ -9,7 +9,17 @@
 pub(crate) fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
     let mut diff = 0u64;
     for i in 0..x.len().max(y.len()) {
-        diff |= x.get(i).copied().unwrap_or(0) ^ y.get(i).copied().unwrap_or(0);
+        diff |= word(x, i) ^ word(y, i);
     }
     crate::low::ct::flag(crate::low::ct::is_zero(diff))
+}
+
+/// The `i`th word of `x`, or zero beyond its length. Apart from the loop, in
+/// which Aeneas cannot translate the `match`.
+#[inline(always)]
+fn word(x: &[u64], i: usize) -> u64 {
+    match x.get(i) {
+        Some(&word) => word,
+        None => 0,
+    }
 }

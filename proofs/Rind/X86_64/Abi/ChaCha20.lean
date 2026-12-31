@@ -4,7 +4,10 @@ public import Rind.X86_64.Generated.ChaCha20Linked
 
 namespace rind.x86_64
 
-axiom sysv_x86_64_call.chacha20 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
+open rind.x86_64.asm
+
+axiom sysv_x86_64_call.chacha20 {α} {c : abi.Invocation S (List VG.Leak) α (Option Rind.X86_64.ChaCha20Ssse3.Label)
+    Rind.X86_64.ChaCha20Ssse3.Run} :
     ChaCha20Linked c → abi.Sound c
 
 end rind.x86_64

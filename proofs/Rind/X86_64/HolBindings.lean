@@ -1,6 +1,6 @@
 module
-public import Rind.Spec
-@[expose] public section
+public import Rind.Spec.Bytes
+public section
 open Aeneas Aeneas.Std
 
 namespace rind.x86_64

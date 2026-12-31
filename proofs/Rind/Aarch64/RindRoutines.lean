@@ -10,15 +10,15 @@ meta import Rind.Aarch64.RindPlacement
 meta import Rind.Aarch64.RindSail
 
 /-!
-# Proven AArch64 routines in Sail
+# Proven AArch64 routines in ArmPilot
 
 Every inline block and every call-free function in rind's AArch64 registry
-uses only instructions refined against Sail. A placement certificate
+uses only instructions refined against ArmPilot. A placement certificate
 (`Layout`) for its image then
-lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`). The
+lifts each model run to ArmPilot (`proven_returned`, `provenBlocks_lifted`). The
 emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
-`.constant` lifts any model constant-time theorem about it to identical Sail
+`.constant` lifts any model constant-time theorem about it to identical ArmPilot
 fetches and data addresses. Functions continue through the RET they end in.
 `pointSelect` takes a placement certificate.
 `VpaesCallsSail` lifts VPAES's callers.
@@ -28,7 +28,7 @@ fetches and data addresses. Functions continue through the RET they end in.
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- Every call-free function uses only instructions refined against Sail. -/
+/-- Every call-free function uses only instructions refined against ArmPilot. -/
 theorem proven_supported : proven.all fun x => !callFree x.prog || supportedCode x.prog := by
   decide +kernel
 
@@ -46,7 +46,7 @@ example : (proven.filter (!callFree ·.prog)).map (·.path) =
 /-- Every registered block is call-free. -/
 theorem provenBlocks_callFree : provenBlocks.all (callFree ·.2) := by decide +kernel
 
-/-- Every registered block uses only instructions refined against Sail. -/
+/-- Every registered block uses only instructions refined against ArmPilot. -/
 theorem provenBlocks_supported : provenBlocks.all (supportedCode ·.2) := by
   decide +kernel
 
@@ -97,8 +97,8 @@ theorem pointSelect (layout : Layout im PointSelect.prog p r) (ret : Ret im r) :
 
 end ArmPilot.Routine
 
-/-! This model proof uses only Lean's logical axioms. The linked Sail
-proofs also use ArmPilot's bit-vector certificates. -/
+/-! This model proof uses only Lean's logical axioms. The proofs for
+linked code also use ArmPilot's bit-vector certificates. -/
 /-- info: 'ArmPilot.Routine.pointSelect_preservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.pointSelect_preservesX30

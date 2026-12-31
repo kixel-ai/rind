@@ -52,9 +52,13 @@ jobs:
 
   # Each benchmark's instruction count under SwoleSim, from `swole` in
   # the flake's `bench` shell, which an agent runs locally to the same count.
-  # The `kixel-metrics` artifact holds the counts.
+  # Keep kixel-metrics on hosted Ubuntu. At d9770c8f9 the Azure Xeon
+  # produced different series labels and 264 of 564 raw counts differed
+  # from hosted run 51984721209. See CONTRIBUTING.md, Benchmark runners.
   instructions:
     needs: guard
+    # Twice the 14m56s in run 51984721209, rounded up.
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -104,26 +108,19 @@ jobs:
           if-no-files-found: error
 
   # Each row reads rind's time relative to the fastest comparable baseline
-  # in the same run, not as a device's: the arm64 runner's Neoverse core is
-  # no phone or board, and it times the armv7 build natively too.
+  # in the same run. Only upstream main may use the async pools.
   #
   # A portable row denies both libraries what the slower path lacks: on
   # aarch64, the crypto extension, the SHA-512 and SHA-3 instructions, and
   # SVE2, as a Raspberry Pi 4 lacks them, and one row only the SHA-512 and
   # SHA-3 instructions and SVE2, as a Cortex-A76 and a Neoverse N1 lack them,
   # so rind runs its 4-way AES-GCM kernels, scalar SHA-512, the hybrid NEON Keccak, and
-  # NEON ChaCha20-Poly1305; on armv7,
-  # the crypto extension, which no ARMv7 core has, and which aws-lc's 32-bit
-  # ARM detection has no variable to deny, so its build fixes its
-  # capabilities to NEON alone with `OPENSSL_STATIC_ARMCAP`; on x86_64, what Sandy Bridge lacks: AVX2,
+  # NEON ChaCha20-Poly1305; on x86_64, what Sandy Bridge lacks: AVX2,
   # BMI1 and BMI2, ADX, the SHA extensions, AVX-512, VAES, and VPCLMULQDQ.
   # One x86_64 row denies only AVX-512 IFMA, so RSA signing, verification and
   # ChaCha20-Poly1305 take the path of CPUs without it, such as Zen 3 and
-  # Intel's client cores, whichever CPU the runner draws; an A/B of either
-  # reads it. Another denies all of
-  # AVX-512 but keeps VAES and VPCLMULQDQ, so the VAES AVX2 path of Zen 3 and
-  # Intel's client cores is timed every run, not only when the native row
-  # draws a CPU without AVX-512.
+  # Intel's client cores. Another denies all of AVX-512 but keeps VAES
+  # and VPCLMULQDQ, so even on the Xeon 6973P-C we time VAES AVX2.
   # The `legacy` job's x86_64 rows run only on a dispatch. Two time mostly
   # AES: one also denies AVX, as Westmere
   # and the Goldmont Atoms lack it, and one AES-NI, PCLMULQDQ, and SSE4.1
@@ -136,8 +133,8 @@ jobs:
   # feature, so these rows leave it out. Each times the benchmarks whose
   # code the denied features change. Its generic row times rind's portable
   # backend, forced by `--cfg rind_portable`, against aws-lc's C without
-  # assembly, which aws-lc-sys's cc builder builds only below opt-level 3 and
-  # its CMake builder, its default without assembly, only at 0.
+  # assembly. aws-lc-sys 0.48 accepts only 0, s or z without assembly.
+  # Use s but override its OPENSSL_SMALL default to retain full tables.
   native:
     needs: guard
     name: &name native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
@@ -147,65 +144,60 @@ jobs:
         include:
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
             portable: true
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
             portable: true
             cpu: no-sha3
             benches: --bench aes_gcm --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha2 --bench sha3 --bench hmac --bench hkdf --bench mlkem --bench xwing --bench mldsa
-          - target: armv7-unknown-linux-gnueabihf
-            runner: ubuntu-24.04-arm
-            personality: linux32
-          - target: armv7-unknown-linux-gnueabihf
-            runner: ubuntu-24.04-arm
-            personality: linux32
-            portable: true
-            cpu: no-crypto
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
-            # An RSA or ChaCha20-Poly1305 A/B on GitHub's runners reads this
-            # row: a runner may draw a CPU with IFMA, so only this row times
-            # the same path every run.
             cpu: no-ifma
             benches: --bench rsa_priv --bench rsa_pub --bench chacha20poly1305 --bench xchacha20poly1305
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-avx512
             benches: --bench aes_gcm --bench mlkem --bench rsa_priv
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-adx
             benches: --bench rsa_priv --bench rsa_pub --bench rsa_gen --bench p256 --bench p384 --bench p521 --bench x25519 --bench ed25519
-    runs-on: ${{ matrix.runner }}
+    runs-on: &timing-runner ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && (matrix.target == 'x86_64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async","azure-x64"]') || matrix.target == 'aarch64-unknown-linux-gnu' && fromJSON('["self-hosted","public-async-arm64"]')) || matrix.runner }}
+    # The longest timing row on Dec 26 took 15m57s (run 51984721209).
+    # Allow twice that for async dispatches. Preserve the six-hour default
+    # for scheduled comparisons with multiple bases and hosted jobs where
+    # apt downloads alone took 28m43s in run 52337034320.
+    timeout-minutes: &timing-timeout ${{ github.event_name != 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && (matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-unknown-linux-gnu') && 32 || 360 }}
     permissions: &permissions
       contents: read
       actions: read
     env: &env
       ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
+    defaults: &timing-defaults
+      run:
+        shell: bash
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Swole builds each reference commit in its own checkout.
           fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+
+      - uses: ./.github/actions/slot-mbx
+
+      - name: Export the native benchmark shell
+        if: runner.environment == 'self-hosted'
+        run: sh/export-dev-shell.sh bench-native
 
       - name: Download the previous scheduled results for this tier
         if: github.event_name == 'schedule'
@@ -214,6 +206,7 @@ jobs:
         run: admin/bench-report previous "$GITHUB_RUN_ID" "$RUNNER_TEMP/previous" "$ARTIFACT"
 
       - name: Install stable toolchain
+        if: runner.environment != 'self-hosted'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
@@ -234,50 +227,40 @@ jobs:
             [ -n "$args" ] || { echo "skip=true" >>"$GITHUB_OUTPUT"; echo "This row times none of: $BENCHES"; }
           fi
           echo "args=$args" >>"$GITHUB_OUTPUT"
-          if [[ $PORTABLE == false && $TARGET != armv7-* ]]; then
+          if [[ $PORTABLE == false ]]; then
             # BoringSSL has its own CPU detection. Only time native builds.
             boring=$(sh/bench-select.sh "${names[*]}" rind-bench-boring)
             echo "boring=$boring" >>"$GITHUB_OUTPUT"
           fi
         env:
-          TARGET: ${{ matrix.target }}
           ROW: ${{ matrix.benches }}
           BENCHES: ${{ inputs.benches }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
 
       # The swole flake.nix pins, which times the rows, built for the runner.
+      - name: Read swole's pin
+        id: swole
+        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
+        run: echo "rev=$(jq -er '.nodes.swole.locked.rev' flake.lock)" >>"$GITHUB_OUTPUT"
       - name: Install swole
-        if: steps.select.outputs.skip != 'true'
-        run: |
-          rev=$(jq -r '.nodes.swole.locked.rev' flake.lock)
-          cargo install --locked --git https://github.com/kixel-ai/swole --rev "$rev" --root "$RUNNER_TEMP/swole" cargo-swole
-          echo "$RUNNER_TEMP/swole/bin" >>"$GITHUB_PATH"
+        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cargo-swole
+          source: --git https://github.com/kixel-ai/swole --rev ${{ steps.swole.outputs.rev }}
 
-      # Hosted hardware can change under the same label. The personality
-      # makes the kernel list the features the target's code sees, such as
-      # the crypto instructions aws-lc-rs uses. Arm kernels call that list
-      # `Features`, and x86 ones `flags`. On an arm64 runner whose CPU lacks
-      # AArch32, `setarch linux32` fails here, failing an armv7 row before it
-      # builds, as qemu's times would mean nothing: see UPSTREAM.md, "Some
-      # GitHub arm64 runners lack AArch32".
+      # Hosted hardware can change under the same label. Arm kernels call the
+      # list of the CPU's features `Features`, and x86 ones `flags`.
       - name: Record the CPU
         if: steps.select.outputs.skip != 'true'
-        shell: bash
         run: |
           model=$(lscpu | sed -n 's/^Model name: *//p' | head -n1)
-          features=$(setarch ${{ matrix.personality }} grep -m1 -E '^(Features|flags)' /proc/cpuinfo | cut -d: -f2)
+          features=$(grep -m1 -E '^(Features|flags)' /proc/cpuinfo | cut -d: -f2)
           echo "CPU: $model; ${{ matrix.target }} features:$features" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install OpenSSL
-        if: steps.select.outputs.skip != 'true' && matrix.target != 'armv7-unknown-linux-gnueabihf'
+        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev libclang-dev cmake
-
-      - name: Install armhf toolchain and OpenSSL
-        if: steps.select.outputs.skip != 'true' && matrix.target == 'armv7-unknown-linux-gnueabihf'
-        run: |
-          sudo dpkg --add-architecture armhf
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf libssl-dev:armhf
 
       # Only rind, the libraries it is measured against, and
       # pyca/verified-garbage, whose code rind takes where it is faster:
@@ -285,12 +268,10 @@ jobs:
       # VG_CPU_FEATURES lists the features verified-garbage may use, so
       # `vg_deny` names those the CPU has, by its names, less those the tier
       # denies; it panics on a feature the CPU lacks, and on one named without
-      # another every CPU with it has, such as ADX without AVX2. On armv7 it
-      # detects no NEON or crypto extension, so those tiers name nothing.
+      # another every CPU with it has, such as ADX without AVX2.
       - name: Run benchmarks
         id: measure
         if: steps.select.outputs.skip != 'true'
-        shell: bash
         run: |
           vg_deny() {
             local flags name flag names allowed=()
@@ -327,11 +308,6 @@ jobs:
                 export OPENSSL_armcap='~0x87c'
                 vg_deny aes sha2 sha3 sve2
                 ;;
-              armv7-*/no-crypto)
-                export RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha1=1 RIND_CPU_DISABLE_sha2=1
-                # See UPSTREAM.md, "aws-lc cannot deny 32-bit ARM features at run time".
-                export CFLAGS_armv7_unknown_linux_gnueabihf='-DOPENSSL_STATIC_ARMCAP -DOPENSSL_STATIC_ARMCAP_NEON'
-                ;;
               # AVX-512 F, DQ, IFMA, CD, BW, and VL in CPUID leaf 7's EBX, and
               # VBMI, VBMI2, VNNI, BITALG, and VPOPCNTDQ in its ECX.
               x86_64-*/no-avx512)
@@ -353,8 +329,8 @@ jobs:
               # neither the dual AVX-512 RSAZ.
               x86_64-*/generic)
                 RUSTFLAGS=$(<sh/portable.rustflags)
-                export AWS_LC_SYS_NO_ASM=1 AWS_LC_SYS_CMAKE_BUILDER=0
-                config=(--config profile.bench.package.aws-lc-sys.opt-level=2)
+                export AWS_LC_SYS_NO_ASM=1 AWS_LC_SYS_SMALL=0 AWS_LC_SYS_CMAKE_BUILDER=0
+                config=(--config 'profile.bench.package.aws-lc-sys.opt-level="s"')
                 # verified-garbage has no portable code: its baseline assembly.
                 export VG_CPU_FEATURES=none
                 ;;
@@ -441,11 +417,6 @@ jobs:
             admin/bench-report pair "$RUNNER_TEMP/previous" "$RUNNER_TEMP/benchmarks" "${cargo[@]}"
           fi
         env:
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
           TARGET: ${{ matrix.target }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           TIER: ${{ matrix.cpu }}
@@ -467,7 +438,6 @@ jobs:
       # where aws-lc-rs and ring offer nothing, the one place it is timed.
       - name: Summarize
         if: steps.select.outputs.skip != 'true'
-        shell: bash
         run: |
           jq -c '.results[] | .ns as $ns | .id | split("/")
                 | {lib: map(select(. == "rind" or . == "aws-lc-rs" or . == "boringssl" or . == "ring" or . == "rustcrypto" or . == "verified-garbage"))[0],
@@ -496,39 +466,39 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-avx
             benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-aes
             benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-ssse3
             benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: generic
-    runs-on: ${{ matrix.runner }}
+    runs-on: *timing-runner
+    timeout-minutes: *timing-timeout
     permissions: *permissions
     env: *env
+    defaults: *timing-defaults
     steps: *steps
 
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous
-  # scheduled run showed too: GitHub draws a different CPU each run, so one
-  # run's gap may be the runner's. Also fail on two paired slowdowns
+  # scheduled run showed too. Concurrent work can skew a single run even
+  # on the same CPU. Also fail on two paired slowdowns
   # against the same commit on one tier. Dispatches are experiments.
   gate:
     needs: native
+    # 27s in run 51984721209. Allow the same setup budget as guard.
+    timeout-minutes: 5
     # A failed sibling must not hide a warning from a tier that uploaded.
     if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-24.04

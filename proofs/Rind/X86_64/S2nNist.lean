@@ -2,8 +2,7 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nNist
-public import Rind.X86_64.Generated.Affine
-public import Rind.X86_64.Generated.Affinex
+public import Rind.X86_64.AffineBridge
 public import Rind.Nist
 import Rind.X86_64.MixAddBridge
 import Rind.X86_64.MixAddSameX
@@ -176,7 +175,7 @@ theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
     (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
 /-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul.ml#L7657 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/p521_jscalarmul.ml#L7657 -/
 @[step]
 theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -187,7 +186,7 @@ theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array 
     (p521Represents_xyz _ _).2 (h P ⟨h1, (p521Represents_xyz _ _).1 h2⟩)
 
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
 @[step]
 theorem p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -437,8 +436,8 @@ theorem p256_point_add_affine_spec (h : Runs) (p1 : Std.Array U64 12#usize) (p2 
   unfold low.x86_64.ecp_nistz256.p256_point_add_affine
   simp only [ho, bind_ok]
   cases o with
-  | none => exact affine_spec_generated p1 p2
-  | some token => exact affinex_spec_generated p1 p2 token
+  | none => exact affine.affine_spec p1 p2
+  | some token => exact affine.affinex_spec p1 p2 token
 
 /-! ### P-384 -/
 

@@ -1,21 +1,22 @@
-# [M] Clean up rind's pre-1.0 public API for safety, footprint, and consistency
+# Clean up rind's pre-1.0 public API for safety, footprint, and consistency
 
 ## Goal
 
-After every child quest merges, verify `rind`'s pre-1.0 public API surface end-to-end: `README.md`, `docs/architecture.md`, `docs/migrating/guide.md`, `docs/platforms.md`, `docs/randomness.md`, `docs/stability.md`, and rustdoc examples match every settled change, zero stale references to removed or renamed items (`hkdf::Okm`, `rsa::PublicKey::new`, `rsa::EncryptingKey::new`, old `&'static Algorithm` APIs on `aead`/`aead::gcm`/`cipher`/`key_wrap`/`digest`/`hmac`/`hkdf`/`pbkdf2`/`ecdsa`, old `aead::Key::open_*` / `agreement::PrivateKey::agree` / `hpke::Recipient::new(&[u8])` / `digest::Context::finish` / `hmac::Context::sign` / raw `&[u8]` context `ml_dsa` signatures, `rsa::KeyPair::prime_bits` outside `legacy`, `__ctgrind` Cargo feature) remain anywhere in the workspace, and `just ci --all`, `admin/prove`, and `quest check` pass cleanly.
+Coordinate `rind`'s pre-1.0 public API cleanup quests (`cargo-features-std-alloc-wasm`, `infallible-typed-seeds-and-remove-kem-message`, `monomorphic-agreement`, `oaep-typed-label-and-must-use`, `rsa-key-floors-and-oid-separation`, and `rsa-public-key-floor-and-pss-any-salt`) in parallel alongside the four monomorphic symmetric/ECDSA quests promoted to `m1/foundations/`.
 
-Non-goals: changing adapter upstream APIs or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
+Non-goals: gating these independent child quests on the promoted `m1/foundations/` quests (the end-to-end closing verification sweep that waits on both sets lives in [verify-pre-1-0-api](/quest/m4/verify-pre-1-0-api.md)), changing adapter upstream APIs, or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 
 ## Plan
 
-Closing verification once all children land:
+All independent children in this directory may run in parallel; only per-quest dependencies serialize individual quests.
 
-- Grep the workspace (`rind/`, kept adapters, `rind-bench/`, `fuzz/`, `proofs/`, `site/`, `quest/`, and root docs) for stale references to the old signatures and removed types, fixing any leftovers.
-- Confirm `docs/architecture.md` and `docs/stability.md`'s pre-1.0 checklist reflect the settled API shape and that `docs/migrating/guide.md` maps every changed item accurately.
-- Run `just ci --all`, `admin/prove`, and `quest check`.
+Moved the `[M]` closing verification sweep and its `## Required` links to [verify-pre-1-0-api](/quest/m4/verify-pre-1-0-api.md) on 2026-12-28 (`/quest-plan` parallel-unblocking audit) because `## Required` on an epic's `README.md` gates every child in its directory under Quest's model.
 
-## Required
+Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ keep this epic unblocked alongside the 6 open PRs (`#3153`, `#3161`, `#3162`, `#3164`, `#3165`, `#3171`), fold `hkdf::Prk::<H>::from_uniform_bytes` into [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) and typed `ecdsa::KeyPair::<S>::from_scalar_and_public_key` into [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md), keep [rsa-public-key-floor-and-pss-any-salt](/quest/m4/api-cleanup/rsa-public-key-floor-and-pss-any-salt.md), and drop `in-place-open-must-use-slice` (`PlaintextSlice<'a>`), `agreement-and-hpke-strict-encodings`, and the X9.62 `legacy::*_x962` half of `ecdsa-strict-encodings-and-typed-scalar` (rejected: re-gating this epic behind `m1/foundations/`; keeping `PlaintextSlice<'a>` or adding 8 `*_x962` legacy helpers across 5 adapters while `crt-and-x962-hybrid.md` already signs `x962Hybrid`).
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - promoted to `m1/foundations/` so `AeadDispatch` and `QuicDispatch` retire in `m1`
-- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - promoted to `m1/foundations/` so `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire in `m1`
+## Related
+
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m4/verify-pre-1-0-api.md) - closing verification sweep waiting on this epic and the promoted `m1/foundations/` monomorphic quests
+- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - promoted to `m1/foundations/` so `DigestDispatch` and `DigestAlgorithm` retire in `m1`
+- [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - promoted to `m1/foundations/` so `HmacDispatch` retires in `m1`
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - promoted to `m1/foundations/` so `EcdsaDispatch` retires directly to monomorphic types without enum-dispatch churn

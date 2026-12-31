@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the word-by-word Sail image obligations in one AArch64 release link.
+"""Check the word-by-word ArmPilot image obligations in one AArch64 release link.
 
 usage: admin/linked-words TOOLS INDEX RLIB LISTING VG OFFSETS DIR
 
@@ -40,6 +40,9 @@ class Function:
             if int(off) in self.relocs:
                 fail(f"duplicate listed relocation at {off}")
             self.relocs[int(off)] = (type_, target)
+            if type_ != CALL26 and target.startswith(ARM):
+                # A function whose address the code loads, by its Rust path.
+                self.statics[target] = target
         else:
             fail(f"unexpected listing entry {kind}")
 

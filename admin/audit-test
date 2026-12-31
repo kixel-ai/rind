@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests admin/audit's proof marks, `unsafe` counts, Cargo.lock guard and
-docs.rs checks.
+"""Tests admin/audit's proof marks, `unsafe` counts, Cargo.lock guard, Sail
+provenance and docs.rs checks.
 
 Usage: admin/audit-test
 """
@@ -8,6 +8,8 @@ Usage: admin/audit-test
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -179,6 +181,79 @@ class BindgenSynGuardTests(unittest.TestCase):
         self.assertEqual(audit.bindgen_syn_errors(audit.load_lock()), [])
 
 
+class SailProvenanceTests(unittest.TestCase):
+    """The offline check of admin/sail/provenance, on copies of the files it reads."""
+
+    FILES = ["admin/import-sail", "admin/sail-snapshot", "admin/sail/Armv9.lean.txt", "admin/sail/provenance"]
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "admin/sail").mkdir(parents=True)
+        for name in self.FILES:
+            shutil.copyfile(ROOT / name, self.root / name)
+
+    def rejects(self, *reasons):
+        (error,) = audit.sail_provenance_errors(self.root)
+        for reason in [*reasons, "Linux AArch64", "admin/sail-snapshot <sail-Linux-aarch64.tar.gz> --write"]:
+            self.assertIn(reason, error)
+
+    def test_the_committed_tree_passes_offline(self):
+        with mock.patch.object(socket, "socket", side_effect=AssertionError("network access")), \
+             mock.patch.object(subprocess, "Popen", side_effect=AssertionError("subprocess")):
+            self.assertEqual(audit.sail_provenance_errors(), [])
+            # And so do the copies alone, with no upstream checkout.
+            self.assertEqual(audit.sail_provenance_errors(self.root), [])
+
+    def test_rejects_any_drift(self):
+        for name, old, new, field in [
+            ("admin/sail-snapshot", "copy_function=shutil.copyfile", "copy_function=shutil.copy2", "recipe SHA256"),
+            ("admin/sail-snapshot", 'REV = "6', 'REV = "7', "Sail, recipe SHA256"),
+            ("admin/import-sail", '"""Prune whole instruction', '"""Prune instruction', "recipe SHA256"),
+            ("admin/import-sail", '    "ld1S": ', '    "ld1s": ', "recipe SHA256"),
+            ("admin/import-sail", 'REV = "3', 'REV = "4', "sail-arm"),
+            ("admin/import-sail", 'INPUTS_SHA256 = "4', 'INPUTS_SHA256 = "5', "inputs SHA256"),
+            ("admin/sail/Armv9.lean.txt", "def ", "def  ", "Armv9.lean.txt SHA256"),
+            ("admin/sail/provenance", "sail-arm 3", "sail-arm 4", "sail-arm"),
+            ("admin/sail/provenance", "Sail 6", "Sail 7", "Sail"),
+            ("admin/sail/provenance", "inputs SHA256 ", "inputs SHA256 0", "inputs SHA256"),
+            ("admin/sail/provenance", "recipe SHA256 ", "recipe SHA256 0", "recipe SHA256"),
+            ("admin/sail/provenance", "txt SHA256 ", "txt SHA256 0", "Armv9.lean.txt SHA256"),
+            ("admin/sail/provenance", "sail-arm ", "\nsail-arm ", "extra or reordered lines"),
+        ]:
+            with self.subTest(name=name, new=new):
+                path = self.root / name
+                text = path.read_text(encoding="utf-8")
+                self.assertIn(old, text)
+                path.write_text(text.replace(old, new, 1), encoding="utf-8")
+                self.rejects(f"is stale ({field})")
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(audit.sail_provenance_errors(self.root), [])
+
+    def test_rejects_a_missing_file(self):
+        for name in self.FILES:
+            with self.subTest(name=name):
+                path = self.root / name
+                data = path.read_bytes()
+                path.unlink()
+                self.rejects("cannot be checked", str(path))
+                path.write_bytes(data)
+
+    def test_check_reports_drift_and_fix_never_rewrites_it(self):
+        page = self.root / "page.md"
+        page.write_text("", encoding="utf-8")
+        with mock.patch.multiple(audit, ALGORITHMS=page, PAGE=page, load_marks=mock.DEFAULT, render=lambda text: text,
+                                 render_algorithms=lambda text, marks: text), \
+             mock.patch.object(audit, "sail_provenance_errors", return_value=["stale provenance"]) as errors:
+            with mock.patch.object(sys, "argv", ["audit", "check"]), self.assertRaisesRegex(SystemExit, "stale provenance"):
+                audit.main()
+            errors.reset_mock()
+            with mock.patch.object(sys, "argv", ["audit", "fix"]):
+                audit.main()
+            errors.assert_not_called()
+
+
 class DocsRsTests(unittest.TestCase):
     CFG = "#![cfg_attr(docsrs, feature(doc_cfg))]\n"
     DOCS = {"docs": {"rs": {"rustdoc-args": ["--cfg", "docsrs"]}}}
@@ -227,7 +302,7 @@ class DocsRsTests(unittest.TestCase):
 
 
 class MarksTests(unittest.TestCase):
-    """The marks verified.toml's entries give cells of ALGORITHMS.md's tables."""
+    """The marks benchmarks/verified/'s entries give cells of ALGORITHMS.md's tables."""
 
     @classmethod
     def setUpClass(cls):
@@ -280,10 +355,10 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(
             self.marks(sha1, rest).cell("HMAC", "aarch64"), "✓ (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · "
         )
-        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "armv7"), "✓ · ")
+        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "portable"), "✓ · ")
 
     def test_an_empty_cell_shares_the_mark_on_its_left(self):
-        table = "| Algorithm | aarch64 | no crypto | armv7 |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
+        table = "| Algorithm | aarch64 | no crypto | portable |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
         head = table.rpartition("\n")[0]
         everywhere, arm = {"operations": ["md5/*"]}, {"operations": ["md5/*"], "arch": "aarch64"}
         self.assertEqual(audit.render_marks(table, self.marks(everywhere)), f"{head}\n| MD5 | ✓ · rind |  |  |")
@@ -293,7 +368,7 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(audit.render_marks(rendered, self.marks(arm)), rendered)
 
     def test_rejects_unknown_rows_and_columns(self):
-        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | armv7 |\n|---|---|\n| MD6 | rind |"]:
+        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | portable |\n|---|---|\n| MD6 | rind |"]:
             with self.subTest(table=table), self.assertRaises(SystemExit):
                 audit.render_marks(table, self.marks())
 

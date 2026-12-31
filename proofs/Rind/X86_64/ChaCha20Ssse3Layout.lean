@@ -3,7 +3,8 @@ public import Rind.X86_64.AsmLayout
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import Rind.BytesLayout
 public import Rind.MemoryBytes
-public import Rind.Spec
+public import Rind.Exec.Rfc8439
+public import Rind.ExecBytes
 @[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.spec Rind.X86_64.ChaCha20Ssse3

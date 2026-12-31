@@ -10,7 +10,7 @@ public import Rind.Aarch64.RindPlacement
 An image that holds the words and relocations `listing` gives a function holds
 the structured program VG's proofs are about, branch by branch. The induction
 covers every program `lower` accepts, so a routine only has to show that its
-listing exists and that Arm's Sail model covers its instructions.
+listing exists and that ArmPilot covers its instructions.
 -/
 
 namespace ArmPilot.Routine.Linked.Emission
@@ -138,7 +138,7 @@ theorem Holds.at (h : Holds (site o) rs i ws) (loaded : LinkedCode im o p) {j : 
 
 /-! ## Straight-line code -/
 
-/-- The word after a block at word `i`, if Arm's Sail model covers each instruction. -/
+/-- The word after a block at word `i`, if ArmPilot covers each instruction. -/
 def span : List Instr → Nat → Option Nat
   | [], i => some i
   | ins :: is, i => match ins with
@@ -254,8 +254,8 @@ def alternative (reg : Reg) : Prog isa → Bool
   | .icall (.blr other) .. => reg == other
   | _ => false
 
-/-- The words after the hot code at `i` and the cold code at `k`, if Arm's
-Sail model covers every instruction and every branch reaches. `placed` proves
+/-- The words after the hot code at `i` and the cold code at `k`, if
+ArmPilot covers every instruction and every branch reaches. `placed` proves
 that `lower` succeeds wherever this does, at a fraction of its cost. -/
 def place : Prog isa → Nat → Nat → Option (Nat × Nat)
   | .block is, i, k => (span is i).map (·, k)
@@ -730,7 +730,7 @@ end ArmPilot.Routine.Linked.Emission
 namespace ArmPilot.Routine
 open VG VG.AArch64
 
-/-- Arm's Sail model covers a program and what it calls, and every branch reaches. -/
+/-- ArmPilot covers a program and what it calls, and every branch reaches. -/
 def placeable (c : Prog isa) : Bool :=
   Linked.Emission.function c && c.calls.all (Linked.Emission.function ·.2)
 

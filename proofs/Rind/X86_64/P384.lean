@@ -151,12 +151,6 @@ theorem be_slice_to_u64x6_spec (s : Slice U8) :
       if s.length = 48 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val else o = none ⦄ := by
   unfold mid.util.big_endian_slice_to_u64x6
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 /-! ## Field elements and points, `mid::p384` -/
 
@@ -736,7 +730,6 @@ theorem as_affine_spec (_h : Runs) (j : mid.p384.JacobianMontPoint) (Q : nist.Po
   rw [hzd, hz] at hzi2 hzi3
   exact affine_decode _ _ _ _ hzi2 hzi3
 
--- COPY-BEGIN agreement
 theorem not_onCurve_zero : ¬ p384OnCurve (some (0, 0)) := by
   simp [p384OnCurve, nist.OnCurve, p384, b384]
 
@@ -804,7 +797,6 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
--- COPY-END agreement
 end P384
 
 end rind.x86_64

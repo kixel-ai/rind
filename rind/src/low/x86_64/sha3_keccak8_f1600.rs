@@ -42,5 +42,60 @@ fn permute(a: &mut [[u64; 25]; 8]) {
 #[repr(C, align(64))]
 struct Lanes([[u64; 8]; 25]);
 
+/// An eight-way sponge stays in permutation order until the caller needs
+/// individual sponges again. The token covers all its subsequent squeezes.
+pub(crate) struct Interleaved {
+    lanes: Lanes,
+    _cpu: HaveAvx512Vl,
+}
+
+impl Interleaved {
+    pub(crate) fn new(a: &[[u64; 25]; 8], n: usize) -> Option<Self> {
+        match HaveAvx512Vl::check() {
+            Some(cpu) if n > 1 => {
+                let mut v = Lanes([[0; 8]; 25]);
+                // SAFETY: `cpu` proves AVX-512 F.
+                unsafe { interleave(&mut v.0, a) };
+                Some(Self {
+                    lanes: v,
+                    _cpu: cpu,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn permute(&mut self) {
+        // SAFETY: self._cpu proves AVX-512 F.
+        unsafe { permute8(&mut self.lanes.0, &CONSTANTS) }
+    }
+
+    /// Write only the rate words of the requested state, leaving all
+    /// eight states in place for the next permutation.
+    #[inline(always)]
+    pub(crate) fn store(&self, j: usize, output: &mut [u8]) {
+        let (words, _) = output.as_chunks_mut::<8>();
+        Self::store_words(words, &self.lanes.0, j);
+    }
+
+    #[inline(always)]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "j < 8 and output holds at most the 25 words of a state"
+    )]
+    fn store_words(words: &mut [[u8; 8]], rows: &[[u64; 8]; 25], j: usize) {
+        for i in 0..words.len() {
+            words[i] = rows[i][j].to_le_bytes();
+        }
+    }
+
+    pub(crate) fn separate(self) -> [[u64; 25]; 8] {
+        let mut states = [[0; 25]; 8];
+        // SAFETY: self._cpu proves AVX-512 F.
+        unsafe { deinterleave(&mut states, &self.lanes.0) };
+        states
+    }
+}
+
 #[cfg(test)]
 mod test;

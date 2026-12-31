@@ -9,6 +9,6 @@ mod differential;
 mod ecdsa;
 mod ed25519;
 mod io;
+mod parity;
 mod rsa;
 mod surfaces;
-mod wycheproof;

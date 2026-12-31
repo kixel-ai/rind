@@ -723,22 +723,22 @@ core = "P256_MONTJMIXADD_ALT_CORRECT"
 shape = "(group_mul p256_group ?0 ?1)"
 type = "(int#int)option"
 lean = "(rind.spec.p256Add {0} {1})"
-why = "HOL Light EC/nistp256.ml defines the group on the curve, whose operations Rind.Spec restates"
-import = "Rind.Spec"
+why = "HOL Light EC/nistp256.ml defines the group on the curve, whose operations Rind.Spec.Nist restates"
+import = "Rind.Spec.Nist"
 
 [[vocab]]
 hol = "represents_p256"
 type = "(int#int)option->num#num#num->bool"
 lean = "(rind.spec.p256Represents {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Rind.Spec"
+import = "Rind.Spec.Nist"
 
 [[vocab]]
 hol = "represents2_p256"
 type = "(int#int)option->num#num->bool"
 lean = "(rind.spec.p256Represents2 {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Rind.Spec"
+import = "Rind.Spec.Nist"
 
 [[axiom]]
 name = "p384_montjdouble_spec_generated"
@@ -757,12 +757,12 @@ theorem = "P384_MONTJADD_ALT_SUBROUTINE_CORRECT"
 core = "P384_MONTJADD_ALT_CORRECT"
 
 [[axiom]]
-name = "p384_montjmixadd_unequal_spec_generated"
+name = "p384_montjmixadd_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
 file = "arm/proofs/p384_montjmixadd_alt.ml"
-theorem = "P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
-core = "P384_MONTJMIXADD_ALT_CORRECT"
+theorem = "P384_MONTJMIXADD_ALT_STRONG_SUBROUTINE_LEMMA"
+core = "P384_MONTJMIXADD_ALT_STRONG_CORRECT"
 
 [[vocab]]
 shape = "(group_mul p384_group ?0 ?1)"
@@ -952,39 +952,39 @@ why = "membership in a set defined by its characteristic predicate"
 shape = "(group_carrier p256_group)"
 type = "(int#int)option->bool"
 lean = "rind.spec.p256OnCurve"
-why = "`P256_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_256` with P-256's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec.lean` transliterates"
+why = "`P256_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_256` with P-256's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec/Nist.lean` transliterates"
 
 [[vocab]]
 shape = "(group_carrier p384_group)"
 type = "(int#int)option->bool"
 lean = "rind.spec.p384OnCurve"
 import = "Rind.Nist"
-why = "`P384_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_384` with P-384's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec.lean` transliterates"
+why = "`P384_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_384` with P-384's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec/Nist.lean` transliterates"
 
 [[vocab]]
 shape = "(group_pow p256_group ?0 ?1)"
 type = "(int#int)option"
 lean = "(rind.spec.p256Pow {0} {1})"
-why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p256_group`, which `P256_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
+why = "`nist.pow` in `Rind/Spec/Nist.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p256_group`, which `P256_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
 
 [[vocab]]
 shape = "(group_pow p384_group ?0 ?1)"
 type = "(int#int)option"
 lean = "(rind.spec.p384Pow {0} {1})"
 import = "Rind.Nist"
-why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p384_group`, which `P384_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
+why = "`nist.pow` in `Rind/Spec/Nist.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p384_group`, which `P384_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
 
 [[vocab]]
 hol = "affinepoint_p256"
 type = "num#num->(int#int)option->bool"
 lean = "(rind.spec.p256Affine {0} {1})"
-why = "`p256Affine` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: the point is `SOME` of the coordinates reduced mod p_256 (`modular_decode`)"
+why = "`p256Affine` in `Rind/Spec/Nist.lean` transliterates p256_scalarmul_alt.ml's definition: the point is `SOME` of the coordinates reduced mod p_256 (`modular_decode`)"
 
 [[vocab]]
 hol = "affinepointz_p256"
 type = "num#num->(int#int)option->bool"
 lean = "(rind.spec.p256AffineZ {0} {1})"
-why = "`p256AffineZ` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: (0, 0) is the point at infinity, and otherwise as `affinepoint_p256`"
+why = "`p256AffineZ` in `Rind/Spec/Nist.lean` transliterates p256_scalarmul_alt.ml's definition: (0, 0) is the point at infinity, and otherwise as `affinepoint_p256`"
 
 [[vocab]]
 hol = "ntt_zetas_layer01234"

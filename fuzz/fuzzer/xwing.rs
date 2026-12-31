@@ -17,7 +17,7 @@ use crate::edit;
 pub(super) fn check(input: ([u8; 32], [u8; 64], edit::Edit, Vec<u8>)) {
     let (seed, randomness, edit, key) = input;
 
-    let ours = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
+    let ours = DecapsulationKey::<XWing>::from_seed(&seed);
     let theirs = x_wing::DecapsulationKey::from(seed);
     assert_eq!(ours.to_seed().unwrap().as_ref(), seed);
     let theirs_public = theirs.encapsulation_key();

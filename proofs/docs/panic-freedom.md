@@ -1,4 +1,4 @@
-### Panic freedom
+# Panic freedom
 
 `Rind/PanicFree.lean` defines `PanicFree m`, that `m` ends in no Aeneas
 failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
@@ -15,19 +15,18 @@ stated within that constructor's post, for every key it returns.
 
 - every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
-- x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
+- x86_64 and aarch64 share `EcdsaPanicFree.lean` for P-256,
   P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
   SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
   loading from a scalar and public key, PKCS#8 or SEC 1 covers
   `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
   ECDSA verification under a key returned by `PublicKey::new` covers
   fixed and DER signatures with SHA-256, SHA-384 or SHA-512 on every
-  curve. The armv7 P-384 agreement uses the scalar
-  bound established by key loading. Its SHA-2 messages also fit a
-  32-bit slice, as do the other armv7 curves' and RSA's;
-- x86_64, armv7 and portable cover RSA public keys from PKCS#1, SPKI and
+  curve;
+- x86_64 and portable cover RSA public keys from PKCS#1, SPKI and
   components, PKCS#1 v1.5 and PSS verification with SHA-256, SHA-384 or
-  SHA-512, PSS with any salt length and each `verify::legacy` algorithm.
+  SHA-512, PSS with any salt length or the one given to a `pss_sha*`
+  algorithm, and each `verify::legacy` algorithm.
   The verification theorems take a loaded key. On x86_64 and portable,
   the SHA-256 theorems also start at the PKCS#1 and SPKI parsers;
 - x86_64, aarch64, portable and MCU cover AES-KW and KWP unwrapping in
@@ -58,25 +57,24 @@ stated within that constructor's post, for every key it returns.
   encapsulation key parsing and decapsulation over portable ML-KEM-768.
   `Rind/Portable/GcmPanicFree.lean`, which `admin/prove` copies to
   `Rind/Mcu/`, covers AES-GCM and GCM opening on 64-bit and 32-bit targets;
-- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
-  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
-  and the shared `RsaDispatch.lean`;
 - 32-bit microcontrollers, in `Rind/Mcu/PanicFree.lean`: ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening over the 26-bit Poly1305.
 
 The following proofs also cover the outer key encodings and dispatch.
 
 - `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
-  aarch64, armv7, both portable limb widths and microcontrollers. On the last
-  three, `Ed25519.lean` also covers public key parsing and verification.
-  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but microcontrollers.
-  Portable also covers X25519 agreement and X-Wing ciphertext parsing.
-- On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
+  aarch64, both portable limb widths and microcontrollers. On the last
+  two, `Ed25519.lean` also covers public key parsing and verification.
+  `X25519Agreement.lean` covers scalar and PKCS#8 loading on x86_64, aarch64,
+  and the portable backend on 64-bit limbs, where it also covers X25519
+  agreement and X-Wing ciphertext parsing.
+- On x86_64 and aarch64, `OaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
-  of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
+  of `OaepApi.lean`. The message and ciphertext are arbitrary.
+  `OaepApi.lean` gives `max_message_len` itself, for any loaded key.
 - `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
-  every curve and digest pairing on x86_64, aarch64 and armv7.
-  `HpkeSetup.lean` covers agreement SPKI on x86_64, aarch64 and armv7.
+  every curve and digest pairing on x86_64 and aarch64.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
   `EcdsaDispatch.lean` and `HpkeSetup.lean`, respectively.

@@ -32,13 +32,15 @@ FAMILIES = {
     "PointSelect": ("P-521 comb select", ["bignum_point_select::bignum_aff_point_select_p521_neon"]),
     "MlDsa": ("ML-DSA multiply-accumulates",
               [f"mldsa_pointwise_acc_l{rows}::mldsa_pointwise_acc_l{rows}" for rows in (4, 5, 7)]),
-    "MixAdd": ("P-256 and P-384 mixed additions", [f"{curve}_montjmixadd::{curve}_montjmixadd" for curve in ("p256", "p384")]),
+    "MixAdd": ("P-256 mixed addition", ["p256_montjmixadd::p256_montjmixadd"]),
     "Compare": ("16-byte comparison", ["cpu::ct_compare_16"]),
     "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
     "AesGcmShort": ("one-pass AES-GCM", [f"aes_gcm_short::aes{bits}_gcm_short_{direction}"
                                           for bits in (128, 192, 256) for direction in ("seal", "open")]),
+    "ChaCha20Poly1305": ("aws-lc's NEON ChaCha20-Poly1305",
+                         ["chacha20poly1305::chacha20_poly1305_seal", "chacha20poly1305::chacha20_poly1305_open"]),
     "Vpaes": ("AES on NEON alone", [f"vpaes_armv8::vpaes_{name}" for name in (
         "set_encrypt_key", "set_decrypt_key", "encrypt", "decrypt", "ctr32_encrypt_blocks", "cbc_encrypt")]),
     **{family: (title, [f"vg::vg_{name}::vg_{name}" for name in names]) for family, title, names in [
@@ -47,8 +49,9 @@ FAMILIES = {
         ("VgChaCha20", "ChaCha20 and ChaCha20-Poly1305", [
             "chacha20_init", "chacha20_apply_neon", "chacha20_apply_sve2", "chacha20_poly1305_seal_neon",
             "chacha20_poly1305_open_neon", "chacha20_poly1305_seal_sve2", "chacha20_poly1305_open_sve2"]),
-        ("VgCurves", "P-256 and P-384", ["ec_p256_public_key", "ecdh_p256", "ecdsa_p256_verify",
-                                         "ec_p384_public_key", "ecdsa_p384_verify"]),
+        ("VgCurves", "P-384", ["ec_p384_public_key", "ecdsa_p384_verify"]),
+        ("VgMlKem", "ML-KEM-768 key check and encapsulation", ["mlkem768_check_ek"] + [
+            f"mlkem768_encaps_{h}x2_sha3_keccak_sha3" for h in ("", "h_")]),
     ]},
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.
@@ -58,7 +61,7 @@ OTHERS = {
 }
 # Statics that several routines of one family read, so the family defines each once.
 # VPAES's code masks an address in its table, so its proofs need the alignment.
-SHARED = {"vpaes_armv8::VPAES_CONSTS"}
+SHARED = {"vpaes_armv8::VPAES_CONSTS", "chacha20poly1305::CHACHA20_CONSTS"}
 VG = re.compile(r"vg::(\w+)::\1")
 PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
 
@@ -70,7 +73,7 @@ def fail(message):
 def rust(module):
     """The source of the Rust module at a path such as `rind::low`."""
     path = ROOT / "rind/src" / module.removeprefix("rind::").replace("::", "/")
-    return (path / "mod.rs" if path.is_dir() else path.with_suffix(".rs")).read_text()
+    return (path / "mod.rs" if (path / "mod.rs").is_file() else path.with_suffix(".rs")).read_text()
 
 
 def alignment(path):
@@ -166,6 +169,11 @@ def callees(name, routines):
     return out
 
 
+def body_name(name):
+    """What a caller's `callees` names a routine's pieces by: a family's own routine is a whole `Code`."""
+    return lean_name(name) + ".body" * any(name in names for _, names in FAMILIES.values())
+
+
 def pieces(name, words, relocs):
     """Split the words where the linker fills some in. Refuse anything but a whole address load or a plain BL."""
     out, run, i = [], [], 0
@@ -233,7 +241,7 @@ def definition(name, routines):
     text = [f"/-- `{ARM}{name}`, {len(words)} words. -/", f"def {lean} : Code where",
             "  body := [", body(name, routines[name])]
     if called:
-        items = [f'("{label(ARM + callee)}", {lean_name(callee)})' for callee in called]
+        items = [f'("{label(ARM + callee)}", {body_name(callee)})' for callee in called]
         text.append("  callees := [\n    " + ",\n    ".join(items) + "]")
     if inline:
         text.append("  inline := true")
@@ -254,10 +262,15 @@ def render(family, routines):
     called = list(dict.fromkeys(callee for name in names for callee in callees(name, routines)))
     if both := set(called) & set(names):
         fail(f"{family}: {both} call and are called")
+    # Another family's routine that this one calls is imported, with everything that family defines.
+    imports = [other for other, (_, theirs) in FAMILIES.items() if other != family and set(called) & set(theirs)]
+    held = {name for other in imports for own in FAMILIES[other][1] for name in [own, *callees(own, routines)]}
+    called = [name for name in called if name not in held]
     parts = [f"/-- `{ARM}{name}`, {len(routines[name][0])} words. -/\ndef {lean_name(name)} : List Piece := [\n"
              + body(name, routines[name]) for name in called]
-    shared = {static for name in [*called, *names] for static in routines[name][2]
-              if "::vg::" in static[1] or static[1].removeprefix(ARM) in SHARED}
+    tables = lambda names: {static for name in names for static in routines[name][2]
+                            if "::vg::" in static[1] or static[1].removeprefix(ARM) in SHARED}
+    shared = tables([*called, *names]) - tables(held)
     if len({symbol for symbol, _, _ in shared}) != len(shared):
         fail(f"{family}: two routines read different bytes of one static")
     parts += [table(symbol, path, data) if "::vg::" in path else
@@ -268,9 +281,11 @@ def render(family, routines):
     # A few routines are longer than Lean's elaborator takes by default.
     deep = max(len(routines[name][0]) for name in [*called, *names]) > 4096
     options = "set_option maxRecDepth 65536\n\n" if deep else ""
+    imported = "\n".join(f"public import Rind.Aarch64.{name}" for name in (
+        [f"Release.{other}" for other in imports] or ["Aapcs64"]))
     return f"""module
 -- Generated by admin/aarch64-words from rind's release build.
-public import Rind.Aarch64.Aapcs64
+{imported}
 @[expose] public section
 
 /-! The release build's {title}. `admin/prove lean` compares this file with the build's own objects. -/

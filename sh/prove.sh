@@ -25,7 +25,7 @@ preflight() (
     python3 admin/lean-modules
     out=$(mktemp -d "${TMPDIR:-/tmp}/rind-quotes.XXXXXXXX")
     trap 'rm -rf "$out"' EXIT
-    admin/check-hand-model-quotes "$out"
+    admin/proof-quotes hand-models
     admin/proof-quotes check
 )
 if [[ ${RIND_PROVE_NO_PREFLIGHT:-} != 1 ]]; then
@@ -34,4 +34,7 @@ fi
 # Only the `vg` shell has the tools `admin/prove vg` needs, such as llvm-mc.
 shell=prove
 if [[ $mode == vg ]]; then shell=vg; fi
+# The run keeps its gate slot while it waits for a Lean slot. It has to: admission
+# charges the memory cap of the scope the run is in, which is the one this gate
+# creates and `cap_gate_scope` lowers.
 exec quest gate --timeout 12h sh/subshell.sh "$shell" -- admin/prove "$@"

@@ -22,7 +22,7 @@ impl PublicKey {
     /// Parses a public key from its 32 bytes, refusing one off the curve or
     /// of small order, which verifies signatures nobody made.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        Ed25519VerifyingKey::from_bytes(bytes).map(Self)
+        Ok(Self(Ed25519VerifyingKey::from_bytes(bytes)?))
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names
@@ -56,6 +56,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// An Ed25519 signature: 64 bytes.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature([u8; 64]);
 
@@ -76,6 +77,13 @@ pub struct Seed([u8; 32]);
 
 impl AsRef<[u8]> for Seed {
     fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Seed {
+    /// Returns the seed's fixed-size bytes.
+    pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 }
@@ -118,16 +126,26 @@ impl KeyPair {
     ///
     /// Prefer [`Self::from_seed_and_public_key`] when the public key is at
     /// hand, which checks it.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
-        Ok(Self::new(Ed25519SigningKey::from_bytes(seed)?))
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        Self::new(Ed25519SigningKey::from_seed(seed))
     }
 
     /// Loads a 32-byte seed, refused unless `public_key` is its public key.
     ///
-    /// This suits a JWK's `d` and `x`.
-    pub fn from_seed_and_public_key(seed: &[u8], public_key: &[u8]) -> Result<Self, Error> {
-        let pair = Self::new(Ed25519SigningKey::from_bytes(seed)?);
-        match pair.public.as_ref() == public_key {
+    /// This suits a JWK's `d` and `x`. Swapping them is a type error.
+    ///
+    /// ```compile_fail
+    /// use rind::ed25519::KeyPair;
+    /// let seed = &[7; 32];
+    /// let key = KeyPair::from_seed(seed);
+    /// KeyPair::from_seed_and_public_key(key.public_key(), seed).unwrap();
+    /// ```
+    pub fn from_seed_and_public_key(
+        seed: &[u8; 32],
+        public_key: &PublicKey,
+    ) -> Result<Self, Error> {
+        let pair = Self::from_seed(seed);
+        match pair.public.as_ref() == public_key.as_ref() {
             true => Ok(pair),
             false => Err(KeyFormatError::MismatchedPublicKey.into()),
         }
@@ -144,6 +162,7 @@ impl KeyPair {
     }
 
     /// Signs `message`.
+    #[must_use = "use the signature"]
     pub fn sign(&self, message: &[u8]) -> Signature {
         Signature(self.key.sign(message))
     }

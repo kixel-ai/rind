@@ -1,7 +1,7 @@
 module
-public import Rind.Mcu.RsaDispatch
+public import Rind.Mcu.RsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.mcu.rsa
 
 /-!
 # RSA verification on 32-bit microcontrollers

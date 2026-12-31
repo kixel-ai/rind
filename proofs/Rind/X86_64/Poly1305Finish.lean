@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Poly1305Scalar
-public import Rind.Armv7.HaclPoly1305Buffer
+public import Rind.Poly1305Buffer
 @[expose] public section
 
 /-! The scalar one-shot proof always finishes on a block boundary. Unbounded
@@ -11,14 +11,14 @@ open rind.spec Aeneas Aeneas.Std Result
 namespace rind.x86_64.poly_simd
 open rind.x86_64.chacha20 poly_scalar
 open low.generic.poly1305 (Poly1305)
-open rind.armv7.hacl (accumulate accumulate_block mac_after_blocks)
+open rind.hacl.poly1305 (accumulate accumulate_block mac_after_blocks)
 open rind.spec.poly1305 (leNum)
 
 theorem aligned (r : Nat) (pre : List (BitVec 8)) (hl : pre.length % 16 = 0) :
     accumulate r 0 pre = poly1305.padBlocks r 0 pre := by
   have h := poly1305.fold_padBlocks r pre (pre.length/16) (by omega) (pre.length/16) le_rfl
   rw [List.take_of_length_le (by omega)] at h
-  unfold accumulate rind.armv7.hacl.blocks
+  unfold accumulate rind.hacl.poly1305.blocks
   rw [List.foldl_map,show (pre.length + 15)/16 = pre.length/16 by omega]
   exact h
 

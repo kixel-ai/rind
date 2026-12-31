@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { type Build, buildMarkdown, buildTable, escapeCell, proofMark, report } from "./benchmarks";
+import { type Build, buildMarkdown, buildTable, escapeCell, proofHref, proofId, proofMark, report, tierMarkdown, tiers } from "./benchmarks";
+
+test("CPU tiers explain which features the benchmarks disable", () => {
+	expect(tierMarkdown).toContain("no AVX-512");
+	expect(tierMarkdown).toContain("no SHA-3");
+	expect(tierMarkdown.includes("--cfg rind_portable")).toBe(tiers.columns.some((t) => t.tier === "portable"));
+	expect(tierMarkdown).not.toContain("The run below");
+});
 
 const common = {
 	date: "2026-12-01",
@@ -56,4 +63,19 @@ test("each proof has a mark, and a note unless full", () => {
 		expect(v.note === undefined).toBe(v.status === "full");
 	}
 	expect(Object.values(report.marks).map((m) => m.glyph)).toEqual(["✓", "?", "◐"]);
+});
+
+test("benchmark marks link to audits, coverage anchors or upstream proofs", () => {
+	for (const [index, proof] of report.verified.entries()) {
+		if (proof.library !== "rind") {
+			expect(proof.id).toBeUndefined();
+			expect(() => proofId(index)).toThrow();
+			expect(proofHref(index)).toBe(proof.link);
+			continue;
+		}
+		expect(proofId(index)).toBe(proof.id);
+		expect(proofId(index)).not.toMatch(/^proof-\d+$/);
+		const audit = report.audits.find((a) => a.index === index);
+		expect(proofHref(index)).toBe(audit ? `/verified/${audit.slug}` : `/verified#${proof.id}`);
+	}
 });

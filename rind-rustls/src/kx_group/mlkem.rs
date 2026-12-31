@@ -132,8 +132,7 @@ const INVALID_KEY_SHARE: Error = Error::PeerMisbehaved(PeerMisbehaved::InvalidKe
 mod tests {
     use std::{format, vec};
 
-    use crabgrind::memcheck::{self, MemState};
-    use crabgrind::valgrind::{self, RunningMode};
+    use rind::__ctgrind::{RunningMode, make_mem_defined, running_on_valgrind};
     use rustls::ProtocolVersion;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -145,8 +144,8 @@ mod tests {
     /// test may compare it: these tests check agreement, which a handshake
     /// never branches on.
     fn public(value: &[u8]) {
-        if let RunningMode::Valgrind = valgrind::running_mode() {
-            memcheck::mark_memory(value.as_ptr().cast(), value.len(), MemState::Defined).unwrap();
+        if let RunningMode::Valgrind = running_on_valgrind() {
+            make_mem_defined(value.as_ptr().cast(), value.len()).unwrap();
         }
     }
 

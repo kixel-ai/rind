@@ -4,10 +4,7 @@ use core::fmt;
 
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, Type, pkix};
-use crate::high::ed25519::Ed25519SigningKey;
-#[cfg(feature = "ml-dsa")]
-use crate::high::pkcs8;
-use crate::high::spki;
+use crate::high::{pkcs8, spki};
 use crate::low;
 #[cfg(feature = "ml-dsa")]
 use crate::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
@@ -217,9 +214,13 @@ fn rsa_public_key_components() {
     let parsed = pkix::RSAPublicKey::from_bytes(der.as_ref()).unwrap();
     let n = parsed.modulus.as_ref().strip_prefix(&[0]).unwrap();
     let e = parsed.publicExponent.as_ref();
+    assert_eq!(der.modulus(), n);
+    assert_eq!(der.exponent(), e);
     let key = PublicKeyComponents { n, e };
     let public_key = PublicKey::from_components(&key).unwrap();
     assert_eq!(public_key.as_ref(), der.as_ref());
+    assert_eq!(public_key.modulus(), n);
+    assert_eq!(public_key.exponent(), e);
     for algorithm in [&verify::PKCS1_SHA256, &verify::legacy::PKCS1_1024_SHA256] {
         public_key.verify(algorithm, b"message", signature).unwrap();
         assert_eq!(
@@ -255,6 +256,28 @@ fn rsa_public_key_components() {
     for (n, e, expected) in malformed {
         let key = PublicKeyComponents { n, e };
         assert_eq!(rejected(PublicKey::from_components(&key)), expected);
+    }
+}
+
+#[test]
+fn rsa_public_key_component_shapes() {
+    use crate::rsa::{PublicKey, PublicKeyComponents};
+
+    for (len, top) in [(128, 1), (128, 0x80), (256, 0x7f), (1024, 1)] {
+        let mut n = vec![0; len];
+        n[0] = top;
+        n[len - 1] = 1;
+        for e in [
+            &[3][..],
+            &[1, 0, 1][..],
+            &[0x80, 0, 0, 1][..],
+            &[1, 0, 0, 0, 1][..],
+        ] {
+            let key =
+                PublicKey::from_components(&PublicKeyComponents { n: n.as_slice(), e }).unwrap();
+            assert_eq!(key.modulus(), &n);
+            assert_eq!(key.exponent(), e);
+        }
     }
 }
 
@@ -374,10 +397,6 @@ fn ml_dsa_encodings() {
                 None,
             );
             assert_eq!(rejected(load(&der)), KeyFormatError::WrongLength.into());
-            assert_eq!(
-                rejected(KeyPair::<P>::from_seed(bad)),
-                KeyFormatError::WrongLength.into()
-            );
         }
         let der = ml_dsa_pkcs8(
             oid,
@@ -416,10 +435,12 @@ fn ml_dsa_encodings() {
             rejected(PublicKey::<P>::from_spki(other_spki)),
             KeyFormatError::MismatchedSpkiAlgorithm.into()
         );
-        let signature = pair.sign(b"", b"message").unwrap();
-        parsed.verify(b"", b"message", signature.as_ref()).unwrap();
+        let signature = pair.sign(ml_dsa::Context::EMPTY, b"message").unwrap();
+        parsed
+            .verify(ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+            .unwrap();
         assert_eq!(
-            parsed.verify(b"", b"other", signature.as_ref()),
+            parsed.verify(ml_dsa::Context::EMPTY, b"other", signature.as_ref()),
             Err(Error::BadSignature)
         );
     }
@@ -437,27 +458,35 @@ fn ed25519_seed_and_public_key() {
     use crate::ed25519::KeyPair;
 
     let seed = [7u8; 32];
-    let public = Ed25519SigningKey::from_bytes(&seed)
-        .unwrap()
-        .public_key()
-        .as_bytes();
-    let pair = KeyPair::from_seed_and_public_key(&seed, &public).unwrap();
+    let key = KeyPair::from_seed(&seed);
+    let public = key.public_key();
+    let pair = KeyPair::from_seed_and_public_key(&seed, public).unwrap();
     let encoded = pair.public_key();
-    assert_eq!(encoded.as_ref(), public);
+    assert_eq!(encoded.as_ref(), public.as_ref());
     let signature = pair.sign(b"message");
     assert_eq!(signature.as_ref().len(), 64);
     encoded.verify(b"message", signature.as_ref()).unwrap();
 
     let other = KeyPair::generate().unwrap();
-    for public in [other.public_key().as_ref(), &public[..31]] {
+    assert_eq!(
+        rejected(KeyPair::from_seed_and_public_key(&seed, other.public_key())),
+        KeyFormatError::MismatchedPublicKey.into()
+    );
+}
+
+#[test]
+fn ed25519_pkcs8_rejects_wrong_seed_lengths() {
+    for len in [0, 31, 33] {
+        let mut inner = [0; 35];
+        let used = asn1::OctetString::new(&[0; 33][..len])
+            .encode(&mut inner, 0)
+            .unwrap();
+        let mut out = [0; 49];
+        let der = pkcs8::Key::construct(&inner[..used], None, asn1::oid::id_ed25519.clone(), None)
+            .encode(&mut out)
+            .unwrap();
         assert_eq!(
-            rejected(KeyPair::from_seed_and_public_key(&seed, public)),
-            KeyFormatError::MismatchedPublicKey.into()
-        );
-    }
-    for seed in [&seed[..31], &[seed.as_slice(), &[0]].concat()] {
-        assert_eq!(
-            rejected(KeyPair::from_seed_and_public_key(seed, &public)),
+            rejected(ed25519::KeyPair::from_pkcs8(der)),
             KeyFormatError::WrongLength.into()
         );
     }
@@ -471,7 +500,7 @@ fn ed25519_seed_loads_alone() {
     // encodings.
     let pair = KeyPair::generate().unwrap();
     let seed = pair.to_seed();
-    let reloaded = KeyPair::from_seed(seed.as_ref()).unwrap();
+    let reloaded = KeyPair::from_seed(seed.as_bytes());
     assert_eq!(reloaded.public_key().as_ref(), pair.public_key().as_ref());
     assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
 
@@ -484,13 +513,6 @@ fn ed25519_seed_loads_alone() {
     );
     let reloaded = KeyPair::from_pkcs8(v1.as_ref()).unwrap();
     assert_eq!(reloaded.public_key().as_ref(), pair.public_key().as_ref());
-
-    for seed in [&[0; 31][..], &[0; 33]] {
-        assert_eq!(
-            rejected(KeyPair::from_seed(seed)),
-            KeyFormatError::WrongLength.into()
-        );
-    }
 }
 
 #[test]

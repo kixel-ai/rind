@@ -46,7 +46,12 @@
 //!   program never uses.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
-//! Every other algorithm is linked only if the program names it.
+//! Runtime dispatch can link algorithms the caller never selects. An
+//! X25519 exchange through [`agreement`] can link all four curves, and
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing, with all three of
+//! its AEADs. An RSA-OAEP key links OAEP with every hash, and [`rsa`] signing
+//! or verifying with an algorithm chosen at run time links every padding and
+//! hash.
 //!
 //! # What to expect
 //!
@@ -124,6 +129,15 @@ extern crate std;
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
 mod low;
+
+/// Valgrind client requests used by the workspace's test suites.
+#[doc(hidden)]
+pub mod __ctgrind {
+    pub use crate::low::ctgrind::{
+        MemState, RequestError, RunningMode, get_vbits, make_mem_defined, make_mem_undefined,
+        mark_memory, running_on_valgrind,
+    };
+}
 
 /// Mid-level APIs.
 ///
@@ -258,8 +272,8 @@ pub mod agreement {
 /// ```
 pub mod kem {
     pub use crate::high::kem::{
-        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message,
-        MlKem, MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
+        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem,
+        MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
     };
 }
 
@@ -290,7 +304,7 @@ pub mod kem {
 /// let mut message = b"hello".to_vec();
 /// sender.seal_in_place_append_tag(b"header", &mut message)?;
 ///
-/// let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"info")?;
+/// let mut recipient = Recipient::new(suite, &private_key, &enc, b"info")?;
 /// let plaintext = recipient.open_in_place(b"header", &mut message)?;
 /// assert_eq!(plaintext, b"hello");
 ///
@@ -350,10 +364,10 @@ pub mod hpke {
 /// // The sender parses the public key for the same algorithm, and encrypts
 /// // a message to it.
 /// let encrypting_key = EncryptingKey::from_spki(&OAEP_SHA256, public_key.as_ref())?;
-/// let ciphertext = encrypting_key.encrypt(b"hello", b"")?;
+/// let ciphertext = encrypting_key.encrypt(b"hello", OaepLabel::EMPTY)?;
 ///
 /// // The recipient decrypts it with the same label.
-/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), b"")?;
+/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY)?;
 /// assert_eq!(plaintext.as_ref(), b"hello");
 /// # Ok(())
 /// # }
@@ -361,7 +375,7 @@ pub mod hpke {
 pub mod rsa {
     pub use crate::high::oaep::{
         Ciphertext, DecryptingKey, EncryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512,
-        OaepAlgorithm, Plaintext,
+        OaepAlgorithm, OaepLabel, Plaintext,
     };
     pub use crate::high::signature::rsa::{
         KeyPair, KeyPairComponents, PssSaltLength, PublicKey, PublicKeyComponents, Signature,
@@ -480,20 +494,32 @@ pub mod ed25519 {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
-/// use rind::ml_dsa::{KeyPair, MlDsa65, PublicKey};
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 ///
 /// let key_pair = KeyPair::<MlDsa65>::generate()?;
-/// let signature = key_pair.sign(b"", b"hello")?;
+/// let signature = key_pair.sign(Context::EMPTY, b"hello")?;
 ///
 /// let public_key = PublicKey::<MlDsa65>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"", b"hello", signature.as_ref())?;
+/// public_key.verify(Context::EMPTY, b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The context is a distinct type, so swapping it with the message is a
+/// compile-time error.
+///
+/// ```compile_fail
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65};
+/// let key_pair = KeyPair::<MlDsa65>::generate()?;
+/// key_pair.sign(b"hello", Context::EMPTY)?;
 /// # Ok(())
 /// # }
 /// ```
 #[cfg(feature = "ml-dsa")]
 pub mod ml_dsa {
     pub use crate::high::signature::ml_dsa::{
-        KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
+        Context, KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
     };
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }
@@ -587,11 +613,13 @@ pub mod constant_time {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
+/// use core::marker::PhantomData;
+///
 /// use rind::{aead, hkdf, hmac};
 ///
 /// let prk = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"salt").extract(b"input key material");
 ///
-/// let aead_key = prk.expand(&[b"aead"], &aead::AES_256_GCM);
+/// let aead_key = prk.expand(&[b"aead"], PhantomData::<aead::Key<aead::Aes256Gcm>>);
 /// let hmac_key = prk.expand(&[b"hmac"], &hmac::HMAC_SHA256);
 ///
 /// let info: [&[u8]; 2] = [b"label", b"context"];
@@ -651,25 +679,32 @@ pub mod pbkdf2 {
 
 /// Authenticated encryption.
 ///
-/// An [`aead::Key`] is built from an algorithm constant and key bytes, and
-/// seals with the caller's nonces, which must never repeat under one key.
-/// [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's from an
-/// IV and a sequence number. An [`aead::RandomizedNonceKey`] picks its own.
+/// An [`aead::Key`] names its algorithm, takes key bytes of that algorithm's
+/// length, and seals with the caller's nonces, which must never repeat under
+/// one key. [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's
+/// from an IV and a sequence number, and an [`aead::NonceCounter`] keeps that
+/// number. An [`aead::RandomizedNonceKey`] picks its own nonces.
 ///
 /// ```
 /// use rind::aead::*;
 ///
-/// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
+/// let key = Key::<Aes128Gcm>::new(&[0x42; 16]);
 ///
 /// let mut in_out = b"hello".to_vec();
 /// // The IV comes from the key exchange, and each message takes the next number.
 /// let iv = [0x24; 12];
 /// let sequence = 0;
-/// key.seal_in_place_append_tag(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
-///     .unwrap();
+/// key.seal_in_place_append_tag(
+///     Nonce::from_sequence(&iv, sequence),
+///     &[b"header"],
+///     &mut in_out,
+/// )
+/// .unwrap();
 ///
+/// // The opener derives the same nonce.
+/// let nonce = Nonce::from_sequence(&iv, sequence);
 /// let plaintext = key
-///     .open_in_place(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
+///     .open_in_place(nonce.as_ref(), &[b"header"], &mut in_out)
 ///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
@@ -693,34 +728,29 @@ pub mod cipher;
 /// `A128KW`, `A192KW`, and `A256KW` use it, and with AES-KWP, RFC 5649,
 /// which pads keys of any length.
 ///
-/// A key-encryption key wraps in either [`Mode`](key_wrap::Mode), chosen
-/// per call.
+/// The type of a key-encryption key fixes its AES size and its
+/// [`Mode`](key_wrap::Mode).
 ///
 /// ```
-/// use rind::key_wrap::{AES_256, AesKek, Mode};
+/// use rind::key_wrap::{Aes256, AesKek, Kw, Kwp};
 ///
-/// let kek = AesKek::new(&AES_256, &[0x42; 32]).unwrap();
+/// let kek = AesKek::<Aes256, Kw>::new(&[0x42; 32]);
 /// let key = [0x24; 16];
 /// let mut wrapped = [0u8; 24];
-/// kek.wrap_key(Mode::Kw, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 16];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 ///
+/// let kek = AesKek::<Aes256, Kwp>::new(&[0x42; 32]);
 /// let key = [0x24; 20];
 /// let mut wrapped = [0u8; 32];
-/// kek.wrap_key(Mode::Kwp, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 24];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 /// ```
 pub mod key_wrap {
-    pub use crate::cipher::{AES_128, AES_192, AES_256};
-    pub use crate::mid::aes_kw::{AesKek, Mode};
+    pub use crate::cipher::{Aes128, Aes192, Aes256};
+    pub use crate::mid::aes_kw::{AesKek, Kw, Kwp, Mode};
 }
 
 /// CPU support.

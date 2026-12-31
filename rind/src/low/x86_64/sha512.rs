@@ -6,14 +6,21 @@
 //!
 //! aws-lc-verification's SAW proof covers aws-lc's AVX routine, as aws-lc
 //! builds it, and rind's HOL Light proof in `proofs/hol-light/` covers
-//! OpenSSL's AVX2 routine as rind builds it. Lean checks the scalar routine
+//! OpenSSL's AVX2 routine as rind builds it, but for Windows. Lean checks the scalar routine
 //! and its address and branch traces in `proofs/Rind/X86_64/Sha2Proof.lean`.
 //!
 //! CPUs with the SHA512 instructions, from Arrow Lake and Lunar Lake on, run
 //! the AVX2 routine too. Intel's data-independent-timing list omits
 //! `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2`.
 
+#[cfg(target_os = "windows")]
+use windows::compress_avx2;
+
 use super::cpu::{HaveAvx, HaveAvx2, is_intel};
+
+/// The AVX2 routine on Windows, which has no red zone.
+#[cfg(target_os = "windows")]
+mod windows;
 
 /// The SHA-512 routine this CPU runs, with the proof it may.
 #[derive(Clone, Copy)]
@@ -60,6 +67,7 @@ fn path() -> Path {
 /// # Safety
 ///
 /// `blocks` must hold at least one whole block.
+#[cfg(not(target_os = "windows"))]
 unsafe fn compress_avx2(_: HaveAvx2, state: &mut [u64; 8], blocks: &[u8]) {
     // SAFETY: `blocks` is `len / 128` readable blocks, at least one, and the
     // token proves AVX2, BMI1, and BMI2.
@@ -100,10 +108,12 @@ struct Table([u64; 164]);
 
 static K512: Table = Table(include!("aws_lc/sha512-x86_64.K512.rs"));
 
-// The routines take the System V ABI on every OS, since their text is
-// OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// The routines take the System V ABI, since their text is OpenSSL's and
+// aws-lc's ELF and Mach-O flavors, which read their arguments from its
+// registers. aws-lc's run on Windows too, but OpenSSL's keeps data in System
+// V's red zone, so there `windows` has its Win64 flavor.
 
+#[cfg(not(target_os = "windows"))]
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",

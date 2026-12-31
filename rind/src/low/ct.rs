@@ -1,42 +1,33 @@
 // Written for Graviola by Joe Birr-Pixton, 2025.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-#[cfg(any(feature = "__ctgrind", test))]
+#[cfg(any(rind_ctgrind, test))]
 use core::mem::size_of_val;
 
-#[cfg(feature = "__ctgrind")]
-use crabgrind::{memcheck, valgrind};
-
-#[cfg(all(not(feature = "__ctgrind"), test))]
+#[cfg(all(not(rind_ctgrind), test))]
 use super::ct_binsec::{classify, declassify};
+#[cfg(rind_ctgrind)]
+use super::ctgrind::{self, RunningMode};
 
-#[cfg(feature = "__ctgrind")]
+#[cfg(rind_ctgrind)]
 #[inline]
 pub(crate) fn secret_slice<T>(v: &mut [T]) {
-    if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory(
-            v.as_mut_ptr().cast(),
-            size_of_val(v),
-            memcheck::MemState::Undefined,
-        )
-        .expect("it fails only outside valgrind, which the mode check rules out");
+    if let RunningMode::Valgrind = ctgrind::running_on_valgrind() {
+        ctgrind::make_mem_undefined(v.as_mut_ptr().cast(), size_of_val(v))
+            .expect("it fails only outside memcheck, which admin/ctgrind runs");
     }
 }
 
-#[cfg(feature = "__ctgrind")]
+#[cfg(rind_ctgrind)]
 #[inline]
 pub(crate) fn public_slice<T>(v: &mut [T]) {
-    if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory(
-            v.as_mut_ptr().cast(),
-            size_of_val(v),
-            memcheck::MemState::Defined,
-        )
-        .expect("it fails only outside valgrind, which the mode check rules out");
+    if let RunningMode::Valgrind = ctgrind::running_on_valgrind() {
+        ctgrind::make_mem_defined(v.as_mut_ptr().cast(), size_of_val(v))
+            .expect("it fails only outside memcheck, which admin/ctgrind runs");
     }
 }
 
-#[cfg(feature = "__ctgrind")]
+#[cfg(rind_ctgrind)]
 #[inline]
 #[must_use]
 pub(crate) fn into_secret<T>(mut v: T) -> T {
@@ -44,7 +35,7 @@ pub(crate) fn into_secret<T>(mut v: T) -> T {
     v
 }
 
-#[cfg(feature = "__ctgrind")]
+#[cfg(rind_ctgrind)]
 #[inline]
 #[must_use]
 pub(crate) fn into_public<T>(mut v: T) -> T {
@@ -54,19 +45,19 @@ pub(crate) fn into_public<T>(mut v: T) -> T {
 
 // `admin/ct-binsec` replaces these markers with fresh secret or
 // public values, so BINSEC checks the policy valgrind does.
-#[cfg(all(not(feature = "__ctgrind"), test))]
+#[cfg(all(not(rind_ctgrind), test))]
 #[inline]
 pub(crate) fn secret_slice<T>(v: &mut [T]) {
     classify(v.as_mut_ptr().cast(), size_of_val(v));
 }
 
-#[cfg(all(not(feature = "__ctgrind"), test))]
+#[cfg(all(not(rind_ctgrind), test))]
 #[inline]
 pub(crate) fn public_slice<T>(v: &mut [T]) {
     declassify(v.as_mut_ptr().cast(), size_of_val(v));
 }
 
-#[cfg(all(not(feature = "__ctgrind"), test))]
+#[cfg(all(not(rind_ctgrind), test))]
 #[inline]
 #[must_use]
 pub(crate) fn into_secret<T>(mut v: T) -> T {
@@ -74,7 +65,7 @@ pub(crate) fn into_secret<T>(mut v: T) -> T {
     v
 }
 
-#[cfg(all(not(feature = "__ctgrind"), test))]
+#[cfg(all(not(rind_ctgrind), test))]
 #[inline]
 #[must_use]
 pub(crate) fn into_public<T>(mut v: T) -> T {
@@ -83,22 +74,22 @@ pub(crate) fn into_public<T>(mut v: T) -> T {
 }
 
 // Uninstrumented: these do nothing.
-#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[cfg(not(any(rind_ctgrind, test)))]
 #[inline]
 pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
 
-#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[cfg(not(any(rind_ctgrind, test)))]
 #[inline]
 pub(crate) fn public_slice<T>(_v: &mut [T]) {}
 
-#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[cfg(not(any(rind_ctgrind, test)))]
 #[inline]
 #[must_use]
 pub(crate) fn into_secret<T>(v: T) -> T {
     v
 }
 
-#[cfg(all(not(feature = "__ctgrind"), not(test)))]
+#[cfg(not(any(rind_ctgrind, test)))]
 #[inline]
 #[must_use]
 pub(crate) fn into_public<T>(v: T) -> T {
@@ -122,8 +113,8 @@ pub(crate) fn opaque<T: Opaque>(x: T) -> T {
 /// [`is_zero`]: PowerPC keeps a bool in a condition register bit, and
 /// without `isel` turns one into a value with a branch wherever it is
 /// returned, stored, widened, or met from two paths.
-// Only the code the portable backend and armv7 share reveals a verdict so.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+// Only the portable backend reveals a verdict so.
+#[cfg(rind_backend = "portable")]
 #[inline(always)]
 pub(crate) fn flag(bit: u64) -> bool {
     opaque(bit) & 1 == 1
@@ -133,7 +124,7 @@ pub(crate) fn flag(bit: u64) -> bool {
 /// result hidden so LLVM cannot read either as a comparison.
 #[inline(always)]
 pub(crate) fn is_zero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63) ^ 1)
+    opaque(((x | opaque(0u64.wrapping_sub(x))) >> 63) ^ 1)
 }
 
 /// A word [`opaque`] can hide.
@@ -220,11 +211,11 @@ impl Opaque for usize {
     }
 }
 
-// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+// fiat-crypto's arithmetic, which only the portable backend runs.
+#[cfg(any(rind_backend = "portable", test))]
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+#[cfg(any(rind_backend = "portable", test))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug
@@ -287,18 +278,16 @@ pub(crate) fn public_bytes(bytes: &[u8]) -> Box<[u8]> {
     copy
 }
 
-#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg(all(test, rind_ctgrind))]
 #[test]
 fn marks_follow_copies() {
-    use crabgrind::{memcheck, valgrind};
-
-    if valgrind::running_mode() != valgrind::RunningMode::Valgrind {
+    if ctgrind::running_on_valgrind() != RunningMode::Valgrind {
         return;
     }
 
     fn shadow(bytes: [u8; 8]) -> [u8; 8] {
         let mut bits = [0; 8];
-        memcheck::vbits(bytes.as_ptr().cast(), &mut bits).unwrap();
+        ctgrind::get_vbits(bytes.as_ptr().cast(), &mut bits).unwrap();
         bits
     }
 

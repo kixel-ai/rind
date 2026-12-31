@@ -11,22 +11,16 @@ theorem streamRuns : StreamRuns where
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_chacha20_init" =
         some chacha20_init_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_chacha20_init.printed.symm.trans printed)
-    unfold chacha20_init_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_chacha20_init.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_chacha20_init.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   apply_avx2 := by
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_chacha20_apply_avx2" =
         some chacha20_apply_avx2_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_chacha20_apply_avx2.printed.symm.trans printed)
-    unfold chacha20_apply_avx2_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_chacha20_apply_avx2.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_chacha20_apply_avx2.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   apply_avx512vl := by
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_chacha20_apply_avx512vl" =
         some chacha20_apply_avx512vl_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_chacha20_apply_avx512vl.printed.symm.trans printed)
-    unfold chacha20_apply_avx512vl_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_chacha20_apply_avx512vl.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_chacha20_apply_avx512vl.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end rind.x86_64

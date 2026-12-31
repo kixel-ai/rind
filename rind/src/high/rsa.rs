@@ -165,6 +165,11 @@ impl VerifyingKey {
         Self::from_unsigned(n, e)
     }
 
+    /// The ranges of the normalized public components in the PKCS#1 encoding.
+    pub(crate) fn component_ranges(&self, der_len: usize) -> [usize; 4] {
+        self.0.component_ranges(der_len)
+    }
+
     /// Loads an RSA public key from its big-endian modulus and exponent,
     /// which may have leading zero bytes, as DER's do when the top bit is set.
     fn from_unsigned(n: &[u8], e: &[u8]) -> Result<Self, Error> {
@@ -570,8 +575,11 @@ impl SigningKey {
     /// It is constant in the primes, revealing only which candidates are discarded.
     pub(crate) fn generate(size: RsaKeySize) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        rsa_priv::RsaPrivateKey::generate(size, &mut SystemRandom, &mut SystemRandom)
-            .map(SigningKey)
+        Ok(Self(rsa_priv::RsaPrivateKey::generate(
+            size,
+            &mut SystemRandom,
+            &mut SystemRandom,
+        )?))
     }
 
     /// Decodes an RSA signing key from PKCS#1 DER format.
@@ -673,14 +681,14 @@ impl SigningKey {
 
         let mut pkcs1_buffer = [0u8; Self::MAX_PKCS1_BUFFER_LEN];
 
-        pkcs8::Key::construct(
+        let bytes = pkcs8::Key::construct(
             self.to_pkcs1_der(&mut pkcs1_buffer)?,
             None,
             asn1::oid::rsaEncryption.clone(),
             Some(asn1::Any::Null(asn1::Null)),
         )
-        .encode(output)
-        .map(|bytes| &*bytes)
+        .encode(output)?;
+        Ok(bytes)
     }
 
     /// Decodes an RSA signing key from PKCS#8 DER format.
@@ -1795,7 +1803,8 @@ mod tests {
         let inner =
             pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
                 .unwrap()
-                .private_key();
+                .into_parts()
+                .0;
         let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
         let mut der = pkcs8.to_vec();
         mark(&mut der[start..start + inner.len()]);

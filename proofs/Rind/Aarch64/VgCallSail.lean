@@ -5,10 +5,10 @@ public import Rind.Aarch64.VgListing
 @[expose] public section
 
 /-!
-# Running VG's contracts on Arm's Sail model
+# Running VG's contracts on ArmPilot
 
 `onSail` carries a registered contract from VG's instruction model to the
-machine, and `vgRuns` restates its result for `VgRuns.spec`. `Source.functional`
+machine, and `vgRuns` restates its result as `VgRuns`. `Source.functional`
 and `Source.ct` are VG's proofs, `listed` places the emitted words, and the
 ArmPilot lift executes them.
 -/
@@ -121,7 +121,7 @@ theorem vgRuns {name' : String} (src : rind.vg.Source AArch64.target Cosim.Progs
   obtain ⟨_, pcs, _, z, b, runs, rb, link, saved, post, _, log, ⟨_, _, run⟩, _⟩ := go pre related valid rfl
   have dit : b.dit = _ := AArch64.Exec.dit dit run
   have frame := AArch64.Frame.below_mono (AArch64.Exec.frameSp run valid.bound) deep small
-  refine ⟨⟨s.image, z⟩, b, ⟨loaded, ⟨pcs, runs⟩, link⟩, rb, post,
+  refine ⟨⟨s.image, z⟩, b, ⟨pcs, runs⟩, link, rb, post,
     kept related rb saved dit log.x18 log.x29 fun x hx => frame x fun r hr => hx r ?_⟩
   rcases List.mem_append.mp hr with hr | hr
   · exact List.mem_cons_of_mem _ hr

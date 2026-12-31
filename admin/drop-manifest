@@ -43,6 +43,7 @@ def strip(ty):
     ty = re.sub(r"\s+", "", ty)
     ty = re.sub(r"\b(crate|rind)::", "", ty)
     ty = ty.replace("<'_>", "<'static>")
+    ty = ty.replace("'_,", "'static,").replace(",'_>", ",'static>")
     name, _, args = ty.partition("<")
     return name, args[:-1] if args else ""
 
@@ -72,14 +73,34 @@ def claimed(source):
             fail(f"cannot read the parameter of {ty}")
         found[name] = (None, args)
     rest = source[:listed.start()] + source[listed.end():]
-    impl = re.compile(r"^impl(?:<(\w+):\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M)
-    for param, bound, ty in impl.findall(rest):
+    # Read blanket impls with type, const, or multiple parameters.  The
+    # generated glue only needs one concrete layout for these sealed marker
+    # families, while the source still has to expose every impl explicitly.
+    impl = re.compile(
+        r"^impl(?:<([^>]*)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M
+    )
+    for parameters, ty in impl.findall(rest):
         name, args = strip(ty)
         if name in found:
             fail(f"{name} implements ZeroizeOnDrop twice")
-        if args != param and not (not bound and args == "'static"):
+        params = {}
+        for parameter in filter(None, (part.strip() for part in parameters.split(","))):
+            match = re.fullmatch(r"(?:const\s+)?(\w+)(?::\s*([\w:]+))?", parameter)
+            if not match:
+                fail(f"cannot read the parameter list of {ty}")
+            params[match.group(1)] = match.group(2)
+        arg_parts = [part for part in args.split(",") if part and part != "'static"]
+        if not args:
+            found[name] = (None, "")
+        elif args == "'static":
+            found[name] = (None, args)
+        elif arg_parts and all(part in params for part in arg_parts):
+            # The first type parameter determines which concrete sets the
+            # manifest must instantiate, and `instances` fixes any others.
+            borrowed = args.startswith("'static,")
+            found[name] = (params[arg_parts[0]], "'static" if borrowed else "")
+        else:
             fail(f"cannot read the parameter of {ty}")
-        found[name] = (bound or None, "" if bound else args)
     # Besides the impls read above, only the import and the macro's own impl
     # may name the trait.
     rest = impl.sub("", rest)
@@ -89,7 +110,7 @@ def claimed(source):
         rest = rest.replace(known, "")
     if "ZeroizeOnDrop" in rest:
         fail("rind/src/zeroize_on_drop.rs names ZeroizeOnDrop where no impl can be read")
-    if found.get("KeyPair") != (None, "") or found.get("Boxed") != ("ZeroizeOnDrop", ""):
+    if found.get("KeyPair") != (None, "") or found.get("Boxed", (None, ""))[0] != "ZeroizeOnDrop":
         fail("expected ZeroizeOnDrop for KeyPair and Boxed<T: ZeroizeOnDrop>")
     return found
 
@@ -140,7 +161,9 @@ def tests(source):
     out = []
     for body in re.split(r"^#\[test\]\s*$", source, flags=re.M)[1:]:
         body = body.split("\n}\n", 1)[0]
-        modules = set(re.findall(r"\buse\s+rind\s*::\s*(\w+)", body))
+        # `aead::gcm` for `use rind::aead::gcm::{...}`: modules are lowercase.
+        modules = {re.sub(r"\s+", "", m) for m in
+                   re.findall(r"\buse\s+rind\s*::\s*([a-z]\w*(?:\s*::\s*[a-z]\w*)*)", body)}
         checks = set(re.findall(r"\bcheck\s*::\s*<\s*(\w+)\s*>\s*\(\s*\)", body))
         expanded = set()
         for group in re.findall(r"^\s*expanded\s*!\s*\(([^)]*)\)\s*;", body, re.M):
@@ -224,7 +247,40 @@ macro_rules! variant {
 '''
 
 
+# The AEADs' names as rind spells them elsewhere, which `snake` would not.
+AEAD_SETS = {
+    "Aes128Gcm": "aes_128_gcm",
+    "Aes192Gcm": "aes_192_gcm",
+    "Aes256Gcm": "aes_256_gcm",
+    "ChaCha20Poly1305": "chacha20_poly1305",
+}
+
+# Each bound a generic type may have: the module zeroing.rs's test of it uses,
+# and the one its parameter sets are in.
+BOUNDS = {
+    "crate::aead::Algorithm": ("aead", "aead"),
+    "crate::aead::gcm::AesGcmAlgorithm": ("aead::gcm", "aead"),
+    "crate::aead::quic::QuicAlgorithm": ("aead::quic", "aead"),
+    "crate::kem::Algorithm": ("kem", "kem"),
+    "crate::kem::MlKem": ("kem", "kem"),
+    "crate::ml_dsa::ParameterSet": ("ml_dsa", "ml_dsa"),
+}
+
+# AES markers and key-wrap modes are sealed and zero-sized, so every parameter
+# set of these types has one layout and one drop: certify it once.
+CANONICAL = {
+    "cipher::Aes": "<cipher::Aes128>",
+    "cipher::AesCbcDecryptingKey": "<cipher::Aes128>",
+    "cipher::AesCbcEncryptingKey": "<cipher::Aes128>",
+    "cipher::AesCtr": "<cipher::Aes128, 128>",
+    "cipher::AesCtrStream": "<'static, cipher::Aes128, 128>",
+    "key_wrap::AesKek": "<cipher::Aes128, key_wrap::Kw>",
+}
+
+
 def snake(name):
+    if name in AEAD_SETS:
+        return AEAD_SETS[name]
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
 
 
@@ -238,7 +294,9 @@ def symbol(ty):
                                    ("drop_boxed_" if box else "drop_") + stem)
     if name.startswith("drop_boxed_") != box:
         fail(f"{name} must be named drop_boxed_* exactly when its type is Boxed")
-    if args and args != "'static":
+    args = args.removeprefix("'static").lstrip(",")
+    # A `CANONICAL` type has one entry, so its name needs no parameters.
+    if args and path not in CANONICAL:
         module, param = args.rsplit("::", 1)
         prefix = "ml_kem" if module == "kem" else module
         suffix = snake(param).removeprefix(prefix).lstrip("_")
@@ -254,24 +312,27 @@ def instances(wanted, runs, keys):
         if path == "Boxed":
             for key in sorted(keys):
                 yield f"Boxed<{key}>"
+        elif path in CANONICAL:
+            yield path + CANONICAL[path]
         elif not bound:
             yield path + (f"<{lifetime}>" if lifetime else "")
         else:
-            if bound not in ("crate::kem::Algorithm", "crate::kem::MlKem", "crate::ml_dsa::ParameterSet"):
+            if bound not in BOUNDS:
                 fail(f"unsupported ZeroizeOnDrop bound {bound} for {path}")
-            module = bound.split("::")[1]
+            tested, module = BOUNDS[bound]
             sets = set()
             for modules, checks, expanded in runs:
-                if module in modules:
+                if tested in modules:
                     sets |= expanded if bound == "crate::kem::MlKem" else checks
             if not sets:
                 fail(f"zeroing.rs instantiates no parameter set of {path}")
             for param in sorted(sets):
-                yield f"{path}<{module}::{param}>"
+                yield f"{path}<{lifetime + ',' if lifetime else ''}{module}::{param}>"
 
 
 def rust(ty):
-    return "rind::" + re.sub(r"<(?!')", "<rind::", ty)
+    ty = re.sub(r"<'static,\s*", "<'static, ", ty)
+    return "rind::" + re.sub(r"(?<=[<\s])(?=[a-z_]\w*::)", "rind::", ty)
 
 
 def render(wanted, runs, source):

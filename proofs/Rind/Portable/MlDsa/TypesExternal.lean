@@ -1,4 +1,5 @@
 module
+public import Rind.Core.Basic
 public import Rind.Portable.Types
 public import Rind.ReuseCache.Funs
 

@@ -137,9 +137,6 @@ impl PrivateKey {
     /// Returns a [`SharedSecret`].  May return an error in fault conditions.
     pub(crate) fn diffie_hellman(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         let _entry = low::Entry::new_secret();
-        if let Some(vg) = low::p256_vg::P256::check() {
-            return self.vg_diffie_hellman(vg, peer);
-        }
         let result = peer.point.multiply(&self.scalar);
         match low::ct::into_public(result.on_curve()) {
             true => Ok(SharedSecret(util::u64x4_to_big_endian(
@@ -165,20 +162,6 @@ impl PrivateKey {
         match AffineMontPoint::from_x962_uncompressed(&encoded) {
             Ok(_) => encoded,
             Err(_) => panic!("internal fault"),
-        }
-    }
-
-    /// [`Self::diffie_hellman`], on pyca/verified-garbage's routine, which
-    /// checks the peer's point again and fails only in fault conditions, as
-    /// `PublicKey` holds a point on the curve.
-    fn vg_diffie_hellman(
-        &self,
-        vg: low::p256_vg::P256,
-        peer: &PublicKey,
-    ) -> Result<SharedSecret, Error> {
-        match vg.ecdh(&self.scalar.as_bytes(), &peer.point.as_bytes_uncompressed()) {
-            Some(shared) => Ok(SharedSecret(shared)),
-            None => Err(Error::Fault),
         }
     }
 
@@ -210,7 +193,8 @@ impl PrivateKey {
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        Scalar::from_bytes_checked(bytes).map(|scalar| Self {
+        let scalar = Scalar::from_bytes_checked(bytes)?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }
@@ -249,7 +233,7 @@ impl StaticPrivateKey {
     /// `n` (ie, the input is never reduced mod n),  or the value is zero.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        PrivateKey::from_bytes(bytes).map(Self)
+        Ok(Self(PrivateKey::from_bytes(bytes)?))
     }
 
     /// Return a fixed-length encoding of this private key's value, still secret.
@@ -297,7 +281,7 @@ impl StaticPrivateKey {
 
     pub(crate) fn generate(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        PrivateKey::generate(rng).map(Self)
+        Ok(Self(PrivateKey::generate(rng)?))
     }
 
     #[expect(
@@ -359,7 +343,7 @@ impl Affine {
     /// Holds an `Entry`, which [`PublicKey::decompress`] takes.
     pub(crate) fn from_compressed(bytes: &[u8]) -> Result<Self, Error> {
         low::Entry::assert_held();
-        AffineMontPoint::from_x962_compressed(bytes).map(Self)
+        Ok(Self(AffineMontPoint::from_x962_compressed(bytes)?))
     }
 
     /// Uncompressed X9.62 encoding. The coordinates are not declassified.

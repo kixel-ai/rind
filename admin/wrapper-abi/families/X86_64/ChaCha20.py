@@ -1,12 +1,10 @@
-def bind(b, table, folder, drivers):
-    table.modules.add("Rind.X86_64.ChaCha20Ssse3Binding")
-    module = "Rind.X86_64.AssemblyProof.ChaCha20"
-    symbol, path, roles = b.chacha(b.hol)
-    ns = "rind.x86_64.chacha20ssse3"
-    cipher = b.declaration(
-        folder, "X86_64", "ChaCha20Ssse3", module, f"rind.x86_64.{symbol}_generated",
-        path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
-        link=(table, "ssse3", "t k c b", "obj pos bound", "obj pos", b.SSSE3_PROOF),
-        bounds=" (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
-    )
-    drivers.append(cipher)
+def bind(b, table):
+    source = (b.ROOT / "rind/src/low/x86_64/chacha20.rs").read_text()
+    name = "cipher_ssse3_4x"
+    checks, call = b.function_call(b.rust.parse(source, "x86_64"), "rind::low::x86_64::chacha20", name,
+                                   "chacha20_ctr32_ssse3_4x", stack=328, unsafe=True, family="chacha20.", run="graph",
+                                   ret="true", sp16="true")
+    b.expect(name, checks, [])
+    table.describe("ssse3", "Rind.X86_64.ChaCha20.FunsExternal", call, b.allowed(
+        source, name, "`buffer` must not be empty: given no bytes, the routine's byte loop\n"
+        "/// counts its length down past zero, out of the buffer.", ["(hsome : 0 < buffer.length)"]))

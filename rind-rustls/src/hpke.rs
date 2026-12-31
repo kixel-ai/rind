@@ -116,7 +116,8 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeAwsLcRs<KEY_SIZE, KDF_SIZ
     ) -> Result<Opener, Error> {
         let private_key =
             PrivateKey::from_bytes(self.kem, secret_key.secret_bytes()).map_err(other)?;
-        let recipient = Recipient::new(self.rind, &private_key, &enc.0, info).map_err(other)?;
+        let enc = hpke::EncapsulatedKey::from_bytes(self.kem, &enc.0).map_err(other)?;
+        let recipient = Recipient::new(self.rind, &private_key, &enc, info).map_err(other)?;
         Ok(Opener(recipient))
     }
 }

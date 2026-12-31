@@ -22,14 +22,6 @@ The table lookup is rind's AVX2, SSE2, or NEON select, which
 `admin/prove` writes the aarch64 proof from this file by renaming the target.
 -/
 -- COPY-END assembly
-/- COPY-BEGIN armv7
-/-!
-# P-521 key generation
-
-`P521Table` checks the comb constants. Each lookup scans 16 rows of 18 words,
-the same shape as a table of P-384 Jacobian points.
--/
-COPY-END armv7 -/
 
 set_option exponentiation.threshold 600
 
@@ -866,11 +858,10 @@ theorem from_bytes_spec (h : Runs) (bytes : Slice U8) :
   step with from_bytes_checked_spec h bytes as ⟨r, hr⟩
   split_ifs at hr ⊢
   · obtain ⟨sc, rfl, hsc⟩ := hr
-    simp [core.result.Result.map,
-      mid.p521.PrivateKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleScalarPrivateKey.call_once,
-      low.ct.into_secret, hsc]
+    simp [core.result.Result.Insts.CoreOpsTry.branch, low.ct.into_secret, hsc]
   · subst hr
-    simp [core.result.Result.map]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-! ## Public keys -/
 
@@ -1063,11 +1054,10 @@ theorem from_draw_spec (h : Runs) (r : Std.Array U8 66#usize) :
   rw [hv] at hr1
   split_ifs at hr1 ⊢
   · subst hr1
-    simp [core.result.Result.map,
-      mid.p521.PrivateKey.from_draw.closure.Insts.CoreOpsFunctionFnOnceTupleScalarPrivateKey.call_once,
-      low.ct.into_secret, hv]
+    simp [core.result.Result.Insts.CoreOpsTry.branch, low.ct.into_secret, hv]
   · subst hr1
-    simp [core.result.Result.map]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- Whether a draw's scalar, its leftmost 521 bits, is in [1, n). -/
 def ValidDraw (a : Std.Array U8 66#usize) : Prop := 0 < beNat a.val / 2 ^ 7 ∧ beNat a.val / 2 ^ 7 < n521

@@ -17,13 +17,7 @@ pub(crate) use super::aarch64::{
     rsa_vg,
     word_recip::word_recip,
 };
-#[cfg(rind_backend = "arm")]
-pub(crate) use super::arm::mont::{mont_mul, mont_sqr};
 #[cfg(rind_backend = "portable")]
-pub(crate) use super::generic::limbs::mont::{mont_mul, mont_sqr};
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-pub(crate) use super::generic::rsa_vg;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use super::generic::{
     bignum::{
         bignum_add, bignum_bitsize, bignum_copy_row_from_table, bignum_ctz, bignum_digitsize,
@@ -31,6 +25,11 @@ pub(crate) use super::generic::{
     },
     limbs::mont::{bignum_montredc, bignum_mul},
     limbs::safegcd::bignum_coprime,
+};
+#[cfg(rind_backend = "portable")]
+pub(crate) use super::generic::{
+    limbs::mont::{mont_mul, mont_sqr},
+    rsa_vg,
 };
 pub(crate) use super::posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 #[cfg(all(rind_backend = "x86_64", test))]

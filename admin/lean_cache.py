@@ -1,4 +1,4 @@
-"""Retry a failed proofs/ Lake build or Lean check under admin/prove's checkout lock.
+"""Recover empty Lake artifacts in proofs/ and standalone verified-garbage.
 
 See "Lake restores empty artifacts" in UPSTREAM.md.
 """
@@ -12,29 +12,35 @@ import sys
 import tempfile
 
 
-def libraries():
-    manifest = json.loads(Path("lake-manifest.json").read_text(encoding="utf-8"))
+def libraries(workspace=Path(".")):
+    manifest = json.loads((workspace / "lake-manifest.json").read_text(encoding="utf-8"))
     lib = Path(".lake/build/lib/lean")
-    yield manifest["name"], lib
+    # Lake quotes «verified-garbage» in manifests, but its cache records
+    # use the unquoted name even when VG is the root of the build.
+    yield manifest["name"].strip("«»"), workspace / lib
     for package in manifest["packages"]:
         name = package["name"].strip("«»")
         if package["type"] == "path":
             root = Path(package["dir"])
         else:
             root = Path(manifest["packagesDir"]) / name / (package["subDir"] or "")
-        tree = root / lib
+        tree = workspace / root / lib
         # Never unlink through a dependency pointing outside this checkout.
-        if tree.resolve().is_relative_to(Path.cwd()):
+        if tree.resolve().is_relative_to(workspace.resolve()):
             yield name, tree
+
+
+def empty_outputs(lib):
+    for path in lib.rglob("*"):
+        if path.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean")) and not path.stat().st_size:
+            yield path
 
 
 def unlink_empty():
     modules = set()
     cache = None
     for package, lib in libraries():
-        for path in lib.rglob("*"):
-            if not path.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean")) or path.stat().st_size:
-                continue
+        for path in empty_outputs(lib):
             stem = path.name.split(".", 1)[0]
             module = path.with_name(stem)
             modules.add("+" + ".".join(module.relative_to(lib).parts))
@@ -61,12 +67,16 @@ def lake(args, env, stdout=None):
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     # Sample at build time, including after a failed Lean check.
     threads = env.get("RIND_PROVE_BUILD_THREADS") or env.get("LEAN_NUM_THREADS")
+    # Standalone VG has no Mathlib. Keep Lake's own default
+    # there, including on recovery, unless the caller sets a budget (ArmPilot).
+    if not threads and Path.cwd().name == "verified-garbage":
+        return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
         budget = Path(__file__).with_name("memory-budget")
         live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
         gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-        # See admin/prove's Lake measurements: 15 GiB for one, then 4 GiB each.
-        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 11) // 4)))
+        # See admin/prove's Lake measurements: 9 GiB for one, then 3 GiB each.
+        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 6) // 3)))
     return subprocess.run(["lake", *args], env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 

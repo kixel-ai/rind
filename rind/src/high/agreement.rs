@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use super::asn1::{self, Type};
+use super::asn1;
 use super::curve::{self, Curve, MAX_SCALAR_LEN};
 use super::pkcs8;
 use super::sec1;
@@ -28,8 +28,9 @@ enum AlgorithmId {
 
 /// Runs `$body` with `$C` naming the curve type of `$algorithm`.
 ///
-/// Its callers are `#[inline]` and the algorithms `const`, so a binary links
-/// only the curves whose algorithms it names.
+/// Inlining lets the compiler fold this match for a known algorithm.
+/// Operations on a private key dispatch again on its variant, so even
+/// an X25519-only caller can link the NIST curves.
 macro_rules! with_curve {
     ($algorithm:expr, |$C:ident| $body:expr) => {
         match $algorithm.id {
@@ -251,6 +252,7 @@ impl PrivateKey {
     /// Encodes the private key as PKCS#8: v1 for X25519, and for a NIST
     /// curve as [`ecdsa::KeyPair::to_pkcs8`](crate::ecdsa::KeyPair::to_pkcs8)
     /// does, with its public key.
+    #[inline]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
@@ -262,6 +264,7 @@ impl PrivateKey {
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
+    #[inline]
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
         low::Entry::assert_secret_held();
@@ -424,21 +427,7 @@ macro_rules! montgomery_curve {
         // PKCS#8 v1 omits the public key.
         fn $encode<'a>(key: &$curve::PrivateKey, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
             let _entry = low::Entry::new_secret();
-            let mut private_key = [0u8; $len + 2];
-            let len = asn1::OctetString::new(&key.secret_bytes())
-                .encode(&mut private_key, 0)
-                .map_err(|_| Error::WrongLength)?;
-            let encoded = pkcs8::Key::construct(
-                #[expect(
-                    clippy::indexing_slicing,
-                    reason = "encode returns the bytes it wrote into private_key, so len fits"
-                )]
-                &private_key[..len],
-                None,
-                asn1::oid::$oid.clone(),
-                None,
-            )
-            .encode(output)?;
+            let encoded = pkcs8::encode_curve(&key.secret_bytes(), None, &asn1::oid::$oid, output)?;
             // The caller owns the encoding, as with the key's scalar.
             low::ct::public_slice(encoded);
             Ok(encoded)
@@ -637,6 +626,7 @@ impl fmt::Debug for PublicKey {
 }
 
 /// The secret both parties agree on, wiped on drop.
+#[must_use]
 pub struct SharedSecret(Secret);
 
 // As `Private`: all-bits-zero is a valid `X25519` secret.

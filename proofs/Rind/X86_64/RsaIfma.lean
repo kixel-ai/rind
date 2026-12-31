@@ -348,7 +348,7 @@ theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
     { start := 0#usize, «end» := Slice.len bytes } rfl (by simp)
     { words := Array.repeat 128#usize 0#u64, used := 0#usize }
     (by rw [Array.repeat_val, wordsNat_replicate_zero]; simp [beNat, leNat]) as ⟨r1, hu, hv⟩
-  unfold core.num.Usize.div_ceil
+  rw [div_ceil_eq]
   simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, hv⟩
   rw [UScalar.ofNatCore_val_eq]

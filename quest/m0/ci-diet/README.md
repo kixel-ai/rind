@@ -1,4 +1,4 @@
-# Cut non-proof scheduled CI minutes in half without losing crypto or CT signal
+# [XL] Cut non-proof scheduled CI minutes in half without losing crypto or CT signal
 
 ## Goal
 

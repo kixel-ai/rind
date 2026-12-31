@@ -151,12 +151,20 @@ def parse_file(f, visit):
         lambda lo, hi: (f"stp {lo}, {hi}, [sp, #-16]!",),
     )
     cpp.function(
+        "CFI_PUSH2N",
+        lambda lo, hi, size: f"stp {lo}, {hi}, [sp, #-{size}]!",
+    )
+    cpp.function(
         "CFI_POP",
         lambda a: f"pop {a}",
     )
     cpp.function(
         "CFI_POP2",
         lambda lo, hi: f"ldp {lo}, {hi}, [sp], #16",
+    )
+    cpp.function(
+        "CFI_POP2N",
+        lambda lo, hi, size: f"ldp {lo}, {hi}, [sp], #({size}+0)",
     )
     cpp.function(
         "CFI_STACKSAVE2X",

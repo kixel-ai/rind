@@ -120,8 +120,8 @@ structure KeyCall.Layout (c : KeyCall) : Prop where
   stack : c.stack.At c.start
   room : c.start.lo.toNat + 16 ≤ c.stack.sp.toNat
   size : (c.start.vg.gpr .rsi).setWidth 32 = bits c.alg
-  array : c.array ∈ c.stack.wr
-  count : c.count ∈ c.stack.wr
+  array : ∃ n, 240 ≤ n ∧ (⟨c.out, n⟩ : Region) ∈ c.stack.wr
+  count : InRegions c.stack.wr (c.out + 240) 4
   sep : ∀ r ∈ [c.count, c.array], ∀ slot ∈ [c.stack.slot, c.stack.down.slot], r.Disjoint slot
   tables : Tables c.start
   apart : ∀ r ∈ c.changes, Apart (c.start.vg.syms constsName) r

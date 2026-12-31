@@ -116,7 +116,7 @@ fuzz_target!(|input: Input| {
         independent(independent_key, &ciphertext, &input.label).as_deref(),
         expected.as_deref()
     );
-    match ours.decrypt(&ciphertext, &input.label) {
+    match ours.decrypt(&ciphertext, rind::rsa::OaepLabel::new(&input.label)) {
         Ok(ours) => assert_eq!(Some(ours.as_ref()), expected.as_deref()),
         Err(e) => {
             assert_eq!(e, rind::Error::DecryptFailed);

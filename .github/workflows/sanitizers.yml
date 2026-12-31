@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 90
     defaults:
       run:
-        shell: nix develop .#miri --command bash -eo pipefail {0}
+        shell: bash
     env:
       # Rust's own ASan runtime, not the system's: Ubuntu 24.04's takes no
       # lock across fork, so a forked test child can deadlock in its
@@ -76,9 +76,9 @@ jobs:
       - uses: ./.github/actions/nix
       - uses: ./.github/actions/slot-mbx
       # Realized alone, so a failed download is no test failure to
-      # sh/nightly-verdicts.sh.
+      # sh/nightly-verdicts.sh, and exported, so no later step enters it again.
       - name: Dev shell
-        run: 'true'
+        run: sh/export-dev-shell.sh miri
 
       # The explicit target keeps the -Zsanitizer setting out of build
       # scripts and proc macros. It also keeps build scripts' library
@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        shell: nix develop .#miri --command bash -eo pipefail {0}
+        shell: bash
     env:
       RUSTFLAGS: -Zsanitizer=thread
       CARGO_UNSTABLE_BUILD_STD: std panic_abort
@@ -127,8 +127,9 @@ jobs:
 
       - uses: ./.github/actions/nix
       - uses: ./.github/actions/slot-mbx
+      # As in `asan`.
       - name: Dev shell
-        run: 'true'
+        run: sh/export-dev-shell.sh miri
 
       - name: Tests
         run: cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'

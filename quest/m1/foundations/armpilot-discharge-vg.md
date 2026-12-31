@@ -20,8 +20,6 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 - `LoadedCode.paired` covers placed, call-free RindIsa functions. `SailRun` is
   the run relation an ABI rule reads in place of RindIsa's `Exec`, and
   `SailBlock` the one for an inline block, which ends at the word after it.
-- `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
-  of every AArch64 routine it binds.
 - The `Direct` theorems and `block_direct` cover the VPAES callers, and
   `VgRoutines`' `OnSail` theorems every VG registration.
 - `Bignum.Contract` covers the eight inline bignum blocks, whose arithmetic
@@ -39,8 +37,8 @@ block function (`_hw` and `_nohw`), which TLS 1.3, HMAC and
 HKDF rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more.
 
-The AES, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
-`sha256` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
+The AES, `aesgcmshort`, `chacha20poly1305`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1`, `sha256` and
+`vpaes` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
 the release build's words and `ArmPilot` running them (the design below).
 
 `CallDesc.possible` in `Aapcs64Possible.lean` proves that every call over release
@@ -48,9 +46,7 @@ words has an entry state, a loaded machine in that state, which `SailRun` is
 vacuous without, and a readback. That needed a bound on the slices, below 2^63 bytes in total: no memory holds the
 2^64 - 64 bytes the axioms used to allow beside the scalar SHA-256 routine's
 144-byte frame.
-`SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
-relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block. `plain_placed` places a long straight-line block in one pass, where
+`plain_placed` places a long straight-line block in one pass, where
 `placedInline` is quadratic in its length, and `plain_words` compares one with
 the release words.
 
@@ -64,14 +60,13 @@ aligned copy of the constant table.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-The seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, PBKDF2, SHA-512, RSA's
-precomputation, P-256 and P-384, take their calls from `vgCall` in
-`VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
-machine. VG's state, contracts and `Exec` left the trusted rules and appear only
-in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state, in the
-image `SailLink.lean` links of the program, its callees and its tables, and a
-readback for every call the rules admit. The rules' bounds did not change: slices
-below 2^63 bytes already leave room for the stack and the tables beside them.
+The six `vg*` rules, ChaCha20, ChaCha20-Poly1305, ML-KEM-768, SHA-512, RSA's
+precomputation, and P-384, read release words too, so every AArch64 calling
+rule does. VG's programs, state, contracts and `Exec` appear only in the proofs
+(`VgRelease.lean` and `VgCallSail.lean`), `VgReleased.lean` has the kernel check
+that the words are each program's, and `VgRoutines.lean` carries VG's constant time
+to them. `VgWitness.lean` proves an entry state and a readback for every call the
+rules admit.
 
 The AES, AES-GCM and HPKE statements identify VPAES keys by the translated
 Rust constructors in `VpaesKeyIs.lean`. The rule checks the stored round count. `VpaesFfi.lean` proves that every key of a valid length has
@@ -96,9 +91,6 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 [signed foundations](/CONTRIBUTING.md#signed-foundations). Keep the existing
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
-
-The calling rules still to move to release words are `chacha20poly1305` and
-the `vg*` rules other than `vgrsa`.
 
 ### Design: a rule over release words
 
@@ -138,8 +130,10 @@ Kernel-checked:
   prove every described call `Possible`. The `constant_time` theorem carries
   leakage to the words, which `#check_spec_boundary` requires of each call.
 
+## Waiting
+
+- kixel-ai/rind: https://github.com/kixel-ai/rind/pull/2779 lands on `main`, implementing conditions 1–3 in `proofs/sail-trial/` (`Sail.lean`, `Armv9/`, `Trial/Relation.lean`, `TRUST.md`). Check with `gh pr view 2779 --repo kixel-ai/rind --json state`.
+
 ## Related
 
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over release words and `SailRun`/`SailBlock`/`CallsRun`
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses

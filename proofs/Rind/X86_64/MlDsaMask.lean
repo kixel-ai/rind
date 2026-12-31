@@ -147,7 +147,7 @@ theorem squeeze_masks_spec (h : RunsSha3) (rho : Std.Array U8 64#usize) (kappa :
   unfold mid.mldsa.squeeze_masks
   step with seeds_loop_spec rho kappa { start := 0#usize, «end» := 8#usize } rfl rfl _ as ⟨seeds1, hseeds⟩
   step as ⟨sd, hsd, hsdl⟩
-  step with shake8x_new_spec 136#usize (by decide) (LEN := 66#usize) (by decide) sd
+  step with shake8x_new_spec h 136#usize (by decide) (LEN := 66#usize) (by decide) sd
     ⟨by rw [hsdl]; exact hl.1, by rw [hsdl]; exact hl.2⟩ as ⟨xof, hxl, hx⟩
   step with shake8x_squeeze_spec h (N := 680#usize) (by decide) (by decide) xof _ 0 hx _
     as ⟨xof1, buf1, hx1l, hx1, hbuf⟩

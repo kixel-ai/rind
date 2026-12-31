@@ -4,7 +4,7 @@ public import Rind.X86_64.Abi.VgChaCha20
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
@@ -18,7 +18,7 @@ The proofs below use VG's Lean theorems about `vg_chacha20_init`,
 wrappers that call them, `VgState::init`, `VgState::apply_avx2`, and
 `VgState::apply_avx512vl`, over VG's own spec,
 `VerifiedGarbage.Spec.ChaCha20`, which `admin/import-vg-models` vendors byte
-for byte. `cipher_vg_spec` composes them for RFC 8439's encryption, as `Rind.Spec`
+for byte. `cipher_vg_spec` composes them for RFC 8439's encryption, as `Rind.Exec.Rfc8439`
 transliterates it.
 
 `Rind.X86_64.ChaCha20Cipher` composes this contract at every length and up to the API.
@@ -90,7 +90,7 @@ theorem vg_chacha20_apply_avx2_spec (runs : StreamRuns) (st : VgState) (t : low.
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data
+  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data hb
     (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx2 st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
@@ -116,7 +116,7 @@ theorem vg_chacha20_apply_avx512vl_spec (runs : StreamRuns) (st : VgState) (t : 
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data
+  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data hb
     (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx512vl st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
@@ -242,7 +242,8 @@ theorem new_spec (key : Std.Array U8 32#usize) (counter_nonce : Std.Array U8 16#
 theorem check_counter_spec (counter : U32) (len : Usize) :
     mid.chacha20.check_counter counter len ⦃ r =>
       r = if counter.val + (len.val + 63) / 64 ≤ 2 ^ 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from counter : U64).val = counter.val :=
     core.convert.num.FromU64U32.from_val_eq counter

@@ -1,0 +1,7 @@
+{
+  "checksum": "456fa25da403fee382d3fbd85e3b44a84d0f37bd33120b85d118082a8e7d240e",
+  "theorems": {
+    "rind.mcu.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+    "rind.mcu.chacha20_new": {"assumes": [], "blockers": []}
+  }
+}

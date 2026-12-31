@@ -20,16 +20,20 @@
 # items need a feature, or whose README links outside its own folder, which
 # breaks on crates.io and docs.rs.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
-# algorithm tables, which benchmarks/verified.toml's entries for rind decide,
+# algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
+# `check` also fails on an admin/sail/provenance that doesn't match the export
+# recipe and snapshot beside it. `fix` leaves it, since only a fresh export may
+# rewrite it.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
 # a workaround, the docs' backticked paths exist, and README.md names no
 # LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
-import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
+import fnmatch, importlib.machinery, importlib.util, itertools, linecache, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
 import lean_copies
+from verified import load as load_verified_inventory
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALGORITHMS = ROOT / "ALGORITHMS.md"
@@ -47,24 +51,17 @@ SHA = r"([0-9a-f]{40})"
 REV = rf'^REV = "{SHA}"$'
 
 # Each pin: the upstream, what rind takes from it at that pin, the file that
-# pins it, and the pattern whose group is the pin there. A file's second pin
-# adds its name after a `#`.
+# pins it, and the pattern whose group is the pin there.
 PINS = [
     ("aws-lc", "copied and ported code", "admin/import-aws-lc", REV),
     ("aws-lc-verification", "SAW and NSym SHA-512 proof excerpts", "admin/import-proof-quotes", REV),
-    (
-        "Rattle",
-        "Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with",
-        "admin/import-proof-quotes#RATTLE_REV",
-        rf'^RATTLE_REV = "{SHA}"$',
-    ),
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs", "admin/import-hacl", REV),
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
-    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
+    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (
         "s2n-bignum",
@@ -84,6 +81,8 @@ PINS = [
     ("Wycheproof", "test vectors", "admin/sync-vectors", rf"^WYCHEPROOF={SHA}$"),
     ("CAVP", "test vectors", "admin/sync-vectors", rf"^CAVP={SHA}$"),
     ("CCTV", "test vectors", "admin/sync-vectors", rf"^CCTV={SHA}$"),
+    ("ring", "RSA-PSS test vectors and fuzzing seeds", "admin/sync-vectors", rf"^RING={SHA}$"),
+    ("aws-lc-rs", "rind-aws-lc-rs's test keys", "admin/sync-vectors", rf"^AWS_LC_RS={SHA}$"),
     ("RFC 9180", "HPKE test vectors", "admin/sync-vectors", rf"^HPKE={SHA}$"),
     ("draft-connolly-cfrg-xwing-kem", "X-Wing test vectors", "admin/sync-vectors", rf"^XWING={SHA}$"),
     ("draft-ietf-hpke-pq", "ML-KEM and MLKEM768-X25519 test vectors", "admin/sync-vectors", rf"^HPKE_PQ={SHA}$"),
@@ -94,12 +93,10 @@ PINS = [
 # the check, so a new dependency says what it brings.
 CRATES = {
     "getrandom": "the random source: the operating system's by default",
-    "libc": "`getauxval`, for armv7's crypto extension bits",
 }
 
 
 def pin(path, pattern):
-    path = path.partition("#")[0]
     found = re.findall(pattern, (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
         sys.exit(f"error: {path} has {len(found)} lines matching {pattern}, not one")
@@ -130,7 +127,7 @@ def bindgen_syn_errors(packages):
                     errors.append(
                         f"error: Cargo.lock resolves bindgen 0.73.2 against syn {ver}; "
                         "bindgen 0.73.2 passes syn::File to prettyplease 0.2 (which expects syn 2), "
-                        "breaking --features __ctgrind (https://github.com/rust-lang/rust-bindgen/issues/3448). "
+                        "breaking boring-sys (https://github.com/rust-lang/rust-bindgen/issues/3448). "
                         "Keep bindgen 0.73.2 on syn 2.* in Cargo.lock until rust-bindgen#3448 lands."
                     )
     return errors
@@ -141,7 +138,7 @@ def crates():
     manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text(encoding="utf-8"))
     tables = [manifest.get("dependencies", {})]
     tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
-    # An optional dependency is behind a feature: crabgrind, ctgrind's only.
+    # Dependencies such as zeroize are linked only when their feature is enabled.
     names = sorted({n for t in tables for n, s in t.items() if not (isinstance(s, dict) and s.get("optional"))})
     lock = load_lock()
     (rind,) = [p for p in lock if p["name"] == "rind"]
@@ -206,7 +203,7 @@ def render_pins():
         "|---|---|---|---|",
     ]
     for name, what, path, pattern in PINS:
-        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path.partition('#')[0]}` | {what} |")
+        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path}` | {what} |")
     for name, version in crates():
         if name not in CRATES:
             sys.exit(f"error: admin/audit's CRATES does not say what rind takes from {name}")
@@ -229,7 +226,7 @@ def render_sources():
         lines.extend(["", f"### {source['name']}", ""])
         if "pin" in source:
             path = source["pin"]
-            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path.partition('#')[0]})")
+            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path})")
         if "license_from" in source:
             license = licenses[source["license_from"]] + source.get("license_note", "")
         else:
@@ -242,8 +239,8 @@ def render_sources():
     return "\n".join(lines) + "\n"
 
 
-def load_bench_report():
-    loader = importlib.machinery.SourceFileLoader("bench_report", str(ROOT / "admin/bench-report"))
+def load_script(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     # Importing a script would leave its bytecode in admin/.
     before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
@@ -254,8 +251,33 @@ def load_bench_report():
     return module
 
 
+def load_bench_report():
+    return load_script("bench_report", ROOT / "admin/bench-report")
+
+
+def sail_provenance_errors(root=ROOT):
+    """Whether admin/sail/provenance is what admin/import-sail derives, without its upstream."""
+    try:
+        # The recipe digest covers the importer's source, which `inspect` reads through this cache.
+        linecache.checkcache()
+        expected = load_script("import_sail", root / "admin/import-sail").expected_provenance(root=root)
+        actual = (root / "admin/sail/provenance").read_bytes()
+    except (OSError, ValueError) as e:
+        problem = f"cannot be checked ({e})"
+    else:
+        if actual == expected:
+            return []
+        lines = actual.splitlines(keepends=True)
+        stale = [line.rsplit(b" ", 1)[0].decode() for line in expected.splitlines(keepends=True) if line not in lines]
+        problem = f"is stale ({', '.join(stale) or 'extra or reordered lines'})"
+    return [
+        f"error: admin/sail/provenance {problem}; never edit it by hand. Re-export on Linux AArch64 with "
+        "`admin/upstream sail-arm && admin/sail-snapshot <sail-Linux-aarch64.tar.gz> --write`"
+    ]
+
+
 # The operations behind each row of ALGORITHMS.md's algorithm tables, as
-# patterns over the names benchmarks/verified.toml uses, by the part of the row
+# patterns over the names benchmarks/verified/ uses, by the part of the row
 # they are. A part with no pattern is one no entry can name, so a mark on the
 # rest of its row says which parts it covers.
 HASHES = {f"SHA-{n}": n for n in (256, 384, 512)}
@@ -322,7 +344,6 @@ COLUMNS = {
     "SSE2": ("x86_64", set(), {"intel"}),
     "aarch64": ("aarch64", {"neon", "aes", "pmull", "sha2", "sha3", "sve2"}, {"dit"}),
     "no crypto": ("aarch64", {"neon"}, {"dit"}),
-    "armv7": ("armv7", set(), set()),
     "portable": ("portable", set(), set()),
 }
 GLYPHS = "✓?◐"
@@ -370,8 +391,8 @@ class Marks:
     def cell(self, row, column):
         """The mark that starts a cell, or nothing."""
         parts = ROWS[row]
-        # macOS never runs the armv7 or portable backends.
-        systems = ("linux",) if column in ("armv7", "portable") else ("linux", "macos")
+        # macOS never runs the portable backend.
+        systems = ("linux",) if column == "portable" else ("linux", "macos")
         found = {p: [self.part(patterns, column, name) for name in systems] for p, patterns in parts.items()}
         proven = {p: statuses for p, statuses in found.items() if any(statuses)}
         if not proven:
@@ -422,7 +443,7 @@ def render_algorithms(text, marks):
 
 
 def load_marks():
-    return Marks(tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"])
+    return Marks(load_verified_inventory(ROOT / "benchmarks/verified"))
 
 
 def replace(text, markers, table):
@@ -486,7 +507,6 @@ UNSAFE = [
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind/src/low/aarch64/", "the same", "the same"),
-    ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
         "`ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty "
@@ -501,9 +521,14 @@ UNSAFE = [
     ),
     (
         "rind/src/low/",
-        "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and "
+        "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `ctgrind`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
+    ),
+    (
+        "rind/src/mid/aes.rs",
+        "the AES-CTR stream cursor's `Zeroable` state claim",
+        "its `SAFETY:` comment and the compile-time check in `zeroise_value`",
     ),
     (
         "rind/src/mid/chacha20poly1305/test.rs",
@@ -667,6 +692,8 @@ def main():
                 if not (ROOT / link[1:]).is_file():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
+                sys.exit("\n".join(errors))
+            if errors := sail_provenance_errors():
                 sys.exit("\n".join(errors))
             if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))

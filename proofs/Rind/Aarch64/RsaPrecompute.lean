@@ -15,7 +15,7 @@ namespace rind.aarch64
 theorem rsa_released : aapcs64.Released release.vg.vg_rsa_public_precompute
     VG.Impl.Rsa.AArch64.Fn.publicPrecompute :=
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by unfold ArmPilot.Routine.OneBody; kernel_rfl)
+    (by unfold aapcs64.OneBody; kernel_rfl)
 
 def rsaPrecomputeSig : VG.Sig where
   params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),

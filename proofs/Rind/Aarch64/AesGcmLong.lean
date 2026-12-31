@@ -602,7 +602,7 @@ theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algo
           Result Usize) := by
       cases ENC <;> rfl
     unfold low.aarch64.aes_gcm.tagged_from
-    simp only [hsb, bind_ok, core.num.Usize.div_ceil, h16, _root_.dite_false]
+    simp only [hsb, bind_ok, div_ceil_eq, h16, _root_.dite_false]
     step as ⟨i4, hi4⟩
     simp only [Slice.len_val] at hi4
     rw [ite_eq_right (by

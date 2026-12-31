@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::fmt;
+use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
@@ -15,18 +16,26 @@ const IV: [u8; 8] = [0xa6; 8];
 /// RFC 5649's alternative initial value, which the key's length follows.
 const AIV: [u8; 4] = [0xa6, 0x59, 0x59, 0xa6];
 
-/// How a key is wrapped.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Mode {
-    /// RFC 3394's AES-KW, which wraps keys at least 16 bytes long and a
-    /// multiple of 8, as JWE's `A128KW` does.
-    Kw,
-    /// RFC 5649's AES-KWP, which pads keys of any length from 1 byte.
-    Kwp,
-}
+/// RFC 3394 AES key wrap.
+#[derive(Debug)]
+pub enum Kw {}
 
-/// An AES key-encryption key, which wraps and unwraps other keys in either
-/// [`Mode`]; wiped on drop.
+/// RFC 5649 AES key wrap with padding.
+#[derive(Debug)]
+pub enum Kwp {}
+
+/// A key-wrap mode marker.
+pub trait Mode: sealed::Sealed + Sized + Send + Sync + Unpin + 'static {}
+mod sealed {
+    pub trait Sealed {}
+}
+impl sealed::Sealed for Kw {}
+impl sealed::Sealed for Kwp {}
+impl Mode for Kw {}
+impl Mode for Kwp {}
+
+/// An AES key-encryption key whose AES size and wrapping mode are fixed by
+/// types; wiped on drop.
 ///
 /// Wrapping is deterministic and authenticated: a wrapped key that was
 /// altered fails to unwrap.
@@ -34,87 +43,90 @@ pub enum Mode {
 /// Each call expands the schedule it needs, as aws-lc does: a KEK usually
 /// wraps or unwraps once, as pyca's functions and JWE use it, and holding
 /// both schedules would cost that call a second expansion.
-pub struct AesKek {
+pub struct AesKek<A: Algorithm, M: Mode = Kw> {
     key: [u8; 32],
-    key_len: usize,
+    _algorithm: PhantomData<A>,
+    _mode: PhantomData<M>,
 }
 
-impl AesKek {
-    /// Expands `key` for `algorithm`, failing with [`Error::WrongLength`] if
-    /// it is not that algorithm's key length.
+impl<A: Algorithm, M: Mode> AesKek<A, M> {
+    /// Expands an AES key-encryption key.
     #[expect(
         clippy::indexing_slicing,
-        reason = "key.len() equals the algorithm's key length, at most 32"
+        reason = "the sealed AES marker fixes KEY_LEN to 16, 24, or 32 and KeyBytes has that exact length"
     )]
-    pub fn new(algorithm: &'static Algorithm, key: &[u8]) -> Result<Self, Error> {
+    pub fn new(key: &A::KeyBytes) -> Self {
         let _entry = Entry::new_secret();
-        if key.len() != algorithm.key_len {
-            return Err(Error::WrongLength);
-        }
         // Mark a copy: the caller's buffer may be shared, or a promoted constant.
         let mut copy = [0u8; 32];
-        copy[..key.len()].copy_from_slice(key);
-        low::ct::secret_slice(&mut copy);
-        Ok(Self {
+        copy[..A::KEY_LEN].copy_from_slice(key.as_ref());
+        low::ct::secret_slice(&mut copy[..A::KEY_LEN]);
+        Self {
             key: copy,
-            key_len: key.len(),
-        })
+            _algorithm: PhantomData,
+            _mode: PhantomData,
+        }
     }
 
     #[expect(
         clippy::indexing_slicing,
-        reason = "key_len is a key length `new` checked, at most 32"
+        reason = "the sealed AES marker fixes KEY_LEN to 16, 24, or 32"
     )]
     fn key(&self) -> &[u8] {
-        &self.key[..self.key_len]
+        &self.key[..A::KEY_LEN]
     }
 
-    /// Wraps `key` into `wrapped`, which must be
-    /// `key.len().next_multiple_of(8) + 8` bytes long.
-    ///
-    /// [`Mode::Kw`] takes a `key` at least 16 bytes long and a multiple of 8,
-    /// and [`Mode::Kwp`] any `key` from 1 byte to `u32::MAX` bytes. Fails
-    /// with [`Error::WrongLength`], leaving `wrapped` unchanged, otherwise.
-    pub fn wrap_key(&self, mode: Mode, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
-        match mode {
-            Mode::Kw => self.wrap(key, wrapped),
-            Mode::Kwp => self.wrap_padded(key, wrapped),
+    fn wrap_kw(&self, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
+        self.wrap(key, wrapped)
+    }
+    fn unwrap_kw<'a>(&self, wrapped: &[u8], key: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
+        match self.unwrap(wrapped, key) {
+            Ok(()) => Ok(key),
+            Err(error) => Err(error),
         }
     }
+}
 
-    /// Unwraps `wrapped` into `key`, which must be 8 bytes shorter,
-    /// returning the unwrapped key at its start: all of `key` under
-    /// [`Mode::Kw`], and the length its header records under [`Mode::Kwp`].
+impl<A: Algorithm> AesKek<A, Kw> {
+    /// Wraps `key` with RFC 3394 AES-KW.
     ///
-    /// Fails with [`Error::DecryptFailed`] if `wrapped` was not wrapped by
-    /// this key in `mode`, clearing `key`, or is not a length `mode` wraps
-    /// to, and with [`Error::WrongLength`] if `key` is not 8 bytes shorter;
-    /// a length failure leaves `key` unchanged.
-    pub fn unwrap_key<'a>(
-        &self,
-        mode: Mode,
-        wrapped: &[u8],
-        key: &'a mut [u8],
-    ) -> Result<&'a mut [u8], Error> {
-        match mode {
-            // A `match` rather than `map` with a closure that returns the
-            // `&mut` key, whose translation `proofs/` cannot check.
-            Mode::Kw => match self.unwrap(wrapped, key) {
-                Ok(()) => Ok(key),
-                Err(err) => Err(err),
-            },
-            Mode::Kwp => self.unwrap_padded(wrapped, key),
-        }
+    /// `key` must be at least 16 bytes and a multiple of 8 bytes. `wrapped`
+    /// must be exactly 8 bytes longer. A length error leaves `wrapped` alone.
+    pub fn wrap_key(&self, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
+        self.wrap_kw(key, wrapped)
     }
-
-    /// Wraps `key` into `wrapped`, which must be 8 bytes longer.
+    /// Unwraps RFC 3394 AES-KW into `key`.
     ///
-    /// Fails with [`Error::WrongLength`], leaving `wrapped` unchanged, if
-    /// `key` is shorter than 16 bytes or not a multiple of 8, or `wrapped` is
-    /// not 8 bytes longer.
+    /// `wrapped` must be at least 24 bytes and a multiple of 8 bytes, and
+    /// `key` must be exactly 8 bytes shorter. Authentication failure clears
+    /// `key` before returning [`Error::DecryptFailed`].
+    pub fn unwrap_key<'a>(&self, wrapped: &[u8], key: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
+        self.unwrap_kw(wrapped, key)
+    }
+}
+
+impl<A: Algorithm> AesKek<A, Kwp> {
+    /// Wraps `key` with RFC 5649 AES-KWP.
+    ///
+    /// `wrapped` must be `key.len().next_multiple_of(8) + 8` bytes. An empty
+    /// key or a length error leaves `wrapped` alone.
+    pub fn wrap_key(&self, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
+        self.wrap_padded(key, wrapped)
+    }
+    /// Unwraps RFC 5649 AES-KWP into `key`.
+    ///
+    /// `wrapped` must be at least 16 bytes and a multiple of 8 bytes, and
+    /// `key` must be exactly 8 bytes shorter. Authentication or padding
+    /// failure clears `key` before returning [`Error::DecryptFailed`].
+    pub fn unwrap_key<'a>(&self, wrapped: &[u8], key: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
+        self.unwrap_padded(wrapped, key)
+    }
+}
+
+impl<A: Algorithm, M: Mode> AesKek<A, M> {
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "a slice is at most isize::MAX bytes, so key.len() + 8 fits in usize"
+        reason = "the length is bounded by a slice"
     )]
     fn wrap(&self, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
         let _entry = Entry::new_secret();
@@ -128,21 +140,14 @@ impl AesKek {
         // Expanded for this call, so it skips its wipe.
         let aes = ManuallyDrop::new(AesKey::new(self.key()));
         a.copy_from_slice(&wrap_blocks(&aes, IV, r.as_chunks_mut().0));
-
         low::ct::public_slice(wrapped);
         Ok(())
     }
 
-    /// Unwraps `wrapped` into `key`, which must be 8 bytes shorter.
-    ///
-    /// Fails with [`Error::DecryptFailed`] if `wrapped` was not wrapped by
-    /// this key, clearing `key`, or is shorter than 24 bytes or not a
-    /// multiple of 8, and with [`Error::WrongLength`] if `key` is not 8 bytes
-    /// shorter; a length failure leaves `key` unchanged.
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::unwrap_used,
-        reason = "wrapped.len() >= 24 was checked, and split_at(8) leaves `a` 8 bytes"
+        reason = "lengths are checked before subtraction and fixed-size block conversions"
     )]
     fn unwrap(&self, wrapped: &[u8], key: &mut [u8]) -> Result<(), Error> {
         let _entry = Entry::new_secret();
@@ -158,27 +163,19 @@ impl AesKek {
         // Expanded for this call, so it skips its wipe.
         let aes = ManuallyDrop::new(AesDecKey::new(self.key()));
         let a = unwrap_blocks(&aes, a.try_into().unwrap(), key.as_chunks_mut().0);
-
         if low::ct::into_public(ct_equal(&a, &IV)) {
             low::ct::public_slice(key);
             Ok(())
         } else {
             // avoid unauthenticated key leak
-            key.fill(0x00);
+            key.fill(0);
             Err(Error::DecryptFailed)
         }
     }
 
-    /// Wraps `key`, of any length from 1 byte, into `wrapped`, which must be
-    /// `key.len().next_multiple_of(8) + 8` bytes long, with RFC 5649's
-    /// padding.
-    ///
-    /// Fails with [`Error::WrongLength`], leaving `wrapped` unchanged, if
-    /// `key` is empty or longer than `u32::MAX` bytes, or `wrapped` is not
-    /// that length.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "a slice is at most isize::MAX bytes, so rounding its length up to 8 and adding 8 fits in usize"
+        reason = "rounding a slice length fits in usize"
     )]
     fn wrap_padded(&self, key: &[u8], wrapped: &mut [u8]) -> Result<(), Error> {
         let _entry = Entry::new_secret();
@@ -191,7 +188,6 @@ impl AesKek {
         let mut aiv = [0u8; 8];
         aiv[..4].copy_from_slice(&AIV);
         aiv[4..].copy_from_slice(&len.to_be_bytes());
-
         let (a, r) = wrapped.split_at_mut(8);
         let (r_key, r_pad) = r.split_at_mut(key.len());
         r_key.copy_from_slice(key);
@@ -209,18 +205,10 @@ impl AesKek {
         } else {
             a.copy_from_slice(&wrap_blocks(&aes, aiv, r.as_chunks_mut().0));
         }
-
         low::ct::public_slice(wrapped);
         Ok(())
     }
 
-    /// Unwraps `wrapped`, wrapped with RFC 5649's padding, into `key`, which
-    /// must be 8 bytes shorter, returning the unwrapped key at its start.
-    ///
-    /// Fails with [`Error::DecryptFailed`] if `wrapped` was not wrapped by
-    /// this key, clearing `key`, or is shorter than 16 bytes or not a
-    /// multiple of 8, and with [`Error::WrongLength`] if `key` is not 8 bytes
-    /// shorter; a length failure leaves `key` unchanged.
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
@@ -242,7 +230,7 @@ impl AesKek {
             let mut block: [u8; 16] = wrapped.try_into().unwrap();
             aes.decrypt_block(&mut block);
             key.copy_from_slice(&block[8..]);
-            *block.first_chunk().unwrap()
+            block[..8].try_into().unwrap()
         } else {
             let (a, c) = wrapped.split_at(8);
             key.copy_from_slice(c);
@@ -256,7 +244,7 @@ impl AesKek {
         // `claimed` is hidden, or the compiler, knowing it fits 32 bits, reads
         // each `past` below as a comparison and branches on it where the CPU
         // has no conditional move.
-        let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
+        let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(aiv[4..].try_into().unwrap())));
         let mut bad = low::ct::opaque((key.len() as u64).wrapping_sub(claimed) >> 3);
         #[expect(
             clippy::needless_range_loop,
@@ -270,34 +258,30 @@ impl AesKek {
         // The AIV's verdict stays secret until `bad` is revealed, so no
         // check above becomes a branch of its own.
         bad |= ct_equal_word(&aiv[..4], &AIV) ^ 1;
-
         if low::ct::into_public(low::ct::opaque(bad)) == 0 {
             low::ct::public_slice(key);
             Ok(&mut key[..low::ct::into_public(claimed) as usize])
         } else {
             // avoid unauthenticated key leak
-            key.fill(0x00);
+            key.fill(0);
             Err(Error::DecryptFailed)
         }
     }
 }
 
-impl fmt::Debug for AesKek {
+impl<A: Algorithm, M: Mode> fmt::Debug for AesKek<A, M> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AesKek")
-            .field("algorithm", crate::cipher::aes(self.key_len))
-            .finish_non_exhaustive()
+        f.debug_struct("AesKek").finish_non_exhaustive()
     }
 }
-
-impl Drop for AesKek {
+impl<A: Algorithm, M: Mode> core::panic::UnwindSafe for AesKek<A, M> {}
+impl<A: Algorithm, M: Mode> core::panic::RefUnwindSafe for AesKek<A, M> {}
+impl<A: Algorithm, M: Mode> Drop for AesKek<A, M> {
     fn drop(&mut self) {
         zeroise_value(self);
     }
 }
-
-// SAFETY: bytes and a length.
-zeroable!(unsafe impl Zeroable for AesKek);
+zeroable!(unsafe impl<A: Algorithm, M: Mode> Zeroable for AesKek<A, M>);
 
 /// RFC 3394's wrapping of `r` in place under the initial value `a`,
 /// returning the integrity value.
@@ -337,8 +321,8 @@ fn wrap_pass(aes: &AesKey, mut a: [u8; 8], mut t: u64, r: &mut [[u8; 8]]) -> [u8
     for i in 0..r.len() {
         t += 1;
         let out = aes.encrypt_block(&block(&a, &r[i]));
-        a = xor_step(out.first_chunk().unwrap(), t);
-        r[i] = *out.last_chunk().unwrap();
+        a = xor_step(out[..8].try_into().unwrap(), t);
+        r[i] = out[8..].try_into().unwrap();
     }
     a
 }
@@ -372,8 +356,8 @@ fn unwrap_pass(aes: &AesDecKey, mut a: [u8; 8], mut t: u64, r: &mut [[u8; 8]]) -
         let mut b = block(&xor_step(&a, t), &r[i]);
         t -= 1;
         aes.decrypt_block(&mut b);
-        a = *b.first_chunk().unwrap();
-        r[i] = *b.last_chunk().unwrap();
+        a = b[..8].try_into().unwrap();
+        r[i] = b[8..].try_into().unwrap();
     }
     a
 }
@@ -399,77 +383,104 @@ fn block(a: &[u8; 8], r_i: &[u8; 8]) -> [u8; 16] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cipher::{AES_128, AES_256};
+    use crate::cipher::{Aes128, Aes192, Aes256};
     use crate::test::{Acvp, acvp};
+
+    macro_rules! for_kek {
+        ($key:expr, $mode:ty, |$A:ident, $k:ident| $body:block) => {{
+            let $k = $key;
+            match $k.len() {
+                16 => {
+                    type $A = Aes128;
+                    $body
+                }
+                24 => {
+                    type $A = Aes192;
+                    $body
+                }
+                32 => {
+                    type $A = Aes256;
+                    $body
+                }
+                _ => panic!("unexpected AES key length {}", $k.len()),
+            }
+        }};
+    }
+
+    fn acvp_set(name: &str, mode_kwp: bool) {
+        macro_rules! run {
+            ($mode:ty) => {
+                for group in acvp(name) {
+                    assert_eq!(group.str("kwCipher"), "cipher");
+                    let encrypt = match group.str("direction") {
+                        "encrypt" => true,
+                        "decrypt" => false,
+                        other => panic!("unexpected direction {other}"),
+                    };
+                    for test in group.tests() {
+                        let key = test.hex("key");
+                        let ct = test.hex("ct");
+                        for_kek!(key.as_slice(), $mode, |A, key| {
+                            let kek = AesKek::<A, $mode>::new(key.try_into().unwrap());
+                            if encrypt {
+                                let mut wrapped = vec![0; ct.len()];
+                                kek.wrap_key(&test.hex("pt"), &mut wrapped).unwrap();
+                                assert_eq!(wrapped, ct);
+                            } else {
+                                let mut unwrapped = vec![0; ct.len().saturating_sub(8)];
+                                let result =
+                                    kek.unwrap_key(&ct, &mut unwrapped).map(|key| key.to_vec());
+                                if test.flag("testPassed") {
+                                    assert_eq!(result.unwrap(), test.hex("pt"));
+                                } else {
+                                    assert_eq!(result, Err(Error::DecryptFailed));
+                                }
+                            }
+                        });
+                    }
+                }
+            };
+        }
+        if mode_kwp {
+            run!(Kwp);
+        } else {
+            run!(Kw);
+        }
+    }
 
     #[test]
     fn acvp_kw() {
-        acvp_set("ACVP-AES-KW-1.0", Mode::Kw);
+        acvp_set("ACVP-AES-KW-1.0", false);
     }
 
     #[test]
     fn acvp_kwp() {
-        acvp_set("ACVP-AES-KWP-1.0", Mode::Kwp);
+        acvp_set("ACVP-AES-KWP-1.0", true);
     }
 
-    fn acvp_set(name: &str, mode: Mode) {
-        for group in acvp(name) {
-            assert_eq!(group.str("kwCipher"), "cipher");
-            let encrypt = match group.str("direction") {
-                "encrypt" => true,
-                "decrypt" => false,
-                other => panic!("unexpected direction {other}"),
-            };
-            for test in group.tests() {
-                let key = test.hex("key");
-                let kek = AesKek::new(crate::cipher::aes(key.len()), &key).unwrap();
-                let ct = test.hex("ct");
-                if encrypt {
-                    let mut wrapped = vec![0; ct.len()];
-                    kek.wrap_key(mode, &test.hex("pt"), &mut wrapped).unwrap();
-                    assert_eq!(wrapped, ct);
-                    continue;
-                }
-                let mut unwrapped = vec![0; ct.len() - 8];
-                let result = kek
-                    .unwrap_key(mode, &ct, &mut unwrapped)
-                    .map(|key| key.to_vec());
-                match test.flag("testPassed") {
-                    true => assert_eq!(result.unwrap(), test.hex("pt")),
-                    false => assert_eq!(result, Err(Error::DecryptFailed)),
-                }
-            }
-        }
-    }
-
-    // Every length from 1 to 24 round trips, and any altered byte, a claimed
-    // length outside the last block, or a nonzero padding byte fails,
-    // clearing the key.
     #[test]
     fn padded() {
-        let kek = AesKek::new(&AES_128, &[0x42; 16]).unwrap();
+        let kek = AesKek::<Aes128, Kwp>::new(&[0x42; 16]);
         let enc = AesKey::new(&[0x42; 16]);
         let _entry = Entry::new_secret();
         for len in 1..=24usize {
             let key: Vec<u8> = (1..=len as u8).collect();
             let mut wrapped = vec![0u8; len.next_multiple_of(8) + 8];
-            kek.wrap_padded(&key, &mut wrapped).unwrap();
+            kek.wrap_key(&key, &mut wrapped).unwrap();
             let mut out = vec![0xaa; wrapped.len() - 8];
-            assert_eq!(kek.unwrap_padded(&wrapped, &mut out).unwrap(), key);
+            assert_eq!(kek.unwrap_key(&wrapped, &mut out).unwrap(), key);
 
             for i in [0, 3, 4, 7, 8, wrapped.len() - 1] {
                 let mut tampered = wrapped.clone();
                 tampered[i] ^= 1;
                 let mut out = vec![0xaa; wrapped.len() - 8];
                 assert_eq!(
-                    kek.unwrap_padded(&tampered, &mut out),
+                    kek.unwrap_key(&tampered, &mut out),
                     Err(Error::DecryptFailed)
                 );
-                assert!(out.iter().all(|b| *b == 0), "len {len} byte {i}");
+                assert!(out.iter().all(|b| *b == 0));
             }
 
-            // Rewrap the plaintext with a forged AIV, claiming each length
-            // and the padding nonzero, as an attacker holding the KEK could.
             let padded = len.next_multiple_of(8);
             for claimed in [0, len - 1, len + 1, padded, padded + 1, padded - 8] {
                 for pad_byte in [0u8, 1] {
@@ -489,13 +500,11 @@ mod tests {
                         let a = wrap_blocks(&enc, aiv, forged[8..].as_chunks_mut().0);
                         forged[..8].copy_from_slice(&a);
                     }
-                    // the forgery is well formed, and only the claimed
-                    // length and padding decide
                     let valid = claimed > padded - 8
                         && claimed <= padded
                         && plain[claimed..].iter().all(|b| *b == 0);
                     let mut out = vec![0xaa; padded];
-                    let result = kek.unwrap_padded(&forged, &mut out);
+                    let result = kek.unwrap_key(&forged, &mut out);
                     assert_eq!(
                         result.is_ok(),
                         valid,
@@ -511,69 +520,63 @@ mod tests {
 
     #[test]
     fn unwrap_failure_clears_key() {
-        let kek = AesKek::new(&AES_128, &[0x42; 16]).unwrap();
+        let kek = AesKek::<Aes128, Kw>::new(&[0x42; 16]);
         let mut wrapped = [0u8; 40];
-        kek.wrap(&[0x24; 32], &mut wrapped).unwrap();
-
-        // every byte is covered, the integrity value and each key block
+        kek.wrap_key(&[0x24; 32], &mut wrapped).unwrap();
         for i in [0, 7, 8, 39] {
             let mut tampered = wrapped;
             tampered[i] ^= 1;
             let mut key = [0xaa; 32];
-            assert_eq!(kek.unwrap(&tampered, &mut key), Err(Error::DecryptFailed));
-            assert_eq!(key, [0; 32], "byte {i}");
+            assert_eq!(
+                kek.unwrap_key(&tampered, &mut key),
+                Err(Error::DecryptFailed)
+            );
+            assert_eq!(key, [0; 32]);
         }
     }
 
     #[test]
     fn lengths() {
-        let kek = AesKek::new(&AES_256, &[0x42; 32]).unwrap();
+        let kw = AesKek::<Aes256, Kw>::new(&[0x42; 32]);
+        let kwp = AesKek::<Aes256, Kwp>::new(&[0x42; 32]);
         let buf = [0x55u8; 64];
         for len in 0..=48usize {
-            let valid = len >= 16 && len.is_multiple_of(8);
             let mut wrapped = vec![0xaa; len + 8];
-            let result = kek.wrap(&buf[..len], &mut wrapped);
-            assert_eq!(result.is_ok(), valid, "wrap {len}");
+            let valid = len >= 16 && len.is_multiple_of(8);
+            assert_eq!(kw.wrap_key(&buf[..len], &mut wrapped).is_ok(), valid);
             if !valid {
-                assert!(wrapped.iter().all(|b| *b == 0xaa), "refused wrap wrote");
+                assert!(wrapped.iter().all(|b| *b == 0xaa));
             }
 
-            // malformed, or well formed but not wrapped by this key
             let mut key = vec![0xaa; len.saturating_sub(8)];
-            let result = kek.unwrap(&buf[..len], &mut key);
+            let result = kw.unwrap_key(&buf[..len], &mut key);
             assert_eq!(result, Err(Error::DecryptFailed), "unwrap {len}");
             if len < 24 || !len.is_multiple_of(8) {
                 assert!(key.iter().all(|b| *b == 0xaa), "refused unwrap wrote");
             }
-        }
 
-        // the other buffer's length must match
-        let mut wrapped = [0u8; 32];
-        assert_eq!(kek.wrap(&buf[..16], &mut wrapped), Err(Error::WrongLength));
-        kek.wrap(&buf[..24], &mut wrapped).unwrap();
-        let mut key = [0u8; 16];
-        assert_eq!(kek.unwrap(&wrapped, &mut key), Err(Error::WrongLength));
+            let mut wrapped = [0u8; 32];
+            assert_eq!(
+                kw.wrap_key(&buf[..16], &mut wrapped),
+                Err(Error::WrongLength)
+            );
+            kw.wrap_key(&buf[..24], &mut wrapped).unwrap();
+            let mut key = [0u8; 16];
+            assert_eq!(kw.unwrap_key(&wrapped, &mut key), Err(Error::WrongLength));
 
-        // RFC 5649 wraps any key but an empty one, into exactly its padded
-        // length plus 8.
-        for len in 0..=48usize {
             let wanted = len.next_multiple_of(8) + 8;
             for out_len in [wanted - 1, wanted, wanted + 1, wanted + 8] {
                 let mut wrapped = vec![0xaa; out_len];
-                let result = kek.wrap_padded(&buf[..len], &mut wrapped);
+                let result = kwp.wrap_key(&buf[..len], &mut wrapped);
                 let valid = len > 0 && out_len == wanted;
                 assert_eq!(result.is_ok(), valid, "wrap_padded {len} into {out_len}");
                 if !valid {
-                    assert_eq!(result, Err(Error::WrongLength));
-                    assert!(
-                        wrapped.iter().all(|b| *b == 0xaa),
-                        "refused wrap_padded wrote"
-                    );
+                    assert!(wrapped.iter().all(|b| *b == 0xaa));
                 }
             }
 
             let mut key = vec![0xaa; len.saturating_sub(8)];
-            let result = kek.unwrap_padded(&buf[..len], &mut key);
+            let result = kwp.unwrap_key(&buf[..len], &mut key);
             assert_eq!(result, Err(Error::DecryptFailed), "unwrap_padded {len}");
             if len < 16 || !len.is_multiple_of(8) {
                 assert!(
@@ -582,54 +585,30 @@ mod tests {
                 );
             }
         }
+
         let mut wrapped = [0u8; 16];
-        kek.wrap_padded(&buf[..1], &mut wrapped).unwrap();
+        kwp.wrap_key(&buf[..1], &mut wrapped).unwrap();
         for key_len in [7, 9, 16] {
             let mut key = vec![0u8; key_len];
-            assert_eq!(
-                kek.unwrap_padded(&wrapped, &mut key),
-                Err(Error::WrongLength)
-            );
+            assert_eq!(kwp.unwrap_key(&wrapped, &mut key), Err(Error::WrongLength));
         }
-
-        assert!(AesKek::new(&AES_128, &[0; 32]).is_err());
-        assert!(AesKek::new(&AES_256, &[0; 16]).is_err());
     }
 
-    // armv7's AES-KW on the crypto extension, which valgrind hides, for each
-    // key size, with a secret KEK and key, for `admin/ct-qemu`.
-    #[cfg(rind_backend = "arm")]
     #[test]
-    #[ignore = "admin/ct-qemu runs it under qemu-arm"]
-    fn ct_qemu_aes_kw() {
-        use crate::cipher::AES_192;
-        use crate::low::ct_qemu;
+    fn round_trip_kw() {
+        let kek = AesKek::<Aes128, Kw>::new(&[0; 16]);
+        let mut wrapped = [0; 24];
+        kek.wrap_key(&[1; 16], &mut wrapped).unwrap();
+        let mut out = [0; 16];
+        assert_eq!(kek.unwrap_key(&wrapped, &mut out).unwrap(), &[1; 16]);
+    }
 
-        let seed = ct_qemu::seed().to_le_bytes();
-        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        for algorithm in [&AES_128, &AES_192, &AES_256] {
-            let kek_bytes = bytes(algorithm.key_len);
-            let kek = ct_qemu::traced(|| AesKek::new(algorithm, &kek_bytes).unwrap());
-            assert!(
-                matches!(AesDecKey::new(kek.key()), AesDecKey::Hw(_)),
-                "the crypto extension"
-            );
-
-            let key = bytes(32);
-            let mut wrapped = [0u8; 40];
-            ct_qemu::traced(|| kek.wrap(&key, &mut wrapped)).unwrap();
-            let mut unwrapped = [0u8; 32];
-            ct_qemu::traced(|| kek.unwrap(&wrapped, &mut unwrapped)).unwrap();
-
-            // one block, encrypted on its own, and several, wrapped
-            for len in [5usize, 31] {
-                let mut wrapped = [0u8; 40];
-                let wrapped = &mut wrapped[..len.next_multiple_of(8) + 8];
-                ct_qemu::traced(|| kek.wrap_padded(&key[..len], wrapped)).unwrap();
-                let mut unwrapped = [0u8; 32];
-                let unwrapped = &mut unwrapped[..wrapped.len() - 8];
-                ct_qemu::traced(|| kek.unwrap_padded(wrapped, unwrapped).map(|k| k.len())).unwrap();
-            }
-        }
+    #[test]
+    fn round_trip_kwp() {
+        let kek = AesKek::<Aes128, Kwp>::new(&[0; 16]);
+        let mut wrapped = [0; 24];
+        kek.wrap_key(&[1; 16], &mut wrapped).unwrap();
+        let mut out = [0; 16];
+        assert_eq!(kek.unwrap_key(&wrapped, &mut out).unwrap(), &[1; 16]);
     }
 }

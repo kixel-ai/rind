@@ -7,7 +7,7 @@ public import Mathlib.Tactic.LinearCombination
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-! Field operations, point parsing and serialization shared by the P-256
-backends. ARMv7 proves the field operations for reduced inputs directly. -/
+backends. -/
 
 namespace rind.x86_64
 
@@ -147,12 +147,6 @@ theorem be_slice_to_u64x4_spec (s : Slice U8) :
       if s.length = 32 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val else o = none ⦄ := by
   unfold mid.util.big_endian_slice_to_u64x4
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 theorem be_any_size_32_spec (s : Slice U8) (h : s.length = 32) :
     mid.util.big_endian_slice_any_size_to_u64x4 s ⦃ o =>

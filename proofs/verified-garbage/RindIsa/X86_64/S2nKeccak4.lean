@@ -448,8 +448,8 @@ def finish : List Instr :=
    .vstoreQ true (m .rdi 392) .xmm3,
    .vstoreQ false (m .rdi 592) .xmm15,
    .vstoreQ true (m .rdi 792) .xmm15,
-   .movRsp .r11] ++
-  [.vg (.vop .vzeroupper)]
+   .vg (.vop .vzeroupper),
+   .movRsp .r11]
 
 /-- `sha3_keccak4_f1600_alt`. -/
 def prog : Prog isa :=

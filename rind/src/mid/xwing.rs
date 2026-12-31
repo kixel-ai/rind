@@ -43,18 +43,17 @@ const LABEL: [u8; 6] = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];
 pub struct DecapKey {
     /// `sk_X`.
     x: x25519::PrivateKey,
-    /// `pk_X`, which the combiner hashes in.
-    pk_x: [u8; X25519_LEN],
-    /// `sk_M`, with its encapsulation key `pk_M`.
+    /// `sk_M`. The [`EncapKey`] this key came with holds the `pk_M` it
+    /// decapsulates with, and the `pk_X` the combiner hashes in.
     mlkem: mlkem::DecapKey<MlKem768>,
 }
 
 impl DecapKey {
     /// Generate a key from the system random source, the draft's
-    /// `GenerateKeyPair`, and the seed it came from.
+    /// `GenerateKeyPair`, its [`EncapKey`], and the seed they came from.
     ///
     /// This fails only if random material generation fails.
-    pub(crate) fn generate() -> Result<(Self, [u8; SEED_LEN]), Error> {
+    pub(crate) fn generate() -> Result<((Self, EncapKey), [u8; SEED_LEN]), Error> {
         let _entry = low::Entry::new_secret();
         let mut seed = [0u8; SEED_LEN];
         SystemRandom.fill(&mut seed)?;
@@ -62,11 +61,11 @@ impl DecapKey {
         Ok((Self::from_seed(&seed), seed))
     }
 
-    /// Expand `seed`, which is the private key: the draft's
-    /// `expandDecapsulationKey`.
-    pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
+    /// Expand `seed`, which is the private key, into the key and its
+    /// [`EncapKey`]: the draft's `expandDecapsulationKey`.
+    pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> (Self, EncapKey) {
         let _entry = low::Entry::new_secret();
-        #[cfg(any(test, feature = "__ctgrind"))]
+        #[cfg(any(test, rind_ctgrind))]
         let seed = &low::ct::into_secret(*seed);
 
         // expanded = SHAKE256(sk, 96 * 8)
@@ -78,7 +77,7 @@ impl DecapKey {
         // (pk_M, sk_M) = ML-KEM-768.KeyGen_internal(expanded[0:32], expanded[32:64])
         let mut mlkem_seed = [0u8; 64];
         mlkem_seed.copy_from_slice(&expanded[..64]);
-        let mlkem = mlkem::DecapKey::keygen_internal(&mlkem_seed);
+        let (mlkem, pk_m) = mlkem::DecapKey::<MlKem768>::keygen_internal(&mlkem_seed);
 
         // sk_X = expanded[64:96]; pk_X = X25519(sk_X, X25519_BASE)
         let mut x_seed = [0u8; X25519_LEN];
@@ -86,48 +85,41 @@ impl DecapKey {
         let x = x25519::PrivateKey::from_array(&x_seed);
         let pk_x = x.public_key().as_bytes();
 
-        Self { x, pk_x, mlkem }
-    }
-
-    /// Return the corresponding [`EncapKey`].
-    pub(crate) fn encapsulation_key(&self) -> EncapKey {
-        let _entry = low::Entry::new_public();
-        let mlkem = self.mlkem.encapsulation_key();
         let mut bytes = [0u8; ENCAP_KEY_LEN];
-        bytes[..MLKEM_KEY_LEN].copy_from_slice(&mlkem.as_bytes()[..]);
-        bytes[MLKEM_KEY_LEN..].copy_from_slice(&self.pk_x);
-        EncapKey {
+        bytes[..MLKEM_KEY_LEN].copy_from_slice(&pk_m.as_bytes()[..]);
+        bytes[MLKEM_KEY_LEN..].copy_from_slice(&pk_x);
+        let ek = EncapKey {
             bytes,
-            pk_x: self.pk_x,
-            mlkem,
-        }
+            pk_x,
+            mlkem: pk_m,
+        };
+        (Self { x, mlkem }, ek)
     }
 
-    /// The draft's `Decapsulate`, from the expanded key.
+    /// The draft's `Decapsulate`, from the expanded key and `ek`, the
+    /// encapsulation key it came with.
     ///
     /// A tampered ML-KEM ciphertext yields ML-KEM's implicit-rejection
     /// secret, so this cannot fail, and the X25519 share takes whatever
     /// value it has, a small-order one included, as the draft computes it.
-    pub(crate) fn decaps(&self, c: &Ciphertext) -> SharedSecret {
+    pub(crate) fn decaps(&self, ek: &EncapKey, c: &Ciphertext) -> SharedSecret {
         let _entry = low::Entry::new_secret();
         let mut ct_x = [0u8; X25519_LEN];
         ct_x.copy_from_slice(&c.bytes[MLKEM_CIPHERTEXT_LEN..]);
 
         // ss_M = ML-KEM-768.Decapsulate(ct_M, sk_M)
-        let ss_m = self.mlkem.decaps(&c.mlkem());
+        let ss_m = self.mlkem.decaps(&ek.mlkem, &c.mlkem());
         // ss_X = X25519(sk_X, ct_X)
         let ss_x = self
             .x
             .diffie_hellman_unchecked(&x25519::PublicKey::from_array(&ct_x));
-        combiner(ss_m.as_ref(), &ss_x.0, &ct_x, &self.pk_x)
+        combiner(ss_m.as_ref(), &ss_x.0, &ct_x, &ek.pk_x)
     }
 }
 
-// Wiped whole, so no byte of the key survives, padding included. The boxed
-// decoded form goes first, since the whole-value wipe nulls its pointer.
+// Wiped whole, so no byte of the key survives, padding included.
 impl Drop for DecapKey {
     fn drop(&mut self) {
-        self.mlkem.free_decoded();
         low::zeroise_value(self);
     }
 }
@@ -189,7 +181,7 @@ impl EncapKey {
     /// The draft's `EncapsulateDerand`, with its 64-byte `eseed`: ML-KEM's
     /// message, then X25519's ephemeral key.
     pub(crate) fn encaps_internal(&self, eseed: &[u8; ESEED_LEN]) -> (SharedSecret, Ciphertext) {
-        #[cfg(any(test, feature = "__ctgrind"))]
+        #[cfg(any(test, rind_ctgrind))]
         let eseed = low::ct::into_secret(*eseed);
         let mut m = [0u8; 32];
         m.copy_from_slice(&eseed[..32]);
@@ -248,7 +240,10 @@ pub struct Ciphertext {
 impl Ciphertext {
     /// The ciphertext `bytes`, if they are [`CIPHERTEXT_LEN`] long.
     pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
-        bytes.try_into().ok().map(|bytes| Self { bytes })
+        let Ok(bytes) = bytes.try_into() else {
+            return None;
+        };
+        Some(Self { bytes })
     }
 
     /// ML-KEM-768's ciphertext, `ct_M`.
@@ -321,18 +316,25 @@ mod tests {
 
         let mut mlkem_seed = [0x5a; 64];
         mlkem_seed[32..].copy_from_slice(&seed);
-        let mlkem = mlkem::DecapKey::keygen_internal(&mlkem_seed);
-        let key = ct_qemu::traced(|| {
+        let (mlkem, mlkem_ek) = mlkem::DecapKey::keygen_internal(&mlkem_seed);
+        let (key, pk_x) = ct_qemu::traced(|| {
             let x = x25519::PrivateKey::from_array(&seed);
             let pk_x = x.public_key().as_bytes();
-            DecapKey { x, pk_x, mlkem }
+            (DecapKey { x, mlkem }, pk_x)
         });
-        let ek = key.encapsulation_key();
+        let mut bytes = [0u8; ENCAP_KEY_LEN];
+        bytes[..MLKEM_KEY_LEN].copy_from_slice(&mlkem_ek.as_bytes()[..]);
+        bytes[MLKEM_KEY_LEN..].copy_from_slice(&pk_x);
+        let ek = EncapKey {
+            bytes,
+            pk_x,
+            mlkem: mlkem_ek,
+        };
         let eseed: [u8; ESEED_LEN] = s[64..].try_into().unwrap();
         ct_qemu::traced(|| ek.encaps_internal(&eseed));
         let (_, mut c) = ek.encaps_internal(&[0x3c; ESEED_LEN]);
-        ct_qemu::traced(|| key.decaps(&c));
+        ct_qemu::traced(|| key.decaps(&ek, &c));
         c.bytes[0] ^= 1;
-        ct_qemu::traced(|| key.decaps(&c));
+        ct_qemu::traced(|| key.decaps(&ek, &c));
     }
 }

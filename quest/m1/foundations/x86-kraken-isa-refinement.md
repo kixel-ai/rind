@@ -165,7 +165,7 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 
 **Design: a call names only Rust, the release's bytes and Kraken**
 
-Today each `sysv_x86_64_call` axiom, and each contract generated from a `*Binding.lean`, runs a RindIsa program on VG's `Exec`, so the 19 bound routines help no published theorem. The new rule replaces that, for scalar SHA-512 first.
+Each `sysv_x86_64_call` axiom over `Rind.X86_64.SysV` runs a RindIsa program on VG's `Exec`, so the routines bound behind one help no published theorem. The new rule replaces that, for scalar SHA-512 first.
 
 - **Trusted statement** (`Rind.X86_64.Kraken.Call`, unsigned, so a named blocker, with the axiom in `Rind.X86_64.Abi.Sha512` as for every family). `Linked c → Sound c`, where a call `c` is the Rust computation, the release's lines of code and a `CallDesc`. `Sound` gives Rust any postcondition that Kraken's `Eventually (step1 _)` reaches at the return address, with the frame kept, for every program, layout and entry state that holds the code as described. It quantifies over all runs, since Kraken leaves undefined flags open. `Rind.Abi.Sound`'s `∃ run` would not.
 - **The release's code as data.** Each line is an instruction's bytes beside the Kraken instruction they are, as AT&T text that Kraken's own parser reads while Lean elaborates it. Each `static` is its bytes. Jumps, calls and statics go through labels, as in any Kraken program. The layout gives each instruction the size of its bytes. No RindIsa term appears.
@@ -184,16 +184,31 @@ Today each `sysv_x86_64_call` axiom, and each contract generated from a `*Bindin
 - The linked texts name labels, not computed displacements, so each is one closed program at every address, which `binds` matches with the release's code.
 - Each message or chunk those theorems hash on x86_64 is under 2^63 bytes. Every theorem over `maxInput` already said so.
 
+**Scalar SHA-256**
+
+- aws-lc's scalar SHA-256 blocks (`sha256_block_data_order_nohw`) moved the same way, with the x86_64 constant tables. `allowed` needed no new instruction. `Sha256NohwBridge.lean` proves the contract, and the block-level lemmas for SHA-256 now take the slice's `2^63` bound.
+- The RSAZ converters stay on `Rind.X86_64.SysV`: both use AVX2, which `allowed` does not list, and Kraken has no MXCSR for the frame to keep.
+
+**Scalar SHA-1 and Montgomery product**
+
+- aws-lc's scalar SHA-1 blocks (`sha1_block_data_order_nohw`) and Montgomery product (`bn_mul_mont_nohw`) moved the same way, with the bridges `Sha1Bridge.lean` and `MontNohwBridge.lean`. `sysv_x86_64_call.sha1` changed machine. The product left `MontLinked`, whose other six routines stay on RindIsa, for its own family, `sysv_x86_64_call.montnohw`, since a closed relation has one call type.
+- `allowed` gained `rol` for SHA-1 and `adc`, `sbb`, `neg`, `dec`, `mul`, the two- and three-operand `imul` and `or` for the product. Each writes only general registers, flags and memory, and Kraken already had a step proof for each.
+- `montNohw.Pre` no longer keeps the inputs off the return address, only off the routine's frame. The trusted `Entry` separates that address from what the call may write, not from shared inputs, and the routine only reads those. The output still has to miss it.
+
+**Slice 29**
+
+- The 16-byte comparison (`ct_compare_16`), the only bound `asm!` block, now reaches Rust through Kraken. `Rind.X86_64.Kraken.Call` gains `Block` and `Block.Sound` for a block that takes and gives registers alone. Its entry fixes only the argument registers. Its frame ends at the address after the last line and keeps every register the block does not list, `rsp` and the vectors included, and all mapped memory. The code may write nothing, and cannot read either, because the entry state may map no memory (rejected: a `CallDesc` with an optional return address, which would leave every call's trusted statement with cases for a block).
+- `sysv_x86_64_call.compare` changed machine, so the count of axioms is unchanged. `Block.sound` proves the rule's premise from the block's existing `Grounded`, and `Block.possible` that the block can run. `CallDesc.usize` had no other user and is gone from the trusted `Rind.X86_64.SysV`.
+- Coverage is the same before and after, since the slice adds no step proof: 735,606 of 807,434 program instructions (23,040 encodings, 71,828 unproved), 173,525 encodings checked against Kraken's parser, 204 symbol addresses, 877 RIP-relative operands and 4,594 table-image reads. The link check still finds 19 bound routines of 4,754 instructions with the 10 functions their sites hold: 42 branches, 10 calls, 28 returns and 54 RIP-relative operands. The release's listings grow from 4 routines to 5, by three instructions.
+- `RindIsa.X86_64.Compare` blocked 18 x86_64 theorems and blocks none now. `Rind.X86_64.Release.Compare` takes its place in all 18, and `Rind.X86_64.Kraken.Call` is new to 16, since RSA and SHA-2 verification already rested on it. No mark changes.
+
 **Remains**
 
 - No routine in `proven` or `provenBlocks` is covered and unbound. Of the rest, one missing instruction each blocks seven: ENDBR64 the four P-256 and P-384 mixed additions (`p256_montjmixadd`, `p384_montjmixadd` and their `_alt`s) and `sha3_keccak_f1600`, 10,974 instructions together, MOVHLPS `vpaes_schedule_192_smear` and VPERMD `rsaz_1024_scatter5_avx2`. PSLLDQ blocks `vpaes_schedule_low_round` and `vpaes_schedule_round`, and the legacy MOVQ `bn_post4x_internal` and `bn_mul4x_mont`. Kraken's `main` has none of these as of 2026-12-23, so ground them against upstream `s2n-bignum`'s `x86.ml` where it has them, ENDBR64 first, or move the pin once Kraken does. Each new routine with a shift by CL needs a constant-time proof over `observed`. Of VG's own 44 routines Kraken covers `vg_chacha20_init` and `vg_mlkem768_check_ek`, whose proofs run over VG's model and first need carrying to RindIsa.
-- Move the other bound routines' callers to `Rind.X86_64.Kraken.Call`, as slice 28 did SHA-512's. Each adds a `Release` module, a row in `admin/kraken-objects`, a bridge from its `Returns` and, where new, its instructions to `allowed`. Scalar SHA-1 has a `CallDesc` already and scalar SHA-256 shares SHA-512's proof, so both are short. The RSAZ converters and `bn_mul_mont_nohw` still need one. VPAES makes calls and loads aligned statics, which `kraken.possible` does not cover.
-- The bound `asm!` block, the 16-byte comparison, needs a second entry and frame, with no return address and every register the block does not list kept, vectors included. `Grounded` already runs it to its end.
+- Move the other bound routines' callers to `Rind.X86_64.Kraken.Call`, as slice 28 did SHA-512's. Each adds a `Release` module, a row in `admin/kraken-objects`, a bridge from its `Returns` and, where new, its instructions to `allowed`. The RSAZ converters have a `SysV` `CallDesc` already, but `allowed` lists no AVX2. VPAES makes calls and loads aligned statics, which `kraken.possible` does not cover.
 - Of the forms Kraken models, only VG's encodings padded with an address-size prefix (11 instructions) lack a step proof: Kraken's parser takes that prefix only on string operations, so they need parser support upstream or a check that strips it. Legacy MOVD, VMOVHPD, BT, STC, CMC and ENDBR64 are missing from Kraken. VG's own frames (`push`, `pop`, `alloc` and `free`, 312 instructions) do not run in RindIsa, so they need steps against VG's model.
 - Most of the unproved corpus instructions use instructions Kraken lacks even on `main`. These include XORPS, legacy MOVQ, PSUB*, PMULUDQ, VPERMQ, VPBLENDD, VSHUFI32X4, VPTERNLOGQ, VPSRAQ, the EVEX-only VPXORD/VPXORQ, VPANDQ and VPORQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. The pin, AeneasVerif/kraken@2d43729d7, is the last `main` revision before Kraken's Lean 4.37 toolchain, so taking later Kraken support also needs the Aeneas pin on 4.37. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
 
 ## Related
 
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `SysV` `CallDesc`
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every ABI constructor carries entry and output satisfiability witnesses
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half alongside Kraken ISA grounding

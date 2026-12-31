@@ -1,140 +1,159 @@
-//! Wrapping and unwrapping a 16- and a 32-byte key, each from the KEK's
-//! bytes, as pyca and JWE use a KEK: aws-lc-rs's `KeyWrap` consumes its key
-//! anyway.
+//! AES-KW and AES-KWP benchmarks for the typed rind API and aws-lc-rs.
 
-use rind::key_wrap::Mode;
 use rind_bench_common::{Dit, Size};
 
 const KEYS: [Size; 2] = [Size::new(16, "16B"), Size::new(32, "32B")];
 
-/// One row's KEK, the key it wraps, that key wrapped by rind, and the
-/// buffer each call writes.
 struct Wrap {
-    kek: &'static [u8],
-    key: &'static [u8],
+    kek: Vec<u8>,
+    key: Vec<u8>,
     wrapped: Vec<u8>,
     out: Vec<u8>,
 }
 
-impl Wrap {
-    fn new(mode: Mode, kek_len: usize, key: Size) -> Self {
-        let kek = &[0x42u8; 32][..kek_len];
-        let key = &[0x24u8; 32][..key.len];
-        let mut wrapped = vec![0u8; key.len() + 8];
-        rind_kek(kek).wrap_key(mode, key, &mut wrapped).unwrap();
-        Self {
-            kek,
-            key,
-            wrapped,
-            // aws-lc-rs's padded wrap wants 15 bytes of room
-            out: vec![0u8; key.len() + 15],
-        }
-    }
-}
-
-fn rind_kek(kek: &[u8]) -> rind::key_wrap::AesKek {
-    let algorithm = if kek.len() == 16 {
-        &rind::key_wrap::AES_128
-    } else {
-        &rind::key_wrap::AES_256
-    };
-    rind::key_wrap::AesKek::new(algorithm, kek).unwrap()
-}
-
 macro_rules! rows {
-    ($kek_len:literal, $mode:ident, $padded:literal, $unwrap:literal) => {
-        fn wrap(key: Size) -> Wrap {
-            Wrap::new(Mode::$mode, $kek_len, key)
-        }
+    ($module:ident, $a:ty, $kek_len:literal, $m:ty, $aws_alg:ident, $padded:literal, $unwrap:literal) => {
+        mod $module {
+            use swole::bench;
 
-        fn rind_wrap(key: Size) -> Dit<Wrap> {
-            Dit::hold(wrap(key))
-        }
+            use super::*;
 
-        #[bench(args = KEYS, setup = wrap)]
-        fn aws_lc_rs(w: &mut Wrap) {
-            use aws_lc_rs::key_wrap::{AES_128, AES_256, AesKek, KeyWrap, KeyWrapPadded};
-            let algorithm = if $kek_len == 16 { &AES_128 } else { &AES_256 };
-            let kek = AesKek::new(algorithm, w.kek).unwrap();
-            match ($padded, $unwrap) {
-                (false, false) => kek.wrap(w.key, &mut w.out).unwrap(),
-                (false, true) => kek.unwrap(&w.wrapped, &mut w.out).unwrap(),
-                (true, false) => kek.wrap_with_padding(w.key, &mut w.out).unwrap(),
-                (true, true) => kek.unwrap_with_padding(&w.wrapped, &mut w.out).unwrap(),
-            };
-        }
+            fn setup_inner(key_size: Size) -> Wrap {
+                let kek = vec![0x42u8; $kek_len];
+                let key = vec![0x24u8; key_size.len];
+                let kek_bytes: <$a as rind::cipher::Algorithm>::KeyBytes =
+                    kek.as_slice().try_into().unwrap();
+                let typed = rind::key_wrap::AesKek::<$a, $m>::new(&kek_bytes);
+                let wrapped_len = if $padded {
+                    key.len().next_multiple_of(8) + 8
+                } else {
+                    key.len() + 8
+                };
+                let mut wrapped = vec![0u8; wrapped_len];
+                typed.wrap_key(&key, &mut wrapped).unwrap();
+                Wrap {
+                    kek,
+                    key,
+                    wrapped,
+                    out: vec![0u8; wrapped_len.max(key_size.len + 15)],
+                }
+            }
 
-        #[bench(args = KEYS, setup = rind_wrap)]
-        fn rind(w: &mut Dit<Wrap>) {
-            let w = &mut **w;
-            let kek = rind_kek(w.kek);
-            let key_len = w.key.len();
-            if $unwrap {
-                kek.unwrap_key(Mode::$mode, &w.wrapped, &mut w.out[..key_len])
-                    .unwrap();
-            } else {
-                kek.wrap_key(Mode::$mode, w.key, &mut w.out[..key_len + 8])
-                    .unwrap();
+            fn aws_setup(key_size: Size) -> Wrap {
+                setup_inner(key_size)
+            }
+
+            #[bench(args = KEYS, setup = aws_setup)]
+            fn aws_lc_rs(w: &mut Wrap) {
+                use aws_lc_rs::key_wrap::{AES_128, AES_256, AesKek, KeyWrap, KeyWrapPadded};
+                let algorithm = if $kek_len == 16 { &AES_128 } else { &AES_256 };
+                let kek = AesKek::new(algorithm, &w.kek).unwrap();
+                if $padded {
+                    if $unwrap {
+                        kek.unwrap_with_padding(&w.wrapped, &mut w.out).unwrap();
+                    } else {
+                        kek.wrap_with_padding(&w.key, &mut w.out).unwrap();
+                    }
+                } else if $unwrap {
+                    kek.unwrap(&w.wrapped, &mut w.out).unwrap();
+                } else {
+                    kek.wrap(&w.key, &mut w.out).unwrap();
+                }
+            }
+
+            fn rind_setup(key_size: Size) -> Dit<Wrap> {
+                Dit::hold(setup_inner(key_size))
+            }
+
+            #[bench(args = KEYS, setup = rind_setup)]
+            fn rind(w: &mut Dit<Wrap>) {
+                let w = &mut **w;
+                let kek_bytes: <$a as rind::cipher::Algorithm>::KeyBytes =
+                    w.kek.as_slice().try_into().unwrap();
+                let kek = rind::key_wrap::AesKek::<$a, $m>::new(&kek_bytes);
+                if $unwrap {
+                    kek.unwrap_key(&w.wrapped, &mut w.out[..w.key.len()])
+                        .unwrap();
+                } else {
+                    kek.wrap_key(&w.key, &mut w.wrapped).unwrap();
+                }
             }
         }
     };
 }
 
-mod aes128_kw_wrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(16, Kw, false, false);
-}
-
-mod aes128_kw_unwrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(16, Kw, false, true);
-}
-
-mod aes128_kwp_wrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(16, Kwp, true, false);
-}
-
-mod aes128_kwp_unwrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(16, Kwp, true, true);
-}
-
-mod aes256_kw_wrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(32, Kw, false, false);
-}
-
-mod aes256_kw_unwrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(32, Kw, false, true);
-}
-
-mod aes256_kwp_wrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(32, Kwp, true, false);
-}
-
-mod aes256_kwp_unwrap {
-    use swole::bench;
-
-    use super::*;
-    rows!(32, Kwp, true, true);
-}
+rows!(
+    aes128_kw_wrap,
+    rind::cipher::Aes128,
+    16,
+    rind::key_wrap::Kw,
+    AES_128,
+    false,
+    false
+);
+rows!(
+    aes128_kw_unwrap,
+    rind::cipher::Aes128,
+    16,
+    rind::key_wrap::Kw,
+    AES_128,
+    false,
+    true
+);
+rows!(
+    aes128_kwp_wrap,
+    rind::cipher::Aes128,
+    16,
+    rind::key_wrap::Kwp,
+    AES_128,
+    true,
+    false
+);
+rows!(
+    aes128_kwp_unwrap,
+    rind::cipher::Aes128,
+    16,
+    rind::key_wrap::Kwp,
+    AES_128,
+    true,
+    true
+);
+rows!(
+    aes256_kw_wrap,
+    rind::cipher::Aes256,
+    32,
+    rind::key_wrap::Kw,
+    AES_256,
+    false,
+    false
+);
+rows!(
+    aes256_kw_unwrap,
+    rind::cipher::Aes256,
+    32,
+    rind::key_wrap::Kw,
+    AES_256,
+    false,
+    true
+);
+rows!(
+    aes256_kwp_wrap,
+    rind::cipher::Aes256,
+    32,
+    rind::key_wrap::Kwp,
+    AES_256,
+    true,
+    false
+);
+rows!(
+    aes256_kwp_unwrap,
+    rind::cipher::Aes256,
+    32,
+    rind::key_wrap::Kwp,
+    AES_256,
+    true,
+    true
+);
 
 fn main() {
     swole::main();

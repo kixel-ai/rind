@@ -87,8 +87,15 @@ end rind.x86_64.kraken.Demo
             self.assertIn(f"⸨dir| nop {size} ⸩", got)
 
     def test_missing_or_twice(self):
-        self.refused("0 functions", build=("demo::demo\n", "demo::moved\n"))
-        self.refused("2 functions", build=("demo::other\n", "demo::demo\n"))
+        self.refused("0 functions or blocks", build=("demo::demo\n", "demo::moved\n"))
+        self.refused("2 functions or blocks", build=("demo::other\n", "demo::demo\n"))
+        self.refused("2 functions or blocks", build=("demo::block\n", "demo::demo\n"))
+
+    def test_block(self):
+        """An `asm!` block has no return, and its bytes end where the next entry starts."""
+        path = PATH.replace("demo::demo", "demo::block")
+        text = KO.module("Block", path, KO.load(BUILD + "function other\ntext 00000000 c3\n", path), "0:\t90 \tnop\n")
+        self.assertIn("def c0 : List Line := [\n  ⟨1, 0x90, ⸨dir| nop 1 ⸩⟩]\n", text)
 
     def test_text(self):
         self.refused("after", build=("text 00000009", "text 0000000a"))

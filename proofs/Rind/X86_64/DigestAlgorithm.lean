@@ -1,5 +1,19 @@
 module
 public import Aeneas
+
+-- quote: rind/src/high/digest.rs|pub struct Algorithm
+-- quote: rind/src/high/digest.rs|pub static MD5:
+-- quote: rind/src/high/digest.rs|pub static SHA1:
+-- quote: rind/src/high/digest.rs|pub static SHA256:
+-- quote: rind/src/high/digest.rs|pub static SHA384:
+-- quote: rind/src/high/digest.rs|pub static SHA512:
+-- quote: rind/src/high/digest.rs|pub static SHA512_256:
+-- quote: rind/src/high/digest.rs|pub static SHA3_256:
+-- quote: rind/src/high/digest.rs|pub static SHA3_384:
+-- quote: rind/src/high/digest.rs|pub static SHA3_512:
+
+-- quote-all: rind/src/high/digest.rs|= Algorithm \{
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

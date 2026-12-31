@@ -4,6 +4,17 @@ public import Rind.VgCurve25519
 public import VerifiedGarbage.Spec.X25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
 public import VerifiedGarbage.Spec.Ed25519.ExpandedSign
+
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(super) fn new(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(super) fn as_mut_ptr(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(crate) fn x25519(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(crate) fn x25519_base(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(crate) fn ed25519_key_pair(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(crate) fn ed25519_sign(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|    pub(crate) fn ed25519_verify(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|pub(super) fn as_bytes(
+-- quote: rind/src/low/x86_64/curve25519_ifma.rs|pub(super) fn as_bytes_mut(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

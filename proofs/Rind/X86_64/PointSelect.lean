@@ -153,7 +153,7 @@ private theorem select_spec (cpu : RunsSelect) (N : Std.Usize) (z : Std.Array U6
   have hw : 8 * N.val < 2 ^ 63 := by rw [size] at small; omega
   obtain ⟨hm, hs⟩ := masks height hh index.bv
   unfold low.x86_64.bignum_point_select.select
-  simp only [lift, bind_ok, core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
     low.ct.opaque_u64, Array.to_slice_mut]
   step as ⟨i2, _, hi2⟩
   step as ⟨i4, _, hi4⟩

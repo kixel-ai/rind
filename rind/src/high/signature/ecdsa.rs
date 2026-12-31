@@ -300,7 +300,7 @@ macro_rules! on_key {
 }
 
 fn parse_ecdsa<C: EcdsaCurve, H: SignatureHash, E: Encoding>(point: &[u8]) -> Result<Key, Error> {
-    EcdsaVerifier::<C>::parse::<H, E>(point).map(C::key)
+    Ok(C::key(EcdsaVerifier::<C>::parse::<H, E>(point)?))
 }
 
 /// An ECDSA verification algorithm: a curve, a hash, and a signature
@@ -468,6 +468,7 @@ impl fmt::Debug for PublicKey {
 
 /// An ECDSA signature: DER for an `ASN1` algorithm, `r || s` for a `FIXED`
 /// one.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct Signature(Buffer<SIGNATURE_MAX_LEN>);
 

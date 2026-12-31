@@ -142,10 +142,11 @@ class Files(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             files = {
-                "admin/prove": "  cache=crate::low::generic::limb64\n"
-                               "  --start-from 'crate::low::one::Key::_'\n  --include crate::low::two\n"
-                               "  --start-from '{impl core::clone::Clone for crate::low::three::Key}'\n"
-                               "  --opaque crate::low::four\n  --include \"$cache\"\n  --include crate::aead\n",
+                "proofs/extract/shared.toml": '[groups.cache]\nargs = ["--include crate::low::generic::limb64"]\n'
+                                              '[[translation]]\nargs = ["--start-from crate::low::one::Key::_", "cache",\n'
+                                              '"--start-from {impl core::clone::Clone for crate::low::three::Key}",\n'
+                                              '"--opaque crate::low::four", "--include crate::aead"]\n',
+                "proofs/extract/x86_64.toml": '[[translation]]\nargs = ["--include crate::low::two"]\n',
                 "rind/src/lib.rs": "mod low; mod mid; mod high; mod aead;\n",
                 "rind/src/low/mod.rs": "mod one; mod two; mod three; mod four; mod generic { mod limb64; }\n",
                 "rind/src/low/one.rs": "#[cfg(test)]\nmod tests;\n",
@@ -167,7 +168,8 @@ class Files(unittest.TestCase):
                              ["aead.rs", "aead/gcm.rs", "aead/quic.rs", "high/b.rs", "low/generic/limb64.rs", "low/generic/mont.rs",
                               "low/one.rs", "low/three.rs", "low/two/mod.rs", "low/two/part.rs", "mid/a.rs"])
             self.assertEqual(rules((root / "rind/src/low/generic/mont.rs").read_text()), [(1, "get-mut-from")])
-            (root / "admin/prove").write_text("")
+            for name in ("shared", "x86_64"):
+                (root / f"proofs/extract/{name}.toml").write_text("translation = []\n")
             with self.assertRaises(ValueError):
                 lint.scanned(root)
 

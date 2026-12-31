@@ -1,6 +1,11 @@
 module
 public import Rind.X86_64.Types
 public import Rind.Der.Funs
+
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P256 {|    fn oid() -> asn1::ObjectId {
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P384 {|    fn oid() -> asn1::ObjectId {
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P521 {|    fn oid() -> asn1::ObjectId {
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

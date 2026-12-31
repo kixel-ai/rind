@@ -1014,11 +1014,7 @@ theorem compare_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     rw [h7, hs8, List.drop_zero, Nat.zero_add, hs7l, List.nil_append, hs5v, Std.Array.val_to_slice]
     rfl
   rw [← h6, ← hm]
-  -- armv7: have hs9l : s9.length < 2 ^ 32 := by
-  -- armv7:   show s9.val.length < _
-  -- armv7:   rw [h6, List.length_take]
-  -- armv7:   omega
-  step with ct_equal_spec h.2.1 s9 s10 /- armv7: hs9l -/ as ⟨b, hb⟩
+  step with ct_equal_spec h.2.1 s9 s10 as ⟨b, hb⟩
   subst hb
   simp only [bytes_inj]
   by_cases hc : s9.val = s10.val <;> simp [hc]

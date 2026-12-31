@@ -1,7 +1,12 @@
 module
-/- COPY-BEGIN not-x86_64
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
+
+-- quote: rind/src/low/x86_64/hmac_vg.rs|type State =
+-- quote: rind/src/low/x86_64/hmac_vg.rs|fn init384(
+-- quote: rind/src/low/x86_64/hmac_vg.rs|fn init512(
+/- COPY-BEGIN not-x86_64
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -19,21 +24,21 @@ abbrev RunsHmac512 : Prop := RunsSha512
 
 theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
 
-theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
+theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
     simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
       mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk /- armv7: hk32 -/ hn
+  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk hn
 
-theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
+theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
     simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
       mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk /- armv7: hk32 -/ hn
+  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk hn
 
 end rind.x86_64
 COPY-END not-x86_64 -/

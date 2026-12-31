@@ -9,7 +9,6 @@ use core::mem;
 use super::aes::{AesKey, HwKey, load_stored, store};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
-use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
 use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
 use crate::low::ct_equal;
@@ -24,9 +23,6 @@ pub(crate) fn seal(
 ) -> [u8; 16] {
     if let Some((hw_key, kernel)) = vale::<true>(key, table, aad, cipher_inout) {
         return kernel.seal(hw_key, nonce, aad, cipher_inout);
-    }
-    if let Some(vg) = vg(key, table, cipher_inout.len()) {
-        return vg.seal(nonce, aad, cipher_inout);
     }
     tagged::<true>(key, table, nonce, aad, cipher_inout)
 }
@@ -43,9 +39,6 @@ pub(crate) fn open(
 ) -> bool {
     if let Some((hw_key, kernel)) = vale::<false>(key, table, aad, cipher_inout) {
         return kernel.open(hw_key, nonce, aad, cipher_inout, tag);
-    }
-    if let Some(vg) = vg(key, table, cipher_inout.len()) {
-        return vg.open(nonce, aad, cipher_inout, tag);
     }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
 }
@@ -73,20 +66,6 @@ fn vale<'a, const ENC: bool>(
             if !ENC && len < VAES_AVX2_MINIMUM_CIPHER_LEN =>
         {
             Some((hw_key, kernel))
-        }
-        _ => None,
-    }
-}
-
-/// pyca/verified-garbage's AES-GCM, where the CPU is one it is faster on
-/// and the message is long enough, with its key context, made on the first
-/// such message.
-fn vg<'a>(key: &'a AesKey, table: &'a GhashTable, len: usize) -> Option<&'a VgKey> {
-    match (key, table) {
-        (AesKey::Hw(hw_key), GhashTable::Avx512(GhashTableAvx512 { vg: Some(vg), .. }))
-            if len >= VG_FROM =>
-        {
-            Some(vg.get(hw_key))
         }
         _ => None,
     }
@@ -132,9 +111,10 @@ pub(crate) fn tagged_from<const ENC: bool>(
         && aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) < 8
         && let (AesKey::Hw(key), Some(table)) = (key, table.clmul())
     {
-        // SAFETY: HwKey and Clmul prove AES-NI, SSSE3 and PCLMULQDQ.
-        return unsafe { short::<ENC>(key, table, &y0, aad, cipher_inout) };
+        return short::<ENC>(key, table, &y0, aad, cipher_inout);
     }
+    // The wider paths load it whole.
+    let y0 = ghash::one_store(y0);
     let mut ghash = Ghash::new(table);
     cipher::<ENC>(key, &mut ghash, &y0, aad, cipher_inout);
     ghash.add_lengths(aad.len(), cipher_inout.len());
@@ -143,15 +123,17 @@ pub(crate) fn tagged_from<const ENC: bool>(
     ghash.tag(&key.encrypt_block(&y0))
 }
 
-/// Encrypt the mask and up to four counters in parallel. Packing the two
-/// independently padded inputs and lengths into one GHASH tail lets
-/// Clmul::ghash use one reduction for the entire record.
+/// Encrypts (if `ENC`) or decrypts up to four blocks, with the tag's mask, in
+/// one pass of AES. Packing the two independently padded inputs and lengths
+/// into one GHASH tail lets Clmul::ghash use one reduction for the entire
+/// record.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "tagged_from admits at most four message blocks and eight total, lengths included"
 )]
-#[target_feature(enable = "aes,ssse3,pclmulqdq")]
+// Out of line, as `seal` and `open` try faster paths first.
+#[inline(never)]
 fn short<const ENC: bool>(
     key: &HwKey,
     table: Clmul<'_>,
@@ -159,81 +141,78 @@ fn short<const ENC: bool>(
     aad: &[u8],
     msg: &mut [u8],
 ) -> [u8; 16] {
-    let (first, rounds, last) = key.round_keys();
-    let first = load_stored(&first);
-    let mut counter = Counter::new(y0);
-    // SAFETY: y0 holds one complete counter block.
-    let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
-    let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
-    for rk in rounds {
-        let rk = load_stored(rk);
-        mask = _mm_aesenc_si128(mask, rk);
-        for block in &mut stream {
-            *block = _mm_aesenc_si128(*block, rk);
-        }
-    }
-    let last = load_stored(&last);
-    let mask = _mm_aesenclast_si128(mask, last);
+    let a = aad.len().div_ceil(16);
+    let m = msg.len().div_ceil(16);
+    let n = a + m;
+
+    // The mask, then the message's keystream. It runs before the rest is set
+    // up, so the CPU starts it before the previous record's tag is done.
+    let mut keystream = [[0u8; 16]; 5];
+    aes_ctr::xor_first(key, y0, 1 + m, &mut keystream);
 
     let mut auth = [[0u8; 16]; 8];
-    let a = aad.len().div_ceil(16);
-    let n = a + msg.len().div_ceil(16);
-    for (chunk, dst) in aad.chunks(16).zip(&mut auth) {
-        if let Ok(block) = <&[u8; 16]>::try_from(chunk) {
-            *dst = *block;
-        } else {
-            *dst = ghash::load_partial(chunk);
-        }
-    }
+    pack(&mut auth, aad);
     let (blocks, tail) = msg.as_chunks_mut::<16>();
-    for (i, block) in blocks.iter_mut().enumerate() {
-        let k = _mm_aesenclast_si128(stream[i], last);
-        let p = load_stored(block);
-        let c = _mm_xor_si128(p, k);
-        // SAFETY: both destinations hold one writable block.
-        unsafe {
-            _mm_storeu_si128(block.as_mut_ptr().cast(), c);
-            _mm_storeu_si128(auth[a + i].as_mut_ptr().cast(), if ENC { c } else { p });
-        }
+    let whole = blocks.len();
+    for i in 0..whole {
+        let input = blocks[i];
+        let output = xor(&input, &keystream[1 + i]);
+        blocks[i] = output;
+        auth[a + i] = if ENC { output } else { input };
     }
     if !tail.is_empty() {
-        let k = _mm_aesenclast_si128(stream[blocks.len()], last);
-        let p = load_stored(&ghash::load_partial(tail));
-        let c = _mm_xor_si128(p, k);
-        ghash::store_partial(tail, store(c));
-        let ct = if ENC {
-            // Keep only ciphertext, excluding the unused keystream.
-            let keep = _mm_cmpgt_epi8(
-                _mm_set1_epi8(tail.len() as i8),
-                _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-            );
-            _mm_and_si128(c, keep)
+        let input = ghash::load_partial(tail);
+        ghash::store_partial(tail, xor(&input, &keystream[1 + whole]));
+        // Read back, the ciphertext is without the unused keystream.
+        auth[a + whole] = if ENC {
+            ghash::load_partial(tail)
         } else {
-            p
+            input
         };
-        // SAFETY: the authentication buffer holds a full padded block.
-        unsafe { _mm_storeu_si128(auth[a + blocks.len()].as_mut_ptr().cast(), ct) };
     }
-    auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
+    let lengths = ((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8);
+    auth[n] = ghash::one_store(lengths.to_be_bytes());
+
     let mut hash = [0; 16];
-    table.ghash(&mut hash, &auth[..=n]);
-    store(_mm_xor_si128(mask, load_stored(&hash)))
+    table.ghash(&mut hash, &auth[..n + 1]);
+    xor(&hash, &keystream[0])
+}
+
+/// Copies `bytes` to the first blocks of `out`, zero-padding the last.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "short's inputs fit its authentication buffer"
+)]
+#[expect(
+    clippy::manual_memcpy,
+    reason = "a call to memcpy costs more than these few blocks"
+)]
+#[inline(always)]
+fn pack(out: &mut [[u8; 16]], bytes: &[u8]) {
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    for i in 0..blocks.len() {
+        out[i] = blocks[i];
+    }
+    if !tail.is_empty() {
+        out[blocks.len()] = ghash::load_partial(tail);
+    }
+}
+
+/// `a` XOR `b`, bytewise, which LLVM makes one vector operation: two words'
+/// stores would stall the 16-byte loads that read them.
+#[expect(clippy::indexing_slicing, reason = "i < 16")]
+#[inline(always)]
+pub(super) fn xor(a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
+    let mut out = *a;
+    for i in 0..16 {
+        out[i] ^= b[i];
+    }
+    out
 }
 
 /// GCM's first counter block for a 96-bit nonce: the nonce, then 1.
-#[expect(
-    clippy::unwrap_used,
-    reason = "the 12-byte nonce splits into 8 and 4 bytes"
-)]
 fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
-    let lo = u64::from_le_bytes(nonce[..8].try_into().unwrap());
-    let hi = u64::from(u32::from_le_bytes(nonce[8..].try_into().unwrap())) | 1 << 56;
-    let mut y0 = [0u8; 16];
-    // SAFETY: every x86_64 CPU has SSE2, and `y0` is 16 writable bytes. One
-    // vector store, so the 16-byte loads that read it are forwarded, where
-    // separate stores of its parts would stall them.
-    unsafe { _mm_storeu_si128(y0.as_mut_ptr().cast(), _mm_set_epi64x(hi as i64, lo as i64)) };
-    y0
+    aes_ctr::counter_block(nonce, 1)
 }
 
 // AES-GCM encrypt (if `ENC` is `true`) or decrypt, on the fastest path for
@@ -252,7 +231,7 @@ fn cipher<const ENC: bool>(
     };
     match ghash.table {
         GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
-            if use_avx512_kernel(ENC, hw_key, *zen5, len) =>
+            if use_avx512_kernel(*zen5, len) =>
         {
             ghash.add(aad);
             vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
@@ -271,9 +250,7 @@ fn cipher<const ENC: bool>(
         GhashTable::Ssse3(_) | GhashTable::Nohw(_) => {
             composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
         }
-        // SAFETY: only a `HaveAesHardware` token builds `hw_key`, which
-        // proves AES-NI and SSSE3.
-        _ => unsafe { by8::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout) },
+        _ => by8::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout),
     }
 }
 
@@ -327,7 +304,10 @@ fn composed<const ENC: bool>(
 /// It is SSE-encoded on every CPU: VEX encoding measured no faster where the
 /// CPU has AVX, and the 256- and 512-bit kernels that may run before it leave
 /// the upper vector state clean.
-#[target_feature(enable = "aes,ssse3")]
+#[expect(
+    clippy::unwrap_used,
+    reason = "the 16-byte counter splits into 12 and 4 bytes"
+)]
 fn by8<const ENC: bool>(
     key: &HwKey,
     ghash: &mut Ghash<'_>,
@@ -340,125 +320,16 @@ fn by8<const ENC: bool>(
         ghash.add(cipher_inout);
     }
 
-    let (rk_first, rks, rk_last) = key.round_keys();
-    let rk_first = load_stored(&rk_first);
-    let rk_last = load_stored(&rk_last);
-
-    let mut counter = Counter::new(initial_counter);
-    let (by8_iter, remainder) = cipher_inout.as_chunks_mut::<128>();
-
-    for blocks in by8_iter {
-        // prefetch to avoid any stall later
-        super::cpu::prefetch(blocks, 64);
-
-        let c1 = counter.next();
-        let c2 = counter.next();
-        let c3 = counter.next();
-        let c4 = counter.next();
-        let c5 = counter.next();
-        let c6 = counter.next();
-        let c7 = counter.next();
-        let c8 = counter.next();
-
-        let mut c1 = _mm_xor_si128(c1, rk_first);
-        let mut c2 = _mm_xor_si128(c2, rk_first);
-        let mut c3 = _mm_xor_si128(c3, rk_first);
-        let mut c4 = _mm_xor_si128(c4, rk_first);
-        let mut c5 = _mm_xor_si128(c5, rk_first);
-        let mut c6 = _mm_xor_si128(c6, rk_first);
-        let mut c7 = _mm_xor_si128(c7, rk_first);
-        let mut c8 = _mm_xor_si128(c8, rk_first);
-
-        for rk in rks {
-            let rk = load_stored(rk);
-            c1 = _mm_aesenc_si128(c1, rk);
-            c2 = _mm_aesenc_si128(c2, rk);
-            c3 = _mm_aesenc_si128(c3, rk);
-            c4 = _mm_aesenc_si128(c4, rk);
-            c5 = _mm_aesenc_si128(c5, rk);
-            c6 = _mm_aesenc_si128(c6, rk);
-            c7 = _mm_aesenc_si128(c7, rk);
-            c8 = _mm_aesenc_si128(c8, rk);
-        }
-
-        let c1 = _mm_aesenclast_si128(c1, rk_last);
-        let c2 = _mm_aesenclast_si128(c2, rk_last);
-        let c3 = _mm_aesenclast_si128(c3, rk_last);
-        let c4 = _mm_aesenclast_si128(c4, rk_last);
-        let c5 = _mm_aesenclast_si128(c5, rk_last);
-        let c6 = _mm_aesenclast_si128(c6, rk_last);
-        let c7 = _mm_aesenclast_si128(c7, rk_last);
-        let c8 = _mm_aesenclast_si128(c8, rk_last);
-
-        // SAFETY: `blocks` is 128 bytes and readable
-        let (p1, p2, p3, p4, p5, p6, p7, p8) = unsafe {
-            (
-                _mm_loadu_si128(blocks.as_ptr().add(0).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(16).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(32).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(48).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(64).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(80).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(96).cast()),
-                _mm_loadu_si128(blocks.as_ptr().add(112).cast()),
-            )
-        };
-
-        let c1 = _mm_xor_si128(c1, p1);
-        let c2 = _mm_xor_si128(c2, p2);
-        let c3 = _mm_xor_si128(c3, p3);
-        let c4 = _mm_xor_si128(c4, p4);
-        let c5 = _mm_xor_si128(c5, p5);
-        let c6 = _mm_xor_si128(c6, p6);
-        let c7 = _mm_xor_si128(c7, p7);
-        let c8 = _mm_xor_si128(c8, p8);
-
-        // SAFETY: `blocks` is 128 bytes and writable, due to `as_chunks_mut`
-        unsafe {
-            _mm_storeu_si128(blocks.as_mut_ptr().add(0).cast(), c1);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(16).cast(), c2);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(32).cast(), c3);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(48).cast(), c4);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(64).cast(), c5);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(80).cast(), c6);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(96).cast(), c7);
-            _mm_storeu_si128(blocks.as_mut_ptr().add(112).cast(), c8);
-        }
-    }
-
-    {
-        let (blocks_iter, remainder) = remainder.as_chunks_mut::<16>();
-        for block in blocks_iter {
-            let c1 = counter.next();
-
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, load_stored(rk));
-            }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-
-            // SAFETY: `block` is 16 bytes due to `as_chunks_mut`
-            let p1 = unsafe { _mm_loadu_si128(block.as_ptr().cast()) };
-            let c1 = _mm_xor_si128(c1, p1);
-
-            // SAFETY: `block` is 16 bytes and writable, due to `as_chunks_mut`
-            unsafe { _mm_storeu_si128(block.as_mut_ptr().cast(), c1) };
-        }
-
-        if !remainder.is_empty() {
-            let c1 = counter.next();
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, load_stored(rk));
-            }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-            let c1 = _mm_xor_si128(c1, load_stored(&ghash::load_partial(remainder)));
-            ghash::store_partial(remainder, store(c1));
-        }
+    let (nonce, ctr) = initial_counter.split_at(12);
+    let nonce = nonce.try_into().unwrap();
+    // The first counter block encrypts the tag.
+    let ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
+    let (chunks, tail) = cipher_inout.as_chunks_mut::<128>();
+    aes_ctr::apply_by8(key, nonce, ctr, chunks.as_flattened_mut());
+    if !tail.is_empty() {
+        // The counter advances by eight blocks for each full chunk above.
+        let ctr = ctr.wrapping_add((chunks.len() as u32).wrapping_mul(8));
+        aes_ctr::xor_tail(key, nonce, ctr, tail);
     }
 
     if ENC {
@@ -609,48 +480,18 @@ const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 /// From here the VAES kernel wins on every AVX-512 CPU.
 const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 
-/// Keeps the by-16 path where VAES setup or its tail costs more on Zen 5.
+/// Whether the VAES kernel runs, rather than the by-16 path. On Zen 5 it runs
+/// at every length the by-16 path does: on a Ryzen 9 9950X, over 14 lengths
+/// from 256 to 2047 bytes, the by-16 path's seals took 0.98 to 1.41x its
+/// time, 1.23 to 1.27x at 1350 bytes, and its opens 0.97 to 1.08x.
 #[inline(always)]
-fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool {
-    if len < AVX512_MINIMUM_CIPHER_LEN {
-        return false;
-    }
-    if len >= AVX512_KERNEL_MINIMUM_CIPHER_LEN {
-        return true;
-    }
-    if !zen5 {
-        return false;
-    }
-    if encrypt {
-        // The two kernels loop in 256-byte chunks. VAES wins sooner on
-        // seals with tails below 128 bytes, or up to 192 bytes for AES-256.
-        let tail = len % AVX512_MINIMUM_CIPHER_LEN;
-        match key {
-            HwKey::Aes128(_) => len >= 1024 || (len >= 512 && tail < 128),
-            HwKey::Aes192(_) => len >= 768 || tail < 128,
-            HwKey::Aes256(_) => len >= 768 || tail <= 192,
-        }
+fn use_avx512_kernel(zen5: bool, len: usize) -> bool {
+    len >= if zen5 {
+        AVX512_MINIMUM_CIPHER_LEN
     } else {
-        match key {
-            HwKey::Aes128(_) => !matches!(len, 256 | 449..=512),
-            HwKey::Aes192(_) => len != 256,
-            HwKey::Aes256(_) => true,
-        }
+        AVX512_KERNEL_MINIMUM_CIPHER_LEN
     }
 }
-
-/// The message length from which pyca/verified-garbage's AES-GCM seals and
-/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X), under
-/// rind's glue and a 13-byte AAD, with AES-128 and AES-256, its seals took
-/// 0.98-0.99x the time of BoringSSL's 512-bit kernel at 9 KB and 0.92-0.94x at
-/// 16 KB, and its opens 0.96-0.99x and 0.91-0.96x; from 6 to 8 KB its seals
-/// took 1.02-1.05x and its opens 0.98-1.03x, and from 2 to 5 KB both
-/// 1.06-1.33x. Preparing its key context doubles key setup (75-95 to 160-190
-/// ns), so a key makes it on its first message this long. On Granite Rapids
-/// ([kixel-ai/rind#955](https://github.com/kixel-ai/rind/pull/955)) it lost
-/// below 12 KB and won above only with AES-128 and AES-192, so it runs on no
-/// other CPU.
-const VG_FROM: usize = 9216;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
@@ -688,22 +529,13 @@ struct Counter512(__m512i);
 
 impl Counter512 {
     #[inline]
-    #[target_feature(enable = "sse3,ssse3,avx,avx2,avx512f")]
+    #[target_feature(enable = "ssse3,avx512f")]
     fn new(bytes: &[u8; 16]) -> Self {
-        // SAFETY: `bytes` is a 128-bits and can be loaded from
-        Self(unsafe {
-            let mut cnt = Counter::new(bytes);
-            let a = cnt.next();
-            let b = cnt.next();
-            let c = cnt.next();
-            let d = cnt.next();
-
-            let r: __m512i = mem::transmute(_mm512_undefined());
-            let r = _mm512_inserti32x4::<0>(r, _mm_shuffle_epi8(a, BYTESWAP_EPI64));
-            let r = _mm512_inserti32x4::<1>(r, _mm_shuffle_epi8(b, BYTESWAP_EPI64));
-            let r = _mm512_inserti32x4::<2>(r, _mm_shuffle_epi8(c, BYTESWAP_EPI64));
-            _mm512_inserti32x4::<3>(r, _mm_shuffle_epi8(d, BYTESWAP_EPI64))
-        })
+        let y0 = u128::from_le_bytes(*bytes);
+        let y0 = _mm_set_epi64x((y0 >> 64) as i64, y0 as i64);
+        let y0 = _mm512_broadcast_i32x4(_mm_shuffle_epi8(y0, BYTESWAP_EPI64));
+        // From one, since the first counter block encrypts the tag.
+        Self(_mm512_add_epi32(y0, COUNTER_512_1234))
     }
 
     #[target_feature(enable = "sse3,ssse3,avx,avx2,avx512f,avx512bw")]
@@ -718,34 +550,15 @@ impl Counter512 {
     }
 }
 
-/// This stores the current counter value, in big endian.
-#[derive(Clone, Copy, Debug)]
-struct Counter(__m128i);
-
-impl Counter {
-    #[inline]
-    #[target_feature(enable = "sse2,sse3,ssse3")]
-    fn new(bytes: &[u8; 16]) -> Self {
-        // SAFETY: `bytes` is a 128-bit value and can be loaded from
-        let c = unsafe { _mm_lddqu_si128(bytes.as_ptr().cast()) };
-        let c = _mm_shuffle_epi8(c, BYTESWAP_EPI64);
-        let c = _mm_add_epi32(c, COUNTER_1); // skip first counter (it was already used as y0)
-
-        Self(c)
-    }
-
-    #[target_feature(enable = "sse2,ssse3")]
-    #[must_use]
-    #[inline]
-    fn next(&mut self) -> __m128i {
-        let r = _mm_shuffle_epi8(self.0, BYTESWAP_EPI64);
-        self.0 = _mm_add_epi32(self.0, COUNTER_1);
-        r
-    }
-}
-
-// SAFETY: both u128 and __m128i have the same size and all bits mean the same thing
-const COUNTER_1: __m128i = unsafe { mem::transmute(1u128 << 64) };
+// SAFETY: [u8; 64] and __m512i have the same size
+const COUNTER_512_1234: __m512i = unsafe {
+    mem::transmute([
+        0u8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
+    ])
+};
 
 // SAFETY: [u8; 64] and __m512i have the same size
 const COUNTER_512_4: __m512i = unsafe {

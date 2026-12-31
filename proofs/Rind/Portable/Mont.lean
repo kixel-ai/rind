@@ -360,7 +360,6 @@ theorem sub_limbs_masked_spec (x y : Slice U64) (keep : U64) (hk : IsMask keep) 
   rw [hy1v] at this
   exact this
 
--- COPY-BEGIN mont-mul
 /-! ## `add_shift`, CIOS's reduction step -/
 
 /-- One limb of `add_shift`: the low half of `s = u·m_j + t_j + c` lands a
@@ -487,7 +486,6 @@ theorem add_shift_spec (t m : Slice U64) (u : U64) (hk1 : 1 ≤ m.length) (hm : 
   rw [hsv, add_zero] at ht2
   exact ht2
 
--- COPY-END mont-mul
 /-! ## `mul_add2` -/
 -- COPY-BEGIN block
 
@@ -1359,7 +1357,6 @@ theorem redc_spec (t m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.length) (hkt : m.l
 /-- Limbs of `l` from `q` up are zero. -/
 def ZeroFrom (l : List U64) (q : Nat) : Prop := ∀ j, q ≤ j → l[j]!.val = 0
 
--- COPY-BEGIN mont-mul
 theorem mul_limbs_loop_spec (x y : Slice U64) (n : Usize) (hx : x.length = n.val) (hy : y.length = n.val)
     (iter : core.ops.range.Range Usize) (z : Slice U64) (hend : iter.end.val = n.val / 2)
     (hi : iter.start.val ≤ n.val / 2) (hzl : z.length = 2 * n.val)
@@ -1457,22 +1454,17 @@ theorem mul_limbs_loop_spec (x y : Slice U64) (n : Usize) (hx : x.length = n.val
           (2 ^ (64 * (i.val + n.val)) : Int) * hrmd
   · exact ⟨hend, hi, hzl, hzero, hval⟩
 
--- COPY-END mont-mul
 /-! ## `abs_diff` -/
 
-theorem slice_get_spec (x : Slice U64) (i : Usize) :
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U64) x i ⦃ o => o = x.val[i.val]? ⦄ := by
-  simp [core.slice.Slice.get]
-
+/-- `limb`: `x`'s `i`th limb, or zero past its end. -/
 @[step]
-theorem copied_spec (o : Option U64) :
-    core.option.OptionShared0T.copied core.marker.CopyU64 o ⦃ r => r = o ⦄ := by
-  simp [core.option.OptionShared0T.copied]
-
-theorem unwrap_get (l : List U64) (i : Nat) : core.option.Option.unwrap_or l[i]? 0#u64 = l[i]! := by
-  by_cases h : i < l.length
-  · simp [h, getElem!_pos, core.option.Option.unwrap_or]
-  · simp [h, core.option.Option.unwrap_or]; rfl
+theorem limb_spec (x : Slice U64) (i : Usize) :
+    low.generic.limb64.mont.limb x i ⦃ r => r = x.val[i.val]! ⦄ := by
+  unfold low.generic.limb64.mont.limb
+  simp only [core.slice.Slice.get, core.slice.index.Usize.get, bind_ok, Slice.getElem?_Usize_eq]
+  by_cases h : i.val < x.val.length
+  · simp [h, getElem!_pos]
+  · simp [h]; rfl
 
 theorem wordsNat_take_succ_any (l : List U64) (i : Nat) :
     wordsNat (l.take (i + 1)) = wordsNat (l.take i) + 2 ^ (64 * i) * l[i]!.val := by
@@ -1544,23 +1536,17 @@ theorem abs_diff_loop0_spec (x y : Slice U64) (h : Nat) (hx : x.length ≤ h) (h
       obtain ⟨rfl, hst⟩ := hop
       rw [he] at hlt
       have hwL : w.val.length = h := hwl
-      step with slice_get_spec x it.start as ⟨o1, ho1⟩
-      step as ⟨o2, ho2⟩
       step as ⟨xi, hxi⟩
-      step with slice_get_spec y it.start as ⟨o3, ho3⟩
-      step as ⟨o4, ho4⟩
       step as ⟨yi, hyi⟩
       step with mont_sub_borrow_spec xi yi bw hb as ⟨diff1, b, hrb, hstep⟩
       step as ⟨w1, hw1⟩
-      have hxi' : xi = x.val[it.start.val]! := by rw [hxi, ho2, ho1, unwrap_get]
-      have hyi' : yi = y.val[it.start.val]! := by rw [hyi, ho4, ho3, unwrap_get]
       have hc := sub_chain_step it.start.val hv hstep
       have hw1v : w1.val = w.val.set it.start.val diff1 := by rw [hw1]; simp
       refine ⟨by rw [hend1, he], by omega, by rw [hw1]; simp at hwl ⊢; omega,
         hrb, ?_, by omega⟩
       rw [hst, hw1v, take_set_succ' _ _ _ (by omega), wordsNat_append, wordsNat_cons, wordsNat_nil,
         List.length_take, Nat.min_eq_left (by omega), wordsNat_take_succ_any, wordsNat_take_succ_any,
-        ← hxi', ← hyi']
+        ← hxi, ← hyi]
       push_cast
       linarith
   · exact ⟨hend, hi, hzl, hb, hinv⟩
@@ -1724,8 +1710,6 @@ theorem add_middle_loop0_spec (z d0 : Slice U64) (h : Usize) (flip : U64) (hf : 
       have hzmax : z.length ≤ Usize.max := z.property
       step as ⟨i1, hi1⟩
       step as ⟨i2, hi2⟩
-      step with slice_get_spec as ⟨o1, ho1⟩
-      step as ⟨o2, ho2⟩
       step as ⟨zh, hzh⟩
       step as ⟨zi, hzi⟩
       simp only [lift, bind_ok]
@@ -1733,7 +1717,7 @@ theorem add_middle_loop0_spec (z d0 : Slice U64) (h : Usize) (flip : U64) (hf : 
       step as ⟨w1, hw1⟩
       step as ⟨c1, hc1, _⟩
       have hzh' : zh = (z.val.drop (2 * h.val))[it.start.val]! := by
-        rw [hzh, ho2, ho1, unwrap_get, getElem!_drop', hi2, hi1]
+        rw [hzh, getElem!_drop', hi2, hi1]
       have hzi' : zi = z.val[it.start.val]! := by rw [hzi, ← getElem!_pos]
       have hdi0 : di = d0.val[it.start.val]! := by
         rw [hdi, ← getElem!_pos]; exact getElem!_of_drop_eq hd
@@ -1953,7 +1937,6 @@ theorem add_middle_spec (z d : Slice U64) (h : Usize) (negative : U64) (hneg : n
 theorem setSlice_zero_full {α : Type} (s w : List α) (h : w.length = s.length) : s.setSlice! 0 w = w := by
   rw [setSlice_eq s w 0 (by omega)]; simp [h]
 
--- COPY-BEGIN mont-mul
 /-! ## `mul_limbs` -/
 
 /-- The scratch `mul_limbs` takes at `n` limbs: a Karatsuba split at
@@ -2063,7 +2046,7 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
   · rename_i hn
     have hn' : 32 ≤ n := by rw [← hlen]; simpa using hn
     have hdc : core.num.Usize.div_ceil (Slice.len x) 2#usize ⦃ r => r.val = (n + 1) / 2 ⦄ := by
-      simp [core.num.Usize.div_ceil, WP.spec_ok, hlen]
+      simp [div_ceil_eq, WP.spec_ok, hlen]
     step with hdc as ⟨h, hh⟩
     have hneed : mulNeed n = 4 * h.val + mulNeed h.val := by
       rw [mulNeed.eq_1, hh]; simp [show ¬ n < 32 by omega]
@@ -2137,7 +2120,6 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
     refine ⟨by simp only [Slice.length]; rw [hb, hz4L], hr8, ?_⟩
     rw [hb, hz4, hz3v, wordsNat_append, hz01L, ← hprod]
 
--- COPY-END mont-mul
 /-! ## `sqr_limbs` -/
 
 /-- `x`'s products of two different limbs from its first `r` rows: `x[i] x[k]`
@@ -2571,7 +2553,7 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
     -- limb32: have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hdc : core.num.Usize.div_ceil (Slice.len x) 2#usize ⦃ r => r.val = (n + 1) / 2 ⦄ := by
-      simp [core.num.Usize.div_ceil, WP.spec_ok, hlen]
+      simp [div_ceil_eq, WP.spec_ok, hlen]
     step with hdc as ⟨h, hh⟩
     have hneed : sqrNeed n = 3 * h.val + sqrNeed h.val := by
       -- limb32: rw [sqrNeed.eq_1, hh]; simp [show ¬ n < 64 by omega]
@@ -2637,7 +2619,6 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
     refine ⟨by simp only [Slice.length]; rw [hb, hz4L], hr6, ?_⟩
     rw [hb, hz4, hz3v, wordsNat_append, hz01L, ← hprod]
 
--- COPY-BEGIN mont-mul
 /-! ## CIOS: `mont_mul_limbs` -/
 
 theorem getElem!_set_self' {α : Type} [Inhabited α] (l : List α) (i : Nat) (v : α) (h : i < l.length) :
@@ -2893,7 +2874,6 @@ theorem mont_mul_limbs_spec (t x y m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.leng
 /-! ## Scratch at RSA's widths -/
 
 theorem mulNeed_small (k : Nat) (hk : k < 32) : mulNeed k = 0 := by rw [mulNeed.eq_1]; simp [hk]
--- COPY-END mont-mul
 
 -- limb32: theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]
 theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]

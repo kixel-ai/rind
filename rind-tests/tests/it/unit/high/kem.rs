@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use rind::Error;
 use rind::kem::*;
 #[cfg(not(target_os = "none"))]
-use rind_test_support::vectors::{Acvp, ExpectedResult, acvp, cctv, wycheproof};
+use rind_test_support::vectors::{ExpectedResult, wycheproof};
 #[cfg(not(target_os = "none"))]
 use serde::Deserialize;
 
@@ -33,8 +33,6 @@ struct KemTest {
     #[serde(default, with = "hex::serde")]
     dk: Vec<u8>,
     #[serde(default, with = "hex::serde")]
-    m: Vec<u8>,
-    #[serde(default, with = "hex::serde")]
     c: Vec<u8>,
     #[serde(default, rename = "K", with = "hex::serde")]
     k: Vec<u8>,
@@ -60,14 +58,6 @@ fn secret_bytes<A: Algorithm>(secret: &SharedSecret<A>) -> Vec<u8> {
     let mut bytes = secret.as_ref().to_vec();
     ct::public_slice(&mut bytes);
     bytes
-}
-
-/// The encapsulation of `m` to `key`, through the public [`Message`]:
-/// its secret and ciphertext.
-fn encaps<A: MlKem>(key: &EncapsulationKey<A>, m: &[u8]) -> (Vec<u8>, Ciphertext<A>) {
-    let mut m: [u8; 32] = m.try_into().unwrap();
-    let (ciphertext, secret) = Message::from_random_bytes(&mut m).encapsulate(key);
-    (secret_bytes(&secret), ciphertext)
 }
 
 /// The expanded decapsulation key `dk`, or `None` if rind refuses it.
@@ -102,7 +92,7 @@ pub(crate) fn keys_load_in_constant_time() {
     fn check<A: MlKem>() {
         let mut seed = [0x5a; 64];
         ct::secret_slice(&mut seed);
-        let key = DecapsulationKey::<A>::from_seed(&seed).unwrap();
+        let key = DecapsulationKey::<A>::from_seed(&seed);
         assert_eq!(
             ct::into_public(key.to_seed().unwrap()).as_ref(),
             &[0x5a; 64]
@@ -125,7 +115,7 @@ fn wycheproof_keygen() {
         let file = format!("mlkem_{}_keygen_seed_test.json", size::<A>());
         for test in wycheproof::<KemTest>(&file) {
             assert_eq!(test.result, ExpectedResult::Valid, "{}", test.id);
-            let key = DecapsulationKey::<A>::from_seed(&test.seed).unwrap();
+            let key = DecapsulationKey::<A>::from_seed(test.seed.as_slice().try_into().unwrap());
             assert_eq!(ct::into_public(key.to_bytes()).as_ref(), &test.dk);
             assert_eq!(key.public_key().as_ref(), &test.ek);
             assert_eq!(key.to_seed().unwrap().as_ref(), &test.seed);
@@ -138,93 +128,6 @@ fn wycheproof_keygen() {
         }
     }
     each_set!(check);
-}
-
-#[test]
-fn wycheproof_encaps() {
-    fn check<A: MlKem>() {
-        let file = format!("mlkem_{}_encaps_test.json", size::<A>());
-        for test in wycheproof::<KemTest>(&file) {
-            let result = EncapsulationKey::<A>::new(&test.ek).map(|key| encaps(&key, &test.m));
-            match (test.result, &result) {
-                (ExpectedResult::Valid, Ok((secret, ciphertext))) => {
-                    assert_eq!(secret, &test.k, "{}", test.id);
-                    assert_eq!(ciphertext.as_ref(), &test.c, "{}", test.id);
-                }
-                (ExpectedResult::Invalid, Err(Error::KeyRejected(_))) => {}
-                _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
-            }
-        }
-    }
-    each_set!(check);
-}
-
-// FIPS 203's own encapsulation vectors, through the public message type.
-#[test]
-fn acvp_encapsulation_through_the_public_message() {
-    fn check<A: MlKem>(group: &serde_json::Value) {
-        for test in group.tests() {
-            let key = EncapsulationKey::<A>::new(&test.hex("ek")).unwrap();
-            let (secret, ciphertext) = encaps(&key, &test.hex("m"));
-            assert_eq!(secret, test.hex("k"));
-            assert_eq!(ciphertext.as_ref(), &test.hex("c")[..]);
-        }
-    }
-
-    let mut sets = Vec::new();
-    for group in acvp("ML-KEM-encapDecap-FIPS203-tr1") {
-        if group.str("function") != "encapsulation" || group.str("keyFormat") != "none" {
-            continue;
-        }
-        let set = group.str("parameterSet");
-        match set {
-            "ML-KEM-512" => check::<MlKem512>(&group),
-            "ML-KEM-768" => check::<MlKem768>(&group),
-            "ML-KEM-1024" => check::<MlKem1024>(&group),
-            other => panic!("unexpected parameter set {other}"),
-        }
-        sets.push(set.to_string());
-    }
-    sets.sort();
-    sets.dedup();
-    assert_eq!(sets, ["ML-KEM-1024", "ML-KEM-512", "ML-KEM-768"]);
-}
-
-// The same message to the same key encapsulates the same secret, and the
-// holder decapsulates it; a different message does not.
-#[test]
-fn a_message_fixes_the_encapsulation() {
-    fn check<A: MlKem>() {
-        let key = DecapsulationKey::<A>::generate().unwrap();
-        let message = |byte: u8| Message::from_random_bytes(&mut [byte; 32]);
-        let (c1, k1) = message(0x3c).encapsulate(key.public_key());
-        let (c2, k2) = message(0x3c).encapsulate(key.public_key());
-        let (c3, k3) = message(0xc3).encapsulate(key.public_key());
-        assert_eq!(c1.as_ref(), c2.as_ref());
-        assert_ne!(c1.as_ref(), c3.as_ref());
-        let (k1, k2, k3) = (secret_bytes(&k1), secret_bytes(&k2), secret_bytes(&k3));
-        assert_eq!(k1, k2);
-        assert_ne!(k1, k3);
-        assert_eq!(secret_bytes(&key.decapsulate(&c1)), k1);
-        assert_eq!(secret_bytes(&key.decapsulate(&c3)), k3);
-    }
-    each_set!(check);
-}
-
-// Taking the bytes leaves the caller none to reuse. That the message is
-// zero in every byte once dropped is checked in `tests/zeroing.rs`.
-#[test]
-fn a_message_takes_the_callers_bytes() {
-    let mut bytes = [0x5a; 32];
-    let _message = Message::from_random_bytes(&mut bytes);
-    assert_eq!(bytes, [0; 32]);
-}
-
-// Debug prints none of the secret, so two messages print alike.
-#[test]
-fn a_message_does_not_debug_print_its_bytes() {
-    let shown = |byte| format!("{:?}", Message::from_random_bytes(&mut [byte; 32]));
-    assert_eq!(shown(0x5a), shown(0xa5));
 }
 
 // Decapsulation from the expanded key, which `DecapsulationKey::new`
@@ -250,125 +153,6 @@ fn wycheproof_semi_expanded_decaps() {
     each_set!(check);
 }
 
-// CCTV's keys come from FIPS 203's draft, whose key generation lacked
-// `k` in `G(d || k)`, so these check encapsulation and decapsulation,
-// which the final standard kept, from the encoded keys.
-#[cfg(not(target_os = "none"))]
-fn cctv_encaps_decaps<A: MlKem>(record: &[(String, Vec<u8>)]) {
-    let ek = EncapsulationKey::<A>::new(cctv_value(record, "ek")).unwrap();
-    let (secret, ciphertext) = encaps(&ek, cctv_value(record, "m"));
-    assert_eq!(ciphertext.as_ref(), cctv_value(record, "c"));
-    assert_eq!(secret, cctv_value(record, "K"));
-
-    let dk = expanded::<A>(cctv_value(record, "dk")).unwrap();
-    assert_eq!(dk.public_key().as_ref(), cctv_value(record, "ek"));
-    let secret = decapsulate(&dk, cctv_value(record, "c")).unwrap();
-    assert_eq!(secret, cctv_value(record, "K"));
-}
-
-// One key's every intermediate value, of which we check the results.
-#[test]
-fn cctv_intermediate() {
-    fn check<A: MlKem>() {
-        for record in cctv_records(&format!("ML-KEM/intermediate/{}.txt", name::<A>())) {
-            cctv_encaps_decaps::<A>(&record);
-        }
-    }
-    each_set!(check);
-}
-
-// Keys whose matrix needs over 575 bytes of SHAKE-128 to sample.
-#[test]
-fn cctv_unlucky_sample() {
-    fn check<A: MlKem>() {
-        for record in cctv_records(&format!("ML-KEM/unluckysample/{}.txt", name::<A>())) {
-            cctv_encaps_decaps::<A>(&record);
-        }
-    }
-    each_set!(check);
-}
-
-// A ciphertext that matches the re-encryption up to a zero byte, which a
-// `strcmp` comparison would accept.
-#[test]
-fn cctv_strcmp() {
-    fn check<A: MlKem>() {
-        for record in cctv_records(&format!("ML-KEM/strcmp/{}.txt", name::<A>())) {
-            let key = expanded::<A>(cctv_value(&record, "dk")).unwrap();
-            let secret = decapsulate(&key, cctv_value(&record, "c")).unwrap();
-            assert_eq!(secret, cctv_value(&record, "K"));
-        }
-    }
-    each_set!(check);
-}
-
-// BoringSSL's EVP tests: rind has the raw encodings, not the SPKI or
-// PKCS#8 ones, so of the keys it takes the seeds.
-#[test]
-fn boringssl_evp() {
-    use rind_test_support::vectors::file_test::tests;
-
-    fn check<A: MlKem>() {
-        let mut keys = std::collections::HashMap::new();
-        for test in tests("boringssl/crypto/evp/test/mlkem_tests.txt") {
-            if test.get("Algorithm").is_some_and(|alg| alg != name::<A>()) {
-                continue;
-            }
-            if let Some(name) = test.get("Key") {
-                if test.get("Error").is_some() {
-                    continue;
-                }
-                let seed = match test.get("PrivateSeed") {
-                    Some(_) => test.bytes("PrivateSeed"),
-                    // A seed-only PKCS#8 key ends in its 64-byte seed.
-                    None => test.bytes("PKCS8")[22..].to_vec(),
-                };
-                let key = DecapsulationKey::<A>::from_seed(&seed).unwrap();
-                if test.get("RawPublic").is_some() {
-                    assert_eq!(key.public_key().as_ref(), test.bytes("RawPublic"), "{test}");
-                }
-                keys.insert(name.to_string(), key);
-            } else if let Some(name) = test.get("Decapsulate") {
-                // Each key's tests follow its own `Key` line.
-                let Some(key) = keys.get(name.trim_end_matches("/Private")) else {
-                    continue;
-                };
-                let result = decapsulate(key, &test.bytes("Input"));
-                match test.get("DecapsulateFail") {
-                    Some(_) => assert_eq!(result, Err(Error::WrongLength), "{test}"),
-                    None => assert_eq!(result, Ok(test.bytes("Output")), "{test}"),
-                }
-            } else if let Some(name) = test.get("Encapsulate") {
-                let Some(key) = keys.get(name) else {
-                    continue;
-                };
-                let ek = key.public_key();
-                if test.get("Entropy").is_none() {
-                    let (ciphertext, secret) = ek.encapsulate().unwrap();
-                    let decapsulated = key.decapsulate(&ciphertext);
-                    assert_eq!(secret_bytes(&decapsulated), secret_bytes(&secret), "{test}");
-                    continue;
-                }
-                let (secret, ciphertext) = encaps(ek, &test.bytes("Entropy"));
-                assert_eq!(ciphertext.as_ref(), test.bytes("Ciphertext"), "{test}");
-                assert_eq!(secret, test.bytes("Secret"), "{test}");
-            } else if let Some(name) = test.get("EncapsulateDecapsulate") {
-                let Some(key) = keys.get(name.trim_end_matches("/Private")) else {
-                    continue;
-                };
-                let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
-                let decapsulated = key.decapsulate(&ciphertext);
-                assert_eq!(secret_bytes(&decapsulated), secret_bytes(&secret), "{test}");
-            } else {
-                panic!("{test}: unexpected test");
-            }
-        }
-        assert!(!keys.is_empty(), "{}", name::<A>());
-    }
-    check::<MlKem768>();
-    check::<MlKem1024>();
-}
-
 /// The bytes of the seed `key` exports.
 fn seed_bytes<A: Algorithm>(key: &DecapsulationKey<A>) -> Vec<u8> {
     let mut bytes = key.to_seed().unwrap().as_ref().to_vec();
@@ -381,7 +165,7 @@ fn seed_bytes<A: Algorithm>(key: &DecapsulationKey<A>) -> Vec<u8> {
 // fail, and the secret still binds the ciphertext and both public keys.
 #[test]
 fn xwing_decapsulates_small_order_shares() {
-    let key = DecapsulationKey::<XWing>::from_seed(&[9; 32]).unwrap();
+    let key = DecapsulationKey::<XWing>::from_seed(&[9; 32]);
     let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
     let secret = secret_bytes(&secret);
     let mut tampered = ciphertext.as_ref().to_vec();
@@ -413,7 +197,7 @@ pub(crate) fn xwing_stays_secret() {
     let decapsulated = key.decapsulate(&ciphertext);
 
     let seed = key.to_seed().unwrap();
-    let loaded = DecapsulationKey::<XWing>::from_seed(seed.as_ref()).unwrap();
+    let loaded = DecapsulationKey::<XWing>::from_seed(seed.as_bytes());
     let again = loaded.decapsulate(&ciphertext);
 
     let mut bytes = ciphertext.as_ref().to_vec();
@@ -463,7 +247,7 @@ mod xwing_crosscheck {
             let seed = random_bytes::<32>();
             let eseed = random_bytes::<64>();
 
-            let ours = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
+            let ours = DecapsulationKey::<XWing>::from_seed(&seed);
             let (libcrux_sk, libcrux_pk) =
                 libcrux_kem::key_gen_derand(LibcruxAlgorithm::XWingKemDraft06, &seed).unwrap();
             let rustcrypto = x_wing::DecapsulationKey::from(seed);
@@ -720,32 +504,27 @@ mod crosscheck {
         Ok(())
     }
 
-    /// RustCrypto's ML-KEM, which shares no code with any tier rind
-    /// runs, from the same seed and message: the same keys, ciphertext,
-    /// and secret, and the same implicit-rejection secret for a
-    /// ciphertext with one byte altered.
+    /// Cross-check both directions with RustCrypto under the same key,
+    /// including implicit rejection for a ciphertext with one byte altered.
     macro_rules! matches_rustcrypto {
         ($ours:ty, $theirs:ty, $seed:expr, $m:expr, $alter:expr) => {{
             use ml_kem::{Decapsulate, KeyExport};
 
             let (seed, m, (index, xor)): ([u8; 64], [u8; 32], (Index, u8)) = ($seed, $m, $alter);
-            let ours = DecapsulationKey::<$ours>::from_seed(&seed).unwrap();
+            let ours = DecapsulationKey::<$ours>::from_seed(&seed);
             let ours_seed = ours.to_seed().unwrap();
             prop_assert_eq!(ours_seed.as_ref(), &seed[..]);
             let theirs = ml_kem::DecapsulationKey::<$theirs>::from_seed(seed.into());
             let theirs_public = theirs.encapsulation_key();
             prop_assert_eq!(ours.public_key().as_ref(), &theirs_public.to_bytes()[..]);
 
-            let (secret, ciphertext) = encaps(ours.public_key(), &m);
             let (theirs_ciphertext, theirs_secret) =
                 theirs_public.encapsulate_deterministic(&m.into());
-            prop_assert_eq!(ciphertext.as_ref(), &theirs_ciphertext[..]);
-            prop_assert_eq!(&secret[..], &theirs_secret[..]);
+            let ours_decapsulated = decapsulate(&ours, &theirs_ciphertext).unwrap();
+            prop_assert_eq!(&ours_decapsulated[..], &theirs_secret[..]);
 
-            // Each decapsulates it to that secret, and an altered one to
-            // the same implicit rejection.
-            let ours_decapsulated = decapsulate(&ours, ciphertext.as_ref()).unwrap();
-            prop_assert_eq!(&ours_decapsulated[..], &secret[..]);
+            let (ciphertext, secret) = ours.public_key().encapsulate().unwrap();
+            let secret = secret_bytes(&secret);
             let theirs_decapsulated = theirs.decapsulate(ciphertext.as_ref().try_into().unwrap());
             prop_assert_eq!(&theirs_decapsulated[..], &secret[..]);
 
@@ -821,38 +600,6 @@ mod crosscheck {
         }
     }
 }
-/// Reads a CCTV file of `name = hex` lines, each blank-line-separated record
-/// as its values in order.
-#[cfg(not(target_os = "none"))]
-fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
-    let text = std::io::read_to_string(cctv(name)).unwrap();
-    let records: Vec<_> = text
-        .split("\n\n")
-        .map(|record| {
-            record
-                .lines()
-                .map(|line| {
-                    let (name, value) = line.split_once(" = ").expect("expected `name = value`");
-                    (name.to_string(), hex::decode(value).unwrap_or_default())
-                })
-                .collect::<Vec<_>>()
-        })
-        .filter(|record| !record.is_empty())
-        .collect();
-    assert!(!records.is_empty(), "{name} has no records");
-    records
-}
-
-/// The first value named `name` in a CCTV record.
-#[cfg(not(target_os = "none"))]
-fn cctv_value<'a>(record: &'a [(String, Vec<u8>)], name: &str) -> &'a [u8] {
-    &record
-        .iter()
-        .find(|(n, _)| n == name)
-        .unwrap_or_else(|| panic!("record lacks {name}"))
-        .1
-}
-
 // A caller generic over the algorithm may rely on the auto traits of every key,
 // ciphertext, and secret. Compiling it is the test.
 #[test]

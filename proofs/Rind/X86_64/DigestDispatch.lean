@@ -1,5 +1,17 @@
 module
 public import Rind.X86_64.Funs
+
+-- quote: rind/src/high/digest.rs|pub fn digest(
+-- quote: rind/src/high/digest.rs|impl Context {
+-- quote: rind/src/high/digest.rs|impl State {
+-- quote: rind/src/high/digest.rs|struct Hashing<
+-- quote: rind/src/high/digest.rs|struct Ops<
+-- quote: rind/src/high/digest.rs|impl<C: Variant> Hashing<C> {
+-- quote: rind/src/high/digest.rs|fn one_shot<
+-- quote: rind/src/high/digest.rs|trait Variant:
+
+-- quote-all: rind/src/high/digest.rs|\bOps\b
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -155,8 +167,7 @@ The model departs from the Rust in two ways, and adds no axiom:
   as `Rind.X86_64.DigestAlgorithm` models `Algorithm`, each what that static
   holds there.
 
-`admin/prove` generates the armv7 model with the SHA-1, SHA-2 and MD5
-branches. A context created with one of them reaches only its own branches.
+A context created with one of them reaches only its own branches.
 -/
 
 namespace rind.x86_64

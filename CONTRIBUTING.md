@@ -1,5 +1,6 @@
 # Getting oriented
 
+[docs/README.md](docs/README.md) indexes all project documentation.
 [docs/architecture.md](docs/architecture.md) covers the API and the layering,
 [docs/platforms.md](docs/platforms.md) the CPU requirements,
 [ALGORITHMS.md](ALGORITHMS.md) whose code runs on each path,
@@ -10,8 +11,8 @@ under the files they change.
 
 # Building and testing
 
-`thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, and CCTV
-vector files the tests read, which `admin/sync-vectors` copies from the
+`thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, CCTV, and
+ring vector files the tests read, which `admin/sync-vectors` copies from the
 revisions it pins, so a plain clone runs every test. `SLOW_TESTS=1` adds
 the large sets, such as CCTV's million ML-KEM vectors, which the nightly
 `build` workflow runs on every CPU tier.
@@ -71,8 +72,18 @@ assembly or its wrappers, and the nightly `abi-check-extended` both suites for
 any change to `rind`. `just abi-check` runs the changed families' part of it. An
 assembly call needs a test in `rind` that reaches it. A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry in the map,
-which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
+which the `scope` and `structure-source` tasks check. So does an algorithm `rind`
+newly exports: the map's `[oracles]` name each primitive's Wycheproof, aws-lc,
+and independent tests and its fuzz target. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
+
+A primitive `rind` newly exports, or a new module of `rind/src/high` or
+`rind/src/aead`, needs an entry in `COVERED` in `admin/constant_time.py` naming
+its constant-time check, such as a `ct_binsec_...` harness in
+`rind/src/test/binsec.rs`, or that it takes no secret. The `vg-traces` task
+fails without one, or once the harness is gone. It runs no harness: nightly
+does, so run the ones your change reaches, such as
+`sh/subshell.sh binsec -- admin/ct-binsec mlkem`.
 
 For one part of the code while you edit it:
 
@@ -96,8 +107,9 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
-nightly run selects the same matrix and reuses public Quest passes, as does
-the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run covers the same checks, running the browser fixture once in
+`wasm` and the drop checks once in `drop-listings-full`. It reuses public Quest
+passes, as does the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
@@ -146,29 +158,51 @@ the relevant command on Linux from the repository root.
 ```shell
 sh/subshell.sh ctgrind -- admin/ctgrind --release
 sh/subshell.sh sde -- admin/ct-sde
-sh/subshell.sh ct-qemu -- admin/ct-qemu
+sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu
 sh/subshell.sh binsec -- admin/ct-binsec
 sh/subshell.sh ct-vartime -- admin/ct-vartime
 ```
 
-`sh/dispatch.sh task vg-traces` checks VG trace coverage and BINSEC contracts
-without running the emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
+`sh/dispatch.sh task vg-traces` checks the constant-time coverage of what
+`rind` exports, VG trace coverage and BINSEC contracts without running the
+emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
 for target-specific shells and [the proof guide](proofs/README.md) for
 host requirements and individual proof commands.
 
 ## Benchmark proof marks
 
-`benchmarks/verified.toml` pins the Lean theorems behind each claim, by fully
+`benchmarks/verified/` pins the Lean theorems behind each claim, by fully
 qualified name and with every target's copies. Each name must exist in the
-current tree, even where `link` points to an older commit. Its header says what
+current tree, even where `link` points to an older commit. Its [policy header](benchmarks/verified/README.md) says what
 each mark means, and `admin/lean_foundations.py` what a ✓ may rest on: no
 unaudited axiom under the theorem, no unaudited definition under a statement,
 and no open assumption, besides the [maintainer's
 signatures](#signed-foundations).
 
-The site build runs `admin/bench-report render --site` before deployment.
-It checks the Lean summary's checksum, pinned roots and proof marks without
-requiring the full replay's input digest to match every Rust or docs change.
+For a new theorem, prove `hypotheses_of% theoremName` and add
+`#check_witness rind.target.theoremName using witnessName` in the family's
+`proofs/Rind/<Arch>/Checks/<Family>Witnesses.lean`. Use the fully qualified
+theorem name at the start of the command. List any additional contracts outside
+the benchmark pins in `proofs/required-witnesses.txt`. The [witness
+checks](proofs/docs/ledger.md) also reject VG specifications in statements.
+Kernel replay records each theorem's generated HOL Light dependencies in
+`benchmarks/lean-proofs/`. Review changes there against the proof.
+
+The site builds the [ledger](https://rind.kixel.me/rigor/ledger) and
+[benchmark report](https://rind.kixel.me/benchmarks) from source with
+`admin/ledger render --site` and `admin/bench-report render --site`.
+Like `admin/bench-report check`, it checks the canonical shards and checksums,
+pinned roots, HOL replays and marks without requiring a full replay of every
+Rust or docs edit. Each target and family has its own JSON file. The checksum
+in `shared.json` covers shared declarations and the last full replay's
+`inputs` digest in `meta.json`.
+
+Refresh the committed `docs/benchmarks.md` with `admin/bench-report render`
+when updating benchmark or build-cost data and for a release refresh.
+Ordinary proof changes can leave those tables at the previous snapshot.
+`admin/bench-report check` still checks the README and SVGs. If those change,
+run `render` and stage just the affected outputs. `render --check` also checks
+the Markdown snapshot.
 
 Check a change's proofs, and the verdicts it can change, with:
 
@@ -182,7 +216,9 @@ which changes need the maintainer, and writes the new verdicts. Review them,
 then commit what this updates:
 
 ```shell
-cp .tmp/prove/changed-replay/lean-proofs.json benchmarks/ && admin/bench-report render
+rm -rf benchmarks/lean-proofs && cp -a .tmp/prove/changed-replay/lean-proofs benchmarks/
+admin/bench-report check
+just prove lean --changed
 ```
 
 To print the path from a theorem to each thing that blocks its ✓:
@@ -191,13 +227,11 @@ To print the path from a theorem to each thing that blocks its ✓:
 python3 admin/lean_dependencies.py --reach .tmp/prove/changed-replay/dependencies <theorem>
 ```
 
-To resolve a merge conflict in `benchmarks/lean-proofs.json`, run this, then
-`just prove lean --changed` again, since either side can change what the
-other's theorems rest on. It names any theorem both sides changed:
-
-```shell
-python3 admin/lean_dependencies.py --merge
-```
+After a merge, run `just prove lean --changed` even if Git merged the
+shards cleanly. Either branch can change what the other's proofs rest on.
+For a conflict within a shard, start with the base branch's copy and use
+the replay to regenerate it. Always replace the whole output directory
+so a retired family's old file cannot survive.
 
 - **A new module or spec:** review a module that defines what a statement rests
   on before adding it to `admin/lean-reviewed`. List a Rind-authored spec in
@@ -216,37 +250,6 @@ python3 admin/lean_dependencies.py --merge
   record of its proof running in `benchmarks/hol-replays.json`.
   `admin/bench-report` names the command
   ([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
-
-### `?²`: a second source
-
-`?²` is still a `?`, and counts as one in every share. An operation on any
-architecture earns it with:
-
-- **Two proofs of the same claim.** The second states what the first states
-  about the operation, proven for every input over the second source. Where a
-  specification is unaudited, each proof uses its own, and a third theorem
-  proves the two definitions equal.
-- **Every unaudited part replaced**: specifications, instruction and memory
-  models, call axioms and Rust models. The two proofs share only publicly
-  maintained upstream foundations with named human reviewers and
-  non-upstream declarations whose transitive hashes the maintainer signed
-  (`HUMAN_REVIEWED_FOUNDATIONS`), which need no second source.
-- **An independent source.** An importer copies it unchanged from a pinned
-  commit of another project, and neither source derives from the other. A
-  Rind-written adaptation, such as the pilot's two lines, is evidence for the
-  ledger but not a second source.
-- **Tests.** Every instruction form the operation runs passes Rind's
-  cosimulation on a real CPU, or under Intel SDE where no test CPU has it, and
-  is labelled so. Specifications pass published vectors, Rust models the tests
-  against the compiled Rust or CPU, and call axioms `sh/abi-check.sh`.
-- **Composites** (`needs`) take their weakest part's mark, ordered ✓, `?²`, ?,
-  ◐. These marks cover functional correctness and Rust panic freedom.
-  The [constant-time checks](docs/audit/overview.md#checks-and-their-limits)
-  have a separate badge.
-
-No row has the badge, and `admin/bench-report` can't grant it yet, so nobody
-writes it by hand. The matches recorded so far, which are evidence and not a
-badge, are in the [ledger's second-source page](proofs/ledger/second-sources.md).
 
 ## Signed foundations
 
@@ -281,7 +284,7 @@ To add a ✓:
    Rust it restates, or a standard's section. Write `unknown: <why>` if you
    can't confirm one.
 4. Leave the entry `assumed` until the maintainer signs them all. A signature
-   can land once `benchmarks/lean-proofs.json` holds the declaration with that
+   can land once `benchmarks/lean-proofs/` holds the declaration with that
    digest.
 
 A bot account must open any PR that adds, edits or re-hashes an entry in
@@ -344,26 +347,43 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 ## Scheduled workflows
 
 [Nightly](.github/workflows/nightly.yml) runs checks, lints,
-proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
-runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
-Miri, x86 CPU tests and a full proof run.
+proofs, regeneration and the nightly legs of build, ctgrind and sanitizers. [Weekly](.github/workflows/weekly.yml)
+runs fuzzing, benchmarks, the weekly legs of build, ctgrind and sanitizers,
+Miri, x86 CPU tests and a full proof run. ctgrind's nightly legs are valgrind
+and BINSEC on native x86_64 and aarch64 Linux; its weekly ones are the denied CPU
+tiers, the portable backend, SDE, QEMU, 32-bit ARM, and the LTO and size
+profiles. The 32-bit Windows build runs weekly
+and at release. Both 64-bit Windows targets and macOS run nightly.
 
-Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. A `prove` dispatch naming `lean` off `main` is refused because PRs use `just prove lean --changed` locally. An off-`main` `-f all=true` Lean run restores read-only verdicts and Lake artifacts from `main`, while main and scheduled runs keep their uncached soundness policies. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
-On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `nanoda`, `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc job and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
+
+### Benchmark runners
+
+On upstream `main`, `bench` pins x86_64 timing (including dispatch-only
+legacy rows) to `azure-x64` in `public-async` to keep runs off desktop's
+hybrid cores. It uses `public-async-arm64` for aarch64. Each job on Azure’s
+Xeon 6973P-C or Cobalt 200 exports the `bench-native` shell once.
+The guard and scheduled gate stay on GitHub-hosted
+Ubuntu. Branches and forks run every job on GitHub-hosted runners.
+
+Keep `instructions` on `ubuntu-24.04` so dispatches and the weekly
+`kixel-metrics` artifact use the same runner pool. At
+[`d9770c8f9`](https://github.com/kixel-ai/rind/commit/d9770c8f9ce37783beb20b0a2b4b1619ac95576d),
+`swole sim` on azure-x64's Xeon and the
+[hosted weekly run](https://github.com/kixel-ai/rind/actions/runs/51984721209)
+shared 564 benchmark IDs across `aes_gcm`, `chacha20poly1305` and `sha2`.
+Their instruction series differed (`x86_64-1fcd172d73bb` on Azure,
+`x86_64-45572f149328` on hosted), and 264 raw counts differed. This rules
+out using the two sets interchangeably without isolating the cause.
 
 ### Proofs on public-async-arm64
 
-The wasm, spec-server-build, spec-tests and model-check jobs moved to `public-async-arm64` after passing on `azure-arm` on 2026-12-26. Their wall times exclude queue wait and were measured by running each job command under `quest gate` with the job's environment. Each remains within its workflow limit.
-
-| Job | Wall time | Limit (min) |
-| --- | ---: | ---: |
-| build / wasm | 2m20s | 20 |
-| prove / spec-server-build | 4s | 60 |
-| prove / spec-tests | 2m55s | 60 |
-| prove / model-check | 5m14s | 60 |
-
-The spec tests and `model-check` compare Lean with rind built for the host, so these jobs use the aarch64 backend for their Rust side on `public-async-arm64` instead of the x86_64 backend they used on `public-async`.
+`build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests`, and
+`model-check` jobs run on `public-async-arm64`. Because `spec-tests` and
+`model-check` compare Lean with rind built for the host, their Rust side
+exercises the aarch64 backend there rather than the x86_64 backend.
 
 ## Merge queue
 
@@ -384,12 +404,6 @@ Prefer a quest for work needing durable scope or coordination.
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in
 an issue, pull request, or quest.
 
-# Reviews
-
-The maintainer reviews the full release batch before approving a release-plz
-PR, including the version of each crate set by hand. See
-[Releases](#releases).
-
 # Upstream
 
 rind began as a fork of [ctz/graviola](https://github.com/ctz/graviola) and no longer tracks it: graviola's changes are not merged in, and rind is reshaped freely.
@@ -402,10 +416,10 @@ Add the paths to [the license manifest](admin/upstream-licenses.toml) and put
 the same notices in any generator that writes them. `just check` and `just ci`
 check those declarations.
 
-When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
+When rind needs a non-TCB upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it. Trusted verifiers, specs, and ISA foundations are excluded ([AGENTS.md](AGENTS.md#development)); do not expand the existing `thirdparty/s2n-bignum` fork with new ISA-model or spec edits.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, as for nanoda.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

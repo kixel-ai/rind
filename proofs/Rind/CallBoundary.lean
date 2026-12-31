@@ -54,27 +54,13 @@ structure Exemption where
   calls : Nat
   reason : String
 
-private def descriptor := "`generic-abi-descriptor` proves it once for every `CallDesc` call"
-private def generated := "`unify-ffi-axioms` proves it for the calls `admin/vg-bridges` generates"
-
 /-- Every rule still without that theorem. Only remove lines: name the theorem
 after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
-def exemptions : List Exemption := [
-  ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vaescbc, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20poly1305, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.chacha20poly1305, 2, descriptor⟩]
+def exemptions : List Exemption := []
 
-/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
-calls of the closed relation `family` that a `CallModel` builds to that too.
+/-- Refuse a call of the closed relation `family` that a `CallModel` builds and
+no constant-time theorem covers.
 One of `theorems` must make the model's claim about the call's own program, as
 the registry writes it: unfolding two programs to compare them takes seconds. -/
 def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := withoutExporting do
@@ -86,7 +72,8 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
       let mut body := call
       repeat
         let build := body.getAppFn
-        if build.isConstOf `rind.x86_64.kraken.Call.mk || build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
+        if [`rind.x86_64.kraken.Call.mk, `rind.x86_64.kraken.Block.mk].any build.isConstOf ||
+            build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
           let type ← inferType build
           let level ← mkFreshLevelMVar
           let claimType ← mkFreshExprMVar (mkSort level)
@@ -109,7 +96,7 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
   for thm in theorems do
     unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
 
-/-- Run once in each architecture's axiom audit, where all its rules are visible.
+/-- Run once in each architecture's `Boundary.Inventory`, which imports every exempt rule.
 A single family's boundary imports only the rules it checks. -/
 def checkExemptions (exempt : List Exemption) (rulePrefix : Name) : MetaM Unit := do
   for e in exempt do
@@ -125,10 +112,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    let kraken := result.isAppOfArity `rind.x86_64.kraken.Sound 3
-    unless kraken || result.isAppOfArity ``rind.abi.Sound 6 do
+    -- Each of Kraken's rules, and what a witness shows in its place.
+    let kraken := [(`rind.x86_64.kraken.Sound, 3, `rind.x86_64.kraken.Possible),
+      (`rind.x86_64.kraken.Block.Sound, 1, `rind.x86_64.kraken.Block.Possible)].findSome? fun (sound, arity, possible) =>
+        if result.isAppOfArity sound arity then some possible else none
+    unless kraken.isSome || result.isAppOfArity ``rind.abi.Sound 6 do
       if witness.isSome || !timed.isEmpty then throwError "{root} is not a calling rule, so it takes no witness"
-      if (seen.contains ``rind.abi.Invocation || seen.contains `rind.x86_64.kraken.Call) &&
+      if [``rind.abi.Invocation, `rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block].any seen.contains &&
           (info.type.isProp || (← rind.witness.isAxiom root)) then
         throwError "{root} assumes something of a call other than `Linked c → Sound c`"
       return
@@ -148,7 +138,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let possible ← if kraken then pure (mkAppN (mkConst `rind.x86_64.kraken.Possible) result.getAppArgs) else do
+    let possible ← if let some possible := kraken then pure (mkAppN (mkConst possible) result.getAppArgs) else do
       let_expr rind.abi.Sound σ ω α code run call := result | unreachable!
       let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
         | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \

@@ -5,8 +5,9 @@ task() {
     case "$1:$2" in
         check:prove-test)
             run bash sh/test-prove.sh
+            run python3 admin/prove-lib-test
             run bash admin/check-quote-test
-            run bash admin/translation-cache-test
+            run python3 admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/kraken-objects-test
             run python3 admin/lean-copies-test
@@ -14,7 +15,6 @@ task() {
             run python3 admin/lean-verdicts-test
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
-            run python3 admin/external-kernels-test
             run python3 admin/prove-fork-dependents-test
             ;;
         *)

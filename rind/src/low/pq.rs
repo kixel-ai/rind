@@ -24,10 +24,7 @@ pub(crate) use super::aarch64::{
 };
 #[cfg(feature = "ml-dsa")]
 pub(crate) use super::generic::mldsa_poly::MldsaPoly;
-#[cfg(all(
-    feature = "ml-dsa",
-    any(rind_backend = "arm", rind_backend = "portable")
-))]
+#[cfg(all(feature = "ml-dsa", rind_backend = "portable"))]
 pub(crate) use super::generic::mldsa_poly::{
     mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_intt, mldsa_ntt,
     mldsa_nttunpack, mldsa_pointwise, mldsa_pointwise_acc, mldsa_poly_use_hint_32,
@@ -37,9 +34,9 @@ pub(crate) use super::generic::mldsa_poly::{
 pub(crate) use super::generic::mlkem::{MlkemMulCache, MlkemPoly};
 #[cfg(rind_backend = "aarch64")]
 pub(crate) use super::generic::mlkem::{mlkem_frombytes, mlkem_unpack};
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::mlkem768_vg;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     mlkem::{
         mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11,

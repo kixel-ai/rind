@@ -7,7 +7,7 @@ pub(crate) use super::aarch64::{
     bignum_modadd::bignum_modadd, bignum_modinv::bignum_modinv, bignum_modsub::bignum_modsub,
     bignum_montifier::bignum_montifier, bignum_montmul::bignum_montmul, bignum_mux::bignum_mux,
 };
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     bignum::{bignum_cmp_lt, bignum_modsub},
     limbs::mont::bignum_montifier,
@@ -17,7 +17,7 @@ pub(crate) use super::generic::{
     // composes their arithmetic itself.
     order::{bignum_demont, bignum_modadd, bignum_modinv, bignum_montmul},
 };
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::bignum_eq::bignum_eq;
 #[cfg(rind_backend = "x86_64")]
 pub(crate) use super::x86_64::{
