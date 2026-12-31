@@ -562,7 +562,7 @@ class RenderTests(unittest.TestCase):
         reviewed = {("Rind", "X86_64", "SyntheticSpec"), ("Rind", "X86_64", "SyntheticKey")}
         tracked = {spec_path, key_path}
         with patch.multiple(lean_foundations, SPECS_AWAITING_GROUNDING=specs, TRUSTED_API_POLICIES=policies,
-                            COMPUTING_HAND_MODELS=models), \
+                            COMPUTING_HAND_MODELS=models, OMITTED_FROM_COPIES={}), \
                 patch.dict(check.__globals__, reviewed_modules=lambda: reviewed):
             check(root, tracked=tracked)
             with self.assertRaisesRegex(SystemExit, "untracked sources"):

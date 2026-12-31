@@ -75,7 +75,7 @@ class QuoteTests(unittest.TestCase):
         cls.ledger = runpy.run_path(str(ROOT / "admin/ledger"))
 
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.vale = self.root / "vale-excerpts"
         self.vale.mkdir()
         (self.root / MODULE).parent.mkdir(parents=True, exist_ok=True)
@@ -336,7 +336,7 @@ class HandModelQuotes(unittest.TestCase):
     """Inline item declarations fail when their Rust source changes."""
 
     def fixture(self, source, fence):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         (root / "rind/src/source.rs").write_text(source)
@@ -355,7 +355,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_fence_without_directive_fails(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "proofs/Rind/X86_64/Model.lean").write_text("module\n/-!\n```rust\nfn f() {}\n```\n-/\n")
         check = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))["check"]
@@ -363,7 +363,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_quote_all_count_fails(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         source = "fn f() {}\n"
@@ -378,7 +378,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_scoped_item_selects_later_match(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         source = "impl A {\n    fn f() {\n        1;\n    }\n}\nimpl B {\n    fn f() {\n        2;\n    }\n}\n"
