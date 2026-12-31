@@ -222,6 +222,13 @@ the stack pointer.
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
+- For x86_64's AES-NI key schedules, single blocks and three-, five- and eight-block
+  CTR, the same rule as `sysv_x86_64_call.aesni`, for the 15 calls
+  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. Four of these kernels,
+  `xor_ctr8` and `aes{128,192,256}_encrypt`, are `#[inline(always)]`. The byte check reads
+  the out-of-line copy a `#[used]` static keeps, and nothing compares the inlined copies
+  callers run, so trust that the compiler assembles both from the one template alike.
+  [A quest](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) plans to close this gap.
 - The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
   set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
   virtual address layout. For every read and write range in the entry state,

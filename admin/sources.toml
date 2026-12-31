@@ -438,7 +438,10 @@ match the pin byte for byte. rind also adapts
 VG’s x86_64 AES-CBC decryption with AVX2 and VAES, `vg_aes_cbc_decrypt_unwiped_vaes`, which
 rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean` restates reading the equivalent inverse
 cipher's key schedule rather than writing one from the forward schedule, and
-`admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks
+`admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks, and its AES-NI key schedules,
+`vg_aes_expand_key_scratch_aesni`, whose instructions the inline assembly of `aes128_expand`,
+`aes192_expand` and `aes256_expand` in `rind/src/low/x86_64/aes.rs` runs for every key with AES-NI,
+under rind's Lean programs in `RindIsa/X86_64/AesNi.lean`
 '''
 verification = '''
 LLM-generated, so none of its models, specs, proofs or axioms counts as audited: rind vendors and

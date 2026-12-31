@@ -550,6 +550,15 @@ files = [
 ]
 
 [[source]]
+license = "Apache-2.0 OR BSD-3-Clause"
+copyright = ["Copyright (c) Individual contributors."]
+files = [
+  "proofs/Rind/X86_64/AesNiExpand.lean",
+  "proofs/verified-garbage/RindIsa/X86_64/AesNi.lean",
+  "rind/src/low/x86_64/aes.rs",
+]
+
+[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [

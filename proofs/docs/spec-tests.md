@@ -52,8 +52,8 @@ lanes, zero and random inputs.
 
 The `shuffle` section tests the byte selectors. The `gcm-kernels` section
 seals with rind's `Sealer` in two updates, including a split inside a block and
-input spanning the 192-block loop, and checks the short, by-8 and composed
-models' seal and open against the result, hashing with the integer table.
+input spanning the 192-block loop, and checks the composed model's seal and
+open against the result, with the bitsliced key and the integer table.
 
 The `mcu` section checks SHA-256 instruction
 RAM accessors against Rust slice operations and the Poly1305 word cast against
