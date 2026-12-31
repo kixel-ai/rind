@@ -10,6 +10,8 @@ keywords = ["rcgen", "certificate", "x509", "crypto", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]

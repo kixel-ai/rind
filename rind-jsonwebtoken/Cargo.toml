@@ -10,6 +10,8 @@ keywords = ["jsonwebtoken", "jwt", "jws", "crypto", "verified"]
 categories = ["authentication", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 [package.metadata.rind]
 role = "adapter"
