@@ -893,7 +893,13 @@ impl EcdsaKeyPair {
             let Some(scalar) = alg.0.full_width(private_key) else {
                 return Err(KeyRejected::invalid_encoding().because(error));
             };
-            load(&scalar).map_err(|error| {
+            // rind has refused a scalar of the full width already.
+            let padded = if private_key.len() == scalar.len() {
+                Err(error)
+            } else {
+                load(&scalar)
+            };
+            padded.map_err(|error| {
                 match rind::ecdsa::PublicKey::new(alg.0.rind, public_key) {
                     Err(_) if public_key != [0] => KeyRejected::invalid_encoding(),
                     // Sound keys that disagree, or the point at infinity.

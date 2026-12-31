@@ -253,7 +253,7 @@ fn mismatched_ecdsa_pair() {
             assert_eq!(refused.description_(), reason);
         }
         // The matching key, whose padded scalar loads.
-        secret(&padded);
+        secret(&padded[..]);
         let _loaded = signature::EcdsaKeyPair::from_private_key_and_public_key(
             algorithm,
             &padded,

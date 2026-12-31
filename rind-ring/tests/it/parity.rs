@@ -214,10 +214,10 @@ fn aead_api_parity() {
     same_debug(&o_ok, &t_ok);
 }
 
-/// A forged tag leaves the buffer as ring leaves it, wherever the ciphertext
-/// starts: the plaintext's place, at the front, is zeroed.
+/// Opening leaves the whole buffer as ring leaves it, wherever the ciphertext
+/// starts. A forged tag zeroes the plaintext's place, at the front.
 #[test]
-fn aead_open_failure_zeroes_as_ring_does() {
+fn aead_open_leaves_the_buffer_as_ring_does() {
     let results = both!(|c| {
         use c::aead::{Aad, LessSafeKey, Nonce, Tag, UnboundKey};
         let mut results = Vec::new();
@@ -238,6 +238,18 @@ fn aead_open_failure_zeroes_as_ring_does() {
                 forged[15] ^= 1;
                 let mut buffer = vec![0xcc; start];
                 buffer.extend_from_slice(&sealed);
+
+                // Opened, the plaintext then what ring leaves after it.
+                let opened = &mut buffer.clone();
+                key.open_in_place_separate_tag(
+                    nonce(),
+                    Aad::empty(),
+                    Tag::try_from(tag.as_ref()).unwrap(),
+                    opened,
+                    start..,
+                )
+                .unwrap();
+                results.push((alg.key_len(), len, start, opened.clone()));
 
                 let mut separate = buffer.clone();
                 key.open_in_place_separate_tag(
