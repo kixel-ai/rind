@@ -13,8 +13,8 @@
 # divisor, or dividend depends on a secret, over every path the region
 # takes, to the end of each of its loops.
 #
-# The `ct_binsec_planted_...` tests leak, and run every time. BINSEC must
-# report them insecure, so a harness that checks nothing fails.
+# The `ct_binsec_planted_...` tests leak, or panic, and run every time. BINSEC
+# must report them, so a harness that checks nothing fails.
 #
 # The dump fixes everything else, such as the CPU features rind detected,
 # so a run checks the paths the host's CPU takes, short of the features in
@@ -506,10 +506,11 @@ def stmxcsr(ops, _, next_addr=None):
     return "{} := 0x00001f80".format(dst) if dst else None
 
 
-def ldmxcsr(ops, _, _next_addr=None):
-    """Nothing BINSEC models: MXCSR sets only floating-point state, which rind
-    never reads."""
-    return "libc_i := libc_i" if len(ops) == 1 else None
+def ldmxcsr(ops, _, next_addr=None):
+    """Only the load, whose address must be public: MXCSR sets floating-point
+    state alone, which BINSEC does not model and rind never reads."""
+    src = memory(ops[0], 4, next_addr) if len(ops) == 1 else None
+    return "libc_i := uext64 {}".format(src) if src else None
 
 
 STUBS = {
@@ -717,8 +718,9 @@ WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
 # How many arguments each target's C ABI passes in registers.
 ARG_REGISTERS = {"x86_64": 6, "aarch64": 8}
 
-# A path that panics ends where the panic begins, as one may where a value
-# declassified afresh lets it.
+# A path that panics ends where the panic begins. Only one that has declassified
+# a value afresh may: any other leaves the rest of its region unchecked, so
+# SCRIPT branches on a secret there, which BINSEC reports at that address.
 SYMBOLS = ["rind_ct_binsec_stop", "rind_ct_binsec_secret", "rind_ct_binsec_public", "rind_ct_binsec_length"]
 SYMBOLS += ["getrandom", "free", "mprotect", "__rustc::rust_begin_unwind"]
 
@@ -776,6 +778,9 @@ replace {getrandom:#x} (buf, len, flags) by
 end
 
 replace {free:#x} (ptr) by
+  if ptr <> 0 then
+    libc_i := uext{word} @[ptr]
+  end
   return
 end
 
@@ -783,8 +788,17 @@ replace {mprotect:#x} (addr, len, prot) by
   return 0
 end
 {libc}
+replace {panic:#x} by
+  if declassified <=u {declassifications} then
+    libc_i := secret
+    if libc_i = 0 then
+      libc_i := 1
+    end
+  end
+  halt
+end
+
 halt at {stop:#x}
-halt at {panic:#x}
 explore all
 """
 
@@ -863,6 +877,13 @@ def tests(exe, backend, filters, exact):
 
 def is_planted(name):
     return name.split("::")[-1].startswith("ct_binsec_planted")
+
+
+def expected(name):
+    """The verdict `name`'s region should have."""
+    if name.endswith("::ct_binsec_planted_panic"):
+        return "panicked"
+    return "insecure" if is_planted(name) else "secure"
 
 
 def dump(exe, name, target, tmp):
@@ -1057,6 +1078,7 @@ def check(exe, name, target, timeout, tmp):
                 stubs=stubbed,
                 libc="".join(stubs.values()),
                 declassify=declassify,
+                declassifications=len(public),
                 secret=symbols["rind_ct_binsec_secret"],
                 public=symbols["rind_ct_binsec_public"],
                 length=symbols["rind_ct_binsec_length"],
@@ -1076,7 +1098,9 @@ def check(exe, name, target, timeout, tmp):
     log = run.stdout
     status = re.search(r"\[checkct:result\] Program status is : (\w+)", log)
     explored = re.search(r"\[checkct:info\] [1-9]\d* visited path", log)
-    if status and status[1] == "insecure":
+    if re.search(r"Instruction 0x0*{:x} has ".format(symbols["__rustc::rust_begin_unwind"]), log):
+        verdict = "panicked"
+    elif status and status[1] == "insecure":
         # A leak found is a leak, even on a search cut short.
         verdict = "insecure"
     else:
@@ -1110,7 +1134,7 @@ def report(exe, name, target, timeout):
         verdict, log, core = check(exe, name, target, timeout, tmp)
         stats = re.findall(r"\[checkct:info\] (.*)", log)
         stats.append("{:.0f} s".format(time.monotonic() - start))
-        ok = verdict == ("insecure" if is_planted(name) else "secure")
+        ok = verdict == expected(name)
         lines = ["{} {}: {}; {}".format("ok  " if ok else "FAIL", name, verdict, "; ".join(stats))]
         if not ok:
             lines += ["    " + finding for finding in findings(exe, core, log)]

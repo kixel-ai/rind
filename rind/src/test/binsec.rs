@@ -128,6 +128,28 @@ fn ct_binsec_chacha20_poly1305_sealer() {
     });
 }
 
+// AES-GCM sealing in pieces that end within a block, which the one-shot
+// functions never buffer.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_sealer() {
+    use crate::aead::*;
+
+    fn seal<A: Algorithm>(key: &A::KeyBytes) {
+        let key = Key::<A>::new(key);
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
+        let mut sealer = Sealer::new(&key, nonce, AAD_PARTS).unwrap();
+        sealer.update(&mut secret::<MESSAGE>(3)).unwrap();
+        sealer.update(&mut secret::<MESSAGE>(5)).unwrap();
+        black_box(sealer.finish().as_ref());
+    }
+    checked(|| {
+        seal::<Aes128Gcm>(&secret(1));
+        seal::<Aes192Gcm>(&secret(1));
+        seal::<Aes256Gcm>(&secret(1));
+    });
+}
+
 // The Rust around pyca/verified-garbage's SVE2 seal and open, each stubbed
 // by its contract (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), at
 // every message length up to its bound. The AAD's length stays fixed: the
@@ -577,6 +599,43 @@ fn ct_binsec_rsa2048_oaep() {
     checked(|| {
         let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
         black_box(key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY).is_ok());
+    });
+}
+
+// A refusal: BINSEC replays the values the real run declassified, so
+// `ct_binsec_rsa2048_oaep` explores only an accepted ciphertext's path.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_rsa2048_oaep_refused() {
+    use crate::rsa::*;
+
+    let der = include_bytes!("../high/rsa/rsa2048.pkcs8.der");
+    // Below the modulus, whose top bit is set, and no encryption of a
+    // message.
+    let ciphertext = [1; 256];
+    let decrypt = || {
+        let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, der).unwrap();
+        key.decrypt(&ciphertext, OaepLabel::EMPTY).is_ok()
+    };
+    assert!(!decrypt());
+    checked(|| black_box(decrypt()));
+}
+
+// `KeyPair`, which picks the algorithm by the encoding's. The secret
+// becomes one once it is parsed.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_key_pair_from_pkcs8() {
+    checked(|| {
+        for der in [
+            &include_bytes!("../high/ecdsa/secp256r1.pkcs8.der")[..],
+            include_bytes!("../high/ecdsa/secp384r1.pkcs8.der"),
+            include_bytes!("../high/ecdsa/secp521r1.pkcs8.der"),
+            include_bytes!("../high/asn1/testdata/ed25519-p8v2.bin"),
+            include_bytes!("../high/rsa/rsa2048.pkcs8.der"),
+        ] {
+            black_box(&crate::KeyPair::from_pkcs8(der).unwrap());
+        }
     });
 }
 
