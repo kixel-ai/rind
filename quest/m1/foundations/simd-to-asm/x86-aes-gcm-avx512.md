@@ -24,4 +24,3 @@ Split from [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) on 20
 ## Related
 
 - [Clean up apply_by8 and the last AES-NI hand models on x86_64](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - parallel AES-NI Slice 4 sibling
-- [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - owns these theorems' open assumptions

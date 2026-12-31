@@ -14,12 +14,17 @@ pub(super) mod hash;
 pub(super) mod hkdf;
 pub(super) mod hmac;
 pub(super) mod hmac_drbg;
+#[cfg(feature = "alloc")]
 pub(super) mod hpke;
+#[cfg(feature = "alloc")]
 pub(super) mod kem;
+#[cfg(feature = "alloc")]
 pub(super) mod oaep;
 pub(super) mod pbkdf2;
+#[cfg(feature = "alloc")]
 pub(super) mod pkcs1;
 pub(super) mod pkcs8;
+#[cfg(feature = "alloc")]
 pub(super) mod rsa;
 pub(super) mod sec1;
 pub(super) mod signature;

@@ -389,13 +389,13 @@ theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/
 theorem avx2_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
-    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm) (movbe : low.x86_64.cpu.HaveAvxMovbeForAesGcm)
+    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hhw : low.x86_64.cpu.HaveAesHardware.check = ok (some hw))
     (h512 : low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none)
-    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token))
-    (hm : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe) :
+    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token)) :
     ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (initialized h (.Avx2 token)) v) ∧
       TableFor (toPoly h.bv) (initialized h (.Avx2 token)).lowPowers ∧ hkeysReqsPub (v.hkeys.val.map decodeKeyBlock) h.bv := by
+  obtain ⟨movbe, hm⟩ : ∃ m, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok m := ⟨_, rfl⟩
   have htable := low_powers_tableFor h (.Avx2 token)
   have he := tableFor_eq h.bv _ htable
   let v : low.x86_64.aes_gcm_avx.AvxKernel :=

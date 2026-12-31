@@ -32,14 +32,14 @@ Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in re
 
 All constituent PKCS#8 loaders on AArch64 (`Ed25519Witnesses`, `p{256,384,521}_ecdsa_from_pkcs8_panic_free`, `mldsa{44,65,87}_from_pkcs8_panic_free`, and `rsa_key_pair_from_pkcs8_panic_free` plus RSA-OAEP loaders) are already landed on `main` (and Ed448 / SLH-DSA were removed).
 
-Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ gate this remaining AArch64 slice on [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) (which makes `rind/src/high/signature/any.rs` Aeneas-translatable and deletes the 14 KB `AnyKey.lean` hand-model) so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly instead of copying `AnyKey.lean` right before `m1` deletes it.
+Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ gate this remaining AArch64 slice on [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md) (which makes `rind/src/high/signature/any.rs` Aeneas-translatable and deletes the 14 KB `AnyKey.lean` hand-model) so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly instead of copying `AnyKey.lean` right before `m1` deletes it.
 
 - Prove `rind::KeyPair::from_pkcs8` panic freedom on AArch64 directly over Aeneas's translation of `rind/src/high/signature/any.rs` (sharing or projecting the post-`monomorphic-ecdsa` proof from x86_64 via `proofs/copies.toml`).
 - Add the hypothesis witness in `proofs/Rind/Aarch64/Checks/PanicFreeWitnesses.lean` and `proofs/required-witnesses.txt` (or `benchmarks/verified/`), run `just prove lean --changed` with kernel replay and the compiled `.olean` audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
 
 ## Required
 
-- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - retires `AnyKey.lean` so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly rather than copying the deleted hand-model
+- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m0/monomorphic-ecdsa.md) - retires `AnyKey.lean` so AArch64 proves translated `rind::KeyPair::from_pkcs8` directly rather than copying the deleted hand-model
 
 ## Related
 

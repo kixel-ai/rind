@@ -66,6 +66,8 @@ args = [
     "--include crate::low::x86_64::aes_gcm_avx",
     "--opaque crate::low::x86_64::aes_gcm_avx::counter_block",
     "--opaque crate::low::x86_64::aes_gcm_avx::aead",
+    "--include crate::low::x86_64::cpu::HaveAvxMovbeForAesGcm",
+    "--include crate::low::x86_64::cpu::_::avx_movbe",
 ]
 
 # The interleaved Keccak states' assembly, which `KeccakLanesBridge` proves.
