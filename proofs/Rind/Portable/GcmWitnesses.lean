@@ -29,7 +29,7 @@ abbrev Held := low.entry.Entry.assert_held = ok ()
 private theorem ready : ∃ g, GcmReady .AES_128 (seqNat8ToSeqNat32LE key) g := by
   obtain ⟨k, hk⟩ := rind.portable.witness.schedule.zeroKey
   let h := skBV (reverseBytesQuad32 (aesEncrypt .AES_128 (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)))
-  refine ⟨.Portable { key := k, table := ⟨⟨(h >>> 64).setWidth 64⟩, ⟨h.setWidth 64⟩⟩ }, hk, ?_⟩
+  refine ⟨{ key := k, table := ⟨⟨(h >>> 64).setWidth 64⟩, ⟨h.setWidth 64⟩⟩ }, hk, ?_⟩
   show toPoly ((h >>> 64).setWidth 64 ++ h.setWidth 64) = _
   rw [halves_eq, toPoly_skBV]
   rfl

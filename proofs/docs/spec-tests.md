@@ -137,8 +137,7 @@ Run through a spec proven equal to them rather than themselves:
 message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
-AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs,
+AES and GHASH, which its bridges prove are Vale's; and VG's specs,
 which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

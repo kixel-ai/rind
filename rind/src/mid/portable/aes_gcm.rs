@@ -4,10 +4,16 @@ use super::aes::{check_gcm_iv, check_gcm_lengths};
 use crate::Error;
 use crate::low::{self, Entry, NohwTable, PortableAesKey, ct_equal};
 
-/// An AES-GCM key.
+/// Bytes of counter mode between GHASH passes, so GHASH reads them back from
+/// cache: aws-lc's `GHASH_CHUNK`.
+const CHUNK: usize = 3 * 1024;
+
+/// An AES-GCM key: bitsliced AES and aws-lc's integer GHASH. Both wipe
+/// themselves on drop.
 #[derive(Clone)]
-pub enum AesGcm {
-    Portable(Portable),
+pub struct AesGcm {
+    key: PortableAesKey,
+    table: NohwTable,
 }
 
 impl AesGcm {
@@ -24,7 +30,10 @@ impl AesGcm {
         let copy_key = &mut copy[..key.len()];
         copy_key.copy_from_slice(key);
         low::ct::secret_slice(copy_key);
-        Self::Portable(Portable::new(copy_key))
+        let key = PortableAesKey::new(copy_key);
+        let h = key.encrypt_block(&[0; 16]);
+        let table = NohwTable::new(&h);
+        Self { key, table }
     }
 
     /// XORs the AES-CTR keystream from counter block `nonce || counter`
@@ -35,9 +44,7 @@ impl AesGcm {
         let (n, c) = ivec.split_at_mut(12);
         n.copy_from_slice(nonce);
         c.copy_from_slice(&counter.to_be_bytes());
-        match self {
-            Self::Portable(key) => key.ctr(&ivec, inout),
-        };
+        self.ctr_from(&ivec, inout);
     }
 
     /// XORs keystream as [`Self::ctr`] does, from a counter that may be
@@ -48,9 +55,7 @@ impl AesGcm {
 
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.
     pub(crate) fn ghash(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
-        match self {
-            Self::Portable(key) => key.table().ghash(xi, blocks),
-        }
+        self.table.ghash(xi, blocks);
     }
 
     /// Encrypts the given message.
@@ -74,9 +79,7 @@ impl AesGcm {
     ) -> Result<(), Error> {
         let _entry = Entry::new_secret();
         check_gcm_lengths(aad.len(), cipher_inout.len())?;
-        match self {
-            Self::Portable(key) => *tag_out = key.tagged::<true>(nonce, aad, cipher_inout),
-        }
+        *tag_out = self.tagged::<true>(nonce, aad, cipher_inout);
         low::ct::public_slice(cipher_inout);
         low::ct::public_slice(tag_out);
         Ok(())
@@ -105,9 +108,7 @@ impl AesGcm {
     ) -> Result<(), Error> {
         let _entry = Entry::new_secret();
         check_gcm_lengths(aad.len(), cipher_inout.len())?;
-        let want = match self {
-            Self::Portable(key) => key.tagged::<false>(nonce, aad, cipher_inout),
-        };
+        let want = self.tagged::<false>(nonce, aad, cipher_inout);
         let result = ct_equal(&want, tag);
 
         if low::ct::into_public(result) {
@@ -140,9 +141,7 @@ impl AesGcm {
         let _entry = Entry::new_secret();
         check_gcm_iv(iv)?;
         check_gcm_lengths(aad.len(), cipher_inout.len())?;
-        let tag = match self {
-            Self::Portable(key) => key.tagged::<true>(iv, aad, cipher_inout),
-        };
+        let tag = self.tagged::<true>(iv, aad, cipher_inout);
         tag_out.copy_from_slice(&tag[..tag_out.len()]);
         low::ct::public_slice(cipher_inout);
         low::ct::public_slice(tag_out);
@@ -169,9 +168,7 @@ impl AesGcm {
         let _entry = Entry::new_secret();
         check_gcm_iv(iv)?;
         check_gcm_lengths(aad.len(), cipher_inout.len())?;
-        let want = match self {
-            Self::Portable(key) => key.tagged::<false>(iv, aad, cipher_inout),
-        };
+        let want = self.tagged::<false>(iv, aad, cipher_inout);
         let valid = ct_equal(&want[..tag.len()], tag);
 
         if low::ct::into_public(valid) {
@@ -183,42 +180,6 @@ impl AesGcm {
             Err(Error::DecryptFailed)
         }
     }
-}
-
-/// Bitsliced AES and aws-lc's integer GHASH. Both wipe themselves on drop.
-#[derive(Clone)]
-pub struct Portable {
-    key: PortableAesKey,
-    table: NohwTable,
-}
-
-impl Portable {
-    fn new(key: &[u8]) -> Self {
-        let key = PortableAesKey::new(key);
-        let h = key.encrypt_block(&[0; 16]);
-        let table = NohwTable::new(&h);
-        Self { key, table }
-    }
-}
-
-/// Bytes of counter mode between GHASH passes, so GHASH reads them back from
-/// cache: aws-lc's `GHASH_CHUNK`.
-const CHUNK: usize = 3 * 1024;
-
-/// The AES and GHASH a GCM composed of separate passes runs.
-trait Parts {
-    /// GHASH's key powers.
-    type Table: Ghash;
-
-    fn table(&self) -> &Self::Table;
-
-    #[must_use]
-    fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16];
-
-    /// XORs the keystream from counter block `ivec` into `inout`, its last
-    /// four bytes incremented with 32-bit wrapping, returning the next
-    /// counter block.
-    fn ctr(&self, ivec: &[u8; 16], inout: &mut [u8]) -> [u8; 16];
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place under `iv`, of any
     /// length, and returns its tag.
@@ -231,11 +192,10 @@ trait Parts {
         reason = "i < chunks.len() in the first loop and i < 16, the block length, in the second"
     )]
     fn tagged<const ENC: bool>(&self, iv: &[u8], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
-        let table = self.table();
-        let y0 = initial_counter(table, iv);
+        let y0 = initial_counter(&self.table, iv);
 
         let mut xi = [0u8; 16];
-        ghash(table, &mut xi, aad);
+        ghash(&self.table, &mut xi, aad);
         let mut counter = add32(&y0, 1);
         // By index, whole chunks and then the rest: Aeneas translates no
         // loop that writes through an iterator's references.
@@ -250,8 +210,8 @@ trait Parts {
 
         // Finishes GHASH with the bit lengths, then masks it with the first
         // counter block's keystream.
-        table.ghash(&mut xi, &[lengths(aad.len(), len)]);
-        let mask = self.encrypt_block(&y0);
+        self.table.ghash(&mut xi, &[lengths(aad.len(), len)]);
+        let mask = self.key.encrypt_block(&y0);
         for i in 0..16 {
             xi[i] ^= mask[i];
         }
@@ -267,41 +227,20 @@ trait Parts {
         counter: &[u8; 16],
         chunk: &mut [u8],
     ) -> [u8; 16] {
-        let table = self.table();
         if !ENC {
-            ghash(table, xi, chunk);
+            ghash(&self.table, xi, chunk);
         }
-        let next = self.ctr(counter, chunk);
+        let next = self.ctr_from(counter, chunk);
         if ENC {
-            ghash(table, xi, chunk);
+            ghash(&self.table, xi, chunk);
         }
         next
     }
-}
 
-/// GHASH over whole blocks.
-trait Ghash {
-    fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]);
-}
-
-impl Ghash for NohwTable {
-    fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
-        self.ghash(xi, input);
-    }
-}
-
-impl Parts for Portable {
-    type Table = NohwTable;
-
-    fn table(&self) -> &NohwTable {
-        &self.table
-    }
-
-    fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
-        self.key.encrypt_block(block)
-    }
-
-    fn ctr(&self, ivec: &[u8; 16], inout: &mut [u8]) -> [u8; 16] {
+    /// XORs the keystream from counter block `ivec` into `inout`, its last
+    /// four bytes incremented with 32-bit wrapping, returning the next
+    /// counter block.
+    fn ctr_from(&self, ivec: &[u8; 16], inout: &mut [u8]) -> [u8; 16] {
         // The final partial block shares the last batch.
         self.key.ctr32(ivec, inout);
         add32(ivec, inout.len().div_ceil(16) as u32)
@@ -309,7 +248,7 @@ impl Parts for Portable {
 }
 
 /// GCM's first counter block for `iv`, of any length.
-fn initial_counter(table: &impl Ghash, iv: &[u8]) -> [u8; 16] {
+fn initial_counter(table: &NohwTable, iv: &[u8]) -> [u8; 16] {
     let mut y0 = [0u8; 16];
     if iv.len() == 12 {
         y0[..12].copy_from_slice(iv);
@@ -326,7 +265,7 @@ fn initial_counter(table: &impl Ghash, iv: &[u8]) -> [u8; 16] {
     clippy::indexing_slicing,
     reason = "tail is the remainder of 16-byte chunks, under 16 bytes"
 )]
-fn ghash(table: &impl Ghash, xi: &mut [u8; 16], data: &[u8]) {
+fn ghash(table: &NohwTable, xi: &mut [u8; 16], data: &[u8]) {
     let (blocks, tail) = data.as_chunks::<16>();
     table.ghash(xi, blocks);
     if !tail.is_empty() {
@@ -367,8 +306,8 @@ mod tests {
         };
         for key_len in [16, 24, 32] {
             let raw = bytes(key_len, 1);
-            let portable = Portable::new(&raw);
-            let encrypt = |b: &[u8; 16]| portable.encrypt_block(b);
+            let gcm = AesGcm::new(&raw);
+            let encrypt = |b: &[u8; 16]| gcm.key.encrypt_block(b);
             let aad = bytes(17, 2);
             // 133 and 230 bytes end in a partial eight-block batch below
             // and above its half.
@@ -383,36 +322,36 @@ mod tests {
                         y0[..12].copy_from_slice(&iv);
                         y0[15] = 1;
                     } else {
-                        ghash(portable.table(), &mut y0, &iv);
-                        portable.table().ghash(&mut y0, &[lengths(0, iv_len)]);
+                        ghash(&gcm.table, &mut y0, &iv);
+                        gcm.table.ghash(&mut y0, &[lengths(0, iv_len)]);
                     }
                     runs.push((iv, y0));
                 }
 
                 for (iv, y0) in runs {
                     let want = gcm_model(encrypt, &y0, &aad, &plain);
-                    check(&portable, &iv, &aad, &plain, &want, &what);
+                    check(&gcm, &iv, &aad, &plain, &want, &what);
                 }
             }
         }
 
         // The counter's wrap, which `tagged` reaches only through an IV's
-        // hash, so the parts' own CTR is checked from a counter block about
-        // to wrap: within one call, and across two split at a block, as
-        // `tagged`'s chunks are.
-        let portable = Portable::new(&[7; 16]);
+        // hash, so `ctr_from` is checked from a counter block about to wrap:
+        // within one call, and across two split at a block, as `tagged`'s
+        // chunks are.
+        let gcm = AesGcm::new(&[7; 16]);
         let mut y0 = [3u8; 16];
         y0[12..].copy_from_slice(&0xffff_fffeu32.to_be_bytes());
         let plain = bytes(200, 4);
-        let (want, _) = gcm_model(|b| portable.encrypt_block(b), &y0, &[], &plain);
+        let (want, _) = gcm_model(|b| gcm.key.encrypt_block(b), &y0, &[], &plain);
         let mut got = plain.clone();
         let mut next = add32(&y0, 1);
-        next = portable.ctr(&next, &mut got[..48]);
-        portable.ctr(&next, &mut got[48..]);
+        next = gcm.ctr_from(&next, &mut got[..48]);
+        gcm.ctr_from(&next, &mut got[48..]);
         assert_eq!(got, want);
 
         fn check(
-            parts: &impl Parts,
+            gcm: &AesGcm,
             iv: &[u8],
             aad: &[u8],
             plain: &[u8],
@@ -420,9 +359,9 @@ mod tests {
             what: &str,
         ) {
             let mut got = plain.to_vec();
-            let tag = parts.tagged::<true>(iv, aad, &mut got);
+            let tag = gcm.tagged::<true>(iv, aad, &mut got);
             assert_eq!((&got, &tag), (want, want_tag), "{what}");
-            let tag = parts.tagged::<false>(iv, aad, &mut got);
+            let tag = gcm.tagged::<false>(iv, aad, &mut got);
             assert_eq!((&got[..], &tag), (plain, want_tag), "{what}");
         }
     }

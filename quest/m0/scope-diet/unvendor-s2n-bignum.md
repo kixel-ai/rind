@@ -4,7 +4,7 @@
 
 Remove the vendored 3.03M-LOC / 2,516-file / 148 MB `thirdparty/s2n-bignum/` upstream mirror from git and materialize it on demand via `admin/upstream s2n-bignum` plus a minimal committed patch/overlay directory (`thirdparty/s2n-bignum/RIND.md` and only the ~15 local diffs listed under `## Changed files`), while keeping offline PR metadata checks (`admin/audit`, `admin/ledger`, `admin/lean_dependencies.py`) zero-fetch and preserving every HOL Light, `prove-bytes`, `cosim`, and `admin/regenerate` soundness guarantee.
 
-Non-goals: adding new local edits to `s2n-bignum` (`AGENTS.md` forbids expanding the fork), changing `s2n-bignum`'s pinned base commit (`8426974d`), weakening `admin/regenerate`'s drift verification or `admin/s2n_fork.py`'s forked-file provenance tracking, or duplicating revert-s2n-mldsa-rej-uniform-fork or [prune-post-armv7-leftovers](/quest/m0/scope-diet/prune-post-armv7-leftovers.md).
+Non-goals: adding new local edits to `s2n-bignum` (`AGENTS.md` forbids expanding the fork), changing `s2n-bignum`'s pinned base commit (`8426974d`), weakening `admin/regenerate`'s drift verification or `admin/s2n_fork.py`'s forked-file provenance tracking, or duplicating revert-s2n-mldsa-rej-uniform-fork or prune-post-armv7-leftovers.
 
 ## Plan
 
@@ -35,6 +35,5 @@ Implementation steps:
 
 ## Related
 
-- [Prune post-armv7 dead Lean, Rust, and s2n-bignum leftovers](/quest/m0/scope-diet/prune-post-armv7-leftovers.md) - removes dead `common/chacha20poly1305.ml` from `thirdparty/s2n-bignum/`
 - [Promote vartime and prove-bytes to PR/queue gates and tighten --routine](/quest/m0/ci-speed/gate-vartime-and-prove-bytes-on-pr.md) - shares `prove-bytes` upstream-cache handling on queue runners
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - complementary repository and tooling diet
