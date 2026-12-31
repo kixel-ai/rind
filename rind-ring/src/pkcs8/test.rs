@@ -1,6 +1,7 @@
 use super::{Document, ED25519, MAX_LEN, P256, P384};
 
-/// The templates write what rind's own encoder does.
+/// The templates write what rind's own encoder does. The documents hold private
+/// keys, so `==` would branch on a secret under `admin/ctgrind`.
 #[test]
 #[cfg(feature = "alloc")]
 fn documents_match_rind() {
@@ -13,12 +14,12 @@ fn documents_match_rind() {
             key.to_scalar().as_ref(),
             key.public_key().as_ref(),
         );
-        assert!(document.as_ref() == key.to_pkcs8().as_ref());
+        rind::constant_time::verify(document.as_ref(), key.to_pkcs8().as_ref()).unwrap();
     }
 
     let key = rind::ed25519::KeyPair::generate().unwrap();
     let document = Document::new(&ED25519, key.to_seed().as_ref(), key.public_key().as_ref());
-    assert!(document.as_ref() == key.to_pkcs8().as_ref());
+    rind::constant_time::verify(document.as_ref(), key.to_pkcs8().as_ref()).unwrap();
 }
 
 /// Each template's lengths agree with its document's.
