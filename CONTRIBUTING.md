@@ -11,8 +11,8 @@ under the files they change.
 
 # Building and testing
 
-`thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, and CCTV
-vector files the tests read, which `admin/sync-vectors` copies from the
+`thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, CCTV, and
+ring vector files the tests read, which `admin/sync-vectors` copies from the
 revisions it pins, so a plain clone runs every test. `SLOW_TESTS=1` adds
 the large sets, such as CCTV's million ML-KEM vectors, which the nightly
 `build` workflow runs on every CPU tier.

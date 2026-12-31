@@ -722,8 +722,8 @@ files Graviola wrote keep their `Written for Graviola by ...` header. The
 MIT`. The
 adapter crates copy nothing under another license, so they stay
 `Apache-2.0 OR ISC OR MIT-0`.
-rind-ring runs ring's own tests, and rind-aws-lc-rs aws-lc-rs's, which keep
-their sources' licenses and stay out of the published crates.
+rind-aws-lc-rs's tests load keys copied from aws-lc-rs, which sit beside its
+license and stay out of the published crate.
 
 A change that copies code from a new source, or moves an algorithm to a
 different one, updates [the source notes](admin/sources.toml) and [LICENSE] in the same PR.

@@ -16,6 +16,8 @@ use signing::RsaEncoding;
 
 mod engine;
 pub(crate) mod pss;
+#[cfg(test)]
+mod test;
 
 use engine::is_spki;
 

@@ -129,6 +129,8 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | Wycheproof | `cb2308fa39a7` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
+| ring | `2723abbca9e8` | `admin/sync-vectors` | RSA-PSS test vectors and fuzzing seeds |
+| aws-lc-rs | `e322e42f8a70` | `admin/sync-vectors` | rind-aws-lc-rs's test keys |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |

@@ -442,6 +442,7 @@ proptest! {
         let public = ours_pair.public_key().as_ref();
         for (ours_enc, theirs_params) in [
             (&ours::signature::RSA_PSS_SHA256, &theirs::signature::RSA_PSS_2048_8192_SHA256),
+            (&ours::signature::RSA_PSS_SHA384, &theirs::signature::RSA_PSS_2048_8192_SHA384),
             (&ours::signature::RSA_PSS_SHA512, &theirs::signature::RSA_PSS_2048_8192_SHA512),
             (&OURS_PSS_MAX, &THEIRS_PSS_MAX),
         ] {

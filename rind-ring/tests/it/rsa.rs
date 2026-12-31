@@ -15,9 +15,11 @@ use rind_ring::{rand, signature};
 /// 3071-bit `rsa3071-unbalanced-q` has primes of 1536 and 1535 bits, so its
 /// first prime and its multiple of 512 pass and only its second fails. ring
 /// signs only with moduli up to 4096 bits, which rind-ring keeps though rind
-/// loads keys up to 8192 bits.
-const KEYS: [(&str, bool); 14] = [
+/// loads keys up to 8192 bits. The `e3` key's exponent is below ring's floor
+/// of 65537.
+const KEYS: [(&str, bool); 15] = [
     ("../rind/src/high/rsa/rsa2047.der", true),
+    ("tests/rsa/rsa2048-e3.der", false),
     ("../rind/src/high/rsa/rsa2048.der", true),
     ("../rind/src/high/rsa/rsa2086-unbalanced.der", false),
     ("tests/rsa/rsa2560.der", false),
