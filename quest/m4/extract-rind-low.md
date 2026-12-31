@@ -38,5 +38,4 @@ Implementation guidance:
 ## Related
 
 - [Publish rind-low on crates.io](/quest/m4/publish-internal-crates.md) - one-time manual crates.io creation immediately after this lands
-- [Explicit additive alloc and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - adds explicit `alloc` and `wasm_js` features to mirror across `rind-low` and `rind`
 - [Revert PR #3147's flat naked_asm! spike to restore prove-bytes](/quest/m0/revert-flat-naked-asm-spike.md) - reverts `#3147`'s flat `.s` pilot (0% incremental wall-time gain, dual assembly-importer format, broke `prove-bytes`) so `rind-low` remains the clean option if `low/` compile cost matters later

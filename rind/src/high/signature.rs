@@ -4,6 +4,7 @@
 //! exports, and the fixed-capacity buffer they encode into and signatures
 //! sit in.
 
+#[cfg(feature = "alloc")]
 use alloc::boxed::Box;
 use core::fmt;
 
@@ -12,11 +13,13 @@ use super::sec1;
 use crate::error::Error;
 use crate::low::{self, zeroable};
 
+#[cfg(feature = "alloc")]
 pub(crate) mod any;
 pub(crate) mod ecdsa;
 pub(crate) mod ed25519;
 #[cfg(feature = "ml-dsa")]
 pub(crate) mod ml_dsa;
+#[cfg(feature = "alloc")]
 pub(crate) mod rsa;
 
 #[cfg(test)]
@@ -131,11 +134,13 @@ pub(super) const MAX_CURVE_PKCS8_LEN: usize = sec1::MAX_LEN + 32;
 pub(super) const MAX_CURVE_SPKI_LEN: usize = MAX_UNCOMPRESSED_PUBLIC_KEY_LEN + 32;
 
 /// A private key encoded as PKCS#8 DER, wiped on drop.
+#[cfg(feature = "alloc")]
 pub struct Pkcs8(
     /// The encoding, `None` only once wiped.
     Option<Box<[u8]>>,
 );
 
+#[cfg(feature = "alloc")]
 impl Pkcs8 {
     /// Copies an encoding as [`Buffer::encoded`] does.
     pub(super) fn encoded(encoding: Result<&[u8], Error>) -> Self {
@@ -143,18 +148,21 @@ impl Pkcs8 {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl AsRef<[u8]> for Pkcs8 {
     fn as_ref(&self) -> &[u8] {
         self.0.as_deref().unwrap_or_default()
     }
 }
 
+#[cfg(feature = "alloc")]
 impl fmt::Debug for Pkcs8 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Pkcs8").finish_non_exhaustive()
     }
 }
 
+#[cfg(feature = "alloc")]
 impl Drop for Pkcs8 {
     fn drop(&mut self) {
         if let Some(mut bytes) = self.0.take() {
@@ -165,12 +173,15 @@ impl Drop for Pkcs8 {
 }
 
 // SAFETY: `None` once wiped.
+#[cfg(feature = "alloc")]
 zeroable!(unsafe impl Zeroable for Pkcs8);
 
 /// A public key encoded as a `SubjectPublicKeyInfo` in DER.
 #[derive(Clone)]
+#[cfg(feature = "alloc")]
 pub struct Spki(Box<[u8]>);
 
+#[cfg(feature = "alloc")]
 impl Spki {
     /// Copies an encoding as [`Buffer::encoded`] does.
     pub(super) fn encoded(encoding: Result<&[u8], Error>) -> Self {
@@ -178,12 +189,14 @@ impl Spki {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl AsRef<[u8]> for Spki {
     fn as_ref(&self) -> &[u8] {
         &self.0
     }
 }
 
+#[cfg(feature = "alloc")]
 impl fmt::Debug for Spki {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Spki").field(&self.as_ref()).finish()

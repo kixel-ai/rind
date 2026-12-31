@@ -8,9 +8,11 @@ the whole build, and rind then makes no system call for randomness of its
 own.
 
 - To draw from a JavaScript host's Web Crypto (`crypto.getRandomValues`,
-  in the browser or Node 19 or later, on `wasm32-unknown-unknown`), turn on
-  getrandom's `wasm_js` feature:
-  `getrandom = { version = "0.4", features = ["wasm_js"] }`.
+  in the browser or Node 19 or later, on `wasm32-unknown-unknown`), turn on rind's
+  `wasm_js` feature, which turns on getrandom's. Beside an adapter such as
+  rind-rustls, which has no feature of its own for it, depend on rind too:
+  `rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`.
+  rind-ring's `wasm32_unknown_unknown_js`, ring's name for it, does the same.
 - To draw from the application's own source, on any target, use getrandom's
   custom backend, which calls a function the application defines. Set its
   cfg for the whole build, in `.cargo/config.toml` (or as `RUSTFLAGS`):

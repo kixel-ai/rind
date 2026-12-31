@@ -1,6 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+#[cfg(not(feature = "alloc"))]
+compile_error!("rind's unit tests load every key type: test with `--features alloc`");
+
 pub(crate) use rind_test_support::sharded;
 pub(crate) use rind_test_support::vectors::*;
 

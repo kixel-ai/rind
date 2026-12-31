@@ -172,8 +172,8 @@ For each way the survey found:
 A binary released for `wasm32-unknown-unknown` adds, under
 `[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]`,
 what [docs/platforms.md] lists for the browser that its tree lacks: rind's
-JavaScript random source, `getrandom = { version = "0.4", features =
-["wasm_js"] }`, and what the adapters' upstreams need there with any backend.
+JavaScript random source, `rind = { version = "0.6", default-features =
+false, features = ["wasm_js"] }`, of the version the adapters depend on, and what the adapters' upstreams need there with any backend.
 
 Commit as you go, with messages in the project's style.
 

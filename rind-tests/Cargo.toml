@@ -13,7 +13,7 @@ ml-dsa = ["rind/ml-dsa"]
 zeroize = ["rind/zeroize"]
 
 [dev-dependencies]
-rind = { path = "../rind", default-features = false }
+rind = { path = "../rind", default-features = false, features = ["alloc"] }
 rind-test-support = { path = "../rind-test-support" }
 
 # `thumbv6m` alone builds for a target without `std`: it supplies the
