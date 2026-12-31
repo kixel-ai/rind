@@ -6,6 +6,7 @@ theorems = [
     "rind.aarch64.p256_generate",
     "rind.aarch64.p256_from_scalar",
     "rind.aarch64.p256_public_key",
+    "rind.aarch64.p256_public_key_new",
     "rind.aarch64.p256_agree",
     "rind.aarch64.p256_shared_secret",
 ]
@@ -13,7 +14,7 @@ operations = ["p256-ecdh"]
 arch = "aarch64"
 status = "assumed"
 note = "results before #3176 ran the removed accelerated P-256 assembly (vg_ec_p256_public_key and vg_ecdh_p256); on current code nothing unaudited is left under its Lean theorems, but the eight upstream s2n-bignum HOL Light proofs they rest on have not been replayed here yet"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines (results before #3176 ran pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, composed with VG's Lean proofs of those routines), composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, SEC 1 public key parsing, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines (results before #3176 ran pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, composed with VG's Lean proofs of those routines), composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean"
 copy = "Rind.Aarch64.P256Agreement"
 
@@ -75,13 +76,14 @@ theorems = [
     "rind.x86_64.p256_generate",
     "rind.x86_64.p256_from_scalar",
     "rind.x86_64.p256_public_key",
+    "rind.x86_64.p256_public_key_new",
     "rind.x86_64.p256_agree",
     "rind.x86_64.p256_shared_secret",
 ]
 operations = ["p256-ecdh"]
 arch = "x86_64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines and rind's port of aws-lc's Booth-recoded generator multiplication, its 37-row table proven to hold the multiples of G, composed with s2n-bignum's HOL Light proofs of p256_scalarmul, bignum_tomont_p256, bignum_demont_p256, bignum_montmul_p256, bignum_montsqr_p256, and their _alt forms without BMI2 and ADX, bignum_add_p256, bignum_inv_p256, bignum_neg_p256, bignum_mod_n256_4, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proofs of the result and public trace of aws-lc's mixed additions ecp_nistz256_point_add_affine and its BMI2 and ADX form, which assume the ABI's 16-byte stack alignment at the call and the 16-byte alignment rind gives their constant table, and for public key derivation on supported CPUs, pyca/verified-garbage's Lean proof of vg_ec_p256_public_key_adx, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's. Results before #3183 could also run VG's ADX or IFMA routine for agreement."
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-256 key generation, public key, SEC 1 public key parsing, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar are proven to give, down to s2n-bignum's routines and rind's port of aws-lc's Booth-recoded generator multiplication, its 37-row table proven to hold the multiples of G, composed with s2n-bignum's HOL Light proofs of p256_scalarmul, bignum_tomont_p256, bignum_demont_p256, bignum_montmul_p256, bignum_montsqr_p256, and their _alt forms without BMI2 and ADX, bignum_add_p256, bignum_inv_p256, bignum_neg_p256, bignum_mod_n256_4, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proofs of the result and public trace of aws-lc's mixed additions ecp_nistz256_point_add_affine and its BMI2 and ADX form, which assume the ABI's 16-byte stack alignment at the call and the 16-byte alignment rind gives their constant table, and for public key derivation on supported CPUs, pyca/verified-garbage's Lean proof of vg_ec_p256_public_key_adx, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's. Results before #3183 could also run VG's ADX or IFMA routine for agreement."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean"
 
 [[verified]]
@@ -139,13 +141,14 @@ theorems = [
     "rind.x86_64.p384_generate",
     "rind.x86_64.p384_from_scalar",
     "rind.x86_64.p384_public_key",
+    "rind.x86_64.p384_public_key_new",
     "rind.x86_64.p384_agree",
     "rind.x86_64.p384_shared_secret",
 ]
 operations = ["p384-ecdh"]
 arch = "x86_64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-384 key generation, loading from a 48-byte scalar, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul, p384_montjdouble, p384_montjmixadd, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384, bignum_montsqr_p384, and their _alt forms without BMI2 and ADX, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key and its _avx2 form, which key generation runs on every x86_64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-384 key generation, loading from a 48-byte scalar, public key, SEC 1 public key parsing, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul, p384_montjdouble, p384_montjmixadd, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384, bignum_montsqr_p384, and their _alt forms without BMI2 and ADX, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key and its _avx2 form, which key generation runs on every x86_64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean"
 
 [[verified]]
@@ -203,6 +206,7 @@ theorems = [
     "rind.aarch64.p384_generate",
     "rind.aarch64.p384_from_scalar",
     "rind.aarch64.p384_public_key",
+    "rind.aarch64.p384_public_key_new",
     "rind.aarch64.p384_agree",
     "rind.aarch64.p384_shared_secret",
     "rind.aarch64.runsP384",
@@ -210,7 +214,7 @@ theorems = [
 operations = ["p384-ecdh"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-384 key generation, loading from a 48-byte scalar, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, including the strong mixed-addition theorem giving zero z for equal inputs and the group sum for unequal inputs, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation runs on every aarch64 CPU, composed with pyca/verified-garbage's Lean proof of that routine, on ArmPilot through rind's unaudited lift, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-384 key generation, loading from a 48-byte scalar, public key, SEC 1 public key parsing, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, including the strong mixed-addition theorem giving zero z for equal inputs and the group sum for unequal inputs, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation runs on every aarch64 CPU, composed with pyca/verified-garbage's Lean proof of that routine, on ArmPilot through rind's unaudited lift, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean"
 copy = "Rind.Aarch64.P384Agreement"
 
@@ -279,6 +283,7 @@ theorems = [
     "rind.x86_64.p521_generate",
     "rind.x86_64.p521_from_scalar",
     "rind.x86_64.p521_public_key",
+    "rind.x86_64.p521_public_key_new",
     "rind.x86_64.p521_agree",
     "rind.x86_64.p521_shared_secret",
 ]
@@ -286,7 +291,7 @@ operations = ["p521-ecdh"]
 arch = "x86_64"
 since = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its agreement API's P-521 key generation, loading from a 66-byte scalar, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, and down to the comb table's AVX2 row copy, which rind proves in Lean against its unaudited x86_64 instruction model, composed with s2n-bignum's HOL Light proofs of p521_jscalarmul, p521_jdouble, p521_jmixadd, bignum_mul_p521, bignum_sqr_p521, bignum_mod_n521_9, and their _alt forms without BMI2 and ADX, bignum_add_p521, bignum_inv_p521, bignum_neg_p521, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates"
+proof = "rind's Lean proof, through Aeneas, of its agreement API's P-521 key generation, loading from a 66-byte scalar, public key, SEC 1 public key parsing, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, and down to the comb table's AVX2 row copy, which rind proves in Lean against its unaudited x86_64 instruction model, composed with s2n-bignum's HOL Light proofs of p521_jscalarmul, p521_jdouble, p521_jmixadd, bignum_mul_p521, bignum_sqr_p521, bignum_mod_n521_9, and their _alt forms without BMI2 and ADX, bignum_add_p521, bignum_inv_p521, bignum_neg_p521, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean"
 
 [[verified]]
@@ -331,6 +336,7 @@ theorems = [
     "rind.aarch64.p521_generate",
     "rind.aarch64.p521_from_scalar",
     "rind.aarch64.p521_public_key",
+    "rind.aarch64.p521_public_key_new",
     "rind.aarch64.p521_agree",
     "rind.aarch64.p521_shared_secret",
 ]
@@ -338,7 +344,7 @@ operations = ["p521-ecdh"]
 arch = "aarch64"
 since = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the NEON comb table select's call, which Aeneas cannot translate, of its agreement API's P-521 key generation, loading from a 66-byte scalar, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, and down to the comb table's naked NEON select, which rind proves in Lean on rind's unaudited ArmPilot slice of Arm's Sail model through its own unaudited lift, composed with s2n-bignum's HOL Light proofs of p521_jscalarmul_alt, p521_jdouble_alt, p521_jmixadd_alt, bignum_mul_p521_alt, bignum_sqr_p521_alt, bignum_add_p521, bignum_inv_p521, bignum_neg_p521, bignum_mod_n521_9, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates"
+proof = "rind's Lean proof, through Aeneas and a hand model of the NEON comb table select's call, which Aeneas cannot translate, of its agreement API's P-521 key generation, loading from a 66-byte scalar, public key, SEC 1 public key parsing, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, and down to the comb table's naked NEON select, which rind proves in Lean on rind's unaudited ArmPilot slice of Arm's Sail model through its own unaudited lift, composed with s2n-bignum's HOL Light proofs of p521_jscalarmul_alt, p521_jdouble_alt, p521_jmixadd_alt, bignum_mul_p521_alt, bignum_sqr_p521_alt, bignum_add_p521, bignum_inv_p521, bignum_neg_p521, bignum_mod_n521_9, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean"
 copy = "Rind.Aarch64.P521Agreement"
 

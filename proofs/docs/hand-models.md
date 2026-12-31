@@ -30,9 +30,9 @@ microcontrollers' models `WaitOnce`, the atomic cell an RSA public key keeps its
 placeholder its constructor takes. `X86_64/DerLink`
 takes each `Curve::oid` from DER's own translation.
 
-The AEAD, QUIC, and HKDF key APIs pick their algorithm by type, so Aeneas
-translates them whole, the `Sealer` and its key borrow included. Key agreement,
-HPKE, RSA, and OAEP `match` on enums, so Aeneas translates their dispatch too.
+The AEAD, QUIC, HKDF, and key agreement APIs pick their algorithm by type, so
+Aeneas translates them whole, the `Sealer` and its key borrow included. HPKE,
+RSA, and OAEP `match` on enums, so Aeneas translates their dispatch too.
 `Rind/X86_64/HpkeSetup.lean` models only `agreement::PublicKey::from_spki`,
 over DER's own translation.
 The signature API's `ecdsa::KeyPair` reaches each curve's code, and
