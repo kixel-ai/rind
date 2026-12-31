@@ -607,7 +607,7 @@ class SignatureTests(unittest.TestCase):
 
     def test_a_copy_shares_its_review_but_an_axiom_does_not(self):
         policy = self.SHIM._replace(module="Rind.X86_64.Policy", declaration="rind.x86_64.KeyOk")
-        self.assertEqual(signature("Rind.Armv7.Policy:rind.armv7.KeyOk", self.RECORD, [policy]), (policy, None))
+        self.assertEqual(signature("Rind.Portable.Policy:rind.portable.KeyOk", self.RECORD, [policy]), (policy, None))
         rule = policy._replace(module="Rind.X86_64.Abi", category="minimal-abi-axiom")
         self.assertEqual(signature("Rind.Aarch64.Abi:rind.aarch64.KeyOk", self.RECORD | {"axiom": True}, [rule]), (None, "has no review"))
 
@@ -647,8 +647,7 @@ class SignatureTests(unittest.TestCase):
         self.assertLess(quoted_axioms().keys(), audited_axioms())
         # A copy of a quoted axiom is quoted too, by its own target's name.
         rust = "rind/src/low/generic/fiat/curve25519_scalar_32.rs"
-        for module, name in (("Armv7.Curve25519", "armv7.curve25519"), ("Mcu.Edwards.Curve25519", "mcu.edwards"),
-                             ("Portable.Edwards32.Curve25519", "portable.edwards32")):
+        for module, name in (("Mcu.Edwards.Curve25519", "mcu.edwards"), ("Portable.Edwards32.Curve25519", "portable.edwards32")):
             key = tuple(f"Rind.{module}.FiatScalar".split(".")), tuple(f"rind.{name}.fiat_25519_scalar_add_spec".split("."))
             self.assertEqual(quoted_axioms()[key], rust)
         for module, name in quoted_axioms():
@@ -711,12 +710,12 @@ class SignatureTests(unittest.TestCase):
 
     def test_an_edit_voids_a_review_before_the_next_replay(self):
         root = scratch(self)
-        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Armv7/Own.lean"
+        original, copy, rust = "proofs/Rind/X86_64/RsaKey.lean", "proofs/Rind/Aarch64/RsaKey.lean", "proofs/Rind/Mcu/Own.lean"
         for path in (original, copy, rust):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text("namespace rind.x86_64\ndef KeyOk := 1\ndef asX86_64 := KeyOk\n")
         copied = {"Rind.Aarch64.RsaKey:rind.aarch64.KeyOk": self.RECORD | {"source": "def KeyOk := 1\ndef asAarch64 := KeyOk"}}
-        own = {"Rind.Armv7.Own:rind.armv7.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
+        own = {"Rind.Mcu.Own:rind.mcu.KeyOk": self.RECORD | {"source": "def KeyOk := 1"}}
         tracked = [original, rust]
         self.assertEqual(edited(copied | own, root, tracked), {})
         # An untracked copy may be stale, so only its original counts.
@@ -747,18 +746,18 @@ class SignatureTests(unittest.TestCase):
 
     def test_a_rewritten_copy_answers_for_all_of_its_original(self):
         root = scratch(self)
-        original, key = "proofs/Rind/X86_64/P384.lean", "Rind.Armv7.P384Field:rind.armv7.HashSpec"
+        original, key = "proofs/Rind/X86_64/X25519Bytes.lean", "Rind.Mcu.Edwards.Bytes:rind.mcu.edwards.HashSpec"
         (root / original).parent.mkdir(parents=True)
-        (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 2 ∧\n  True\n")
+        (root / original).write_text("def HashSpec : Prop :=\n  -- mcu: 1 < 2 ∧\n  True\n")
         evidence = {"rind.x": {"foundations": {key: self.RECORD | {"source": "def HashSpec : Prop :=\n  1 < 2 ∧\n  True"}}}}
         found = evidence["rind.x"]["foundations"]
         self.assertEqual(edited(found, root, [original]).keys(), {key})
         pin_originals(evidence, root, [original])
         self.assertEqual(edited(found, root, [original]), {})
-        (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 3 ∧\n  True\n")
+        (root / original).write_text("def HashSpec : Prop :=\n  -- mcu: 1 < 3 ∧\n  True\n")
         self.assertEqual(edited(found, root, [original]).keys(), {key})
         # Its rule in proofs/copies.toml says which of two files it copies.
-        other = "proofs/Rind/X86_64/P384Field.lean"
+        other = "proofs/Rind/X86_64/Bytes.lean"
         (root / other).write_text("def HashSpec := 1\n")
         named = {key: self.RECORD | {"source": "def HashSpec := 1"}}
         self.assertEqual(edited(named, root, [original, other]).keys(), {key})
@@ -775,7 +774,7 @@ class SignatureTests(unittest.TestCase):
             (("rind", "x86_64", "gcm128_encrypt_opt_spec"), "x86_64/hacl/gcm128_encrypt_opt.linux.s"),
             (("rind", "x86_64", "compress_avx_spec"), "x86_64/aws_lc/sha512_block_data_order_avx.linux.s"),
             (("rind", "aarch64", "compress_aligned_spec"), "aarch64/aws_lc/sha512_block_data_order_nohw.linux.s"),
-            (("rind", "armv7", "nist", "P521", "fiat_p521_carry_mul_spec"), "generic/fiat/p521_32.rs"),
+            (("rind", "portable", "edwards32", "fiat_25519_carry_mul_spec"), "generic/fiat/curve25519_32.rs"),
         ):
             with self.subTest(name=name):
                 self.assertIn(f"rind/src/low/{file}", rust_binding(name)[1])
@@ -1117,13 +1116,13 @@ make! {
         def modules(*theorems):
             return foundation_sources.modules(set(theorems), LEDGER["declarations"])
 
-        # Armv7's is a copy `admin/prove` makes, so no committed file names it.
-        self.assertEqual(modules("rind.armv7.md5_digest_api_spec", "rind.x86_64.md5_digest_api_spec"), ["Rind.Armv7.Md5", "Rind.X86_64.Md5"])
+        # The portable backend's is a copy `admin/prove` makes, so no committed file names it.
+        self.assertEqual(modules("rind.portable.md5_digest_api_spec", "rind.x86_64.md5_digest_api_spec"), ["Rind.Portable.Md5", "Rind.X86_64.Md5"])
         self.assertEqual(modules("rind.x86_64.sha2.hkdf_fill"), ["Rind.X86_64.Sha2Audit"])
-        # X86_64.AesCipher proves its twin, but is never copied to Armv7.
-        self.assertEqual(modules("rind.armv7.aes_new"), ["Rind.Armv7.AesModes"])
-        with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):
-            modules("rind.armv7.gone", "rind.armv7.md5_digest_api_spec")
+        # X86_64.AesGcmAead proves its twin, but is never copied to Aarch64.
+        self.assertEqual(modules("rind.aarch64.aes_gcm_new_spec"), ["Rind.Aarch64.AesGcmAead"])
+        with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.portable.gone$"):
+            modules("rind.portable.gone", "rind.portable.md5_digest_api_spec")
         # Every theorem that could become a ✓, so that one doing so breaks no list.
         from verified import load as load_verified_inventory
         pinned = {t for entry in load_verified_inventory(ROOT / "benchmarks/verified") for t in entry.get("theorems", [])}

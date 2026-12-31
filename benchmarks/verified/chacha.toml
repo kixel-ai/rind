@@ -28,21 +28,6 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic
 copy = "Rind.Aarch64.ChaChaQuic"
 
 [[verified]]
-_order = 115000
-library = "rind"
-id = "chacha20-quic-armv7"
-theorems = [
-    "rind.armv7.chacha20_new",
-    "rind.armv7.chacha20_mask",
-]
-operations = ["quic-header-protection/chacha20"]
-arch = "armv7"
-status = "assumed"
-proof = "rind's Lean proof, through Aeneas of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean"
-copy = "Rind.Armv7.ChaChaQuic"
-
-[[verified]]
 _order = 136000
 library = "rind"
 id = "chacha20poly1305-aarch64-sve2"
@@ -300,42 +285,6 @@ cpu = ["!sse4.1", "ssse3"]
 status = "assumed"
 proof = "rind's Lean proof, through Aeneas, of its AEAD API's XChaCha20-Poly1305 key setup, seal, and open against draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, with rind's Lean proof of the x86_64-unknown-linux-gnu object's in-place encryption and secret-independent branch and address trace on the extended VG model, whose instructions rind cosimulates against the CPU. rind checks that Apple's copy holds that object's bytes"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
-
-[[verified]]
-_order = 148000
-library = "rind"
-id = "chacha20poly1305-armv7"
-theorems = [
-    "rind.armv7.chacha20_poly1305_new",
-    "rind.armv7.chacha20_poly1305_seal",
-    "rind.armv7.chacha20_poly1305_open",
-    "rind.armv7.chacha20_poly1305_seal_append_tag",
-    "rind.armv7.chacha20_poly1305_open_separate_tag",
-    "rind.armv7.seals_aad",
-    "rind.armv7.opens_aad",
-]
-operations = ["chacha20poly1305/*"]
-arch = "armv7"
-status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its AEAD API's ChaCha20-Poly1305 key setup, seal, and open against RFC 8439, for every message and AAD that fit beside the Poly1305 state in the 32-bit address space, HACL*'s ChaCha20 state setup included, down to aws-lc's ChaCha20_ctr32_nohw and ChaCha20_ctr32_neon and either rind's copy of HACL*'s streaming Poly1305 for AAD in one slice and rind's own 26-bit one for more, which it runs on CPUs without NEON, or aws-lc's NEON Poly1305 routines, which it runs on CPUs with NEON, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish those routines' secret-independent traces"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaChaSeals.lean"
-
-[[verified]]
-_order = 149000
-library = "rind"
-id = "xchacha20poly1305-armv7"
-theorems = [
-    "rind.armv7.randomized_nonce_key_new",
-    "rind.armv7.randomized_nonce_key_seal_append_tag_vec",
-    "rind.armv7.randomized_nonce_key_open",
-    "rind.armv7.seals_aad",
-    "rind.armv7.opens_aad",
-]
-operations = ["xchacha20poly1305/*"]
-arch = "armv7"
-status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaChaSeals.lean"
 
 [[verified]]
 _order = 162000

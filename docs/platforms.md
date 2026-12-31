@@ -1,17 +1,19 @@
 # Platforms
 
-rind has assembly for `aarch64`, `x86_64`, and little-endian 32-bit
-`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust.
+rind has assembly for `x86_64` and little-endian `aarch64`. Other targets,
+32-bit `arm` among them, use portable Rust.
 
 ## CI target coverage
 
 CI tests Linux (glibc and musl) and Windows on `x86_64` and `aarch64`, macOS on
 `aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android
-on `aarch64`, `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86` (all but the `x86`
-ones under qemu), Linux on `armv7` (partly under qemu), and WebAssembly
-(`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown` in Node). CI
-builds for `aarch64` iOS devices without running them. Builds for `x86_64`
-macOS and the `x86_64` iOS simulator are untested.
+on `aarch64`, `x86_64`, and 32-bit `x86` (all but the `x86` ones under qemu),
+and WebAssembly (`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown`
+in Node). CI builds for `aarch64` iOS devices and for 32-bit `arm`
+(`armv7-unknown-linux-gnueabihf`, `armv7-linux-androideabi`, and ARMv5TE's
+`arm-linux-androideabi`) without running the tests there, though ctgrind runs
+its own on ARMv6 Linux. Builds for `x86_64` macOS and the `x86_64` iOS
+simulator are untested.
 
 ## Backends and CPU tiers
 
@@ -87,40 +89,13 @@ macOS and the `x86_64` iOS simulator are untested.
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured
   whether that slows other work sharing the core.
-- 32-bit `arm` on little-endian A/R-profile ARMv7+ ELF targets (tested on
-  `armv7-unknown-linux-gnueabihf` and `armv7-linux-androideabi`) runs portable
-  Rust instead, mostly from
-  [libcrux] (see [ALGORITHMS.md](../ALGORITHMS.md)), and needs no CPU features. RSA's
-  Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
-  has it. Where
-  the CPU has the ARMv8 crypto extension, as most 32-bit Android devices do,
-  AES, GHASH, SHA1, and SHA256 run [aws-lc]'s assembly for it instead, and
-  without it AES and GHASH run aws-lc's NEON assembly where the CPU has NEON.
-  Without it, `rind::cpu::has_aes_hardware()` is false, and
-  rind-dimpl prefers ChaCha20-Poly1305, which is faster there: ChaCha20 runs
-  aws-lc's assembly, and so does Poly1305 where the CPU has NEON. SHA-384,
-  SHA-512, and SHA-512/256 always run aws-lc's assembly, with NEON where the
-  CPU has it, as do SHA-1 and SHA-256 without the crypto extension, and with
-  NEON, X25519's shared secret runs [BoringSSL]'s assembly. SHA-3's, ML-KEM's,
-  and ML-DSA's Keccak-f runs [OpenSSL]'s assembly, on NEON where the CPU has it.
-  That assembly, the constant-time compares' included, is A32 on every
-  target, though `armv7-linux-androideabi` and the `thumbv7` targets build
-  Rust as Thumb-2, so the compares' proofs (see
-  [proofs/README.md](../proofs/README.md)), which hold for a caller in either
-  instruction set, cover every target.
-- Every other architecture, big-endian `aarch64` and `arm`, whose assembly
-  assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
-  `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
-  (`thumbv7a-pc-windows-msvc`), which rind's A32 ELF ARMv7 assembly does not
-  run on, run the portable backend: what 32-bit `arm` runs without
-  NEON and the crypto extension, with portable Rust in place of the assembly
-  `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
-  features, `rind::cpu::has_aes_hardware()` is false, and
-  rind-dimpl prefers ChaCha20-Poly1305. Stable Rust shows a build script an
-  ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
-  runs the portable backend even when built for a newer core. CI tests it on
-  32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,
-  which Rust builds for ARMv5TE, and on `x86_64`, where `--cfg rind_portable`
+- Every other architecture, 32-bit `arm` and big-endian `aarch64` among them,
+  runs the portable backend: Rust with no assembly, mostly from [libcrux] (see
+  [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU features and
+  detects none at run time, not even NEON or the crypto extension of an ARMv7
+  or ARMv8 core running 32-bit code; the compiler may use any the target enables. `rind::cpu::has_aes_hardware()` is false there, and
+  rind-dimpl prefers ChaCha20-Poly1305. CI tests it on 32-bit `x86` (`i686`,
+  on Windows and Android) and on `x86_64`, where `--cfg rind_portable`
   forces it. Weekly Miri runs the portable backend's unit tests on `s390x`.
   ctgrind checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
@@ -220,10 +195,8 @@ for `x86_64-unknown-none`. Without an OS:
   paths, `+sha3` those that use the SHA3 extension, such as SHA-512's and
   four-way Keccak-f1600's (fewer states run on it only on Apple's cores, so
   not here), and `+sve2`
-  the SVE2 ChaCha20-Poly1305. 32-bit `arm` asks only Linux and Android, so
-  elsewhere it runs the code for a core with neither NEON nor the crypto
-  extension, whatever the target enables.
-- The aarch64 and `arm` assembly makes unaligned loads and stores and runs
+  the SVE2 ChaCha20-Poly1305.
+- The aarch64 assembly makes unaligned loads and stores and runs
   vector instructions, so it needs what an OS sets up for its code: the MMU
   on, buffers in Normal memory, alignment checking off (SCTLR.A clear), and
   Advanced SIMD, and SVE in a `+sve2` build, untrapped at every exception

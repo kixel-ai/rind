@@ -127,10 +127,9 @@ release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
 and the `Dit` guard's per-thread count on aarch64.
 
 `rind/build.rs` picks one backend per target and sets `rind_backend` to it:
-`x86_64`, `aarch64`, or `arm` on little-endian targets of those
-architectures (`aarch64` only with NEON, `arm` only for ARMv7+ A/R-profile ELF targets), and
-`portable` everywhere else, or wherever `--cfg rind_portable` forces it.
-`low::portable` is pure Rust and needs no CPU features; the `arm` backend wraps its types with the crypto extension's,
-NEON's, and aws-lc's assembly.
+`x86_64` or `aarch64` on little-endian targets of those architectures
+(`aarch64` only with NEON), and `portable` everywhere else, 32-bit `arm`
+included, or wherever `--cfg rind_portable` forces it.
+`low::portable` is pure Rust and needs no CPU features.
 
 [migrating]: migrating/guide.md

@@ -1,11 +1,9 @@
 module
 public import Rind.Aarch64.RsaWindow
--- armv7: public import Rind.Armv7.RsaProducts
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
-/-! RSA's five-bit fixed window over Montgomery products and masked table gathers. armv7's copy
-takes its own gather and leaves the Montgomery domain by a product, not `bignum_demont`. -/
+/-! RSA's five-bit fixed window over Montgomery products and masked table gathers. -/
 
 namespace rind.aarch64
 open rind.aarch64.rsa low.posint
@@ -76,7 +74,6 @@ theorem mont_gather (N : Usize) : MontGather N := by
   have hh' : h = 32#u64 := UScalar.eq_of_val_eq (by rw [hh]; norm_num [U64.size, U64.numBits, Nat.shiftLeft_eq])
   subst h
   step with UScalar.cast_inBounds_spec .U64 z.used (by scalar_tac) as ⟨w, hw⟩
-  -- armv7: step with copy_row_spec s table w index (hsl.trans hw.symm)
   -- COPY-BEGIN aarch64
   step with gather_spec s table w index (by omega) (hsl.trans hw.symm)
   -- COPY-END aarch64
@@ -448,7 +445,6 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
     simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
     step with posint_mont_exp_in_spec gather self one e n n0 C hP hk2 hk29 hmax hN he hel hodd hn0 hx hu hone
       v.slice (hvl.trans hl) as ⟨r, room, hru, hr⟩
-    -- armv7: simp only [low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
     -- COPY-BEGIN aarch64
     simp only [rind.aarch64.rsa.low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
     -- COPY-END aarch64

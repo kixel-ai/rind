@@ -2,14 +2,14 @@
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 #[path = "oracle/reference.rs"]
 mod reference;
 
 /// The NIST curves' independent oracles.
 #[allow(dead_code, reason = "HPKE takes only P-521's key agreement from it")]
 mod oracle {
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     use crate::reference;
 
     mod nist;

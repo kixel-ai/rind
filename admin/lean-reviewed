@@ -9,9 +9,9 @@
 # are not grounded stay listed here but still block a ✓, as
 # admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
 # their own review even inside a listed module.
-Rind Aes Bytes ChaChaCursor Ed25519 FunsExternal GcmSpec GcmStreamProof Gf128 GhashSpec HaclCurve25519 HaclHashSpec
-Rind HaclHmacHkdf HaclHpke HaclP256 Hide HolInverseMod HolSha1 HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup
-Rind P256Group P256Multiples P384Group P384Multiples P521Group Parts Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa
+Rind Aes Bytes ChaChaCursor Ed25519 FunsExternal GcmStreamProof Gf128 GhashSpec HaclCurve25519 HaclHashSpec
+Rind HaclHmacHkdf HaclHpke HaclP256 Hide HolInverseMod HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup
+Rind P256Group P256Multiples P384Group P384Multiples P521Group Parts Radix25519 Rsa RsaCrt S2nGcm S2nMlDsa
 Rind S2nMlKem Sha2 Sha3 Vale XWing
 Rind.Aarch64 AeadApi AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuic AwsLc Blockwise ChaCha20
 Rind.Aarch64 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaParts ChaChaQuic ChaChaSealerApi CipherBytes DerLink
@@ -36,30 +36,10 @@ Rind.Aarch64.Nist AssemblyExternal Funs Types
 Rind.Aarch64.Rsa Funs Types
 Rind.Aarch64.Setup Funs Types
 Rind.Aarch64.Symmetric Funs Types
-Rind.Armv7 AeadApi AeadVec AesGcm AesGcmApi AesHw AesNohw AesQuic AesSpec Blockwise ChaCha20 ChaCha20Poly1305Api
-Rind.Armv7 ChaCha20Poly1305Core ChaChaKeyed ChaChaParts ChaChaQuic CipherBytes Curve25519 DerLink DigestAlgorithm
-Rind.Armv7 DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs FunsExternal GcmBackend GcmSealer Hkdf Hmac
-Rind.Armv7 HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeyLoad Md5 P256 P256Agreement P256Decompress P256Ecdsa
-Rind.Armv7 P256Field P256Scalar P256Signature P384Agreement P384Decompress P384Ecdsa P384Field P384Keygen P384Scalar
-Rind.Armv7 P384Signature P521 P521Agreement P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305Encoding
-Rind.Armv7 RsaApi RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign Sha Sha512 Sha512Context
-Rind.Armv7 Sha512Entry ShaBlocks Types TypesExternal VgHmac X25519Agreement
-Rind.Armv7.Aes Funs FunsExternal Types TypesExternal
-Rind.Armv7.ChaCha20 Funs FunsExternal Types
-Rind.Armv7.Curve25519 AssemblyExternal Fiat FiatScalar Funs FunsExternal Types
-Rind.Armv7.Curves Funs FunsExternal Types
-Rind.Armv7.Hash FunsExternal
-Rind.Armv7.Kdf Funs Types
-Rind.Armv7.Nist Fiat Funs FunsExternal Types
-Rind.Armv7.Nist.P384 Fiat
-Rind.Armv7.Nist.P521 Fiat Radix
-Rind.Armv7.Rsa Funs FunsExternal Types
-Rind.Armv7.Setup Funs Types
-Rind.Armv7.Symmetric Funs Types
 Rind.Core Alloc Basic Fmt Num Random
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rfc8439 Rsa
-Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 Vale
+Rind.Exec S2nSha256 S2nSha512 Sha2 Sha3 Vale
 Rind.Hacl RsaPss
 Rind.Mcu AeadApi AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuic Blockwise ChaCha20
 Rind.Mcu ChaChaQuic DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal GcmBackend GcmSealer GhashFold Hmac

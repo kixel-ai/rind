@@ -61,7 +61,7 @@ PINS = [
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
-    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
+    ("fiat-crypto", "the NIST curves' and Curve25519's field and scalar arithmetic on the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (
         "s2n-bignum",
@@ -92,7 +92,6 @@ PINS = [
 CRATES = {
     "cfg-if": "a macro for `cfg` blocks",
     "getrandom": "the random source: the operating system's by default",
-    "libc": "`getauxval`, for armv7's crypto extension bits",
     "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 setup and Poly1305 rind copied",
     "libcrux-macros": "the loop macro in that ChaCha20 setup",
 }
@@ -346,7 +345,6 @@ COLUMNS = {
     "SSE2": ("x86_64", set(), {"intel"}),
     "aarch64": ("aarch64", {"neon", "aes", "pmull", "sha2", "sha3", "sve2"}, {"dit"}),
     "no crypto": ("aarch64", {"neon"}, {"dit"}),
-    "armv7": ("armv7", set(), set()),
     "portable": ("portable", set(), set()),
 }
 GLYPHS = "✓?◐"
@@ -394,8 +392,8 @@ class Marks:
     def cell(self, row, column):
         """The mark that starts a cell, or nothing."""
         parts = ROWS[row]
-        # macOS never runs the armv7 or portable backends.
-        systems = ("linux",) if column in ("armv7", "portable") else ("linux", "macos")
+        # macOS never runs the portable backend.
+        systems = ("linux",) if column == "portable" else ("linux", "macos")
         found = {p: [self.part(patterns, column, name) for name in systems] for p, patterns in parts.items()}
         proven = {p: statuses for p, statuses in found.items() if any(statuses)}
         if not proven:
@@ -510,7 +508,6 @@ UNSAFE = [
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind/src/low/aarch64/", "the same", "the same"),
-    ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
         "`ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty "

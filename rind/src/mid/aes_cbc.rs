@@ -421,33 +421,4 @@ mod tests {
             .unwrap();
         assert_eq!(dec.decrypt(&iv, &mut text).unwrap(), b"hello");
     }
-
-    #[cfg(rind_backend = "arm")]
-    #[test]
-    #[ignore = "admin/ct-qemu runs it under qemu-arm"]
-    fn ct_qemu_aes_cbc() {
-        use crate::low::ct_qemu;
-
-        let seed = ct_qemu::seed().to_le_bytes();
-        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        macro_rules! run {
-            ($A:ty, $len:expr) => {{
-                let key = bytes($len);
-                let enc = ct_qemu::traced(|| {
-                    AesCbcEncryptingKey::<$A>::new(key.as_slice().try_into().unwrap())
-                });
-                let dec = ct_qemu::traced(|| {
-                    AesCbcDecryptingKey::<$A>::new(key.as_slice().try_into().unwrap())
-                });
-                assert!(matches!(enc.key, AesKey::Hw(_)), "the crypto extension");
-                let iv = bytes(16).try_into().unwrap();
-                let mut msg = bytes(6 * 16 + 5);
-                ct_qemu::traced(|| enc.encrypt(CbcIv::assume_unpredictable(iv), &mut msg)).unwrap();
-                ct_qemu::traced(|| dec.decrypt(&iv, &mut msg)).unwrap();
-            }};
-        }
-        run!(Aes128, 16);
-        run!(Aes192, 24);
-        run!(Aes256, 32);
-    }
 }

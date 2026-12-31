@@ -611,44 +611,4 @@ mod tests {
         let mut out = [0; 16];
         assert_eq!(kek.unwrap_key(&wrapped, &mut out).unwrap(), &[1; 16]);
     }
-
-    #[cfg(rind_backend = "arm")]
-    #[test]
-    #[ignore = "admin/ct-qemu runs it under qemu-arm"]
-    fn ct_qemu_aes_kw() {
-        use crate::low::ct_qemu;
-
-        let seed = ct_qemu::seed().to_le_bytes();
-        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        macro_rules! run {
-            ($A:ty, $len:expr) => {{
-                let kek_bytes = bytes($len);
-                let kek = ct_qemu::traced(|| {
-                    AesKek::<$A, Kw>::new(kek_bytes.as_slice().try_into().unwrap())
-                });
-                assert!(
-                    matches!(AesDecKey::new(kek.key()), AesDecKey::Hw(_)),
-                    "the crypto extension"
-                );
-                let key = bytes(32);
-                let mut wrapped = [0u8; 40];
-                ct_qemu::traced(|| kek.wrap_key(&key, &mut wrapped)).unwrap();
-                let mut unwrapped = [0u8; 32];
-                ct_qemu::traced(|| kek.unwrap_key(&wrapped, &mut unwrapped)).unwrap();
-                let kekp = AesKek::<$A, Kwp>::new(kek_bytes.as_slice().try_into().unwrap());
-                for len in [5usize, 31] {
-                    let mut wrapped = [0u8; 40];
-                    let wrapped = &mut wrapped[..len.next_multiple_of(8) + 8];
-                    ct_qemu::traced(|| kekp.wrap_key(&key[..len], wrapped)).unwrap();
-                    let mut unwrapped = [0u8; 32];
-                    let unwrapped = &mut unwrapped[..wrapped.len() - 8];
-                    ct_qemu::traced(|| kekp.unwrap_key(wrapped, unwrapped).map(|k| k.len()))
-                        .unwrap();
-                }
-            }};
-        }
-        run!(Aes128, 16);
-        run!(Aes192, 24);
-        run!(Aes256, 32);
-    }
 }

@@ -326,7 +326,7 @@ fn fs_pow(x: &Fs, e: &[u64; 6]) -> Fs {
     let mut acc = one;
     for i in (0..6).rev() {
         let word = e[i];
-        // Not `step_by(4).rev()`, which armv7 steps with an `ands` that keeps
+        // Not `step_by(4).rev()`, which 32-bit ARM steps with an `ands` that keeps
         // the reduction's secret carry: see UPSTREAM.md, "Memcheck blames a
         // public flag on a secret carry".
         for nibble in (0..16).rev() {
@@ -721,7 +721,7 @@ mod tests {
         #[test]
         fn point_select(table in prop::collection::vec(any::<u64>(), 288), index: u8) {
             let index = index % 20;
-            // Only armv7 selects Jacobian points, so check against the table.
+            // Only the portable backend selects Jacobian points, so check against the table.
             let mut ours = [0; 18];
             bignum_jac_point_select_p384(&mut ours, &table, into_secret(index));
             let theirs = match index {

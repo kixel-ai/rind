@@ -26,7 +26,7 @@ variable {A : Type} {n : Usize}
 /-- Start from any AES-GCM key holding the schedule and table for these bytes. -/
 theorem sealer_of_key (he : ∃ e, low.entry.Entry.new_secret = ok e) (hI : GcmAlgorithm I alg)
     (key : List (BitVec 8)) (k : mid.aes_gcm.AesGcm) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice (Slice U8))
-    /- armv7: (haad32 : (joined aad).length < 2 ^ 32) -/ (pieces : List (Slice U8)) :
+    (pieces : List (Slice U8)) :
     aead.Sealer.new I k nonce aad ⦃ started =>
       if AadTooLong aad then started = .Err .WrongLength
       else ∃ s, started = .Ok s ∧ GcmSeals I alg key (bvs nonce.val) (bvs (joined aad)) s [] [] pieces ⦄ := by
@@ -66,13 +66,13 @@ theorem sealer_of_key (he : ∃ e, low.entry.Entry.new_secret = ok e) (hI : GcmA
 of updates followed by finish gives Vale's one-shot ciphertext and tag.
 An oversized AAD is rejected before any sealer exists. -/
 theorem aes_gcm_sealer (h : RunsAesGcm) (a : Algorithm) (key : Std.Array U8 (gcmKeyLen a)) (nonce : aead.Nonce)
-    (aad : Slice (Slice U8)) /- armv7: (haad32 : (joined aad).length < 2 ^ 32) -/ (pieces : List (Slice U8)) :
+    (aad : Slice (Slice U8)) (pieces : List (Slice U8)) :
     aead.Key.new (gcmApi a) key ⦃ k => aead.Sealer.new (gcmApi a) k nonce aad ⦃ started =>
       if AadTooLong aad then started = .Err .WrongLength
       else ∃ s, started = .Ok s ∧
         GcmSeals (gcmApi a) a (bvs key.val) (bvs nonce.val) (bvs (joined aad)) s [] [] pieces ⦄ ⦄ := by
   apply WP.spec_mono (aes_gcm_new h a key)
   intro k hk
-  exact sealer_of_key (sealer_entry h) (gcm_api a) _ k hk nonce aad /- armv7: haad32 -/ pieces
+  exact sealer_of_key (sealer_entry h) (gcm_api a) _ k hk nonce aad pieces
 
 end rind.x86_64

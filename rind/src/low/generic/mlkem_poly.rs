@@ -1,8 +1,8 @@
 // Copyright (c) The mlkem-native project authors
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
 
-//! ML-KEM's polynomial arithmetic in natural coefficient order, for armv7 and
-//! x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
+//! ML-KEM's polynomial arithmetic in natural coefficient order, for the
+//! portable backend and x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
 //! (`poly.c`, `poly_k.c`, `compress.c`, and `sampling.c`, as aws-lc
 //! 5ed12cce0fd4453f2f63300d44325ed14f845d6f vendors it), whose contracts
 //! s2n-bignum's routines share. mlkem-native's CBMC proofs of its C do not

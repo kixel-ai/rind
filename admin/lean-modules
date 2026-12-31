@@ -37,7 +37,7 @@ TEST_SCOPE = tomllib.loads((ROOT / SCOPE_PATH).read_text())["families"]
 TEST_SCOPE = {name: re.compile("|".join(f"(?:{pattern})" for pattern in patterns)) for name, patterns in TEST_SCOPE.items()}
 # Leaf labels of proofs/copies.toml's families. The base translations own
 # hashes and shared arithmetic, and Portable and Mcu also own ChaCha20.
-BASES = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
+BASES = {"X86_64", "Aarch64", "Portable", "Mcu"}
 CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Edwards32", "Der"}
 OWNERS = {
     "aes": {"Aes"},
@@ -76,7 +76,7 @@ CACHE_INVARIANTS = {
     f"Rind.X86_64.{name}"
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
-TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+TARGET = re.compile(r"^Rind\.(?:Aarch64|Portable|Mcu)\.")
 WITNESS_OWNER = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*$")
 
 
@@ -109,13 +109,12 @@ def unescape(source):
     """Restore escaped Lean identifiers before checking witness attributes."""
     return ESCAPED_NAME.sub(lambda match: bytes.fromhex(match[1]).decode(), source)
 WITNESS_EXTERNALS = {
-    "Rind.FunsExternal", "Rind.Armv7.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
+    "Rind.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.ChaCha20.FunsExternal",
     "Rind.X86_64.FunsExternal", "Rind.X86_64.Aes.FunsExternal", "Rind.X86_64.ChaCha20.FunsExternal", "Rind.X86_64.Rsa.AssemblyExternal",
     # Their definition and their test.
     "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest", "Rind.WitnessMarks",
-    "Rind.Aarch64.WitnessMarks", "Rind.Armv7.WitnessMarks",
-    "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
+    "Rind.Aarch64.WitnessMarks", "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
 }
 
 
@@ -243,7 +242,7 @@ class Check(NamedTuple):
 
 
 # What rind's release build of the targets with assembly compiles.
-RELEASE = r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))"
+RELEASE = r"rind/(build\.rs|src/(?!low/portable/).*\.(rs|s|bin))"
 
 CHECKS = {
     # The release build's bytes and drop glue against the RindIsa programs.
@@ -273,7 +272,7 @@ CHECKS = {
     # module where an extraction leaves the wrapper opaque.
     "axioms": Check(
         r"admin/(assembly-wrapper-bindings|lean_registry\.py|wrapper-abi/(?!families/\w+/Vg).*)|proofs/Rind/\w+/Generated/.*"
-        r"|rind/src/(?!low/(arm|portable)/).*\.rs"
+        r"|rind/src/(?!low/portable/).*\.rs"
     ),
     "vg": Check(
         r"admin/(vg-bridges|wrapper-abi/families/\w+/Vg\w+\.py|vg-contracts\.lean|test-vg-programs\.lean)",
@@ -281,7 +280,7 @@ CHECKS = {
     ),
     "hol": Check(
         r"admin/test-hol-axioms.*\.lean",
-        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean"),
+        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean"),
     ),
     "fixtures": Check(
         r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test|-fixtures/.*)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
@@ -294,7 +293,7 @@ CHECKS = {
     "verdicts": Check(
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
         r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
-        r"|hol-axioms(-x86_64|-aarch64|-armv7)?\.toml)"
+        r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
@@ -663,7 +662,6 @@ def affected(base):
     targets = {
         "x86_64": {"X86_64"},
         "aarch64": {"Aarch64"},
-        "arm": {"Armv7"},
     }
     families = made.families.keys()
     selected = set()
@@ -709,7 +707,7 @@ def affected(base):
             shared = (
                 relative.as_posix() in {"lib.rs", "low/mod.rs", "low/macros.rs", "Cargo.toml", "build.rs"}
                 or relative.as_posix().startswith("low/generic/")
-                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "arm", "portable"}
+                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "portable"}
                     and parts[4] in {"mod.rs", "cpu.rs"})
             )
             if shared:

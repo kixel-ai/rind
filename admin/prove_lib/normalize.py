@@ -42,30 +42,10 @@ def without_doc(block):
 
 def target(types, funs, dest):
     """A target's own translation, or `ReuseCache`."""
-    files = {"Types": types, "Funs": without_iter_mut(funs, dest)}
+    files = {"Types": types, "Funs": funs}
     if dest.name == "Portable":
         files["Funs"], files["Curves/Funs"] = split_agreement(files["Funs"])
     return files
-
-
-ITER_MUT = re.compile(r"^/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> "
-                      r"for core::slice::iter::IterMut<.a, T>\}\]\n.*?^\}\n(?:[ \t]*\n)?", re.M | re.S)
-
-
-def without_iter_mut(funs, dest):
-    """armv7's translation alone carries `IterMut`'s `Iterator` impl, which Lean
-    refuses: its `next` is Aeneas's model, which returns a back function the
-    trait's `next` lacks. Nothing reads the impl, as `HmacKey::new`'s loops call
-    that model directly, so drop it, and fail if anything still names it, or if
-    this drops more than the instance's dozen-odd lines, as when its closing
-    brace moves.
-    See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl"."""
-    if (dropped := sum(block.count("\n") for block in ITER_MUT.findall(funs))) > 20:
-        raise Failed(f"the IterMut filter dropped {dropped} lines")
-    funs = ITER_MUT.sub("", funs)
-    if "IterMut.Insts.CoreIterTraitsIteratorIterator" in funs:
-        raise Failed(f"{dest}/Funs.lean still names IterMut's Iterator impl")
-    return funs
 
 
 def split_agreement(funs):

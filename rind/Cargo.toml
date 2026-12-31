@@ -37,17 +37,12 @@ cfg-if = "1"
 getrandom = "0.4"
 zeroize = { version = "1.9", default-features = false, optional = true }
 
-# The portable backend, which armv7 builds on: libcrux's portable Rust, with
-# no C or intrinsics features enabled. The cfg is build.rs's choice of
-# the arm or portable backend (or portable for aarch64 without NEON), which a
+# The portable backend: libcrux's portable Rust, with no C or intrinsics
+# features enabled. The cfg is build.rs's choice of that backend, which a
 # manifest cannot read.
 [target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
-
-# Reads the AArch32 crypto extension's HWCAP2 bits.
-[target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
-libc = { version = "0.2", default-features = false }
 
 [dev-dependencies]
 hex = { version = "0.4", features = ["serde"] }

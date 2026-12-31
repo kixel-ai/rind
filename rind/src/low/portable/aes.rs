@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! AES for the portable backend and armv7 without NEON: the bitsliced AES of
-//! `aes_nohw`, with the round keys held bitsliced so each call skips that
+//! AES for the portable backend: the bitsliced AES of `aes_nohw`, with the round keys held bitsliced so each call skips that
 //! step.
 
 use super::aes_nohw::{BATCH, NohwKey, Schedule};

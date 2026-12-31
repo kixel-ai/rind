@@ -422,17 +422,15 @@ fn written(items: &[Item], call: &syn::ItemMacro) -> Option<Vec<Item>> {
 }
 
 fn manifest(arch: &str, source: &str) -> Result<Value> {
-    // These wrappers pass one machine word per argument. ARMv7 passes
-    // words after r3 on the stack. For SysV, power5 has one more word
-    // after r9, above the eight-byte return address.
+    // These wrappers pass one machine word per argument. For SysV, power5
+    // has one more word after r9, above the eight-byte return address.
     let (abi, registers): (_, &[&str]) = match arch {
         "x86_64" => ("sysv64", &["rdi", "rsi", "rdx", "rcx", "r8", "r9"]),
         "aarch64" => ("C", &["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]),
-        "arm" => ("C", &["r0", "r1", "r2", "r3"]),
         _ => {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
-                "expected x86_64, aarch64 or arm",
+                "expected x86_64 or aarch64",
             ));
         }
     };
@@ -445,8 +443,7 @@ fn manifest(arch: &str, source: &str) -> Result<Value> {
             if let Some(args) = call["args"].as_array() {
                 let n = args.len();
                 let seventh = arch == "x86_64" && n == 7;
-                if call["calling_conv"] != abi || (arch != "arm" && !seventh && n > registers.len())
-                {
+                if call["calling_conv"] != abi || (!seventh && n > registers.len()) {
                     *call = json!({"error": "unsupported calling convention or argument count"});
                 } else {
                     call["registers"] = json!(&registers[..n.min(registers.len())]);

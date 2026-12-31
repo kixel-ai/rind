@@ -355,10 +355,10 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(
             self.marks(sha1, rest).cell("HMAC", "aarch64"), "✓ (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · "
         )
-        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "armv7"), "✓ · ")
+        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "portable"), "✓ · ")
 
     def test_an_empty_cell_shares_the_mark_on_its_left(self):
-        table = "| Algorithm | aarch64 | no crypto | armv7 |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
+        table = "| Algorithm | aarch64 | no crypto | portable |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
         head = table.rpartition("\n")[0]
         everywhere, arm = {"operations": ["md5/*"]}, {"operations": ["md5/*"], "arch": "aarch64"}
         self.assertEqual(audit.render_marks(table, self.marks(everywhere)), f"{head}\n| MD5 | ✓ · rind |  |  |")
@@ -368,7 +368,7 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(audit.render_marks(rendered, self.marks(arm)), rendered)
 
     def test_rejects_unknown_rows_and_columns(self):
-        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | armv7 |\n|---|---|\n| MD6 | rind |"]:
+        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | portable |\n|---|---|\n| MD6 | rind |"]:
             with self.subTest(table=table), self.assertRaises(SystemExit):
                 audit.render_marks(table, self.marks())
 

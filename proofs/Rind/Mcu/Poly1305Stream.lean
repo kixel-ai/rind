@@ -25,7 +25,6 @@ theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :
 
 end rind.mcu
 
--- COPY-BEGIN not-armv7
 namespace rind.mcu.chacha20poly1305
 
 noncomputable def macRun (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8) :
@@ -54,12 +53,11 @@ def Poly1305Mac : Prop :=
         (chacha20poly1305.macData (bvs aad.val) (bvs ct.val)) ⦄
 
 end rind.mcu.chacha20poly1305
--- COPY-END not-armv7
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
-open rind.armv7.hacl (accumulate accumulate_append)
+open rind.poly1305 (Limbs)
+open rind.hacl.poly1305 (accumulate accumulate_append)
 open rind.spec.vg (wordBytes length_wordBytes)
 open low.generic.blockwise (Blockwise)
 
@@ -131,7 +129,7 @@ theorem new_spec (key : Std.Array U8 32#usize) :
   refine ⟨_,[],ht.2.trans (by rw [hkey]),hpad,rfl,⟨⟨_,_,_,_,_,rfl,rfl⟩,ht.1,?_⟩,by simp,?_⟩
   · refine ⟨_,⟨0#u32,0#u32,0#u32,0#u32,0#u32,?_,rfl⟩,by simp [Acc,nums,radix],?_⟩
     · apply Std.Array.ext; simp [Std.Array.repeat_val, five, Std.Array.make, Std.Array.from_val]
-    · rw [rind.armv7.hacl.accumulate_nil]; rfl
+    · rw [rind.hacl.poly1305.accumulate_nil]; rfl
   · simp [pending,bvs]
 
 /-- The short final block carries the one byte directly after its live suffix. -/
@@ -172,9 +170,9 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
     rw [hw] at hpad
     apply WP.spec_mono (tag_spec _ _ _ _ _ _ _ _ _ ha)
     intro t ht
-    rw [rind.armv7.hacl.mac_after_blocks _ _ _ hl]
-    have hlt := rind.armv7.hacl.accumulate_lt r.value (bvs tail)
-      (rind.armv7.hacl.accumulate_lt r.value committed (by decide : 0 < poly1305.p))
+    rw [rind.hacl.poly1305.mac_after_blocks _ _ _ hl]
+    have hlt := rind.hacl.poly1305.accumulate_lt r.value (bvs tail)
+      (rind.hacl.poly1305.accumulate_lt r.value committed (by decide : 0 < poly1305.p))
     change t.val.map (·.bv) = (BitVec.ofNat 128 (accumulate _ (accumulate _ _ _) _ + _)).toLEBytes
     rw [ht, ← wordBlock_val, hpad, ← hr, show (nums u v i j k).value % poly1305.p = _ from hv]
     unfold a
@@ -211,7 +209,7 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   · have hz : p.bw.used.val = 0 := by scalar_tac
     simp only [bind_ok]
     apply done' p rfl
-    simpa [tail,pending,hz,bvs,rind.armv7.hacl.accumulate_nil] using hh
+    simpa [tail,pending,hz,bvs,rind.hacl.poly1305.accumulate_nil] using hh
 
 /-- Only the first copy can extend an existing partial block. -/
 theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
@@ -350,7 +348,6 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
       rw [hnil,List.append_eq_nil_iff] at heq
       simp [chunk,bvs,heq.1,heq.2]
 
--- COPY-BEGIN not-armv7
 /-- The six updates stream exactly the RFC MAC input including its padding and lengths. -/
 theorem mac_spec : rind.mcu.chacha20poly1305.Poly1305Mac := by
   intro key aad padA ct padC lenA lenC ha hc hla hlc
@@ -372,6 +369,5 @@ theorem mac_spec : rind.mcu.chacha20poly1305.Poly1305Mac := by
   rw [List.nil_append,ha,hc,hla,hlc] at h₆
   simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq]
   exact finish_spec p₆ _ _ h₆
--- COPY-END not-armv7
 
 end rind.mcu.poly

@@ -80,7 +80,7 @@ the old backend's feature in otherwise the same command.
    `dist-workspace.toml`, `[workspace.metadata.dist]`, or `Cross.toml`. A
    library's are the targets its CI builds, and those its users build, such
    as every architecture ring or aws-lc-rs supports. rind runs assembly on
-   x86_64, aarch64, and ARMv7, and portable Rust on every other
+   x86_64 and aarch64, and portable Rust on every other
    architecture; [docs/platforms.md] lists those its CI tests, such as
    rind-rustls's and rind-ring's tests on `wasm32-wasip2`, and those it only
    builds, such as every other adapter on `wasm32-wasip2` and everything on

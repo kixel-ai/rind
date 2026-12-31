@@ -97,19 +97,19 @@ with tempfile.TemporaryDirectory() as directory:
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    (root / "proofs/Rind/Armv7/ChaCha20").mkdir(parents=True)
+    (root / "proofs/Rind/Mcu/ChaCha20").mkdir(parents=True)
     (root / "admin/lean-reviewed").write_text(
-        "Rind.Armv7.ChaCha20 TypesExternal\n"
+        "Rind.Mcu.ChaCha20 TypesExternal\n"
     )
-    (root / "proofs/Rind/Armv7/ChaCha20/TypesExternal.lean").write_text(
-        "module\npublic import Rind.Armv7.Types\n@[expose] public section\n"
+    (root / "proofs/Rind/Mcu/ChaCha20/TypesExternal.lean").write_text(
+        "module\npublic import Rind.Mcu.Types\n@[expose] public section\n"
     )
-    for message in ("Rind/Armv7/ChaCha20/TypesExternal.lean", "defines nothing"):
+    for message in ("Rind/Mcu/ChaCha20/TypesExternal.lean", "defines nothing"):
         refused(lambda: validate_reviewed_sources(root), message)
-    (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
+    (root / "admin/lean-reviewed").write_text("Rind.Mcu Types\n")
     # What Aeneas writes lies beside no source.
-    (root / "proofs/.generated/Rind/Armv7").mkdir(parents=True)
-    (root / "proofs/.generated/Rind/Armv7/Types.lean").write_text(
+    (root / "proofs/.generated/Rind/Mcu").mkdir(parents=True)
+    (root / "proofs/.generated/Rind/Mcu/Types.lean").write_text(
         "module\ndef key : Nat := 0\n"
     )
     validate_reviewed_sources(root)
@@ -179,7 +179,7 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
     "VerifiedGarbage.Spec": "def spec : Nat := 0\ntheorem lemma : spec = 0 := rfl",
     "VgOwned.Artifacts.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
-    "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
+    "Rind.X86_64.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
     "Foundations.Isa.Observer": "def observer : Nat := 3",
     "Unknown": """
 import Std.Tactic.BVDecide
@@ -201,7 +201,7 @@ axiom bignum_cmp_lt_spec_generated : spec = 0
 """,
     "Rind.Exec.Rsa": "def rind.spec.rsa.emsaPkcs1v15Encode : Nat := 5\ndef rind.spec.rsa.other : Nat := 5",
     "Rind.Nested": """
-import Rind.Armv7.Generated.HolLight
+import Rind.X86_64.Generated.HolLight
 import Unknown
 theorem inner : True := (fun _ : True => trivial) hol
 theorem middle : True ∧ True := ⟨deep, inner⟩
@@ -392,8 +392,8 @@ expected = {
     "leakage": ["Foundations.Isa.Observer"],
     "ungrounded": ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"],
     "mutualSibling": ["Unknown"],
-    "opaqueCall": ["Rind.Armv7.Generated.HolLight"],
-    "statedProof": ["Rind.Armv7.Generated.HolLight"],
+    "opaqueCall": ["Rind.X86_64.Generated.HolLight"],
+    "statedProof": ["Rind.X86_64.Generated.HolLight"],
     "several": ["Rind.X86_64.Simd", "Unknown", "VerifiedGarbage.Spec"],
     "clean": [],
     "unknownLemma": [],
@@ -404,8 +404,8 @@ expected = {
     # its unaudited module blocks only a statement that names it.
     "bv": [],
     "bvStated": ["Unknown"],
-    "arm": ["Rind.Armv7.Generated.HolLight"],
-    "nested": ["Rind.Armv7.Generated.HolLight"],
+    "arm": ["Rind.X86_64.Generated.HolLight"],
+    "nested": ["Rind.X86_64.Generated.HolLight"],
     "upstream": [],
     "localHol": ["Rind.X86_64.Generated.S2nBignum"],
     "trustedAxiom": ["VerifiedGarbage.Spec"],
@@ -554,9 +554,9 @@ with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() a
     # from the same walk as the verdicts, so they name the same blockers.
     report = reach_dependencies(root, roots, reviewed, audited_axioms())
     assert report[qualified("vg")]["VerifiedGarbage.Spec"]["declaration"] == "VerifiedGarbage.Spec.spec"
-    assert report[qualified("nested")]["Rind.Armv7.Generated.HolLight"]["path"] == [
+    assert report[qualified("nested")]["Rind.X86_64.Generated.HolLight"]["path"] == [
         "Rind.Api.rind.x86_64.nested", "Rind.Nested.outer", "Rind.Nested.middle", "Rind.Nested.inner",
-        "Rind.Armv7.Generated.HolLight.hol",
+        "Rind.X86_64.Generated.HolLight.hol",
     ]
     for theorem, findings in report.items():
         assert sorted(findings) == evidence[theorem]["blockers"], theorem
@@ -624,7 +624,7 @@ def lists(**changes):
 # One entry blocks its own module and each copy admin/prove makes of it, under
 # the copy's names, and leaves the module's other definitions alone.
 points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript"
-for target in ("X86_64", "Aarch64", "Armv7"):
+for target in ("X86_64", "Aarch64"):
     ours = target.lower()
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"]) == [points], target
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Compress"]) == [], target
@@ -639,27 +639,26 @@ for target in ("X86_64", "Aarch64", "Armv7"):
 # A copy may take another file's name, be made of a copy, or both. Two copies
 # split this source, and only one holds the definition the entry names.
 half = {"SPECS_AWAITING_GROUNDING": SPECS_AWAITING_GROUNDING | {"Rind.X86_64.P384": ("a standard", ("rind.x86_64.p384Coords",))}}
-omitted = {"Rind.Armv7.P384": {"Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.Armv7.P384Field holds it"}}
+half["copies"] = lambda split=(*lean_foundations.copies(), ("Rind.X86_64.P384", "Rind.Mcu.P384"), ("Rind.X86_64.P384", "Rind.Mcu.P384Field")): split
+omitted = {"Rind.Mcu.P384": {"Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.Mcu.P384Field holds it"}}
 with lists(**half):
-    assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
+    assert stated(["Rind.Mcu.P384Field:rind.mcu.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
 with lists(copies=lambda: (
     ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature"),
-    ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Armv7.Points"),
+    ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Aarch64.Points"),
 )):
-    assert lineages("Rind.Armv7.Points", {"proofs/Rind/X86_64/P256Signature.lean"}) == [
-        ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points")]
-    for module in ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points"):
+    assert lineages("Rind.Aarch64.Points", {"proofs/Rind/X86_64/P256Signature.lean"}) == [
+        ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Aarch64.Points")]
+    for module in ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Aarch64.Points"):
         assert stated([f"{module}:rind.{module.split('.')[1].lower()}.x962Hybrid"]) == [points], module
 # A committed module is its own.
 assert lineages("Rind.Aarch64.FunsExternal", lean_foundations.committed()) == [("Rind.Aarch64.FunsExternal",)]
 for name, chain, expected in [
     ("rind.x86_64.AesCtrIs", ("Rind.X86_64.AesModesApi", "Rind.Mcu.AesModesApi"), "rind.mcu.aes.AesCtrIs"),
-    ("rind.x86_64.integer.state", ("Rind.X86_64.GhashFold", "Rind.Armv7.GhashFold"), "rind.armv7.state"),
     ("rind.x86_64.integer.state", ("Rind.X86_64.GhashFold", "Rind.Portable.GhashFold"), "rind.portable.aes.state"),
-    ("rind.x86_64.low.x86_64.aes_nohw.KeyIs", ("Rind.X86_64.AesNohwKey", "Rind.Armv7.AesNohwKey"), "rind.armv7.low.portable.aes_nohw.KeyIs"),
     ("rind.x86_64.low.x86_64.aes_nohw.KeyIs", ("Rind.X86_64.AesNohwKey", "Rind.Mcu.AesNohwKey"), "rind.mcu.low.portable.aes_nohw.KeyIs"),
-    ("rind.armv7.P256.n256RInv", ("Rind.Armv7.P256Scalar", "Rind.Armv7.P521Scalar"), "rind.armv7.P521.n521RInv"),
-    ("rind.armv7.nist.Holds256", ("Rind.Armv7.Nist.Jacobian", "Rind.Armv7.Nist.P384.Jacobian"), "rind.armv7.nist.P384.Holds384"),
+    ("rind.portable.edwards32.fiat_25519_add_spec", ("Rind.Portable.Edwards32.Curve25519.Fiat", "Rind.Mcu.Edwards.Curve25519.Fiat"),
+     "rind.mcu.edwards.fiat_25519_add_spec"),
 ]:
     assert copied(name, chain) == expected, (name, copied(name, chain))
 
@@ -692,22 +691,22 @@ with lists(copies=lean_foundations.copies), patch.object(lean_foundations.lean_c
     assert copied("rind.x86_64.x962Hybrid", ("Rind.X86_64.P256Signature", "Rind.Aarch64.P256Signature")) == "rind.aarch64.sec1Hybrid"
     refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
             "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid")
-whole = ["Rind.X86_64.P384:rind.x86_64.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
+whole = ["Rind.X86_64.P384:rind.x86_64.p384Coords", "Rind.Mcu.P384:rind.mcu.P384.other"]
 with lists(**half, OMITTED_FROM_COPIES=omitted):
-    summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.p384Coords"])
-    refused(lambda: summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.coords"]),
-            "Rind.Armv7.P384Field does not declare rind.armv7.p384Coords")
+    summarized([*complete, *whole, "Rind.Mcu.P384Field:rind.mcu.p384Coords"])
+    refused(lambda: summarized([*complete, *whole, "Rind.Mcu.P384Field:rind.mcu.coords"]),
+            "Rind.Mcu.P384Field does not declare rind.mcu.p384Coords")
     # A section recorded as left out that is not.
-    refused(lambda: summarized([*complete, *whole, "Rind.Armv7.P384:rind.armv7.p384Coords"]), "Rind.Armv7.P384 declares rind.armv7.p384Coords")
+    refused(lambda: summarized([*complete, *whole, "Rind.Mcu.P384:rind.mcu.p384Coords"]), "Rind.Mcu.P384 declares rind.mcu.p384Coords")
 with lists(**half):
-    refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
+    refused(lambda: summarized([*complete, *whole]), "Rind.Mcu.P384 does not declare rind.mcu.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
 for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
 # stands in for the DER spec or the point encoding under them.
-for target in ("X86_64", "Aarch64", "Armv7"):
+for target in ("X86_64", "Aarch64"):
     ours, hybrid = target.lower(), "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"
     decoded = ["Rind.Der.Keys:rind.der.keys.decode"]
     for loader, uses, expected in [
@@ -726,7 +725,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
 policies, reviewed = TRUSTED_API_POLICIES, reviewed_modules()
 key, policy = "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", policies["Rind.X86_64.RsaKey:rind.x86_64.KeyOk"]
 check_inventory(reviewed)
-for target in ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu"):
+for target in ("X86_64", "Aarch64", "Portable", "Mcu"):
     assert stated([f"Rind.{target}.RsaKey:rind.{target.lower()}.KeyOk"]) == [], target
 clause = policy.clauses[0]
 for broken in [
@@ -745,14 +744,14 @@ for taken in ("rind.x86_64.KeyOk", "rind.x86_64.KeyOk.odd", "rind.x86_64"):
 with lists(SPECS_AWAITING_GROUNDING={"Rind.X86_64.RsaKey": ("a standard", None)}):
     refused(lambda: check_inventory(reviewed), "Rind.X86_64.RsaKey, as spec awaiting grounding")
 refused(lambda: check_inventory(reviewed - {("Rind", "X86_64", "RsaKey")}), f"{key} is in a module that admin/lean-reviewed does not list")
-with lists(OMITTED_FROM_COPIES={"Rind.Armv7.P384Field": {points: "not a copy of its module"}}):
-    refused(lambda: check_inventory(reviewed), f"{points} cannot be left out of Rind.Armv7.P384Field")
+with lists(OMITTED_FROM_COPIES={"Rind.Mcu.P384Field": {points: "not a copy of its module"}}):
+    refused(lambda: check_inventory(reviewed), f"{points} cannot be left out of Rind.Mcu.P384Field")
 
 # A hand model that computes blocks alone among its module's definitions, in
 # every copy, whether or not the copy is on disk, and whatever is signed.
 model = "Rind.X86_64.AeadApi:rind.x86_64.symmetric.aead.fixtureXor"
 with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
-    for target in ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu"):
+    for target in ("X86_64", "Aarch64", "Portable", "Mcu"):
         module = f"Rind.{target}.AeadApi:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
@@ -783,7 +782,7 @@ def signs(key, category):
 with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
     refused(lambda: check_reviews([signs(model, "core-or-shim")]), "a hand model that computes on data")
 # A policy is signed as one, and nothing else is.
-check_reviews([signs("Rind.Armv7.RsaKey:rind.armv7.KeyOk", "api-policy")])
+check_reviews([signs("Rind.Mcu.RsaKey:rind.mcu.KeyOk", "api-policy")])
 for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "api-policy")):
     refused(lambda: check_reviews([signs(of, category)]), "is an api-policy exactly where")
 # Contracts and wrappers that never touch the data are in no list, so they

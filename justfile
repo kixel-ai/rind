@@ -39,10 +39,6 @@ test +FAMILIES:
 abi-check *FAMILIES:
     nix develop --command sh/abi-check.sh --families "{{FAMILIES}}"
 
-# Build, lint, and test armv7 on each CPU tier, under qemu or natively on an aarch64 host that runs AArch32 code (Linux only).
-armv7:
-    sh/subshell.sh armv7 -- sh/armv7.sh
-
 # Lint and test the portable backend, forced on this x86_64 Linux host.
 portable:
     nix develop --command sh/portable.sh

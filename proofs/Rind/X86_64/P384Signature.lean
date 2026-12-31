@@ -74,7 +74,6 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid
     exact ⟨b.property, hb4, by rw [hq, hbc]⟩
   simp only
 -- COPY-END assembly
-  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
   exact ⟨b.property, hb4, by rw [hq, hbc, hpx, hpy]⟩
@@ -534,7 +533,6 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
 -- COPY-BEGIN assembly
     (hmac : RunsHmac512)
 -- COPY-END assembly
-  -- armv7: (hmac : RunsSha512)
     (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -548,7 +546,6 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
 -- COPY-BEGIN assembly
   have hsha := hmac.sha512
 -- COPY-END assembly
-  -- armv7: have hsha := hmac
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.sign

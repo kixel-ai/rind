@@ -23,9 +23,8 @@ fn certificate(algorithm: &'static rcgen::SignatureAlgorithm) -> (Vec<u8>, Vec<u
 
 #[test]
 fn prefers_chacha20_without_aes_hardware() {
-    // CI runs armv7 on a CPU model with the crypto extension and one without,
-    // and aarch64 and x86_64 with AES hardware and with it denied, and names
-    // which, so both orders are checked.
+    // CI runs aarch64 and x86_64 with AES hardware and with it denied, and
+    // names which, so both orders are checked.
     let expected = match cfg!(target_arch = "x86_64") {
         true => std::env::var_os("RIND_TEST_X86_AES_HARDWARE"),
         false => std::env::var_os("RIND_TEST_ARM_CRYPTO_EXT"),

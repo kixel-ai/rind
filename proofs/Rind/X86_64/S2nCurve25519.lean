@@ -338,9 +338,8 @@ def cpuX25519 (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → N
   rfcx25519
 
 /-- X25519 of a scalar and the base point, 9, as the dispatch computes it
-where `CurveIfma o`: `rfcx25519` at 9 on every path. armv7, whose proofs
-are this target's renamed, runs its public key on other code than its shared
-secret, so the shared proofs name this apart. -/
+where `CurveIfma o`: `rfcx25519` at 9 on every path. The shared proofs name
+this apart from the shared secret, which other code may compute. -/
 def cpuX25519Base (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
   rfcx25519 k 9
 

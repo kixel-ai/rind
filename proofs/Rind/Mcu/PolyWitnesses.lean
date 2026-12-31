@@ -13,7 +13,7 @@ theorem hChaCha : hypotheses_of% chacha.hchacha20_spec :=
 theorem cipher : hypotheses_of% chacha.cipher_spec :=
   ⟨⟨Array.repeat 8#usize 0#u32, Array.repeat 4#usize 0#u32⟩, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
 
-private abbrev zero : rind.armv7.poly1305.Limbs := ⟨0, 0, 0, 0, 0⟩
+private abbrev zero : rind.poly1305.Limbs := ⟨0, 0, 0, 0, 0⟩
 
 theorem absorb : hypotheses_of% poly.absorb :=
   ⟨zero, ⟨256, 0, 0, 0, 0⟩, zero, 0, [0], by unfold poly.Acc; decide,

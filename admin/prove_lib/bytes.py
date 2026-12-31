@@ -22,12 +22,12 @@ INPUTS = (
     "admin/prove-bytes-test", "admin/test-hol-axioms", "admin/import-hacl", "admin/import-vg",
     "admin/import-vg-models", "admin/vg-unused.toml",
     "Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src",
-    "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64", "proofs/hol-light/armv7", "proofs/hol-light/common",
+    "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64",
     "proofs/upstream-statements", "proofs/lean-toolchain",
     *(f"proofs/verified-garbage/{name}" for name in (
         "lakefile.toml", "lake-manifest.json", "RindIsa", "VerifiedGarbage", "VgOwned", "Cosim")),
     "proofs/Rind/*/Generated", "proofs/Rind/Aarch64/Release", "proofs/Rind/X86_64/Release",
-    *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "Armv7", "X86_64")),
+    *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "X86_64")),
     *(f"proofs/Rind/{target}/{name}" for target in ("Aarch64", "X86_64") for name in ("Abi", "Boundary")),
 )
 

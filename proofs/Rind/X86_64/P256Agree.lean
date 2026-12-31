@@ -11,7 +11,6 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 The shared parsing and field proofs are in `P256Field`, and the agreement
 API's `p256_agree` over this is `Rind.X86_64.P256Agreement`'s. The 64-bit
 backends multiply plain coordinates with s2n-bignum.
-ARMv7 uses the Jacobian multiplier proved in `Rind.Armv7.P256Multiply`.
 -/
 
 namespace rind.x86_64

@@ -1,8 +1,8 @@
 // Copyright (c) 2019, Google Inc.
 // SPDX-License-Identifier: ISC
 
-//! Bitsliced AES in plain integer Rust, for x86_64 CPUs without SSSE3, armv7
-//! ones without NEON, and the portable backend.
+//! Bitsliced AES in plain integer Rust, for x86_64 CPUs without SSSE3 and
+//! the portable backend.
 //!
 //! A lane holds two blocks in eight 32-bit words, laid out as BearSSL's
 //! `aes_ct` does (<https://bearssl.org/constanttime.html#aes>): bit

@@ -121,8 +121,7 @@ class Target:
     def sandbox(self, directory, members):
         """Make `directory/<arch>` hold the files `prepare` wrote that the proofs
         `members` read, and nothing else, for a unit's child to run in: a `proof`
-        line's file, with the `.offset` and `.symbols` beside a `first..last`
-        range, and each file a `reads` line for the proof names. A proof that reads
+        line's file, and each file a `reads` line for the proof names. A proof that reads
         a file it does not declare fails, so a unit's key, which hashes this
         directory, holds everything its result depends on."""
         dest = directory / self.arch
@@ -131,8 +130,6 @@ class Target:
         for proof in self.catalog.proofs:
             if proof.stem in members and not proof.file.endswith(".ml"):
                 declared.append(proof.file)
-                if ".." in proof.path:
-                    declared += [f"{proof.stem}.offset", f"{proof.stem}.symbols"]
         for name in members:
             declared += self.catalog.reads.get(name, [])
         for name in declared:
@@ -220,8 +217,6 @@ class Target:
         changed proof with no routine of its name, such as the model's own files,
         runs nothing; a changed routine with no proof fails.
         """
-        if self.arch == "armv7":
-            return
         sub, syntax = ("x86", "x86|x86_att") if self.arch == "x86_64" else ("arm", "arm")
         targets = []
         for file in hol.changed_in_fork():

@@ -33,10 +33,7 @@ theorem aes_xor_keystream_spec (ks : Nat → BitVec 8) (pos : Nat) (bytes block 
 theorem aes_ctr_block_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
     (hk : AesIs alg key k) (block : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block k block ⦃ r => bvs r.val = aesBlock alg key (bvs block.val) ⦄ := by
-  -- COPY-BEGIN not-armv7
   rw [aes_encrypt alg key k hk, WP.spec_ok, store_bytes, aesBlock]
-  -- COPY-END not-armv7
-  -- armv7: exact mode_encrypt_block alg key k hk block
 
 theorem ofBe_to_be_bytes128 (x : U128) : ofBe (bvs (core.num.U128.to_be_bytes x).val) = x.val := by
   rw [bvs_to_be_bytes128, ofBe_toBEBytes 128 _ (by norm_num)]
@@ -85,7 +82,7 @@ theorem aes_ctr_stream_apply_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : 
     (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8)) (m : Nat) {COUNTER_BITS : U8}
     (t0 : List (BitVec 8)) (ht0 : t0.length = 16) (pos : Nat)
     (s : mid.aes.AesCtrStream A KeyBytes COUNTER_BITS) (hs : AesCtrStreamIs alg key m t0 pos s)
-    (inout : Slice U8) /- armv7: (hlen : inout.length < 2 ^ 32) -/ :
+    (inout : Slice U8) :
     mid.aes.AesCtrStream.apply_keystream algorithm s inout ⦃ r s' out =>
       if ofBe t0 % 2 ^ m + (pos + inout.length + 15) / 16 ≤ 2 ^ m then
         r = .Ok () ∧ AesCtrStreamIs alg key m t0 (pos + inout.length) s' ∧
@@ -290,7 +287,7 @@ theorem aes_ctr_stream_apply_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : 
       have hmod : (ofBe t0 + q) % 2 ^ m = ofBe t0 % 2 ^ m + q := by
         rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt hlt]
       apply WP.spec_bind (aes_ctr_apply_keystream_spec h alg algorithm key m c1 hc
-        (core.num.U128.to_be_bytes s.counter) whole /- armv7: (by omega) -/)
+        (core.num.U128.to_be_bytes s.counter) whole)
       rintro ⟨r, w⟩ ⟨-, hw⟩
       rw [hbe, hmod] at hw
       obtain ⟨hr, hwv⟩ := hw (by omega)
@@ -322,16 +319,13 @@ def AesCtrStreams {A KeyBytes : Type} {COUNTER_BITS : U8} (algorithm : cipher.Al
 theorem aes_ctr_streams (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
     (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8)) (m : Nat) {COUNTER_BITS : U8}
     (t0 : List (BitVec 8)) (ht0 : t0.length = 16) (parts : List (Slice U8))
-    /- armv7: (hlen : ∀ part ∈ parts, part.length < 2 ^ 32) -/
     (s : mid.aes.AesCtrStream A KeyBytes COUNTER_BITS) (plain : List (BitVec 8))
     (hs : AesCtrStreamIs alg key m t0 plain.length s) :
     AesCtrStreams algorithm alg key m t0 s plain (aesCtr alg key m t0 plain) parts := by
   induction parts generalizing s plain with
   | nil => rfl
   | cons part rest ih =>
-    -- armv7: have hrest := fun p hp => hlen p (List.mem_cons_of_mem _ hp)
-    refine WP.spec_mono (aes_ctr_stream_apply_spec h alg algorithm key m t0 ht0 plain.length s hs part
-      /- armv7: (hlen part List.mem_cons_self) -/) ?_
+    refine WP.spec_mono (aes_ctr_stream_apply_spec h alg algorithm key m t0 ht0 plain.length s hs part) ?_
     rintro ⟨r, s', out⟩ hr
     split_ifs at hr with hfit
     · obtain ⟨hok, hs', hout⟩ := hr
@@ -344,11 +338,11 @@ theorem aes_ctr_streams (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
       · have happ : aesCtr alg key m t0 plain ++ bvs out.val = aesCtr alg key m t0 (plain ++ bvs part.val) := by
           rw [hout, stream.aesCtr_eq_xorFrom, stream.aesCtr_eq_xorFrom, stream.xorFrom_append, Nat.zero_add]
         rw [happ]
-        exact ih /- armv7: hrest -/ s' _ (by rw [List.length_append, hl]; exact hs')
+        exact ih s' _ (by rw [List.length_append, hl]; exact hs')
     · obtain ⟨herr, rfl, rfl⟩ := hr
       simp only [WP.uncurry'_pair]
       rw [ite_eq_left (by omega)]
-      exact ⟨herr, by simp, by simp, ih /- armv7: hrest -/ _ _ hs⟩
+      exact ⟨herr, by simp, by simp, ih _ _ hs⟩
 
 /-- `AesCtr::stream` and any sequence of `apply_keystream` calls on its cursor:
 the parts it accepts become SP 800-38A's CTR mode of their concatenation from
@@ -358,25 +352,25 @@ with the cursor and the part unchanged, so the message can go on. -/
 theorem aes_ctr_stream (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
     (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8)) (m : Nat) {COUNTER_BITS : U8}
     (c : mid.aes.AesCtr A KeyBytes COUNTER_BITS) (hc : AesCtrIs alg key m c) (nonce : mid.aes.CtrNonce)
-    (parts : List (Slice U8)) /- armv7: (hlen : ∀ part ∈ parts, part.length < 2 ^ 32) -/ :
+    (parts : List (Slice U8)) :
     mid.aes.AesCtr.stream algorithm c nonce ⦃ s =>
       AesCtrStreams algorithm alg key m (bvs nonce.val) s [] [] parts ⦄ :=
   WP.spec_mono (aes_ctr_stream_new_spec alg algorithm key m c hc nonce) fun s hs =>
-    aes_ctr_streams h alg algorithm key m _ (by simp [bvs]) parts /- armv7: hlen -/ s [] hs
+    aes_ctr_streams h alg algorithm key m _ (by simp [bvs]) parts s [] hs
 
 /-! Inputs that meet the cursor theorems' hypotheses, from those that meet the
 one-shot call's. -/
 namespace witness
 
 theorem ctrStreamOf (w : hypotheses_of% aes_ctr_apply_keystream_spec) : hypotheses_of% aes_ctr_stream := by
-  obtain ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, part, /- armv7: hlen, -/ -⟩ := w
-  exact ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, [part], /- armv7: by simpa using hlen, -/ trivial⟩
+  obtain ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, part, -⟩ := w
+  exact ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, [part], trivial⟩
 
 theorem ctrStreamApplyOf (w : hypotheses_of% aes_ctr_apply_keystream_spec) :
     hypotheses_of% aes_ctr_stream_apply_spec := by
-  obtain ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, part, /- armv7: hlen, -/ -⟩ := w
+  obtain ⟨h, alg, A, K, algorithm, key, m, bits, c, hc, iv, part, -⟩ := w
   obtain ⟨s, hs⟩ := WP.spec_exists (aes_ctr_stream_new_spec alg algorithm key m c hc iv)
-  exact ⟨h, alg, A, K, algorithm, key, m, bits, _, by simp [bvs], 0, s, hs, part, /- armv7: hlen, -/ trivial⟩
+  exact ⟨h, alg, A, K, algorithm, key, m, bits, _, by simp [bvs], 0, s, hs, part, trivial⟩
 
 theorem ctrStreamWiped : hypotheses_of% aes_ctr_stream_wiped :=
   ⟨(cipher.Aes128 : Type 0), (Std.Array U8 16#usize : Type 0), 32#u8, cipher.AES_128,

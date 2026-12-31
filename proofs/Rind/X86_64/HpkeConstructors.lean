@@ -770,7 +770,7 @@ inductive Key : high.hpke.DhKem → DhKey → Nat → (List U8 → Prop) →
       Key x25519 k d (fun b => b.length = 32 ∧ leNat b = cpuX25519Base o d) (xAgreement o d)
   | p256 {k d} (hd : d < n256) (hk : p256Key d k) :
       Key p256 k d (p256PublicKey d) (p256Agreement d)
-  | p384 {k d} /- armv7: (hd : d < n384) -/ (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
+  | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
   | p521 {k d} (hk : p521Key d k) : Key p521 k d (p521PublicKey d) (p521Agreement d)
 
 section Agreement
@@ -787,15 +787,12 @@ theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : Slice U8) :
     exact ⟨x25519_agree h hc k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | p256 hd hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    -- armv7: rw [P256.agree_dispatch hx]
     exact ⟨p256_agree h k x hx hd peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
-  | p384 /- armv7: hd -/ hk =>
+  | p384 hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    -- armv7: rw [P384.agree_dispatch hx]
-    exact ⟨p384_agree h k x hx peer /- armv7: hd -/, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
+    exact ⟨p384_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
   | p521 hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    -- armv7: rw [P521.agree_dispatch hx]
     exact ⟨p521_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1], h⟩⟩
 
 def Generated (d : high.hpke.DhKem) (r : core.result.Result DhKey error.Error) : Prop :=
@@ -839,7 +836,6 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
       obtain ⟨k, rfl, hk⟩ := hr
       exact .inr ⟨_, _, _, _, rfl, .x hc hk⟩
   | p256 hv r out hf =>
-    -- armv7: rw [show high.agreement.PrivateKey.generate p256.agreement = _ from P256.generate_dispatch]
     apply WP.spec_mono (p256_generate h hv r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩
@@ -854,7 +850,6 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
       · exact .inl hr
       · exact .inr ⟨_, _, _, _, rfl, .p256 hlt.2 hk⟩
   | p384 hv r out hf =>
-    -- armv7: rw [show high.agreement.PrivateKey.generate p384.agreement = _ from P384.generate_dispatch]
     apply WP.spec_mono (p384_generate h hv r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩
@@ -863,13 +858,11 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
     · exact .inl hr
     split at hr
     · obtain ⟨k, rfl, hk⟩ := hr
-      -- armv7: rename_i hlt
-      exact .inr ⟨_, _, _, _, rfl, .p384 /- armv7: hlt.2 -/ hk⟩
+      exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
     · obtain hr | ⟨d, k, hlt, rfl, hk⟩ := hr
       · exact .inl hr
-      · exact .inr ⟨_, _, _, _, rfl, .p384 /- armv7: hlt.2 -/ hk⟩
+      · exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
   | p521 r out hf =>
-    -- armv7: rw [show high.agreement.PrivateKey.generate p521.agreement = _ from P521.generate_dispatch]
     apply WP.spec_mono (p521_generate h r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩

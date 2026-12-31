@@ -18,7 +18,7 @@ DIRECTORY = "proofs/extract"
 COPIES = "proofs/copies.toml"
 # In the order that extraction takes a translation of each in turn. The first
 # two's Aeneas steps are the longest.
-TARGETS = ("portable", "mcu", "x86_64", "aarch64", "armv7")
+TARGETS = ("portable", "mcu", "x86_64", "aarch64")
 FLAG = re.compile(r"--(?:start-from|include|opaque) \S.*|--rustc-arg=\S+")
 CHECKING = "checking"
 # The targets for which `admin/parse-asm` emits checking wrappers.

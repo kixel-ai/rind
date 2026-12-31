@@ -41,7 +41,7 @@ LAKEFILE = "proofs/lakefile.toml"
 SOURCES = "proofs"
 OVERLAY = "proofs/.generated"
 LIBRARY = "RindGenerated"
-TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+TARGETS = ("X86_64", "Aarch64", "Portable", "Mcu")
 
 _TAG = r"[a-z0-9][a-z0-9_-]*"
 # One marker line. A dormant section opens with `/-` and closes with `-/`.

@@ -68,9 +68,7 @@ full = [
     "rind/src/low/generic/zeroise.rs",
     # Tests over every family's routines, and what they share.
     "rind/src/low/abi.rs",
-    "rind/src/low/abi/",
     "rind/src/low/abi_inventory.rs",
-    "rind/src/low/arm/axiom_vectors.*",
     "rind/src/low/ct_binsec.rs",
     "rind/src/low/ct_qemu.rs",
     "rind/src/low/x86_64/ct_sde.rs",
@@ -120,7 +118,7 @@ not-primitives = [
 
 [families]
 aes = [
-    'aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic',
+    'aes[\w-]*', 'vpaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic',
     'vg_(aes|gcm|ghash)\w*',
 ]
 chacha = [
@@ -156,7 +154,7 @@ curve25519 = [
     'avx_ifma', 'xwing',
 ]
 rsa = [
-    'bignum', 'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
+    'bignum', 'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
     'bignum_(add|bitsize|cmp_lt|coprime|copy_row_from_table\w*|ctz|demont|digitsize|eq|modadd|modinv|modsub)',
     'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd',

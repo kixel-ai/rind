@@ -83,88 +83,12 @@ copyright = ["Copyright 2015--2019 INRIA and Microsoft Corporation"]
 files = ["proofs/Rind/EverParseDer.lean"]
 
 [[source]]
-# arm/aws_lc/vpaes-armv7.s.
-license = "Apache-2.0"
-copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/hol-light/armv7/vpaes_ctr32.ml",
-  "proofs/hol-light/armv7/vpaes_encrypt.ml",
-]
-
-[[source]]
-# arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
-license = "Apache-2.0"
-copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/hol-light/armv7/aes_hw_*.ml"]
-
-[[source]]
-# arm/aws_lc/bsaes-armv7.s, generated from bsaes-armv7.pl.
-license = "Apache-2.0"
-copyright = ["Copyright 2012-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/hol-light/armv7/bsaes_ctr32.ml"]
-
-[[source]]
-# arm/aws_lc/chacha-armv4.s and x86_64/aws_lc/ChaCha20_ctr32_ssse3_4x.linux.s.
+# x86_64/aws_lc/ChaCha20_ctr32_ssse3_4x.linux.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
-  "proofs/hol-light/armv7/chacha_armv4.ml",
   "proofs/verified-garbage/RindIsa/X86_64/ChaCha20Ssse3.lean",
 ]
-
-[[source]]
-# arm/aws_lc/ghash-armv4.s, generated from ghash-armv4.pl.
-license = "Apache-2.0"
-copyright = ["Copyright 2010-2018 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/hol-light/armv7/gcm_ghash_neon.ml",
-  "proofs/hol-light/armv7/gcm_init_neon.ml",
-]
-
-[[source]]
-# arm/aws_lc/ghashv8-armx.s, generated from ghashv8-armx.pl.
-license = "Apache-2.0"
-copyright = ["Copyright 2014-2020 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/hol-light/armv7/gcm_ghash_v8.ml",
-  "proofs/hol-light/armv7/gcm_init_v8.ml",
-]
-
-[[source]]
-# arm/openssl/keccak1600-armv4.s, generated from keccak1600-armv4.pl.
-license = "Apache-2.0"
-copyright = ["Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/hol-light/armv7/keccak_f1600_int.ml",
-  "proofs/hol-light/armv7/keccak_f1600_neon.ml",
-]
-
-[[source]]
-# arm/aws_lc/poly1305_arm_asm.s, imported from crypto/poly1305/poly1305_arm_asm.S.
-license = "ISC"
-copyright = ["Copyright (c) 2014, Google Inc."]
-files = ["proofs/hol-light/armv7/poly1305_arm.ml"]
-
-[[source]]
-# arm/aws_lc/armv4-mont.s, sha1-armv4-large.s, sha256-armv4.s and sha512-armv4.s.
-license = "Apache-2.0"
-copyright = ["Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "proofs/hol-light/armv7/bn_mul8x_mont_neon.ml",
-  "proofs/hol-light/armv7/bn_mul_mont_nohw.ml",
-  "proofs/hol-light/armv7/sha1_armv4.ml",
-  "proofs/hol-light/armv7/sha256_armv4.ml",
-  "proofs/hol-light/armv7/sha512_armv4.ml",
-]
-
-[[source]]
-# arm/boringssl/x25519-asm-arm.s, imported from crypto/curve25519/asm/x25519-asm-arm.S.
-license = "Apache-2.0"
-copyright = [
-  "Copyright 2015 The BoringSSL Authors",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = ["proofs/hol-light/armv7/x25519_neon.ml"]
 
 [[source]]
 license = "Apache-2.0"
@@ -190,11 +114,8 @@ files = [
 license = "MIT OR Apache-2.0 OR BSD-1-Clause"
 copyright = ["Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)."]
 files = [
-  "proofs/Rind/Armv7/Nist/Fiat.lean",
-  "proofs/Rind/Armv7/Nist/P384/Fiat.lean",
-  "proofs/Rind/Armv7/Nist/P521/Fiat.lean",
-  "proofs/Rind/Armv7/Curve25519/Fiat*.lean",
   "proofs/Rind/Portable/Curve25519/Fiat*.lean",
+  "proofs/Rind/Portable/Edwards32/Curve25519/Fiat*.lean",
 ]
 
 [[source]]
@@ -501,15 +422,9 @@ copyright = [
   "Copyright 2023 Cryspen Sarl",
 ]
 files = [
-  "rind/src/low/arm/chacha20.rs",
   "rind/src/low/generic/chacha20.rs",
   "rind/src/low/portable/mac_poly1305.rs",
 ]
-
-[[source]]
-license = "ISC"
-copyright = ["Copyright (c) 2014, Google Inc."]
-files = ["rind/src/low/arm/poly1305_arm.rs"]
 
 [[source]]
 license = "ISC"
@@ -661,7 +576,6 @@ files = [
   "rind/src/low/aarch64/aws_lc/vpaes_schedule_transform.*.s",
   "rind/src/low/aarch64/aws_lc/vpaes_set_decrypt_key.*.s",
   "rind/src/low/aarch64/aws_lc/vpaes_set_encrypt_key.*.s",
-  "rind/src/low/arm/aws_lc/vpaes-armv7.s",
 ]
 
 [[source]]
@@ -685,7 +599,6 @@ files = [
   "rind/src/low/aarch64/aws_lc/sha1-armv8.const.rs",
   "rind/src/low/aarch64/aws_lc/sha1_block_data_order_hw.*.s",
   "rind/src/low/aarch64/aws_lc/sha1_block_data_order_nohw.*.s",
-  "rind/src/low/arm/aws_lc/aesv8-armx.s",
 ]
 
 [[source]]
@@ -697,53 +610,16 @@ files = [
   "rind/src/low/aarch64/aws_lc/sha256_block_data_order_nohw.*.s",
   "rind/src/low/aarch64/aws_lc/sha512-armv8.K512.rs",
   "rind/src/low/aarch64/aws_lc/sha512_block_data_order_nohw.*.s",
-  "rind/src/low/arm/aws_lc/ghashv8-armx.s",
 ]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = [
-  "rind/src/low/arm/aws_lc/armv4-mont.s",
-  "rind/src/low/arm/aws_lc/sha1-armv4-large.s",
-  "rind/src/low/arm/aws_lc/sha256-armv4.s",
-  "rind/src/low/arm/aws_lc/sha512-armv4.s",
-]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2012-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["rind/src/low/arm/aws_lc/bsaes-armv7.s"]
 
 [[source]]
 license = "Apache-2.0"
 copyright = ["Copyright 2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
-  "rind/src/low/arm/aws_lc/chacha-armv4.s",
   "rind/src/low/x86_64/aws_lc/ChaCha20_ctr32_ssse3_4x.*.s",
   "rind/src/low/x86_64/aws_lc/chacha-x86_64.rot16.rs",
   "rind/src/low/x86_64/aws_lc/chacha-x86_64.zero.rs",
 ]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2010-2018 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["rind/src/low/arm/aws_lc/ghash-armv4.s"]
-
-[[source]]
-license = "ISC"
-copyright = ["Copyright (c) 2014, Google Inc."]
-files = ["rind/src/low/arm/aws_lc/poly1305_arm_asm.s"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2015 The BoringSSL Authors"]
-files = ["rind/src/low/arm/boringssl/x25519-asm-arm.s"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["rind/src/low/arm/openssl/*.s"]
 
 [[source]]
 license = "Apache-2.0"

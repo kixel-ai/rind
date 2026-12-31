@@ -730,7 +730,6 @@ theorem as_affine_spec (_h : Runs) (j : mid.p384.JacobianMontPoint) (Q : nist.Po
   rw [hzd, hz] at hzi2 hzi3
   exact affine_decode _ _ _ _ hzi2 hzi3
 
--- COPY-BEGIN agreement
 theorem not_onCurve_zero : ¬ p384OnCurve (some (0, 0)) := by
   simp [p384OnCurve, nist.OnCurve, p384, b384]
 
@@ -798,7 +797,6 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
--- COPY-END agreement
 end P384
 
 end rind.x86_64

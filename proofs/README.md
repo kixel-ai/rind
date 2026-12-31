@@ -51,7 +51,7 @@ to panic.
 | Directory | What it holds |
 |---|---|
 | `Rind/` | Specs, and proofs that every target shares |
-| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Portable` and `Mcu` (32-bit microcontrollers). `{Types,Funs}External.lean` model what Aeneas cannot translate |
 | `.generated/` | What `admin/prove` writes and Git ignores: Aeneas's translations, `{Types,Funs}.lean`, and [the copies](#copies) of one target's proofs for another |
 | `extract/` | Which Rust Charon translates for each target, and the flags. [`shared.toml`](extract/shared.toml) describes the format |
 | `copies.toml` | Every generated module, and how each copy differs from its source |
@@ -73,7 +73,7 @@ each copy changes, and markers in a source say which targets a line is for:
 -- COPY-BEGIN x86_64
 public import Rind.X86_64.Buffer
 -- COPY-END x86_64
--- armv7: public import Rind.Armv7.WordRecip
+-- mcu: public import Rind.X86_64.RsaDer
 ```
 
 [`admin/lean_copies.py`](../admin/lean_copies.py) lists every form. `just check`
@@ -104,7 +104,7 @@ files that nothing generates any more, such as the SLH-DSA proofs', which
 [TCB & Axiom Ledger](https://rind.kixel.me/rigor/ledger) offline.
 The site publishes the same pages with `admin/ledger render --site`.
 
-- axioms and hand models for [x86_64](https://rind.kixel.me/rigor/x86_64), [AArch64](https://rind.kixel.me/rigor/aarch64), [armv7](https://rind.kixel.me/rigor/armv7), [the portable backend](https://rind.kixel.me/rigor/portable), [microcontrollers](https://rind.kixel.me/rigor/mcu), and [code they share](https://rind.kixel.me/rigor/shared);
+- axioms and hand models for [x86_64](https://rind.kixel.me/rigor/x86_64), [AArch64](https://rind.kixel.me/rigor/aarch64), [the portable backend](https://rind.kixel.me/rigor/portable), [microcontrollers](https://rind.kixel.me/rigor/mcu), and [code they share](https://rind.kixel.me/rigor/shared);
 - [specs awaiting external grounding](https://rind.kixel.me/rigor/specs);
 - [API policies](https://rind.kixel.me/rigor/policies), with the source of each limit;
 - [hand models that compute on data](https://rind.kixel.me/rigor/computing-hand-models), which block a ✓;

@@ -38,12 +38,9 @@ FAMILIES = """
 "Aarch64.MlDsa" = {}
 "Aarch64.ChaCha20" = {}
 "Aarch64.Rsa" = {}
-"Armv7" = {}
-"Armv7.Aes" = {}
-"Armv7.ChaCha20" = {}
-"Armv7.Rsa" = {}
 "Portable" = {}
 "Portable.Kdf" = {}
+"Portable.Aes" = {}
 "Portable.Rsa" = {}
 "Mcu.Rsa" = {}
 """
@@ -54,7 +51,7 @@ to = "Aarch64"
 modules = ["X25519", "X25519Agreement", "AeadApi", "RsaPrivKey", "CopiedPinned", "AesGcmApi"]
 [[copy]]
 from = "X86_64"
-to = "Armv7"
+to = "Mcu"
 modules = ["RsaPrivKey", "CopiedPinned"]
 [[copy]]
 from = "X86_64"
@@ -68,12 +65,8 @@ modules = ["AeadApi"]
 rename = {}
 [[copy]]
 from = "Portable"
-to = ["Armv7", "Mcu"]
-modules = ["Bignum"]
-[[copy]]
-from = "Portable"
-to = "Armv7"
-modules = ["MlKem.TypesExternal"]
+to = "Mcu"
+modules = ["Bignum", "MlKem.TypesExternal"]
 """
 
 git_env.clear()
@@ -117,8 +110,7 @@ if __name__ == "__main__":
     print("fixture")
 """)
     # What the full run's steps read: the committed drivers.
-    for driver in ("vg-contracts", "test-vg-programs",
-                   "test-hol-axioms-aarch64", "test-hol-axioms-armv7"):
+    for driver in ("vg-contracts", "test-vg-programs", "test-hol-axioms-aarch64"):
         write(root / f"admin/{driver}.lean", "import Lean\n")
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
@@ -197,8 +189,8 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/X86_64/ChaCha20Poly1305Api.lean", "module\nnamespace rind.x86_64\ntheorem chacha20_poly1305_new : True := trivial\n")
     write(root / "proofs/Rind/X86_64/AesGcmApi.lean", "module\n")
     write(root / "proofs/Rind/X86_64/CopiedPinned.lean", "module\n")
-    write(root / "proofs/Rind/X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\npublic import Rind.X86_64.Entry\n")
-    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/RsaPrivKey.lean", "module\n-- mcu: public import Rind.Mcu.WordRecip\npublic import Rind.X86_64.Entry\n")
+    write(root / "proofs/Rind/Mcu/WordRecip.lean", "module\n")
     write(root / "proofs/Rind/Portable/Bignum.lean", "module\nimport Rind.Portable.Entry\n")
     write(root / "proofs/Rind/Portable/Entry.lean", "module\n")
     write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\nimport Rind.Portable.Entry\n")
@@ -238,7 +230,6 @@ if __name__ == "__main__":
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement"} <= selected
     assert "Rind.Aarch64.Checks.AgreementWitnesses" in selected
     # What a copy changes is selected though no copy exists on a cold checkout.
-    write(root / "proofs/Rind/Armv7/Checks/BignumWitnesses.lean", "module\nimport Rind.Armv7.Bignum\n")
     write(root / "proofs/Rind/Mcu/Checks/BignumWitnesses.lean", "module\nimport Rind.Mcu.Bignum\n")
     write(root / "proofs/Rind/Portable/User.lean", "module\nimport Rind.Portable.MlKem.TypesExternal\n")
     git("add", "proofs")
@@ -246,14 +237,13 @@ if __name__ == "__main__":
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     write(root / "proofs/Rind/Portable/Bignum.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
-    assert {"Rind.Armv7.Bignum", "Rind.Mcu.Bignum"} <= selected
-    assert {"Rind.Armv7.Checks.BignumWitnesses", "Rind.Mcu.Checks.BignumWitnesses"} <= selected
+    assert {"Rind.Mcu.Bignum", "Rind.Mcu.Checks.BignumWitnesses"} <= selected
     write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
-    assert "Rind.Armv7.MlKem.TypesExternal" in selected
+    assert "Rind.Mcu.MlKem.TypesExternal" in selected
     assert "Rind.Portable.User" in selected and "Rind.X86_64.MlKem.TypesExternal" not in selected
     write(root / "rind/src/low/portable/aes.rs", "")
-    assert "Rind.Armv7.Aes.Funs" in affected("--changed")
+    assert "Rind.Portable.Aes.Funs" in affected("--changed")
     (root / "rind/src/low/portable/aes.rs").unlink()
 
     # A copy of an already generated aarch64 proof. The template must reach it
@@ -271,7 +261,7 @@ if __name__ == "__main__":
     copies(COPIES.replace('rename = {}', 'rename = {}\ntail = "-- more\\n"'))
     assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Again.AeadApi", "Rind.Aarch64.User"], found
     copies(COPIES.replace('["RsaPrivKey", "CopiedPinned"]', '["RsaPrivKey", "CopiedPinned", "X25519"]'))
-    assert (found := affected("--changed=HEAD")) == ["Rind.Armv7.X25519"], found
+    assert (found := affected("--changed=HEAD")) == ["Rind.Mcu.X25519"], found
     copies(COPIES.replace('modules = ["AeadApi"]', 'modules = ["X25519"]'))
     assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Again.X25519", "Rind.Aarch64.User"], found
     copies("# What a copy says is all that counts.\n" + COPIES)
@@ -292,10 +282,10 @@ if __name__ == "__main__":
     restore("proofs/Rind/X86_64/AeadApi.lean")
 
     # A cold copy imports what its target's markers name, and no other target's.
-    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n-- edit\n")
+    write(root / "proofs/Rind/Mcu/WordRecip.lean", "module\n-- edit\n")
     selected = affected("--changed=HEAD")
-    assert "Rind.Armv7.RsaPrivKey" in selected and "Rind.Aarch64.RsaPrivKey" not in selected, selected
-    restore("proofs/Rind/Armv7/WordRecip.lean")
+    assert "Rind.Mcu.RsaPrivKey" in selected and "Rind.Aarch64.RsaPrivKey" not in selected, selected
+    restore("proofs/Rind/Mcu/WordRecip.lean")
 
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
@@ -334,7 +324,7 @@ if __name__ == "__main__":
     from lean_dependencies import translated_crates
 
     def crate(translated="1", dev="1"):
-        crates = {name: translated for name in translated_crates()}
+        crates = {name: translated for name in {"direct", *translated_crates()}}
         write(root / "Cargo.toml", '[workspace.package]\nversion = "1"\n')
         write(root / "rind/Cargo.toml", '[package]\nname = "rind"\nversion = "1"\n[dependencies]\n'
               + "".join(f'{name} = "{v}"\n' for name, v in sorted(crates.items())) + f'[dev-dependencies]\ndev = "{dev}"\n')
@@ -380,7 +370,7 @@ if __name__ == "__main__":
     # The call tables are due when they, their generator or the Rust they describe changes. No Lean
     # module need depend on that Rust.
     for path, due in (("proofs/Rind/Keccak/Generated/Linked.lean", True), ("admin/wrapper-abi/src/main.rs", True),
-                      ("rind/src/low/x86_64/leaf.rs", True), ("rind/src/low/aarch64/leaf.rs", True), ("rind/src/low/arm/leaf.rs", False)):
+                      ("rind/src/low/x86_64/leaf.rs", True), ("rind/src/low/aarch64/leaf.rs", True), ("rind/src/low/portable/leaf.rs", False)):
         write(root / path, "module\n")
         assert ("axioms" in select()["check"]) == due, (path, select())
         (root / path).unlink()
@@ -410,10 +400,10 @@ if __name__ == "__main__":
     mlkem, mldsa = ({f"{target}.{scheme}" for target in ("X86_64", "Aarch64")} for scheme in ("MlKem", "MlDsa"))
     for path, suffixes in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
-        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20",
+        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20",
                              "X86_64.Symmetric", "Portable"}),
-        ("mid/sha3.rs", {"X86_64", "Portable", "Aarch64", "Armv7", *mlkem, "X86_64.XWing", *mldsa}),
-        ("high/rsa.rs", {"X86_64", "Portable", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
+        ("mid/sha3.rs", {"X86_64", "Portable", "Aarch64", *mlkem, "X86_64.XWing", *mldsa}),
+        ("high/rsa.rs", {"X86_64", "Portable", "Aarch64", "X86_64.Rsa", "Aarch64.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
         ("mid/mldsa.rs", mldsa),
         ("high/signature/ml_dsa.rs", {*mldsa, "Der"}),
     ):
@@ -434,7 +424,7 @@ if __name__ == "__main__":
         ("low/x86_64/ghash.rs", {"X86_64.Aes", "X86_64.AesOps"}),
         ("low/x86_64/sha256.rs", {"X86_64", "X86_64.Kdf"}),
         ("high/kem.rs", {*mlkem, "X86_64.XWing"}),
-        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20",
+        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20",
                              "X86_64.Symmetric", "Portable"}),
     ):
         write(root / "rind/src" / path, "")
@@ -443,9 +433,9 @@ if __name__ == "__main__":
         (root / "rind/src" / path).unlink()
 
     # Code no assembly target compiles reaches neither.
-    write(root / "rind/src/low/arm/power5.s", "")
+    write(root / "rind/src/low/portable/power5.s", "")
     assert not select()["check"], select()
-    (root / "rind/src/low/arm/power5.s").unlink()
+    (root / "rind/src/low/portable/power5.s").unlink()
 
     # What follows runs parts of the driver itself, in the fixture's checkout.
     from prove_lib import cli, host, isa, lean, replay
@@ -696,7 +686,7 @@ if __name__ == "__main__":
     manifest = root / "benchmarks/verified/aes.toml"
     before = manifest.read_text()
     write(manifest, '[[verified]]\nlibrary = "rind"\ntheorems = ["rind.test.contract"]\n')
-    family = root / "proofs/Rind/Armv7/Checks/TestWitnesses.lean"
+    family = root / "proofs/Rind/Mcu/Checks/TestWitnesses.lean"
     witness = "#check_witness rind.test.contract using proof"
     write(family, f"module\n{witness}\n")
     heartbeat()
@@ -809,14 +799,14 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         (root / path).unlink()
 
     # Only a module that defines a key's cache invariant may open the contract, and none may open that one.
-    write(root / "proofs/Rind/Armv7/P521Ecdsa.lean", "module\nimport all Rind.ReuseCache\n")
+    write(root / "proofs/Rind/Aarch64/P521Ecdsa.lean", "module\nimport all Rind.ReuseCache\n")
     write(root / "proofs/Rind/X86_64/P256Ecdsa.lean",
           "module\npublic import Rind.ReuseCache\nimport all Rind.ReuseCache\nimport all Rind.ReuseCache.TypesExternal\n")
     write(root / "proofs/Rind/X86_64/KeyLoad.lean", "module\npublic import Rind.ReuseCache\n")
     allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and not allowed.stderr, allowed
     opened = {
-        "proofs/Rind/Armv7/P521Ecdsa.lean": "Rind.Armv7.MlDsaVerify",
+        "proofs/Rind/Aarch64/P521Ecdsa.lean": "Rind.Aarch64.MlDsaVerify",
         "proofs/Rind/X86_64/KeyLoad.lean": "Rind.ReuseCache.TypesExternal",
         "proofs/Rind/X86_64/P256Signature.lean": "Rind.X86_64.P256Ecdsa",
     }
@@ -868,7 +858,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     write(root / pinned, original)
     write(root / copied_pinned, copied_original)
     write(root / chacha_source, chacha_original)
-    pins = ["rind.example.keep", "rind.example.also", "rind.aarch64.copied", "rind.armv7.copied", "rind.aarch64.aes_gcm_new",
+    pins = ["rind.example.keep", "rind.example.also", "rind.aarch64.copied", "rind.mcu.copied", "rind.aarch64.aes_gcm_new",
             "rind.x86_64.again.chacha20_poly1305_new"]
     write(root / "benchmarks/verified/aes.toml", f'[[verified]]\nlibrary = "rind"\ntheorems = {json.dumps(pins)}\n')
     checks = "proofs/Rind/X86_64/Checks/TestWitnesses.lean"
@@ -931,11 +921,11 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     restore(chacha_source)
     # A marker restates the theorem only in a copy that reads it.
     for path, text, step in ((copied_pinned, copied_original, "verdicts-full"), (chacha_source, chacha_original, "verdicts-delta")):
-        write(root / path, re.sub(r"(theorem \w+)", r"\1 /- armv7: (h : True) -/", text))
+        write(root / path, re.sub(r"(theorem \w+)", r"\1 /- mcu: (h : True) -/", text))
         assert step in select()["check"], path
         restore(path)
     # So does what a copy's declarations are called, or a rule that no longer makes one.
-    copies(COPIES + "[[declarations]]\ncopies = 'Rind\\.Armv7\\.CopiedPinned'\nfind = 'copied'\nwith = 'renamed'\n")
+    copies(COPIES + "[[declarations]]\ncopies = 'Rind\\.Mcu\\.CopiedPinned'\nfind = 'copied'\nwith = 'renamed'\n")
     found = select()
     assert found["policy"] == ["proofs/copies.toml"] and "verdicts-full" in found["check"], found
     (root / chacha_source).unlink()

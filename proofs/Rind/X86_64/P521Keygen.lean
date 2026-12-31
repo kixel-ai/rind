@@ -22,14 +22,6 @@ The table lookup is rind's AVX2, SSE2, or NEON select, which
 `admin/prove` writes the aarch64 proof from this file by renaming the target.
 -/
 -- COPY-END assembly
-/- COPY-BEGIN armv7
-/-!
-# P-521 key generation
-
-`P521Table` checks the comb constants. Each lookup scans 16 rows of 18 words,
-the same shape as a table of P-384 Jacobian points.
--/
-COPY-END armv7 -/
 
 set_option exponentiation.threshold 600
 

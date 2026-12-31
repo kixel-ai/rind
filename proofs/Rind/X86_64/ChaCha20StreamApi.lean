@@ -64,7 +64,7 @@ whatever the cursor had buffered. Otherwise it is refused, and neither the
 cursor nor the part changes. -/
 theorem chacha20_stream_apply_spec (h : RunsCipher) (key nonce : List (BitVec 8)) (ctr : U32) (pos : Nat)
     (s : mid.chacha20.ChaCha20Stream) (hs : ChaCha20StreamIs key nonce ctr pos s)
-    (inout : Slice U8) /- armv7: (hlen : inout.length < 2 ^ 32) -/ :
+    (inout : Slice U8) :
     mid.chacha20.ChaCha20Stream.apply_keystream s inout ⦃ r s' out =>
       if ctr.val + (pos + inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧ ChaCha20StreamIs key nonce ctr (pos + inout.length) s' ∧
@@ -283,7 +283,7 @@ theorem chacha20_stream_apply_spec (h : RunsCipher) (key nonce : List (BitVec 8)
       exact (WP.spec_ok _).2 ⟨rfl, hdone whole rfl (by rw [List.length_eq_zero_iff.1 hwz]; rfl)⟩
     · have : b1 = false := Bool.eq_false_iff.2 (by rw [ne_eq, hb1]; exact hwz)
       simp only [this, Bool.false_eq_true, ↓reduceIte]
-      apply WP.spec_bind (chacha20_apply_keystream h k1 ⟨s.nonce, s.counter⟩ whole /- armv7: (by omega) -/)
+      apply WP.spec_bind (chacha20_apply_keystream h k1 ⟨s.nonce, s.counter⟩ whole)
       rintro ⟨r, w⟩ hw
       simp only [WP.uncurry'_pair] at hw
       rw [ite_eq_left (by omega)] at hw
@@ -317,16 +317,13 @@ def ChaCha20Streams (key nonce : List (BitVec 8)) (ctr : U32) (s : mid.chacha20.
 
 theorem chacha20_streams (h : RunsCipher) (key nonce : List (BitVec 8)) (hk : key.length = 32)
     (hn : nonce.length = 12) (ctr : U32) (parts : List (Slice U8))
-    /- armv7: (hlen : ∀ part ∈ parts, part.length < 2 ^ 32) -/
     (s : mid.chacha20.ChaCha20Stream) (plain : List (BitVec 8))
     (hs : ChaCha20StreamIs key nonce ctr plain.length s) :
     ChaCha20Streams key nonce ctr s plain (chacha20.encrypt key ctr.bv nonce plain) parts := by
   induction parts generalizing s plain with
   | nil => rfl
   | cons part rest ih =>
-    -- armv7: have hrest := fun p hp => hlen p (List.mem_cons_of_mem _ hp)
-    refine WP.spec_mono (chacha20_stream_apply_spec h key nonce ctr plain.length s hs part
-      /- armv7: (hlen part List.mem_cons_self) -/) ?_
+    refine WP.spec_mono (chacha20_stream_apply_spec h key nonce ctr plain.length s hs part) ?_
     rintro ⟨r, s', out⟩ hr
     split_ifs at hr with hfit
     · obtain ⟨hok, hs', hout⟩ := hr
@@ -341,11 +338,11 @@ theorem chacha20_streams (h : RunsCipher) (key nonce : List (BitVec 8)) (hk : ke
           rw [hout, stream.encrypt_eq_xorFrom key nonce _ _ hk hn, stream.encrypt_eq_xorFrom key nonce _ _ hk hn,
             stream.xorFrom_append, Nat.zero_add]
         rw [happ]
-        exact ih /- armv7: hrest -/ s' _ (by rw [List.length_append, hl]; exact hs')
+        exact ih s' _ (by rw [List.length_append, hl]; exact hs')
     · obtain ⟨herr, rfl, rfl⟩ := hr
       simp only [WP.uncurry'_pair]
       rw [ite_eq_left (by omega)]
-      exact ⟨herr, by simp, by simp, ih /- armv7: hrest -/ _ _ hs⟩
+      exact ⟨herr, by simp, by simp, ih _ _ hs⟩
 
 /-- `ChaCha20::stream` and any sequence of `apply_keystream` calls on its
 cursor: the parts it accepts become RFC 8439's encryption of their
@@ -353,11 +350,11 @@ concatenation from the nonce's block counter, the one-shot call's output for
 it, however the message is split. A part whose blocks the counter cannot cover
 is refused with the cursor and the part unchanged, so the message can go on. -/
 theorem chacha20_stream (h : RunsCipher) (k : mid.chacha20.ChaCha20) (nonce : mid.chacha20.ChaChaNonce)
-    (parts : List (Slice U8)) /- armv7: (hlen : ∀ part ∈ parts, part.length < 2 ^ 32) -/ :
+    (parts : List (Slice U8)) :
     mid.chacha20.ChaCha20.stream k nonce ⦃ s =>
       ChaCha20Streams (bvs k.key.val) (bvs nonce.nonce.val) nonce.counter s [] [] parts ⦄ :=
   WP.spec_mono (chacha20_stream_new_spec k nonce) fun s hs =>
-    chacha20_streams h _ _ (by simp [bvs]) (by simp [bvs]) nonce.counter parts /- armv7: hlen -/ s [] hs
+    chacha20_streams h _ _ (by simp [bvs]) (by simp [bvs]) nonce.counter parts s [] hs
 
 /-! Inputs that meet the theorems' hypotheses. -/
 namespace witness
@@ -367,11 +364,11 @@ private abbrev streamNonce : mid.chacha20.ChaChaNonce := ⟨Array.repeat 12#usiz
 private abbrev streamPart : Slice U8 := (Array.repeat 1#usize 0#u8).to_slice
 
 theorem chachaStream (h : RunsCipher) : hypotheses_of% chacha20_stream :=
-  ⟨h, streamKey, streamNonce, [streamPart], /- armv7: by simp [Slice.length], -/ trivial⟩
+  ⟨h, streamKey, streamNonce, [streamPart], trivial⟩
 
 theorem chachaStreamApply (h : RunsCipher) : hypotheses_of% chacha20_stream_apply_spec := by
   obtain ⟨s, hs⟩ := WP.spec_exists (chacha20_stream_new_spec streamKey streamNonce)
-  exact ⟨h, _, _, _, 0, s, hs, streamPart, /- armv7: by simp [Slice.length], -/ trivial⟩
+  exact ⟨h, _, _, _, 0, s, hs, streamPart, trivial⟩
 
 theorem chachaStreamWiped : hypotheses_of% chacha20_stream_wiped :=
   ⟨⟨none, streamNonce.nonce, 0#u32, 0#usize, Array.repeat 64#usize 0#u8, false⟩, rfl, streamPart, trivial⟩

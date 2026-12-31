@@ -122,11 +122,9 @@ from prove_lib.cargo import link_target
 TARGETS = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
-    "armv7-unknown-linux-gnueabihf",
     # The portable backend every other architecture runs, forced as
-    # `sh/dispatch.sh` forces it, at 64 and 32 bits.
+    # `sh/dispatch.sh` forces it, at 64 bits.
     "x86_64-unknown-linux-gnu+portable",
-    "armv7-unknown-linux-gnueabihf+portable",
     # The 26-bit Poly1305's products from 16-bit halves, on the cores that
     # set `rind_mul16`.
     "armv5te-unknown-linux-gnueabi+mul16",
@@ -137,10 +135,11 @@ TARGETS = [
     "riscv32imac-unknown-none-elf+branch",
     # Nor has ARMv6-M: this row proves KERNELS branch on no secret.
     "thumbv6m-none-eabi+kernels",
-    # The architectures whose only backend is the portable one. ARMv6 is
-    # 32-bit ARM before ARMv7, and big-endian powerpc64 the ELFv1 ABI, whose
+    # The architectures whose only backend is the portable one. ARMv6 lacks
+    # some of ARMv7's instructions, and big-endian powerpc64 the ELFv1 ABI, whose
     # calls reach a function through its descriptor in `.opd`.
     "i686-unknown-linux-gnu",
+    "armv7-unknown-linux-gnueabihf",
     "arm-unknown-linux-gnueabihf",
     "loongarch64-unknown-linux-gnu",
     "powerpc-unknown-linux-gnu",

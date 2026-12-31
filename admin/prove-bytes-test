@@ -142,8 +142,7 @@ class ResultKeyTests(unittest.TestCase):
     dev shells and the large source trees are stand-ins."""
 
     HOL = {"hol-light-x86_64", "hol-light-x86_64-unit"}
-    HOL_LIGHT = HOL | {"hol-light-armv7"}
-    ALL = HOL_LIGHT | {"cosim", "bytes", "lean"}
+    ALL = HOL | {"cosim", "bytes", "lean"}
 
     def setUp(self):
         self.work = scratch(self)
@@ -169,10 +168,10 @@ class ResultKeyTests(unittest.TestCase):
 
     def keys(self):
         with contextlib.chdir(self.work):
-            x86_64, armv7 = (hol_light.job(arch, Catalog(arch)) for arch in ("x86_64", "armv7"))
+            x86_64 = hol_light.job("x86_64", Catalog("x86_64"))
             return {
                 "hol-light-x86_64": x86_64.key("hol-light-x86_64"), "hol-light-x86_64-unit": x86_64.key("hol-light-x86_64-unit"),
-                "hol-light-armv7": armv7.key("hol-light-armv7"), "cosim": cosim.job().key("cosim"),
+                "cosim": cosim.job().key("cosim"),
                 "bytes": prove_bytes.job().key("bytes"), "lean": lean.job().key("lean", ["proofs/hol-light/objects.txt"]),
             }
 
@@ -193,15 +192,14 @@ class ResultKeyTests(unittest.TestCase):
         self.baseline = self.keys()
         for name, old, new, affected in [
             ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", self.HOL | {"bytes"}),
-            ("proofs/hol-light/objects.txt", "x25519_NEON", "changed", {"hol-light-armv7", "bytes"}),
             (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", self.HOL),
             (".github/workflows/prove.yml", "admin/prove bytes", "admin/prove changed", {"bytes"}),
             (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
             ("admin/prove", "", "edit", self.ALL),
             ("admin/vg-bytes", "", "edit", set()),
-            ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
+            ("admin/hol-axioms-aarch64.toml", "", "edit", {"bytes", "lean"}),
             ("admin/apple-bytes", "import argparse\n", "import argparse  # edit\n", {"bytes", "lean"}),
-            ("admin/verified.py", "", "# edit\n", self.HOL_LIGHT | {"bytes", "lean"}),
+            ("admin/verified.py", "", "# edit\n", self.HOL | {"bytes", "lean"}),
             ("admin/kernel-replay-fixtures/SorryFixture.lean", "", "edit", {"lean"}),
             # Of these files, `bytes` hashes only what it reads.
             ("ALGORITHMS.md", "", "edit", set()),
@@ -217,7 +215,7 @@ class ResultKeyTests(unittest.TestCase):
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
             ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
-            ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
+            ("proofs/Rind/Aarch64/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:
             with self.subTest(name=name, old=old):
@@ -228,9 +226,9 @@ class ResultKeyTests(unittest.TestCase):
         affected = {
             **dict.fromkeys(("__init__", "__main__", "cli", "host", "keys"), self.ALL),
             "cargo": self.ALL,
-            "asm": self.HOL_LIGHT | {"cosim", "bytes", "lean"},
-            "hol": self.HOL_LIGHT | {"cosim", "bytes"},
-            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL_LIGHT),
+            "asm": self.HOL | {"cosim", "bytes", "lean"},
+            "hol": self.HOL | {"cosim", "bytes"},
+            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL),
             "cosim": {"cosim"},
             **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),
             **dict.fromkeys(("isa", "cache", "lake"), {"bytes", "lean"}),

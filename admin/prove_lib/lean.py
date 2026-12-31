@@ -40,7 +40,7 @@ INPUTS = (
     "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings", "admin/kraken-objects",
     "admin/test-vg-programs.lean", "admin/vg-contracts.lean", "admin/vg-bridges", "admin/vg-binding", "admin/test-vg-binding",
     "admin/import-vg", "admin/import-vg-models", "admin/vg-unused.toml", "rind/src/low/aarch64", "rind/src/low/x86_64",
-    "admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean", "admin/proof-quotes",
+    "admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/proof-quotes",
 )
 
 
@@ -344,8 +344,8 @@ class Lean:
             checks.append(vg_bridges)
         if self.due("hol"):
             # Aeneas emits same-named instances in both targets' Types modules.
-            say("checking generated HOL axioms and armv7 wrapper vectors")
-            for suffix in ("", "-aarch64", "-armv7"):
+            say("checking that a stronger statement does not follow from a generated axiom")
+            for suffix in ("", "-aarch64"):
                 checks.append(lambda suffix=suffix: lake.lean(["-j", 1, ROOT / f"admin/test-hol-axioms{suffix}.lean"]))
         if self.vectors:
             say("checking x86_64 SIMD vectors")

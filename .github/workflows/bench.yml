@@ -108,18 +108,14 @@ jobs:
           if-no-files-found: error
 
   # Each row reads rind's time relative to the fastest comparable baseline
-  # in the same run. Only upstream main may use the async pools. Cobalt 200
-  # lacks AArch32, so armv7 always needs a hosted Arm runner.
+  # in the same run. Only upstream main may use the async pools.
   #
   # A portable row denies both libraries what the slower path lacks: on
   # aarch64, the crypto extension, the SHA-512 and SHA-3 instructions, and
   # SVE2, as a Raspberry Pi 4 lacks them, and one row only the SHA-512 and
   # SHA-3 instructions and SVE2, as a Cortex-A76 and a Neoverse N1 lack them,
   # so rind runs its 4-way AES-GCM kernels, scalar SHA-512, the hybrid NEON Keccak, and
-  # NEON ChaCha20-Poly1305; on armv7,
-  # the crypto extension, which no ARMv7 core has, and which aws-lc's 32-bit
-  # ARM detection has no variable to deny, so its build fixes its
-  # capabilities to NEON alone with `OPENSSL_STATIC_ARMCAP`; on x86_64, what Sandy Bridge lacks: AVX2,
+  # NEON ChaCha20-Poly1305; on x86_64, what Sandy Bridge lacks: AVX2,
   # BMI1 and BMI2, ADX, the SHA extensions, AVX-512, VAES, and VPCLMULQDQ.
   # One x86_64 row denies only AVX-512 IFMA, so RSA signing, verification and
   # ChaCha20-Poly1305 take the path of CPUs without it, such as Zen 3 and
@@ -148,47 +144,31 @@ jobs:
         include:
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
             portable: true
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
-            personality: linux64
             portable: true
             cpu: no-sha3
             benches: --bench aes_gcm --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha2 --bench sha3 --bench hmac --bench hkdf --bench mlkem --bench xwing --bench mldsa
-          - target: armv7-unknown-linux-gnueabihf
-            runner: ubuntu-24.04-arm
-            personality: linux32
-          - target: armv7-unknown-linux-gnueabihf
-            runner: ubuntu-24.04-arm
-            personality: linux32
-            portable: true
-            cpu: no-crypto
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-ifma
             benches: --bench rsa_priv --bench rsa_pub --bench chacha20poly1305 --bench xchacha20poly1305
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-avx512
             benches: --bench aes_gcm --bench mlkem --bench rsa_priv
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-adx
             benches: --bench rsa_priv --bench rsa_pub --bench rsa_gen --bench p256 --bench p384 --bench p521 --bench x25519 --bench ed25519
@@ -247,13 +227,12 @@ jobs:
             [ -n "$args" ] || { echo "skip=true" >>"$GITHUB_OUTPUT"; echo "This row times none of: $BENCHES"; }
           fi
           echo "args=$args" >>"$GITHUB_OUTPUT"
-          if [[ $PORTABLE == false && $TARGET != armv7-* ]]; then
+          if [[ $PORTABLE == false ]]; then
             # BoringSSL has its own CPU detection. Only time native builds.
             boring=$(sh/bench-select.sh "${names[*]}" rind-bench-boring)
             echo "boring=$boring" >>"$GITHUB_OUTPUT"
           fi
         env:
-          TARGET: ${{ matrix.target }}
           ROW: ${{ matrix.benches }}
           BENCHES: ${{ inputs.benches }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
@@ -270,30 +249,18 @@ jobs:
           crate: cargo-swole
           source: --git https://github.com/kixel-ai/swole --rev ${{ steps.swole.outputs.rev }}
 
-      # Hosted hardware can change under the same label. The personality
-      # makes the kernel list the features the target's code sees, such as
-      # the crypto instructions aws-lc-rs uses. Arm kernels call that list
-      # `Features`, and x86 ones `flags`. On an arm64 runner whose CPU lacks
-      # AArch32, `setarch linux32` fails here, failing an armv7 row before it
-      # builds, as qemu's times would mean nothing: see UPSTREAM.md, "Some
-      # GitHub arm64 runners lack AArch32".
+      # Hosted hardware can change under the same label. Arm kernels call the
+      # list of the CPU's features `Features`, and x86 ones `flags`.
       - name: Record the CPU
         if: steps.select.outputs.skip != 'true'
         run: |
           model=$(lscpu | sed -n 's/^Model name: *//p' | head -n1)
-          features=$(setarch ${{ matrix.personality }} grep -m1 -E '^(Features|flags)' /proc/cpuinfo | cut -d: -f2)
+          features=$(grep -m1 -E '^(Features|flags)' /proc/cpuinfo | cut -d: -f2)
           echo "CPU: $model; ${{ matrix.target }} features:$features" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install OpenSSL
-        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true' && matrix.target != 'armv7-unknown-linux-gnueabihf'
+        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev libclang-dev cmake
-
-      - name: Install armhf toolchain and OpenSSL
-        if: runner.environment != 'self-hosted' && steps.select.outputs.skip != 'true' && matrix.target == 'armv7-unknown-linux-gnueabihf'
-        run: |
-          sudo dpkg --add-architecture armhf
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf libssl-dev:armhf
 
       # Only rind, the libraries it is measured against, and
       # pyca/verified-garbage, whose code rind takes where it is faster:
@@ -301,8 +268,7 @@ jobs:
       # VG_CPU_FEATURES lists the features verified-garbage may use, so
       # `vg_deny` names those the CPU has, by its names, less those the tier
       # denies; it panics on a feature the CPU lacks, and on one named without
-      # another every CPU with it has, such as ADX without AVX2. On armv7 it
-      # detects no NEON or crypto extension, so those tiers name nothing.
+      # another every CPU with it has, such as ADX without AVX2.
       - name: Run benchmarks
         id: measure
         if: steps.select.outputs.skip != 'true'
@@ -341,11 +307,6 @@ jobs:
                 # aws-lc's AES, SHA1, SHA256, PMULL, SHA512, and SHA3 bits.
                 export OPENSSL_armcap='~0x87c'
                 vg_deny aes sha2 sha3 sve2
-                ;;
-              armv7-*/no-crypto)
-                export RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha1=1 RIND_CPU_DISABLE_sha2=1
-                # See UPSTREAM.md, "aws-lc cannot deny 32-bit ARM features at run time".
-                export CFLAGS_armv7_unknown_linux_gnueabihf='-DOPENSSL_STATIC_ARMCAP -DOPENSSL_STATIC_ARMCAP_NEON'
                 ;;
               # AVX-512 F, DQ, IFMA, CD, BW, and VL in CPUID leaf 7's EBX, and
               # VBMI, VBMI2, VNNI, BITALG, and VPOPCNTDQ in its ECX.
@@ -456,11 +417,6 @@ jobs:
             admin/bench-report pair "$RUNNER_TEMP/previous" "$RUNNER_TEMP/benchmarks" "${cargo[@]}"
           fi
         env:
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
           TARGET: ${{ matrix.target }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           TIER: ${{ matrix.cpu }}
@@ -510,25 +466,21 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-avx
             benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-aes
             benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: no-ssse3
             benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
-            personality: linux64
             portable: true
             cpu: generic
     runs-on: *timing-runner

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! Poly1305 in five 26-bit limbs held in `u32`s, for `aead::Sealer` and
-//! associated data in more than one part on 32-bit targets without NEON, and
+//! associated data in more than one part on 32-bit targets, and
 //! for the portable backend where build.rs selects it (`rind_poly1305_32`).
 //! Each limb product is one 32x32->64-bit multiply, which a 32-bit core does
 //! in one or two instructions, where HACL*'s 26-bit limbs, which
@@ -437,7 +437,7 @@ mod zeroing;
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     use crate::low::portable::poly1305::Hacl;
 
     // Blocks that leave the accumulator as [2^26 - 5, 2^26, 2^26 - 1,
@@ -481,7 +481,7 @@ mod tests {
                 let mut generic = crate::low::generic::poly1305::Poly1305::new(&key);
                 generic.add_bytes(&msg);
                 assert_eq!(generic.finish(), hex16(tag), "generic {r} {s}");
-                #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+                #[cfg(rind_backend = "portable")]
                 {
                     let mut hacl = Hacl::new(&key);
                     hacl.add_bytes(&msg);
@@ -542,7 +542,7 @@ mod tests {
 
             // HACL*'s builds only where the portable backend's dependencies
             // do.
-            #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+            #[cfg(rind_backend = "portable")]
             {
                 let mut hacl = Hacl::new(key);
                 hacl.add_bytes(msg);

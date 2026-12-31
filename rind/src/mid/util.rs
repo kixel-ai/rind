@@ -1,12 +1,12 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-// 32-bit ARM swaps out the curves that use some of these.
+// The portable backend swaps out the curves that use some of these.
 #![cfg_attr(
-    any(rind_backend = "arm", rind_backend = "portable"),
+    rind_backend = "portable",
     allow(
         dead_code,
-        reason = "32-bit ARM and the portable backend run other code for some curves"
+        reason = "the portable backend runs other code for some curves"
     )
 )]
 

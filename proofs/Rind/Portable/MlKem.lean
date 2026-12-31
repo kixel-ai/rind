@@ -6,9 +6,8 @@ open Aeneas Aeneas.Std Result Spec.MLKEM rind.portable.mlkem
 
 namespace rind.portable.MlKemApi
 
-/-! The shared API proof splits on each CPU probe. The portable Rust, which
-the portable backend and armv7 run, asks the CPU nothing and always returns
-`none`, including at rank three. `admin/prove` writes armv7's copy of this file. -/
+/-! The shared API proof splits on each CPU probe. The portable Rust
+asks the CPU nothing and always returns `none`, including at rank three. -/
 
 /-- Every parameter set uses rind's portable arithmetic in both directions. -/
 theorem portable_dispatch (ps : ParameterSet) :

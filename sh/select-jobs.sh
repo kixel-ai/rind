@@ -7,7 +7,7 @@
 #
 # Each ENTRY is a job ID, which runs the job whole, or `job:value,...`, which
 # runs only the rows of its matrix that take each named value on that value's
-# axis, as `armv7:no-neon` runs armv7's one no-NEON row. A job whose `exclude`
+# axis, as `portable:32` runs portable's one 32-bit row. A job whose `exclude`
 # falls back to rows of its own skips those when named whole, as the schedule
 # does, and runs them only when its entry names their values. Entries are
 # separated by single spaces, which the concurrency group reads them by, and

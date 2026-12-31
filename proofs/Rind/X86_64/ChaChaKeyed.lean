@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.cursor
 # ChaCha20 under way, as `mid::chacha20poly1305` starts it
 
 The target's cipher from a block counter on, which `ChaChaState` and
-`ChaChaSealer` are over. armv7 lays out its state otherwise, and proves its own.
+`ChaChaSealer` are over.
 -/
 
 namespace rind.x86_64

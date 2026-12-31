@@ -3,7 +3,7 @@ public import Rind.P256Group
 @[expose] public section
 open Aeneas Aeneas.Std
 
-/-! The 43-row P-256 table that armv7 and aarch64 read in six-bit windows.
+/-! The 43-row P-256 table that aarch64 reads in six-bit windows.
 Each kernel check verifies the translated constant against `tableOk`. -/
 
 namespace rind.spec

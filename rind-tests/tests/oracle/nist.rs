@@ -1,6 +1,6 @@
 //! The curves' independent oracles, each sharing no code with the path rind
 //! runs on this tier: on x86_64 and aarch64, RustCrypto's NIST curves; on
-//! armv7 and the portable backend, where rind, aws-lc-rs, and RustCrypto's
+//! the portable backend, where rind, aws-lc-rs, and RustCrypto's
 //! `p521` run fiat-crypto's field arithmetic, libcrux's P-256 and the
 //! textbook reference's P-384 and P-521. RustCrypto's `p256`, and `p384`
 //! without its optional fiat backend, would share nothing there either.
@@ -26,7 +26,7 @@ pub(crate) trait Nist {
     fn verify(&self, public_key: &[u8], digest: &[u8], signature: &[u8]) -> bool;
 }
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 macro_rules! rustcrypto {
     ($name:ident, $curve:ident) => {
         /// RustCrypto's curve.
@@ -68,7 +68,7 @@ macro_rules! rustcrypto {
     };
 }
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 mod rustcrypto {
     use super::Nist;
     rustcrypto!(P256, p256);
@@ -76,14 +76,14 @@ mod rustcrypto {
     rustcrypto!(P521, p521);
 }
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 pub(crate) use rustcrypto::{P256, P384, P521};
 
 /// libcrux's P-256, HACL*'s, which rind runs nowhere.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) struct P256;
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 impl Nist for P256 {
     fn public_key(&self, scalar: &[u8]) -> Vec<u8> {
         let mut raw = [0u8; 64];
@@ -140,7 +140,7 @@ impl Nist for P256 {
     }
 }
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 impl Nist for super::reference::Weierstrass {
     fn public_key(&self, scalar: &[u8]) -> Vec<u8> {
         super::reference::Weierstrass::public_key(self, scalar)
@@ -163,22 +163,22 @@ pub(crate) fn p256() -> impl Nist {
     P256
 }
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 pub(crate) fn p384() -> impl Nist {
     P384
 }
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 pub(crate) fn p521() -> impl Nist {
     P521
 }
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) fn p384() -> impl Nist {
     super::reference::p384()
 }
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) fn p521() -> impl Nist {
     super::reference::p521()
 }

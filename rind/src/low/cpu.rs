@@ -8,7 +8,7 @@ use core::marker::PhantomData;
 /// that negotiates between them should prefer it.
 #[must_use]
 pub fn has_aes_hardware() -> bool {
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "aarch64")]
     return super::HaveCryptoExt::check().is_some();
     #[cfg(rind_backend = "x86_64")]
     return super::x86_64::cpu::HaveAesHardware::check().is_some();

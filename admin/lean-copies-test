@@ -53,9 +53,9 @@ class Fixture(unittest.TestCase):
 class Markers(Fixture):
     def test_keeps_what_the_target_has(self):
         source = ("-- COPY-BEGIN x86_64\nintel\n-- COPY-END x86_64\n/- COPY-BEGIN aarch64: why\narm\nCOPY-END aarch64 -/\n"
-                  "-- aarch64: line\n-- armv7: other\nf /- aarch64: x -/ y\nf /- x86_64 -/ g /- end -/ h\nboth\n")
+                  "-- aarch64: line\n-- portable: other\nf /- aarch64: x -/ y\nf /- x86_64 -/ g /- end -/ h\nboth\n")
         self.assertEqual(self.copy(source), "-- COPY-BEGIN aarch64: why\narm\n-- COPY-END aarch64\n"
-                                            "line\n-- armv7: other\nf x y\nf h\nboth\n")
+                                            "line\n-- portable: other\nf x y\nf h\nboth\n")
 
     def test_a_tag_names_several_targets(self):
         tags = '[tags]\nsigning = ["X86_64", "Aarch64"]\n'
@@ -73,9 +73,9 @@ class Markers(Fixture):
         for message, source in [
             (r"A.lean:2: COPY-BEGIN x86_64 is never closed", "a\n-- COPY-BEGIN x86_64\nb\n"),
             (r"A.lean:1: COPY-END x86_64 without a COPY-BEGIN", "-- COPY-END x86_64\n"),
-            (r"A.lean:3: COPY-END armv7 closes COPY-BEGIN x86_64 \(.*A.lean:1\)", "-- COPY-BEGIN x86_64\na\n-- COPY-END armv7\n"),
+            (r"A.lean:3: COPY-END portable closes COPY-BEGIN x86_64 \(.*A.lean:1\)", "-- COPY-BEGIN x86_64\na\n-- COPY-END portable\n"),
             (r"A.lean:3: COPY-END x86_64 must be written `-- COPY-END x86_64`", "-- COPY-BEGIN x86_64\na\nCOPY-END x86_64 -/\n"),
-            (r"A.lean:3: COPY-END armv7 must be written `COPY-END armv7 -/`", "/- COPY-BEGIN armv7\na\n-- COPY-END armv7\n"),
+            (r"A.lean:3: COPY-END portable must be written `COPY-END portable -/`", "/- COPY-BEGIN portable\na\n-- COPY-END portable\n"),
             # The remark's colon, the tag's case, and the markers from before `COPY-`.
             (r"malformed copy marker", "-- COPY-BEGIN x86_64 why\na\n-- COPY-END x86_64\n"),
             (r"malformed copy marker", "-- COPY-BEGIN X86_64\na\n-- COPY-END X86_64\n"),
@@ -153,7 +153,7 @@ edits = [
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(CopyError, re.escape(message)):
                 self.made(manifest, X86_64__A=SOURCE)
-        cycle = '[[copy]]\nfrom = "Mcu"\nto = "Armv7"\nmodules = ["A"]\n[[copy]]\nfrom = "Armv7"\nto = "Mcu"\nmodules = ["A"]\n'
+        cycle = '[[copy]]\nfrom = "Mcu"\nto = "Portable"\nmodules = ["A"]\n[[copy]]\nfrom = "Portable"\nto = "Mcu"\nmodules = ["A"]\n'
         with self.assertRaisesRegex(CopyError, "is copied from itself"):
             self.made(cycle).check()
         with self.assertRaisesRegex(CopyError, r"Rind.X86_64.Gone, which copy 1, X86_64.Gone to Mcu reads, does not exist"):
@@ -222,7 +222,7 @@ class Tools(Fixture):
 
     def test_writes_only_what_changed_and_drops_what_nothing_makes(self):
         self.tool("--fix")
-        funs, stale = "proofs/.generated/Rind/Mcu/Funs.lean", "proofs/.generated/Rind/Armv7/A.lean"
+        funs, stale = "proofs/.generated/Rind/Mcu/Funs.lean", "proofs/.generated/Rind/Portable/A.lean"
         self.write(funs, "-- Aeneas's\n")
         self.write(stale, "module\n")
         self.tool("--write")

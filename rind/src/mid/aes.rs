@@ -624,35 +624,4 @@ mod tests {
         assert_eq!(stream.apply_keystream(&mut buf), Err(Error::WrongLength));
         assert_eq!(buf, [0xaau8; 48]);
     }
-
-    #[cfg(rind_backend = "arm")]
-    #[test]
-    #[ignore = "admin/ct-qemu runs it under qemu-arm"]
-    fn ct_qemu_aes() {
-        use crate::low::ct_qemu;
-
-        let seed = ct_qemu::seed().to_le_bytes();
-        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        macro_rules! run {
-            ($A:ty, $len:expr) => {{
-                let key = bytes($len);
-                let aes = ct_qemu::traced(|| Aes::<$A>::new(key.as_slice().try_into().unwrap()));
-                let ctr =
-                    ct_qemu::traced(|| AesCtr::<$A, 32>::new(key.as_slice().try_into().unwrap()));
-                assert!(matches!(aes.key, AesKey::Hw(_)), "the crypto extension");
-                let mut block = bytes(16).try_into().unwrap();
-                ct_qemu::traced(|| aes.encrypt_block(&mut block));
-                let mut counter_block: [u8; 16] = bytes(16).try_into().unwrap();
-                counter_block[12..].copy_from_slice(&7u32.to_be_bytes());
-                let mut msg = bytes(5 * 16 + 8);
-                ct_qemu::traced(|| {
-                    ctr.apply_keystream(CtrNonce::assume_unique_for_key(counter_block), &mut msg)
-                })
-                .unwrap();
-            }};
-        }
-        run!(Aes128, 16);
-        run!(Aes192, 24);
-        run!(Aes256, 32);
-    }
 }

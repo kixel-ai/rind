@@ -2,9 +2,7 @@ module
 public import Rind.X86_64.P256Ecdsa
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
--- COPY-BEGIN not-armv7
 public import Rind.X86_64.VgHmac
--- COPY-END not-armv7
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -18,7 +16,7 @@ section
 variable {H C S : Type} {inst : high.hash.Hash H C S} {hash : List Byte → List Byte}
   {B L : Nat} {Abs : List U8 → S → Prop} {Ctx : List U8 → C → Prop}
   (hs : HashSpec inst hash B L maxInput Abs Ctx)
-  (keyed : ∀ key : Slice U8, key.length ≤ maxInput → /- armv7: key.length < 2 ^ 32 → -/
+  (keyed : ∀ key : Slice U8, key.length ≤ maxInput →
     high.hmac.HmacKey.with_key inst key ⦃ k => HmacKeyed Abs hash B (bv key.val) k ⦄)
 
 private theorem asRef (s : Slice U8) :
@@ -35,26 +33,26 @@ private theorem round_length (st : State H C S) (sep : U8) (a b c : Slice U8)
   have hl' : a.val.length + b.val.length + c.val.length ≤ 148 := hl
   unfold State.round
   step with digest_as_ref_spec st.k as ⟨s, hsl, _⟩
-  step with keyed s (by omega) /- armv7: (by omega) -/ as ⟨k, hkey⟩
+  step with keyed s (by omega) as ⟨k, hkey⟩
   step with hmac_start_spec hs _ k hkey as ⟨ctx, hctx⟩
   step with digest_as_ref_spec st.v as ⟨v, hvl, _⟩
   have hv' : v.val.length ≤ 64 := hvl.trans_le hv
   step with hmac_update_spec hs _ [] _ ctx hctx v v (asRef v)
-    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx1, h1⟩
+    (by simp [Slice.length]; omega) as ⟨ctx1, h1⟩
   step with hmac_update_spec hs _ ([] ++ v.val) (Array.Insts.CoreConvertAsRefSlice U8 1#usize) ctx1 h1
     (Array.make 1#usize [sep]) (Slice.from [sep] (by scalar_tac)) rfl
-    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]) -/ as ⟨ctx2, h2⟩
+    (by simp [Slice.length]; omega) as ⟨ctx2, h2⟩
   step with hmac_update_spec hs _ _ _ ctx2 h2 a a (asRef a)
-    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx3, h3⟩
+    (by simp [Slice.length]; omega) as ⟨ctx3, h3⟩
   step with hmac_update_spec hs _ _ _ ctx3 h3 b b (asRef b)
-    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx4, h4⟩
+    (by simp [Slice.length]; omega) as ⟨ctx4, h4⟩
   step with hmac_update_spec hs _ _ _ ctx4 h4 c c (asRef c)
-    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx5, h5⟩
+    (by simp [Slice.length]; omega) as ⟨ctx5, h5⟩
   step with hmac_finish_spec hs _ _ ctx5 h5 (by simp; omega) as ⟨d, _, _⟩
   step with digest_as_ref_spec d as ⟨s2, hs2, _⟩
   step with keyed s2 (by have := outLen_le d.id; omega)
-    /- armv7: (by have := outLen_le d.id; omega) -/ as ⟨k1, hk1⟩
-  step with hmac_sign_spec hs _ k1 hk1 v (by omega) /- armv7: (by omega) -/ as ⟨d1, hd1, _⟩
+    as ⟨k1, hk1⟩
+  step with hmac_sign_spec hs _ k1 hk1 v (by omega) as ⟨d1, hd1, _⟩
   exact hd1
 
 include hs in
@@ -75,7 +73,7 @@ private theorem fill_loop_length (hL : 0 < L) (out : Slice U8) (d : high.digest.
     split
     · rename_i hi
       step with digest_as_ref_spec v as ⟨s, hsl, _⟩
-      step with hmac_sign_spec hs _ key hk s (by omega) /- armv7: (by omega) -/ as ⟨d', hd', _⟩
+      step with hmac_sign_spec hs _ key hk s (by omega) as ⟨d', hd', _⟩
       step as ⟨left, hl⟩
       have ht : (if left < hashlen then ok left else ok hashlen) ⦃ take =>
           0 < take.val ∧ take.val ≤ L ∧ i.val + take.val ≤ buf.length ⦄ := by
@@ -121,7 +119,7 @@ theorem drbg_spec (hL : 0 < L) (zero : ∃ d, inst.zeroed_output = ok d)
     intro st hv
     step with digest_as_ref_spec st.k as ⟨s, hsl, _⟩
     step with keyed s (by rw [hsl]; exact (outLen_le _).trans (by unfold maxInput; scalar_tac))
-      /- armv7: (by have := outLen_le st.k.id; omega) -/ as ⟨key, hk⟩
+      as ⟨key, hk⟩
     step with digest_as_ref_spec st.v as ⟨v, hvl, _⟩
     step with fill_loop_length hs hL _ st.v hv key _ hk v.len (by rw [Slice.len_val, hvl, hv])
       as ⟨buf, d, _, hd⟩
@@ -132,7 +130,7 @@ end
 /-- P-256's nonce generator, over SHA-256. -/
 theorem drbg_sha256 (h : Sha256Blocks) : Drbg Sha256Hash 32#usize :=
   drbg_spec (sha256_hashSpec h)
-    (fun k hk /- armv7: hk32 -/ => hmac_key_fallback_spec (sha256_hashSpec h) k hk /- armv7: hk32 -/ rfl)
+    (fun k hk => hmac_key_fallback_spec (sha256_hashSpec h) k hk rfl)
     (by decide)
     ⟨⟨.Sha256, Array.repeat 64#usize 0#u8⟩, by
       simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID,
@@ -146,18 +144,9 @@ private theorem sha384_zeroed :
       high.digest.Digest.zeroed]⟩
 
 /-- P-384's nonce generator, over SHA-384. -/
--- COPY-BEGIN not-armv7
 theorem drbg_sha384 (h : RunsHmac512) :
     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
   drbg_spec (sha384_hashSpec h.sha512) (key_sha384_spec h) (by decide) sha384_zeroed _ (by decide)
--- COPY-END not-armv7
--- armv7: theorem drbg_sha384 (h : RunsSha512) :
--- armv7:     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
--- armv7:   drbg_spec (sha384_hashSpec h)
--- armv7:     (fun k hk hk32 => hmac_key_fallback_spec (sha384_hashSpec h) k hk hk32 (by
--- armv7:       simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
--- armv7:         mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, h.2.1, core.option.Option.map]))
--- armv7:     (by decide) sha384_zeroed _ (by decide)
 
 /-- `Digest::zeroed` for SHA-512. -/
 private theorem sha512_zeroed :
@@ -167,17 +156,8 @@ private theorem sha512_zeroed :
       high.digest.Digest.zeroed]⟩
 
 /-- P-521's nonce generator, over SHA-512. -/
--- COPY-BEGIN not-armv7
 theorem drbg_sha512 (h : RunsHmac512) :
     Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
   drbg_spec (sha512_hashSpec h.sha512) (key_sha512_spec h) (by decide) sha512_zeroed _ (by decide)
--- COPY-END not-armv7
--- armv7: theorem drbg_sha512 (h : RunsSha512) :
--- armv7:     Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
--- armv7:   drbg_spec (sha512_hashSpec h)
--- armv7:     (fun k hk hk32 => hmac_key_fallback_spec (sha512_hashSpec h) k hk hk32 (by
--- armv7:       simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
--- armv7:         mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, h.2.1, core.option.Option.map]))
--- armv7:     (by decide) sha512_zeroed _ (by decide)
 
 end rind.x86_64

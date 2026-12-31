@@ -1,7 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::generic::{
     bignum::{bignum_cmp_lt, bignum_modsub},
     limbs::mont::bignum_montifier,
@@ -11,7 +11,7 @@ pub(crate) use super::generic::{
     // composes their arithmetic itself.
     order::{bignum_demont, bignum_modadd, bignum_modinv, bignum_montmul},
 };
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 pub(crate) use super::portable::bignum_eq::bignum_eq;
 
 cfg_if::cfg_if! {
@@ -35,7 +35,6 @@ cfg_if::cfg_if! {
         pub(crate) use super::aarch64::bignum_montifier::bignum_montifier;
         pub(crate) use super::aarch64::bignum_montmul::bignum_montmul;
         pub(crate) use super::aarch64::bignum_mux::bignum_mux;
-    } else if #[cfg(rind_backend = "arm")] {
     } else if #[cfg(rind_backend = "portable")] {
     }
 }

@@ -4,11 +4,11 @@
 #![deny(unsafe_code)]
 
 // libcrux exposes whole operations rather than the field and bignum
-// arithmetic these build on, so the portable backend, which armv7 builds on,
-// swaps them at this layer.
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+// arithmetic these build on, so the portable backend swaps them at
+// this layer.
+#[cfg(not(rind_backend = "portable"))]
 pub(super) mod aes_gcm;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 #[path = "portable/aes_gcm.rs"]
 pub(super) mod aes_gcm;
 pub(super) mod ed25519;

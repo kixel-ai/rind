@@ -51,8 +51,7 @@ the stack pointer.
   [`specs/Spec.Curve25519.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Curve25519.fst).
   It proves its `scalarmult` equal to HOL Light's `rfcx25519`, below, on every scalar and u-coordinate.
 - **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
-  X25519-base routine contracts on x86_64 and aarch64 and
-  `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's
+  X25519-base routine contracts on x86_64 and aarch64 state HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/a4e3638841f84c246c7fd58f092f1f2734a0514d/EC/x25519.ml#L608), which their axioms read as
   Lean's `rind.spec.rfcx25519 k q`, which runs HOL Light's ladder and
   divides in `ZMod`, where HOL Light's `inverse_mod` makes a choice.
@@ -71,7 +70,7 @@ the stack pointer.
   square root of 2, whose points cover curve25519 and its twist.
   `rind.spec.rfcx25519_eq_ladder` proves the spec RFC 7748's ladder with
   conditional swaps, through which `vgX25519_eq_rfcx25519` holds for all
-  numeric inputs, and so do the X25519 theorems of armv7 and the portable backend.
+  numeric inputs, and so do the X25519 theorems of the portable backend.
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m2/verified/README.md#composition-rule), and on aarch64 the
@@ -102,23 +101,12 @@ the stack pointer.
 - That `admin/prove`'s text comparison of aarch64's rejection-sampling table
   with s2n-bignum's reads both correctly.
 - That `Rind/S2nGcm.lean` and `Rind/S2nGcmAe.lean` transliterate the
-  s2n-bignum AES, GHASH, GCM, and key-schedule specs they name, and
-  `Rind/Armv7/AesSpec.lean` rind's `armv7/aesv8_spec.ml`,
-  `armv7/aes_ctr32_spec.ml`, `armv7/aes_hw_cbc_encrypt.ml`'s CBC chaining,
-  `armv7/aes_cipher_spec.ml`, `common/fips197_192.ml`,
-  `armv7/bsaes_schedule.ml`, `vpaes_encrypt.ml`'s `vpaes_schedule`,
-  `armv7/vpaes_set_decrypt_key.ml`'s `aes_fips_dec_keys`,
-  `vpaes_decrypt_key_to_bsaes.ml`'s `vpaes_dec_schedule`,
-  `bsaes_cbc_encrypt.ml`'s `bsaes_cbc_prev`, `bsaes_ctr32.ml`'s
-  `bsaes_ctr32_stream`, and s2n-bignum's `aese`, `aesmc`,
-  `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
-  s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
-  `MixColumns` word.
+  s2n-bignum AES, GHASH, GCM, and key-schedule specs they name.
 - That `Rind/Exec/Fips256.lean` and `Rind/Exec/Fips512.lean` restate
   cryptol-specs' `processBlock_Common` for SHA-256 and SHA-512 respectively,
   `Rind/Sha2.lean` restates its SHA-512, `Rind/Exec/S2nSha256.lean` and
   `Rind/Exec/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
-  `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
+  `Rind/HolSha1.lean` FIPS 180-4's SHA-1 block function, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 signing
   and verification, RSAES-OAEP encryption and decryption, and RSASP1 and RSADP
@@ -207,10 +195,6 @@ the stack pointer.
   the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
   real proof run checks the statements instead. All rely on the TOML vocabulary, the conjuncts
   `DROPPED` lists, the Rust binding and the frame check.
-- For the axioms in `Rind/Armv7/Generated/{HolLight,Aes,RsaMont}.lean`, the AArch32
-  binding, `DROPPED` and frame rules and the vocabulary of
-  `admin/hol-axioms-armv7`, over the statements `admin/prove hol-light armv7`
-  checks it proved against the emitted code.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
@@ -271,16 +255,14 @@ the stack pointer.
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For X25519 and Ed25519 on armv7 and the portable backend
+- For X25519 and Ed25519 on the portable backend
   (including microcontrollers), and portable X-Wing's X25519, fiat-crypto's Coq synthesis
   lemmas for its field and scalar arithmetic, which the `Fiat` and `FiatScalar` modules restate as
   axioms at each limb width. `admin/prove quotes` checks each one's quoted contract against the
   imported Rust. Trust fiat-crypto's Rust printer, `admin/import-fiat`'s edits and the
   restatements. Ed25519 is translated on 64-bit limbs, and on 32-bit ones over the ordinary SHA-512
   (`Portable/Edwards32`) and the microcontrollers' rolled one (`Mcu/Edwards`). The portable X25519 is
-  translated on 64-bit limbs only; armv7's covers the same Rust on 32-bit ones. For X25519's NEON
-  ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
-  checks against qemu-arm.
+  translated on 64-bit limbs only, so no theorem covers it on 32-bit ones.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.

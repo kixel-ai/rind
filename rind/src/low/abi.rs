@@ -33,8 +33,7 @@ use std::sync::{Mutex, PoisonError};
 type Word = usize;
 
 /// More words than any routine takes. x86_64 passes those past its argument
-/// registers on the stack, and aarch64 those past its eight; armv7 routines need
-/// none there.
+/// registers on the stack, and aarch64 those past its eight.
 const MAX_WORDS: usize = 20;
 
 /// The words of a call's arguments, in order.
@@ -906,10 +905,6 @@ mod arch {
     }
 }
 
-#[cfg(target_arch = "arm")]
-#[path = "abi/arm.rs"]
-mod arch;
-
 #[cfg(test)]
 mod tests {
 
@@ -1093,57 +1088,6 @@ mod tests {
                     ("x18", broken(|| call!(unsafe extern "C" x18))),
                 ] {
                     assert!(message.contains(expect), "{expect}: {message}");
-                }
-            }
-        }
-    }
-
-    #[cfg(target_arch = "arm")]
-    mod arm {
-        use super::broken;
-        use crate::low::arm::cpu::HaveNeon;
-
-        macro_rules! planted {
-            ($name:ident, $($line:literal),*) => {
-                #[unsafe(naked)]
-                unsafe extern "C" fn $name() {
-                    core::arch::naked_asm!($($line),*)
-                }
-            };
-        }
-
-        planted!(clean, "bx lr");
-        planted!(r4, "mov r4, #0", "bx lr");
-        planted!(r11, "add r11, r11, #4", "bx lr");
-        planted!(d8, ".fpu vfpv3", "vmov.f64 d8, #1.0", "bx lr");
-        // Lowered rather than raised, as on aarch64.
-        planted!(sp, "sub sp, sp, #8", "bx lr");
-        planted!(
-            scratch,
-            ".fpu vfpv3",
-            "mov r12, #0",
-            "vmov.f64 d0, #1.0",
-            "bx lr"
-        );
-
-        #[test]
-        fn planted_clobbers_fail() {
-            // SAFETY: each planted routine takes nothing and returns.
-            unsafe {
-                call!(unsafe extern "C" clean);
-                for (expect, message) in [
-                    ("r4", broken(|| call!(unsafe extern "C" r4))),
-                    ("r11", broken(|| call!(unsafe extern "C" r11))),
-                    ("stack pointer", broken(|| call!(unsafe extern "C" sp))),
-                ] {
-                    assert!(message.contains(expect), "{expect}: {message}");
-                }
-                // The trampoline checks d8-d15 only where NEON, which every
-                // routine writing them needs, is present.
-                if HaveNeon::check().is_some() {
-                    call!(unsafe extern "C" scratch);
-                    let message = broken(|| call!(unsafe extern "C" d8));
-                    assert!(message.contains("d8"), "d8: {message}");
                 }
             }
         }

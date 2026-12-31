@@ -75,14 +75,14 @@ class ManifestTests(unittest.TestCase):
             "unknown keys: sibling": ("siblings", "sibling"),
             "unknown keys: groupz": ("[groups.own]", '[groupz.own]\nargs = []\n[groups.own]'),
             "lists X86_64 twice": ('name = "X86_64.Kdf"', 'name = "X86_64"'),
-            "lists Armv7, which is not of its target": ('name = "X86_64.Kdf"', 'name = "Armv7"'),
+            "lists Aarch64, which is not of its target": ('name = "X86_64.Kdf"', 'name = "Aarch64"'),
             "puts X86_64.Aes above X86_64.Rsa, which it does not list": ('["Ops"]', '["Rsa"]'),
             "is not TOML": ("[groups.own]", "[groups.own"),
         }.items():
             with self.subTest(message):
                 self.assertIn(change[0], X86_64)
                 self.refuses(message, x86_64=X86_64.replace(*change, 1))
-        self.refuses("no such wrappers", armv7='[groups.own]\nargs = ["checking"]\n[[translation]]\nname = "Armv7"\ntriple = "a"\nargs = ["own"]\n')
+        self.refuses("no such wrappers", portable='[groups.own]\nargs = ["checking"]\n[[translation]]\nname = "Portable"\ntriple = "a"\nargs = ["own"]\n')
         self.refuses("differ on X86_64.Aes, X86_64.Rsa", copies=COPIES.replace('"X86_64.Aes"', '"X86_64.Rsa"'))
         self.refuses("gives X86_64.Aes no import of X86_64.Ops", copies=COPIES.replace('imports = ["X86_64.Ops"]', ""))
         self.refuses("not a file for each target", other="translation = []\n")
@@ -112,7 +112,7 @@ class ManifestTests(unittest.TestCase):
 
         self.assertEqual(changed(f"# A comment.\n{now}"), set())
         self.assertEqual(changed(now.replace('name = "X86_64.Rsa"\n', 'name = "X86_64.Rsa"\nrecdepth = 1\n')), {"X86_64.Rsa"})
-        self.assertGreater(len(changed(None)), 50)
+        self.assertGreater(len(changed(None)), 40)
 
     @staticmethod
     def names(files, translation, group):
@@ -155,8 +155,8 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(cli.parse(["lean", "--changed"]).changed, "origin/main")
         self.assertEqual(cli.parse(["lean", "--changed=HEAD~"]).changed, "HEAD~")
         self.assertEqual(cli.parse(["--fast", "hol-light", "x86_64", "a", "b"]).proofs, ["a", "b"])
-        key = cli.parse(["key", "hol-light", "armv7"])
-        self.assertEqual((key.key_only, key.arch), (True, "armv7"))
+        key = cli.parse(["key", "hol-light", "aarch64"])
+        self.assertEqual((key.key_only, key.arch), (True, "aarch64"))
         self.assertEqual(cli.parse(["--no-verdict-cache", "lean"]).verdict_dir, "")
 
     def test_the_caller_s_paths(self):
@@ -335,10 +335,10 @@ class LeanSchedulingTests(unittest.TestCase):
     def test_a_failing_post_build_check_stops_before_replay(self):
         proof = lean.Lean(cli.parse(["lean", "Rind"]))
         proof.checks = ["hol"]
-        failure = Failed("bad armv7 axiom", 9)
+        failure = Failed("bad aarch64 axiom", 9)
 
         def check(args):
-            if args[-1].name == "test-hol-axioms-armv7.lean":
+            if args[-1].name == "test-hol-axioms-aarch64.lean":
                 raise failure
 
         with patch.object(lean, "hold_lean_host_after_deps"), patch.object(proof, "build"), patch.object(lean, "run"), \
@@ -347,7 +347,7 @@ class LeanSchedulingTests(unittest.TestCase):
                 self.assertRaises(Failed) as raised:
             proof.prove_all([], None)
         self.assertIs(raised.exception, failure)
-        self.assertEqual(checks.call_count, 3)
+        self.assertEqual(checks.call_count, 2)
         replay.assert_not_called()
 
     def test_only_serialize_checks_when_lake_may_repair_an_empty_output(self):
@@ -365,27 +365,10 @@ class LeanSchedulingTests(unittest.TestCase):
                 self.assertEqual(each.call_args.args[0], slots)
                 vg.assert_called_once()
                 self.assertCountEqual([call.args[0][-1].name for call in checks.call_args_list],
-                                      ["test-hol-axioms.lean", "test-hol-axioms-aarch64.lean",
-                                       "test-hol-axioms-armv7.lean", "SimdVectors.lean"])
+                                      ["test-hol-axioms.lean", "test-hol-axioms-aarch64.lean", "SimdVectors.lean"])
 
 
 class LeanTextTests(unittest.TestCase):
-    ITER_MUT = """/-- Trait implementation: [core::slice::iter::{impl core::iter::traits::iterator::Iterator<&'a mut T> for core::slice::iter::IterMut<'a, T>}]
-    Name pattern: [x] -/
-def core.slice.iter.IterMut.Insts.CoreIterTraitsIteratorIterator (T : Type) := {
-  next := core.slice.iter.IterMut.next
-}
-
-"""
-
-    def test_iter_mut(self):
-        dest = Path("Rind/Armv7")
-        self.assertEqual(normalize.without_iter_mut(f"def a := 1\n\n{self.ITER_MUT}def b := 2\n", dest), "def a := 1\n\ndef b := 2\n")
-        with self.assertRaisesRegex(Failed, "still names"):
-            normalize.without_iter_mut(f"{self.ITER_MUT}def b := core.slice.iter.IterMut.Insts.CoreIterTraitsIteratorIterator\n", dest)
-        with self.assertRaisesRegex(Failed, "dropped"):
-            normalize.without_iter_mut(self.ITER_MUT.replace("\n}\n", "\n  }\n" + "  x := 1\n" * 20 + "}\n"), dest)
-
     def test_byte_arrays(self):
         types = "  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"
         impl = "  utilByteArrayInst := bytes 3\n  utilByteArrayInst := bytes 4\n}\n"

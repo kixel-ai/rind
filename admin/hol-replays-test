@@ -103,7 +103,6 @@ class Refusals(unittest.TestCase):
             self.assertIn(why, messages[0])
 
     def test_exact_target_names(self):
-        # The SHA-256 axioms of the same short name are HOL only on ARMv7.
         self.assertEqual(hr.reached("rind.aarch64.pkcs1_sha256_verify", EVIDENCE),
                          {f"rind.aarch64.bignum_{name}_spec_generated" for name in ["cmp_lt", "negmodinv_unchecked"]})
 

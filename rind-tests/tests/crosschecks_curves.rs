@@ -15,7 +15,7 @@ mod reference;
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
 /// share.
 mod oracle {
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     use crate::reference;
 
     pub(crate) mod ed25519;

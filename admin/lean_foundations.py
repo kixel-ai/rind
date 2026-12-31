@@ -417,8 +417,6 @@ ENVIRONMENT = frozenset({
     "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
     "low.aarch64.p384_vg.MulBase.check",
     "low.aarch64.p384_vg.Verify.check",
-    "low.arm.cpu.HaveCryptoExt.check",
-    "low.arm.cpu.HaveNeon.check",
     "low.x86_64.cpu.HaveAesHardware.check",
     "low.x86_64.cpu.HaveAvx2.check",
     "low.x86_64.cpu.HaveAvx2.check_ed25519_verify",
@@ -483,31 +481,25 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
     makes is the same quote of the same Rust, by its own target's name. Each
     still needs its own signature."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
-    quotes = {}
+    quotes, declared = {}, {}
     for line in subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True).splitlines():
-        source, file, leaf, rust = line.split()
+        source, file, leaf, rust, namespace = line.split()
         if source not in {"fiat-crypto", "vale", "saw", "nsym"}:
             raise ValueError(f"unknown quote source {source}")
-        quotes[(("Rind", *file.removesuffix(".lean").split("/")), leaf)] = rust
-    declared = {}
-    for name in allowed:
-        declared.setdefault((name[:2], name[-1]), set()).add(name)
-    made = {}
+        name = (*namespace.split("."), leaf)
+        if name not in allowed:
+            raise ValueError(f"proofs/allowed-axioms.jsonl does not list {'.'.join(name)}, which {file} quotes")
+        module = ("Rind", *file.removesuffix(".lean").split("/"))
+        quotes[module, name] = rust
+        declared.setdefault(module, []).append(name)
+    axioms = dict(quotes)
     for source, copy in copies():
         module = tuple(source.split("."))
-        for leaf in (leaf for quoted, leaf in quotes if quoted == module):
-            for name in declared[("rind", module[1].lower()), leaf]:
-                target = tuple(copied(".".join(name), (source, copy)).split("."))
-                if target not in allowed:
-                    raise ValueError(f"proofs/allowed-axioms.jsonl does not list {'.'.join(target)}, which {copy} copies from {source}")
-                made[tuple(copy.split(".")), target] = quotes[module, leaf]
-    axioms = dict(made)
-    for (module, leaf), rust in quotes.items():
-        # The ledger requires a unique declaration in that file. Refuse
-        # ambiguous short names even across files in the same translation,
-        # other than the copies made there.
-        name, = declared[("rind", module[1].lower()), leaf] - {name for _, name in made}
-        axioms[module, name] = rust
+        for name in declared.get(module, ()):
+            target = tuple(copied(".".join(name), (source, copy)).split("."))
+            if target not in allowed:
+                raise ValueError(f"proofs/allowed-axioms.jsonl does not list {'.'.join(target)}, which {copy} copies from {source}")
+            axioms[tuple(copy.split(".")), target] = quotes[module, name]
     return axioms
 
 
@@ -2020,7 +2012,7 @@ def pinned_upstream(root: Path = ROOT):
 
 
 # The directories under proofs/Rind/ that hold one target's proofs each.
-TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+TARGETS = ("X86_64", "Aarch64", "Portable", "Mcu")
 _TARGET = "|".join((*TARGETS, *map(str.lower, TARGETS)))
 
 
@@ -2028,7 +2020,7 @@ def untargeted(name) -> str:
     """A declaration's name without its target's namespace, `rind.<arch>`, since
     every target's copy of a definition is reviewed once."""
     parts = [str(p) for p in name]
-    if parts[0] == "rind" and len(parts) > 2 and parts[1] in ("x86_64", "aarch64", "armv7", "portable", "mcu"):
+    if parts[0] == "rind" and len(parts) > 2 and parts[1] in ("x86_64", "aarch64", "portable", "mcu"):
         parts = parts[2:]
     return ".".join(parts)
 

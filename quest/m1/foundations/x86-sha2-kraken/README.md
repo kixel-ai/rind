@@ -18,7 +18,7 @@ Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit) into three indepen
 
 Shared rules across all three children:
 - Ground every instruction against `AeneasVerif/kraken` (adding any missing instruction refinement alongside [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md) rather than blocking on the whole corpus), bind wrappers via `SysV` `CallDesc` with `#check_spec_boundary` satisfiability witnesses, and prove branch and address traces for each entry point.
-- Whichever child lands last deletes the x86-only `#450` model extensions in `thirdparty/s2n-bignum` once no x86_64 SHA-2 HOL Light proof remains. Keep `x86/proofs/utils/sha{256,512}_spec.ml` while Armv7 HOL Light proofs still load them (until [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) lands).
+- Whichever child lands last deletes the x86-only `#450` model extensions in `thirdparty/s2n-bignum` once no x86_64 SHA-2 HOL Light proof remains. Delete `x86/proofs/utils/sha{256,512}_spec.ml` too once no HOL Light proof loads them.
 
 ## Related
 
