@@ -863,6 +863,7 @@ args = [
     # Nothing here models a drop.
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKey}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKeyBytes}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PublicKey}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Sender}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Recipient}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Exporter}",

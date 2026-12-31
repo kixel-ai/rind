@@ -444,19 +444,11 @@ fn hpke() {
             ));
         }
         check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));
+        // Public keys of every KEM share one size, and carry nothing from the
+        // stack to the heap in the bytes a shorter one leaves unused.
+        check_scratch_wiped(|| drop(std::hint::black_box(Box::new(key.public_key().clone()))));
         check_zeroed_on_drop(Box::pin(key.to_bytes()));
         check_zeroed_on_drop(Box::pin(key));
-    }
-    // A DHKEM's public key shares its size with longer curves', and carries
-    // nothing from the stack to the heap in the bytes it leaves unused.
-    for kem in [
-        &DHKEM_X25519_HKDF_SHA256,
-        &DHKEM_P256_HKDF_SHA256,
-        &DHKEM_P384_HKDF_SHA384,
-        &DHKEM_P521_HKDF_SHA512,
-    ] {
-        let key = PrivateKey::generate(kem).unwrap();
-        check_scratch_wiped(|| drop(std::hint::black_box(Box::new(key.public_key().clone()))));
     }
 }
 
