@@ -1,45 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! The portable backend's Poly1305. On the 32-bit cores build.rs selects it
-//! for (`rind_poly1305_32`), rind's 26-bit limbs in `u32`s in
-//! `generic::poly1305_32`. On other 32-bit targets, as on armv7 without
-//! NEON, HACL*'s verified streaming `Hacl_MAC_Poly1305`, rind's copy in
-//! `mac_poly1305`, whose 26-bit limbs live in `u64`s and which takes at most
+//! The portable backend's Poly1305. Where build.rs selects it
+//! (`rind_poly1305_32`), which no 32-bit target does yet, rind's 26-bit limbs in
+//! `u32`s in `generic::poly1305_32`. On other 32-bit targets, HACL*'s verified
+//! streaming `Hacl_MAC_Poly1305`, rind's copy in `mac_poly1305`, whose 26-bit limbs live in `u64`s and which takes at most
 //! `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit
 //! targets run rind's 64-bit limbs in `generic::poly1305`, as x86_64 does
 //! without SSE4.1, since AEAD messages there can be longer.
 
-#[cfg(all(
-    rind_backend = "portable",
-    target_pointer_width = "32",
-    not(rind_poly1305_32)
-))]
+#[cfg(all(target_pointer_width = "32", not(rind_poly1305_32)))]
 pub(crate) use Hacl as Poly1305;
-#[cfg(all(
-    rind_backend = "portable",
-    any(target_pointer_width = "64", rind_poly1305_32)
-))]
+#[cfg(any(target_pointer_width = "64", rind_poly1305_32))]
 pub(crate) use Poly1305 as Unbounded;
-#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-use libcrux_hacl_rs::streaming_types::error_code;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-use super::mac_poly1305::{self, state_t};
-#[cfg(all(
-    rind_backend = "portable",
-    target_pointer_width = "64",
-    not(rind_poly1305_32)
-))]
+use super::mac_poly1305::{self, error_code, state_t};
+#[cfg(all(target_pointer_width = "64", not(rind_poly1305_32)))]
 pub(crate) use crate::low::generic::poly1305::Poly1305;
 #[cfg(rind_poly1305_32)]
 pub(crate) use crate::low::generic::poly1305_32::Poly1305;
 /// Poly1305 over any length, for a message sealed in pieces: HACL*'s refuses
 /// more than 2^32 - 1 bytes in all, so where it runs, rind's 26-bit one.
-#[cfg(all(
-    rind_backend = "portable",
-    target_pointer_width = "32",
-    not(rind_poly1305_32)
-))]
+#[cfg(all(target_pointer_width = "32", not(rind_poly1305_32)))]
 pub(crate) use crate::low::generic::poly1305_32::Poly1305 as Unbounded;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]

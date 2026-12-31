@@ -11,7 +11,7 @@ fn upper_vector_state_left_clean() {
     use core::arch::asm;
     use core::arch::x86_64::{__cpuid_count, _mm256_zeroupper};
 
-    use rind::aead::{AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce};
+    use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, Key, Nonce};
     use rind::agreement::{self, X25519};
     use rind::digest::{SHA256, SHA512, digest, legacy::SHA1};
     use rind::kem::{self, Ciphertext, DecapsulationKey, EncapsulationKey};
@@ -53,27 +53,29 @@ fn upper_vector_state_left_clean() {
     }
 
     let nonce = || Nonce::assume_unique_for_key([0; 12]);
-    for (algorithm, key_len) in [
-        (&AES_128_GCM, 16),
-        (&AES_256_GCM, 32),
-        (&CHACHA20_POLY1305, 32),
-    ] {
-        let key = check(&format!("{algorithm:?} key"), || {
-            Key::new(algorithm, &vec![1; key_len]).unwrap()
-        });
-        for len in [32, 1200, 16384] {
-            let mut data = vec![2; len];
-            let tag = check(&format!("{algorithm:?} seal {len}"), || {
-                key.seal_in_place_separate_tag(nonce(), b"aad", &mut data)
-                    .unwrap()
+    macro_rules! aead {
+        ($($algorithm:ident)*) => {$({
+            let name = stringify!($algorithm);
+            let key = check(&format!("{name} key"), || {
+                Key::<$algorithm>::new(&core::array::from_fn(|_| 1))
             });
-            data.extend_from_slice(tag.as_ref());
-            check(&format!("{algorithm:?} open {len}"), || {
-                key.open_in_place(nonce(), b"aad", &mut data).unwrap().len()
-            });
-        }
-        check(&format!("{algorithm:?} key drop"), || drop(key));
+            for len in [32, 1200, 16384] {
+                for aad in [&[&b"aad"[..]][..], &[b"a", b"ad"]] {
+                    let mut data = vec![2; len];
+                    let tag = check(&format!("{name} seal {len}"), || {
+                        key.seal_in_place_separate_tag(nonce(), aad, &mut data)
+                            .unwrap()
+                    });
+                    data.extend_from_slice(tag.as_ref());
+                    check(&format!("{name} open {len}"), || {
+                        key.open_in_place(&[0; 12], aad, &mut data).unwrap().len()
+                    });
+                }
+            }
+            check(&format!("{name} key drop"), || drop(key));
+        })*};
     }
+    aead!(Aes128Gcm Aes256Gcm ChaCha20Poly1305);
 
     // Each set's compression widths take their own routines.
     fn mlkem<A: kem::Algorithm>(name: &str) {
@@ -106,7 +108,7 @@ fn upper_vector_state_left_clean() {
         let key = check(&format!("{algorithm:?} generate"), || {
             ecdsa::KeyPair::generate(algorithm).unwrap()
         });
-        check(&format!("{algorithm:?} sign"), || {
+        let _ = check(&format!("{algorithm:?} sign"), || {
             key.sign(b"message").unwrap()
         });
     }
@@ -117,12 +119,12 @@ fn upper_vector_state_left_clean() {
         .unwrap()
         .public_key()
         .clone();
-    check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
+    let _ = check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
     let rsa = rsa::KeyPair::from_pkcs8(include_bytes!(
         "../../../rind/src/high/rsa/rsa2048.pkcs8.der"
     ))
     .unwrap();
-    check("RSA-2048 sign", || {
+    let _ = check("RSA-2048 sign", || {
         rsa.sign(&rsa::sign::PKCS1_SHA256, b"message").unwrap()
     });
 }

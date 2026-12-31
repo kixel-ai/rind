@@ -1,0 +1,71 @@
+triple = "armv7a-none-eabi"
+rustflags = '--cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
+target_dir = "mcu"
+
+# The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
+# `"none"`, whose SHA-384/512 differs from the other targets': it is the
+# rolled loop in `low::generic::sha512_rolled`, which `armv7a-none-eabi`
+# selects itself. Force the 26-bit Poly1305, which only `aead::Sealer` runs on
+# 32-bit targets, and translate the 32-bit portable ChaCha20 and rolled
+# HChaCha20 with their AEAD callers.
+[[translation]]
+name = "Mcu"
+args = [
+    "hashes",
+    "portable_chacha20",
+    "chacha20_sealer",
+    "--include crate::low::portable::cpu::ct_compare_16",
+    "--start-from crate::high::asn1::ObjectId",
+    "--include crate::low::generic::poly1305_32",
+    "--include crate::low::portable::sha",
+    "--include crate::low::generic::sha1",
+    "--include crate::low::generic::sha256",
+    "--include crate::low::generic::sha256_k",
+    "--include crate::low::generic::sha512::K",
+    "--include crate::low::generic::sha512_rolled",
+    "--opaque crate::mid::sha3",
+    "--include crate::mid::sha3::_::OUTPUT_SZ",
+    "--start-from crate::high::signature::Buffer::from_slice",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::Buffer<_>}",
+    "--start-from crate::error::Error",
+    "--start-from crate::low::ct::into_public",
+]
+
+[[translation]]
+name = "Mcu.Edwards"
+args = [
+    "family",
+    "portable_ed25519",
+]
+
+[[translation]]
+name = "Mcu.Aes"
+args = [
+    "family",
+    "portable_cipher",
+]
+
+[[translation]]
+name = "Mcu.Symmetric"
+siblings = ["Aes"]
+args = [
+    "family",
+    "symmetric",
+]
+
+# RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
+# word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
+# key encodes its PKCS#1 DER at once.
+[[translation]]
+name = "Mcu.Rsa"
+args = [
+    "family",
+    "rsa",
+    "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
+    "--include crate::low::generic::rsa_vg",
+    "--include crate::low::generic::bignum",
+    "--include crate::low::portable::bignum_eq",
+    "--include crate::low::generic::limb32::join",
+    "--include crate::low::generic::limb32::limbs",
+    "--include crate::low::generic::limb32::mont",
+]

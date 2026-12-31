@@ -1,4 +1,5 @@
 module
+public import Rind.ChaChaLeakage
 public import Rind.Leakage
 public import Rind.VgMlKemSpec
 public import Rind.VgChaCha20Poly1305
@@ -6,9 +7,8 @@ public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 public import VerifiedGarbage.Spec.Poly1305.Contract
-public import VerifiedGarbage.Spec.EcKey.P256
-public import VerifiedGarbage.Spec.Ecdh.Generic
 public import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
+public import VerifiedGarbage.Spec.EcKey.Generic
 @[expose] public section
 namespace rind.leakage
 open VG
@@ -48,10 +48,6 @@ theorem chacha20Apply_eq {M : ISA} (A : Abi M) (stack : Nat) :
 
 theorem poly1305Update_eq {M : ISA} (A : Abi M) (stack : Nat) :
     poly1305UpdateContract A stack = project (VG.Spec.Poly1305.updateContract A stack) := rfl
-
-theorem exchange_eq {M : ISA} (A : Abi M) (stack : Nat) :
-    exchangeContract A stack =
-      project (VG.Spec.Ecdh.Instance.exchangeContract VG.Spec.EcKey.P256.inst A stack 1024) := rfl
 
 theorem publicKey_eq (I : VG.Spec.EcKey.Instance) {M : ISA} (A : Abi M) (stack : Nat) :
     publicKeyContract I.curve.len A stack = project (I.publicKeyContract A stack) := rfl

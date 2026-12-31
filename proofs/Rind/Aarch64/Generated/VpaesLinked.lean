@@ -4,7 +4,6 @@ public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.Release.Vpaes
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.Vpaes
 @[expose] public section

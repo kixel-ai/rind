@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 //
-// The qemu plugin `admin/ct-qemu` traces with, in qemu-arm, qemu-aarch64, or
+// The qemu plugin `admin/ct-qemu` traces with, in qemu-aarch64 or
 // qemu-i386. Between the marks `rind/src/low/ct_qemu.rs` executes, it writes
 // to `out` the address of every instruction and memory access each thread
 // makes, as 12-byte records of a kind (`I`, `R`, or `W`), a size in bytes, two
@@ -21,8 +21,7 @@ struct marks {
 };
 
 static const struct marks MARKS[] = {
-    // `hint #82` and `hint #83`, in ARM mode and in A64.
-    {"arm", {0x52, 0xf0, 0x20, 0xe3}, {0x53, 0xf0, 0x20, 0xe3}},
+    // `hint #82` and `hint #83`.
     {"aarch64", {0x5f, 0x2a, 0x03, 0xd5}, {0x7f, 0x2a, 0x03, 0xd5}},
     // `nop dword ptr [eax + 82]` and `83`, which access no memory.
     {"i386", {0x0f, 0x1f, 0x40, 0x52}, {0x0f, 0x1f, 0x40, 0x53}},

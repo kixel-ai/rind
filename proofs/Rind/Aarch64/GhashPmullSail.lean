@@ -4,7 +4,7 @@ public import Rind.Aarch64.GhashPmullAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # PMULL GHASH on Arm's Sail model, from the loaded words through RET -/
+/-! # PMULL GHASH on ArmPilot, from the loaded words through RET -/
 
 open ArmPilot.Routine Rind.AArch64.GhashPmull
 namespace rind.aarch64.ghashPmull

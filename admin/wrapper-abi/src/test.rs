@@ -18,7 +18,9 @@ fn operands_and_comments() {
     assert_eq!(f["blocks"][0]["operands"][0]["input"], "b.len()");
     assert_eq!(f["blocks"][0]["operands"][2]["output"], "n");
     // A function that says it returns `()` returns nothing.
-    let unit = source.replace("-> usize", "-> ()").replace("        n\n", "");
+    let unit = source
+        .replace("-> usize", "-> ()")
+        .replace("        n\n", "");
     let unit = manifest("x86_64", &unit).unwrap();
     assert_eq!(unit["functions"]["f"]["ret"], json!(null));
     let edited = source
@@ -104,4 +106,55 @@ fn functions_macros_write() {
     ] {
         assert_eq!(functions(&source), json!({}), "{source}");
     }
+}
+
+#[test]
+fn repetitions_expand() {
+    let rule = r#"macro_rules! routine {
+        ($(#[$doc:meta])* $(@apple($section:literal))? $name:ident($($arg:ident: $ty:ty),*) $(, $table:ident = $sym:ident)*) => {
+            $(#[$doc])*
+            $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
+            #[unsafe(naked)]
+            unsafe extern "sysv64" fn $name($($arg: $ty),*) {
+                naked_asm!(include_str!(concat!(stringify!($name), ".s")), $($table = sym $sym,)* options(att_syntax))
+            }
+        };
+    }"#;
+    let functions =
+        |calls: &str| manifest("x86_64", &format!("{rule} {calls}")).unwrap()["functions"].clone();
+    let all = functions(
+        r#"routine!(/** One. */ @apple("one") one(r: *mut u64, a: *const [u64; 4]), mask = MASK, k = K);
+        routine!(two());"#,
+    );
+    let one = &all["one"];
+    assert_eq!(one["params"][0]["ty"], "*mut u64");
+    assert_eq!(one["params"][1]["ty"], "*const[u64;4]");
+    assert_eq!(
+        one["attrs"],
+        json!([
+            r#"cfg_attr(target_vendor="apple",unsafe(link_section="one"))"#,
+            "unsafe(naked)"
+        ])
+    );
+    assert_eq!(
+        one["body"][0],
+        r#"naked_asm!(include_str!(concat!(stringify!(one),".s")),mask=sym MASK,k=sym K,options(att_syntax))"#
+    );
+    assert_eq!(all["two"]["params"], json!([]));
+    assert_eq!(all["two"]["attrs"], json!(["unsafe(naked)"]));
+
+    // A call the pattern does not match, and a body that repeats two names of
+    // different lengths, write nothing.
+    for call in [
+        "routine!(one(r: *mut u64) mask = MASK);",
+        "routine!(one(r: *mut u64), mask = 1);",
+        r#"routine!(@apple("a") @apple("b") one());"#,
+    ] {
+        assert_eq!(functions(call), json!({}), "{call}");
+    }
+    let uneven = r#"macro_rules! m { ($($a:ident)*, $($b:ident)*) => { fn f($($a: $b),*) {} }; }"#;
+    let functions =
+        |call| manifest("x86_64", &format!("{uneven} {call}")).unwrap()["functions"].clone();
+    assert_eq!(functions("m!(x y, A B);")["f"]["params"][1]["ty"], "B");
+    assert_eq!(functions("m!(x y, A);"), json!({}));
 }

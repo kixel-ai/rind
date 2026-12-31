@@ -9,7 +9,7 @@ Surface existing checked-in migration and platform docs directly on `rind.kixel.
   - `/platforms` (`/platforms.md`) assembled from `docs/randomness.md` plus the consumer setup sections of `docs/platforms.md` (`no_std`, WASM, and `## Debug builds` — explicitly excluding the per-architecture assembly inventory and Intel MCDT sections that name `verified-garbage`, which `AGENTS.md` and `site/scripts/check.ts:49-51` forbid on the website).
 - Upgrade `site/src/pages/llms.txt.ts` with a compact machine header (latest crates.io versions from `registry.ts`, MSRV, `rind` Cargo features, pointer to `docs/migrating/agent-playbook.md` and `https://docs.rs/rind`) and grouped sections for direct API integration, drop-in migration, and verification/benchmarks.
 
-Non-goals: building a `RUSTC_BOOTSTRAP=1` rustdoc-JSON Markdown generator (`admin/api-cheatsheet`) or committing generated `docs/api-cheatsheet.md` with a new PR drift gate (`docs.rs/rind` already generates full rustdoc), building a `/from/matrix` TOML-parsing route, maintaining a duplicate static repo-root `llms.txt` file (all trimmed in W8-P7 to avoid generator/drift ceremony), adding Rust/Cargo to `devShells.site` or `.github/workflows/site-deploy.yml`, or editing `.github/CODEOWNERS`-protected proof files.
+Non-goals: building a `RUSTC_BOOTSTRAP=1` rustdoc-JSON Markdown generator (`admin/api-cheatsheet`) or committing generated `docs/api-cheatsheet.md` with a new PR drift gate (`docs.rs/rind` already generates full rustdoc), building a `/from/matrix` TOML-parsing route, maintaining a duplicate static repo-root `llms.txt` file (all trimmed in W8-P7 to avoid generator/drift ceremony), adding Rust/Cargo to `devShells.site` or `.github/workflows/site-deploy.yml`, or editing proof files or verification tools.
 
 ## Plan
 
@@ -24,7 +24,3 @@ Implementation steps:
    - Emit a concise version/MSRV/Cargo-features header (read from `Cargo.toml` and `rind/Cargo.toml`, plus published adapter versions from `registry.ts`) and three grouped sections (`## Integrate rind directly` linking `https://docs.rs/rind` and `/cookbook.md` once landed, `## Drop-in migration` linking `docs/migrating/agent-playbook.md` and `/from/api-map.md`, and `## Verification and benchmarks`).
    - Update `site/inputs.txt`, `quest.toml` (`[tests.site].paths`), `.github/workflows/site-deploy.yml` (`push.paths`), and `sh/test_affected.py`'s `test_site` `prose` set for `docs/platforms.md`, `docs/randomness.md`, `rind/Cargo.toml`, and `Cargo.toml`.
 3. **Verify:** run `just ci` (`site`, `shell`, `audit`) and confirm `sh/test_affected.py` and `site/scripts/check.ts` pass cleanly with zero broken links or anchors.
-
-## Related
-
-- [Explicit additive alloc and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - updates `rind/Cargo.toml` features reflected in `/llms.txt`

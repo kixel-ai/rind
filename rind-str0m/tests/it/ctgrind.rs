@@ -9,9 +9,10 @@
 //! Expected outputs are fixed: aws-lc-rs computes some of them wrongly under
 //! valgrind on armv7. `tests/it/differential.rs` compares against it natively.
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 use str0m::crypto::{AeadAes128Gcm, Aes128CmSha1_80, CryptoProvider};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use wasm_bindgen_test::wasm_bindgen_test as test;
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
 fn secret<T: ?Sized>(value: &T) {
@@ -24,8 +25,8 @@ fn public<T: ?Sized>(value: &T) {
 }
 
 fn mark<T: ?Sized>(value: &T, state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
     }
 }
 

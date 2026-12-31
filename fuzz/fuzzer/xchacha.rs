@@ -5,8 +5,9 @@
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
-use rind::aead::{RandomNonce, RandomizedNonceKey};
+use rind::aead::RandomizedNonceKey;
 
+use crate::aead::aad_parts;
 use crate::edit;
 
 #[derive(Arbitrary, Debug)]
@@ -35,13 +36,15 @@ pub(super) fn check(input: Input) {
 
     let theirs = aws_lc(Op::Open, &key, &nonce, &aad, &sealed);
     assert_eq!(theirs, rustcrypto(Op::Open, &key, &nonce, &aad, &sealed));
-    let ours = RandomizedNonceKey::new(&key)
-        .open_in_place(RandomNonce::from(nonce), &aad, &mut sealed)
-        .map(|plain| plain.to_vec());
-    assert_eq!(ours.as_ref().ok(), theirs.as_ref());
-    match changed {
-        true => assert!(ours.is_err()),
-        false => assert_eq!(ours.unwrap(), plain),
+    for parts in aad_parts(&aad, nonce[0]) {
+        let ours = RandomizedNonceKey::new(&key)
+            .open_in_place(&nonce, &parts, &mut sealed.clone())
+            .map(|plain| plain.to_vec());
+        assert_eq!(ours.as_ref().ok(), theirs.as_ref());
+        match changed {
+            true => assert!(ours.is_err()),
+            false => assert_eq!(ours.unwrap(), plain),
+        }
     }
 }
 

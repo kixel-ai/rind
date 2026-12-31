@@ -1,11 +1,24 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::asn1::pkix;
-use super::asn1::{self, Type};
+//! PKCS#8 private keys, RFC 5958's `OneAsymmetricKey`.
+
+use super::asn1::der::{self, Algorithm};
+use super::asn1::{self, Tag};
 use crate::error::{Error, KeyFormatError};
 
-pub(crate) struct Key<'a>(pkix::OneAsymmetricKey<'a>);
+/// The `[0] IMPLICIT SET OF` attributes, and the `[1] IMPLICIT BIT STRING`
+/// public key.
+const ATTRIBUTES: u8 = Tag::CONTEXT_SPECIFIC | Tag::CONSTRUCTED;
+const PUBLIC_KEY: u8 = Tag::CONTEXT_SPECIFIC | 1;
+
+pub(crate) struct Key<'a> {
+    /// Whether this is a v2 document, the only version with a `publicKey`.
+    v2: bool,
+    pub(crate) algorithm: Algorithm<'a>,
+    private_key: &'a [u8],
+    public_key: Option<&'a [u8]>,
+}
 
 /// RFC 8410 wraps the seed or scalar in a second OCTET STRING.
 pub(crate) fn decode_curve<'a>(
@@ -13,11 +26,84 @@ pub(crate) fn decode_curve<'a>(
     oid: &asn1::ObjectId,
 ) -> Result<(&'a [u8], Option<&'a [u8]>), Error> {
     let (private, public) = Key::decode(der, &[oid], None)?.into_parts();
-    let inner: asn1::OctetString<'_> = asn1::decode_key(private)?;
-    Ok((inner.as_octets(), public))
+    match read_curve_private_key(private) {
+        Ok(key) => Ok((key, public)),
+        Err(e) => Err(KeyFormatError::Asn1(e).into()),
+    }
+}
+
+/// Writes the encoding [`decode_curve`] reads, of a 32-byte seed or scalar:
+/// v2 if there is a public key, else v1. Returns the used prefix of `output`.
+pub(crate) fn encode_curve<'a>(
+    key: &[u8],
+    public: Option<&[u8]>,
+    oid: &asn1::ObjectId,
+    output: &'a mut [u8],
+) -> Result<&'a mut [u8], Error> {
+    let mut wrapped = [0u8; 34];
+    match der::write_octet_string(&mut wrapped, 0, key) {
+        Ok(34) => Key::construct(&wrapped, public, oid.clone(), None).encode(output),
+        _ => Err(Error::WrongLength),
+    }
+}
+
+fn read_curve_private_key(private: &[u8]) -> Result<&[u8], asn1::Error> {
+    let (key, rest) = der::read_octet_string(private)?;
+    der::end(rest)?;
+    Ok(key)
+}
+
+/// Skips any `attributes`.
+fn skip_attributes(input: &[u8]) -> Result<&[u8], asn1::Error> {
+    if let Some(&tag) = input.first()
+        && tag == ATTRIBUTES
+    {
+        let (_, rest) = der::read_tlv(ATTRIBUTES, input)?;
+        return Ok(rest);
+    }
+    Ok(input)
+}
+
+/// Reads the `publicKey` that ends a document, if there is one.
+fn read_public_key(input: &[u8]) -> Result<Option<&[u8]>, asn1::Error> {
+    match input.first() {
+        None => return Ok(None),
+        Some(&tag) => {
+            if tag != PUBLIC_KEY {
+                return Err(asn1::Error::UnexpectedTrailingData);
+            }
+        }
+    }
+    let (key, rest) = der::read_bit_string(PUBLIC_KEY, input)?;
+    der::end(rest)?;
+    Ok(Some(key))
+}
+
+fn read(der: &[u8]) -> Result<Key<'_>, asn1::Error> {
+    let (body, after) = der::read_seq(der)?;
+    let (v2, rest) = der::read_version(body)?;
+    let (algorithm, rest) = der::read_algorithm(rest)?;
+    let (private_key, rest) = der::read_octet_string(rest)?;
+    let rest = skip_attributes(rest)?;
+    let public_key = read_public_key(rest)?;
+    der::end(after)?;
+    Ok(Key {
+        v2,
+        algorithm,
+        private_key,
+        public_key,
+    })
 }
 
 impl<'a> Key<'a> {
+    /// Decodes a document of any algorithm, checking only its syntax.
+    pub(crate) fn parse(der: &'a [u8]) -> Result<Self, Error> {
+        match read(der) {
+            Ok(key) => Ok(key),
+            Err(e) => Err(KeyFormatError::Asn1(e).into()),
+        }
+    }
+
     /// Helper for decoding PKCS#8 key encodings.
     ///
     /// This decodes the given slice as a whole `OneAsymmetricKey`, and then:
@@ -38,23 +124,23 @@ impl<'a> Key<'a> {
         algorithms: &[&asn1::ObjectId],
         parameters: Option<asn1::Any<'_>>,
     ) -> Result<Self, Error> {
-        let mut oak: pkix::OneAsymmetricKey<'_> = asn1::decode_key(slice)?;
+        let mut key = Self::parse(slice)?;
 
-        if oak.version == pkix::Pkcs8Version::Pkcs8v1 && oak.publicKey.0.is_some() {
+        if !key.v2 && key.public_key.is_some() {
             return Err(KeyFormatError::UnsupportedPkcs8Version.into());
         }
 
-        if !oak.privateKeyAlgorithm.algorithm.is_one_of(algorithms) {
+        if !key.algorithm.oid.is_one_of(algorithms) {
             return Err(KeyFormatError::MismatchedPkcs8Algorithm.into());
         }
 
-        let (found, same) = asn1::same_any(oak.privateKeyAlgorithm.parameters, parameters);
-        oak.privateKeyAlgorithm.parameters = found;
+        let (found, same) = asn1::same_any(key.algorithm.parameters, parameters);
+        key.algorithm.parameters = found;
         if !same {
             return Err(KeyFormatError::MismatchedPkcs8Parameters.into());
         }
 
-        Ok(Self(oak))
+        Ok(key)
     }
 
     /// Construct a PKCS#8 key encoding.
@@ -68,31 +154,51 @@ impl<'a> Key<'a> {
         algorithm: asn1::ObjectId,
         parameters: Option<asn1::Any<'a>>,
     ) -> Self {
-        let (public, version) = match public_key_encoding {
-            Some(pub_key) => (
-                asn1::Context::from(asn1::BitString::new(pub_key)),
-                pkix::Pkcs8Version::Pkcs8v2,
-            ),
-            None => (asn1::Context::absent(), pkix::Pkcs8Version::Pkcs8v1),
-        };
-
-        Self(pkix::OneAsymmetricKey {
-            version,
-            privateKeyAlgorithm: pkix::AlgorithmIdentifier {
-                algorithm,
+        Self {
+            v2: public_key_encoding.is_some(),
+            algorithm: Algorithm {
+                oid: algorithm,
                 parameters,
             },
-            privateKey: asn1::OctetString::new(private_key_encoding),
-            attributes: asn1::Context::absent(),
-            publicKey: public,
-        })
+            private_key: private_key_encoding,
+            public_key: public_key_encoding,
+        }
     }
 
     /// Writes the encoding into `output`, returning the used prefix.
-    pub(crate) fn encode<'b>(&self, output: &'b mut [u8]) -> Result<&'b mut [u8], Error> {
-        let len = self.0.encode(output, 0).map_err(|_| Error::WrongLength)?;
+    pub(crate) fn encode(self, output: &mut [u8]) -> Result<&mut [u8], Error> {
+        match self.write(output) {
+            // A `match`, since Aeneas's `ok_or` carries no mutable borrow.
+            Ok(len) => match output.get_mut(..len) {
+                Some(used) => Ok(used),
+                None => Err(Error::WrongLength),
+            },
+            Err(_) => Err(Error::WrongLength),
+        }
+    }
 
-        output.get_mut(..len).ok_or(Error::WrongLength)
+    /// Writes the encoding, without `attributes`, which rind never has.
+    ///
+    /// By value, as Aeneas cannot match on `public_key` through a borrow.
+    fn write(self, out: &mut [u8]) -> Result<usize, asn1::Error> {
+        let public_len = match self.public_key {
+            None => 0,
+            Some(key) => der::bit_string_len(key.len()),
+        };
+        let (algorithm, body_len) = der::algorithm_body_len(self.algorithm);
+        // The version's three bytes, then the rest.
+        let len = 3usize
+            .saturating_add(asn1::encoded_length_for(body_len))
+            .saturating_add(asn1::encoded_length_for(self.private_key.len()))
+            .saturating_add(public_len);
+        let pos = der::write_seq(out, 0, len)?;
+        let pos = der::write_tlv(out, pos, Tag::INTEGER, &[u8::from(self.v2)])?;
+        let pos = der::write_algorithm(out, pos, algorithm, body_len)?;
+        let pos = der::write_octet_string(out, pos, self.private_key)?;
+        match self.public_key {
+            None => Ok(pos),
+            Some(key) => der::write_bit_string(out, pos, PUBLIC_KEY, key),
+        }
     }
 
     /// Returns the `privateKey` body of a document without a public key.
@@ -100,160 +206,18 @@ impl<'a> Key<'a> {
     /// For key types whose v2 public key the caller does not check, which
     /// aws-lc-rs refuses for ECDSA and RSA.
     pub(crate) fn v1_private_key(&self) -> Result<&'a [u8], Error> {
-        // The field rather than `public_key`, whose borrow of what `self`
-        // borrows Aeneas cannot translate, so `proofs/` can prove key
-        // loading.
-        match self.0.publicKey.0 {
+        match self.public_key {
             Some(_) => Err(KeyFormatError::UnsupportedPkcs8Version.into()),
-            None => Ok(self.private_key()),
+            None => Ok(self.private_key),
         }
     }
 
-    /// Returns the slice that covers the `privateKey` `OCTET STRING` body.
-    ///
-    /// This can be decoded by the caller as the correct asn1 type.
-    pub(crate) fn private_key(&self) -> &'a [u8] {
-        self.0.privateKey.as_octets()
-    }
-
-    /// Returns the slice that covers the `publicKey` `BIT STRING` body.
-    ///
-    /// This can be decoded by the caller as the correct asn1 type (or
-    /// used raw, depending on the type)
-    #[cfg(test)]
-    pub(crate) fn public_key(&self) -> Option<&'a [u8]> {
-        self.0.publicKey.0.as_ref().map(|x| x.as_octets())
-    }
-
-    /// The two key fields by value, so Aeneas need not translate the nested
-    /// borrow in `public_key`.
+    /// The bodies of the `privateKey` `OCTET STRING` and of any `publicKey`
+    /// `BIT STRING`, which the caller decodes as the algorithm's own types.
     pub(crate) fn into_parts(self) -> (&'a [u8], Option<&'a [u8]>) {
-        let private = self.0.privateKey.as_octets();
-        match &self.0.publicKey.0 {
-            Some(key) => (private, Some(key.as_octets())),
-            None => (private, None),
-        }
+        (self.private_key, self.public_key)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::high::asn1::oid;
-
-    #[test]
-    fn construct_ed25519() {
-        let private_key = &[
-            0x04, 0x20, 0xe9, 0x7e, 0x54, 0xef, 0x0c, 0xd2, 0x04, 0x78, 0xd2, 0x9e, 0x1f, 0x0e,
-            0x16, 0xf0, 0x7d, 0x95, 0x8d, 0x2b, 0xce, 0xc8, 0xed, 0xb0, 0x3c, 0x28, 0xcc, 0xa5,
-            0xac, 0x10, 0x35, 0x80, 0x0c, 0x3f,
-        ][..];
-        let public_key = &[
-            0xde, 0x4e, 0x8b, 0xdc, 0xbc, 0xef, 0x5e, 0x9f, 0xff, 0x0b, 0xa1, 0x19, 0x89, 0xfe,
-            0xc6, 0x92, 0x82, 0xba, 0xe7, 0x4f, 0xb1, 0x6a, 0xd9, 0x96, 0xac, 0xbd, 0xdd, 0xcc,
-            0x07, 0x55, 0xbc, 0x09,
-        ][..];
-        let k = Key::construct(private_key, Some(public_key), oid::id_ed25519.clone(), None);
-        assert_eq!(k.private_key(), private_key);
-        assert_eq!(k.public_key(), Some(public_key));
-
-        let bytes = include_bytes!("asn1/testdata/ed25519-p8v2.bin");
-        let mut buffer = vec![0; bytes.len()];
-        let buffer = k.encode(&mut buffer).unwrap();
-        assert_eq!(buffer, bytes);
-
-        let decoded = Key::decode(bytes, &[&oid::id_ed25519], None).unwrap();
-        assert_eq!(decoded.private_key(), private_key);
-        assert_eq!(decoded.public_key(), Some(public_key));
-    }
-
-    /// An Ed25519 PKCS#8 document of `version` whose fields after the
-    /// private key are `tail`, from RFC 8410's example key.
-    fn ed25519_with(version: u8, tail: &[&[u8]]) -> Vec<u8> {
-        let mut body = hex::decode(
-            "020100300506032b657004220420d4ee72dbf913584ad5b6d8f1f769f8ad3afe7c28cbf1d4fbe097a88f44755842",
-        )
-        .unwrap();
-        body[2] = version;
-        body.extend(tail.concat());
-        [&[0x30, body.len() as u8][..], &body].concat()
-    }
-
-    #[test]
-    fn skips_attributes() {
-        const ATTRIBUTE: &[u8] = &[0xa0, 0x03, 0xff, 0xff, 0xff];
-        const RFC_ATTRIBUTE: &str =
-            "a01f301d060a2a864886f70d01090914310f0c0d437572646c6520436861697273";
-        let public_key =
-            hex::decode("19bf44096984cdfe8541bac167dc3b96c85086aa30b6b6cb0c5c38ad703166e1")
-                .unwrap();
-        let public_key_field = [&[0x81, 0x21, 0x00][..], &public_key].concat();
-
-        // Skipped, not interpreted: the contents need not be valid DER.
-        for (version, tail) in [
-            (0, vec![&[0xa0, 0x00][..]]),
-            (0, vec![ATTRIBUTE]),
-            (
-                1,
-                vec![&hex::decode(RFC_ATTRIBUTE).unwrap(), &public_key_field],
-            ),
-        ] {
-            let bytes = ed25519_with(version, &tail);
-            let k = Key::decode(&bytes, &[&oid::id_ed25519], None).unwrap();
-            assert_eq!(k.private_key().len(), 34);
-            assert_eq!(k.public_key(), (version == 1).then_some(&public_key[..]));
-        }
-
-        use asn1::Error::*;
-        for (version, tail, error) in [
-            (0, vec![&[0xa0, 0x04, 0x30, 0x00][..]], UnexpectedEof),
-            (0, vec![&[0xa0, 0x81, 0x01, 0x00]], NonCanonicalEncoding),
-            (0, vec![&[0x80, 0x00]], UnexpectedTrailingData),
-            (0, vec![&[0xa2, 0x00]], UnexpectedTrailingData),
-            (0, vec![ATTRIBUTE, &[0x05, 0x00]], UnexpectedTrailingData),
-            (0, vec![ATTRIBUTE, ATTRIBUTE], UnexpectedTrailingData),
-            (
-                1,
-                vec![&public_key_field, ATTRIBUTE],
-                UnexpectedTrailingData,
-            ),
-        ] {
-            assert_eq!(
-                Some(KeyFormatError::Asn1(error).into()),
-                Key::decode(&ed25519_with(version, &tail), &[&oid::id_ed25519], None).err(),
-                "{tail:02x?}",
-            );
-        }
-    }
-
-    #[test]
-    fn v2_without_public_key() {
-        const ATTRIBUTE: &[u8] = &[0xa0, 0x03, 0xff, 0xff, 0xff];
-        for tail in [vec![], vec![ATTRIBUTE]] {
-            let bytes = ed25519_with(1, &tail);
-            let k = Key::decode(&bytes, &[&oid::id_ed25519], None).unwrap();
-            assert_eq!(k.private_key().len(), 34);
-            assert_eq!(k.public_key(), None);
-        }
-    }
-
-    #[test]
-    fn rejects_unknown_version() {
-        let mut bytes = include_bytes!("asn1/testdata/ed25519-p8v2.bin").to_vec();
-        bytes[4] = 0x03;
-        assert_eq!(
-            Some(KeyFormatError::Asn1(asn1::Error::UnhandledEnumValue).into()),
-            Key::decode(&bytes, &[&oid::id_ed25519], None).err(),
-        );
-    }
-
-    #[test]
-    fn rejects_wrong_version_for_public_key() {
-        let mut bytes = include_bytes!("asn1/testdata/ed25519-p8v2.bin").to_vec();
-        bytes[4] = 0x00;
-        assert_eq!(
-            Some(KeyFormatError::UnsupportedPkcs8Version.into()),
-            Key::decode(&bytes, &[&oid::id_ed25519], None).err(),
-        );
-    }
-}
+mod test;

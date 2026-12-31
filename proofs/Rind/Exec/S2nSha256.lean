@@ -8,7 +8,7 @@ The block wrapper comes from `x86/proofs/utils/sha256_spec.ml` in
 https://github.com/awslabs/s2n-bignum/pull/415 at
 `79120e64ed55e37c9652565ff272b7ef17f76738` in rind's fork. It uses the round
 functions from upstream `arm/proofs/sha256.ml` at
-`aa59eba476b9f08fd1f09b6db5ede656f2f48eb0`. HOL Light's `EL n l` is `l[n]!`,
+`8426974d94b1d64539658dffcba70ae8eca135f0`. HOL Light's `EL n l` is `l[n]!`,
 `word_ror` is `rotateRight`, `word_ushr` is `>>>`, and `word_add` is `+`,
 grouped as in HOL Light.
 

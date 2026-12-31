@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Rfc8439
 public import Rind.VgChaCha20Poly1305
 public import Rind.Bytes
 public import Mathlib.Tactic

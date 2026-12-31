@@ -1,7 +1,9 @@
 // Every page the site has. Each gets a Markdown twin at its path with `.md`, a
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
+import { ledgerPages } from "./ledger";
 import { rigor } from "./rigor";
+import { foundationsPage, foundationGroupsMarkdown, groupFoundations, leanFence } from "./foundations";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
 import * as how from "./how";
@@ -79,43 +81,43 @@ export const verifiedPage: Page = {
 
 // Render the same audit in Astro and in the standalone Markdown twin.
 export function auditMarkdown(a: verified.Audit, checked = verified.replay): string {
-	const stale = warning(checked);
-	const lines = `${a.reviewed_loc} lines of human-reviewed Lean`;
-	const lean = (text: string) => {
-		const fence = "`".repeat(Math.max(3, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length + 1)));
-		return `${fence}lean\n${text}\n${fence}`;
-	};
+	const banner = warning(checked);
+	const groups = groupFoundations(a.foundations);
+	const awaiting = a.awaiting && (a.total_count === 0 || a.signed_count < a.total_count);
+	const statusLine = awaiting
+		? (a.total_count > 0
+			? `**Awaiting the maintainer’s signature.** ${a.signed_count} of ${a.total_count} foundations signed (${a.reviewed_loc} of ${a.total_loc} LOC).`
+			: `**Awaiting the maintainer’s signature.** ${a.reviewed_loc} lines of human-reviewed Lean recorded so far. Unsigned foundations remain in this proof.`)
+		: `**${a.reviewed_loc} lines of human-reviewed Lean** across ${a.signed_count} signed foundations.`;
 	return [
 		`# ${a.title}`,
-		a.awaiting ? `**Awaiting the maintainer’s signature.** ${lines} recorded so far. Unsigned foundations remain in this proof.` : `**${lines}** in the signed foundations.`,
-		...(stale ? [stale] : []),
+		...(banner ? [banner] : []),
+		statusLine,
 		a.claim,
-		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified.toml) describes ${a.scope}.`,
+		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified/) describes ${a.scope}.`,
 		"## Replay",
 		a.replay ? `The last full replay [passed on ${a.replay.date}](${a.replay.url}) at \`${a.replay.commit}\`.` : "This build has no record of a passing full replay.",
 		a.hol_light === "not used" ? "This proof uses no HOL Light axioms." :
 			`[HOL Light replay records](${repoUrl}/blob/main/benchmarks/hol-replays.json) match the checked-out proofs and axioms. The full replay includes HOL Light.`,
 		"## Target theorem statements",
 		...(a.slug === "x25519-aarch64" ? [
-			"On aarch64, the option \`o\` records a CPU check. Whatever its value, [the target definitions](" + repoUrl + "/blob/main/proofs/Rind/Aarch64/S2nCurve25519.lean) use RFC 7748 X25519 and the base point 9.",
+			"On aarch64, the option `o` records a CPU check. Whatever its value, [the target definitions](" + repoUrl + "/blob/main/proofs/Rind/Aarch64/S2nCurve25519.lean) use RFC 7748 X25519 and the base point 9.",
 		] : []),
 		...a.theorems.flatMap((t) => [
 			`### \`${t.name}\``,
-			`[Target axiom check](${t.link}) · [${t.template ? "Shared template" : "Source"}](${t.source}) ${t.template ? "copied to" : "in"} \`${t.module}\``,
-			lean(t.statement),
+			`[Kernel replay verdict](${t.link}) · [${t.template ? "Shared template" : "Source"}](${t.source}) ${t.template ? "copied to" : "in"} \`${t.module}\``,
+			leanFence(t.statement),
 		]),
-		"## Human-reviewed foundations",
-		...(a.foundations.length ? a.foundations.flatMap((f) => [
-			`### \`${f.module}:${f.declaration}\``,
-			`${f.category} · ${f.lines} LOC including dependencies · reviewed by **${f.reviewer}** on ${f.date}`,
-			`SHA-256 \`${f.sha256}\``,
-			f.justification,
-			...(f.upstream ? [`Upstream pin · ${f.upstream}`] : []),
-			lean(f.source),
-		]) : ["No signed declarations are recorded for this proof."]),
+		"## Rind foundations",
+		...(groups.length
+			? [
+				`${a.total_count} distinct ${a.total_count === 1 ? "declaration" : "declarations"} (${a.signed_count} signed, ${a.total_count - a.signed_count} awaiting signature, ${a.total_loc} LOC). Grouped by category with axioms first.`,
+				...foundationGroupsMarkdown(groups, 3, false),
+			]
+			: ["No Rind-authored declarations are recorded for this proof."]),
 		"## Upstream foundations",
 		a.upstream.map((f) => `- [${f.name}](${f.link}) · ${f.owner} · \`${f.revision}\` pinned in \`${f.pin}\``).join("\n"),
-		"[All verified operations](/verified) · [What Rind assumes](/rigor#foundations)",
+		"[All foundations](/foundations) · [All verified operations](/verified) · [What Rind assumes](/rigor#foundations)",
 		"",
 	].join("\n\n");
 }
@@ -136,7 +138,7 @@ export const cookbook: Page = {
 	),
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, ...auditPages, rigor, sideChannels, ...fromPages, cookbook];
+export const pages: Page[] = [home, benchmarks, verifiedPage, foundationsPage, ...auditPages, rigor, ...ledgerPages, sideChannels, ...fromPages, cookbook];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

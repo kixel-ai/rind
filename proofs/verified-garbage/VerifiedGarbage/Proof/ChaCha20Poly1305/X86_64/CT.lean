@@ -45,8 +45,6 @@ import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Framework.X86_64.Frame
 import VerifiedGarbage.Proof.Framework.X86_64.CallSp
 public import VerifiedGarbage.Proof.Framework.X86_64.TaintMx
-import VerifiedGarbage.Proof.Mcdt.X86_64.Op
-meta import VerifiedGarbage.Proof.Mcdt.X86_64.Op
 public import VerifiedGarbage.Proof.Framework.TaintOps
 meta import VerifiedGarbage.Proof.Framework.TaintOps
 import VerifiedGarbage.Proof.Framework.X86_64.Abi
@@ -243,13 +241,12 @@ theorem scalar_call : WP isa (.call "vg_poly1305_blocks" Impl.Poly1305.X86_64.bl
     rwa [bytesAt_frame (callEntry_frame s) (by simpa using (hsp.sub_left (below8_24' _)).symm)
       (by lit_omega)] at h
 
-/-- A call of an implementation of `vg_poly1305_blocks` with its own call of
-`vg_mcdt_enter`, whose frame and calls use 16 bytes of stack below its return
-address. -/
-theorem mcdt_call {name : String} {c : Prog isa}
+/-- A call of an implementation of `vg_poly1305_blocks` that calls the scalar
+one, which uses 8 bytes of stack below its return address. -/
+theorem vector_call {name : String} {c : Prog isa}
     (hok : ∀ s, (Proof.Poly1305.blocksStack 16).pre s →
       ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ (Proof.Poly1305.blocksStack 16).post s s')
-    (hsS : SpSafe c) (hd : c.x86_64Depth = 16) (hdi : ∀ i ∈ instrs c, Taint.clobbers i .rdi = false) :
+    (hsS : SpSafe c) (hd : c.x86_64Depth = 8) (hdi : ∀ i ∈ instrs c, Taint.clobbers i .rdi = false) :
     WP isa (.call name c) s (BlocksPost s P p n) := by
   obtain hn' : (BitVec.ofNat 64 n).toNat = n := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by lit_omega)
@@ -265,7 +262,11 @@ theorem mcdt_call {name : String} {c : Prog isa}
     rw [show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl, toNat_sub_ofNat (by lit_omega)]; lit_omega
   · intro s' hrd hwr hcs hf hkeep ⟨s₂, hm₂, _, hpost⟩ hmx
     rw [hd] at hf
-    refine ⟨hrd, hwr, hcs, hf, by rw [hkeep .rdi hdi, hrdi], fun key msg hr => ?_, hmx⟩
+    refine ⟨hrd, hwr, hcs, hf.sub fun r hr => ?_, by rw [hkeep .rdi hdi, hrdi], fun key msg hr => ?_, hmx⟩
+    · simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · exact ⟨_, by simp, fun _ h => h⟩
+      · exact ⟨below (s.gpr .rsp) 24, by simp, below_sub (by lit_omega) (by lit_omega)⟩
     simp only [Proof.Poly1305.blocksStack, Proof.Poly1305.blocksX86_64, State.withRegions_gpr,
       State.withRegions_mem, callEntry_gpr' s (by decide : Reg.rdi ≠ .rsp),
       callEntry_gpr' s (by decide : Reg.rsi ≠ .rsp), callEntry_gpr' s (by decide : Reg.rdx ≠ .rsp), hrdi, hrsi, hrdx,
@@ -278,11 +279,11 @@ theorem mcdt_call {name : String} {c : Prog isa}
 theorem blocks_call (b : Impl.Poly1305.X86_64.Blocks) : WP isa (.call b.name b.code) s (BlocksPost s P p n) := by
   cases b
   · exact scalar_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw
-  · exact mcdt_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Avx2.blocksAvx2_ok
+  · exact vector_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Avx2.blocksAvx2_ok
       (SpSafe.of_all (Code.all_of_spTest (by lit_decide))) (by lit_decide) avx2_di
-  · exact mcdt_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Avx512.blocksAvx512_ok
+  · exact vector_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Avx512.blocksAvx512_ok
       (SpSafe.of_all (Code.all_of_spTest (by lit_decide))) (by lit_decide) avx512_di
-  · exact mcdt_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Ifma.blocksIfma_ok
+  · exact vector_call hrdi hrsi hrdx hn hdj hwrap hsP hsp hc hw hS Proof.Poly1305.X86_64.Ifma.blocksIfma_ok
       (SpSafe.of_all (Code.all_of_spTest (by lit_decide))) (by lit_decide) ifma_di
 
 end
@@ -5551,31 +5552,31 @@ open Impl.Poly1305.X86_64.Blocks
 taint_summary_ops blocksBigS : taintMx (τB true true) (.call scalar.name scalar.code)
 taint_summary_ops blocksSmallS : taintMx (τB true false) (.call scalar.name scalar.code)
 taint_summary_ops blocksBigAvx2S : taintMx (τB true true) (.call avx2.name avx2.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigS
+  using blocksBigS
 taint_summary_ops blocksSmallAvx2S : taintMx (τB true false) (.call avx2.name avx2.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallS
+  using blocksSmallS
 taint_summary_ops blocksBigAvx512S : taintMx (τB true true) (.call avx512.name avx512.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigS
+  using blocksBigS
 taint_summary_ops blocksSmallAvx512S : taintMx (τB true false) (.call avx512.name avx512.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallS
+  using blocksSmallS
 taint_summary_ops blocksBigIfmaS : taintMx (τB true true) (.call ifma.name ifma.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigS
+  using blocksBigS
 taint_summary_ops blocksSmallIfmaS : taintMx (τB true false) (.call ifma.name ifma.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallS
+  using blocksSmallS
 taint_summary_ops blocksBigO : taintMx (τB false true) (.call scalar.name scalar.code)
 taint_summary_ops blocksSmallO : taintMx (τB false false) (.call scalar.name scalar.code)
 taint_summary_ops blocksBigAvx2O : taintMx (τB false true) (.call avx2.name avx2.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigO
+  using blocksBigO
 taint_summary_ops blocksSmallAvx2O : taintMx (τB false false) (.call avx2.name avx2.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallO
+  using blocksSmallO
 taint_summary_ops blocksBigAvx512O : taintMx (τB false true) (.call avx512.name avx512.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigO
+  using blocksBigO
 taint_summary_ops blocksSmallAvx512O : taintMx (τB false false) (.call avx512.name avx512.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallO
+  using blocksSmallO
 taint_summary_ops blocksBigIfmaO : taintMx (τB false true) (.call ifma.name ifma.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksBigO
+  using blocksBigO
 taint_summary_ops blocksSmallIfmaO : taintMx (τB false false) (.call ifma.name ifma.code)
-  using Mcdt.X86_64.enterOpMx_ok blocksSmallO
+  using blocksSmallO
 end
 
 taint_summary_ops finalizeSumS : taintMx (τB true false)

@@ -10,7 +10,7 @@ set_option linter.dupNamespace false
 # The portable AES keys
 
 `low::portable::aes`'s keys, which hold the bitsliced round keys, and `low::portable::aes_ctr` over
-them. `admin/prove` copies this module for the MCUs and for armv7, whose CPUs without NEON run it.
+them. `admin/prove` copies this module for the MCUs.
 -/
 
 namespace rind.portable

@@ -6,8 +6,10 @@
 //! otherwise.
 //!
 //! VG proves its routine in Lean against its contract `compressAArch64`, and
-//! `proofs/Rind/Aarch64/VgCallSail.lean` carries the proof to Arm's Sail model
-//! of the instructions. aws-lc-verification's NSym proof covers the scalar
+//! `proofs/Rind/Aarch64/VgCallSail.lean` carries the proof to ArmPilot,
+//! rind's unaudited AArch64 model.
+//!
+//! aws-lc-verification's NSym proof covers the scalar
 //! Linux routine with eight-byte-aligned state and input, which
 //! `compress_nohw` passes it, copying input that is not aligned a block at a
 //! time. `admin/prove-bytes` checks rind's Linux bytes.
@@ -90,6 +92,10 @@ unsafe extern "C" fn compress_vg(
 /// # Safety
 ///
 /// `blocks` must hold at least one whole block.
+#[expect(
+    clippy::unwrap_used,
+    reason = "each split's first part is 128 bytes, as a block is"
+)]
 unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
     if let Some(aligned) = Aligned::new(blocks) {
         // SAFETY: `blocks` holds at least one whole block.
@@ -97,8 +103,9 @@ unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
         return;
     }
     let mut rest = blocks;
-    while let Some((block, tail)) = rest.split_first_chunk::<128>() {
-        let block = Block::new(*block);
+    while rest.len() >= 128 {
+        let (block, tail) = rest.split_at(128);
+        let block = Block::new(block.try_into().unwrap());
         // SAFETY: `block` is one whole block.
         unsafe { compress_aligned(state, block.aligned()) };
         rest = tail;

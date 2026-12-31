@@ -566,7 +566,6 @@ function, does. -/
 def Compresses {n : Usize} (compress : List (BitVec 32) → List Byte → List (BitVec 32))
     (f : Std.Array U32 n → Slice U8 → Result (Std.Array U32 n)) : Prop :=
   ∀ h (b : Slice U8), b.length % 64 = 0 →
-    -- armv7: b.length < 2 ^ 32 →
     f h b ⦃ h' => words h'.val = (rind.spec.blocks 64 (bv b.val)).foldl compress (words h.val) ⦄
 
 /-- Hash value `h` has absorbed `p`, whole blocks from `h0` by `compress`. -/

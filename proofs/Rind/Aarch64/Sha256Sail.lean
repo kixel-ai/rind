@@ -5,7 +5,7 @@ public import Rind.Aarch64.Sha256HwAsm
 public import Rind.Aarch64.Sha256ScalarAsm
 @[expose] public section
 
-/-! # SHA-256's block functions on Arm's Sail model, from the loaded words through RET
+/-! # SHA-256's block functions on ArmPilot, from the loaded words through RET
 
 The state, block and stack addresses, the block count and K256's address are
 public. The hash values and every block are secret, so no fetched PC or data

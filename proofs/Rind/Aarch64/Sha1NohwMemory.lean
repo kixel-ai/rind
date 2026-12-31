@@ -5,7 +5,7 @@ public import ArmPilot.Scalar
 @[expose] public section
 
 /-!
-Sail effects of the scalar SHA-1 routine's transfers, frame and counter
+ArmPilot effects of the scalar SHA-1 routine's transfers, frame and counter
 instructions. Each immediate stays symbolic here; the callers fix the
 encoded displacement once (`bv_decide`), as `ArmPilot.Pair` does.
 -/

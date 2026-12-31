@@ -1,7 +1,12 @@
 module
 public import Rind.Aarch64.Generated.VgRsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import Rind.Aarch64.Abi.VgRsa
+
+
+-- quote: rind/src/low/aarch64/rsa_vg.rs|const MAX_WORDS:
+-- quote: rind/src/low/aarch64/rsa_vg.rs|    pub(crate) fn precompute(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.aarch64.rsa
 

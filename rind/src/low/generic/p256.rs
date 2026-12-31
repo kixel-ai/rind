@@ -548,12 +548,12 @@ fn fe_from_mont(x: &Fe) -> [Limb; LIMBS] {
 fn nonzero(x: &Fe) -> u8 {
     let mut any = 0;
     fp::fiat_p256_nonzero(&mut any, &x.0);
-    opaque(((any | opaque(any.wrapping_neg())) >> (Limb::BITS - 1)) as u8)
+    opaque(((any | opaque(Limb::wrapping_sub(0, any))) >> (Limb::BITS - 1)) as u8)
 }
 
 /// 1 if `x` is nonzero, else 0.
 fn nonzero_u8(x: u8) -> u8 {
-    opaque((x | opaque(x.wrapping_neg())) >> 7)
+    opaque((x | opaque(0u8.wrapping_sub(x))) >> 7)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -574,7 +574,7 @@ fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
 fn select_u8(flag: u8, if_zero: u8, if_nonzero: u8) -> u8 {
-    let mask = flag.wrapping_neg();
+    let mask = 0u8.wrapping_sub(flag);
     (if_nonzero & mask) | (if_zero & !mask)
 }
 

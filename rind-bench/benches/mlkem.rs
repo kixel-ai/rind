@@ -252,7 +252,7 @@ macro_rules! encaps_rows {
         fn rind(encaps: &Dit<rind::kem::EncapsulationKey<rind::kem::$set>>) {
             use rind::kem::*;
             let encaps = EncapsulationKey::<$set>::new(encaps.as_ref()).unwrap();
-            black_box(encaps.encapsulate().unwrap());
+            drop(black_box(encaps.encapsulate().unwrap()));
         }
     };
 }
@@ -313,7 +313,7 @@ macro_rules! decaps_rows {
             use rind::kem::*;
             let (decaps, ciphertext) = &**pair;
             let ciphertext = Ciphertext::<$set>::new(ciphertext.as_ref()).unwrap();
-            black_box(decaps.decapsulate(&ciphertext));
+            black_box(decaps.decapsulate(&ciphertext).as_ref());
         }
     };
 }
@@ -639,7 +639,8 @@ mod mlkem768_combined {
         let encaps_encoded = encaps.to_bytes();
         let encaps = EncapsulationKey::new(&encaps_encoded).unwrap();
         let (ciphertext, _secret) = encaps.encapsulate();
-        black_box(decaps.decapsulate(&ciphertext));
+        let secret = decaps.decapsulate(&ciphertext);
+        black_box::<&[u8]>(secret.as_ref());
     }
 
     #[bench(setup = dit)]
@@ -650,7 +651,8 @@ mod mlkem768_combined {
         let encaps = EncapsulationKey::<MlKem768>::new(encaps_encoded.as_ref()).unwrap();
         let (ciphertext, _secret) = encaps.encapsulate().unwrap();
         let ciphertext = Ciphertext::<MlKem768>::new(ciphertext.as_ref()).unwrap();
-        black_box(decaps.decapsulate(&ciphertext));
+        let secret = decaps.decapsulate(&ciphertext);
+        black_box::<&[u8]>(secret.as_ref());
     }
 
     #[bench(setup = vg_checked)]

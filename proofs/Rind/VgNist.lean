@@ -16,7 +16,7 @@ own transcription of SEC 1 and FIPS 186-5 (`VG.Spec.Weierstrass`,
 `VG.Spec.EcKey`, and `VG.Spec.Ecdsa`), which `admin/import-vg-models`
 vendors. This proves that, for a VG curve that `Matches` one of rind's NIST
 curves, they are what rind's theorems state over HOL Light's
-(`Rind/Spec.lean`): VG's points, read as `ofVg`, add as `nist.add` and
+(`Rind/Spec/Nist.lean`): VG's points, read as `ofVg`, add as `nist.add` and
 multiply as `nist.pow`, through Mathlib's group of points (`Rind.NistGroup`);
 its key validation is `nist.OnCurve`; its octet strings are `beNat`'s; and
 its ECDSA verification is `nist.ecdsaVerifies`. `Rind/VgP256.lean` and
@@ -32,7 +32,7 @@ theorem pow_sub_two_eq_inv {q : Nat} [Fact q.Prime] (hq : 2 < q) (a : ZMod q) : 
   · apply eq_inv_of_mul_eq_one_left
     rw [← pow_succ, show q - 2 + 1 = q - 1 by omega, ZMod.pow_card_sub_one_eq_one ha]
 
-/-- A point of VG's spec as `Rind/Spec.lean` writes it. -/
+/-- A point of VG's spec as `Rind/Spec/Nist.lean` writes it. -/
 def ofVg {C : Curve} : Point C → nist.Point
   | .infinity => none
   | .affine x y => some (x.val, y.val)
@@ -279,12 +279,6 @@ theorem ofVg_mul_pow [Fact p.Prime] [Fact (3 < p)] {P : Point C} (hP : nist.OnCu
   obtain ⟨X, hX⟩ := exists_fromM hM _ hP
   rw [ofVg_mul hM hX.symm, ← hX]
   exact (nist.pow_fromM X k).symm
-
-/-- rind's multiples of a point on the curve are on it. -/
-theorem pow_onCurve [Fact p.Prime] [Fact (3 < p)] (P : nist.Point) (hP : nist.OnCurve p b P) (k : Nat) : nist.OnCurve p b (nist.pow p P k) := by
-  obtain ⟨X, hX⟩ := exists_fromM hM _ hP
-  rw [← hX, nist.pow_fromM]
-  exact nist.onCurve_fromM _
 
 theorem g_onCurve : nist.OnCurve p b (ofVg (G C)) := hM.g_eq ▸ hM.g_on
 

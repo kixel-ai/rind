@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.MlDsa
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.MlDsa
 @[expose] public section

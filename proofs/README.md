@@ -22,23 +22,17 @@ blocks publication of the affected release. A PR runs `just prove lean --changed
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](docs/release-rust.md#release-rust).
-The weekly `admin/prove external-kernels` checks Rind roots with nanoda,
-excluding the VG registration audits and their importers. Vendored modules
-and ArmPilot are never roots. Exports include dependencies of the selected roots.
-The same job checks each export whose axioms are a subset of `propext`,
-`Classical.choice` and `Quot.sound` with [con-leche](https://github.com/leanprover/con-leche)
-in verified mode. This includes axiom-free exports. Each must pass both kernels.
-The audit and nanoda still check every export containing a reviewed pin or
-a `bv_decide` certificate. Eligibility is per batch, including extra roots
-and batches split after a resource limit. Proof marks are unchanged.
-See the [external kernel evaluation](../admin/kernel-bench/README.md) for the
-fixture and root-group results for con-leche and lean4lean.
 
-For a branch, run `RIND_PROVE_BUDGET_MINUTES=650 just prove external-kernels`
-on Linux. The weekly job runs on `public-async-arm64` on main. A hosted branch
-dispatch has only 16 GB, while nanoda has peaked at 19.06 GiB, on proofs
-since deleted. The local four-hour default can also stop the run early. The budget
-above leaves time for setup within `just prove`'s twelve hours.
+## Lean builds and caches
+
+In the `prove` shell, `RIND_SLEAN_BIN` points to the pinned slean release.
+`admin/prove lean` uses it only to elaborate `Rind` and `RindGenerated` into
+`.lake/slean/.lake/build`, with `SLEAN_CDN=0` and `SLEAN_PACK=0`. Stock Lake
+builds Mathlib, Aeneas, Kraken, the local dependencies and the imports of every
+checker. It also runs the `#guard` tests. A shared module has one stock build
+for both checker execution and [replay](docs/trust-base.md). Plain
+`lake env lean` sees the stock build in `.lake/build`. To inspect the exact
+modules in the last proof build, use `lake -f .lake/replay.toml env lean`.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so
@@ -54,6 +48,17 @@ in `proofs/` empties it at any time, since each checkout keeps its own links
 and its next build puts them back. `admin/prove` likewise keeps the Git directories
 of the repositories Lake checks out in `~/.cache/rind/lake-packages`.
 
+slean's artifact cache is a sibling of stock Lake's resolved cache directory,
+named `vjeux--slean---<release tag>`. The proof build retires older versions
+after 14 days without use. To empty the current one in the `prove` shell,
+run this from `proofs/` while no proof builds are using it.
+
+```sh
+base=$(dirname "$(realpath "$(lake env printenv LAKE_CACHE_DIR)")")
+tag=$(jq -r .tag "$RIND_SLEAN_BIN/../slean-release.json")
+LAKE_CACHE_DIR="$base/vjeux--slean---$tag" SLEAN_CDN=0 SLEAN_PACK=0 "$RIND_SLEAN_BIN/lake" -d .lake/slean cache clean
+```
+
 ## What is proven
 
 The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
@@ -62,22 +67,52 @@ through the shared Curves translation, whose `match` on the algorithm Aeneas
 translates.
 
 The Lean files say what each theorem proves and assumes, and
-[`benchmarks/verified.toml`](../benchmarks/verified.toml) lists the theorems behind
+[`benchmarks/verified/`](../benchmarks/verified/) lists the theorems behind
 each mark. [Panic freedom](docs/panic-freedom.md) lists the entry points proven never
 to panic.
 
 | Directory | What it holds |
 |---|---|
 | `Rind/` | Specs, and proofs that every target shares |
-| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `admin/prove` writes the translation, `{Types,Funs}.lean`, which git ignores, and copies some proofs from one target to another. `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Portable` and `Mcu` (32-bit microcontrollers). `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `.generated/` | What `admin/prove` writes and Git ignores: Aeneas's translations, `{Types,Funs}.lean`, and [the copies](#copies) of one target's proofs for another |
+| `extract/` | Which Rust Charon translates for each target, and the flags. [`shared.toml`](extract/shared.toml) describes the format |
+| `copies.toml` | Every generated module, and how each copy differs from its source |
 | `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
 | `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |
 | `Rind/Drop/`, `Rind/Rust/` | [Release code and drop glue](docs/release-rust.md) |
 | `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [refinement against Rind's unaudited AArch64 model](docs/aarch64-sail.md) in `ArmPilot/` |
 | `hol-light/` | [Rind's HOL Light proofs](docs/hol-light.md) of assembly, by target |
 | `Foundations/` | [Checks of the x86_64 instruction model](Foundations/Isa/README.md) against Kraken |
-| `ledger/` | The [axiom ledger](#axiom-ledger), which `admin/ledger` writes |
 | `upstream-statements/` | [Excerpts of the upstream theorems](upstream-statements/README.md) that axioms quote |
+
+## Copies
+
+Most targets' proofs differ only in names, so one target's file serves the
+others. [`copies.toml`](copies.toml) says which files are copied where and what
+each copy changes, and markers in a source say which targets a line is for:
+
+```lean
+-- COPY-BEGIN x86_64
+public import Rind.X86_64.Buffer
+-- COPY-END x86_64
+-- mcu: public import Rind.X86_64.RsaDer
+```
+
+[`admin/lean_copies.py`](../admin/lean_copies.py) lists every form. `just check`
+and every proof run refuse, in about a second, a marker that matches nothing and
+a rule that changes nothing.
+
+```shell
+admin/lean-copies                         # Check the markers and rules.
+admin/lean-copies --print Rind.Mcu.Mont   # Read a copy.
+admin/lean-copies --fix                   # List a new copy for Lake.
+```
+
+A checkout from before `.generated/` has old copies among the sources, which
+these commands refuse: `admin/lean-copies --prune` moves them to `.tmp/`. It leaves
+files that nothing generates any more, such as the SLH-DSA proofs', which
+`git clean -n proofs/Rind` lists.
 
 ## What the proofs trust
 
@@ -88,12 +123,13 @@ to panic.
 
 ### Axiom ledger
 
-`admin/ledger fix` writes these from the Lean files, and `admin/ledger check` fails when one is stale:
+`admin/ledger check` verifies the sources and builds every page of the
+[TCB & Axiom Ledger](https://rind.kixel.me/rigor/ledger) offline.
+The site publishes the same pages with `admin/ledger render --site`.
 
-- axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
-- [specs awaiting external grounding](ledger/specs.md);
-- [API policies](ledger/policies.md), with the source of each limit;
-- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
-- [second-source matches](ledger/second-sources.md) and their test evidence
-- [what the maintainer signed](ledger/reviews.md);
-- [overrides of compiled code](ledger/compiled-code.md).
+- axioms and hand models for [x86_64](https://rind.kixel.me/rigor/x86_64), [AArch64](https://rind.kixel.me/rigor/aarch64), [the portable backend](https://rind.kixel.me/rigor/portable), [microcontrollers](https://rind.kixel.me/rigor/mcu), and [code they share](https://rind.kixel.me/rigor/shared);
+- [specs awaiting external grounding](https://rind.kixel.me/rigor/specs);
+- [API policies](https://rind.kixel.me/rigor/policies), with the source of each limit;
+- [hand models that compute on data](https://rind.kixel.me/rigor/computing-hand-models), which block a ✓;
+- [what the maintainer signed](https://rind.kixel.me/rigor/reviews);
+- [overrides of compiled code](https://rind.kixel.me/rigor/compiled-code).

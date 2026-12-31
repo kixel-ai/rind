@@ -9,8 +9,8 @@ runs as a doctest. For a released crate, check your version's
 
 `RandomizedNonceKey` uses XChaCha20-Poly1305 and generates a 24-byte nonce per
 seal. Send the nonce with the ciphertext and tag. The opener takes the same
-associated data and returns the authenticated plaintext slice. Truncate a
-`Vec` to that length before passing it on.
+associated data, in any number of parts, and returns the authenticated
+plaintext slice. Truncate a `Vec` to that length before passing it on.
 
 ```rust
 use rind::{aead, rand};
@@ -20,10 +20,13 @@ fn main() -> Result<(), rind::Error> {
     rand::fill(&mut key_bytes)?;
     let key = aead::RandomizedNonceKey::new(&key_bytes);
 
-    let aad = b"record header";
+    let aad: &[&[u8]] = &[b"record header"];
     let mut record = b"private payload".to_vec();
     let nonce = key.seal_in_place_append_tag(aad, &mut record)?;
-    let plaintext_len = key.open_in_place(nonce, aad, &mut record)?.len();
+
+    // The nonce travels with the message.
+    let received = aead::RandomNonce::try_from(nonce.as_ref())?;
+    let plaintext_len = key.open_in_place(received.as_bytes(), aad, &mut record)?.len();
     record.truncate(plaintext_len);
     assert_eq!(record, b"private payload");
     Ok(())
@@ -33,7 +36,8 @@ fn main() -> Result<(), rind::Error> {
 For a protocol that specifies a base IV and a record counter, derive each
 nonce with `Nonce::from_sequence`. Keep a separate traffic key per direction.
 Advance the counter after each seal and rekey before it can wrap or the
-algorithm's usage limit is reached.
+algorithm's usage limit is reached. If the protocol keeps no counter of its
+own, `NonceCounter` counts for the sealer.
 
 ```rust
 use rind::{aead, rand};
@@ -43,13 +47,16 @@ fn main() -> Result<(), rind::Error> {
     let mut iv = [0; 12];
     rand::fill(&mut key_bytes)?;
     rand::fill(&mut iv)?;
-    let key = aead::Key::new(&aead::AES_256_GCM, &key_bytes)?;
+    let key = aead::Key::<aead::Aes256Gcm>::new(&key_bytes);
 
     let sequence = 0;
-    let aad = b"record header";
+    let aad: &[&[u8]] = &[b"record header"];
     let mut record = b"private payload".to_vec();
     key.seal_in_place_append_tag(aead::Nonce::from_sequence(&iv, sequence), aad, &mut record)?;
-    let plaintext = key.open_in_place(aead::Nonce::from_sequence(&iv, sequence), aad, &mut record)?;
+
+    // The opener derives the same nonce from its own count.
+    let nonce = aead::Nonce::from_sequence(&iv, sequence);
+    let plaintext = key.open_in_place(nonce.as_ref(), aad, &mut record)?;
     assert_eq!(plaintext, b"private payload");
     Ok(())
 }
@@ -62,6 +69,7 @@ Run HKDF with the protocol's salt and a distinct label for each key purpose and
 traffic direction. Use `expand` for a typed Rind key and `fill` for output bytes.
 
 ```rust
+use core::marker::PhantomData;
 use rind::{aead, agreement, constant_time, hkdf, rand};
 
 fn main() -> Result<(), rind::Error> {
@@ -77,7 +85,10 @@ fn main() -> Result<(), rind::Error> {
     let alice_prk = salt.extract(alice_secret.as_ref());
     let bob_prk = salt.extract(bob_secret.as_ref());
 
-    let _traffic_key = alice_prk.expand(&[b"example/v1 alice to bob"], &aead::AES_256_GCM);
+    let _traffic_key = alice_prk.expand(
+        &[b"example/v1 alice to bob"],
+        PhantomData::<aead::Key<aead::Aes256Gcm>>,
+    );
     let mut alice_export = [0; 32];
     let mut bob_export = [0; 32];
     alice_prk.fill(&[b"example/v1 exporter"], &mut alice_export)?;
@@ -157,12 +168,12 @@ Use the context specified by your protocol. ML-DSA uses the default
 
 ```rust
 fn main() -> Result<(), rind::Error> {
-    use rind::ml_dsa::{KeyPair, MlDsa65, PublicKey};
+    use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 
     let key = KeyPair::<MlDsa65>::generate()?;
     let spki = key.public_key().to_spki();
     let verifying_key = PublicKey::<MlDsa65>::from_spki(spki.as_ref())?;
-    let context = b"example/v1 receipts";
+    let context = Context::new(b"example/v1 receipts")?;
     let message = b"receipt";
     let signature = key.sign(context, message)?;
     verifying_key.verify(context, message, signature.as_ref())

@@ -21,7 +21,7 @@ on:
   # Runs main's copy of this file. The job skips every run but a schedule's,
   # and takes nothing from the one that finished: see admin/replay_status.py.
   workflow_run:
-    workflows: [weekly, nightly, nanoda]
+    workflows: [weekly, nightly]
     types: [completed]
     branches: [main]
   workflow_dispatch:

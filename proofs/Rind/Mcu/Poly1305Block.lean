@@ -1,5 +1,5 @@
 module
-public import Rind.Mcu.Poly1305Split
+public import Rind.Mcu.Poly1305Reduce
 public import Rind.Mcu.Poly1305Words
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -14,7 +14,7 @@ block arrives with that bit already set in the byte buffer.
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
+open rind.poly1305 (Limbs)
 
 def decoded (a b c d : U32) : Std.Array U32 5#usize :=
   let (v,w,x,y,z) := digits a.bv b.bv c.bv d.bv
@@ -124,7 +124,7 @@ theorem block_spec (st : Blocks) (u₀ u₁ u₂ u₃ flag : U32) (r : Limbs) (a
     (hv : (u₃.bv ++ u₂.bv ++ u₁.bv ++ u₀.bv).toNat + 2^104*flag.val =
         poly1305.leNum bs + 2^(8*bs.length)) (hne : bs ≠ []) (hlen : bs.length ≤ 16) :
     st.block (four u₀ u₁ u₂ u₃) ⦃ out =>
-      Working out r flag (rind.armv7.hacl.accumulate r.value acc bs) ⦄ := by
+      Working out r flag (rind.hacl.poly1305.accumulate r.value acc bs) ⦄ := by
   obtain ⟨a,b,c,d,e,v,w,x,y,z,rfl,rfl,hh,ha⟩ := hst
   simp only [Blocks.block, state, five_0, five_1, five_2, five_3, five_4, bind_ok]
   apply WP.spec_bind (limbs_spec u₀ u₁ u₂ u₃)

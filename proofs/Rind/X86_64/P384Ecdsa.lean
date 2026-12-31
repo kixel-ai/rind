@@ -21,8 +21,7 @@ generation and each signature's k·G run pyca/verified-garbage's `d·G` where
 proves; verification runs VG's routine where `Verify::check` passes, only
 until a key's multiples are ready, and otherwise rind's own.
 `Rind.X86_64.VgP384` states VG's routines' contracts. `admin/prove` writes
-the aarch64 proof by renaming the target and replays the ARMv7 proof
-with translated 32-bit arithmetic and both VG checks returning `None`.
+the aarch64 proof by renaming the target.
 -/
 
 set_option exponentiation.threshold 400
@@ -33,7 +32,7 @@ namespace P384
 
 /-! ## Scalars mod n, `mid::p384::Scalar` -/
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-- HOL Light's `inverse_mod n_384 (2 EXP 384)`. -/
 def n384RInv : Nat :=
   8213155180316830564023772752902517460134849974600554980379995049303147060140144611822562736815346652390458105321745
@@ -136,7 +135,7 @@ theorem scalar_inv_spec (a : mid.p384.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((n384_prime.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n384_odd (by unfold n384; decide)
 
--- END assembly
+-- COPY-END assembly
 theorem n384_pos : 0 < n384 := n384_prime.pos
 
 /-- A number below n is the value of its residue. -/
@@ -265,13 +264,10 @@ theorem from_affine_jrep_spec (p : mid.p384.AffineMontPoint) (P : nist.Point)
 theorem double_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (P : nist.Point) (h : jrep P pt) :
     mid.p384.JacobianMontPoint.double pt ⦃ r => jrep (p384Add P P) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.double mid.p384.JacobianMontPoint.zero
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P h
--- END assembly
-  -- armv7: simp only [bind_ok]
-  -- armv7: step with nist.P384.p384_montjdouble_spec _ _ h as ⟨r, hr⟩
-  -- armv7: exact hr
+-- COPY-END assembly
 
 /-- `p384_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
@@ -282,25 +278,20 @@ theorem add_affine_full_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (p :
       (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p384.JacobianMontPoint.add_affine
   step as ⟨inf, hinf⟩
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step as ⟨a, ha⟩
   exact ha P1 P2 h1 h2
--- END assembly
-  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
-  -- armv7: exact ⟨hs, hz⟩
+-- COPY-END assembly
 
 @[step]
 theorem jac_add_spec (_hr : Runs) (pt q : mid.p384.JacobianMontPoint) (P1 P2 : nist.Point) (h1 : jrep P1 pt)
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p384.JacobianMontPoint.add pt q ⦃ r => jrep (p384Add P1 P2) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.add
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
--- END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with nist.P384.p384_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
-  -- armv7: exact hs hne
+-- COPY-END assembly
 
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : nist.Point) (hP : p384OnCurve P) (hQ : p384OnCurve Q)
@@ -1611,16 +1602,16 @@ theorem vk_clone_spec (key : mid.p384.VerifyingKey) (hc : Caches key) :
   step with rind.reuseCache.clone_spec _ _ v hv key.slices _ hc as ⟨rc, hrc⟩
   exact hrc
 
--- BEGIN vg
+-- COPY-BEGIN assembly
 /-- `VerifyingKey::vg_ecdsa_verify`: pyca/verified-garbage's ECDSA
 verification of `r`, `s`, and `e` under the key's point `Q`. -/
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 theorem vg_verify_spec (h : Runs) (run : vg_p384_verify_exec) (vg : low.x86_64.p384_vg.Verify)
     (key : mid.p384.VerifyingKey)
-END aarch64 -/
+COPY-END aarch64 -/
     (Q : nist.Point) (hQ : p384OnCurve Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) :
     mid.p384.VerifyingKey.vg_ecdsa_verify key vg r s e ⦃ res =>
@@ -1640,9 +1631,9 @@ END aarch64 -/
       sig_r1_post, s2_post, sig_s1_post, s3_post, Array.val_to_slice, Array.val_to_slice]
   step with as_bytes_uncompressed_spec h key.point hx hy as ⟨b, hb4, hbc⟩
   step with u64x6_to_be_spec e as ⟨c, hc⟩
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   step with vg_p384_verify_spec as ⟨bb, hbb⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: step with vg_p384_verify_spec run as ⟨bb, hbb⟩
   have hcb : some (vgNist.coords vgP384.C b.val) = Q := by
     rw [← hQe]; exact congrArg some hbc
@@ -1668,7 +1659,7 @@ END aarch64 -/
       simpa using mt hiff.mp hv
     simp [this, hv]
 
--- END vg
+-- COPY-END assembly
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (Q : nist.Point)
@@ -1681,19 +1672,18 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p384.VerifyingKey.raw_ecdsa_verify
   step with hc.get_or_build _hr hQ hQo hpt as ⟨slices, hslices⟩
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     case some => exact vg_verify_spec _hr vg key Q hQ hpt r s e
--- END x86_64
+-- COPY-END x86_64
     -- aarch64: case some => exact hv.verify _hr vg key Q hQ hpt r s e
--- END vg
-  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
+-- COPY-END assembly
   all_goals
     try simp only
     have hlt : ∀ x, x % n384 < n384 := fun x => Nat.mod_lt _ n384_pos
@@ -1946,9 +1936,8 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
   step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  simp only [core.result.Result.map,
-    
-    high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr; subst hr; simp
@@ -1964,15 +1953,15 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     mid.p384.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n384 ⦄ := by
   unfold mid.p384.StaticPrivateKey.public_key_x_scalar mid.p384.AffineMontPoint.x_scalar
   step
--- BEGIN vg
+-- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   · step with vg_public_key_spec h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
--- END x86_64
+-- COPY-END x86_64
   -- aarch64: · step with hv.public_key h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
     simp only [mid.p384.FieldElement.BYTES]
     step as ⟨i, hi⟩
@@ -1988,8 +1977,7 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     intro r hr
     rw [hr, hslv]
   simp only
--- END vg
-  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
+-- COPY-END assembly
   step with public_point_spec h k x y hk hq hc as ⟨pt, hpx, hpy, hpx', hpy'⟩
   step with as_bytes_uncompressed_spec h pt hpx hpy as ⟨b, hb4, hbc0⟩
   have hbc : p384Coords b.val = (x, y) := by rw [hbc0, hpx', hpy']

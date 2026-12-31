@@ -17,8 +17,8 @@ private theorem inputBound : 193 ≤ maxInput := by unfold maxInput; scalar_tac
 theorem hkdfAesGcm (h : RunsSha512) (hg : GcmChecks) :
     hypotheses_of% kdf.expand_aes_gcm_spec := by
   obtain ⟨k, hk⟩ := key h
-  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
-    hg.runs, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, trivial⟩
+  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, hg.runs,
+    _, _, _, _, aes_128_gcm, by simp only [global_simps], trivial⟩
 
 theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.expand_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h

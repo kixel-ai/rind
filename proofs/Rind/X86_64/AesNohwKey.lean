@@ -333,7 +333,7 @@ theorem ScheduleIs.decrypt_block (h : ScheduleIs alg kw s) (block : Block) :
   rw [← store_load (back r), e, hr 0 (by simp [hb])]
   simp [hb]
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem KeyIs.encrypt (h : KeyIs alg kw k) (block : Block) :
     NohwKey.encrypt_block k block ⦃ r => r = storeBytes (aesEncrypt alg kw (loadBytes block.val)) ⦄ :=
   WP.spec_bind h.schedule fun _ hs => hs.encrypt_block block
@@ -341,6 +341,6 @@ theorem KeyIs.encrypt (h : KeyIs alg kw k) (block : Block) :
 theorem KeyIs.decrypt (h : KeyIs alg kw k) (block : Block) :
     NohwKey.decrypt_block k block ⦃ r => r = storeBytes (aesDecrypt alg kw (loadBytes block.val)) ⦄ :=
   WP.spec_bind h.schedule fun _ hs => hs.decrypt_block block
--- END x86_64
+-- COPY-END x86_64
 
 end rind.x86_64.low.x86_64.aes_nohw

@@ -1,3 +1,4 @@
+#![cfg(not(target_family = "wasm"))]
 //! Constant-time checks for each secret path, run under valgrind by
 //! `admin/ctgrind`.
 //!
@@ -6,10 +7,9 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! parses.
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
 use jsonwebtoken::Algorithm;
 use jsonwebtoken::jwk::EllipticCurve;
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 
 use crate::common;
 
@@ -26,8 +26,8 @@ fn public<T: ?Sized>(value: &T) {
 }
 
 fn mark<T: ?Sized>(value: &T, state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
     }
 }
 

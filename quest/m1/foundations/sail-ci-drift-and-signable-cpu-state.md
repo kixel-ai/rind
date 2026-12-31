@@ -21,7 +21,7 @@ Decided 2026-12-25 (maintainer, `/quest-import` of [#2689](https://github.com/ki
 - Its `paths` are `LANDING.md`'s list (`Armv9/`, `scripts/`, `trial`, `sail.nix` and `admin/import-sail`) and what else the command reads: `flake.lock`, from which `sail.nix` takes nixpkgs, `admin/upstream`, and `ArmPilot/Generated/Decode.lean`, which `extract.py` takes. No other change pays for the run.
 - It takes about 9 minutes and 8.3 GB, plus building Sail when Nix has no copy. Measure it on the queue's runner against the `Build` job's 60-minute limit, and cap its memory as `sh/memory-cap.sh` does.
 - The queue's job has a `contents: read` token and no secrets, but also `id-token: write` for the task cache. Nix builds Sail in its sandbox. Have `trial` run the binary without `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, and in a PID namespace of its own, since it could otherwise read them from its parents' environment. Add no permission to any workflow.
-- Add `Armv9/`, `scripts/`, `trial` and `sail.nix` to `.github/CODEOWNERS`. Otherwise one PR could change `Armv9/` and teach `scripts/prep.py` to undo the change before comparing, or drop the task, with no code owner asked.
+- Review changes to `Armv9/`, `scripts/`, `trial` and `sail.nix` together. Verify that the comparison still catches edits to the model and that `scripts/prep.py` cannot hide them.
 - Run `sail.nix` exactly as it is. Any edit, even to its stale first comment, needs a new answer from the maintainer.
 - Moving to a Sail release stays with `UPSTREAM.md`'s Sail entry, whose "Goes when" line says when `sail.nix` can go. Sail is proof tooling, which [upstream-updates](/quest/m1/upstream-updates.md) leaves out. This check then shows whether the release prints the same text.
 
@@ -32,7 +32,6 @@ Decided 2026-12-25 (maintainer, `/quest-import` of [#2689](https://github.com/ki
 - Add `ArmState` to `UNSIGNABLE`, and let `unsignable` through for these seven names, as it does for `Rind.Der.FunsExternal`, and for what Lean generates from them: the constructors, fields and eliminators of `VL` and `Machine` (`besideOf` in `admin/kernel-replay.lean`) and the functions it makes of each `match`. Refuse one that `uses` anything but these and Lean's own library.
 - Add `LANDING.md`'s sentence on the exception to `AGENTS.md`, and match it in `CONTRIBUTING.md`'s "What it cannot cover".
 - `admin/ledger-test` plants an eighth definition in `ArmState`, one of the seven names in another `ArmPilot` module, and a `Mem_read` that names an instruction. All three must be refused. It also checks that a signature on each of the seven is accepted and clears it, and that without one it still blocks.
-- `admin/lean_foundations.py`, `admin/lean_dependencies.py`, `admin/ledger` and `.github/CODEOWNERS` need `@kixelated`'s [CODEOWNERS approval](/CONTRIBUTING.md#signed-foundations), so open the PR from the bot account.
 
 ### What it leaves accurate
 

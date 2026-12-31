@@ -12,9 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "proofs/upstream-statements"
 VALE = SOURCES / "hacl-star"
 AWS = SOURCES / "aws-lc-verification"
-RATTLE = SOURCES / "rattle"
-RATTLE_MODULE = "X86_64/RattleMatch"
-RATTLE_QUOTES = ("vpmadd52-arm.lean.txt", "runTernary.lean.txt", "aes-arm.lean.txt", "runBlocks.lean.txt")
 VALE_MODULE = "X86_64/ValeAesGcm"
 SHA_MODULES = {"x86_64": "X86_64/AwsLc", "aarch64": "Aarch64/AwsLc"}
 SHA_QUOTES = (
@@ -39,10 +36,9 @@ NSYM_QUOTES = (
     "sha512-program-init.ml",
     "sha512-program.ml",
 )
-FIELD_OPS = ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one")
-SCALAR_OPS = ("add", "from_montgomery", "to_montgomery")
-SOLINAS_OPS = ("add", "sub", "opp", "carry", "carry_mul", "carry_square")
-CURVE25519_OPS = (*SOLINAS_OPS, "carry_scmul_121666", "to_bytes", "from_bytes")
+CURVE25519_OPS = (
+    "add", "sub", "opp", "carry", "carry_mul", "carry_square", "carry_scmul_121666", "to_bytes", "from_bytes",
+)
 
 
 def curve25519(directory, bits):
@@ -58,13 +54,8 @@ def curve25519(directory, bits):
 # Each source fiat-crypto generated: the Lean module of its axioms, what its
 # functions' names start with, the Lean path to them, and the operations.
 FIAT_SOURCES = {
-    "p256_32": ("Armv7/Nist/Fiat", "fiat_p256", "low.generic.limb32.fiat_p256", FIELD_OPS),
-    "p256_scalar_32": ("Armv7/Nist/Fiat", "fiat_p256_scalar", "low.generic.limb32.fiat_p256_scalar", SCALAR_OPS),
-    "p384_32": ("Armv7/Nist/P384/Fiat", "fiat_p384", "low.generic.limb32.fiat_p384", FIELD_OPS),
-    "p384_scalar_32": ("Armv7/Nist/P384/Fiat", "fiat_p384_scalar", "low.generic.limb32.fiat_p384_scalar", (*SCALAR_OPS, "set_one")),
-    "p521_32": ("Armv7/Nist/P521/Fiat", "fiat_p521", "low.generic.limb32.fiat_p521", (*SOLINAS_OPS, "relax", "selectznz")),
     **curve25519("Portable", 64),
-    **curve25519("Armv7", 32),
+    **curve25519("Portable/Edwards32", 32),
 }
 FIAT_ARGS = {"add": "z x y", "sub": "z x y", "mul": "z x y", "carry_mul": "z x y", "selectznz": "z flag x y", "set_one": "z"}
 # The Coq lemma behind each operation that has another name there.
@@ -84,9 +75,20 @@ GROUPS = {
     "fiat-crypto": [(module, f"{prefix}_{op}_spec", f"rind/src/low/generic/fiat/{filename}.rs")
                     for filename, (module, prefix, _, ops) in FIAT_SOURCES.items() for op in ops],
 }
+# The namespace of each quoted module that opens another than its target's.
+NAMESPACES = {
+    "Portable/Curve25519/FiatScalar": "rind.portable.edwards",
+    "Portable/Edwards32/Curve25519/Fiat": "rind.portable.edwards32",
+    "Portable/Edwards32/Curve25519/FiatScalar": "rind.portable.edwards32",
+}
 # Each axiom `check_axiom` has passed, which `check` holds GROUPS to.
 CHECKED = set()
-LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml", ".txt": "lean"}
+LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
+
+
+def namespace(module):
+    """The one namespace a quoted module declares its axioms in."""
+    return NAMESPACES.get(module, f"rind.{module.partition('/')[0].lower()}")
 
 
 def fences(text):
@@ -205,6 +207,7 @@ def check_axiom(module, name, rust, call, quotes, citation=None):
     doc = docs[0]
     if citation is not None and citation not in doc[1]:
         raise ValueError(f"{module}.{name}: missing citation to {citation}")
+    unique(rf"^namespace {re.escape(namespace(module))}$", text, f"{module}'s namespace", re.M)
     # The wrapper and (for Vale) its mode and key are part of the binding.
     unique(rf"^    {re.escape(call)} ⦃", doc[3], f"{module}.{name}'s Lean wrapper", re.M)
     check_quote(f"{module}.{name}", fences(doc[1]), quotes)
@@ -345,20 +348,10 @@ def check_sha(symbols):
         check_axiom(SHA_MODULES[arch], f"{wrapper}_spec", rust_file(arch, "sha512"), f"low.{arch}.sha512.{lean} {args}", source_quotes(AWS, entries))
 
 
-def check_rattle():
-    """Rattle's two instruction arms sit in its machine monad, so the module
-    restates the function each applies per lane. It quotes both arms, and the
-    helpers they call, and applies the same functions."""
-    label = f"{RATTLE_MODULE}.lean"
-    text = (ROOT / f"proofs/Rind/{label}").read_text()
-    check_quote(label, fences(text), source_quotes(RATTLE, RATTLE_QUOTES))
-    for name, arm, lanes, args in (
-        ("vpmadd52", RATTLE_QUOTES[0], "zipLanes3 64", "old left right"),
-        ("aes", RATTLE_QUOTES[2], "zipLanes 128", "left right"),
-    ):
-        function = unique(r"fun .*$", (RATTLE / arm).read_text(), arm, re.M)[0]
-        body = re.escape(f"{lanes} ({function}) {args}")
-        unique(rf"^def {name} [^\n]* :=\n  {body}$", text, f"{label}'s {name} applying Rattle's function", re.M)
+def check_hand_models():
+    """Check every inline Rust item quote in a hand-model Lean header."""
+    checker = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))
+    checker["check"]()
 
 
 def main():
@@ -373,15 +366,17 @@ def main():
             symbols = proof_symbols()
             check_vale(symbols)
             check_sha(symbols)
-            check_rattle()
+            check_hand_models()
             if wrong := CHECKED ^ {axiom for axioms in GROUPS.values() for axiom in axioms}:
                 raise ValueError(f"listed but not checked, or checked but not listed: {sorted(wrong)}")
         case ["list"]:
             for group, axioms in GROUPS.items():
                 for module, name, rust in axioms:
-                    print(group, module + ".lean", name, rust)
+                    print(group, module + ".lean", name, rust, namespace(module))
+        case ["hand-models"]:
+            check_hand_models()
         case _:
-            sys.exit("usage: admin/proof-quotes check | list | rust <model.lean> <output.rs>")
+            sys.exit("usage: admin/proof-quotes check | hand-models | list | rust <model.lean> <output.rs>")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 //! A NIST curve private key's encodings, SEC1's (RFC 5915) `ECPrivateKey`
 //! alone or in PKCS#8, which ECDSA and ECDH keys share.
 
-use super::asn1::{self, Type};
+use super::asn1::der;
+use super::asn1::{self, Tag};
 use super::curve::{MAX_SCALAR_LEN, MAX_UNCOMPRESSED_PUBLIC_KEY_LEN};
 use super::pkcs8;
 use crate::error::{Error, KeyFormatError};
@@ -70,10 +71,16 @@ pub(crate) fn hybrid<'a>(encoded: &[u8], output: &'a mut [u8]) -> Result<&'a [u8
 fn is_hybrid(encoded: &[u8]) -> bool {
     match encoded.split_first() {
         Some((&prefix @ (0x06 | 0x07), coordinates)) => {
-            coordinates.last().is_some_and(|y| y & 1 == prefix & 1)
+            last(coordinates).is_some_and(|&y| y & 1 == prefix & 1)
         }
         _ => false,
     }
+}
+
+/// The last byte of `bytes`, if there is one: an empty slice's index wraps to
+/// `usize::MAX`, past any slice's end. Aeneas's library lacks `last`.
+fn last(bytes: &[u8]) -> Option<&u8> {
+    bytes.get(bytes.len().wrapping_sub(1))
 }
 
 /// A decoded `ECPrivateKey`: its scalar's bytes, and the public key it
@@ -83,29 +90,71 @@ pub(crate) struct Decoded<'a> {
     pub(crate) public_key: Option<&'a [u8]>,
 }
 
+/// The `[0] EXPLICIT` curve and the `[1] EXPLICIT` public key.
+const CURVE: u8 = Tag::CONTEXT_SPECIFIC | Tag::CONSTRUCTED;
+const PUBLIC_KEY: u8 = Tag::CONTEXT_SPECIFIC | Tag::CONSTRUCTED | 1;
+
 /// Decodes an `ECPrivateKey`, refused if it names a curve other than `curve`.
 pub(crate) fn decode<'a>(der: &'a [u8], curve: &asn1::ObjectId) -> Result<Decoded<'a>, Error> {
-    let ecpk: asn1::pkix::EcPrivateKey<'_> = asn1::decode_key(der)?;
-
-    // nb. ecpk.version has one variant, so if it decoded property it is guaranteed
-    // to be EcPrivateKeyVer::ecPrivkeyVer1
-
-    match &ecpk.parameters.0 {
-        // Compared by value, as Aeneas cannot translate comparing references.
-        Some(x) if *x == *curve => {}
-        None => {}
-        _ => return Err(KeyFormatError::MismatchedSec1Curve.into()),
+    let (named, key) = match read(der) {
+        Ok(key) => key,
+        Err(e) => return Err(KeyFormatError::Asn1(e).into()),
+    };
+    match named {
+        None => Ok(key),
+        Some(named) if named == *curve => Ok(key),
+        Some(_) => Err(KeyFormatError::MismatchedSec1Curve.into()),
     }
+}
 
-    // A `match` rather than `map` through a closure, which Aeneas cannot
-    // translate, so `proofs/` can prove key loading.
-    Ok(Decoded {
-        private_key: ecpk.privateKey.as_octets(),
-        public_key: match &ecpk.publicKey.0 {
-            Some(x) => Some(x.as_octets()),
-            None => None,
+/// Reads an `ECPrivateKey` and the curve it names, if any.
+fn read(der: &[u8]) -> Result<(Option<asn1::ObjectId>, Decoded<'_>), asn1::Error> {
+    let (body, after) = der::read_seq(der)?;
+    let (v1, rest) = der::read_version(body)?;
+    if !v1 {
+        return Err(asn1::Error::UnhandledEnumValue);
+    }
+    let (private_key, rest) = der::read_octet_string(rest)?;
+    let (curve, rest) = read_curve(rest)?;
+    let public_key = read_public_key(rest)?;
+    der::end(after)?;
+    Ok((
+        curve,
+        Decoded {
+            private_key,
+            public_key,
         },
-    })
+    ))
+}
+
+/// Reads the curve, if there is one.
+fn read_curve(input: &[u8]) -> Result<(Option<asn1::ObjectId>, &[u8]), asn1::Error> {
+    if let Some(&tag) = input.first()
+        && tag == CURVE
+    {
+        let (body, rest) = der::read_tlv(CURVE, input)?;
+        let (oid, inner) = der::read_oid(body)?;
+        der::end(inner)?;
+        return Ok((Some(oid), rest));
+    }
+    Ok((None, input))
+}
+
+/// Reads the public key that ends the document, if there is one.
+fn read_public_key(input: &[u8]) -> Result<Option<&[u8]>, asn1::Error> {
+    match input.first() {
+        None => return Ok(None),
+        Some(&tag) => {
+            if tag != PUBLIC_KEY {
+                return Err(asn1::Error::UnexpectedTrailingData);
+            }
+        }
+    }
+    let (body, rest) = der::read_tlv(PUBLIC_KEY, input)?;
+    let (key, inner) = der::read_bit_string(Tag::BIT_STRING, body)?;
+    der::end(inner)?;
+    der::end(rest)?;
+    Ok(Some(key))
 }
 
 /// Decodes a PKCS#8 v1 `ECPrivateKey` on `curve`.
@@ -133,22 +182,45 @@ pub(crate) fn encode<'a>(
     parameters: Option<asn1::ObjectId>,
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
-    let ecpk = asn1::pkix::EcPrivateKey {
-        version: asn1::pkix::EcPrivateKeyVer::ecPrivkeyVer1,
-        privateKey: asn1::OctetString::new(private_key),
-        parameters: match parameters {
-            Some(x) => x.into(),
-            None => asn1::Context::absent(),
-        },
-        publicKey: asn1::BitString::new(public_key).into(),
-    };
-
-    let used = ecpk.encode(output, 0).map_err(|_| Error::WrongLength)?;
+    let used =
+        write(private_key, public_key, parameters, output).map_err(|_| Error::WrongLength)?;
 
     // The caller owns the encoding, as with the key's `as_bytes`.
     let output = output.get_mut(..used).ok_or(Error::WrongLength)?;
     ct::public_slice(output);
     Ok(output)
+}
+
+fn write(
+    private_key: &[u8],
+    public_key: &[u8],
+    curve: Option<asn1::ObjectId>,
+    out: &mut [u8],
+) -> Result<usize, asn1::Error> {
+    let curve_len = match &curve {
+        None => 0,
+        Some(oid) => asn1::encoded_length_for(asn1::encoded_length_for(oid.as_ref().len())),
+    };
+    let bits_len = der::bit_string_len(public_key.len());
+    // The version's three bytes, then the rest.
+    let len = 3usize
+        .saturating_add(asn1::encoded_length_for(private_key.len()))
+        .saturating_add(curve_len)
+        .saturating_add(asn1::encoded_length_for(bits_len));
+    let pos = der::write_seq(out, 0, len)?;
+    let pos = der::write_tlv(out, pos, Tag::INTEGER, &[1])?;
+    let mut pos = der::write_octet_string(out, pos, private_key)?;
+    if let Some(oid) = &curve {
+        pos = asn1::begin(
+            out,
+            pos,
+            CURVE,
+            asn1::encoded_length_for(oid.as_ref().len()),
+        )?;
+        pos = der::write_tlv(out, pos, Tag::OBJECT_ID, oid.as_ref())?;
+    }
+    let pos = asn1::begin(out, pos, PUBLIC_KEY, bits_len)?;
+    der::write_bit_string(out, pos, Tag::BIT_STRING, public_key)
 }
 
 /// Encodes a key as [`encode`] does, in PKCS#8 v1 on `curve`.
@@ -161,14 +233,14 @@ pub(crate) fn encode_pkcs8<'a>(
     let mut sec1_buf = [0u8; MAX_LEN];
     let sec1 = encode(private_key, public_key, None, &mut sec1_buf)?;
 
-    pkcs8::Key::construct(
+    let bytes = pkcs8::Key::construct(
         sec1,
         None,
         asn1::oid::id_ecPublicKey.clone(),
         Some(asn1::Any::ObjectId(curve)),
     )
-    .encode(output)
-    .map(|bytes| &*bytes)
+    .encode(output)?;
+    Ok(bytes)
 }
 
 /// Whether `encoded`, an X9.62 uncompressed, compressed, or hybrid point, is
@@ -186,11 +258,14 @@ pub(crate) fn is_public_key(uncompressed: &[u8], encoded: &[u8]) -> bool {
     let (x, y) = xy.split_at(xy.len() / 2);
     match encoded.split_first() {
         Some((&tag @ (0x02 | 0x03), compressed)) => {
-            compressed == x && y.last().is_some_and(|y| tag == 0x02 | (y & 1))
+            compressed == x && last(y).is_some_and(|&y| tag == 0x02 | (y & 1))
         }
         Some((&tag @ (0x06 | 0x07), coordinates)) => {
-            coordinates == xy && y.last().is_some_and(|y| tag == 0x06 | (y & 1))
+            coordinates == xy && last(y).is_some_and(|&y| tag == 0x06 | (y & 1))
         }
         _ => encoded == uncompressed,
     }
 }
+
+#[cfg(test)]
+mod test;

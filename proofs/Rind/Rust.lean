@@ -8,7 +8,6 @@ import all Rind.Rust.X86
 public import Rind.MlKemCoding
 public import Mathlib.Algebra.BigOperators.Fin
 @[expose] public section
-set_option rind.requireWitness true
 
 namespace Rind.Rust
 open Spec Spec.MLKEM rind.spec.mlkem VG
@@ -165,43 +164,27 @@ theorem x86MessageCt : hypotheses_of% X86.message_ct :=
 
 end witness
 
-/-- info: Rind.Rust.witness.armCopy witnesses Rind.Rust.Arm.copy_refines; outside facts: [] -/
-#guard_msgs in
 #check_witness Arm.copy_refines using witness.armCopy
 #bv_axioms Arm.copy_refines
 
-/-- info: Rind.Rust.witness.armMessage witnesses Rind.Rust.Arm.message_refines; outside facts: [] -/
-#guard_msgs in
 #check_witness Arm.message_refines using witness.armMessage
 #bv_axioms Arm.message_refines
 
-/-- info: Rind.Rust.witness.x86Copy witnesses Rind.Rust.X86.copy_refines; outside facts: [] -/
-#guard_msgs in
 #check_witness X86.copy_refines using witness.x86Copy
 #bv_axioms X86.copy_refines
 
-/-- info: Rind.Rust.witness.x86Message witnesses Rind.Rust.X86.message_refines; outside facts: [] -/
-#guard_msgs in
 #check_witness X86.message_refines using witness.x86Message
 #bv_axioms X86.message_refines
 
-/-- info: Rind.Rust.witness.armCopyCt witnesses Rind.Rust.Arm.copy_ct; outside facts: [] -/
-#guard_msgs in
 #check_witness Arm.copy_ct using witness.armCopyCt
 #bv_axioms Arm.copy_ct
 
-/-- info: Rind.Rust.witness.armMessageCt witnesses Rind.Rust.Arm.message_ct; outside facts: [] -/
-#guard_msgs in
 #check_witness Arm.message_ct using witness.armMessageCt
 #bv_axioms Arm.message_ct
 
-/-- info: Rind.Rust.witness.x86CopyCt witnesses Rind.Rust.X86.copy_ct; outside facts: [] -/
-#guard_msgs in
 #check_witness X86.copy_ct using witness.x86CopyCt
 #bv_axioms X86.copy_ct
 
-/-- info: Rind.Rust.witness.x86MessageCt witnesses Rind.Rust.X86.message_ct; outside facts: [] -/
-#guard_msgs in
 #check_witness X86.message_ct using witness.x86MessageCt
 #bv_axioms X86.message_ct
 

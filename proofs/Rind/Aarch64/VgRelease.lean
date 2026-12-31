@@ -1,7 +1,6 @@
 module
 public import Rind.Aarch64.Aapcs64ResultProof
 public import Rind.Aarch64.VgCall
-public import Rind.Aarch64.VgCallWitness
 public import Rind.Aarch64.VgListingKernel
 @[expose] public section
 
@@ -16,6 +15,9 @@ those words.
 open VG VG.AArch64 ArmPilot ArmPilot.Routine rind.abi
 namespace rind.aarch64.aapcs64
 
+/-- Every call to one name is to one function. -/
+def OneBody (c : Prog isa) : Prop :=
+  (c.calls.map fun x => c.calls.lookup x.1) = c.calls.map fun x => some x.2
 
 /-- Whether two lists of words are equal. The kernel's stack stays level. -/
 def sameWords : List Nat → List Nat → Bool
@@ -142,7 +144,7 @@ theorem Released.spec (call : Sound (d.callWith rust code value copies link ok))
   have entered : Entered statics (d.model named).toOperands a :=
     ⟨model.toPassed, rfl, rfl, hs.room, fun r hr => (model.whole r hr).le,
       fun t ht => tabled t (List.mem_append_left _ ht)⟩
-  obtain ⟨u, b, ⟨-, ⟨pcs, path⟩, exit⟩, related, post, keeps⟩ := run m a (words.loaded hs.loaded) (ArmPilot.Routine.describe_related ..) rfl hs.align
+  obtain ⟨u, b, ⟨pcs, path⟩, exit, related, post, keeps⟩ := run m a (words.loaded hs.loaded) (ArmPilot.Routine.describe_related ..) rfl hs.align
     (fun t ht => tabled t (List.mem_append_right _ ht)) (enter a entered fun c hc => by
       change s.cpu.x (taint.regOf c.1).index = s.cpu.x (taint.regOf c.2).index
       rw [(indices c hc).1, (indices c hc).2, same c hc])

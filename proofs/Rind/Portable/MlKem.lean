@@ -6,9 +6,8 @@ open Aeneas Aeneas.Std Result Spec.MLKEM rind.portable.mlkem
 
 namespace rind.portable.MlKemApi
 
-/-! The shared API proof splits on each CPU probe. The portable Rust, which
-the portable backend and armv7 run, asks the CPU nothing and always returns
-`none`, including at rank three. `admin/prove` writes armv7's copy of this file. -/
+/-! The shared API proof splits on each CPU probe. The portable Rust
+asks the CPU nothing and always returns `none`, including at rank three. -/
 
 /-- Every parameter set uses rind's portable arithmetic in both directions. -/
 theorem portable_dispatch (ps : ParameterSet) :
@@ -65,8 +64,8 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (h3 : RunsSha3)
   obtain ⟨hs, -, -⟩ := portable_dispatch ps
   have hd := decapsulate_fips h hs h3 hmcdt ps sk D hk c
   refine Classical.byContradiction fun hpf => hpf (.of_spec (hd.1 ?_))
-  intro hn1 hn2
+  intro hn
   by_contra hH
-  exact hpf (.of_dspec (hd.2 hn1 hn2 hH))
+  exact hpf (.of_dspec (hd.2 hn hH))
 
 end rind.portable

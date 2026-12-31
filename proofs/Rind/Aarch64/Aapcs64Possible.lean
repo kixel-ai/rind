@@ -40,6 +40,9 @@ def Piece.Near (symbols : String → BitVec 64) : Piece → Prop
 theorem Piece.link_length (symbols k) (a : Piece) : (a.link symbols k).length = a.size := by
   cases a <;> rfl
 
+theorem extend_eq {x : BitVec 64} {m : Nat} {y : BitVec m} (h : y.toInt = x.toInt) : y.signExtend 64 = x := by
+  rw [BitVec.signExtend, h, BitVec.ofInt_toInt]
+
 theorem page_reach {x y : BitVec 64} (hx : x.toNat < 2 ^ 32) (hy : y.toNat < 2 ^ 27) :
     (y >>> 12) + (((x >>> 12) - (y >>> 12)).setWidth 21).signExtend 64 = x >>> 12 := by
   rw [extend_eq (x := (x >>> 12) - (y >>> 12)), BitVec.add_comm, BitVec.sub_add_cancel]

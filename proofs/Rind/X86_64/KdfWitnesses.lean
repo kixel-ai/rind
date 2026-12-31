@@ -25,6 +25,9 @@ theorem expand (h : RunsHmac512) : hypotheses_of% kdf.hkdf_fill :=
 theorem newPrk (h : RunsHmac512) : hypotheses_of% kdf.prk_new_fill :=
   ⟨.HMAC_SHA512, hmac512 h, emptyBytes, emptyInfo, emptyBytes, by decide, inputBound, by decide, trivial⟩
 
+theorem secretNew (h : RunsHmac512) : hypotheses_of% kdf.secret_new_spec :=
+  ⟨.HMAC_SHA512, hmac512 h, emptyBytes, Nat.le_trans (by decide : 0 ≤ 193) inputBound, trivial⟩
+
 theorem derive (h : RunsHmac512) : hypotheses_of% kdf.derive_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, ⟨1#u32⟩, emptyBytes, emptyBytes,

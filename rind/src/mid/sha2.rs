@@ -170,7 +170,7 @@ impl Sha384Context {
         reason = "48 bytes is a prefix of the 64-byte output"
     )]
     pub(crate) fn truncate(output: &[u8; Sha512Context::OUTPUT_SZ]) -> [u8; Self::OUTPUT_SZ] {
-        *output.first_chunk().unwrap()
+        output[..Self::OUTPUT_SZ].try_into().unwrap()
     }
 
     /// The output size of SHA384.
@@ -220,7 +220,7 @@ impl Sha512_256Context {
         reason = "32 bytes is a prefix of the 64-byte output"
     )]
     pub(crate) fn truncate(output: &[u8; Sha512Context::OUTPUT_SZ]) -> [u8; Self::OUTPUT_SZ] {
-        *output.first_chunk().unwrap()
+        output[..Self::OUTPUT_SZ].try_into().unwrap()
     }
 
     /// The output size of SHA512/256.

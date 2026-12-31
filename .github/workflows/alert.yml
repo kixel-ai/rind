@@ -7,7 +7,6 @@ on:
     # Matched by workflow `name:`, not filename. Only workflows that run outside
     # a pull request and a manual dispatch. `sh/alert.sh check` enforces the list.
     workflows:
-      - nanoda
       - nightly
       - nix-cache
       - prove

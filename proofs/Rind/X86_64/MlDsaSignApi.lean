@@ -15,9 +15,6 @@ refused, and otherwise the signature is `ML-DSA.Sign_internal(sk, M′, rnd)`
 random source draws, or a refusal if the draw fails, or `Fault` when every
 attempt at rind's limit (`signAttempts`) rejects. The draw is a hypothesis, as
 in `MlDsaKeyPair`'s `generate_*`.
-
-The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
-whose quote check covers `sign` too: `IsSign` states it.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
@@ -26,27 +23,10 @@ namespace rind.x86_64
 
 open rind.x86_64.mldsa
 
-open rind.Loop MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaRoutines MlDsaParams MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignFips
 
 namespace MlDsaSignApi
-
-/-- `P`'s signature is an array of bytes, and its `sign` is `sign_internal`
-over the key's polynomials and `scr` fresh ones, into a zeroed signature, as
-`params!` writes it with `scr = 2L + 2K`. -/
-structure IsSign {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize) : Prop where
-  sig : IsBytes P.utilByteArraySignatureInst
-  sign : ∀ sk expanded mu rnd, P.sign () sk expanded mu rnd = do
-    let signature ← P.utilByteArraySignatureInst.zeroed
-    let scratch ← mid.mldsa.Polys.new scr
-    let e ← mid.mldsa.Polys.polys expanded
-    let (sc, _) ← mid.mldsa.Polys.polys_mut scratch
-    let (sg, back) ← P.utilByteArraySignatureInst.coreconvertAsMutSelfSliceU8Inst.as_mut signature
-    let (r, _, sg1) ← mid.mldsa.sign_internal P sk e mu rnd sc sg
-    match r with
-    | .Ok _ => ok (.Ok (back sg1))
-    | .Err err => ok (.Err err)
 
 /-- What signing returns for outcome `o` (`SignedAs`): the signature `σ` for
 `some σ`, and `Fault` for `none`. -/
@@ -60,11 +40,11 @@ def SignedRes {s : Usize} (o : Option (List Byte)) (res : core.result.Result (St
 `sign_internal` returns for outcome `o` on any scratch and signature buffers
 of the lengths `params!` allocates. -/
 theorem p_sign_spec {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
     (hS : IsSign P scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
     (rnd : Std.Array U8 32#usize) (o : Option (List Byte))
     (hsi : ∀ (scratch : Slice Coeffs) (sig : Slice U8), scratch.length = scr.val → sig.length = s.val →
-      mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      mid.mldsa.sign_internal P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
         SignedAs o r.1 r.2.2 ∧ r.2.2.length = s.val ⦄) :
     P.sign () sk (some expanded) mu rnd ⦃ res => SignedRes o res ⦄ := by
   rw [hS.sign]
@@ -80,17 +60,19 @@ theorem p_sign_spec {X : Type} {n m s : Usize}
   cases o with
   | some σ =>
     obtain ⟨rfl, hr2⟩ := hr
-    simp only [uncurry_apply_pair, WP.spec_ok]
+    simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     exact ⟨_, rfl, by rw [dite_eq_left hr3, Std.Array.from_val, hr2]⟩
   | none =>
     subst hr
+    simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
     exact (WP.spec_ok _).mpr rfl
 
 /-- `KeyPair::sign` (the mid layer's) is `P.sign` of `μ`, from the key's
 `tr` and the formatted message, and the 32 bytes the system random source
 draws; it refuses a context over 255 bytes and a failed draw. -/
 theorem mid_sign_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (hI : IsKeygen P) (hm : 128 ≤ m.val)
     (kp : mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
@@ -108,7 +90,7 @@ theorem mid_sign_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret =
       (¬ctx.length ≤ 255 → res = .Err .WrongLength) ⦄ := by
   obtain ⟨e, he⟩ := hent
   unfold mid.mldsa.KeyPair.sign mid.mldsa.KeyPair.mu
-  simp only [he, bind_ok, key_pair_tr P hI, Std.bind_assoc]
+  simp only [he, bind_ok, key_pair_tr P.ParamsInst hI.sk, Std.bind_assoc]
   refine WP.spec_bind (tr_of_spec _ (by simp [Slice.length]; omega)) fun t ht => ?_
   refine WP.spec_bind (mu_spec h t ctx msg) fun r0 hr0 => ?_
   obtain ⟨hr1, hr2⟩ := hr0
@@ -142,9 +124,10 @@ theorem api_sign_spec {X : Type} {n m s : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (ctx msg : Slice U8) (R : core.result.Result (Std.Array U8 s) error.Error → Prop)
-    (hmid : mid.mldsa.KeyPair.sign P.midmldsaParamsInst kp.pair ctx msg ⦃ r => R r ⦄) :
+    (hmid : mid.mldsa.KeyPair.sign P.midmldsaOperationsInst kp.pair ctx msg ⦃ r => R r ⦄) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ r => R r ⦄ := by
   unfold high.signature.ml_dsa.KeyPair.sign
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   refine WP.spec_bind hmid fun r hr => ?_
   rcases r with sg | err <;> simpa [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] using hr
@@ -185,26 +168,22 @@ whose signing bound keeps `κ` within 16 bits (`SignMuOutcome`), or `Fault`
 when its loops finish within bounds whose signing bound is rind's attempt
 limit and each attempt rejects. -/
 theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
-      (Std.Array U8 4627#usize))
-    (hP : Is87 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 30#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
-      (Std.Array U8 4627#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair87)
     (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa87 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
     (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa87 b skS (messageRep (skTr skS) M') (bv out.val) o) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
+    high.signature.ml_dsa.KeyPair.sign p87 kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
+  refine api_sign_spec p87 kp ctx msg _ (mid_sign_spec h hent _ gen87 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign87 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_87_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_87_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -213,26 +192,22 @@ theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 
 /-- ML-DSA-65's, as `sign_87`. -/
 theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
-      (Std.Array U8 3309#usize))
-    (hP : Is65 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 22#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
-      (Std.Array U8 3309#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair65)
     (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa65 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
     (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa65 b skS (messageRep (skTr skS) M') (bv out.val) o) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
+    high.signature.ml_dsa.KeyPair.sign p65 kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
+  refine api_sign_spec p65 kp ctx msg _ (mid_sign_spec h hent _ gen65 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign65 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_65_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_65_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -241,26 +216,22 @@ theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 
 /-- ML-DSA-44's, as `sign_87`. -/
 theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
-      (Std.Array U8 2420#usize))
-    (hP : Is44 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 16#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
-      (Std.Array U8 2420#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair44)
     (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa44 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
     (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa44 b skS (messageRep (skTr skS) M') (bv out.val) o) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
+    high.signature.ml_dsa.KeyPair.sign p44 kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
+  refine api_sign_spec p44 kp ctx msg _ (mid_sign_spec h hent _ gen44 (by decide) kp.pair r out hout hfill ctx msg
     (SignedRes o) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
-  refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
+  refine p_sign_spec _ _ sign44 _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_44_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_44_of_outcome h hmcdt b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -288,11 +259,11 @@ def SignOutcome {s : Usize} (Q : List Byte → Prop) (F : Prop) :
 `sign_internal`'s signature satisfies `Q` whenever it returns `Ok`, and that it
 fails only with `Fault`, when `F` holds, so does `P.sign`. -/
 theorem p_sign_returns {X : Type} {n m s : Usize}
-    (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
+    (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (scr : Usize)
     (hS : IsSign P scr) (sk : Slice U8) (expanded : Slice Coeffs) (mu : Std.Array U8 64#usize)
     (rnd : Std.Array U8 32#usize) (Q : List Byte → Prop) (F : Prop)
     (hsi : ∀ (scratch : Slice Coeffs) (sig : Slice U8), scratch.length = scr.val → sig.length = s.val →
-      mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      mid.mldsa.sign_internal P.ParamsInst sk expanded mu rnd scratch sig ⦃ r =>
         r.2.2.length = s.val ∧ (r.1 = .Ok () → Q (bv r.2.2.val)) ∧ (r.1 ≠ .Ok () → r.1 = .Err .Fault ∧ F) ⦄div) :
     P.sign () sk (some expanded) mu rnd ⦃ res => SignOutcome Q F res ⦄div := by
   rw [hS.sign]
@@ -306,19 +277,21 @@ theorem p_sign_returns {X : Type} {n m s : Usize}
   obtain ⟨hr3, hq, hf⟩ := hr
   simp only at hr3 hq hf
   rcases r1 with u | err
-  · simp only [uncurry_apply_pair]
+  · simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     refine (WP.dspec_ok _).mpr ?_
     rw [SignOutcome, dite_eq_left hr3, Std.Array.from_val]
     exact hq rfl
   · obtain ⟨he, hF⟩ := hf (by simp)
     cases he
+    simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
     exact (WP.dspec_ok _).mpr ⟨rfl, hF⟩
 
 /-- `KeyPair::sign` (the mid layer's), as `mid_sign_spec`, whenever it
 returns: given that `P.sign`'s result of `μ`, from the formatted message `M′`,
 satisfies `R M′` whenever it returns, so does this, beside `Signed`'s refusals. -/
 theorem mid_sign_returns (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    {X Sig : Type} {n m : Usize} (P : mid.mldsa.Operations X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (hI : IsKeygen P) (hm : 128 ≤ m.val)
     (kp : mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
@@ -336,7 +309,7 @@ theorem mid_sign_returns (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secre
       (¬ctx.length ≤ 255 → res = .Err .WrongLength) ⦄div := by
   obtain ⟨e, he⟩ := hent
   unfold mid.mldsa.KeyPair.sign mid.mldsa.KeyPair.mu
-  simp only [he, bind_ok, key_pair_tr P hI, Std.bind_assoc]
+  simp only [he, bind_ok, key_pair_tr P.ParamsInst hI.sk, Std.bind_assoc]
   refine WP.dspec_bind (WP.spec_dspec _ _ _ (tr_of_spec _ (by simp [Slice.length]; omega))) fun t ht => ?_
   refine WP.dspec_bind (WP.spec_dspec _ _ _ (mu_spec h t ctx msg)) fun r0 hr0 => ?_
   obtain ⟨hr1, hr2⟩ := hr0
@@ -371,9 +344,10 @@ theorem api_sign_returns {X : Type} {n m s : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (ctx msg : Slice U8) (R : core.result.Result (Std.Array U8 s) error.Error → Prop)
-    (hmid : mid.mldsa.KeyPair.sign P.midmldsaParamsInst kp.pair ctx msg ⦃ r => R r ⦄div) :
+    (hmid : mid.mldsa.KeyPair.sign P.midmldsaOperationsInst kp.pair ctx msg ⦃ r => R r ⦄div) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ r => R r ⦄div := by
   unfold high.signature.ml_dsa.KeyPair.sign
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   refine WP.dspec_bind hmid fun r hr => ?_
   rcases r with sg | err <;> simpa [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] using hr
@@ -403,21 +377,17 @@ returns at rind's attempt limit within some `SampleInBall` bound, or `Fault`
 when each attempt rejects, where `ML-DSA.Sign_internal` returns no signature. It
 never fails otherwise; when a `SampleInBall` never finishes, it runs forever. -/
 theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
-      (Std.Array U8 4627#usize))
-    (hP : Is87 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 30#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
-      (Std.Array U8 4627#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair87)
     (b : Bounds) (skS : List Byte) (hkp : Signs kp mlDsa87 b skS)
     (hA : ∃ Ahat, expandA mlDsa87 b (skS.take 32) = some Ahat)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res =>
+    high.signature.ml_dsa.KeyPair.sign p87 kp ctx msg ⦃ res =>
       SignReturns ctx msg r mlDsa87 b skS (bv out.val) res ⦄div := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
+  refine api_sign_returns p87 kp ctx msg _ (mid_sign_returns h hent _ gen87 (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa87 { b with ball := ball, sign := signAttempts mlDsa87 } skS M'
         (bv out.val) = some (some σ))
@@ -425,8 +395,8 @@ theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_87_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine p_sign_returns _ _ sign87 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+    (sign_mu_87_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩
@@ -441,21 +411,17 @@ theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
 
 /-- ML-DSA-65's, as `sign_87_returns`. -/
 theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
-      (Std.Array U8 3309#usize))
-    (hP : Is65 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 22#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
-      (Std.Array U8 3309#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair65)
     (b : Bounds) (skS : List Byte) (hkp : Signs kp mlDsa65 b skS)
     (hA : ∃ Ahat, expandA mlDsa65 b (skS.take 32) = some Ahat)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res =>
+    high.signature.ml_dsa.KeyPair.sign p65 kp ctx msg ⦃ res =>
       SignReturns ctx msg r mlDsa65 b skS (bv out.val) res ⦄div := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
+  refine api_sign_returns p65 kp ctx msg _ (mid_sign_returns h hent _ gen65 (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa65 { b with ball := ball, sign := signAttempts mlDsa65 } skS M'
         (bv out.val) = some (some σ))
@@ -463,8 +429,8 @@ theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_65_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine p_sign_returns _ _ sign65 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+    (sign_mu_65_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩
@@ -479,21 +445,17 @@ theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
 
 /-- ML-DSA-44's, as `sign_87_returns`. -/
 theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
-      (Std.Array U8 2420#usize))
-    (hP : Is44 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 16#usize)
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
-      (Std.Array U8 2420#usize))
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    (kp : Pair44)
     (b : Bounds) (skS : List Byte) (hkp : Signs kp mlDsa44 b skS)
     (hA : ∃ Ahat, expandA mlDsa44 b (skS.take 32) = some Ahat)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) :
-    high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res =>
+    high.signature.ml_dsa.KeyPair.sign p44 kp ctx msg ⦃ res =>
       SignReturns ctx msg r mlDsa44 b skS (bv out.val) res ⦄div := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
-  refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
+  refine api_sign_returns p44 kp ctx msg _ (mid_sign_returns h hent _ gen44 (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa44 { b with ball := ball, sign := signAttempts mlDsa44 } skS M'
         (bv out.val) = some (some σ))
@@ -501,8 +463,8 @@ theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
         (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_44_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine p_sign_returns _ _ sign44 _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
+    (sign_mu_44_returns h hmcdt b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩

@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.mcu.rsa
 /-!
 # The MCU's 32-bit limbs
 
-What `Rind.Mcu.Mont`, which `admin/limb32-proof` writes from
+What `Rind.Mcu.Mont`, which `admin/lean-copies` writes from
 `Rind.Portable.Mont`, takes over 32-bit limbs where the 64-bit proof takes
 `Rind.Portable.Bignum`'s and `Rind.RsaLemmas`'s over 64-bit ones: the number
 `words32Nat` reads from a list of limbs, and the borrow of a limb's

@@ -1,4 +1,4 @@
-"""Read the reviewed Lean names shared by the ledger and nanoda."""
+"""Read the reviewed Lean names shared by the ledger."""
 
 import json
 import re

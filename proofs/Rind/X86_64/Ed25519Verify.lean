@@ -350,7 +350,7 @@ bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
 verification is `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L, with that point, for messages under 2⁶³ bytes. -/
-theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
+theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -361,17 +361,22 @@ theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ := by
   unfold high.signature.ed25519.PublicKey.new
-  step with high_from_bytes_spec h hs hi ha key as ⟨r, hr⟩
+  step with high_from_bytes_spec h hs hi key as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
-  · subst hr; simp [core.result.Result.map]
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · obtain ⟨vk, rfl, hvb, hvp⟩ := hr
-    simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleEd25519VerifyingKeyPublicKey.call_once,
-      high.signature.ed25519.PublicKey.constructor, bind_ok, WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, fun msg sig hm => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_spec h hs vk _ (edDecode_spec _ hv).1 hvp sig msg hm
     rwa [hvb] at this
-  · subst hr; simp [core.result.Result.map]
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end rind.x86_64

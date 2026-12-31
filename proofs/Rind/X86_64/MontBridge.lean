@@ -1,7 +1,6 @@
 module
 public import Rind.RsaLemmas
 public import Rind.X86_64.Abi.Mont
-public import Rind.X86_64.MontNohwProof
 public import Rind.X86_64.Mulx4xProof
 public import Rind.X86_64.Mxcsr
 public import Rind.X86_64.Power5Proof
@@ -194,22 +193,6 @@ variable (x y : Slice U64) (hz : z.length = m.length) (hx : x.length = m.length)
   (hn : (wordsNat m.val % 2 ^ 64 * n0.val + 1) % 2 ^ 64 = 0) (lt : wordsNat x.val < wordsNat m.val)
 include hz hx hw hn lt
 
-theorem nohw_call_spec (hy : y.length = m.length) (hk : 2 ≤ m.length) :
-    low.x86_64.mont.nohw_call z x y m n0 ⦃ r => r.length = z.length ∧ Product x y m r ⦄ := by
-  refine call (z := z) (m := m) (n0 := n0) (frame := (8 * · + 1088)) (l := 2 ^ 64) (sysv_x86_64_call.mont (.nohw z x y m n0 hz hx hy ⟨hk, hw⟩)) {
-    writes := fun _ => by simp [refMuts, ← hz], modulus := by simp, inverse := by simp, count := by simp
-    size := hz, some := by omega, few := hw, stack := rfl, uses := by omega, ret := rfl, limit := rfl, space := le_rfl
-    clobbers := rfl, vectors := ⟨rfl, rfl, rfl⟩ } (by decide +kernel) fun s e h => ?_
-  have k : num s = m.length := h.count_eq e
-  obtain ⟨wr, lo, sp, out, np, ip, mv, low, inv⟩ := h.ready e k
-  obtain ⟨xp, xv⟩ := h.input e k (r := .rsi) (x := x) (by simp) hx
-  obtain ⟨yp, yv⟩ := h.input e k (r := .rdx) (x := y) (by simp) hy
-  obtain ⟨t, u, run, p⟩ := montNohw.bn_mul_mont_nohw_correct.1 s ⟨by omega, by omega, ⟨8, wr⟩, xp.rd, yp.rd, np.rd, ip.rd, lo,
-    sp.le, xp.off, yp.off, np.off, ip.off, out, np.sep, by rw [low, inv]; exact hn, by rw [xv, mv]; exact lt⟩
-  refine ⟨t, u, _, k, run, p.mem, p.abi, fun r hr => ?_⟩
-  have res := And.intro p.lt p.mont
-  rwa [hr, xv, yv, mv, k] at res
-
 theorem mul4x_call_spec (hy : y.length = m.length) (hk : 8 ≤ m.length) (hd : m.length % 4 = 0) :
     low.x86_64.mont.mul4x_call z x y m n0 ⦃ r => r.length = z.length ∧ Product x y m r ⦄ := by
   refine call (z := z) (m := m) (n0 := n0) (frame := (8 * · + 1104)) (l := 2 ^ 64) (sysv_x86_64_call.mont (.mul4x z x y m n0 hz hx hy ⟨hk, hd, hw⟩)) {
@@ -304,7 +287,7 @@ theorem Describes.power (h : Describes d z m n0 powerx5.frameLen (2 ^ 63)) (e : 
     PowerReady s z table i k := by
   have consts : d.constants s =
       [(s.vg.gpr .rsp + 8, .ref (i.bv % 32).toLEBytes), (incAddr s, .ref (le incWords) 64)] := by
-    rw [CallDesc.constants, pushed, statics]; rfl
+    rw [CallDesc.constants, pushed, statics]; simp [Prod.map, incAddr]
   obtain ⟨tab, tabAligned, tabRd⟩ := e.ref rows
   obtain ⟨idx, -, idxRd⟩ := e.const (p := s.vg.gpr .rsp + 8) (b := (i.bv % 32).toLEBytes) (by rw [consts]; exact .head _)
   obtain ⟨inc, incAligned, incRd⟩ := e.const (p := incAddr s) (b := le incWords) (by rw [consts]; exact .tail _ (.head _))

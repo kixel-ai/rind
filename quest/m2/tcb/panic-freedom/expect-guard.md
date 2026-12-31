@@ -14,6 +14,6 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ add an automated CI guard ma
   2. **Internal helpers** (such as `mid::mlkem::decompress_vector`, whose bounds depend on caller-enforced slice lengths): each manifest entry pins an explicit precondition `Pre` checked by Lean in `∀ args, Pre args → ∀ e, <translated_fn> args ≠ .fail e`, paired with a Lean proof that every translated caller of that helper establishes `Pre` (or, for helpers whose caller is not yet proven, an explicit pinned caller-obligation entry reviewed on any diff).
 - **Baseline ratchet:** Record every site already covered by `parsers-and-entries` or the verification statics in the theorem manifest, put untranslated `low/` assembly/intrinsic wrappers in an audited `low/` allowlist, and place remaining undischarged translated `mid`/`high` sites in a ratcheted baseline file (failing CI on any added or stale entry).
 
-## Required
+## Related
 
-- [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - covers public hostile-input entry points except the verification statics, whose theorems landed in [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177)
+- [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - every translated public hostile-input entry point has already landed (only the AArch64 `AnyKey.lean` dispatcher hand-model for `rind/src/high/signature/any.rs`, which has zero `#[expect(clippy::...)]` sites, remains, and the baseline ratchet handles any remaining sites independently)

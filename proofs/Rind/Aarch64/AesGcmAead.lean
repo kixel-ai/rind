@@ -132,7 +132,8 @@ theorem public_slice_spec {T : Type} (s : Slice T) : low.ct.public_slice s ⦃ r
 @[step]
 theorem check_gcm_lengths_spec (aad msg : Usize) (haad : aad.val < 2 ^ 61) (hmsg : msg.val ≤ 2 ^ 36 - 32) :
     mid.aes.check_gcm_lengths aad msg ⦃ r => r = .Ok () ⦄ := by
-  unfold mid.aes.check_gcm_lengths mid.aes.check_counter core.num.Usize.div_ceil
+  unfold mid.aes.check_gcm_lengths mid.aes.check_counter
+  simp only [div_ceil_eq]
   step*
   rw [dite_eq_right (by decide)]
   simp only [lift, bind_ok]
@@ -157,7 +158,8 @@ bytes. -/
 theorem gcm_check_counter_spec (len : Usize) :
     mid.aes.check_counter 2#u32 len ⦃ r =>
       r = if len.val ≤ 2 ^ 36 - 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.aes.check_counter core.num.Usize.div_ceil
+  unfold mid.aes.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (16#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from 2#u32 : U64).val = 2 := rfl
   have hb := usize_lt len

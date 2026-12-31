@@ -15,6 +15,16 @@ notes = """
 Agent review for kixel-ai/rind#2602. macOS moves from getentropy to CCRandomGenerateBytes, through the backend iOS, tvOS, watchOS and visionOS already used: its one unsafe call passes an exclusively borrowed buffer with that buffer's length, and any status but kCCSuccess is an error. Redox moves from /dev/urandom to libc::getrandom and NuttX is added, both through the existing getrandom backend, whose sys_fill_exact loop fails on a zero return, a negative one other than EINTR's -1, or one longer than the buffer. QNX SDP 8.0 joins the existing /dev/urandom backend. The Linux, Android and Windows random sources are unchanged. The esp_fill_random declaration drops a return value the C function never had. wasi_p1 no longer negates a negative error code, which overflowed on i32::MIN. The backends' error constants move into error.rs and get distinct codes. The nightly-only extern_impl backend no longer lets a caller override u32 and u64. There is no new unsafe block and no new dependency: the minimum libc rises to 0.2.176 (0.2.190 on Redox) and r-efi, which only UEFI with the efi_rng backend uses, moves to 7. build.rs is unchanged and only reads CARGO_CFG_SANITIZE. There is no new file, network, process or environment access. The published source matches the commit upstream tagged v0.4.4.
 """
 
+[[audits.libc]]
+who = "GPT 6.3 Astra <noreply@openai.com>"
+criteria = "safe-to-deploy"
+delta = "0.2.191 -> 0.2.192"
+notes = """
+Agent review for kixel-ai/rind#3155. The archive matches Cargo.lock and its source matches rust-lang/libc tag 0.2.192. No new dependencies. The only build.rs change adds qtee to check-cfg. New FFI bindings, including QTEE and Linux mount operations, require explicit unsafe calls. Rind's ARM getauxval bindings are unchanged.
+
+QNX SIGEV_PULSE_INIT requires a valid writable sigevent. It stores the supplied pointer without dereferencing it, zeros the usize union field and writes two aligned 16-bit values within that field. The NetBSD aarch64 CMSG helpers now use the 16-byte alignment in NetBSD's arm/include/cdefs.h for AAPCS64. The ELF and Hurd device helpers change integer packing only. ICMPv6 filters use a u8 type to select one of eight u32 words and mask shifts to 0..31. The cstr macro checks literals for interior NULs at compile time and returns a pointer to static NUL-terminated storage.
+"""
+
 [[audits.pin-project-lite]]
 who = "GPT 6.2 Astra <noreply@openai.com>"
 criteria = "safe-to-deploy"

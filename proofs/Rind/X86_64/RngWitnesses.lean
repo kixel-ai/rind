@@ -55,8 +55,4 @@ theorem ed25519Pkcs8 (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
     hypotheses_of% ed25519_pkcs8_panic_free :=
   ⟨h, hs, hi, bytes 32#usize, trivial⟩
 
-theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
-    hypotheses_of% ed25519_from_seed_and_public_key :=
-  ⟨h, hs, hi, bytes 32#usize, bytes 32#usize, trivial⟩
-
 end rind.x86_64.witness

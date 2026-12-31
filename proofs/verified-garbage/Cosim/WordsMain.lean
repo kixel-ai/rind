@@ -20,8 +20,8 @@ open VG.Impl VG.Impl.MlKem.AArch64 in
 /-- Constants supplied by the curve and ML-KEM contracts. Other table
 loads carry their words in the instruction itself (printer.codeTables). -/
 def vgConstants : List (String × List (BitVec 64)) :=
-  Ecdsa.AArch64.p256.combConsts ++ Ecdsa.AArch64.p384.combConsts ++
-  Ecdsa.Verify.AArch64.P256Joint.p256v.combConsts ++ Ecdsa.Verify.AArch64.P384Joint.consts ++
+  Ecdsa.AArch64.p384.combConsts ++
+  Ecdsa.Verify.AArch64.P384Joint.consts ++
   [("VG_MLKEM_REJ_SHUFFLE", Rej8.tableWords),
    ("VG_MLKEM_GAMMA", Ntt16.Readonly.words 32 gammaTable),
    (Ntt16.Inverse.name, Ntt16.Inverse.words), (Ntt16.Forward.name, Ntt16.Forward.words)]

@@ -36,16 +36,6 @@ impl VpaesKey {
         r
     }
 
-    /// The key's length in bytes, from the `nbits / 32 + 5` rounds that
-    /// `vpaes_set_encrypt_key` stores.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "the stored rounds are 9, 11 or 13, so the result is 16 to 32"
-    )]
-    pub(crate) fn key_len(&self) -> usize {
-        (self.rounds as usize - 5) * 4
-    }
-
     /// Encrypts one block.
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {

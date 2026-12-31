@@ -3,14 +3,16 @@
 paths leave out the same proof prose, and that no Lean script reads it."""
 
 import ast
+import contextlib
 import re
 import subprocess
 import unittest
 
 from lean_dependencies import ROOT, input_paths
+from prove_lib import lean
 
 # What `PROOF_DOCS` may cover, stated apart from the globs under test.
-PROSE = re.compile(r"proofs/(README|(docs|ledger)/[^/]+)\.md")
+PROSE = re.compile(r"proofs/(README|docs/[^/]+)\.md")
 WORKFLOW = ".github/workflows/prove.yml"
 
 
@@ -41,8 +43,9 @@ class ProofDocsTest(unittest.TestCase):
         self.assertIn("proofs/README.md", self.prose)
 
     def test_lean_key(self):
-        listed = run("source <(sed -n '/^lean_proof_files() {/,/^}/p' admin/prove); lean_proof_files")
-        self.assertEqual(self.proofs - set(listed.split("\0")), self.prose)
+        with contextlib.chdir(ROOT):
+            listed = lean.proof_files()
+        self.assertEqual(self.proofs - set(listed), self.prose)
 
     def test_fingerprint(self):
         self.assertEqual(self.proofs - set(input_paths()), self.prose)
@@ -58,23 +61,26 @@ class ProofDocsTest(unittest.TestCase):
 
     def test_no_lean_script_reads_prose(self):
         # The fingerprint covers the Lean job's scripts but these. It also
-        # covers admin/ledger, which renders proofs/ledger/ and which the job
+        # covers admin/ledger, which renders the ledger and which the job
         # never runs, and this module, which names the prose to leave it out.
         scripts = {name for name in input_paths() if name.startswith("admin/")}
         scripts |= {"admin/upstream", "admin/spec-tests/check-core-models", "admin/test-lean-dependencies"}
         scripts -= {"admin/ledger", "admin/lean_dependencies.py"}
-        self.assertNotIn("admin/ledger ", code("admin/prove"))
+        for name in scripts:
+            if name.startswith("admin/prove_lib/"):
+                self.assertNotRegex(code(name), r"admin/ledger\b")
         left_out = self.proofs - set(input_paths())
         reads = set()
         for name in sorted(scripts):
             text = code(name)
-            if name == "admin/prove":
-                text = re.sub(r"^lean_proof_files\(\) \{.*?^\}", "", text, flags=re.M | re.S)
+            if name == "admin/prove_lib/lean.py":
+                text, cut = re.subn(r"^def proof_files\(\):.*?(?=^\S)", "", text, flags=re.M | re.S)
+                self.assertEqual(cut, 1)
             for path in re.findall(r"\bproofs/[\w./-]*\w", text):
                 reads.add(path)
                 hit = {doc for doc in left_out if doc == path or doc.startswith(f"{path}/")}
                 self.assertFalse(hit, f"{name} reads {path}, which Lean's key and fingerprint leave out")
-        # A file admin/prove does read, so the scan finds such reads.
+        # A file the Lean job does read, so the scan finds such reads.
         self.assertIn("proofs/lakefile.toml", reads)
 
 

@@ -18,7 +18,7 @@ open rind.x86_64.mldsa
 
 namespace MlDsaSignFips
 
-open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaMask MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaParams MlDsaVerify MlDsaMask MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen
 open Fin.CommRing rind.spec.s2n.mldsa MlDsaBall MlDsaVerifyFips MlDsaSign
 
 /-- Lines 16-28 of Algorithm 7 for a `c` that `SampleInBall` returned. -/
@@ -782,51 +782,48 @@ theorem sign_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 bounds whose signing loop fits below `MAX_KAPPA`: when that returns `σ`, so does rind, and
 when, at rind's attempt limit, each attempt rejects, rind returns `Fault`. -/
 theorem sign_mu_44_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 16) (sig : Slice U8) (hsig : sig.length = 2420)
     (o : Option (List Byte)) (ho : SignMuOutcome mlDsa44 b (bv sk.val) (bv mu.val) (bv rnd.val) o) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params44 sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 16 ∧ r.2.2.length = 2420 ⦄ := by
-  rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  exact WP.spec_mono (sign_set_fips h hmcdt params44 _ _ _ _ _ _ _ _ _ set44 (gamma1_default_17 _ set44.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
-    hsc sig hsig o ho
+    hsc sig hsig o ho)
+    fun _ hr => ⟨hr.1, hr.2.1.trans hsc, hr.2.2.trans hsig⟩
 
 /-- ML-DSA-65's, as `sign_mu_44_of_outcome`. -/
 theorem sign_mu_65_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 22) (sig : Slice U8) (hsig : sig.length = 3309)
     (o : Option (List Byte)) (ho : SignMuOutcome mlDsa65 b (bv sk.val) (bv mu.val) (bv rnd.val) o) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params65 sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 22 ∧ r.2.2.length = 3309 ⦄ := by
-  rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact WP.spec_mono (sign_set_fips h hmcdt params65 _ _ _ _ _ _ _ _ _ set65 (gamma1_default_19 _ set65.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
-    hsc sig hsig o ho
+    hsc sig hsig o ho)
+    fun _ hr => ⟨hr.1, hr.2.1.trans hsc, hr.2.2.trans hsig⟩
 
 /-- ML-DSA-87's, as `sign_mu_44_of_outcome`. -/
 theorem sign_mu_87_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 30) (sig : Slice U8) (hsig : sig.length = 4627)
     (o : Option (List Byte)) (ho : SignMuOutcome mlDsa87 b (bv sk.val) (bv mu.val) (bv rnd.val) o) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params87 sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 30 ∧ r.2.2.length = 4627 ⦄ := by
-  rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact WP.spec_mono (sign_set_fips h hmcdt params87 _ _ _ _ _ _ _ _ _ set87 (gamma1_default_19 _ set87.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
-    hsc sig hsig o ho
+    hsc sig hsig o ho)
+    fun _ hr => ⟨hr.1, hr.2.1.trans hsc, hr.2.2.trans hsig⟩
 
 /-! ## What signing returns, without termination
 
@@ -1317,54 +1314,51 @@ theorem sign_set_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok
 
 /-- ML-DSA-44's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
 theorem sign_mu_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa44 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 16) (sig : Slice U8) (hsig : sig.length = 2420) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params44 sk expanded mu rnd scratch sig ⦃ r =>
       r.2.1.length = 16 ∧ r.2.2.length = 2420 ∧
       SignsOrRejects mlDsa44 b sk mu rnd r.1 r.2.2 ⦄div := by
-  rw [← hsc, ← hsig]
-  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  exact WP.dspec_mono (sign_set_returns h hmcdt params44 _ _ _ _ _ _ _ _ _ set44 (gamma1_default_17 _ set44.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
-    hsc sig hsig hA
+    hsc sig hsig hA)
+    fun _ hr => ⟨hr.1.trans hsc, hr.2.1.trans hsig, hr.2.2⟩
 
 /-- ML-DSA-65's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
 theorem sign_mu_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa65 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 22) (sig : Slice U8) (hsig : sig.length = 3309) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params65 sk expanded mu rnd scratch sig ⦃ r =>
       r.2.1.length = 22 ∧ r.2.2.length = 3309 ∧
       SignsOrRejects mlDsa65 b sk mu rnd r.1 r.2.2 ⦄div := by
-  rw [← hsc, ← hsig]
-  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact WP.dspec_mono (sign_set_returns h hmcdt params65 _ _ _ _ _ _ _ _ _ set65 (gamma1_default_19 _ set65.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
-    hsc sig hsig hA
+    hsc sig hsig hA)
+    fun _ hr => ⟨hr.1.trans hsc, hr.2.1.trans hsig, hr.2.2⟩
 
 /-- ML-DSA-87's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
 theorem sign_mu_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa87 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 30) (sig : Slice U8) (hsig : sig.length = 4627) :
-    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+    mid.mldsa.sign_internal params87 sk expanded mu rnd scratch sig ⦃ r =>
       r.2.1.length = 30 ∧ r.2.2.length = 4627 ∧
       SignsOrRejects mlDsa87 b sk mu rnd r.1 r.2.2 ⦄div := by
-  rw [← hsc, ← hsig]
-  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact WP.dspec_mono (sign_set_returns h hmcdt params87 _ _ _ _ _ _ _ _ _ set87 (gamma1_default_19 _ set87.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
-    hsc sig hsig hA
+    hsc sig hsig hA)
+    fun _ hr => ⟨hr.1.trans hsc, hr.2.1.trans hsig, hr.2.2⟩
 
 /-! ## Exact correspondence, including termination -/
 
@@ -1404,48 +1398,45 @@ private theorem signs_iff (p : Params) (b : Bounds) (sk : Slice U8) (mu : Std.Ar
 
 /-- ML-DSA-44 signing and Algorithm 7 have the same outcomes. -/
 theorem sign_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa44 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 16) (sig : Slice U8) (hsig : sig.length = 2420)
     (o : Option (List Byte)) :
-    SignsExactly mlDsa44 b sk mu rnd 16 2420 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
+    SignsExactly mlDsa44 b sk mu rnd 16 2420 o (mid.mldsa.sign_internal params44 sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_44_of_outcome h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_44_of_outcome h hmcdt
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_44_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_44_returns h hmcdt b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 /-- ML-DSA-65 signing and Algorithm 7 have the same outcomes. -/
 theorem sign_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa65 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 22) (sig : Slice U8) (hsig : sig.length = 3309)
     (o : Option (List Byte)) :
-    SignsExactly mlDsa65 b sk mu rnd 22 3309 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
+    SignsExactly mlDsa65 b sk mu rnd 22 3309 o (mid.mldsa.sign_internal params65 sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_65_of_outcome h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_65_of_outcome h hmcdt
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_65_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_65_returns h hmcdt b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 /-- ML-DSA-87 signing and Algorithm 7 have the same outcomes. -/
 theorem sign_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
     (hA : ∃ Ahat, expandA mlDsa87 b ((bv sk.val).take 32) = some Ahat)
     (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
     (scratch : Slice Coeffs) (hsc : scratch.length = 30) (sig : Slice U8) (hsig : sig.length = 4627)
     (o : Option (List Byte)) :
-    SignsExactly mlDsa87 b sk mu rnd 30 4627 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
+    SignsExactly mlDsa87 b sk mu rnd 30 4627 o (mid.mldsa.sign_internal params87 sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_87_of_outcome h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_87_of_outcome h hmcdt
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_87_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_87_returns h hmcdt b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 end MlDsaSignFips
 

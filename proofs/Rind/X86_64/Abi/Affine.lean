@@ -4,7 +4,9 @@ public import Rind.X86_64.Generated.AffineLinked
 
 namespace rind.x86_64
 
-axiom sysv_x86_64_call.affine {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
+open rind.x86_64.asm
+
+axiom sysv_x86_64_call.affine {α} {c : abi.Call I α} :
     AffineLinked c → abi.Sound c
 
 end rind.x86_64

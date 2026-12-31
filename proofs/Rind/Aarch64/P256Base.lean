@@ -11,8 +11,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 The shared key generation and ECDSA proofs use `base_multiply_spec`
 for scalars below n and `first_row` for G through 32G. The low-level
 `p256_scalarmulbase` operates on the generator table checked by
-`Rind.Aarch64.P256Table`. Its specification comes from s2n-bignum on
-AArch64 and the translated Rust comb on ARMv7.
+`Rind.Aarch64.P256Table`. Its specification comes from s2n-bignum.
 -/
 
 namespace rind.aarch64

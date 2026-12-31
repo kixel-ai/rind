@@ -476,7 +476,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     #[cfg_attr(
-        feature = "__ctgrind",
+        rind_ctgrind,
         ignore = "valgrind hides DIT from the test but not from its child"
     )]
     fn enables_dit_whenever_the_os_reports_it() {

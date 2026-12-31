@@ -6,24 +6,30 @@
 use ::aes::cipher::KeyInit;
 use aes_kw::{AesKw, AesKwp};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
-use rind::key_wrap::{AES_128, AES_192, AES_256, AesKek, Mode};
+use rind::cipher::{Aes128, Aes192, Aes256, Algorithm};
+use rind::key_wrap::{AesKek, Kw, Kwp};
 
 use crate::aes_oracle::rustcrypto_aes;
 use crate::edit;
 
 pub(super) fn check(input: (Operation, edit::Edit)) {
     let (op, edit) = input;
-    let (ours, kek, key) = match &op {
-        Operation::Aes128 { kek, key } => (&AES_128, &kek[..], key),
-        Operation::Aes192 { kek, key } => (&AES_192, &kek[..], key),
-        Operation::Aes256 { kek, key } => (&AES_256, &kek[..], key),
-    };
-    let ours = AesKek::new(ours, kek).unwrap();
-    let theirs = Theirs::new(kek);
+    match op {
+        Operation::Aes128 { kek, key } => check_typed::<Aes128>(&kek, &key, edit),
+        Operation::Aes192 { kek, key } => check_typed::<Aes192>(&kek, &key, edit),
+        Operation::Aes256 { kek, key } => check_typed::<Aes256>(&kek, &key, edit),
+    }
+}
+
+fn check_typed<A: Algorithm>(kek_bytes: &A::KeyBytes, key: &[u8], edit: edit::Edit) {
+    let kek = kek_bytes.as_ref();
+    let ours_padded_kek = AesKek::<A, Kwp>::new(kek_bytes);
+    let ours_kw_kek = AesKek::<A, Kw>::new(kek_bytes);
+    let theirs = Theirs::new(kek_bytes.as_ref());
 
     // Both wrap the keys RFC 5649 allows, alike, and refuse the rest.
     let mut wrapped = vec![0u8; key.len().next_multiple_of(8) + 8];
-    let ours_padded = ours.wrap_key(Mode::Kwp, key, &mut wrapped);
+    let ours_padded = ours_padded_kek.wrap_key(key, &mut wrapped);
     let theirs_padded = theirs.wrap_padded(key);
     assert_eq!(ours_padded.is_ok(), theirs_padded.is_some());
     if let Some(right) = theirs_padded {
@@ -39,8 +45,8 @@ pub(super) fn check(input: (Operation, edit::Edit)) {
         // it changed.
         let changed = edit.apply(&mut wrapped);
         let mut ours_key = vec![0u8; wrapped.len().saturating_sub(8)];
-        let ours_result = ours
-            .unwrap_key(Mode::Kwp, &wrapped, &mut ours_key)
+        let ours_result = ours_padded_kek
+            .unwrap_key(&wrapped, &mut ours_key)
             .map(|k| k.to_vec());
         assert_eq!(
             ours_result.as_ref().ok(),
@@ -63,7 +69,7 @@ pub(super) fn check(input: (Operation, edit::Edit)) {
 
     // Both wrap the keys RFC 3394 allows, alike, and refuse the rest.
     let mut wrapped = vec![0u8; key.len() + 8];
-    let ours_result = ours.wrap_key(Mode::Kw, key, &mut wrapped);
+    let ours_result = ours_kw_kek.wrap_key(key, &mut wrapped);
     let theirs_result = theirs.wrap(key);
     assert_eq!(ours_result.is_ok(), theirs_result.is_some());
     if ours_result.is_err() {
@@ -81,8 +87,8 @@ pub(super) fn check(input: (Operation, edit::Edit)) {
     // changed.
     let changed = edit.apply(&mut wrapped);
     let mut ours_key = vec![0u8; wrapped.len().saturating_sub(8)];
-    let ours_result = ours
-        .unwrap_key(Mode::Kw, &wrapped, &mut ours_key)
+    let ours_result = ours_kw_kek
+        .unwrap_key(&wrapped, &mut ours_key)
         .map(|k| k.to_vec());
     assert_eq!(ours_result.as_ref().ok(), theirs.unwrap(&wrapped).as_ref());
     assert_eq!(ours_result.is_err(), changed);

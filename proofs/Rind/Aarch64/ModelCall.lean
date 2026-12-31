@@ -8,7 +8,7 @@ public import Rind.Aarch64.VgCallLayout
 /-!
 # A Rust call as proofs about RindIsa read it
 
-`Rind.Aarch64.Aapcs64` trusts what a call means on Arm's machine. This file
+`Rind.Aarch64.Aapcs64` trusts what a call means on ArmPilot's machine. This file
 says the same over RindIsa's state, whose registers a routine's proof names.
 Nothing trusts it: `Rind.Aarch64.Aapcs64Proof` derives it from that rule.
 -/
@@ -54,7 +54,7 @@ structure Frame (s u : S) : Prop where
   rest : (u.vg.sp, u.x29, u.vg.dit) = (s.vg.sp, s.x29, s.vg.dit)
   mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem
 
-/-- Rust's `rust` calls the function `code` as described, on Arm's Sail model from its loaded words through RET. -/
+/-- Rust's `rust` calls the function `code` as described, on ArmPilot from its loaded words through RET. -/
 def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α) : SailCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
 

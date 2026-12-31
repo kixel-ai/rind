@@ -4,11 +4,11 @@ public import AvxIfma.Plan
 @[expose] public section
 
 /-!
-# The code rind runs for X25519 and Ed25519 verification with AVX-IFMA
+# The code rind runs for X25519 with AVX-IFMA
 
 `rind/src/low/x86_64/avx_ifma/` holds pyca/verified-garbage's (VG's) AVX-512
-IFMA routines for X25519 and Ed25519 verification as `admin/avx-ifma/convert.py`
-re-encodes them for CPUs with AVX-IFMA and no AVX-512. These are that code,
+IFMA routine for X25519 as `admin/avx-ifma/convert.py`
+re-encodes it for CPUs with AVX-IFMA and no AVX-512. These are that code,
 as `Prog`s of VG's model, written from VG's own (`Cosim.ProgsX86_64`):
 
 * `ladder`: VG's IFMA ladder (`Impl.X25519.X86_64.Ifma.vladder`), its loop's
@@ -17,10 +17,6 @@ as `Prog`s of VG's model, written from VG's own (`Cosim.ProgsX86_64`):
 * `x25519`, `exchange`: `vg_x25519_ifma` and `vg_x25519_exchange_ifma`, VG's
   with that ladder, and the closing wipe at the level `avx`, which leaves out
   the wipe of `zmm16`–`zmm31`, which the code no longer writes.
-* `verify`: `vg_ed25519_verify_avx2_ifma`, VG's own term: its code names no
-  register of `ymm16`–`ymm31` and no other EVEX instruction, so it is the
-  same instructions, of which only `vpmadd52luq` and `vpmadd52huq` are
-  encoded otherwise, with VEX, which `vg-print x86_64-vex` marks `{vex}`.
 
 `admin/vg-bytes` checks rind's machine code against the text `vg-print
 x86_64-vex` prints of these.
@@ -47,11 +43,7 @@ def x25519 : Prog isa := x25519Of adx ladder
 def exchange : Prog isa :=
   Impl.Scrub.X86_64.scrubAll .avx 32 24 (Impl.Xdh.X86_64.exchange "vg_x25519_ifma" x25519 32)
 
-/-- `vg_ed25519_verify_avx2_ifma` as rind runs it: VG's. -/
-def verify : Prog isa := Cosim.ProgsX86_64.verifyAvx2Ifma
-
 def vexRoutines : List (String × Prog VG.X86_64.isa) :=
-  [("vg_x25519_exchange_ifma", AvxIfma.exchange),
-   ("vg_ed25519_verify_avx2_ifma", AvxIfma.verify)]
+  [("vg_x25519_exchange_ifma", AvxIfma.exchange)]
 
 end AvxIfma

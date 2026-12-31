@@ -4,9 +4,9 @@ public import Rind.X86_64.AgreementKeyWitnesses
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.X25519Agreement
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.X25519S2n
--- END x86_64
+-- COPY-END x86_64
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
@@ -17,8 +17,8 @@ private abbrev peer := (Array.repeat 0#usize 0#u8).to_slice
 
 open agreementKeys
 
-theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
-  ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
+theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
+  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
 
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, peer, trivial⟩
@@ -29,7 +29,7 @@ theorem p521Agree (h : Runs) : hypotheses_of% p521_agree :=
 theorem p521Secret : hypotheses_of% p521_shared_secret :=
   ⟨Array.repeat 66#usize 0#u8, trivial⟩
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 private abbrev scalar := Array.repeat 4#usize 0#u64
 private abbrev privateKey : mid.x25519.PrivateKey :=
   scalar
@@ -72,9 +72,9 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
   obtain ⟨t, -⟩ := hc
   obtain ⟨key, d, hkey, -⟩ := x25519PublicS2n
   exact ⟨some t, key, d, hkey, trivial⟩
--- END x86_64
+-- COPY-END x86_64
 
-/- BEGIN aarch64
+/- COPY-BEGIN aarch64
 theorem x25519Agree (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_agree := by
   let k : mid.x25519.PrivateKey :=
     Array.repeat 4#usize 0#u64
@@ -96,6 +96,6 @@ theorem x25519Public : hypotheses_of% x25519_public_key := by
   have hv : out.val = b.val := by
     simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length] using hout
   exact ⟨by simp [Slice.length, hv], by rw [hv, hb, hw]; rfl⟩
-END aarch64 -/
+COPY-END aarch64 -/
 
 end rind.x86_64.witness

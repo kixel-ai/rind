@@ -4,7 +4,7 @@ public import Rind.Aarch64.MlDsaAccAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # The three inline ML-DSA inner products on Arm's Sail model, from the loaded words to the block's exit
+/-! # The three inline ML-DSA inner products on ArmPilot, from the loaded words to the block's exit
 
 The rows' addresses are public. Their coefficients are secret, so no fetched
 PC or data address depends on them. -/

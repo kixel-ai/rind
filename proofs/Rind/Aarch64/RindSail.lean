@@ -7,7 +7,7 @@ public import Rind.Aarch64.SailImage
 A call-free RindIsa program never reads VG's environment inputs, so one
 successful model run supplies the run for every input stream that `Lifts`
 asks for. Under a placement certificate (`Layout`) such a run therefore
-reaches the layout's exit in Sail, and the fetched PCs and data addresses
+reaches the layout's exit in ArmPilot, and the fetched PCs and data addresses
 are a function of the model trace alone (`Lifted`). Correctness and
 constant-time theorems about the model compose with this directly.
 -/
@@ -63,7 +63,7 @@ theorem _root_.ArmPilot.RindRelated.unfeed {s : State} {a : Machine} {u : Inputs
 
 variable {im : Image} {c : Prog isa} {p r : Addr}
 
-/-- Every successful model run from `p` reaches `r` in Sail. The fetched
+/-- Every successful model run from `p` reaches `r` in ArmPilot. The fetched
 PCs and data addresses are decoded from the model trace alone. -/
 def Lifted (im : Image) (c : Prog isa) (p r : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Exec isa c s t b → RindRelated s a → s.vg.syms = im.symbols →
@@ -111,7 +111,7 @@ def LiftedConstant (im : Image) (c : Prog isa) (p r : Addr) (Pre : State → Pro
 def PreservesX30 (c : Prog isa) (Pre : State → Prop) : Prop :=
   ∀ {s t b}, Pre s → Exec isa c s t b → b.vg.gpr .x30 = s.vg.gpr .x30
 
-/-- A model constant-time proof lifts to identical Sail PCs and data addresses. -/
+/-- A model constant-time proof lifts to identical ArmPilot PCs and data addresses. -/
 theorem Lifted.constant {Pre : State → Prop} {Pub : State → State → Prop} (h : Lifted im c p r)
     (ct : ConstantTime isa Pre Pub c) : LiftedConstant im c p r Pre Pub := by
   intro s u a b s' u' t t' pre pre' pub e e' rel rel' sym sym' pc pc'

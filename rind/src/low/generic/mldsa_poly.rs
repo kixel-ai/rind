@@ -1,8 +1,8 @@
 // Copyright (c) The mldsa-native project authors
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
 
-//! ML-DSA's polynomial arithmetic in natural coefficient order, for armv7 and
-//! x86_64 CPUs without AVX2: a Rust port of mldsa-native v2.0.0's portable C
+//! ML-DSA's polynomial arithmetic in natural coefficient order, for the
+//! portable backend and x86_64 CPUs without AVX2: a Rust port of mldsa-native v2.0.0's portable C
 //! (`poly.c`, `poly_kl.c`, `reduce.h`, and `rounding.h`), whose contracts
 //! s2n-bignum's routines share. mldsa-native's CBMC proofs of its C do not
 //! cover this port: rind's tests check it against s2n-bignum's AVX2 and Neon
@@ -720,6 +720,41 @@ mod tests {
                     (n_got, got.0),
                     (n_want, want.0),
                     "rej {name} continued, round {round}"
+                );
+            }
+        }
+    }
+
+    /// Random bytes are rejected one time in a thousand, so this drives each
+    /// accept and reject pattern through each group of four candidates, with
+    /// the groups around it all kept or all rejected.
+    #[test]
+    fn rej_uniform_masks_match_port() {
+        const KEPT: [u32; 4] = [0, 1, 0x1234, Q as u32 - 1];
+        const REJECTED: [u32; 4] = [Q as u32, Q as u32 + 1, 0x7ff0ff, 0x7fffff];
+
+        let mut buf = [0; 840];
+        for case in 0..128 {
+            let (mask, group, rest) = (case & 15, (case >> 4) & 3, case >> 6);
+            for (i, bytes) in buf.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let kept = if i / 4 % 4 == group {
+                    (mask >> (i % 4)) & 1 == 1
+                } else {
+                    rest == 1
+                };
+                let from = if kept { KEPT } else { REJECTED };
+                // The samplers ignore the top bit, so it must not decide.
+                let candidate = from[(i / 16 + i) % 4] | (((i as u32 / 5) & 1) << 23);
+                bytes.copy_from_slice(&candidate.to_le_bytes()[..3]);
+            }
+            for len in (0..=buf.len()).step_by(24) {
+                let (mut want, mut got) = (Poly([0; 256]), Poly([0; 256]));
+                let n_want = mldsa_rej_uniform_vartime(&mut want, 0, &buf[..len]);
+                let n_got = low::mldsa_rej_uniform_vartime(&mut got, 0, &buf[..len]);
+                assert_eq!(
+                    (n_got, &got.0[..n_got]),
+                    (n_want, &want.0[..n_want]),
+                    "mask {mask:#06b} in group {group}, rest {rest}, {len} bytes"
                 );
             }
         }

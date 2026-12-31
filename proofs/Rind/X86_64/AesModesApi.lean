@@ -1,4 +1,6 @@
 module
+public import Rind.Core.Alloc
+public import Rind.Loop
 public import Rind.X86_64.AesModesLow
 public import Rind.AesModesBytes
 import all Aeneas.Std.Alloc.Vec.IntoIter -- Unfold iterToList for the CBC buffer.
@@ -14,8 +16,7 @@ the low-level modes alone: `expand_key_mode_spec`, `dec_key_new_mode_spec`,
 `aes_ctr_apply_spec`, `aes_cbc_encrypt_spec`, and `aes_cbc_decrypt_spec`, and
 the predicates `AesIs` and `AesDecIs`. `admin/prove`
 writes the aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves
-the same names on that target, and the armv7 copy, over `Rind.Armv7.AesModes`,
-which proves `expand_dec_key_spec` itself.
+the same names on that target.
 -/
 
 namespace rind.x86_64
@@ -120,54 +121,48 @@ theorem cbc_decrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_6
 
 /-- A CBC key is refused unless it is the algorithm's length, and otherwise
 holds the round keys of its bytes. -/
-theorem aes_cbc_encrypting_key_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
-    (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) :
+theorem aes_cbc_encrypting_key_new_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : KeyBytes)
+    (hkey : ∃ s : Slice U8, algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+      s.length = 4 * nk alg) :
     mid.aes_cbc.AesCbcEncryptingKey.new algorithm key ⦃ r =>
-      if key.length = 4 * nk alg then ∃ k, r = .Ok k ∧ AesIs alg (bvs key.val) k.key
-      else r = .Err .WrongLength ⦄ := by
+      ∃ (s : Slice U8) (k : mid.aes_cbc.AesCbcEncryptingKey A KeyBytes),
+        algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+        r = k ∧ AesIs alg (bvs s.val) k.key ⦄ := by
   obtain ⟨e, he⟩ := h.1
+  obtain ⟨s, hs, hlen⟩ := hkey
   unfold mid.aes_cbc.AesCbcEncryptingKey.new
-  rw [he, bind_ok]
-  by_cases hk : key.length = 4 * nk alg
-  · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
-    simp only [hne, ite_eq_left hk]
-    apply WP.spec_bind (expand_key_mode_spec h alg key hk)
-    intro ak hak
-    exact (WP.spec_ok _).2 ⟨_, rfl, hak⟩
-  · have hne : (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
-    simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
+  rw [he, hs, bind_ok]
+  simp only [bind_ok]
+  apply WP.spec_bind (expand_key_mode_spec h alg s hlen)
+  intro ak hak
+  exact (WP.spec_ok _).2 ⟨s, { key := ak, _algorithm := () }, rfl, rfl, hak⟩
 
--- BEGIN dec key
 /-- `expand_dec_key` of a key of `alg`'s length holds the inverse cipher's round keys of its bytes. -/
 theorem expand_dec_key_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   exact dec_key_new_mode_spec h alg key hk
--- END dec key
 
 /-- A CBC decryption key is refused unless it is the algorithm's length, and
 otherwise holds the inverse cipher's round keys of its bytes. -/
-theorem aes_cbc_decrypting_key_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
-    (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) :
+theorem aes_cbc_decrypting_key_new_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : KeyBytes)
+    (hkey : ∃ s : Slice U8, algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+      s.length = 4 * nk alg) :
     mid.aes_cbc.AesCbcDecryptingKey.new algorithm key ⦃ r =>
-      if key.length = 4 * nk alg then ∃ k, r = .Ok k ∧ AesDecIs alg (bvs key.val) k.key
-      else r = .Err .WrongLength ⦄ := by
+      ∃ (s : Slice U8) (k : mid.aes_cbc.AesCbcDecryptingKey A KeyBytes),
+        algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+        r = k ∧ AesDecIs alg (bvs s.val) k.key ⦄ := by
   obtain ⟨e, he⟩ := h.1
+  obtain ⟨s, hs, hlen⟩ := hkey
   unfold mid.aes_cbc.AesCbcDecryptingKey.new
-  rw [he, bind_ok]
-  by_cases hk : key.length = 4 * nk alg
-  · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
-    simp only [hne, ite_eq_left hk]
-    apply WP.spec_bind (expand_dec_key_spec h alg key hk)
-    intro adk hadk
-    exact (WP.spec_ok _).2 ⟨_, rfl, hadk⟩
-  · have hne : (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
-    simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
+  rw [he, hs, bind_ok]
+  simp only [bind_ok]
+  apply WP.spec_bind (expand_dec_key_spec h alg s hlen)
+  intro adk hadk
+  exact (WP.spec_ok _).2 ⟨s, { key := adk, _algorithm := () }, rfl, rfl, hadk⟩
 
 theorem chunks_back {s : Slice U8} {p : Slice (Std.Array U8 16#usize) × Slice U8}
     {back : Slice (Std.Array U8 16#usize) × Slice U8 → Slice U8}
@@ -181,16 +176,6 @@ theorem chunks_back {s : Slice U8} {p : Slice (Std.Array U8 16#usize) × Slice U
   refine ⟨hf, Slice.ext _ _ ?_⟩
   rw [hback _ _ (by rw [hf, hr, List.take_append_drop]; exact Slice.length_ineq s), hf, hr,
     List.take_append_drop]
-
-/-- A bind whose result destructures as `((a, b), c)`: its matcher needs
-reducing at default transparency, which `simp` does not do. -/
-theorem spec_bind3 {α β γ δ : Type} {m : Result ((α × β) × γ)} {k : α → β → γ → Result δ}
-    {P : α × β → γ → Prop} {Q : δ → Prop}
-    (h1 : m ⦃ p c => P p c ⦄) (h2 : ∀ a b c, P (a, b) c → k a b c ⦃ Q ⦄) :
-    (do let ((a, b), c) ← m; k a b c) ⦃ Q ⦄ := by
-  apply WP.spec_bind h1
-  rintro ⟨⟨a, b⟩, c⟩ hp
-  exact h2 a b c hp
 
 /-- `as_chunks_mut::<16>` of a byte slice: its whole blocks, which flatten to
 its leading bytes, the rest, and a write-back that rebuilds it. -/
@@ -215,10 +200,11 @@ theorem as_chunks16 (N : Usize) (hN : N.val = 16) (s : Slice U8) :
 
 /-- CBC encryption of a Rust buffer of at most `isize::MAX` bytes. The call
 refuses a partial block and otherwise computes SP 800-38A's CBC encryption. -/
-theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
-    (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
+theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8))
+    (k : mid.aes_cbc.AesCbcEncryptingKey A KeyBytes) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
     (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
-    k.encrypt_blocks iv in_out ⦃ r =>
+    k.encrypt_blocks algorithm iv in_out ⦃ r =>
       if in_out.length % 16 = 0 then
         r.1 = .Ok () ∧ bvs r.2.val = cbcEncrypt alg key (bvs iv.val) (bvs in_out.val)
       else r = (.Err .WrongLength, in_out) ⦄ := by
@@ -254,10 +240,11 @@ theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List 
 blocks, and otherwise SP 800-38A's CBC decryption of it. `hobj` is Rust's
 bound on any object, `isize::MAX` bytes, which the VAES routine needs to fit
 beside its other buffers. -/
-theorem aes_cbc_decrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
-    (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : AesDecIs alg key k.key) (iv : Std.Array U8 16#usize)
+theorem aes_cbc_decrypt_blocks_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8))
+    (k : mid.aes_cbc.AesCbcDecryptingKey A KeyBytes) (hk : AesDecIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
-    k.decrypt_blocks iv in_out ⦃ r =>
+    k.decrypt_blocks algorithm iv in_out ⦃ r =>
       if in_out.length % 16 = 0 then
         r.1 = .Ok () ∧ bvs r.2.val = cbcDecrypt alg key (bvs iv.val) (bvs in_out.val)
       else r = (.Err .DecryptFailed, in_out) ⦄ := by
@@ -451,10 +438,11 @@ one, decrypts; if its padding is good, the result is the message, and the
 buffer holds the decryption with the message part written back; if not,
 decryption fails and the buffer is zeroed. Any other buffer fails unchanged.
 `hobj` is as in `aes_cbc_decrypt_blocks_spec`. -/
-theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
-    (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : AesDecIs alg key k.key) (iv : Std.Array U8 16#usize)
+theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8))
+    (k : mid.aes_cbc.AesCbcDecryptingKey A KeyBytes) (hk : AesDecIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
-    k.decrypt iv in_out ⦃ r back =>
+    k.decrypt algorithm iv in_out ⦃ r back =>
       if in_out.length % 16 = 0 ∧ in_out.length ≠ 0 then
         (∀ m, pkcs7Unpad (cbcDecrypt alg key (bvs iv.val) (bvs in_out.val)) = some m →
           ∃ s, r = .Ok s ∧ bvs s.val = m ∧ ∀ s' : Slice U8, s'.length = s.length →
@@ -508,8 +496,14 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
   have hol : (back (blocks1, rest)).val.length = 16 * pre.length + 16 := by
     rw [hout, length_flatMap16, hsplit, List.length_append, List.length_singleton]; ring
   have hlast16 : last.val.length = 16 := last.property
-  simp only [core.slice.Slice.last, hsplit, List.getLast?_concat, bind_ok, core.option.Option.unwrap,
-    Result.ofOption]
+  have hlen1 : blocks1.val.length = pre.length + 1 := by rw [hsplit]; simp
+  step as ⟨i1, hi1⟩
+  have hi1' : i1.val = pre.length := by
+    simp only [Slice.len_val, Slice.length] at hi1; omega
+  step as ⟨last', hlast'⟩
+  have hl : last' = last := by
+    rw [hlast']; simp [hi1', hsplit]
+  rw [hl]
   apply WP.spec_bind (Array.index_usize_spec last 15#usize (by show (15#usize : Usize).val < last.val.length; rw [hlast16]; decide))
   rintro pad hpad
   have hpad' : pad = last.val[15]! := by
@@ -594,8 +588,9 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
 
 /-- An AES-CTR key: the AES key's round keys, counting over the low `m` bits
 of each counter block. -/
-def AesCtrIs (alg : Algorithm) (key : List (BitVec 8)) (m : Nat) (c : mid.aes.AesCtr) : Prop :=
-  AesIs alg key c.key ∧ m ≤ 128 ∧ c.counter_mask.val = 2 ^ m - 1
+def AesCtrIs {A KeyBytes : Type} {COUNTER_BITS : U8} (alg : Algorithm) (key : List (BitVec 8))
+    (m : Nat) (c : mid.aes.AesCtr A KeyBytes COUNTER_BITS) : Prop :=
+  AesIs alg key c.key ∧ 1 ≤ m ∧ m ≤ 128 ∧ m = COUNTER_BITS.val
 
 theorem shr_max (s : Nat) (hs : s ≤ 128) : (2 ^ 128 - 1) / 2 ^ s = 2 ^ (128 - s) - 1 := by
   have hp : 2 ^ (128 - s) * 2 ^ s = 2 ^ 128 := by rw [← pow_add]; congr 1; omega
@@ -611,48 +606,59 @@ theorem contains_u8 (lo hi x : U8) :
   by_cases h1 : lo.val ≤ x.val <;>
     simp [core.ops.range.RangeInclusive.contains, core.cmp.impls.PartialOrdU8.le, h1]
 
+/-- The counter field's mask, for a width the type admits. -/
+theorem aes_ctr_mask_spec {A KeyBytes : Type} (algorithm : cipher.Algorithm A KeyBytes) (counter_bits : U8)
+    (hcounter : 1 ≤ counter_bits.val ∧ counter_bits.val ≤ 128) :
+    mid.aes.AesCtr.MASK counter_bits algorithm ⦃ mask => mask.val = 2 ^ counter_bits.val - 1 ⦄ := by
+  have hb_lo : 1 ≤ counter_bits.val := by omega
+  have hb_hi : counter_bits.val ≤ 128 := by omega
+  unfold mid.aes.AesCtr.MASK
+  by_cases h128 : counter_bits = 128#u8
+  · rw [h128]
+    rw [show (128#u8 - 128#u8) = ok 0#u8 by rfl]
+    simp [massert]
+    apply WP.spec_mono (P₁ := fun mask : U128 => mask.val = 340282366920938463463374607431768211455)
+      (U128.ShiftRight_spec core.num.U128.MAX 0#u8 (by scalar_tac))
+    intro mask hmask
+    rw [hmask.1]
+    have hmax : (core.num.U128.MAX).val = 340282366920938463463374607431768211455 := by decide
+    rw [hmax]
+    simp [Nat.shiftRight_eq]
+  · simp [massert, hb_lo, hb_hi]
+    apply WP.spec_bind (U8.sub_spec (x := 128#u8) (y := counter_bits) (by scalar_tac))
+    rintro i1 ⟨hi1, -⟩
+    apply WP.spec_mono (P₁ := fun mask : U128 => mask.val = 2 ^ counter_bits.val - 1)
+      (U128.ShiftRight_spec core.num.U128.MAX _ (by scalar_tac))
+    intro mask hmask
+    have hmax : (core.num.U128.MAX).val = 2 ^ 128 - 1 := by decide
+    have hi1' : i1.val = 128 - counter_bits.val := by rw [hi1]; rfl
+    rw [hmask.1, hmax, hi1']
+    rw [Nat.shiftRight_eq_div_pow, shr_max _ (by omega)]
+    congr 2
+    omega
+
 /-- An AES-CTR key is refused unless it is the algorithm's length and its
 counter 1 to 128 bits, and otherwise holds the key's round keys and counts
 over that many low bits. -/
-theorem aes_ctr_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
-    (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) (counter_bits : U8) :
-    mid.aes.AesCtr.new algorithm key counter_bits ⦃ r =>
-      if key.length = 4 * nk alg ∧ 1 ≤ counter_bits.val ∧ counter_bits.val ≤ 128 then
-        ∃ c, r = .Ok c ∧ AesCtrIs alg (bvs key.val) counter_bits.val c
-      else r = .Err .WrongLength ⦄ := by
+theorem aes_ctr_new_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : KeyBytes) (counter_bits : U8)
+    (hkey : ∃ s : Slice U8, algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+      s.length = 4 * nk alg)
+    (hcounter : 1 ≤ counter_bits.val ∧ counter_bits.val ≤ 128) :
+    mid.aes.AesCtr.new counter_bits algorithm key ⦃ r =>
+      ∃ (s : Slice U8) (c : mid.aes.AesCtr A KeyBytes counter_bits),
+        algorithm.coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+        r = c ∧ AesCtrIs alg (bvs s.val) counter_bits.val c ⦄ := by
   obtain ⟨e, he⟩ := h.1
+  obtain ⟨s, hs, hlen⟩ := hkey
   unfold mid.aes.AesCtr.new
-  rw [he, bind_ok]
-  by_cases hk : key.length = 4 * nk alg
-  · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, core.ops.range.RangeInclusive.new, bind_ok,
-      contains_u8]
-    by_cases hc : 1 ≤ counter_bits.val ∧ counter_bits.val ≤ 128
-    · have hc' : (1#u8 : U8).val ≤ counter_bits.val ∧ counter_bits.val ≤ (128#u8 : U8).val := hc
-      simp only [decide_eq_true hc', ↓reduceIte, ite_eq_left (show key.length = 4 * nk alg ∧ 1 ≤ counter_bits.val ∧
-        counter_bits.val ≤ 128 from ⟨hk, hc⟩)]
-      apply WP.spec_bind (expand_key_mode_spec h alg key hk)
-      intro ak hak
-      apply WP.spec_bind (U8.sub_spec (x := 128#u8) (y := counter_bits) (by scalar_tac))
-      rintro i1 ⟨hi1, -⟩
-      apply WP.spec_bind (U128.ShiftRight_spec core.num.U128.MAX i1 (by scalar_tac))
-      rintro i2 ⟨hi2, -⟩
-      refine (WP.spec_ok _).2 ⟨_, rfl, hak, hc.2, ?_⟩
-      have hmax : (core.num.U128.MAX).val = 2 ^ 128 - 1 := by decide
-      have hi1' : i1.val = 128 - counter_bits.val := by rw [hi1]; all_goals rfl
-      show i2.val = _
-      rw [hi2, hmax, hi1', Nat.shiftRight_eq_div_pow, shr_max _ (by omega)]
-      congr 2; omega
-    · have hc' : ¬ ((1#u8 : U8).val ≤ counter_bits.val ∧ counter_bits.val ≤ (128#u8 : U8).val) := hc
-      simp only [decide_eq_false hc', Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-      rw [ite_eq_right (fun h' => hc h'.2)]
-      trivial
-  · have hne : (Slice.len key != algorithm.key_len) = true := by
-      simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
-    simp only [hne, ↓reduceIte, WP.spec_ok]
-    rw [ite_eq_right (fun h' => hk h'.1)]
-    trivial
+  apply WP.spec_bind (aes_ctr_mask_spec algorithm counter_bits hcounter)
+  intro mask hmask
+  simp [he, hs, bind_ok]
+  apply WP.spec_bind (expand_key_mode_spec h alg s hlen)
+  intro ak hak
+  apply (WP.spec_ok _).2
+  exact ⟨hak, hcounter.1, hcounter.2, rfl⟩
 
 /-! ## CBC encryption of a `Vec<u8>` -/
 
@@ -697,10 +703,11 @@ theorem cbc_vec_extend_spec (v : alloc.vec.Vec U8) (s : Slice U8) (h : v.val.len
 
 /-- When the padded vector fits Rust's object-size bound, encryption returns
 SP 800-38A's CBC encryption of the PKCS#7 padded message. -/
-theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
-    (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
+theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8))
+    (k : mid.aes_cbc.AesCbcEncryptingKey A KeyBytes) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
     (in_out : alloc.vec.Vec U8) (hroom : in_out.val.length + (16 - in_out.val.length % 16) ≤ Usize.max / 2) :
-    k.encrypt (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8 alloc.alloc.Global)
+    k.encrypt algorithm (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8 alloc.alloc.Global)
       (alloc.vec.Vec.Insts.CoreIterTraitsCollectExtendSharedAT alloc.alloc.Global core.marker.CopyU8) iv in_out
       ⦃ r => r.1 = .Ok () ∧ bvs r.2.val = cbcEncrypt alg key (bvs iv.val) (pkcs7Pad (bvs in_out.val)) ⦄ := by
   unfold mid.aes_cbc.AesCbcEncryptingKey.encrypt
@@ -732,7 +739,7 @@ theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (Bi
   have hwl : w.slice.val.length = in_out.val.length + (16 - in_out.val.length % 16) := by
     rw [hwv, List.length_append, List.length_replicate, hpad']
   have hw16 : w.slice.val.length % 16 = 0 := by rw [hwl]; omega
-  apply WP.spec_bind (aes_cbc_encrypt_blocks_spec h alg key k hk iv w.slice (by rw [Slice.length, hwl]; exact hroom))
+  apply WP.spec_bind (aes_cbc_encrypt_blocks_spec h alg algorithm key k hk iv w.slice (by rw [Slice.length, hwl]; exact hroom))
   rintro ⟨r, s3⟩ hr
   have hw16' : w.slice.length % 16 = 0 := hw16
   simp only [hw16', ↓reduceIte] at hr
@@ -951,21 +958,6 @@ theorem ofBe_nonce_counter (l : List (BitVec 8)) (hl : l.length = 16) :
   rw [rind.modes.ofBe_append, rind.modes.ofBe_append, rind.modes.ofBe_be32, rind.modes.length_be32, hd,
     Nat.mod_eq_of_lt (lt_of_lt_of_eq hlt (by norm_num))]
 
-theorem split_first_chunk12_spec (N : Usize) (hN : N.val = 12) (s : Slice U8) (h : 12 ≤ s.val.length) :
-    core.slice.Slice.split_first_chunk N s ⦃ o =>
-      ∃ (a : Std.Array U8 N) (t : Slice U8), o = some (a, t) ∧ a.val = s.val.take 12 ∧
-        t.val = s.val.drop 12 ⦄ := by
-  unfold core.slice.Slice.split_first_chunk
-  rw [dif_pos (show N.val ≤ s.length by rw [hN]; exact h)]
-  exact (WP.spec_ok _).2 ⟨_, _, rfl, by rw [Std.Array.from_val, hN], by rw [Slice.from_val, hN]⟩
-
-theorem try_from4_spec (N : Usize) (hN : N.val = 4) (t : Slice U8) (h : t.val.length = 4) :
-    core.array.TryFromArrayCopySlice.try_from N core.marker.CopyU8 t ⦃ r =>
-      ∃ a : Std.Array U8 N, r = .Ok a ∧ a.val = t.val ⦄ := by
-  unfold core.array.TryFromArrayCopySlice.try_from
-  rw [dif_pos (show t.length = N.val by rw [hN]; exact h)]
-  exact (WP.spec_ok _).2 ⟨_, rfl, Std.Array.from_val _ _⟩
-
 theorem merge_ctr_u128 (m : Nat) (x c M : U128) (hM : M.val = 2 ^ m - 1) :
     ((x &&& ~~~M) ||| (c &&& M)).val = 2 ^ m * (x.val / 2 ^ m) + c.val % 2 ^ m :=
   merge_ctr m x.bv c.bv M.bv hM
@@ -988,17 +980,18 @@ theorem sat_cast_val (x : Usize) :
 counter covers without carrying: each XORs CTR's keystream for its offset
 into the buffer, which `back` writes after what came before. -/
 theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m : Nat) (hm : m ≤ 128)
-    (ak : low.x86_64.aes.AesKey) (hak : AesIs alg key ak)
+    {A KeyBytes : Type} {COUNTER_BITS : U8}
+    (c : mid.aes.AesCtr A KeyBytes COUNTER_BITS) (hak : AesIs alg key c.key)
     (counter_mask word_mask : U128)
     (hcm : counter_mask.val = 2 ^ m - 1) (hwm : word_mask.val = 2 ^ min m 32 - 1)
-    (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N) /- armv7: (hN32 : N < 2 ^ 32) -/
+    (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N)
     (back : Slice U8 → Slice U8) (block : U128) (rest : Slice U8)
     (hr : bvs rest.val = data.drop (N - rest.val.length)) (hrl : rest.val.length ≤ N)
     (hb : rest.val ≠ [] → (N - rest.val.length) % 16 = 0 ∧
       block.val = ctrBlock m (ofBe t0) ((N - rest.val.length) / 16))
     (hbk : ∀ s : Slice U8, s.val.length = rest.val.length →
       bvs (back s).val = (aesCtr alg key m t0 data).take (N - rest.val.length) ++ bvs s.val) :
-    mid.aes.AesCtr.apply_keystream_loop back ak counter_mask word_mask block rest
+    mid.aes.AesCtr.apply_keystream_loop back c counter_mask word_mask block rest
       ⦃ r => bvs r.val = aesCtr alg key m t0 data ⦄ := by
   have hAl : (aesCtr alg key m t0 data).length = N := by simp [aesCtr, hN]
   unfold mid.aes.AesCtr.apply_keystream_loop
@@ -1092,16 +1085,23 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
     have hbl : (core.num.U128.to_be_bytes b).val.length = 16 := (core.num.U128.to_be_bytes b).property
     have hsl16 : (Std.Array.to_slice (core.num.U128.to_be_bytes b)).val = (core.num.U128.to_be_bytes b).val :=
       Slice.from_val _ _
-    refine WP.spec_bind (split_first_chunk12_spec _ (by rfl) _ (by rw [hsl16, hbl]; omega)) ?_
-    rintro o ⟨nonce, cs, rfl, hnonce, hcs⟩
-    simp only [core.option.Option.unwrap, Result.ofOption, bind_ok]
-    refine WP.spec_bind (try_from4_spec _ (by rfl) cs (by rw [hcs, List.length_drop, hsl16, hbl])) ?_
-    rintro r1 ⟨a, rfl, hav⟩
+    refine WP.spec_bind (core.slice.Slice.split_at.spec _ 12#usize (by simp [Slice.length])) ?_
+    rintro ⟨n12, cs⟩ ⟨-, -, hn12, hcs⟩
+    simp only [uncurry_apply_pair]
+    have hcl : cs.val.length = (4#usize : Usize).val := by rw [hcs, List.length_drop, hsl16, hbl]; rfl
+    rw [rind.Loop.try_from_copy _ hcl]
+    simp only [core.result.Result.unwrap, lift, bind_ok]
+    set a : Std.Array U8 4#usize := Std.Array.from cs.val hcl with had
+    have hav : a.val = cs.val := Std.Array.from_val _ _
+    have hnl : n12.val.length = (12#usize : Usize).val := by rw [hn12, List.length_take, hsl16, hbl]; rfl
+    rw [rind.Loop.try_from_shared hnl]
     simp only [core.result.Result.unwrap, bind_ok]
+    set nonce : Std.Array U8 12#usize := Std.Array.from n12.val hnl with hnd
+    have hnonce : nonce.val = _ := (Std.Array.from_val _ _).trans hn12
     first
-    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment
+    | apply WP.spec_bind (aes_ctr_apply_spec alg key c.key hak nonce _ segment
         (by show segment.val.length < _; omega))
-    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment)
+    | apply WP.spec_bind (aes_ctr_apply_spec alg key c.key hak nonce _ segment)
     intro segment1 hseg1v
     simp only [core.convert.IntoFrom.into, core.convert.FromU128U64, bind_ok, lift]
     refine (WP.spec_ok _).2 ?_
@@ -1161,59 +1161,118 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
       omega
   · exact ⟨hr, hrl, hb, hbk⟩
 
+
 /-- AES-CTR keystream application. It is refused, leaving the buffer
 unchanged, when the buffer has more blocks than the counter's `m` bits can
 count; otherwise the buffer becomes SP 800-38A's CTR mode of it, from the
 counter block, counting over its low `m` bits. -/
-theorem aes_ctr_apply_keystream_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
-    (c : mid.aes.AesCtr) (hc : AesCtrIs alg key m c) (counter_block : Std.Array U8 16#usize)
-    (inout : Slice U8) /- armv7: (hlen : inout.length < 2 ^ 32) -/ :
-    c.apply_keystream counter_block inout ⦃ r =>
-      (2 ^ m < (inout.length + 15) / 16 → r = (.Err .WrongLength, inout)) ∧
-      (¬ 2 ^ m < (inout.length + 15) / 16 →
+theorem aes_ctr_apply_keystream_spec (h : RunsAes) (alg : Algorithm) {A KeyBytes : Type}
+    (algorithm : cipher.Algorithm A KeyBytes) (key : List (BitVec 8)) (m : Nat)
+    {COUNTER_BITS : U8} (c : mid.aes.AesCtr A KeyBytes COUNTER_BITS)
+    (hc : AesCtrIs alg key m c) (counter_block : Std.Array U8 16#usize)
+    (inout : Slice U8) :
+    mid.aes.AesCtr.apply_keystream algorithm c counter_block inout ⦃ r =>
+      (2 ^ m < (inout.length + 15) / 16 ∨
+        ofBe (bvs counter_block.val) % 2 ^ m + (inout.length + 15) / 16 > 2 ^ m →
+        r = (.Err .WrongLength, inout)) ∧
+      (¬ (2 ^ m < (inout.length + 15) / 16 ∨
+        ofBe (bvs counter_block.val) % 2 ^ m + (inout.length + 15) / 16 > 2 ^ m) →
         r.1 = .Ok () ∧ bvs r.2.val = aesCtr alg key m (bvs counter_block.val) (bvs inout.val)) ⦄ := by
   obtain ⟨e, he⟩ := h.1
-  obtain ⟨hk, hm, hcm⟩ := hc
+  obtain ⟨hk, hmlo, hm, hbits⟩ := hc
   have hmax := Slice.length_ineq inout
   have h64 := usize_lt_2_64
   unfold mid.aes.AesCtr.apply_keystream
-  simp only [he, bind_ok, core.num.Usize.div_ceil, lift]
+  simp only [he, bind_ok, div_ceil_eq, lift]
   rw [dif_neg (show ¬ (16#usize : Usize).val = 0 by decide)]
   simp only [bind_ok]
   have hD : ∀ x : Usize, x.val = 16 →
       ((Slice.len inout).val + x.val - 1) / x.val = (inout.length + 15) / 16 := by
     intro x hx; rw [hx, Slice.len_val]; omega
+  have hblocks := hD (16#usize) (by rfl)
+  have hsat (x y : U128) :
+      (core.num.U128.saturating_sub x y).val = x.val - y.val := by
+    simp only [core.num.U128.saturating_sub, UScalar.saturating_sub, UScalar.val,
+      BitVec.toNat_ofNat]
+    rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := x.hBounds; omega)]
+  apply WP.spec_bind (aes_ctr_mask_spec algorithm COUNTER_BITS (by omega))
+  intro counter_mask hcm
+  rw [← hbits] at hcm
+  have hstart :
+      (core.num.U128.from_be_bytes counter_block &&& counter_mask).val =
+        ofBe (bvs counter_block.val) % 2 ^ m := by
+    show ((core.num.U128.from_be_bytes counter_block).bv &&& counter_mask.bv).toNat = _
+    rw [BitVec.toNat_and, show (core.num.U128.from_be_bytes counter_block).bv.toNat =
+      (core.num.U128.from_be_bytes counter_block).val from rfl, from_be_bytes128,
+      show counter_mask.bv.toNat = counter_mask.val from rfl, hcm,
+      Nat.and_two_pow_sub_one_eq_mod]
   split
   · rename_i hgt
-    have hgt' : c.counter_mask.val < (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128).val := hgt
-    rw [sat_cast_val, UScalar.ofNatCore_val_eq, hD _ (by rfl), hcm] at hgt'
+    have hgt' : counter_mask.val <
+        (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128).val := hgt
+    rw [sat_cast_val, UScalar.ofNatCore_val_eq, hblocks, hcm] at hgt'
     refine (WP.spec_ok _).2 ⟨fun _ => rfl, fun hn => absurd ?_ hn⟩
-    have := Nat.two_pow_pos m
-    omega
+    exact Or.inl (by omega)
   · rename_i hgt
-    have hgt' : ¬ c.counter_mask.val < (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128).val := hgt
-    rw [sat_cast_val, UScalar.ofNatCore_val_eq, hD _ (by rfl), hcm] at hgt'
-    have hnot : ¬ 2 ^ m < (inout.length + 15) / 16 := by have := Nat.two_pow_pos m; omega
-    simp only [low.ct.secret_slice, bind_ok]
-    have hwm : (c.counter_mask &&& core.convert.num.FromU128U32.from core.num.U32.MAX).val = 2 ^ min m 32 - 1 := by
-      show (c.counter_mask.bv &&& (core.convert.num.FromU128U32.from core.num.U32.MAX).bv).toNat = _
-      rw [BitVec.toNat_and, show (core.convert.num.FromU128U32.from core.num.U32.MAX).bv.toNat =
-        (core.convert.num.FromU128U32.from core.num.U32.MAX).val from rfl,
-        core.convert.num.FromU128U32.from_val_eq, show (core.num.U32.MAX).val = 2 ^ 32 - 1 by decide,
-        Nat.and_two_pow_sub_one_eq_mod, show c.counter_mask.bv.toNat = c.counter_mask.val from rfl, hcm,
-        word_mask_eq]
-    refine WP.spec_bind (apply_keystream_loop_spec alg key m hm c.key hk c.counter_mask _ hcm hwm
-      (bvs counter_block.val) (bvs inout.val) inout.val.length (by simp [bvs]) /- armv7: hlen -/ (fun s => s)
-      (core.num.U128.from_be_bytes counter_block) inout (by simp [bvs]) (le_refl _) ?_ ?_) ?_
-    · intro _
-      refine ⟨by simp, ?_⟩
-      rw [from_be_bytes128, Nat.sub_self, Nat.zero_div]
-      unfold ctrBlock
-      rw [Nat.add_zero, Nat.mod_mod, Nat.div_add_mod']
-    · intro s _
-      simp
-    · intro back' hback'
-      simp only [low.ct.public_slice, bind_ok]
-      exact (WP.spec_ok _).2 ⟨fun hn => absurd hn hnot, fun _ => ⟨rfl, hback'⟩⟩
+    have hgt' : ¬ counter_mask.val <
+        (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128).val := hgt
+    rw [sat_cast_val, UScalar.ofNatCore_val_eq, hblocks, hcm] at hgt'
+    have hnot : ¬ 2 ^ m < (inout.length + 15) / 16 := by
+      have := Nat.two_pow_pos m
+      omega
+    split
+    · rename_i hcounter
+      have hcounter' :
+          (core.num.U128.from_be_bytes counter_block &&& counter_mask).val >
+            2 ^ m - 1 - ((inout.length + 15) / 16 - 1) := by
+        have hraw := hcounter
+        change (core.num.U128.from_be_bytes counter_block &&& counter_mask).val >
+          (core.num.U128.saturating_sub counter_mask
+            (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128)).val at hraw
+        rw [hsat, sat_cast_val, UScalar.ofNatCore_val_eq, hblocks, hcm] at hraw
+        exact hraw
+      refine (WP.spec_ok _).2 ⟨fun _ => rfl, fun hn => absurd ?_ hn⟩
+      exact Or.inr (by rw [← hstart]; omega)
+    · rename_i hcounter
+      simp only [low.ct.secret_slice, bind_ok]
+      have hwm : (counter_mask &&&
+        core.convert.num.FromU128U32.from core.num.U32.MAX).val = 2 ^ min m 32 - 1 := by
+        show (counter_mask.bv &&& (core.convert.num.FromU128U32.from core.num.U32.MAX).bv).toNat = _
+        rw [BitVec.toNat_and, show (core.convert.num.FromU128U32.from core.num.U32.MAX).bv.toNat =
+          (core.convert.num.FromU128U32.from core.num.U32.MAX).val from rfl,
+          core.convert.num.FromU128U32.from_val_eq, show (core.num.U32.MAX).val = 2 ^ 32 - 1 by decide,
+          Nat.and_two_pow_sub_one_eq_mod, show counter_mask.bv.toNat = counter_mask.val from rfl, hcm,
+          word_mask_eq]
+      have hcounter' :
+          ¬ (core.num.U128.from_be_bytes counter_block &&& counter_mask).val >
+            2 ^ m - 1 - ((inout.length + 15) / 16 - 1) := by
+        intro hbad
+        apply hcounter
+        change (core.num.U128.from_be_bytes counter_block &&& counter_mask).val >
+          (core.num.U128.saturating_sub counter_mask
+            (core.num.U128.saturating_sub (UScalar.cast .U128 _) 1#u128)).val
+        rw [hsat, sat_cast_val, UScalar.ofNatCore_val_eq, hblocks, hcm]
+        exact hbad
+      have hnowrap :
+          ¬ (2 ^ m < (inout.length + 15) / 16 ∨
+            ofBe (bvs counter_block.val) % 2 ^ m + (inout.length + 15) / 16 > 2 ^ m) := by
+        rintro (hlen | hstart')
+        · exact hnot hlen
+        · rw [← hstart] at hstart'
+          omega
+      refine WP.spec_bind (apply_keystream_loop_spec alg key m hm c hk
+        counter_mask _ hcm hwm
+        (bvs counter_block.val) (bvs inout.val) inout.val.length (by simp [bvs]) (fun s => s)
+        (core.num.U128.from_be_bytes counter_block) inout (by simp [bvs]) (le_refl _) ?_ ?_) ?_
+      · intro _
+        refine ⟨by simp, ?_⟩
+        rw [from_be_bytes128, Nat.sub_self, Nat.zero_div]
+        unfold ctrBlock
+        rw [Nat.add_zero, Nat.mod_mod, Nat.div_add_mod']
+      · intro s _
+        simp
+      · intro back' hback'
+        simp only [low.ct.public_slice, bind_ok]
+        exact (WP.spec_ok _).2 ⟨fun hn => absurd hn hnowrap, fun _ => ⟨rfl, hback'⟩⟩
 
 end rind.x86_64

@@ -75,8 +75,7 @@ theorem mulcache_loop_spec (a : MlkemPoly) (F : Polynomial) (h : ∀ p < 256, ((
     step as ⟨x1, hx1⟩
     step as ⟨i7, hi7⟩
     step as ⟨c3, hc3⟩
-    unfold core.num.I16.wrapping_neg
-    simp only [bind_ok]
+    simp only [lift, bind_ok, i16_zero_sub]
     step with fqmul_spec' as ⟨v2, _, hv2⟩
     step as ⟨i11, hi11⟩
     step as ⟨x2, hx2⟩

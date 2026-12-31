@@ -60,7 +60,8 @@ build() {
     local enter=()
     [[ $shell == default ]] || enter=(sh/subshell.sh "$shell" --)
     env -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS \
-        MBX_CACHE_DIR="$tmp/$store" MBX_REMOTE_MODE=write-only MBX_REMOTE_TRUST_WRITES=false MBX_LEARNED_INCREMENTAL=false \
+        MBX_CACHE_DIR="$tmp/$store" MBX_GC_AUTO=false MBX_LEARNED_INCREMENTAL=false \
+        MBX_REMOTE_MODE=write-only MBX_REMOTE_TRUST_WRITES=false \
         CARGO_TARGET_DIR="$tmp/$target" \
         "${enter[@]}" cargo build --offline --manifest-path "$tmp/ws/Cargo.toml" "$@"
 }
@@ -91,3 +92,12 @@ if ! build ctgrind with-src restored --tests; then
     echo "test-mbx-toolchain: mbx restored a crate beside a proc macro it was not built against" >&2
     exit 1
 fi
+
+# mbx creates gc/v1/collector.lock even with GC off. It opens sweep.log
+# before spawning a background collector that could race EXIT cleanup.
+for log in "$tmp"/{with-src,without-src}/actions/gc/*/sweep.log; do
+    if [[ -e $log ]]; then
+        echo "test-mbx-toolchain: mbx created $log despite MBX_GC_AUTO=false" >&2
+        exit 1
+    fi
+done

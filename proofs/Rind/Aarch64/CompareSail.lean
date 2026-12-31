@@ -4,7 +4,7 @@ public import Rind.Aarch64.CompareAsm
 public import Rind.Aarch64.SailCall
 @[expose] public section
 
-/-! # The inline 16-byte comparison on Arm's Sail model, from the loaded words to the block's exit
+/-! # The inline 16-byte comparison on ArmPilot, from the loaded words to the block's exit
 
 The compared bytes are secret, so no fetched PC depends on them. -/
 

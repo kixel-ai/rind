@@ -34,17 +34,11 @@ check() {
     shopt -s nullglob
     for file in "$workflows"/*.yml "$workflows"/*.yaml; do
         # Reusable workflow calls take their limits from the called jobs.
-        # azure-bench-workflow sizes bench on migration.
-        case ${file##*/} in
-            bench.yml) ;;
-            *)
-                missing=$(yq '.jobs | to_entries | .[] | select(.value.uses == null and .value.timeout-minutes == null) | .key' "$file")
-                if [[ -n "$missing" ]]; then
-                    echo "$file: missing job timeout-minutes: $missing" >&2
-                    return 1
-                fi
-                ;;
-        esac
+        missing=$(yq '.jobs | to_entries | .[] | select(.value.uses == null and .value.timeout-minutes == null) | .key' "$file")
+        if [[ -n "$missing" ]]; then
+            echo "$file: missing job timeout-minutes: $missing" >&2
+            return 1
+        fi
         # Watching itself would be a trigger loop.
         [[ ! "$file" =~ /alert\.ya?ml$ ]] || continue
         if ! name=$(yq -o=json . "$file" | jq -r "$alertable"); then

@@ -246,9 +246,7 @@ mod tests {
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_mlkem768_widths() {
         use crate::mid::mlkem::{DecapKey, MlKem768};
-        let ek = *DecapKey::<MlKem768>::keygen_internal(&[1; 64])
-            .encapsulation_key()
-            .as_bytes();
+        let ek = *DecapKey::<MlKem768>::keygen_internal(&[1; 64]).1.as_bytes();
         let widths = [
             Width::Base,
             Width::Avx(HaveAvx::check().unwrap()),

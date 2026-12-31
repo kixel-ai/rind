@@ -25,38 +25,42 @@ const MESSAGE: usize = 75;
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_aes() {
     use crate::cipher::*;
-    use crate::key_wrap::{AesKek, Mode};
+    use crate::key_wrap::{AesKek, Kw, Kwp};
 
     let s = bytes::<600>();
 
-    for (algorithm, key_len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        let key = &s[..key_len];
+    fn one<A: Algorithm>(key: &A::KeyBytes, s: &[u8; 600]) {
         traced(|| {
             let mut block: [u8; 16] = s[..16].try_into().unwrap();
-            Aes::new(algorithm, key).unwrap().encrypt_block(&mut block);
-            let ctr = AesCtr::new(algorithm, key, 32).unwrap();
-            ctr.apply_keystream(&[3; 16], &mut s[..MESSAGE].to_vec())
-                .unwrap();
+            Aes::<A>::new(key).encrypt_block(&mut block);
+            let ctr = AesCtr::<A, 32>::new(key);
+            ctr.apply_keystream(
+                CtrNonce::assume_unique_for_key([3; 16]),
+                &mut s[..MESSAGE].to_vec(),
+            )
+            .unwrap();
 
             let mut msg = s[..MESSAGE].to_vec();
             let iv = CbcIv::assume_unpredictable([3; 16]);
-            let encrypting = AesCbcEncryptingKey::new(algorithm, key).unwrap();
+            let encrypting = AesCbcEncryptingKey::<A>::new(key);
             encrypting.encrypt(iv, &mut msg).unwrap();
-            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
+            let decrypting = AesCbcDecryptingKey::<A>::new(key);
             black_box(decrypting.decrypt(&[3; 16], &mut msg).is_ok());
 
-            let kek = AesKek::new(algorithm, key).unwrap();
+            let kek = AesKek::<A, Kw>::new(key);
             let (mut wrapped, mut unwrapped) = ([0; 40], [0; 32]);
-            kek.wrap_key(Mode::Kw, &s[..32], &mut wrapped).unwrap();
-            black_box(kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).is_ok());
-            // The key buffer is 8 bytes shorter than the wrapped key, as
-            // unwrapping requires, so the unwrap runs rather than refusing
-            // the length.
+            kek.wrap_key(&s[..32], &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
+            let kek = AesKek::<A, Kwp>::new(key);
             let (mut wrapped, mut unwrapped) = ([0; 32], [0; 24]);
-            kek.wrap_key(Mode::Kwp, &s[..20], &mut wrapped).unwrap();
-            black_box(kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).is_ok());
+            kek.wrap_key(&s[..20], &mut wrapped).unwrap();
+            black_box(kek.unwrap_key(&wrapped, &mut unwrapped).is_ok());
         });
     }
+
+    one::<Aes128>(&s[..16].try_into().unwrap(), &s);
+    one::<Aes192>(&s[..24].try_into().unwrap(), &s);
+    one::<Aes256>(&s[..32].try_into().unwrap(), &s);
 }
 
 // `aes_nohw` and `ghash_nohw`, sealing and opening.
@@ -67,19 +71,29 @@ pub(crate) fn ct_qemu_aes_gcm() {
 
     let s = bytes::<600>();
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
-        traced(|| {
-            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
-            let mut msg = s[..MESSAGE].to_vec();
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-                .unwrap();
-            black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                    .is_ok(),
-            );
-        });
+    traced(|| seal_and_open(&Key::<Aes128Gcm>::new(&start(&s)), &s));
+    traced(|| seal_and_open(&Key::<Aes192Gcm>::new(&start(&s)), &s));
+    traced(|| seal_and_open(&Key::<Aes256Gcm>::new(&start(&s)), &s));
+}
+
+/// The first bytes of `s`, as a key's.
+fn start<const N: usize>(s: &[u8]) -> [u8; N] {
+    s[..N].try_into().unwrap()
+}
+
+/// Seals and opens a message with one part of associated data, and with two,
+/// which take separate passes over the cipher and its hash.
+fn seal_and_open<A: crate::aead::Algorithm>(key: &crate::aead::Key<A>, s: &[u8]) {
+    for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+        let nonce = crate::aead::Nonce::assume_unique_for_key([2; 12]);
+        let mut msg = s[..MESSAGE].to_vec();
+        let tag = key
+            .seal_in_place_separate_tag(nonce, aad, &mut msg)
+            .unwrap();
+        black_box(
+            key.open_in_place_separate_tag(&[2; 12], aad, tag, &mut msg)
+                .is_ok(),
+        );
     }
 }
 
@@ -94,29 +108,30 @@ pub(crate) fn ct_qemu_chacha20_poly1305() {
 
     traced(|| {
         let key = crate::cipher::ChaCha20::new(&s[..32].try_into().unwrap());
-        key.apply_keystream(&[2; 12], 3, &mut s[..512 + MESSAGE].to_vec())
-            .unwrap();
+        key.apply_keystream(
+            crate::cipher::ChaChaNonce::assume_unique_for_key([2; 12], 3),
+            &mut s[..512 + MESSAGE].to_vec(),
+        )
+        .unwrap();
 
-        let key = Key::new(&CHACHA20_POLY1305, &s[..32]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = s[..MESSAGE].to_vec();
-        let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-            .unwrap();
-        black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                .is_ok(),
-        );
+        seal_and_open(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
         let key = RandomizedNonceKey::new(&s[..32].try_into().unwrap());
         let mut msg = s[..MESSAGE].to_vec();
-        let nonce = key.seal_in_place_append_tag(&[4; 21], &mut msg).unwrap();
-        black_box(key.open_in_place(nonce, &[4; 21], &mut msg).is_ok());
+        let nonce = key.seal_in_place_append_tag(&[&[4; 21]], &mut msg).unwrap();
+        black_box(
+            key.open_in_place(nonce.as_bytes(), &[&[4; 21]], &mut msg)
+                .is_ok(),
+        );
 
-        for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
-            let key = quic::HeaderProtectionKey::new(algorithm, &s[..algorithm.key_len()]);
-            black_box(key.unwrap().mask(&[2; quic::SAMPLE_LEN]));
+        fn mask<A: quic::QuicAlgorithm>(key: &quic::HeaderProtectionKey<A>) {
+            black_box(key.mask(&[2; quic::SAMPLE_LEN]));
         }
+        mask(&quic::HeaderProtectionKey::<Aes128Gcm>::new(&start(&s)));
+        mask(&quic::HeaderProtectionKey::<Aes256Gcm>::new(&start(&s)));
+        mask(&quic::HeaderProtectionKey::<ChaCha20Poly1305>::new(&start(
+            &s,
+        )));
     });
 }
 
@@ -289,7 +304,7 @@ pub(crate) fn ct_qemu_ecdsa() {
         let public = public.public_key().as_ref().to_vec();
         traced(|| {
             let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
-            black_box(key.sign(&[1; 40]).unwrap());
+            black_box(key.sign(&[1; 40]).unwrap().as_ref());
         });
     }
 }
@@ -299,8 +314,8 @@ pub(crate) fn ct_qemu_ecdsa() {
 pub(crate) fn ct_qemu_ed25519() {
     let s = bytes::<600>();
     traced(|| {
-        let key = crate::ed25519::KeyPair::from_seed(&s[..32]).unwrap();
-        black_box(key.sign(&s[..40]));
+        let key = crate::ed25519::KeyPair::from_seed(&start(&s));
+        black_box(key.sign(&s[..40]).as_ref());
     });
 }
 
@@ -359,51 +374,59 @@ fn flipped(mac: &[u8]) -> Vec<u8> {
 pub(crate) fn ct_qemu_failures() {
     use crate::aead::*;
     use crate::cipher::{self, AesCbcDecryptingKey};
-    use crate::key_wrap::{AesKek, Mode};
+    use crate::key_wrap::{AesKek, Kw, Kwp};
     use crate::{hmac, pbkdf2};
 
     let s = bytes::<600>();
 
-    for algorithm in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = s[..MESSAGE].to_vec();
-        let tag = key.seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg);
-        msg.extend(flipped(tag.unwrap().as_ref()));
-        traced(|| assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err()));
+    fn refuse<A: Algorithm>(key: &Key<A>, s: &[u8]) {
+        for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+            let nonce = Nonce::assume_unique_for_key([2; 12]);
+            let mut msg = s[..MESSAGE].to_vec();
+            let tag = key.seal_in_place_separate_tag(nonce, aad, &mut msg);
+            msg.extend(flipped(tag.unwrap().as_ref()));
+            traced(|| assert!(key.open_in_place(&[2; 12], aad, &mut msg).is_err()));
+        }
     }
+    refuse(&Key::<Aes128Gcm>::new(&start(&s)), &s);
+    refuse(&Key::<Aes256Gcm>::new(&start(&s)), &s);
+    refuse(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s);
 
-    for (algorithm, len) in [
-        (&cipher::AES_128, 16),
-        (&cipher::AES_192, 24),
-        (&cipher::AES_256, 32),
-    ] {
-        let key = &s[..len];
+    for (key, mode) in [(&s[..16], 0u8), (&s[..24], 1u8), (&s[..32], 2u8)] {
         // One block, under a zero IV.
         let mut bad = match extreme() {
             true => [0; 16],
             false => [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 5, 5, 6, 5, 5],
         };
-        cipher::Aes::new(algorithm, key)
-            .unwrap()
-            .encrypt_block(&mut bad);
-        traced(|| {
-            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
-            assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
-        });
-
-        let kek = AesKek::new(algorithm, key).unwrap();
-        for (mode, other) in [(Mode::Kw, Mode::Kwp), (Mode::Kwp, Mode::Kw)] {
-            let (mut crossed, mut tampered) = ([0; 32], [0; 32]);
-            kek.wrap_key(other, &s[..24], &mut crossed).unwrap();
-            kek.wrap_key(mode, &s[..24], &mut tampered).unwrap();
-            tampered[16] ^= 1;
-            let wrapped = match extreme() {
-                true => crossed,
-                false => tampered,
-            };
-            let mut unwrapped = [0; 24];
-            traced(|| assert!(kek.unwrap_key(mode, &wrapped, &mut unwrapped).is_err()));
+        macro_rules! typed {
+            ($a:ty, $key:expr) => {{
+                let key = $key;
+                cipher::Aes::<$a>::new(key).encrypt_block(&mut bad);
+                traced(|| {
+                    let decrypting = AesCbcDecryptingKey::<$a>::new(key);
+                    assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
+                });
+                let kw = AesKek::<$a, Kw>::new(key);
+                let kwp = AesKek::<$a, Kwp>::new(key);
+                let (mut kw_wrapped, mut kwp_wrapped) = ([0; 32], [0; 32]);
+                kw.wrap_key(&s[..24], &mut kw_wrapped).unwrap();
+                kwp.wrap_key(&s[..24], &mut kwp_wrapped).unwrap();
+                let mut kw_tampered = kw_wrapped;
+                kw_tampered[16] ^= 1;
+                let mut kwp_tampered = kwp_wrapped;
+                kwp_tampered[16] ^= 1;
+                let kw_input = if extreme() { kwp_wrapped } else { kw_tampered };
+                let kwp_input = if extreme() { kw_wrapped } else { kwp_tampered };
+                let mut unwrapped = [0; 24];
+                traced(|| assert!(kw.unwrap_key(&kw_input, &mut unwrapped).is_err()));
+                let mut unwrapped = [0; 24];
+                traced(|| assert!(kwp.unwrap_key(&kwp_input, &mut unwrapped).is_err()));
+            }};
+        }
+        match mode {
+            0 => typed!(cipher::Aes128, key[..16].try_into().unwrap()),
+            1 => typed!(cipher::Aes192, key[..24].try_into().unwrap()),
+            _ => typed!(cipher::Aes256, key[..32].try_into().unwrap()),
         }
     }
 
@@ -428,46 +451,44 @@ pub(crate) fn ct_qemu_aead_pieces() {
 
     let s = bytes::<600>();
 
-    let algorithms = [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305];
-    for algorithm in algorithms {
-        traced(|| {
-            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = Nonce::assume_unique_for_key([2; 12]);
-            let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
-            let mut msg = s;
-            let mut rest = &mut msg[..];
-            for len in [1, 7, 16, 33, 300, 243] {
-                let (piece, after) = rest.split_at_mut(len);
-                sealer.update(piece).unwrap();
-                rest = after;
-            }
-            black_box(sealer.finish());
-            black_box(msg);
-        });
+    fn seal<A: Algorithm>(key: &Key<A>, s: &[u8; 600]) {
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
+        let mut sealer = Sealer::new(key, nonce, &[&[4; 5], &[4; 16]]).unwrap();
+        let mut msg = *s;
+        let mut rest = &mut msg[..];
+        for len in [1, 7, 16, 33, 300, 243] {
+            let (piece, after) = rest.split_at_mut(len);
+            sealer.update(piece).unwrap();
+            rest = after;
+        }
+        black_box(sealer.finish().as_ref());
+        black_box(msg);
     }
+    traced(|| seal(&Key::<Aes128Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<Aes192Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<Aes256Gcm>::new(&start(&s)), &s));
+    traced(|| seal(&Key::<ChaCha20Poly1305>::new(&start(&s)), &s));
 
-    for (algorithm, len) in [
-        (&crate::cipher::AES_128, 16),
-        (&crate::cipher::AES_192, 24),
-        (&crate::cipher::AES_256, 32),
-    ] {
-        traced(|| {
-            use gcm::{Iv, Key, TagLength};
+    fn any_iv<A: gcm::AesGcmAlgorithm>(key: &A::KeyBytes, s: &[u8]) {
+        use gcm::{Iv, Key, TagLength};
 
-            for (iv, tag_len) in [
-                (&[2; 12][..], TagLength::Truncated96),
-                (&[2; 20], TagLength::Full),
-                (&[2; 8], TagLength::Truncated32),
-            ] {
-                let key = Key::new(algorithm, &s[..len], tag_len).unwrap();
-                let iv = || Iv::assume_unique_for_key(iv).unwrap();
+        for (iv, tag_len) in [
+            (&[2; 12][..], TagLength::Truncated96),
+            (&[2; 20], TagLength::Full),
+            (&[2; 8], TagLength::Truncated32),
+        ] {
+            let key = Key::<A>::new(key, tag_len);
+            for aad in [&[&[4; 21][..]][..], &[&[4; 5], &[4; 16]]] {
+                let unique = Iv::assume_unique_for_key(iv).unwrap();
                 let mut msg = s[..MESSAGE].to_vec();
-                key.seal_in_place_append_tag(iv(), &[4; 21], &mut msg)
-                    .unwrap();
-                black_box(key.open_in_place(iv(), &[4; 21], &mut msg).is_ok());
+                key.seal_in_place_append_tag(unique, aad, &mut msg).unwrap();
+                black_box(key.open_in_place(iv, aad, &mut msg).is_ok());
             }
-        });
+        }
     }
+    traced(|| any_iv::<Aes128Gcm>(&start(&s), &s));
+    traced(|| any_iv::<Aes192Gcm>(&start(&s), &s));
+    traced(|| any_iv::<Aes256Gcm>(&start(&s), &s));
 }
 
 // Digests and HMACs of input in pieces, and contexts used again.
@@ -520,6 +541,8 @@ pub(crate) fn ct_qemu_streaming() {
 #[cfg_attr(not(target_os = "none"), test)]
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_hkdf_keys() {
+    use core::marker::PhantomData;
+
     use crate::hkdf::*;
     use crate::{aead, hmac};
 
@@ -529,9 +552,13 @@ pub(crate) fn ct_qemu_hkdf_keys() {
         for algorithm in [&legacy::HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
             let prk = Salt::new(algorithm, &s[..32]).extract(&s[32..64]);
             let prk = prk.expand(&[b"info", b"parts"], algorithm);
-            black_box(prk.expand(&[b"info"], &aead::AES_128_GCM));
-            black_box(prk.expand(&[b"info"], &aead::CHACHA20_POLY1305));
-            black_box(prk.expand(&[b"info"], &aead::quic::AES_256));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::Key<aead::Aes128Gcm>>));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::Key<aead::ChaCha20Poly1305>>));
+            black_box(prk.expand(&[b"info"], PhantomData::<aead::RandomizedNonceKey>));
+            black_box(prk.expand(
+                &[b"info"],
+                PhantomData::<aead::quic::HeaderProtectionKey<aead::Aes256Gcm>>,
+            ));
             black_box(prk.expand(&[b"info"], &hmac::HMAC_SHA384));
         }
     });
@@ -610,7 +637,7 @@ pub(crate) fn ct_qemu_ecdsa_keys() {
             traced(|| {
                 let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
                 let digest = digest(hash, &message);
-                black_box(key.sign_digest(&digest).unwrap());
+                black_box(key.sign_digest(&digest).unwrap().as_ref());
             });
         }
         traced(|| {
@@ -633,7 +660,7 @@ pub(crate) fn ct_qemu_ed25519_keys() {
 
     let s = bytes::<600>();
     traced(|| {
-        let key = KeyPair::from_seed(&s[..32]).unwrap();
+        let key = KeyPair::from_seed(&start(&s));
         black_box(key.to_seed());
         let (v2, v1) = (key.to_pkcs8(), key.to_pkcs8v1());
         black_box(KeyPair::from_pkcs8(v2.as_ref()).unwrap());
@@ -664,21 +691,29 @@ pub(crate) fn ct_qemu_hpke() {
             let (enc, mut sender) = Sender::new(suite, peer.public_key(), b"info").unwrap();
             let mut msg = s[..40].to_vec();
             sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
-            black_box((enc, msg));
+            drop(black_box((enc, msg)));
 
             let key = PrivateKey::from_bytes(kem, bytes).unwrap();
             black_box(key.to_bytes());
             let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
             let mut msg = s[..40].to_vec();
             sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
-            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            let mut recipient = Recipient::new(suite, &key, &enc, b"info").unwrap();
             recipient.open_in_place(b"aad", &mut msg).unwrap();
+            let mut detached = s[..40].to_vec();
+            let tag = sender
+                .seal_in_place_separate_tag(b"aad", &mut detached)
+                .unwrap();
+            recipient
+                .open_in_place_separate_tag(b"aad", tag, &mut detached)
+                .unwrap();
+            drop(black_box(detached));
             let mut out = [0; 80];
             recipient.export(b"context", &mut out).unwrap();
 
             let (enc, sender) = Exporter::sender(suite.kdf, key.public_key(), b"info").unwrap();
             sender.export(b"context", &mut out).unwrap();
-            let recipient = Exporter::recipient(suite.kdf, &key, enc.as_ref(), b"info").unwrap();
+            let recipient = Exporter::recipient(suite.kdf, &key, &enc, b"info").unwrap();
             recipient.export(b"context", &mut out).unwrap();
         });
     };

@@ -5,7 +5,8 @@
 //!
 //! The Lean proofs in `proofs/Rind/Aarch64/Sha1HwRoutine.lean` and
 //! `proofs/Rind/Aarch64/Sha1NohwRoutine.lean` run the Linux build's words on
-//! Arm's Sail model, including both routines' fetch and address traces.
+//! ArmPilot, rind's unaudited AArch64 model. They cover both routines'
+//! fetch and address traces.
 
 use crate::low::aarch64::cpu::HaveCryptoExt;
 use crate::low::{pad, split_tail};

@@ -21,7 +21,7 @@ example (a : Std.Array U64 25#usize) (rc : Std.Array U64 24#usize) : True := by
       assumption
   trivial
 
-/-! No `CallDesc` describes a call that cannot happen, or whose Sail runs would
+/-! No `CallDesc` describes a call that cannot happen, or whose ArmPilot runs would
 hold vacuously because no machine can hold its code (kixel-ai/rind#2552).
 `test-hol-axioms.lean` checks that both targets refuse arguments memory has no
 room for. -/

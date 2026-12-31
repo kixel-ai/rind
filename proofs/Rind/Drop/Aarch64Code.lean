@@ -3,7 +3,7 @@ public import Rind.Drop.Aarch64Entries
 @[expose] public section
 
 /-!
-# The AArch64 release drops proven on Arm's Sail model
+# The AArch64 release drops proven on ArmPilot
 
 `Aarch64Listing.lean` is the release build's own machine code, every word and
 relocation. `proofs/DropCheck.lean` requires the release ELF to hold it, as
@@ -14,7 +14,7 @@ relocation. `proofs/DropCheck.lean` requires the release ELF to hold it, as
 namespace Rind.Drop.AArch64
 open VG ArmPilot ArmPilot.Routine
 
-/-- The paths found over Sail's decoder are exactly the certificate's, and each
+/-- The paths found over ArmPilot's decoder are exactly the certificate's, and each
 frees every block the value has. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) => g.boxed && e.room < 2 ^ 32 &&
     (explore (step code (shape e.glue g.size) e.room) 1000 { fn := f }).any (found g.paths)) = true := by

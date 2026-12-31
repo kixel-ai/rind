@@ -558,6 +558,7 @@ structure Post (s s' : S) : Prop where
   mem : ∀ y, 192 ≤ (y - s.vg.gpr .rdi).toNat → s'.vg.mem y = s.vg.mem y
   gpr : s'.vg.gpr = s.vg.gpr
   abi : abiPreserved s.vg s'.vg
+  mxcsr : s'.vg.mxcsr = s.vg.mxcsr
   rd : s'.vg.rd = s.vg.rd
   wr : s'.vg.wr = s.vg.wr
 
@@ -669,7 +670,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.GcmInitAvx2.pro
   have hx := execBlock_app (execBlock_app x₁ x₂) (execBlock_app (execBlock_app (execBlock_app (execBlock_app
     (execBlock_app (execBlock_app (execBlock_app (execBlock_app x₃ x₄) x₅) x₆) x₇) x₈) x₉) x₁₀) x₁₁)
   refine ⟨s₁₁, Exec.block (hx.trans ?_), ?_, ?_, hmem, K.gpr, ⟨fun r _ => by rw [K.gpr], ?_, by rw [K.mxcsr]⟩,
-    K.rd, K.wr⟩
+    K.mxcsr, K.rd, K.wr⟩
   · simp only [ea_K K₄, ea_K K₅, ea_K K₈, ea_K K₉, BitVec.ofInt_ofNat, List.append_nil, List.nil_append,
       List.cons_append, trace]
   · intro i hi

@@ -24,7 +24,7 @@ theorem repack (v : V) : ofDwords (dword v 0) (dword v 1) (dword v 2) (dword v 3
 
 def Literal (s : S) (sym : String) (d : Addr) (v : V) : Prop :=
   let p := s.vg.syms sym + d
-  p.toNat % 16 = 0 ∧ ⟨p,16⟩ ∈ s.vg.rd ∧ s.vg.mem.readW p 128 = v ∧
+  p.toNat % 16 = 0 ∧ (∃ r ∈ s.vg.rd, r.Contains p 16) ∧ s.vg.mem.readW p 128 = v ∧
     (stack s).Disjoint ⟨p,16⟩ ∧ (dataR s (len s)).Disjoint ⟨p,16⟩
 
 structure Pre (s : S) : Prop where
@@ -56,8 +56,12 @@ theorem from_rd {r : Region} (h : r ∈ s.vg.rd) (wr : List Region) :
     InRegions (s.vg.rd ++ wr) r.base r.len :=
   ⟨r,List.mem_append_left _ h,Region.contains_self _ _⟩
 
+theorem literal_rd {p : Addr} (h : ∃ r ∈ s.vg.rd, r.Contains p 16) (wr : List Region) : InRegions (s.vg.rd ++ wr) p 16 :=
+  let ⟨r,mem,sub⟩ := h
+  ⟨r,List.mem_append_left _ mem,sub⟩
+
 theorem Pre.inputs (h : Pre s) : Inputs (allocated s).vg (initialWords s) := by
-  exact ⟨⟨h.sigma.1,from_rd h.sigma.2.1 _,h.sigma.2.2.1⟩,from_rd h.key _,from_rd h.nonce _,
+  exact ⟨⟨h.sigma.1,literal_rd h.sigma.2.1 _,h.sigma.2.2.1⟩,from_rd h.key _,from_rd h.nonce _,
     (repack (keyLo s)).symm,(repack (keyHi s)).symm,(repack (ctrNonce s)).symm⟩
 
 theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
@@ -76,7 +80,7 @@ theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
   have m16 := h.mask16
   simp only [Literal,add_zero] at m16
   refine ⟨slots,?_,?_,h.sep.sub_left sub,h.src,rfl,?_,?_,
-    ⟨h.inc.1,from_rd h.inc.2.1 _,h.inc.2.2.1⟩,h.inc.2.2.2.1.sub_left sub,h.inc.2.2.2.2⟩
+    ⟨h.inc.1,literal_rd h.inc.2.1 _,h.inc.2.2.1⟩,h.inc.2.2.2.1.sub_left sub,h.inc.2.2.2.2⟩
   · have h := in_sub frame 0 (k := 320) (by decide)
     rwa [add_zero] at h
   · exact ⟨dataR s (len s),by rw [stack_eq rest hw]; exact List.mem_cons_of_mem _ mem,
@@ -84,8 +88,8 @@ theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
   · intro r hr
     simp [masks] at hr
     rcases hr with rfl|rfl
-    · exact ⟨m16.1,from_rd m16.2.1 _,m16.2.2.1⟩
-    · exact ⟨h.mask8.1,from_rd h.mask8.2.1 _,h.mask8.2.2.1⟩
+    · exact ⟨m16.1,literal_rd m16.2.1 _,m16.2.2.1⟩
+    · exact ⟨h.mask8.1,literal_rd h.mask8.2.1 _,h.mask8.2.2.1⟩
   · intro r hr
     simp [masks] at hr
     rcases hr with rfl|rfl
@@ -119,7 +123,7 @@ theorem start_run (h : Pre s) :
   have loaded : Loaded (base s).vg (initialWords s) := ⟨rfl,rfl,rfl,rfl⟩
   have size : (initialWords s).length = 16 := rfl
   have hs := spread_run (base s) _ size loaded ctx.slots
-    ⟨h.start.1,from_rd h.start.2.1 _,h.start.2.2.1⟩ (by
+    ⟨h.start.1,literal_rd h.start.2.1 _,h.start.2.2.1⟩ (by
       intro d hd
       apply sep16
       apply h.start.2.2.2.1.sub_left

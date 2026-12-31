@@ -41,15 +41,11 @@ theorem sub_chain_step {X Y D : Int} {bw b : Nat} {xi yi d : Int} (i : Nat)
 @[step]
 theorem word_spec (x : Slice U64) (i : Usize) :
     low.generic.bignum.word x i ⦃ r => r.val = if i.val < x.length then x.val[i.val]!.val else 0 ⦄ := by
-  unfold low.generic.bignum.word core.slice.Slice.get core.option.OptionShared0T.copied
-  simp only [core.slice.index.Usize.get, bind_ok, WP.spec_ok]
-  split
-  · rename_i h
-    rw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem (by simpa [Slice.length] using h)]
-    simp [getElem!_pos x.val i.val (by simpa [Slice.length] using h)]
-  · rename_i h
-    rw [Slice.getElem?_Usize_eq, List.getElem?_eq_none (by simp [Slice.length] at h ⊢; omega)]
-    simp
+  unfold low.generic.bignum.word core.slice.Slice.get
+  simp only [core.slice.index.Usize.get, bind_ok, Slice.getElem?_Usize_eq, Slice.length]
+  by_cases h : i.val < x.val.length
+  · simp [h, getElem!_pos]
+  · simp [h]
 
 /-- Extending a prefix by a word, or by zero once past the end. -/
 theorem wordsNat_take_succ_word (l : List U64) (j : Nat) :
@@ -139,6 +135,7 @@ theorem bignum_cmp_lt_spec (x y : Slice U64) :
   simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
   exact hb
 
+-- COPY-BEGIN negmodinv
 /-! ## `bignum_negmodinv` -/
 
 /-- XOR acts on the low `k` bits alone. -/
@@ -276,8 +273,7 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hz : z.length = 1) (hx : x.leng
     rw [inv_post, UScalar.val_xor, i2_post, core.num.U64.wrapping_mul_val_eq, hsz]; rfl
   step with negmodinv_loop_spec x1 { start := 0#i32, «end» := 4#i32 } inv (by simp) (by simp) (by simp)
     (fun hodd => by rw [hinv0]; simpa using newton_start x1.val hodd) as ⟨inv1, hinv1⟩
-  unfold core.num.U64.wrapping_neg
-  simp only [bind_ok]
+  simp only [lift, bind_ok, u64_zero_sub]
   step as ⟨r, hr⟩
   have hzl : z.val.length = 1 := hz
   obtain ⟨w, hw⟩ := List.length_eq_one_iff.mp hzl
@@ -290,5 +286,6 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hz : z.length = 1) (hx : x.leng
   convert hneg using 4
   show (-inv1.bv).toNat = _
   rw [BitVec.toNat_neg]; rfl
+-- COPY-END negmodinv
 
 end rind.portable

@@ -73,15 +73,15 @@ instance (i : Instr) : Decidable (Legal i) := by
 
 /-- RindIsa's own constructors. Embedded VG instructions use covered. -/
 def rindCovered : Rind.AArch64.Instr → Bool
-  | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg .. | .addLsr ..
+  | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg ..
   | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv .. | .lslv ..
-  | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 ..
-  | .ldpPost .. | .stpZr .. | .stpFrame
+  | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 ..
+  | .ldpPost .. | .stpFrame
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
-  | .ldpQ .. | .ldpQPost .. | .stpQPost ..
+  | .ldpQ .. | .ldpQPost ..
   | .addFromSp .. | .subFromSp .. | .ldrPre .. | .strPost .. | .ldur .. | .stur .. | .stpPost ..
   | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
-  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS ..
+  | .andImm .. | .moviB .. | .smulLong .. | .sqrdmulhS ..
   | .bicW .. | .eorLsrW .. | .addLsl .. | .cmpImmW .. | .eorImm .. | .tstBit ..
   | .ldrWPost .. | .ldpW .. | .ldpWPost .. | .stpW ..
   | .ldrFrame .. | .strFrame .. | .ldpFrame .. | .stpFrameAt ..
@@ -91,8 +91,7 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
   | .tstLow .. | .nop | .saveFp .. | .loadFp .. | .movSp .. | .subToSp .. | .cmpFp ..
   | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost .. | .stpBack .. | .stpZeros ..
-  | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW .. | .strhW .. | .sturhW ..
-  | .strQRegShl .. | .ld1S .. | .subhnS ..
+  | .stpQ .. | .negW .. | .ubfxW .. | .andImmW .. | .strhW .. | .sturhW ..
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
   | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero ..
@@ -110,13 +109,12 @@ def RindLegal : Rind.AArch64.Instr → Prop
   | .ldpW t u .. | .ldpFrame t u .. | .ldpSp t u .. | .restorePair t u => t ≠ u
   | .ldpWPost t u n => t ≠ u ∧ t ≠ n ∧ u ≠ n
   | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512
-  | .stpZr _ off | .stpD _ _ off => off % 8 = 0 ∧ off < 512
+  | .stpD _ _ off => off % 8 = 0 ∧ off < 512
   | .ldpD t u off => t ≠ u ∧ off % 8 = 0 ∧ off < 512
   | .ldpDPost t u off => t ≠ u ∧ off % 16 = 0 ∧ off < 512
   | .stpDPre _ _ off => off % 16 = 0 ∧ 0 < off ∧ off ≤ 512
   | .ldpQ t u _ off => t ≠ u ∧ off % 16 = 0 ∧ -1024 ≤ off ∧ off < 1024
   | .ldpQPost t u _ off => t ≠ u ∧ off % 16 = 0 ∧ off < 1024
-  | .stpQPost _ _ _ off => off % 16 = 0 ∧ off < 1024
   | .ld1 k .. | .st1 k .. => 1 ≤ k ∧ k ≤ 4
   | .umovB _ _ i => i < 16
   | .andImm _ _ ones rot | .eorImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64

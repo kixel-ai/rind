@@ -19,7 +19,7 @@
 # tests run on Linux, so a macOS host reads as unchecked.
 #
 # Each entry:
-#   operations  report rows, as in verified.toml, without the library
+#   operations  report rows, as in benchmarks/verified/, without the library
 #   status      one of the above
 #   primitives  the checks in admin/constant_time.py, or public operations
 #   arch        x86_64 or aarch64, where the assembly's evidence differs

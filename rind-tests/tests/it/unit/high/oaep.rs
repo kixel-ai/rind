@@ -9,13 +9,23 @@ use crate::unit::ct;
 
 const ALGORITHMS: [&OaepAlgorithm; 4] = [&OAEP_SHA1, &OAEP_SHA256, &OAEP_SHA384, &OAEP_SHA512];
 
+#[test]
+fn label_preserves_bytes() {
+    assert_eq!(OaepLabel::EMPTY, OaepLabel::new(b""));
+    const LABEL: OaepLabel<'_> = OaepLabel::new(b"a\0b");
+    assert_eq!(LABEL.as_bytes(), b"a\0b");
+    assert_eq!(LABEL.as_ref(), b"a\0b");
+}
+
 /// Each way a ciphertext can be wrong fails the same way.
 #[test]
 fn every_failure_is_the_same() {
     let der = include_bytes!("../../../../../rind/src/high/rsa/rsa2048.der");
     let key = DecryptingKey::from_pkcs1(&OAEP_SHA256, der).unwrap();
     let public = key.public_key();
-    let ciphertext = public.encrypt(b"message", b"label").unwrap();
+    let ciphertext = public
+        .encrypt(b"message", OaepLabel::new(b"label"))
+        .unwrap();
     let ciphertext = ciphertext.as_ref();
 
     let mut flipped = ciphertext.to_vec();
@@ -25,15 +35,15 @@ fn every_failure_is_the_same() {
     let modulus = &public.as_ref()[9..265];
 
     for (ciphertext, label) in [
-        (ciphertext, &b"other"[..]),
-        (ciphertext, b""),
-        (&flipped, b"label"),
-        (&ciphertext[1..], b"label"),
-        (&[ciphertext, &[0]].concat(), b"label"),
-        (&[0; 256], b"label"),
-        (modulus, b"label"),
-        (&[0xff; 256], b"label"),
-        (&[], b"label"),
+        (ciphertext, OaepLabel::new(b"other")),
+        (ciphertext, OaepLabel::EMPTY),
+        (&flipped, OaepLabel::new(b"label")),
+        (&ciphertext[1..], OaepLabel::new(b"label")),
+        (&[ciphertext, &[0]].concat(), OaepLabel::new(b"label")),
+        (&[0; 256], OaepLabel::new(b"label")),
+        (modulus, OaepLabel::new(b"label")),
+        (&[0xff; 256], OaepLabel::new(b"label")),
+        (&[], OaepLabel::new(b"label")),
     ] {
         assert_eq!(
             key.decrypt(ciphertext, label).err(),
@@ -44,11 +54,11 @@ fn every_failure_is_the_same() {
     // The same key bound to another hash.
     let other = DecryptingKey::from_pkcs1(&OAEP_SHA384, der).unwrap();
     assert_eq!(
-        other.decrypt(ciphertext, b"label").err(),
+        other.decrypt(ciphertext, OaepLabel::new(b"label")).err(),
         Some(Error::DecryptFailed)
     );
 
-    let plaintext = key.decrypt(ciphertext, b"label").unwrap();
+    let plaintext = key.decrypt(ciphertext, OaepLabel::new(b"label")).unwrap();
     let plaintext = ct::public_bytes(plaintext.as_ref());
     assert_eq!(plaintext.as_ref(), b"message");
 }
@@ -66,9 +76,14 @@ pub(crate) fn stays_secret() {
         .unwrap();
         let mut message = [0x5a; 32];
         ct::secret_slice(&mut message);
-        let ciphertext = key.public_key().encrypt(&message, b"label").unwrap();
+        let ciphertext = key
+            .public_key()
+            .encrypt(&message, OaepLabel::new(b"label"))
+            .unwrap();
 
-        let plaintext = key.decrypt(ciphertext.as_ref(), b"label").unwrap();
+        let plaintext = key
+            .decrypt(ciphertext.as_ref(), OaepLabel::new(b"label"))
+            .unwrap();
         let plaintext = ct::public_bytes(plaintext.as_ref());
         assert_eq!(plaintext.as_ref(), [0x5a; 32]);
 
@@ -78,9 +93,9 @@ pub(crate) fn stays_secret() {
         tampered[1] ^= 1;
         let unencrypted = [&[0][..], &[0x5a; 256]].concat();
         for (ciphertext, label) in [
-            (ciphertext.as_ref(), &b"other"[..]),
-            (&tampered, b"label"),
-            (&unencrypted, b"label"),
+            (ciphertext.as_ref(), OaepLabel::new(b"other")),
+            (&tampered, OaepLabel::new(b"label")),
+            (&unencrypted, OaepLabel::new(b"label")),
         ] {
             assert_eq!(
                 key.decrypt(ciphertext, label).err(),

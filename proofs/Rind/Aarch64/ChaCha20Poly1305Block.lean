@@ -11,7 +11,7 @@ set_option linter.unusedSimpArgs false
 /-!
 # ChaCha20's block function in rind's copy of aws-lc's aarch64 ChaCha20-Poly1305
 
-RFC 8439's block function (`chacha20.block`, `Rind/Spec.lean`) runs ten
+RFC 8439's block function (`chacha20.block`, `Rind/Exec/Rfc8439.lean`) runs ten
 double rounds on a state and adds the state back (`keyBlock`). The programs
 keep the state's rows in `v24` (the constants), `v28` and `v29` (the key),
 and `v30` (the counter and the nonce), and derive each block's state from

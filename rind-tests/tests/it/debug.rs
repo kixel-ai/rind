@@ -5,31 +5,42 @@ use rind_test_support::{assert_hides, assert_redacted};
 
 #[test]
 fn aead() {
-    use rind::aead::gcm::{self, Iv, TagLength};
-    use rind::aead::quic::{self, HeaderProtectionKey};
-    use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
-        Sealer,
-    };
-    use rind::cipher;
+    use rind::aead::gcm::{self, AesGcmAlgorithm, Iv, TagLength};
+    use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+    use rind::aead::*;
 
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        let key = |byte| Key::new(algorithm, &[byte; 32][..algorithm.key_len()]).unwrap();
+    fn bytes<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(byte: u8) -> A::KeyBytes {
+        let bytes = [byte; 32];
+        A::KeyBytes::try_from(&bytes[..A::KEY_LEN]).ok().unwrap()
+    }
+    fn check<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let key = |byte| Key::<A>::new(&bytes::<A>(byte));
         assert_redacted(key);
         assert_redacted(|byte| {
             let key = key(byte);
             let nonce = Nonce::assume_unique_for_key([byte; 12]);
-            let mut sealer = Sealer::new(&key, nonce, &[byte]).unwrap();
+            let mut sealer = Sealer::new(&key, nonce, &[&[byte]]).unwrap();
             sealer.update(&mut [byte; 3]).unwrap();
             format!("{sealer:?}")
         });
+        assert_redacted(|byte| {
+            let nonce = Nonce::assume_unique_for_key([byte; 12]);
+            let key = key(byte);
+            let sealer = Sealer::new(&key, nonce, &[]).unwrap();
+            format!("{:?}", sealer.finish())
+        });
     }
+    check::<Aes128Gcm>();
+    check::<Aes192Gcm>();
+    check::<Aes256Gcm>();
+    check::<ChaCha20Poly1305>();
     assert_redacted(|byte| Nonce::assume_unique_for_key([byte; 12]));
+    assert_redacted(|byte| NonceCounter::new(&[byte; 12]));
     assert_redacted(|byte| RandomizedNonceKey::new(&[byte; 32]));
 
     assert_redacted(|byte| format!("{:?}", Iv::assume_unique_for_key(&[byte; 12]).unwrap()));
-    for (algorithm, len) in [(&cipher::AES_128, 16), (&cipher::AES_256, 32)] {
-        let key = |byte| gcm::Key::new(algorithm, &[byte; 32][..len], TagLength::Full).unwrap();
+    fn check_gcm<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        let key = |byte| gcm::Key::<A>::new(&bytes::<A>(byte), TagLength::Full);
         assert_redacted(key);
         assert_redacted(|byte| {
             let iv = [byte; 12];
@@ -39,27 +50,29 @@ fn aead() {
                 .unwrap()
         });
     }
+    check_gcm::<Aes128Gcm>();
+    check_gcm::<Aes192Gcm>();
+    check_gcm::<Aes256Gcm>();
 
-    for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
-        assert_redacted(|byte| {
-            HeaderProtectionKey::new(algorithm, &[byte; 32][..algorithm.key_len()]).unwrap()
-        });
+    fn check_quic<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>() {
+        assert_redacted(|byte| HeaderProtectionKey::<A>::new(&bytes::<A>(byte)));
     }
+    check_quic::<Aes128Gcm>();
+    check_quic::<Aes256Gcm>();
+    check_quic::<ChaCha20Poly1305>();
 }
 
 #[test]
 fn cipher() {
-    use rind::cipher::{AES_128, AES_256, Aes, AesCtr, ChaCha20};
-    use rind::key_wrap::{self, AesKek};
+    use rind::cipher::{Aes, Aes128, Aes256, AesCtr, ChaCha20};
+    use rind::key_wrap::{AesKek, Kw};
 
-    for (algorithm, kek, len) in [
-        (&AES_128, &key_wrap::AES_128, 16),
-        (&AES_256, &key_wrap::AES_256, 32),
-    ] {
-        assert_redacted(|byte| Aes::new(algorithm, &[byte; 32][..len]).unwrap());
-        assert_redacted(|byte| AesCtr::new(algorithm, &[byte; 32][..len], 128).unwrap());
-        assert_redacted(|byte| AesKek::new(kek, &[byte; 32][..len]).unwrap());
-    }
+    assert_redacted(|byte| Aes::<Aes128>::new(&[byte; 16]));
+    assert_redacted(|byte| AesCtr::<Aes128, 128>::new(&[byte; 16]));
+    assert_redacted(|byte| AesKek::<Aes128, Kw>::new(&[byte; 16]));
+    assert_redacted(|byte| Aes::<Aes256>::new(&[byte; 32]));
+    assert_redacted(|byte| AesCtr::<Aes256, 128>::new(&[byte; 32]));
+    assert_redacted(|byte| AesKek::<Aes256, Kw>::new(&[byte; 32]));
     assert_redacted(|byte| ChaCha20::new(&[byte; 32]));
 }
 
@@ -105,11 +118,7 @@ fn kem() {
     check::<MlKem768>();
     check::<MlKem1024>();
     check::<XWing>();
-    assert_redacted(|byte| {
-        DecapsulationKey::<MlKem768>::from_seed(&[byte; 64])
-            .unwrap()
-            .to_bytes()
-    });
+    assert_redacted(|byte| DecapsulationKey::<MlKem768>::from_seed(&[byte; 64]).to_bytes());
 }
 
 #[test]
@@ -123,8 +132,15 @@ fn rsa() {
     assert_hides(&key, secret);
     assert_hides(&KeyPair::from_pkcs1(der).unwrap(), secret);
     let message = b"a message to hide";
-    let ciphertext = key.public_key().encrypt(message, b"").unwrap();
-    assert_hides(&key.decrypt(ciphertext.as_ref(), b"").unwrap(), message);
+    let ciphertext = key
+        .public_key()
+        .encrypt(message, rind::rsa::OaepLabel::EMPTY)
+        .unwrap();
+    assert_hides(
+        &key.decrypt(ciphertext.as_ref(), rind::rsa::OaepLabel::EMPTY)
+            .unwrap(),
+        message,
+    );
     assert_redacted(|byte| {
         let private = [byte; 1];
         let public_key = PublicKeyComponents {
@@ -161,7 +177,7 @@ fn signature() {
     });
 
     let seed: [u8; 32] = core::array::from_fn(|i| i as u8 + 0x80);
-    let pair = ed25519::KeyPair::from_seed(&seed).unwrap();
+    let pair = ed25519::KeyPair::from_seed(&seed);
     assert_hides(&pair, &seed);
     // The scalar and prefix the seed expands to.
     assert_hides(&pair, digest::digest(&digest::SHA512, &seed).as_ref());

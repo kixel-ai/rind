@@ -89,20 +89,15 @@ def Base.aligned (b : Base) (s : State) : Bool :=
   b != .sp || s.vg.sp.toNat % 16 == 0
 
 inductive Instr
-  /-- Unsigned offsets in units of the transfer size. -/
-  | ldrbSp (t : Reg) (off : Fin 4096)
-  | ldrSSp (t : VReg) (off : Fin 4096)
+  /-- STP Q at an unsigned offset in units of the transfer size. -/
   | stpQ (t u : VReg) (n : Reg) (off : Fin 64)
-  | strQRegShl (t : VReg) (n m : Reg)
   | negW (d m : Reg)
   /-- AND with a low mask of imms + 1 bits, and single-bit UBFX. -/
   | andImmW (d n : Reg) (imms : Fin 31)
   | ubfxW (d n : Reg) (bit : Fin 32)
-  | ld1S (t : VReg) (n : Reg) (lane : Fin 4)
   /-- STRH at an unsigned offset in halfwords, and STURH `back` bytes below. -/
   | strhW (t n : Reg) (off : Fin 4096)
   | sturhW (t n : Reg) (back : Fin 257)
-  | subhnS (high : Bool) (d n m : VReg)
   /-- TST of the low imms + 1 bits, and the explicit HINT #0. -/
   | tstLow (n : Reg) (imms : Fin 63)
   | nop
@@ -234,22 +229,12 @@ inductive Instr
   | ldpQ (t1 t2 : VReg) (n : Reg) (off : Int)
   /-- `ldp qt1, qt2, [xn], #imm` (LDP (SIMD&FP), 128-bit, post-index) -/
   | ldpQPost (t1 t2 : VReg) (n : Reg) (imm : Nat)
-  /-- `stp qt1, qt2, [xn], #imm` (STP (SIMD&FP), 128-bit, post-index) -/
-  | stpQPost (t1 t2 : VReg) (n : Reg) (imm : Nat)
-  /-- `ldr dt, [xn]` (LDR (immediate, SIMD&FP), 64-bit, unsigned offset 0) -/
-  | ldrD (t : VReg) (n : Reg)
-  /-- `movi vd.8b, #0` (Q = 0). -/
-  | moviZero8 (d : VReg)
   /-- `mvn xd, xzr` (alias of ORN, both operands XZR). -/
   | mvnZr (d : Reg)
-  /-- `stp xt, xzr, [sp, #off]` (STP, 64-bit, signed offset). -/
-  | stpZr (t : Reg) (off : Nat)
   /-- `lsr xd, xn, xm` (alias of LSRV, 64-bit). -/
   | lsrv (d n m : Reg)
   /-- `lsl xd, xn, xm` (alias of LSLV, 64-bit). -/
   | lslv (d n m : Reg)
-  /-- `add xd, xn, xm, lsr #sh` (ADD (shifted register), 64-bit). -/
-  | addLsr (d n m : Reg) (sh : Fin 64)
   /-- `csel xd, xn, xzr, cc` (CSEL, 64-bit). -/
   | cselZr (d n : Reg) (cc : CondCode)
   /-- DDI 0487 C6.2, ADD/SUB immediate on SP inside an inline block.
@@ -492,38 +477,20 @@ An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
 def exec : Instr → State → Option State
-  -- DDI 0487 C6.2, C7.2. LDR S clears the high bits, LD1 preserves other lanes.
-  | .ldrbSp t k, s =>
-    if s.vg.sp.toNat % 16 = 0 then
-      (s.vg.load (s.vg.sp + BitVec.ofNat 64 k.val) 1).map fun b =>
-        { s with vg := s.vg.write .w t (b.setWidth 32) }
-    else none
-  | .ldrSSp t k, s =>
-    if s.vg.sp.toNat % 16 = 0 then
-      (s.vg.load (s.vg.sp + BitVec.ofNat 64 (4 * k.val)) 4).map fun w =>
-        { s with vg := s.vg.setV t (w.setWidth 128) }
-    else none
+  -- DDI 0487 C6.2, C7.2.
   | .stpQ t u n k, s =>
     (stQ s.vg (s.vg.gpr n + BitVec.ofNat 64 (16 * k.val)) t u).map fun g => { s with vg := g }
-  | .strQRegShl t n m, s =>
-    (s.vg.store (s.vg.gpr n + (s.vg.gpr m <<< 4)) 16 (s.vg.v t)).map fun g => { s with vg := g }
   | .negW d m, s => some { s with vg := s.vg.write .w d (-(s.vg.read .w m)) }
   | .andImmW d n l, s =>
     some { s with vg := s.vg.write .w d (s.vg.read .w n &&& BitVec.ofNat 32 (2^(l.val+1)-1)) }
   | .ubfxW d n b, s =>
     some { s with vg := s.vg.write .w d (((s.vg.read .w n).extractLsb' b.val 1).setWidth 32) }
-  | .ld1S t n i, s =>
-    (s.vg.load (s.vg.gpr n) 4).map fun w => { s with vg := s.vg.setV t (setLane (s.vg.v t) 32 i.val w) }
   | .strhW t n k, s =>
     (s.vg.store (s.vg.gpr n + BitVec.ofNat 64 (2 * k.val)) 2 ((s.vg.read .w t).setWidth 16)).map
       fun g => { s with vg := g }
   | .sturhW t n k, s =>
     (s.vg.store (s.vg.gpr n - BitVec.ofNat 64 k.val) 2 ((s.vg.read .w t).setWidth 16)).map
       fun g => { s with vg := g }
-  | .subhnS high d n m, s =>
-    let lane := fun i => (vword (s.vg.v n) i - vword (s.vg.v m) i).extractLsb' 16 16
-    let v := lane 3 ++ lane 2 ++ lane 1 ++ lane 0
-    some { s with vg := s.vg.setV d (if high then v ++ dreg s.vg d else v.setWidth 128) }
   -- DDI 0487 C6.2. Writeback never aliases a transfer register.
   | .tstLow n k, s =>
     let v := s.vg.gpr n &&& bitMask (k.val + 1) 0
@@ -775,26 +742,11 @@ def exec : Instr → State → Option State
       (ldQ s.vg (s.vg.gpr n) (s.vg.gpr n + BitVec.ofNat 64 16) t1 t2).map fun g =>
         { s with vg := g.write .x n (s.vg.gpr n + BitVec.ofNat 64 imm) }
     else none
-  | .stpQPost t1 t2 n imm, s =>
-    if imm % 16 = 0 ∧ imm < 1024 then
-      (stQ s.vg (s.vg.gpr n) t1 t2).map fun g =>
-        { s with vg := g.write .x n (s.vg.gpr n + BitVec.ofNat 64 imm) }
-    else none
-  | .ldrD t n, s => (s.vg.load (s.vg.gpr n) 8).map fun x => { s with vg := s.vg.setV t (x.setWidth 128) }
-  | .moviZero8 d, s => some { s with vg := s.vg.setV d 0 }
   | .mvnZr d, s => some { s with vg := s.vg.write .x d (~~~0#64) }
-  | .stpZr t off, s =>
-    if s.vg.sp.toNat % 16 = 0 ∧ off % 8 = 0 ∧ off < 512 then
-      let a := s.vg.sp + BitVec.ofNat 64 off
-      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
-        (g.store (a + 8) 8 0).map fun g => { s with vg := g }
-    else none
   | .lsrv d n m, s =>
     some { s with vg := s.vg.write .x d (s.vg.gpr n >>> ((s.vg.gpr m).toNat % 64)) }
   | .lslv d n m, s =>
     some { s with vg := s.vg.write .x d (s.vg.gpr n <<< ((s.vg.gpr m).toNat % 64)) }
-  | .addLsr d n m sh, s =>
-    some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)) }
   | .cselZr d n cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then s.vg.gpr n else 0) }
   | .subSp k, s => some { s with vg := { s.vg with sp := s.vg.sp - BitVec.ofNat 64 k.val } }
@@ -876,16 +828,12 @@ def exec : Instr → State → Option State
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
-  | .ldrbSp _ k, s => [s.vg.sp + BitVec.ofNat 64 k.val]
-  | .ldrSSp _ k, s => [s.vg.sp + BitVec.ofNat 64 (4 * k.val)]
   | .stpQ _ _ n k, s =>
     let a := s.vg.gpr n + BitVec.ofNat 64 (16 * k.val)
     [a, a + 16]
-  | .strQRegShl _ n m, s => [s.vg.gpr n + (s.vg.gpr m <<< 4)]
-  | .ld1S _ n _, s => [s.vg.gpr n]
   | .strhW _ n k, s => [s.vg.gpr n + BitVec.ofNat 64 (2 * k.val)]
   | .sturhW _ n k, s => [s.vg.gpr n - BitVec.ofNat 64 k.val]
-  | .negW .., _ | .andImmW .., _ | .ubfxW .., _ | .subhnS .., _ => []
+  | .negW .., _ | .andImmW .., _ | .ubfxW .., _ => []
   | .tstLow .., _ | .nop, _ | .movSp .., _ | .subToSp .., _ | .addFromSp .., _ | .subFromSp .., _
   | .cmpFp .., _ | .adcsZeroLeft .., _ | .extrZeroLeft .., _ | .movZero .., _ => []
   | .saveFp k, s => let a := s.vg.sp - BitVec.ofNat 64 (16 * k.val); [a, a + 8]
@@ -940,14 +888,13 @@ def addrs : Instr → State → List Addr
   | .ldrbPreDec _ n, s => [s.vg.gpr n - 1]
   | .strbPostInc _ n, s => [s.vg.gpr n]
   | .stpDPre _ _ imm, s => [s.vg.sp - BitVec.ofNat 64 imm, s.vg.sp - BitVec.ofNat 64 imm + 8]
-  | .stpZr _ off, s | .stpD _ _ off, s | .ldpD _ _ off, s =>
+  | .stpD _ _ off, s | .ldpD _ _ off, s =>
     [s.vg.sp + BitVec.ofNat 64 off, s.vg.sp + BitVec.ofNat 64 off + 8]
   | .ldpDPost _ _ _, s => [s.vg.sp, s.vg.sp + 8]
   | .ldpQ _ _ n off, s =>
     [s.vg.gpr n + BitVec.ofInt 64 off, s.vg.gpr n + BitVec.ofInt 64 (off + 16)]
-  | .ldpQPost _ _ n _, s | .stpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
-  | .ldrD _ n, s => [s.vg.gpr n]
-  | .moviZero8 .., _ | .mvnZr .., _ | .lsrv .., _ | .lslv .., _ | .addLsr .., _ | .cselZr .., _
+  | .ldpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
+  | .mvnZr .., _ | .lsrv .., _ | .lslv .., _ | .cselZr .., _
   | .cmpImmW .., _ | .tstBit .., _
   | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .eorImm .., _ | .adcZr .., _ | .adcZeroLeft .., _ | .neg .., _
   | .movReg .., _ | .umovB .., _ | .cmpReg .., _
@@ -1007,19 +954,12 @@ encoding of its own (`Instr.encode`); LD1 and ST1 (multiple structures),
 and `0 Q 0011001 L 0 11111 opcode size Rn Rt` post-index by the immediate,
 `L` 1 for LD1; and the frame's three fixed words. -/
 def Instr.encode : Instr → Option (List Nat)
-  | .ldrbSp t k => some [0x394003E0 ||| k.val <<< 10 ||| t.index]
-  | .ldrSSp t k => some [0xBD4003E0 ||| k.val <<< 10 ||| t.index]
   | .stpQ t u n k => qpair 0xAD000000 t u n (16 * k.val : Nat)
-  | .strQRegShl t n m => some [0x3CA07800 ||| Enc.rdnm t.index n.index m.index]
   | .negW d m => some [0x4B0003E0 ||| m.index <<< 16 ||| d.index]
   | .strhW t n k => some [0x79000000 ||| k.val <<< 10 ||| n.index <<< 5 ||| t.index]
   | .sturhW t n k => some [0x78000000 ||| ((512 - k.val) % 512) <<< 12 ||| n.index <<< 5 ||| t.index]
   | .andImmW d n l => some [0x12000000 ||| l.val <<< 10 ||| n.index <<< 5 ||| d.index]
   | .ubfxW d n b => some [0x53000000 ||| b.val <<< 16 ||| b.val <<< 10 ||| n.index <<< 5 ||| d.index]
-  | .ld1S t n i =>
-    some [0x0D408000 ||| (i.val / 2) <<< 30 ||| (i.val % 2) <<< 12 ||| n.index <<< 5 ||| t.index]
-  | .subhnS high d n m =>
-    some [(if high then 0x4E606000 else 0x0E606000) ||| Enc.rdnm d.index n.index m.index]
   | .tstLow n k => some [0xF240001F ||| k.val <<< 10 ||| n.index <<< 5]
   | .nop => some [0xD503201F]
   | .saveFp k => some [0xA9807BFD ||| ((128 - 2 * k.val) % 128) <<< 15]
@@ -1141,24 +1081,13 @@ def Instr.encode : Instr → Option (List Nat)
   | .stpD t1 t2 off => dpair 0x6D000000 t1 t2 (off / 8)
   | .ldpD t1 t2 off => dpair 0x6D400000 t1 t2 (off / 8)
   | .ldpDPost t1 t2 imm => dpair 0x6CC00000 t1 t2 (imm / 8)
-  -- LDP and STP (SIMD&FP), 128-bit (`opc = 10`): `10 101 1 mode L imm7 Rt2 Rn Rt`,
+  -- LDP (SIMD&FP), 128-bit (`opc = 10`): `10 101 1 mode L imm7 Rt2 Rn Rt`,
   -- `mode` 010 signed offset, 001 post-index, `imm7` the offset over 16.
   | .ldpQ t1 t2 n off => qpair 0xAD400000 t1 t2 n off
   | .ldpQPost t1 t2 n imm => qpair 0xACC00000 t1 t2 n imm
-  | .stpQPost t1 t2 n imm => qpair 0xAC800000 t1 t2 n imm
-  -- LDR (immediate, SIMD&FP), 64-bit, unsigned offset: `11 111 1 01 01 imm12 Rn Rt`, `imm12 = 0`.
-  | .ldrD t n => some [0xFD400000 ||| n.index <<< 5 ||| t.index]
-  -- MOVI (byte), `cmode = 1110`, `Q = 0`, `imm8 = 0`.
-  | .moviZero8 d => some [0x0F00E400 ||| d.index]
   | .mvnZr d => some [0xAA200000 ||| Enc.rdnm d.index Enc.r31 Enc.r31]
-  -- STP, signed offset, `imm7 = off / 8`, `Rt2 = Rn = 31`.
-  | .stpZr t off =>
-    if off % 8 = 0 ∧ off < 512 then
-      some [0xA9000000 ||| (off / 8) <<< 15 ||| Enc.r31 <<< 10 ||| Enc.r31 <<< 5 ||| t.index]
-    else none
   | .lsrv d n m => some [0x9AC02400 ||| Enc.rdnm d.index n.index m.index]
   | .lslv d n m => some [0x9AC02000 ||| Enc.rdnm d.index n.index m.index]
-  | .addLsr d n m sh => some [0x8B400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
   | .cselZr d n cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index n.index Enc.r31]
   | .subSp k => some [0xD10003FF ||| k.val <<< 10]
   | .addSp k => some [0x910003FF ||| k.val <<< 10]

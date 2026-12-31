@@ -12,6 +12,8 @@ from pathlib import Path
 import re
 
 REV = "329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8"
+# The digest inputs() takes of the pinned Armv9.4-A files the export reads.
+INPUTS_SHA256 = "43bb1dc80f71c9bdbe39f1b9dfc7c4c757b5cb066fa85890ad38210e5fbe00e4"
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a"
 SNAPSHOT = ROOT / "admin/sail"
@@ -24,8 +26,6 @@ NOTICE = """-- SPDX-License-Identifier: BSD-3-Clause-Clear
 PILOT = {
     "ld1S": "decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
     "st1S": "decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
-    "strQReg": "decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register",
-    "subhn": "decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow",
     "andI": "decode_and_log_imm_aarch64_instrs_integer_logical_immediate",
     "orrI": "decode_orr_log_imm_aarch64_instrs_integer_logical_immediate",
     "andsI": "decode_ands_log_imm_aarch64_instrs_integer_logical_immediate",
@@ -422,7 +422,7 @@ def prepare(arm):
     # The external interface stops at the EL0 register, memory and
     # feature hooks. Retain the actual signatures and all arithmetic.
     types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp CountOp".split()
-    local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 FFmul09 FFmul0B FFmul0D FFmul0E AESMixColumns AESInvMixColumns PolynomialMult SignedSatQ RShr Vpart_read Vpart_set Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESInvShiftRows AESSubBytes AESInvSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
+    local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 FFmul09 FFmul0B FFmul0D FFmul0E AESMixColumns AESInvMixColumns PolynomialMult SignedSatQ RShr Vpart_read Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESInvShiftRows AESSubBytes AESInvSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
     hooks = """UsingAArch32 ReservedEncoding HaveSHA1Ext HaveSHA256Ext HaveSHA512Ext HaveLSE2Ext BigEndian Mem_read__1 Mem_set__1 SP_set SP_read X_set X_read V_set V_read Z_set Z_read CurrentVL_read ConstrainUnpredictable
     CreateAccDescGPR CheckSPAlignment AArch64_SetLSInstructionSyndrome Mem_set Mem_read Prefetch
     SPESampleGeneralPurposeLoadStore AArch64_CheckFPAdvSIMDEnabled HaveAESExt HaveSHA3Ext CheckFPAdvSIMDEnabled64 HaveSVE2 HaveSME CheckSVEEnabled
@@ -493,27 +493,33 @@ def check_files(root, expected, write):
         raise SystemExit(f"admin/import-sail: differing, missing or stale files in {root}: {changes}")
 
 
+def expected_provenance(root=ROOT, source=INPUTS_SHA256, raw=None):
+    """What admin/sail/provenance must hold. `admin/audit check` compares it offline."""
+    backend = (root / "admin/sail-snapshot").read_text()
+    version, = re.findall(r'^REV = "([0-9a-f]{40})"$', backend, re.M)
+    if raw is None:
+        raw = (root / "admin/sail/Armv9.lean.txt").read_bytes()
+    # Changing the compiler invocation, preprocessing or capture requires
+    # a fresh export. --write alone can never bless a modified snapshot.
+    helpers = (mask, disjoint, groups, clauses, prepare, definitions, capture)
+    recipe = backend + NOTICE + repr(PILOT) + "".join(inspect.getsource(f) for f in helpers)
+    return (f"sail-arm {REV}\nSail {version}\n"
+            f"inputs SHA256 {source}\nrecipe SHA256 {digest(recipe.encode())}\n"
+            f"Armv9.lean.txt SHA256 {digest(raw)}\n").encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="regenerate the checked-in slice")
     parser.add_argument("--capture", type=Path, help="compare fresh Sail output (from admin/sail-snapshot)")
     args = parser.parse_args()
-    backend = (ROOT / "admin/sail-snapshot").read_text()
-    version, = re.findall(r'^REV = "([0-9a-f]{40})"$', backend, re.M)
     source = inputs()
-    if source != "43bb1dc80f71c9bdbe39f1b9dfc7c4c757b5cb066fa85890ad38210e5fbe00e4":
+    if source != INPUTS_SHA256:
         raise SystemExit("admin/import-sail: changed Armv9.4-A inputs")
     forms = clauses()
     raw = capture(args.capture, forms) if args.capture else (SNAPSHOT / "Armv9.lean.txt").read_bytes()
-    # Changing the compiler invocation, preprocessing or capture requires
-    # a fresh export. --write alone can never bless a modified snapshot.
-    helpers = (mask, disjoint, groups, clauses, prepare, definitions, capture)
-    recipe = backend + NOTICE + repr(PILOT) + "".join(inspect.getsource(f) for f in helpers)
-    provenance = (f"sail-arm {REV}\nSail {version}\n"
-                  f"inputs SHA256 {source}\nrecipe SHA256 {digest(recipe.encode())}\n"
-                  f"Armv9.lean.txt SHA256 {digest(raw)}\n").encode()
     check_files(SNAPSHOT, {"LICENSE": (SRC / "LICENSE").read_bytes(), "Armv9.lean.txt": raw,
-                           "provenance": provenance}, args.write and args.capture)
+                           "provenance": expected_provenance(source=source, raw=raw)}, args.write and args.capture)
     defs = definitions(raw.decode())
     dispatch(defs, forms)
     check_files(OUTPUT, {"Decode.lean": decoder(forms).encode(),
@@ -528,7 +534,7 @@ def capture(path, forms):
     """Retain the complete Lean declarations, including unreachable branches."""
     defs = definitions(path.read_text())
     names = ["DecodeBitMasks", "AdvSIMDExpandImm", "FFmul02", "FFmul03", "AESMixColumns", "PolynomialMult",
-             "SignedSatQ", "RShr", "Vpart_read", "Vpart_set", "Reduce", "Reduce__1", "LowestSetBit", "HighestSetBit",
+             "SignedSatQ", "RShr", "Vpart_read", "Reduce", "Reduce__1", "LowestSetBit", "HighestSetBit",
              "CountLeadingZeroBits",
              "SHAchoose", "SHAparity", "SHAmajority", "SHAhashSIGMA0", "SHAhashSIGMA1", "SHA256hash",
              "ROR", "ROL", "Elem_read", "Elem_set", "AESShiftRows", "AESInvShiftRows",
@@ -1495,28 +1501,10 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             decode = decode.replace("(Int.shiftl 8 (BitVec.toNat size))", "(8 <<< size.toNat)")
             decode = re.sub(r"\(Int.ediv datasize (esize|8)\)", r"(datasize / \1)", decode)
             run = lane_loop(run, key)
-        if key == "subhn":
-            require(run, "(V_read n (2 *i datasize))", "(V_read m (2 *i datasize))",
-                    "(Elem_read operand1 e (2 *i esize))", "(Elem_read operand2 e (2 *i esize))",
-                    "then (element1 -i element2)", "(RShr sum esize round)",
-                    "(Elem_set result e esize (integer_subrange sum (esize -i 1) 0))",
-                    "(Vpart_set d part datasize result)")
-            require(defs["RShr"], "else (pure (Int.shiftr value_name shift))")
-            require(defs["Vpart_set"], "(V_set n width value_name)", "(V_read n 64)",
-                    "(V_set n 128 ((Sail.BitVec.extractLsb value_name 63 0) +++ vreg))")
-            decode = decode.replace("(Int.shiftl 8 (BitVec.toNat size))", "(8 <<< size.toNat)")
-            decode = decode.replace("(Int.ediv datasize esize)", "(datasize / esize)")
-            # For unrounded subtraction the low esize bits after arithmetic
-            # shift are the high half of the difference modulo 2^(2*esize).
-            run = run.split("  let result ←")[0].replace("elements : Int", "elements : Nat") + """  if !sub_op || round || esize != 16 || elements != 4 then reject else pure ()
-  let result := lanes (fun e =>
-    ((operand1.extractLsb' (e * 32) 32) - (operand2.extractLsb' (e * 32) 32)).extractLsb' 16 16) 3
-  if part == 0 then V_set d 64 result else V_set d 128 (result ++ (← V_read d 64))"""
-        if key in ("ldrV", "strV", "ldrVPost", "strVPost", "strQReg"):
+        if key in ("ldrV", "strV", "ldrVPost", "strVPost"):
             decode = re.sub(r"  assert .*\n", "", decode.replace("scale >b 4", "decide (scale > 4)"))
             decode = decode.replace("(bne memop MemOp_PREFETCH)", "true")
-            prefix = run.splitlines()[:2 if key == "strQReg" else 1]
-            run = "\n".join(prefix) + "\n" + run[run.index("  let address ← (( do\n"):run.index("\n  if ((← readReg SPE")]
+            run = run.splitlines()[0] + "\n" + run[run.index("  let address ← (( do\n"):run.index("\n  if ((← readReg SPE")]
             run = re.sub(r"      assert .*\n|  \| _ => \(pure \(\)\)\n", "", run)
             run = run.replace("(Int.ediv datasize 8) accdesc data", "(datasize / 8) (data.setWidth (8 * (datasize / 8)))")
             run = run.replace("(Int.ediv datasize 8) accdesc) ) : SailM (BitVec datasize) )", "(datasize / 8)) ) )")

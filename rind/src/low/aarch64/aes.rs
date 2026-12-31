@@ -60,16 +60,6 @@ impl AesKey {
             Self::Vpaes(key) => key.encrypt_block(block),
         }
     }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        match self {
-            Self::Hw(HwKey::Aes128(_)) => 16,
-            Self::Hw(HwKey::Aes192(_)) => 24,
-            Self::Hw(HwKey::Aes256(_)) => 32,
-            Self::Vpaes(key) => key.key_len(),
-        }
-    }
 }
 
 /// A key for the AES instructions.
@@ -619,14 +609,6 @@ aes192_expand_kernel!(aes192_expand_inverse_asm, 1);
 mod tests {
     use super::*;
     use crate::low::aes_ctr;
-
-    #[test]
-    fn key_len() {
-        for key in [&[0u8; 16][..], &[0u8; 24], &[0u8; 32]] {
-            assert_eq!(AesKey::new(key).key_len(), key.len());
-            assert_eq!(AesKey::Vpaes(VpaesKey::new(key)).key_len(), key.len());
-        }
-    }
 
     #[test]
     fn test_block_128() {

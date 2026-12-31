@@ -5,8 +5,8 @@
 //! projective coordinates, and affine points between. It
 //! shares no code with rind or with any crate covering these curves, so the
 //! differential tests take it as the independent oracle where every such
-//! crate runs what rind runs: fiat-crypto's NIST field arithmetic on armv7
-//! and the portable backend. It hashes with RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
+//! crate runs what rind runs: fiat-crypto's NIST field arithmetic on the
+//! portable backend. It hashes with RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
 //! standards refuse.
 //!
 //! `tests/crosschecks_curves.rs` and the fuzz targets include this file, so

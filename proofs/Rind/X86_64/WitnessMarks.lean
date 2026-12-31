@@ -4,6 +4,14 @@ public import Rind.WitnessMarks
 import all Rind.WitnessMarks
 public import Rind.X86_64.FunsExternal
 import all Rind.X86_64.FunsExternal
+public import Rind.X86_64.Nist.AssemblyExternal
+import all Rind.X86_64.Nist.AssemblyExternal
+public import Rind.X86_64.MlKem.AssemblyExternal
+import all Rind.X86_64.MlKem.AssemblyExternal
+public import Rind.X86_64.Hash.FunsExternal
+import all Rind.X86_64.Hash.FunsExternal
+public import Rind.X86_64.Curve25519.AssemblyExternal
+import all Rind.X86_64.Curve25519.AssemblyExternal
 public import Rind.X86_64.Aes.FunsExternal
 import all Rind.X86_64.Aes.FunsExternal
 public import Rind.X86_64.ChaCha20.FunsExternal

@@ -18,7 +18,7 @@ import all ArmPilot.Scope
 
 /-! The eight inline bignum blocks end before RET. Each WP proof
 supplies two terminating runs from concrete entry conditions. The taint
-and placement proofs lift them to equal Sail traces through the last word. -/
+and placement proofs lift them to equal ArmPilot traces through the last word. -/
 
 @[expose] public section
 namespace ArmPilot.Routine.Bignum

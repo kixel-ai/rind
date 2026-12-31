@@ -56,13 +56,12 @@ slow=(
     high::kem::tests::cctv_modulus
     high::kem::tests::hpke_pq_kem_vectors
     high::kem::tests::wycheproof_decaps
+    high::kem::tests::wycheproof_encaps
     unit::high::kem::wycheproof_semi_expanded_decaps
-    unit::high::kem::wycheproof_encaps
     unit::high::kem::wycheproof_keygen
     unit::high::oaep::every_failure_is_the_same
     high::oaep::tests::round_trip
     unit::high::oaep::stays_secret
-    high::pbkdf2::tests::vg_matches_rind
     high::rsa::tests::key_generation_known_answer
     high::rsa::tests::loads_d_above_lcm
     high::rsa::tests::loads_q_above_p
@@ -89,10 +88,8 @@ slow=(
     high::signature::tests::rsa_public_key_components
     low::generic::ct_equal::tests::matches_eq
     low::generic::mul16::tests::matches_the_wide_product
-    low::generic::poly1305_32::tests::add_s_split_matches_wide
+    low::generic::poly1305_32::tests::add_s_matches_u128
     low::generic::poly1305_32::tests::matches_hacl_and_generic
-    low::generic::poly1305_32::tests::split_matches_wide
-    low::generic::poly1305_32::tests::through_split
     low::generic::mldsa_poly::tests::backend_matches_port
     low::posint::tests::aws_lc_mod_exp
     low::posint::tests::aws_lc_mod_mul

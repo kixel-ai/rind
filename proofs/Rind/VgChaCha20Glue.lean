@@ -2,7 +2,7 @@ module
 public import Rind.BytesLayout
 public import Rind.VgChaCha20
 public import Rind.VgCurve25519
-@[expose] public section
+public section
 open Aeneas Aeneas.Std rind.spec
 open VG.Spec.ChaCha20 (bytesAt leftAt restAt keystreamOf wordLE)
 
@@ -37,7 +37,7 @@ theorem wordLE_wordBytes (ws : List U32) (h : 0 < ws.length) : wordLE (wordBytes
   | nil => simp at h
   | cons w ws => rfl
 
-/-- Words read from bytes, as `Rind.Spec`'s `words` reads them, written back
+/-- Words read from bytes, as `Rind.Exec.Rfc8439`'s `words` reads them, written back
 out are those bytes. -/
 theorem wordBytes_of_words (ws : List U32) (b : List (BitVec 8)) (n : Nat) (hb : b.length = 4 * n)
     (hw : ws.map (·.bv) = chacha20.words b) : wordBytes ws = b := by

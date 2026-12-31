@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::chacha20::check_counter;
+use super::chacha20poly1305::{self, ChaCha20Poly1305};
+use super::util::sole_part;
 use crate::Error;
 use crate::low::{self, Entry, zeroise};
 
 /// A XChaCha20Poly1305 key.
 ///
 /// See [RFC7539](https://datatracker.ietf.org/doc/html/rfc7539).
+#[derive(Clone)]
 pub(crate) struct XChaCha20Poly1305 {
     key: [u8; 32],
 }
@@ -81,6 +84,50 @@ impl XChaCha20Poly1305 {
             // avoid unauthenticated plaintext leak
             cipher_inout.fill(0x00);
             Err(Error::DecryptFailed)
+        }
+    }
+
+    /// Encrypts as [`Self::encrypt`] does, with associated data in any number
+    /// of parts, also failing with [`Error::WrongLength`] if its total length
+    /// overflows.
+    #[inline]
+    pub(crate) fn seal(
+        &self,
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag_out: &mut [u8; 16],
+    ) -> Result<(), Error> {
+        match sole_part(aad) {
+            Some(aad) => self.encrypt(nonce, aad, cipher_inout, tag_out),
+            None => {
+                let _entry = Entry::new_secret();
+                let (key, nonce) = self.subkey(nonce);
+                let key = ChaCha20Poly1305::new(key);
+                chacha20poly1305::seal_parts(&key, &nonce, aad, cipher_inout, tag_out)
+            }
+        }
+    }
+
+    /// Decrypts as [`Self::decrypt`] does, with associated data in any number
+    /// of parts, also failing with [`Error::WrongLength`] if its total length
+    /// overflows.
+    #[inline]
+    pub(crate) fn open(
+        &self,
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), Error> {
+        match sole_part(aad) {
+            Some(aad) => self.decrypt(nonce, aad, cipher_inout, tag),
+            None => {
+                let _entry = Entry::new_secret();
+                let (key, nonce) = self.subkey(nonce);
+                let key = ChaCha20Poly1305::new(key);
+                chacha20poly1305::open_parts(&key, &nonce, aad, cipher_inout, tag)
+            }
         }
     }
 

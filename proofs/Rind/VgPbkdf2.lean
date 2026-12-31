@@ -1,21 +1,20 @@
 module
 public import Rind.HashSpec
 public import Rind.Sha2
-public import VerifiedGarbage.Spec.Pbkdf2.Generic
+public import VerifiedGarbage.Spec.Hmac.Generic
 @[expose] public section
 open Aeneas Aeneas.Std
 
 /-!
-# pyca/verified-garbage's SHA-1, SHA-2, HMAC, and PBKDF2 specs are rind's
+# pyca/verified-garbage's SHA-1, SHA-2, and HMAC specs are rind's
 
-VG's theorems about its PBKDF2 routines state their results against its own
-FIPS 180-4, RFC 2104, and RFC 8018 specs (`Spec/Sha1.lean`, `Spec/Sha256.lean`,
-`Spec/Sha512.lean`, `Spec/Hmac.lean`, `Spec/Pbkdf2.lean`), which
+VG's theorems about its SHA-512, Ed25519, and HMAC routines state their
+results against its own FIPS 180-4 and RFC 2104 specs (`Spec/Sha1.lean`,
+`Spec/Sha256.lean`, `Spec/Sha512.lean`, `Spec/Hmac.lean`), which
 `admin/import-vg-models` vendors under `proofs/verified-garbage/`. This proves
 each the one `Rind.HashSpec` and `Rind.Sha2` define, so a theorem of VG's is
 one about rind's spec: SHA-1 and SHA-256 over spec bytes, SHA-384 and SHA-512
-over `U8`s, HMAC over any hash, and PBKDF2 over any pseudorandom function,
-refusing a key longer than `2^32 - 1` blocks as VG's does.
+over `U8`s, and HMAC over any hash.
 -/
 
 namespace rind.spec.vg
@@ -456,7 +455,7 @@ theorem sha384_eq (m : List U8) :
     VG.Spec.Sha512.sha384 (m.map (·.bv)) = (sha384 m).map (·.bv) := by
   rw [VG.Spec.Sha512.sha384, sha384, List.map_take, sha512Words_map sha384Iv VG.Spec.Sha512.H0_384 rfl m]
 
-/-! ## HMAC and PBKDF2 -/
+/-! ## HMAC -/
 
 /-- VG's HMAC over a hash of `B`-byte blocks is rind's. -/
 theorem hmac_eq (B : Nat) (H : List Byte → List Byte) (key text : List Byte) :
@@ -466,32 +465,5 @@ theorem hmac_eq (B : Nat) (H : List Byte → List Byte) (key text : List Byte) :
   by_cases h : key.length ≤ B
   · simp [h, Nat.not_lt.mpr h]
   · simp [h, Nat.lt_of_not_le h]
-
-theorem int_eq (i : Nat) : VG.Spec.Pbkdf2.int i = (BitVec.ofNat 32 i).toBEBytes := by
-  rw [toBEBytes_32, VG.Spec.Pbkdf2.int]
-  simp only [List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> apply BitVec.eq_of_toNat_eq <;>
-    simp only [BitVec.toNat_ofNat, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow] <;> omega
-
-theorem iterate_eq (prf : List Byte → List Byte) (n : Nat) (u t : List Byte) :
-    VG.Spec.Pbkdf2.iterate prf n u t = ((List.range n).foldl
-      (fun (acc : List Byte × List Byte) _ => (prf acc.1, List.zipWith (· ^^^ ·) acc.2 (prf acc.1)))
-      (u, t)).2 := by
-  induction n generalizing u t with
-  | zero => rfl
-  | succ n ih =>
-    rw [VG.Spec.Pbkdf2.iterate, ih, List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-    rfl
-
-/-- VG's PBKDF2 under the password `P` is rind's, for a derived key of at most
-`2^32 - 1` blocks, and refuses a longer one. -/
-theorem pbkdf2_eq (prf : List Byte → List Byte → List Byte) (hLen : Nat) (P s : List Byte)
-    (c L : Nat) :
-    VG.Spec.Pbkdf2.pbkdf2 (prf P) hLen s c L =
-      if (2 ^ 32 - 1) * hLen < L then none else some (pbkdf2 prf hLen P s c L) := by
-  unfold VG.Spec.Pbkdf2.pbkdf2
-  split
-  · rfl
-  · simp only [pbkdf2, rind.exec.bytesBE_eq, VG.Spec.Pbkdf2.F, int_eq, iterate_eq]
 
 end rind.spec.vg

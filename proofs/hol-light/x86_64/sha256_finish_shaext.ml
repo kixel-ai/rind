@@ -9,12 +9,12 @@
 
 (* The asm! block in rind's low::x86_64::sha256::sha256_finish_shaext, whose
    state's address arrives in rsi, the message's n whole blocks' in rdx, n in
-   rax, and K's in rcx. Rust builds the padded block's end in registers: r9
+   rax, K's in rcx, and in rdi that of the 32 bytes it returns. Rust builds the padded block's end in registers: r9
    is how many whole 16-byte lanes of the message follow the blocks, or 4
    when there are three and the length needs a block of its own, r10 and r11
    the lane after them, and r8 the length's last lane word.
-   SHA256_FINISH_SHAEXT_CORRECT is that it leaves in xmm2 and xmm1 the
-   digest's 32 bytes, as s2n-bignum's FIPS 180-4 spec, sha256_hash_blocks,
+   SHA256_FINISH_SHAEXT_CORRECT is that it stores at rdi the digest's 32
+   bytes, as s2n-bignum's FIPS 180-4 spec, sha256_hash_blocks,
    computes it over the blocks and then the padded block or two:
    sha256_shaext_finish_blocks. *)
 
@@ -133,8 +133,11 @@ let sha256_finish_shaext_mc =
                            (* PALIGNR (%_% xmm1) (%_% xmm0) (Imm8 (word 8)) *)
   0x66; 0x0f; 0x38; 0x00; 0xd4;
                            (* PSHUFB (%_% xmm2) (%_% xmm4) *)
-  0x66; 0x0f; 0x38; 0x00; 0xcc
+  0x66; 0x0f; 0x38; 0x00; 0xcc;
                            (* PSHUFB (%_% xmm1) (%_% xmm4) *)
+  0xf3; 0x0f; 0x7f; 0x17;  (* MOVDQU (Memop Word128 (%% (rdi,0))) (%_% xmm2) *)
+  0xf3; 0x0f; 0x7f; 0x4f; 0x10
+                           (* MOVDQU (Memop Word128 (%% (rdi,16))) (%_% xmm1) *)
 ]);;
 
 let SHA256_FINISH_SHAEXT_EXEC = X86_MK_EXEC_RULE sha256_finish_shaext_mc;;
@@ -313,22 +316,28 @@ let SHA256_FINISH_SHAEXT_PAD = prove
 (* ------------------------------------------------------------------------- *)
 
 let SHA256_FINISH_SHAEXT_UNLOAD = prove
- (`!pc h.
-     ensures x86
+ (`!pc digest h.
+     nonoverlapping (word pc,1063) (digest:int64,32)
+     ==> ensures x86
       (\s. bytes_loaded s (word pc) sha256_finish_shaext_mc /\
            read RIP s = word (pc + 0x3f8) /\
+           read RDI s = digest /\
            read XMM4 s = word 16018520953223639909183530438118932995 /\
            read XMM11 s = sha256_abef h /\ read XMM10 s = sha256_cdgh h)
-      (\s. read RIP s = word (pc + 0x41e) /\
-           read XMM2 s = sha256_quad (word_bytereverse (EL 0 h)) (word_bytereverse (EL 1 h))
-                                     (word_bytereverse (EL 2 h)) (word_bytereverse (EL 3 h)) /\
-           read XMM1 s = sha256_quad (word_bytereverse (EL 4 h)) (word_bytereverse (EL 5 h))
-                                     (word_bytereverse (EL 6 h)) (word_bytereverse (EL 7 h)))
-      (MAYCHANGE [RIP] ,, MAYCHANGE [ZMM0; ZMM1; ZMM2] ,, MAYCHANGE [events])`,
-  MAP_EVERY X_GEN_TAC [`pc:num`; `h:int32 list`] THEN
-  REWRITE_TAC[fst SHA256_FINISH_SHAEXT_EXEC; sha256_abef; sha256_cdgh] THEN
-  SHA256_SHAEXT_YMM_INIT_TAC THEN
-  SHA256_SHAEXT_STEPS_TAC SHA256_FINISH_SHAEXT_EXEC (1--7) THEN
+      (\s. read RIP s = word (pc + 0x427) /\
+           read (memory :> bytes128 digest) s =
+           sha256_quad (word_bytereverse (EL 0 h)) (word_bytereverse (EL 1 h))
+                       (word_bytereverse (EL 2 h)) (word_bytereverse (EL 3 h)) /\
+           read (memory :> bytes128 (word_add digest (word 16))) s =
+           sha256_quad (word_bytereverse (EL 4 h)) (word_bytereverse (EL 5 h))
+                       (word_bytereverse (EL 6 h)) (word_bytereverse (EL 7 h)))
+      (MAYCHANGE [RIP] ,, MAYCHANGE [ZMM0; ZMM1; ZMM2] ,, MAYCHANGE [events] ,,
+       MAYCHANGE [memory :> bytes(digest,32)])`,
+  MAP_EVERY X_GEN_TAC [`pc:num`; `digest:int64`; `h:int32 list`] THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; fst SHA256_FINISH_SHAEXT_EXEC;
+              sha256_abef; sha256_cdgh] THEN
+  DISCH_TAC THEN SHA256_SHAEXT_YMM_INIT_TAC THEN
+  SHA256_SHAEXT_STEPS_TAC SHA256_FINISH_SHAEXT_EXEC (1--9) THEN
   ENSURES_FINAL_STATE_TAC THEN REWRITE_TAC[READ_XMM_YMM] THEN ASM_REWRITE_TAC[] THEN
   CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
 
@@ -350,7 +359,9 @@ let SHA256_FINISH_SHAEXT_PAD_BIGSTEP_TAC r x y h sname =
   RULE_ASSUM_TAC(CONV_RULE(TRY_CONV RIP_PLUS_CONV));;
 
 let SHA256_FINISH_SHAEXT_UNLOAD_BIGSTEP_TAC h sname =
-  MP_TAC(SPECL [`pc:num`; h] SHA256_FINISH_SHAEXT_UNLOAD) THEN
+  FIRST_ASSUM(MP_TAC o MATCH_MP
+    (REWRITE_RULE[NONOVERLAPPING_CLAUSES]
+      (SPECL [`pc:num`; `digest:int64`; h] SHA256_FINISH_SHAEXT_UNLOAD))) THEN
   X86_BIGSTEP_TAC SHA256_FINISH_SHAEXT_EXEC sname THEN
   TRY(ASM_REWRITE_TAC[] THEN NO_TAC) THEN
   RULE_ASSUM_TAC(CONV_RULE(TRY_CONV RIP_PLUS_CONV));;
@@ -381,11 +392,13 @@ let SHA256_FINISH_SHAEXT_TAIL_CASE_TAC r =
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];;
 
 let SHA256_FINISH_SHAEXT_TAIL = prove
- (`!pc data n k r l x y m h.
-     r <= 4 /\ aligned 16 (word k:int64)
+ (`!pc digest data n k r l x y m h.
+     r <= 4 /\ aligned 16 (word k:int64) /\
+     nonoverlapping (word pc,1063) (digest:int64,32)
      ==> ensures x86
       (\s. bytes_loaded s (word pc) sha256_finish_shaext_mc /\
            read RIP s = word (pc + 0x2f) /\
+           read RDI s = digest /\
            read RAX s = word 0 /\
            read RDX s = word_add data (word (64 * n)) /\
            read RCX s = word k /\
@@ -394,23 +407,25 @@ let SHA256_FINISH_SHAEXT_TAIL = prove
            read XMM11 s = sha256_abef h /\ read XMM10 s = sha256_cdgh h /\
            sha256_shaext_blocks_in k data n m (read memory s) /\
            sha256_shaext_tail_in data n (4 * MIN r 3) m (read memory s))
-      (\s. read RIP s = word (pc + 0x41e) /\
+      (\s. read RIP s = word (pc + 0x427) /\
            let h' = if r = 4
                     then sha256_block (sha256_shaext_padded 0 (m n) (word 0) (word 0) l)
                            (sha256_block (sha256_shaext_padded r (m n) x y l) h)
                     else sha256_block (sha256_shaext_padded r (m n) x y l) h in
-           read XMM2 s = sha256_quad (word_bytereverse (EL 0 h')) (word_bytereverse (EL 1 h'))
-                                     (word_bytereverse (EL 2 h')) (word_bytereverse (EL 3 h')) /\
-           read XMM1 s = sha256_quad (word_bytereverse (EL 4 h')) (word_bytereverse (EL 5 h'))
-                                     (word_bytereverse (EL 6 h')) (word_bytereverse (EL 7 h')))
+           read (memory :> bytes128 digest) s =
+           sha256_quad (word_bytereverse (EL 0 h')) (word_bytereverse (EL 1 h'))
+                       (word_bytereverse (EL 2 h')) (word_bytereverse (EL 3 h')) /\
+           read (memory :> bytes128 (word_add digest (word 16))) s =
+           sha256_quad (word_bytereverse (EL 4 h')) (word_bytereverse (EL 5 h'))
+                       (word_bytereverse (EL 6 h')) (word_bytereverse (EL 7 h')))
       (MAYCHANGE [RIP; RAX; R9; R10; R11] ,, MAYCHANGE SOME_FLAGS ,,
        MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3; ZMM10; ZMM11; ZMM12; ZMM13; ZMM14;
                   ZMM15] ,,
-       MAYCHANGE [events])`,
+       MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(digest,32)])`,
   MAP_EVERY X_GEN_TAC
-   [`pc:num`; `data:int64`; `n:num`; `k:num`; `r:num`; `l:int64`; `x:int64`;
-    `y:int64`; `m:num->int32 list`; `h:int32 list`] THEN
-  REWRITE_TAC[SOME_FLAGS; fst SHA256_FINISH_SHAEXT_EXEC] THEN
+   [`pc:num`; `digest:int64`; `data:int64`; `n:num`; `k:num`; `r:num`; `l:int64`;
+    `x:int64`; `y:int64`; `m:num->int32 list`; `h:int32 list`] THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; SOME_FLAGS; fst SHA256_FINISH_SHAEXT_EXEC] THEN
   STRIP_TAC THEN
   SUBGOAL_THEN `r = 0 \/ r = 1 \/ r = 2 \/ r = 3 \/ r = 4` MP_TAC THENL
    [UNDISCH_TAC `r <= 4` THEN ARITH_TAC; ALL_TAC] THEN
@@ -460,11 +475,13 @@ let SHA256_FINISH_SHAEXT_PROLOGUE_TAC ntm =
    decrement, four loads, the rounds, and the count's test. Its exit is the
    padded blocks', SHA256_FINISH_SHAEXT_TAIL. *)
 let SHA256_FINISH_SHAEXT_CORRECT = prove
- (`!pc state data n k r l x y h0 h1 h2 h3 h4 h5 h6 h7 m.
-     n < 2 EXP 63 /\ r <= 4 /\ aligned 16 (word k:int64)
+ (`!pc digest state data n k r l x y h0 h1 h2 h3 h4 h5 h6 h7 m.
+     n < 2 EXP 63 /\ r <= 4 /\ aligned 16 (word k:int64) /\
+     nonoverlapping (word pc,1063) (digest:int64,32)
      ==> ensures x86
           (\s. bytes_loaded s (word pc) sha256_finish_shaext_mc /\
                read RIP s = word pc /\
+               read RDI s = digest /\
                read RSI s = state /\ read RDX s = data /\ read RAX s = word n /\
                read RCX s = word k /\ bytes_loaded s (word k) sha256_shaext_k /\
                read R8 s = l /\ read R9 s = word r /\ read R10 s = x /\ read R11 s = y /\
@@ -479,25 +496,28 @@ let SHA256_FINISH_SHAEXT_CORRECT = prove
                (!i j. i < n /\ j < 16 \/ i = n /\ j < 4 * MIN r 3
                       ==> read (memory :> bytes32 (word_add data (word (64 * i + 4 * j)))) s =
                           word_bytereverse (EL j (m i))))
-          (\s. read RIP s = word (pc + 1054) /\
+          (\s. read RIP s = word (pc + 1063) /\
                let h' = sha256_hash_blocks (sha256_shaext_finish_blocks m n r x y l)
                           [h0;h1;h2;h3;h4;h5;h6;h7] (if r = 4 then n + 2 else n + 1) in
-               read XMM2 s = sha256_quad (word_bytereverse (EL 0 h')) (word_bytereverse (EL 1 h'))
-                                         (word_bytereverse (EL 2 h')) (word_bytereverse (EL 3 h')) /\
-               read XMM1 s = sha256_quad (word_bytereverse (EL 4 h')) (word_bytereverse (EL 5 h'))
-                                         (word_bytereverse (EL 6 h')) (word_bytereverse (EL 7 h')))
+               read (memory :> bytes128 digest) s =
+               sha256_quad (word_bytereverse (EL 0 h')) (word_bytereverse (EL 1 h'))
+                           (word_bytereverse (EL 2 h')) (word_bytereverse (EL 3 h')) /\
+               read (memory :> bytes128 (word_add digest (word 16))) s =
+               sha256_quad (word_bytereverse (EL 4 h')) (word_bytereverse (EL 5 h'))
+                           (word_bytereverse (EL 6 h')) (word_bytereverse (EL 7 h')))
           (MAYCHANGE [RIP; RAX; RDX; R9; R10; R11] ,, MAYCHANGE SOME_FLAGS ,,
            MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3; ZMM4; ZMM10; ZMM11; ZMM12; ZMM13;
                       ZMM14; ZMM15] ,,
-           MAYCHANGE [events])`,
+           MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(digest,32)])`,
   MAP_EVERY X_GEN_TAC
-   [`pc:num`; `state:int64`; `data:int64`; `n:num`; `k:num`; `r:num`; `l:int64`;
+   [`pc:num`; `digest:int64`; `state:int64`; `data:int64`; `n:num`; `k:num`; `r:num`; `l:int64`;
     `x:int64`; `y:int64`; `h0:int32`; `h1:int32`; `h2:int32`; `h3:int32`;
     `h4:int32`; `h5:int32`; `h6:int32`; `h7:int32`; `m:num->int32 list`] THEN
-  REWRITE_TAC[SOME_FLAGS; fst SHA256_FINISH_SHAEXT_EXEC; SHA256_SHAEXT_FINISH_BLOCKS] THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; SOME_FLAGS; fst SHA256_FINISH_SHAEXT_EXEC;
+              SHA256_SHAEXT_FINISH_BLOCKS] THEN
   STRIP_TAC THEN
   ENSURES_SEQUENCE_TAC `pc + 0x2f`
-   `\s. read RAX s = word 0 /\
+   `\s. read RDI s = digest /\ read RAX s = word 0 /\
         read RDX s = word_add data (word (64 * n)) /\
         read RCX s = word k /\
         read R8 s = l /\ read R9 s = word r /\ read R10 s = x /\ read R11 s = y /\
@@ -512,7 +532,7 @@ let SHA256_FINISH_SHAEXT_CORRECT = prove
      [FIRST_X_ASSUM SUBST_ALL_TAC THEN SHA256_FINISH_SHAEXT_PROLOGUE_TAC `0`;
       ALL_TAC] THEN
     ENSURES_WHILE_UP_TAC `n:num` `pc + 0x2f` `pc + 0x2f`
-     `\i s. read RAX s = word (n - i) /\
+     `\i s. read RDI s = digest /\ read RAX s = word (n - i) /\
             read RDX s = word_add data (word (64 * i)) /\
             read RCX s = word k /\
             read R8 s = l /\ read R9 s = word r /\ read R10 s = x /\ read R11 s = y /\
@@ -565,12 +585,12 @@ let SHA256_FINISH_SHAEXT_CORRECT = prove
 
     (* The padded blocks and the digest. *)
     ENSURES_INIT_TAC "s0" THEN
-    MP_TAC(MP
-     (SPECL [`pc:num`; `data:int64`; `n:num`; `k:num`; `r:num`; `l:int64`; `x:int64`;
-             `y:int64`; `m:num->int32 list`;
+    MP_TAC(REWRITE_RULE[NONOVERLAPPING_CLAUSES]
+     (SPECL [`pc:num`; `digest:int64`; `data:int64`; `n:num`; `k:num`; `r:num`;
+             `l:int64`; `x:int64`; `y:int64`; `m:num->int32 list`;
              `sha256_hash_blocks m [h0;h1;h2;h3;h4;h5;h6;h7] n`]
-      SHA256_FINISH_SHAEXT_TAIL)
-     (CONJ (ASSUME `r <= 4`) (ASSUME `aligned 16 (word k:int64)`))) THEN
+      SHA256_FINISH_SHAEXT_TAIL)) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
     CONV_TAC(LAND_CONV(REWRITE_CONV[SOME_FLAGS] THENC TOP_DEPTH_CONV let_CONV)) THEN
     X86_BIGSTEP_TAC SHA256_FINISH_SHAEXT_EXEC "s1" THEN
     TRY(ASM_REWRITE_TAC[] THEN NO_TAC) THEN

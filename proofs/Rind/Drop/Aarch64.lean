@@ -4,13 +4,13 @@ import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
 /-!
-# Release drop glue on Arm's Sail model
+# Release drop glue on ArmPilot
 
-`step` runs one word of a `Fun` on symbolic registers. It reads the word with
-sail-arm's own decoder (`ArmPilot.dispatch`), so no other decoder is trusted,
-and refuses every form it does not list. `sound` proves it over sail-arm's
-`execute`. The code it calls is on the path too, but for the release wipe,
-which `zero_bytes` is about, and `__rust_dealloc`, whose contract is `Frees`.
+`step` runs one word of a `Fun` on symbolic registers. It uses
+`ArmPilot.dispatch` to decode the word and refuses every form it does not
+list. `sound` proves the step correct against `ArmPilot.execute`. It follows
+calls too, except for the release wipe (covered by `zero_bytes`) and
+`__rust_dealloc` (covered by `Frees`).
 -/
 
 namespace Rind.Drop.AArch64
@@ -324,6 +324,18 @@ def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sy
         else some (.go ((s.toTrace.fork c).map fun (z, t) =>
           { s.set d.toNat (if z then s.regs n.toNat else .const 0) with toTrace := t, at' := s.at' + 1 }))
       | none => none
+    -- csel xd, xn, xm, cond, where the flags are known
+    | some (.csel d n 0 c m 0 1) =>
+      match s.flags.bind (Flags.on c) with
+      | some (.known z) =>
+        if d = 31 ∨ n = 31 ∨ m = 31 then none else on (s.set d.toNat (s.regs (if z then n.toNat else m.toNat)))
+      | _ => none
+    -- csinc xd, xn, xm, cond, where the flags are known
+    | some (.csinc d n 1 c m 0 1) =>
+      match s.flags.bind (Flags.on c), (s.regs m.toNat).place with
+      | some (.known z), some (b, off) =>
+        if d = 31 ∨ n = 31 ∨ m = 31 then none else on (s.set d.toNat (if z then s.regs n.toNat else .ptr b (off + 1)))
+      | _, _ => none
     -- cbz wt, #off, where the register's value is known
     | some (.cbz t off 0 0) =>
       match s.regs t.toNat, s.target off with
@@ -1146,6 +1158,33 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       split
       · exact r.x _
       · rfl
+    · -- csel, of known flags
+      next dd n c m _ dec =>
+      split at e <;> try contradiction
+      next z flags =>
+      split at e <;> cases e
+      next ok =>
+      simp only [not_or] at ok
+      obtain ⟨f, known, on⟩ := Option.bind_eq_some_iff.mp flags
+      have is : z = holds c b.nzcv := (r.flags _ known).on on
+      subst is
+      refine next fetch (step_cselReg dec ok.1 ok.2.1 ok.2.2 b) { r with fn := d.fn, pc := pc4, x := r.set _ ?_ }
+      split <;> exact r.x _
+    · -- csinc, of known flags
+      next dd n c m dec =>
+      split at e <;> try contradiction
+      next z base off flags place =>
+      split at e <;> cases e
+      next ok =>
+      simp only [not_or] at ok
+      obtain ⟨f, known, on⟩ := Option.bind_eq_some_iff.mp flags
+      have is : z = holds c b.nzcv := (r.flags _ known).on on
+      subst is
+      refine next fetch (step_csinc dec ok.1 ok.2.1 ok.2.2 b) { r with fn := d.fn, pc := pc4, x := r.set _ ?_ }
+      split
+      · exact r.x _
+      · rw [(r.x _).place place]
+        exact offsets _ _ (1 : BitVec 12)
     · -- cbz, of a word
       next t off dec =>
       split at e <;> try contradiction

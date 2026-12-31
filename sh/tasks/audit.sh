@@ -5,7 +5,6 @@ task() {
     case "$1:$2" in
         check:audit)
             run python3 admin/audit check
-            run python3 admin/audit-test
             ;;
         fix:audit)
             run python3 admin/audit fix

@@ -7,7 +7,7 @@ public import Rind.CallDesc
 # How Rust calls aarch64 assembly
 
 **Trusted.** A `CallDesc` lists what one Rust call passes, may change and
-returns. This file says what that means for Arm's machine: `Entry` holds when
+returns. This file says what that means for ArmPilot's machine: `Entry` holds when
 the routine starts, Rust relies on `Frame` once it ends, and `Returned` is how
 Rust reads the result. A call is an AAPCS64 function or an inline block, whose
 operands and clobbers name their registers by number.

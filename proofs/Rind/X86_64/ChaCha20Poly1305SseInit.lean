@@ -42,7 +42,7 @@ theorem advance (len : st.length = 16) (i n : Nat) :
     show (13 : Nat) ≠ 12 by decide,show (14 : Nat) ≠ 12 by decide,show (15 : Nat) ≠ 12 by decide,
     ↓reduceIte,show ∀ x : BitVec 32, x + 0 = x from BitVec.add_zero,BitVec.add_assoc,BitVec.ofNat_add]
 
-def ssePrepare := (SealSse.entry_2.drop 4).take 15
+def ssePrepare := (SealSse.entry0_1.drop 4).take 15
 
 def sseSaves : List Slot := [(48,.xmm4),(64,.xmm8),(96,.xmm12),(112,.xmm13),(128,.xmm14),(144,.xmm15)]
 
@@ -64,7 +64,7 @@ theorem sse_prepare (h : Start s b aad rest) (len : st.length = 16)
   rw [bump_zero _ len] at firstStep
   obtain ⟨a,c,d,e⟩ := rows
   rw [execBlock_acc]
-  vec_run [ssePrepare,SealSse.entry_2,List.drop_succ_cons,List.drop_zero,List.take_succ_cons,
+  vec_run [ssePrepare,SealSse.entry0_1,List.drop_succ_cons,List.drop_zero,List.take_succ_cons,
     List.take_zero,one,al,reduceCtorEq,a,c,d,e,firstStep,step 1,step 2]
   refine ⟨_,_,rfl,Setup.vec ?_ rfl,?_⟩
   · simp only [novec_setXmm]
@@ -94,7 +94,7 @@ theorem sse_slots (h : Start s b aad rest) (len : st.length = 16) (sigma : row s
     rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem sse_start (h : Start s b aad rest) (d : Data s.vg st) :
-    ∃ t, Runs (.block SealSse.entry_2) s t ∧ Setup s t ∧ t.vg.gpr .r10 = 10 ∧
+    ∃ t, Runs (.block SealSse.entry0_1) s t ∧ Setup s t ∧ t.vg.gpr .r10 = 10 ∧
       four t.vg st id ∧ WideFeed.SseSlots t.vg st base := by
   obtain ⟨v,_,e,f,rows⟩ := sse_load h d
   obtain ⟨u,_,copy,g,live⟩ := sse_prepare (h.after f) d.len rows

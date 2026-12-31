@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Funs
 public import Rind.Aarch64.S2nSha3
 public import Rind.KeccakStates
 @[expose] public section

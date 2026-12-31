@@ -6,24 +6,21 @@ open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
+open rind.poly1305 (Limbs)
 
-/-- One word of the pad addition, with both halves computed in 32 bits. -/
+/-- One word of the pad addition, with its carry out. -/
 def sumWord (w s c : BitVec 32) : BitVec 32 × BitVec 32 :=
-  let lo := (w &&& 0xffff) + (s &&& 0xffff) + c
-  let hi := (w >>> 16) + (s >>> 16) + (lo >>> 16)
-  ((lo &&& (0xffff : BitVec 32)) ||| (hi <<< 16), hi >>> 16)
+  let sum := w.setWidth 64 + s.setWidth 64 + c.setWidth 64
+  (sum.setWidth 32, (sum >>> 32).setWidth 32)
 
 theorem sumWord_val (w s c : BitVec 32) (hc : c ≤ 1) :
     let (out, next) := sumWord w s c
     next ≤ 1 ∧ next.toNat * 2^32 + out.toNat = w.toNat + s.toNat + c.toNat := by
-  obtain ⟨bound,eq⟩ := add_halves w s c hc
-  refine ⟨bound,?_⟩
-  have h := congrArg BitVec.toNat eq
-  simp only [BitVec.toNat_append_eq_mul_add, BitVec.toNat_add, BitVec.toNat_setWidth] at h
+  have hc' : c.toNat ≤ 1 := hc
   have := w.isLt
   have := s.isLt
-  have := c.isLt
+  simp only [sumWord, BitVec.le_def, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
+    BitVec.toNat_add, Nat.shiftRight_eq_div_pow, show (1 : BitVec 32).toNat = 1 from rfl]
   omega
 
 def sumWords (a b c d w x y z : BitVec 32) : BitVec 128 :=
@@ -82,11 +79,10 @@ theorem add_s_spec (a b c d w x y z : U32) :
     simp [bytes, BitVec.toLEBytes_length]
   have heq : add_s (four a b c d) (four w x y z) =
       ok (Std.Array.from (bytes.map (@UScalar.mk .U8)) len) := by
-    have shr16 (u : U32) : (u >>> 16#i32) = ok (⟨u.bv >>> (16 : Nat)⟩ : U32) := rfl
-    have shl16 (u : U32) : (u <<< 16#i32) = ok (⟨u.bv <<< (16 : Nat)⟩ : U32) := rfl
+    have shr32 (u : U64) : (u >>> 32#i32) = ok (⟨u.bv >>> (32 : Nat)⟩ : U64) := rfl
     have word (u v c : U32) : low.generic.poly1305_32.add u v c =
         ok (core.num.U32.to_le_bytes ⟨(sumWord u.bv v.bv c.bv).1⟩, ⟨(sumWord u.bv v.bv c.bv).2⟩) := by
-      simp only [low.generic.poly1305_32.add, shr16, shl16, lift, bind_ok]
+      simp only [low.generic.poly1305_32.add, shr32, lift, bind_ok]
       rfl
     have index (u : U32) (i : Usize) (hi : i.val < 4) :
         (core.num.U32.to_le_bytes u).index_usize i = ok (core.num.U32.to_le_bytes u).val[i.val]! := by
@@ -100,7 +96,7 @@ theorem add_s_spec (a b c d w x y z : U32) :
         ok (core.num.U32.to_le_bytes u).val[2]! := index u 2#usize (by decide)
     have ix3 (u : U32) : (core.num.U32.to_le_bytes u).index_usize 3#usize =
         ok (core.num.U32.to_le_bytes u).val[3]! := index u 3#usize (by decide)
-    simp only [add_s, add_s_split, four_0, four_1, four_2, four_3, word, ix0, ix1, ix2, ix3, bind_ok, uncurry_apply_pair]
+    simp only [add_s, four_0, four_1, four_2, four_3, word, ix0, ix1, ix2, ix3, bind_ok, uncurry_apply_pair]
     congr 1
     apply Std.Array.ext
     simp [Std.Array.make, Std.Array.from_val, core.num.U32.to_le_bytes, bytes, p₀, p₁, p₂, p₃, BitVec.toLEBytes]

@@ -4,7 +4,11 @@
 //! rind's own `tests/zeroing.rs` checks that its keys wipe themselves. This
 //! one records the blocks freed while the values that held a secret are
 //! dropped, and checks none still holds it. Inline values are boxed so they
-//! live on the heap too.
+//! live on the heap too. The same allocator checks TLS append recovery from
+//! allocation failure.
+
+// The recording allocator and its threaded cache test require native threads.
+#![cfg(not(target_family = "wasm"))]
 
 use std::sync::Barrier;
 use std::thread;
@@ -19,6 +23,71 @@ use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
+
+#[cfg(feature = "alloc")]
+#[test]
+fn tls_append_retries_after_allocation_failure() {
+    use aws_lc_rs::aead as upstream;
+    use rind_aws_lc_rs::aead as adapter;
+
+    fn retry(mut seal: impl FnMut(&mut Vec<u8>) -> bool) -> Vec<u8> {
+        let mut out = b"prefix".to_vec();
+        out.resize(out.capacity(), 0);
+        let prefix = out.clone();
+        assert!(!freed::fail_next_allocation(|| seal(&mut out)));
+        assert_eq!(out, prefix);
+        assert!(
+            seal(&mut out),
+            "allocation failure must leave the nonce available"
+        );
+        assert!(out.starts_with(&prefix));
+        out
+    }
+
+    for (algorithm, their_algorithm, key_bytes) in [
+        (&adapter::AES_128_GCM, &upstream::AES_128_GCM, &[7; 16][..]),
+        (&adapter::AES_256_GCM, &upstream::AES_256_GCM, &[7; 32]),
+    ] {
+        for (protocol, their_protocol) in [
+            (
+                adapter::TlsProtocolId::TLS12,
+                upstream::TlsProtocolId::TLS12,
+            ),
+            (
+                adapter::TlsProtocolId::TLS13,
+                upstream::TlsProtocolId::TLS13,
+            ),
+        ] {
+            let mut ours =
+                adapter::TlsRecordSealingKey::new(algorithm, protocol, key_bytes).unwrap();
+            let mut theirs =
+                upstream::TlsRecordSealingKey::new(their_algorithm, their_protocol, key_bytes)
+                    .unwrap();
+            let ours = retry(|out| {
+                ours.seal_out_of_place_append(
+                    adapter::Nonce::assume_unique_for_key([0; 12]),
+                    adapter::Aad::empty(),
+                    b"record",
+                    b"tail",
+                    out,
+                )
+                .is_ok()
+            });
+            let theirs = retry(|out| {
+                theirs
+                    .seal_out_of_place_append(
+                        upstream::Nonce::assume_unique_for_key([0; 12]),
+                        upstream::Aad::empty(),
+                        b"record",
+                        b"tail",
+                        out,
+                    )
+                    .is_ok()
+            });
+            assert_eq!(ours, theirs);
+        }
+    }
+}
 
 /// How many bytes of a secret are looked for.
 const NEEDLE_LEN: usize = 16;

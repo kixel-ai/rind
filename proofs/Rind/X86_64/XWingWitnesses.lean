@@ -1,11 +1,11 @@
 module
 public import Rind.HypothesisWitness
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.XWingApi
--- END x86_64
-/- BEGIN aarch64
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
 public import Rind.Aarch64.XWingDispatch
-END aarch64 -/
+COPY-END aarch64 -/
 public import Rind.X86_64.MlKemApiWitnesses
 public import Rind.X86_64.PanicFree
 @[expose] public section
@@ -21,16 +21,19 @@ Each witness discharges them with the proofs `XWingApi` does, over the
 translated ML-KEM-768 and one key: the one the zero seed expands to, all nine
 of whose `SampleNTT` calls finish. -/
 
+theorem xwingParseCiphertext : hypotheses_of% xwing_parse_ciphertext :=
+  ⟨(Array.repeat 1120#usize 0#u8).to_slice, trivial⟩
+
 namespace xwingApi
 
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 abbrev KeyProbe := ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
 abbrev EncapsProbe := (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧ KeyProbe
 
 theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := fun _ => hk
 
 theorem encapsChecks (he : EncapsProbe) : MlKemKem.VgEncapsChecks .ML_KEM_768 := fun _ => he
--- END x86_64
+-- COPY-END x86_64
 
 abbrev zero := Array.repeat 32#usize 0#u8
 private abbrev input := zero.to_slice
@@ -41,80 +44,79 @@ theorem seedHalts : XWingApi.KeygenHalts (slice (xwing.expanded (arr zero)) 0 32
   exact (XWingApi.keygenHalts_iff _).2 rind.witness.mlKem.expandedHalts
 
 theorem derived {o} (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : CurveIfma o)
-    (hvgKey : MlKemApi.VgKeyPairChecks .ML_KEM_768) (hvgProbe : MlKemKem.VgEncapsChecks .ML_KEM_768) :
+    (hvgKey : MlKemApi.VgKeyPairChecks .ML_KEM_768) :
     ∃ key seed, KeyAs XWingApi.DecapAs XWingApi.EkAs (cpuX25519Base o) key seed := by
-  obtain ⟨_, hr⟩ := WP.spec_exists ((XWingApi.from_seed h h3 hm hvgKey hvgProbe hc input).1 fun _ => seedHalts)
+  obtain ⟨_, hr⟩ := WP.spec_exists ((XWingApi.from_seed h h3 hm hvgKey hc input).1 fun _ => seedHalts)
   rw [ite_eq_left (show input.length = 32 by decide)] at hr
   obtain ⟨key, seed, _, _, hk⟩ := hr
   exact ⟨key, seed, hk⟩
 
 theorem generate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
-    (hk : KeyProbe) (he : EncapsProbe)
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    (hk : KeyProbe)
+    -- COPY-END x86_64
     (hf : getrandom.Returns 32#usize) : hypotheses_of% XWingApi.keygen := by
   obtain ⟨o, ho⟩ := hc
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨o, h, h3, hm,
-    -- BEGIN x86_64
-    checks hk, encapsChecks he,
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    checks hk,
+    -- COPY-END x86_64
     ho, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem fromSeed (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
-    (hk : KeyProbe) (he : EncapsProbe)
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    (hk : KeyProbe)
+    -- COPY-END x86_64
     : hypotheses_of% XWingApi.from_seed := by
   obtain ⟨o, ho⟩ := hc
   exact ⟨o, h, h3, hm,
-    -- BEGIN x86_64
-    checks hk, encapsChecks he,
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    checks hk,
+    -- COPY-END x86_64
     ho, input, trivial⟩
 
 theorem parse (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (he : EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% XWingApi.parse_encapsulation_key :=
   ⟨h, h3, hm,
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     encapsChecks he,
-    -- END x86_64
+    -- COPY-END x86_64
     bytes.to_slice, trivial⟩
 
 theorem encapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (ha : NoAvxIfma) (hk : KeyProbe) (he : EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     (hf : getrandom.Returns 64#usize) : hypotheses_of% XWingApi.encapsulate := by
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
   have hvgKey := checks hk
   have hvgProbe := encapsChecks he
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
-  END aarch64 -/
-  obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hvgKey hvgProbe
+  COPY-END aarch64 -/
+  obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hvgKey
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨none, h, h3, hm, hl, hvgProbe, key.public, _, hd.cached, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem decapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
-    (ha : NoAvxIfma) (hk : KeyProbe) (he : EncapsProbe)
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    (ha : NoAvxIfma) (hk : KeyProbe)
+    -- COPY-END x86_64
     : hypotheses_of% XWingApi.decapsulate := by
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
   have hvgKey := checks hk
-  have hvgProbe := encapsChecks he
-  -- END x86_64
-  /- BEGIN aarch64
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
-  END aarch64 -/
-  obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hvgKey hvgProbe
+  COPY-END aarch64 -/
+  obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hvgKey
   exact ⟨none, h, h3, hm, hvgKey, hl, key, seed, hd, ⟨Array.repeat 1120#usize 0#u8⟩, trivial⟩
 
 end xwingApi
@@ -125,18 +127,18 @@ theorem xwingGenerate (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) (hf :
     hypotheses_of% xwing_generate := by
   obtain ⟨o, ho⟩ := hc
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨o, h, h3, ho, XWingApi.DecapAs, r, out, hr, trivial⟩
+  exact ⟨o, h, h3, ho, XWingApi.DecapAs, XWingApi.EkAs, XWingApi.public_holds, r, out, hr, trivial⟩
 
 theorem xwingFromSeed (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (hk : xwingApi.KeyProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% xwing_from_seed := by
   obtain ⟨o, ho⟩ := hc
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hvgKey := xwingApi.checks hk
-  -- END x86_64
-  exact ⟨o, h, h3, ho, XWingApi.DecapAs, zero,
+  -- COPY-END x86_64
+  exact ⟨o, h, h3, ho, XWingApi.DecapAs, XWingApi.EkAs, XWingApi.public_holds, zero,
     XWingApi.expanded_keygen_holds h3 hm hvgKey _ xwingApi.seedHalts, trivial⟩
 
 theorem xwingCombiner (h : RunsSha3) : hypotheses_of% combiner_spec := ⟨h, zero, zero, zero, zero, trivial⟩
@@ -161,13 +163,13 @@ theorem xwingCiphertext : hypotheses_of% XWing.ciphertext_new :=
   ⟨(Array.repeat 1120#usize 0#u8).to_slice, trivial⟩
 
 theorem xwingParseKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
-    -- BEGIN x86_64
+    -- COPY-BEGIN x86_64
     (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-END x86_64
     : hypotheses_of% xwing_parse_encapsulation_key := by
-  -- BEGIN x86_64
+  -- COPY-BEGIN x86_64
   have hvgProbe := xwingApi.encapsChecks he
-  -- END x86_64
+  -- COPY-END x86_64
   refine ⟨h, MlKemKem.EkHas .ML_KEM_768, bytes.to_slice, fun _ b hb =>
     XWingApi.from_bytes_holds h h3 hm hvgProbe b fun _ _ i hi j hj => ?_, trivial⟩
   have hz : arr b = Vector.replicate _ 0 := by
@@ -181,37 +183,23 @@ theorem xwingEncapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : 
     (hl : CurveIfmaLadder o) (hvgKey : MlKemApi.VgKeyPairChecks .ML_KEM_768)
     (hvgProbe : MlKemKem.VgEncapsChecks .ML_KEM_768) (hf : getrandom.Returns 64#usize) :
     hypotheses_of% xwing_encapsulate := by
-  obtain ⟨key, _, hd⟩ := xwingApi.derived h h3 hm hc hvgKey hvgProbe
+  obtain ⟨key, _, hd⟩ := xwingApi.derived h h3 hm hc hvgKey
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨o, h, h3, hc, hl, XWingApi.CanEncap, key.public.key, _,
     ⟨hd.cached.1, hd.cached.2.1, hd.cached.2.2.1, fun _ => hd.cached.2.2.2⟩, r, out, hr,
     fun m _ => XWingApi.encaps_holds h3 hm hvgProbe _ m, trivial⟩
 
-theorem xwingPublicKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
-    -- BEGIN x86_64
-    (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
-    : hypotheses_of% xwing_public_key := by
-  obtain ⟨o, ho⟩ := hc
-  -- BEGIN x86_64
-  have hvgKey := xwingApi.checks hk
-  have hvgProbe := xwingApi.encapsChecks he
-  -- END x86_64
-  obtain ⟨key, seed, hd⟩ := xwingApi.derived h h3 hm ho hvgKey hvgProbe
-  exact ⟨h, _, _, _, XWingApi.public_holds h
-    (MlKemKem.vg_encaps_hashed_checks .ML_KEM_768 hvgProbe _ (MlKemApi.params_set _)), key.key, arr seed, hd.expanded, trivial⟩
-
 theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
-    -- BEGIN x86_64
-    (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
-    -- END x86_64
+    -- COPY-BEGIN x86_64
+    (ha : NoAvxIfma) (hk : xwingApi.KeyProbe)
+    -- COPY-END x86_64
     : hypotheses_of% xwing_decapsulate := by
   obtain ⟨o, _, _, _, hvgKey, hl, key, seed, hd, c, _⟩ := xwingApi.decapsulate h h3 hm hc
-    -- BEGIN x86_64
-    ha hk he
-    -- END x86_64
-  exact ⟨o, h, h3, hl, _, _, XWingApi.ciphertext_holds, XWingApi.decaps_holds h h3 hm hvgKey, key.key, arr seed,
-    hd.expanded, key.public.key, c, trivial⟩
+    -- COPY-BEGIN x86_64
+    ha hk
+    -- COPY-END x86_64
+  exact ⟨o, h, h3, hl, _, _, XWingApi.ciphertext_holds, XWingApi.decaps_holds h h3 hm hvgKey, key.key, key.public.key, arr seed,
+    hd.expanded, c, trivial⟩
 
 theorem mlkemDecapPanicFree (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) :
     hypotheses_of% mlkem_decapsulate_panic_free := by

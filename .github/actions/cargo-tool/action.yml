@@ -1,0 +1,58 @@
+name: Install a Cargo tool
+description: Install a binary crate at a pinned version or revision on a hosted runner, building it only when no earlier job cached it.
+
+inputs:
+  crate:
+    description: Crate to install.
+    required: true
+  source:
+    description: The `cargo install` arguments that pin it, such as `--version 1.2.3`.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The binary links the runner image's glibc, so the image is in the key.
+    - name: Key
+      id: key
+      shell: bash
+      env:
+        CRATE: ${{ inputs.crate }}
+        SOURCE: ${{ inputs.source }}
+      run: |
+        pin=$(printf '%s' "$SOURCE" | sha256sum | cut -c1-16)
+        image=${ImageOS:-}
+        if [[ -z $image ]]; then
+          source /etc/os-release
+          image=${ID:?}-${VERSION_ID:?}
+        fi
+        echo "key=cargo-tool-$CRATE-$pin-$image-$RUNNER_ARCH" >>"$GITHUB_OUTPUT"
+        echo "root=$RUNNER_TEMP/cargo-tool/$CRATE" >>"$GITHUB_OUTPUT"
+    - name: Restore
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.root }}
+        key: ${{ steps.key.outputs.key }}
+    - name: Install
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CRATE: ${{ inputs.crate }}
+        SOURCE: ${{ inputs.source }}
+        ROOT: ${{ steps.key.outputs.root }}
+      run: |
+        read -ra source <<<"$SOURCE"
+        cargo install --locked "${source[@]}" --root "$ROOT" "$CRATE"
+    # Saved before the job runs any code of the checkout's, which could change it.
+    - name: Save
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.root }}
+        key: ${{ steps.key.outputs.key }}
+    - name: Add to PATH
+      shell: bash
+      env:
+        ROOT: ${{ steps.key.outputs.root }}
+      run: echo "$ROOT/bin" >>"$GITHUB_PATH"

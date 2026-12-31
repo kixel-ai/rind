@@ -545,7 +545,7 @@ fn ct_is_zero(b: u8) -> u8 {
 
 /// All ones if `b` is 1, else zero, without a branch.
 fn ct_mask(b: u64) -> u8 {
-    ct::opaque(b.wrapping_neg() as u8)
+    ct::opaque(0u64.wrapping_sub(b) as u8)
 }
 
 /// How many zero octets `bytes` starts with.
@@ -602,7 +602,7 @@ fn mgf1_xor<H: Hash>(seed: &[u8], h_len: usize, out: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::high::asn1::{self, Type, oid, pkix};
+    use crate::high::asn1::{oid, test::tlv};
     use crate::high::hash;
     use crate::mid::rng::SliceRandomSource;
 
@@ -670,17 +670,8 @@ mod tests {
             let hash = [0xaa; 64];
             let hash = &hash[..hash_len];
 
-            let di = pkix::DigestInfo {
-                digestAlgorithm: pkix::AlgorithmIdentifier {
-                    algorithm: algorithm.clone(),
-                    parameters: Some(asn1::Any::Null(asn1::Null)),
-                },
-                digest: asn1::OctetString::new(hash),
-            };
-
-            let mut correct = vec![0; di.encoded_len()];
-            di.encode(&mut correct, 0).unwrap();
-
+            let algorithm_der = tlv(0x30, &[&tlv(6, &[algorithm.as_ref()]), &tlv(5, &[])]);
+            let correct = tlv(0x30, &[&algorithm_der, &tlv(4, &[hash])]);
             assert_eq!([digest_info, hash].concat(), correct, "{algorithm:?}");
         }
     }

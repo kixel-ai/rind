@@ -3,7 +3,7 @@
 #
 # rind's structured copy of the SSE4.1 half of aws-lc's `chacha20_poly1305_open`, from
 # crypto/cipher_extra/asm/chacha20_poly1305_x86_64.pl at aws-lc
-# 3368c472b359e47089b28c3d66937eb55bcbe75e: aws-lc's instructions, in the
+# 99ba05918ab9a80159d7404f8aefc2c21fb668ed: aws-lc's instructions, in the
 # structure of `openSse` in
 # `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean`, whose bytes
 # `admin/prove lean` checks this assembles to. Each comment names the aws-lc
@@ -21,10 +21,10 @@
 	movq	%rdx,%rbx
 	movq	%r8,0+0+32(%rbp)
 	movq	%rbx,8+0+32(%rbp)
-# entry+1
+# entry
 	cmpq	$128,%rbx
 	jbe	L$open_sse_1
-# entry+2
+# entry+1
 	movdqa	{chacha20_consts}(%rip),%xmm0
 	movdqu	0(%r9),%xmm4
 	movdqu	16(%r9),%xmm8

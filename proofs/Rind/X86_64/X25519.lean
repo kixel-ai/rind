@@ -6,7 +6,7 @@ public import Rind.X86_64.X25519Bytes
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-! X25519's Rust implementation over the CPU-specific ladder contracts.
-`admin/prove` copies this proof to aarch64 and armv7. -/
+`admin/prove` copies this proof to aarch64 and the portable backend. -/
 
 namespace rind.x86_64
 
@@ -80,7 +80,6 @@ theorem diffie_hellman_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.
     rw [s_post, Array.val_to_slice, res1_post, hz] at b1_post
     simp_all
 
--- BEGIN xwing: X-Wing's key wrappers. armv7 proves no X-Wing.
 @[step]
 theorem private_from_array_spec (h : Runs) (b : Std.Array U8 32#usize) :
     mid.x25519.PrivateKey.from_array b ⦃ k => wordsNat k.val = leNat b.val ⦄ := by
@@ -103,6 +102,5 @@ theorem diffie_hellman_unchecked_spec (h : Runs) (hi : CurveIfmaLadder o) (k : m
       leNat s.val = cpuX25519 o (wordsNat k.val) (wordsNat peer.val) ⦄ := by
   unfold mid.x25519.PrivateKey.diffie_hellman_unchecked
   step*
--- END xwing
 
 end rind.x86_64

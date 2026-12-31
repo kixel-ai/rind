@@ -14,8 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 `VerifyPanicFree` follows from each curve's `public_key_new_fixed` and
 `public_key_new_asn1` for cross-digest verification. SPKI decoding feeds
 the extracted bytes to the same point parser. `admin/prove` writes the
-aarch64 and armv7 copies. The armv7 proofs bound messages by the 32-bit
-slice length and use the P-384 multiplier's scalar bound.
+aarch64 copy.
 -/
 
 namespace rind.x86_64
@@ -84,24 +83,24 @@ theorem p256_ecdsa_sha512_verify_panic_free (h : Runs) (hvg : RunsP256) (hheld :
       (P256.public_key_new_asn1 h hvg hheld (hinst := Sha512Sig) (sha512_hashSpec hsha) (by decide) bytes)⟩
 
 /-- P-384 with SHA-256. -/
-theorem p384_ecdsa_sha256_verify_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_sha256_verify_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     VerifyPanicFree high.signature.ecdsa.verify.P384_SHA256_FIXED bytes ∧
     VerifyPanicFree high.signature.ecdsa.verify.P384_SHA256_ASN1 bytes :=
   ⟨.of_outcome P384.sec1Outcome_ok
-      (P384.public_key_new_fixed h hvg hheld (hinst := Sha256Sig) (sha256_hashSpec hsha) bytes),
+      (P384.public_key_new_fixed h hvg384 hheld (hinst := Sha256Sig) (sha256_hashSpec hsha) bytes),
     .of_outcome P384.sec1Outcome_ok
-      (P384.public_key_new_asn1 h hvg hheld (hinst := Sha256Sig) (sha256_hashSpec hsha) bytes)⟩
+      (P384.public_key_new_asn1 h hvg384 hheld (hinst := Sha256Sig) (sha256_hashSpec hsha) bytes)⟩
 
 /-- P-384 with SHA-512. -/
-theorem p384_ecdsa_sha512_verify_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_sha512_verify_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     VerifyPanicFree high.signature.ecdsa.verify.P384_SHA512_FIXED bytes ∧
     VerifyPanicFree high.signature.ecdsa.verify.P384_SHA512_ASN1 bytes :=
   ⟨.of_outcome P384.sec1Outcome_ok
-      (P384.public_key_new_fixed h hvg hheld (hinst := Sha512Sig) (sha512_hashSpec hsha) bytes),
+      (P384.public_key_new_fixed h hvg384 hheld (hinst := Sha512Sig) (sha512_hashSpec hsha) bytes),
     .of_outcome P384.sec1Outcome_ok
-      (P384.public_key_new_asn1 h hvg hheld (hinst := Sha512Sig) (sha512_hashSpec hsha) bytes)⟩
+      (P384.public_key_new_asn1 h hvg384 hheld (hinst := Sha512Sig) (sha512_hashSpec hsha) bytes)⟩
 
 /-- P-521 with SHA-256. -/
 theorem p521_ecdsa_sha256_verify_panic_free (h : Runs) (hheld : Held)
@@ -146,23 +145,23 @@ theorem p256_ecdsa_sha512_spki_panic_free (h : Runs) (hvg : RunsP256) (hheld : H
     spki_of_verify fun b => (p256_ecdsa_sha512_verify_panic_free h hvg hheld hsha b).2.2.1,
     spki_of_verify fun b => (p256_ecdsa_sha512_verify_panic_free h hvg hheld hsha b).2.2.2⟩
 
-theorem p384_ecdsa_sha256_spki_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_sha256_spki_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : Sha256Blocks) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA256_FIXED der) ∧
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA256_ASN1 der) :=
-  ⟨spki_of_verify fun b => (p384_ecdsa_sha256_verify_panic_free h hvg hheld hsha b).1,
-    spki_of_verify fun b => (p384_ecdsa_sha256_verify_panic_free h hvg hheld hsha b).2⟩
+  ⟨spki_of_verify fun b => (p384_ecdsa_sha256_verify_panic_free h hvg384 hheld hsha b).1,
+    spki_of_verify fun b => (p384_ecdsa_sha256_verify_panic_free h hvg384 hheld hsha b).2⟩
 
-theorem p384_ecdsa_sha512_spki_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_sha512_spki_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA512_FIXED der) ∧
     PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
       high.signature.ecdsa.verify.P384_SHA512_ASN1 der) :=
-  ⟨spki_of_verify fun b => (p384_ecdsa_sha512_verify_panic_free h hvg hheld hsha b).1,
-    spki_of_verify fun b => (p384_ecdsa_sha512_verify_panic_free h hvg hheld hsha b).2⟩
+  ⟨spki_of_verify fun b => (p384_ecdsa_sha512_verify_panic_free h hvg384 hheld hsha b).1,
+    spki_of_verify fun b => (p384_ecdsa_sha512_verify_panic_free h hvg384 hheld hsha b).2⟩
 
 theorem p521_ecdsa_sha256_spki_panic_free (h : Runs) (hheld : Held)
     (hsha : Sha256Blocks) (der : Slice U8) :
@@ -200,19 +199,19 @@ theorem p256_from_sec1_panic_free
   .of_spec (p256_from_sec1 h hvg der)
 
 theorem p384_from_scalar_panic_free
-    (h : Runs) (hvg : RunsP384) (b : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (b : Slice U8) :
     PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b) :=
-  .of_spec (p384_from_scalar h hvg b)
+  .of_spec (p384_from_scalar h hvg384 b)
 
 theorem p384_from_pkcs8_panic_free
-    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (der : Slice U8) :
     PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der) :=
-  .of_spec (p384_from_pkcs8 h hvg der)
+  .of_spec (p384_from_pkcs8 h hvg384 der)
 
 theorem p384_from_sec1_panic_free
-    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (der : Slice U8) :
     PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der) :=
-  .of_spec (p384_from_sec1 h hvg der)
+  .of_spec (p384_from_sec1 h hvg384 der)
 
 theorem p521_from_scalar_panic_free
     (h : Runs) (b : Slice U8) :
@@ -243,19 +242,19 @@ theorem p256_ecdsa_from_sec1_panic_free (h : Runs) (hvg : RunsP256) (hheld : Hel
     PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_FIXED der) :=
   .of_spec (p256_ecdsa_from_sec1 h hvg hheld der)
 
-theorem p384_ecdsa_from_scalar_and_public_key_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_from_scalar_and_public_key_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (sk pk : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key
       high.signature.ecdsa.sign.P384_SHA384_FIXED sk pk) :=
-  .of_spec (p384_ecdsa_from_scalar_and_public_key h hvg hheld sk pk)
+  .of_spec (p384_ecdsa_from_scalar_and_public_key h hvg384 hheld sk pk)
 
-theorem p384_ecdsa_from_pkcs8_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+theorem p384_ecdsa_from_pkcs8_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_FIXED der) :=
-  .of_spec (p384_ecdsa_from_pkcs8 h hvg hheld der)
+  .of_spec (p384_ecdsa_from_pkcs8 h hvg384 hheld der)
 
-theorem p384_ecdsa_from_sec1_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+theorem p384_ecdsa_from_sec1_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_FIXED der) :=
-  .of_spec (p384_ecdsa_from_sec1 h hvg hheld der)
+  .of_spec (p384_ecdsa_from_sec1 h hvg384 hheld der)
 
 theorem p521_ecdsa_from_scalar_and_public_key_panic_free (h : Runs) (hheld : Held)
     (sk pk : Slice U8) :
@@ -295,22 +294,22 @@ theorem p256_ecdsa_verify_asn1_panic_free (h : Runs) (hvg : RunsP256) (hheld : H
   obtain ⟨_, hv⟩ := P256.sec1Outcome_ok hr
   exact .of_spec (hv msg sig hm)
 
-theorem p384_ecdsa_verify_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_verify_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p384_ecdsa_public_key_new h hvg hheld hsha bytes)
+  apply WP.spec_mono (p384_ecdsa_public_key_new h hvg384 hheld hsha bytes)
   rintro r hr pk rfl msg sig hm
   obtain ⟨_, hv⟩ := P384.sec1Outcome_ok hr
   exact .of_spec (hv msg sig hm)
 
-theorem p384_ecdsa_verify_asn1_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+theorem p384_ecdsa_verify_asn1_panic_free (h : Runs) (hvg384 : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha bytes)
+  apply WP.spec_mono (p384_ecdsa_public_key_new_asn1 h hvg384 hheld hsha bytes)
   rintro r hr pk rfl msg sig hm
   obtain ⟨_, hv⟩ := P384.sec1Outcome_ok hr
   exact .of_spec (hv msg sig hm)
@@ -338,18 +337,18 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 /-! ## Key agreement -/
 
 theorem p256_agree_panic_free
-    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+  .of_spec (p256_agree h key k hk hd peer)
 
 theorem p384_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) /- armv7: (hs : wordsNat k.scalar.val < n384) -/ :
+    (peer : Slice U8) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
+  .of_spec (p384_agree h key k hk peer)
 
 theorem p521_agree_panic_free
     (h : Runs) (key : high.agreement.PrivateKey)
@@ -395,34 +394,34 @@ theorem p256_signing_scalar_panic_free
 theorem p384_signing_pkcs8_panic_free
     (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
     (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
-    (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8
       ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ der) := by
   apply PanicFree.of_spec
   simpa [high.signature.ecdsa.KeyPair.from_pkcs8] using
-    (P384.load_from_pkcs8_spec h hvg hheld wrapSigning wrapVerifying der)
+    (P384.load_from_pkcs8_spec h hvg384 hheld wrapSigning wrapVerifying der)
 
 /-- Any modeled P-384 signing descriptor's SEC 1 loader is panic-free. -/
 theorem p384_signing_sec1_panic_free
     (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
     (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
-    (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_sec1
       ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ der) := by
   apply PanicFree.of_spec
   simpa [high.signature.ecdsa.KeyPair.from_sec1] using
-    (P384.load_from_sec1_spec h hvg hheld wrapSigning wrapVerifying der)
+    (P384.load_from_sec1_spec h hvg384 hheld wrapSigning wrapVerifying der)
 
 /-- Any modeled P-384 signing descriptor's scalar loader is panic-free. -/
 theorem p384_signing_scalar_panic_free
     (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
     (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
-    (h : Runs) (hvg : RunsP384) (hheld : Held) (sk pk : Slice U8) :
+    (h : Runs) (hvg384 : RunsP384) (hheld : Held) (sk pk : Slice U8) :
     PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key
       ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ sk pk) := by
   apply PanicFree.of_spec
   simpa [high.signature.ecdsa.KeyPair.from_scalar_and_public_key] using
-    (P384.load_from_scalar_spec h hvg hheld wrapSigning wrapVerifying sk pk)
+    (P384.load_from_scalar_spec h hvg384 hheld wrapSigning wrapVerifying sk pk)
 
 /-- Any modeled P-521 signing descriptor's PKCS#8 loader is panic-free. -/
 theorem p521_signing_pkcs8_panic_free

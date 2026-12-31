@@ -20,7 +20,7 @@ pub fn run(key: &str, ciphertexts: &str, out: &str) -> Result<(), String> {
     // A ciphertext is as long as the modulus.
     let len = key
         .public_key()
-        .encrypt(b"", b"")
+        .encrypt(b"", rsa::OaepLabel::EMPTY)
         .map_err(|e| format!("encrypt: {e:?}"))?
         .as_ref()
         .len();
@@ -45,7 +45,7 @@ pub fn run(key: &str, ciphertexts: &str, out: &str) -> Result<(), String> {
         let start = ticks();
         // Every probe the toolkit writes for OAEP is refused; only the time
         // matters.
-        let _ = black_box(key.decrypt(black_box(&c), b""));
+        let _ = black_box(key.decrypt(black_box(&c), rsa::OaepLabel::EMPTY));
         let time = ticks().wrapping_sub(start);
         output
             .write_all(&time.to_le_bytes())

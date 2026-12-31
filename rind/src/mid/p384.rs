@@ -216,7 +216,8 @@ impl PrivateKey {
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        Scalar::from_bytes_checked(bytes).map(|scalar| Self {
+        let scalar = Scalar::from_bytes_checked(bytes)?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }
@@ -566,7 +567,7 @@ impl AffineMontPoint {
         JacobianMontPoint::public_batch_as_affine(&multiples)
     }
 
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
@@ -711,7 +712,7 @@ impl JacobianMontPoint {
     }
 
     /// `scalar * point`, by s2n-bignum's `p384_montjscalarmul`.
-    #[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+    #[cfg(not(rind_backend = "portable"))]
     fn multiply(scalar: &Scalar, point: &AffineMontPoint) -> Self {
         let mut r = Self::zero();
         low::p384_montjscalarmul(&mut r.xyz, &scalar.0, &Self::from_affine(point).xyz);
@@ -728,7 +729,7 @@ impl JacobianMontPoint {
     /// when the windows so far are worth 32m + d = n + 2d.  Below n, that
     /// needs the last window, a negative d, and n = -d mod 32, which the
     /// assertion below rules out.
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     #[expect(clippy::indexing_slicing, reason = "w < 76 indexes the 77 windows")]
     fn multiply(scalar: &Scalar, point: &AffineMontPoint) -> Self {
         const { assert!(CURVE_ORDER[0] % 32 > 16) };
@@ -970,7 +971,7 @@ impl JacobianMontPoint {
         }
     }
 
-    #[cfg(any(any(rind_backend = "arm", rind_backend = "portable"), test))]
+    #[cfg(any(rind_backend = "portable", test))]
     fn add_inplace(&mut self, p: &Self) {
         let mut r = Self::infinity();
         low::p384_montjadd(&mut r.xyz, &self.xyz, &p.xyz);
@@ -1011,7 +1012,7 @@ impl JacobianMontPoint {
 
     /// Returns `table[index - 1]`, negated if `sign` is set, or infinity
     /// for a zero `index`, in constant time.
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     fn lookup_w5(table: &JacobianMontPointTableW5, index: u8, sign: u8) -> Self {
         let mut r = Self::infinity();
         low::bignum_jac_point_select_p384(&mut r.xyz, table, index);
@@ -1019,7 +1020,7 @@ impl JacobianMontPoint {
         r
     }
 
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     fn maybe_negate_y(&mut self, sign: u8) {
         let y = self.y();
         let neg_y = y.negate_mod_p();
@@ -1329,7 +1330,7 @@ fn booth_recode_w5(v: u8) -> (u8, u8) {
 }
 
 /// 16 jacobian points
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 type JacobianMontPointTableW5 = [u64; 288];
 
 /// 20 tables of 16 affine points

@@ -25,7 +25,7 @@ end rind.aarch64
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
   timed [rind.aarch64.acc.l4_constant_time, rind.aarch64.acc.l5_constant_time, rind.aarch64.acc.l7_constant_time]
 
--- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's Sail model.
+-- A constant-time proof over RindIsa's `Exec` does not time a call on ArmPilot.
 /-- error: rind.aarch64.l7Call has no constant-time theorem -/
 #guard_msgs in
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible

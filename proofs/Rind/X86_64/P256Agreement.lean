@@ -225,7 +225,7 @@ theorem p256_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : p256
 
 namespace P256
 
-theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
+theorem agree_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
     (peer : Slice U8) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
       p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
@@ -243,7 +243,7 @@ theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : w
       · by_cases hon : p256OnCurve (some (x962Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          step with diffie_hellman_spec h hvg k pk _ hk hon hpk as ⟨r1, hr1⟩
+          step with diffie_hellman_spec h k pk _ hk hon hpk as ⟨r1, hr1⟩
           rcases hq : p256Pow (some (x962Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
             simp only [hq] at hr1 ⊢
           · subst hr1; simp
@@ -270,13 +270,13 @@ every finite point has order n, which `rind.spec.p256_order` proves for every
 finite on-curve point, though this theorem does not yet use it to rule the
 fault out. -/
 theorem p256_agree
-    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.scalar.val < n256) (peer : Slice U8) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
       p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
   rw [P256.agree_dispatch hk]
-  exact agree_spec h hvg k hd peer
+  exact agree_spec h k hd peer
 
 /-- The shared secret's bytes are the ones `p256_agree` states. -/
 theorem p256_shared_secret (s : mid.p256.SharedSecret) :

@@ -1,8 +1,8 @@
 // Copyright (c) The mlkem-native project authors
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
 
-//! ML-KEM's polynomial arithmetic in natural coefficient order, for armv7 and
-//! x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
+//! ML-KEM's polynomial arithmetic in natural coefficient order, for the
+//! portable backend and x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
 //! (`poly.c`, `poly_k.c`, `compress.c`, and `sampling.c`, as aws-lc
 //! 5ed12cce0fd4453f2f63300d44325ed14f845d6f vendors it), whose contracts
 //! s2n-bignum's routines share. mlkem-native's CBMC proofs of its C do not
@@ -160,7 +160,7 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
     for i in 0..64 {
         let zeta = ZETAS[64 + i];
         x.0[2 * i] = fqmul(a.0[4 * i + 1], zeta);
-        x.0[2 * i + 1] = fqmul(a.0[4 * i + 3], zeta.wrapping_neg());
+        x.0[2 * i + 1] = fqmul(a.0[4 * i + 3], 0i16.wrapping_sub(zeta));
     }
 }
 

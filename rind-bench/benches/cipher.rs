@@ -4,149 +4,239 @@ use rind_bench_common::{Buf, Dit, SIZES, Size, dit};
 
 const IV: [u8; 16] = [0; 16];
 
-fn rind_aes(key_len: usize) -> &'static rind::cipher::Algorithm {
-    match key_len {
-        16 => &rind::cipher::AES_128,
-        24 => &rind::cipher::AES_192,
-        _ => &rind::cipher::AES_256,
-    }
-}
-
-fn aws_aes(key_len: usize) -> &'static aws_lc_rs::cipher::Algorithm {
-    use aws_lc_rs::cipher::{AES_128, AES_192, AES_256};
-    match key_len {
-        16 => &AES_128,
-        24 => &AES_192,
-        _ => &AES_256,
-    }
-}
-
-/// A key and the buffer it encrypts in place each call: the same buffer, so
-/// a call times the cipher alone, without an allocation or a copy of the
-/// input.
 struct Cipher<K> {
     key: K,
     buf: Buf,
 }
 
 macro_rules! ctr {
-    ($len:literal) => {
-        const KEY: [u8; $len] = [0; $len];
+    ($module:ident, $a:ty, $len:literal, $aws_alg:ident) => {
+        mod $module {
+            use swole::bench;
 
-        fn aws_ctr(size: Size) -> Cipher<aws_lc_rs::cipher::EncryptingKey> {
-            use aws_lc_rs::cipher::{EncryptingKey, UnboundCipherKey};
-            let key = UnboundCipherKey::new(aws_aes($len), &KEY).unwrap();
-            Cipher {
-                key: EncryptingKey::ctr(key).unwrap(),
-                buf: size.zeros(),
+            use super::*;
+
+            const KEY: [u8; $len] = [0; $len];
+
+            fn aws_ctr(size: Size) -> Cipher<aws_lc_rs::cipher::EncryptingKey> {
+                use aws_lc_rs::cipher::{EncryptingKey, UnboundCipherKey};
+                let key = UnboundCipherKey::new(&aws_lc_rs::cipher::$aws_alg, &KEY).unwrap();
+                Cipher {
+                    key: EncryptingKey::ctr(key).unwrap(),
+                    buf: size.zeros(),
+                }
             }
-        }
 
-        #[bench(args = SIZES, setup = aws_ctr)]
-        fn aws_lc_rs(c: &mut Cipher<aws_lc_rs::cipher::EncryptingKey>) {
-            use aws_lc_rs::cipher::EncryptionContext;
+            #[bench(args = SIZES, setup = aws_ctr)]
+            fn aws_lc_rs(c: &mut Cipher<aws_lc_rs::cipher::EncryptingKey>) {
+                use aws_lc_rs::cipher::EncryptionContext;
+                black_box(
+                    c.key
+                        .less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
+                        .unwrap(),
+                );
+            }
 
-            black_box(
+            fn rind_ctr(size: Size) -> Dit<Cipher<rind::cipher::AesCtr<$a, 128>>> {
+                Dit::hold(Cipher {
+                    key: rind::cipher::AesCtr::<$a, 128>::new(&KEY),
+                    buf: size.zeros(),
+                })
+            }
+
+            #[bench(args = SIZES, setup = rind_ctr)]
+            fn rind(c: &mut Dit<Cipher<rind::cipher::AesCtr<$a, 128>>>) {
+                let c = &mut **c;
                 c.key
-                    .less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
-                    .unwrap(),
-            );
-        }
+                    .apply_keystream(
+                        rind::cipher::CtrNonce::assume_unique_for_key(IV),
+                        &mut c.buf,
+                    )
+                    .unwrap();
+            }
 
-        fn rind_ctr(size: Size) -> Dit<Cipher<rind::cipher::AesCtr>> {
-            Dit::hold(Cipher {
-                key: rind::cipher::AesCtr::new(rind_aes($len), &KEY, 128).unwrap(),
-                buf: size.zeros(),
-            })
-        }
+            fn vg_ctr(size: Size) -> Dit<Buf> {
+                use verified_garbage::cipher::aes::AesCtr;
+                let mut expect = size.zeros();
+                rind::cipher::AesCtr::<$a, 128>::new(&KEY)
+                    .apply_keystream(
+                        rind::cipher::CtrNonce::assume_unique_for_key(IV),
+                        &mut expect,
+                    )
+                    .unwrap();
+                let mut got = size.zeros();
+                AesCtr::new(&KEY, &IV)
+                    .unwrap()
+                    .apply_keystream_final(&mut got);
+                assert_eq!(got, expect);
+                Dit::hold(size.zeros())
+            }
 
-        #[bench(args = SIZES, setup = rind_ctr)]
-        fn rind(c: &mut Dit<Cipher<rind::cipher::AesCtr>>) {
-            let c = &mut **c;
-            c.key.apply_keystream(&IV, &mut c.buf).unwrap();
-        }
-
-        /// The buffer, after checking verified-garbage's keystream matches
-        /// rind's.
-        fn vg_ctr(size: Size) -> Dit<Buf> {
-            use verified_garbage::cipher::aes::AesCtr;
-            let mut expect = size.zeros();
-            rind::cipher::AesCtr::new(rind_aes($len), &KEY, 128)
-                .unwrap()
-                .apply_keystream(&IV, &mut expect)
-                .unwrap();
-            let mut ct = size.zeros();
-            AesCtr::new(&KEY, &IV)
-                .unwrap()
-                .apply_keystream_final(&mut ct);
-            assert_eq!(ct, expect);
-            Dit::hold(size.zeros())
-        }
-
-        /// verified-garbage takes the IV only with the key, so each message
-        /// expands the key again.
-        #[bench(args = SIZES, setup = vg_ctr)]
-        fn verified_garbage(buf: &mut [u8]) {
-            use verified_garbage::cipher::aes::AesCtr;
-            AesCtr::new(&KEY, &IV).unwrap().apply_keystream_final(buf)
+            #[bench(args = SIZES, setup = vg_ctr)]
+            fn verified_garbage(buf: &mut [u8]) {
+                use verified_garbage::cipher::aes::AesCtr;
+                AesCtr::new(&KEY, &IV).unwrap().apply_keystream_final(buf)
+            }
         }
     };
 }
 
-mod aes128_ctr {
-    use swole::bench;
+ctr!(aes128_ctr, rind::cipher::Aes128, 16, AES_128);
+ctr!(aes192_ctr, rind::cipher::Aes192, 24, AES_192);
+ctr!(aes256_ctr, rind::cipher::Aes256, 32, AES_256);
 
-    use super::*;
-    ctr!(16);
+macro_rules! cbc {
+    ($module:ident, $a:ty, $len:literal, $aws_alg:ident, $encrypt:literal) => {
+        mod $module {
+            use swole::bench;
+
+            use super::*;
+            const KEY: [u8; $len] = [0; $len];
+
+            struct Keys {
+                enc: rind::cipher::AesCbcEncryptingKey<$a>,
+                dec: rind::cipher::AesCbcDecryptingKey<$a>,
+                input: Vec<u8>,
+                buf: Vec<u8>,
+            }
+
+            fn setup(size: Size) -> Dit<Keys> {
+                let enc = rind::cipher::AesCbcEncryptingKey::<$a>::new(&KEY);
+                let dec = rind::cipher::AesCbcDecryptingKey::<$a>::new(&KEY);
+                let mut input = vec![0; size.len];
+                if !$encrypt {
+                    enc.encrypt(rind::cipher::CbcIv::assume_unpredictable(IV), &mut input)
+                        .unwrap();
+                }
+                Dit::hold(Keys {
+                    enc,
+                    dec,
+                    input,
+                    buf: Vec::with_capacity(size.len + 16),
+                })
+            }
+
+            #[bench(args = SIZES, setup = setup)]
+            fn rind(c: &mut Dit<Keys>) {
+                let c = &mut **c;
+                c.buf.clear();
+                c.buf.extend_from_slice(&c.input);
+                if $encrypt {
+                    c.enc
+                        .encrypt(rind::cipher::CbcIv::assume_unpredictable(IV), &mut c.buf)
+                        .unwrap();
+                } else {
+                    c.dec.decrypt(&IV, &mut c.buf).unwrap();
+                }
+                black_box(&c.buf);
+            }
+
+            fn aws_setup(size: Size) -> AwsCbc {
+                let mut c = aws_cbc_setup::<$len>(size);
+                if !$encrypt {
+                    aws_cbc_run(&mut c, true);
+                    std::mem::swap(&mut c.input, &mut c.buf);
+                    c.buf.clear();
+                }
+                c
+            }
+
+            #[bench(args = SIZES, setup = aws_setup)]
+            fn aws_lc_rs(c: &mut AwsCbc) {
+                aws_cbc_run(c, $encrypt);
+            }
+
+            fn vg_setup(size: Size) -> Dit<VgCbc> {
+                let mut input = vec![0; size.len];
+                if !$encrypt {
+                    let plain = input;
+                    input = Vec::with_capacity(size.len + 16);
+                    vg_cbc_run(&KEY, true, &plain, &mut input);
+                }
+                let mut expected = input.clone();
+                if $encrypt {
+                    rind::cipher::AesCbcEncryptingKey::<$a>::new(&KEY)
+                        .encrypt(rind::cipher::CbcIv::assume_unpredictable(IV), &mut expected)
+                        .unwrap();
+                } else {
+                    let n = rind::cipher::AesCbcDecryptingKey::<$a>::new(&KEY)
+                        .decrypt(&IV, &mut expected)
+                        .unwrap()
+                        .len();
+                    expected.truncate(n);
+                }
+                let mut buf = Vec::with_capacity(size.len + 16);
+                vg_cbc_run(&KEY, $encrypt, &input, &mut buf);
+                assert_eq!(buf, expected);
+                Dit::hold(VgCbc { input, buf })
+            }
+
+            #[bench(args = SIZES, setup = vg_setup)]
+            fn verified_garbage(c: &mut Dit<VgCbc>) {
+                let c = &mut **c;
+                vg_cbc_run(&KEY, $encrypt, &c.input, &mut c.buf);
+            }
+        }
+    };
 }
 
-mod aes192_ctr {
-    use swole::bench;
+cbc!(aes128_cbc_encrypt, rind::cipher::Aes128, 16, AES_128, true);
+cbc!(aes128_cbc_decrypt, rind::cipher::Aes128, 16, AES_128, false);
+cbc!(aes192_cbc_encrypt, rind::cipher::Aes192, 24, AES_192, true);
+cbc!(aes192_cbc_decrypt, rind::cipher::Aes192, 24, AES_192, false);
+cbc!(aes256_cbc_encrypt, rind::cipher::Aes256, 32, AES_256, true);
+cbc!(aes256_cbc_decrypt, rind::cipher::Aes256, 32, AES_256, false);
 
-    use super::*;
-    ctr!(24);
-}
-
-mod aes256_ctr {
-    use swole::bench;
-
-    use super::*;
-    ctr!(32);
-}
-
-/// A key, the input each call copies into a buffer of kept capacity, since
-/// both directions work in place and decryption consumes its ciphertext, and
-/// that buffer: the copy is the same for every library. Both are `Vec`s, which
-/// the libraries pad into, so unlike a [`Buf`] they start wherever the
-/// allocator puts them.
-struct Cbc<K> {
-    key: K,
+struct AwsCbc {
+    enc: aws_lc_rs::cipher::PaddedBlockEncryptingKey,
+    dec: aws_lc_rs::cipher::PaddedBlockDecryptingKey,
     input: Vec<u8>,
     buf: Vec<u8>,
 }
 
-impl<K> Cbc<K> {
-    /// `key` and the plaintext of `size`, or its ciphertext under rind when
-    /// decrypting.
-    fn new(key: K, key_bytes: &[u8], encrypt: bool, size: Size) -> Self {
-        use rind::cipher::{AesCbcEncryptingKey, CbcIv};
-        let mut ct = vec![0; size.len];
-        AesCbcEncryptingKey::new(rind_aes(key_bytes.len()), key_bytes)
-            .unwrap()
-            .encrypt(CbcIv::assume_unpredictable(IV), &mut ct)
-            .unwrap();
-        Self {
-            key,
-            input: if encrypt { vec![0; size.len] } else { ct },
-            buf: Vec::with_capacity(size.len + 16),
-        }
+fn aws_cbc_setup<const N: usize>(size: Size) -> AwsCbc {
+    use aws_lc_rs::cipher::{
+        AES_128, AES_192, AES_256, PaddedBlockDecryptingKey, PaddedBlockEncryptingKey,
+        UnboundCipherKey,
+    };
+    let algorithm = match N {
+        16 => &AES_128,
+        24 => &AES_192,
+        _ => &AES_256,
+    };
+    let key = || UnboundCipherKey::new(algorithm, &[0; N]).unwrap();
+    let enc = PaddedBlockEncryptingKey::cbc_pkcs7(key()).unwrap();
+    let dec = PaddedBlockDecryptingKey::cbc_pkcs7(key()).unwrap();
+    AwsCbc {
+        enc,
+        dec,
+        input: vec![0; size.len],
+        buf: Vec::with_capacity(size.len + 16),
     }
 }
 
-/// verified-garbage's CBC: it has no padding, so its row pads and unpads
-/// here, and takes the IV only with the key, so each message expands the key
-/// again.
-fn vg_cbc(key: &[u8], encrypt: bool, input: &[u8], buf: &mut Vec<u8>) {
+fn aws_cbc_run(c: &mut AwsCbc, encrypt: bool) {
+    use aws_lc_rs::cipher::{DecryptionContext, EncryptionContext};
+    c.buf.clear();
+    c.buf.extend_from_slice(&c.input);
+    if encrypt {
+        c.enc
+            .less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
+            .unwrap();
+    } else {
+        c.dec
+            .decrypt(&mut c.buf, DecryptionContext::Iv128(IV.into()))
+            .unwrap();
+    }
+    black_box(&c.buf);
+}
+
+struct VgCbc {
+    input: Vec<u8>,
+    buf: Vec<u8>,
+}
+
+fn vg_cbc_run(key: &[u8], encrypt: bool, input: &[u8], buf: &mut Vec<u8>) {
     use verified_garbage::cipher::aes::{AesCbcDecryptor, AesCbcEncryptor};
     buf.clear();
     buf.extend_from_slice(input);
@@ -163,7 +253,6 @@ fn vg_cbc(key: &[u8], encrypt: bool, input: &[u8], buf: &mut Vec<u8>) {
             .unwrap()
             .decrypt(buf)
             .unwrap();
-        // Every padding byte, without branching on them, as rind checks it.
         let last = &buf[buf.len() - 16..];
         let pad = last[15];
         let mut bad = u8::from(pad == 0) | u8::from(pad > 16);
@@ -175,240 +264,102 @@ fn vg_cbc(key: &[u8], encrypt: bool, input: &[u8], buf: &mut Vec<u8>) {
     }
 }
 
-/// AES-CBC with PKCS#7 padding, as WebCrypto runs it.
-macro_rules! cbc {
-    ($len:literal, $encrypt:literal) => {
-        const KEY: [u8; $len] = [0; $len];
+macro_rules! cbc_key_bench {
+    ($module:ident, $a:ty, $len:literal, $aws_alg:ident) => {
+        mod $module {
+            use super::{Dit, dit};
 
-        type Aws = (
-            aws_lc_rs::cipher::PaddedBlockEncryptingKey,
-            aws_lc_rs::cipher::PaddedBlockDecryptingKey,
-        );
+            const KEY: [u8; $len] = [0; $len];
 
-        fn aws_cbc(size: Size) -> Cbc<Aws> {
-            use aws_lc_rs::cipher::{
-                PaddedBlockDecryptingKey, PaddedBlockEncryptingKey, UnboundCipherKey,
-            };
-            let key = || UnboundCipherKey::new(aws_aes($len), &KEY).unwrap();
-            let enc = PaddedBlockEncryptingKey::cbc_pkcs7(key()).unwrap();
-            let dec = PaddedBlockDecryptingKey::cbc_pkcs7(key()).unwrap();
-            Cbc::new((enc, dec), &KEY, $encrypt, size)
-        }
+            mod aws_lc_rs {
+                use std::hint::black_box;
 
-        #[bench(args = SIZES, setup = aws_cbc)]
-        fn aws_lc_rs(c: &mut Cbc<Aws>) {
-            use aws_lc_rs::cipher::{DecryptionContext, EncryptionContext};
-            let (enc, dec) = &c.key;
-            c.buf.clear();
-            c.buf.extend_from_slice(&c.input);
-            if $encrypt {
-                enc.less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
-                    .unwrap();
-            } else {
-                dec.decrypt(&mut c.buf, DecryptionContext::Iv128(IV.into()))
-                    .unwrap();
+                use swole::bench;
+
+                use super::KEY;
+                #[bench]
+                fn decrypt() {
+                    use ::aws_lc_rs::cipher::{PaddedBlockDecryptingKey, UnboundCipherKey};
+                    let key =
+                        UnboundCipherKey::new(&::aws_lc_rs::cipher::$aws_alg, black_box(&KEY))
+                            .unwrap();
+                    black_box(PaddedBlockDecryptingKey::cbc_pkcs7(key).unwrap());
+                }
             }
-        }
 
-        type Rind = (
-            rind::cipher::AesCbcEncryptingKey,
-            rind::cipher::AesCbcDecryptingKey,
-        );
+            mod rind {
+                use std::hint::black_box;
 
-        fn rind_cbc(size: Size) -> Dit<Cbc<Rind>> {
-            use rind::cipher::{AesCbcDecryptingKey, AesCbcEncryptingKey};
-            let enc = AesCbcEncryptingKey::new(rind_aes($len), &KEY).unwrap();
-            let dec = AesCbcDecryptingKey::new(rind_aes($len), &KEY).unwrap();
-            Dit::hold(Cbc::new((enc, dec), &KEY, $encrypt, size))
-        }
+                use swole::bench;
 
-        #[bench(args = SIZES, setup = rind_cbc)]
-        fn rind(c: &mut Dit<Cbc<Rind>>) {
-            use rind::cipher::CbcIv;
-            let c = &mut **c;
-            let (enc, dec) = &c.key;
-            c.buf.clear();
-            c.buf.extend_from_slice(&c.input);
-            if $encrypt {
-                enc.encrypt(CbcIv::assume_unpredictable(IV), &mut c.buf)
-                    .unwrap();
-            } else {
-                dec.decrypt(&IV, &mut c.buf).unwrap();
-            }
-        }
-
-        /// The input, after checking verified-garbage's output matches rind's.
-        fn vg_setup(size: Size) -> Dit<Cbc<()>> {
-            use rind::cipher::{AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv};
-            let mut c = Cbc::new((), &KEY, $encrypt, size);
-            let mut expect = c.input.clone();
-            if $encrypt {
-                AesCbcEncryptingKey::new(rind_aes($len), &KEY)
-                    .unwrap()
-                    .encrypt(CbcIv::assume_unpredictable(IV), &mut expect)
-                    .unwrap();
-            } else {
-                let len = AesCbcDecryptingKey::new(rind_aes($len), &KEY)
-                    .unwrap()
-                    .decrypt(&IV, &mut expect)
-                    .unwrap()
-                    .len();
-                expect.truncate(len);
-            }
-            vg_cbc(&KEY, $encrypt, &c.input, &mut c.buf);
-            assert_eq!(c.buf, expect);
-            Dit::hold(c)
-        }
-
-        #[bench(args = SIZES, setup = vg_setup)]
-        fn verified_garbage(c: &mut Cbc<()>) {
-            vg_cbc(&KEY, $encrypt, &c.input, &mut c.buf);
-        }
-    };
-}
-
-mod aes128_cbc_encrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(16, true);
-}
-
-mod aes128_cbc_decrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(16, false);
-}
-
-mod aes192_cbc_encrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(24, true);
-}
-
-mod aes192_cbc_decrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(24, false);
-}
-
-mod aes256_cbc_encrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(32, true);
-}
-
-mod aes256_cbc_decrypt {
-    use swole::bench;
-
-    use super::*;
-    cbc!(32, false);
-}
-
-/// Expanding a CBC decryption key, as each message under a fresh key pays.
-/// Each call drops its key, so the wiping is timed too. The modules take the
-/// libraries' names, so every path names its crate from the root.
-macro_rules! cbc_key {
-    ($len:literal) => {
-        const KEY: [u8; $len] = [0; $len];
-
-        pub mod aws_lc_rs {
-            use swole::bench;
-
-            use super::*;
-
-            #[bench]
-            fn decrypt() {
-                use ::aws_lc_rs::cipher::{PaddedBlockDecryptingKey, UnboundCipherKey};
-                let key = UnboundCipherKey::new(aws_aes($len), black_box(&KEY[..])).unwrap();
-                black_box(PaddedBlockDecryptingKey::cbc_pkcs7(key).unwrap());
-            }
-        }
-
-        pub mod rind {
-            use swole::bench;
-
-            use super::*;
-
-            #[bench(setup = dit)]
-            fn decrypt(_: &Dit<()>) {
-                black_box(
-                    ::rind::cipher::AesCbcDecryptingKey::new(rind_aes($len), black_box(&KEY[..]))
-                        .unwrap(),
-                );
+                use super::{Dit, KEY, dit};
+                #[bench(setup = dit)]
+                fn decrypt(_: &Dit<()>) {
+                    black_box(::rind::cipher::AesCbcDecryptingKey::<$a>::new(black_box(
+                        &KEY,
+                    )));
+                }
             }
         }
     };
 }
 
-mod aes128_cbc_key {
-    use super::*;
-    cbc_key!(16);
-}
+cbc_key_bench!(aes128_cbc_key, ::rind::cipher::Aes128, 16, AES_128);
+cbc_key_bench!(aes192_cbc_key, ::rind::cipher::Aes192, 24, AES_192);
+cbc_key_bench!(aes256_cbc_key, ::rind::cipher::Aes256, 32, AES_256);
 
-mod aes192_cbc_key {
-    use super::*;
-    cbc_key!(24);
-}
-
-mod aes256_cbc_key {
-    use super::*;
-    cbc_key!(32);
-}
-
-/// The bare ChaCha20 stream cipher, a fresh nonce per message. aws-lc-rs and
-/// ring expose no ChaCha20 without Poly1305.
 mod chacha20 {
     use swole::bench;
 
     use super::*;
-
     const KEY: [u8; 32] = [7; 32];
     const NONCE: [u8; 12] = [9; 12];
 
-    fn rind_chacha(size: Size) -> Dit<Cipher<rind::cipher::ChaCha20>> {
+    fn setup(size: Size) -> Dit<Cipher<rind::cipher::ChaCha20>> {
         Dit::hold(Cipher {
             key: rind::cipher::ChaCha20::new(&KEY),
             buf: size.zeros(),
         })
     }
 
-    #[bench(args = SIZES, setup = rind_chacha)]
+    #[bench(args = SIZES, setup = setup)]
     fn rind(c: &mut Dit<Cipher<rind::cipher::ChaCha20>>) {
         let c = &mut **c;
-        c.key.apply_keystream(&NONCE, 0, &mut c.buf).unwrap();
+        c.key
+            .apply_keystream(
+                rind::cipher::ChaChaNonce::assume_unique_for_key(NONCE, 0),
+                &mut c.buf,
+            )
+            .unwrap();
+        black_box(&c.buf);
     }
 
     type Vg = (verified_garbage::cipher::chacha20::ChaCha20, [u8; 16]);
 
-    /// verified-garbage's cipher and its counter and nonce, after checking
-    /// its keystream matches rind's.
-    fn vg_chacha(size: Size) -> Dit<Cipher<Vg>> {
+    fn vg_setup(size: Size) -> Dit<Cipher<Vg>> {
         use verified_garbage::cipher::chacha20::ChaCha20;
         let mut counter_nonce = [0u8; 16];
         counter_nonce[4..].copy_from_slice(&NONCE);
         let mut expect = size.zeros();
         rind::cipher::ChaCha20::new(&KEY)
-            .apply_keystream(&NONCE, 0, &mut expect)
+            .apply_keystream(
+                rind::cipher::ChaChaNonce::assume_unique_for_key(NONCE, 0),
+                &mut expect,
+            )
             .unwrap();
         let mut cipher = ChaCha20::new(&KEY, &counter_nonce);
-        let mut ct = size.zeros();
-        cipher.apply_keystream(&mut ct);
-        assert_eq!(ct, expect);
+        let mut got = size.zeros();
+        cipher.apply_keystream(&mut got);
+        assert_eq!(got, expect);
         Dit::hold(Cipher {
             key: (cipher, counter_nonce),
             buf: size.zeros(),
         })
     }
 
-    /// Restarting the keystream for the nonce is verified-garbage's
-    /// per-message cost, as rind's call starts from the key and nonce.
-    #[bench(args = SIZES, setup = vg_chacha)]
-    fn verified_garbage(c: &mut Cipher<Vg>) {
+    #[bench(args = SIZES, setup = vg_setup)]
+    fn verified_garbage(c: &mut Dit<Cipher<Vg>>) {
+        let c = &mut **c;
         let (cipher, counter_nonce) = &mut c.key;
         cipher.reset_nonce(counter_nonce);
         cipher.apply_keystream(&mut c.buf);
@@ -432,17 +383,16 @@ mod quic_header_protection {
     impl VgMask {
         /// The mask for `key`, an AES one or else ChaCha20's, after checking it
         /// matches rind's.
-        fn new(algorithm: &'static rind::aead::quic::Algorithm, key: &[u8], aes: bool) -> Self {
+        fn new<A: rind::aead::quic::QuicAlgorithm>(key: &A::KeyBytes, aes: bool) -> Self {
             use verified_garbage::cipher::aes::AesEcb;
             let mut chacha = [0u8; 32];
-            chacha[..key.len()].copy_from_slice(key);
+            let bytes = key.as_ref();
+            chacha[..bytes.len()].copy_from_slice(bytes);
             let vg = Self {
-                aes: aes.then(|| AesEcb::new(key).unwrap()),
+                aes: aes.then(|| AesEcb::new(bytes).unwrap()),
                 chacha,
             };
-            let expect = rind::aead::quic::HeaderProtectionKey::new(algorithm, key)
-                .unwrap()
-                .mask(&SAMPLE);
+            let expect = rind::aead::quic::HeaderProtectionKey::<A>::new(key).mask(&SAMPLE);
             assert_eq!(vg.mask(), expect);
             vg
         }
@@ -463,7 +413,7 @@ mod quic_header_protection {
     }
 
     macro_rules! hp {
-        ($len:literal, $alg:ident, $aes:literal) => {
+        ($len:literal, $alg:ident, $rind:ident, $aes:literal) => {
             const KEY: [u8; $len] = [0; $len];
 
             fn ring_key() -> ring::aead::quic::HeaderProtectionKey {
@@ -485,20 +435,19 @@ mod quic_header_protection {
                 key.new_mask(&SAMPLE).unwrap()
             }
 
-            fn rind_key() -> Dit<rind::aead::quic::HeaderProtectionKey> {
-                Dit::hold(
-                    rind::aead::quic::HeaderProtectionKey::new(&rind::aead::quic::$alg, &KEY)
-                        .unwrap(),
-                )
+            fn rind_key() -> Dit<rind::aead::quic::HeaderProtectionKey<rind::aead::$rind>> {
+                Dit::hold(rind::aead::quic::HeaderProtectionKey::new(&KEY))
             }
 
             #[bench(setup = rind_key)]
-            fn rind(key: &Dit<rind::aead::quic::HeaderProtectionKey>) -> [u8; 5] {
+            fn rind(
+                key: &Dit<rind::aead::quic::HeaderProtectionKey<rind::aead::$rind>>,
+            ) -> [u8; 5] {
                 key.mask(&SAMPLE)
             }
 
             fn vg_key() -> Dit<VgMask> {
-                Dit::hold(VgMask::new(&rind::aead::quic::$alg, &KEY, $aes))
+                Dit::hold(VgMask::new::<rind::aead::$rind>(&KEY, $aes))
             }
 
             #[bench(setup = vg_key)]
@@ -512,21 +461,21 @@ mod quic_header_protection {
         use swole::bench;
 
         use super::*;
-        hp!(16, AES_128, true);
+        hp!(16, AES_128, Aes128Gcm, true);
     }
 
     mod aes256 {
         use swole::bench;
 
         use super::*;
-        hp!(32, AES_256, true);
+        hp!(32, AES_256, Aes256Gcm, true);
     }
 
     mod chacha20 {
         use swole::bench;
 
         use super::*;
-        hp!(32, CHACHA20, false);
+        hp!(32, CHACHA20, ChaCha20Poly1305, false);
     }
 }
 

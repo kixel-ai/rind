@@ -9,20 +9,6 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.x86_64
 open rind.x86_64.aes
 
-/-- `u128_to_m128i` keeps `v`'s bits, its halves rejoined. -/
-theorem u128_to_m128i_eq (v : Std.U128) : low.x86_64.ghash.u128_to_m128i v = ok v.bv := by
-  have h64 : (64#i32).val ≥ 0 := by decide
-  have t64 : (64#i32).toNat = 64 := by decide
-  simp only [low.x86_64.ghash.u128_to_m128i, HShiftRight.hShiftRight, UScalar.shiftRight_IScalar, h64,
-    ite_true, t64, UScalar.shiftRight, lift, UScalar.hcast, core.core_arch.x86.sse2._mm_set_epi64x, bind_ok]
-  simp only [UScalarTy.numBits, show 64 < 128 by decide, ite_true, bind_ok, IScalarTy.numBits]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp only [BitVec.getLsbD_append]
-  by_cases h : i < 64
-  · simp [h, hi]
-  · simp [h, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega]
-
 theorem swap_lanes (x : BitVec 128) :
     ofLanes32 (fun i => lane32 x ((78#i32).bv.toNat / 4 ^ i % 4)) = swap x := by
   have : (78#i32).bv.toNat = 78 := by decide
@@ -89,9 +75,6 @@ theorem from_le_bytes_bv (b : Std.Array U8 16#usize) : (core.num.U128.from_le_by
 theorem to_le_bytes_eq (v : U128) : core.num.U128.to_le_bytes v = storeBytes v.bv := by
   simp only [core.num.U128.to_le_bytes, storeBytes, toLEBytes_eq]
 
-theorem load_eq (b : Std.Array Std.U8 16#usize) : low.x86_64.aes.load b = ok (loadBytes b.val) := by
-  simp only [low.x86_64.aes.load, lift, bind_ok, u128_to_m128i_eq, from_le_bytes_bv]
-
 theorem decode_store (x : BitVec 128) : decodeKeyBlock (storeBytes x) = x := load_store x
 
 theorem store_decode (x : Std.Array U8 16#usize) : storeBytes (decodeKeyBlock x) = x := by
@@ -100,30 +83,38 @@ theorem store_decode (x : Std.Array U8 16#usize) : storeBytes (decodeKeyBlock x)
     List.map_map, Function.comp_def]
   exact List.map_id _
 
+/-- `one_store` changes how a block is written, not what is. -/
+theorem one_store_eq (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b = ok b := by
+  have join (x hi : U128) (h : hi.bv = x.bv >>> 64) :
+      (UScalar.hcast IScalarTy.I64 hi).bv ++ (UScalar.hcast IScalarTy.I64 x).bv = x.bv := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro k hk
+    have hk : k < 128 := hk
+    simp only [UScalar.hcast_bv_eq]
+    rw [BitVec.getLsbD_append]
+    by_cases c : k < 64
+    · simp [c]
+    · simp [c, h, show k - 64 < 64 by omega, show 64 + (k - 64) = k by omega]
+  have spec : low.x86_64.ghash.one_store b ⦃ r => r = b ⦄ := by
+    unfold low.x86_64.ghash.one_store
+    simp only [lift, bind_ok]
+    step as ⟨hi, _, hhi⟩
+    simp only [core.core_arch.x86.sse2._mm_set_epi64x, bind_ok, low.x86_64.ghash.store_vector]
+    refine (WP.spec_ok _).2 ?_
+    erw [join _ hi hhi, from_le_bytes_bv]
+    exact store_decode b
+  revert spec
+  cases low.x86_64.ghash.one_store b with
+  | ret r => exact fun h => congrArg ok ((WP.spec_ok r).mp h)
+  | vis e k => exact fun h => ((WP.spec_vis e k).mp h).elim
+  | div => exact fun h => (WP.spec_div.mp h).elim
+
+theorem one_store_spec (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b ⦃ r => r = b ⦄ := by
+  rw [one_store_eq, WP.spec_ok]
+
 theorem decode_stored (xs : List (BitVec 128)) :
     (xs.map storeBytes).map decodeKeyBlock = xs := by
   simp [List.map_map, Function.comp_def, decode_store]
-
-theorem store_eq (v : BitVec 128) : low.x86_64.aes.store v = ok (storeBytes v) := by
-  have h64 : (64#i32).val ≥ 0 := by decide
-  have t64 : (64#i32).toNat = 64 := by decide
-  simp only [low.x86_64.aes.store, core.core_arch.x86_64.sse2._mm_cvtsi128_si64,
-    core.core_arch.x86.sse2._mm_unpackhi_epi64, lift, IScalar.hcast, core.convert.num.FromU128U64.from,
-    HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, h64, ite_true, t64, UScalar.shiftLeft, bind_ok,
-    UScalarTy.numBits, show 64 < 128 by decide]
-  have e : ((((lane64 (lane64 v 1 ++ lane64 v 1) 0).signExtend 64).setWidth 128).shiftLeft 64 |||
-      ((lane64 v 0).signExtend 64).setWidth 128 : BitVec 128) = v := by
-    apply BitVec.eq_of_getLsbD_eq; intro i hi
-    simp only [lane64, BitVec.getLsbD_or, BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend,
-      BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, BitVec.shiftLeft_eq, BitVec.getLsbD_shiftLeft]
-    by_cases h : i < 64
-    · simp [h, hi]
-    · simp [h, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega, show i - 64 < 128 by omega]
-  have hbv : ∀ x : BitVec 64, U64.bv (UScalar.mk x) = x := fun _ => rfl
-  have hor : ∀ x y : BitVec 128, (@UScalar.mk .U128 x ||| @UScalar.mk .U128 y) = @UScalar.mk .U128 (x ||| y) :=
-    fun _ _ => rfl
-  simp only [hbv, hor, e]
-  simp only [core.num.U128.to_le_bytes, storeBytes, toLEBytes_eq]
 
 /-- The GHASH key powers in the layout Vale reads, from the key `h` and its
 powers `p`, H first. -/

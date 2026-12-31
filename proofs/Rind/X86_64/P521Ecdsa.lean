@@ -10,6 +10,7 @@ import all Rind.ReuseCache.TypesExternal
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec naf_bounded_spec)
 
+-- COPY-BEGIN assembly
 /-!
 # P-521 ECDSA, proven from rind's signature API to s2n-bignum's contracts
 
@@ -23,6 +24,7 @@ public addition. For the private scalars, key generation and each
 signature's k·G run the comb `Rind.X86_64.P521Keygen` proves. `admin/prove`
 writes the aarch64 proof from this file by renaming the target.
 -/
+-- COPY-END assembly
 
 set_option exponentiation.threshold 600
 
@@ -1659,8 +1661,8 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
   simp only [P521C, mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
   step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  simp only [core.result.Result.map,
-    high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr; subst hr; simp

@@ -18,19 +18,7 @@ elab "#bv_witness " id:ident " using " proofId:ident extras:(witness_axioms)? : 
   let own ← liftCoreM <| collectAxioms thm
   let certs := (← liftCoreM <| collectAxioms proof).filter fun a => rind.isBvAxiom env a && !own.contains a
   if certs.isEmpty then throwErrorAt proofId "{proof} adds no bv_decide axiom: use #check_witness"
-  let before := (← get).messages
-  modify ({ · with messages := {} })
   let all := named ++ certs.map mkIdent
   elabCommand (← `(#check_witness $id using $proofId with [$all,*]))
-  let checked := (← get).messages
-  modify ({ · with messages := before })
-  if checked.hasErrors then
-    modify fun s => { s with messages := s.messages ++ checked }
-  else
-    let facts ← liftTermElabM do
-      Meta.forallTelescope (← getConstInfo proof).type fun args _ =>
-        args.mapM fun arg => do addMessageContext (toMessageData (← outsideFact (← Meta.inferType arg)))
-    let others ← named.mapM fun id => liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-    logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}; additional axioms: {others.toList} and bv_decide's"
 
 end

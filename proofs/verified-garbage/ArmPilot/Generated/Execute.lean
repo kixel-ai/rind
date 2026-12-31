@@ -526,30 +526,6 @@ def decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg 
 -- SUB extended-register form
 
 
-def execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (d : Nat) (datasize : Nat) (elements : Nat) (esize : Nat) (m : Nat) (n : Nat) (part : Nat) (round : Bool) (sub_op : Bool) : SailM Unit := do
-  (pure ())
-  let operand1 ← (( do (V_read n (2 * datasize)) ) : SailM (BitVec (2 * datasize)) )
-  let operand2 ← (( do (V_read m (2 * datasize)) ) : SailM (BitVec (2 * datasize)) )
-  if !sub_op || round || esize != 16 || elements != 4 then reject else pure ()
-  let result := lanes (fun e =>
-    ((operand1.extractLsb' (e * 32) 32) - (operand2.extractLsb' (e * 32) 32)).extractLsb' 16 16) 3
-  if part == 0 then V_set d 64 result else V_set d 128 (result ++ (← V_read d 64))
-
-def decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd : (BitVec 5)) (Rn : (BitVec 5)) (o1 : (BitVec 1)) (Rm : (BitVec 5)) (size : (BitVec 2)) (U : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
-  let d := (BitVec.toNat Rd)
-  let n := (BitVec.toNat Rn)
-  let m := (BitVec.toNat Rm)
-  if ((size == 0b11#2) : Bool)
-  then reject
-  else (pure ())
-  let esize := (8 <<< size.toNat)
-  let datasize := 64
-  let part := (BitVec.toNat Q)
-  let elements := (datasize / esize)
-  let sub_op : Bool := (o1 == 1#1)
-  let round : Bool := (U == 1#1)
-  (execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow d datasize elements esize m n part round sub_op)
-
 def execute_aarch64_instrs_vector_reduce_add_simd (d : Nat) (datasize : Nat) (esize : Nat) (n : Nat) : SailM Unit := do
   let operand ← V_read n datasize
   V_set d esize (BitVec.ofNat esize (sumLanes operand (datasize / esize) esize))
@@ -2252,69 +2228,6 @@ def decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register (Rt : (BitV
   let wb_unknown := false
   (execute_aarch64_instrs_memory_single_general_register datasize extend_type m memop n nontemporal postindex regsize rt_unknown shift is_signed t tagchecked wb_unknown wback)
 
-def execute_aarch64_instrs_memory_single_simdfp_register (datasize : Nat) (extend_type : ExtendType) (m : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (postindex : Bool) (shift : Nat) (t : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
-  let offset ← (( do (ExtendReg m extend_type shift 64) ) : SailM (BitVec 64) )
-  let address ← (( do
-    if ((n == 31) : Bool)
-    then
-      (do
-        (CheckSPAlignment ())
-        (SP_read ()))
-    else
-      (do
-        (X_read n 64)) ) : SailM (BitVec 64) )
-  let address : (BitVec 64) :=
-    if ((! postindex) : Bool)
-    then (address + offset)
-    else address
-  match memop with
-  | .MemOp_STORE =>
-    (do
-      let data ← (( do (V_read t datasize) ) : SailM (BitVec datasize) )
-      (Mem_set address (datasize / 8) (data.setWidth (8 * (datasize / 8)))))
-  | .MemOp_LOAD =>
-    (do
-      let data ← (( do (Mem_read address (datasize / 8)) ) )
-      (V_set t datasize (data.setWidth datasize)))
-  if (wback : Bool)
-  then
-    (do
-      let address : (BitVec 64) :=
-        if (postindex : Bool)
-        then (address + offset)
-        else address
-      if ((n == 31) : Bool)
-      then (SP_set address)
-      else (X_set n 64 address))
-  else (pure ())
-
-def decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register (Rt : (BitVec 5)) (Rn : (BitVec 5)) (S : (BitVec 1)) (option_name : (BitVec 3)) (Rm : (BitVec 5)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
-  let wback : Bool := false
-  let postindex : Bool := false
-  let scale := (BitVec.toNat ((opc.extractLsb' 1 1) ++ size))
-  if ((decide (scale > 4)) : Bool)
-  then reject
-  else (pure ())
-  if (((option_name.extractLsb' 1 1) == 0#1) : Bool)
-  then reject
-  else (pure ())
-  let extend_type ← (( do (DecodeRegExtend option_name) ) : SailM ExtendType )
-  let shift :=
-    if ((S == 1#1) : Bool)
-    then scale
-    else 0
-  let n := (BitVec.toNat Rn)
-  let t := (BitVec.toNat Rt)
-  let m := (BitVec.toNat Rm)
-  let nontemporal : Bool := false
-  let memop : MemOp :=
-    if (((opc.extractLsb' 0 1) == 1#1) : Bool)
-    then MemOp_LOAD
-    else MemOp_STORE
-  let datasize := (8 <<< scale)
-  let tagchecked : Bool := true
-  (execute_aarch64_instrs_memory_single_simdfp_register datasize extend_type m memop n nontemporal postindex shift t tagchecked wback)
-
 def execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (datasize : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (regsize : Nat) (_rt_unknown : Bool) (is_signed : Bool) (t : Nat) (_tagchecked : Bool) (_wb_unknown : Bool) (wback : Bool) : SailM Unit := do
   let address ← (( do
     if ((n == 31) : Bool)
@@ -3505,7 +3418,6 @@ def run : Fields → SailM Unit
   | .subsImm Rd Rn imm12 sh S op sf => decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate Rd Rn imm12 sh S op sf
   | .addFromSp Rd Rn imm3 option_name Rm S op sf => decode_add_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg Rd Rn imm3 option_name Rm S op sf
   | .subFromSp Rd Rn imm3 option_name Rm S op sf => decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg Rd Rn imm3 option_name Rm S op sf
-  | .subhn Rd Rn o1 Rm size U Q => decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow Rd Rn o1 Rm size U Q
   | .addv Rd Rn size Q => decode_addv_advsimd_aarch64_instrs_vector_reduce_add_simd Rd Rn size Q
   | .adr Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
   | .adrp Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
@@ -3601,7 +3513,6 @@ def run : Fields → SailM Unit
   | .ldrReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .ldrbReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .strReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
-  | .strQReg Rt Rn S option_name Rm opc size => decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register Rt Rn S option_name Rm opc size
   | .ldur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .stur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .sturh Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size

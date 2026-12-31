@@ -6,18 +6,16 @@ public import Rind.Iter
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# Both block loads
+# The block loop
 
-Express each input of the two loops as the sixteen bytes it occupies.
-The same induction over a slice iterator then works for both. Flattening
-the aligned words back to bytes recovers the original input independently
-of the address chosen by the alignment model.
+Express each block as the sixteen bytes it occupies, and induct over the
+slice iterator.
 -/
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
-open rind.armv7.hacl (accumulate accumulate_append)
+open rind.poly1305 (Limbs)
+open rind.hacl.poly1305 (accumulate accumulate_append)
 open rind.spec.vg (wordBytes length_wordBytes)
 
 abbrev WordBlock := Std.Array U32 4#usize
@@ -77,7 +75,7 @@ theorem advance (st : Blocks) (w : WordBlock) (r : Limbs) (acc : Nat)
     have hpre : pre = [] := List.eq_nil_of_length_eq_zero (by omega)
     have hrest : rest = [] := List.eq_nil_of_length_eq_zero (by omega)
     simp only [hpre,hrest,List.nil_append,List.append_nil,wordBlock_val] at hnum
-    simp only [hpre,List.length_nil,List.take_zero,rind.armv7.hacl.accumulate_nil] at hs
+    simp only [hpre,List.length_nil,List.take_zero,rind.hacl.poly1305.accumulate_nil] at hs
     rw [hpre,List.length_nil,Nat.zero_add,List.take_of_length_le hlt.le]
     apply block_spec _ _ _ _ _ _ _ _ _ hs hr (Or.inl rfl) _ hne hlt.le
     simpa using hnum
@@ -139,17 +137,17 @@ theorem run_spec {T : Type} (f : T → Blocks → Result Blocks) (g : T → List
       rw [List.take_of_length_le hlen] at hst
       simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
       exact hst
-  · simpa [rind.armv7.hacl.accumulate_nil] using hs
+  · simpa [rind.hacl.poly1305.accumulate_nil] using hs
 
 theorem byte_loop (input : Slice ByteBlock) (st : Blocks) (r : Limbs) (acc : Nat)
     (flag : U32) (msg : List (BitVec 8)) (hs : Working st r flag acc) (hr : Tight r)
     (enc : Encoded flag (input.val.flatMap fun b => bvs b.val) msg) :
-    Poly1305.blocks_loop0 ⟨input,0⟩ st ⦃ out => Working out r flag (accumulate r.value acc msg) ⦄ := by
+    Poly1305.blocks_loop ⟨input,0⟩ st ⦃ out => Working out r flag (accumulate r.value acc msg) ⦄ := by
   let f (b : ByteBlock) (s : Blocks) : Result Blocks := do
     let w ← le_words b
     s.block w
-  have eq : Poly1305.blocks_loop0 ⟨input,0⟩ st = run f input st := by
-    simp only [Poly1305.blocks_loop0, Poly1305.blocks_loop0.body, run, f, Aeneas.Std.bind_assoc]
+  have eq : Poly1305.blocks_loop ⟨input,0⟩ st = run f input st := by
+    simp only [Poly1305.blocks_loop, Poly1305.blocks_loop.body, run, f, Aeneas.Std.bind_assoc]
     congr 1
     funext x
     apply congrArg (Aeneas.Std.bind _)
@@ -163,46 +161,6 @@ theorem byte_loop (input : Slice ByteBlock) (st : Blocks) (r : Limbs) (acc : Nat
   intro w hw
   rw [← hw] at hi
   exact advance _ _ _ _ _ _ _ _ hp hi h hr
-
-theorem word_loop (input : Slice WordBlock) (st : Blocks) (r : Limbs) (acc : Nat)
-    (flag : U32) (msg : List (BitVec 8)) (hs : Working st r flag acc) (hr : Tight r)
-    (enc : Encoded flag (input.val.flatMap fun b => wordBytes b.val) msg) :
-    Poly1305.blocks_loop1 ⟨input,0⟩ st ⦃ out => Working out r flag (accumulate r.value acc msg) ⦄ := by
-  have eq : Poly1305.blocks_loop1 ⟨input,0⟩ st = run (fun b s => s.block b) input st := by
-    unfold Poly1305.blocks_loop1 run
-    congr 1
-    funext x
-    unfold Poly1305.blocks_loop1.body
-    apply congrArg (Aeneas.Std.bind _)
-    funext ⟨o,it⟩
-    cases o <;> rfl
-  rw [eq]
-  exact run_spec (fun b s => s.block b) (fun b => wordBytes b.val) input st r acc flag msg hs enc
-    (fun b => by simp [length_wordBytes]) (fun _ _ _ _ hp hi h => advance _ _ _ _ _ _ _ _ hp hi h hr)
-
-theorem aligned_spec (s : Slice U8) :
-    words.aligned s ⦃ out => ∀ w, out = some w → wordBytes w.val = bvs s.val ⦄ := by
-  unfold words.aligned words.address words.words
-  simp only [lift, bind_ok, Std.bind_assoc]
-  split
-  · simp
-  · rename_i h
-    have h4 : s.length % 4 = 0 := by
-      have h3 := congrArg UScalar.val (of_not_not (bne_iff_ne.not.mp h))
-      rw [UScalar.val_and, UScalar.val_or] at h3
-      change _ &&& 2 ^ 2 - 1 = 0 at h3
-      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.or_mod_two_pow, Nat.or_eq_zero_iff] at h3
-      simpa [Slice.length] using h3.2
-    apply WP.spec_bind (as_chunks_whole 4#usize (by decide) s h4)
-    rintro ⟨bs,_⟩ hb
-    simp only [uncurry_apply_pair, bind_ok, WP.spec_ok, Option.some.injEq]
-    rintro _ rfl
-    rw [Slice.from_val, ← hb]
-    have conv (a : Std.Array U8 4#usize) :
-        (core.num.U32.from_le_bytes a).bv.toLEBytes = a.val.map (·.bv) := by
-      change ((BitVec.fromLEBytes (a.val.map U8.bv)).cast (by simp : 8 * (a.val.map U8.bv).length = 32)).toLEBytes = _
-      rw [rind.vale.toLEBytes_cast, rind.vale.toLEBytes_fromLEBytes]
-    simp only [wordBytes, bvs, List.map_map, List.flatMap_map, Function.comp_def, List.map_flatMap, conv]
 
 /-- Key digits and accumulator invariant shared between calls to `blocks`. -/
 def Hash (p : Poly1305) (r : Limbs) (acc : Nat) : Prop :=
@@ -221,46 +179,23 @@ theorem stop_spec (p : Poly1305) (r : Limbs) (a a' : Nat) (h : Hash p r a)
   exact ⟨h.1,h.2.1,_,⟨b,c,d,e,f,rfl,rfl⟩,hh,hv⟩
 
 theorem encoded_spec (flag : U32) (msg : List (BitVec 8)) (p : Poly1305) (input : Slice ByteBlock) (r : Limbs) (a : Nat)
-    (h : Hash p r a) (hl : (input.val.flatMap (·.val)).length ≤ Usize.max)
+    (h : Hash p r a)
     (enc : Encoded flag (bvs (input.val.flatMap (·.val))) msg) :
     p.blocks input flag ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a msg) ⦄ := by
   unfold Poly1305.blocks
   apply WP.spec_bind (start_spec flag p r a h)
   intro st hs
-  simp only [core.slice.SliceArray.as_flattened, hl, ↓reduceDIte, bind_ok]
-  apply WP.spec_bind (aligned_spec _)
-  intro o ho
-  cases o with
-  | none =>
-    simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
-    apply WP.spec_bind (byte_loop input st r a flag msg hs h.2.1 (by
-      simpa [bvs, List.map_flatMap, Function.comp_def] using enc))
-    intro st' hs'
-    exact (WP.spec_ok _).2 ⟨rfl,rfl,stop_spec p _ _ _ h _ st' hs'⟩
-  | some words =>
-    have hw := ho words rfl
-    rw [Slice.from_val] at hw
-    have hl16 := flat_length (fun b : ByteBlock => bvs b.val) (n := 16) (by intro b; simp [bvs]) input.val
-    have len := congrArg List.length hw
-    rw [length_wordBytes] at len
-    have hf : bvs (input.val.flatMap (·.val)) = input.val.flatMap (fun b => bvs b.val) := by
-      simp [bvs, List.map_flatMap]
-    rw [hf,hl16] at len
-    have h4 : words.length % 4 = 0 := by unfold Slice.length; omega
-    apply WP.spec_bind (as_chunks_whole 4#usize (by decide) words h4)
-    rintro ⟨bs,_⟩ hb
-    simp only [uncurry_apply_pair, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
-    rw [← hw, ← hb] at enc
-    apply WP.spec_bind (word_loop bs st r a flag msg hs h.2.1 (by
-      simpa [wordBytes, List.map_flatMap, List.flatMap_assoc, Function.comp_def] using enc))
-    intro st' hs'
-    exact (WP.spec_ok _).2 ⟨rfl,rfl,stop_spec p _ _ _ h _ st' hs'⟩
+  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  apply WP.spec_bind (byte_loop input st r a flag msg hs h.2.1 (by
+    simpa [bvs, List.map_flatMap, Function.comp_def] using enc))
+  intro st' hs'
+  exact (WP.spec_ok _).2 ⟨rfl,rfl,stop_spec p _ _ _ h _ st' hs'⟩
 
 theorem blocks_spec (p : Poly1305) (input : Slice ByteBlock) (r : Limbs) (a : Nat)
-    (h : Hash p r a) (hl : (input.val.flatMap (·.val)).length ≤ Usize.max) :
+    (h : Hash p r a) :
     p.blocks input 16777216#u32 ⦃ out =>
       out.bw = p.bw ∧ out.s = p.s ∧ Hash out r (accumulate r.value a (bvs (input.val.flatMap (·.val)))) ⦄ :=
-  encoded_spec _ _ _ _ _ _ h hl (Or.inl ⟨rfl,rfl⟩)
+  encoded_spec _ _ _ _ _ _ h (Or.inl ⟨rfl,rfl⟩)
 
 end rind.mcu.poly

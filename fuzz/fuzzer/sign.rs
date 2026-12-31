@@ -74,7 +74,7 @@ enum Salt {
 fuzz_target!(|input: Input| match input {
     Input::Ed25519 { seed, message } => {
         let theirs = theirs::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
-        let ours = ed25519::KeyPair::from_seed(&seed).unwrap();
+        let ours = ed25519::KeyPair::from_seed(&seed);
         assert_eq!(ours.public_key().as_ref(), theirs.public_key().as_ref());
         assert_eq!(
             ours.public_key().as_ref(),

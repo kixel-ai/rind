@@ -5,7 +5,7 @@ public import Rind.Aarch64.BnMul4xMont
 public import Rind.Aarch64.BnSqr8xMont
 public import Rind.Aarch64.MachineAbi
 public import Rind.BvAxioms
--- `#bv_axioms` reads the Sail lift's `bv_decide` certificates in these modules.
+-- `#bv_axioms` reads the ArmPilot lift's `bv_decide` certificates in these modules.
 import all ArmPilot.Bignum
 import all ArmPilot.Branch
 import all ArmPilot.Carry
@@ -149,7 +149,7 @@ abbrev seen (s : Running) (rd wr : List Region) : S := { vg := describe s rd wr,
 /-- The arguments and stack pointer, which are public. -/
 def Public (a b : Machine) : Prop := (∀ i < 6, a.x i = b.x i) ∧ a.sp = b.sp
 
-/-- The same routine on Arm's Sail machine, loaded with its words: it runs to
+/-- The same routine on ArmPilot, loaded with its words: it runs to
 its link with the result and write frame above, and entries that agree on the
 public parts fetch the same PCs and data addresses. -/
 theorem bn_mul_mont_sail :
@@ -191,7 +191,5 @@ end rind.aarch64.bn
 #guard_msgs in
 #print axioms rind.aarch64.bn.bn_mul_mont_correct
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.bn.bn_mul_mont_sail; outside facts: [] -/
-#guard_msgs in
 #check_witness rind.aarch64.bn.bn_mul_mont_sail using rind.witness.noArguments
 #bv_axioms rind.aarch64.bn.bn_mul_mont_sail

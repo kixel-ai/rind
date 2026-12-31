@@ -260,9 +260,15 @@ impl IfmaCrt {
     )]
     fn precompute(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Option<Self> {
         let w = p.len();
-        let n = low::PosInt::<{ 2 * MAX_PRIME_WORDS }>::from_words(n).ok()?;
-        let p = low::PosInt::<MAX_PRIME_WORDS>::from_words(p).ok()?;
-        let q = low::PosInt::<MAX_PRIME_WORDS>::from_words(q).ok()?;
+        let Ok(n) = low::PosInt::<{ 2 * MAX_PRIME_WORDS }>::from_words(n) else {
+            return None;
+        };
+        let Ok(p) = low::PosInt::<MAX_PRIME_WORDS>::from_words(p) else {
+            return None;
+        };
+        let Ok(q) = low::PosInt::<MAX_PRIME_WORDS>::from_words(q) else {
+            return None;
+        };
         // The modulus `vg_rsa_private_precompute` takes: odd, and as many
         // words as `n_len` bytes make. It is public.
         if n.is_even() == 1 || n.as_words()[2 * w - 1] == 0 {

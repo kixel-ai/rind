@@ -101,19 +101,6 @@ theorem addSp_word (d : Reg) (imm : Nat) (h : imm < 4096) :
     simp [dispatch, ite_eq_iff, reg]
     bv_decide
 
-theorem addLsr_word (d n m : Reg) (sh : Fin 64) :
-    RindDecodes (.addLsr d n m sh) (.addReg (reg d) (reg n) (.ofNat 6 sh.val) (reg m) 1 0 0 1) := by
-  have := reg_lt d
-  have := reg_lt n
-  have := reg_lt m
-  simp only [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Nat.shiftLeft_eq, Option.some.injEq,
-    List.cons.injEq, and_true]
-  apply pack
-  · repeat' first | apply Nat.or_lt_two_pow | omega
-  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 6) sh.isLt]
-    simp [dispatch, ite_eq_iff, reg]
-    bv_decide
-
 theorem sp_words (t : Reg) (off : Nat) (h : off % 8 = 0 ∧ off / 8 < 4096) :
     Decodes (.ldrSp t off) (.ldr (reg t) 31 (.ofNat 12 (off / 8)) 1 3) ∧
     Decodes (.strSp t off) (.str (reg t) 31 (.ofNat 12 (off / 8)) 0 3) := by
