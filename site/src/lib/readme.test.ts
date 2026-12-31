@@ -1,5 +1,19 @@
 import { expect, test } from "bun:test";
+import { guarantees, readme as root } from "./landing";
+import { hrefs, section } from "./markdown";
 import { choose, meets, parse } from "./readme";
+import { routes } from "./routes";
+
+test("each proof property links to a page, not to one proof", () => {
+	const links = hrefs(guarantees);
+	expect(links.length).toBe(6);
+	for (const link of links) expect(link).not.toEndWith(".lean");
+});
+
+test("the README links every adapter's page", () => {
+	const links = hrefs(section(root, "Use Rind"));
+	for (const { slug } of routes) expect(links).toContain(`https://rind.kixel.me/from/${slug}`);
+});
 
 const head = `<h1 align="center">rind-x</h1>\n\n[![Latest release](https://img.shields.io/crates/v/rind-x)](https://crates.io/crates/rind-x)\n\n`;
 const readme = (dep: string, extra = "") =>
