@@ -447,9 +447,9 @@ The model departs from the Rust in these ways, and adds no axiom:
   their outputs to the translated constructor, including the four blocks
   AVX2 leaves untouched, and `decoded_powers_eq` relates the generated table
   accessor to `GhashModel`'s view.
-- In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
-  takes and returns the counter and accumulator as memory-order values and
-  `State` as a tuple; `add_to_counter` is `addToCounter` (reverse
+- In `VaesKernel::cipher`, the four `asm_call!`s are opaque functions of the
+  wrappers' own arguments. `update` picks one, makes its `State` from the
+  counter and accumulator as memory-order values, and reads both back; `add_to_counter` is `addToCounter` (reverse
   the bytes, `inc32`, reverse back); and `key.encrypt_block` is
   `aes_gcm.encrypt` over the key's round keys.
 -/
@@ -635,12 +635,23 @@ def low.x86_64.aes_gcm._cipher_avx512 (ENC : Bool) (key : low.x86_64.aes.HwKey)
 
 /-! The VAES wrapper and its assembly boundary. -/
 
-/-- The four naked calls selected by width and direction. Both counter and
-accumulator are passed in memory byte order. The results include the counter
+/-- The naked call that `VaesKernel::cipher` selects by width and direction. Both
+counter and accumulator are in memory byte order. The results are the counter
 read back from the same state, the new accumulator, and the in-place data. -/
-opaque _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.update
+def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.update
     (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
-    (counter xi : BitVec 128) (bulk : List U8) : Result (BitVec 128 × BitVec 128 × List U8)
+    (counter xi : BitVec 128) (bulk : List U8) : Result (BitVec 128 × BitVec 128 × List U8) :=
+  if h : bulk.length ≤ Usize.max then do
+    let state : low.x86_64.aes_gcm_vaes.State := Std.Array.make 2#usize [storeBytes counter, storeBytes xi]
+    let call : Slice U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State → low.x86_64.aes_gcm_vaes.Htable →
+        Result (Slice U8 × low.x86_64.aes_gcm_vaes.State) := match kernel.width, ENC with
+      | .Avx2 _, true => low.x86_64.aes_gcm_vaes.update_enc_avx2
+      | .Avx2 _, false => low.x86_64.aes_gcm_vaes.update_dec_avx2
+      | .Avx512 _, true => low.x86_64.aes_gcm_vaes.update_enc_avx512
+      | .Avx512 _, false => low.x86_64.aes_gcm_vaes.update_dec_avx512
+    let (out, state) ← call (.from bulk h) key state kernel.htable
+    ok (loadBytes state.val[0]!.val, loadBytes state.val[1]!.val, out.val)
+  else fail .panic
 
 /-- The first twelve bytes are unchanged and `n` is added modulo 2³² to the
 last four bytes, interpreted as a big-endian word. The Rust cast to `u32`
@@ -661,7 +672,7 @@ def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.bulkLen (kernel : low.
   | .Avx2 _ => 16 * (len / 16)
   | .Avx512 _ => len
 
-/-- `VaesKernel::cipher`, leaving only the naked update opaque. -/
+/-- `VaesKernel::cipher`, leaving only the naked calls opaque. -/
 def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.cipher
     (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
     (y0 : Std.Array U8 16#usize) (ghash : low.x86_64.ghash.Ghash) (inout : Slice U8) :

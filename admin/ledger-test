@@ -317,12 +317,15 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
-    def test_vg_leakage_axiom(self):
-        files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
-                 ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
-        render = self.rendering(lean_files=lambda: files, GROUPS=[g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")])
-        with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
-            render()
+    def test_vg_axioms(self):
+        """Neither a VG bridge nor a leakage contract may assume anything: the family's ABI rule is the one axiom."""
+        for path in ("VgAesCtr.lean", "Generated/VgAesCtr.lean", "Generated/VgAesCtrLinked.lean", "VgAesCtrCt.lean",
+                     "VaesUpdate.lean"):
+            files = [(f"proofs/Rind/X86_64/{path}", "axiom extra : True")]
+            groups = [group for group in LEDGER["GROUPS"] if re.fullmatch(group[0], f"X86_64/{path}")]
+            render = self.rendering(lean_files=lambda files=files: files, GROUPS=groups)
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*" + re.escape(path)):
+                render()
 
     def test_chacha_abi_docs(self):
         for target, prefix in LEDGER["ABI"].items():

@@ -222,11 +222,11 @@ the stack pointer.
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak, AVX2 RSA
   products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305, SSSE3 and AVX SHA-256,
-  VPAES, VAES key setup and VAES CBC,
+  VPAES, VAES key setup, VAES CBC and the VAES AES-GCM updates,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
+  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
   mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with

@@ -894,6 +894,37 @@ class CallDescTests(unittest.TestCase):
             ("gcm_init_vpclmulqdq_avx512(htable, h)", "gcm_init_vpclmulqdq_avx2(htable, h)"),
         ])
 
+    def test_vaes_update(self):
+        """BoringSSL's VAES update kernels over the key that `HwKey` points to and a newtype of bytes."""
+        check = self.sysv("VaesUpdate", ("aes_gcm_vaes", "aes"))
+        call = ("aes_gcm_enc_update_vaes_avx2(\n            inout.as_mut_ptr(), key.key_len(), inout.len(), "
+                "key.as_aes_key(), state, htable,")
+        check("aes_gcm_vaes", "vaesUpdateEncAvx2", refused=[
+            ("unsafe fn update_enc_avx2(", "fn update_enc_avx2("),
+            (call, call.replace("_enc_", "_dec_")),
+            (call, call.replace("state, htable", "htable, state")),
+            (call, call.replace("key.as_aes_key()", "key.as_aes_key().add(16)")),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &mut State",
+             "update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &State"),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey,", "update_enc_avx2(inout: &[u8], key: &HwKey,"),
+            ("#[repr(C)]\nstruct State(", "struct State("),
+            ("#[repr(C)]\nstruct State(", "#[repr(C, align(64))]\nstruct State("),
+            ("struct State([[u8; 16]; 2]);", "struct State([[u64; 2]; 2]);"),
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(", "#[repr(C)]\n#[derive(Clone)]\nstruct Htable("),
+            ("use super::aes::HwKey;\n", ""),
+        ], changed=[
+            ("struct State([[u8; 16]; 2]);", "struct State([[u8; 16]; 3]);", "(state : Std.Array (Std.Array U8 16#usize) 3#usize)"),
+            (call, call.replace("key.key_len(), inout.len()", "inout.len(), inout.len()"), "(.rsi, .imm (BitVec.ofNat 64 inout.length))"),
+        ])
+        points = ("AES-GCM kernels.\n    pub(crate) fn as_aes_key(&self) -> *const u8 {\n        match self {\n"
+                  "            Self::Aes128(a128) => (a128 as *const AesKey128).cast(),")
+        check("aes", "vaesUpdateEncAvx2", refused=[
+            # `HwDecKey` has the same helper, so name this one's comment too.
+            (points, points.replace("(a128 as *const AesKey128).cast()", "a128.round_keys[1].as_ptr()")),
+            ("Self::Aes192(_) => 24,", "Self::Aes192(_) => 16,"),
+            ("enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey192),", "enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey256),"),
+        ])
+
     def test_vaes_cbc(self):
         """VAES CBC decryption over cross-module key records, prefix pointer casts, and unobservable scratch."""
         check = self.sysv("VaesCbc", ("aes_cbc", "aes", "curve25519_ifma"))

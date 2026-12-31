@@ -1,6 +1,7 @@
 module
 -- These pins need VG's audits, so they are apart from the other boundaries,
 -- which the weekly independent kernel still checks.
+import all Rind.X86_64.Abi.VgAesCtr
 import all Rind.X86_64.Abi.VgChaCha20
 import all Rind.X86_64.Abi.VgChaCha20Poly1305
 import all Rind.X86_64.Abi.VgCurve25519
@@ -12,6 +13,7 @@ import all Rind.X86_64.Abi.VgPoly1305
 import all Rind.X86_64.Abi.VgRsa
 import Rind.X86_64.Boundary
 import Rind.X86_64.SysVProof
+import all Rind.X86_64.VgAesCtrCt
 import all Rind.X86_64.VgChaCha20Ct
 import all Rind.X86_64.VgChaCha20Poly1305Ct
 import all Rind.X86_64.VgCurve25519Ct
@@ -28,6 +30,8 @@ variable {α : Type} {c : abi.Call VG.X86_64.isa α}
 private theorem possible (h : (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r) : abi.Possible c :=
   h.imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
+theorem vgaesctr_possible : VgAesCtrLinked c → abi.Possible c := by
+  rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vgchacha20_possible : VgChaCha20Linked c → abi.Possible c := by
   rintro ⟨⟩ <;> exact possible sysv.vg_possible
 theorem vgchacha20poly1305_possible : VgChaCha20Poly1305Linked c → abi.Possible c := by
@@ -51,6 +55,8 @@ theorem vgrsa_possible : VgRsaLinked c → abi.Possible c := by
 namespace vgTiming
 open VG rind.leakage
 
+theorem aesCtr : ConstantTime X86_64.isa (aesContract X86_64.abi 8).pre
+    (aesContract X86_64.abi 8).pub vg_aes_ctr_vaes_code := vg_aes_ctr_vaes_ct
 theorem chacha20Init : ConstantTime X86_64.isa (chacha20InitContract X86_64.abi 0).pre
     (chacha20InitContract X86_64.abi 0).pub chacha20_init_code := vg_chacha20_init_ct
 theorem chacha20ApplyAvx2 : ConstantTime X86_64.isa (chacha20ApplyContract X86_64.abi 24).pre
@@ -122,6 +128,8 @@ theorem rsaPrecompute : ConstantTime X86_64.isa (rsaPublicPrecomputeInputs X86_6
 end vgTiming
 end rind.x86_64
 
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgaesctr using rind.x86_64.vgaesctr_possible
+  timed [rind.x86_64.vgTiming.aesCtr]
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20 using rind.x86_64.vgchacha20_possible
   timed [rind.x86_64.vgTiming.chacha20Init, rind.x86_64.vgTiming.chacha20ApplyAvx2, rind.x86_64.vgTiming.chacha20ApplyAvx512]
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305 using rind.x86_64.vgchacha20poly1305_possible
