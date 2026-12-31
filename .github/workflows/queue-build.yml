@@ -265,3 +265,101 @@ jobs:
           QUEST_GATE_PRIORITY: 1
         if: steps.select.outputs.has_tasks == 'true'
         run: nix develop --command quest gate just ci "$BASE"
+
+  # The Lean proofs a candidate reaches, and the verdicts it can change, so a
+  # broken proof, a stale quote or a wider trust base fails before it lands
+  # rather than in the nightly run. sh/queue-prove.sh picks the check: none, in
+  # seconds; `just prove lean --changed`; or, for a change to the Lean toolchain
+  # or a package under every proof, evidence that prove.yml replayed it all on
+  # the PR's head. main's nightly run checks what `--changed` leaves.
+  prove-changed:
+    name: Prove changed
+    # The same guards as `Build`. The runner group admits this workflow, and
+    # only azure-x64 serves it. `public-async` admits prove.yml instead, and
+    # keeps a slot for as long as six hours.
+    if: >-
+      github.repository == 'kixel-ai/rind' &&
+      github.event_name == 'push' && !github.event.deleted &&
+      github.ref == 'refs/heads/quest-queue/main/candidate'
+    runs-on: [self-hosted, public]
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # To find the run that replayed a toolchain bump's proofs.
+      actions: read
+      # As in `Build`, for the remote task cache.
+      id-token: write
+    steps:
+      - name: Require main's queue
+        env:
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [[ "$WORKFLOW" != 'Queue' ]]; then
+            echo "::error::queue-build.yml requires caller workflow Queue, got '$WORKFLOW'." >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != 'push' || "$GITHUB_REF" != 'refs/heads/quest-queue/main/candidate' ]]; then
+            echo "::error::Expected push to exact candidate ref refs/heads/quest-queue/main/candidate, got event '$GITHUB_EVENT_NAME' ref '$GITHUB_REF'." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve diff base
+        run: |
+          base=$(git merge-base refs/remotes/origin/main HEAD)
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
+          echo "BASE=$base" >> "$GITHUB_ENV"
+      # In the default shell, which `Build` enters too, since the runner has no
+      # Python of its own. The `prove` shell waits until a proof needs it.
+      - name: Select affected proofs
+        id: select
+        run: nix develop --command sh/queue-prove.sh select "$BASE"
+      - name: Require a full replay's evidence
+        if: steps.select.outputs.check == 'replay'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: sh/queue-prove.sh evidence "$BASE"
+      # The runner's home keeps the toolchain and both Lake caches between jobs.
+      # This adds what other hosts built since and evicts past the sync's
+      # budget, which Lake never does. It only reads the shared cache: no job
+      # holds the token to write it. A pull it cuts short resumes next time.
+      - name: Sync the Lake artifact cache
+        if: steps.select.outputs.check == 'scoped'
+        run: |
+          mkdir -p "$HOME/.lake"
+          cat >"$HOME/.lake/config.toml" <<'EOF'
+          [[cache.service]]
+          name = "kixel"
+          kind = "s3"
+          artifactEndpoint = "https://artifacts.kixel.quest/lake/a"
+          revisionEndpoint = "https://artifacts.kixel.quest/lake/r"
+          EOF
+          ELAN_TOOLCHAIN=$(<proofs/lean-toolchain) nix develop .#prove --command lean --version
+          status=0
+          timeout --foreground 5m nix run .#lake-cache-sync || status=$?
+          case $status in
+            0) ;;
+            124) echo "::notice::The Lake cache sync stopped at its five minutes; Lake builds what is missing." ;;
+            *) exit "$status" ;;
+          esac
+      # The replay verdicts of main's last passing nightly run, which each name a
+      # hash of every compiled module they cover. Only main saves them, and the
+      # checkout above dropped any an earlier candidate left, so none can vouch
+      # for a module a candidate built.
+      - name: Restore main's replay verdicts
+        if: steps.select.outputs.check == 'scoped'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/prove/keys
+          key: lean-queue-${{ github.run_id }}
+          restore-keys: lean-
+      - name: Check the affected proofs
+        if: steps.select.outputs.check == 'scoped'
+        env:
+          # Read-only translations, as in prove.yml's `push` mode.
+          ARTIFACT_CACHE_URL: https://artifacts.kixel.quest
+          QUEST_GATE_PRIORITY: 1
+        run: nix develop --command just prove --verdict-dir .tmp/prove/keys/lean.d lean --changed "$BASE"

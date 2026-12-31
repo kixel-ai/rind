@@ -12,6 +12,7 @@ task() {
             run bash sh/test-mbx-toolchain.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_queue_prove.py
             run python3 sh/test_fixture_git.py
             run python3 sh/test_dispatch_guard.py
             ;;

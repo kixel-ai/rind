@@ -362,7 +362,7 @@ tiers, the portable backend, SDE, QEMU, 32-bit ARM, and the LTO and size
 profiles. The 32-bit Windows build runs weekly
 and at release. Both 64-bit Windows targets and macOS run nightly.
 
-Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. A `prove` dispatch naming `lean` off `main` is refused because PRs use `just prove lean --changed` locally. An off-`main` `-f all=true` Lean run restores read-only verdicts and Lake artifacts from `main`, while main and scheduled runs keep their uncached soundness policies. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. A `prove` dispatch naming `lean` off `main` is refused because PRs use `just prove lean --changed` locally. An off-`main` `-f all=true` Lean run restores read-only verdicts and Lake artifacts from `main`, while main and scheduled runs keep their uncached soundness policies. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. A `prove` run gates no merge: a failure on main alerts, and a release waits for it (see [Releases](#releases)). The [merge queue](#merge-queue) checks the Lean proofs each candidate affects itself. One quick check gates merges too: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
 On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc job and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
 
@@ -401,8 +401,20 @@ These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` call
 
 Two proof-side tasks gate merges when their paths change. `vartime` looks for variable-time instructions in rind's release builds. `prove-bytes`, which the queue runs on aarch64 alone, compares imported assembly with its proofs' code on Linux and Apple, and the generated Lean axioms with their HOL Light theorems. It takes two minutes with the theorems' statements cached. The queue starts from those main's last nightly saved and prints any a candidate changes, some 23 minutes for all of them. `just ci` fails instead when this host has not cached them: run `just prove-bytes` once, which does.
 
+The queue also runs `just prove lean --changed` on the Lean proofs a candidate affects (the `Prove changed` job). A broken proof, a stale quote, or a verdict that differs from `benchmarks/lean-proofs` fails that job, which reports without blocking the landing until `main`'s ruleset requires `Queue build / Prove changed`. A diff that reaches no proof skips it in seconds. `sh/queue-prove.sh select <base>` prints which check a diff gets.
+
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
+
+### Lean toolchain and Mathlib bumps
+
+`--changed` refuses a change to `proofs/lean-toolchain`, or to a package other than Kraken in `proofs/lake-manifest.json`, since every proof depends on them. The queue has no time to replay everything, so it asks for a full replay that already passed on the PR's head:
+
+1. Merge `main` into the PR, so its pins are the ones the candidate will have.
+2. Have a writer run `gh workflow run prove.yml --ref <branch> -f all=true` on that head. A fork's head needs a branch in this repository, which a writer pushes once they have reviewed the code. The run uses GitHub-hosted runners, since the self-hosted ones take no branch dispatch.
+3. Once the whole run passes, its `lean` job included, queue the same head. A later push needs another run.
+
+The queue accepts only a dispatched run on the head of the PR that last changed those files, and only while both files match the candidate's. It does not replay what `main` gained since the PR last merged it: the nightly run does.
 
 # AI
 
