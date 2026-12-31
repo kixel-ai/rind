@@ -673,11 +673,11 @@ including the proof and test inputs that differ from the shipped code.
   it lacks a feature, under Intel SDE or qemu-aarch64, but for `jmp`/`b`, static addresses, and a
   lone `ret`, which its bytes check covers, and checks that rind's copies are VG's text. rind
   vendors VG's Lean proofs and checks them through Lean's kernel and compiled axiom audit.
-  `admin/prove lean` generates the FFI axioms from checked contracts and pins the Rust calls. The
-  [spec bridges](proofs/README.md) connect them to rind's algorithms. A mark also requires coverage
-  of the Rust wrapper. [`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems
-  and proves rind's Rust around the routines at every length they run. Both earn a ?. It uses those
-  of its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
+  `admin/prove lean` generates the bridges from checked contracts and pins the Rust calls. The [spec
+  bridges](proofs/README.md) connect them to rind's algorithms. A mark also requires coverage of the
+  Rust wrapper. [`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems and
+  proves rind's Rust around the routines at every length they run. Both earn a ?. It uses those of
+  its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
   them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest and public key
   key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA routines and proves
   verification, key loading, SHA-2 signing and OAEP around them. On CPUs with BMI2 and ADX,

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.AesModesLow
+public import Rind.X86_64.AesModesBlocks
 public import Rind.X86_64.AesGcmClmul
 import Rind.AesKw
 @[expose] public section
