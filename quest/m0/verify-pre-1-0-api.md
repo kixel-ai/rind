@@ -21,7 +21,7 @@ Closing verification once all required quests and waiting PRs land:
 
 ## Waiting
 
-- kixel-ai/rind: [PR #3152](https://github.com/kixel-ai/rind/pull/3152) ([monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)), [PR #3171](https://github.com/kixel-ai/rind/pull/3171) ([rsa-key-floors-and-oid-separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md)), and [PR #3238](https://github.com/kixel-ai/rind/pull/3238) ([monomorphic-agreement](/quest/m4/api-cleanup/monomorphic-agreement.md)) land on `main` (their quests remain at their claimed `m1`/`m4` paths while those PRs are open). Check: `test ! -e quest/m1/foundations/monomorphic-digest.md && test ! -e quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md && test ! -e quest/m4/api-cleanup/monomorphic-agreement.md`.
+- kixel-ai/rind: [PR #3152](https://github.com/kixel-ai/rind/pull/3152) ([monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)), [PR #3171](https://github.com/kixel-ai/rind/pull/3171) ([rsa-key-floors-and-oid-separation](/quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md)), and [PR #3238](https://github.com/kixel-ai/rind/pull/3238) (monomorphic-agreement) land on `main` (their quests remain at their claimed `m1`/`m4` paths while those PRs are open). Check: `test ! -e quest/m1/foundations/monomorphic-digest.md && test ! -e quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md && test ! -e quest/m4/api-cleanup/monomorphic-agreement.md`.
 
 ## Required
 
