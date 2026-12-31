@@ -360,13 +360,16 @@ pub struct Suite {
 }
 
 /// A recipient's private key, wiped on drop.
+//
+// Its drop frees the boxed keys and wipes the rest, so the halves' own drops
+// would only match on their zeroed tags again; `ManuallyDrop` skips them.
 pub struct PrivateKey {
-    key: Decap,
-    public: PublicKey,
+    key: ManuallyDrop<Decap>,
+    public: ManuallyDrop<PublicKey>,
 }
 
 // `repr(u8)` puts `Dh` at tag zero, and an agreement key is valid all zero,
-// so all-bits-zero is a valid value, which `PrivateKey`'s drop leaves. A
+// so all-bits-zero is a valid value, which `low::zeroise_value` requires. A
 // post-quantum key is boxed, so a DHKEM's key stays small, and wipes itself
 // when freed.
 #[expect(
@@ -654,7 +657,7 @@ impl PrivateKey {
     /// revision serialize them.
     pub fn to_bytes(&self) -> PrivateKeyBytes {
         let _entry = low::Entry::new_secret();
-        match &self.key {
+        match &*self.key {
             Decap::Dh(key, _) => on_curve!(DhPrivate, key, |key| PrivateKeyBytes::new(
                 key.to_scalar().as_ref()
             )),
@@ -680,13 +683,16 @@ impl PrivateKey {
             kem: low::ZeroableRef::new(kem),
             key: key_bytes,
         };
-        Self { key, public }
+        Self {
+            key: ManuallyDrop::new(key),
+            public: ManuallyDrop::new(public),
+        }
     }
 
     /// `Decap` (RFC 9180 section 4.1): the shared secret `enc` encapsulates.
     fn decapsulate(&self, enc: &[u8]) -> Result<SharedSecret, Error> {
         let kem = self.kem();
-        match &self.key {
+        match &*self.key {
             Decap::Dh(key, dh) => {
                 on_curve!(DhPrivate, key, |key| decapsulate_dh(
                     kem,
@@ -748,8 +754,7 @@ low::zeroable!(unsafe impl Zeroable for PrivateKey);
 impl Drop for PrivateKey {
     fn drop(&mut self) {
         // A boxed post-quantum key wipes itself as it is freed. The KEM is not
-        // secret, but a key type wipes its whole value, leaving the zero `Dh`
-        // variant, whose drop wipes it again.
+        // secret, but a key type wipes its whole value.
         self.key.free();
         self.public.key.free();
         low::zeroise_value(self);
@@ -1781,7 +1786,7 @@ mod tests {
     /// `$public` and `$private`, two keys of one DHKEM, hold.
     macro_rules! dh_keys {
         ($public:expr, $private:expr, |$peer:ident, $key:ident| $body:expr) => {
-            match (&$public.key, &$private.key) {
+            match (&$public.key, &*$private.key) {
                 (Encap::Dh(peer, _), Decap::Dh(key, _)) => match (peer, key) {
                     (DhPublic::X25519($peer), DhPrivate::X25519($key)) => $body,
                     (DhPublic::P256($peer), DhPrivate::P256($key)) => $body,

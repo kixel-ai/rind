@@ -400,9 +400,6 @@ rind.aarch64.setup.first_open
 rind.aarch64.setup.first_seal
 rind.aarch64.setup.mlkem_bad_length
 rind.aarch64.setup.mlkem_seed
-rind.aarch64.setup.p256_parse
-rind.aarch64.setup.p384_parse
-rind.aarch64.setup.p521_parse
 rind.aarch64.setup.pq_ciphertext
 rind.aarch64.setup.pq_decap_result
 rind.aarch64.setup.pq_encap_result
@@ -414,7 +411,6 @@ rind.aarch64.setup.recipient_parse
 rind.aarch64.setup.recipient_result
 rind.aarch64.setup.scalar_bytes
 rind.aarch64.setup.sender_result
-rind.aarch64.setup.x25519_parse
 rind.aarch64.setup.xwing_bad_length
 rind.aarch64.setup.xwing_seed
 rind.aarch64.sha512_compress_blocks_closed
@@ -1170,9 +1166,6 @@ rind.x86_64.setup.first_open
 rind.x86_64.setup.first_seal
 rind.x86_64.setup.mlkem_bad_length
 rind.x86_64.setup.mlkem_seed
-rind.x86_64.setup.p256_parse
-rind.x86_64.setup.p384_parse
-rind.x86_64.setup.p521_parse
 rind.x86_64.setup.pq_ciphertext
 rind.x86_64.setup.pq_decap_result
 rind.x86_64.setup.pq_encap_result
@@ -1184,7 +1177,6 @@ rind.x86_64.setup.recipient_parse
 rind.x86_64.setup.recipient_result
 rind.x86_64.setup.scalar_bytes
 rind.x86_64.setup.sender_result
-rind.x86_64.setup.x25519_parse
 rind.x86_64.setup.xwing_bad_length
 rind.x86_64.setup.xwing_seed
 rind.x86_64.sha1_hash

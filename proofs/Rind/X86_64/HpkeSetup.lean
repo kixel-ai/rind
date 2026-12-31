@@ -161,8 +161,8 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
     obtain ⟨e, he⟩ := hr.1
     unfold high.hpke.Recipient.new
     simp only [he, bind_ok]
-    simp [high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
+    simp [high.hpke.PrivateKey.kem, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+      high.hpke.PublicKey.impl.kem, high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
     simp [henc]
     apply WP.spec_bind hk
     rintro _ ⟨sh, rfl, hs⟩
@@ -174,8 +174,8 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
     obtain ⟨e, he⟩ := hr.1
     unfold high.hpke.Exporter.recipient
     simp only [he, bind_ok]
-    simp [high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
+    simp [high.hpke.PrivateKey.kem, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+      high.hpke.PublicKey.impl.kem, high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hkem]
     simp [henc]
     apply WP.spec_bind hk
     rintro _ ⟨sh, rfl, hs⟩
@@ -185,15 +185,15 @@ theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : hi
   · intro aead e hk
     obtain ⟨_, he⟩ := he
     simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem, henc, hk,
-      high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
+      high.hpke.PrivateKey.kem, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+      high.hpke.PublicKey.impl.kem, high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · intro aead hd
     obtain ⟨_, he⟩ := he
     simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem, henc,
-      high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
+      high.hpke.PrivateKey.kem, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+      high.hpke.PublicKey.impl.kem, high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get,
       divergent hd, WP.dspec_div]
 
 /-- A typed encapsulation for another KEM is rejected before decapsulation. -/
@@ -208,8 +208,8 @@ theorem recipient_mismatch (he : ∃ e, low.entry.Entry.new_secret = ok e)
     intro h
     exact hkem (UScalar.eq_of_val_eq h)
   simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hkem',
-    high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
+    high.hpke.PrivateKey.kem, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+    high.hpke.PublicKey.impl.kem, high.hpke.EncapsulatedKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
 
 theorem recipient_new (hr : RunsHmac suite.kdf.hkdf)
     (ha : HpkeAead suite.aead.cipher holds) (hi : info.length ≤ 2 ^ 56)
@@ -387,7 +387,8 @@ theorem dh_pair (hg : OnGroup g D hold pub) (d : high.hpke.DhKem) (k : high.agre
         high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref sk.public =
           high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref D.agreementAlgorithmInst k.public ⦄ := by
   rw [hg.pair]
-  simp only [bind_ok, low.generic.zeroise.ZeroableRef.new, high.hpke.PrivateKey.new, Std.uncurry_apply_pair,
+  simp only [bind_ok, low.generic.zeroise.ZeroableRef.new, high.hpke.PrivateKey.new,
+    core.mem.manually_drop.ManuallyDrop.new, Std.uncurry_apply_pair,
     WP.spec_ok, true_and]
   cases hg <;> rfl
 
@@ -443,8 +444,9 @@ private theorem OnGroup.decapsulate (hg : OnGroup g D hold pub) (d : high.hpke.D
     (k : high.agreement.PrivateKey C Sk Pk Sh Sc) (pk : high.hpke.PublicKey) :
     high.hpke.PrivateKey.decapsulate ⟨.Dh (hold k) d, pk⟩ wire =
       high.hpke.decapsulate_dh D.agreementAlgorithmInst pk.kem d k wire := by
-  cases hg <;> simp [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get]
+  cases hg <;> simp [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+    high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
 
 private theorem OnGroup.encapsulate (hg : OnGroup g D hold pub) (d : high.hpke.DhKem)
     (peer : high.agreement.PublicKey C Sk Pk Sh Sc) :
@@ -586,8 +588,9 @@ theorem pq_encap_dispatch (h : PublicHandle A ek sender) :
 /-- A post-quantum key's decapsulation is its KEM's. -/
 theorem pq_decap_dispatch (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire = high.hpke.decapsulate A pub.kem dk wire := by
-  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get, bind_ok]
+  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
+    high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get, bind_ok]
   cases h <;> exact unboxed _ _
 
 theorem pq_ciphertext (kem : high.hpke.Kem) (b : Slice U8) :
@@ -710,7 +713,8 @@ theorem pq_seed (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : PrivateHand
       ∃ seed, r = some seed ∧ high.kem.Seed.Insts.CoreConvertAsRefSliceU8.as_ref A seed ⦃ out => out = b ⦄ ⦄) :
     high.hpke.PrivateKey.to_bytes ⟨recipient, pub⟩ ⦃ out => Encodes (· = b.val) out ⦄ := by
   obtain ⟨_, he⟩ := he
-  simp only [high.hpke.PrivateKey.to_bytes, he, bind_ok]
+  simp only [high.hpke.PrivateKey.to_bytes, he,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, bind_ok]
   suffices high.hpke.serialize A dk ⦃ out => Encodes (· = b.val) out ⦄ by
     cases h <;> (refine (congrArg (WP.spec · _) (unboxed _ _)).mpr ?_; exact this)
   unfold high.hpke.serialize
@@ -806,6 +810,7 @@ private theorem OnGroup.to_bytes (hg : OnGroup g D hold pub) (d : high.hpke.DhKe
       let s ← high.agreement.PrivateKey.to_scalar D.agreementAlgorithmInst k
       let b ← high.agreement.Scalar.Insts.CoreConvertAsRefSliceU8.as_ref D.agreementAlgorithmInst s
       high.hpke.PrivateKeyBytes.new b) := by
+  simp only [high.hpke.PrivateKey.to_bytes, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, bind_ok]
   cases hg <;> rfl
 
 theorem dh_private (hg : OnGroup g D hold pub) (he : ∃ e, low.entry.Entry.new_secret = ok e)

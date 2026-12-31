@@ -39,13 +39,18 @@ def entries : List Entry :=
     "pbkdf2_secret", "quic_header_protection_key_aes_128_gcm", "quic_header_protection_key_aes_256_gcm",
     "quic_header_protection_key_chacha20_poly1305", "rsa_decrypting_key", "rsa_key_pair", "rsa_plaintext",
     "aead_nonce_counter", "aead_randomized_nonce_key", "aead_sealer_aes_128_gcm", "aead_sealer_aes_192_gcm",
-    "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20",
+    "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek",
+    "agreement_private_key_ecdh_p256", "agreement_private_key_ecdh_p384", "agreement_private_key_ecdh_p521",
+    "agreement_private_key_x25519", "agreement_scalar_ecdh_p256", "agreement_scalar_ecdh_p384",
+    "agreement_scalar_ecdh_p521", "agreement_scalar_x25519", "agreement_shared_secret_ecdh_p256",
+    "agreement_shared_secret_ecdh_p384", "agreement_shared_secret_ecdh_p521", "agreement_shared_secret_x25519",
+    "chacha20",
     "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
     "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
     "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024",
     "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
     "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
-    "private", "sec1", "secret",
+    "sec1",
     "aead_key_aes_128_gcm", "aead_key_aes_192_gcm", "aead_key_aes_256_gcm", "aead_key_chacha20_poly1305",
     "gcm_key_aes_128_gcm", "gcm_key_aes_192_gcm", "gcm_key_aes_256_gcm", "hpke_recipient", "hpke_sender", "pkcs8",
     "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
@@ -74,7 +79,7 @@ def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 424 ·.reverse) &&
+  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 688 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e)) 20000 { loc := .fn hpkeKeyDrop 0 }).any (found (hpkePaths Rind.Drop.x86_64 d e))
 
 end Rind.Drop.X86_64

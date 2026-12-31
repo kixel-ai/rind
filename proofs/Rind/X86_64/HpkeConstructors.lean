@@ -236,6 +236,7 @@ private theorem finish (kem : high.hpke.Kem) {m : Fallible Pair}
   | Ok p =>
     rcases p with ⟨sk, pk⟩
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PrivateKey.new,
+      core.mem.manually_drop.ManuallyDrop.new,
       low.generic.zeroise.ZeroableRef.new, Std.uncurry_apply_pair, WP.spec_ok]
     exact ⟨_, hx, rfl⟩
 
@@ -472,6 +473,7 @@ theorem derive_pq (he : ∃ e, low.entry.Entry.new_secret = ok e) (h3 : RunsSha3
     ite_eq_right (not_lt.mpr hl), show (Array.repeat kem.private_len 0#u8).to_slice = out from rfl, hs,
     liftKey]
   cases x <;> simp only [hx, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, high.hpke.PrivateKey.new,
+    core.mem.manually_drop.ManuallyDrop.new,
     Std.uncurry_apply_pair, low.generic.zeroise.ZeroableRef.new,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨seed, hlen.trans ho, hv, _, hp, rfl⟩
@@ -880,7 +882,7 @@ theorem Random.generated (rng : Random d G) {r} (hr : G r) :
     | Ok _ =>
       obtain ⟨k, rfl, hk⟩ := hr
       exact .inr ⟨_, _, _, _, rfl, .x hc hk⟩
-  | p256 _ r out _ =>
+  | p256 hv r out _ =>
     obtain ⟨x, hr, rfl⟩ := hr
     unfold p256Keygen at hr
     split at hr
@@ -1195,7 +1197,7 @@ theorem load_dh (he : ∃ e, low.entry.Entry.new_secret = ok e) (hg : OnGroup g 
   obtain ⟨x, hx, hp⟩ := returned load
   obtain ⟨e, he⟩ := he
   cases x <;> simp only [high.hpke.PrivateKey.from_bytes, he, bind_ok, load_dispatch,
-    ht, dh, hg.load d hd, hx, boxed, Std.uncurry_apply_pair,
+    ht, dh, hg.load d hd, hx, boxed, Std.uncurry_apply_pair, core.mem.manually_drop.ManuallyDrop.new,
     high.hpke.PrivateKey.new, low.generic.zeroise.ZeroableRef.new,
     core.result.Result.Insts.CoreOpsTry.branch, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨_, hp, rfl⟩
@@ -1254,6 +1256,7 @@ theorem load_pq_result (he : ∃ e, low.entry.Entry.new_secret = ok e)
     obtain ⟨e, he⟩ := he
     cases x <;> simp only [high.hpke.PrivateKey.from_bytes, he, bind_ok, load_dispatch,
       ht, pq, liftKey, hx, Std.uncurry_apply_pair, high.hpke.PrivateKey.new, low.generic.zeroise.ZeroableRef.new,
+      core.mem.manually_drop.ManuallyDrop.new,
       core.result.Result.Insts.CoreOpsTry.branch, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨_, hp, rfl⟩
   · intro hd

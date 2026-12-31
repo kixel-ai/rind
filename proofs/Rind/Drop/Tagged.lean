@@ -49,19 +49,19 @@ structure Boxed where
   off : Nat
 
 /-- The boxes an HPKE private key holds under its tags: `d` of the half that
-decapsulates, at the start, and `e` of the one that encapsulates, 248 bytes in.
+decapsulates, at the start, and `e` of the one that encapsulates, 376 bytes in.
 Zero is a Diffie-Hellman key, which is in no box. -/
 def hpkeBoxes (d e : Nat) : List Boxed :=
-  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 248, e)].filterMap fun (role, half, tag) =>
+  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 376, e)].filterMap fun (role, half, tag) =>
     (["", "ml_kem512", "ml_kem768", "ml_kem1024", "xwing"][tag]?).bind fun kem =>
       if kem = "" then none else some ⟨role ++ kem, half + 8⟩
 
 /-- An HPKE private key under those tags, where `table` are the blocks of each
 certificate's value. -/
 def hpkeShape (table : String → List Block) (d e : Nat) : Shape where
-  size := 424
+  size := 688
   blocks := (hpkeBoxes d e).flatMap fun k => (table k.name).map (Block.at k.off)
-  tags := [(0, .ofNat 8 d), (248, .ofNat 8 e)]
+  tags := [(0, .ofNat 8 d), (376, .ofNat 8 e)]
 
 /-- A path with each box's own paths in its place. -/
 def expand (box : Nat → List (List Effect)) : List Effect → List (List Effect)
@@ -77,10 +77,9 @@ def hpkePaths (certs : List Glue) (d e : Nat) : List (List Effect) :=
   let boxes := List.filterMap fun | .box off => some off | _ => none
   ((paths "hpke_private_key").filter (boxes · == held.map (·.1))).flatMap (expand fun off => (held.lookup off).getD [])
 
-/-- Effects given latest first end in a wipe of the whole value and, as the
-drop of a wiped field does, of a part of it. -/
+/-- Effects given latest first end in a wipe of the whole value. -/
 def wipesLast (size : Nat) : List Effect → Bool
-  | .wipe [] o (.const n) :: .wipe [] 0 (.const k) :: es => (k = size ∧ o + n ≤ size) && es.all (selfBounded size)
+  | .wipe [] 0 (.const k) :: es => k = size && es.all (selfBounded size)
   | _ => false
 
 /-- Whatever else they wrote to the value, they come to a wipe of it: `Covers`
@@ -91,14 +90,14 @@ theorem wipesLast_run {size : Nat} (small : size < 2 ^ 64) {v : Nat → VG.Mem} 
   generalize es.reverse = es at h
   unfold wipesLast at h
   split at h <;> try contradiction
-  next o n k es =>
+  next k es =>
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨rfl, le⟩, inside⟩ := h
+  obtain ⟨rfl, inside⟩ := h
   funext x
   simp only [runRev, apply, selfWrite, Rind.Zero.wipe, ↓reduceIte, show p + BitVec.ofNat 64 0 = p from BitVec.add_zero _]
   by_cases hx : (x - p).toNat < k
-  · simp only [hx, ↓reduceIte, ite_self]
-  · rw [ite_eq_right fun h => hx (in_value le h), ite_eq_right hx, ite_eq_right hx]
+  · simp only [hx, ↓reduceIte]
+  · rw [ite_eq_right hx, ite_eq_right hx]
     exact same_of_none small x _ inside (none_past _ (Nat.not_lt.mp hx) _ inside)
 
 /-! ## Enums -/

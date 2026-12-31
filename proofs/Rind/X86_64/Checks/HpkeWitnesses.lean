@@ -442,11 +442,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
 #check_witness rind.x86_64.setup.recipient_panic_free using rind.x86_64.witness.hpke.recipient_panic_free
 #check_witness rind.x86_64.setup.recipient_mismatch using rind.x86_64.witness.hpke.recipientMismatch
-#check_witness rind.x86_64.setup.x25519_parse using rind.x86_64.witness.hpke.x25519_parse
-#check_witness rind.x86_64.setup.p256_parse using rind.x86_64.witness.hpke.p256_parse
 #check_witness rind.x86_64.setup.agreement_spki_panic_free using rind.x86_64.witness.hpke.agreementSpki
-#check_witness rind.x86_64.setup.p384_parse using rind.x86_64.witness.hpke.x25519_parse
-#check_witness rind.x86_64.setup.p521_parse using rind.x86_64.witness.hpke.x25519_parse
 #check_witness rind.x86_64.setup.recipient_length using rind.x86_64.witness.hpke.recipient_length
 #check_witness rind.x86_64.setup.recipient_hybrid using rind.x86_64.witness.hpke.recipient_hybrid
 #check_witness rind.x86_64.setup.dh_pair using rind.x86_64.witness.hpke.dh_pair
@@ -455,23 +451,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.setup.dh_derive_p384 using discharge_witness_hpke_dh_derive_p384 with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.dh_derive_p521 using discharge_witness_hpke_dh_derive_p521 with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.recipient_parse using rind.x86_64.witness.hpke.recipient_parse
-#check_witness rind.x86_64.setup.dh_decap_result using discharge_witness_hpke_dh_decap_result with [
-  sysv_x86_64_call.vghmac,
-    bignum_add_p384_spec_generated,
-    bignum_demont_p384_alt_spec_generated,
-    bignum_demont_p384_spec_generated,
-    bignum_eq_spec_generated,
-    bignum_inv_p384_spec_generated,
-    bignum_montmul_p384_alt_spec_generated,
-    bignum_montmul_p384_spec_generated,
-    bignum_montsqr_p384_alt_spec_generated,
-    bignum_montsqr_p384_spec_generated,
-    bignum_mux_unchecked_spec_generated,
-    bignum_neg_p384_spec_generated,
-    bignum_tomont_p384_alt_spec_generated,
-    bignum_tomont_p384_spec_generated,
-    p384_montjscalarmul_alt_spec_generated,
-    p384_montjscalarmul_spec_generated]
+#check_witness rind.x86_64.setup.dh_decap_result using discharge_witness_hpke_dh_decap_result with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.dh_encap_result using rind.x86_64.witness.hpke.dh_encap_result
 #check_witness rind.x86_64.setup.pq_public using rind.x86_64.witness.hpke.pq_public
 #check_witness rind.x86_64.setup.pq_ciphertext using rind.x86_64.witness.hpke.pq_ciphertext
@@ -595,6 +575,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.setup.export_only using discharge_witness_hpke_export_only with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.constructors.generate_result using rind.x86_64.witness.hpke.generate_result
 #check_witness rind.x86_64.constructors.encapsulated_from_bytes_panic_free using rind.x86_64.witness.hpke.parseEncapsulated
+#check_witness rind.x86_64.constructors.public_parsed using rind.x86_64.witness.hpke.publicParsed
 #check_witness rind.x86_64.constructors.parse_dh_panic_free using rind.x86_64.witness.hpke.parseDh
 #check_witness rind.x86_64.constructors.mlkem_keys_panic_free using rind.x86_64.witness.hpke.mlkemKeys
 #check_witness rind.x86_64.constructors.xwing_keys_panic_free using rind.x86_64.witness.hpke.xwingKeys

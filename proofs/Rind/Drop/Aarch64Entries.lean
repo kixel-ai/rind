@@ -37,13 +37,18 @@ into, and that tail-calls the wipe. -/
 def leaves : List String :=
   ["aead_key_aes_128_gcm", "aead_key_aes_192_gcm", "aead_key_aes_256_gcm", "aead_key_chacha20_poly1305",
    "aead_nonce_counter", "aead_randomized_nonce_key", "aead_sealer_aes_128_gcm", "aead_sealer_aes_192_gcm",
-   "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20", "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
+   "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek",
+   "agreement_private_key_ecdh_p256", "agreement_private_key_ecdh_p384", "agreement_private_key_ecdh_p521",
+   "agreement_private_key_x25519", "agreement_scalar_ecdh_p256", "agreement_scalar_ecdh_p384",
+   "agreement_scalar_ecdh_p521", "agreement_scalar_x25519", "agreement_shared_secret_ecdh_p256",
+   "agreement_shared_secret_ecdh_p384", "agreement_shared_secret_ecdh_p521", "agreement_shared_secret_x25519",
+   "chacha20", "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
    "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "gcm_key_aes_128_gcm", "gcm_key_aes_192_gcm", "gcm_key_aes_256_gcm", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024",
    "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
-   "pbkdf2_secret", "private", "rsa_plaintext", "sec1", "secret"]
+   "pbkdf2_secret", "rsa_plaintext", "sec1"]
 
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=
@@ -92,7 +97,7 @@ def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 424 ·.reverse) &&
+  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 688 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e) 128) 4000 { fn := hpkeKeyDrop }).any (found (hpkePaths Rind.Drop.aarch64 d e))
 
 end Rind.Drop.AArch64

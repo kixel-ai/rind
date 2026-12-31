@@ -213,7 +213,7 @@ p256-no-vg-witnesses = [
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AgreementApi",
+  "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic",
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaParts", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
   "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
@@ -234,7 +234,7 @@ modules = [
 from = "X86_64"
 to = "Aarch64"
 modules = [
-  "EcdsaPanicFree", "EcdsaPublicKey", "HpkeSetup", "KeyLoad",
+  "AgreementPublicKey", "EcdsaPanicFree", "EcdsaPublicKey", "HpkeSetup", "KeyLoad",
   "P256", "P256Agree", "P256Agreement", "P256AgreementKeyLoad", "P256Ecdsa", "P256Signature",
 ]
 use = ["p256-no-vg"]
