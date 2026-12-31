@@ -2171,6 +2171,13 @@ theorem store_spec (v : Interleaved) (j : Usize) (hj : j.val < 8)
     Interleaved.store v j output ⦃ r => r.length = output.length ∧
       bv r.val = (stateBytes (state (bits v.lanes) j.val)).take output.length ⦄ := by
   unfold Interleaved.store
+  have hmul : core.num.Usize.is_multiple_of output.len 8#usize = ok true := by
+    simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    simp [hm]
+  step with massert_spec _ hj
+  step with massert_spec _ (by simpa using h)
+  rw [hmul]
+  simp only [bind_ok, massert, if_true]
   step with as_chunks_mut_spec 8#usize output (by decide)
     as ⟨words, tail, back, hlen, _, htail, hback⟩
   have hk : words.length = output.length / 8 := hlen

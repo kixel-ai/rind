@@ -61,6 +61,7 @@ pub(crate) fn mlkem_rej_uniform_vartime(
     input: &[u8],
     table: &[i8; 4096],
 ) -> u64 {
+    assert!(input.len().is_multiple_of(24));
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
