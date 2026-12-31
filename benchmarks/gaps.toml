@@ -129,12 +129,12 @@ reason = "The December 26 snapshot measured key drop at 1.30× aws-lc-rs on x86_
 [[gap]]
 operations = ["p256-ecdsa-keygen/*", "p256-keygen/*", "p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*", "p256-ecdsa-sign/*", "p256-ecdsa-sign-digest/*"]
 on = ["no ADX", "no AVX2"]
-reason = "The December 26 snapshot measured P-256 key setup, loading and signing at 1.16 to 1.77× the fastest comparable library on the no-ADX and no-AVX2 tiers ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The apparent change from the November snapshot follows benchmark parity changes in [#2054](https://github.com/kixel-ai/rind/pull/2054) and [#2271](https://github.com/kixel-ai/rind/pull/2271), which moved public-key encoding and DIT guards into the timed setup and aligned rival inputs. No P-256 implementation file changed between the two snapshots. These setup or scalar signing rows are outside TLS record hot paths, so the measured gap remains recorded for a focused P-256 refresh."
+quest = "/quest/m1/foundations/monomorphic-ecdsa.md"
 
 [[gap]]
 operations = ["p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*"]
 on = ["x86_64"]
-reason = "The December 26 x86_64 snapshot measured P-256 key loading at 1.71 to 1.74× BoringSSL ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)), with matching setup and call windows. The apparent change from the November snapshot follows benchmark parity changes in [#2054](https://github.com/kixel-ai/rind/pull/2054) and [#2271](https://github.com/kixel-ai/rind/pull/2271), which moved public-key encoding and DIT guards into the timed setup and aligned rival inputs. No P-256 implementation file changed between the two snapshots. Key loading is outside TLS record hot paths, so rind keeps the measured implementation pending a focused P-256 refresh."
+quest = "/quest/m1/foundations/monomorphic-ecdsa.md"
 
 [[gap]]
 operations = ["jwt-es256-sign/*/token"]
