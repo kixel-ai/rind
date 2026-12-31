@@ -1404,10 +1404,10 @@ def changed_table(directory):
 DEFECTS = [
     ("x86_64/compute_iv_stdcall.bin", lambda p: flipped(p, 0), "compute_iv_stdcall: instruction 0:"),
     # The last instruction is the return.
-    ("x86_64/sha3_keccak_f1600.bin", lambda p: flipped(p, -1), "sha3_keccak_f1600: instruction "),
-    ("aarch64/curve25519_x25519_byte_alt.bin", lambda p: flipped(p, 4096), "curve25519_x25519: instruction 1024:"),
-    ("x86_64/curve25519_x25519base.bin.relocs", moved_table, "curve25519_x25519base: .*addend"),
-    ("x86_64/curve25519_x25519base.bin.data", changed_table, "curve25519_x25519base: .*constant data"),
+    ("x86_64/sha3_keccak_f1600.bin", lambda p: flipped(p, -1), "sha3_keccak_f1600.*: instruction "),
+    ("aarch64/curve25519_x25519_byte_alt.bin", lambda p: flipped(p, 4096), "curve25519_x25519.*: instruction 1024:"),
+    ("x86_64/curve25519_x25519base.bin.relocs", moved_table, "curve25519_x25519base.*: addend 4, proven"),
+    ("x86_64/curve25519_x25519base.bin.data", changed_table, "curve25519_x25519base.*constant data"),
 ]
 
 
