@@ -25,12 +25,16 @@ name: prove
 # - `full` (weekly.yml, on Sunday): runs every job and reads no cache, so a
 #   stale or planted entry never hides a failure there.
 #
-# A dispatch runs in `full` mode. A push to main that lands a release PR runs
-# in `push` mode. Any other push runs only `select`: checking each one queued
-# the async runners for hours, so the nightly batch checks main instead, after
-# PRs checked only what they affect (CONTRIBUTING.md, "Scheduled workflows"). No run waits
-# for or replaces another. A release publishes only once a push or a
-# dispatched run on its inputs, Lean included, passed (sh/release-proved.sh).
+# A dispatch runs in `full` mode on main. Off main it must name non-Lean jobs,
+# or pass `all=true` for a read-only cached Lean run; PRs use
+# `just prove lean --changed` locally. A push to main that lands a release PR
+# runs in `push` mode. Any other push runs only `select`: checking each one
+# queued the async runners for hours, so the nightly batch checks main instead,
+# after PRs checked only what they affect (CONTRIBUTING.md, "Scheduled
+# workflows"). Branch dispatches of the same jobs cancel their older run, while
+# main pushes, calls, and refused dispatches get unique groups. A release
+# publishes only once a push or a dispatched run on its inputs, Lean included,
+# passed (sh/release-proved.sh).
 on:
   workflow_call:
     inputs:
@@ -165,6 +169,31 @@ on:
 permissions:
   contents: read
 
+# A dispatch may spell its jobs in any order, so the group records the known
+# set in workflow order. Refused bare and Lean dispatches get a run-specific
+# suffix before validation, so they cannot cancel a valid run. Main pushes,
+# called workflows, and main dispatches also get a suffix because they must
+# never queue behind or cancel another proof owner. Other branch dispatches
+# replace an older run of the same selected jobs.
+concurrency:
+  group: >-
+    prove-${{ github.workflow }}-${{ github.ref }}-${{ format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    contains(format(' {0} ', inputs.jobs), ' bytes ') && 'bytes ' || '',
+    contains(format(' {0} ', inputs.jobs), ' keys ') && 'keys ' || '',
+    contains(format(' {0} ', inputs.jobs), ' hol-light-aarch64 ') && 'hol-light-aarch64 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' hol-light-x86_64 ') && 'hol-light-x86_64 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' cosim ') && 'cosim ' || '',
+    contains(format(' {0} ', inputs.jobs), ' vg ') && 'vg ' || '',
+    contains(format(' {0} ', inputs.jobs), ' lean ') && 'lean ' || '',
+    contains(format(' {0} ', inputs.jobs), ' spec-server-build ') && 'spec-server-build ' || '',
+    contains(format(' {0} ', inputs.jobs), ' spec-tests ') && 'spec-tests ' || '',
+    contains(format(' {0} ', inputs.jobs), ' model-check ') && 'model-check ' || '') || inputs.jobs }}${{
+    (inputs.mode || github.ref == 'refs/heads/main' ||
+    (!inputs.mode && github.ref != 'refs/heads/main' && !inputs.all &&
+    contains(format(' {0} ', inputs.jobs), ' lean '))) && format('-{0}', github.run_id) || '' }}
+    ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ fromJSON(!inputs.mode && github.ref != 'refs/heads/main' && 'true' || 'false') }}
+
 jobs:
   # Checks a dispatch's `jobs`, which each job's `if:` reads; every other job
   # needs it, so a run without `jobs` skips it and runs them all. A release
@@ -194,6 +223,12 @@ jobs:
         if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
           echo "::error::prove runs everything only on main: pass -f jobs='hol-light-aarch64 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
+          exit 1
+
+      - name: Refuse a Lean dispatch off main
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.all && contains(format(' {0} ', inputs.jobs), ' lean ') }}
+        run: |
+          echo "::error::prove cannot dispatch Lean jobs on a branch: run 'just prove lean --changed' locally for PRs, or pass -f all=true for a full release check"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a
@@ -232,6 +267,8 @@ jobs:
           tee -a "$GITHUB_OUTPUT" <<<"$selected"
         env:
           JOBS: ${{ inputs.jobs }}
+          WORKFLOW_ALL: ${{ inputs.all }}
+          WORKFLOW_MODE: ${{ inputs.mode }}
 
   # A release relies on the byte checks as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
@@ -545,6 +582,12 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Keep Nix, elan and Lake's dependency checkout outside the per-package
+      # cache pull budget. This setup is bounded separately and reused below.
+      - name: Prepare the Lake cache tooling
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' }}
+        run: ELAN_TOOLCHAIN=$(<proofs/lean-toolchain) timeout --foreground 10m nix develop .#prove --command lake -d proofs env lean --version
+
       # The two kx-async runners share 64 GiB with mq-async. Budget at most
       # 18 GiB per Lean job (6 + 3 per build thread, 8 + 3 per replay
       # worker, 1 + 1 per translation). Hosted jobs size to their own memory.
@@ -557,10 +600,36 @@ jobs:
             echo "RIND_PROVE_TRANSLATIONS=12"
           } >>"$GITHUB_ENV"
 
+      - name: Restore the Lake artifact cache
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' }}
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.lake"
+          cat >"$HOME/.lake/config.toml" <<'EOF'
+          [[cache.service]]
+          name = "kixel"
+          kind = "s3"
+          artifactEndpoint = "https://artifacts.kixel.quest/lake/a"
+          revisionEndpoint = "https://artifacts.kixel.quest/lake/r"
+          EOF
+          toolchain=$(<proofs/lean-toolchain)
+          toolchain=${toolchain//\//--}
+          toolchain=${toolchain//:/---}
+          ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)
+          export ELAN_TOOLCHAIN
+          for package in rind verified-garbage Kraken aeneas; do
+            if ! timeout --foreground 60m nix develop .#prove --command lake -d proofs cache get \
+              --mappings-only --service=kixel --scope="$toolchain/$package" --package="$package"; then
+              echo "::error::Lake cache unavailable for $package; refusing an unbounded cold hosted Lean replay"
+              exit 1
+            fi
+          done
+
       # No key means no lookup, so `full` checks everything.
       - name: Key
         id: key
-        if: contains(fromJSON('["push", "strict"]'), inputs.mode || github.event_name)
+        if: ${{ contains(fromJSON('["push", "strict"]'), inputs.mode || github.event_name) || (!inputs.mode && github.ref != 'refs/heads/main') }}
         run: |
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
@@ -573,7 +642,7 @@ jobs:
         with:
           check: lean
           key: ${{ steps.key.outputs.key }}
-          restore: ${{ (inputs.mode || github.event_name) == 'push' }}
+          restore: ${{ (inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main') }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # A run that failed only since a verdict differs has the right ones.

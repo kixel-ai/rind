@@ -26,4 +26,3 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ decouple `v4.38
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - complementary proof-build speedup work
-- [Bound hosted prove.yml workflow_dispatch Lean runs](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md) - relies on read-only `artifacts.kixel.quest` Lake pulls on hosted off-`main` `lean` dispatches

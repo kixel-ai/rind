@@ -6,7 +6,7 @@ Audit post-[#3199](https://github.com/kixel-ai/rind/pull/3199) local `sh/subshel
 
 Exit criteria: controlled `admin/prove` runs on `azure-arm` and `azure-x64` show no unexplained `exit 1`, `137`, or `143` failure burn, bounded CPU and anonymous peak RSS inside `sh/memory-cap.sh` (`24G`/`28G`/`4G`), preserved proof verdicts, and passing regression tests.
 
-Non-goals: blindly raising `sh/memory-cap.sh` caps (`24G`/`28G`/`4G` settled by [#3199](https://github.com/kixel-ai/rind/pull/3199)), weakening proof coverage or verdict strictness, building a second local scheduler or cache, or modifying CI `prove.yml` dispatch policy (split into [bound-prove-workflow-dispatch](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md)).
+Non-goals: blindly raising `sh/memory-cap.sh` caps (`24G`/`28G`/`4G` settled by [#3199](https://github.com/kixel-ai/rind/pull/3199)), weakening proof coverage or verdict strictness, building a second local scheduler or cache, or modifying CI `prove.yml` dispatch policy.
 
 ## Plan
 
@@ -34,7 +34,6 @@ Implementation steps:
 5. **Verify:**
    - Add regression tests in `admin/prove-lib-test`, `admin/lean-modules-test`, `admin/test-lean-cache`, and `sh/test-subshell.sh` (including negative tests that `key_only` still refuses partial runs and stale verdicts still exit non-zero).
    - Run controlled validations on `azure-arm` and `azure-x64` confirming bounded CPU/RSS and preserved proof verdicts, and pass `just ci`.
-   - Note on closing [#3220](https://github.com/kixel-ai/rind/issues/3220): if this quest lands before its sibling [bound-prove-workflow-dispatch](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md), move `Closes #3220` to that sibling quest instead of closing [#3220](https://github.com/kixel-ai/rind/issues/3220) prematurely.
 
 ## Hosts
 
@@ -48,6 +47,5 @@ Implementation steps:
 
 ## Related
 
-- [Bound hosted prove.yml workflow_dispatch Lean runs](/quest/m0/proof-speed/bound-prove-workflow-dispatch.md) - sibling quest covering #3220 Part 2 (CI `prove.yml` `workflow_dispatch` timeout burn)
 - [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) - Step 3 owns CI per-chunk `kernel-replay` checkpointing under `.tmp/prove/keys/lean.d`
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof-speed epic
