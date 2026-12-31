@@ -3438,7 +3438,7 @@ def tier_table(tiers):
 # (apart from architecture names). proofs/copies.toml supplies their provenance.
 AUDIT_SPECS = {
     "X25519Agreement": (
-        {"aarch64"}, {"x25519_generate", "x25519_from_scalar", "x25519_public_key", "x25519_agree", "x25519_shared_secret"},
+        {"aarch64"}, {"x25519_generate", "x25519_from_scalar", "x25519_public_key", "x25519_public_key_new", "x25519_agree", "x25519_shared_secret"},
         "X25519", "RFC 7748", set(),
     ),
     "Md5": (
