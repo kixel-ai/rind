@@ -130,13 +130,65 @@ pub fn asn1(signature: &[u8], len: usize) -> Option<Vec<u8>> {
         body.extend(pad.then_some(0));
         body.extend(int);
     }
-    // P-521's body is up to 138 bytes, past the short form's 127.
-    let long = body.len() > 0x7f;
-    let header = [
-        &[0x30][..],
-        if long { &[0x81] } else { &[] },
-        &[body.len() as u8],
-    ]
-    .concat();
-    Some([header, body].concat())
+    Some(encode(0x30, &body))
+}
+
+/// The DER element of `tag` and `contents`, up to 65535 bytes.
+pub fn encode(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(contents.len()).unwrap();
+    let [high, low] = len.to_be_bytes();
+    let header = match len {
+        0..=0x7f => vec![tag, low],
+        0x80..=0xff => vec![tag, 0x81, low],
+        _ => vec![tag, 0x82, high, low],
+    };
+    [&header, contents].concat()
+}
+
+/// Whether rind refuses a private key by design that aws-lc loads: one with
+/// bytes after it, a curve given by explicit parameters, or a PKCS#8 version
+/// 2 Ed25519 key whose public key is another's.
+pub fn refused_private(key: &[u8]) -> bool {
+    trailing(key) || explicit_curve(key) || ed25519_mismatch(key)
+}
+
+/// Whether a PKCS#8 or SEC1 `key` gives its curve's parameters, a sequence,
+/// where a named curve is an object identifier.
+fn explicit_curve(key: &[u8]) -> bool {
+    let Some(key) = sequence(key) else {
+        return false;
+    };
+    let pkcs8 = elements(key)
+        .nth(1)
+        .filter(|(tag, _)| *tag == 0x30)
+        .and_then(|(_, algorithm)| elements(algorithm).nth(1));
+    let sec1 = elements(key)
+        .find(|(tag, _)| *tag == 0xa0)
+        .and_then(|(_, parameters)| elements(parameters).next());
+    [pkcs8, sec1]
+        .into_iter()
+        .flatten()
+        .any(|(tag, _)| tag == 0x30)
+}
+
+/// Whether an Ed25519 PKCS#8 document carries a public key that is not its
+/// seed's.
+fn ed25519_mismatch(key: &[u8]) -> bool {
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+    let mut fields = sequence(key).into_iter().flat_map(elements);
+    let seed = fields.nth(2).and_then(|(_, key)| element(key));
+    let public = fields.find(|(tag, _)| *tag == 0x81).map(|(_, bits)| bits);
+    let (Some((0x04, seed, _)), Some([0, public @ ..])) = (seed, public) else {
+        return false;
+    };
+    Ed25519KeyPair::from_seed_unchecked(seed).is_ok_and(|pair| pair.public_key().as_ref() != public)
+}
+
+/// Whether a `SubjectPublicKeyInfo` gives its curve's parameters rather than
+/// its name.
+pub fn explicit_spki(key: &[u8]) -> bool {
+    sequence(key)
+        .and_then(sequence)
+        .and_then(|algorithm| elements(algorithm).nth(1))
+        .is_some_and(|(tag, _)| tag == 0x30)
 }

@@ -602,12 +602,7 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
         // and rind refuses a key of small order, under which signatures
         // nobody made verify.
         Ours::Ed25519 => match <[u8; 32]>::try_from(key) {
-            Ok(key) => {
-                let curve = oracle::reference::edwards25519();
-                curve.decode(&key).is_some_and(|point| {
-                    curve.mul(&8u32.into(), &point) == oracle::reference::Edwards::identity()
-                })
-            }
+            Ok(key) => oracle::ed25519_small_order(&key),
             Err(_) => true,
         },
         // aws-lc-rs also takes a `SubjectPublicKeyInfo`; rind takes only the

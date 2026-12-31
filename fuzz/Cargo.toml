@@ -28,17 +28,31 @@ aws-lc-rs = { version = "1.20", features = ["non-fips", "ring-io"], default-feat
 # AES-GCM with any IV, AES-192 key wrap, RSA-PSS with any salt length, and
 # ML-DSA under a context.
 aws-lc-sys = { version = "0.48", default-features = false }
-# The adapters, each compared with its upstream's aws-lc-rs provider.
+# The adapters, each compared with its upstream, or its aws-lc-rs provider.
 arrayvec = "0.7"
 dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_crypto-common"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+object_store = { version = "0.14", default-features = false, features = ["gcp-base"] }
+ring = "0.17"
+rind-aws-lc-rs = { path = "../rind-aws-lc-rs" }
 rind-dimpl = { path = "../rind-dimpl" }
+rind-jsonwebtoken = { path = "../rind-jsonwebtoken" }
+rind-object-store = { path = "../rind-object-store" }
 rind-rcgen = { path = "../rind-rcgen" }
+rind-ring = { path = "../rind-ring" }
 rind-rustls = { path = "../rind-rustls" }
 rind-str0m = { path = "../rind-str0m" }
-rcgen = { version = "0.14", default-features = false }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 rustls = { version = "0.23.33", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 str0m = { version = "0.26", default-features = false }
 str0m-aws-lc-rs = "0.7"
+rustls-pki-types = { version = "1.12", features = ["std"] }
+# Writes the PEM the adapters read, and reads it as rcgen does.
+base64ct = { version = "1.8", features = ["alloc"] }
+pem = "4"
+# The readers ring and aws-lc-rs expose theirs over.
+untrusted = "0.9"
+untrusted-07 = { package = "untrusted", version = "0.7.1" }
 # Reads the keys rind writes, for the curves' oracles.
 pkcs8 = { version = "0.11", default-features = false }
 # Each primitive's independent oracle beside aws-lc, which shares no code
@@ -151,6 +165,41 @@ bench = false
 [[bin]]
 name = "str0m"
 path = "fuzzer/str0m.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ring"
+path = "fuzzer/ring.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aws_lc_rs"
+path = "fuzzer/aws_lc_rs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rcgen"
+path = "fuzzer/rcgen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "object_store"
+path = "fuzzer/object_store.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jsonwebtoken"
+path = "fuzzer/jsonwebtoken.rs"
 test = false
 doc = false
 bench = false
