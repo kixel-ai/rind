@@ -121,86 +121,56 @@ private theorem setup_div {sk : high.hpke.PrivateKey} (h : Runs)
 
 section Agreement
 
-variable {d : high.hpke.DhKem} {k : DhKey} {n : Nat} {pub : List U8 → Prop}
-  {ag : List U8 → DhResult → Prop}
+variable {d : high.hpke.DhKem} {k : DhKey} {n : Nat} {holdsPublic : List U8 → Prop}
+  {ag : List U8 → DhResult → Prop} {g : high.hpke.Group} {C Sk Pk Sh Sc : Type}
+  {D : high.hpke.DhGroup C Sk Pk Sh Sc}
+  {hold : high.agreement.PrivateKey C Sk Pk Sh Sc → high.hpke.DhPrivate}
+  {pub : high.agreement.PublicKey C Sk Pk Sh Sc → high.hpke.DhPublic}
 
-private theorem public_parse_total (h : Runs) (held : Held) (a : high.agreement.Algorithm) (b : Slice U8) :
-    high.agreement.PublicKey.new a b ⦃ _ => True ⦄ := by
-  rcases a with ⟨_ | _ | _ | _⟩
-  · have hp := x25519_parse h b
-    unfold high.agreement.X25519 at hp
-    exact WP.spec_mono hp fun _ _ => trivial
-  · have hp := p256_parse h held b
-    unfold high.agreement.ECDH_P256 at hp
-    exact WP.spec_mono hp fun _ _ => trivial
-  · have hp := p384_parse h b
-    unfold high.agreement.ECDH_P384 at hp
-    exact WP.spec_mono hp fun _ _ => trivial
-  · have hp := p521_parse h b
-    unfold high.agreement.ECDH_P521 at hp
-    exact WP.spec_mono hp fun _ _ => trivial
+private theorem parse_total (h : Runs) (held : Held) (hg : OnGroup g D hold pub) (hd : d.group = g) :
+    high.hpke.DhKem.parse d b ⦃ _ => True ⦄ := by
+  by_cases hn : b.len = d.public_len
+  swap
+  · rw [recipient_length d b hn, WP.spec_ok]; trivial
+  by_cases hm : d.candidate_mask.isSome ∧ (b.val.head? = some 6#u8 ∨ b.val.head? = some 7#u8)
+  · rw [recipient_hybrid d b hn hm.1 hm.2, WP.spec_ok]; trivial
+  · obtain ⟨r, hr, _⟩ := returned (public_parsed h held hg hd b)
+    rw [recipient_parse hg d hd b hn fun hs => not_or.mp fun ht => hm ⟨hs, ht⟩, hr, bind_ok, WP.spec_ok]
+    trivial
 
 theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.kind = dh d) :
     PanicFree (high.hpke.PublicKey.new kem b) := by
-  obtain ⟨r, hr, _⟩ := returned (public_parse_total h held d.agreement b)
   apply PanicFree.of_spec (parse (kem := kem) (P := fun _ => True) ?_)
   rw [ht]
-  change high.hpke.DhKem.parse d b ⦃ _ => True ⦄
-  cases r <;> simp only [high.hpke.DhKem.parse, core.slice.Slice.first, hr, bind_ok,
-    core.result.Result.Insts.CoreOpsTry.branch, low.generic.zeroise.ZeroableRef.new,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-    core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_tc_ok]
-  all_goals repeat' split
-  all_goals simp
+  cases hd : d.group
+  · exact parse_total h held .x25519 hd
+  · exact parse_total h held .p256 hd
+  · exact parse_total h held .p384 hd
+  · exact parse_total h held .p521 hd
 
 theorem load_x25519_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (h : Runs) (hc : CurveIfma o) (hk : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
   .of_spec (load_x25519 h hc hk)
 
-theorem load_nist_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (ht : table kem.kind = dh d) (order : Nat) (holds : Nat → DhKey → Prop)
-    (load : LoadsScalar d.agreement d.scalar_len.val order holds) :
+theorem load_nist_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e) (hg : OnGroup g D hold pub)
+    (hd : d.group = g) (ht : table kem.kind = dh d) (order : Nat)
+    (holds : Nat → high.agreement.PrivateKey C Sk Pk Sh Sc → Prop)
+    (load : LoadsScalar D.agreementAlgorithmInst d.scalar_len.val order holds) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
-  .of_spec (load_nist he ht order holds load)
-
-private theorem parsed_bound {peer : DhPublic} (hp : Parsed d b (.Ok peer)) : b.length ≤ 2 ^ 56 := by
-  by_contra hn
-  simp only [Slice.length] at hn ⊢
-  unfold Parsed at hp
-  cases he : b.val with
-  | nil => simp [he] at hn
-  | cons t xs =>
-    rw [he, List.length_cons] at hn
-    have long : 133 < xs.length := by omega
-    simp only [he, Slice.length] at hp
-    cases ha : d.agreement.id <;> simp [ha, P256.sec1Outcome, P384.sec1Outcome, P521.sec1Outcome,
-      P256.x962Outcome, P384.x962Outcome, P521.x962Outcome, P256Decompress.decompress,
-      P384Decompress.decompress, P521.decompress, show xs.length ≠ 32 by omega,
-      show xs.length ≠ 48 by omega, show xs.length ≠ 66 by omega,
-      show xs.length ≠ 64 by omega, show xs.length ≠ 96 by omega, show xs.length ≠ 132 by omega,
-      show xs.length ≠ 31 by omega, show xs.length ≠ 55 by omega] at hp
+  .of_spec (load_nist he hg hd ht order holds load)
 
 theorem decap_dh_panic_free (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
-    (key : Key d k n pub ag) (pk : high.hpke.PublicKey) :
+    (key : Key d k n holdsPublic ag) (pk : high.hpke.PublicKey) :
     RecipientSafe ⟨.Dh k d, pk⟩ b := by
-  by_cases hl : b.length ≤ 2 ^ 56
-  · obtain ⟨r, he, p, _, hp⟩ := returned (decap_dh h held hr key pk hl)
-    rcases p with peer | e
-    · obtain ⟨u, own, _, _, _, a, _, ha⟩ := hp
-      rcases a with s | e
-      · obtain ⟨sh, rfl, hs⟩ := ha
-        exact setup_ok h he hs
-      · subst r; exact setup_err h he
-    · subst r; exact setup_err h he
-  obtain ⟨p, hp, hv, _⟩ := returned (key.parse h held b)
+  obtain ⟨r, he, p, _, hp⟩ := returned (decap_dh h held hr key pk b)
   rcases p with peer | e
-  · exact (hl (parsed_bound hv)).elim
-  · apply setup_err (e := e) h
-    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok]
+  · obtain ⟨a, _, ha⟩ := hp
+    rcases a with s | e
+    · obtain ⟨sh, rfl, hs⟩ := ha
+      exact setup_ok h he hs
+    · subst r; exact setup_err h he
+  · subst r; exact setup_err h he
 
 end Agreement
 
@@ -301,21 +271,20 @@ private theorem encapsulated_parse_xwing_total (b : Slice U8) :
 private theorem encapsulated_parse_dh_total (h : Runs) (held : Held) (d : high.hpke.DhKem) (b : Slice U8) :
     high.hpke.EncapsulatedKey.parse_dh d b ⦃ r =>
       (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
-  unfold high.hpke.EncapsulatedKey.parse_dh
-  apply WP.spec_bind (public_parse_total h held d.agreement b)
-  intro x hx
-  cases x with
-  | Err e =>
-    simp only [core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
-    exact Or.inl ⟨e, rfl⟩
-  | Ok pk =>
-    simp only [core.result.Result.map, high.hpke.EncapsulatedKey.parse_dh.closure.Insts.CoreOpsFunctionFnOnceTuplePublicKeyEnc.call_once,
-      high.hpke.Enc.new, core.convert.IntoFrom.into,
-      BoxSlice.Insts.CoreConvertFromShared0Slice.from, bind_ok]
-    run_try
-    exact (WP.spec_ok _).2 (Or.inr ⟨b, rfl, rfl⟩)
+  have go : ∀ {g C Sk Pk Sh Sc} {D : high.hpke.DhGroup C Sk Pk Sh Sc} {hold pub}, OnGroup g D hold pub →
+      d.group = g → high.hpke.EncapsulatedKey.parse_dh d b ⦃ r =>
+        (∃ e, r = .Err e) ∨ ∃ enc, r = .Ok enc ∧ enc = b ⦄ := by
+    intro _ _ _ _ _ _ _ _ _ hg hd
+    obtain ⟨r, hr, _⟩ := returned (public_parsed h held hg hd b)
+    rw [hg.parse_dh d hd, hr, bind_ok, WP.spec_ok]
+    cases r with
+    | Err e => exact .inl ⟨e, rfl⟩
+    | Ok _ => exact .inr ⟨b, rfl, rfl⟩
+  cases hd : d.group
+  · exact go .x25519 hd
+  · exact go .p256 hd
+  · exact go .p384 hd
+  · exact go .p521 hd
 
 private theorem finish_encapsulated_from_bytes (kem : high.hpke.Kem) (b : Slice U8)
     (h : encapsulatedParse kem b ⦃ r =>

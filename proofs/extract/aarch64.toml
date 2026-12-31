@@ -276,7 +276,7 @@ args = [
 
 [[translation]]
 name = "Aarch64.Setup"
-siblings = ["Curves", "Kdf", "MlKem", "XWing", "Aes", "ChaCha20", "Symmetric"]
+siblings = ["Curve25519", "Nist", "Curves", "Kdf", "MlKem", "XWing", "Aes", "ChaCha20", "Symmetric"]
 args = [
     "family",
     "setup",
