@@ -46,7 +46,10 @@ pub(crate) enum error_code {
     reason = "every caller passes at least 8 bytes from a 16-byte block or 32-byte key"
 )]
 fn load64_le(b: &[u8]) -> u64 {
-    u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+    // One range check, not eight, on the per-block path.
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&b[..8]);
+    u64::from_le_bytes(word)
 }
 
 #[inline]
