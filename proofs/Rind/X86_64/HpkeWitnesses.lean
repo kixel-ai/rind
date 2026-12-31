@@ -146,7 +146,7 @@ private theorem p521_kem : high.hpke.DHKEM_P521_HKDF_SHA512 = ok dhKem := by
 private abbrev p384Key1 : P384PrivateKey := ⟨agreementKeys.p384k, agreementKeys.pk384⟩
 private abbrev dhPub : high.hpke.PublicKey :=
   ⟨p384, .Dh (.P384 agreementKeys.pk384) constructors.p384⟩
-private abbrev basePoint : X25519PublicKey := (Array.repeat 32#usize 0#u8).set 0#usize 9#u8
+private abbrev basePoint : Std.Array U8 32#usize := (Array.repeat 32#usize 0#u8).set 0#usize 9#u8
 
 theorem agreementSpki (h : Runs) (hh : Held) : hypotheses_of% setup.agreement_spki_panic_free :=
   ⟨h, hh, emptyBytes, trivial⟩

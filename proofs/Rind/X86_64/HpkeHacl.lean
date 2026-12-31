@@ -239,14 +239,14 @@ theorem key_p256 {d : high.hpke.DhKem} {k : DhKey} {n pub ag} (key : Key d k n p
   | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
 
 theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : high.hpke.DhKem}
-    {x : X25519PrivateKey} {n m pub ag} (key : Key d (.X25519 x) n pub ag) (hk : x25519Key o m x) :
+    {x} {n m pub ag} (key : Key d (.X25519 x) n pub ag) (hk : x25519Key o m x) :
     ag = constructors.xAgreement o m := by
   cases key with
   | x _ hn =>
     obtain rfl := hn.1.symm.trans hk.1
     rfl
 
-theorem x25519_own {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {sk : List U8} {x : X25519PrivateKey}
+theorem x25519_own {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {sk : List U8} {x}
     (hk : x25519Key o (leNat sk) x) :
     rind.haclHpke.secretToPublic .curve25519 (bv sk) = some (bv (publicBytes (.X25519 x.public)).val) :=
   (x25519_public _ _).mp ⟨by simp, by rw [publicBytes_x25519]; exact hk.2⟩
@@ -313,7 +313,7 @@ theorem encap_p256 (kem : high.hpke.Kem) (hid : kem.id.val = 16) (h : Runs) (hr 
 theorem encap_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (kem : high.hpke.Kem) (hid : kem.id.val = 32) (h : Runs) (hr : RunsHmac .HMAC_SHA256)
     (hc : CurveIfmaLadder o) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out)) (peer : X25519PublicKey) :
+    (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out)) (peer) :
     high.hpke.PublicKey.encapsulate ⟨kem, .Dh (.X25519 peer) constructors.x25519⟩ ⦃ r =>
       match (generalizing := false) d with
       | .Err _ => r = core.result.Result.Err error.Error.RngFailed
@@ -406,7 +406,7 @@ theorem decap_p256 (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256)
 set_option maxRecDepth 2000 in
 theorem decap_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256) (hc : CurveIfmaLadder o)
-    (k : X25519PrivateKey) (sk : List U8) (hk : x25519Key o (leNat sk) k)
+    (k) (sk : List U8) (hk : x25519Key o (leNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 32) (b : Slice U8) (hl : b.length = 32) :
     high.hpke.PrivateKey.decapsulate ⟨.Dh (.X25519 k) constructors.x25519, pk⟩ b ⦃ r =>
       Decapsulated pk.kem (rind.haclHpke.decap kemSha256 64 32 (suite .x25519 kdf aead) (bv b.val) (bv sk)) r ⦄ := by
@@ -704,7 +704,7 @@ theorem sender_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
     (hc : CurveIfmaLadder o) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
-    (peer : X25519PublicKey) (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
+    (peer) (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
     high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, .Dh (.X25519 peer) constructors.x25519⟩ info ⦃ r =>
       match (generalizing := false) d with
       | .Err _ => r = core.result.Result.Err error.Error.RngFailed
@@ -738,7 +738,7 @@ theorem recipient_p256 (ha : rustAead aead = some a) (h : Runs) (held : Held)
 theorem recipient_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (ha : rustAead aead = some a) (h : Runs) (held : Held)
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
-    (hc : CurveIfmaLadder o) (k : X25519PrivateKey) (sk : List U8) (hkey : x25519Key o (leNat sk) k)
+    (hc : CurveIfmaLadder o) (k) (sk : List U8) (hkey : x25519Key o (leNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 32) (b : Slice U8) (hl : b.length = 32)
     (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
     high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh (.X25519 k) constructors.x25519, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>

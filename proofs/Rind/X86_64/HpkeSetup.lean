@@ -30,6 +30,9 @@ constructors and supplies the agreement and KEM results.
 
 namespace rind.x86_64.setup
 
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.x86_64.curves.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
 /-- Base mode binds both contexts to the same suite ID and KEM transcript. -/
 def Ready (suite : high.hpke.Suite) (kem : high.hpke.Kem) (ss info : List Byte)
     (holds : List Byte → kdf.high.hpke.AeadKey → Prop) (s : high.hpke.Sealing) (ex : high.hpke.Exporter) : Prop :=

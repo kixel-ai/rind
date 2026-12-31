@@ -48,7 +48,7 @@ theorem p521Secret : hypotheses_of% p521_shared_secret :=
   ⟨Array.repeat 66#usize 0#u8, trivial⟩
 
 private abbrev x25519k : mid.x25519.PrivateKey := Array.repeat 4#usize 0#u64
-private abbrev x25519Zero : X25519PublicKey := Array.repeat 32#usize 0#u8
+private abbrev x25519Zero : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
 
 theorem x25519PublicKeyNew (h : Runs) : hypotheses_of% x25519_public_key_new :=
   ⟨h, peer, trivial⟩

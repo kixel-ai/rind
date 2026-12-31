@@ -7,6 +7,9 @@ open rind.x86_64.setup rind.x86_64.kdf rind.x86_64.curves rind.x86_64.mlkem rind
 
 namespace rind.x86_64.constructors
 
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.x86_64.curves.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
 variable {kem : high.hpke.Kem} {b : Slice U8}
 
 -- COPY-BEGIN assembly
@@ -804,7 +807,7 @@ theorem Key.public_key (key : Key d k n holdsPublic ag) : holdsPublic (publicByt
   | p521 hk => simpa [publicOf] using hk.2.encoded
 
 private theorem x_agree {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hc : CurveIfmaLadder o)
-    {k : X25519PrivateKey} (hk : x25519Key o n k) (peer : X25519PublicKey) :
+    {k} (hk : x25519Key o n k) (peer) :
     high.agreement.PrivateKey.agree x25519Algorithm k peer ⦃ r => xAgreement o n (publicBytes (.X25519 peer)).val (mapOk Array.to_slice r) ⦄ := by
   apply WP.spec_mono (x25519_agree h hc k peer)
   intro r hr
@@ -843,7 +846,8 @@ private theorem p521_shared (h : Runs) {k : P521PrivateKey} (hk : p521Key n k)
   rw [hk.1, ← hp.2.2.2] at hr
   exact ⟨r, by simpa using hr, rfl⟩
 
-def xGen (holds : Nat → X25519PrivateKey → Prop)
+def xGen (holds : Nat → high.agreement.PrivateKey high.agreement.X25519 curve25519.mid.x25519.PrivateKey
+      (Std.Array U8 32#usize) (Std.Array U8 32#usize) (Std.Array U8 32#usize) → Prop)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (result : core.result.Result DhKey error.Error) : Prop :=
   match r with
@@ -1040,7 +1044,7 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
 /-- `PublicKey::new` on the group `d` names, as HPKE boxes the key. -/
 def Parsed (d : high.hpke.DhKem) (b : Slice U8) (r : core.result.Result DhPublic error.Error) : Prop :=
   match d.group with
-  | .X25519 => if b.length = 32 then ∃ k : X25519PublicKey, r = .Ok (.X25519 k) ∧ k.val = b.val
+  | .X25519 => if b.length = 32 then ∃ k, r = .Ok (.X25519 k) ∧ k.val = b.val
       else r = .Err (.KeyRejected .WrongLength)
   | .P256 => P256.sec1Outcome b.val (fun P r => ∃ k, r = .P256 k ∧ p256Peer P k) r
   | .P384 => P384.sec1Outcome b.val (fun P r => ∃ k, r = .P384 k ∧ p384Peer P k) r

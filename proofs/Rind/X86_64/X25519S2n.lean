@@ -16,6 +16,9 @@ that depends on the dispatch is proven again over `curve25519_x25519_s2n` and
 
 namespace rind.x86_64
 
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.x86_64.curves.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
 /-- Neither IFMA check returns a token, so X25519 runs s2n-bignum's routines. -/
 private abbrev NoLadderIfma : Prop := NoCurveIfma ∧ NoAvxIfma
 
@@ -123,7 +126,7 @@ theorem x25519_from_scalar_s2n (h : Runs)
 
 /-- `x25519_public_key` where the AVX-512 IFMA check returns no token, of the
 keys `x25519_generate_s2n` and `x25519_from_scalar_s2n` make. -/
-theorem x25519_public_key_s2n (key : X25519PrivateKey) (d : Nat) (hkey : x25519Key none d key) :
+theorem x25519_public_key_s2n (key) (d : Nat) (hkey : x25519Key none d key) :
     (do
       let pk ← high.agreement.PrivateKey.public_key x25519Algorithm key
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref x25519Algorithm pk) ⦃ b =>
@@ -137,7 +140,7 @@ CPU shares, says what the peer's encoding gives. -/
 theorem x25519_agree_s2n (h : Runs)
     (hc : low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none)
     (ha : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none)
-    (key : X25519PrivateKey) (peer : X25519PublicKey) :
+    (key) (peer) :
     high.agreement.PrivateKey.agree x25519Algorithm key peer ⦃ r =>
       if rfcx25519 (wordsNat key.«private».val) (leNat peer.val) = 0 then
         r = .Err (.KeyRejected .SmallOrder)

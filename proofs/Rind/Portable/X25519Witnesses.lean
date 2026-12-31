@@ -19,7 +19,7 @@ theorem x25519FromScalar (h : Runs) :
   exact ⟨h, bytes 32#usize, trivial⟩
 
 private abbrev key : mid.x25519.PrivateKey := Array.repeat 4#usize 0#u64
-private abbrev peer : X25519PublicKey := Array.repeat 32#usize 0#u8
+private abbrev peer : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
 
 theorem x25519Agree (h : Runs) : hypotheses_of% x25519_agree :=
   ⟨h, ⟨key, peer⟩, peer, trivial⟩

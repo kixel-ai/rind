@@ -11,23 +11,16 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519 rind.x86_64.curve
 
 namespace rind.x86_64
 
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.x86_64.curves.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
 variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
-
-/-- `impl Algorithm for X25519`, which the API's generic functions call. -/
-abbrev x25519Algorithm :=
-  high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832
-
-/-- `agreement::PrivateKey<X25519>`. -/
-abbrev X25519PrivateKey := high.agreement.PrivateKey high.agreement.X25519 mid.x25519.PrivateKey
-  (Std.Array U8 32#usize) (Std.Array U8 32#usize) (Std.Array U8 32#usize)
-
-/-- `agreement::PublicKey<X25519>`, which is its encoding: every 32 bytes are one. -/
-abbrev X25519PublicKey := high.agreement.PublicKey high.agreement.X25519 mid.x25519.PrivateKey
-  (Std.Array U8 32#usize) (Std.Array U8 32#usize) (Std.Array U8 32#usize)
 
 /-- `key`'s scalar is `d`, and it holds its public key: the u-coordinate of
 `d` times the base point, as RFC 7748's 32 little-endian bytes. -/
-def x25519Key (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (d : Nat) (key : X25519PrivateKey) : Prop :=
+def x25519Key (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (d : Nat)
+    (key : high.agreement.PrivateKey high.agreement.X25519 mid.x25519.PrivateKey
+    (Std.Array U8 32#usize) (Std.Array U8 32#usize) (Std.Array U8 32#usize)) : Prop :=
   wordsNat key.«private».val = d ∧ leNat key.«public».val = cpuX25519Base o d
 
 /-! ## `impl Algorithm for X25519` -/
@@ -155,7 +148,7 @@ theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
 /-- An X25519 key's public key: the u-coordinate of its scalar times the base
 point, as RFC 7748's 32 little-endian bytes, which `x25519_generate` and
 `x25519_from_scalar` show every key holds. -/
-theorem x25519_public_key (key : X25519PrivateKey) (d : Nat) (hkey : x25519Key o d key) :
+theorem x25519_public_key (key) (d : Nat) (hkey : x25519Key o d key) :
     (do
       let pk ← high.agreement.PrivateKey.public_key x25519Algorithm key
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref x25519Algorithm pk) ⦃ b =>
@@ -166,7 +159,7 @@ theorem x25519_public_key (key : X25519PrivateKey) (d : Nat) (hkey : x25519Key o
 /-- A peer's X25519 public key is any 32 bytes, kept as they are. -/
 theorem x25519_public_key_new (h : Runs) (b : Slice U8) :
     high.agreement.PublicKey.new x25519Algorithm b ⦃ r =>
-      if b.length = 32 then ∃ pk : X25519PublicKey, r = .Ok pk ∧ pk.val = b.val
+      if b.length = 32 then ∃ pk, r = .Ok pk ∧ pk.val = b.val
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.agreement.PublicKey.new
   simp only [high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832.parse_public_key]
@@ -183,7 +176,7 @@ theorem x25519_public_key_new (h : Runs) (b : Slice U8) :
 /-- An X25519 agreement with the peer's public key: refused for the all-zero
 output of a small-order point, and otherwise RFC 7748's X25519 of this key's
 scalar and the peer's u-coordinate. -/
-theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : X25519PrivateKey) (peer : X25519PublicKey) :
+theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key) (peer) :
     high.agreement.PrivateKey.agree x25519Algorithm key peer ⦃ r =>
       if cpuX25519 o (wordsNat key.«private».val) (leNat peer.val) = 0 then
         r = .Err (.KeyRejected .SmallOrder)
@@ -203,7 +196,7 @@ theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : X25519PrivateKey
 /-- An agreement with the peer's encoded public key, through
 `PublicKey::new`: refused unless it is 32 bytes, and otherwise
 `x25519_agree` of its u-coordinate. -/
-theorem x25519_new_agree (h : Runs) (hi : CurveIfmaLadder o) (key : X25519PrivateKey) (b : Slice U8) :
+theorem x25519_new_agree (h : Runs) (hi : CurveIfmaLadder o) (key) (b : Slice U8) :
     high.agreement.PublicKey.new x25519Algorithm b ⦃ r =>
       if b.length = 32 then ∃ peer, r = .Ok peer ∧
         high.agreement.PrivateKey.agree x25519Algorithm key peer ⦃ r =>
