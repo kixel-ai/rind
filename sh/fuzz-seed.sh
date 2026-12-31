@@ -138,7 +138,8 @@ wycheproof=thirdparty/vectors/wycheproof/testvectors_v1
 # verify SELECTOR FILE [SHA]: a seed for each test in the Wycheproof FILE, or
 # in its groups hashing with SHA: the selector byte, then the key and the
 # signature, each after its 16-bit length, then the message, after its context
-# and that one's 8-bit length for a selector that takes one.
+# and that one's 8-bit length for a selector that takes one. A context longer
+# than that length can say makes no seed.
 verify() {
     local selector=$1 file=$2 sha=${3:-} id seed
     zstd -dc "$wycheproof/$file.zst" | jq -r --arg selector "$(printf %02x "$selector")" --arg sha "$sha" '
@@ -147,7 +148,7 @@ verify() {
         .testGroups[] | select($sha == "" or .sha == $sha)
         | ((.publicKey | if type == "string" then . else .uncompressed // .pk end) // .publicKeyAsn // .keyAsn) as $key
         | .tests[]
-        | (.ctx // "") as $context
+        | (.ctx // "") as $context | select(($context | length) <= 510)
         | (if $selector < "26" then "" else ($context | hex16[2:]) + $context end) as $context
         | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + $context + .msg)"
     ' | while read -r id seed; do

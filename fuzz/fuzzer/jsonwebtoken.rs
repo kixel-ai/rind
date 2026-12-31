@@ -241,8 +241,7 @@ fn refused_public(algorithm: Algorithm, key: &[u8]) -> bool {
     }
 }
 
-/// As [`refused_public`], of an RSA key, which may also be out of the range
-/// rind verifies with.
+/// As [`refused_public`], of an RSA key.
 fn refused_rsa(key: &[u8]) -> bool {
-    der::trailing(key) || der::spki_parameters(key)
+    der::trailing(key) || der::rsa_spki_parameters(key)
 }

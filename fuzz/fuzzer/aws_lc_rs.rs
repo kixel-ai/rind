@@ -202,7 +202,7 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
         (Ok(_), Err(why)) => panic!("loader {loader} takes a key that is {why}"),
         (Err(why), Ok(_)) => assert!(
             der::refused_private(key)
-                || der::spki_parameters(key)
+                || der::rsa_spki_parameters(key)
                 || der::explicit_spki(key)
                 || loader == ED25519_PUBLIC && no_ed25519_key(key),
             "loader {loader} refuses a sound key as {why}"

@@ -3,9 +3,8 @@ name = "rind-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
-# hpke-rs, the HPKE oracle, needs 1.94 through libcrux-platform, which calls
-# `__cpuid` as the safe function it became then. cargo fuzz builds on nightly.
-rust-version = "1.94"
+# rind-object-store needs 1.95. cargo fuzz builds on nightly.
+rust-version = "1.95"
 
 # rind's own build script, so the targets see the `rind_backend` it picks
 # and take the oracle that shares no code with that backend.

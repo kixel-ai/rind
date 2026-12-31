@@ -224,7 +224,10 @@ fn wrong_exponent(load: &Rsa) -> bool {
     match load {
         Rsa::Pkcs8(key) => KeyPair::from_pkcs8(&key.bytes()).is_err(),
         Rsa::Der(key) => KeyPair::from_der(&key.bytes()).is_err(),
-        Rsa::Components { field, .. } => field % 8 == 2,
+        Rsa::Components { field, edit, .. } => {
+            let (_, d) = elements(der::sequence(RSA_2048).unwrap()).nth(3).unwrap();
+            field % 8 == 2 && edit.apply(&mut d.strip_prefix(&[0]).unwrap_or(d).to_vec())
+        }
     }
 }
 

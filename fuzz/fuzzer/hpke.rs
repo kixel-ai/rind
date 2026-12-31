@@ -281,6 +281,12 @@ fn later(
     }
 }
 
+/// Whether `point` is a NIST KEM's point in compressed form, which RFC 9180
+/// does not define a key in.
+fn compressed(kem: &Kem, point: &[u8]) -> bool {
+    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3))
+}
+
 /// `kem` against hpke-rs alone, in the suite `input` picks. Its libcrux
 /// backend is the only HPKE that runs draft-ietf-hpke-pq. Every input costs a
 /// few KEM operations, so a long one only lengthens the hashes and the AEAD.
@@ -376,10 +382,13 @@ fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
         });
         // libcrux refuses a well-formed X-Wing encapsulation whose X25519
         // share is non-contributory, which rind takes, and RustCrypto parses
-        // no hybrid point, which rind takes as aws-lc-rs does.
-        let policy = ours.is_some()
-            && theirs_out.is_none()
-            && (non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc));
+        // no hybrid point, which rind takes as aws-lc-rs does. RustCrypto
+        // also takes a compressed one, which RFC 9180 does not.
+        let policy = match (&ours, &theirs_out) {
+            (Some(_), None) => non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc),
+            (None, Some(_)) => dhkem && compressed(kem, &enc),
+            _ => false,
+        };
         if !policy {
             assert_eq!(ours, theirs_out, "an enc of {} bytes", enc.len());
         }
@@ -449,8 +458,14 @@ fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
                 None,
             )
             .is_ok();
-        // The same policy: rind takes a well-formed key libcrux refuses.
-        if !(ours && !theirs && non_contributory(kem, peer)) {
+        // The same policy: rind takes a well-formed key libcrux refuses, and
+        // no compressed point.
+        let policy = match (ours, theirs) {
+            (true, false) => non_contributory(kem, peer),
+            (false, true) => dhkem && compressed(kem, peer),
+            _ => false,
+        };
+        if !policy {
             assert_eq!(ours, theirs, "public key of {} bytes", peer.len());
         }
     }

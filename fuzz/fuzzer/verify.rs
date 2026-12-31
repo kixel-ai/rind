@@ -95,7 +95,11 @@ fuzz_target!(|data: &[u8]| {
 /// rind's algorithm, in its module.
 #[derive(Clone, Copy)]
 enum Ours {
-    Ecdsa(&'static ecdsa::VerificationAlgorithm),
+    /// An algorithm, and its hash.
+    Ecdsa(
+        &'static ecdsa::VerificationAlgorithm,
+        &'static rind::digest::Algorithm,
+    ),
     Rsa(&'static RsaVerificationAlgorithm),
     Ed25519,
     MlDsa44,
@@ -109,17 +113,19 @@ impl Ours {
     /// modulus below the algorithm's floor.
     fn verify(self, key: &[u8], message: &[u8], signature: &[u8]) -> Result<bool, Error> {
         let verified = match self {
-            Self::Ecdsa(algorithm) => {
+            Self::Ecdsa(algorithm, own) => {
                 let key = ecdsa::PublicKey::new(algorithm, key)?;
                 let verified = key.verify(message, signature);
                 // The digest under the algorithm's hash gives the same, and
                 // one under either of the others is refused.
-                let mut digests = [&SHA256, &SHA384, &SHA512]
-                    .map(|hash| key.verify_digest(&our_digest(hash, message), signature))
-                    .into_iter()
-                    .filter(|result| *result != Err(Error::Unsupported));
-                assert_eq!(digests.next(), Some(verified));
-                assert_eq!(digests.next(), None);
+                for hash in [&SHA256, &SHA384, &SHA512] {
+                    let expected = match hash == own {
+                        true => verified,
+                        false => Err(Error::Unsupported),
+                    };
+                    let digest = our_digest(hash, message);
+                    assert_eq!(key.verify_digest(&digest, signature), expected);
+                }
                 verified
             }
             Self::Rsa(algorithm) => {
@@ -240,51 +246,51 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
     Some(match selector {
         0 => (Ours::Ed25519, Theirs::Rs(&theirs::ED25519)),
         1 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_ASN1, &SHA256),
             Theirs::Rs(&theirs::ECDSA_P256_SHA256_ASN1),
         ),
         2 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_ASN1, &SHA384),
             Theirs::Rs(&theirs::ECDSA_P256_SHA384_ASN1),
         ),
         3 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_ASN1, &SHA512),
             Theirs::Rs(&theirs::ECDSA_P256_SHA512_ASN1),
         ),
         4 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_ASN1, &SHA256),
             Theirs::Rs(&theirs::ECDSA_P384_SHA256_ASN1),
         ),
         5 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_ASN1, &SHA384),
             Theirs::Rs(&theirs::ECDSA_P384_SHA384_ASN1),
         ),
         6 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_ASN1, &SHA512),
             Theirs::Rs(&theirs::ECDSA_P384_SHA512_ASN1),
         ),
         7 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_ASN1, &SHA256),
             Theirs::Rs(&theirs::ECDSA_P521_SHA256_ASN1),
         ),
         8 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_ASN1, &SHA384),
             Theirs::Rs(&theirs::ECDSA_P521_SHA384_ASN1),
         ),
         9 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_ASN1),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_ASN1, &SHA512),
             Theirs::Rs(&theirs::ECDSA_P521_SHA512_ASN1),
         ),
         10 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_FIXED, &SHA256),
             Theirs::Rs(&theirs::ECDSA_P256_SHA256_FIXED),
         ),
         11 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_FIXED, &SHA384),
             Theirs::Rs(&theirs::ECDSA_P384_SHA384_FIXED),
         ),
         12 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_FIXED, &SHA512),
             Theirs::Rs(&theirs::ECDSA_P521_SHA512_FIXED),
         ),
         13 => (
@@ -355,27 +361,27 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
         30 => (Ours::MlDsa65, Theirs::Rs(&theirs::ML_DSA_65)),
         31 => (Ours::MlDsa87, Theirs::Rs(&theirs::ML_DSA_87)),
         32 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_FIXED, &SHA384),
             Theirs::Reencoded(&theirs::ECDSA_P256_SHA384_ASN1, 32),
         ),
         33 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_FIXED, &SHA512),
             Theirs::Reencoded(&theirs::ECDSA_P256_SHA512_ASN1, 32),
         ),
         34 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_FIXED, &SHA256),
             Theirs::Reencoded(&theirs::ECDSA_P384_SHA256_ASN1, 48),
         ),
         35 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_FIXED, &SHA512),
             Theirs::Reencoded(&theirs::ECDSA_P384_SHA512_ASN1, 48),
         ),
         36 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_FIXED, &SHA256),
             Theirs::Rs(&theirs::ECDSA_P521_SHA256_FIXED),
         ),
         37 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_FIXED),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_FIXED, &SHA384),
             Theirs::Rs(&theirs::ECDSA_P521_SHA384_FIXED),
         ),
         // `ml_dsa_context` takes 38 to 40.
@@ -491,8 +497,8 @@ fn pss<D: sha2::Digest + sha2::digest::FixedOutputReset>(
 }
 
 /// An ML-DSA signature over `input`, a context after its one-byte length and
-/// then the message, which rind takes whole or streamed. rind, aws-lc, and
-/// RustCrypto agree on every one.
+/// then the message, which rind takes whole or streamed. rind and aws-lc agree
+/// on every one, and RustCrypto takes what they do.
 fn ml_dsa_context<P: ParameterSet, Q: ::ml_dsa::MlDsaParams>(
     nid: i32,
     key: &[u8],
@@ -536,6 +542,7 @@ fn pqdsa(nid: i32, key: &[u8], context: &[u8], message: &[u8], signature: &[u8])
             return false;
         }
         let ctx = aws_lc_sys::EVP_MD_CTX_new();
+        assert!(!ctx.is_null());
         let mut pctx = std::ptr::null_mut();
         let (md, engine) = (std::ptr::null(), std::ptr::null_mut());
         assert_eq!(
@@ -594,7 +601,7 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
     match ours {
         // aws-lc-rs also takes a `SubjectPublicKeyInfo`; rind takes only the
         // bare point, uncompressed, compressed, or hybrid, as aws-lc-rs does.
-        Ours::Ecdsa(_) => spki(key),
+        Ours::Ecdsa(..) => spki(key),
         // aws-lc-rs ignores a `SubjectPublicKeyInfo`'s parameters, and
         // bytes after the key.
         Ours::Rsa(_) => spki_parameters(key) || trailing(key),

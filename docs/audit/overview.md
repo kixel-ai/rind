@@ -404,9 +404,11 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider. Those for rind-ring, rind-aws-lc-rs,
-  rind-rcgen, rind-object-store, and rind-jsonwebtoken load the same keys, in
-  DER, PEM, and components, through each adapter and its upstream, and compare
-  what they refuse, sign, and verify.
+  rind-rcgen, rind-object-store, and rind-jsonwebtoken load the same keys
+  through each adapter and its upstream, in the forms each takes, compare what
+  they refuse, and check signatures under what loads. rind-aws-lc-rs's also
+  compares its TLS record keys, nonce sequences, and AES modes, but none of
+  its signing.
 
 ## Where the checks are thinnest
 

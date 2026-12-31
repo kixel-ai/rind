@@ -59,6 +59,16 @@ pub fn spki_parameters(input: &[u8]) -> bool {
         .is_some_and(|(_, _, parameters)| !matches!(parameters, [] | [0x05, 0x00]))
 }
 
+/// As [`spki_parameters`], of an `rsaEncryption` key alone.
+pub fn rsa_spki_parameters(input: &[u8]) -> bool {
+    const RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+    spki_parameters(input)
+        && sequence(input)
+            .and_then(sequence)
+            .and_then(element)
+            .is_some_and(|(tag, oid, _)| (tag, oid) == (0x06, RSA))
+}
+
 /// An ECDSA signature as `r || s`, each `len` bytes, from its algorithm's
 /// encoding: a DER one's two integers when `der`, else a fixed-width one as
 /// it is, or `None` if it is malformed. A DER signature can be `2 * len`
@@ -153,22 +163,30 @@ pub fn refused_private(key: &[u8]) -> bool {
 }
 
 /// Whether a PKCS#8 or SEC1 `key` gives its curve's parameters, a sequence,
-/// where a named curve is an object identifier.
+/// where a named curve is an object identifier. A PKCS#8 key may give them in
+/// its algorithm identifier, or in the SEC1 key it holds.
 fn explicit_curve(key: &[u8]) -> bool {
-    let Some(key) = sequence(key) else {
+    let Some(fields) = sequence(key) else {
         return false;
     };
-    let pkcs8 = elements(key)
-        .nth(1)
-        .filter(|(tag, _)| *tag == 0x30)
-        .and_then(|(_, algorithm)| elements(algorithm).nth(1));
-    let sec1 = elements(key)
-        .find(|(tag, _)| *tag == 0xa0)
-        .and_then(|(_, parameters)| elements(parameters).next());
-    [pkcs8, sec1]
-        .into_iter()
-        .flatten()
-        .any(|(tag, _)| tag == 0x30)
+    let sequence_first = |(_, parameters)| {
+        elements(parameters)
+            .next()
+            .is_some_and(|(tag, _)| tag == 0x30)
+    };
+    match elements(fields).nth(1) {
+        Some((0x30, algorithm)) => {
+            elements(algorithm)
+                .nth(1)
+                .is_some_and(|(tag, _)| tag == 0x30)
+                || elements(fields)
+                    .nth(2)
+                    .is_some_and(|(_, inner)| explicit_curve(inner))
+        }
+        _ => elements(fields)
+            .find(|(tag, _)| *tag == 0xa0)
+            .is_some_and(sequence_first),
+    }
 }
 
 /// Whether an Ed25519 PKCS#8 document carries a public key that is not its
@@ -176,7 +194,10 @@ fn explicit_curve(key: &[u8]) -> bool {
 fn ed25519_mismatch(key: &[u8]) -> bool {
     use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
     let mut fields = sequence(key).into_iter().flat_map(elements);
-    let seed = fields.nth(2).and_then(|(_, key)| element(key));
+    if fields.nth(1) != Some((0x30, &[0x06, 0x03, 0x2b, 0x65, 0x70])) {
+        return false;
+    }
+    let seed = fields.next().and_then(|(_, key)| element(key));
     let public = fields.find(|(tag, _)| *tag == 0x81).map(|(_, bits)| bits);
     let (Some((0x04, seed, _)), Some([0, public @ ..])) = (seed, public) else {
         return false;
