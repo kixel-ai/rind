@@ -137,7 +137,8 @@ wycheproof=thirdparty/vectors/wycheproof/testvectors_v1
 
 # verify SELECTOR FILE [SHA]: a seed for each test in the Wycheproof FILE, or
 # in its groups hashing with SHA: the selector byte, then the key and the
-# signature, each after its 16-bit length, then the message.
+# signature, each after its 16-bit length, then the message, after its context
+# and that one's 8-bit length for a selector that takes one.
 verify() {
     local selector=$1 file=$2 sha=${3:-} id seed
     zstd -dc "$wycheproof/$file.zst" | jq -r --arg selector "$(printf %02x "$selector")" --arg sha "$sha" '
@@ -146,7 +147,9 @@ verify() {
         .testGroups[] | select($sha == "" or .sha == $sha)
         | ((.publicKey | if type == "string" then . else .uncompressed // .pk end) // .publicKeyAsn // .keyAsn) as $key
         | .tests[]
-        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + .msg)"
+        | (.ctx // "") as $context
+        | (if $selector < "26" then "" else ($context | hex16[2:]) + $context end) as $context
+        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + $context + .msg)"
     ' | while read -r id seed; do
         unhex <<<"$seed" >"$corpus/$selector-${file%_test.json}${sha:+-$sha}-$id"
     done
@@ -191,6 +194,11 @@ verify 28 rsa_pss_misc_test.json SHA-512
 verify 29 mldsa_44_verify_test.json
 verify 30 mldsa_65_verify_test.json
 verify 31 mldsa_87_verify_test.json
+verify 33 ecdsa_secp256r1_sha512_p1363_test.json
+verify 35 ecdsa_secp384r1_sha512_p1363_test.json
+verify 38 mldsa_44_verify_test.json
+verify 39 mldsa_65_verify_test.json
+verify 40 mldsa_87_verify_test.json
 
 # dimpl key shares. Each input is a KeyShare whose Edit rewrites a fresh NIST
 # public key's SEC1 prefix from uncompressed 0x04 to hybrid form. The bytes

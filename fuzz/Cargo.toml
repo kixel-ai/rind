@@ -25,7 +25,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 libfuzzer-sys = { version = "0.4", features = ["arbitrary-derive"] }
 aws-lc-rs = { version = "1.20", features = ["non-fips", "ring-io"], default-features = false }
 # What aws-lc-rs does not expose: XChaCha20-Poly1305, bare ChaCha20, MD5,
-# AES-GCM with any IV, AES-192 key wrap, and RSA-PSS with any salt length.
+# AES-GCM with any IV, AES-192 key wrap, RSA-PSS with any salt length, and
+# ML-DSA under a context.
 aws-lc-sys = { version = "0.48", default-features = false }
 # The adapters, each compared with its upstream's aws-lc-rs provider.
 arrayvec = "0.7"
@@ -70,6 +71,7 @@ p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"
 # the portable backend where every crate covering a curve runs rind's.
 num-bigint = "0.5"
 hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }
+hpke-rs-crypto = { version = "0.8", default-features = false }
 # X-Wing, which aws-lc-rs lacks.
 x-wing = { version = "0.1.1", default-features = false }
 

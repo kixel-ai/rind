@@ -3038,6 +3038,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "hpke-rs",
+ "hpke-rs-crypto",
  "libcrux-curve25519",
  "libcrux-ed25519",
  "libcrux-p256",

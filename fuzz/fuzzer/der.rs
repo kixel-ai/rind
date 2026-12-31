@@ -103,3 +103,40 @@ pub fn spki_key(input: &[u8]) -> Option<&[u8]> {
     };
     Some(key)
 }
+
+/// `point`, or the uncompressed point an X9.62 hybrid one carries, if its
+/// prefix agrees with `y`'s parity. No oracle parses a hybrid point.
+pub fn unhybrid(point: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    match (point.first(), point.last()) {
+        (Some(&prefix @ (0x06 | 0x07)), Some(&y)) if y & 1 == prefix & 1 => {
+            [&[0x04][..], &point[1..]].concat().into()
+        }
+        _ => point.into(),
+    }
+}
+
+/// The DER encoding of a fixed-width ECDSA signature, or `None` if it is not
+/// `2 * len` bytes.
+pub fn asn1(signature: &[u8], len: usize) -> Option<Vec<u8>> {
+    if signature.len() != 2 * len {
+        return None;
+    }
+    let mut body = Vec::new();
+    for int in signature.chunks(len) {
+        let int = &int[int.iter().take_while(|&&b| b == 0).count()..];
+        // A zero is one zero byte, and a set high bit needs one before it.
+        let pad = int.first().is_none_or(|&first| first & 0x80 != 0);
+        body.extend([0x02, (int.len() + usize::from(pad)) as u8]);
+        body.extend(pad.then_some(0));
+        body.extend(int);
+    }
+    // P-521's body is up to 138 bytes, past the short form's 127.
+    let long = body.len() > 0x7f;
+    let header = [
+        &[0x30][..],
+        if long { &[0x81] } else { &[] },
+        &[body.len() as u8],
+    ]
+    .concat();
+    Some([header, body].concat())
+}
