@@ -9,10 +9,12 @@ norm checks are close except for AArch64's running maximum in `poly_chknorm`.
 These timings do not include Rind's API, cache, zeroisation and dispatch, so
 they do not by themselves establish a gain for a published Rind row.
 
-A later [end-to-end A/B](#end-to-end-ab-port-measurements) shipped the AArch64
+A later [end-to-end A/B](#end-to-end-ab-port-measurements) measured the AArch64
 sampler of [awslabs/s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500),
-which makes ML-DSA keygen 4–5% and load + verify 5–6% faster. The other routines
-stay as they were, and need their own end-to-end A/B before a change ships.
+which makes ML-DSA keygen 4–5% and load + verify 5–6% faster. Rind shipped that
+port briefly, then reverted it from `thirdparty/s2n-bignum` to keep the sampler
+and its proof unmodified upstream's until upstream merges #500. The other
+routines need their own end-to-end A/B before a change ships.
 
 ## Candidate changes reviewed
 
@@ -36,9 +38,7 @@ s2n-bignum fork has since moved to
 Open draft [s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500),
 head `65711e59`, ports mldsa-native#1549, the AArch64 `rej_uniform` load and
 mask-packing optimization, and carries its HOL Light proof. It does not carry
-the no-rejection fast path from `e9e232d6`. The fork can carry a measured
-change directly if the end-to-end result justifies it, so the open PR is useful
-context rather than a reason to wait.
+the no-rejection fast path from `e9e232d6`.
 
 ## Bare sampler measurements
 
@@ -163,14 +163,14 @@ and between -0.24% and +0.06% for the e9e232d6 experiment.
 
 The #500 result clears the adoption gate. It is a repeatable end-to-end gain
 on keygen and load + verify for all three parameter sets, with no cached-verify
-regression and signing changes inside noise. The source and HOL Light proof
-are imported together, so the forked theorem is proven even though the fork
-remains outside the unmodified upstream foundation until #500 merges upstream
-or the maintainer signs the changed theorem.
+regression and signing changes inside noise. The port was still reverted: #500
+is an unmerged draft, so carrying it put the sampler's theorem outside the
+unmodified upstream foundation for a 4–6% gain on those two rows. Rind takes it
+when upstream merges #500 and the fork's base moves past it.
 
 The e9e232d6 fast path was measured only as an experiment. Its 2.41–3.79%
 incremental gain on keygen and load + verify did not justify carrying its
-additional HOL Light proof and fork surface in this PR, so it is not shipped.
+additional HOL Light proof and fork surface, so it never shipped.
 
 ## Proof and integration boundary
 
@@ -183,5 +183,5 @@ The missing accepted-foundation entry is not itself a ban on importing a
 faster routine. An import would need the routine's source and proof bytes,
 Rind's constant-time and differential checks, and a Lean composition through
 the public API. The component measurements above do not establish the
-published-row gain needed to pay that integration cost. For the AArch64
-sampler, the end-to-end A/B did.
+published-row gain needed to pay that integration cost. The AArch64 sampler's
+end-to-end A/B did show a gain, but too small to carry an unmerged draft.

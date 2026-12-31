@@ -101,8 +101,7 @@ axiom mldsa_polyz_unpack_19_generated (r : Std.Array I32 256#usize) (b : Std.Arr
       ∀ (l : (List (BitVec 20))), l.length = 256 → (rind.spec.leNat b.val) = (rind.spec.s2n.numOfWords 20 (l.map (·.toNat))) → ((rind.spec.s2n.numOfWords 32 (r'.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 32 ((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32)).map (·.toNat)))) ∧ (∀ i : Nat, ((i < 256) → (((-((((2 ^ 19) : Nat) : Int) - ((1 : Nat) : Int))) ≤ ((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32))[i]!).toInt) ∧ (((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32))[i]!).toInt ≤ (((2 ^ 19) : Nat) : Int))))) ⦄
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`,
-thirdparty/s2n-bignum/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1606.
-rind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it.
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1545.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_rej_uniform_vartime_unchecked_generated (r : Std.Array I32 256#usize) (buf : Slice U8) (table : Std.Array U8 256#usize) :
     table.val.map (·.val) = MlDsaTables.rejUniformTable →
