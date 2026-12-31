@@ -6,7 +6,10 @@
 //! assembly, so nothing else checks their bounds.
 
 use crate::aead::{self, Nonce, gcm};
-use crate::cipher::{AES_128, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20};
+use crate::cipher::{
+    Aes128, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, ChaCha20, ChaChaNonce,
+    CtrNonce,
+};
 use crate::{constant_time, digest, hmac};
 
 /// Past the widest stride of every backend (AVX-512 ChaCha20's 1 KiB) and
@@ -97,28 +100,37 @@ fn message(len: usize) -> Vec<u8> {
 
 #[test]
 fn aead() {
-    let mut in_out = Guarded::new();
-    let mut aad = Guarded::new();
-    for algorithm in [
-        &aead::AES_128_GCM,
-        &aead::AES_192_GCM,
-        &aead::AES_256_GCM,
-        &aead::CHACHA20_POLY1305,
-    ] {
-        let key = aead::Key::new(algorithm, &[7; 32][..algorithm.key_len()]).unwrap();
+    each_length(&aead::Key::<aead::Aes128Gcm>::new(&[7; 16]));
+    each_length(&aead::Key::<aead::Aes192Gcm>::new(&[7; 24]));
+    each_length(&aead::Key::<aead::Aes256Gcm>::new(&[7; 32]));
+    each_length(&aead::Key::<aead::ChaCha20Poly1305>::new(&[7; 32]));
+
+    fn each_length<A: aead::Algorithm>(key: &aead::Key<A>) {
+        let mut in_out = Guarded::new();
+        let mut aad = Guarded::new();
         let nonce = || Nonce::assume_unique_for_key([9; 12]);
         let check = |aad: &[u8], in_out: &mut [u8]| {
             // The reference seals unguarded copies.
             let (unguarded_aad, mut expect) = (aad.to_vec(), in_out.to_vec());
             let tag = key
-                .seal_in_place_separate_tag(nonce(), &unguarded_aad, &mut expect)
+                .seal_in_place_separate_tag(nonce(), &[&unguarded_aad], &mut expect)
                 .unwrap();
             let plain = in_out.to_vec();
             let got = key
-                .seal_in_place_separate_tag(nonce(), aad, in_out)
+                .seal_in_place_separate_tag(nonce(), &[aad], in_out)
                 .unwrap();
             assert_eq!((&*in_out, got.as_ref()), (&expect[..], tag.as_ref()));
-            key.open_in_place_separate_tag(nonce(), aad, tag, in_out)
+            key.open_in_place_separate_tag(&[9; 12], &[aad], tag, in_out)
+                .unwrap();
+            assert_eq!(in_out, plain);
+
+            // In parts, which the separate passes read, each to its end.
+            let (head, tail) = aad.split_at(aad.len() / 3);
+            let tag = key
+                .seal_in_place_separate_tag(nonce(), &[head, tail], in_out)
+                .unwrap();
+            assert_eq!((&*in_out, got.as_ref()), (&expect[..], tag.as_ref()));
+            key.open_in_place_separate_tag(&[9; 12], &[head, tail], tag, in_out)
                 .unwrap();
             assert_eq!(in_out, plain);
         };
@@ -138,19 +150,19 @@ fn aes_gcm_any_iv_and_tag() {
     let mut iv = Guarded::new();
     let mut tag = Guarded::new();
     for tag_len in [gcm::TagLength::Full, gcm::TagLength::Truncated120] {
-        let key = gcm::Key::new(&AES_128, &[7; 16], tag_len).unwrap();
+        let key = gcm::Key::<aead::Aes128Gcm>::new(&[7; 16], tag_len);
         for len in 1..=200 {
             iv.each(&message(len), |iv| {
                 let seal = |in_out: &mut [u8]| {
                     let iv = gcm::Iv::assume_unique_for_key(iv).unwrap();
-                    key.seal_in_place_separate_tag(iv, b"aad", in_out).unwrap()
+                    key.seal_in_place_separate_tag(iv, &[b"aad"], in_out)
+                        .unwrap()
                 };
                 let mut expect = message(70);
                 let sealed = seal(&mut expect);
                 tag.each(sealed.as_ref(), |tag| {
-                    let iv = gcm::Iv::assume_unique_for_key(iv).unwrap();
                     let mut in_out = expect.clone();
-                    key.open_in_place_separate_tag(iv, b"aad", tag, &mut in_out)
+                    key.open_in_place_separate_tag(iv, &[b"aad"], tag, &mut in_out)
                         .unwrap();
                     assert_eq!(in_out, message(70));
                 });
@@ -162,23 +174,29 @@ fn aes_gcm_any_iv_and_tag() {
 #[test]
 fn ciphers() {
     let mut guarded = Guarded::new();
-    let ctr = AesCtr::new(&AES_256, &[7; 32], 32).unwrap();
+    let ctr = AesCtr::<Aes256>::new(&[7; 32]);
     let chacha = ChaCha20::new(&[7; 32]);
-    let cbc_enc = AesCbcEncryptingKey::new(&AES_128, &[7; 16]).unwrap();
-    let cbc_dec = AesCbcDecryptingKey::new(&AES_128, &[7; 16]).unwrap();
+    let cbc_enc = AesCbcEncryptingKey::<Aes128>::new(&[7; 16]);
+    let cbc_dec = AesCbcDecryptingKey::<Aes128>::new(&[7; 16]);
     for len in 0..=MAX_LEN {
         let src = message(len);
         let mut expect = src.clone();
-        ctr.apply_keystream(&[3; 16], &mut expect).unwrap();
+        ctr.apply_keystream(CtrNonce::assume_unique_for_key([3; 16]), &mut expect)
+            .unwrap();
         guarded.each(&src, |buf| {
-            ctr.apply_keystream(&[3; 16], buf).unwrap();
+            ctr.apply_keystream(CtrNonce::assume_unique_for_key([3; 16]), buf)
+                .unwrap();
             assert_eq!(buf, expect);
         });
 
         let mut expect = src.clone();
-        chacha.apply_keystream(&[3; 12], 1, &mut expect).unwrap();
+        chacha
+            .apply_keystream(ChaChaNonce::assume_unique_for_key([3; 12], 1), &mut expect)
+            .unwrap();
         guarded.each(&src, |buf| {
-            chacha.apply_keystream(&[3; 12], 1, buf).unwrap();
+            chacha
+                .apply_keystream(ChaChaNonce::assume_unique_for_key([3; 12], 1), buf)
+                .unwrap();
             assert_eq!(buf, expect);
         });
 

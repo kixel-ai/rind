@@ -15,8 +15,8 @@ def aesHwEncrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
   shiftRows (subBytes (ks.tail.dropLast.foldl evalRound (b ^^^ ks.head!))) ^^^ ks.getLast!
 
 /-- HOL Light's `aes_hw_decrypt`: the same with `AESDEC` and `AESDECLAST`.
-`eqInvRound` is `_mm_aesdec_si128` (`aesdec_eq`), and
-`invShiftRows (invSubBytes s) ^^^ k` is `_mm_aesdeclast_si128`
+`eqInvRound` is `aesdec` (`vaes.aesdec_eq`), and
+`invShiftRows (invSubBytes s) ^^^ k` is `AESDECLAST`
 (`invSubBytes_invShiftRows`). -/
 def aesHwDecrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
   invShiftRows (invSubBytes (ks.tail.dropLast.foldl eqInvRound (b ^^^ ks.head!))) ^^^ ks.getLast!

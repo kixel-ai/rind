@@ -1,21 +1,14 @@
 module
 public import Aeneas
-public import Rind.Core
--- `DerLink` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
--- this translation's types, since `@[discriminant]` names its instances
--- outside any namespace, by the type's last component, and Lean numbers a
--- name an import already holds, but not one two imports both define.
-public import Rind.Der.Funs
 public import Rind.X86_64.DigestAlgorithm
-public import Rind.X86_64.Simd
+public import Rind.X86_64.SimdTypes
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The rind types the x86_64 translation leaves opaque.
-`Rind.X86_64.QuicDispatch` and `Rind.X86_64.DigestDispatch` model
-`ZeroableRef` and `Ops`, `Rind.X86_64.DigestAlgorithm` `Algorithm`, and
-`Rind.X86_64.Simd` `__m128i`. -/
+`Rind.X86_64.DigestDispatch` models `ZeroableRef` and `Ops`,
+`Rind.X86_64.DigestAlgorithm` `Algorithm`, and `Rind.X86_64.SimdTypes` `__m128i`. -/
 
 namespace rind.x86_64
 
@@ -42,15 +35,19 @@ verification, which no proof here covers. -/
 opaque low.x86_64.p384_vg.Verify : Type
 
 /-- The token proving the CPU runs the AVX-IFMA re-encoding of
-pyca/verified-garbage's X25519 and Ed25519 verification. -/
+pyca/verified-garbage's X25519. -/
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma : Type
 
 /-- The token proving the CPU has BMI2 and ADX. -/
 opaque low.x86_64.cpu.HaveBmi2Adx : Type
 
+/-! Tokens used by the verified-garbage dispatches below. -/
+opaque low.x86_64.cpu.HaveAdxForVg : Type
+opaque low.x86_64.cpu.HaveIfmaForCurves : Type
+opaque low.x86_64.cpu.HaveAvx512ForVgMlKem : Type
+
 /-- The tokens proving the CPU has what each SHA-1, SHA-256, and SHA-512
 routine needs: the SHA extensions, AVX, AVX2, and SSSE3. -/
-opaque low.x86_64.cpu.HaveSha1 : Type
 opaque low.x86_64.cpu.HaveSha256 : Type
 opaque low.x86_64.cpu.HaveAvx : Type
 opaque low.x86_64.cpu.HaveAvx2 : Type

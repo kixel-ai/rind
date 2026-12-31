@@ -3,7 +3,7 @@
 //! ChaCha20-Poly1305 in one pass: pyca/verified-garbage's AVX-512 IFMA
 //! routines, imported by `admin/import-vg`, run at the lengths
 //! `cpu::runs_vg` selects on CPUs with AVX-512 IFMA. Short messages use
-//! the faster AVX2 routines on Intel, Zen 4, and Zen 5.
+//! the faster AVX2 routines on Intel and Zen 4.
 //! Where the selector declines IFMA, rind uses its structured copies of
 //! aws-lc's `chacha20_poly1305_x86_64`, written by
 //! `admin/chacha20poly1305-x86/generate`. It runs `seal_avx2` and
@@ -77,9 +77,8 @@ pub(crate) fn open(
 }
 
 // VG's routines hash with `vpmadd52luq` and `vpmuludq`, which Intel's MXCSR
-// mitigation covers. They enter it themselves where they run those, and
-// leave MXCSR as they set it, so each wrapper holds a restoring `Mcdt`:
-// never inlined, holding it throughout, as `low::mcdt` requires.
+// mitigation covers, so each wrapper holds `Mcdt`: never inlined, holding it
+// throughout, as `low::mcdt` requires.
 
 #[inline(never)]
 fn seal_ifma(
@@ -89,7 +88,7 @@ fn seal_ifma(
     aad: &[u8],
     inout: &mut [u8],
 ) -> [u8; 16] {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let mut tag = [0u8; 16];
     let (data, len) = (inout.as_mut_ptr(), inout.len());
     // SAFETY: each pointer is to a distinct Rust object of the length the
@@ -112,7 +111,7 @@ fn open_ifma(
     inout: &mut [u8],
     tag: &[u8; 16],
 ) -> bool {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let (data, len) = (inout.as_mut_ptr(), inout.len());
     // SAFETY: as in `seal_ifma`.
     let valid = unsafe {
@@ -132,7 +131,7 @@ struct Data {
 }
 
 fn one_pass(
-    _: HaveSse41,
+    sse41: HaveSse41,
     avx2: Option<HaveAvx2>,
     key: &[u8; 32],
     nonce: &[u8; 12],
@@ -146,28 +145,63 @@ fn one_pass(
         counter: 0,
         nonce: *nonce,
     };
-    let ptr = inout.as_mut_ptr();
-    // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
-    // routines allow to alias exactly, `aad` is `aad.len()` readable bytes,
-    // and `data` is the block they read. The tokens prove SSSE3 and SSE4.1,
-    // and AVX2 and BMI2 for the AVX2 halves.
-    let tag: u128 = unsafe {
-        match (seal, avx2) {
-            (true, Some(_)) => {
-                asm_call!(unsafe extern "sysv64" seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
-            }
-            (false, Some(_)) => {
-                asm_call!(unsafe extern "sysv64" open_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
-            }
-            (true, None) => {
-                asm_call!(unsafe extern "sysv64" seal_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
-            }
-            (false, None) => {
-                asm_call!(unsafe extern "sysv64" open_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
-            }
-        }
+    let tag = match (seal, avx2) {
+        (true, Some(avx2)) => seal_avx2_call(sse41, avx2, inout, aad, &data),
+        (false, Some(avx2)) => open_avx2_call(sse41, avx2, inout, aad, &data),
+        (true, None) => seal_sse_call(sse41, inout, aad, &data),
+        (false, None) => open_sse_call(sse41, inout, aad, &data),
     };
     tag.to_le_bytes()
+}
+
+// Each wrapper is a single call that passes its own parameters, so that
+// `admin/assembly-wrapper-bindings` can describe it to Lean.
+
+fn seal_avx2_call(
+    _sse41: HaveSse41,
+    _avx2: HaveAvx2,
+    inout: &mut [u8],
+    aad: &[u8],
+    data: &Data,
+) -> u128 {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
+    // routine allows to alias exactly, `aad` is `aad.len()` readable bytes,
+    // and `data` is the block it reads. The tokens prove SSSE3 and SSE4.1,
+    // and AVX2 and BMI2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), data))
+    }
+}
+
+fn open_avx2_call(
+    _sse41: HaveSse41,
+    _avx2: HaveAvx2,
+    inout: &mut [u8],
+    aad: &[u8],
+    data: &Data,
+) -> u128 {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: as in `seal_avx2_call`.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" open_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), data))
+    }
+}
+
+fn seal_sse_call(_sse41: HaveSse41, inout: &mut [u8], aad: &[u8], data: &Data) -> u128 {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: as in `seal_avx2_call`, but the routine takes only SSSE3 and SSE4.1.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" seal_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), data))
+    }
+}
+
+fn open_sse_call(_sse41: HaveSse41, inout: &mut [u8], aad: &[u8], data: &Data) -> u128 {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: as in `seal_avx2_call`, but the routine takes only SSSE3 and SSE4.1.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" open_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), data))
+    }
 }
 
 /// The ChaCha20 constant, rotation masks, counter increments, and Poly1305
@@ -375,8 +409,7 @@ mod tests {
                 assert!(!valid, "{path} forged, {len} bytes, {aad_len} of AAD");
             }
         }
-        // VG's routines set MXCSR's status flags where they hash with
-        // vectors, which their wrappers undo.
+        // `Mcdt`, where the CPU needs it, restores MXCSR.
         assert_eq!(crate::low::mcdt::mxcsr(), before);
     }
 

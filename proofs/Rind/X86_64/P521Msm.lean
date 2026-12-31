@@ -10,6 +10,7 @@ import Rind.Slice
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
 
+-- COPY-BEGIN assembly
 /-!
 # P-521's point operations
 
@@ -19,6 +20,7 @@ normalizes Jacobian coordinates, and `public_add_affine` compares the points
 before it adds, so it is P-521's addition for any two points.
 `Rind.X86_64.P521Ecdsa`'s verification builds on them.
 -/
+-- COPY-END assembly
 namespace rind.x86_64.P521
 
 -- Jacobian and affine coordinates are fixed-length slices.
@@ -255,6 +257,7 @@ theorem double_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
   unfold mid.p521.JacobianPoint.double mid.p521.JacobianPoint.infinity
   step*
 
+-- COPY-BEGIN assembly
 @[step]
 theorem add_affine_ne_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p521.AffinePoint)
     (P Q : nist.Point) (hP : p521Represents P pt.xyz.val) (hQ : p521Affine Q p.xy.val) (hne : P ≠ Q) :
@@ -263,6 +266,7 @@ theorem add_affine_ne_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p
   step*
 
 /-! ## The field -/
+-- COPY-END assembly
 
 theorem p521_pos : 0 < p521 := by simp only [p521]; decide
 
@@ -412,6 +416,7 @@ theorem cmp_iff {x X w : Nat} (c : ZMod p521) (hx : x < p521) (hX : X < p521) (h
   rw [cast_inj (Nat.mod_lt _ p521_pos) hX, eq_val_iff hx, eq_mul_inv_iff_mul_eq₀ hc, ZMod.natCast_mod,
     Nat.cast_mul, hw]
 
+-- COPY-BEGIN assembly
 /-- `public_add_affine`: the sum, for any two points. It compares them first,
 so `p521_jmixadd` only ever adds distinct ones. -/
 @[step]
@@ -487,5 +492,6 @@ theorem add_affine_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p521
         exact hb1f (hxe.mpr h.1.symm)
       step with add_affine_ne_spec _hr pt p P1 P2 h1 h2 hne as ⟨r, hr⟩
       exact hr
+-- COPY-END assembly
 
 end rind.x86_64.P521

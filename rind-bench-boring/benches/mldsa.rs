@@ -52,7 +52,7 @@ macro_rules! rows {
                 let sig = $sign::boringssl(&pair.1);
                 rind::ml_dsa::PublicKey::<rind::ml_dsa::$set>::new(&pair.0)
                     .unwrap()
-                    .verify(b"", MSG, &sig)
+                    .verify(rind::ml_dsa::Context::EMPTY, MSG, &sig)
                     .unwrap();
                 $verify::boringssl(&(parse(&pair.0), sig));
                 (pair, sig)

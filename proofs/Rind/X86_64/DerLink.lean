@@ -1,12 +1,17 @@
 module
 public import Rind.X86_64.Types
 public import Rind.Der.Funs
+
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P256 {|    fn oid() -> asn1::ObjectId {
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P384 {|    fn oid() -> asn1::ObjectId {
+-- quote: rind/src/high/curve.rs|scope: impl Curve for P521 {|    fn oid() -> asn1::ObjectId {
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
 namespace rind.x86_64
 
-/-! DER key containers' decoding, which every target runs as the same Rust
+/-! DER key containers' decoding, and an RSA public key's encoding, which every target runs as the same Rust
 and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
 `der_to_fixed` is. Its types are that translation's of the same Rust:
 an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
@@ -108,6 +113,17 @@ def high.pkcs8.decode_curve (der : Slice Std.U8) (id : high.asn1.ObjectId) :
   let r ← rind.der.high.pkcs8.decode_curve der (oidToDer id)
   ok (resultOfDer r)
 
+def asn1ResultOfDer {α : Type} :
+    core.result.Result α rind.der.high.asn1.Error → core.result.Result α high.asn1.Error
+  | .Ok a => .Ok a
+  | .Err e => .Err (asn1ErrOfDer e)
+
+/-- `der::write_uint_pair`, `Rind.Der`'s, which writes an RSA public key. -/
+def high.asn1.der.write_uint_pair (out first second : Slice Std.U8) :
+    Result (core.result.Result Std.Usize high.asn1.Error × Slice Std.U8) := do
+  let (r, o) ← rind.der.high.asn1.der.write_uint_pair out first second
+  ok (asn1ResultOfDer r, o)
+
 /-- All the wrappers compare the embedded public key by slice equality. -/
 theorem public_bytes_ne (inst : core.cmp.PartialEq (Slice U8) (Slice U8))
     (he : inst.eq = core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8)
@@ -119,6 +135,7 @@ theorem public_bytes_ne (inst : core.cmp.PartialEq (Slice U8) (Slice U8))
   rw [he]
   exact core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])
 
+-- COPY-BEGIN sec1
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/
 def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
@@ -179,5 +196,6 @@ def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
     Result high.asn1.ObjectId := do
   let o ← rind.der.high.asn1.oid.secp521r1
   ok (oidOfDer o)
+-- COPY-END sec1
 
 end rind.x86_64

@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.RsaPipeline
-public import Rind.X86_64.RsaOaepLoad
+public import Rind.X86_64.OaepLoad
 public import Rind.Yields
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -13,8 +13,6 @@ primes are far enough apart and give a private exponent. Nothing bounds its
 retries, so each theorem is about a key it returns: `Yields` allows it to
 diverge. The primality test is opaque, and no theorem assumes anything of it:
 a returned key passes the checks whichever candidates it accepts.
-
-The API wrappers are quoted in `RsaDispatch` and `RsaOaepLoad`.
 -/
 
 namespace rind.x86_64
@@ -203,27 +201,23 @@ theorem rsa_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()
   unfold high.rsa.SigningKey.generate mid.rsa_priv.RsaPrivateKey.generate
   refine .bind (.any _) fun _ _ => ?_
   refine .bind (generate_key_yields _ _ h held hi hl s () ()) fun ⟨r, _, _⟩ hr => ?_
-  rcases r with key | e
-  · simp only [core.result.Result.map, uncurry_apply_pair, bind_ok, high.rsa.SigningKey.constructor,
-      P.Insts.CoreOpsFunctionFnOnceTupleRsaPrivateKeySigningKey.call_once]
-    refine .ok ?_
+  rcases r with key | e <;>
+    simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  · refine .ok ?_
     rintro key h
     cases h
     exact hr key rfl
-  · simp only [core.result.Result.map, uncurry_apply_pair]
-    exact .ok (by simp)
+  · exact .ok (by simp)
 
-/-- `KeyPair::generate`. -/
-def high.signature.rsa.KeyPair.generate (s : mid.rsa_key_size.RsaKeySize) :
-    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
-  let r ← high.rsa.SigningKey.generate s
-  match r with
-  | .Ok key => high.signature.rsa.KeyPair.new key
-  | .Err e => ok (.Err e)
-
-/-- `DecryptingKey::generate`. -/
-def high.oaep.DecryptingKey.generate (a : high.oaep.OaepAlgorithm) (s : mid.rsa_key_size.RsaKeySize) :=
-  high.oaep.DecryptingKey.load a (high.signature.rsa.KeyPair.generate s)
+/-- `SigningKey::public_key` returns the public half of its key. -/
+private theorem generated_public (h : Runs) {s : Size} {key : high.rsa.SigningKey} (hk : Returned s key) :
+    high.rsa.SigningKey.public_key key ⦃ pk => GeneratedKeys s key pk ⦄ := by
+  unfold high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
+  step with new_public_spec h
+  step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
+  subst pk
+  exact hk
 
 /-- Every key pair `KeyPair::generate` returns is of a checked key. -/
 theorem rsa_key_pair_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
@@ -231,37 +225,40 @@ theorem rsa_key_pair_generate_spec (h : Runs) (held : low.entry.Entry.assert_hel
     Yields (high.signature.rsa.KeyPair.generate s) fun r => ∀ kp, r = .Ok kp → GeneratedPair s kp := by
   unfold high.signature.rsa.KeyPair.generate
   refine .bind (rsa_generate_spec h held hi hl s) fun r hr => ?_
+  refine .of_spec ?_
   rcases r with key | err
-  · refine .of_spec ?_
-    unfold high.signature.rsa.KeyPair.new high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
-    step with new_public_spec h
-    step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
-    subst pk
-    simp only [high.signature.rsa.PublicKey.from_key, bind_ok, WP.spec_ok]
-    rintro kp h
-    cases h
-    exact hr key rfl
-  · exact .ok (by simp)
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_mono (rsa_key_pair_new_eq key (generated_public h (hr key rfl)))
+    rintro _ ⟨⟨_, _⟩, rfl, rfl, hk⟩ _ ⟨⟩
+    exact hk
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
 /-- Every key `DecryptingKey::generate` returns is a checked one bound to its algorithm. -/
 theorem rsa_oaep_generate_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
     (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
     (a : high.oaep.OaepAlgorithm) (s : Size) :
     Yields (high.oaep.DecryptingKey.generate a s) fun r => ∀ k, r = .Ok k →
-      GeneratedPair s ⟨k.key, ⟨k.public.key⟩⟩ ∧ ∃ n, n.size = 2 * s.bits ∧ OaepPublic a n 65537 k.public := by
-  unfold high.oaep.DecryptingKey.generate high.oaep.DecryptingKey.load
-  refine .bind (rsa_key_pair_generate_spec h held hi hl s) fun r hr => ?_
-  rcases r with kp | err
-  · obtain ⟨n, d, p, q, dp, dq, iq, hk, hn, hbounds⟩ := hr kp rfl
-    refine .of_spec ?_
-    step with oaep_checked_spec h a kp.public.key hk.2.2.1 (by decide) as ⟨r, hp⟩
-    rw [ite_eq_left (show 2048 ≤ n.size by have := s.bounds.1; omega)] at hp
-    obtain ⟨k, rfl, he, ho⟩ := hp
-    simp only [WP.spec_ok]
-    rintro _ h
-    cases h
-    simp only [he]
+      GeneratedKeys s k.key k.public.key ∧ ∃ n, n.size = 2 * s.bits ∧ OaepPublic a n 65537 k.public := by
+  unfold high.oaep.DecryptingKey.generate
+  refine .bind (rsa_generate_spec h held hi hl s) fun r hr => ?_
+  refine .of_spec ?_
+  rcases r with key | err
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    obtain ⟨n, d, p, q, dp, dq, iq, hk, hn, hbounds⟩ := hr key rfl
+    have hp : high.rsa.SigningKey.public_key key ⦃ pk => pk = key.public ⦄ := by
+      unfold high.rsa.SigningKey.public_key mid.rsa_priv.RsaPrivateKey.public_key
+      step with new_public_spec h
+      step with rsa_public_key_clone_spec key.public as ⟨pk, hpk⟩
+      exact hpk
+    apply WP.spec_mono (oaep_decrypting_new_spec h a key hp (fun _ e => e ▸ hk.2.2.1) (by decide))
+    intro r hr
+    rw [ite_eq_left (show 2048 ≤ n.size by have := s.bounds.1; omega)] at hr
+    obtain ⟨k, rfl, rfl, he, ho⟩ := hr
+    rintro _ ⟨⟩
+    rw [he]
     exact ⟨⟨n, d, p, q, dp, dq, iq, hk, hn, hbounds⟩, n, hn, ho⟩
-  · exact .ok (by simp)
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
 end rind.x86_64

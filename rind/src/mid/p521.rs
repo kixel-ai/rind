@@ -3,13 +3,13 @@
 use core::fmt;
 use core::ops::Range;
 
-#[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+#[cfg(not(rind_backend = "portable"))]
 use JacobianPoint as PublicSum;
 
 use super::util;
 use crate::error::{Error, KeyFormatError};
 use crate::low;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[cfg(rind_backend = "portable")]
 use crate::low::P521PublicSum as PublicSum;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
@@ -185,14 +185,16 @@ impl PrivateKey {
                 (words[i] >> Scalar::EXCESS_BITS) | (words[i + 1] << (64 - Scalar::EXCESS_BITS));
         }
         shifted[8] = words[8] >> Scalar::EXCESS_BITS;
-        Scalar(shifted).into_range_check().map(|scalar| Self {
+        let scalar = Scalar(shifted).into_range_check()?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        Scalar::from_bytes_checked(bytes).map(|scalar| Self {
+        let scalar = Scalar::from_bytes_checked(bytes)?;
+        Ok(Self {
             scalar: low::ct::into_secret(scalar),
         })
     }
@@ -653,7 +655,7 @@ impl JacobianPoint {
 
     /// The portable one-shot walk converts the two small tables once,
     /// avoiding repeated conversions and negations in word coordinates.
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     #[expect(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
@@ -678,7 +680,7 @@ impl JacobianPoint {
     }
 
     /// Aeneas translates indexing but not zip.
-    #[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
+    #[cfg(not(rind_backend = "portable"))]
     #[expect(
         clippy::indexing_slicing,
         reason = "both NAFs have 522 digits and each magnitude is at most 15, so i < 8"
@@ -723,7 +725,7 @@ impl JacobianPoint {
         let windows = g.booth_w5();
         let digits = p.public_naf::<4, 525>();
         #[cfg_attr(
-            not(any(rind_backend = "arm", rind_backend = "portable")),
+            not(rind_backend = "portable"),
             expect(clippy::use_self, reason = "PublicSum is a different type on portable")
         )]
         let mut result = PublicSum::infinity().public_add_slice_digit(table, 12, digits[524]);
@@ -743,7 +745,7 @@ impl JacobianPoint {
             result = result.public_add_slice_digit(table, 12, digits[i + 393]);
             result = result.public_add_tooth(&windows, i);
         }
-        #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+        #[cfg(rind_backend = "portable")]
         let result = Self {
             xyz: result.into_words(),
         };
@@ -754,7 +756,7 @@ impl JacobianPoint {
 // Keep both public walks in the backend's native coordinates. The
 // portable backend converts to words only once, at the end of the sum.
 impl PublicSum {
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     fn public_add_affine(&self, p: &AffinePoint) -> Self {
         self.add(&p.xy)
     }
@@ -812,7 +814,7 @@ impl JacobianPoint {
     ///
     /// `p521_jmixadd` is proven only for unequal points, so points with the
     /// same x never reach it.
-    #[cfg(any(test, not(any(rind_backend = "arm", rind_backend = "portable"))))]
+    #[cfg(any(test, not(rind_backend = "portable")))]
     fn public_add_affine(&self, p: &AffinePoint) -> Self {
         if self.public_is_infinity() {
             return Self::from_affine(p);

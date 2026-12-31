@@ -6,7 +6,7 @@ description: On a self-hosted runner, build through its slot's local mbx store i
 runs:
   using: composite
   steps:
-    - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+    - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
       if: runner.environment == 'self-hosted'
       id: mbx
       with:

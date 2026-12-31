@@ -8,9 +8,9 @@ pub(crate) mod aes_ctr;
 pub(crate) mod aes_gcm;
 pub(crate) mod aes_gcm_avx;
 pub(crate) mod aes_gcm_vaes;
-pub(crate) mod aes_gcm_vg;
 #[path = "../generic/aes_nohw.rs"]
 pub(crate) mod aes_nohw;
+#[cfg(not(target_vendor = "apple"))]
 pub(crate) mod avx_ifma;
 pub(crate) mod bignum_add;
 pub(crate) mod bignum_add_p256;
@@ -83,6 +83,7 @@ pub(crate) mod cpu;
 mod cpuid;
 #[cfg(test)]
 pub(crate) mod ct_sde;
+#[cfg(not(target_vendor = "apple"))]
 pub(crate) mod curve25519_avx_ifma;
 pub(crate) mod curve25519_ifma;
 pub(crate) mod curve25519_x25519;
@@ -161,6 +162,7 @@ pub(crate) mod mlkem_tobytes;
 pub(crate) mod mlkem_tomont;
 pub(crate) mod mlkem_unpack;
 pub(crate) mod mont;
+#[cfg(feature = "alloc")]
 pub(crate) mod mont_exp;
 pub(crate) mod p256_montjadd;
 pub(crate) mod p256_montjadd_alt;
@@ -189,8 +191,10 @@ pub(crate) mod p521_jmixadd_alt;
 pub(crate) mod p521_jscalarmul;
 pub(crate) mod p521_jscalarmul_alt;
 pub(crate) mod poly1305;
+#[cfg(feature = "alloc")]
 pub(crate) mod rsa_ifma;
 pub(crate) mod rsa_vg;
+#[cfg(feature = "alloc")]
 pub(crate) mod rsaz;
 pub(crate) mod sha1;
 pub(crate) mod sha1_mux;
@@ -205,4 +209,6 @@ pub(crate) mod sha3_keccak_nof4_f1600;
 pub(crate) mod sha512;
 pub(crate) mod vg;
 pub(crate) mod vpaes_x86_64;
+#[cfg(all(test, rind_std, target_os = "windows"))]
+mod win64_unwind;
 pub(crate) mod word_recip;

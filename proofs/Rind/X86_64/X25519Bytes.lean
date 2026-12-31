@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 # X25519's conversions between bytes and limbs, `mid::util`
 
 What the X25519 proof reads and writes keys through: 32 little-endian bytes
-as four 64-bit limbs, and back. `admin/prove` writes the aarch64 and armv7
+as four 64-bit limbs, and back. `admin/prove` writes the aarch64 and portable
 copies of this file by renaming the target.
 -/
 
@@ -171,11 +171,5 @@ theorem le_slice_to_u64x4_spec (s : Slice U8) :
       if s.length = 32 then ∃ w, o = some w ∧ wordsNat w.val = leNat s.val else o = none ⦄ := by
   unfold mid.util.little_endian_slice_to_u64x4
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 end rind.x86_64

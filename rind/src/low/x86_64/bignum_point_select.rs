@@ -13,7 +13,7 @@ fn select<const N: usize>(z: &mut [u64; N], table: &[u64], height: u64, index: u
     // arithmetic is branchless so malformed indices cannot affect control flow,
     // and `opaque` keeps LLVM from branching on the mask after the copy.
     let index64 = u64::from(index);
-    let nonzero_mask = 0u64.wrapping_sub((index64 | index64.wrapping_neg()) >> 63);
+    let nonzero_mask = 0u64.wrapping_sub((index64 | 0u64.wrapping_sub(index64)) >> 63);
     let le_mask = 0u64.wrapping_sub(1 ^ (height.wrapping_sub(index64) >> 63));
     let mask = opaque(nonzero_mask & le_mask);
     let safe_idx = u64::from(index.wrapping_sub(1)) & mask;

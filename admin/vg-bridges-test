@@ -8,14 +8,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import lean_copies
+
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGES = runpy.run_path(str(ROOT / "admin/vg-bridges"))
 ABI = "Rind.Aarch64.Abi.Foo"
 SOURCES = {
     ABI: "import Lean\npublic import Rind.Aarch64.FooBinding\n",
     "Rind.Aarch64.FooBinding": "public import Rind.Aarch64.Funs\npublic import Rind.Aarch64.FooLayout\n",
-    # Funs is generated, so a clean checkout reaches only its external model.
+    # Funs is generated, so its external model is all this checkout has of it.
     "Rind.Aarch64.FunsExternal": "public import Aeneas\n",
+    "Rind.Aarch64.TypesExternal": "public import Aeneas\n",
     "Rind.Aarch64.FooLayout": "-- import Rind.VgAudit\npublic import VerifiedGarbage.TCB.Mem\n",
     "VerifiedGarbage.TCB.Mem": "",
 }
@@ -24,13 +27,16 @@ SOURCES = {
 class TestInterfaceImports(unittest.TestCase):
     def check(self, **extra):
         with TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            for name, imports in SOURCES.items():
-                imports += extra.get(name.rpartition(".")[2], "")
+            for name, imports in {**{proof: "" for proof in extra.values()}, **SOURCES}.items():
+                if proof := extra.get(name.rpartition(".")[2]):
+                    imports += f"import {proof}\n"
                 tree = "verified-garbage/" if name.startswith("VerifiedGarbage") else ""
-                path = Path(tmp, tree + name.replace(".", "/") + ".lean")
+                path = Path(tmp, "proofs", tree + name.replace(".", "/") + ".lean")
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(f"module\n{imports}\n/-! import Rind.VgAudit -/\n")
-            BRIDGES["check_interface_imports"](ABI, BRIDGES["source_imports"](ABI, Path(tmp)))
+            Path(tmp, "proofs/copies.toml").write_text('[families]\n"Aarch64" = {}\n')
+            made = lean_copies.Manifest(Path(tmp))
+            BRIDGES["check_interface_imports"](ABI, BRIDGES["source_imports"](ABI, Path(tmp, "proofs"), made))
 
     def test_program_imports(self):
         program = "RindIsa.AArch64.Foo"
@@ -48,7 +54,7 @@ class TestInterfaceImports(unittest.TestCase):
         for module in ("Foo", "FooBinding", "FooLayout", "FunsExternal", "Mem"):
             for proof in ("Rind.Aarch64.Asm", "Rind.VgAudit", "VerifiedGarbage.Proof.Framework.Mem"):
                 with self.subTest(module=module, proof=proof), self.assertRaisesRegex(SystemExit, f"proof import via {ABI}: {proof}"):
-                    self.check(**{module: f"import {proof}\n"})
+                    self.check(**{module: proof})
 
     def test_only_bridges_read_the_framework(self):
         lemmas = "VerifiedGarbage.Proof.Framework.Mem"
@@ -58,17 +64,18 @@ class TestInterfaceImports(unittest.TestCase):
                 BRIDGES["check_interface_imports"](root, [lemmas, "VerifiedGarbage.Proof.Rsa.AArch64"])
 
     def test_boundary_stays_rechecked(self):
-        root = "Rind.Aarch64.Boundary.VgReleased"
-        self.assertIn(root, BRIDGES["boundary_roots"]())
-        BRIDGES["check_recheck_imports"](root, ["Rind.VgAuditor", "VerifiedGarbage.Proof.Rsa.AArch64"])
-        for audit in ("Rind.VgAudit", "Rind.VgAudit.Artifacts.Rsa.AArch64"):
-            with self.assertRaisesRegex(SystemExit, f"{root} reaches {audit}"):
-                BRIDGES["check_recheck_imports"](root, ["Rind.Core", audit])
-        with self.assertRaisesRegex(SystemExit, f"{root} reaches VgOwned.Artifacts.Rsa.AArch64"):
-            BRIDGES["check_recheck_imports"](root, ["Rind.Core", "VgOwned.Artifacts.Rsa.AArch64"])
-        BRIDGES["check_recheck_imports"](root, ["Rind.Aarch64.VgRoutines", "VgOwned.Artifacts.Rsa.AArch64"])
-        with self.assertRaisesRegex(SystemExit, "Rind.Aarch64.Boundary.Rsa reaches"):
-            BRIDGES["check_recheck_imports"]("Rind.Aarch64.Boundary.Rsa", ["VgOwned.Artifacts.Rsa.AArch64"])
+        check = BRIDGES["check_recheck_imports"]
+        audits = ("Rind.VgAudit", "Rind.VgAudit.Artifacts.Rsa.AArch64", "VgOwned.Artifacts.Rsa.AArch64")
+        for root, timing in BRIDGES["TIMING_BRIDGES"].items():
+            self.assertIn(root, BRIDGES["boundary_roots"]())
+            check(root, ["Rind.VgAuditor", "VerifiedGarbage.Proof.Rsa.AArch64"])
+            for audit in audits:
+                check(root, [timing, audit])
+                with self.assertRaisesRegex(SystemExit, f"{root} reaches {audit}"):
+                    check(root, ["Rind.Core", audit])
+                for other in (root.rpartition(".")[0] + ".Rsa", root.rpartition(".")[0] + ".ChaCha20"):
+                    with self.assertRaisesRegex(SystemExit, f"{other} reaches {audit}"):
+                        check(other, [timing, audit])
 
     def test_missing_root(self):
         for root in ("Rind.Aarch64.NoSuchRoot", "NoSuchTree.Abi"):
@@ -117,6 +124,57 @@ class TestReturned(unittest.TestCase):
             BRIDGES["contracts"]([json.dumps(row)])
 
 
+class TestJumps(unittest.TestCase):
+    """VG declares no arguments for a program it calls internal, so the Rust
+    function that jumps there gives the type a call returns."""
+
+    def test_the_jump_gives_the_type(self):
+        for name, (symbol, jump, *_) in BRIDGES["X86_RSA"].items():
+            with self.subTest(name=name):
+                path = jump and "rsa_ifma.rs"
+                self.assertEqual(BRIDGES["returned"]("x86_64", jump or symbol, path), "u32")
+                if jump:
+                    with self.assertRaisesRegex(SystemExit, "returns nothing"):
+                        BRIDGES["returned"]("x86_64", symbol)
+
+
+class TestCurve25519Calls(unittest.TestCase):
+    """Each Curve25519 method passes its arguments and scratch as its bridge says."""
+
+    def check(self, name, old=None, new=None):
+        file = f"curve25519_{'avx_' * name.startswith('avx')}ifma.rs"
+        rust = (ROOT / "rind/src/low/x86_64" / file).read_text()
+        if old:
+            before, body = rust.split(f"fn {BRIDGES['X86_CURVE25519'][name][0]}(")
+            self.assertIn(old, body)
+            rust = f"{before}fn {BRIDGES['X86_CURVE25519'][name][0]}({body.replace(old, new, 1)}"
+        with TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            Path(tmp, "x86_64").mkdir()
+            Path(tmp, "x86_64", file).write_text(rust)
+            with patch.dict(BRIDGES["check_curve25519_call"].__globals__, LOW=Path(tmp)):
+                BRIDGES["check_curve25519_call"](name)
+
+    def test_committed_passes(self):
+        for name in BRIDGES["X86_CURVE25519"]:
+            with self.subTest(name=name):
+                self.check(name)
+
+    def test_changes_refused(self):
+        changes = {
+            "vg_x25519_exchange": [("as_bytes(point)", "as_bytes(scalar)"), ("Scratch::<512>", "Scratch::<256>")],
+            "avx_ifma_x25519": [("as_bytes(point)", "as_bytes(scalar)"), ("avx_ifma::", "vg::")],
+            "vg_x25519_base": [("as_bytes(scalar)", "as_bytes(res)"), ("Scratch::<1024>", "Scratch::<512>")],
+            "vg_ed25519_key_pair": [("&mut public", "&mut other")],
+            "vg_ed25519_sign": [("msg.as_ptr()", "public.as_ptr()"), ("Scratch::<1024>", "Scratch::<512>")],
+            "vg_ed25519_verify": [("msg.as_ptr()", "sig.as_ptr()")],
+        }
+        self.assertEqual(changes.keys(), BRIDGES["X86_CURVE25519"].keys())
+        for name, edits in changes.items():
+            for old, new in edits:
+                with self.subTest(name=name, old=old), self.assertRaisesRegex(SystemExit, "wrong (call|scratch)"):
+                    self.check(name, old, new)
+
+
 class TestCrtArguments(unittest.TestCase):
     """RSA's CRT passes slices of one type through helpers by position, so the
     bridge refuses a swap in any of them, even one the quote was refreshed to."""
@@ -152,6 +210,79 @@ class TestCrtArguments(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "changed binding"):
                         self.check(before + helper + body.replace(old, new, 1))
 
+
+    def test_public_and_dispatch_are_pinned(self):
+        for old, new in (("                x.as_ptr(),\n                k,\n                scratch",
+                          "                e.as_ptr(),\n                k,\n                scratch"),
+                         ("true => crt_vg512", "true => crt_vg"),
+                         ("f = sym vg::vg_rsa_private_crt_precomputed_ifma512::vg_rsa_private_crt_precomputed_ifma512",
+                          "f = sym vg::vg_rsa_private_crt_precomputed_ifma::vg_rsa_private_crt_precomputed_ifma"),
+                         ("                n.as_ptr(),\n                k,\n                scratch",
+                          "                n.as_ptr(),\n                w,\n                scratch")):
+            with self.subTest(old=old):
+                self.assertEqual(self.rust.count(old), 1)
+                with self.assertRaisesRegex(SystemExit, "changed binding|wrong naked jump"):
+                    self.check(self.rust.replace(old, new))
+
+
+class TestCurveArguments(unittest.TestCase):
+    """Keep curve digest pointers and dispatch arms tied to their contracts."""
+
+    def setUp(self):
+        self.p256 = (ROOT / "proofs/Rind/X86_64/VgP256.lean").read_text().split("```rust\n", 1)[1].split("```", 1)[0]
+        self.p384 = (ROOT / "proofs/Rind/X86_64/VgP384.lean").read_text().split("```rust\n", 1)[1].split("```", 1)[0]
+
+    def check_p256(self, rust):
+        BRIDGES["check_arguments"](
+            "VgP256", "x86_64", rust,
+            {"vg_ec_p256_public_key_adx", "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma"})
+
+    def check_p384(self, rust):
+        BRIDGES["check_arguments"](
+            "VgP384", "x86_64", rust,
+            {"vg_ec_p384_public_key", "vg_ec_p384_public_key_avx2",
+             "vg_ecdsa_p384_verify_avx2"})
+
+    def swap(self, rust, first, second, function):
+        before, body = rust.split(function, 1)
+        marker = "__swapped_curve_call__"
+        body = body.replace(first, marker, 1).replace(second, first, 1).replace(marker, second, 1)
+        return before + function + body
+
+    def test_committed_passes(self):
+        self.check_p256(self.p256)
+        self.check_p384(self.p384)
+
+    def test_p256_public_key_arguments_are_pinned(self):
+        before, body = self.p256.split("vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx", 1)
+        for old, new in (("                d,\n", "                &[0u8; 32],\n"), ("&mut out", "&mut other"),
+                         ("scratch.as_mut_ptr()", "out.as_mut_ptr()")):
+            with self.subTest(new=new):
+                self.assertIn(old, body)
+                changed = f"{before}vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx{body.replace(old, new, 1)}"
+                with self.assertRaisesRegex(SystemExit, "vg_ec_p256_public_key_adx"):
+                    self.check_p256(changed)
+
+    def test_p256_digest_pointer_is_pinned(self):
+        changed = self.p256.replace("let (p, s) = (e.as_ptr(), scratch.as_mut_ptr());",
+                                    "let (p, s) = (public.as_ptr(), scratch.as_mut_ptr());", 1)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            self.check_p256(changed)
+
+    def test_p384_digest_pointer_is_pinned(self):
+        changed = self.p384.replace("let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());",
+                                    "let (e, len, s) = (public.as_ptr(), e.len(), scratch.as_mut_ptr());", 1)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            self.check_p384(changed)
+
+    def test_p256_verify_arms_are_pinned(self):
+        changed = self.swap(
+            self.p256,
+            "vg_ecdsa_p256_verify_adx::vg_ecdsa_p256_verify_adx",
+            "vg_ecdsa_p256_verify_ifma::vg_ecdsa_p256_verify_ifma",
+            "fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {")
+        with self.assertRaisesRegex(SystemExit, "wrong dispatch"):
+            self.check_p256(changed)
 
 if __name__ == "__main__":
     (ROOT / ".tmp").mkdir(exist_ok=True)

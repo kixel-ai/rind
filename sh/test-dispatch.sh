@@ -147,8 +147,9 @@ test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --json
 test $q --only wasm-fixture"
-# On the queue's runner it empties Quest's disk cache instead, so that Quest
-# uploads the passes, and only when it runs the tasks.
+# On the queue's runner it drops the passes on Quest's disk cache instead, so
+# that Quest uploads its own, and only when it runs the tasks. The captured
+# dev shells stay.
 mkdir -p cache/quest/{tasks,dev-shell-env,dev-shell-drv,gate}
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" --query >/dev/null 2>&1
 [[ -d cache/quest/tasks ]]
@@ -156,7 +157,7 @@ rm quest.calls
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test ${q% --no-local-cache} --json
 test ${q% --no-local-cache} --only rs"
-[[ "$(ls cache/quest)" == gate ]]
+[[ "$(LC_ALL=C ls cache/quest)" == $'dev-shell-drv\ndev-shell-env\ngate' ]]
 rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.
@@ -207,22 +208,32 @@ for run in "task ledger-ratchet" "check --all"; do
     done
 done
 
-# On a fresh checkout, let mbx link target before either proof build can
+# On a fresh checkout, let mbx link target before a proof or fixture build can
 # create a plain directory there.
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash
-[[ "$*" == 'check -p rind --bins --locked' ]] && ln -s "$PWD/build" target
+if [[ "$*" == 'check -p rind --bins --locked' ]]; then
+    ln -s "$PWD/build" target
+else
+    [[ -L target && "$*" == *'--target-dir target' ]] && touch fixture-ran
+fi
 EOF
 cat >sh/subshell.sh <<'EOF'
 #!/usr/bin/env bash
 [[ -L target && "$*" == 'ct-vartime -- admin/prove drop-listings --check' ]] && touch proof-ran
 EOF
-chmod +x bin/cargo sh/subshell.sh
+cat >admin/linked-aead <<'EOF'
+#!/usr/bin/env bash
+[[ -L target ]] && touch linked-ran
+EOF
+chmod +x bin/cargo sh/subshell.sh admin/linked-aead
 mkdir build
 for task in drop-listings drop-listings-full; do
     (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
     rm proof-ran target
 done
+(unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task fixtures)
+rm fixture-ran linked-ran target
 
 # A task script is isolated in the affected map. Editing bench must not rerun
 # the Rust or ABI tasks, which only read their own script plus shared helpers.

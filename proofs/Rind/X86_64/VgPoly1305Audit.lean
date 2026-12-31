@@ -11,15 +11,11 @@ theorem polyRuns : PolyRuns where
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_poly1305_update_ifma" =
         some poly1305_update_ifma_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_poly1305_update_ifma.printed.symm.trans printed)
-    unfold poly1305_update_ifma_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_poly1305_update_ifma.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_poly1305_update_ifma.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   update_avx2 := by
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_poly1305_update_avx2" =
         some poly1305_update_avx2_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_poly1305_update_avx2.printed.symm.trans printed)
-    unfold poly1305_update_avx2_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_poly1305_update_avx2.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_poly1305_update_avx2.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end rind.x86_64

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
 use syn::ext::IdentExt;
+use syn::parse::discouraged::Speculative;
 use syn::parse::{Parse, ParseStream, Parser};
 use syn::visit_mut::VisitMut;
 use syn::{Expr, FnArg, Ident, Item, LitStr, Result, Token, Type, parenthesized};
@@ -213,28 +214,180 @@ fn function(
     })
 }
 
-fn substitute(tokens: TokenStream, names: &BTreeMap<String, TokenTree>) -> TokenStream {
-    let mut tokens = tokens.into_iter().peekable();
-    let mut out = vec![];
-    while let Some(mut token) = tokens.next() {
-        if let TokenTree::Group(g) = &token {
-            token = Group::new(g.delimiter(), substitute(g.stream(), names)).into();
-        } else if token.to_string() == "$"
-            && let Some(name) = tokens.peek()
-            && let Some(value) = names.get(&name.to_string())
-        {
-            tokens.next();
-            token = value.clone();
-        }
-        out.push(token);
-    }
-    out.into_iter().collect()
+/// What a macro's pattern binds: tokens, or one binding per repetition.
+#[derive(Clone)]
+enum Bound {
+    One(TokenStream),
+    Many(Vec<Bound>),
 }
 
-/// The items `call` writes, if its macro is this file's own, has one arm, and
-/// names only identifiers, literals and single tokens. Any other `$` stays, and
-/// parses only among another macro's tokens, such as a naked function's
-/// template. A call this cannot expand writes nothing, so the generators miss
+type Names = BTreeMap<String, Bound>;
+
+/// The operator that ends a `$(...)`, after any separator.
+fn repetition(tokens: &mut impl Iterator<Item = TokenTree>) -> Option<(Option<TokenTree>, char)> {
+    let mut separator = None;
+    loop {
+        match (tokens.next()?, &separator) {
+            (TokenTree::Punct(p), _) if matches!(p.as_char(), '*' | '+' | '?') => {
+                return Some((separator, p.as_char()));
+            }
+            (token, None) => separator = Some(token),
+            _ => return None,
+        }
+    }
+}
+
+/// The names that `pattern` binds, each with no repetition yet.
+fn unbound(pattern: TokenStream, names: &mut Names) {
+    let mut tokens = pattern.into_iter().peekable();
+    while let Some(token) = tokens.next() {
+        match token {
+            TokenTree::Group(g) => unbound(g.stream(), names),
+            TokenTree::Punct(p) if p.as_char() == '$' => {
+                if let Some(TokenTree::Ident(name)) = tokens.peek() {
+                    names.insert(name.to_string(), Bound::Many(vec![]));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Match `input` against a macro's pattern. As in Rust, a repetition goes on
+/// for as long as it can.
+fn matched(pattern: TokenStream, input: ParseStream) -> Result<Names> {
+    let mut names = Names::new();
+    let mut pattern = pattern.into_iter();
+    let unsupported = || input.error("unsupported macro pattern");
+    while let Some(part) = pattern.next() {
+        match part {
+            TokenTree::Punct(p) if p.as_char() == '$' => match pattern.next() {
+                Some(TokenTree::Group(inner)) => {
+                    let (separator, op) = repetition(&mut pattern).ok_or_else(unsupported)?;
+                    let mut found = Names::new();
+                    unbound(inner.stream(), &mut found);
+                    let mut count = 0;
+                    while !input.is_empty() && (op != '?' || count == 0) {
+                        let ahead = input.fork();
+                        if count > 0
+                            && let Some(separator) = &separator
+                            && ahead.parse::<TokenTree>()?.to_string() != separator.to_string()
+                        {
+                            break;
+                        }
+                        let start = ahead.cursor();
+                        let Ok(one) = matched(inner.stream(), &ahead) else {
+                            break;
+                        };
+                        if ahead.cursor() == start {
+                            return Err(unsupported());
+                        }
+                        input.advance_to(&ahead);
+                        for (name, bound) in one {
+                            let Some(Bound::Many(all)) = found.get_mut(&name) else {
+                                return Err(unsupported());
+                            };
+                            all.push(bound);
+                        }
+                        count += 1;
+                    }
+                    if op == '+' && count == 0 {
+                        return Err(input.error("expected a repetition"));
+                    }
+                    names.extend(found);
+                }
+                Some(TokenTree::Ident(name)) => {
+                    let (_colon, kind) = (pattern.next(), pattern.next());
+                    let tokens = match kind.map(|k| k.to_string()).as_deref() {
+                        Some("ident") => input.call(Ident::parse_any)?.into_token_stream(),
+                        Some("literal") => input.parse::<syn::Lit>()?.into_token_stream(),
+                        Some("tt") => input.parse::<TokenTree>()?.into_token_stream(),
+                        Some("ty") => input.parse::<syn::Type>()?.into_token_stream(),
+                        Some("meta") => input.parse::<syn::Meta>()?.into_token_stream(),
+                        // An `expr` binds tighter than its tokens would.
+                        _ => return Err(unsupported()),
+                    };
+                    names.insert(name.to_string(), Bound::One(tokens));
+                }
+                _ => return Err(unsupported()),
+            },
+            TokenTree::Group(p) => match input.parse::<TokenTree>()? {
+                TokenTree::Group(arg) if p.delimiter() == arg.delimiter() => names.extend(
+                    (|input: ParseStream| matched(p.stream(), input)).parse2(arg.stream())?,
+                ),
+                _ => return Err(input.error("expected the pattern's group")),
+            },
+            part => {
+                if input.parse::<TokenTree>()?.to_string() != part.to_string() {
+                    return Err(input.error("expected the pattern's token"));
+                }
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// `tokens` with what `names` binds in place of each name. A `$` before
+/// anything else stays.
+fn substitute(tokens: TokenStream, names: &Names) -> Option<TokenStream> {
+    let mut tokens = tokens.into_iter().peekable();
+    let mut out = TokenStream::new();
+    while let Some(token) = tokens.next() {
+        match (&token, tokens.peek().cloned()) {
+            (TokenTree::Group(g), _) => {
+                let inner = substitute(g.stream(), names)?;
+                out.extend([TokenTree::from(Group::new(g.delimiter(), inner))]);
+            }
+            (TokenTree::Punct(p), Some(TokenTree::Group(inner))) if p.as_char() == '$' => {
+                tokens.next();
+                let (separator, _) = repetition(&mut tokens)?;
+                let mut used = Names::new();
+                unbound(inner.stream(), &mut used);
+                let repeated: Vec<_> = used
+                    .keys()
+                    .filter_map(|name| match names.get(name)? {
+                        Bound::Many(all) => Some((name, all)),
+                        Bound::One(_) => None,
+                    })
+                    .collect();
+                let count = repeated.first()?.1.len();
+                if repeated.iter().any(|(_, all)| all.len() != count) {
+                    return None;
+                }
+                for i in 0..count {
+                    if i > 0 {
+                        out.extend(separator.clone());
+                    }
+                    let mut names = names.clone();
+                    names.extend(
+                        repeated
+                            .iter()
+                            .map(|(name, all)| ((*name).clone(), all[i].clone())),
+                    );
+                    out.extend(substitute(inner.stream(), &names)?);
+                }
+            }
+            (TokenTree::Punct(p), Some(name)) if p.as_char() == '$' => {
+                match names.get(&name.to_string()) {
+                    Some(Bound::One(tokens)) => out.extend(tokens.clone()),
+                    // Outside its repetition, a name means nothing.
+                    Some(Bound::Many(_)) => return None,
+                    None => {
+                        out.extend([token]);
+                        continue;
+                    }
+                }
+                tokens.next();
+            }
+            _ => out.extend([token]),
+        }
+    }
+    Some(out)
+}
+
+/// The items `call` writes, if its macro is this file's own and has one arm.
+/// A `$` it cannot replace stays, and parses only among another macro's
+/// tokens. A call this cannot expand writes nothing, so the generators miss
 /// its functions.
 fn written(items: &[Item], call: &syn::ItemMacro) -> Option<Vec<Item>> {
     let mut rules = items.iter().filter_map(|item| match item {
@@ -258,50 +411,26 @@ fn written(items: &[Item], call: &syn::ItemMacro) -> Option<Vec<Item>> {
     if end.len() > 1 {
         return None;
     }
-    let mut names = BTreeMap::new();
-    let mut pattern = pattern.stream().into_iter();
-    let mut args = call.mac.tokens.clone().into_iter();
-    while let Some(part) = pattern.next() {
-        match (part, args.next()?) {
-            (TokenTree::Punct(p), arg) if p.as_char() == '$' => {
-                let (name, _colon, kind) = (pattern.next()?, pattern.next()?, pattern.next()?);
-                match (kind.to_string().as_str(), &arg) {
-                    ("ident", TokenTree::Ident(_))
-                    | ("literal", TokenTree::Literal(_))
-                    | ("tt", _) => {
-                        names.insert(name.to_string(), arg);
-                    }
-                    _ => return None,
-                }
-            }
-            (TokenTree::Punct(p), TokenTree::Punct(arg)) if p.as_char() == arg.as_char() => {}
-            // Whatever its pattern binds stays unnamed.
-            (TokenTree::Group(p), TokenTree::Group(arg)) if p.delimiter() == arg.delimiter() => {}
-            _ => return None,
-        }
-    }
-    if args.next().is_some() {
-        return None;
-    }
+    let names = (|input: ParseStream| matched(pattern.stream(), input))
+        .parse2(call.mac.tokens.clone())
+        .ok()?;
     Some(
-        syn::parse2::<syn::File>(substitute(body.stream(), &names))
+        syn::parse2::<syn::File>(substitute(body.stream(), &names)?)
             .ok()?
             .items,
     )
 }
 
 fn manifest(arch: &str, source: &str) -> Result<Value> {
-    // These wrappers pass one machine word per argument. ARMv7 passes
-    // words after r3 on the stack. For SysV, power5 has one more word
-    // after r9, above the eight-byte return address.
+    // These wrappers pass one machine word per argument. For SysV, power5
+    // has one more word after r9, above the eight-byte return address.
     let (abi, registers): (_, &[&str]) = match arch {
         "x86_64" => ("sysv64", &["rdi", "rsi", "rdx", "rcx", "r8", "r9"]),
         "aarch64" => ("C", &["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]),
-        "arm" => ("C", &["r0", "r1", "r2", "r3"]),
         _ => {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
-                "expected x86_64, aarch64 or arm",
+                "expected x86_64 or aarch64",
             ));
         }
     };
@@ -314,8 +443,7 @@ fn manifest(arch: &str, source: &str) -> Result<Value> {
             if let Some(args) = call["args"].as_array() {
                 let n = args.len();
                 let seventh = arch == "x86_64" && n == 7;
-                if call["calling_conv"] != abi || (arch != "arm" && !seventh && n > registers.len())
-                {
+                if call["calling_conv"] != abi || (!seventh && n > registers.len()) {
                     *call = json!({"error": "unsupported calling convention or argument count"});
                 } else {
                     call["registers"] = json!(&registers[..n.min(registers.len())]);

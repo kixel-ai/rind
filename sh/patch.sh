@@ -17,6 +17,10 @@ args=(
 
 cargo fmt --check --manifest-path patch/fixture/Cargo.toml
 
+# Let mbx link the checkout's target before the fixture's explicit target
+# directory creates a plain directory on a fresh worktree.
+[[ -n "${CARGO_TARGET_DIR:-}" || -e target ]] || cargo check -p rind --bins --locked
+
 # A lockfile from an earlier run pins that run's rind-patch commit, so take
 # the fixture's shim revisions afresh.
 cargo generate-lockfile "${args[@]}"
@@ -44,5 +48,5 @@ if ! jq -e '
     exit 1
 fi
 
-cargo clippy "${args[@]}" --target-dir target -- --deny warnings
-cargo run "${args[@]}" --target-dir target
+cargo clippy "${args[@]}" --target-dir "${CARGO_TARGET_DIR:-target}" -- --deny warnings
+cargo run "${args[@]}" --target-dir "${CARGO_TARGET_DIR:-target}"

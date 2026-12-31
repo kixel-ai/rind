@@ -4,7 +4,7 @@ public import Rind.X86_64.Abi.VgChaCha20Poly1305
 public import Rind.X86_64.ChaCha20.Funs
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Poly1305
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -15,8 +15,8 @@ On a CPU that passes `HaveIfmaForVgChaCha20Poly1305`'s check,
 pyca/verified-garbage's (VG's) `vg_chacha20_poly1305_seal_ifma` and
 `vg_chacha20_poly1305_open_ifma`, each behind one wrapper, whose contracts
 the two proofs use over VG's spec, `Spec/ChaCha20Poly1305.lean`.
-`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Spec`'s RFC 8439, so the
-theorems here state the one pass in `Rind.Spec`'s terms. Each theorem states
+`Rind.VgChaCha20Poly1305` proves that spec is `Rind.Exec.Rfc8439`'s RFC 8439, so the
+theorems here state the one pass in `Rind.Exec.Rfc8439`'s terms. Each theorem states
 only what its wrapper returns, not VG's wipe of its stack scratch and
 registers, its memory safety, or that it runs in constant time.
 
@@ -36,7 +36,7 @@ theorem vg_chacha20_poly1305_seal_ifma_spec (runs : AeadRuns) (t : low.x86_64.cp
     low.x86_64.chacha20poly1305.seal_ifma t key nonce aad inout ⦃ r =>
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_seal_ifma_ffi runs.seal_ifma t key nonce aad inout
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_ifma_ffi runs.seal_ifma t key nonce aad inout had hl
     (sysv_x86_64_call.vgchacha20poly1305 (.seal_ifma t key nonce aad inout had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
@@ -52,7 +52,7 @@ theorem vg_chacha20_poly1305_open_ifma_spec (runs : AeadRuns) (t : low.x86_64.cp
           (bvs inout.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_open_ifma_ffi runs.open_ifma t key nonce aad inout tag
+  apply WP.spec_mono (vg_chacha20_poly1305_open_ifma_ffi runs.open_ifma t key nonce aad inout tag had hl
     (sysv_x86_64_call.vgchacha20poly1305 (.open_ifma t key nonce aad inout tag had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post

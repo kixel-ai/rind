@@ -1,8 +1,8 @@
 module
 public import Rind.Rsa
-public import Rind.Spec
+public import Rind.Spec.Bytes
 public import Mathlib.Tactic
-@[expose] public section
+public section
 open Aeneas Aeneas.Std
 
 /-! Arithmetic the RSA proofs rest on: Montgomery reduction's bound, and the

@@ -1,0 +1,281 @@
+triple = "aarch64-unknown-linux-gnu"
+
+[[translation]]
+name = "Aarch64"
+args = [
+    "hashes",
+    "assembly",
+    "checking",
+    "--start-from crate::low::aarch64::bignum_modadd::bignum_modadd",
+    "--start-from crate::low::aarch64::bignum_demont::bignum_demont",
+    "--start-from crate::low::aarch64::bignum_modinv::bignum_modinv",
+    "--start-from crate::low::aarch64::bignum_modsub::bignum_modsub",
+    "--start-from crate::low::aarch64::bignum_montmul::bignum_montmul",
+    "--start-from crate::low::aarch64::bignum_mux::bignum_mux",
+    "--start-from crate::mid::sha3::shake128_keygen_row_noise",
+    "--start-from crate::mid::sha3::shake128_keygen_row_hash",
+    "--include crate::low::aarch64::sha512",
+    "--opaque crate::low::aarch64::sha512::compress_hw",
+    "--opaque crate::low::aarch64::sha512::aligned::compress_aligned",
+    "--opaque crate::low::aarch64::sha512::aligned::is_aligned",
+    "--include crate::low::aarch64::sha1",
+    "--opaque crate::low::aarch64::sha1::compress_hw",
+    "--opaque crate::low::aarch64::sha1::compress_nohw",
+    "--include crate::low::aarch64::sha3_keccak_f1600_mux",
+    "--include crate::low::aarch64::sha3_keccak4_f1600_mux",
+    "--include crate::low::aarch64::sha3_keccak_nof4_f1600",
+    "--start-from crate::low::aarch64::mont::mont_mul",
+    "--start-from crate::low::aarch64::mont::mont_sqr",
+    "--include crate::low::aarch64::mont::mont_mul",
+    "--include crate::low::aarch64::mont::mont_sqr",
+    "--include crate::low::generic::keccak8",
+    "--include crate::low::aarch64::sha256",
+    "--opaque crate::low::aarch64::sha256::compress_hw",
+    "--opaque crate::low::aarch64::sha256::compress_nohw",
+]
+
+[[translation]]
+name = "Aarch64.MlKem"
+args = [
+    "family",
+    "mlkem",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::low::generic::mlkem",
+    "--start-from crate::low::generic::mlkem::mlkem_frombytes",
+    "--include crate::low::aarch64::mlkem",
+    "--opaque crate::low::aarch64::mlkem::mlkem_compress_d4",
+    "--opaque crate::low::aarch64::mlkem::mlkem_compress_d5",
+    "--opaque crate::low::aarch64::mlkem::mlkem_compress_d10",
+    "--opaque crate::low::aarch64::mlkem::mlkem_compress_d11",
+    "--opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps",
+    "--include crate::low::aarch64::mlkem768_vg::_::encaps_hashed",
+    "--include crate::low::aarch64::mlkem768_vg::_::run_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--include crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
+    "--include crate::low::aarch64::mlkem768_vg::_::check",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::run_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps",
+    "--start-from crate::low::aarch64::mlkem768_vg::Encaps::call_encaps_h",
+]
+
+[[translation]]
+name = "Aarch64.XWing"
+siblings = ["MlKem", "Curve25519"]
+args = [
+    "family",
+    "xwing",
+]
+
+[[translation]]
+name = "Aarch64.MlDsa"
+args = [
+    "family",
+    "mldsa",
+    "checking",
+    "--include crate::low::aarch64::mldsa",
+    "--opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc",
+    "--opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE",
+]
+
+# aarch64 verification, private key loading, private operations, signing,
+# PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
+# with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
+# call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
+[[translation]]
+name = "Aarch64.Rsa"
+args = [
+    "family",
+    "rsa",
+    "rsa_private",
+    "checking",
+    "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
+    "--include crate::high::oaep",
+    "--start-from crate::high::rsa::VerifyingKey::encrypt_oaep",
+    "--start-from crate::high::rsa::SigningKey::decrypt_oaep",
+    "--start-from {impl core::convert::AsRef for crate::high::oaep::Ciphertext}",
+    "--start-from {impl core::convert::AsRef for crate::high::oaep::Plaintext}",
+    "--start-from crate::low::aarch64::bignum_copy_row_from_table::bignum_copy_row_from_table",
+    "--start-from crate::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n",
+    "--start-from crate::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16",
+    "--start-from crate::low::aarch64::bignum_copy_row_from_table_32::bignum_copy_row_from_table_32",
+    "--include crate::low::aarch64::bignum_copy_row_from_table_mux::bignum_copy_row_from_table",
+    "--start-from crate::high::pkcs1::encode_pss_sig",
+    "--start-from crate::high::pkcs1::encode_oaep",
+    "--start-from crate::high::pkcs1::decode_oaep",
+    "--start-from crate::mid::rsa_priv::RsaPrivateKey::new",
+    "--start-from crate::mid::rsa_priv::RsaPrivateKey::private_op",
+    "--start-from crate::high::rsa::SigningKey::from_components",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs1_der",
+    "--start-from crate::high::rsa::SigningKey::from_pkcs8_der",
+    "--start-from crate::high::rsa::SigningKey::public_key",
+    "--start-from crate::high::rsa::SigningKey::modulus_len_bytes",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384",
+    "--start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha256",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha384",
+    "--start-from crate::high::rsa::SigningKey::sign_pss_sha512",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::rsa::Signature}",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::low::aarch64::rsa_vg::Precompute",
+    "--include crate::low::aarch64::rsa_vg::_::check",
+    "--opaque crate::high::rsa::private_components",
+    "--opaque crate::high::rsa::pkcs8_private_components",
+]
+
+[[translation]]
+name = "Aarch64.Aes"
+args = [
+    "family",
+    "aes",
+    "--include crate::low::aarch64::aes",
+    "--opaque crate::low::aarch64::aes::aes128_block_asm",
+    "--opaque crate::low::aarch64::aes::aes128_block_dec_asm",
+    "--opaque crate::low::aarch64::aes::aes128_expand",
+    "--opaque crate::low::aarch64::aes::aes192_expand",
+    "--opaque crate::low::aarch64::aes::aes256_expand",
+    "--opaque crate::low::aarch64::aes::aes128_expand_inverse",
+    "--opaque crate::low::aarch64::aes::aes192_block_asm",
+    "--opaque crate::low::aarch64::aes::aes192_block_dec_asm",
+    "--opaque crate::low::aarch64::aes::aes192_expand_inverse",
+    "--opaque crate::low::aarch64::aes::aes256_block_asm",
+    "--opaque crate::low::aarch64::aes::aes256_block_dec_asm",
+    "--opaque crate::low::aarch64::aes::aes256_expand_inverse",
+    "--include crate::low::aarch64::vpaes_armv8",
+    "--opaque crate::low::aarch64::vpaes_armv8::set_encrypt_key_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::set_decrypt_key_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::encrypt_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::decrypt_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::ctr32_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::cbc_encrypt_asm",
+    "--opaque crate::low::aarch64::vpaes_armv8::cbc_decrypt_asm",
+    "--include crate::low::aarch64::ghash_neon_armv8",
+    "--opaque crate::low::aarch64::ghash_neon_armv8::init_asm",
+    "--opaque crate::low::aarch64::ghash_neon_armv8::ghash_asm",
+    "--include crate::low::aarch64::ghash_pmull",
+    "--opaque crate::low::aarch64::ghash_pmull::init_asm",
+    "--opaque crate::low::aarch64::ghash_pmull::ghash_asm",
+    "--start-from crate::low::aarch64::aes::AesDecKey::new",
+    "--start-from crate::low::aarch64::aes::AesDecKey::decrypt_block",
+    "--include crate::low::aarch64::aes_ctr",
+    "--opaque crate::low::aarch64::aes_ctr::aes128_ctr8",
+    "--opaque crate::low::aarch64::aes_ctr::aes192_ctr8",
+    "--opaque crate::low::aarch64::aes_ctr::aes256_ctr8",
+    "--start-from crate::low::aarch64::aes_ctr::apply",
+    "--include crate::low::aarch64::aes_cbc",
+    "--start-from crate::low::aarch64::aes_cbc::encrypt",
+    "--start-from crate::low::aarch64::aes_cbc::decrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes128_cbc_encrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes192_cbc_encrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes256_cbc_encrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes128_cbc_decrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes192_cbc_decrypt",
+    "--opaque crate::low::aarch64::aes_cbc::aes256_cbc_decrypt",
+    "--include crate::low::aarch64::ghash",
+    "--include crate::low::aarch64::aes_gcm",
+    "--opaque crate::low::aarch64::aes_gcm::in_low_half",
+]
+
+[[translation]]
+name = "Aarch64.ChaCha20"
+args = [
+    "family",
+    "chacha20",
+    "chacha20_sealer",
+    "--include crate::low::generic::poly1305",
+    "--start-from crate::low::generic::poly1305::Poly1305::new",
+    "--start-from crate::low::generic::poly1305::Poly1305::add_bytes",
+    "--start-from crate::low::generic::poly1305::Poly1305::finish",
+    "--include crate::low::aarch64::chacha20poly1305::seal",
+    "--include crate::low::aarch64::chacha20poly1305::open",
+    "--include crate::low::aarch64::chacha20poly1305::seal_runs_vg",
+    "--include crate::low::aarch64::chacha20poly1305::open_runs_vg",
+    "--include crate::low::aarch64::chacha20poly1305::seal_aws_lc",
+    "--include crate::low::aarch64::chacha20poly1305::open_aws_lc",
+    "--include crate::low::aarch64::chacha20poly1305::Data",
+    "--include crate::low::aarch64::chacha20poly1305::_::new",
+    "--include crate::low::aarch64::chacha20poly1305::_::tag",
+    "--include crate::low::aarch64::chacha20",
+    "--opaque crate::low::aarch64::chacha20::VgState",
+    "--opaque crate::low::aarch64::chacha20::_::uninit",
+    "--opaque crate::low::aarch64::chacha20::_::init",
+    "--opaque crate::low::aarch64::chacha20::_::apply_neon",
+    "--opaque crate::low::aarch64::chacha20::_::apply_sve2",
+]
+
+[[translation]]
+name = "Aarch64.Symmetric"
+siblings = ["Aes", "ChaCha20"]
+args = [
+    "family",
+    "symmetric",
+]
+
+[[translation]]
+name = "Aarch64.Curve25519"
+args = [
+    "family",
+    "curve25519",
+    "checking",
+]
+
+# x86_64's selects are translated over s2n-bignum's row copy and the AVX2
+# one, and aarch64's P-384 select over s2n-bignum's; its P-521 select calls a
+# naked routine. `admin/assembly-wrapper-bindings` describes the AVX2 and naked
+# routines' calls from the Rust.
+[[translation]]
+name = "Aarch64.Nist"
+# Lean's code generator needs well over the usual 8192 for P-384's 3840-word
+# comb: below that the translation still builds, with the comb and its callers
+# silently noncomputable.
+recdepth = 32768
+args = [
+    "family",
+    "nist",
+    "checking",
+    "--include crate::low::generic::p256_vg",
+    "--opaque crate::low::aarch64::p384_vg",
+    "--include crate::low::aarch64::bignum_point_select",
+    "--opaque crate::low::aarch64::bignum_point_select::bignum_aff_point_select_p521",
+]
+
+[[translation]]
+name = "Aarch64.Curves"
+siblings = ["Curve25519", "Nist"]
+args = [
+    "family",
+    "curves",
+]
+
+[[translation]]
+name = "Aarch64.Kdf"
+siblings = ["Aes", "ChaCha20", "Symmetric"]
+aeneas_defaults = true
+args = [
+    "kdf",
+    "aead_key_from",
+    "hpke",
+    "--include crate::mid::sha1::_::BLOCK_SZ",
+    "--include crate::mid::sha1::_::OUTPUT_SZ",
+    "--include crate::mid::sha2::_::BLOCK_SZ",
+    "--include crate::mid::sha2::_::OUTPUT_SZ",
+]
+
+[[translation]]
+name = "Aarch64.Setup"
+siblings = ["Curves", "Kdf", "MlKem", "XWing", "Aes", "ChaCha20", "Symmetric"]
+args = [
+    "family",
+    "setup",
+    "setup_bytes",
+]

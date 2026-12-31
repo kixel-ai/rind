@@ -15,7 +15,7 @@ mod reference;
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
 /// share.
 mod oracle {
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[cfg(rind_backend = "portable")]
     use crate::reference;
 
     pub(crate) mod ed25519;
@@ -614,7 +614,8 @@ mod ed25519 {
             let theirs = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
             let public = theirs.public_key().as_ref();
             let seed_public: [u8; 32] = public.try_into().unwrap();
-            let ours = ours::KeyPair::from_seed_and_public_key(&seed, public).unwrap();
+            let public_key = ours::PublicKey::new(public).unwrap();
+            let ours = ours::KeyPair::from_seed_and_public_key(&seed, &public_key).unwrap();
             let spki = theirs.public_key().as_der().unwrap();
             let ours_spki = ours.public_key().to_spki();
             prop_assert_eq!(ours_spki.as_ref(), spki.as_ref());
@@ -635,9 +636,7 @@ mod ed25519 {
                 let bit = flip.index(signature.len() * 8);
                 signature[bit / 8] ^= 1 << (bit % 8);
             }
-            let ours_result = ours::PublicKey::new(public)
-                .unwrap()
-                .verify(&message, &signature);
+            let ours_result = public_key.verify(&message, &signature);
             let theirs_result = UnparsedPublicKey::new(&ED25519, public).verify(&message, &signature);
             prop_assert_eq!(ours_result.is_ok(), flip.is_none());
             prop_assert_eq!(theirs_result.is_ok(), flip.is_none());
@@ -649,7 +648,7 @@ mod ed25519 {
         #[test]
         fn seed_alone(seed in any::<[u8; 32]>()) {
             let theirs = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
-            let ours = ours::KeyPair::from_seed(&seed).unwrap();
+            let ours = ours::KeyPair::from_seed(&seed);
             let public = ours.public_key();
             prop_assert_eq!(public.as_ref(), theirs.public_key().as_ref());
             let (ours_v1, theirs_v1) = (ours.to_pkcs8v1(), theirs.to_pkcs8v1().unwrap());
@@ -677,10 +676,10 @@ mod ed25519 {
             let wrong = Ed25519KeyPair::from_seed_unchecked(&other).unwrap();
             let wrong = wrong.public_key().as_ref();
 
-            ours::KeyPair::from_seed_and_public_key(&seed, public).unwrap();
+            ours::KeyPair::from_seed_and_public_key(&seed, &ours::PublicKey::new(public).unwrap()).unwrap();
             Ed25519KeyPair::from_seed_and_public_key(&seed, public).unwrap();
             prop_assert_eq!(
-                ours::KeyPair::from_seed_and_public_key(&seed, wrong).is_ok(),
+                ours::KeyPair::from_seed_and_public_key(&seed, &ours::PublicKey::new(wrong).unwrap()).is_ok(),
                 seed == other
             );
             prop_assert_eq!(
@@ -847,7 +846,7 @@ mod ed25519 {
     #[test]
     fn non_canonical_commitments_are_refused() {
         let curve = edwards25519();
-        let key = ours::KeyPair::from_seed(&[3; 32]).unwrap();
+        let key = ours::KeyPair::from_seed(&[3; 32]);
         let message = b"message";
         let sig: [u8; 64] = key.sign(message).as_ref().try_into().unwrap();
         let public = key.public_key();
@@ -1047,7 +1046,7 @@ mod pkcs8_attributes {
             assert_eq!((key.theirs)(&v2).as_deref(), Some(&public[..]), "{v2:02x?}");
         }
 
-        let ours = MlDsaKeyPair::<MlDsa44>::from_seed(&[7; 32]).unwrap();
+        let ours = MlDsaKeyPair::<MlDsa44>::from_seed(&[7; 32]);
         let v2 = as_v2(ours.to_pkcs8().as_ref());
         let theirs = PqdsaKeyPair::from_pkcs8(&ML_DSA_44_SIGNING, &v2).unwrap();
         let ours = MlDsaKeyPair::<MlDsa44>::from_pkcs8(&v2).unwrap();

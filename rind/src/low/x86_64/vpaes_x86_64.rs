@@ -37,16 +37,6 @@ impl VpaesKey {
         r
     }
 
-    /// The key's length in bytes, from the `nbits / 32 + 5` rounds that
-    /// `vpaes_set_encrypt_key` stores.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "a 128-, 192-, or 256-bit key stores 9, 11, or 13 rounds"
-    )]
-    pub(crate) fn key_len(&self) -> usize {
-        (self.rounds as usize - 5) * 4
-    }
-
     /// Encrypts one block.
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
@@ -72,8 +62,10 @@ impl VpaesKey {
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: as for `ctr32`; the routine returns at once for zero bytes.
-        unsafe { cbc(blocks, self, iv, 1) }
+        // The routine leaves the next IV here; CBC callers here start afresh.
+        let mut ivec = *iv;
+        // SAFETY: `new` set `rounds`, and only a `HaveSsse3` token builds `self`.
+        unsafe { cbc_encrypt_asm(blocks, self, &mut ivec) }
     }
 }
 
@@ -120,9 +112,10 @@ impl VpaesDecKey {
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: as for `decrypt_block`, over `blocks.len()` blocks; the
-        // routine returns at once for zero bytes.
-        unsafe { cbc(blocks, self, iv, 0) }
+        // The routine leaves the next IV here; CBC callers here start afresh.
+        let mut ivec = *iv;
+        // SAFETY: `new` set `rounds`, and only a `HaveSsse3` token builds `self`.
+        unsafe { cbc_decrypt_asm(blocks, self, &mut ivec) }
     }
 }
 
@@ -135,18 +128,29 @@ impl Drop for VpaesDecKey {
 // SAFETY: integers only.
 unsafe impl low::generic::zeroise::Zeroable for VpaesDecKey {}
 
+/// # Safety
+///
+/// `key` must hold 16, 24 or 32 bytes, and `bits` be 8 times as many.
 #[inline(always)]
 unsafe fn set_encrypt_key_asm(key: &[u8], bits: u32, out: &mut VpaesKey) -> i32 {
     // SAFETY: the caller checked the key length and SSSE3. The output is a full schedule.
     unsafe { asm_call!(unsafe extern "sysv64" vpaes_set_encrypt_key(key.as_ptr(), bits, out)) }
 }
 
+/// # Safety
+///
+/// `key` must hold 16, 24 or 32 bytes, and `bits` be 8 times as many.
 #[inline(always)]
 unsafe fn set_decrypt_key_asm(key: &[u8], bits: u32, out: &mut VpaesDecKey) -> i32 {
     // SAFETY: the caller checked the key length and SSSE3. The output is a full schedule.
     unsafe { asm_call!(unsafe extern "sysv64" vpaes_set_decrypt_key(key.as_ptr(), bits, out)) }
 }
 
+// The routines below read `key.rounds + 2` round keys, of the 15 that `rd_key` holds.
+
+/// # Safety
+///
+/// `key.rounds` must be 9, 11 or 13.
 #[inline(always)]
 unsafe fn encrypt_asm(key: &VpaesKey, block: &[u8; 16], out: &mut [u8; 16]) {
     // SAFETY: both buffers hold one block and the caller supplies an SSSE3 schedule.
@@ -155,6 +159,9 @@ unsafe fn encrypt_asm(key: &VpaesKey, block: &[u8; 16], out: &mut [u8; 16]) {
     }
 }
 
+/// # Safety
+///
+/// `key.rounds` must be 9, 11 or 13.
 #[inline(always)]
 unsafe fn decrypt_asm(key: &VpaesDecKey, inout: &mut [u8; 16]) {
     let io = inout.as_mut_ptr();
@@ -162,6 +169,9 @@ unsafe fn decrypt_asm(key: &VpaesDecKey, inout: &mut [u8; 16]) {
     unsafe { asm_call!(unsafe extern "sysv64" vpaes_decrypt(io, io, key)) }
 }
 
+/// # Safety
+///
+/// `key.rounds` must be 9, 11 or 13.
 #[inline(always)]
 unsafe fn ctr32_asm(key: &VpaesKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     let io = inout.as_mut_ptr().cast::<u8>();
@@ -177,42 +187,40 @@ unsafe fn ctr32_asm(key: &VpaesKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     }
 }
 
-/// Runs `vpaes_cbc_encrypt` over `blocks` in place, encrypting under a
-/// [`VpaesKey`] if `enc` is 1 or decrypting under a [`VpaesDecKey`] if 0.
-///
 /// # Safety
 ///
-/// `key` must be that key, which only a `HaveSsse3` token builds.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "blocks is in memory, so its 16 * len bytes fit in usize"
-)]
-unsafe fn cbc<K>(blocks: &mut [[u8; 16]], key: &K, iv: &[u8; 16], enc: i32) {
-    // The routine leaves the next IV here; CBC callers here start afresh.
-    let mut ivec = *iv;
-    // SAFETY: the caller supplies the matching schedule. Each block holds 16 bytes.
-    unsafe { cbc_asm(blocks, 16 * blocks.len(), key, &mut ivec, enc) };
-}
-
+/// `key.rounds` must be 9, 11 or 13.
 #[inline(always)]
-unsafe fn cbc_asm<K>(
-    blocks: &mut [[u8; 16]],
-    bytes: usize,
-    key: &K,
-    ivec: &mut [u8; 16],
-    enc: i32,
-) {
-    let io = blocks.as_mut_ptr().cast::<u8>();
-    // SAFETY: `blocks` is `16 * blocks.len()` readable and writable bytes,
-    // which aws-lc allows to alias, and the caller vouches for `key`.
+unsafe fn cbc_encrypt_asm(inout: &mut [[u8; 16]], key: &VpaesKey, ivec: &mut [u8; 16]) {
+    let io = inout.as_mut_ptr().cast::<u8>();
+    // SAFETY: the routine takes any number of blocks in place, and the caller checked the rounds.
     unsafe {
         asm_call!(unsafe extern "sysv64" vpaes_cbc_encrypt(
             io,
             io,
-            bytes,
-            (key as *const K).cast(),
+            size_of_val(inout),
+            core::ptr::from_ref(key).cast(),
             ivec,
-            enc,
+            1,
+        ))
+    }
+}
+
+/// # Safety
+///
+/// `key.rounds` must be 9, 11 or 13.
+#[inline(always)]
+unsafe fn cbc_decrypt_asm(inout: &mut [[u8; 16]], key: &VpaesDecKey, ivec: &mut [u8; 16]) {
+    let io = inout.as_mut_ptr().cast::<u8>();
+    // SAFETY: the routine takes any number of blocks in place, and the caller checked the rounds.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vpaes_cbc_encrypt(
+            io,
+            io,
+            size_of_val(inout),
+            core::ptr::from_ref(key).cast(),
+            ivec,
+            0,
         ))
     }
 }

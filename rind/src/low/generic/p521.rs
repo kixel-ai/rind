@@ -11,7 +11,7 @@
 //! (CIOS), in loops whose bounds and indices are public: the fiat-crypto
 //! crate has no arithmetic mod n, and for 32-bit limbs, the 17-limb output
 //! fiat-crypto's generator gives overflows rustc's stack in debug builds,
-//! and its 9-word one, in 64-bit words, measured 5x slower on armv7.  The rest
+//! and its 9-word one, in 64-bit words, measured 5x slower on an ARMv7 CPU.  The rest
 //! composes those: the point formulas repeat s2n-bignum's,
 //! and every coordinate is fully reduced, so results match it word for
 //! word; inversion is Fermat's little theorem, raising to a public exponent
@@ -605,7 +605,7 @@ fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     reason = "from_fn gives i < LIMBS = if_zero.len() = if_nonzero.len()"
 )]
 fn select_words(flag: u8, if_zero: &[Limb; LIMBS], if_nonzero: &[Limb; LIMBS]) -> [Limb; LIMBS] {
-    let mask = Limb::from(flag).wrapping_neg();
+    let mask = Limb::wrapping_sub(0, flag.into());
     core::array::from_fn(|i| (if_nonzero[i] & mask) | (if_zero[i] & !mask))
 }
 
@@ -699,7 +699,7 @@ fn words(x: &Fe) -> [u64; 9] {
         (d, borrow) = sub_borrow(x.0[i], mask, borrow);
         r[i] = d & mask;
     }
-    let add_back = Limb::from(opaque(borrow as u8)).wrapping_neg();
+    let add_back = Limb::wrapping_sub(0, opaque(borrow as u8).into());
     let mut carry: Limb = 0;
     #[expect(
         clippy::needless_range_loop,
@@ -777,12 +777,12 @@ fn nonzero(x: &Fe) -> u8 {
     for w in &words(x) {
         any |= *w;
     }
-    opaque(((any | opaque(any.wrapping_neg())) >> 63) as u8)
+    opaque(((any | opaque(0u64.wrapping_sub(any))) >> 63) as u8)
 }
 
 /// 1 if `x` is nonzero, else 0.
 fn nonzero_u8(x: u8) -> u8 {
-    opaque(((u32::from(x) | opaque(u32::from(x).wrapping_neg())) >> 31) as u8)
+    opaque(((u32::from(x) | opaque(0u32.wrapping_sub(x.into()))) >> 31) as u8)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -903,7 +903,7 @@ const N_INV_NEG: Limb = {
         inv = inv.wrapping_mul(Limb::wrapping_sub(2, n.wrapping_mul(inv)));
         i += 1;
     }
-    inv.wrapping_neg()
+    Limb::wrapping_sub(0, inv)
 };
 
 /// 2^521 - n_521, as little-endian words.

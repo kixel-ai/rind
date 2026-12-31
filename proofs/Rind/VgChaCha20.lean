@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Rfc8439
 public import Rind.S2nChaCha20Poly1305
 public import Rind.AesKw
 public import VerifiedGarbage.Spec.ChaCha20
@@ -13,7 +14,7 @@ which VG's theorems about its streaming routines state their results against
 (`Spec/ChaCha20/Contract.lean`), and which `admin/import-vg-models` vendors
 byte for byte at the commit `admin/import-vg` pins. The theorems here prove
 what rind's proof of the routines' Rust needs: that the keystream VG's `init`
-sets up, XORed into a message, is `Rind.Spec`'s `chacha20.encrypt`; that the
+sets up, XORed into a message, is `Rind.Exec.Rfc8439`'s `chacha20.encrypt`; that the
 state holds as many bytes of keystream as its count says; and that VG's view
 of the streaming state reads only its 768 bytes, so what VG's theorems say of
 the state at one address holds wherever memory holds those bytes. They are
@@ -23,7 +24,7 @@ proofs cannot absorb fails here.
 
 namespace rind.spec.vg
 
-/-! ## The keystream is `Rind.Spec`'s -/
+/-! ## The keystream is `Rind.Exec.Rfc8439`'s -/
 
 theorem length_serialize (s : State) : (serialize s).length = 64 := by
   simp [serialize, List.length_flatMap]
@@ -95,7 +96,7 @@ theorem append4_eq (a b c d : BitVec 8) : (d ++ c ++ b ++ a : Word) = chacha20.l
     simp
     split_ifs <;> first | omega | (congr 1; omega)
 
-/-- `wordLE` is `Rind.Spec`'s `le32`. -/
+/-- `wordLE` is `Rind.Exec.Rfc8439`'s `le32`. -/
 theorem wordLE_eq (bs : List (BitVec 8)) (j : Nat) :
     wordLE bs j = chacha20.le32 bs[4 * j]! bs[4 * j + 1]! bs[4 * j + 2]! bs[4 * j + 3]! := by
   rw [wordLE, append4_eq]
@@ -138,7 +139,7 @@ theorem initState_toList (key : List (BitVec 8)) (counter : Word) (nonce : List 
     norm_num only [List.length_append, List.length_cons, List.length_nil, hwk]
     rw [words_getElem nonce 3 _ hn (by omega)]
 
-/-- `chacha20_block` is `Rind.Spec`'s, for a 32-byte key and a 12-byte nonce. -/
+/-- `chacha20_block` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a 12-byte nonce. -/
 theorem chacha20Block_eq (key : List (BitVec 8)) (counter : Word) (nonce : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
     chacha20Block key counter nonce = chacha20.block key counter nonce := by

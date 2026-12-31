@@ -1,31 +1,69 @@
-# [S] Unwedge rind 0.6.0 release notes, version state, and stable promotion
+# [S] Gate and ship rind 0.6.0 as the settled pre-1.0 API release
 
 ## Goal
 
-Reconcile `rind`'s unpublished `0.6.0` manifest/changelog state so automated release tooling (`release-plz` / `stable` promotion) can publish `main` cleanly to crates.io as `rind 0.6.0` (folding every breaking change since `0.5.0` into `0.6.0`), with complete migration notes in `.release-plz.toml` and `docs/migrating/guide.md`, and verify a clean scheduled `nightly` + `weekly / prove` pass so `rind.kixel.me`'s `stale` state clears.
+Hold `rind` `0.6.0` (and its eight published adapters) until the remaining
+breaking monomorphic/RSA API wave ([verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md),
+including `#3157`), the refreshed six-host benchmark report with populated
+`build_cost` ([bench-report-refresh](/quest/m0/bench-report-refresh.md)),
+yanking the six removed `rind-*` crates
+([yank-removed-crates](/quest/m0/yank-removed-crates.md)), and clean scheduled
+nightly/weekly prove runs with a fresh `admin/replay_status.py` on
+`rind.kixel.me` all pass—so `0.6.0` ships the settled API surface, compatible
+work after `0.6.0` ships on `0.6.x` per `docs/stability.md`, and `0.7.0`
+remains the next minor release line (no `1.0.0` planned yet).
 
-Non-goals: publishing to crates.io from a feature branch (publishing happens only from `main`/`stable` per `CONTRIBUTING.md`), building the `release-checks.yml` cutover owned by [release-gate](/quest/m0/release-gate.md), or refreshing the six-host benchmark report owned by [bench-report-refresh](/quest/m5/bench-report-refresh.md).
+Non-goals: planning or tagging `1.0.0` (keep `0.6.x` for compatible releases
+after `0.6.0` and `0.7.0` as the next minor release), backporting `#3098` to
+`0.5.1`, or publishing crates by hand outside the release workflow.
 
 ## Plan
 
-Decided 2026-12-27 (maintainer, `/quest-plan` PR audit): ✅ publish `main` as `rind 0.6.0`, folding all breaking changes since `0.5.0` into `0.6.0` and merging the `0.7.0` migration notes into `0.6.0` once `nightly`/`stable` is green (rejected: skipping unpublished `0.6.0` to jump directly to `0.7.0`; holding all publishing until `release-gate.md` and pending removals `#3019`/`#3020` finish first).
+Decided 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ hold
+`0.6.0` for the remaining monomorphic/RSA breaking API wave (`#3152`
+`monomorphic-digest`, `monomorphic-hmac-hkdf-pbkdf2` closing `#3157`,
+`monomorphic-ecdsa`, `#3238` `monomorphic-agreement`, `#3171`
+`rsa-key-floors-and-oid-separation`, `rsa-public-key-floor-and-pss-any-salt`)
+plus `verify-pre-1-0-api`, promote `bench-report-refresh` (requiring
+`build_cost` populated) and `yank-removed-crates` into `m0` as `0.6.0` blockers,
+keep `0.6.x` for compatible follow-ups and `0.7.0` as the next minor release
+rather than planning `1.0.0`, and explicitly accept delaying the Windows x64
+AVX2 SHA-2 `-8(%rsp)` red-zone fix ([PR #3098](https://github.com/kixel-ai/rind/pull/3098))
+until `0.6.0` ships rather than backporting a `0.5.1` exception to `SECURITY.md`
+(rejected: shipping `0.6.0` early as a checkpoint and taking a second breaking
+wave in `0.7.0`; backporting `#3098` as `0.5.1`; planning a `1.0.0` readiness
+epic now).
 
-Root cause: `crates.io` is still on `rind 0.5.0` (published 2026-12-05 via [#1212](https://github.com/kixel-ai/rind/pull/1212)). [#1555](https://github.com/kixel-ai/rind/pull/1555) (`ee602d557`, Dec 11) bumped `rind/Cargo.toml` to `0.6.0` (and 8 adapters), but its `release.yml` run ([48877247340](https://github.com/kixel-ai/rind/actions/runs/48877247340)) failed at `Proofs` (`sh/release-proved.sh`) and never published or tagged `0.6.0`. PR [#1830](https://github.com/kixel-ai/rind/pull/1830) was closed on Dec 25 under the mistaken belief `0.6.0` had shipped, and `release-pr.yml` ([51976884462](https://github.com/kixel-ai/rind/actions/runs/51976884462)) now logs `local version (0.6.0) > registry version (0.5.0)` / `the repository is already up-to-date`, opening zero release PRs while 1,067 commits pile up unreleased.
+After all `## Required` quests land:
 
-Implementation steps:
-1. **Update `.release-plz.toml` and `docs/migrating/guide.md` for `rind 0.6.0`:**
-   - Change `.release-plz.toml:32`'s version guard from `version == "0.7.0"` to `version == "0.6.0"` (keeping the note that Argon2id is gone, from [#3019](https://github.com/kixel-ai/rind/pull/3019)).
-   - Audit **every** breaking (`!:`) commit since `rind-v0.5.0` (`git log rind-v0.5.0..HEAD --format="%h %s" | grep '!:'`) and ensure `.release-plz.toml` and `docs/migrating/guide.md` document a concrete `0.5 → 0.6` migration path for every public break — explicitly covering [#1958](https://github.com/kixel-ai/rind/pull/1958) (removed `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus`, `opaque`), [#2513](https://github.com/kixel-ai/rind/pull/2513) (removed Ed448 and X448), [#2047](https://github.com/kixel-ai/rind/pull/2047) (HKDF `extract`/`expand` return keys directly instead of `Result`), [#1880](https://github.com/kixel-ai/rind/pull/1880), [#1972](https://github.com/kixel-ai/rind/pull/1972), [#1976](https://github.com/kixel-ai/rind/pull/1976), [#1979](https://github.com/kixel-ai/rind/pull/1979), [#2041](https://github.com/kixel-ai/rind/pull/2041), [#2645](https://github.com/kixel-ai/rind/pull/2645) (unless [#3019](https://github.com/kixel-ai/rind/pull/3019) removes Argon2id first), [#2699](https://github.com/kixel-ai/rind/pull/2699) (`kem::Plain` / generic `A: kem::Algorithm` `UnwindSafe` change), and [#3012](https://github.com/kixel-ai/rind/pull/3012) (`agreement::{X25519, ECDH_*}` and `hpke::{DHKEM_*, ML_KEM_*}` changed from `pub static` to `pub const`, breaking `core::ptr::eq`).
-   - Add a `rind-rustls` `0.23.6` changelog entry/preprocessor note in `.release-plz.toml` surfacing `SECP384R1MLKEM1024` and the `rustls >= 0.23.49` minimum bump that [#2967](https://github.com/kixel-ai/rind/pull/2967) buried under `chore(deps):`.
-2. **Unwedge `release-plz` / `CHANGELOG.md` for the unpublished `0.6.0` batch:**
-   - Inspect why `release-plz update` reports `already up-to-date` (`rind/CHANGELOG.md` and the 8 adapter `CHANGELOG.md` files still hold the unpublished Dec 11 `0.6.0` / adapter sections from `#1555` with no matching git tags).
-   - Fix the version/changelog state (or `release-pr.yml` / release procedure) so either `release-pr.yml` opens a fresh `0.6.0` release PR from `main` cleanly or `stable` promotion via [release-gate](/quest/m0/release-gate.md) publishes `0.6.0` once green, without stranding any of the 8 adapters (`rind-aws-lc-rs`, `rind-dimpl`, `rind-jsonwebtoken`, `rind-object-store`, `rind-rcgen`, `rind-ring`, `rind-rustls`, `rind-str0m`).
-3. **Verify nightly/replay health:**
-   - Confirm `sh/adapter-versions.sh`, `sh/semver.sh`, and `just ci` pass.
-   - Confirm scheduled `nightly.yml` and `weekly.yml` (`prove` on `azure-x64` + `nanoda`) pass cleanly so `python3 admin/replay_status.py` leaves `"stale"` and `promote` opens the `stable` Promotion PR.
+- Confirm the daily release PR (currently [#3122](https://github.com/kixel-ai/rind/pull/3122),
+  or the `stable` Promotion PR once [release-gate](/quest/m0/release-gate.md)
+  cuts over) proposes `rind 0.6.0` and all eight adapters, carrying every
+  breaking change since `0.5.0`, and verify `.release-plz.toml`'s `"Migrating
+  from 0.5"` notes for `0.6.0` accurately document the final monomorphic/RSA API
+  (no stale static ECDSA or agreement `==` instructions).
+- Verify clean scheduled nightly and weekly prove runs (as of 2026-12-31,
+  `admin/replay_status.py` is `demoted` after four failures since 2026-12-27:
+  nightly [52610584145](https://github.com/kixel-ai/rind/actions/runs/52610584145)
+  timed out `prove / lean` in [#3209](https://github.com/kixel-ai/rind/issues/3209)
+  and [52831471149](https://github.com/kixel-ai/rind/actions/runs/52831471149)
+  failed `prove / bytes` and `check / Check`). Run
+  `python3 admin/replay_status.py` and confirm replay is neither `stale` nor
+  `demoted`, then verify promotion/release readiness. Leave publishing to the
+  release workflow.
+
+## Required
+
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - finishes the remaining breaking monomorphic/RSA API wave (including `#3157`) before cutting `0.6.0`
+- [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - refreshes benchmarks and populates `build_cost` on the final `0.6.0` code
+- [Yank removed crates still live on crates.io](/quest/m0/yank-removed-crates.md) - yanks the six removed `rind-*` crates before publishing `0.6.0`
+
+## Waiting
+
+- GitHub Actions: scheduled nightly and weekly prove must pass and replay must leave `stale`/`demoted`. Check the scheduled runs and `python3 admin/replay_status.py`.
 
 ## Related
 
+- [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) - unblocks nightly `prove / lean` stability behind `#3209`
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - moves publishing onto `stable`
-- [Refresh the benchmark report before rind 0.6.0](/quest/m5/bench-report-refresh.md) - required before shipping `rind 0.6.0`
-- [Fix Windows x64 OpenSSL AVX2 SHA-2 red-zone writes and scope unverified Windows PE/COFF](/quest/m0/windows-x64-sha2-redzone.md) - shipped `0.5.0` bug to land before `0.6.0`
+- [Tighten README positioning, fix broken proof links, and remove stale benchmark bullets](/quest/m0/readme-positioning-and-checked-claims.md) - cleans up the `README.md` shipping with `0.6.0`

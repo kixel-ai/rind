@@ -56,8 +56,8 @@ end rind.mcu.chacha20poly1305
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
-open rind.armv7.hacl (accumulate accumulate_append)
+open rind.poly1305 (Limbs)
+open rind.hacl.poly1305 (accumulate accumulate_append)
 open rind.spec.vg (wordBytes length_wordBytes)
 open low.generic.blockwise (Blockwise)
 
@@ -129,7 +129,7 @@ theorem new_spec (key : Std.Array U8 32#usize) :
   refine ⟨_,[],ht.2.trans (by rw [hkey]),hpad,rfl,⟨⟨_,_,_,_,_,rfl,rfl⟩,ht.1,?_⟩,by simp,?_⟩
   · refine ⟨_,⟨0#u32,0#u32,0#u32,0#u32,0#u32,?_,rfl⟩,by simp [Acc,nums,radix],?_⟩
     · apply Std.Array.ext; simp [Std.Array.repeat_val, five, Std.Array.make, Std.Array.from_val]
-    · rw [rind.armv7.hacl.accumulate_nil]; rfl
+    · rw [rind.hacl.poly1305.accumulate_nil]; rfl
   · simp [pending,bvs]
 
 /-- The short final block carries the one byte directly after its live suffix. -/
@@ -170,9 +170,9 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
     rw [hw] at hpad
     apply WP.spec_mono (tag_spec _ _ _ _ _ _ _ _ _ ha)
     intro t ht
-    rw [rind.armv7.hacl.mac_after_blocks _ _ _ hl]
-    have hlt := rind.armv7.hacl.accumulate_lt r.value (bvs tail)
-      (rind.armv7.hacl.accumulate_lt r.value committed (by decide : 0 < poly1305.p))
+    rw [rind.hacl.poly1305.mac_after_blocks _ _ _ hl]
+    have hlt := rind.hacl.poly1305.accumulate_lt r.value (bvs tail)
+      (rind.hacl.poly1305.accumulate_lt r.value committed (by decide : 0 < poly1305.p))
     change t.val.map (·.bv) = (BitVec.ofNat 128 (accumulate _ (accumulate _ _ _) _ + _)).toLEBytes
     rw [ht, ← wordBlock_val, hpad, ← hr, show (nums u v i j k).value % poly1305.p = _ from hv]
     unfold a
@@ -209,11 +209,11 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   · have hz : p.bw.used.val = 0 := by scalar_tac
     simp only [bind_ok]
     apply done' p rfl
-    simpa [tail,pending,hz,bvs,rind.armv7.hacl.accumulate_nil] using hh
+    simpa [tail,pending,hz,bvs,rind.hacl.poly1305.accumulate_nil] using hh
 
 /-- Only the first copy can extend an existing partial block. -/
 theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
-    b.add_leading s ⦃ rest b' =>
+    Blockwise.add_leading b s ⦃ rest b' =>
       b'.used.val ≤ 16 ∧ (b'.used.val = 0 ∨ b'.used.val = 16 ∨ rest.length = 0) ∧
       pending b' ++ rest.val = pending b ++ s.val ⦄ := by
   unfold Blockwise.add_leading
@@ -237,7 +237,7 @@ theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
 
 theorem trailing_spec (b : Buffer) (tail : Slice U8) (hu : b.used.val < 16)
     (hs : tail.length < 16) (hz : b.used.val = 0 ∨ tail.length = 0) :
-    b.add_trailing tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
+    Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
   unfold Blockwise.add_trailing
   step*
   refine ⟨by scalar_tac,?_⟩
@@ -274,7 +274,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   have hmsg : msg = pre ++ bvs (pending b) ++ bvs rest.val := by
     simp only [msg, bvs, List.append_assoc, ← List.map_append, hinput]
   let flush : Result Poly1305 := do
-    let (o,b') ← b.take
+    let (o,b') ← Blockwise.take b
     match o with
     | none => ok {p with bw := b'}
     | some t =>
@@ -311,7 +311,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     let (blocks, tail) ← core.slice.Slice.as_chunks 16#usize rest
     let flag ← 1#u32 <<< 24#i32
     let q' ← q.blocks blocks flag
-    let bw ← q'.bw.add_trailing tail
+    let bw ← Blockwise.add_trailing q'.bw tail
     ok {q' with bw}
   suffices (Aeneas.Std.bind flush finishUpdate) ⦃ out => Streaming key msg out ⦄ by
     unfold flush Blockwise.take finishUpdate at this

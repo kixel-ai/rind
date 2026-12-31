@@ -7,8 +7,8 @@ the checks are thinnest. Each section is a map: it says what holds and
 links the document with the detail.
 
 Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
-or pull request. What the formal proofs trust, on one page, is [the TCB & Axiom
-Ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger).
+or pull request. See what the formal proofs trust in the [TCB & Axiom
+Ledger](https://rind.kixel.me/rigor/ledger) and [signed foundations](https://rind.kixel.me/rigor/reviews).
 
 ## Scope
 
@@ -17,7 +17,7 @@ what counts as a vulnerability. The code under review:
 
 - The `rind` crate, whose public modules wrap three private layers:
   `low`, the only one that may hold `unsafe`, with one backend per target
-  (`x86_64`, `aarch64`, `arm`, or `portable`), then `mid` and `high`, which
+  (`x86_64`, `aarch64`, or `portable`), then `mid` and `high`, which
   deny `unsafe_code` but for the [`zeroable!` claims](#unsafe). [docs/architecture.md](../architecture.md) describes them, and
   `admin/structure` fails on a reference from a lower layer to a higher one.
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
@@ -51,10 +51,10 @@ input returns an error, never a panic (which Lean proves of the entry points
 [Panic freedom](../../proofs/docs/panic-freedom.md#panic-freedom) lists), and its cost is
 bounded by design;
 secret-dependent code runs in constant time; and a key type wipes its whole
-value on drop, with keyed state and heap scratch derived from a private key
-([Wiping keys](../../README.md#wiping-keys)). Wiping is a
+value on drop, with keyed state, RSA-OAEP plaintexts, and heap scratch derived
+from a private key ([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
-dump; it does not wipe digest contexts, decrypted messages, or stack
+dump; it does not wipe digest contexts, other decrypted messages, or stack
 temporaries.
 
 Outside the model:
@@ -74,8 +74,7 @@ Outside the model:
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
   audit, a trusted publisher, or an exemption. LLMs wrote rind's own audits.
-  An exemption accepts a version without one, as for getrandom, libc,
-  and libcrux-hacl-rs.
+  An exemption accepts a version without one, as for getrandom and libc.
   See [SECURITY.md](../../SECURITY.md#supply-chain).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
@@ -111,33 +110,30 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `3368c472b359` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `99ba05918ab9` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
-| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
+| BoringSSL | `f24cd3cd5e22` | `admin/import-boringssl` | copied code |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs |
 | pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
-| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend |
-| mlkem-native | `e03f864b922a` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
-| s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
+| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on the portable backend |
+| mlkem-native | `7665bc06b6a3` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
+| s2n-bignum | `8426974d94b1` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
-| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `3adf0837732e` | `admin/sync-acvp` | test vectors |
+| aws-lc | `99ba05918ab9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `f24cd3cd5e22` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `cb2308fa39a7` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
+| ring | `2723abbca9e8` | `admin/sync-vectors` | RSA-PSS test vectors and fuzzing seeds |
+| aws-lc-rs | `e322e42f8a70` | `admin/sync-vectors` | rind-aws-lc-rs's test keys |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
-| cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
-| libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
-| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
-| libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
@@ -194,7 +190,6 @@ flowchart TD
     signed(["Maintainer signatures in HUMAN_REVIEWED_FOUNDATIONS"]) --> audit
     audit --> mark["✓"]
     apple -->|macOS coverage| mark
-    kernel -. weekly independent rechecks .-> weekly[nanoda and con-leche]
     build -. separate zeroing proof .-> drop["Check release ELF drop glue in admin/prove lean"]
 ```
 
@@ -205,8 +200,8 @@ flowchart TD
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
   selected compiled routines directly. The weekly rechecks and drop-glue
   proofs are separate from the functional verdict.
-- Windows PE/COFF objects have no byte check. A Linux-only mark does not
-  extend to macOS.
+- Windows PE/COFF objects have no byte check or drop-glue proof, and no mark
+  covers them. A Linux-only mark does not extend to macOS.
 
 ## Checks and their limits
 
@@ -216,8 +211,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   and aws-lc's and BoringSSL's files, run on the tiers in
   [build.yml](../../.github/workflows/build.yml) and the SDE tiers in
   [x86-cpu.yml](../../.github/workflows/x86-cpu.yml). They check only the
-  cases published, and each tier only where CI runs it, natively, under
-  Intel SDE, or under qemu.
+  cases published, and each tier only where CI runs it, natively or under
+  Intel SDE.
 - **Differential tests** against aws-lc-rs, where it has the primitive, and
   against an independent Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
@@ -227,7 +222,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
   On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
   kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
-  from 2 KB with it, with selected Zen 5 lengths starting at 256 bytes.
+  from 2 KB with it, or from 256 bytes on Zen 5.
   aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
@@ -236,8 +231,13 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   aws-lc and independent Rust implementations where available. Every CPU tier
   replays the native corpus. The portable backend also replays its own corpus
   and fuzzes `kx`, `sign`, `verify`, `kem` and `symmetric_kdf` for three minutes each.
+  The weekly suite also replays the portable backend with 32-bit limbs, covering
+  the `limb32` curves while they remain outside the Lean proof target set
+  ([#3140](https://github.com/kixel-ai/rind/issues/3140)).
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
-- **ctgrind** (`admin/ctgrind`, weekly, in release builds) runs the unit tests under valgrind, failing on
+- **ctgrind** (`admin/ctgrind`, in release builds, nightly on x86_64 and aarch64
+  Linux, and weekly on their denied CPU tiers and the other targets) runs the
+  unit tests under valgrind, failing on
   a branch or address that depends on a marked secret. It sees only the paths
   the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
   SHA extensions, or ARM's crypto extension and SHA3; and it sees no
@@ -247,14 +247,18 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   secrets, so they see only a difference between those two, in the calls their
   tests mark.
 - **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
-  every value of its secrets at once, on x86_64, aarch64, and the portable
-  backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
-  AVX-512, or aarch64's crypto extension and SHA3, it
-  does not run on armv7, and its lifter misses a secret branch whose two
-  sides are empty. Under `#[cfg(all(test, not(feature = "__ctgrind")))]`,
+  every value of its secrets at once, nightly on x86_64 and aarch64, and weekly
+  on the portable backend. No pull request runs it. Its public inputs are
+  fixed, it cannot decode AES-NI, VAES, AVX-512, or aarch64's crypto extension
+  and SHA3, and its lifter misses a secret branch whose two
+  sides are empty. Under `#[cfg(all(test, not(rind_ctgrind)))]`,
   `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
   `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
   checked by ctgrind's `Public!` marks rather than BINSEC.
+- **`admin/win64-stack`**, for a change to the x86_64 assembly, disassembles
+  the release build for Windows, which has no red zone, and fails on an access
+  below the stack pointer or a fixed frame that skips a guard page. It cannot
+  judge an indexed address or one through another register.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
@@ -280,6 +284,12 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   time from the traces requires data-independent instruction timing.
   `admin/ct-binsec --check` checks the wrapper contracts.
   `admin/check-vg-traces` checks trace coverage and SDE shard assignments.
+- **The constant-time manifest** (`COVERED` in `admin/constant_time.py`), on
+  every pull request that changes rind, names the check of each item `rind`
+  exports and each module of `rind/src/{high,aead}`, or that it takes no
+  secret. A new one with no entry fails, and so does a deleted harness. It
+  shows that a check exists, not that it reaches every path: a new path in a
+  listed primitive still needs review.
 - **The Marvin timing test** (`admin/timing`, by hand on a quiet host) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical and times
   nothing else: rind schedules no dudect, whose noise on
@@ -317,7 +327,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
 
   The x86_64 columns take the VAES and IFMA paths that
-  `rind-timing/src/cases.rs` names. They also ran Marvin's RSA-OAEP test at
+  `rind-timing/src/cases.rs` names, but for the 9216-byte rows, which timed
+  verified-garbage's AES-GCM on x86_64, since removed. They also ran Marvin's RSA-OAEP test at
   2048, 3072 and 4096 bits on the same two cores. It reported no side channel:
   its lowest Friedman p-value was 0.024, and it reports one below 0.00001. That
   test is coarse here, with 95% intervals on the mean difference as wide as
@@ -327,7 +338,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
   declarations in a fresh kernel and checks their transitive axioms. This
   includes [rind's VG registrations](../../proofs/docs/vg.md#verified-garbages-models).
-  For each assembly root Lean binds the verified code to the program the
+  On x86_64, P-256 agreement uses s2n-bignum for scalar multiplication.
+  VG still provides P-256 public key derivation and ECDSA verification on
+  supported CPUs. For each assembly root Lean binds the verified code to the program the
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
@@ -336,12 +349,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   not
   ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
   A formula that passes is plain data, so it is no assumption of the theorems
-  whose proofs use it. A weekly
-  workflow has nanoda independently check Rind roots outside the VG registration audits
-  and their importers. It has con-leche also check each export that uses only
-  standard Lean axioms.
-  [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
-  `benchmarks/verified.toml`, marks the operations whose whole computation a
+  whose proofs use it. [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
+  `benchmarks/verified/`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust)
   check the output and branch and address traces of the 32-byte conditional
   copy and ML-KEM message decoding, including its inlined select, on Linux
@@ -361,10 +370,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 68 entries on Linux x86_64
+  cover every entry in `admin/drop-glue.rs` on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-from-machine-code)
-  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s variant accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
@@ -399,7 +408,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
 ## Where the checks are thinnest
 
 Built from ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources) and
-`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
+`benchmarks/verified/`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
@@ -409,7 +418,7 @@ from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly**, imported or in rind's
   structured copies. [ALGORITHMS.md](../../ALGORITHMS.md) marks each path that
-  runs it, and `benchmarks/verified.toml` says what each proof covers and
+  runs it, and `benchmarks/verified/` says what each proof covers and
   assumes. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   aws-lc's code too, checks only the glue, and the independent oracle checks
   the routine. [The audit's scope](scope.md#where-phase-1-should-spend-its-time)
@@ -418,25 +427,27 @@ from:
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
 - **rind's own** unverified code includes parts of portable P-384 and
-  P-521, and portable RSA multiplication except for its
+  P-521, all of its P-256, P-384, and P-521 on 32-bit limbs
+  (`low::generic::limb32`) but fiat-crypto's field arithmetic, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs and, as the MCU translation runs them,
-  on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
-  and each Montgomery routine's unit tests compare it with proven or
+  on 32-bit limbs. Vectors and independent differential tests reach each, fuzzing
+  reaches each, with the 32-bit limbs covered by corpus replay only, and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's
   own around aws-lc's S-box circuit. Lean proves both functionally correct on
-  x86_64 and armv7, and the AES's keys and block modes on the portable backend,
+  x86_64, and the AES's keys and block modes on the portable backend,
   but none of it constant-time.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **rind's Curve25519 over fiat-crypto's arithmetic**, X25519 and Ed25519 on armv7 and the
+- **rind's Curve25519 over fiat-crypto's arithmetic**, X25519 and Ed25519 on the
   portable backend: the Edwards comb, half-size double-scalar multiplication, Montgomery ladder,
-  decompression and scalar reduction. Lean proves them, from the APIs down, at both limb widths
-  over fiat-crypto's Coq synthesis lemmas, restated as axioms. The
+  decompression and scalar reduction. Lean proves them, from the APIs down,
+  over fiat-crypto's Coq synthesis lemmas, restated as axioms: Ed25519 at both limb widths, X25519
+  on 64-bit limbs only. The
   [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean) uses the X25519 theorems with
   portable ML-KEM-768, SHAKE256 and SHA3-256 for key generation, encapsulation and
-  decapsulation. A HOL Light proof covers armv7's NEON ladder.
+  decapsulation.
 
 Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
 differential tests compare with `hpke-rs`, another Rust crate, and its fuzz
@@ -447,7 +458,10 @@ Constant time is checked by no tool on:
 - wasm, whose engine compiles rind again;
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
-  is the assembly those builds share and the proofs about its instructions;
+  is the assembly those builds share and the proofs about its instructions.
+  Windows x86_64 does not share the AVX2 SHA-256 and SHA-512: OpenSSL's Win64
+  flavor has the ELF one's rounds, but its own prologue, epilogue, and stack
+  handling;
 - the paths whose instructions BINSEC cannot decode and no proof covers,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
@@ -466,10 +480,10 @@ counts out, since nearly every change to `low` moves them:
 |---|---|---|
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
-| `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
 | `rind/src/low/portable` | volatile writes for the wipe | the same |
-| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `ctgrind`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind/src/mid/aes.rs` | the AES-CTR stream cursor's `Zeroable` state claim | its `SAFETY:` comment and the compile-time check in `zeroise_value` |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox` |
 | `zeroable!` in `rind`'s other layers | claims that a type's all-zero bytes are a valid value, which a wipe leaves in it | each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes |

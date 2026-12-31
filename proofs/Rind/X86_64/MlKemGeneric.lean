@@ -7,8 +7,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86
 # Portable ML-KEM ciphertext compression
 
 The x86_64 extraction includes `low::generic::mlkem`'s Rust compression,
-which x86_64 runs without AVX2 and which armv7 and the portable backend also
-use. `compress_spec` and its wrappers show that the output is FIPS 203's
+which x86_64 runs without AVX2 and which the portable backend also
+uses. `compress_spec` and its wrappers show that the output is FIPS 203's
 `ByteEncode_D(Compress_D(f))` for widths 4, 5, 10, and 11 when every input
 coefficient is in `[0, q)`. The four `compress_exact_*` theorems check the
 reciprocal multiply and shift over that entire range.

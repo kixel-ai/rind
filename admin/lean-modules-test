@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise module headers and scoped checks through admin/prove lean."""
 
+import faulthandler
+import fcntl
 import json
 import re
 import os
@@ -9,12 +11,68 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import mock
+
+sys.dont_write_bytecode = True
 
 import git_env
 
+# A few of the real families, and a copy for each way a diff can reach one.
+FAMILIES = """
+[families]
+"Der" = {}
+"X86_64" = {}
+"X86_64.MlKem" = {}
+"X86_64.MlDsa" = {}
+"X86_64.AesOps" = { modules = ["Types", "Funs", "KeyBits"] }
+"X86_64.Aes" = {}
+"X86_64.ChaCha20" = {}
+"X86_64.Symmetric" = {}
+"X86_64.Kdf" = {}
+"X86_64.XWing" = {}
+"X86_64.Setup" = {}
+"X86_64.Rsa" = {}
+"Aarch64" = {}
+"Aarch64.MlKem" = {}
+"Aarch64.MlDsa" = {}
+"Aarch64.ChaCha20" = {}
+"Aarch64.Rsa" = {}
+"Portable" = {}
+"Portable.Kdf" = {}
+"Portable.Aes" = {}
+"Portable.Rsa" = {}
+"Mcu.Rsa" = {}
+"""
+COPIES = """
+[[copy]]
+from = "X86_64"
+to = "Aarch64"
+modules = ["X25519", "X25519Agreement", "AeadApi", "RsaPrivKey", "CopiedPinned", "AesGcmApi"]
+[[copy]]
+from = "X86_64"
+to = "Mcu"
+modules = ["RsaPrivKey", "CopiedPinned"]
+[[copy]]
+from = "X86_64"
+to = "X86_64.Again"
+modules = ["AeadApi", "ChaCha20Poly1305Api"]
+rename = { "rind.x86_64" = "rind.x86_64.again" }
+[[copy]]
+from = "Aarch64"
+to = "Aarch64.Again"
+modules = ["AeadApi"]
+rename = {}
+[[copy]]
+from = "Portable"
+to = "Mcu"
+modules = ["Bignum", "MlKem.TypesExternal"]
+"""
+
 git_env.clear()
+# A run that waits for a lock fails here, not at the caller's deadline.
+faulthandler.dump_traceback_later(600, exit=True)
 ROOT = Path(__file__).resolve().parents[1]
-BASH = shutil.which("bash")
 
 
 def write(path, source):
@@ -28,24 +86,31 @@ with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
     shutil.copy2(ROOT / "admin/test-scope.toml", root / "admin")
-    for script in ("prove", "lean-modules", "lean-copies", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "s2n_fork.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
+    shutil.copy(ROOT / "admin/lean_cache.py", root / "admin/lean_cache.py")
+    shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
     (root / "admin/lean-copies").chmod(0o755)
+    lakefile = f'[[lean_lib]]\nname = "RindGenerated"\nglobs = [\n]\n'
+
+    def copies(rules=COPIES):
+        """Describe these copies, and list them for Lake."""
+        write(root / "proofs/copies.toml", FAMILIES + rules)
+        subprocess.run([sys.executable, "admin/lean-copies", "--fix"], cwd=root, check=True)
+
+    write(root / "proofs/lakefile.toml", lakefile)
+    copies("")
 
     # This fixture stops before translation and has no theorem inventory.
     shutil.copy2(ROOT / "admin/lean_dependencies.py", root / "admin/real_dependencies.py")
     write(root / "admin/lean_dependencies.py", """import sys
-from real_dependencies import INPUT_PATHSPECS, cargo_inputs
+from real_dependencies import INPUT_PATHSPECS, cargo_inputs, read_summary, theorem_roots
 if __name__ == "__main__":
     assert sys.argv[1:] in (["--inputs"], ["--committed"])
     print("fixture")
 """)
-    # What the full run's steps read: the emitted axiom drivers and the committed ones.
-    write(root / "admin/assembly-wrapper-bindings", """import sys
-open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Bound\\n")
-""")
-    for driver in ("test-assembly-axioms", "test-assembly-axioms-x86_64", "vg-contracts", "test-vg-programs",
-                   "test-hol-axioms-aarch64", "test-hol-axioms-armv7"):
+    # What the full run's steps read: the committed drivers.
+    for driver in ("vg-contracts", "test-vg-programs", "test-hol-axioms-aarch64"):
         write(root / f"admin/{driver}.lean", "import Lean\n")
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
@@ -53,29 +118,35 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
-    # Stub the upstream quote checks and P-256 table generation.
-    for script in ("import-fiat", "import-proof-quotes", "proof-quotes", "import-vg-models"):
+    from lean_dependencies import load_summary, save_summary
+
+    write(root / "benchmarks/verified/aes.toml", "verified = []\n")
+    save_summary(root / "benchmarks/lean-proofs", "0" * 64, {})
+    write(root / "proofs/required-witnesses.txt", "")
+    # Stub the upstream quote checks, and stop at the first step past the checks of
+    # the sources, the P-256 table generation.
+    for script in ("import-fiat", "import-proof-quotes", "proof-quotes"):
         write(root / "admin" / script, "#!/bin/sh\nexit 0\n")
         (root / "admin" / script).chmod(0o755)
-
-    for tool in ("rustc", "lake", "cake_lpr"):
-        stub = root / tool
-        write(stub, f"#!/bin/sh\necho 'reached {tool}' >&2\nexit 42\n")
+    for stub in (root / "admin/import-vg-models", root / "cake_lpr"):
+        write(stub, f"#!/bin/sh\necho 'reached {stub.name}' >&2\nexit 42\n")
         stub.chmod(0o755)
     env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
 
     write(root / "proofs/Rind/Valid.lean", "  \n-- module?\n/-! docs /- nested -/ -/\nmodule/- adjacent -/\n")
     write(root / "proofs/verified-garbage/RindIsa/Valid.lean", "module\n")
     write(root / "proofs/KernelReplayFixture.lean", "import Lean\n")
+    write(root / "admin/kernel-replay-fixtures/LocalWitness.lean", "public import Rind.HypothesisWitness\n")
+    write(root / "proofs/Rind/HypothesisWitness.lean", "module\n")
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
     # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
     command = [shutil.which("bash"), "admin/prove", "lean"]
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
-    assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
+    assert valid.returncode == 42 and "reached import-vg-models" in valid.stderr, valid
 
-    # Exercise the CLI through its first toolchain check. Empty diffs must
-    # stop even earlier, since an empty module array means a full build.
+    # Exercise the CLI through its checks of the sources. Empty diffs must
+    # stop there too, since an empty module list means a full build.
     def git(*args):
         subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
                         "-c", "commit.gpgSign=false", *args], cwd=root, check=True)
@@ -90,7 +161,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     def select(base="HEAD"):
         """What admin/lean-modules prints for --changed, by kind."""
-        result = subprocess.run([sys.executable, "admin/lean-modules", "--changed", base, *families], cwd=root, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "admin/lean-modules", "--changed", base], cwd=root, capture_output=True, text=True)
         assert result.returncode == 0, result
         found = {"module": [], "check": [], "build": [], "policy": [], "left": [], "refresh": []}
         for line in result.stdout.splitlines():
@@ -105,34 +176,40 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     def restore(*paths):
         git("checkout", "-q", "HEAD", "--", *paths)
 
-    families = ["X86_64", "Aarch64", "Armv7", "Der",
-                "X86_64.MlKem", "X86_64.MlDsa", "X86_64.Aes", "X86_64.ChaCha20",
-                "Aarch64.ChaCha20", "Armv7.ChaCha20", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa",
-                "Portable.Rsa", "Mcu.Rsa"]
     git("init", "-q")
     write(root / "proofs/Rind/Leaf.lean", "module\n")
     write(root / "proofs/Rind/Mid.lean", "module\npublic meta import all Rind.Leaf\n")
     write(root / "proofs/Rind/Unrelated.lean", "module\n/- /- nested -/\nimport Rind.Leaf\n-/\n")
     write(root / "proofs/Rind/Old.lean", "module\n")
     write(root / "proofs/Rind/User.lean", "module\nimport Rind.Old\n")
-    write(root / "proofs/ExternalKernelFixture.lean", "import Rind.Leaf\n")
-    write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
+    write(root / "proofs/Rind/Aarch64/Checks/AgreementWitnesses.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
     write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
-    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n")
+    write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/AeadApi.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n")
+    write(root / "proofs/Rind/X86_64/ChaCha20Poly1305Api.lean", "module\nnamespace rind.x86_64\ntheorem chacha20_poly1305_new : True := trivial\n")
+    write(root / "proofs/Rind/X86_64/AesGcmApi.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/CopiedPinned.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/RsaPrivKey.lean", "module\n-- mcu: public import Rind.Mcu.WordRecip\npublic import Rind.X86_64.Entry\n")
+    write(root / "proofs/Rind/Mcu/WordRecip.lean", "module\n")
+    write(root / "proofs/Rind/Portable/Bignum.lean", "module\nimport Rind.Portable.Entry\n")
+    write(root / "proofs/Rind/Portable/Entry.lean", "module\n")
+    write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\nimport Rind.Portable.Entry\n")
+    copies()
     shutil.copy2(ROOT / ".gitignore", root)
-    git("add", "proofs", "admin")
+    git("add", "proofs", "admin", "benchmarks")
     git("commit", "-qm", "base")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
-    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", "module\nnamespace rind.aarch64.poly_simd\nopen low.generic.poly1305_simd\n")
-    # Retired Aeneas outputs import modules that no longer exist.
-    sha = root / "proofs/Rind/Sha256x8Ops"
-    funs, types = sha / "Funs.lean", sha / "Types.lean"
-    generated = "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\nmodule\n"
-    for path in (funs, types):
-        write(path, generated + f"import Rind.Sha256x8Ops.{path.stem}External\n")
     assert not affected("--changed")
-    assert not funs.exists() and not types.exists()
-    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    # A new extra contract selects just its family. The list alone cannot
+    # substitute for the command, even with no surviving affected module.
+    extra = "proofs/required-witnesses.txt"
+    contract = root / "proofs/Rind/Mcu/Checks/HashWitnesses.lean"
+    write(root / extra, "rind.mcu.hash\n")
+    write(contract, "module\n#check_witness rind.mcu.hash using proof\n")
+    assert affected("--changed") == ["Rind.Mcu.Checks.HashWitnesses"]
+    contract.unlink()
+    refused(1, "missing hypothesis witness for rind.mcu.hash")
+    restore(extra)
     write(root / "proofs/Rind/Leaf.lean", "module\n-- edit\n")
     git("commit", "-qam", "edit")
     write(root / "proofs/Rind/New.lean", "module\nimport Rind.Mid\n")
@@ -140,131 +217,75 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     git("add", "proofs/Rind/Valid.lean")
     (root / "proofs/Rind/Old.lean").unlink()
     assert affected("--changed") == ["Rind.Leaf", "Rind.Mid", "Rind.New", "Rind.User", "Rind.Valid"]
-    assert affected("--changed=HEAD") == affected("--changed", "HEAD") == ["Rind.New", "Rind.User", "Rind.Valid"]
+    assert (found := affected("--changed=HEAD")) == affected("--changed", "HEAD") == ["Rind.New", "Rind.User", "Rind.Valid"], found
 
     write(root / "rind/src/low/aarch64/mlkem.rs", "")
     selected = affected("--changed")
     assert "Rind.Aarch64.MlKem.Funs" in selected
     assert "Rind.Aarch64.MlDsa.Funs" not in selected and "Rind.X86_64.MlKem.Funs" not in selected
+    (root / "rind/src/low/aarch64/mlkem.rs").unlink()
 
-    # A populated worktree from before the scalar Poly1305 migration can have
-    # untracked aarch64 copies that Lake still discovers. Cleanup removes only
-    # retired generator outputs and preserves another untracked file.
-    signature = "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n"
-    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", signature)
-    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", signature.replace("x86_64", "aarch64"))
-    write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
-    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\nnamespace rind.aarch64.poly1305\n")
-    write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
-    write(root / "proofs/Rind/Argon2/CtEqual.lean", "module\nnamespace rind.argon2\n")
-    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
-    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
-    assert not (root / "proofs/Rind/Argon2/CtEqual.lean").exists()
-    assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
-    assert (root / "proofs/Rind/Aarch64/User.lean").exists()
-
-    # So are SLH-DSA's copies, whose names an author's own module may resemble.
-    copies = [root / f"proofs/Rind/{path}.lean" for path in ("Aarch64/SlhDsaHash", "Armv7/SlhDsaGlue", "Portable/SlhDsa/TypesExternal")]
-    for copy in copies:
-        target = copy.relative_to(root / "proofs/Rind").parts[0]
-        write(copy, f"module\npublic import Rind.{target}.SlhDsa.Types\n")
-    kept = [root / f"proofs/Rind/{path}.lean" for path in ("Aarch64/SlhDsaNotes", "Aarch64/SlhDsaGlue", "Portable/SlhDsaHash")]
-    for file in kept[:2]:
-        write(file, "module\npublic import Rind.Aarch64.SlhDsa.Types\n")
-    write(kept[2], "module\npublic import Rind.Portable.Entry\n")
-    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
-    assert not any(copy.exists() for copy in copies)
-    for file in kept:
-        file.unlink()
-
-    write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/X25519.lean", "module\n-- edit\n")
     selected = set(affected("--changed"))
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement"} <= selected
-    assert "Rind.Aarch64.Axioms" not in selected
-    # Non-x86 template copies come from the shared map, even when their
-    # generated files are absent from a cold checkout.
-    write(root / "proofs/Rind/Portable/Bignum.lean", "module\nimport Rind.Portable.Entry\n")
-    write(root / "proofs/Rind/Portable/Entry.lean", "module\n")
-    write(root / "proofs/Rind/Armv7/Axioms.lean", "module\nimport Rind.Armv7.Bignum\n")
-    write(root / "proofs/Rind/Mcu/Axioms.lean", "module\nimport Rind.Mcu.Bignum\n")
-    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n")
-    write(root / "proofs/Rind/Armv7/Nist/P384/Axioms.lean", "module\nimport Rind.Armv7.Nist.P384.Wide\n")
-    for path in ("proofs/Rind/Portable/MlKem/TypesExternal.lean",
-                 "proofs/Rind/Portable/MlKem/FunsExternal.lean",
-                 "proofs/Rind/Portable/MlKemRoutines.lean",
-                 "proofs/Rind/Portable/MlKemLayout.lean",
-                 "proofs/Rind/Portable/MlKem.lean"):
-        write(root / path, "module\nimport Rind.Portable.Entry\n")
-    write(root / "proofs/Rind/Armv7/MlKem/Axioms.lean", "module\nimport Rind.Armv7.MlKem\n")
-    write(root / "proofs/Rind/X86_64/MlKem/TypesExternal.lean", "module\nimport Rind.X86_64.Entry\n")
-    write(root / "proofs/Rind/X86_64/Entry.lean", "module\n")
+    assert "Rind.Aarch64.Checks.AgreementWitnesses" in selected
+    # What a copy changes is selected though no copy exists on a cold checkout.
+    write(root / "proofs/Rind/Mcu/Checks/BignumWitnesses.lean", "module\nimport Rind.Mcu.Bignum\n")
+    write(root / "proofs/Rind/Portable/User.lean", "module\nimport Rind.Portable.MlKem.TypesExternal\n")
     git("add", "proofs")
     git("commit", "-qm", "copy fixtures")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     write(root / "proofs/Rind/Portable/Bignum.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
-    assert "Rind.Armv7.Nist.P384.Wide" not in selected
-    assert {"Rind.Armv7.Bignum", "Rind.Mcu.Bignum"} <= selected
-    assert {"Rind.Armv7.Axioms", "Rind.Mcu.Axioms"}.isdisjoint(selected)
-    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n-- edit\n")
-    assert "Rind.Armv7.Nist.P384.Wide" in affected("--changed")
+    assert {"Rind.Mcu.Bignum", "Rind.Mcu.Checks.BignumWitnesses"} <= selected
     write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
     selected = set(affected("--changed"))
-    assert "Rind.Armv7.MlKem.TypesExternal" in selected
-    assert "Rind.X86_64.MlKem.TypesExternal" not in selected
+    assert "Rind.Mcu.MlKem.TypesExternal" in selected
+    assert "Rind.Portable.User" in selected and "Rind.X86_64.MlKem.TypesExternal" not in selected
     write(root / "rind/src/low/portable/aes.rs", "")
-    assert "Rind.Armv7.Aes.Funs" in affected("--changed")
+    assert "Rind.Portable.Aes.Funs" in affected("--changed")
     (root / "rind/src/low/portable/aes.rs").unlink()
 
-    # ChaChaApi copies an already generated aarch64 proof. Both the template
-    # and the separate translation must reach that copy before it exists.
-    write(root / "proofs/Rind/X86_64/AeadDispatch.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n")
-    write(root / "proofs/Rind/Aarch64/User.lean", "module\nimport Rind.Aarch64.ChaChaApi.AeadDispatch\n")
+    # A copy of an already generated aarch64 proof. The template must reach it
+    # before it exists.
+    write(root / "proofs/Rind/Aarch64/User.lean", "module\nimport Rind.Aarch64.Again.AeadApi\n")
     git("add", "proofs")
-    git("commit", "-qm", "ChaChaApi fixtures")
-    write(root / "proofs/Rind/X86_64/AeadDispatch.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n-- edit\n")
-    users = {"Rind.Aarch64.ChaChaApi.AeadDispatch", "Rind.Aarch64.User", "Rind.X86_64.ChaChaApi.AeadDispatch"}
+    git("commit", "-qm", "copied copy fixtures")
+    write(root / "proofs/Rind/X86_64/AeadApi.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n-- edit\n")
+    users = {"Rind.Aarch64.Again.AeadApi", "Rind.Aarch64.User", "Rind.X86_64.Again.AeadApi"}
     assert users <= set(affected("--changed=HEAD"))
-    restore("proofs/Rind/X86_64/AeadDispatch.lean")
-    write(root / "proofs/Rind/X86_64/ChaChaApi/FunsExternal.lean", "module\n")
-    assert users <= set(affected("--changed=HEAD"))
+    restore("proofs/Rind/X86_64/AeadApi.lean")
 
-    # The Curve25519 proofs' copies import what their own target's translation
-    # and arithmetic are, not the template's names under another namespace.
-    write(root / "proofs/Rind/Portable/Curve25519/Msm.lean", "module\nimport Rind.Portable.Edwards.Ed25519Naf\n")
-    write(root / "proofs/Rind/Portable/Curve25519/Hooks.lean", "module\nimport Rind.Portable.Curve25519.Msm\n")
-    write(root / "proofs/Rind/X86_64/Ed25519Naf.lean", "module\nimport Rind.X86_64.Curve25519.Funs\n")
-    write(root / "proofs/Rind/X86_64/Ed25519.lean", "module\nimport Rind.X86_64.S2nCurve25519\nimport Rind.X86_64.X25519Bytes\n")
-    write(root / "proofs/Rind/X86_64/X25519Bytes.lean", "module\n")
-    write(root / "proofs/Rind/Armv7/CtEqual.lean", "module\n")
-    write(root / "proofs/Rind/X86_64/Ed25519Verify.lean", "module\nimport Rind.X86_64.Curve25519.Funs\nimport Rind.X86_64.Ed25519\n")
-    git("add", "proofs")
-    git("commit", "-qm", "Curve25519 fixtures")
-    signed = {"Armv7", "Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"}
-    write(root / "proofs/Rind/Portable/Curve25519/Msm.lean", "module\nimport Rind.Portable.Edwards.Ed25519Naf\n-- edit\n")
-    selected = set(affected("--changed=HEAD"))
-    assert {f"Rind.{t}.Ed25519Verify" for t in signed} <= selected and "Rind.X86_64.Ed25519Verify" not in selected, selected
-    restore("proofs/Rind/Portable/Curve25519/Msm.lean")
-    write(root / "proofs/Rind/Armv7/CtEqual.lean", "module\n-- edit\n")
-    selected = set(affected("--changed=HEAD"))
-    assert {f"Rind.{t}.Ed25519Verify" for t in signed} <= selected, selected
-    restore("proofs/Rind/Armv7/CtEqual.lean")
-    # Each limb width's and each SHA-512's translation of the API's Rust.
-    for path in ("mid/ed25519.rs", "low/portable/curve25519_tables_32.rs"):
-        write(root / "rind/src" / path, "")
-        selected = set(affected("--changed=HEAD"))
-        assert {f"Rind.{t}.{m}" for t in signed - {"Armv7"} for m in ("Funs", "Ed25519Verify")} <= selected, selected
-        (root / "rind/src" / path).unlink()
+    # A rule's edit selects the copies it changes, a new rule its copy, and a
+    # dropped one what still imports the copy.
+    copies(COPIES.replace('rename = {}', 'rename = {}\ntail = "-- more\\n"'))
+    assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Again.AeadApi", "Rind.Aarch64.User"], found
+    copies(COPIES.replace('["RsaPrivKey", "CopiedPinned"]', '["RsaPrivKey", "CopiedPinned", "X25519"]'))
+    assert (found := affected("--changed=HEAD")) == ["Rind.Mcu.X25519"], found
+    copies(COPIES.replace('modules = ["AeadApi"]', 'modules = ["X25519"]'))
+    assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Again.X25519", "Rind.Aarch64.User"], found
+    copies("# What a copy says is all that counts.\n" + COPIES)
+    assert (found := affected("--changed=HEAD")) == [], found
+    copies()
+    # So does an edit to what applies them, and to a family what imports it.
+    engine = (root / "admin/lean_copies.py").read_text()
+    write(root / "admin/lean_copies.py", engine + "# edit\n")
+    assert users <= set(affected("--changed=HEAD"))
+    restore("admin/lean_copies.py")
+    write(root / "proofs/copies.toml", (FAMILIES + COPIES).replace('"Aarch64.Rsa" = {}', '"Aarch64.Rsa" = { imports = ["Aarch64"] }'))
+    assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Rsa.Funs", "Rind.Aarch64.Rsa.Types"], found
+    restore("proofs/copies.toml")
+    # A marker that says nothing definite stops the run before anything is selected.
+    write(root / "proofs/Rind/X86_64/AeadApi.lean", "module\n-- COPY-BEGIN x86_64\n")
+    broken = subprocess.run([*command, "--changed=HEAD"], cwd=root, env=env, capture_output=True, text=True)
+    assert broken.returncode == 1 and "AeadApi.lean:2: COPY-BEGIN x86_64 is never closed" in broken.stderr, broken
+    restore("proofs/Rind/X86_64/AeadApi.lean")
 
     # A cold copy imports what its target's markers name, and no other target's.
-    write(root / "proofs/Rind/X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\npublic import Rind.X86_64.Entry\n")
-    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n")
-    git("add", "proofs")
-    git("commit", "-qm", "marked imports")
-    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n-- edit\n")
+    write(root / "proofs/Rind/Mcu/WordRecip.lean", "module\n-- edit\n")
     selected = affected("--changed=HEAD")
-    assert "Rind.Armv7.RsaPrivKey" in selected and "Rind.Aarch64.RsaPrivKey" not in selected, selected
-    restore("proofs/Rind/Armv7/WordRecip.lean")
+    assert "Rind.Mcu.RsaPrivKey" in selected and "Rind.Aarch64.RsaPrivKey" not in selected, selected
+    restore("proofs/Rind/Mcu/WordRecip.lean")
 
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
@@ -279,14 +300,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/Drop/X86_64Code.lean", "module\n")
     for routine in ("Nohw", "Hw"):
         write(root / f"proofs/Rind/Aarch64/Sha1{routine}Routine.lean", "module\n")
-    for name in ("Bound", "Hol", "HolOther", "Trusted"):
+        write(root / f"proofs/Sha1{routine}Check.lean", f"import Rind.Aarch64.Sha1{routine}Routine\n")
+    for name in ("Hol", "HolOther", "Trusted"):
         write(root / f"proofs/Rind/{name}.lean", "module\n")
     allowed = root / "proofs/allowed-axioms.jsonl"
     write(allowed, '["rind","aarch64","cpu","runs"]\n')
     write(root / "admin/tcb-allowlist", "# header\nproofs/Rind/Trusted.lean trusted\n")
     write(root / "admin/kernel-replay.lean", "")
     write(root / "admin/ledger", "")
-    write(root / "admin/translation-cache.sh", "")
     write(root / "proofs/lean-toolchain", "v1\n")
     write(root / "proofs/new-policy.toml", "")
     exemptions = root / "proofs/Rind/CallBoundary.lean"
@@ -303,7 +324,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     from lean_dependencies import translated_crates
 
     def crate(translated="1", dev="1"):
-        crates = {name: translated for name in translated_crates()}
+        crates = {name: translated for name in {"direct", *translated_crates()}}
         write(root / "Cargo.toml", '[workspace.package]\nversion = "1"\n')
         write(root / "rind/Cargo.toml", '[package]\nname = "rind"\nversion = "1"\n[dependencies]\n'
               + "".join(f'{name} = "{v}"\n' for name, v in sorted(crates.items())) + f'[dev-dependencies]\ndev = "{dev}"\n')
@@ -340,16 +361,28 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
     restore("admin/test-hol-axioms.lean")
-    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("Bound", "axioms", []), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
+    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
         assert (found["check"], found["build"]) == (sorted([step, "verdicts-delta"]), build), found
         restore(f"proofs/Rind/{name}.lean")
+    # The call tables are due when they, their generator or the Rust they describe changes. No Lean
+    # module need depend on that Rust.
+    for path, due in (("proofs/Rind/Keccak/Generated/Linked.lean", True), ("admin/wrapper-abi/src/main.rs", True),
+                      ("rind/src/low/x86_64/leaf.rs", True), ("rind/src/low/aarch64/leaf.rs", True), ("rind/src/low/portable/leaf.rs", False)):
+        write(root / path, "module\n")
+        assert ("axioms" in select()["check"]) == due, (path, select())
+        (root / path).unlink()
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["isa"], ["Rind.Drop.Aarch64Code"]), found
     restore("proofs/DropCheck.lean")
+    # A driver that one module's own check runs selects that module.
+    for routine in ("Nohw", "Hw"):
+        write(root / f"proofs/Sha1{routine}Check.lean", "-- edit\n")
+        assert select()["module"] == [f"Rind.Aarch64.Sha1{routine}Routine"], select()
+        restore(f"proofs/Sha1{routine}Check.lean")
     write(root / "admin/simd-vectors.rs", "")
     found = select()
     assert (found["check"], found["build"]) == (["vectors"], ["Rind.X86_64.Simd"]), found
@@ -364,13 +397,15 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Leaf Rust extraction roots narrow by algorithm and target, while shared
     # module plumbing remains conservative.
+    mlkem, mldsa = ({f"{target}.{scheme}" for target in ("X86_64", "Aarch64")} for scheme in ("MlKem", "MlDsa"))
     for path, suffixes in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
-        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
-        ("mid/sha3.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.MlKem", "X86_64.MlDsa"}),
-        ("high/rsa.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
-        ("mid/mldsa.rs", {"X86_64.MlDsa"}),
-        ("high/signature/ml_dsa.rs", {"X86_64.MlDsa", "Der"}),
+        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20",
+                             "X86_64.Symmetric", "Portable"}),
+        ("mid/sha3.rs", {"X86_64", "Portable", "Aarch64", *mlkem, "X86_64.XWing", *mldsa}),
+        ("high/rsa.rs", {"X86_64", "Portable", "Aarch64", "X86_64.Rsa", "Aarch64.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
+        ("mid/mldsa.rs", mldsa),
+        ("high/signature/ml_dsa.rs", {*mldsa, "Der"}),
     ):
         write(root / "rind/src" / path, "")
         found = select()
@@ -384,15 +419,13 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         assert len(found["module"]) > 10 and "Rind.Portable.Kdf.Funs" in found["module"], (path, found)
         (root / "rind/src" / path).unlink()
 
-    # Include the real siblings absent from the small fixture above.
-    families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.Symmetric", "X86_64.XWing", "X86_64.Setup"])
     for path, expected in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
         ("low/x86_64/ghash.rs", {"X86_64.Aes", "X86_64.AesOps"}),
         ("low/x86_64/sha256.rs", {"X86_64", "X86_64.Kdf"}),
-        ("high/kem.rs", {"X86_64.MlKem", "X86_64.XWing"}),
-        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20",
-                             "X86_64.Symmetric", "X86_64.ChaChaApi"}),
+        ("high/kem.rs", {*mlkem, "X86_64.XWing"}),
+        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20",
+                             "X86_64.Symmetric", "Portable"}),
     ):
         write(root / "rind/src" / path, "")
         found = select()
@@ -400,60 +433,77 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         (root / "rind/src" / path).unlink()
 
     # Code no assembly target compiles reaches neither.
-    write(root / "rind/src/low/arm/power5.s", "")
+    write(root / "rind/src/low/portable/power5.s", "")
     assert not select()["check"], select()
-    (root / "rind/src/low/arm/power5.s").unlink()
+    (root / "rind/src/low/portable/power5.s").unlink()
+
+    # What follows runs parts of the driver itself, in the fixture's checkout.
+    from prove_lib import cli, host, isa, lean, replay
+
+    os.chdir(root)
+    fixture = mock.patch.object(host, "ROOT", root)
+    fixture.start()
+
+    def scoped(modules=(), checks=(), changed="main", **options):
+        """A run whose diff selected these modules and steps."""
+        run = lean.Lean(cli.Options(only="lean", changed=changed, modules=list(modules), **options))
+        run.checks = list(checks)
+        return run
+
+    class Reached(Exception):
+        """A stub ends the run."""
+
+    def reached(*args, **_):
+        raise Reached(*args)
 
     # A named Kraken run must build the driver's own imports before lean --run.
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import RindIsa.Proven\npublic import all Rind.X86_64.Program\n")
-    block = r"""
-        source <(sed -n '/^kraken_bytes() {/,/^}/p' admin/prove)
-        uname() { echo 'Linux x86_64'; }
-        lake_build() { printf '%s\n' "$@"; }
-        lean_check() { echo "lean $*"; }
-        cd proofs
-        kraken_bytes
-    """
-    ran = subprocess.check_output([BASH, "-ec", block], cwd=root, text=True)
-    assert ran.splitlines() == ["+RindIsa.Proven", "+Rind.X86_64.Program", "lean --run Foundations/Isa/X86_64.lean"], ran
+    ran = []
+    with (mock.patch.object(lean.lake, "build", ran.append), mock.patch.object(lean.lake, "lean", ran.append),
+          mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda: "x86_64")):
+        lean.kraken_bytes()
+    assert ran == [["+RindIsa.Proven", "+Rind.X86_64.Program"], ["--run", "Foundations/Isa/X86_64.lean"]], ran
     restore("proofs/Foundations/Isa/X86_64.lean")
 
     # The Apple bytes run for the diffs that reach them, and stop the run.
-    write(root / "admin/apple-bytes", "#!/bin/sh\necho \"apple-bytes $*\" >&2\nexit 42\n")
-    (root / "admin/apple-bytes").chmod(0o755)
-    block = r"""hold() { :; }; release() { :; }; eval "$(sed -n '/^due() {/,/^}/p; /^if .*due apple; then$/,/^fi/p' admin/prove)" """
-    for state, status, want in (
-        ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
-        ("changed='' modules=() checks=()", 0, ""),
+    for changed, modules, checks, want in (
+        ("main", ["Rind.Keccak"], ["apple"], [["admin/import-vg-models", "--tables"], ["admin/apple-bytes", "check"]]),
+        ("main", ["Rind.Keccak"], ["isa"], [["admin/import-vg-models", "--tables"]]),
+        ("", [], [], [["admin/import-vg-models", "--tables"]]),
     ):
-        ran = subprocess.run([BASH, "-ec", f"{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
-        assert ran.returncode == status and want in ran.stderr and ("apple-bytes" in ran.stderr) == bool(want), (state, ran)
-    (root / "admin/apple-bytes").unlink()
+        ran = []
+        with mock.patch.object(lean, "run", ran.append), mock.patch.object(lean, "translate", reached):
+            try:
+                scoped(modules, checks, changed).prove()
+            except Reached:
+                pass
+        assert ran == want, (changed, checks, ran)
 
-    driver = (root / "admin/prove").read_text()
-    write(root / "admin/prove", driver + "# edit\n")
-    found = select()
-    assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
-    assert "what the change to admin/prove affects" in found["left"], found
-    prove = found["module"]
-    restore("admin/prove")
-
-    # It runs Aeneas, and says which types are Aeneas's own.
-    write(root / "admin/translation-cache.sh", "# edit\n")
-    found = select()
-    assert found["module"] == prove and found["check"] == ["verdicts-full"] and found["policy"] == ["admin/translation-cache.sh"], found
-    write(root / "admin/translation-cache.sh", "")
+    # The steps' own code, and what runs them, reaches every step and translation.
+    for path in ("admin/prove", "admin/prove_lib/lean.py", "admin/prove_lib/extract.py", "admin/prove_lib/cache.py"):
+        write(root / path, (root / path).read_text() + "# edit\n")
+        found = select()
+        assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
+        assert "Rind.X86_64.MlKem.Funs" in found["module"], found
+        # `extract.py` lists the Aeneas output that the verdicts trust.
+        assert found["policy"] == ([path] if path.endswith(("cache.py", "extract.py")) else []), found
+        assert (f"what the change to {path} affects" in found["left"]) == (not found["policy"]), found
+        restore(path)
+    # The code of a check that `lean` does not run reaches none.
+    for path in ("admin/prove_lib/hol_light.py", "admin/prove_lib/bytes.py", "admin/prove_lib/vg.py"):
+        write(root / path, (root / path).read_text() + "# edit\n")
+        assert select() == nothing, (path, select())
+        restore(path)
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
     for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts-full"]), ("admin/lean_axioms.py", ["fixtures", "verdicts-full"]),
-                        ("benchmarks/verified.toml", ["apple", "verdicts-full"]), ("admin/hol-axioms-x86_64.toml", ["verdicts-full"])):
+                        ("benchmarks/verified/aes.toml", ["apple", "verdicts-full"]), ("admin/hol-axioms-x86_64.toml", ["verdicts-full"])):
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, (kept or "") + "# edit\n")
         found = select()
         assert (found["module"], found["check"], found["policy"]) == (["Rind.Keccak"], steps, [path]), found
-        assert not any("lean-proofs.json" in line or "lean-reviewed" in line for line in found["left"]), found
+        assert not any("lean-proofs" in line or "lean-reviewed" in line for line in found["left"]), found
         if kept is None:
             (root / path).unlink()
         else:
@@ -464,7 +514,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     restore("proofs/Rind/Leaf.lean")
     write(root / "admin/test-vg-programs.lean", "import Lean\n-- edit\n")
     found = select()
-    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
+    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
     # The extractor determines every statement and foundation hash.
@@ -477,6 +527,15 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert not found["module"] and "what the change to proofs/new-policy.toml affects" in found["left"], found
     restore("proofs/new-policy.toml")
+
+    # A translation may still import an external module that is gone.
+    external = "proofs/Rind/X86_64/MlKem/FunsExternal.lean"
+    write(root / external, "module\n")
+    git("add", external)
+    git("commit", "-qm", "external")
+    (root / external).unlink()
+    assert "Rind.X86_64.MlKem.Funs" in (found := select())["module"], found
+    restore(external)
 
     # Only the dependencies the translations read select them.
     crate(dev="2")
@@ -497,19 +556,21 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # No generated modules exist. Both split-out modules and the full
     # translation reached through an external file must still be audited.
-    write(root / "proofs/Rind/X86_64/GhashGlue.lean", "module\nimport Rind.X86_64.AesOps.KeyBits\n")
+    write(root / "proofs/Rind/X86_64/GhashGlue.lean", "module\nimport Rind.X86_64.AesOps.Funs\n")
     write(root / "proofs/Rind/X86_64/Kdf/FunsExternal.lean", "module\nimport Rind.X86_64.GhashGlue\n")
     write(root / "proofs/Rind/X86_64/Setup/TypesExternal.lean", "module\nimport Rind.X86_64.Kdf.Funs\n")
     git("add", "proofs")
     git("commit", "-qm", "translation consumers")
     for path, expected in (
-        ("proofs/Rind/X86_64/AesOps/TypesExternal.lean", {"AesOps.KeyBits", "GhashGlue", "Kdf.Funs", "Setup.Funs"}),
-        ("rind/src/low/x86_64/ghash.rs", {"AesOps.KeyBits", "GhashGlue"}),
+        ("proofs/Rind/X86_64/AesOps/TypesExternal.lean", {"AesOps.Funs", "GhashGlue", "Kdf.Funs", "Setup.Funs"}),
+        ("rind/src/low/x86_64/ghash.rs", {"AesOps.KeyBits", "AesOps.Funs", "GhashGlue"}),
         ("rind/src/high/hpke.rs", {"Setup.Funs"}),
     ):
         write(root / path, "module\n")
         found = select()
         assert {"Rind.X86_64." + m for m in expected} <= set(found["module"]), (path, found)
+        # Only Aeneas makes this one, over nothing of rind's.
+        assert ("Rind.X86_64.AesOps.KeyBits" in found["module"]) == ("AesOps.KeyBits" in expected), (path, found)
         (root / path).unlink()
 
     # The exempt calling rules may lose lines and calls, never gain them.
@@ -522,83 +583,88 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     restore("proofs/Rind/CallBoundary.lean")
 
     # A host that cannot run a step fails only where the diff reaches it.
-    hosts = "uname() { [[ $1 == -m ]] && echo aarch64 || echo 'Linux aarch64'; }\n"
-    block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
-    for state, want in [
-        ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 1),
-        ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
-        ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
+    for changed, modules, checks, want in [
+        ("", [], [], 1),
+        ("main", ["Rind.Keccak"], ["isa"], 1),
+        ("main", ["Rind.X86_64.Simd"], ["vectors"], 1),
+        ("main", ["Rind.X86_64.Simd"], ["vectors", "kraken"], 2),
     ]:
-        actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
-        assert int(actual) == want, (state, actual)
+        run = scoped(modules, checks, changed)
+        with (mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda: "aarch64"),
+              mock.patch.object(replay, "Certificates")):
+            run.find_skipped()
+        assert len(run.skipped) == want, (changed, checks, run.skipped)
 
     # Report a skipped comparison only when this run was due to make it.
-    block = r"""python3() { echo "$3"; }; files_hash() { :; }; skipped=($vectors) modules=(${changed:+Rind.Keccak}) policy=() out=verdicts
-mkdir -p verdicts/kernel-replay
-eval "$(sed -n '/^due() {/,/^}/p; /^due_verdicts() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)"; echo "${skipped[@]}" """
-    unjudged = "the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)"
-    for state, want in [
-        ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
-        ("bv_lrat='' changed='' checks=()", unjudged),
-        ("bv_lrat=1 changed='' checks=() vectors=vectors", f"vectors {unjudged}"),
-        ("bv_lrat=1 changed=main checks=(verdicts-full)", "--changed"),
-        ("bv_lrat='' changed=main checks=(verdicts-full)", unjudged),
-        ("bv_lrat=1 changed=main checks=(verdicts-delta)", "--delta"),
-        ("bv_lrat='' changed=main checks=(verdicts-delta)", unjudged),
-        ("bv_lrat='' changed=main checks=()", ""),
-        ("bv_lrat=1 changed=main checks=()", ""),
+    unjudged = "the verdicts in benchmarks/lean-proofs (they need every other check listed here)"
+    write(root / ".tmp/prove/lean-normalized", "")
+    write(root / ".tmp/prove/kernel-replay/dependencies/graph", "")
+    for missed, changed, checks, skipped, want, left in [
+        (False, "", [], [], ".tmp/prove/kernel-replay/dependencies", []),
+        (True, "", [], [], None, [unjudged]),
+        (False, "", [], ["vectors"], None, ["vectors", unjudged]),
+        (False, "main", ["verdicts-full"], [], "--changed", []),
+        (True, "main", ["verdicts-full"], [], None, [unjudged]),
+        (False, "main", ["verdicts-delta"], [], "--delta", []),
+        (True, "main", ["verdicts-delta"], [], None, [unjudged]),
+        (True, "main", [], [], None, []),
+        (False, "main", [], [], None, []),
     ]:
-        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
-        assert actual.strip() == want, (state, actual)
+        run, ran = scoped(["Rind.Keccak"] if changed else [], checks, changed), []
+        run.skipped, run.certificates = skipped, SimpleNamespace(missed=missed)
+        with mock.patch.object(lean, "status_of", lambda args: ran.append(list(map(str, args))) or 0), mock.patch.object(host, "jobs_fitting", lambda *_: 1):
+            run.check_verdicts("affected")
+        assert [args[3] for args in ran] == ([want] if want else []) and run.skipped == left, (missed, changed, checks, ran, run.skipped)
 
-    write(root / "proofs/lakefile.toml", 'name = "trial"\n')
+    # A delta run that another target's theorem depends on starts again in full.
+    run = scoped(["Rind.Keccak"], ["verdicts-delta"])
+    run.certificates = SimpleNamespace(missed=False)
+    with mock.patch.object(lean, "status_of", lambda args: 3), mock.patch.object(host, "jobs_fitting", lambda *_: 1):
+        assert run.check_verdicts("affected") == "rerun"
+        run.checks = ["verdicts-full"]
+        assert run.check_verdicts("affected") is None and run.stale
+
+    write(root / "proofs/lakefile.toml", 'name = "trial"\n' + (root / "proofs/lakefile.toml").read_text())
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
 
-    # Run the real parser with the toolchain-independent part of the driver.
     for ci, options, want in [
-        ("false", [], root / "cache/rind/verdicts"),
+        ("false", [], str(host.CACHE / "verdicts")),
         ("false", ["--no-verdict-cache"], ""),
-        ("false", ["--verdict-dir", "local"], "local"),
+        ("false", ["--verdict-dir", "local"], str(ROOT / "local")),
         ("true", [], ""),
-        ("true", ["--verdict-dir=main"], "main"),
+        ("true", ["--verdict-dir=main"], str(ROOT / "main")),
     ]:
-        parse = r"""source <(sed '/^cd /,$d' admin/prove); printf %s "$verdict_dir" """
-        actual = subprocess.check_output([command[0], "-c", parse, "prove", *options, "lean"], cwd=root,
-                                         env={**env, "XDG_CACHE_HOME": str(root / "cache"), "GITHUB_ACTIONS": ci}, text=True)
-        assert actual == str(want), (ci, options, actual)
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS=ci):
+            actual = cli.parse([*options, "lean"]).verdict_dir
+        assert actual == want, (ci, options, actual)
 
-    # A full run still needs its ELF listings while computing the Lean key.
-    # Make lock contention observable without waiting or running a build.
-    write(root / "rustc", "#!/bin/sh\necho /\n")
-    write(root / "admin/translation-cache.sh", "")
-    write(root / "proofs/hol-light/objects.txt", "")
+    # A full run still needs its ELF listings while computing the Lean key, so the
+    # standalone check of them waits for its lock.
     listing = root / ".tmp/prove/rind-isa/release"
     write(listing, "pending")
-    scoped = subprocess.run([command[0], "-ec", """
-        exec 9>.tmp/prove/lean.lock
-        flock 9
-        flock() { command flock -n "$@" || return 73; }
-        export -f flock
-        bash admin/prove lean RindIsa.Rust 9>&-
-    """], cwd=root, env={**env, "XDG_CACHE_HOME": str(root / "cache")}, capture_output=True, text=True)
-    assert scoped.returncode == 73 and listing.read_text() == "pending", scoped
-
-    # The standalone check must reject a release body its certificate does
-    # not cover. Stub the build, but run the real standalone branch.
-    scoped = subprocess.run([BASH, "-ec", r"""
-        modules=(RindIsa.Rust) key_only= changed= replay=
-        hold_lean_host() { :; }
-        hold() { :; }
-        rind_isa() { echo release >.tmp/prove/rind-isa/release; }
-        lean_deps() { :; }
-        drop_code() {
-            [[ $(<../.tmp/prove/rind-isa/release) == release ]]
-            return 74
-        }
-        source <(sed -n '/^if .*== RindIsa.Rust /,/^fi$/p' admin/prove)
-    """], cwd=root, capture_output=True, text=True)
-    assert scoped.returncode == 74, scoped
+    # The runs above hold it.
+    host.release("lean")
+    standalone = lambda: scoped(["RindIsa.Rust"], changed="").prove()  # noqa: E731
+    with (open(root / ".tmp/prove/lean.lock", "w") as lock, mock.patch.object(lean, "run"), mock.patch.object(host, "hold_lean_host"),
+          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps", lambda: host.hold("lake")),
+          mock.patch.object(isa, "drop_code", lambda: reached(listing.read_text()))):
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        flock = fcntl.flock
+        with mock.patch.object(fcntl, "flock", lambda fd, how: flock(fd, how | fcntl.LOCK_NB)):
+            try:
+                standalone()
+                raise AssertionError("the standalone check took a held lock")
+            except BlockingIOError:
+                assert listing.read_text() == "pending"
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        # It rejects a release body its certificate does not cover, once it has built it.
+        try:
+            standalone()
+            raise AssertionError("the standalone check skipped the drop code")
+        except Reached as error:
+            assert error.args == ("release",), error
+    fixture.stop()
+    os.chdir(ROOT)
 
     check = [sys.executable, "admin/lean-modules"]
     budget = "admin/lean-heartbeats-allowlist"
@@ -615,6 +681,27 @@ eval "$(sed -n '/^due() {/,/^}/p; /^due_verdicts() {/,/^}/p; /^summary_failed=$/
             assert result.returncode == 0 and not result.stderr, result
         else:
             assert result.returncode == 1 and error in result.stderr, result
+
+    # Neither a comment nor an explicit boundary check proves joint satisfiability.
+    manifest = root / "benchmarks/verified/aes.toml"
+    before = manifest.read_text()
+    write(manifest, '[[verified]]\nlibrary = "rind"\ntheorems = ["rind.test.contract"]\n')
+    family = root / "proofs/Rind/Mcu/Checks/TestWitnesses.lean"
+    witness = "#check_witness rind.test.contract using proof"
+    write(family, f"module\n{witness}\n")
+    heartbeat()
+    write(family, f"module\n/-\n{witness}\n-/\n#check_spec_boundary rind.test.contract\n")
+    heartbeat(error="missing hypothesis witness for rind.test.contract")
+    write(manifest, before)
+    write(root / "proofs/required-witnesses.txt", "rind.test.contract\n")
+    heartbeat(error="missing hypothesis witness for rind.test.contract")
+    for filename in ("Bad-NameWitnesses.lean", "Bad.NameWitnesses.lean"):
+        invalid = family.with_name(filename)
+        write(invalid, f"module\n{witness}\n")
+        heartbeat(error=f"{invalid.relative_to(root)}: witness owner")
+        invalid.unlink()
+    write(root / "proofs/required-witnesses.txt", "")
+    family.unlink()
 
     write(root / new_proof, "set_option maxHeartbeats 2000000 in\n")
     heartbeat()  # Untracked files are outside the budget check.
@@ -644,11 +731,11 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     write(root / old_proof, "module\n/- comment\non two lines -/\nset_option maxHeartbeats 3000000\n")
     heartbeat(error=f"{old_proof}:4: maxHeartbeats 3000000")
     write(root / budget, f"{old_proof} 3000000\n")
-    heartbeat("--changed", "HEAD", *families, error="lower the ceiling to 2000000")
+    heartbeat("--changed", "HEAD", error="lower the ceiling to 2000000")
     write(root / new_proof, "set_option maxHeartbeats 2000000\n")
     write(root / old_proof, "module\nset_option maxHeartbeats 2000000\n")
     write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
-    heartbeat("--changed", "HEAD", *families, error="remove the new entry")
+    heartbeat("--changed", "HEAD", error="remove the new entry")
 
     # An empty existing base list still forbids adding a new entry.
     write(root / budget, "")
@@ -664,19 +751,19 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
     write(root / new_proof, "set_option maxHeartbeats 3000000\n")
     write(root / budget, f"{new_proof} 3000000\n{old_proof} 2000000\n")
-    heartbeat("--changed", "HEAD", *families, error="remove the new entry")
+    heartbeat("--changed", "HEAD", error="remove the new entry")
 
     # A base without the list has nothing to compare.
     git("rm", "-q", "--cached", budget)
     git("commit", "-qm", "no list")
     git("add", budget)
     heartbeat("--heartbeat-base", "HEAD")
-    allowed = subprocess.run([*check, "--changed", "HEAD", *families], cwd=root, capture_output=True, text=True)
+    allowed = subprocess.run([*check, "--changed", "HEAD"], cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and budget not in allowed.stderr, allowed
     unresolved = subprocess.run([*check, "--heartbeat-base", "refs/heads/no-such-base"],
                                 cwd=root, capture_output=True, text=True)
     assert unresolved.returncode == 1 and "cannot resolve base revision" in unresolved.stderr, unresolved
-    unresolved_changed = subprocess.run([*check, "--changed", "refs/heads/no-such-base", *families],
+    unresolved_changed = subprocess.run([*check, "--changed", "refs/heads/no-such-base"],
                                         cwd=root, capture_output=True, text=True)
     assert unresolved_changed.returncode == 1 and "cannot resolve base revision" in unresolved_changed.stderr, unresolved_changed
     write(root / budget, f"{old_proof} 2000000\n")
@@ -705,21 +792,21 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         write(root / path, source)
     invalid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert invalid.returncode == 1, invalid
-    assert invalid.stderr.splitlines() == [
+    assert invalid.stderr.splitlines()[:-1] == [
         f"{path}: expected a leading `module` header" for path in sorted(bad_files)
     ], invalid
     for path in bad_files:
         (root / path).unlink()
 
     # Only a module that defines a key's cache invariant may open the contract, and none may open that one.
-    write(root / "proofs/Rind/Armv7/P521Ecdsa.lean", "module\nimport all Rind.ReuseCache\n")
+    write(root / "proofs/Rind/Aarch64/P521Ecdsa.lean", "module\nimport all Rind.ReuseCache\n")
     write(root / "proofs/Rind/X86_64/P256Ecdsa.lean",
           "module\npublic import Rind.ReuseCache\nimport all Rind.ReuseCache\nimport all Rind.ReuseCache.TypesExternal\n")
     write(root / "proofs/Rind/X86_64/KeyLoad.lean", "module\npublic import Rind.ReuseCache\n")
     allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and not allowed.stderr, allowed
     opened = {
-        "proofs/Rind/Armv7/P521Ecdsa.lean": "Rind.Armv7.MlDsaVerify",
+        "proofs/Rind/Aarch64/P521Ecdsa.lean": "Rind.Aarch64.MlDsaVerify",
         "proofs/Rind/X86_64/KeyLoad.lean": "Rind.ReuseCache.TypesExternal",
         "proofs/Rind/X86_64/P256Signature.lean": "Rind.X86_64.P256Ecdsa",
     }
@@ -753,28 +840,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         assert refused.returncode == 1 and refused.stderr.startswith(f"proofs/Rind/X86_64/{path}.lean: may not mark"), refused
         file.unlink()
 
-    # So are the copies of the Ed25519 proofs over curve25519-dalek.
-    retired = root / "proofs/Rind/Portable/Edwards32/Dalek.lean"
-    write(retired, "module\npublic import Rind.Dalek\n")
-    kept = root / "proofs/Rind/Mcu/Edwards/Dalek.lean"
-    write(kept, "module\n-- edited\n")
-    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
-    assert not retired.exists() and kept.exists()
-    kept.unlink()
-
-    # Even at retired paths, tracked files, hand-written modules and symlinks survive.
-    write(funs, generated)
-    git("add", "-f", funs.relative_to(root))
-    write(types, "module\n")
-    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
-    assert funs.read_text() == generated and types.read_text() == "module\n"
-    types.unlink()
-    types.symlink_to(funs.name)
-    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
-    assert types.is_symlink() and types.read_text() == generated
-
-
-    snapshot = "benchmarks/lean-proofs.json"
+    snapshot = "benchmarks/lean-proofs"
     pinned = "proofs/Rind/Pinned.lean"
     copied_pinned = "proofs/Rind/X86_64/CopiedPinned.lean"
     chacha_source = "proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
@@ -786,27 +852,27 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     goals = "proofs/Rind/Goals.lean"
     goal_text = "module\nnamespace A\nsection\nend\ndef Term : Prop := True\nend A\nnamespace B\nsection\nend\ndef Term : Prop := True\nend B\n"
     write(root / goals, goal_text)
-    original = "module\nimport Rind.Goals\nnamespace Example\nopen A\ndef Alias := (Term)\ntheorem keep : True := trivial\ntheorem also : let x := (Alias); x := trivial\n"
+    original = "module\nimport Rind.Goals\nnamespace rind.example\nopen A\ndef Alias := (Term)\ntheorem keep : True := trivial\ntheorem also : let x := (Alias); x := trivial\n"
     copied_original = "module\nnamespace rind.x86_64\ntheorem copied : True := trivial\n"
     chacha_original = "module\nnamespace rind.x86_64\ndef Goal : Prop := True\ntheorem chacha20_poly1305_new : (Goal) := trivial\n"
     write(root / pinned, original)
     write(root / copied_pinned, copied_original)
     write(root / chacha_source, chacha_original)
-    pins = ["Example.keep", "Example.also", "rind.aarch64.copied", "rind.aarch64.aes_gcm_new",
-            "rind.x86_64.chachaapi.chacha20_poly1305_new"]
-    write(root / "benchmarks/verified.toml", f"[[verified]]\ntheorems = {json.dumps(pins)}\n")
-
-    from lean_dependencies import summary_text
+    pins = ["rind.example.keep", "rind.example.also", "rind.aarch64.copied", "rind.mcu.copied", "rind.aarch64.aes_gcm_new",
+            "rind.x86_64.again.chacha20_poly1305_new"]
+    write(root / "benchmarks/verified/aes.toml", f'[[verified]]\nlibrary = "rind"\ntheorems = {json.dumps(pins)}\n')
+    checks = "proofs/Rind/X86_64/Checks/TestWitnesses.lean"
+    write(root / checks, "module\n" + "".join(f"#check_witness {name} using proof\n" for name in pins))
 
     def record(*names, changed=(), inputs="0"):
         evidence = {name: {"assumes": [], "blockers": ["Rind.New"] if name in changed else []} for name in names}
-        write(root / snapshot, summary_text(inputs * 64, evidence))
+        save_summary(root / snapshot, inputs * 64, evidence)
 
     record(*pins)
     # Start with no unrelated diffs from the extraction and heartbeat fixtures.
     git("add", "benchmarks", "proofs", "rind")
     git("commit", "-qm", "pinned theorems")
-    for old, new in (("namespace Example", "namespace Other"), ("theorem keep", "private theorem keep"),
+    for old, new in (("namespace rind.example", "namespace Other"), ("theorem keep", "private theorem keep"),
                      ("theorem keep", "theorem Nested.keep"), ("theorem keep", "theorem renamed")):
         write(root / pinned, original.replace(old, new))
         assert "verdicts-full" in select()["check"], new
@@ -852,33 +918,49 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     restore(goals)
     write(root / chacha_source, chacha_original.replace("chacha20_poly1305_new", "renamed"))
     assert "verdicts-full" in select()["check"]
-    write(root / chacha_source, chacha_original.replace(": (Goal)", "/- armv7: (h : True) -/ : (Goal)"))
-    assert "verdicts-full" in select()["check"]
-    (root / chacha_source).unlink()
-    assert "verdicts-full" in select()["check"]
     restore(chacha_source)
-    record("Example.also")
+    # A marker restates the theorem only in a copy that reads it.
+    for path, text, step in ((copied_pinned, copied_original, "verdicts-full"), (chacha_source, chacha_original, "verdicts-delta")):
+        write(root / path, re.sub(r"(theorem \w+)", r"\1 /- mcu: (h : True) -/", text))
+        assert step in select()["check"], path
+        restore(path)
+    # So does what a copy's declarations are called, or a rule that no longer makes one.
+    copies(COPIES + "[[declarations]]\ncopies = 'Rind\\.Mcu\\.CopiedPinned'\nfind = 'copied'\nwith = 'renamed'\n")
+    found = select()
+    assert found["policy"] == ["proofs/copies.toml"] and "verdicts-full" in found["check"], found
+    (root / chacha_source).unlink()
+    copies(COPIES.replace('["AeadApi", "ChaCha20Poly1305Api"]', '["AeadApi"]'))
+    found = select()
+    assert not found["policy"] and "verdicts-full" in found["check"], found
+    restore("proofs/copies.toml", "proofs/lakefile.toml")
+    missing = subprocess.run([*check, "--changed", "HEAD"], cwd=root, capture_output=True, text=True)
+    assert missing.returncode == 1 and "Rind.X86_64.ChaCha20Poly1305Api, which copy 3," in missing.stderr, missing
+    restore(chacha_source)
+    record("rind.example.also")
     assert select()["policy"] == [snapshot]
     restore(snapshot)
     # A valid checksum is no evidence that the diff replays the edited entry.
     write(root / pinned, original.replace(":= trivial", ":= by trivial"))
-    record(*pins, changed=["Example.keep"])
+    record(*pins, changed=["rind.example.keep"])
     found = select()
-    assert found["check"] == ["verdicts-delta"] and found["refresh"] == ["Example.keep"], found
-    record(*pins, changed=["Example.keep", "rind.aarch64.copied"])
+    assert found["check"] == ["verdicts-delta"] and found["refresh"] == ["rind.example.keep"], found
+    record(*pins, changed=["rind.example.keep", "rind.aarch64.copied"])
     found = select()
     assert found["check"] == ["verdicts-full"] and not found["policy"], found
-    assert found["refresh"] == ["Example.keep", "rind.aarch64.copied"], found
+    assert found["refresh"] == ["rind.aarch64.copied", "rind.example.keep"], found
     record(*pins, inputs="1")
     assert select()["policy"] == [snapshot]
     record(*pins)
-    raw = json.loads((root / snapshot).read_text())
-    write(root / snapshot, json.dumps(raw | {"checksum": "f" * 64}))
+    shared = root / snapshot / "shared.json"
+    raw = json.loads(shared.read_text())
+    write(shared, json.dumps(raw | {"checksum": "f" * 64}))
     assert select()["policy"] == [snapshot]
-    write(root / snapshot, json.dumps(raw | {"extra": "out of band"}))
+    write(shared, json.dumps(raw | {"extra": "out of band"}))
     assert select()["policy"] == [snapshot]
-    raw["theorems"]["Example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
-    write(root / snapshot, summary_text(raw["inputs"], raw["theorems"]))
+    raw["theorems"]["rind.example.keep"]["assumes"] = [{"assumption": "P", "by": ["rind.aarch64.copied"]}]
+    record(*pins)
+    inputs, all_rows = load_summary(root / snapshot)
+    save_summary(root / snapshot, inputs, all_rows | raw["theorems"])
     assert select()["policy"] == [snapshot]
     restore(pinned)
     record(*pins, changed=["rind.aarch64.copied"])
@@ -904,9 +986,10 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     git("merge", "--no-ff", "--no-commit", "unrelated")
     assert snapshot not in select("before-merge")["policy"]
     git("commit", "-qm", "unrelated merge")
-    write(root / snapshot, (root / snapshot).read_text() + "\n")
+    record(*pins, changed=["rind.example.keep"])
+    write(root / pinned, original.replace(":= trivial", ":= by trivial"))
     assert "verdicts-full" not in select("before-merge")["check"]
-    git("add", snapshot)
+    git("add", snapshot, pinned)
     git("commit", "-qm", "normal delta refresh")
     git("checkout", "-qb", "merge-result", "before-merge")
     git("merge", "--no-ff", "--no-commit", "local")

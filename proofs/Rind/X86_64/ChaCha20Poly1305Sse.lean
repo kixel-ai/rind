@@ -52,8 +52,8 @@ def shortOpenSse : Prog I := seqs [.block OpenSse.upTo128,.loop (.block OpenSse.
   OpenXor.vectorLoop false OpenSse.upTo128XorHash_1]
 
 def sseBody (isSeal : Bool) : Prog I :=
-  if isSeal then seqs [.block SealSse.entry_1,.ite .be shortSse longSse,finishSse]
-  else seqs [.block OpenSse.entry_1,.ite .be shortOpenSse openLong,Finish.code false false]
+  if isSeal then seqs [.block SealSse.entry0,.ite .be shortSse longSse,finishSse]
+  else seqs [.block OpenSse.entry0,.ite .be shortOpenSse openLong,Finish.code false false]
 
 theorem sse_eq (isSeal : Bool) : (if isSeal then sealSse else openSse) =
     .seq (.block SealSse.prologue) (sseBody isSeal) := by cases isSeal <;> rfl
@@ -82,7 +82,7 @@ theorem skip {x y tail : Prog I} {ops : List Ins} {k : Nat} (e : execBlock I ops
 theorem sse (isSeal : Bool) (h : Start s b aad rest) (d : Data s.vg st) (ks : b.ks = ksOf st n)
     (bound : b.len < 2^63) :
     ∃ z, Runs (sseBody isSeal) s z ∧ b.Returned isSeal s z (otk st) aad rest := by
-  have e : execBlock I SealSse.entry_1 s = some (test s 128,[]) := rfl
+  have e : execBlock I SealSse.entry0 s = some (test s 128,[]) := rfl
   have flag := below s 128 (by decide)
   rw [h.cursor.len,Nat.sub_zero] at flag
   have ht := h.tested 128

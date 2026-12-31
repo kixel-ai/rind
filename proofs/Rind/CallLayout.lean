@@ -103,6 +103,14 @@ theorem fixed_slice_onto {γ : Type} [Layout γ] [Fixed γ] (x : Slice β) (bs :
   obtain ⟨z, hz⟩ := Fixed.onto (β := γ) (bs.take (Fixed.size γ)) (by rw [List.length_take]; omega)
   obtain ⟨y, hy⟩ := slice_onto x (bs.drop (Fixed.size γ)) (by rw [List.length_drop]; omega)
   exact ⟨(z, y), (congrArg₂ (· ++ ·) hz hy).trans (List.take_append_drop ..)⟩
+
+/-- As `fixed_slice_onto`, with another buffer of known size after the slice. -/
+theorem fixed_slice_fixed_onto {α γ : Type} [Layout α] [Fixed α] [Layout γ] [Fixed γ] (x : Slice β)
+    (bs : List (BitVec 8)) (h : bs.length = Fixed.size α + (Fixed.size β * x.val.length + Fixed.size γ)) :
+    ∃ y : α × Slice β × γ, bytes y = bs := by
+  obtain ⟨a, ha⟩ := Fixed.onto (β := α) (bs.take (Fixed.size α)) (by rw [List.length_take]; omega)
+  obtain ⟨yz, hyz⟩ := slice_fixed_onto (γ := γ) x (bs.drop (Fixed.size α)) (by rw [List.length_drop]; omega)
+  exact ⟨(a, yz), (congrArg₂ (· ++ ·) ha hyz).trans (List.take_append_drop ..)⟩
 end
 
 theorem memoryBytes_length (m : VG.Mem) (p : VG.Addr) (n : Nat) : (memoryBytes m p n).length = n := by

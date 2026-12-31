@@ -17,7 +17,7 @@ end rind.aarch64
   timed [rind.aarch64.pointSelect.sail_constant_time]
 #check_spec_boundary rind.aarch64.pointSelect.sail
 
--- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's Sail model.
+-- A constant-time proof over RindIsa's `Exec` does not time a call on ArmPilot.
 /-- error: rind.aarch64.pointSelectCall has no constant-time theorem -/
 #guard_msgs in
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible

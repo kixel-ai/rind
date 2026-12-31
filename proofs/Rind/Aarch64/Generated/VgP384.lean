@@ -38,7 +38,7 @@ theorem vg_p384_public_key_ffi (run : vg_p384_public_key_exec) (self : low.aarch
   refine WP.spec_mono (aapcs64.Released.spec (statics := vg_p384_public_key_consts) call run vg_p384_public_key_released vg_p384_public_key_tables rfl
     fun a h _ => ?_) ?_
   · refine h.consts ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
+    simp [abi.buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hd := h.ref (r := .x1) (.tail _ (.head _))

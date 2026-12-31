@@ -1,6 +1,6 @@
 module
-public import Rind.Armv7.Poly1305Encoding
-public import Rind.Armv7.HaclPoly1305Buffer
+public import Rind.Poly1305Encoding
+public import Rind.Poly1305Buffer
 @[expose] public section
 
 /-!
@@ -13,7 +13,7 @@ its carry gets multiplied by five.
 
 namespace rind.mcu.poly
 open rind.spec
-open rind.armv7.poly1305 (Limbs)
+open rind.poly1305 (Limbs)
 
 abbrev radix : Nat := 2^26
 abbrev inputBound : Nat := 2^27 + 64
@@ -105,7 +105,7 @@ theorem absorb (h m r : Limbs) (a : Nat) (b : List (BitVec 8))
     (hh : Acc h) (hm : Tight m) (hr : Tight r) (ha : h.value ≡ a [MOD poly1305.p])
     (hval : m.value = poly1305.leNum b + 2 ^ (8 * b.length)) (hb : b ≠ []) (hl : b.length ≤ 16) :
     let out := carry (columns (add h m) r)
-    Acc out ∧ out.value ≡ rind.armv7.hacl.accumulate r.value a b [MOD poly1305.p] := by
+    Acc out ∧ out.value ≡ rind.hacl.poly1305.accumulate r.value a b [MOD poly1305.p] := by
   have bounds := columns_lt (add h m) r (by
     simp only [add, Acc, Tight, inputBound, radix] at hh hm ⊢
     omega) hr
@@ -114,7 +114,7 @@ theorem absorb (h m r : Limbs) (a : Nat) (b : List (BitVec 8))
   have sum : (add h m).value = h.value + m.value := by
     simp only [Limbs.value, add]
     ring
-  rw [rind.armv7.hacl.accumulate_block _ _ _ hb hl, sum, hval, ← Nat.add_assoc]
+  rw [rind.hacl.poly1305.accumulate_block _ _ _ hb hl, sum, hval, ← Nat.add_assoc]
   exact (((ha.add_right _).add_right _).mul_right _).trans (Nat.mod_modEq _ _).symm
 
 /-- The final carry pass normalizes even when every carry propagates.

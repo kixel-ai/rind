@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check Lean heartbeat budgets and module headers, or select affected modules.
 
-`--changed <base> <family>...` prints, one per line, for `admin/prove lean
---changed`:
+`--changed <base>` prints, one per line, for `admin/prove lean --changed`:
 
 - `module <name>`: a module to build and replay;
 - `check <name>`: a step of the full run, a key of CHECKS, that the diff reaches;
@@ -26,20 +25,23 @@ import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
-from lean_foundations import copied, copies, lineages
-from lean_source import ID_FIRST, ID_REST, strip
+import lean_copies
+from verified import load as load_verified_inventory
+from lean_source import HEADER, ID_FIRST, ID_REST, imports, skip_trivia, strip
+from prove_lib import keys, manifest as extraction
+from prove_lib.host import Failed
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE_PATH = "admin/test-scope.toml"
 TEST_SCOPE = tomllib.loads((ROOT / SCOPE_PATH).read_text())["families"]
 TEST_SCOPE = {name: re.compile("|".join(f"(?:{pattern})" for pattern in patterns)) for name, patterns in TEST_SCOPE.items()}
-# Leaf labels in admin/prove's families array. The base translations own
+# Leaf labels of proofs/copies.toml's families. The base translations own
 # hashes and shared arithmetic, and Portable and Mcu also own ChaCha20.
-BASES = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
+BASES = {"X86_64", "Aarch64", "Portable", "Mcu"}
 CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Edwards32", "Der"}
 OWNERS = {
     "aes": {"Aes"},
-    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric", "ChaChaApi"},
+    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric"},
     "hash": BASES | {"Kdf"},
     "sha3": BASES,
     "mlkem": {"MlKem", "XWing"},
@@ -48,75 +50,21 @@ OWNERS = {
     "p256": CURVES, "p384": CURVES, "p521": CURVES, "curve25519": CURVES | {"XWing"},
     "hpke": BASES | {"Curves", "Kdf", "Setup"},
 }
-KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"}
-SNAPSHOT = "benchmarks/lean-proofs.json"
-# Where `curve25519_fiat` in admin/prove puts each copy of the proofs of X25519
-# and Ed25519 over fiat-crypto: the words' proofs and the translation, the
-# arithmetic's, the byte conversions', then the signatures'.
-FIAT_COPIES = (
-    (re.compile(r"Rind\.Portable\.X25519"),
-     ("Rind.Portable", "Rind.Portable.Curve25519", "Rind.Portable.X25519Bytes", "Rind.Portable")),
-    (re.compile(r"Rind\.Portable\.Edwards\.\w+"),
-     ("Rind.Portable.Edwards", "Rind.Portable.Curve25519", "Rind.Portable.Edwards.Bytes", "Rind.Portable.Edwards")),
-    *((re.compile(rf"{re.escape(family)}\.(Curve25519\.)?\w+"), (family, f"{family}.Curve25519", f"{family}.Bytes", family))
-      for family in ("Rind.Portable.Edwards32", "Rind.Mcu.Edwards")),
-    (re.compile(r"Rind\.Armv7\.(Curve25519\.\w+|Ed25519\w*|HalfSize|X25519)"),
-     ("Rind.Armv7.Curve25519", "Rind.Armv7.Curve25519", "Rind.Armv7.X25519Bytes", "Rind.Armv7")),
-)
-# What a template's import becomes there. The first match decides.
-FIAT_IMPORTS = tuple((re.compile(pattern), made) for pattern, made in (
-    (r"Rind\.\w+\.(?:Curve25519|Rsa)\.(Funs|Borrow)", r"{words}.\1"),
-    (r"Rind\.X86_64\.S2nCurve25519", "{hooks}"),
-    (r"Rind\.\w+\.X25519(?:Bytes)?", "{bytes}"),
-    (r"Rind\.\w+\.(Funs|Sha512|Entry|CtEqual)", r"{target}.\1"),
-    (r"Rind\.\w+\.Curve25519\.(\w+)", r"{curve}.\1"),
-    (r"Rind\.Portable\.Edwards\.(\w+)", r"{words}.\1"),
-    (r"Rind\.X86_64\.(Naf|Ed25519Naf)", r"{words}.\1"),
-    (r"Rind\.X86_64\.(\w+)", r"{signature}.\1"),
-))
+SNAPSHOT = "benchmarks/lean-proofs"
 PROOF_TREES = (
     "proofs/Rind",
+    lean_copies.OVERLAY,
     "proofs/verified-garbage/ArmPilot",
     "proofs/verified-garbage/RindIsa",
     "proofs/verified-garbage/VgOwned",
 )
-TRIVIA = re.compile(r"\s+|--[^\n]*|/-")
-BLOCK_MARKER = re.compile(r"/-|-/")
-
 # Lean's isIdFirst, isIdRest, and isIdCont distinguish the keyword from
 # identifiers such as module', module₁, and module.foo.
 MODULE = re.compile(rf"module(?![{ID_REST}]|\.[{ID_FIRST}«])")
 
 
-def skip_trivia(source, pos):
-    while trivia := TRIVIA.match(source, pos):
-        pos = trivia.end()
-        if trivia[0] == "/-":
-            depth = 1
-            for marker in BLOCK_MARKER.finditer(source, pos):
-                depth += 1 if marker[0] == "/-" else -1
-                if depth == 0:
-                    pos = marker.end()
-                    break
-            else:
-                return len(source)
-    return pos
-
-
 def starts_with_module(source):
     return MODULE.match(source, skip_trivia(source, 0)) is not None
-
-
-HEADER = re.compile(r"(?:module|prelude|public|meta|import|all)\b|[A-Z][\w.]*")
-
-
-def imports(source):
-    """Read just the import header, skipping nested comments between tokens."""
-    pos = 0
-    while token := HEADER.match(source, skip_trivia(source, pos)):
-        pos = token.end()
-        if token[0][0].isupper():
-            yield token[0]
 
 
 # `ReuseCache`'s contract holds for any invariant, and a key's cache needs one,
@@ -128,9 +76,8 @@ CACHE_INVARIANTS = {
     f"Rind.X86_64.{name}"
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
-TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
-# The markers whose lines `admin/prove` uncomments in each target's copies.
-MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
+TARGET = re.compile(r"^Rind\.(?:Aarch64|Portable|Mcu)\.")
+WITNESS_OWNER = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*$")
 
 
 def opened(source):
@@ -162,13 +109,12 @@ def unescape(source):
     """Restore escaped Lean identifiers before checking witness attributes."""
     return ESCAPED_NAME.sub(lambda match: bytes.fromhex(match[1]).decode(), source)
 WITNESS_EXTERNALS = {
-    "Rind.FunsExternal", "Rind.Armv7.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
+    "Rind.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.ChaCha20.FunsExternal",
     "Rind.X86_64.FunsExternal", "Rind.X86_64.Aes.FunsExternal", "Rind.X86_64.ChaCha20.FunsExternal", "Rind.X86_64.Rsa.AssemblyExternal",
     # Their definition and their test.
     "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest", "Rind.WitnessMarks",
-    "Rind.Aarch64.WitnessMarks", "Rind.Armv7.WitnessMarks",
-    "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
+    "Rind.Aarch64.WitnessMarks", "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
 }
 
 
@@ -265,16 +211,15 @@ def check_heartbeats(current, base=None):
 
 
 def module(path):
-    # verified-garbage's libraries have their own srcDir.
+    # verified-garbage's libraries and what admin/prove writes have their own srcDir.
     parts = Path(path).with_suffix("").parts[1:]
-    if parts[0] == "verified-garbage":
+    if parts[0] in ("verified-garbage", Path(lean_copies.OVERLAY).name):
         parts = parts[1:]
     return ".".join(parts)
 
 
 # Lean files outside Lake's library targets, and the module whose check runs each.
 RUN_ONLY = {
-    "proofs/ExternalKernelFixture.lean": None,
     "proofs/KernelReplayFixture.lean": None,
     "proofs/Sha1NohwCheck.lean": "Rind.Aarch64.Sha1NohwRoutine",
     "proofs/Sha1HwCheck.lean": "Rind.Aarch64.Sha1HwRoutine",
@@ -297,7 +242,7 @@ class Check(NamedTuple):
 
 
 # What rind's release build of the targets with assembly compiles.
-RELEASE = r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))"
+RELEASE = r"rind/(build\.rs|src/(?!low/portable/).*\.(rs|s|bin))"
 
 CHECKS = {
     # The release build's bytes and drop glue against the RindIsa programs.
@@ -313,7 +258,7 @@ CHECKS = {
     # The release build's bytes for Apple against those for Linux. The full Lean
     # run leaves it to the workflow's `bytes` job, which runs only on main.
     "apple": Check(
-        RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified\.toml"
+        RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified(?:/.*)?"
         r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven(\.lean|/.*\.lean))"
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
@@ -323,9 +268,11 @@ CHECKS = {
         drivers=("proofs/Rind/X86_64/Avx512Vectors.lean",),
     ),
     "kraken": Check(r"proofs/Foundations/Isa/X86_64\.lean", drivers=("proofs/Foundations/Isa/X86_64.lean",)),
+    # The call tables against the Rust they describe. The Rust reaches no Lean
+    # module where an extraction leaves the wrapper opaque.
     "axioms": Check(
-        r"admin/(assembly-wrapper-bindings|wrapper-abi/families/\w+/(?!Vg)\w+\.py|test-assembly-axioms.*\.lean)|proofs/Rind/\w+/Generated/.*",
-        drivers=("admin/test-assembly-axioms.lean", "admin/test-assembly-axioms-x86_64.lean"),
+        r"admin/(assembly-wrapper-bindings|lean_registry\.py|wrapper-abi/(?!families/\w+/Vg).*)|proofs/Rind/\w+/Generated/.*"
+        r"|rind/src/(?!low/portable/).*\.rs"
     ),
     "vg": Check(
         r"admin/(vg-bridges|wrapper-abi/families/\w+/Vg\w+\.py|vg-contracts\.lean|test-vg-programs\.lean)",
@@ -333,18 +280,19 @@ CHECKS = {
     ),
     "hol": Check(
         r"admin/test-hol-axioms.*\.lean",
-        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean"),
+        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean"),
     ),
     "fixtures": Check(
-        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
-        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
+        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test|-fixtures/.*)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
+        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean",
+        drivers=("admin/kernel-replay-fixtures/LocalWitness.lean",),
     ),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
-        r"benchmarks/verified[^/]*|admin/(lean_(axioms|dependencies|foundations|source)\.py"
-        r"|kernel-replay\.lean|s2n_fork\.py|lean-(copies|reviewed)|translation-cache\.sh|proof-quotes"
+        r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
+        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
         r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
@@ -355,6 +303,8 @@ VERDICTS_FULL = re.compile(
     CHECKS["verdicts"].paths
     + r"|proofs/lean-toolchain"
 )
+# What makes each copy from its source and rule.
+COPIERS = {"admin/lean_copies.py", "admin/lean-copies"}
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
     "flake.nix", "flake.lock", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
@@ -363,13 +313,30 @@ MORE_INPUTS = (
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
 # `just ci` or main's nightly run checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
-    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean-modules|ledger|test-scope\.toml"
-    r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
-    r"|proofs/(hol-light|upstream-statements)/.*"
+    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes(-hand-models)?|lean-modules|ledger|test-scope\.toml"
+    r"|proof-quotes|verified\.py|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
+    r"|proofs/(hol-light|upstream-statements)/.*|proofs/required-witnesses\.txt"
 )
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
 EXEMPTION = re.compile(r"^ +⟨`(\S+), (\d+), ", re.M)
 AXIOM = re.compile(rf"(?<![{ID_REST}.])axiom\s+([^\s(:\[{{]+)")
+
+
+def retranslated(manifests, versions):
+    """The families that a change to these files of proofs/extract/ translates
+    otherwise, all of them where the base had no manifests."""
+    texts = {path.stem: path.read_text() for path in (ROOT / extraction.DIRECTORY).glob("*.toml")}
+    copies = versions(extraction.COPIES)
+    before = texts | {Path(path).stem: versions(path)[0] for path in manifests}
+    try:
+        now = {t.name: t for t in extraction.resolve(texts, copies[1])}
+    except Failed as error:
+        sys.exit(f"admin/lean-modules: {error}")
+    try:
+        then = {t.name: t for t in extraction.resolve({stem: text for stem, text in before.items() if text is not None}, copies[0] or "")}
+    except (Failed, KeyError):
+        then = {}
+    return {name for name, t in now.items() if then.get(name) != t}
 
 
 def refuse(path, reason):
@@ -393,11 +360,11 @@ def extraction_owners(relative):
         owners.add("Der")
     if "aes" in groups:
         # Only Aes includes aes_gcm. AesOps shares the x86_aes and
-        # x86_ghash roots with it, and ChaChaApi leaves AES opaque.
+        # x86_ghash roots with it.
         if relative.parts[:2] == ("low", "x86_64") and relative.stem not in {"aes_gcm", "aes_cbc"}:
             owners.add("AesOps")
         if relative.parts[0] != "low":
-            owners |= {"Symmetric", "ChaChaApi"}
+            owners.add("Symmetric")
     return owners
 
 
@@ -420,8 +387,13 @@ def snapshot_refresh(before, after):
     restores outside credits from the snapshot, so never take new ones on trust."""
     if before is None or after is None:
         return None
-    old, new = json.loads(before), json.loads(after)
-    a, b = old.pop("theorems"), new.pop("theorems")
+    try:
+        old, new = json.loads(before), json.loads(after)
+        a, b = old.pop("theorems"), new.pop("theorems")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None
+    if not all(isinstance(rows, dict) and all(isinstance(e, dict) for e in rows.values()) for rows in (a, b)):
+        return None
     old_checksum = old.pop("checksum", None)
     new_checksum = new.pop("checksum", None)
     if old != new or a.keys() != b.keys():
@@ -435,20 +407,17 @@ def snapshot_refresh(before, after):
     return changed
 
 
-def selected_theorems(modules, files, names):
-    """Predict which edits can stay scoped, including cold template copies.
-    The replay checks the actual owners before accepting any of them."""
-    tracked = set(files.values())
-    for module in modules:
-        for chain in lineages(module, tracked):
-            headers, _ = statement_inputs((ROOT / files[chain[0]]).read_text(), [chain], names)
-            yield from (copied(name, chain) for name in headers)
+def selected_theorems(modules, names, texts):
+    """Which of `names` the modules' own text states, copies not yet written
+    included, to predict which edits can stay scoped. The replay checks the
+    actual owners before accepting any of them."""
+    return {name for module in modules for name in statement_inputs(texts(module), names)[0]}
 
 
-def declaring(name, sources, texts):
-    """The modules that may declare the allowed axiom `name`, as source text."""
+def declaring(name, modules, texts):
+    """The modules, given each one's text, that may declare the allowed axiom `name`."""
     found = set()
-    for candidate in sources:
+    for candidate in modules:
         text = texts(candidate)
         if "axiom" not in text or str(name[-1]) not in text:
             continue
@@ -456,29 +425,8 @@ def declaring(name, sources, texts):
             parts = tuple(declared.removeprefix("_root_.").split("."))
             if name[-len(parts):] == parts:
                 found.add(candidate)
-    # Targets reuse short names. Keep the axiom's own target, by its files and
-    # those `admin/prove` copies into it, where it has any.
-    def own(m):
-        parts = m.split(".")
-        return parts[0] == "Rind" and len(parts) > 2 and (parts[1].lower() == str(name[1]).lower() or subprocess.run(
-            ["git", "check-ignore", "-q", f"proofs/Rind/{str(name[1]).capitalize()}/{'/'.join(parts[2:])}.lean"], cwd=ROOT).returncode == 0)
-
-    return {m for m in found if len(name) > 1 and own(m)} or found
-
-
-def copy_chains(source):
-    """Follow both explicit and target-wide copies, even on a cold checkout."""
-    pending = [(source,)]
-    while pending:
-        chain = pending.pop()
-        yield chain
-        for pattern, target in copies():
-            if pattern.endswith(".*") and chain[-1].startswith(pattern[:-1]):
-                target += chain[-1][len(pattern) - 2:]
-            elif chain[-1] != pattern:
-                continue
-            if target not in chain:
-                pending.append((*chain, target))
+    # Targets reuse short names. Keep the axiom's own target, where it has any.
+    return {m for m in found if lean_copies.target_of(m).lower() == str(name[1:2][0] if len(name) > 1 else "")} or found
 
 
 COMMAND = re.compile(
@@ -486,15 +434,10 @@ COMMAND = re.compile(
     r"(?:(?P<scope>namespace|section|mutual|end)\b[ \t]*(?P<label>[\w.']*)"
     r"|(?P<kind>theorem|lemma|def|abbrev|opaque|axiom|instance|structure|inductive|class)\s+(?P<name>[\w.'!?]+))"
 )
-# admin/prove activates these comments when it generates a target's copy.
-COPY_INPUT = re.compile(
-    r"^[ \t]*-- (?:(?:aarch64|armv7|portable|mcu):|BEGIN |END )[^\n]*"
-    r"|/- (?:armv7|mcu): [^/]*? -/|/- BEGIN aarch64\n.*?END aarch64 -/", re.M | re.S
-)
 IDENTIFIER = re.compile(rf"[{ID_FIRST}][{ID_REST}]*")
 
 
-def statement_inputs(text, chains, pinned):
+def statement_inputs(text, pinned):
     """Read pinned headers and the definitions they can unfold in one pass."""
     source = strip(text or "")
     commands = list(COMMAND.finditer(source))
@@ -515,7 +458,7 @@ def statement_inputs(text, chains, pinned):
             end = commands[i + 1].start() if i + 1 < len(commands) else len(source)
             if match["kind"] not in {"theorem", "lemma"}:
                 definitions[qualified] = source[match.start():end].split()
-            if not any(copied(qualified, chain) in pinned for chain in chains):
+            if qualified not in pinned:
                 continue
             # A binder may have a default value. Only a top-level := starts the proof.
             depth = bindings = 0
@@ -535,9 +478,11 @@ def statement_inputs(text, chains, pinned):
     return headers, definitions
 
 
-def statements_changed(paths, versions, pinned, importers, files):
-    """Follow definition references through affected importers. Bare names may
-    refer to any opened namespace, so include all matching declarations."""
+def statements_changed(changes, pinned, importers, texts):
+    """Whether a pinned theorem may state something else, given each changed
+    module's text before and now. Follow definition references through affected
+    importers. Bare names may refer to any opened namespace, so include all
+    matching declarations."""
     changed, references, needed = set(), defaultdict(set), set()
 
     def collect(headers, definitions):
@@ -546,14 +491,8 @@ def statements_changed(paths, versions, pinned, importers, files):
         for name, tokens in definitions.items():
             references[name.rsplit(".", 1)[-1]].update(IDENTIFIER.findall(" ".join(tokens)))
 
-    for path in paths:
-        chains = list(copy_chains(module(path)))
-        texts = versions(path)
-        if len(chains) > 1:
-            left, right = [[m[0] for m in COPY_INPUT.finditer(text or "")] for text in texts]
-            if left != right:
-                return True
-        (before, old), (after, new) = [statement_inputs(text, chains, pinned) for text in texts]
+    for versions in changes.values():
+        (before, old), (after, new) = [statement_inputs(text, pinned) for text in versions]
         if before != after:
             return True
         # A new local name can shadow a definition in an opened namespace.
@@ -561,15 +500,8 @@ def statements_changed(paths, versions, pinned, importers, files):
         collect(before, old)
     if not changed:
         return False
-    # A generated importer has no tracked file. Trace its pins through the
-    # template even when only the copy imports the changed definition.
-    tracked = set(files.values())
-    sources = importers & files.keys()
-    for name in importers - files.keys():
-        sources.update(chain[0] for chain in lineages(name, tracked))
-    for name in sources:
-        if files[name] not in paths:
-            collect(*statement_inputs((ROOT / files[name]).read_text(), list(copy_chains(name)), pinned))
+    for name in importers - changes.keys():
+        collect(*statement_inputs(texts(name), pinned))
     pending = list(needed)
     while pending:
         name = pending.pop()
@@ -580,38 +512,31 @@ def statements_changed(paths, versions, pinned, importers, files):
     return False
 
 
-def copy_imports(source, copy, deps):
-    """What the copy of `source` that admin/prove generates imports, where
-    `source` imports `deps`: each module under its namespace is the copy's own."""
-    for pattern, (words, curve, bytes_, signature) in FIAT_COPIES:
-        if pattern.fullmatch(copy):
-            # X25519 takes both routines of the module over all the arithmetic.
-            hooks = curve if copy.endswith(".X25519") else f"{curve}.Hooks"
-            # The recoding is over the words' translation, the rest over both.
-            target = words if copy == f"{words}.Naf" else ".".join(copy.split(".")[:2])
-            where = {"words": words, "curve": curve, "hooks": hooks, "bytes": bytes_, "signature": signature, "target": target}
-            made = []
-            for dep in deps:
-                found = ((p.fullmatch(dep), to) for p, to in FIAT_IMPORTS)
-                made.append(next((m.expand(to.format(**where)) for m, to in found if m), dep))
-            # The files over the comparison's own copy, which it adds.
-            if copy == bytes_:
-                made.append(f"{words}.BignumEq")
-            elif copy == f"{words}.BignumEq":
-                made.append(f"{words}.Funs")
-            elif copy.startswith("Rind.Armv7.Ed25519") and bytes_ in made:
-                made.append("Rind.Armv7.CtEqual")
-            return made
-    source_parts, copy_parts = source.split("."), copy.split(".")
-    suffix = 0
-    while suffix < min(len(source_parts), len(copy_parts)) and source_parts[-suffix - 1] == copy_parts[-suffix - 1]:
-        suffix += 1
-    source_prefix = ".".join(source_parts[:-(suffix or 1)])
-    copy_prefix = ".".join(copy_parts[:-(suffix or 1)])
-    return [copy_prefix + dep[len(source_prefix):] if dep.startswith(source_prefix + ".") else dep for dep in deps]
+def lake_inputs(text):
+    """What a proofs/lakefile.toml says beyond the list admin/lean-copies writes."""
+    data = tomllib.loads(text or "")
+    for library in data.get("lean_lib", ()):
+        if library["name"] == lean_copies.LIBRARY:
+            library.pop("globs", None)
+    return data
 
 
-def affected(base, families):
+def copies_at(commit):
+    """What proofs/copies.toml says at `commit`, with each copy's text there, or
+    None where it has no such file, or one this version cannot read."""
+    if subprocess.run(["git", "cat-file", "-e", f"{commit}:{lean_copies.MANIFEST}"], cwd=ROOT, capture_output=True).returncode:
+        return None
+    with tempfile.TemporaryDirectory() as directory:
+        tree = subprocess.check_output(["git", "archive", commit, lean_copies.MANIFEST, "proofs/Rind"], cwd=ROOT)
+        subprocess.run(["tar", "-x", "-C", directory], input=tree, check=True)
+        try:
+            made = lean_copies.Manifest(Path(directory))
+            return made, {copy: made.render(copy) for copy in made.rules}
+        except lean_copies.CopyError:
+            return None
+
+
+def affected(base):
     # Include both ends of renames so a dangling import of the old name fails.
     diff = ("diff", "--name-only", "--no-renames", "-z")
 
@@ -653,31 +578,63 @@ def affected(base, families):
         refuse("proofs/lean-toolchain", "another Lean rebuilds and rechecks every proof")
     seeds = {module(p) for p in changes - RUN_ONLY.keys() if p.startswith("proofs/") and p.endswith(".lean")}
     seeds |= {m for p, m in RUN_ONLY.items() if m and p in changes}
+    # The changed modules whose text this can read before and now.
+    edited = {module(p): versions(p) for p in changes - RUN_ONLY.keys() if p.startswith("proofs/") and p.endswith(".lean")}
+    try:
+        made = lean_copies.manifest(ROOT)
+        copies = {copy: made.render(copy) for copy in made.rules}
+    except lean_copies.CopyError as error:
+        sys.exit(f"admin/lean-modules: {error}")
+    # A copy changes with its source, its rule, or what applies them.
+    past, was = copies_at(merge_base) or (None, {})
+    if changes & COPIERS:
+        was = {}
+    for copy in copies.keys() | was.keys():
+        if copies.get(copy) != was.get(copy):
+            seeds.add(copy)
+            edited[copy] = was.get(copy), copies.get(copy)
     checks = {name for name, check in CHECKS.items() if name != "verdicts" and any(re.fullmatch(check.paths, p) for p in changes)}
     policy = {p for p in changes if VERDICTS_FULL.fullmatch(p)}
+    # It also says which module's signatures cover a copy, and what the copy calls
+    # the declarations they name. A copy made or dropped is among the seeds.
+    if past is None or past.declarations != made.declarations or any(
+            copy in made.rules and made.rules[copy].source != rule.source for copy, rule in past.rules.items()):
+        policy.add(lean_copies.MANIFEST)
     # Only family patterns feed extraction selection. Test names do not.
     if SCOPE_PATH in changes:
         before, after = versions(SCOPE_PATH)
         if tomllib.loads(before or "").get("families") != tomllib.loads(after or "").get("families"):
             policy.add(SCOPE_PATH)
-    refresh = snapshot_refresh(*versions(SNAPSHOT)) if SNAPSHOT in changes else set()
-    if refresh is None or merged_snapshot(merge_base):
+    refresh = set()
+    for path in sorted(changes):
+        if path.startswith(SNAPSHOT + "/"):
+            if path == SNAPSHOT + "/meta.json" or (names := snapshot_refresh(*versions(path))) is None:
+                policy.add(SNAPSHOT)
+                break
+            refresh.update(names)
+    if SNAPSHOT in policy or merged_snapshot(merge_base):
         policy.add(SNAPSHOT)
         refresh = set()
     # A name can vanish even with the same short name in the new source.
     # Compare scope and visibility commands as well as qualified declarations.
     pinned = set()
-    manifest = ROOT / "benchmarks/verified.toml"
-    if manifest.exists() and (ROOT / SNAPSHOT).exists():
-        verified = tomllib.loads(manifest.read_text())
-        snapshot = json.loads((ROOT / SNAPSHOT).read_text())
+    manifest = ROOT / "benchmarks/verified"
+    if manifest.exists():
+        verified = {"verified": load_verified_inventory(manifest)}
         pinned = {theorem for entry in verified["verified"] for theorem in entry.get("theorems", [])}
-        if pinned != {t for t in snapshot["theorems"] if ":" not in t}:
+        from lean_dependencies import read_summary
+        try:
+            read_summary(pinned, path=ROOT / SNAPSHOT, check_inputs=False)
+        except (ValueError, OSError):
             policy.add(SNAPSHOT)
 
     if policy:
         checks.add("verdicts-full")
-    if "admin/prove" in changes:
+    # A check of its own that `lean` never imports changes nothing here.
+    package = {p for p in changes if p.startswith(f"{keys.PACKAGE}/")}
+    driver = (package and package & set(keys.closure("lean", root=ROOT))) | changes & {"admin/prove"}
+    handled = package - driver
+    if driver:
         # It holds the steps' own code. These two run only on x86_64, and `left`
         # names the file.
         checks |= CHECKS.keys() - {"vectors", "kraken", "verdicts"}
@@ -686,10 +643,8 @@ def affected(base, families):
     if any(re.fullmatch(r"rind/src/low/aarch64/(aws_lc/)?sha1[^/]*", p) for p in changes):
         seeds |= {"Rind.Aarch64.Sha1NohwRoutine", "Rind.Aarch64.Sha1HwRoutine"}
     left = []
-    handled = {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
+    handled |= {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
-    if "proofs/ExternalKernelFixture.lean" in changes:
-        left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
         handled.add("proofs/lake-manifest.json")
@@ -707,11 +662,11 @@ def affected(base, families):
     targets = {
         "x86_64": {"X86_64"},
         "aarch64": {"Aarch64"},
-        "arm": {"Armv7"},
     }
-    # Kdf is produced separately from the driver's family loop.
-    translations = set(families) | KDFS
+    families = made.families.keys()
     selected = set()
+    handled |= {lean_copies.MANIFEST, *COPIERS}
+    selected |= {f for f in families if past is None or past.families.get(f) != made.families[f]}
     if cargo := changes & {"Cargo.toml", "Cargo.lock", "rind/Cargo.toml"}:
         handled |= cargo
         from lean_dependencies import cargo_inputs
@@ -726,11 +681,20 @@ def affected(base, families):
             # The base lacks a crate this checkout translates.
             old = None
         if old != cargo_versions(1):
-            selected.update(translations)
+            selected.update(families)
+    if manifests := {p for p in changes if p.startswith(f"{extraction.DIRECTORY}/")}:
+        handled |= manifests
+        selected |= retranslated(manifests, versions)
+    under_all = {*driver, "admin/kernel-replay-cache.py", "admin/lean-translations", "rind/build.rs"}
+    old, new = versions(lean_copies.LAKEFILE)
+    if lake_inputs(old) == lake_inputs(new):
+        handled.add(lean_copies.LAKEFILE)
+    else:
+        under_all.add(lean_copies.LAKEFILE)
     for path in changes:
-        if path in {"admin/prove", "admin/translation-cache.sh", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
-            selected.update(translations)
-            if path in {"admin/lean-copies", "admin/lean-translations"}:
+        if path in under_all:
+            selected.update(families)
+            if path == "admin/lean-translations":
                 handled.add(path)
         elif path.startswith("rind/src/") and path.endswith(".rs"):
             handled.add(path)
@@ -743,43 +707,34 @@ def affected(base, families):
             shared = (
                 relative.as_posix() in {"lib.rs", "low/mod.rs", "low/macros.rs", "Cargo.toml", "build.rs"}
                 or relative.as_posix().startswith("low/generic/")
-                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "arm", "portable"}
+                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "portable"}
                     and parts[4] in {"mod.rs", "cpu.rs"})
             )
             if shared:
-                selected.update(translations)
+                selected.update(families)
                 continue
 
             backend = targets.get(parts[3]) if len(parts) > 3 and parts[2] == "low" else None
-            candidates = {f for f in translations if not backend or f.split(".")[0] in backend}
+            candidates = {f for f in families if not backend or f.split(".")[0] in backend}
             owners = extraction_owners(relative)
             if not owners:
                 selected.update(candidates)
                 continue
             narrowed = {f for f in candidates if f.rsplit(".", 1)[-1] in owners or f in owners}
             selected.update(narrowed or candidates)
-    seeds.update(f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs"))
-    generated = set()
-    # Target-wide inventories import every family. A direct edit checks
-    # the inventory in full, but leaf edits leave it to nightly.
-    aggregate_axioms = {f"Rind.{target}.Axioms" for target in BASES}
-    if seeds & aggregate_axioms:
-        checks.add("verdicts-full")
-
+    seeds.update(module for module, family in made.translations.items() if family in selected)
     reverse = defaultdict(set)
-    # Generated definitions bridge their hand-written external models to
-    # proofs. Keep these edges even before the first extraction.
-    for family in translations:
-        prefix = f"Rind.{family}."
-        generated.update({prefix + "Types", prefix + "Funs"})
-        reverse[prefix + "TypesExternal"].add(prefix + "Types")
-        reverse[prefix + "Types"].add(prefix + "Funs")
-        reverse[prefix + "FunsExternal"].add(prefix + "Funs")
-        if family == "X86_64.AesOps":
-            generated.add(prefix + "KeyBits")
-            reverse[prefix + "Types"].add(prefix + "KeyBits")
+    # What admin/prove generates need not exist yet.
+    for copy, text in copies.items():
+        for dep in imports(text):
+            reverse[dep].add(copy)
+    for translation in made.translations:
+        for dep in made.imports(translation):
+            reverse[dep].add(translation)
+        # Aeneas may still import one that is gone, which must fail.
+        reverse[f"{translation}External"].add(translation)
     sources, files = {}, {}
-    # Ignore stale generated copies and Lake's downloaded packages.
+    # Leave out generated files and Lake's downloaded packages, which Git ignores.
     for path in paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "proofs/*.lean") - RUN_ONLY.keys():
         if (ROOT / path).is_file():
             name = module(path)
@@ -789,7 +744,8 @@ def affected(base, families):
                 reverse[dep].add(name)
 
     def texts(name):
-        return (ROOT / files[name]).read_text(encoding="utf-8")
+        """A module's text, but for one of Aeneas's, whose theorems nothing pins."""
+        return copies[name] if name in copies else (ROOT / files[name]).read_text(encoding="utf-8") if name in files else ""
 
     if "Kraken" in packages:
         checks.add("kraken")
@@ -798,79 +754,13 @@ def affected(base, families):
         handled.add("proofs/allowed-axioms.jsonl")
         lines, present = changed_lines("proofs/allowed-axioms.jsonl")
         for line in sorted(lines):
-            found = declaring(tuple(json.loads(line)), sources, texts)
+            found = declaring(tuple(json.loads(line)), sources.keys() | copies.keys(), texts)
             if not found and line in present:
                 sys.exit(f"admin/prove: proofs/allowed-axioms.jsonl allows {line}, which no module declares")
             seeds |= found
     if "admin/tcb-allowlist" in changes:
         for line in changed_lines("admin/tcb-allowlist")[0]:
             seeds |= {module(p) for p in line.partition("#")[0].split() if p.endswith(".lean")} & sources.keys()
-
-    # Project every generated template copy into its target namespace. The
-    # map is shared with admin/prove, and check-ignore makes this work before
-    # any generated file exists in a cold checkout.
-    mappings = copies()
-    candidates = []
-    candidate_sources = {}
-    for pattern, target in mappings:
-        if ".ChaChaApi." in target:
-            # These proofs use the same target's templates (themselves copies
-            # on aarch64) over ChaChaApi.Funs in place of Symmetric.Funs.
-            # Follow both inputs even before either copy exists.
-            generated.add(target)
-            reverse[pattern].add(target)
-            reverse[target.rsplit(".", 1)[0] + ".Funs"].add(target)
-        elif pattern.endswith(".*"):
-            prefix = pattern[:-2]
-            matched = (name for name in sources if name.startswith(prefix + "."))
-            for source in matched:
-                suffix = source[len(prefix) + 1:]
-                copy = f"{target}.{suffix}"
-                path = f"proofs/{copy.replace('.', '/')}.lean"
-                candidates.append(path)
-                candidate_sources[path] = (source, True)
-        else:
-            path = f"proofs/{pattern.replace('.', '/')}.lean"
-            if pattern not in sources:
-                # Without its text, a copy of a copy at least follows it.
-                generated.add(target)
-                reverse[pattern].add(target)
-                continue
-            copy = target
-            copy_path = f"proofs/{copy.replace('.', '/')}.lean"
-            candidates.append(copy_path)
-            candidate_sources[copy_path] = (pattern, False)
-    result = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=ROOT, text=True,
-                            input="".join(p + "\0" for p in candidates), stdout=subprocess.PIPE)
-    if result.returncode not in (0, 1):
-        result.check_returncode()
-    ignored = {path for path in result.stdout.split("\0") if path}
-    for path in candidates:
-        source, is_wildcard = candidate_sources[path]
-        if is_wildcard and path not in ignored:
-            continue
-        copy = module(path)
-        generated.add(copy)
-        if source in seeds:
-            seeds.add(copy)
-        copy_path = ROOT / path
-        # A cold checkout has no copy to read. `admin/prove` uncomments the
-        # target's marked imports before generating a copy, so follow those
-        # imports here as well.
-        if copy_path.is_file():
-            deps = imports(copy_path.read_text(encoding="utf-8"))
-        else:
-            marked = MARKERS.get(copy.split(".")[1], "(?!)")
-            deps = copy_imports(source, copy, imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)))
-        for dep in deps:
-            reverse[dep].add(copy)
-
-    # The one module `curve25519_fiat` writes from no template, which only
-    # imports the byte conversions that the portable X25519 has too.
-    if "Rind.X86_64.X25519Bytes" in sources:
-        generated.add("Rind.Portable.Edwards.Bytes")
-        for dep in ("X25519Bytes", "BignumEq"):
-            reverse[f"Rind.Portable.{dep}"].add("Rind.Portable.Edwards.Bytes")
 
     def expand(excluded):
         pending = list(seeds)
@@ -880,37 +770,27 @@ def affected(base, families):
                     seeds.add(importer)
                     pending.append(importer)
 
-    # Leave the combined spec tests and target inventories to full replay.
+    # Witness checks are ordinary family importers. Only the combined spec
+    # tests need to wait for full replay.
     if "verdicts-full" not in checks:
-        expand(aggregate_axioms | {"Rind.SpecTest.ModelCheck"})
-        lean = {p for p in changes if p.startswith("proofs/") and p.endswith(".lean")}
-        if pinned and lean and statements_changed(lean, versions, pinned, seeds, files):
+        expand({"Rind.SpecTest.ModelCheck"})
+        if pinned and edited and statements_changed(edited, pinned, seeds, texts):
             checks.add("verdicts-full")
-        if refresh and refresh - set(selected_theorems(seeds & (sources.keys() | generated), files, refresh)):
+        if refresh and refresh - selected_theorems(seeds, refresh, texts):
             checks.add("verdicts-full")
     if "verdicts-full" in checks:
-        seeds.update(f"Rind.{f}.Axioms" for f in selected if "." not in f)
         expand(set())
-    modules = seeds & (sources.keys() | generated)
+    modules = seeds & (sources.keys() | made.generated)
 
     # A step is also due when a module it reads is affected. It then needs the
     # rest of what it reads built.
     builds = set()
-    with tempfile.TemporaryDirectory() as directory:
-        generators = []
-        if modules or checks:
-            for arch in ("Aarch64", "X86_64"):
-                (Path(directory) / arch).mkdir()
-            subprocess.run([sys.executable, ROOT / "admin/assembly-wrapper-bindings", "--emit", directory],
-                           cwd=ROOT / "proofs", check=True, stdout=subprocess.DEVNULL)
-            generators = sorted(Path(directory).glob("generate-*.lean"))
-        for name, check in CHECKS.items():
-            drivers = [ROOT / d for d in check.drivers] + (generators if name == "axioms" else [])
-            reads = {i for d in drivers for i in imports(d.read_text(encoding="utf-8"))} & (sources.keys() | generated)
-            if modules & (reads | set(check.modules)):
-                checks.add(name)
-            if name in checks:
-                builds |= reads
+    for name, check in CHECKS.items():
+        reads = {i for d in check.drivers for i in imports((ROOT / d).read_text(encoding="utf-8"))} & (sources.keys() | made.generated)
+        if modules & (reads | set(check.modules)):
+            checks.add(name)
+        if name in checks:
+            builds |= reads
     if modules and "verdicts-full" not in checks:
         checks.add("verdicts-delta")
     if "verdicts-full" in checks:
@@ -919,7 +799,7 @@ def affected(base, families):
         always = ["the replay, certificates and compiled files of every module outside those above",
                   "entries nothing uses in admin/tcb-allowlist"]
     else:
-        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs.json",
+        always = ["every proof outside the modules above and their imports", "the verdicts in benchmarks/lean-proofs",
                   "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed"]
     if checks and not modules:
         modules = {SAMPLE}
@@ -932,6 +812,33 @@ def affected(base, families):
             if (text := f"what the change to {path} affects") not in left:
                 left.append(text)
     return sorted(modules), sorted(checks), sorted(builds - modules), sorted(policy), always + left, sorted(refresh)
+
+
+def witness_inventory():
+    """Require a witness for each benchmark pin and each additional contract.
+    Match fully qualified names only. olean-audit also checks that elaborating
+    these commands actually recorded those names, even under a guard or alias."""
+    from lean_dependencies import theorem_roots
+
+    required = theorem_roots(load_verified_inventory(ROOT / "benchmarks/verified"))
+    extra = (ROOT / "proofs/required-witnesses.txt").read_text().splitlines()
+    if extra != sorted(set(extra)):
+        sys.exit("proofs/required-witnesses.txt: sort the names and remove duplicates")
+    required.update(extra)
+    checked = defaultdict(set)
+    for path in paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+                      "proofs/Rind/*/Checks/*Witnesses.lean"):
+        if (ROOT / path).is_file():
+            owner = module(path)
+            if not WITNESS_OWNER.fullmatch(owner) or path != f"proofs/{owner.replace('.', '/')}.lean":
+                sys.exit(f"{path}: witness owner {owner} is not a dotted Lean module name")
+            source = strip((ROOT / path).read_text())
+            for name in re.findall(r"^#(?:check|bv)_witness\s+(\S+)\s+using\s+", source, re.M):
+                checked[owner].add(name)
+    missing = required.difference(*checked.values())
+    if missing:
+        sys.exit("missing hypothesis witness for " + ", ".join(sorted(missing)))
+    return checked
 
 
 if __name__ == "__main__":
@@ -949,11 +856,19 @@ if __name__ == "__main__":
         current = allowlist.read_text(encoding="utf-8") if allowlist.is_file() else ""
         sys.exit(check_heartbeats(current, base))
 
+    # Check even when the only change deletes a leaf family or edits the
+    # requirements. Neither case needs any other family's modules rebuilt.
+    inventory = witness_inventory()
     if sys.argv[1:2] == ["--changed"]:
-        for kind, values in zip(("module", "check", "build", "policy", "left", "refresh"), affected(sys.argv[2], sys.argv[3:])):
+        for kind, values in zip(("module", "check", "build", "policy", "left", "refresh"), affected(sys.argv[2])):
             for value in values:
                 print(kind, value)
         sys.exit(0)
+
+    if sys.argv[1:] == ["--witnesses"]:
+        for owner, names in sorted(inventory.items()):
+            for name in sorted(names):
+                print(owner, name)
 
     allowlist = ROOT / HEARTBEAT_ALLOWLIST
     failed = check_heartbeats(allowlist.read_text(encoding="utf-8") if allowlist.is_file() else "")

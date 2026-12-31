@@ -7,7 +7,7 @@ public import Rind.X86_64.MlDsaPkcs8
 
 `PublicKey::from_spki` reads a `SubjectPublicKeyInfo` with the shared DER
 decoder, which requires the parameter set's OID and absent parameters, then
-hands the key's octets to `PublicKey::new`. `MlDsaPkcs8.HasOid` ties the
+hands the key's octets to `PublicKey::new`. `MlDsaParams.HasOid` ties the
 parameter set to its OID constant. A key it returns is the DER's FIPS 204
 encoding with that encoding's `tr` and a fresh expansion cache, which
 `MlDsaApi`'s `verify_*` theorems take.
@@ -17,7 +17,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaSpki
 
-open MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaPkcs8 high.signature.ml_dsa
+open MlDsaParams MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaPkcs8 high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
 
@@ -29,7 +29,7 @@ that keeps only their expansion (`MlDsaVerify.Owned`). -/
 def Holds (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (k : List U8) (key : Key X n m s) : Prop :=
   key.bytes.val = k ∧ bv key.key.tr.val = pkTr (bv k) ∧
-    Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice
+    Owned P.midmldsaOperationsInst.ParamsInst key.key.expanded key.bytes.to_slice
 
 /-- `from_spki`'s result for `der`: malformed DER, another algorithm, or
 present parameters are refused, and so is a key of the wrong length. -/
@@ -44,11 +44,10 @@ def Loads (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)
 
 theorem from_spki_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P (ok oid)) (der : Slice U8) :
+    (hB : IsBytes P.midmldsaOperationsInst.ParamsInst.utilByteArrayPublicKeyInst)
+    (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid) (der : Slice U8) :
     PublicKey.from_spki P der ⦃ r => Loads P oid der.val r ⦄ := by
-  obtain ⟨alg, halg, ho⟩ := ho
-  obtain rfl : oid = oidToDer alg.oid := by simpa using ho
+  obtain ⟨alg, halg, rfl⟩ := ho
   obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_spki_spec der (oidToDer alg.oid))
   unfold PublicKey.from_spki decode_spki
   simp only [halg, hr, bind_ok]
@@ -87,37 +86,22 @@ theorem loads_der {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Arr
 `verify_*` and `verify_*_returns` for its parameter set. -/
 theorem holds_verifies {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
     {k : List U8} {key : Key X n m s} (hk : Holds P k key) :
-    bv key.key.tr.val = pkTr (bv key.bytes.val) ∧ Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice :=
+    bv key.key.tr.val = pkTr (bv key.bytes.val) ∧ Owned P.midmldsaOperationsInst.ParamsInst key.key.expanded key.bytes.to_slice :=
   ⟨hk.1 ▸ hk.2.1, hk.2.2⟩
 
 /-- ML-DSA-44's `from_spki` loads exactly the RFC 9881 public keys `Loads` describes. -/
-theorem from_spki_44 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) (Std.Array U8 2420#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
-    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (der : Slice U8) :
-    PublicKey.from_spki P der ⦃ r => Loads P rind.der.mlDsa44Oid der.val r ⦄ := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
-  rw [he] at ho
-  exact from_spki_spec h hent P hB _ ho der
+theorem from_spki_44 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) (der : Slice U8) :
+    PublicKey.from_spki p44 der ⦃ r => Loads p44 rind.der.mlDsa44Oid der.val r ⦄ :=
+  from_spki_spec h hent p44 impl44.pk _ oid44 der
 
 /-- ML-DSA-65's `from_spki` loads exactly the RFC 9881 public keys `Loads` describes. -/
-theorem from_spki_65 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) (Std.Array U8 3309#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
-    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (der : Slice U8) :
-    PublicKey.from_spki P der ⦃ r => Loads P rind.der.mlDsa65Oid der.val r ⦄ := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
-  rw [he] at ho
-  exact from_spki_spec h hent P hB _ ho der
+theorem from_spki_65 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) (der : Slice U8) :
+    PublicKey.from_spki p65 der ⦃ r => Loads p65 rind.der.mlDsa65Oid der.val r ⦄ :=
+  from_spki_spec h hent p65 impl65.pk _ oid65 der
 
 /-- ML-DSA-87's `from_spki` loads exactly the RFC 9881 public keys `Loads` describes. -/
-theorem from_spki_87 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) {X : Type}
-    (P : ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) (Std.Array U8 4627#usize))
-    (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
-    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (der : Slice U8) :
-    PublicKey.from_spki P der ⦃ r => Loads P rind.der.mlDsa87Oid der.val r ⦄ := by
-  obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
-  rw [he] at ho
-  exact from_spki_spec h hent P hB _ ho der
+theorem from_spki_87 (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e) (der : Slice U8) :
+    PublicKey.from_spki p87 der ⦃ r => Loads p87 rind.der.mlDsa87Oid der.val r ⦄ :=
+  from_spki_spec h hent p87 impl87.pk _ oid87 der
 
 end rind.x86_64.MlDsaSpki

@@ -1,14 +1,15 @@
 module
 public import Rind.X86_64.VgAeadAudit
+public import Rind.X86_64.ChaCha20Audit
 public import Rind.X86_64.ChaCha20Poly1305
 public import Rind.X86_64.HpkeWitnesses
-public import Rind.X86_64.ChaChaApi.ChaChaApiWitnesses
-public import Rind.X86_64.ChaChaApi.ChaChaWitnesses
+public import Rind.X86_64.ChaChaApiWitnesses
+public import Rind.X86_64.ChaChaWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64
-open rind.x86_64.chacha20
+open rind.x86_64.chacha20 rind.x86_64.symmetric
 
 theorem seal_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -36,6 +37,18 @@ theorem seals (len : Nat) (h : RunsSeal len)
 theorem opens (len : Nat) (h : RunsOpen len)
     (aad : Slice U8) : Opens aad len :=
   opens_of_runs aeadRuns len h aad
+
+/-! What `seal` and `open` run for associated data in any number of parts: the
+one pass for at most one, and for more the separate passes, whose Poly1305 is
+VG's. `RunsCipher` and `PolyChecks` are those passes' CPU checks. -/
+
+theorem seals_aad (runs : RunsCipher) (checks : poly_simd.PolyChecks) (len : Nat) (h : RunsSeal len)
+    (aad : Slice (Slice U8)) : SealsAad aad len :=
+  seals_aad_of_runs streamRuns ⟨polyRuns, checks⟩ runs (seals len h) aad
+
+theorem opens_aad (runs : RunsCipher) (checks : poly_simd.PolyChecks) (len : Nat) (h : RunsOpen len)
+    (aad : Slice (Slice U8)) : OpensAad aad len :=
+  opens_aad_of_runs streamRuns ⟨polyRuns, checks⟩ runs h.2.1 (opens len h) aad
 
 namespace witness
 open rind.x86_64.symmetric
@@ -91,6 +104,20 @@ theorem opensDispatch (he : Entry) (hh : Held) (hs : Sse41)
   intro l hl
   simpa [UScalar.val_eq_imp l 0#usize hl] using ht
 
+private abbrev parts : Slice (Slice U8) := (Array.repeat 2#usize empty).to_slice
+
+theorem sealsAad (h : RunsCipher) (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) (hh : Held) (hs : Sse41)
+    (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)) :
+    hypotheses_of% seals_aad := by
+  obtain ⟨n, hr, _⟩ := sealsDispatch h.1 hh hs hc
+  exact ⟨h, ⟨hi, h.2.2.1⟩, n, hr, parts, trivial⟩
+
+theorem opensAad (h : RunsCipher) (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) (hh : Held) (hs : Sse41)
+    (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok (some t)) :
+    hypotheses_of% opens_aad := by
+  obtain ⟨n, hr, _⟩ := opensDispatch h.1 hh hs hc
+  exact ⟨h, ⟨hi, h.2.2.1⟩, n, hr, parts, trivial⟩
+
 theorem chachaSeal (h : SealFacts) : hypotheses_of% chacha20_poly1305_seal :=
   chachaSealOfEmpty (sealsZero h)
 
@@ -106,21 +133,6 @@ theorem chachaOpenTag (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open_se
 theorem chachaOpen (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open :=
   chachaOpenOfEmpty (opensZero h)
 
-theorem chachaApiSeal (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal :=
-  chachaapi.witness.chachaSealOfEmpty (sealsZero h)
-
-theorem chachaApiSealAppendTag (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag :=
-  chachaapi.witness.chachaSealAppendTagOfEmpty (sealsZero h)
-
-theorem chachaApiSealVec (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag_vec :=
-  chachaapi.witness.chachaSealVecOfEmpty (sealsZero h)
-
-theorem chachaApiOpenTag (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open_separate_tag :=
-  chachaapi.witness.chachaOpenTagOfEmpty (opensZero h)
-
-theorem chachaApiOpen (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open :=
-  chachaapi.witness.chachaOpenOfEmpty (opensZero h)
-
 theorem randomNonceOpen (h : OpenFacts) : hypotheses_of% randomized_nonce_key_open :=
   randomNonceOpenOfEmpty (opensZero h)
 
@@ -129,8 +141,16 @@ namespace hpke
 theorem sender_seal_spec (h : RunsHmac512) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_spec :=
   sender_seal_specOfEmpty h (sealsZero hs)
 
+theorem sender_seal_separate_spec (h : RunsHmac512) (hs : SealFacts) :
+    hypotheses_of% kdf.sender_seal_separate_spec :=
+  sender_seal_separate_specOfEmpty h (sealsZero hs)
+
 theorem recipient_open_spec (h : RunsHmac512) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_spec :=
   recipient_open_specOfEmpty h (opensZero hs)
+
+theorem recipient_open_separate_spec (h : RunsHmac512) (hs : OpenFacts) :
+    hypotheses_of% kdf.recipient_open_separate_spec :=
+  recipient_open_separate_specOfEmpty h (opensZero hs)
 
 theorem first_seal (h : RunsHmac512) (hs : SealFacts) : hypotheses_of% setup.first_seal :=
   first_sealOfEmpty h (sealsZero hs)

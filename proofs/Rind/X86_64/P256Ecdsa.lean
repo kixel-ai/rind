@@ -19,8 +19,8 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 The one-shot twin multiplication uses the generator table's first row.
 A reused key's four slices share a chain of 64 doublings and add the
 generator term from the whole table, with one signed digit per row.
-`admin/prove` shares this proof across targets, substituting the low-level
-scalar and point contracts of the generic backend on ARMv7.
+`admin/prove` shares this proof across targets, substituting each one's
+low-level scalar and point contracts.
 -/
 
 set_option exponentiation.threshold 400
@@ -29,7 +29,7 @@ namespace rind.x86_64
 
 namespace P256
 
--- BEGIN assembly
+-- COPY-BEGIN assembly
 /-! ## Scalars mod n, `mid::p256::Scalar` -/
 
 /-- HOL Light's `inverse_mod n_256 (2 EXP 256)`. -/
@@ -133,7 +133,7 @@ theorem scalar_inv_spec (a : mid.p256.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((prime_n256.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n256_odd (by unfold n256; decide)
 
--- END assembly
+-- COPY-END assembly
 instance : Fact (Nat.Prime n256) := ⟨prime_n256⟩
 
 theorem n256_pos : 0 < n256 := prime_n256.pos
@@ -417,14 +417,11 @@ theorem from_affine_spec (p : mid.p256.AffineMontPoint) (P : P256Point)
 theorem double_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : P256Point) (h : jrep P pt) :
     mid.p256.JacobianMontPoint.double pt ⦃ r => jrep (p256Add P P) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.double mid.p256.JacobianMontPoint.zero
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P h
 
--- END assembly
-  -- armv7: simp only [bind_ok]
-  -- armv7: step with p256_montjdouble_spec _ _ h as ⟨r, hr⟩
-  -- armv7: exact hr
+-- COPY-END assembly
 /-- `p256_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
 theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint)
@@ -434,14 +431,11 @@ theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoi
       (P1 ≠ P2 → jrep (p256Add P1 P2) r) ∧
       (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p256.JacobianMontPoint.add_inplace_affine
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2
 
--- END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with p256_montjmixadd_spec r.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
-  -- armv7: exact ⟨hs, hz⟩
+-- COPY-END assembly
 @[step]
 theorem add_inplace_affine_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (p : mid.p256.AffineMontPoint)
     (P1 P2 : P256Point) (h1 : jrep P1 pt) (h2 : p256Represents2 P2 (pairNat p.xy.val)) (hne : P1 ≠ P2) :
@@ -455,14 +449,11 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p256.JacobianMontPoint) (P1 P2 : P
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p256.JacobianMontPoint.add pt q ⦃ r => jrep (p256Add P1 P2) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.add
--- BEGIN assembly
+-- COPY-BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
 
--- END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with p256_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
-  -- armv7: exact hs hne
+-- COPY-END assembly
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : P256Point) (hP : p256OnCurve P) (hQ : p256OnCurve Q)
     (h : p256Add P Q = none) : Q = p256Neg P := by
@@ -1313,62 +1304,6 @@ theorem odd_multiples_spec (_hr : Runs) (pt : mid.p256.AffineMontPoint) (Q : P25
   have := hr j hj
   rwa [show (2 * (j : Int) + 1) = ((2 * j + 1 : Nat) : Int) by push_cast; ring, P256Laws.zpow_natCast] at this
 
-/-- `<[T; N]>::map`'s fold, for a step that keeps the closure: each element
-goes to its image, after `acc`. -/
-theorem map_fold_spec {T F U : Type} [Inhabited T] [Inhabited U] (g : List U × F → T → Result (List U × F))
-    (f : F) (P : T → U → Prop) (l : List T)
-    (hg : ∀ x ∈ l, ∀ acc, g (acc, f) x ⦃ r => ∃ y, r = (acc ++ [y], f) ∧ P x y ⦄) (acc : List U) :
-    l.foldlM g (acc, f) ⦃ res =>
-      res.1.length = acc.length + l.length ∧ res.1.take acc.length = acc ∧
-        ∀ i < l.length, P l[i]! res.1[acc.length + i]! ⦄ := by
-  induction l generalizing acc with
-  | nil =>
-    show (ok (acc, f) : Result _) ⦃ _ ⦄
-    simp [WP.spec_ok]
-  | cons x xs ih =>
-    show Std.bind (g (acc, f) x) (fun s => List.foldlM g s xs) ⦃ _ ⦄
-    apply WP.spec_bind (hg x (by simp) acc)
-    rintro _ ⟨y, rfl, hP⟩
-    apply WP.spec_mono (ih (fun z hz => hg z (by simp [hz])) (acc ++ [y]))
-    rintro ⟨r, _⟩ ⟨hl, ht, hall⟩
-    simp only [List.length_append, List.length_cons, List.length_nil] at hl ht hall ⊢
-    have hres : r = acc ++ y :: r.drop (acc.length + 1) := by
-      conv_lhs => rw [← List.take_append_drop (acc.length + 1) r, ht]
-      simp
-    refine ⟨by omega, ?_, ?_⟩
-    · rw [hres]; simp
-    · intro i hi
-      cases i with
-      | zero =>
-        have : r[acc.length]! = y := by rw [hres]; simp
-        simpa [this] using hP
-      | succ i =>
-        have := hall i (by omega)
-        simpa [show acc.length + 1 + i = acc.length + (i + 1) by omega] using this
-
-/-- `<[T; N]>::map`, for a closure that keeps its state. -/
-theorem map_spec {T F U : Type} [Inhabited T] [Inhabited U] {N : Usize} (inst : core.ops.function.FnMut F T U)
-    (a : Std.Array T N) (f : F) (P : T → U → Prop)
-    (h : ∀ x ∈ a.val, inst.call_mut f x ⦃ r => P x r.1 ∧ r.2 = f ⦄) :
-    core.array.Array.map inst a f ⦃ r => ∀ i < N.val, P a.val[i]! r.val[i]! ⦄ := by
-  unfold core.array.Array.map
-  have hf := map_fold_spec (fun (acc, f) x => do
-    let (y, f) ← inst.call_mut f x
-    ok (acc ++ [y], f)) f P a.val (fun x hx acc => by
-      simp only
-      step with h x hx as ⟨y, g, hy, hg⟩
-      exact ⟨y, rfl, hg, hy⟩) []
-  apply WP.spec_bind hf
-  rintro ⟨l, g⟩ ⟨hl, -, hall⟩
-  replace hl : l.length = a.val.length := by simpa using hl
-  replace hall : ∀ i < a.val.length, P a.val[i]! l[i]! := by simpa using hall
-  show (if h : l.length = N.val then ok (Array.from l h) else fail Error.panic) ⦃ _ ⦄
-  have hl' : l.length = N.val := by rw [hl]; exact a.property
-  simp only [dite_eq_left hl', WP.spec_ok]
-  intro i hi
-  have := hall i (by rw [a.property]; exact hi)
-  simpa [Array.from_val] using this
-
 /-! ## Four slices of a public key
 
 Split the 257 digits of a single NAF. The three low slices each stop at
@@ -1980,16 +1915,10 @@ theorem vk_clone_spec (key : mid.p256.VerifyingKey) (hc : Caches key) :
 
 namespace P256
 
--- BEGIN vg
+-- COPY-BEGIN x86_64
 /-- `vg_verify`: pyca/verified-garbage's ECDSA verification of `r`, `s`, and
 `e` under the point `Q`. -/
--- BEGIN x86_64
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
--- END x86_64
-/- BEGIN aarch64
-theorem vg_verify_spec (h : Runs) (run : vg_p256_verify_exec) (vg : low.x86_64.p256_vg.P256)
-    (point : mid.p256.AffineMontPoint)
-END aarch64 -/
     (Q : P256Point) (hQ : p256OnCurve Q) (hpt : p256Represents2 Q (pairNat point.xy.val))
     (r s e : mid.p256.Scalar) :
     mid.p256.vg_verify vg point r s e ⦃ res =>
@@ -2009,10 +1938,7 @@ END aarch64 -/
       r_bytes1_post, s2_post, s_bytes1_post, s3_post, Array.val_to_slice, Array.val_to_slice]
   step with as_bytes_uncompressed_spec h point hx hy as ⟨b, hb4, hbc⟩
   step with u64x4_to_be_spec e as ⟨c, hc⟩
--- BEGIN x86_64
   step with vg_p256_verify_spec as ⟨bb, hbb⟩
--- END x86_64
-  -- aarch64: step with vg_p256_verify_spec run as ⟨bb, hbb⟩
   have hcb : some (vgNist.coords vgP256.C b.val) = Q := by
     rw [← hQe]; exact congrArg some hbc
   have hdec := vgNist.decode_bv vgP256.curve_matches b.val b.property hb4
@@ -2036,7 +1962,7 @@ END aarch64 -/
       simpa using mt hiff.mp hv
     simp [this, hv]
 
--- END vg
+-- COPY-END x86_64
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
@@ -2049,21 +1975,17 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p256.VerifyingKey.raw_ecdsa_verify
   step with hc.get_or_build _hr hQ hQo hpt as ⟨slices, hslices⟩
--- BEGIN vg
-  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
+-- COPY-BEGIN x86_64
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
--- BEGIN x86_64
     case some => exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
--- END x86_64
-    -- aarch64: case some => exact hv.verify _hr vg key.point Q hQ hpt r s e
   all_goals
     try simp only
--- END vg
-  -- armv7: simp only [low.generic.p256_vg.P256.check, bind_ok]
+-- COPY-END x86_64
+  -- not-x86_64: simp only [low.generic.p256_vg.P256.check, bind_ok]
   all_goals
     have hlt : ∀ x, x % n256 < n256 := fun x => Nat.mod_lt _ n256_pos
     step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
@@ -2310,9 +2232,8 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
   step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  simp only [core.result.Result.map,
-    
-    high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr; subst hr; simp
@@ -2328,16 +2249,12 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     mid.p256.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n256 ⦄ := by
   unfold mid.p256.StaticPrivateKey.public_key_x_scalar mid.p256.AffineMontPoint.x_scalar
   step
--- BEGIN vg
-  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
+-- COPY-BEGIN x86_64
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
--- BEGIN x86_64
   · step with vg_public_key_spec h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
--- END x86_64
-  -- aarch64: · step with hv.public_key h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
     simp only [mid.p256.Scalar.BYTES]
     step as ⟨i, hi⟩
     step as ⟨sl, hsl, hsll⟩
@@ -2352,8 +2269,8 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     intro r hr
     rw [hr, hslv]
   simp only
--- END vg
-  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
+-- COPY-END x86_64
+  -- not-x86_64: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := p256_pos
   step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)
@@ -2409,8 +2326,9 @@ theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource 
   rw [generate_loop_eq]
   step with hk as ⟨r, rng', hk, he, hn⟩
   rcases r with k | e <;>
-    simp only [core.result.Result.map, mid.p256.StaticPrivateKey.constructor,
-      P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once, bind_ok, WP.spec_ok] <;>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_ok, bind_tc_ok, WP.spec_ok] <;>
     exact ⟨⟨hk, he⟩, hn⟩
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in

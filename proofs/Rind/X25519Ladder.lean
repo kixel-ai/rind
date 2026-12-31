@@ -1,5 +1,6 @@
 module
-public import Rind.Spec
+public import Rind.Spec.X25519
+public import Rind.Spec.Bytes
 public import Rind.SpecTest.Ed25519
 @[expose] public section
 

@@ -25,194 +25,6 @@ use crate::low::macros::*;
 // Standard ARM ABI: X0 = z, X1 = x, X2 = y
 // ----------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Core one-step "short" Montgomery reduction macro. Takes input in
-// [d5;d4;d3;d2;d1;d0] and returns result in [d6;d5;d4;d3;d2;d1],
-// adding to the existing contents of [d5;d4;d3;d2;d1]. It is fine
-// for d6 to be the same register as d0.
-//
-// We want to add (2^384 - 2^128 - 2^96 + 2^32 - 1) * w
-// where w = [d0 + (d0<<32)] mod 2^64
-// ---------------------------------------------------------------------------
-
-macro_rules! montreds {
-    ($d6:expr, $d5:expr, $d4:expr, $d3:expr, $d2:expr, $d1:expr, $d0:expr, $t3:expr, $t2:expr, $t1:expr) => { Q!(
-        /* Our correction multiplier is w = [d0 + (d0<<32)] mod 2^64            */
-        /* Store it in d6 to make the 2^384 * w contribution already            */
-        "lsl " $t1 ", " $d0 ", #32;\n"
-        "add " $d6 ", " $t1 ", " $d0 ";\n"
-        /* Now let [t3;t2;t1;-] = (2^384 - p_384) * w                    */
-        /* We know the lowest word will cancel d0 so we don't need it    */
-        "mov " $t1 ", #0xffffffff00000001;\n"
-        "umulh " $t1 ", " $t1 ", " $d6 ";\n"
-        "mov " $t2 ", #0x00000000ffffffff;\n"
-        "mul " $t3 ", " $t2 ", " $d6 ";\n"
-        "umulh " $t2 ", " $t2 ", " $d6 ";\n"
-        "adds " $t1 ", " $t1 ", " $t3 ";\n"
-        "adcs " $t2 ", " $t2 ", " $d6 ";\n"
-        "adc " $t3 ", xzr, xzr;\n"
-        /* Now add it, by subtracting from 2^384 * w + x */
-        "subs " $d1 ", " $d1 ", " $t1 ";\n"
-        "sbcs " $d2 ", " $d2 ", " $t2 ";\n"
-        "sbcs " $d3 ", " $d3 ", " $t3 ";\n"
-        "sbcs " $d4 ", " $d4 ", xzr;\n"
-        "sbcs " $d5 ", " $d5 ", xzr;\n"
-        "sbc " $d6 ", " $d6 ", xzr"
-    )}
-}
-
-macro_rules! z {
-    () => {
-        "x0"
-    };
-}
-macro_rules! x {
-    () => {
-        "x1"
-    };
-}
-macro_rules! y {
-    () => {
-        "x2"
-    };
-}
-
-// These are repeated mod 2 as we load pairs of inputs
-
-macro_rules! a0 {
-    () => {
-        "x3"
-    };
-}
-macro_rules! a1 {
-    () => {
-        "x4"
-    };
-}
-macro_rules! a2 {
-    () => {
-        "x3"
-    };
-}
-macro_rules! a3 {
-    () => {
-        "x4"
-    };
-}
-macro_rules! a4 {
-    () => {
-        "x3"
-    };
-}
-macro_rules! a5 {
-    () => {
-        "x4"
-    };
-}
-
-macro_rules! b0 {
-    () => {
-        "x5"
-    };
-}
-macro_rules! b1 {
-    () => {
-        "x6"
-    };
-}
-macro_rules! b2 {
-    () => {
-        "x7"
-    };
-}
-macro_rules! b3 {
-    () => {
-        "x8"
-    };
-}
-macro_rules! b4 {
-    () => {
-        "x9"
-    };
-}
-macro_rules! b5 {
-    () => {
-        "x10"
-    };
-}
-
-macro_rules! l {
-    () => {
-        "x11"
-    };
-}
-
-macro_rules! u0 {
-    () => {
-        "x12"
-    };
-}
-macro_rules! u1 {
-    () => {
-        "x13"
-    };
-}
-macro_rules! u2 {
-    () => {
-        "x14"
-    };
-}
-macro_rules! u3 {
-    () => {
-        "x15"
-    };
-}
-macro_rules! u4 {
-    () => {
-        "x16"
-    };
-}
-macro_rules! u5 {
-    () => {
-        "x17"
-    };
-}
-macro_rules! u6 {
-    () => {
-        "x19"
-    };
-}
-macro_rules! u7 {
-    () => {
-        "x20"
-    };
-}
-macro_rules! u8 {
-    () => {
-        "x21"
-    };
-}
-macro_rules! u9 {
-    () => {
-        "x22"
-    };
-}
-macro_rules! u10 {
-    () => {
-        "x2"
-    };
-}
-macro_rules! u11 {
-    () => {
-        "x1"
-    };
-}
-macro_rules! h {
-    () => {
-        Q!(b5!())
-    };
-}
-
 // Transliterated from s2n-bignum's arm/p384/bignum_montmul_p384_alt.S.
 /// Montgomery multiply, z := (x * y / 2^384) mod p_384
 ///
@@ -227,256 +39,314 @@ pub(crate) fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) 
     unsafe {
         core::arch::asm!(
 
-        // Save more registers
+        // Save registers
 
-        Q!("    stp             " "x19, x20, [sp, #-16] !"),
-        Q!("    stp             " "x21, x22, [sp, #-16] !"),
+        Q!("    stp             " "x19, x20, [sp, #-80] !"),
+        Q!("    stp             " "x21, x22, [sp, # (16 + 0)]"),
+        Q!("    stp             " "x23, x24, [sp, # (32 + 0)]"),
+        Q!("    stp             " "x25, x26, [sp, # (48 + 0)]"),
+        Q!("    stp             " "x27, x28, [sp, # (64 + 0)]"),
 
-        // Load operands and set up row 0 = [u6;...;u0] = a0 * [b5;...;b0]
+        // Main computation
+        //
+        // The product is formed by operand scanning, one row x * y[i] at a time,
+        // with one Montgomery step interleaved after each row.
+        //
+        // Each Montgomery step needs no multiplications. Since -p_384^-1 == 2^32 + 1
+        // (mod 2^64), the multiplier for the bottom word t is w = t + (t << 32)
+        // (mod 2^64), and adding w * p_384 = w * 2^384 - w * c, where
+        // c = 2^384 - p_384 = 2^128 + 2^96 - 2^32 + 1, is done by subtracting the
+        // three-word value (w * c - t) / 2^64 = [w + h; l - h'] from the next three
+        // words, where l = t << 32, h = w >> 32 and h' = h + carry(t + l). The borrow
+        // out of that subtraction is deferred to the next step, and the w * 2^384
+        // terms are all added at the end, followed by a final conditional subtraction
+        // of p_384. The next bottom word is also computed directly as the low word
+        // of the subtraction, off the borrow chain, to shorten the critical path.
+        //
+        // The instruction order was chosen by a simple list scheduler targeting
+        // Neoverse V2, which overlaps the rows and the Montgomery steps considerably,
+        // and the register allocation is arbitrary. Each Montgomery step starts with
+        // the lsl #32 of its bottom word. Only the final borrow propagation, the
+        // addition of the w * 2^384 terms and the final correction appear as
+        // contiguous blocks, at the end.
 
-        Q!("    ldp             " a0!() ", " a1!() ", [" x!() "]"),
-        Q!("    ldp             " b0!() ", " b1!() ", [" y!() "]"),
-
-        Q!("    mul             " u0!() ", " a0!() ", " b0!()),
-        Q!("    umulh           " u1!() ", " a0!() ", " b0!()),
-        Q!("    mul             " l!() ", " a0!() ", " b1!()),
-        Q!("    umulh           " u2!() ", " a0!() ", " b1!()),
-        Q!("    adds            " u1!() ", " u1!() ", " l!()),
-
-        Q!("    ldp             " b2!() ", " b3!() ", [" y!() ", #16]"),
-
-        Q!("    mul             " l!() ", " a0!() ", " b2!()),
-        Q!("    umulh           " u3!() ", " a0!() ", " b2!()),
-        Q!("    adcs            " u2!() ", " u2!() ", " l!()),
-
-        Q!("    mul             " l!() ", " a0!() ", " b3!()),
-        Q!("    umulh           " u4!() ", " a0!() ", " b3!()),
-        Q!("    adcs            " u3!() ", " u3!() ", " l!()),
-
-        Q!("    ldp             " b4!() ", " b5!() ", [" y!() ", #32]"),
-
-        Q!("    mul             " l!() ", " a0!() ", " b4!()),
-        Q!("    umulh           " u5!() ", " a0!() ", " b4!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-
-        Q!("    mul             " l!() ", " a0!() ", " b5!()),
-        Q!("    umulh           " u6!() ", " a0!() ", " b5!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-
-        Q!("    adc             " u6!() ", " u6!() ", xzr"),
-
-        // Row 1 = [u7;...;u0] = [a1;a0] * [b5;...;b0]
-
-        Q!("    mul             " l!() ", " a1!() ", " b0!()),
-        Q!("    adds            " u1!() ", " u1!() ", " l!()),
-        Q!("    mul             " l!() ", " a1!() ", " b1!()),
-        Q!("    adcs            " u2!() ", " u2!() ", " l!()),
-        Q!("    mul             " l!() ", " a1!() ", " b2!()),
-        Q!("    adcs            " u3!() ", " u3!() ", " l!()),
-        Q!("    mul             " l!() ", " a1!() ", " b3!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-        Q!("    mul             " l!() ", " a1!() ", " b4!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    mul             " l!() ", " a1!() ", " b5!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    cset            " u7!() ", cs"),
-
-        Q!("    umulh           " l!() ", " a1!() ", " b0!()),
-        Q!("    adds            " u2!() ", " u2!() ", " l!()),
-        Q!("    umulh           " l!() ", " a1!() ", " b1!()),
-        Q!("    adcs            " u3!() ", " u3!() ", " l!()),
-        Q!("    umulh           " l!() ", " a1!() ", " b2!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-        Q!("    umulh           " l!() ", " a1!() ", " b3!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    umulh           " l!() ", " a1!() ", " b4!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    umulh           " l!() ", " a1!() ", " b5!()),
-        Q!("    adc             " u7!() ", " u7!() ", " l!()),
-
-        // Row 2 = [u8;...;u0] = [a2;a1;a0] * [b5;...;b0]
-
-        Q!("    ldp             " a2!() ", " a3!() ", [" x!() ", #16]"),
-
-        Q!("    mul             " l!() ", " a2!() ", " b0!()),
-        Q!("    adds            " u2!() ", " u2!() ", " l!()),
-        Q!("    mul             " l!() ", " a2!() ", " b1!()),
-        Q!("    adcs            " u3!() ", " u3!() ", " l!()),
-        Q!("    mul             " l!() ", " a2!() ", " b2!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-        Q!("    mul             " l!() ", " a2!() ", " b3!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    mul             " l!() ", " a2!() ", " b4!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    mul             " l!() ", " a2!() ", " b5!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    cset            " u8!() ", cs"),
-
-        Q!("    umulh           " l!() ", " a2!() ", " b0!()),
-        Q!("    adds            " u3!() ", " u3!() ", " l!()),
-        Q!("    umulh           " l!() ", " a2!() ", " b1!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-        Q!("    umulh           " l!() ", " a2!() ", " b2!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    umulh           " l!() ", " a2!() ", " b3!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    umulh           " l!() ", " a2!() ", " b4!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    umulh           " l!() ", " a2!() ", " b5!()),
-        Q!("    adc             " u8!() ", " u8!() ", " l!()),
-
-        // Row 3 = [u9;...;u0] = [a3;a2;a1;a0] * [b5;...;b0]
-
-        Q!("    mul             " l!() ", " a3!() ", " b0!()),
-        Q!("    adds            " u3!() ", " u3!() ", " l!()),
-        Q!("    mul             " l!() ", " a3!() ", " b1!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " l!()),
-        Q!("    mul             " l!() ", " a3!() ", " b2!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    mul             " l!() ", " a3!() ", " b3!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    mul             " l!() ", " a3!() ", " b4!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    mul             " l!() ", " a3!() ", " b5!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    cset            " u9!() ", cs"),
-
-        Q!("    umulh           " l!() ", " a3!() ", " b0!()),
-        Q!("    adds            " u4!() ", " u4!() ", " l!()),
-        Q!("    umulh           " l!() ", " a3!() ", " b1!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    umulh           " l!() ", " a3!() ", " b2!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    umulh           " l!() ", " a3!() ", " b3!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    umulh           " l!() ", " a3!() ", " b4!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    umulh           " l!() ", " a3!() ", " b5!()),
-        Q!("    adc             " u9!() ", " u9!() ", " l!()),
-
-        // Row 4 = [u10;...;u0] = [a4;a3;a2;a1;a0] * [b5;...;b0]
-
-        Q!("    ldp             " a4!() ", " a5!() ", [" x!() ", #32]"),
-
-        Q!("    mul             " l!() ", " a4!() ", " b0!()),
-        Q!("    adds            " u4!() ", " u4!() ", " l!()),
-        Q!("    mul             " l!() ", " a4!() ", " b1!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " l!()),
-        Q!("    mul             " l!() ", " a4!() ", " b2!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    mul             " l!() ", " a4!() ", " b3!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    mul             " l!() ", " a4!() ", " b4!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    mul             " l!() ", " a4!() ", " b5!()),
-        Q!("    adcs            " u9!() ", " u9!() ", " l!()),
-        Q!("    cset            " u10!() ", cs"),
-
-        Q!("    umulh           " l!() ", " a4!() ", " b0!()),
-        Q!("    adds            " u5!() ", " u5!() ", " l!()),
-        Q!("    umulh           " l!() ", " a4!() ", " b1!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    umulh           " l!() ", " a4!() ", " b2!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    umulh           " l!() ", " a4!() ", " b3!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    umulh           " l!() ", " a4!() ", " b4!()),
-        Q!("    adcs            " u9!() ", " u9!() ", " l!()),
-        Q!("    umulh           " l!() ", " a4!() ", " b5!()),
-        Q!("    adc             " u10!() ", " u10!() ", " l!()),
-
-        // Row 5 = [u11;...;u0] = [a5;a4;a3;a2;a1;a0] * [b5;...;b0]
-
-        Q!("    mul             " l!() ", " a5!() ", " b0!()),
-        Q!("    adds            " u5!() ", " u5!() ", " l!()),
-        Q!("    mul             " l!() ", " a5!() ", " b1!()),
-        Q!("    adcs            " u6!() ", " u6!() ", " l!()),
-        Q!("    mul             " l!() ", " a5!() ", " b2!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    mul             " l!() ", " a5!() ", " b3!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    mul             " l!() ", " a5!() ", " b4!()),
-        Q!("    adcs            " u9!() ", " u9!() ", " l!()),
-        Q!("    mul             " l!() ", " a5!() ", " b5!()),
-        Q!("    adcs            " u10!() ", " u10!() ", " l!()),
-        Q!("    cset            " u11!() ", cs"),
-
-        Q!("    umulh           " l!() ", " a5!() ", " b0!()),
-        Q!("    adds            " u6!() ", " u6!() ", " l!()),
-        Q!("    umulh           " l!() ", " a5!() ", " b1!()),
-        Q!("    adcs            " u7!() ", " u7!() ", " l!()),
-        Q!("    umulh           " l!() ", " a5!() ", " b2!()),
-        Q!("    adcs            " u8!() ", " u8!() ", " l!()),
-        Q!("    umulh           " l!() ", " a5!() ", " b3!()),
-        Q!("    adcs            " u9!() ", " u9!() ", " l!()),
-        Q!("    umulh           " l!() ", " a5!() ", " b4!()),
-        Q!("    adcs            " u10!() ", " u10!() ", " l!()),
-        Q!("    umulh           " l!() ", " a5!() ", " b5!()),
-        Q!("    adc             " u11!() ", " u11!() ", " l!()),
-
-        // Montgomery rotate the low half
-
-        montreds!(u0!(), u5!(), u4!(), u3!(), u2!(), u1!(), u0!(), b0!(), b1!(), b2!()),
-        montreds!(u1!(), u0!(), u5!(), u4!(), u3!(), u2!(), u1!(), b0!(), b1!(), b2!()),
-        montreds!(u2!(), u1!(), u0!(), u5!(), u4!(), u3!(), u2!(), b0!(), b1!(), b2!()),
-        montreds!(u3!(), u2!(), u1!(), u0!(), u5!(), u4!(), u3!(), b0!(), b1!(), b2!()),
-        montreds!(u4!(), u3!(), u2!(), u1!(), u0!(), u5!(), u4!(), b0!(), b1!(), b2!()),
-        montreds!(u5!(), u4!(), u3!(), u2!(), u1!(), u0!(), u5!(), b0!(), b1!(), b2!()),
-
-        // Add up the high and low parts as [h; u5;u4;u3;u2;u1;u0] = z
-
-        Q!("    adds            " u0!() ", " u0!() ", " u6!()),
-        Q!("    adcs            " u1!() ", " u1!() ", " u7!()),
-        Q!("    adcs            " u2!() ", " u2!() ", " u8!()),
-        Q!("    adcs            " u3!() ", " u3!() ", " u9!()),
-        Q!("    adcs            " u4!() ", " u4!() ", " u10!()),
-        Q!("    adcs            " u5!() ", " u5!() ", " u11!()),
-        Q!("    adc             " h!() ", xzr, xzr"),
-
-        // Now add [h; u11;u10;u9;u8;u7;u6] = z + (2^384 - p_384)
-
-        Q!("    mov             " l!() ", #0xffffffff00000001"),
-        Q!("    adds            " u6!() ", " u0!() ", " l!()),
-        Q!("    mov             " l!() ", #0x00000000ffffffff"),
-        Q!("    adcs            " u7!() ", " u1!() ", " l!()),
-        Q!("    mov             " l!() ", #0x0000000000000001"),
-        Q!("    adcs            " u8!() ", " u2!() ", " l!()),
-        Q!("    adcs            " u9!() ", " u3!() ", xzr"),
-        Q!("    adcs            " u10!() ", " u4!() ", xzr"),
-        Q!("    adcs            " u11!() ", " u5!() ", xzr"),
-        Q!("    adcs            " h!() ", " h!() ", xzr"),
-
-        // Now z >= p_384 iff h is nonzero, so select accordingly
-
-        Q!("    csel            " u0!() ", " u0!() ", " u6!() ", eq"),
-        Q!("    csel            " u1!() ", " u1!() ", " u7!() ", eq"),
-        Q!("    csel            " u2!() ", " u2!() ", " u8!() ", eq"),
-        Q!("    csel            " u3!() ", " u3!() ", " u9!() ", eq"),
-        Q!("    csel            " u4!() ", " u4!() ", " u10!() ", eq"),
-        Q!("    csel            " u5!() ", " u5!() ", " u11!() ", eq"),
-
-        // Store back final result
-
-        Q!("    stp             " u0!() ", " u1!() ", [" z!() "]"),
-        Q!("    stp             " u2!() ", " u3!() ", [" z!() ", #16]"),
-        Q!("    stp             " u4!() ", " u5!() ", [" z!() ", #32]"),
+        Q!("    ldp             " "x3, x4, [x1]"),
+        Q!("    ldr             " "x5, [x2]"),
+        Q!("    ldr             " "x6, [x2, #8]"),
+        Q!("    mov             " "x7, #0xffffffff"),
+        Q!("    mov             " "x8, #1"),
+        Q!("    ldp             " "x9, x10, [x1, #16]"),
+        Q!("    ldp             " "x1, x11, [x1, #32]"),
+        Q!("    ldr             " "x12, [x2, #16]"),
+        Q!("    ldr             " "x13, [x2, #24]"),
+        Q!("    ldr             " "x14, [x2, #32]"),
+        Q!("    ldr             " "x2, [x2, #40]"),
+        Q!("    mul             " "x15, x3, x5"),
+        Q!("    umulh           " "x16, x3, x5"),
+        Q!("    mul             " "x17, x4, x5"),
+        Q!("    umulh           " "x19, x4, x5"),
+        Q!("    mul             " "x20, x9, x5"),
+        Q!("    lsl             " "x21, x15, #32"),
+        Q!("    mul             " "x22, x3, x6"),
+        Q!("    umulh           " "x23, x9, x5"),
+        Q!("    mul             " "x24, x4, x6"),
+        Q!("    adds            " "x16, x17, x16"),
+        Q!("    adcs            " "x17, x20, x19"),
+        Q!("    mul             " "x19, x10, x5"),
+        Q!("    adcs            " "x19, x19, x23"),
+        Q!("    mul             " "x20, x1, x5"),
+        Q!("    umulh           " "x23, x10, x5"),
+        Q!("    adcs            " "x20, x20, x23"),
+        Q!("    mul             " "x23, x11, x5"),
+        Q!("    umulh           " "x25, x1, x5"),
+        Q!("    adcs            " "x23, x23, x25"),
+        Q!("    umulh           " "x5, x11, x5"),
+        Q!("    adc             " "x5, x5, xzr"),
+        Q!("    adds            " "x15, x15, x21"),
+        Q!("    lsr             " "x25, x15, #32"),
+        Q!("    cinc            " "x26, x25, cs"),
+        Q!("    umulh           " "x27, x3, x6"),
+        Q!("    sub             " "x28, x16, x21"),
+        Q!("    subs            " "x21, x21, x26"),
+        Q!("    sbc             " "x25, x25, xzr"),
+        Q!("    add             " "x26, x28, x26"),
+        Q!("    adds            " "x25, x25, x15"),
+        Q!("    adc             " "x28, xzr, xzr"),
+        Q!("    cmp             " "x16, x21"),
+        Q!("    sbcs            " "x16, x17, x25"),
+        Q!("    sbcs            " "x17, x19, x28"),
+        Q!("    cset            " "x19, lo"),
+        Q!("    adds            " "x21, x26, x22"),
+        Q!("    adcs            " "x16, x16, x24"),
+        Q!("    mul             " "x22, x9, x6"),
+        Q!("    adcs            " "x17, x17, x22"),
+        Q!("    mul             " "x22, x10, x6"),
+        Q!("    adcs            " "x20, x20, x22"),
+        Q!("    mul             " "x22, x1, x6"),
+        Q!("    adcs            " "x22, x23, x22"),
+        Q!("    mul             " "x23, x11, x6"),
+        Q!("    adcs            " "x5, x5, x23"),
+        Q!("    adc             " "x23, xzr, xzr"),
+        Q!("    umulh           " "x24, x4, x6"),
+        Q!("    mul             " "x25, x3, x12"),
+        Q!("    adds            " "x16, x16, x27"),
+        Q!("    adcs            " "x17, x17, x24"),
+        Q!("    umulh           " "x24, x9, x6"),
+        Q!("    adcs            " "x20, x20, x24"),
+        Q!("    umulh           " "x24, x10, x6"),
+        Q!("    adcs            " "x22, x22, x24"),
+        Q!("    umulh           " "x24, x1, x6"),
+        Q!("    adcs            " "x5, x5, x24"),
+        Q!("    umulh           " "x6, x11, x6"),
+        Q!("    adc             " "x6, x23, x6"),
+        Q!("    mul             " "x23, x4, x12"),
+        Q!("    lsl             " "x24, x21, #32"),
+        Q!("    adds            " "x21, x21, x24"),
+        Q!("    lsr             " "x26, x21, #32"),
+        Q!("    cinc            " "x27, x26, cs"),
+        Q!("    sub             " "x28, x16, x24"),
+        Q!("    subs            " "x24, x24, x27"),
+        Q!("    sbc             " "x26, x26, xzr"),
+        Q!("    add             " "x27, x28, x27"),
+        Q!("    adds            " "x26, x26, x21"),
+        Q!("    adc             " "x19, x19, xzr"),
+        Q!("    cmp             " "x16, x24"),
+        Q!("    sbcs            " "x16, x17, x26"),
+        Q!("    sbcs            " "x17, x20, x19"),
+        Q!("    cset            " "x19, lo"),
+        Q!("    adds            " "x20, x27, x25"),
+        Q!("    adcs            " "x16, x16, x23"),
+        Q!("    mul             " "x23, x9, x12"),
+        Q!("    adcs            " "x17, x17, x23"),
+        Q!("    mul             " "x23, x10, x12"),
+        Q!("    adcs            " "x22, x22, x23"),
+        Q!("    mul             " "x23, x1, x12"),
+        Q!("    adcs            " "x5, x5, x23"),
+        Q!("    mul             " "x23, x11, x12"),
+        Q!("    adcs            " "x6, x6, x23"),
+        Q!("    adc             " "x23, xzr, xzr"),
+        Q!("    lsl             " "x24, x20, #32"),
+        Q!("    adds            " "x20, x20, x24"),
+        Q!("    lsr             " "x25, x20, #32"),
+        Q!("    cinc            " "x26, x25, cs"),
+        Q!("    umulh           " "x27, x3, x12"),
+        Q!("    adds            " "x16, x16, x27"),
+        Q!("    umulh           " "x27, x4, x12"),
+        Q!("    adcs            " "x17, x17, x27"),
+        Q!("    umulh           " "x27, x9, x12"),
+        Q!("    adcs            " "x22, x22, x27"),
+        Q!("    umulh           " "x27, x10, x12"),
+        Q!("    adcs            " "x5, x5, x27"),
+        Q!("    umulh           " "x27, x1, x12"),
+        Q!("    adcs            " "x6, x6, x27"),
+        Q!("    umulh           " "x12, x11, x12"),
+        Q!("    adc             " "x12, x23, x12"),
+        Q!("    sub             " "x23, x16, x24"),
+        Q!("    subs            " "x24, x24, x26"),
+        Q!("    sbc             " "x25, x25, xzr"),
+        Q!("    add             " "x23, x23, x26"),
+        Q!("    adds            " "x25, x25, x20"),
+        Q!("    adc             " "x19, x19, xzr"),
+        Q!("    cmp             " "x16, x24"),
+        Q!("    sbcs            " "x16, x17, x25"),
+        Q!("    sbcs            " "x17, x22, x19"),
+        Q!("    cset            " "x19, lo"),
+        Q!("    mul             " "x22, x3, x13"),
+        Q!("    adds            " "x22, x23, x22"),
+        Q!("    mul             " "x23, x4, x13"),
+        Q!("    adcs            " "x16, x16, x23"),
+        Q!("    mul             " "x23, x9, x13"),
+        Q!("    adcs            " "x17, x17, x23"),
+        Q!("    mul             " "x23, x10, x13"),
+        Q!("    adcs            " "x5, x5, x23"),
+        Q!("    mul             " "x23, x1, x13"),
+        Q!("    adcs            " "x6, x6, x23"),
+        Q!("    mul             " "x23, x11, x13"),
+        Q!("    adcs            " "x12, x12, x23"),
+        Q!("    adc             " "x23, xzr, xzr"),
+        Q!("    mul             " "x24, x3, x14"),
+        Q!("    umulh           " "x25, x3, x13"),
+        Q!("    adds            " "x16, x16, x25"),
+        Q!("    umulh           " "x25, x4, x13"),
+        Q!("    adcs            " "x17, x17, x25"),
+        Q!("    umulh           " "x25, x9, x13"),
+        Q!("    adcs            " "x5, x5, x25"),
+        Q!("    umulh           " "x25, x10, x13"),
+        Q!("    adcs            " "x6, x6, x25"),
+        Q!("    umulh           " "x25, x1, x13"),
+        Q!("    adcs            " "x12, x12, x25"),
+        Q!("    umulh           " "x13, x11, x13"),
+        Q!("    adc             " "x13, x23, x13"),
+        Q!("    lsl             " "x23, x22, #32"),
+        Q!("    adds            " "x22, x22, x23"),
+        Q!("    lsr             " "x25, x22, #32"),
+        Q!("    cinc            " "x26, x25, cs"),
+        Q!("    sub             " "x27, x16, x23"),
+        Q!("    subs            " "x23, x23, x26"),
+        Q!("    sbc             " "x25, x25, xzr"),
+        Q!("    add             " "x26, x27, x26"),
+        Q!("    adds            " "x25, x25, x22"),
+        Q!("    adc             " "x19, x19, xzr"),
+        Q!("    cmp             " "x16, x23"),
+        Q!("    sbcs            " "x16, x17, x25"),
+        Q!("    sbcs            " "x5, x5, x19"),
+        Q!("    cset            " "x17, lo"),
+        Q!("    adds            " "x19, x26, x24"),
+        Q!("    mul             " "x23, x4, x14"),
+        Q!("    adcs            " "x16, x16, x23"),
+        Q!("    mul             " "x23, x9, x14"),
+        Q!("    adcs            " "x5, x5, x23"),
+        Q!("    mul             " "x23, x10, x14"),
+        Q!("    adcs            " "x6, x6, x23"),
+        Q!("    mul             " "x23, x1, x14"),
+        Q!("    adcs            " "x12, x12, x23"),
+        Q!("    mul             " "x23, x11, x14"),
+        Q!("    adcs            " "x13, x13, x23"),
+        Q!("    adc             " "x23, xzr, xzr"),
+        Q!("    lsl             " "x24, x19, #32"),
+        Q!("    adds            " "x19, x19, x24"),
+        Q!("    lsr             " "x25, x19, #32"),
+        Q!("    cinc            " "x26, x25, cs"),
+        Q!("    mul             " "x27, x3, x2"),
+        Q!("    umulh           " "x28, x3, x14"),
+        Q!("    umulh           " "x3, x3, x2"),
+        Q!("    adds            " "x16, x16, x28"),
+        Q!("    umulh           " "x28, x4, x14"),
+        Q!("    adcs            " "x5, x5, x28"),
+        Q!("    umulh           " "x28, x9, x14"),
+        Q!("    adcs            " "x6, x6, x28"),
+        Q!("    umulh           " "x28, x10, x14"),
+        Q!("    adcs            " "x12, x12, x28"),
+        Q!("    umulh           " "x28, x1, x14"),
+        Q!("    adcs            " "x13, x13, x28"),
+        Q!("    umulh           " "x14, x11, x14"),
+        Q!("    adc             " "x14, x23, x14"),
+        Q!("    sub             " "x23, x16, x24"),
+        Q!("    subs            " "x24, x24, x26"),
+        Q!("    sbc             " "x25, x25, xzr"),
+        Q!("    add             " "x23, x23, x26"),
+        Q!("    adds            " "x25, x25, x19"),
+        Q!("    adc             " "x17, x17, xzr"),
+        Q!("    cmp             " "x16, x24"),
+        Q!("    sbcs            " "x5, x5, x25"),
+        Q!("    sbcs            " "x6, x6, x17"),
+        Q!("    cset            " "x16, lo"),
+        Q!("    adds            " "x17, x23, x27"),
+        Q!("    mul             " "x23, x4, x2"),
+        Q!("    adcs            " "x5, x5, x23"),
+        Q!("    mul             " "x23, x9, x2"),
+        Q!("    adcs            " "x6, x6, x23"),
+        Q!("    mul             " "x23, x10, x2"),
+        Q!("    adcs            " "x12, x12, x23"),
+        Q!("    mul             " "x23, x1, x2"),
+        Q!("    adcs            " "x13, x13, x23"),
+        Q!("    mul             " "x23, x11, x2"),
+        Q!("    adcs            " "x14, x14, x23"),
+        Q!("    adc             " "x23, xzr, xzr"),
+        Q!("    lsl             " "x24, x17, #32"),
+        Q!("    adds            " "x17, x17, x24"),
+        Q!("    lsr             " "x25, x17, #32"),
+        Q!("    cinc            " "x26, x25, cs"),
+        Q!("    umulh           " "x4, x4, x2"),
+        Q!("    adds            " "x3, x5, x3"),
+        Q!("    adcs            " "x4, x6, x4"),
+        Q!("    umulh           " "x5, x9, x2"),
+        Q!("    adcs            " "x5, x12, x5"),
+        Q!("    umulh           " "x6, x10, x2"),
+        Q!("    adcs            " "x6, x13, x6"),
+        Q!("    umulh           " "x1, x1, x2"),
+        Q!("    adcs            " "x1, x14, x1"),
+        Q!("    umulh           " "x2, x11, x2"),
+        Q!("    adc             " "x2, x23, x2"),
+        Q!("    sub             " "x9, x3, x24"),
+        Q!("    subs            " "x10, x24, x26"),
+        Q!("    sbc             " "x11, x25, xzr"),
+        Q!("    add             " "x9, x9, x26"),
+        Q!("    adds            " "x11, x11, x17"),
+        Q!("    adc             " "x12, x16, xzr"),
+        Q!("    cmp             " "x3, x10"),
+        Q!("    sbcs            " "x3, x4, x11"),
+        Q!("    sbcs            " "x4, x5, x12"),
+        Q!("    sbcs            " "x5, x6, xzr"),
+        Q!("    sbcs            " "x1, x1, xzr"),
+        Q!("    sbcs            " "x2, x2, xzr"),
+        Q!("    sbc             " "x6, xzr, xzr"),
+        Q!("    adds            " "x9, x9, x15"),
+        Q!("    adcs            " "x3, x3, x21"),
+        Q!("    adcs            " "x4, x4, x20"),
+        Q!("    adcs            " "x5, x5, x22"),
+        Q!("    adcs            " "x1, x1, x19"),
+        Q!("    adcs            " "x2, x2, x17"),
+        Q!("    adc             " "x6, x6, xzr"),
+        Q!("    subs            " "x10, x9, x7"),
+        Q!("    adcs            " "x7, x3, x7"),
+        Q!("    adcs            " "x8, x4, x8"),
+        Q!("    adcs            " "x11, x5, xzr"),
+        Q!("    adcs            " "x12, x1, xzr"),
+        Q!("    adcs            " "x13, x2, xzr"),
+        Q!("    sbcs            " "xzr, x6, xzr"),
+        Q!("    csel            " "x6, x9, x10, lo"),
+        Q!("    csel            " "x3, x3, x7, lo"),
+        Q!("    csel            " "x4, x4, x8, lo"),
+        Q!("    csel            " "x5, x5, x11, lo"),
+        Q!("    csel            " "x1, x1, x12, lo"),
+        Q!("    csel            " "x2, x2, x13, lo"),
+        Q!("    stp             " "x6, x3, [x0]"),
+        Q!("    stp             " "x4, x5, [x0, #16]"),
+        Q!("    stp             " "x1, x2, [x0, #32]"),
 
         // Restore registers
 
-        Q!("    ldp             " "x21, x22, [sp], #16"),
-        Q!("    ldp             " "x19, x20, [sp], #16"),
+        Q!("    ldp             " "x27, x28, [sp, # (64 + 0)]"),
+        Q!("    ldp             " "x25, x26, [sp, # (48 + 0)]"),
+        Q!("    ldp             " "x23, x24, [sp, # (32 + 0)]"),
+        Q!("    ldp             " "x21, x22, [sp, # (16 + 0)]"),
+        Q!("    ldp             " "x19, x20, [sp], # (80 + 0)"),
 
         inout("x0") z.as_mut_ptr() => _,
         inout("x1") x.as_ptr() => _,
         inout("x2") y.as_ptr() => _,
         // clobbers
-        out("v0") _,
-        out("v1") _,
-        out("v2") _,
-        out("v3") _,
-        out("v4") _,
-        out("v5") _,
-        out("v6") _,
         out("x10") _,
         out("x11") _,
         out("x12") _,
@@ -488,6 +358,12 @@ pub(crate) fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) 
         out("x20") _,
         out("x21") _,
         out("x22") _,
+        out("x23") _,
+        out("x24") _,
+        out("x25") _,
+        out("x26") _,
+        out("x27") _,
+        out("x28") _,
         out("x3") _,
         out("x4") _,
         out("x5") _,

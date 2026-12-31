@@ -80,6 +80,19 @@ fn rsa_rejected_key_pair() {
     assert_eq!(leaked, 0);
 }
 
+/// A generated PKCS#8 document wipes the private key it holds inline.
+#[test]
+fn pkcs8_document() {
+    let rng = rind_ring::rand::SystemRandom::new();
+    let document = Box::new(signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap());
+    // Past the template's 16 bytes.
+    let seed_needle = (*document).as_ref()[16..16 + NEEDLE_LEN].to_vec();
+    let leaked = freed::leaks(&[&seed_needle], || {
+        drop(std::hint::black_box(document));
+    });
+    assert_eq!(leaked, 0);
+}
+
 /// An ECDSA key pair wipes its inline copied `PublicKey` on drop.
 #[test]
 fn ecdsa_key_pair() {

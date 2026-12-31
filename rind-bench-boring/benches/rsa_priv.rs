@@ -95,7 +95,10 @@ macro_rules! oaep {
             fn setup() -> (Oaep, Vec<u8>) {
                 let key =
                     rind::rsa::DecryptingKey::from_pkcs8(&rind::rsa::OAEP_SHA256, KEY).unwrap();
-                let ct = key.public_key().encrypt(&[0; 32], b"").unwrap();
+                let ct = key
+                    .public_key()
+                    .encrypt(&[0; 32], rind::rsa::OaepLabel::EMPTY)
+                    .unwrap();
                 let mut input = (Oaep::new(KEY, true), ct.as_ref().to_vec());
                 let (out, n) = boringssl(&mut input);
                 assert_eq!(out[..n], [0; 32]);

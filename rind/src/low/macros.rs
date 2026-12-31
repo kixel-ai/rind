@@ -70,7 +70,7 @@ macro_rules! PageOffRef {
 /// design, but that the routine computes from a secret and then branches or
 /// indexes on.
 ///
-/// The `__ctgrind` build makes memcheck's `MAKE_MEM_DEFINED` client request
+/// The `rind_ctgrind` build makes memcheck's `MAKE_MEM_DEFINED` client request
 /// (0x4d430002, through valgrind.h's `VALGRIND_DO_CLIENT_REQUEST_EXPR`) on
 /// that value alone, so memcheck still flags a leak of any other. Every other
 /// build assembles nothing here.
@@ -79,14 +79,14 @@ macro_rules! PageOffRef {
     unused_macros,
     reason = "only ML-DSA's eta samplers mark values, which some feature sets leave out"
 )]
-#[cfg(not(feature = "__ctgrind"))]
+#[cfg(not(rind_ctgrind))]
 macro_rules! Public {
     ($($value:tt)*) => {
         ""
     };
 }
 
-#[cfg(all(feature = "__ctgrind", rind_backend = "x86_64"))]
+#[cfg(all(rind_ctgrind, rind_backend = "x86_64"))]
 macro_rules! Public {
     // The carry flag, clearing the other flags so none is marked with it.
     (carry) => {
@@ -121,7 +121,7 @@ macro_rules! Public {
     };
 }
 
-#[cfg(all(feature = "__ctgrind", rind_backend = "aarch64"))]
+#[cfg(all(rind_ctgrind, rind_backend = "aarch64"))]
 macro_rules! Public {
     // Two vector registers.
     ($a:literal, $b:literal) => {

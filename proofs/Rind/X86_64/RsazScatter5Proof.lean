@@ -119,7 +119,7 @@ structure Pre (s : S) (tbl val : Addr) (i : Nat) : Prop where
   hval : val.toNat + 288 ≤ 2 ^ 64
   sep : val.toNat + 288 ≤ tbl.toNat ∨ tbl.toNat + 4608 ≤ val.toNat
   rT : ⟨tbl, 4608⟩ ∈ s.vg.wr
-  rV : ⟨val, 288⟩ ∈ s.vg.rd ++ s.vg.wr
+  rV : ⟨val, 320⟩ ∈ s.vg.rd ++ s.vg.wr
 
 /-- The routine's result: each row's 16 bytes of entry `i` hold the low doublewords of `val`'s four words for
 it; the rest of memory is as it was; and the rest of the state but `rax`, `rdx`, `rsi`, `rdi`, the vector

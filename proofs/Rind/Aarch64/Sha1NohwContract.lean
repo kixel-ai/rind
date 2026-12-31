@@ -11,7 +11,7 @@ public import VerifiedGarbage.Proof.Framework.Mem
 # aws-lc's AArch64 scalar SHA-1 entry point
 
 The assembly consumes a positive count in x2. The zero-block case belongs
-to the Rust dispatcher. The code image is separate from Sail's EL0 data
+to the Rust dispatcher. The code image is separate from ArmPilot's EL0 data
 memory. `Sha1NohwRoutine.contract` proves this statement for any image
 holding the release words, and `Sha1NohwCheck.lean` checks the release
 symbol holds them and runs it.
@@ -54,7 +54,7 @@ def fetches (a : Machine) : List Addr :=
     (List.replicate (a.x 2).toNat (elements (a.pc + 40) 4 1001)).flatten ++
     elements (a.pc + 4044) 4 7
 
-/-- Public data addresses in Sail order, including both halves of pairs.
+/-- Public data addresses in ArmPilot order, including both halves of pairs.
 The epilogue reloads x29 alone because x30 is never clobbered. -/
 def addresses (a : Machine) : List Addr :=
   let frame := a.sp - 96

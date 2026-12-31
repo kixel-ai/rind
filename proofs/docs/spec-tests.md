@@ -1,4 +1,4 @@
-### The spec tests
+# The spec tests
 
 From `proofs/`, `lake -d spec build` checks every module under
 `Rind/Exec/` with only the Lean toolchain. The server build runs this check
@@ -10,8 +10,8 @@ directory. The rest of the server still needs the proof workspace.
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own), the ACVP vectors in `thirdparty/acvp/`,
-and rind-ring's NIST RSA-PSS signing vectors. It also runs on random inputs from a fixed seed
+CCTV's, aws-lc's, ring's NIST RSA-PSS signing vectors, and the RFCs' own), and
+the ACVP vectors in `thirdparty/acvp/`. It also runs on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
@@ -52,8 +52,8 @@ lanes, zero and random inputs.
 
 The `shuffle` section tests the byte selectors. The `gcm-kernels` section
 seals with rind's `Sealer` in two updates, including a split inside a block and
-input spanning the 192-block loop, and checks the short, by-8 and composed
-models' seal and open against the result, hashing with the integer table.
+input spanning the 192-block loop, and checks the composed model's seal and
+open against the result, with the bitsliced key and the integer table.
 
 The `mcu` section checks SHA-256 instruction
 RAM accessors against Rust slice operations and the Poly1305 word cast against
@@ -62,7 +62,7 @@ references. GCM calls rind directly. Linking the server translates the imported 
 Running a supplied server needs no translator.
 
 The `core` section tests the standard-library models
-the translations call, `Rind/Core.lean`'s, against a Rust oracle in
+the translations call, `Rind/Core/`'s, against a Rust oracle in
 `admin/spec-tests/src/core_models.rs`, which the release profile builds with
 `overflow-checks = true` so that a model's panic must match Rust's, on fixed
 and random inputs.
@@ -73,13 +73,13 @@ executable model, and exempts by name those with no behaviour to compare
 (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
 `NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean` runs the other,
 `placement`, after the build. It keeps every standard-library model in
-`Rind.Core`, refusing one in any other hand-written module but the intrinsic
-models and the target-local `opaque`s `TARGET_LOCAL` lists. It refuses a
+`Rind.Core.*`, refusing one in any other hand-written module but the intrinsic
+models. It refuses a
 native-endian one (`_ne_bytes`, `to_be`, and the like) anywhere, since the
 portable backend runs on targets of either byte order. Neither check reads
 names under `Aeneas.Std`, so `placement` does not classify such a
-model: one in any hand-written module other than `Rind.Core` is trusted, not
-checked, while one in `Rind.Core` still needs an oracle registration to pass
+model: one in any hand-written module other than `Rind.Core.*` is trusted, not
+checked, while one in `Rind.Core.*` still needs an oracle registration to pass
 `coverage`.
 
 A spec Lean cannot run fast enough, or at all, runs through an executable
@@ -137,8 +137,7 @@ Run through a spec proven equal to them rather than themselves:
 message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
-AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs,
+AES and GHASH, which its bridges prove are Vale's; and VG's specs,
 which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

@@ -148,7 +148,7 @@ macro_rules! rej_eta {
         pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (Some(_), 0, Ok(buf)) = (HaveAvx2::check(), offset, <&[u8; $len]>::try_from(buf)) {
                 // BINSEC, which cannot see the marks, takes the whole block as public.
-                #[cfg(all(test, not(feature = "__ctgrind")))]
+                #[cfg(all(test, not(rind_ctgrind)))]
                 let buf = &low::ct::into_public(*buf);
                 let n = super::$name::$name(r, buf, &MLDSA_REJ_UNIFORM_TABLE) as usize;
                 low::ct::secret_slice(&mut r.0[..n]);
@@ -204,5 +204,5 @@ static POINTWISE_QDATA: Coeffs<16> = Coeffs([
     8380417, 8380417, 8380417, 8380417, 8380417, 8380417, 8380417,
 ]);
 
-#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg(all(test, rind_ctgrind))]
 mod test;

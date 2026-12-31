@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
 @[expose] public section
@@ -32,6 +33,10 @@ def low.x86_64.rsa_vg.Precompute.precompute (self : low.x86_64.rsa_vg.Precompute
   else
     ok (false, Slice.from (List.replicate pre.length 0#u64)
       (by rw [List.length_replicate]; exact pre.length_ineq))
+
+/-- Whether the CRT runs the form for two 512-bit multipliers. -/
+opaque low.x86_64.rsa_ifma.IfmaCrt.takes_512
+  : low.x86_64.rsa_ifma.IfmaCrt → low.x86_64.cpu.HaveAvx512ForRsa → Result Bool
 
 opaque low.x86_64.rsa_ifma.IfmaCrt.call
   : low.x86_64.rsa_ifma.IfmaCrt → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
@@ -125,11 +130,11 @@ opaque red2norm : low.x86_64.cpu.HaveAvx2 → Norm → Red → Result Norm
 opaque scatter : low.x86_64.cpu.HaveAvx2 → Table → Red → Std.U32 → Result Table
 opaque gather : low.x86_64.cpu.HaveAvx2 → Red → Table → Std.U32 → Result Red
 
-opaque Routines.mul : Routines → Red → Red → Red → Result Red
-opaque Routines.mul_by : Routines → Red → Red → Result Red
-opaque Routines.mul_self : Routines → Red → Result Red
-opaque Routines.sqr : Routines → Red → Red → Std.I32 → Result Red
-opaque Routines.sqr_by : Routines → Red → Std.I32 → Result Red
+opaque mul_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Red → Std.U64 → Result Red
+opaque mul_by_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Std.U64 → Result Red
+opaque mul_self_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Std.U64 → Result Red
+opaque sqr_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Std.U64 → Std.I32 → Result Red
+opaque sqr_by_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Std.U64 → Std.I32 → Result Red
 
 end rsa.low.x86_64.rsaz
 

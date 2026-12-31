@@ -1,13 +1,27 @@
 #![doc = include_str!("../README.md")]
 // ring's API has these shapes, which a drop-in keeps.
-#![allow(clippy::len_without_is_empty, clippy::new_without_default)]
+#![allow(
+    clippy::len_without_is_empty,
+    clippy::new_without_default,
+    reason = "ring's API has these shapes, which a drop-in keeps"
+)]
 #![warn(missing_docs, unreachable_pub)]
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 // Unit tests keep std's prelude; `sh/dispatch.sh`'s nostd module builds the
 // library on a target without std.
 #![cfg_attr(not(test), no_std)]
 
-// rind itself needs an allocator, so rind-ring always has one.
+#[cfg(feature = "alloc")]
 extern crate alloc;
 #[cfg(all(feature = "std", not(test)))]
 extern crate std;
@@ -33,7 +47,7 @@ pub mod rsa;
 pub mod signature;
 
 #[doc(hidden)]
-#[allow(deprecated)]
+#[expect(deprecated, reason = "re-exports ring's other name for the module")]
 #[deprecated(
     note = "ring deprecates it too; compare with `hmac::verify` or a constant-time crate"
 )]

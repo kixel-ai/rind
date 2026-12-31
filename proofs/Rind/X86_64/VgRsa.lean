@@ -1,7 +1,27 @@
 module
-public import Rind.X86_64.Generated.VgRsa
-public import Rind.Spec
+public import Rind.X86_64.Abi.VgRsa
+public import Rind.X86_64.VgRsaAudit
+public import Rind.Spec.Bytes
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
+
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn public_vg(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn crt_vg(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|unsafe extern "sysv64" fn crt_vg512(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const MAX_WORDS:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const MAX_PRIME_WORDS:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|const STACK_BYTES:
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    pub(crate) fn public(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    fn takes_512(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    pub(crate) fn crt(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_stack(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_heap(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_lines(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|type CrtRoutine =
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|fn crt_call(
+-- quote: rind/src/low/x86_64/rsa_ifma.rs|    fn words(
+-- quote: rind/src/low/x86_64/rsa_vg.rs|const MAX_WORDS:
+-- quote: rind/src/low/x86_64/rsa_vg.rs|    pub(crate) fn precompute(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.rsa
 
@@ -350,9 +370,9 @@ theorem rsa_ifma_public_spec (self : low.x86_64.rsa_ifma.RsaIfma) (out : Slice U
         VG.Spec.Rsa.publicPrecompute nB = some (pre.val.map (·.bv)) →
         Written out.length r.1 r.2.val
           (VG.Spec.Rsa.publicOpChecked nB (e.val.map (·.bv)) (x.val.map (·.bv))) ⦄ := by
-  apply WP.spec_mono (rsa_ifma_public_ffi self out pre e x ⟨hk, hpre, hx, he1, hek, le_rfl⟩)
-  rintro r ⟨dst, pr, ep, inp, m, m', v, hpr, he, hi, ho, hv, post⟩ nB hn hp
-  rw [hpr, he, hi] at post
+  apply WP.spec_mono (rsa_ifma_public_ffi rsa_ifma_public_runs self out pre e x hk hpre hx ⟨he1, hek⟩
+    (sysv_x86_64_call.vgrsa (.rsa_ifma_public ..)))
+  rintro r ⟨dst, m', v, ho, hv, post⟩ nB hn hp
   exact written_result _ _ _ _ _ _ _ ho hv (post nB hn hp)
 
 @[step]
@@ -389,16 +409,17 @@ theorem ifma_crt_spec (self : low.x86_64.rsa_ifma.IfmaCrt) (out x dp dq qinv : S
   simp only [List.length_map, List.length_take, hlen, hnl, hpl, hql, Nat.min_eq_left hk512,
     Nat.min_eq_left (show 6 * self.w.val ≤ 192 by omega),
     Nat.min_eq_left (show 8 * self.w.val ≤ 256 by omega)] at size
-  apply WP.spec_mono (ifma_crt_ffi self out x dp dq qinv t hcpu hw hout (by
-    intro np pp qp pr m
-    dsimp only
-    intro hn hp' hq hpr
-    refine ⟨hout.symm ▸ hk, rfl, hx, by omega, hp, by omega, hp, hdp, hqinv, hdq, le_rfl, size, ?_⟩
-    rw [hn, hp', hq, hpr]
-    exact hpre))
-  rintro r ⟨dst, np, inp, pp, qp, d, e, qi, m, m', v, hn, hi, hp', hq, hd, he, hqi, ho, hv, post⟩
-  rw [hn, hi, hp', hq, hd, he, hqi] at post
-  exact written_result _ _ _ _ _ _ _ ho hv post
+  by_cases wide : low.x86_64.rsa_ifma.IfmaCrt.takes_512 self t = ok true
+  on_goal 1 => apply WP.spec_mono (ifma_crt512_ffi ifma_crt512_runs self out x dp dq qinv hw hout hk512 hx
+    ⟨hdp, hdq, hqinv⟩ (hout.symm ▸ hk) hp size (by simpa only [firstOf_val] using hpre)
+    (sysv_x86_64_call.vgrsa (.ifma_crt512 _ _ _ _ _ _ _ _ _ _ _ t hcpu wide)))
+  on_goal 2 => apply WP.spec_mono (ifma_crt_ffi ifma_crt_runs self out x dp dq qinv hw hout hk512 hx
+    ⟨hdp, hdq, hqinv⟩ (hout.symm ▸ hk) hp size (by simpa only [firstOf_val] using hpre)
+    (sysv_x86_64_call.vgrsa (.ifma_crt _ _ _ _ _ _ _ _ _ _ _ t hcpu wide)))
+  all_goals
+    rintro r ⟨dst, m', v, ho, hv, post⟩
+    simp only [firstOf_val] at post
+    exact written_result _ _ _ _ _ _ _ ho hv post
 
 @[step]
 theorem rsa_vg_precompute_spec (self : low.x86_64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
@@ -409,16 +430,7 @@ theorem rsa_vg_precompute_spec (self : low.x86_64.rsa_vg.Precompute) (pre : Slic
       | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
   unfold low.x86_64.rsa_vg.Precompute.precompute
   rw [ite_eq_left ⟨hk.1, hk.2, hpre⟩]
-  apply WP.spec_mono (rsa_vg_precompute_ffi self pre n (by
-    intro p q s i j k m hi hj hk'
-    change VG.Spec.Rsa.lenValid j.toNat ∧ i.toNat = VG.Spec.Rsa.precomputedWords j.toNat ∧
-      VG.Spec.Rsa.publicScratchWords j.toNat ≤ k.toNat
-    rw [hi, hj, hk']
-    exact ⟨hk, hpre, le_rfl⟩))
-  rintro r ⟨hl, p, q, s, i, j, k, m, m', v, hi, hn, ho, hv, post⟩
-  unfold rsa_vg_precompute_post at post
-  erw [hn, ho, hi] at post
-  refine ⟨hl, ?_⟩
-  split at post <;> rename_i h <;> rw [h, hv, post.1] <;> exact ⟨rfl, post.2⟩
+  exact rsa_vg_precompute_ffi rsa_vg_precompute_runs self pre n hk hpre
+    (sysv_x86_64_call.vgrsa (.rsa_vg_precompute ..))
 
 end rind.x86_64

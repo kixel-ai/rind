@@ -1,5 +1,5 @@
 module
--- `#check_spec_boundary` reads the Sail lift's `bv_decide` certificates in these modules.
+-- `#check_spec_boundary` reads the ArmPilot lift's `bv_decide` certificates in these modules.
 import all ArmPilot.Frame
 import all ArmPilot.Link
 import all ArmPilot.Tables

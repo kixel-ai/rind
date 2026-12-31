@@ -8,7 +8,7 @@ public import Rind.Aarch64.Sha1NohwContract
 `sha1_block_data_order_hw` keeps the chaining value in v0 and v1 and the
 round constants in v16–v19, which it loads from rind's `CONST` table through
 ADRP and ADD. It consumes a positive count in x2; the zero-block case belongs
-to the Rust dispatcher. The code image is separate from Sail's EL0 data
+to the Rust dispatcher. The code image is separate from ArmPilot's EL0 data
 memory, which holds the table. `Sha1HwRoutine.contract` proves this statement
 for any image holding the release words with the table's two relocations
 resolved, and `Sha1HwCheck.lean` checks the release symbol, its relocations
@@ -43,7 +43,7 @@ def fetches (a : Machine) : List Addr :=
     (List.replicate (a.x 2).toNat (elements (a.pc + 36) 4 102)).flatten ++
     elements (a.pc + 444) 4 4
 
-/-- Public data addresses in Sail order: the frame, digest and table loads,
+/-- Public data addresses in ArmPilot order: the frame, digest and table loads,
 every byte of the input, the digest stores and the frame reload. -/
 def addresses (a : Machine) (table : Addr) : List Addr :=
   let h := elements (a.x 0) 4 5

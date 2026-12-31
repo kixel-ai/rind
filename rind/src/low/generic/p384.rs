@@ -326,7 +326,7 @@ fn fs_pow(x: &Fs, e: &[u64; 6]) -> Fs {
     let mut acc = one;
     for i in (0..6).rev() {
         let word = e[i];
-        // Not `step_by(4).rev()`, which armv7 steps with an `ands` that keeps
+        // Not `step_by(4).rev()`, which 32-bit ARM steps with an `ands` that keeps
         // the reduction's secret carry: see UPSTREAM.md, "Memcheck blames a
         // public flag on a secret carry".
         for nibble in (0..16).rev() {
@@ -410,7 +410,7 @@ fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], u8) {
 fn nonzero(x: &Fe) -> u8 {
     let mut any = 0;
     fp::fiat_p384_nonzero(&mut any, &x.0);
-    opaque(((any | opaque(any.wrapping_neg())) >> (Limb::BITS - 1)) as u8)
+    opaque(((any | opaque(Limb::wrapping_sub(0, any))) >> (Limb::BITS - 1)) as u8)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -422,7 +422,7 @@ fn select(flag: u8, if_zero: &Fe, if_nonzero: &Fe) -> Fe {
 
 /// All ones if `x` is nonzero, else zero.
 fn mask_nonzero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63).wrapping_neg())
+    opaque(0u64.wrapping_sub((x | opaque(0u64.wrapping_sub(x))) >> 63))
 }
 
 fn coords(p: &[u64; 18]) -> [Fe; 3] {
@@ -721,7 +721,7 @@ mod tests {
         #[test]
         fn point_select(table in prop::collection::vec(any::<u64>(), 288), index: u8) {
             let index = index % 20;
-            // Only armv7 selects Jacobian points, so check against the table.
+            // Only the portable backend selects Jacobian points, so check against the table.
             let mut ours = [0; 18];
             bignum_jac_point_select_p384(&mut ours, &table, into_secret(index));
             let theirs = match index {

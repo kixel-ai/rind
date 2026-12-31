@@ -234,7 +234,12 @@ impl SqueezingSponge4xShake128 {
         }
 
         let s = self.states;
-        [s[0], s[1], s[2], s[3]].map(SqueezingSponge::new)
+        [
+            SqueezingSponge::new(s[0]),
+            SqueezingSponge::new(s[1]),
+            SqueezingSponge::new(s[2]),
+            SqueezingSponge::new(s[3]),
+        ]
     }
 }
 
@@ -242,9 +247,8 @@ impl SqueezingSponge4xShake128 {
 /// sponges, which then owe a Keccak-f as a `SqueezingSponge` expects.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
-    clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "block < 3 and j < 8, so start + SHAKE_128_R_BYTES <= 3 * SHAKE_128_R_BYTES, and byte 34 is inside each 40-byte input"
+    reason = "j < 8 and byte 34 is inside each 40-byte input"
 )]
 pub(crate) fn shake128_8x_squeeze(
     inputs: &[[u8; 40]; 8],
@@ -255,13 +259,9 @@ pub(crate) fn shake128_8x_squeeze(
         debug_assert!(inputs[j][34] == SHAKE_PAD_BYTE);
         states[j] = padded_block::<SHAKE_128_R_BYTES>(&inputs[j]);
     }
-    for block in 0..3 {
-        sha3_keccak_nof8_f1600(&mut states, 8, &RC);
-        for j in 0..8 {
-            let start = block * SHAKE_128_R_BYTES;
-            store_bytes(&states[j], &mut output[j][start..start + SHAKE_128_R_BYTES]);
-        }
-    }
+    let mut batch = Shake8x::<SHAKE_128_R_BYTES>::from_states(states, 8);
+    batch.squeeze(output);
+    let states = batch.states.separate();
     [
         SqueezingSponge::new(states[0]),
         SqueezingSponge::new(states[1]),
@@ -303,7 +303,11 @@ pub(crate) fn shake128_keygen_row_noise(
         store_bytes(&states[3], &mut samples[nonce]);
     }
     keygen_row_block(&mut states, 2, output);
-    [states[0], states[1], states[2]].map(SqueezingSponge::new)
+    [
+        SqueezingSponge::new(states[0]),
+        SqueezingSponge::new(states[1]),
+        SqueezingSponge::new(states[2]),
+    ]
 }
 
 /// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
@@ -332,7 +336,11 @@ pub(crate) fn shake128_keygen_row_hash(
             hash.sponge.s = states[3];
         }
     }
-    [states[0], states[1], states[2]].map(SqueezingSponge::new)
+    [
+        SqueezingSponge::new(states[0]),
+        SqueezingSponge::new(states[1]),
+        SqueezingSponge::new(states[2]),
+    ]
 }
 
 /// The three SHAKE128 sponges of a matrix row, absorbed and owing a
@@ -370,10 +378,54 @@ fn keygen_row_block(
     }
 }
 
+/// Keep the layout the permutation accepts. The four-way AVX2 and
+/// AArch64 calls take separate states and transpose inside the routine.
+enum States8 {
+    Separate([[u64; 25]; 8]),
+    #[cfg(rind_backend = "x86_64")]
+    Interleaved(crate::low::Interleaved),
+}
+
+impl States8 {
+    fn new(states: [[u64; 25]; 8], _lanes: usize) -> Self {
+        #[cfg(rind_backend = "x86_64")]
+        if let Some(v) = crate::low::Interleaved::new(&states, _lanes) {
+            return Self::Interleaved(v);
+        }
+        Self::Separate(states)
+    }
+
+    fn permute(&mut self, lanes: usize) {
+        match self {
+            Self::Separate(states) => sha3_keccak_nof8_f1600(states, lanes, &RC),
+            #[cfg(rind_backend = "x86_64")]
+            Self::Interleaved(v) => v.permute(),
+        }
+    }
+
+    #[inline(always)]
+    #[expect(clippy::indexing_slicing, reason = "j < lanes <= 8")]
+    fn store(&self, j: usize, block: &mut [u8]) {
+        match self {
+            Self::Separate(states) => store_bytes(&states[j], block),
+            #[cfg(rind_backend = "x86_64")]
+            Self::Interleaved(v) => v.store(j, block),
+        }
+    }
+
+    #[cfg(rind_backend = "x86_64")]
+    fn separate(self) -> [[u64; 25]; 8] {
+        match self {
+            Self::Separate(states) => states,
+            Self::Interleaved(v) => v.separate(),
+        }
+    }
+}
+
 /// Up to eight SHAKE instances with rate `R`, each over an input shorter
 /// than one block, squeezed in step so their permutations run together.
 pub(crate) struct Shake8x<const R: usize> {
-    states: [[u64; 25]; 8],
+    states: States8,
     /// How many of `states` are in use, from one to eight.
     lanes: usize,
 }
@@ -407,7 +459,14 @@ impl<const R: usize> Shake8x<R> {
             add_bytes(&mut states[j], 0, &inputs[j]);
             pad::<R, SHAKE_PAD_BYTE>(&mut states[j], LEN);
         }
-        Self { states, lanes }
+        Self::from_states(states, lanes)
+    }
+
+    fn from_states(states: [[u64; 25]; 8], lanes: usize) -> Self {
+        Self {
+            states: States8::new(states, lanes),
+            lanes,
+        }
     }
 
     /// Squeezes the next `N` bytes of each instance into its item of
@@ -428,9 +487,10 @@ impl<const R: usize> Shake8x<R> {
         for block in 0..N / R {
             // The lanes not in use hold stale states, whose outputs are
             // never written.
-            sha3_keccak_nof8_f1600(&mut self.states, self.lanes, &RC);
+            self.states.permute(self.lanes);
             for j in 0..self.lanes {
-                store_bytes(&self.states[j], &mut outputs[j][block * R..(block + 1) * R]);
+                self.states
+                    .store(j, &mut outputs[j][block * R..(block + 1) * R]);
             }
         }
     }
@@ -742,10 +802,12 @@ mod tests {
                 .map(|n| core::array::from_fn(|i| (i * 7 + n * 31) as u8))
                 .collect();
             let mut x8 = Shake256x8::new(&inputs);
-            let mut first = [[0u8; SHAKE_256_R_BYTES * 2]; 8];
+            let mut first = [[0xa5; SHAKE_256_R_BYTES * 2]; 8];
             x8.squeeze(&mut first);
-            let mut second = [[0u8; SHAKE_256_R_BYTES]; 8];
+            let mut second = [[0x5a; SHAKE_256_R_BYTES]; 8];
             x8.squeeze(&mut second);
+            assert!(first[lanes..].as_flattened().iter().all(|&b| b == 0xa5));
+            assert!(second[lanes..].as_flattened().iter().all(|&b| b == 0x5a));
             for (n, input) in inputs.iter().enumerate() {
                 let mut single = [0u8; SHAKE_256_R_BYTES * 3];
                 shake::<SHAKE_256_R_BYTES>(input).read(&mut single);
@@ -764,8 +826,9 @@ mod tests {
             let inputs: Vec<[u8; 34]> = (0..lanes)
                 .map(|n| core::array::from_fn(|i| (i * 3 + n * 17) as u8))
                 .collect();
-            let mut out = [[0u8; SHAKE_128_R_BYTES * 5]; 8];
+            let mut out = [[0xa5; SHAKE_128_R_BYTES * 5]; 8];
             Shake128x8::new(&inputs).squeeze(&mut out);
+            assert!(out[lanes..].as_flattened().iter().all(|&b| b == 0xa5));
             for (n, input) in inputs.iter().enumerate() {
                 let mut single = [0u8; SHAKE_128_R_BYTES * 5];
                 shake::<SHAKE_128_R_BYTES>(input).read(&mut single);

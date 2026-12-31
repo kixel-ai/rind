@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Lake's hard-link restore and Lean's actual import on a disposable cache."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -8,25 +9,32 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
+
+from prove_lib import lake
 
 wrapper = Path(__file__).resolve().with_name("lean_cache.py")
 with tempfile.TemporaryDirectory() as directory:
-    root = Path(directory)
+    root = Path(directory) / "proofs"
+    root.mkdir()
     cache = root / "cache"
     env = dict(os.environ, LAKE_CACHE_DIR=str(cache), ELAN_TOOLCHAIN=(wrapper.parents[1] / "proofs/lean-toolchain").read_text().strip())
     env.pop("RIND_PROVE_BUILD_THREADS", None)
+    env.pop("SLEAN_PACK", None)
     (root / "lakefile.toml").write_text("""
 name = "rind"
 enableArtifactCache = true
 restoreAllArtifacts = true
 [[require]]
 name = "dep"
-path = "local-dep"
+path = ".lake/packages/dep"
 [[lean_lib]]
 name = "Rind"
 """)
-    dep = root / "local-dep"
-    dep.mkdir()
+    # Like Mathlib, this lies in the package tree whose declarations
+    # replay imports without checking.
+    dep = root / ".lake/packages/dep"
+    dep.mkdir(parents=True)
     (dep / "lakefile.toml").write_text('name = "dep"\n[[lean_lib]]\nname = "Dep"\n')
     (dep / "Dep.lean").write_text("""module
 public import Lean
@@ -113,3 +121,136 @@ public abbrev value := 42
     result = run(sys.executable, wrapper, *args)
     assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
     assert dep_link.stat().st_size and not obj.stat().st_size
+
+    # Give one module deliberately different proof and checker builds.
+    # Stock must run the checker with 42, but replay the unpermitted axiom.
+    stale = root / "vjeux--slean---v4.36.0-slean.0.0.0"
+    stale.mkdir()
+    os.utime(stale, (0, 0))
+    (root / "Rind/Warm.lean").write_text("""module
+public import Dep
+run_cmd do
+  for flag in ["SLEAN_PACK", "SLEAN_CDN"] do
+    unless (← IO.getEnv flag) == some "0" do
+      throwError "unexpected slean environment"
+public abbrev warm := value + 1
+public axiom unchecked : False
+""")
+    proof = root / ".lake/slean/.lake/build/lib/lean"
+    original = dep_link.read_bytes(), (lib / "Warm.olean").read_bytes()
+    dep_link.unlink()
+    dep_link.hardlink_to(obj)
+    result = run(sys.executable, wrapper, "proofs", "Dep", "--", "Rind.Warm")
+    assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
+    assert dep_link.stat().st_size and not obj.stat().st_size
+    # An interrupted stock restore can leave only the executable imports
+    # empty. Recover both parts in one pass, before slean reads them.
+    ir = [dep_lib / "Dep.ir", dep_lib / "Dep.ir.sig"]
+    for part in ir:
+        part.unlink()
+        part.touch()
+    result = run(sys.executable, wrapper, "proofs", "Dep", "--", "Rind.Warm")
+    assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
+    assert all(part.stat().st_size for part in ir)
+    assert all(data["outputs"][key] in result.stderr for key in ("r", "rs")), result
+    assert not stale.exists() and (proof / "Rind/Warm.olean").is_file()
+    assert original == (dep_link.read_bytes(), (lib / "Warm.olean").read_bytes())
+    assert warm.samefile(lib / "Warm.olean")
+    assert not (proof / "Dep.olean").exists()
+    check.write_text('import Rind.Warm\ndef main : IO Unit := IO.println warm\n')
+    with contextlib.chdir(directory):
+        assert lake.lean(["--run", check], env=env, capture=True) == "42"
+
+    (root / "allowed").write_text("")
+    replay = (sys.executable, wrapper, "proof-env", "lean", "--run", wrapper.with_name("kernel-replay.lean"),
+              "--allowed-axioms=allowed", "Rind.Warm")
+    result = run(*replay)
+    assert result.returncode and "unpermitted axiom unchecked" in result.stderr, result
+
+    # A dependency missing from stock must fail closed even if a valid copy
+    # appears next to slean's proofs.
+    for part in dep_lib.glob("Dep.olean*"):
+        part.rename(proof / part.name)
+    result = run(*replay)
+    assert result.returncode and "unknown module prefix 'Dep'" in result.stderr, result
+
+    # The same checkout can now use Warm as a checker import. Even with
+    # the stale proof from above, both the dependent proof and its replay
+    # must read the stock definition. A #guard also has to run on stock.
+    (root / "Rind/Warm.lean").write_text("module\npublic abbrev warm := 42\n")
+    marker = root / "example-proof-marker"
+    (root / "Rind/Guard.lean").write_text("""module
+import Lean
+run_cmd do
+  if (← IO.getEnv "SLEAN_PACK") == some "0" then throwError "guard built with slean"
+#guard 40 + 2 == 42
+""")
+    (root / "Rind/Proof.lean").write_text(f"""module
+import Lean
+import Rind.Warm
+import Rind.Guard
+example : warm = 42 := by
+  run_tac do
+    let value := (← IO.getEnv "SLEAN_PACK").getD "stock"
+    IO.FS.writeFile "{marker}" value
+  rfl
+""")
+    with contextlib.chdir(directory), patch.dict(os.environ, env):
+        closure = lake.build_proofs(["Rind.Proof"], [check])
+    view = root / ".lake/replay/lib/lean/Rind"
+    assert (view / "Warm.olean").samefile(lib / "Warm.olean")
+    assert (view / "Guard.olean").samefile(lib / "Guard.olean")
+    # An example leaves no declaration for replay. Its source is elaborated by
+    # slean for the proof artifact and then by stock Lean for the audit.
+    assert (view / "Proof.olean").samefile(proof / "Rind/Proof.olean")
+    assert not (view / "Proof.ir").exists()
+    assert marker.read_text() == "stock"
+    assert not (proof / "Rind/Guard.olean").exists()
+    run(*replay[:-1], *closure, check=True)
+
+    # Model a boundary check that slean accepts but stock refuses. The
+    # command leaves no declaration for kernel replay to reject.
+    (root / "Rind/CallBoundary.lean").write_text("""module
+public meta import Lean
+open Lean Elab Command
+elab "#check_spec_boundary" : command => do
+  if (← IO.getEnv "SLEAN_PACK") != some "0" then throwError "stock rejected boundary"
+""")
+    (root / "Rind/Boundary.lean").write_text("""module
+import Rind.CallBoundary
+import Rind.Proof
+#check_spec_boundary
+""")
+    result = subprocess.run([sys.executable, "-c", "from prove_lib import lake; lake.build_proofs(['Rind.Boundary'])"],
+                            cwd=directory, env=dict(env, PYTHONPATH=str(wrapper.parent)), capture_output=True, text=True)
+    assert result.returncode and "stock rejected boundary" in result.stdout + result.stderr, result
+    assert (view / "CallBoundary.ir").samefile(lib / "CallBoundary.ir")
+    assert not (view / "Proof.ir").exists()
+
+    # Standalone VG shares a build tree with its parent. Exercise the proof
+    # driver's routing and check the record named by the recovery diagnostic.
+    vg = root / "verified-garbage"
+    vg.mkdir(parents=True)
+    shutil.copy(wrapper.parents[1] / "proofs/verified-garbage/lakefile.toml", vg)
+    (vg / "RindIsa").mkdir()
+    (vg / "RindIsa/Fixture.lean").write_text("module\npublic abbrev fixture := 17\n")
+    (vg / "Check.lean").write_text("import RindIsa.Fixture\nexample : fixture = 17 := rfl\n")
+    with contextlib.chdir(directory):
+        lake.build(["+RindIsa.Fixture"], cwd=lake.VG, env=env)
+        lib = vg / ".lake/build/lib/lean/RindIsa"
+        data = json.loads((lib / "Fixture.trace").read_text())
+        obj = cache / "artifacts" / data["outputs"]["o"][0]
+        record = cache / "outputs/verified-garbage" / (data["depHash"] + ".json")
+        original = record.read_bytes()
+        shutil.rmtree(vg / ".lake/build")
+        obj.chmod(0o600)
+        obj.write_bytes(b"")
+        lake.build(["+RindIsa.Fixture"], cwd=lake.VG, env=env)
+        link = lib / "Fixture.olean"
+        assert obj.samefile(link)
+        with tempfile.TemporaryFile() as errors:
+            lake.lean(["Check.lean"], cwd=lake.VG, env=env, stderr=errors)
+            errors.seek(0)
+            log = errors.read().decode()
+        assert str(record) in log and str(obj) in log and log.count("retrying") == 1, log
+        assert link.stat().st_size and not obj.stat().st_size and record.read_bytes() == original

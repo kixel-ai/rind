@@ -7,41 +7,40 @@ use aes_gcm::aead::{AeadInOut, KeyInit};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::aead::{Key, Nonce, Sealer};
 
+use crate::aead::aad_parts;
+
 pub(super) fn check(input: Input) {
-    let (ours, theirs, independent): (_, _, Independent) = match input.algorithm {
-        Algorithm::Aes128Gcm => (
-            &rind::aead::AES_128_GCM,
+    match input.algorithm {
+        Algorithm::Aes128Gcm => sealer::<rind::aead::Aes128Gcm>(
             &aws_lc_rs::aead::AES_128_GCM,
             rustcrypto::<aes_gcm::AesGcm<::aes::Aes128, U12>>,
+            input,
         ),
-        Algorithm::Aes192Gcm => (
-            &rind::aead::AES_192_GCM,
+        Algorithm::Aes192Gcm => sealer::<rind::aead::Aes192Gcm>(
             &aws_lc_rs::aead::AES_192_GCM,
             rustcrypto::<aes_gcm::AesGcm<::aes::Aes192, U12>>,
+            input,
         ),
-        Algorithm::Aes256Gcm => (
-            &rind::aead::AES_256_GCM,
+        Algorithm::Aes256Gcm => sealer::<rind::aead::Aes256Gcm>(
             &aws_lc_rs::aead::AES_256_GCM,
             rustcrypto::<aes_gcm::AesGcm<::aes::Aes256, U12>>,
+            input,
         ),
-        Algorithm::ChaCha20Poly1305 => (
-            &rind::aead::CHACHA20_POLY1305,
+        Algorithm::ChaCha20Poly1305 => sealer::<rind::aead::ChaCha20Poly1305>(
             &aws_lc_rs::aead::CHACHA20_POLY1305,
             rustcrypto::<chacha20poly1305::ChaCha20Poly1305>,
+            input,
         ),
-    };
-    let key = &input.key[..ours.key_len()];
-    let nonce = || Nonce::assume_unique_for_key(input.nonce);
-    let plain = input.pieces.concat();
-
-    let ours = Key::new(ours, key).unwrap();
-    let mut sealer = Sealer::new(&ours, nonce(), &input.aad).unwrap();
-    let mut sealed = Vec::new();
-    for mut piece in input.pieces {
-        sealer.update(&mut piece).unwrap();
-        sealed.extend(piece);
     }
-    sealed.extend(sealer.finish().as_ref());
+}
+
+fn sealer<A: rind::aead::Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+    theirs: &'static aws_lc_rs::aead::Algorithm,
+    independent: Independent,
+    input: Input,
+) {
+    let key = &input.key[..A::KEY_LEN];
+    let plain = input.pieces.concat();
 
     let mut theirs_sealed = plain.clone();
     aws_lc_rs::aead::LessSafeKey::new(aws_lc_rs::aead::UnboundKey::new(theirs, key).unwrap())
@@ -51,13 +50,28 @@ pub(super) fn check(input: Input) {
             &mut theirs_sealed,
         )
         .unwrap();
-    assert_eq!(sealed, theirs_sealed);
-    assert_eq!(sealed, independent(key, &input.nonce, &input.aad, &plain));
+    assert_eq!(
+        theirs_sealed,
+        independent(key, &input.nonce, &input.aad, &plain)
+    );
 
-    let opened = ours
-        .open_in_place(nonce(), &input.aad, &mut sealed)
-        .unwrap();
-    assert_eq!(opened, plain);
+    let ours = Key::<A>::new(&key.try_into().ok().unwrap());
+    for parts in aad_parts(&input.aad, input.nonce[0]) {
+        let nonce = Nonce::assume_unique_for_key(input.nonce);
+        let mut sealer = Sealer::new(&ours, nonce, &parts).unwrap();
+        let mut sealed = Vec::new();
+        for mut piece in input.pieces.clone() {
+            sealer.update(&mut piece).unwrap();
+            sealed.extend(piece);
+        }
+        sealed.extend(sealer.finish().as_ref());
+        assert_eq!(sealed, theirs_sealed);
+
+        let opened = ours
+            .open_in_place(&input.nonce, &parts, &mut sealed)
+            .unwrap();
+        assert_eq!(opened, plain);
+    }
 }
 
 /// RustCrypto's one-shot seal: the ciphertext, then the tag.

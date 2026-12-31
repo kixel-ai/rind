@@ -13,7 +13,7 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
-/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
+/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesBlocks`
 restates its HOL Light theorem. -/
 opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
@@ -33,12 +33,9 @@ def vgSchedule : low.x86_64.aes.HwKey → List (BitVec 128)
   | .Aes192 k => k.round_keys.val.map decodeKeyBlock
   | .Aes256 k => k.round_keys.val.map decodeKeyBlock
 
-opaque low.x86_64.aes_ctr.vgRun
-  : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+/-- VG's VAES CTR on one run of blocks, from a local copy of the counter block. -/
+opaque low.x86_64.aes_ctr.vg_ctr128
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForAes → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
-
-/-- The quoted schedule selection in VgAesCtr. The counter is a local copy. -/
-def low.x86_64.aes_ctr.vg_ctr128 (k : low.x86_64.aes.HwKey) :=
-  low.x86_64.aes_ctr.vgRun (vgSchedule k) (vgCtrRounds k)
 
 end rind.x86_64

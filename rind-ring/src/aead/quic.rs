@@ -2,6 +2,9 @@
 
 use core::fmt;
 
+use rind::aead::Algorithm as _;
+use rind::aead::quic::HeaderProtectionKey as RindKey;
+
 use crate::{error, hkdf};
 
 /// A header-protection sample.
@@ -11,11 +14,10 @@ const SAMPLE_LEN: usize = rind::aead::quic::SAMPLE_LEN;
 
 /// A header-protection cipher, chosen by one of this module's statics.
 pub struct Algorithm {
-    rind: &'static rind::aead::quic::Algorithm,
     id: AlgorithmId,
 }
 
-#[allow(non_camel_case_types)]
+#[expect(non_camel_case_types, reason = "named as ring names its algorithms")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AlgorithmId {
     AES_128,
@@ -23,10 +25,20 @@ enum AlgorithmId {
     CHACHA20,
 }
 
+impl AlgorithmId {
+    fn key_len(self) -> usize {
+        match self {
+            Self::AES_128 => rind::aead::Aes128Gcm::KEY_LEN,
+            Self::AES_256 => rind::aead::Aes256Gcm::KEY_LEN,
+            Self::CHACHA20 => rind::aead::ChaCha20Poly1305::KEY_LEN,
+        }
+    }
+}
+
 impl Algorithm {
     /// The length of a key, in bytes.
     pub fn key_len(&self) -> usize {
-        self.rind.key_len()
+        self.id.key_len()
     }
 
     /// The length of a sample, in bytes.
@@ -58,25 +70,49 @@ impl hkdf::KeyType for &'static Algorithm {
 
 /// AES-128 header protection.
 pub static AES_128: Algorithm = Algorithm {
-    rind: &rind::aead::quic::AES_128,
     id: AlgorithmId::AES_128,
 };
 
 /// AES-256 header protection.
 pub static AES_256: Algorithm = Algorithm {
-    rind: &rind::aead::quic::AES_256,
     id: AlgorithmId::AES_256,
 };
 
 /// ChaCha20 header protection.
 pub static CHACHA20: Algorithm = Algorithm {
-    rind: &rind::aead::quic::CHACHA20,
     id: AlgorithmId::CHACHA20,
 };
 
+/// An expanded key of the algorithm picked at runtime; each kind wipes itself on
+/// drop.
+enum Key {
+    Aes128Gcm(RindKey<rind::aead::Aes128Gcm>),
+    Aes256Gcm(RindKey<rind::aead::Aes256Gcm>),
+    ChaCha20Poly1305(RindKey<rind::aead::ChaCha20Poly1305>),
+}
+
+impl Key {
+    /// Expands `key`, failing unless it is `algorithm`'s key length.
+    fn new(algorithm: AlgorithmId, key: &[u8]) -> Result<Self, error::Unspecified> {
+        Ok(match algorithm {
+            AlgorithmId::AES_128 => Self::Aes128Gcm(RindKey::new(key.try_into()?)),
+            AlgorithmId::AES_256 => Self::Aes256Gcm(RindKey::new(key.try_into()?)),
+            AlgorithmId::CHACHA20 => Self::ChaCha20Poly1305(RindKey::new(key.try_into()?)),
+        })
+    }
+
+    fn mask(&self, sample: &Sample) -> [u8; 5] {
+        match self {
+            Self::Aes128Gcm(key) => key.mask(sample),
+            Self::Aes256Gcm(key) => key.mask(sample),
+            Self::ChaCha20Poly1305(key) => key.mask(sample),
+        }
+    }
+}
+
 /// A header-protection key; wiped on drop.
 pub struct HeaderProtectionKey {
-    key: rind::aead::quic::HeaderProtectionKey,
+    key: Key,
     algorithm: &'static Algorithm,
 }
 
@@ -87,8 +123,7 @@ impl HeaderProtectionKey {
         key_bytes: &[u8],
     ) -> Result<Self, error::Unspecified> {
         Ok(Self {
-            key: rind::aead::quic::HeaderProtectionKey::new(algorithm.rind, key_bytes)
-                .map_err(|_| error::Unspecified)?,
+            key: Key::new(algorithm.id, key_bytes)?,
             algorithm,
         })
     }
@@ -108,7 +143,9 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for HeaderProtectionKey {
     fn from(okm: hkdf::Okm<'_, &'static Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; 32];
-        let key = &mut key[..algorithm.key_len()];
+        let key = key
+            .get_mut(..algorithm.key_len())
+            .expect("every key_len is at most 32");
         okm.fill_exact(key);
         Self::new(algorithm, key).expect("key_len bytes are a valid key")
     }

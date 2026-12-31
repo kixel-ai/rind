@@ -1,0 +1,194 @@
+# aws-lc-rs: a ✓ for SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof
+# of sha512_block_data_order_hw asserts the digest in registers at its loop's
+# exit, and the store to the state is outside it, so the SAW proof of the C
+# around it rests on an unproven result, a ◐. Its X25519 and Ed25519 call the
+# same s2n-bignum routines from unverified C, which clamps the scalar, refuses
+# X25519's all-zero secret, and composes Ed25519's SHA-512, a ◐ too.
+[[verified]]
+_order = 150000
+library = "aws-lc-rs"
+operations = ["sha512/*"]
+arch = "x86_64"
+cpu = ["intel", "avx", "ssse3"]
+proof = "aws-lc-verification's SAW proof of SHA-512 through EVP_Digest, padding included, over sha512_block_data_order_avx, which aws-lc runs only on Intel; of aws-lc c21d40da, whose SHA-512 code 5.12.0 keeps"
+link = "https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw"
+
+[[verified]]
+_order = 151000
+library = "aws-lc-rs"
+operations = ["sha512/*"]
+arch = "aarch64"
+cpu = ["sha3"]
+status = "partial"
+note = "NSym's proof of sha512_block_data_order_hw ends with the digest in registers at its loop's exit, so the store to the state, on which the SAW proof of the C rests, has no proof"
+proof = "aws-lc-verification's SAW proof of SHA-512 through EVP_Digest, padding included, over sha512_block_data_order_hw, which aws-lc runs with the SHA-512 instructions, and NSym's proof of that routine up to its loop's exit; of aws-lc c21d40da"
+link = "https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_armv8_unbounded.ml#L138"
+
+[[verified]]
+_order = 152000
+library = "aws-lc-rs"
+operations = ["x25519-ecdh", "ed25519-sign", "ed25519-verify"]
+arch = "x86_64"
+status = "partial"
+note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
+proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml"
+
+[[verified]]
+_order = 153000
+library = "aws-lc-rs"
+operations = ["x25519-ecdh", "ed25519-sign", "ed25519-verify"]
+arch = "aarch64"
+status = "partial"
+note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
+proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519_byte.ml"
+
+# graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
+# routines under unverified Rust.
+[[verified]]
+_order = 169000
+library = "graviola"
+operations = ["x25519-ecdh", "ed25519-sign", "ed25519-verify"]
+arch = "x86_64"
+status = "partial"
+note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
+proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml"
+
+[[verified]]
+_order = 170000
+library = "graviola"
+operations = ["x25519-ecdh", "ed25519-sign", "ed25519-verify"]
+arch = "aarch64"
+status = "partial"
+note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
+proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
+link = "https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519.ml"
+
+# libcrux: portable Rust that KaRaMeL generates from HACL*, with no CPU
+# dispatch. libcrux records no HACL* revision, so these link to HACL*'s main
+# branch as of 2026-11-03. Its XChaCha20 construction is unverified Rust and
+# its AES is pre-verification.
+#
+# libcrux's ML-KEM rows take no mark. libcrux-ml-kem 0.0.11 (cryspen/libcrux
+# 42d68bd4) runs its AVX2 code on every timed x86_64 host and its NEON code on
+# aarch64, which its build enables whatever the crate's features. At that
+# commit, hax admits the whole IND-CPA layer and sampling (the Makefile's
+# ADMIT_MODULES) and every NEON module, lax-checks the matrix code, the NTT's
+# upper layers, and most AVX2 vector operations, and proves decapsulation and
+# the top-level API panic-free only, so no proof covers a whole routine on
+# the code that runs, only arithmetic pieces of the portable and AVX2 layers.
+[[verified]]
+_order = 171000
+library = "libcrux"
+operations = ["sha256/*", "sha512/*"]
+proof = "HACL*'s F* proof of Hacl.Streaming.SHA2's hash_256 and hash_512, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/streaming/Hacl.Streaming.SHA2.fst"
+
+[[verified]]
+_order = 172000
+library = "libcrux"
+operations = ["hmac-sha256/64B", "hmac-sha256/1350B"]
+proof = "HACL*'s F* proof of Hacl.HMAC's compute_sha2_256, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst"
+
+[[verified]]
+_order = 173000
+library = "libcrux"
+operations = ["hkdf-sha256/*"]
+proof = "HACL*'s F* proof of Hacl.HKDF's extract_sha2_256 and expand_sha2_256, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst"
+
+[[verified]]
+_order = 174000
+library = "libcrux"
+operations = ["chacha20poly1305/*"]
+proof = "HACL*'s F* proof of Hacl.Chacha20Poly1305_32, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst"
+
+[[verified]]
+_order = 175000
+library = "libcrux"
+operations = ["xchacha20poly1305/*"]
+status = "partial"
+note = "libcrux derives XChaCha20's subkey and nonce in unverified Rust before calling HACL*'s ChaCha20-Poly1305"
+proof = "HACL*'s F* proof of Hacl.Chacha20Poly1305_32, which libcrux's XChaCha20-Poly1305 calls, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst"
+
+[[verified]]
+_order = 176000
+library = "libcrux"
+operations = ["x25519-ecdh"]
+proof = "HACL*'s F* proof of Hacl.Curve25519_51's secret_to_public and ecdh, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/curve25519/Hacl.Curve25519_51.fst"
+
+[[verified]]
+_order = 177000
+library = "libcrux"
+operations = ["ed25519-sign", "ed25519-verify"]
+proof = "HACL*'s F* proof of Hacl.Ed25519's sign and verify, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst"
+
+[[verified]]
+_order = 178000
+library = "libcrux"
+operations = ["p256-ecdh", "p256-ecdsa-sign", "p256-ecdsa-verify"]
+proof = "HACL*'s F* proof of Hacl.P256's dh_initiator, dh_responder, ecdsa_sign_p256_sha2, and ecdsa_verif_p256_sha2, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst"
+
+[[verified]]
+_order = 179000
+library = "libcrux"
+operations = ["rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify"]
+proof = "HACL*'s F* proof of Hacl.RSAPSS's rsapss_skey_sign and rsapss_pkey_verify, signing without the CRT, compiled to Rust by an unverified step"
+link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst"
+
+# verified-garbage: the recorded benchmarks timed pyca/verified-garbage at 0aa40d6c,
+# the revision benchmarks/data records, whose README marks each of these
+# algorithms verified on x86-64 and ARM64 for every CPU tier it dispatches.
+[[verified]]
+_order = 180000
+library = "verified-garbage"
+operations = ["sha256/*", "sha512/*", "sha3-256/*", "sha3-512/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*", "chacha20poly1305/*", "quic-header-protection/*", "x25519-ecdh", "ed25519-sign", "ed25519-verify", "p256-ecdh", "p256-ecdsa-sign", "p256-ecdsa-verify", "p384-ecdh", "p384-ecdsa-sign", "p384-ecdsa-verify", "p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "rsa2048-pkcs1-sha256-sign", "rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mldsa65-keygen", "mldsa65-sign", "mldsa65-verify"]
+arch = "x86_64"
+status = "partial"
+revision = "0aa40d6c"
+note = "verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof"
+proof = "pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
+
+[[verified]]
+_order = 181000
+library = "verified-garbage"
+operations = ["sha256/*", "sha512/*", "sha3-256/*", "sha3-512/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*", "chacha20poly1305/*", "quic-header-protection/*", "x25519-ecdh", "ed25519-sign", "ed25519-verify", "p256-ecdh", "p256-ecdsa-sign", "p256-ecdsa-verify", "p384-ecdh", "p384-ecdsa-sign", "p384-ecdsa-verify", "p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "rsa2048-pkcs1-sha256-sign", "rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mldsa65-keygen", "mldsa65-sign", "mldsa65-verify"]
+arch = "aarch64"
+status = "partial"
+revision = "0aa40d6c"
+note = "verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof"
+proof = "pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
+
+# The recorded rows used rind-bench's RFC 5869 loop. Current benches call
+# verified-garbage's kdf::hkdf::Hkdf. Neither wrapper is covered here.
+[[verified]]
+_order = 182000
+library = "verified-garbage"
+operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "x86_64"
+status = "partial"
+revision = "0aa40d6c"
+note = "These HMAC proofs do not cover the Rust HKDF wrapper or HKDF-Expand's block chaining"
+proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
+
+[[verified]]
+_order = 183000
+library = "verified-garbage"
+operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
+arch = "aarch64"
+status = "partial"
+revision = "0aa40d6c"
+note = "These HMAC proofs do not cover the Rust HKDF wrapper or HKDF-Expand's block chaining"
+proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"

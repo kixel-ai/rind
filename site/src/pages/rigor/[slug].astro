@@ -1,0 +1,44 @@
+---
+import Base from "../../layouts/Base.astro";
+import { ledgerPages } from "../../lib/ledger";
+import { html, lex } from "../../lib/markdown";
+
+export function getStaticPaths() {
+	return ledgerPages
+		.filter((page) => page.path !== "/rigor/reviews")
+		.map((page) => ({ params: { slug: page.path.split("/").at(-1) }, props: { page } }));
+}
+
+const { page } = Astro.props;
+---
+
+<Base page={page} title={`rind · ${page.title}`}>
+	<main>
+		<nav aria-label="Proof documentation">
+			<a href="/rigor">Rigor</a>
+			{page.path !== "/rigor/ledger" && <a href="/rigor/ledger">TCB &amp; Axiom Ledger</a>}
+		</nav>
+		<article set:html={html(lex(page.markdown()))} />
+	</main>
+</Base>
+
+<style>
+	main { width: min(var(--page), 74rem); margin: auto; padding-block: 2rem 4rem; }
+	nav { display: flex; flex-wrap: wrap; gap: .75rem; font-size: .95rem; }
+	nav a + a::before { content: "/"; margin-right: .75rem; color: var(--muted); }
+	article { overflow-wrap: anywhere; line-height: 1.6; }
+	article :global(h1) { max-width: 26ch; margin: 1rem 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.05em; line-height: 1.08; }
+	article :global(h2) { border-top: 1px solid var(--border); margin: 2rem 0 1rem; padding-top: 1.5rem; font-size: 1.4rem; }
+	article :global(p), article :global(ul) { max-width: 76ch; }
+	article :global(h1 + p) { font-size: 1.15rem; color: var(--muted); }
+	article :global(li) { margin: .5rem 0; }
+	article :global(table) { width: 100%; border-collapse: collapse; font-size: .95rem; text-align: left; }
+	article :global(th), article :global(td) { padding: .8rem; vertical-align: top; border-bottom: 1px solid var(--border); }
+	article :global(th) { background: var(--surface); }
+	article :global(pre) { overflow-x: auto; padding: 1rem; background: var(--surface); border-radius: .5rem; }
+	article :global(pre code) { white-space: pre; }
+	@media (max-width: 44rem) {
+		article :global(table) { display: block; overflow-x: auto; }
+		article :global(th), article :global(td) { min-width: 9rem; }
+	}
+</style>

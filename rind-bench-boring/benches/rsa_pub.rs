@@ -117,7 +117,7 @@ macro_rules! oaep {
                 assert_eq!(
                     rind::rsa::DecryptingKey::from_pkcs8(&rind::rsa::OAEP_SHA256, KEY)
                         .unwrap()
-                        .decrypt(&ct[..n], b"")
+                        .decrypt(&ct[..n], rind::rsa::OaepLabel::EMPTY)
                         .unwrap()
                         .as_ref(),
                     [0; 32]

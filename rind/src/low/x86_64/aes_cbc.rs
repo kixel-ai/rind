@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::aes::{AesDecKey, AesKey, HwDecKey, HwKey};
-use super::cpu::HaveVaesForAesCbc;
+use super::aes::{AesDecKey, AesKey, AesKey128, AesKey192, AesKey256, HwDecKey, HwKey};
+use super::cpu::HaveVaesForAes;
 use super::curve25519_ifma::Scratch;
 
 /// Encrypts whole blocks in place in CBC mode, the first chained from `iv`.
@@ -20,7 +20,7 @@ pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
         AesDecKey::Hw(key) => {
             if blocks.len() >= VAES_MIN_BLOCKS
-                && let Some(token) = HaveVaesForAesCbc::check()
+                && let Some(token) = HaveVaesForAes::check()
             {
                 return vaes_decrypt(key, token, iv, blocks);
             }
@@ -88,23 +88,79 @@ unsafe fn hw_decrypt_unchecked(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8;
 
 /// Decrypts whole blocks in place in CBC mode with rind's VAES routine, on
 /// the equivalent inverse cipher's schedule `key` holds.
-fn vaes_decrypt(key: &HwDecKey, _: HaveVaesForAesCbc, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-    let (schedule, rounds) = key.schedule();
+fn vaes_decrypt(key: &HwDecKey, token: HaveVaesForAes, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     // The routine leaves the next IV here; CBC callers here start afresh.
     let mut ivec = *iv;
+    match key {
+        HwDecKey::Aes128(k) => vaes_decrypt_128(k, token, &mut ivec, blocks),
+        HwDecKey::Aes192(k) => vaes_decrypt_192(k, token, &mut ivec, blocks),
+        HwDecKey::Aes256(k) => vaes_decrypt_256(k, token, &mut ivec, blocks),
+    }
+}
+
+#[inline(always)]
+fn vaes_decrypt_128(
+    key: &AesKey128,
+    _: HaveVaesForAes,
+    iv: &mut [u8; 16],
+    blocks: &mut [[u8; 16]],
+) {
     // Its contract, `aesDecryptInvContract`, is VG's signature, scratch
     // included, though it touches none.
     let mut scratch = Scratch::<272>::new();
-    // SAFETY: `schedule` is 240 readable bytes holding the equivalent
-    // inverse cipher's schedule for `rounds` rounds, 10, 12, or 14
-    // (`HwDecKey::schedule`); `ivec`, `blocks`, and `scratch` are distinct
-    // Rust objects of 16 bytes, `blocks.len()` blocks, and 2176 bytes. The
-    // token proves the CPU has AVX, AES-NI, AVX2, and VAES.
+    // SAFETY: `key` is 256 readable bytes holding the equivalent inverse
+    // cipher's 10-round schedule in its first 176; `iv`, `blocks`, and
+    // `scratch` are distinct Rust objects of 16 bytes, `blocks.len()` blocks,
+    // and 2176 bytes. The token proves AVX, AES-NI, AVX2, and VAES.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_cbc_decrypt_vaes(
-            schedule,
-            rounds,
-            &mut ivec,
+            core::ptr::from_ref(key).cast(),
+            10,
+            iv,
+            blocks.as_mut_ptr(),
+            blocks.len(),
+            scratch.as_mut_ptr(),
+        ))
+    }
+}
+
+#[inline(always)]
+fn vaes_decrypt_192(
+    key: &AesKey192,
+    _: HaveVaesForAes,
+    iv: &mut [u8; 16],
+    blocks: &mut [[u8; 16]],
+) {
+    let mut scratch = Scratch::<272>::new();
+    // SAFETY: as `vaes_decrypt_128`, for the 12-round schedule in the first
+    // 208 of `key`'s 256 readable bytes.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_cbc_decrypt_vaes(
+            core::ptr::from_ref(key).cast(),
+            12,
+            iv,
+            blocks.as_mut_ptr(),
+            blocks.len(),
+            scratch.as_mut_ptr(),
+        ))
+    }
+}
+
+#[inline(always)]
+fn vaes_decrypt_256(
+    key: &AesKey256,
+    _: HaveVaesForAes,
+    iv: &mut [u8; 16],
+    blocks: &mut [[u8; 16]],
+) {
+    let mut scratch = Scratch::<272>::new();
+    // SAFETY: as `vaes_decrypt_128`, for the 14-round schedule in the first
+    // 240 of `key`'s 256 readable bytes.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_cbc_decrypt_vaes(
+            core::ptr::from_ref(key).cast(),
+            14,
+            iv,
             blocks.as_mut_ptr(),
             blocks.len(),
             scratch.as_mut_ptr(),
@@ -221,7 +277,7 @@ mod tests {
                     let mut got = want.clone();
                     hw_decrypt(dec, &iv, &mut got);
                     assert_eq!(got, msg, "{what}, aws-lc decrypts");
-                    if let Some(token) = HaveVaesForAesCbc::check() {
+                    if let Some(token) = HaveVaesForAes::check() {
                         let mut got = want.clone();
                         vaes_decrypt(dec, token, &iv, &mut got);
                         assert_eq!(got, msg, "{what}, VAES decrypts");
@@ -240,7 +296,7 @@ mod tests {
         use crate::low::x86_64::adx_mux::tests::Rng;
         use crate::low::x86_64::ct_sde;
         let mut rng = Rng(ct_sde::seed());
-        let token = HaveVaesForAesCbc::check().expect("VAES");
+        let token = HaveVaesForAes::check().expect("VAES");
         let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
         for key_len in [16, 24, 32] {
             let key = bytes(key_len);

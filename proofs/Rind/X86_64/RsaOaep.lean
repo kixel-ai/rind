@@ -173,7 +173,8 @@ theorem ct_is_zero_spec (b : U8) : high.pkcs1.ct_is_zero b ⦃ r => r = m8 (b ==
 /-- `ct_mask` is all ones for 1 and zero for 0. -/
 theorem ct_mask_spec (b : U64) (hb : b.val = 0 ∨ b.val = 1) :
     high.pkcs1.ct_mask b ⦃ r => r = m8 (b.val == 1) ⦄ := by
-  unfold high.pkcs1.ct_mask core.num.U64.wrapping_neg
+  unfold high.pkcs1.ct_mask
+  simp only [lift, bind_ok, u64_zero_sub]
   simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32,
     lift, bind_ok, WP.spec_ok]
   rcases hb with hb | hb

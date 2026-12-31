@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Core
+public import Rind.Core.Basic
 public import Rind.Keccak
 @[expose] public section
 open Aeneas Aeneas.Std

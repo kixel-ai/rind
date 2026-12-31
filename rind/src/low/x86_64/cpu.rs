@@ -169,24 +169,7 @@ impl HaveAvx512ForAesGcm {
     pub(crate) fn is_zen5(self) -> bool {
         has(FAMILY_1AH)
     }
-
-    /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
-    /// token is for, whether or not it is faster there.
-    pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
-        const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
-        HaveAvx512ForVgAesGcm(())
-    }
 }
-
-/// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
-/// SSSE3, PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
-/// AES-NI, its `_FEATURES` for seal and open, of which its key preparation
-/// needs a subset.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForVgAesGcm(());
-
-const VG_AES_GCM: u32 =
-    SSSE3 | PCLMULQDQ | AVX | AVX2 | AVX512F | AVX512BW | VAES | VPCLMULQDQ | AES;
 
 /// Token type reflecting the check for CPU features needed for VAES-AES-GCM
 /// on 256-bit vectors.
@@ -213,24 +196,14 @@ impl HaveVaesAvx2ForAesGcm {
 }
 
 /// Proof that the CPU has AVX, SSSE3, AES-NI, AVX2, and VAES, which
-/// pyca/verified-garbage's AES-CTR on 256-bit vectors needs.
+/// pyca/verified-garbage's AES-CTR and rind's AES-CBC decryption, both on
+/// 256-bit vectors, need.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveVaesForVgAesCtr(());
+pub(crate) struct HaveVaesForAes(());
 
-impl HaveVaesForVgAesCtr {
+impl HaveVaesForAes {
     pub(crate) fn check() -> Option<Self> {
         has(AVX | SSSE3 | AES | AVX2 | VAES).then_some(Self(()))
-    }
-}
-
-/// Proof that the CPU has AVX, AES-NI, AVX2, and VAES, which rind's AES-CBC
-/// decryption on 256-bit vectors needs.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveVaesForAesCbc(());
-
-impl HaveVaesForAesCbc {
-    pub(crate) fn check() -> Option<Self> {
-        has(AVX | AES | AVX2 | VAES).then_some(Self(()))
     }
 }
 
@@ -271,8 +244,7 @@ std::thread_local! {
 #[cfg(test)]
 pub(crate) struct VgContracts {
     pub(crate) aes: HaveAesHardware,
-    pub(crate) aes_ctr: HaveVaesForVgAesCtr,
-    pub(crate) aes_gcm: HaveAvx512ForVgAesGcm,
+    pub(crate) aes_ctr: HaveVaesForAes,
     pub(crate) chacha20: HaveAvx512Vl,
 }
 
@@ -303,8 +275,7 @@ pub(crate) fn force_vg_contracts() -> VgContracts {
     FORCE_VG_CONTRACTS.set(true);
     VgContracts {
         aes: HaveAesHardware(()),
-        aes_ctr: HaveVaesForVgAesCtr(()),
-        aes_gcm: HaveAvx512ForVgAesGcm(()),
+        aes_ctr: HaveVaesForAes(()),
         chacha20: HaveAvx512Vl(()),
     }
 }
@@ -373,13 +344,13 @@ pub(crate) fn force_rsa_form512(form512: bool) {
     FORCE_RSA_FORM512.set(Some(form512));
 }
 
-/// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
-/// for AVX-512 IFMA run: AVX-512 F, VL, and IFMA, with AVX, AVX2, BMI1,
-/// BMI2, and ADX, the union of their `_FEATURES`.
+/// Proof that the CPU has what pyca/verified-garbage's X25519, Ed25519, and
+/// P-256 ECDSA verification for AVX-512 IFMA run: AVX-512 F, VL, and
+/// IFMA, with AVX, AVX2, BMI1, BMI2, and ADX, the union of their `_FEATURES`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForCurve25519(());
+pub(crate) struct HaveIfmaForCurves(());
 
-impl HaveIfmaForCurve25519 {
+impl HaveIfmaForCurves {
     pub(crate) fn check() -> Option<Self> {
         #[cfg(test)]
         if FORCE_VG_CONTRACTS.get() {
@@ -389,24 +360,8 @@ impl HaveIfmaForCurve25519 {
     }
 }
 
-/// Token type reflecting the check for CPU features needed for SHA1 using SHA-NI,
-/// and the SSSE3 and SSE4.1 its rounds also use
-///
-/// A value of this type is proof that the CPU dynamic feature check has happened.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSha1(());
-
-impl HaveSha1 {
-    pub(crate) fn check() -> Option<Self> {
-        match has(SHA | SSSE3 | SSE41) {
-            true => Some(Self(())),
-            false => None,
-        }
-    }
-}
-
-/// Token type reflecting the check for CPU features needed for SHA256 using SHA-NI,
-/// and the SSSE3 and SSE4.1 its rounds also use
+/// Token type reflecting the check for CPU features needed for SHA256 and SHA1
+/// using SHA-NI, and the SSSE3 and SSE4.1 their rounds also use
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
@@ -611,32 +566,19 @@ impl HaveAdxForVg {
     }
 }
 
-/// Proof that the CPU has what X25519 and Ed25519 verification run for AVX-IFMA,
-/// the VEX encoding of IFMA, which Arrow Lake, Lunar Lake, and Sierra Forest
-/// have without AVX-512: AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
-/// AVX-512 IFMA runs [`HaveIfmaForCurve25519`]'s routines instead.
+/// Proof that the CPU has what X25519 runs for AVX-IFMA, the VEX encoding of
+/// IFMA, which Arrow Lake, Lunar Lake, and Sierra Forest have without AVX-512:
+/// AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
+/// AVX-512 IFMA runs [`HaveIfmaForCurves`]'s routines instead.
+/// No Intel Mac has it.
+#[cfg(not(target_vendor = "apple"))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvxIfmaForCurve25519(());
 
+#[cfg(not(target_vendor = "apple"))]
 impl HaveAvxIfmaForCurve25519 {
     pub(crate) fn check() -> Option<Self> {
         has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX_IFMA).then_some(Self(()))
-    }
-}
-
-/// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA P-256
-/// ECDH and ECDSA verification run: AVX-512 F, VL, and IFMA, with what
-/// [`HaveAdxForVg`] proves.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForVgP256(());
-
-impl HaveIfmaForVgP256 {
-    pub(crate) fn check() -> Option<Self> {
-        #[cfg(test)]
-        if FORCE_VG_CONTRACTS.get() {
-            return Some(Self(()));
-        }
-        has(BMI2 | ADX | AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
 
@@ -820,12 +762,10 @@ mod tests {
     }
 
     /// The AVX-512 AES-GCM kernels run `bzhiq`, so a CPU lacking BMI2, such
-    /// as a VM that hides it, is refused them, while pyca/verified-garbage's,
-    /// which never use BMI2, keep their own mask.
+    /// as a VM that hides it, is refused them.
     #[test]
     fn avx512_aes_gcm_requires_bmi2() {
         assert_eq!(AVX512_AES_GCM & BMI2, BMI2);
-        assert_eq!(VG_AES_GCM & BMI2, 0);
     }
 
     /// The registers decode as `std` reads them on this host, except that
@@ -1072,7 +1012,6 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_SHA") {
             assert_eq!(HaveSha256::check().is_some(), expected == "1");
-            assert_eq!(HaveSha1::check().is_some(), expected == "1");
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_VAES_AES_GCM") {
             assert_eq!(HaveVaesAvx2ForAesGcm::check().is_some(), expected == "1");
@@ -1090,10 +1029,10 @@ mod tests {
             assert_eq!(HaveFp16ForVgHmac::check().is_some(), expected == "1");
         }
         // The AVX-IFMA tier runs only where the AVX-512 IFMA one does not.
+        #[cfg(not(target_vendor = "apple"))]
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX_IFMA_CURVE25519") {
             assert_eq!(
-                HaveAvxIfmaForCurve25519::check().is_some()
-                    && HaveIfmaForCurve25519::check().is_none(),
+                HaveAvxIfmaForCurve25519::check().is_some() && HaveIfmaForCurves::check().is_none(),
                 expected == "1"
             );
         }
@@ -1101,7 +1040,7 @@ mod tests {
         // each needs, so RSA's tiers name X25519's and Ed25519's, and
         // ChaCha20-Poly1305's, too.
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
-            assert_eq!(HaveIfmaForCurve25519::check().is_some(), expected == "1");
+            assert_eq!(HaveIfmaForCurves::check().is_some(), expected == "1");
             assert_eq!(
                 HaveIfmaForVgChaCha20Poly1305::check().is_some(),
                 expected == "1"

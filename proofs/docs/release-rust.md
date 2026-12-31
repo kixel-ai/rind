@@ -1,4 +1,4 @@
-## Release Rust
+# Release Rust
 
 Run `just prove lean RindIsa.Rust` for the release
 ELF checks, including assembly and drop glue. Use `admin/prove lean Rind.Rust`
@@ -54,6 +54,9 @@ release's `opt-level=3`: at level 2 neither architecture's code matched, so
 such a change needs a new lift.
 
 ## Release drop glue
+
+These proofs, like those above, are of Linux ELF objects. They say nothing of
+the Mach-O or Windows PE/COFF code the same Rust compiles to.
 
 For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
@@ -114,7 +117,7 @@ release machine code, on the `ArmPilot` model and on Kraken.
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
-(up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
+(up to 128 bytes on aarch64, none of it for 32 entries) and, on x86_64, the cache
 `detect_once` writes. It holds on `ArmPilot` in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
@@ -155,10 +158,9 @@ payload's offset are the certificate's.
   On x86_64 the paths wait for each other where the code loads `FEATURES`, and
   equal ones go on as one: RSA's glue tests that word before each of its 16
   wipes, which would make 4¹⁶ paths.
-  The AES, QUIC and PBKDF2 glue reads its enum's tag after a wipe has reached it, so the tag is
-  zero and the path takes that branch alone. An AEAD key's is read as it was on
-  entry on x86_64, so the path forks and each side records what it found of that
-  byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
+  The AES and QUIC glue reads its enum's tag after a wipe has reached it, so the tag is
+  zero and the path takes that branch alone. No AEAD key owns a block, so its
+  drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
   picks the entry of a jump table.
   `variants_agree` explores every variant's accessor on each of the

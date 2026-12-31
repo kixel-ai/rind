@@ -4,8 +4,8 @@ public import Rind.X86_64.RsazScatter5Proof
 public import Rind.X86_64.RsazGather5Proof
 @[expose] public section
 
-open Aeneas Aeneas.Std Result VG VG.X86_64 rind.x86_64.asm
-open rind.x86_64.rsa.low.x86_64.rsaz rind.x86_64.rsazBinding
+open Aeneas Aeneas.Std Result VG VG.X86_64 rind.abi rind.x86_64.asm rind.x86_64.sysv
+open rind.x86_64.rsa.low.x86_64.rsaz
 open rind.x86_64.rsaz_scatter5 (slot row lows)
 open rind.x86_64.rsaz_gather5 (spread)
 
@@ -52,13 +52,26 @@ theorem scatter_spec (t : Token) (tbl : Table) (a : Red) (i : U32)
     (hi : i.val < 32) (ha : Valid a) :
     scatter t tbl a i ⦃ out => Contains out i.val a ∧
       ∀ j < 32, j ≠ i.val → ∀ b, Contains tbl j b → Contains out j b ⦄ := by
-  refine sysv_x86_64_call.rsamont (.rsazScatter t tbl a i hi) _ ?_
-  rintro s ⟨⟨ht,hv,sep,wr,rd⟩, idx, hin, old⟩
+  refine sysv_x86_64_call.rsamont (.rsazScatter t tbl a i hi) _ fun s e => ?_
+  obtain ⟨mem, -, rd⟩ := e.ref (.tail _ (.head _))
+  have hin := words_held mem
+  have old := cells_held (e.args _ (.head _)).1
+  have idx : (s.vg.gpr .rdx).setWidth 32 = BitVec.ofNat 32 i.val :=
+    (e.args _ (.tail _ (.tail _ (.head _))) : _ = i.bv).trans (BitVec.ofNat_toNat 32 i.bv |>.trans (BitVec.setWidth_eq _)).symm
+  rw [bytes_length] at rd
+  obtain ⟨hv, ht, wr, sep⟩ := pair e rfl rd (w := ⟨s.vg.gpr .rdi, 4608⟩) (by simp [refMuts])
+  change (s.vg.gpr .rsi).toNat + 320 ≤ _ at hv
+  change (s.vg.gpr .rdi).toNat + 4608 ≤ (s.vg.gpr .rsi).toNat ∨ (s.vg.gpr .rsi).toNat + 320 ≤ (s.vg.gpr .rdi).toNat at sep
   obtain ⟨u,ex,p⟩ := rsaz_scatter5.rsaz_1024_scatter5_avx2_correct s _ _ i.val
-    ⟨hi,rfl,rfl,idx,ht,hv,Or.symm sep,wr,rd⟩
-  refine ⟨_,u,ex,⟨⟨?_,p.rd,p.wr,p.lo⟩,p.keeps⟩,?_⟩
-  · intro g hg; apply p.gpr; revert hg; cases g <;> decide
+    ⟨hi,rfl,rfl,idx,ht,by omega,by omega,wr,List.mem_append_left _ rd⟩
+  refine ⟨_,u,ex,.of rfl ⟨rfl, rfl, rfl⟩ p.gpr (mxcsr.kept (by decide +kernel) ex) fun y hy => p.keeps y fun r hr => ?_,?_⟩
+  · have := hy ⟨s.vg.gpr .rdi, 4608⟩ (by simp [Operands.owned, refMuts])
+    have := rsaz_scatter5.slot_toNat ht hi hr
+    change (s.vg.gpr .rdi).toNat + 4608 ≤ _ at ht
+    simp only [Region.Contains] at *
+    bv_omega
   intro out hout
+  replace hout := cells_held (contents_one hout).symm
   constructor
   · intro k hk
     rw [cell_eq hout hi hk, p.out _ (by omega), spread_lows _ _ (by omega), row_digit, read_digit hin k (by omega)]
@@ -81,13 +94,31 @@ theorem scatter_spec (t : Token) (tbl : Table) (a : Red) (i : U32)
 theorem gather_spec (t : Token) (z : Red) (tbl : Table) (i : U32) (hi : i.val < 32)
     (a : Red) (ha : Contains tbl i.val a) (hv : Valid a) :
     gather t z tbl i ⦃ r => Valid r ∧ value r = value a ⦄ := by
-  refine sysv_x86_64_call.rsamont (.rsazGather t z tbl i hi) _ ?_
-  rintro s ⟨⟨lo,rest,wr,rr,inputs⟩,rp,hr,ht,hp,atbl,ap,stat,or',ot,op,sep,idx,hin⟩
-  obtain ⟨u,ex,p⟩ := rsaz_gather5.rsaz_1024_gather5_avx2_correct s _ _ i.val 8 rest
-    ⟨hi,rfl,rfl,idx,wr,lo,rr,inputs _ (by simp),rp,hr,ht,hp,atbl,ap,stat,or',ot,op,sep⟩
-  refine ⟨_,u,ex,⟨⟨?_,p.rd,p.wr.trans wr.symm,p.lo⟩,p.keeps⟩,?_⟩
-  · intro g hg; apply p.gpr; revert hg; cases g <;> decide
+  refine sysv_x86_64_call.rsamont (.rsazGather t z tbl i hi) _ fun s e => ?_
+  have wr : s.vg.wr = ⟨s.vg.gpr .rsp, 0⟩ :: [⟨s.vg.gpr .rdi, 320⟩] := e.wr.trans (by simp [refMuts])
+  obtain ⟨mem, aligned, rd⟩ := e.ref (.tail _ (.head _))
+  have hin := cells_held mem
+  rw [bytes_length] at rd
+  obtain ⟨stat, alignedP, rp⟩ := e.const (p := s.vg.syms "scatter_permd")
+    (b := Rind.X86_64.RsazScatter5.scatterPermd.flatMap BitVec.toLEBytes) (align := 64) (.head _)
+  rw [show (Rind.X86_64.RsazScatter5.scatterPermd.flatMap BitVec.toLEBytes).length = 160 by decide +kernel] at stat rp
+  have idx : (s.vg.gpr .rdx).setWidth 32 = BitVec.ofNat 32 i.val :=
+    (e.args _ (.tail _ (.tail _ (.head _))) : _ = i.bv).trans (BitVec.ofNat_toNat 32 i.bv |>.trans (BitVec.setWidth_eq _)).symm
+  have r := clear e rfl (Nat.succ_pos _) (r := ⟨s.vg.gpr .rdi, 320⟩) (by simp [refMuts]) (Nat.succ_pos _)
+  have t := clear e rfl (Nat.succ_pos _) (List.mem_append_left _ rd) (Nat.succ_pos _)
+  have q := clear e rfl (Nat.succ_pos _) (List.mem_append_left _ rp) (Nat.succ_pos _)
+  have sep := e.sep rd (w := ⟨s.vg.gpr .rdi, 320⟩) (by simp [refMuts]) (Nat.succ_pos _) (Nat.succ_pos _)
+  change _ % 64 = 0 at aligned alignedP
+  obtain ⟨u,ex,p⟩ := rsaz_gather5.rsaz_1024_gather5_avx2_correct s _ _ i.val 0 _
+    ⟨hi,rfl,rfl,idx,wr,e.stack,.head _,List.mem_append_left _ rd,rp,r.fin,t.fin,q.fin,by omega,
+      by change (s.vg.syms "scatter_permd").toNat % 32 = 0; omega,permd_held stat,r.off,t.off,q.off,sep⟩
+  refine ⟨_,u,ex,.of rfl ⟨rfl, rfl, rfl⟩ p.gpr (mxcsr.kept (by decide +kernel) ex) fun y hy => p.keeps y ?_ ?_,?_⟩
+  · have := hy ⟨s.vg.gpr .rdi, 320⟩ (by simp [Operands.owned, refMuts])
+    simp only [Region.Contains] at this
+    omega
+  · exact e.beyond (hy _ List.mem_cons_self)
   intro r hout
+  replace hout := words_held (contents_one hout).symm
   have same (k : Nat) (hk : k < 36) : digit r k = digit a k := by
     rw [← ha k hk, cell_eq hin hi hk, ← read_digit hout k (by omega), ← row_digit, row,
       p.rows _ (by omega), slot, Nat.add_comm (16*i.val)]

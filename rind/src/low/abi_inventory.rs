@@ -29,31 +29,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",
     ),
     (
-        "arm/keccak1600_armv4.rs",
-        "keccak_f1600_neon_regs",
-        "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha1_sha2.rs",
-        "vg_pbkdf2_hmac_sha1_sha2",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha256_sha2.rs",
-        "vg_pbkdf2_hmac_sha256_sha2",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha384_sha512.rs",
-        "vg_pbkdf2_hmac_sha384_sha512",
-        DISPATCHED,
-    ),
-    (
-        "aarch64/vg/vg_pbkdf2_hmac_sha512_sha512.rs",
-        "vg_pbkdf2_hmac_sha512_sha512",
-        DISPATCHED,
-    ),
-    (
         "x86_64/mlkem768_vg.rs",
         "vg_keccak_squeeze_scratch_avx512",
         "a test, which only VG's key generation calls, by its own convention",
@@ -586,7 +561,7 @@ fn every_routine_has_a_harness_call() {
     let low = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/low");
     let mut failures = Vec::new();
     let mut found = 0;
-    for arch in ["x86_64", "aarch64", "arm"] {
+    for arch in ["x86_64", "aarch64"] {
         let mut files = Vec::new();
         sources(&low.join(arch), arch, &mut files);
         let (missing, routines) = check(&files);

@@ -23,7 +23,7 @@ CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=$(<sh/portable.rustflags)
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS
 cargo clippy -p rind-tests "${packages[@]}" --locked --target "$target" --all-targets -- --deny warnings
 
-# Optimised, as the armv7 run is, but keeping the checks a debug build has.
+# Optimised, but keeping the checks a debug build has.
 export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 SLOW_TESTS=1 cargo nextest run -p rind-tests "${packages[@]}" --locked --release --target "$target"

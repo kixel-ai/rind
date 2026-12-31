@@ -1,4 +1,5 @@
-"""Retry a failed proofs/ Lake build or Lean check under admin/prove's checkout lock.
+"""Recover stock Lake artifacts in proofs/ and standalone verified-garbage,
+and run the isolated proof build under admin/prove's checkout lock.
 
 See "Lake restores empty artifacts" in UPSTREAM.md.
 """
@@ -6,35 +7,47 @@ See "Lake restores empty artifacts" in UPSTREAM.md.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import tomllib
+
+LIB = Path(".lake/build/lib/lean")
+OLEANS = (".olean", ".olean.server", ".olean.private")
+STOCK_PARTS = (*OLEANS, ".ir", ".ir.sig")
 
 
-def libraries():
-    manifest = json.loads(Path("lake-manifest.json").read_text(encoding="utf-8"))
-    lib = Path(".lake/build/lib/lean")
-    yield manifest["name"], lib
+def libraries(workspace=Path(".")):
+    manifest = json.loads((workspace / "lake-manifest.json").read_text(encoding="utf-8"))
+    # Lake quotes «verified-garbage» in manifests, but its cache records
+    # use the unquoted name even when VG is the root of the build.
+    yield manifest["name"].strip("«»"), workspace / LIB
     for package in manifest["packages"]:
         name = package["name"].strip("«»")
         if package["type"] == "path":
             root = Path(package["dir"])
         else:
             root = Path(manifest["packagesDir"]) / name / (package["subDir"] or "")
-        tree = root / lib
+        tree = workspace / root / LIB
         # Never unlink through a dependency pointing outside this checkout.
-        if tree.resolve().is_relative_to(Path.cwd()):
+        if tree.resolve().is_relative_to(workspace.resolve()):
             yield name, tree
+
+
+def empty_outputs(lib):
+    for path in lib.rglob("*"):
+        if path.name.endswith((*STOCK_PARTS, ".ilean")) and not path.stat().st_size:
+            yield path
 
 
 def unlink_empty():
     modules = set()
     cache = None
     for package, lib in libraries():
-        for path in lib.rglob("*"):
-            if not path.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean")) or path.stat().st_size:
-                continue
+        for path in empty_outputs(lib):
             stem = path.name.split(".", 1)[0]
             module = path.with_name(stem)
             modules.add("+" + ".".join(module.relative_to(lib).parts))
@@ -48,7 +61,8 @@ def unlink_empty():
                 if cache is None:
                     cache = Path(subprocess.check_output(["lake", "env", "printenv", "LAKE_CACHE_DIR"], text=True).strip())
                 outputs = data["outputs"]
-                name = next(item for item in [*outputs["o"], outputs["i"]] if isinstance(item, str) and item.endswith(path.name[len(stem):]))
+                parts = [*outputs["o"], outputs["i"], outputs.get("r"), outputs.get("rs")]
+                name = next(item for item in parts if isinstance(item, str) and item.endswith(path.name[len(stem):]))
                 record = cache / "outputs" / package / (data["depHash"] + ".json")
                 print(f"admin/prove: {cache / 'artifacts' / name} from {record}", file=sys.stderr)
             except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.CalledProcessError) as error:
@@ -56,27 +70,152 @@ def unlink_empty():
     return sorted(modules)
 
 
-def lake(args, env, stdout=None):
+# See "slean refuses external modules with Lake traces" in UPSTREAM.md.
+# slean's workspace contains exactly the two proof libraries. Dependencies
+# appear as installed files without sources, targets or Lake traces. slean
+# ignores the parent's LEAN_PATH while building, and rejects an external
+# module with a trace as a stale product of its own workspace.
+SLEAN = Path(".lake/slean")
+
+
+def proof_cache(binary):
+    tag = json.loads((binary.parent / "slean-release.json").read_text())["tag"]
+    # elan's cache can be a symlink into /scratch/lake-cache.
+    stock = subprocess.check_output(["lake", "env", "printenv", "LAKE_CACHE_DIR"], text=True).strip()
+    stock = Path(stock).resolve()
+    cache = stock.parent / f"vjeux--slean---{tag}"
+    if cache.resolve() == stock:
+        sys.exit("slean and stock Lean need separate LAKE_CACHE_DIRs")
+    cache.mkdir(parents=True, exist_ok=True)
+    os.utime(cache)
+    # As for the replay verdicts, retire versions unused for two weeks.
+    oldest = time.time() - 14 * 86400
+    for old in stock.parent.glob("vjeux--slean---*"):
+        if old in (cache, stock) or old.is_symlink() or not re.fullmatch(r"vjeux--slean---v[0-9.]+-slean\.[0-9.]+", old.name):
+            continue
+        try:
+            if old.is_dir() and old.stat().st_mtime < oldest:
+                shutil.rmtree(old)
+        except FileNotFoundError:
+            pass  # Another checkout evicted it.
+    return cache
+
+
+def link_modules(modules, libraries, dest, parts=OLEANS):
+    """Project only these compiled modules, never traces or the whole build.
+    Even a stray Mathlib/ in slean's output cannot enter stock replay."""
+    for module in modules:
+        relative = module.replace(".", "/")
+        source = next((lib for lib in libraries if (lib / f"{relative}.olean").is_file()), None)
+        if not source:
+            sys.exit(f"missing Lean module: {module}")
+        target = dest / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for suffix in parts:
+            part = source / (relative + suffix)
+            if part.is_file():
+                if not part.stat().st_size:
+                    print(f"admin/prove: empty {part}", file=sys.stderr)
+                    return False
+                target.with_suffix(suffix).symlink_to(part.absolute())
+    return True
+
+
+def proof_config(config, targets):
+    """Preserve the libraries' Lean options but give slean explicit globs.
+    A stock checker import must have no slean target, even transitively."""
+    header = 'name = "rind"\nenableArtifactCache = true\nrestoreAllArtifacts = true\n'
+    header += '[[require]]\nname = "stock"\npath = "stock"\n'
+    generated = {glob for lib in tomllib.loads(config)["lean_lib"] if lib["name"] == "RindGenerated"
+                 for glob in lib["globs"]}
+    for section in re.split(r"(?m)^(?=\[\[)", config):
+        if not section.startswith("[[lean_lib]]"):
+            continue
+        lib = tomllib.loads(section)["lean_lib"][0]
+        if lib["name"] not in ("Rind", "RindGenerated"):
+            continue
+        names = [m for m in targets if (m in generated) == (lib["name"] == "RindGenerated")]
+        if names:
+            body = re.sub(r"(?ms)^globs = \[.*?\]", "", section)
+            header += body + "globs = " + json.dumps(names) + "\n"
+    return header
+
+
+def proofs(modules):
+    """Stock and slean elaborate disjoint sets. Replay reads both."""
+    if not os.environ.get("RIND_SLEAN_BIN"):
+        sys.exit("admin/prove: no RIND_SLEAN_BIN, run in the flake's prove shell")
+    binary = Path(os.environ["RIND_SLEAN_BIN"])
+    split = modules.index("--")
+    dependencies, targets = modules[:split], modules[split + 1:]
+    if any(not m.startswith("Rind.") for m in targets):
+        sys.exit("only Rind proof modules may be built by slean")
+    config = Path("lakefile.toml").read_text()
+    if targets:
+        # Lake hashes these installed files, including transitive imports,
+        # into the importing modules' traces.
+        stock = SLEAN / "stock"
+        if stock.exists():
+            shutil.rmtree(stock)
+        stock.mkdir(parents=True)
+        (stock / "lakefile.toml").write_text('name = "stock"\n')
+        if not link_modules(dependencies, [path for _, path in libraries()], stock / LIB, STOCK_PARTS):
+            return 1
+        (SLEAN / "lakefile.toml").write_text(proof_config(config, targets))
+        for name in ("Rind", ".generated"):
+            link = SLEAN / name
+            link.unlink(missing_ok=True)
+            link.symlink_to(Path("../..") / name)
+        env = dict(os.environ, SLEAN_PACK="0", SLEAN_CDN="0", LAKE_CACHE_DIR=str(proof_cache(binary)))
+        result = lake(["build", *(f"+{m}" for m in targets)], env, binary=binary / "lake", cwd=SLEAN)
+        if result.returncode:
+            return result.returncode
+
+    # Neither toolchain's stale outputs from a different scope are visible.
+    replay = Path(".lake/replay/lib/lean")
+    if replay.exists():
+        shutil.rmtree(replay)
+    replay.mkdir(parents=True)
+    root = [m for m in dependencies if m.startswith(("Rind.", "Foundations."))]
+    if not link_modules(root, [LIB], replay, STOCK_PARTS) or not link_modules(targets, [SLEAN / LIB], replay):
+        return 1
+    Path(".lake/replay.toml").write_text('buildDir = ".lake/replay"\n' + config)
+    return 0
+
+
+def lake(args, env, stdout=None, *, binary="lake", cwd=None):
     if args[0] != "build":
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     # Sample at build time, including after a failed Lean check.
     threads = env.get("RIND_PROVE_BUILD_THREADS") or env.get("LEAN_NUM_THREADS")
+    # Standalone VG has no Mathlib. Keep Lake's own default
+    # there, including on recovery, unless the caller sets a budget (ArmPilot).
+    if not threads and Path.cwd().name == "verified-garbage":
+        return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
         budget = Path(__file__).with_name("memory-budget")
         live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
         gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-        # See admin/prove's Lake measurements: 15 GiB for one, then 4 GiB each.
-        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 11) // 4)))
-    return subprocess.run(["lake", *args], env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
+        # See admin/prove's Lake measurements: 9 GiB for one, then 3 GiB each.
+        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 6) // 3)))
+    return subprocess.run([binary, *args], cwd=cwd, env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 
 def run(args):
+    if args[0] == "proof-env":
+        args = ["-f", ".lake/replay.toml", "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's
     # partial output on recovery and keep rebuild progress off that stream.
     build = args[0] == "build"
+
+    def attempt(env, stdout=None):
+        if args[0] == "proofs":
+            return proofs(args[1:])
+        return lake(args, env, stdout=stdout).returncode
+
     with tempfile.TemporaryFile() as output:
-        result = lake(args, os.environ, stdout=None if build else output)
-        if result.returncode and (modules := unlink_empty()):
+        status = attempt(os.environ, stdout=None if build else output)
+        if status and (modules := unlink_empty()):
             print("admin/prove: retrying once with an isolated Lake cache", file=sys.stderr)
             with tempfile.TemporaryDirectory(dir=".lake") as directory:
                 env = dict(os.environ, LAKE_CACHE_DIR=str(Path(directory).resolve()))
@@ -84,11 +223,11 @@ def run(args):
                     rebuild = lake(["build", *modules], env, stdout=sys.stderr)
                     if rebuild.returncode:
                         return rebuild.returncode
-                return lake(args, env).returncode
+                return attempt(env)
         if not build:
             output.seek(0)
             shutil.copyfileobj(output, sys.stdout.buffer)
-        return result.returncode
+        return status
 
 
 if __name__ == "__main__":

@@ -41,7 +41,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as directory:
     if REV not in subprocess.check_output(["sail", "--version"], text=True, env=env):
         raise SystemExit("unexpected Sail revision")
     arm = tmp / "arm-v9.4-a"
-    shutil.copytree(ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a", arm, ignore=shutil.ignore_patterns("snapshots"))
+    # prepare rewrites this private copy. Leave the cache's read-only file modes behind.
+    shutil.copytree(ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a", arm, copy_function=shutil.copyfile,
+                    ignore=shutil.ignore_patterns("snapshots"))
     runpy.run_path(str(ROOT / "admin/import-sail"))["prepare"](arm)
     # UPSTREAM.md, "Sail Lean output and tuple assignments".
     sources = "prelude decode_start builtins v8_base instrs64 instrs64_sve decode_end".split()

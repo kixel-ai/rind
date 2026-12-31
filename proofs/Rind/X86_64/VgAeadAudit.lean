@@ -11,15 +11,11 @@ theorem aeadRuns : AeadRuns where
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_chacha20_poly1305_seal_ifma" =
         some seal_ifma_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_chacha20_poly1305_seal_ifma.printed.symm.trans printed)
-    unfold seal_ifma_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_chacha20_poly1305_seal_ifma.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_chacha20_poly1305_seal_ifma.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   open_ifma := by
     have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "vg_chacha20_poly1305_open_ifma" =
         some open_ifma_code := rfl
     have code := Option.some.inj (rind.vg.x86_64.vg_chacha20_poly1305_open_ifma.printed.symm.trans printed)
-    unfold open_ifma_exec
-    rw [← code]
-    exact rind.vg.x86_64.vg_chacha20_poly1305_open_ifma.functional
+    exact .of (code ▸ rind.vg.x86_64.vg_chacha20_poly1305_open_ifma.functional) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end rind.x86_64

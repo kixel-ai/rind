@@ -28,8 +28,8 @@ fi
 
 command -v zstd >/dev/null || { echo "sync-acvp: zstd not found (try: nix shell nixpkgs#zstd)" >&2; exit 1; }
 
-# v1.1.0.44
-ACVP_SERVER=c719d09ba78c58c8a2083f0967c23fafb2e088bc
+# v1.1.0.44 with the December 21 ML-KEM decapsulation hotfix
+ACVP_SERVER=3adf0837732eab0f801b387692b2db2166687208
 
 prime_curves='(.curve | IN("P-256", "P-384", "P-521"))'
 sha2='IN("SHA2-256", "SHA2-384", "SHA2-512")'

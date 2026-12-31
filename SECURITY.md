@@ -24,14 +24,16 @@ vulnerability on every target, wasm included:
   [profile overrides](docs/platforms.md#debug-builds) for their dependencies.
 - **Correct results.** rind computes what the algorithm's specification says,
   and accepts no forged signature or tag.
-- **Wiping.** A key, keyed state, or heap scratch derived from a private key
-  is wiped before it is freed, where [Wiping keys](README.md#wiping-keys) says
+- **Wiping.** A key, keyed state, RSA-OAEP plaintext, or heap scratch derived
+  from a private key is wiped before it is freed, where [Wiping keys](README.md#wiping-keys) says
   rind wipes it.
 
 Out of scope:
 
-- The workspace's unpublished crates: rind-bench, rind-cpuid, rind-timing,
-  and the fuzz targets.
+- The workspace's unpublished crates: `rind-bench`, `rind-bench-boring`,
+  `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,
+  `rind-test-support`, the `admin/` helper crates (`rind-loom`, `spec-tests`,
+  `wasm-fixture`), and the fuzz targets.
 - What a wasm engine's compiler does to rind's constant-time code, which
   [docs/platforms.md](docs/platforms.md) says is unchecked. A secret-dependent branch or
   index in rind's own source is in scope.
@@ -78,9 +80,12 @@ points scanners here.
   signed it, records registry checksum verification under the distinct predicate
   `https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1`, which
   can be passed to `gh attestation verify --predicate-type`.
-- **CI.** Every third-party GitHub Action is pinned to a commit, and a pull
-  request's workflows get a read-only token. OpenSSF Scorecard scores the
-  repository weekly:
+- **CI.** Every third-party GitHub Action is pinned to a commit. Pull requests
+  run no GitHub Actions workflows (changes are checked locally and in the merge
+  queue), and every workflow defaults to read-only permissions, `contents: read`
+  alone but for `site-deploy.yml`, which adds `actions: read`, and grants
+  additional permissions per job only where needed. OpenSSF
+  Scorecard scores the repository weekly:
   [its report](https://scorecard.dev/viewer/?uri=github.com/kixel-ai/rind).
 
 ## Supported versions

@@ -1,6 +1,75 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Buffer
+
+-- quote: rind/src/high/signature.rs|macro_rules! with_hash {
+-- quote: rind/src/high/signature.rs|type Verify<K> =
+-- quote: rind/src/high/signature.rs|type Sign<K> =
+-- quote: rind/src/high/signature.rs|type Write<K> =
+-- quote: rind/src/high/signature/ecdsa.rs|struct Ecdsa {
+-- quote: rind/src/high/signature/ecdsa.rs|macro_rules! with_ecdsa {
+-- quote: rind/src/high/signature/ecdsa.rs|macro_rules! with_curve {
+-- quote: rind/src/high/signature/ecdsa.rs|trait Encoding {
+-- quote: rind/src/high/signature/ecdsa.rs|impl Encoding for Asn1 {
+-- quote: rind/src/high/signature/ecdsa.rs|impl Encoding for Fixed {
+-- quote: rind/src/high/signature/ecdsa.rs|trait EcdsaCurve:
+-- quote: rind/src/high/signature/ecdsa.rs|macro_rules! ecdsa_curve {
+-- quote: rind/src/high/signature/ecdsa.rs|ecdsa_curve!(P256);
+-- quote: rind/src/high/signature/ecdsa.rs|ecdsa_curve!(P384);
+-- quote: rind/src/high/signature/ecdsa.rs|ecdsa_curve!(P521);
+-- quote: rind/src/high/signature/ecdsa.rs|enum Key {
+-- quote: rind/src/high/signature/ecdsa.rs|impl Clone for Key {
+-- quote: rind/src/high/signature/ecdsa.rs|struct EcdsaVerifier<
+-- quote: rind/src/high/signature/ecdsa.rs|impl<C: EcdsaCurve> Clone for EcdsaVerifier<C> {
+-- quote: rind/src/high/signature/ecdsa.rs|struct VerifyOps<
+-- quote: rind/src/high/signature/ecdsa.rs|impl<C: EcdsaCurve> EcdsaVerifier<C> {
+-- quote: rind/src/high/signature/ecdsa.rs|macro_rules! on_key {
+-- quote: rind/src/high/signature/ecdsa.rs|fn parse_ecdsa<
+-- quote: rind/src/high/signature/ecdsa.rs|pub struct VerificationAlgorithm {
+-- quote: rind/src/high/signature/ecdsa.rs|const fn ecdsa_verification(
+-- quote: rind/src/high/signature/ecdsa.rs|pub struct PublicKey {
+-- quote: rind/src/high/signature/ecdsa.rs|impl PublicKey {
+-- quote: rind/src/high/signature/ecdsa.rs|impl AsRef<[u8]> for PublicKey {
+-- quote: rind/src/high/signature/ecdsa.rs|pub struct Signature(
+-- quote: rind/src/high/signature/ecdsa.rs|const SIGNATURE_MAX_LEN:
+-- quote: rind/src/high/signature/ecdsa.rs|const fn ecdsa_signing(
+-- quote: rind/src/high/signature/ecdsa.rs|pub struct SigningAlgorithm {
+-- quote: rind/src/high/signature/ecdsa.rs|enum EcdsaSource<
+-- quote: rind/src/high/signature/ecdsa.rs|pub struct KeyPair {
+-- quote: rind/src/high/signature/ecdsa.rs|enum EcdsaKey {
+-- quote: rind/src/high/signature/ecdsa.rs|struct EcdsaPair<
+-- quote: rind/src/high/signature/ecdsa.rs|struct EcdsaOps<
+-- quote: rind/src/high/signature/ecdsa.rs|macro_rules! on_ecdsa {
+-- quote: rind/src/high/signature/ecdsa.rs|impl KeyPair {
+-- quote: rind/src/high/signature/ecdsa.rs|pub(crate) mod sign {
+-- quote: rind/src/high/signature/ecdsa.rs|fn curve_oid(
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA256_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA384_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA512_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA256_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA384_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA512_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA384_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA512_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA256_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA512_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA256_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA384_ASN1: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA384_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P256_SHA512_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA256_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P384_SHA512_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA256_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/signature/ecdsa.rs|    pub static P521_SHA384_FIXED: VerificationAlgorithm
+-- quote: rind/src/high/sec1.rs|pub(crate) type Decompress =
+-- quote: rind/src/high/sec1.rs|pub(crate) fn uncompressed<
+
+-- quote-all: rind/src/high/signature/ecdsa.rs|\bKey::
+-- quote-all: rind/src/high/signature/ecdsa.rs|EcdsaKey::
+-- quote-all: rind/src/high/signature/ecdsa.rs|Self::P(256|384|521)\(
+-- quote-all: rind/src/high/signature/ecdsa.rs|(VerifyOps|EcdsaOps|EcdsaPair) \{
+-- quote-all: rind/src/high/signature/ecdsa.rs|\.ops\b
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.nist
 
@@ -275,7 +344,7 @@ macro_rules! on_key {
 }
 
 fn parse_ecdsa<C: EcdsaCurve, H: SignatureHash, E: Encoding>(point: &[u8]) -> Result<Key, Error> {
-    EcdsaVerifier::<C>::parse::<H, E>(point).map(C::key)
+    Ok(C::key(EcdsaVerifier::<C>::parse::<H, E>(point)?))
 }
 
 pub struct VerificationAlgorithm {
@@ -348,6 +417,7 @@ impl PublicKey {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo`: `id-ecPublicKey`
     /// on its curve, with its uncompressed point.
+    #[cfg(feature = "alloc")]
     pub fn to_spki(&self) -> Spki {
         let curve = Some(asn1::Any::ObjectId(curve_oid(
             self.algorithm.get().ecdsa.curve,
@@ -573,6 +643,7 @@ impl KeyPair {
     }
 
     /// Encodes the private key as PKCS#8.
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
         Pkcs8::encoded(on_ecdsa!(self, |pair| (pair.ops.get().to_pkcs8)(

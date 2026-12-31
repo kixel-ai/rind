@@ -101,10 +101,7 @@ macro_rules! ml_dsa {
                         .unwrap()
                         .verifying_key()
                         .as_bytes(),
-                    KeyPair::<$rind>::from_seed(&seed)
-                        .unwrap()
-                        .public_key()
-                        .as_ref()
+                    KeyPair::<$rind>::from_seed(&seed).public_key().as_ref()
                 );
                 dit()
             }
@@ -137,7 +134,9 @@ macro_rules! ml_dsa {
                     rind::ml_dsa::PublicKey::<rind::ml_dsa::$rind>::new(&pub_bytes).unwrap();
                 for _ in 0..2 {
                     let sig = signer.sign_array::<$sig_len>(MESSAGE);
-                    verifier.verify(b"", MESSAGE, &sig).unwrap();
+                    verifier
+                        .verify(rind::ml_dsa::Context::EMPTY, MESSAGE, &sig)
+                        .unwrap();
                 }
                 signer
             }
@@ -204,7 +203,11 @@ macro_rules! ml_dsa {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::ml_dsa::KeyPair<rind::ml_dsa::$rind>>) {
-                black_box(key.sign(b"", MESSAGE).unwrap());
+                black_box(
+                    key.sign(rind::ml_dsa::Context::EMPTY, MESSAGE)
+                        .unwrap()
+                        .as_ref(),
+                );
             }
 
             /// A random key, after checking rind verifies its signature.
@@ -216,7 +219,11 @@ macro_rules! ml_dsa {
                 let key = $vg_signing::from_seed(&seed).unwrap().prepare();
                 PublicKey::<$rind>::new(key.signing_key().verifying_key().as_bytes())
                     .unwrap()
-                    .verify(b"", MESSAGE, &key.sign(MESSAGE, b"").unwrap())
+                    .verify(
+                        rind::ml_dsa::Context::EMPTY,
+                        MESSAGE,
+                        &key.sign(MESSAGE, b"").unwrap(),
+                    )
                     .unwrap();
                 Dit::hold(key)
             }
@@ -238,7 +245,7 @@ macro_rules! ml_dsa {
             fn signed() -> (Vec<u8>, Vec<u8>) {
                 use rind::ml_dsa::{KeyPair, $rind};
                 let key = KeyPair::<$rind>::generate().unwrap();
-                let signature = key.sign(b"", MESSAGE).unwrap();
+                let signature = key.sign(rind::ml_dsa::Context::EMPTY, MESSAGE).unwrap();
                 (
                     key.public_key().as_ref().to_vec(),
                     signature.as_ref().to_vec(),
@@ -320,7 +327,8 @@ macro_rules! ml_dsa {
                 // ReuseCache expands the matrix on the second verify. sim
                 // warms up only once, so prime the cache here.
                 for _ in 0..2 {
-                    key.verify(b"", MESSAGE, &signature).unwrap();
+                    key.verify(rind::ml_dsa::Context::EMPTY, MESSAGE, &signature)
+                        .unwrap();
                 }
                 Dit::hold((key, signature))
             }
@@ -328,7 +336,8 @@ macro_rules! ml_dsa {
             #[bench(setup = rind_key)]
             fn rind(fixture: &Dit<(rind::ml_dsa::PublicKey<rind::ml_dsa::$rind>, Vec<u8>)>) {
                 let (key, signature) = &**fixture;
-                key.verify(b"", MESSAGE, signature).unwrap();
+                key.verify(rind::ml_dsa::Context::EMPTY, MESSAGE, signature)
+                    .unwrap();
             }
 
             fn vg_key() -> (verified_garbage::$vg::$prepared_verifying, Vec<u8>) {
@@ -363,7 +372,7 @@ macro_rules! ml_dsa {
             fn signed() -> (Vec<u8>, Vec<u8>) {
                 use rind::ml_dsa::{KeyPair, $rind};
                 let key = KeyPair::<$rind>::generate().unwrap();
-                let signature = key.sign(b"", MESSAGE).unwrap();
+                let signature = key.sign(rind::ml_dsa::Context::EMPTY, MESSAGE).unwrap();
                 (
                     key.public_key().as_ref().to_vec(),
                     signature.as_ref().to_vec(),
@@ -447,7 +456,8 @@ macro_rules! ml_dsa {
                 use rind::ml_dsa::{PublicKey, $rind};
                 let (public_key, signature) = &**fixture;
                 let key = PublicKey::<$rind>::new(public_key).unwrap();
-                key.verify(b"", MESSAGE, signature).unwrap();
+                key.verify(rind::ml_dsa::Context::EMPTY, MESSAGE, signature)
+                    .unwrap();
             }
         }
     };

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.MontBridge
+public import Rind.X86_64.MontNohwBridge
 public import Rind.X86_64.Rsa.Funs
 public import Rind.X86_64.S2nRsa
 public import Rind.RsaLemmas
@@ -17,8 +18,9 @@ they run aws-lc's `bn_mul4x_mont`, or with BMI2 and ADX its
 `bn_mulx4x_mont`. Squaring at a multiple of eight runs rind's copy of
 `bn_sqr8x_mont`, with `bn_sqrx8x_internal` when BMI2 and ADX are present
 and `bn_sqr8x_internal` otherwise. Every other width runs aws-lc's
-`bn_mul_mont_nohw`. `MontBridge.lean` applies the generic System V call
-rule to the five routines' execution theorems.
+`bn_mul_mont_nohw`, whose release code `MontNohwBridge.lean` runs on Kraken.
+`MontBridge.lean` applies the generic System V call rule to the other four
+routines' execution theorems.
 `admin/apple-bytes` checks Apple's copies against the Linux build for all
 but `bn_mulx4x_mont`, whose Apple object carries extra bytes after its return.
 `mont_products` therefore requires `LinuxBuild` only when `HaveBmi2Adx.check`
@@ -75,7 +77,7 @@ theorem nohw_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
   obtain ⟨hx, hy, hk2, hbig, -, hn0, hxm⟩ := hargs
   unfold low.x86_64.mont.nohw
   step*
-  exact WP.spec_mono (montCall.nohw_call_spec x y hz hx hbig (lowWordInverse hn0) hxm hy hk2) fun _ => .of hz
+  exact WP.spec_mono (montNohw.nohw_call_spec hz hx hy ⟨hk2, hbig⟩ (lowWordInverse hn0) hxm) fun _ => .of hz
 
 /-! ## aws-lc's `bn_mul4x_mont` -/
 

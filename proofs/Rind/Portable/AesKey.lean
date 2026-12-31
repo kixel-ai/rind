@@ -21,7 +21,7 @@ theorem bvs_inj (x y : List U8) : bvs x = bvs y ↔ x = y :=
   (List.map_injective_iff.mpr fun a b h => by cases a; cases b; simp_all).eq_iff
 
 /-- The key holds FIPS 197's round keys of `key`. -/
-def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
+def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.portable.aes.AesKey) : Prop :=
   ScheduleIs alg (seqNat8ToSeqNat32LE key) k
 
 /-- The decryption key holds the same round keys, which the inverse cipher runs backwards. -/
@@ -98,7 +98,8 @@ private theorem result_eq {α : Type} {m : Result α} {x : α} (h : m ⦃ r => r
   | div => exact (WP.spec_div.mp h).elim
 
 /-- Encryption under the key is FIPS 197's cipher. -/
-theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.portable.aes.AesKey)
+    (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.portable.aes.AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) :=

@@ -1,7 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::asn1::{self, Type};
+use super::asn1::der;
 use super::curve::{
     Curve, MAX_SCALAR_LEN, MAX_UNCOMPRESSED_PUBLIC_KEY_LEN, PrivateKey, PublicKey, Scalar,
 };
@@ -256,15 +256,8 @@ impl<C: Curve> SigningKey<C> {
         fixed_signature: &[u8],
         asn1_signature: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        let mut r = [0u8; MAX_SCALAR_LEN + 1];
-        let mut s = [0u8; MAX_SCALAR_LEN + 1];
-        let r = asn1::Integer::new_positive(&mut r, &fixed_signature[..C::Scalar::LEN_BYTES]);
-        let s = asn1::Integer::new_positive(&mut s, &fixed_signature[C::Scalar::LEN_BYTES..]);
-
-        let sig = asn1::pkix::EcdsaSigValue { r, s };
-        let sig_len = sig
-            .encode(asn1_signature, 0)
-            .map_err(|_| Error::WrongLength)?;
+        let (r, s) = fixed_signature.split_at(C::Scalar::LEN_BYTES);
+        let sig_len = der::write_uint_pair(asn1_signature, r, s).map_err(|_| Error::WrongLength)?;
         Ok(&asn1_signature[..sig_len])
     }
 
@@ -397,7 +390,9 @@ impl<C: Curve> VerifyingKey<C> {
     /// Create a `VerifyingKey` by decoding an X9.62 uncompressed point.
     pub(crate) fn from_x962_uncompressed(encoded: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_public();
-        C::PublicKey::from_x962_uncompressed(encoded).map(|public_key| Self { public_key })
+        Ok(Self {
+            public_key: C::PublicKey::from_x962_uncompressed(encoded)?,
+        })
     }
 
     /// Verify an ECDSA fixed-length signature.
@@ -511,16 +506,15 @@ impl<C: Curve> VerifyingKey<C> {
     reason = "half is fixed.len() / 2, so both halves are in bounds"
 )]
 fn der_to_fixed(signature: &[u8], fixed: &mut [u8]) -> bool {
-    let Ok(sig) = asn1::pkix::EcdsaSigValue::from_bytes(signature) else {
+    let Ok((r, s)) = der::read_int_pair(signature) else {
         return false;
     };
-    if sig.r.is_negative() || sig.s.is_negative() {
+    if der::is_negative(r) || der::is_negative(s) {
         return false;
     }
 
     let half = fixed.len() / 2;
-    write_fixed(&mut fixed[..half], sig.r.as_ref()).is_ok()
-        && write_fixed(&mut fixed[half..], sig.s.as_ref()).is_ok()
+    write_fixed(&mut fixed[..half], r).is_ok() && write_fixed(&mut fixed[half..], s).is_ok()
 }
 
 /// FIPS 186-5's `e`: `hash`'s leftmost bits, as many as the order has,
@@ -567,6 +561,7 @@ fn write_fixed(out: &mut [u8], mut value: &[u8]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::high::asn1;
     use crate::high::curve::Curve;
     use crate::high::{curve, hash};
     use crate::mid::rng::SliceRandomSource;

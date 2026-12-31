@@ -249,6 +249,58 @@ theorem Operands.passed_satisfiable [DecidableEq R] : ∃ g m, d.Passed g (BitVe
 
 theorem Operands.returned_satisfiable (gpr : R → Addr) (m : Mem) : ∃ r, d.Returned gpr m r := d.onto _ _
 
+/-! ## The buffers in order -/
+
+/-- The buffers in order, and whether the code may write each. -/
+def buffers (args : List (R × Arg)) (gpr : R → Addr) : List (Region × Bool) := args.filterMap fun
+  | (r, .ref bytes _) => some (⟨gpr r, bytes.length⟩, false)
+  | (r, .refMut bytes _) => some (⟨gpr r, bytes.length⟩, true)
+  | (r, .out size _) => some (⟨gpr r, size⟩, true)
+  | _ => none
+
+theorem refs_buffers (args : List (R × Arg)) (gpr : R → Addr) :
+    refs args gpr = ((buffers args gpr).filter (!·.2)).map (·.1) := by
+  induction args with
+  | nil => rfl
+  | cons a args ih =>
+    rcases a with ⟨r, _ | _ | _ | _⟩ <;> simpa [refs, buffers] using ih
+
+theorem refMuts_buffers (args : List (R × Arg)) (gpr : R → Addr) :
+    refMuts args gpr = ((buffers args gpr).filter (·.2)).map (·.1) := by
+  induction args with
+  | nil => rfl
+  | cons a args ih =>
+    rcases a with ⟨r, _ | _ | _ | _⟩ <;> simpa [refMuts, buffers] using ih
+
+theorem mem_buffers {gpr : R → Addr} {b : Region × Bool} (h : b ∈ buffers args gpr) :
+    b.1 ∈ refs args gpr ++ refMuts args gpr ∧ (b.2 = true → b.1 ∈ refMuts args gpr) := by
+  rw [refs_buffers, refMuts_buffers]
+  rcases b with ⟨r, _ | _⟩
+  · exact ⟨List.mem_append_left _ (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨h, rfl⟩, rfl⟩), nofun⟩
+  · have : r ∈ ((buffers args gpr).filter (·.2)).map (·.1) := List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨h, rfl⟩, rfl⟩
+    exact ⟨List.mem_append_right _ this, fun _ => this⟩
+
+/-- Only buffers that the code may only read can overlap, as VG's contracts say it. -/
+theorem buffers_apart {bs : List (Region × Bool)}
+    (own : ((bs.filter (·.2)).map (·.1)).Pairwise Region.Disjoint)
+    (shared : ∀ r ∈ (bs.filter (!·.2)).map (·.1), ∀ w ∈ (bs.filter (·.2)).map (·.1), r.Disjoint w) :
+    bs.Pairwise fun a b => (a.2 || b.2) → a.1.Disjoint b.1 := by
+  induction bs with
+  | nil => exact .nil
+  | cons b bs ih =>
+    have member (c : Region × Bool) (hc : c ∈ bs) (w : c.2 = true) : c.1 ∈ (bs.filter (·.2)).map (·.1) :=
+      List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨hc, w⟩, rfl⟩
+    rcases b with ⟨r, _ | _⟩
+    · simp only [List.filter_cons, Bool.false_eq_true, ite_false, Bool.not_false, ite_true, List.map_cons,
+        List.forall_mem_cons] at own shared
+      exact .cons (fun c hc w => shared.1 _ (member c hc (by simpa using w))) (ih own shared.2)
+    · simp only [List.filter_cons, ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.map_cons,
+        List.pairwise_cons, List.forall_mem_cons] at own shared
+      refine .cons (fun c hc _ => ?_) (ih own.2 fun r hr w hw => (shared r hr).2 w hw)
+      rcases c with ⟨c, _ | _⟩
+      · exact fun x hr hc' => (shared c (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨hc, rfl⟩, rfl⟩)).1 x hc' hr
+      · exact own.1 c (member _ hc rfl)
+
 /-! ## Integers in memory -/
 
 theorem read_bytes (m : Mem) (p : Addr) (n : Nat) : (m.read p n).toLEBytes = memoryBytes m p n := by
@@ -362,8 +414,35 @@ theorem read_words {n : Nat} {xs : List U64} (h : memoryBytes m p n = xs.flatMap
   have := read_le (k := 8) (by decide) (h.trans (flatMap_le UScalar.bv xs)) i (by simpa using hi)
   rwa [List.getElem_map] at this
 
+/-- The words that VG's specifications read are the ones whose bytes memory holds. -/
+theorem words_u64 {n : Nat} {xs : List U64} (h : memoryBytes m p n = xs.flatMap bytes) :
+    ((List.range xs.length).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) :=
+  List.ext_getElem (by simp) fun i _ hi => by
+    rw [List.getElem_map, List.getElem_range, List.getElem_map]
+    exact (BitVec.setWidth_eq _).trans (read_words h i (by simpa using hi))
+
+/-- `words_u64` for words whose number is known. -/
+theorem held_u64 {n : Nat} {xs : List U64} (len : xs.length = n)
+    (h : memoryBytes m p (xs.flatMap bytes).length = xs.flatMap bytes) :
+    ((List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) := len ▸ words_u64 h
+
 theorem flatMap_u8 (xs : List U8) : xs.flatMap bytes = xs.map (·.bv) :=
   (List.flatMap_congr fun x _ => by simp [bytes, BitVec.toLEBytes]).trans (List.map_eq_flatMap ..).symm
+
+/-- The bytes that VG's specifications read are the ones memory holds. -/
+theorem held_u8 {n : Nat} {xs : List U8} (len : xs.length = n)
+    (h : memoryBytes m p (xs.flatMap bytes).length = xs.flatMap bytes) : memoryBytes m p n = xs.map (·.bv) := by
+  rw [flatMap_u8, List.length_map, len] at h
+  exact h
+
+/-- What code leaves in a slice's buffer is a slice as long. -/
+theorem slice_left {β : Type} [Layout β] [Fixed β] {x y : Slice β} (pos : 0 < Fixed.size β)
+    (h : bytes y = memoryBytes m p (bytes x).length) :
+    y.val.length = x.val.length ∧ memoryBytes m p (bytes y).length = bytes y := by
+  have len := congrArg List.length h
+  rw [memoryBytes_length] at len
+  refine ⟨Nat.eq_of_mul_eq_mul_left pos (by rwa [slice_length, slice_length] at len), ?_⟩
+  rw [len, ← h]
 
 /-- The 32-bit words a proof reads are the ones whose bytes memory holds. -/
 theorem words_held {n : Nat} {c : Usize} {a : Array U32 c} (h : memoryBytes m p n = bytes a) :

@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::arch::asm;
-use core::arch::x86_64::__m128i;
+
+#[cfg(target_os = "windows")]
+use windows::compress_avx2 as sha256_compress_blocks_avx2_unchecked;
+
+/// The AVX2 routine on Windows, which has no red zone.
+#[cfg(target_os = "windows")]
+mod windows;
 
 // The SHA extensions' routines are `asm!` blocks with fixed registers, so
 // that the bytes rind runs are those a HOL Light proof is about, and their
@@ -66,8 +72,7 @@ pub(in crate::low) fn sha256_compress_blocks_shaext(
 /// `length`.
 ///
 /// The last block's whole lanes are loaded where they lie and the rest is
-/// padded in registers, and the digest is returned in them, so no load
-/// waits on a store that cannot forward.
+/// padded in registers, so no load of it waits on a store that cannot forward.
 #[inline(never)]
 pub(in crate::low) fn sha256_finish_shaext(
     state: &[u32; 8],
@@ -100,13 +105,13 @@ unsafe fn finish_padded(
     padded: Padded,
     _token: super::cpu::HaveSha256,
 ) -> [u8; 32] {
-    let (abcd, efgh): (__m128i, __m128i);
+    let mut digest = [0; 32];
     // SAFETY: `_token` proves the caller checked the `sha`, `ssse3`, and
     // `sse4.1` features. The block reads `state`, `message.len() / 64`
     // blocks of `message` and then `padded.lanes` lanes, or three when that
-    // is 4, within `message` as the caller promises, and `K`. It takes the
-    // System V ABI's argument registers where it can, and leaves rdi, so
-    // that few values move.
+    // is 4, within `message` as the caller promises, and `K`, and writes
+    // `digest`. It takes the System V ABI's argument registers where it can,
+    // so that few values move.
     unsafe {
         asm!(
             "movdqu (%rsi), %xmm0",
@@ -183,6 +188,9 @@ unsafe fn finish_padded(
             unload_state!(),
             "pshufb %xmm4, %xmm2",
             "pshufb %xmm4, %xmm1",
+            "movdqu %xmm2, (%rdi)",
+            "movdqu %xmm1, 16(%rdi)",
+            in("rdi") digest.as_mut_ptr(),
             in("rsi") state.as_ptr(),
             inout("rdx") message.as_ptr() => _,
             inout("rax") message.len() / 64 => _,
@@ -191,15 +199,13 @@ unsafe fn finish_padded(
             inout("r9") padded.lanes => _,
             inout("r10") padded.end[0] => _,
             inout("r11") padded.end[1] => _,
-            out("xmm0") _, out("xmm1") efgh, out("xmm2") abcd, out("xmm3") _,
+            out("xmm0") _, out("xmm1") _, out("xmm2") _, out("xmm3") _,
             out("xmm4") _, out("xmm10") _, out("xmm11") _,
             out("xmm12") _, out("xmm13") _, out("xmm14") _, out("xmm15") _,
-            options(att_syntax, nostack, readonly),
+            options(att_syntax, nostack),
         );
     }
-    // SAFETY: The two 16-byte registers already hold the digest in byte
-    // order. Arrays have no inter-element padding and all byte values are valid.
-    unsafe { core::mem::transmute::<[__m128i; 2], [u8; 32]>([abcd, efgh]) }
+    digest
 }
 
 /// The last block of a message, padded: whole lanes of the message's bytes,
@@ -267,20 +273,23 @@ pub(super) fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
 /// little-endian word.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48"
+    clippy::unwrap_used,
+    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48, and each split's first part is the word's 4 or 2 bytes"
 )]
 #[inline(always)]
 fn ended(part: &[u8]) -> u64 {
     let mut word = 0x80 << (8 * part.len());
     let mut rest = part;
     let mut shift = 0;
-    if let Some((four, after)) = rest.split_first_chunk::<4>() {
-        word |= u64::from(u32::from_le_bytes(*four));
+    if rest.len() >= 4 {
+        let (four, after) = rest.split_at(4);
+        word |= u64::from(u32::from_le_bytes(four.try_into().unwrap()));
         rest = after;
         shift = 32;
     }
-    if let Some((two, after)) = rest.split_first_chunk::<2>() {
-        word |= u64::from(u16::from_le_bytes(*two)) << shift;
+    if rest.len() >= 2 {
+        let (two, after) = rest.split_at(2);
+        word |= u64::from(u16::from_le_bytes(two.try_into().unwrap())) << shift;
         rest = after;
         shift += 16;
     }
@@ -498,6 +507,7 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn sha256_compress_blocks_avx2_unchecked(
     state: &mut [u32; 8],
     blocks: &[u8],
@@ -595,10 +605,12 @@ struct Table([u32; 152]);
 
 static K256: Table = Table(include!("aws_lc/sha256-x86_64.K256.rs"));
 
-// The routines take the System V ABI on every OS, since their text is
-// OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// The routines take the System V ABI, since their text is OpenSSL's and
+// aws-lc's ELF and Mach-O flavors, which read their arguments from its
+// registers. aws-lc's run on Windows too, but OpenSSL's keeps data in System
+// V's red zone, so there `windows` has its Win64 flavor.
 
+#[cfg(not(target_os = "windows"))]
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",

@@ -573,17 +573,14 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_rsa_generate() {
-        use crate::high::asn1::{self, pkix};
+        use crate::high::asn1::test::rsa_private;
         use crate::low::ct_qemu;
 
         // A key whose primes differ throughout, unlike `test_p_q_close`'s.
-        let key_der: pkix::RSAPrivateKey<'_> =
-            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048.der")).unwrap();
+        let (_, [_, _, _, p_der, q_der, ..]) =
+            rsa_private(include_bytes!("../../high/rsa/rsa2048.der")).unwrap();
         // Without the sign byte.
-        let (p, q) = (
-            &key_der.prime1.as_bytes()[1..],
-            &key_der.prime2.as_bytes()[1..],
-        );
+        let (p, q) = (&p_der[1..], &q_der[1..]);
         // Copies, so both runs read them from the same addresses.
         let (mut first, mut second) = ([0; 128], [0; 128]);
         let (from, to) = match ct_qemu::extreme() {
@@ -611,15 +608,15 @@ mod tests {
         // A key's modulus and `d` are the same in either order, so its
         // exponents, but for the public modulus, come from another key's
         // primes too.
-        let other: pkix::RSAPrivateKey<'_> =
-            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048-other.der")).unwrap();
-        let words = |x: &asn1::Integer<'_>| {
-            let x: MaxPosInt = PosInt::from_bytes(&x.as_bytes()[1..]).unwrap();
+        let (_, [_, _, _, other_p, other_q, ..]) =
+            rsa_private(include_bytes!("../../high/rsa/rsa2048-other.der")).unwrap();
+        let words = |x: &[u8]| {
+            let x: MaxPosInt = PosInt::from_bytes(&x[1..]).unwrap();
             <[u64; 16]>::try_from(x.as_words()).unwrap()
         };
         // Copies, as above, and made in both runs.
-        let ours = [words(&key_der.prime1), words(&key_der.prime2)];
-        let theirs = [words(&other.prime1), words(&other.prime2)];
+        let ours = [words(p_der), words(q_der)];
+        let theirs = [words(other_p), words(other_q)];
         let primes = match ct_qemu::extreme() {
             true => ours,
             false => theirs,

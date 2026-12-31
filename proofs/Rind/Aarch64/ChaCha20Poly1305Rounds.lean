@@ -23,7 +23,7 @@ lane-wise operation on them (`add_W`, `xor_W`, `rev16_W`, `sli12_W`,
 `sli7_W`, `tbl8_W`, and `ext4_W` to `ext12_W` for the lane rotations), so
 running a block symbolically leaves every register four lanes of words,
 which `simp` then matches against RFC 8439's `innerBlock`
-(`Rind/Spec.lean`). `doubleRound1_ok` to `doubleRound3_ok`, `roundA_ok`,
+(`Rind/Exec/Rfc8439.lean`). `doubleRound1_ok` to `doubleRound3_ok`, `roundA_ok`,
 and `roundB_ok` prove each block; `rounds1_ok`, `rounds3_ok`, and
 `rounds5_ok` the loops of ten double rounds on `x6` around them.
 -/

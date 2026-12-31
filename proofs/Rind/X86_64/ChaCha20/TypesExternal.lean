@@ -1,5 +1,8 @@
 module
 public import Rind.X86_64.Types
+
+-- quote: rind/src/low/x86_64/chacha20.rs|struct VgState(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

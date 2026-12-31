@@ -401,11 +401,6 @@ theorem id_ml_dsa_87_spec : high.asn1.oid.id_ml_dsa_87 ⦃ o => o = mlDsa87Oid �
 
 /-! ## Comparing identifiers -/
 
-theorem split_first_nil {T : Type} {s : Slice T} (h : s.val = []) :
-    core.slice.Slice.split_first s = ok none := by
-  unfold core.slice.Slice.split_first
-  split <;> rename_i h' <;> simp_all
-
 /-- `[u8; N] == [u8; N]`. -/
 theorem array_eq_u8 {N : Usize} (a b : Std.Array U8 N) :
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b ⦃ r => r ↔ a.val = b.val ⦄ := by

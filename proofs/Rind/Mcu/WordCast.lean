@@ -1,5 +1,9 @@
 module
-public import Rind.Core
+public import Rind.Core.Basic
+
+-- quote: rind/src/low/generic/poly1305_32_words.rs|fn address(
+-- quote: rind/src/low/generic/poly1305_32_words.rs|unsafe fn words(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

@@ -12,7 +12,7 @@ name: prove
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
 # Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
-# under the key that `result_key` in `admin/prove` computes from their
+# under the key that `admin/prove_lib/keys.py` computes from their
 # inputs, saved only on main. A caller's `mode` says how far to trust them:
 #
 # - `push` (nightly.yml): runs only the cached checks, looks each key up, and
@@ -25,12 +25,16 @@ name: prove
 # - `full` (weekly.yml, on Sunday): runs every job and reads no cache, so a
 #   stale or planted entry never hides a failure there.
 #
-# A dispatch runs in `full` mode. A push to main that lands a release PR runs
-# in `push` mode. Any other push runs only `select`: checking each one queued
-# the async runners for hours, so the nightly batch checks main instead, after
-# PRs checked only what they affect (CONTRIBUTING.md, "Scheduled workflows"). No run waits
-# for or replaces another. A release publishes only once a push or a
-# dispatched run on its inputs, Lean included, passed (sh/release-proved.sh).
+# A dispatch runs in `full` mode on main. Off main it must name non-Lean jobs,
+# or pass `all=true` for a read-only cached Lean run; PRs use
+# `just prove lean --changed` locally. A push to main that lands a release PR
+# runs in `push` mode. Any other push runs only `select`: checking each one
+# queued the async runners for hours, so the nightly batch checks main instead,
+# after PRs checked only what they affect (CONTRIBUTING.md, "Scheduled
+# workflows"). Branch dispatches of the same jobs cancel their older run, while
+# main pushes, calls, and refused dispatches get unique groups. A release
+# publishes only once a push or a dispatched run on its inputs, Lean included,
+# passed (sh/release-proved.sh).
 on:
   workflow_call:
     inputs:
@@ -47,7 +51,7 @@ on:
         type: string
         default: ""
   # A dispatch runs every job, unless `jobs` names some, such as
-  # `-f jobs='hol-light-armv7 cosim'`, on a branch other than main: see
+  # `-f jobs='hol-light-aarch64 cosim'`, on a branch other than main: see
   # sh/select-jobs.sh. There it has to name some or pass `-f all=true`.
   workflow_dispatch:
     inputs:
@@ -75,10 +79,12 @@ on:
       - admin/test-scope.toml
       - admin/lean-heartbeats-allowlist
       - admin/lean-copies
+      - admin/lean_copies.py
       - admin/lean-translations
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
+      - admin/kernel-replay-fixtures/**
       - admin/lean_source.py
       - admin/lean_registry.py
       - admin/lean_axioms.py
@@ -91,7 +97,7 @@ on:
       - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
-      - benchmarks/lean-proofs.json
+      - benchmarks/lean-proofs/**
       - admin/spec-tests/check-core-models
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
@@ -111,10 +117,10 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
-      - admin/limb32-proof
+      - admin/prove_lib/**
       - admin/check-quote.sh
-      - admin/check-hand-model-quotes
-      - admin/translation-cache.sh
+      - admin/proof-quotes-hand-models
+      - admin/verified.py
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-fiat
@@ -134,7 +140,7 @@ on:
       - admin/hol_replays.py
       - admin/s2n_fork.py
       - admin/test-hol-axioms
-      - benchmarks/verified.toml
+      - benchmarks/verified/**
       - admin/upstream
       - admin/import-mlkem-native
       - admin/import-vg
@@ -159,10 +165,34 @@ on:
       # See PROOF_DOCS in admin/lean_dependencies.py.
       - '!proofs/README.md'
       - '!proofs/docs/*.md'
-      - '!proofs/ledger/*.md'
 
 permissions:
   contents: read
+
+# A dispatch may spell its jobs in any order, so the group records the known
+# set in workflow order. Refused bare and Lean dispatches get a run-specific
+# suffix before validation, so they cannot cancel a valid run. Main pushes,
+# called workflows, and main dispatches also get a suffix because they must
+# never queue behind or cancel another proof owner. Other branch dispatches
+# replace an older run of the same selected jobs.
+concurrency:
+  group: >-
+    prove-${{ github.workflow }}-${{ github.ref }}-${{ format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    contains(format(' {0} ', inputs.jobs), ' bytes ') && 'bytes ' || '',
+    contains(format(' {0} ', inputs.jobs), ' keys ') && 'keys ' || '',
+    contains(format(' {0} ', inputs.jobs), ' hol-light-aarch64 ') && 'hol-light-aarch64 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' hol-light-x86_64 ') && 'hol-light-x86_64 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' cosim ') && 'cosim ' || '',
+    contains(format(' {0} ', inputs.jobs), ' vg ') && 'vg ' || '',
+    contains(format(' {0} ', inputs.jobs), ' lean ') && 'lean ' || '',
+    contains(format(' {0} ', inputs.jobs), ' spec-server-build ') && 'spec-server-build ' || '',
+    contains(format(' {0} ', inputs.jobs), ' spec-tests ') && 'spec-tests ' || '',
+    contains(format(' {0} ', inputs.jobs), ' model-check ') && 'model-check ' || '') || inputs.jobs }}${{
+    (inputs.mode || github.ref == 'refs/heads/main' ||
+    (!inputs.mode && github.ref != 'refs/heads/main' && !inputs.all &&
+    contains(format(' {0} ', inputs.jobs), ' lean '))) && format('-{0}', github.run_id) || '' }}
+    ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ fromJSON(!inputs.mode && github.ref != 'refs/heads/main' && 'true' || 'false') }}
 
 jobs:
   # Checks a dispatch's `jobs`, which each job's `if:` reads; every other job
@@ -192,7 +222,13 @@ jobs:
       - name: Refuse a bare dispatch off main
         if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
-          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-armv7 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
+          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-aarch64 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
+          exit 1
+
+      - name: Refuse a Lean dispatch off main
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.all && contains(format(' {0} ', inputs.jobs), ' lean ') }}
+        run: |
+          echo "::error::prove cannot dispatch Lean jobs on a branch: run 'just prove lean --changed' locally for PRs, or pass -f all=true for a full release check"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a
@@ -231,6 +267,8 @@ jobs:
           tee -a "$GITHUB_OUTPUT" <<<"$selected"
         env:
           JOBS: ${{ inputs.jobs }}
+          WORKFLOW_ALL: ${{ inputs.all }}
+          WORKFLOW_MODE: ${{ inputs.mode }}
 
   # A release relies on the byte checks as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
@@ -354,10 +392,8 @@ jobs:
     outputs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
       hol-light-x86_64: ${{ steps.keys.outputs.hol-light-x86_64 }}
-      hol-light-armv7: ${{ steps.keys.outputs.hol-light-armv7 }}
       hit-hol-light-aarch64: ${{ steps.hol-light-aarch64.outputs.cache-hit }}
       hit-hol-light-x86_64: ${{ steps.hol-light-x86_64.outputs.cache-hit }}
-      hit-hol-light-armv7: ${{ steps.hol-light-armv7.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -372,9 +408,8 @@ jobs:
         run: |
           nix develop .#hol-light --command bash -euo pipefail -c '
             admin/prove key hol-light aarch64
-            admin/prove key hol-light x86_64
-            admin/prove key hol-light armv7'
-          for check in hol-light-aarch64 hol-light-x86_64 hol-light-armv7; do
+            admin/prove key hol-light x86_64'
+          for check in hol-light-aarch64 hol-light-x86_64; do
             key=$(<".tmp/prove/keys/$check")
             echo "$check=$key" >>"$GITHUB_OUTPUT"
           done
@@ -397,15 +432,6 @@ jobs:
           key: ${{ steps.keys.outputs.hol-light-x86_64 }}
           lookup-only: true
 
-      - name: Look up hol-light armv7
-        id: hol-light-armv7
-        if: ${{ !cancelled() && steps.keys.outcome == 'success' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tmp/prove/keys
-          key: ${{ steps.keys.outputs.hol-light-armv7 }}
-          lookup-only: true
-
   # Each target's HOL Light proofs run in their own job, so the wall time is
   # the slower target's rather than the sum. Each limit only catches a hang:
   # it sits well above the target's measured time, with room for the proofs
@@ -413,9 +439,9 @@ jobs:
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed, but not when it was cancelled, as at its time limit.
   #
-  # The Dec 15 public-async runs took up to 13m55s, 47m01s
-  # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
-  # below, which also cover twice those times under concurrent proof load.
+  # The Dec 15 public-async runs took up to 13m55s and 47m01s for aarch64
+  # and x86_64. Keep the hosted limits below, which also cover twice those
+  # times under concurrent proof load.
   #
   # aarch64's proofs are the upstream ones under a ✓, bounded by X25519's two,
   # which run side by side. They took 721 s and 1097 s on GitHub's runners, so
@@ -464,37 +490,11 @@ jobs:
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
           restore: ${{ (inputs.mode || github.event_name) == 'push' }}
 
-  # armv7's proofs took 1216 s to 1851 s on GitHub's runners, bounded by the
-  # NEON X25519 (989 s to 1465 s) and the proofs queued behind it, so the job
-  # ran 27 to 41 minutes. Its runs spread up to 1.65 times the median, so a
-  # slow runner takes about 60.
-  hol-light-armv7:
-    needs: [select, keys]
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - uses: ./.github/actions/prove
-        with:
-          check: hol-light armv7
-          key: ${{ needs.keys.outputs.hol-light-armv7 }}
-          restore: ${{ (inputs.mode || github.event_name) == 'push' }}
-
   # `admin/prove cosim` first replays the fixed Lean flag cases on upstream's
-  # HOL Light x86 model in four shards, then runs both CPU campaigns as four
-  # shards each on hosted runners. The timings below are for the
-  # CPU campaigns. On hosted AVX-512 runners, which also check the ZMM and
-  # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
-  # minutes and the job 21; on the slower runners without AVX-512, 20 and
-  # 22, and the job 27. Run one after the other on one CPU, the job took
-  # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
+  # HOL Light x86 model in four shards, then runs the CPU campaign as four
+  # shards on hosted runners. On hosted AVX-512 runners, which also check the
+  # ZMM and opmask registers, the campaign's slowest shard took 17 minutes; on
+  # the slower runners without AVX-512, 22. Keep room for hosted runs.
   cosim:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
@@ -573,6 +573,7 @@ jobs:
       # Only `push` mode and branch dispatches read public translations.
       # `full`, `strict` and dispatches on main translate from source.
       ARTIFACT_CACHE_URL: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && 'https://artifacts.kixel.quest' || '' }}
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -581,8 +582,14 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Keep Nix, elan and Lake's dependency checkout outside the per-package
+      # cache pull budget. This setup is bounded separately and reused below.
+      - name: Prepare the Lake cache tooling
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' }}
+        run: ELAN_TOOLCHAIN=$(<proofs/lean-toolchain) timeout --foreground 10m nix develop .#prove --command lake -d proofs env lean --version
+
       # The two kx-async runners share 64 GiB with mq-async. Budget at most
-      # 27 GiB per Lean job (11 + 4 per build thread, 8 + 6 per replay
+      # 18 GiB per Lean job (6 + 3 per build thread, 8 + 3 per replay
       # worker, 1 + 1 per translation). Hosted jobs size to their own memory.
       - name: Limit concurrent Lean work
         if: runner.environment == 'self-hosted'
@@ -593,30 +600,56 @@ jobs:
             echo "RIND_PROVE_TRANSLATIONS=12"
           } >>"$GITHUB_ENV"
 
+      - name: Restore the Lake artifact cache
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' }}
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.lake"
+          cat >"$HOME/.lake/config.toml" <<'EOF'
+          [[cache.service]]
+          name = "kixel"
+          kind = "s3"
+          artifactEndpoint = "https://artifacts.kixel.quest/lake/a"
+          revisionEndpoint = "https://artifacts.kixel.quest/lake/r"
+          EOF
+          toolchain=$(<proofs/lean-toolchain)
+          toolchain=${toolchain//\//--}
+          toolchain=${toolchain//:/---}
+          ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)
+          export ELAN_TOOLCHAIN
+          for package in rind verified-garbage Kraken aeneas; do
+            if ! timeout --foreground 60m nix develop .#prove --command lake -d proofs cache get \
+              --mappings-only --service=kixel --scope="$toolchain/$package" --package="$package"; then
+              echo "::error::Lake cache unavailable for $package; refusing an unbounded cold hosted Lean replay"
+              exit 1
+            fi
+          done
+
       # No key means no lookup, so `full` checks everything.
       - name: Key
         id: key
-        if: contains(fromJSON('["push", "strict"]'), inputs.mode || github.event_name)
+        if: ${{ contains(fromJSON('["push", "strict"]'), inputs.mode || github.event_name) || (!inputs.mode && github.ref != 'refs/heads/main') }}
         run: |
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
-      # A cached verdict skips replay. Never upload a previous run's file.
+      # A cached verdict skips replay. Never upload a previous run's shards.
       - name: Clear the previous Lean summary
-        run: rm -f .tmp/prove/kernel-replay/lean-proofs.json
+        run: rm -rf .tmp/prove/kernel-replay/lean-proofs
 
       - uses: ./.github/actions/prove
         with:
           check: lean
           key: ${{ steps.key.outputs.key }}
-          restore: ${{ (inputs.mode || github.event_name) == 'push' }}
+          restore: ${{ (inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main') }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # A run that failed only since a verdict differs has the right ones.
-        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != '' }}
+        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs/**') != '' }}
         with:
           name: lean-proofs
-          path: .tmp/prove/kernel-replay/lean-proofs.json
+          path: .tmp/prove/kernel-replay/lean-proofs/**
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -686,6 +719,8 @@ jobs:
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    env:
+      RIND_PROVE_NO_TRANSLATION_CACHE: ${{ ((inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main')) && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

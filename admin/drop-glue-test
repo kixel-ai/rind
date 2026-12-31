@@ -240,7 +240,7 @@ def check_manifest():
         end = original.index("\n]", original.index("[tests.drop-listings]"))
         original = original[:end] + '\n  "extra-harness", # keep this harness' + original[end:]
         quest.write_text(original)
-        listing.write_text(listing.read_text().replace("crate::aead::Key,", "crate::extra::NewKey,") +
+        listing.write_text(listing.read_text().replace("crate::aead::NonceCounter,", "crate::extra::NewKey,") +
                            "\nimpl<P: crate::ml_dsa::ParameterSet> ZeroizeOnDrop for crate::ml_dsa::Nonce<P> {}\n")
         zeroing.write_text(zeroing.read_text().replace("check::<XWing>();", "check::<XWing>(); check::<MlKem123>();")
                            .replace("expanded!(MlKem512,", "expanded!(MlKem456, MlKem512,"))
@@ -250,7 +250,7 @@ def check_manifest():
         run("--fix")
         updated = manifest.read_text()
         assert "glue!(drop_extra_new_key, SIZE_EXTRA_NEW_KEY, rind::extra::NewKey);" in updated
-        assert "drop_aead_key," not in updated and "variant_key_pair_rsa," not in updated
+        assert "drop_aead_nonce_counter," not in updated and "variant_key_pair_rsa," not in updated
         assert "drop_ml_dsa_nonce_44," in updated
         assert "drop_kem_seed_123," in updated and "drop_kem_decapsulation_key_bytes_123," not in updated
         assert "drop_kem_seed_456," not in updated and "drop_kem_decapsulation_key_bytes_456," in updated
@@ -369,10 +369,10 @@ def check_header():
     assert {v[2]: v[4] for v in variants if v[4] != "whole"} == dict.fromkeys(("rsa", "ml_dsa_44", "ml_dsa_65", "ml_dsa_87"), "block")
     entries, boxes = reached[0]
     assert set(entries) == {*drops, *(f"variant_key_pair_{v[2]}" for v in variants)} and set(boxes) == {"box_a", "box_b"}
-    refused("entries, missing ['drop_aead_key']", header, "aarch64", drops[1:])
+    refused("entries, missing ['drop_aead_key_aes_128_gcm']", header, "aarch64", drops[1:])
     refused("entries, missing [], extra ['drop_other']", header, "aarch64", [*drops, "drop_other"])
-    refused("entry drop_aead_key at 0000000000000004", header, "aarch64", [(4, "g     F", ".text.drop_aead_key", 8, "drop_aead_key")])
-    refused("entry drop_aead_key at", header, "aarch64", [(0, "g     F", ".text.f", 8, "drop_aead_key")])
+    refused("entry drop_aead_key_aes_128_gcm at 0000000000000004", header, "aarch64", [(4, "g     F", ".text.drop_aead_key_aes_128_gcm", 8, "drop_aead_key_aes_128_gcm")])
+    refused("entry drop_aead_key_aes_128_gcm at", header, "aarch64", [(0, "g     F", ".text.f", 8, "drop_aead_key_aes_128_gcm")])
     # The interpreter's modes are gone.
     for mode in ("lean", ""):
         refused(f"mode {mode}", header, "aarch64", drops, mode)

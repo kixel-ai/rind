@@ -15,9 +15,15 @@ case $tier in
         ;;
 esac
 
+case $tier in
+    portable) artifact_tier=portable ;;
+    portable-limb32) artifact_tier='portable-limb32' ;;
+    *) artifact_tier=${tier%%-*} ;;
+esac
+
 failed=0
 for target; do
-    bin=inputs/fuzz-targets-${tier%%-*}/$target
+    bin=inputs/fuzz-targets-$artifact_tier/$target
     native=inputs/fuzz-corpus-$target
     artifacts=fuzz/artifacts/$target
     flags=(-timeout="$timeout" -rss_limit_mb=2048 -artifact_prefix="$artifacts/")
@@ -28,17 +34,18 @@ for target; do
         failed=1
         continue
     fi
-    if [[ $tier != portable ]]; then
+    if [[ $tier != portable && $tier != portable-limb32 ]]; then
         sh/fuzz-replay.sh "$tier" "$bin" "$native" "${flags[@]}" || failed=1
         continue
     fi
 
     portable=fuzz/corpus-portable/$target
-    echo "==> replaying $target on portable" >&2
+    echo "==> replaying $target on $tier" >&2
     if ! "$bin" -runs=0 "${flags[@]}" "$portable" "$native"; then
         failed=1
         continue
     fi
+    [[ $tier == portable ]] || continue
     case $target in
         kx | sign | verify | kem | symmetric_kdf) ;;
         *) continue ;;

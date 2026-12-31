@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The workspace crates whose `[package.metadata.rind] role` is one of ROLEs,
 # by default `core` and `adapter`: rind and its adapters, the crates published
-# to crates.io, which the backend-specific runs (sh/portable.sh, sh/armv7.sh,
+# to crates.io, which the backend-specific runs (sh/portable.sh,
 # build.yml) test. `--except NAME` leaves one out.
 #
 # Usage: sh/crates.sh [--except NAME]... [ROLE...] [-- COMMAND [ARG...]]

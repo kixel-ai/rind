@@ -42,8 +42,6 @@ run_cmd do
 #guard_msgs in
 #bv_axioms nonzero
 
-/-- info: rind.witness.test.certified witnesses rind.witness.test.nonzero; outside facts: []; additional axioms: [] and bv_decide's -/
-#guard_msgs in
 #bv_witness nonzero using certified
 
 #bv_axioms nonzero

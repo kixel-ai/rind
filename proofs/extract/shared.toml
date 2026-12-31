@@ -1,0 +1,1076 @@
+# What Charon translates of `rind/src`, and Aeneas then writes as Lean for the
+# proofs. `admin/prove_lib/manifest.py` reads these files: one for each target,
+# and this one for the flags and translations that several share.
+#
+# `args` lists Charon's flags, one to an entry, in order. An entry that is a bare
+# word stands for the `[groups.<word>]` of that name here or in the same file,
+# whose own `args` may name others, so a root added to a group reaches every
+# translation above it. The word `checking` stands for each checking wrapper that
+# `admin/parse-asm` emits on the target, as an `--include`: its length assertions
+# are translated, so a proof discharges the length hypotheses of its
+# `<name>_unchecked` routine's axiom, which, under `--opaque crate::low`, stays
+# opaque. Only transliterated blocks need this. The naked-call wrappers themselves
+# are opaque, and hol-axioms follows their forwarding calls.
+#
+# A `[[translation]]` is named for the family of `proofs/copies.toml` it makes.
+# `siblings` names the families of the target it is translated above, whose names
+# it reads. Its `namespace` is its name's unless given. Its triple is the file's
+# unless given.
+triple = "x86_64-unknown-linux-gnu"
+
+# The X25519 path, and aarch64's P-256 path, from `high::agreement`'s `Agree`
+# impls down to s2n-bignum's routines, and the SHA-512 family's from
+# `high::digest` and `high::hash` down to aws-lc's. `low` is opaque: its
+# routines are inline assembly, whose proven contracts
+# `proofs/Rind/<Arch>/{S2nBignum,AwsLc}.lean` state. The x86_64 BMI2/ADX
+# dispatch, the SHA-512 dispatch, the padding and buffering in
+# `low::generic::blockwise`, and the constant-time markers are Rust, so they
+# are translated. The other curves' functions are opaque; their types are
+# kept, since the agreement enums hold them. Then ChaCha20 header protection
+# from its `Mask` impl down to HACL*'s rounds, which are Rust and translated
+# too, and AES's from `cipher::Aes` down to each target's key expansion and
+# block cipher on the AES instructions, over the intrinsics
+# `proofs/Rind/X86_64/Simd.lean` models.
+# Then Ed25519 from
+# `high::signature::ed25519`'s key pair and public key, which call no function
+# pointer, down to s2n-bignum's routines and the SHA-512 context, with x86_64's
+# multi-scalar multiplication for verification over s2n-bignum's point
+# routines. On x86_64, ChaCha20-Poly1305 and
+# XChaCha20-Poly1305 from their keys down to the opaque one-pass calls,
+# including rind's copies of aws-lc's one-pass routines, and through the
+# separate passes when dispatch finds neither IFMA nor SSE4.1. The
+# separate-pass glue and Graviola's scalar Poly1305 are translated.
+# HChaCha20 runs over HACL*'s rounds.
+#
+# Aeneas cannot translate function pointers, through which `digest::Context`
+# reaches each hash's impl, and the ECDSA signature module's keys each
+# algorithm's, so the translation starts below that dispatch, and
+# `proofs/Rind/X86_64/DigestDispatch.lean` and `EcdsaDispatch.lean` model it by
+# hand. The AEAD API picks its cipher by type, and RSA's and OAEP's keys match
+# on their algorithm's enums, so theirs is translated.
+# `digest::Algorithm` holds the digest API's, so it is opaque, and
+# `DigestAlgorithm.lean` models it.
+# SHA-1's and SHA-256's
+# padding is translated down to their block functions, which are opaque.
+# SHA-3's sponge is translated down to its Keccak-f routines, which are
+# opaque, from what the digest API, ML-KEM, and ML-DSA call.
+# MD5's padding and block function, `low::generic::md5`, are translated: its
+# steps' optimiser barrier, `low::generic::hide`, an empty `asm!`, is opaque,
+# and each target's hand model is the identity.
+# The NIST curves' key generation is translated over any `RandomSource`, and
+# `EcdsaDispatch.lean` models the signature API's ECDSA key pairs and statics,
+# which hold function pointers. Each target's generator table is translated, so
+# `proofs/Rind/Aarch64/P256Table.lean` can prove it holds what s2n-bignum's
+# proof assumes, and `proofs/Rind/X86_64/P256Table.lean` what x86_64's
+# Booth driver, which is translated, reads, and each target's `P256Base.lean`
+# that its first row holds G to 32G, which ECDSA verification looks up.
+# On x86_64, P-256's glue around pyca/verified-garbage's routines is translated,
+# down to `low::x86_64::p256_vg`, whose checks and wrappers are opaque and whose
+# routines `VgP256.lean` proves.
+# P-384's and P-521's comb tables are translated, which `P384Table.lean` and
+# `P521Table.lean` check.
+# HMAC's keyed states are translated over any hash, and its
+# `Key` and `Context`, which hold function pointers, are not.
+# On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
+# the private key's loading and operation from `RsaPrivateKey::new` and
+# `RsaPrivateKey::private_op`, and SHA-2 signing and key loading from
+# `high::rsa::SigningKey`, OAEP from `VerifyingKey::encrypt_oaep` and
+# `SigningKey::decrypt_oaep` over `pkcs1::encode_oaep` and `decode_oaep`.
+# `SigningKey`'s `private_components` and
+# `pkcs8_private_components` are opaque here and `Rind.Der`'s through
+# `FunsExternal.lean`, down to
+# `low::posint`, `low::x86_64::mont_exp`, and the Montgomery products'
+# dispatch in `low::x86_64::mont`, whose s2n-bignum and aws-lc routines are
+# opaque, and to `RsaIfma::check`, `rsa_vg::Precompute::check`, and the RSAZ
+# checks, over their opaque CPU checks. Translate RSAZ through the window
+# loop, leaving the page check and the assembly wrappers opaque.
+# `RsaGather.lean` proves the translated gather using the AVX2 row scan
+# or s2n-bignum's scalar copy. pyca/verified-garbage's AVX-512 IFMA public
+# operation and CRT, and its `R² mod n`, are opaque behind
+# `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
+# `VgRsa.lean` proves. It translates public DER encoding on x86_64 and aarch64. Its DER
+# decoding is `Rind.Der`'s. Loading and using `signature::rsa`'s and OAEP's
+# keys above it is translated too, which `RsaApi.lean`, `RsaLoad.lean`,
+# `OaepApi.lean`, and `OaepLoad.lean` prove.
+# x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
+# for the HMAC model all share.
+# ML-KEM is translated, in a family of its own on each target (`mlkem`
+# below), from `high::kem`'s API, generic over the algorithm, and
+# `mid::mlkem`'s keys, generic over the parameter set, with each set's
+# `Operations` impl and `P: Params`'s `Algorithm`, down to
+# its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
+# translation keeps. The assembly routines are opaque. The x86_64 pass
+# translates the portable reduction and Montgomery conversion routines, and
+# the `low::ct::opaque` barrier on the reduction's sign mask down to the
+# target's `opaque_u32`. Both assembly targets translate from key generation, x86_64's AVX2
+# schedule included.
+# X-Wing's keys and `XWing: Algorithm` are translated in a family of their own
+# (`xwing` below), over ML-KEM's; its combiner, ciphertext split, and the X25519
+# key wrappers it calls are in the target's own translation.
+
+# The SHA-3 sponge, which x86_64, aarch64, and the portable backend
+# translate; the MCU pass leaves it opaque.
+[groups.sha3]
+args = [
+    "--start-from crate::mid::sha3::shake256_batch",
+    "--start-from crate::mid::sha3::SqueezingSponge4xShake128::_",
+    "--start-from crate::mid::sha3::SqueezingSponge::new",
+    "--start-from crate::mid::sha3::SqueezingSponge::squeeze",
+    "--start-from crate::mid::sha3::Sponge::new",
+    "--start-from crate::mid::sha3::Sponge::absorb",
+    "--start-from crate::mid::sha3::Sponge::finish",
+    "--start-from crate::mid::sha3::Sha3Context::_",
+    "--start-from crate::mid::sha3::Shake::_",
+    "--start-from crate::mid::sha3::Shake8x::_",
+]
+
+# The portable backend's ChaCha20 and its AEADs, with the generator that draws
+# XChaCha20's nonces, which its base translations hold below the `Symmetric`
+# family's APIs.
+[groups.portable_chacha20]
+args = [
+    "--include crate::mid::util",
+    "--start-from crate::mid::chacha20::ChaCha20::new",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
+    "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
+    "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::seal",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::open",
+    "--start-from crate::mid::chacha20poly1305::check_lengths",
+    "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::seal",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::open",
+    "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}",
+    "--include crate::low::portable::chacha20",
+    "--include crate::low::generic::chacha20",
+    "--include crate::low::generic::chacha20poly1305",
+]
+
+# The hash and HMAC paths, which every target translates, and the curves' and
+# signatures', which only the assembly targets do.
+[groups.hashes]
+args = [
+    "--start-from {impl crate::high::digest::Variant for _}",
+    "--start-from {impl crate::high::hash::Hash for _}",
+    "--start-from {impl core::convert::AsRef for crate::high::digest::Digest}",
+    "--start-from crate::high::digest::Context",
+    "--start-from crate::mid::sha2::Sha512_256Context::truncate",
+    "--start-from crate::high::hmac::HmacKey::_",
+    "--start-from crate::high::hmac::Hmac::_",
+    "--start-from crate::low::generic::ct_equal::ct_equal",
+    "--start-from {impl core::clone::Clone for crate::high::hmac::Hmac<_>}",
+    "--start-from crate::high::digest::Digest::ct_equal",
+    "--opaque crate::high::digest::Ops",
+    "--opaque crate::high::digest::Algorithm",
+    "--opaque crate::low",
+    "--include crate::low::generic::md5",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::low::generic::blockwise",
+    "--include crate::low::generic::ct_equal",
+    "--include crate::low::generic::naf",
+    "--include crate::low::generic::hmac_vg",
+]
+
+# Ed25519 from `high::signature::ed25519`'s key pair and public key, which
+# call no function pointer, which every target with a proof of its curve
+# arithmetic translates: s2n-bignum's on x86_64 and aarch64, and
+# fiat-crypto's on the portable backend.
+[groups.ed25519]
+args = [
+    "--start-from crate::high::signature::ed25519::KeyPair::from_pkcs8",
+    "--start-from crate::high::signature::ed25519::PublicKey::from_spki",
+    "--opaque crate::high::asn1::oid::id_ed25519",
+    "--opaque crate::high::asn1::Any",
+    "--opaque crate::high::pkcs8::decode_curve",
+    "--opaque crate::high::spki::decode",
+    "--start-from crate::high::ed25519::Ed25519VerifyingKey::from_bytes",
+    "--start-from crate::high::ed25519::Ed25519VerifyingKey::verify",
+    "--start-from crate::high::ed25519::Ed25519VerifyingKey::as_bytes",
+    "--start-from crate::high::ed25519::Ed25519SigningKey::generate",
+    "--start-from crate::high::ed25519::Ed25519SigningKey::from_seed",
+    "--start-from crate::high::ed25519::Ed25519SigningKey::sign",
+    "--start-from crate::high::ed25519::Ed25519SigningKey::public_key",
+    "--start-from crate::high::signature::ed25519::KeyPair::generate",
+    "--start-from crate::high::signature::ed25519::KeyPair::from_seed_and_public_key",
+    "--start-from crate::high::signature::ed25519::KeyPair::sign",
+    "--start-from crate::high::signature::ed25519::KeyPair::public_key",
+    "--start-from crate::high::signature::ed25519::PublicKey::new",
+    "--start-from crate::high::signature::ed25519::PublicKey::verify",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::ed25519::PublicKey}",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::ed25519::Signature}",
+]
+
+# As for NIST, translate through the point and scalar code, exposing the
+# field types but leaving fiat's IndexConst-based arithmetic behind contracts.
+[groups.fiat_curve25519]
+args = [
+    "--include crate::low::portable::curve25519",
+    "--opaque crate::low::portable::curve25519::field",
+    "--opaque crate::low::portable::curve25519::scalar",
+    "--include crate::low::portable::curve25519::field::fiat_25519_loose_field_element",
+    "--include crate::low::portable::curve25519::field::fiat_25519_tight_field_element",
+    "--include crate::low::portable::curve25519::scalar::fiat_25519_scalar_montgomery_domain_field_element",
+    # The comparison that rejects a signature's unreduced S.
+    "--include crate::low::generic::bignum::bignum_cmp_lt",
+    "--include crate::low::generic::bignum::word",
+    "--include crate::low::generic::bignum::sub_borrow",
+]
+
+[groups.portable_ed25519]
+args = [
+    "--include crate::low::portable::bignum_eq",
+    "fiat_curve25519",
+    "--include crate::mid::half_size",
+    "--include crate::low::generic::naf",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "ed25519",
+    "--include crate::high::ed25519",
+    "--include crate::high::signature::ed25519",
+    "--include crate::mid::ed25519",
+    "--include crate::mid::util",
+    "--include crate::mid::rng",
+    "--start-from crate::mid::util::u64x4_to_little_endian",
+    "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}",
+]
+
+# What the assembly targets' own translations add to `hashes`: everything
+# both curve families below reach, which must have one definition here so a
+# translation opening both, `curves`, and the proofs reading both, resolve each
+# name once. That is the SHA-3 sponge, the signature buffer, X-Wing's
+# combiner, the hashes' signature impls, the SEC1 key check, the system random source, the
+# secrecy markers, NAF recoding, and the errors' conversions and ASN.1's
+# `Debug`, which the RSA family reaches too. Each
+# target adds its bignum wrappers the two share.
+[groups.assembly]
+args = [
+    "--start-from crate::low::ct::public_slice",
+    "--start-from crate::high::signature::Buffer::from_slice",
+    "--start-from crate::high::signature::Buffer::encoded",
+    "sha3",
+    "--start-from crate::mid::xwing::combiner",
+    "--start-from crate::mid::xwing::Ciphertext::from_slice",
+    "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}",
+    "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}",
+    "--start-from {impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}",
+    "--start-from crate::high::asn1::ObjectId",
+    "--start-from {impl core::clone::Clone for crate::mid::sha2::Sha256Context}",
+    "--start-from {impl core::clone::Clone for crate::mid::sha2::Sha384Context}",
+    "--start-from {impl core::clone::Clone for crate::mid::sha2::Sha512Context}",
+    "--include crate::low::generic::zeroise::Zeroable",
+    "--start-from crate::low::generic::zeroise::Zeroable",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::Buffer<_>}",
+    "--start-from crate::high::sec1::is_public_key",
+    "--start-from crate::high::sec1::Decoded",
+    "--start-from crate::mid::rng::SystemRandom",
+    "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}",
+    "--start-from crate::low::ct::into_secret",
+    "--start-from crate::low::ct::secret_slice",
+    "--start-from crate::low::generic::naf::public_naf",
+    "--start-from {impl core::convert::From for crate::error::Error}",
+    "--start-from {impl core::fmt::Debug for crate::high::asn1::Error}",
+    # An enum whose `@[discriminant]` instances would take the names the
+    # symmetric family's `AlgorithmId`s take, since neither translation
+    # imports the other.
+    "--start-from crate::high::agreement::AlgorithmId",
+    # The key schedule's `Kem` holds one, and agreement's keys do.
+    "--start-from crate::high::agreement::Algorithm",
+]
+
+# X25519 and Ed25519 share a family on x86_64 and aarch64.
+[groups.curve25519]
+args = [
+    "--include crate::high::ed25519",
+    "--include crate::high::signature::ed25519",
+    "--include crate::mid::ed25519",
+    "--include crate::mid::x25519",
+    "--include crate::mid::half_size",
+    "--include crate::mid::util",
+    "--include crate::low::generic::naf",
+    "--include crate::low::generic::edwards25519_msm",
+    "--include crate::mid::rng",
+    "ed25519",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--start-from crate::mid::x25519::PrivateKey::diffie_hellman",
+    "--start-from crate::mid::x25519::PrivateKey::from_bytes",
+    "--start-from crate::mid::x25519::PrivateKey::new_random",
+    "--start-from crate::mid::x25519::PrivateKey::public_key",
+    "--start-from crate::mid::x25519::PublicKey::as_bytes",
+    "--start-from crate::mid::x25519::PublicKey::try_from_slice",
+    # The wrappers X-Wing's keys call.
+    "--start-from crate::mid::x25519::PrivateKey::secret_bytes",
+    "--start-from crate::mid::x25519::PrivateKey::from_array",
+    "--start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked",
+    "--start-from crate::mid::x25519::PublicKey::from_array",
+]
+
+# The generic ECDSA entry points and their P-256 implementation, shared
+# by both assembly targets.
+[groups.ecdsa_p256]
+args = [
+    "--include crate::high::ecdsa",
+    "--include crate::high::signature::ecdsa",
+    "--include crate::high::curve",
+    "--include crate::high::sec1",
+    "--include crate::mid::p256",
+    "--include crate::mid::util",
+    "--include crate::low::generic::naf",
+    "--include crate::mid::rng",
+    "--start-from crate::mid::p256::PrivateKey::from_bytes",
+    "--start-from crate::mid::p256::PrivateKey::new_random",
+    "--start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed",
+    "--start-from crate::high::sec1::hybrid",
+    "--start-from crate::high::ecdsa::VerifyingKey::verify",
+    "--start-from crate::high::ecdsa::VerifyingKey::verify_asn1",
+    "--opaque crate::high::ecdsa::der_to_fixed",
+    "--start-from crate::high::ecdsa::SigningKey::new",
+    "--start-from crate::high::ecdsa::SigningKey::generate",
+    "--start-from {impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}",
+    "--start-from {impl core::clone::Clone for crate::mid::p256::VerifyingKey}",
+    "--start-from crate::high::ecdsa::SigningKey::from_private_key_and_public_key",
+    "--start-from crate::high::ecdsa::SigningKey::from_pkcs8_der",
+    "--start-from crate::high::ecdsa::SigningKey::from_sec1_der",
+    "--start-from crate::high::ecdsa::SigningKey::public_key_uncompressed",
+    "--start-from crate::high::ecdsa::EncodedPoint::copy_from",
+    "--start-from {impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}",
+    "--start-from crate::high::ecdsa::SigningKey::sign",
+    "--include crate::high::hmac_drbg",
+    "--start-from crate::high::ecdsa::hash_to_scalar",
+    "--start-from {impl crate::high::curve::Curve for crate::high::curve::P256}",
+    "--start-from {impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}",
+    "--start-from {impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}",
+    "--start-from {impl crate::high::curve::Scalar for crate::mid::p256::Scalar}",
+    "--start-from crate::mid::p256::StaticPrivateKey::from_bytes",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}",
+    "--opaque crate::high::sec1::decode",
+    "--opaque crate::high::sec1::decode_pkcs8",
+    "--opaque crate::high::sec1::encode",
+    "--opaque crate::high::sec1::encode_pkcs8",
+    "--opaque crate::high::curve::_::oid",
+    "--start-from crate::mid::p256::PublicKey::decompress",
+    "--start-from crate::mid::p256::PrivateKey::diffie_hellman",
+    "--start-from crate::mid::p256::PrivateKey::public_key_uncompressed",
+]
+
+[groups.ecdsa_p384]
+args = [
+    "--include crate::mid::p384",
+    "--start-from crate::mid::p384::PublicKey::decompress",
+    "--start-from {impl core::clone::Clone for crate::mid::p384::VerifyingKey}",
+    "--start-from {impl crate::high::curve::Curve for crate::high::curve::P384}",
+    "--start-from {impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}",
+    "--start-from {impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}",
+    "--start-from {impl crate::high::curve::Scalar for crate::mid::p384::Scalar}",
+    "--start-from crate::mid::p384::StaticPrivateKey::from_bytes",
+    "--start-from crate::mid::p384::PrivateKey::new_random",
+    "--start-from crate::mid::p384::PrivateKey::diffie_hellman",
+    "--start-from crate::mid::p384::PrivateKey::public_key_uncompressed",
+]
+
+[groups.nist]
+args = [
+    "ecdsa_p256",
+    "ecdsa_p384",
+    "--include crate::mid::p521",
+    "--start-from crate::mid::p521::PublicKey::decompress",
+    "--start-from {impl core::clone::Clone for crate::mid::p521::VerifyingKey}",
+    "--start-from {impl crate::high::curve::Curve for crate::high::curve::P521}",
+    "--start-from {impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}",
+    "--start-from {impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}",
+    "--start-from {impl crate::high::curve::Scalar for crate::mid::p521::Scalar}",
+    "--start-from crate::mid::p521::StaticPrivateKey::from_bytes",
+    "--start-from crate::mid::p521::PrivateKey::new_random",
+    "--include crate::mid::p521::_::BYTES",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--start-from crate::mid::p521::PrivateKey::diffie_hellman",
+    "--start-from crate::mid::p521::PrivateKey::public_key_uncompressed",
+]
+
+# Key agreement's private keys, from their constructors to `agree`, and its
+# algorithms, on every target. The PKCS#8 encoders are opaque.
+[groups.agreement_api]
+args = [
+    "--start-from crate::high::agreement::PrivateKey",
+    "--start-from crate::high::agreement::AlgorithmId",
+    "--start-from crate::high::agreement::X25519",
+    "--start-from crate::high::agreement::ECDH_P256",
+    "--start-from crate::high::agreement::ECDH_P384",
+    "--start-from crate::high::agreement::ECDH_P521",
+    "--start-from crate::high::agreement::PrivateKey::generate",
+    "--start-from crate::high::agreement::PrivateKey::from_scalar",
+    "--start-from crate::high::agreement::PrivateKey::from_pkcs8",
+    "--start-from crate::high::agreement::PrivateKey::from_sec1",
+    "--start-from crate::high::agreement::PrivateKey::public_key",
+    "--start-from crate::high::agreement::PrivateKey::agree",
+    "--opaque crate::high::asn1::oid::id_X25519",
+    "--opaque crate::high::pkcs8::decode_curve",
+    "--opaque crate::high::agreement::x25519_to_pkcs8",
+    "--opaque crate::high::agreement::_::encode_pkcs8",
+]
+
+# Key agreement, generic over several curves, a family above both
+# `curve25519` and `nist` on each assembly target. It reaches the curves
+# through the two families' translations, whose namespaces `normalize.py`
+# opens in this one's, so each name a sibling defines resolves there.
+[groups.curves]
+args = [
+    "--include crate::high::agreement",
+    "--include crate::mid::rng",
+    "--include crate::high::sec1::Decoded",
+    "--include crate::mid::x25519::SharedSecret",
+    "--include crate::mid::p256::SharedSecret",
+    "--include crate::mid::p384::SharedSecret",
+    "--include crate::mid::p521::SharedSecret",
+    # Constants the siblings translate as values, which this translation
+    # would otherwise read as opaque computations; `normalize.py` drops the
+    # copies. An inherent impl's items match only through `_`.
+    "--include crate::mid::p256::_::BYTES",
+    "--include crate::mid::p384::_::BYTES",
+    "--include crate::mid::p521::_::BYTES",
+    "--include crate::mid::sha2::_::OUTPUT_SZ",
+    "--start-from {impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}",
+    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P256}",
+    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P384}",
+    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P521}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::PublicKey}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::SharedSecret}",
+    "agreement_api",
+    "--start-from crate::high::agreement::PrivateKey::to_scalar",
+    "--start-from crate::high::agreement::PublicKey::new",
+    "--start-from {impl core::clone::Clone for crate::high::agreement::PublicKey}",
+    "--include crate::low::generic::zeroise::{impl core::clone::Clone for crate::low::generic::zeroise::ZeroableRef<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::Scalar}",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+]
+
+# ML-KEM, each target's family of its own.
+[groups.mlkem]
+args = [
+    "--include crate::mid::mlkem",
+    # Each parameter set's impls, `P: Operations`'s `Algorithm` among them.
+    "--start-from {impl crate::mid::mlkem::Operations for _}",
+    "--start-from {impl crate::high::kem::MlKem for _}",
+    "--start-from crate::mid::mlkem::sample_cbd2",
+    "--start-from crate::mid::mlkem::sample_cbd3",
+    "--start-from crate::mid::mlkem::decompress",
+    "--start-from crate::mid::mlkem::_::from_message_bits",
+    "--start-from crate::mid::mlkem::_::to_message_bits",
+    "--start-from crate::mid::mlkem::DecapKey::generate",
+    "--start-from crate::mid::mlkem::DecapKey::from_seed",
+    "--start-from crate::mid::mlkem::DecapKey::decaps",
+    "--start-from crate::mid::mlkem::DecapKey::as_bytes",
+    "--start-from crate::mid::mlkem::DecapKey::parse",
+    "--start-from crate::mid::mlkem::DecapKey::keygen_internal",
+    "--start-from crate::mid::mlkem::EncapKey::from_bytes",
+    "--start-from crate::mid::mlkem::EncapKey::encaps",
+    "--start-from crate::mid::mlkem::EncapKey::encaps_internal",
+    "--start-from crate::mid::mlkem::EncapKey::as_bytes",
+    "--start-from crate::mid::mlkem::Ciphertext::from_slice",
+    "--start-from {impl core::convert::AsRef for crate::mid::mlkem::Ciphertext<_>}",
+    "--start-from {impl core::convert::AsRef for crate::mid::mlkem::SharedSecret}",
+    "--include crate::mid::rng",
+    "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill",
+    "--include crate::high::kem",
+    "--start-from crate::high::kem::DecapsulationKey::generate",
+    "--start-from crate::high::kem::DecapsulationKey::from_seed",
+    "--start-from crate::high::kem::DecapsulationKey::to_seed",
+    "--start-from crate::high::kem::DecapsulationKey::public_key",
+    "--start-from crate::high::kem::DecapsulationKey::decapsulate",
+    "--start-from crate::high::kem::DecapsulationKey::new",
+    "--start-from crate::high::kem::DecapsulationKey::to_bytes",
+    "--start-from crate::high::kem::EncapsulationKey::new",
+    "--start-from crate::high::kem::EncapsulationKey::encapsulate",
+    "--start-from crate::high::kem::DecapsulationKey::from_hpke_seed",
+    "--start-from crate::high::kem::Ciphertext::new",
+    "--start-from {impl core::convert::AsRef for crate::high::kem::Seed<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::kem::DecapsulationKeyBytes<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::kem::EncapsulationKey<_>}",
+    "--start-from {impl core::clone::Clone for crate::high::kem::EncapsulationKey<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::kem::Ciphertext<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::kem::SharedSecret<_>}",
+    "--include crate::low::generic::ct_copy::ct_select_i16",
+    "--include crate::low::generic::ct_copy::ct_copy",
+]
+
+# X-Wing, a family above `mlkem` and X25519's, whose methods it leaves opaque.
+[groups.xwing]
+args = [
+    "--include crate::mid::xwing",
+    "--include crate::high::kem",
+    "--start-from {impl crate::high::kem::Algorithm for crate::high::kem::XWing}",
+    # The types it builds or reads the fields of.
+    "--include crate::mid::mlkem::Message",
+    "--include crate::mid::mlkem::SharedSecret",
+    "--include crate::mid::rng::SystemRandom",
+    "--include crate::mid::x25519::PrivateKey",
+    "--include crate::mid::x25519::PublicKey",
+    "--include crate::mid::x25519::SharedSecret",
+]
+
+# Where no assembly runs, on the portable backend, both VG probes
+# return None. Translate the empty tokens and their methods with the
+# polynomial arithmetic, without an assembly boundary.
+[groups.generic_mlkem]
+args = [
+    "mlkem",
+    "--include crate::low::generic::mlkem",
+    "--include crate::low::generic::mlkem_poly",
+    "--include crate::low::generic::mlkem768_vg",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+]
+
+# ML-DSA's key generation, public key derivation, signing, and verification,
+# the verification API above them, from a public key's parsing, which hashes
+# it into `tr`, alone or from SPKI, to `mu`, the streaming signer and verifier, and the key pair
+# API's generation, signing, and expanded and PKCS#8 private key loading.
+# These are generic over the parameter set, whose three impls are translated
+# too, down to each target's
+# dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
+# the portable code it reaches: the rejection samplers' fallbacks for the
+# buffers the routines do not take, and on aarch64, which has no routine for
+# them, `reduce` and `nttunpack`. On x86_64 and Portable, `low::generic::mldsa_poly`'s
+# routines, x86_64's for CPUs without AVX2, are translated too, and proven in
+# `Rind/X86_64/MlDsaPortable{,Ntt}.lean`. On
+# aarch64 the portable multiply-accumulate, which its dispatch reaches for no
+# parameter set, is opaque.
+[groups.mldsa]
+args = [
+    "--include crate::mid::mldsa",
+    "--include crate::high::signature::ml_dsa",
+    "--include crate::mid::util::ByteArray",
+    "--include crate::mid::util::{impl crate::mid::util::ByteArray for _}",
+    "--include crate::mid::rng",
+    "--include crate::mid::sha3::SHAKE_256_R_BYTES",
+    # Each parameter set's impls, its `Operations`, `Params`, and arrays'
+    # `ByteArray` among them.
+    "--start-from {impl crate::high::signature::ml_dsa::ParameterSet for _}",
+    "--start-from crate::mid::mldsa::keygen",
+    "--start-from crate::mid::mldsa::public_key_from_secret",
+    "--start-from crate::mid::mldsa::sign_internal",
+    "--start-from crate::mid::mldsa::verify_internal",
+    "--start-from crate::high::signature::ml_dsa::PublicKey::new",
+    "--start-from crate::high::signature::ml_dsa::PublicKey::from_spki",
+    "--opaque crate::high::signature::ml_dsa::decode_spki",
+    "--start-from crate::high::signature::ml_dsa::PublicKey::verify",
+    "--start-from crate::high::signature::ml_dsa::Context::new",
+    "--start-from crate::high::signature::ml_dsa::KeyPair::from_seed",
+    "--start-from crate::high::signature::ml_dsa::KeyPair::generate",
+    "--start-from crate::high::signature::ml_dsa::KeyPair::sign",
+    "--start-from crate::high::signature::ml_dsa::KeyPair::from_pkcs8",
+    "--opaque crate::high::signature::ml_dsa::decode_pkcs8",
+    "--start-from crate::high::signature::ml_dsa::KeyPair::signer",
+    "--start-from crate::high::signature::ml_dsa::Signer::update",
+    "--start-from crate::high::signature::ml_dsa::Signer::sign",
+    "--start-from crate::high::signature::ml_dsa::PublicKey::verifier",
+    "--start-from crate::high::signature::ml_dsa::Verifier::update",
+    "--start-from crate::high::signature::ml_dsa::Verifier::verify",
+    "--start-from crate::mid::mldsa::MuHasher::update",
+    "--start-from crate::mid::mldsa::PublicKey::hasher_validated",
+    "--start-from crate::mid::mldsa::PublicKey::verify_hashed",
+    "--start-from crate::mid::mldsa::VerifyingKey::verify_hashed",
+    "--start-from crate::mid::mldsa::KeyPair::sign_hashed",
+    "--start-from crate::mid::mldsa::KeyPair::from_secret_key",
+    "--start-from crate::mid::mldsa::Polys::polys",
+    "--start-from crate::mid::mldsa::Polys::polys_mut",
+    "--include crate::low::generic::mldsa_poly",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+]
+
+# Where no assembly runs, on the portable backend, the target's own
+# translation reaches neither of these.
+[groups.generic_mldsa]
+args = [
+    "mldsa",
+    "--start-from {impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill",
+]
+
+# RSA verification, from the key's constructors down to `low::posint`, whose
+# Montgomery products and word routines each target adds.
+[groups.rsa]
+args = [
+    "--include crate::high::rsa",
+    "--include crate::high::pkcs1",
+    "--include crate::high::signature::rsa",
+    "--include crate::mid::rsa_pub",
+    "--include crate::mid::rsa_priv",
+    "--include crate::mid::rsa_key_size",
+    "--include crate::mid::rng",
+    "--start-from crate::high::rsa::VerifyingKey::from_components",
+    "--start-from crate::high::rsa::VerifyingKey::from_pkcs1_der",
+    "--start-from crate::high::rsa::VerifyingKey::from_spki_der",
+    "--start-from crate::high::rsa::VerifyingKey::modulus_len_bits",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha1",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha256",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha384",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha512",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pss_sha256",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pss_sha384",
+    "--start-from crate::high::rsa::VerifyingKey::verify_pss_sha512",
+    "--opaque crate::high::rsa::pkcs1_components",
+    "--opaque crate::high::rsa::spki_components",
+    # The signature API above them: a match on the algorithm's padding, hash
+    # and salt picks the key's code.
+    "--include crate::high::signature::HashId",
+    "--include crate::high::signature::_::len",
+    "--start-from crate::high::signature::rsa::verify",
+    "--start-from crate::high::signature::rsa::PublicKey::from_pkcs1",
+    "--start-from crate::high::signature::rsa::PublicKey::from_spki",
+    "--start-from crate::high::signature::rsa::PublicKey::from_components",
+    "--start-from crate::high::signature::rsa::PublicKey::verify",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::VerificationAlgorithm::pss_sha512",
+    "--include crate::low::posint",
+    "--include crate::low::ct::public_slice",
+]
+
+# RSA key pairs on the three targets with a private operation.
+[groups.rsa_signing]
+args = [
+    "--include crate::low::generic::zeroise::ZeroableRef",
+    "--include crate::low::generic::zeroise::_::get",
+    "--include crate::low::generic::zeroise::_::new",
+    "--include crate::high::signature::_::encoded",
+    "--start-from crate::high::signature::rsa::sign",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs8",
+    "--start-from crate::high::signature::rsa::KeyPair::from_pkcs1",
+    "--start-from crate::high::signature::rsa::KeyPair::from_components",
+    "--start-from crate::high::signature::rsa::KeyPair::public_key",
+    "--start-from crate::high::signature::rsa::KeyPair::sign",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha256",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha384",
+    "--start-from crate::high::signature::rsa::SigningAlgorithm::pss_sha512",
+]
+
+# OAEP also uses the signing key on x86_64 and aarch64.
+[groups.rsa_private]
+args = [
+    "rsa_signing",
+    "--start-from crate::high::oaep::OAEP_SHA1",
+    "--start-from crate::high::oaep::OAEP_SHA256",
+    "--start-from crate::high::oaep::OAEP_SHA384",
+    "--start-from crate::high::oaep::OAEP_SHA512",
+    "--start-from crate::high::oaep::EncryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::EncryptingKey::from_spki",
+    "--start-from crate::high::oaep::EncryptingKey::from_components",
+    "--start-from crate::high::oaep::EncryptingKey::encrypt",
+    "--start-from crate::high::oaep::EncryptingKey::max_message_len",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs8",
+    "--start-from crate::high::oaep::DecryptingKey::from_pkcs1",
+    "--start-from crate::high::oaep::DecryptingKey::public_key",
+    "--start-from crate::high::oaep::DecryptingKey::decrypt",
+]
+
+# What both AEADs measure and pick apart associated data in several parts with.
+# Each cipher's family holds its own copy, since no name of theirs may be
+# ambiguous in `Symmetric`, which is above both and so names neither.
+[groups.aad_parts]
+args = [
+    "--include crate::mid::util::total_len",
+    "--include crate::mid::util::total_len_from",
+    "--include crate::mid::util::sole_part",
+]
+
+# AES-GCM's separate passes: its sealer's steps and its AEAD with associated
+# data in any number of parts, over whichever `AesGcm` the target runs.
+[groups.gcm_sealer]
+args = [
+    "--include crate::mid::gcm_sealer",
+    "aad_parts",
+    "--start-from crate::mid::gcm_sealer::seal",
+    "--start-from crate::mid::gcm_sealer::open",
+    "--start-from crate::mid::gcm_sealer::seal_any",
+    "--start-from crate::mid::gcm_sealer::open_any",
+    "--start-from crate::mid::gcm_sealer::State::new",
+    "--start-from crate::mid::gcm_sealer::State::update",
+    "--start-from crate::mid::gcm_sealer::State::finish",
+]
+
+# QUIC and AEAD dispatch call both families. Only AES needs cipher::Algorithm.
+[groups.aes]
+args = [
+    "--include crate::mid::util",
+    "--include crate::cipher",
+    "--include crate::mid::aes",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::mid::aes_cbc",
+    "--include crate::mid::aes_gcm",
+    "--include crate::mid::aes_kw",
+    "--include crate::low::generic::ctr",
+    "--start-from crate::mid::aes::Aes::new",
+    "--start-from crate::mid::aes::Aes::expand",
+    "--start-from crate::mid::aes::Aes::encrypt_block",
+    "--start-from crate::mid::aes::AesCtr::new",
+    "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks",
+    "--start-from crate::mid::aes_kw::AesKek::_",
+    "--start-from {impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}",
+    "--start-from crate::mid::aes_gcm::AesGcm::new",
+    "--start-from crate::mid::aes_gcm::AesGcm::ctr",
+    "--start-from crate::mid::aes_gcm::AesGcm::ghash",
+    "--start-from crate::mid::aes_gcm::AesGcm::encrypt",
+    "--start-from crate::mid::aes_gcm::AesGcm::decrypt",
+    "--start-from crate::mid::aes_gcm::AesGcm::encrypt_any",
+    "--start-from crate::mid::aes_gcm::AesGcm::decrypt_any",
+    "--start-from crate::mid::aes::Aes::header_protection_mask",
+    "gcm_sealer",
+]
+
+[groups.chacha20]
+args = [
+    "--include crate::mid::util",
+    "--include crate::low::generic::blockwise",
+    "--include crate::mid::chacha20",
+    "--include crate::mid::chacha20poly1305",
+    "--include crate::mid::xchacha20poly1305",
+    "--include crate::low::generic::chacha20",
+    "--start-from crate::mid::chacha20::ChaCha20::new",
+    "--start-from crate::mid::chacha20::ChaCha20::apply_keystream",
+    "--start-from crate::mid::chacha20::ChaCha20::stream",
+    "--start-from crate::mid::chacha20::ChaCha20Stream::apply_keystream",
+    "aad_parts",
+    "--start-from {impl core::clone::Clone for crate::mid::xchacha20poly1305::XChaCha20Poly1305}",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::seal",
+    "--start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::open",
+    "--start-from crate::mid::chacha20::ChaCha20::header_protection_mask",
+    "--start-from {impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::seal",
+    "--start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::open",
+    "--start-from crate::mid::chacha20poly1305::check_lengths",
+]
+
+# Incremental ChaCha20-Poly1305's steps. Only the assembly targets' 64-bit
+# backends prove them, and the others translate them for `Sealer`'s model.
+[groups.chacha20_sealer]
+args = [
+    "--include crate::mid::util",
+    "--start-from crate::mid::chacha20poly1305::State::new",
+    "--start-from crate::mid::chacha20poly1305::State::update",
+    "--start-from crate::mid::chacha20poly1305::State::finish",
+]
+
+[groups.symmetric]
+args = [
+    "--include crate::aead",
+    # QUIC's header keys name the AES markers, whose impls read this.
+    "--include crate::cipher::_::KEY_LEN",
+    "--include crate::low::generic::zeroise::ZeroableBorrow",
+    "--include crate::low::generic::zeroise::_::new",
+    "--include crate::low::generic::zeroise::_::get",
+    "--include crate::mid::rng",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes192Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::Algorithm for crate::aead::ChaCha20Poly1305}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes192Gcm}",
+    "--start-from {impl crate::aead::gcm::AesGcmAlgorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::Aes128Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::Aes256Gcm}",
+    "--start-from {impl crate::aead::quic::QuicAlgorithm for crate::aead::ChaCha20Poly1305}",
+    "--start-from crate::aead::Key",
+    "--start-from crate::aead::Sealer",
+    "--start-from crate::aead::RandomizedNonceKey",
+    "--start-from crate::aead::gcm::Key",
+    "--start-from crate::aead::quic::HeaderProtectionKey",
+    "--start-from crate::aead::_::new",
+    "--start-from crate::aead::_::expand",
+    "--start-from crate::aead::_::seal_in_place_separate_tag",
+    "--start-from crate::aead::_::seal_in_place_append_tag",
+    "--start-from crate::aead::_::open_in_place",
+    "--start-from crate::aead::_::open_in_place_separate_tag",
+    "--start-from crate::aead::_::update",
+    "--start-from crate::aead::_::finish",
+    "--start-from crate::aead::gcm::_::new",
+    "--start-from crate::aead::gcm::_::tag_len",
+    "--start-from crate::aead::gcm::_::seal_in_place_separate_tag",
+    "--start-from crate::aead::gcm::_::seal_in_place_append_tag",
+    "--start-from crate::aead::gcm::_::open_in_place",
+    "--start-from crate::aead::gcm::_::open_in_place_separate_tag",
+    "--start-from crate::aead::quic::_::new",
+    "--start-from crate::aead::quic::_::expand",
+    "--start-from crate::aead::quic::_::mask",
+]
+
+# Only the assembly targets model AEAD key derivation.
+# Reading each AEAD's key length lets their impls match `Symmetric`'s, which
+# `normalize.family` takes in their place.
+[groups.aead_key_from]
+args = [
+    "--start-from crate::high::hkdf::aead_key",
+    "--include crate::aead::_::KEY_LEN",
+]
+
+# HPKE's schedule, contexts and PQ seed derivation beside HKDF, on the same
+# targets. These roots use Kem.id, not the code `Kind` selects.
+[groups.hpke]
+args = [
+    "--start-from crate::high::hpke::Labels::expand_scalar",
+    "--start-from crate::high::hpke::SharedSecret::dh",
+    "--start-from crate::high::hpke::SharedSecret::kem",
+    "--start-from crate::high::hpke::KeySchedule::new",
+    "--start-from crate::high::hpke::KeySchedule::exporter",
+    "--start-from crate::high::hpke::schedule",
+    "--start-from crate::high::hpke::Sender::schedule",
+    "--start-from crate::high::hpke::Sender::export",
+    "--start-from crate::high::hpke::Recipient::export",
+    "--start-from crate::high::hpke::Sealing::step",
+    "--start-from crate::high::hpke::Sender::seal_in_place_append_tag",
+    "--start-from crate::high::hpke::Sender::seal_in_place_separate_tag",
+    "--start-from crate::high::hpke::Recipient::open_in_place",
+    "--start-from crate::high::hpke::Recipient::open_in_place_separate_tag",
+    "--start-from crate::high::hpke::labeled_derive_seed",
+    "--start-from crate::high::hpke::Exporter::schedule",
+    "--start-from crate::high::hpke::Exporter::export",
+    "--include crate::aead::Nonce",
+    "--include crate::aead::_::from_sequence",
+    "--include crate::aead::NonceCounter",
+    "--include crate::aead::_::next",
+    "--start-from crate::aead::_::next",
+    "--include crate::aead::_::as_ref",
+    "--opaque crate::high::agreement",
+]
+
+# HPKE's keys, from their constructors to its three setups, a family above
+# agreement, the KEMs, and the key schedule, whose translations it calls.
+[groups.setup]
+args = [
+    "--include crate::high::hpke",
+    # Nothing here models a drop.
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKey}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKeyBytes}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Sender}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Recipient}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Exporter}",
+    "--include crate::low::generic::zeroable_box",
+    # Constants, which this translation would otherwise read as opaque
+    # computations.
+    "--include crate::high::agreement::Algorithm",
+    "--include crate::high::agreement::AlgorithmId",
+    "--include crate::high::agreement::X25519",
+    "--include crate::high::agreement::ECDH_P256",
+    "--include crate::high::agreement::ECDH_P384",
+    "--include crate::high::agreement::ECDH_P521",
+    "--include crate::high::hkdf::Algorithm",
+    "--include crate::high::hkdf::HKDF_SHA256",
+    "--include crate::high::hkdf::HKDF_SHA384",
+    "--include crate::high::hkdf::HKDF_SHA512",
+    "--include crate::aead::_::KEY_LEN",
+    "--start-from crate::high::hpke::DHKEM_X25519_HKDF_SHA256",
+    "--start-from crate::high::hpke::DHKEM_P256_HKDF_SHA256",
+    "--start-from crate::high::hpke::DHKEM_P384_HKDF_SHA384",
+    "--start-from crate::high::hpke::DHKEM_P521_HKDF_SHA512",
+    "--start-from crate::high::hpke::ML_KEM_512",
+    "--start-from crate::high::hpke::ML_KEM_768",
+    "--start-from crate::high::hpke::ML_KEM_1024",
+    "--start-from crate::high::hpke::MLKEM768_X25519",
+    "--start-from crate::high::hpke::PrivateKey::generate",
+    "--start-from crate::high::hpke::PrivateKey::derive",
+    "--start-from crate::high::hpke::PrivateKey::from_bytes",
+    "--start-from crate::high::hpke::PrivateKey::public_key",
+    "--start-from crate::high::hpke::PublicKey::new",
+    "--start-from crate::high::hpke::EncapsulatedKey::from_bytes",
+    "--start-from {impl core::convert::AsRef for crate::high::hpke::PublicKey}",
+    "--start-from {impl core::convert::AsRef for crate::high::hpke::EncapsulatedKey}",
+    "--start-from crate::high::hpke::Sender::new",
+    "--start-from crate::high::hpke::Recipient::new",
+    "--start-from crate::high::hpke::Exporter::sender",
+    "--start-from crate::high::hpke::Exporter::recipient",
+]
+
+# Private key serialization.
+[groups.setup_bytes]
+args = [
+    "--start-from crate::high::hpke::PrivateKey::to_bytes",
+    "--start-from {impl core::convert::AsRef for crate::high::hpke::PrivateKeyBytes}",
+]
+
+# The keys of `low::portable::aes`, over the bitsliced AES.
+[groups.portable_aes]
+args = [
+    "--include crate::low::portable::aes",
+    "--include crate::low::portable::aes_nohw",
+    "--start-from crate::low::portable::aes::AesKey::new",
+    "--start-from crate::low::portable::aes::AesKey::encrypt_block",
+    "--start-from crate::low::portable::aes::AesKey::ctr32",
+    "--start-from crate::low::portable::aes::AesKey::cbc_encrypt",
+    "--start-from crate::low::portable::aes::AesDecKey::new",
+    "--start-from crate::low::portable::aes::AesDecKey::decrypt_block",
+    "--start-from crate::low::portable::aes::AesDecKey::cbc_decrypt",
+]
+
+# The cipher API over those keys, and AES-GCM over them and the integer GHASH, on
+# the targets that run no other AES.
+[groups.portable_cipher]
+args = [
+    "portable_aes",
+    "--include crate::cipher",
+    "--include crate::low::ct",
+    "--opaque crate::low::ct::opaque_u32",
+    "--opaque crate::low::ct::opaque_u64",
+    "--include crate::low::portable::aes_ctr",
+    "--include crate::low::portable::aes_cbc",
+    "--include crate::mid::aes",
+    "--include crate::mid::aes_cbc",
+    "--include crate::mid::aes_kw",
+    "--start-from crate::mid::aes::Aes::new",
+    "--start-from crate::mid::aes::Aes::expand",
+    "--start-from crate::mid::aes::Aes::encrypt_block",
+    "--start-from crate::mid::aes::Aes::header_protection_mask",
+    "--start-from crate::mid::aes::AesCtr::new",
+    "--start-from crate::mid::aes::AesCtr::apply_keystream",
+    "--start-from crate::mid::aes::AesCtr::stream",
+    "--start-from crate::mid::aes::AesCtrStream::apply_keystream",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt",
+    "--start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt",
+    "--start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks",
+    "--start-from crate::mid::aes_kw::AesKek::_",
+    "--include crate::low::portable::ghash_nohw",
+    "--include crate::mid::aes_gcm",
+    "--start-from crate::mid::aes_gcm::AesGcm::new",
+    "--start-from crate::mid::aes_gcm::AesGcm::encrypt",
+    "--start-from crate::mid::aes_gcm::AesGcm::decrypt",
+    "--start-from crate::mid::aes_gcm::AesGcm::encrypt_any",
+    "--start-from crate::mid::aes_gcm::AesGcm::decrypt_any",
+    "--start-from {impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}",
+    "gcm_sealer",
+]
+
+# One family of algorithms of a target's Rust, translated on its own, so an edit
+# to the family changes no other translation, and Lake rebuilds only the proofs
+# that import it. It uses the target's names for the rind it leaves opaque: all
+# of it but what the flags after these include, and the error types, whose
+# constructors it builds. `proofs/Rind/<Target>/<Family>/{Types,Funs}External.lean`
+# define what the target's translation does not.
+[groups.family]
+args = [
+    "--opaque crate",
+    "--include crate::error",
+]
+
+# HKDF and PBKDF2, in a second translation of each target above the HMAC API, whose dispatch
+# `proofs/Rind/X86_64/HmacDispatch.lean` models on the first's `HmacKey` and
+# `Hmac`: one translation's external declarations precede all of its code, so
+# none of its code can call a model built on it. This one has its own
+# namespace, under the first's, whose names it reaches for what it leaves
+# opaque, and `proofs/Rind/X86_64/Kdf/{Types,Funs}External.lean` define the
+# rest.
+[groups.kdf]
+args = [
+    "--rustc-arg=--cfg=rind_kdf",
+    "--rustc-arg=-Zcrate-attr=feature(register_tool)",
+    "--rustc-arg=-Zcrate-attr=register_tool(aeneas)",
+    "--start-from crate::high::hkdf::Salt::new",
+    "--start-from crate::high::hkdf::Salt::extract",
+    "--start-from crate::high::hkdf::Prk::expand",
+    "--start-from crate::high::hkdf::Prk::new",
+    "--start-from crate::high::hkdf::Prk::fill",
+    "--start-from crate::high::pbkdf2::Secret::new",
+    "--start-from crate::high::pbkdf2::Secret::derive",
+    "--start-from crate::high::pbkdf2::Secret::verify",
+    "--start-from crate::high::hkdf::keys",
+    "--opaque crate::high::hmac",
+    "--opaque crate::high::digest",
+    "--opaque crate::low",
+    "--opaque crate::mid",
+    "--opaque crate::aead",
+]
+
+# DER decoding, in a translation of its own that every target's links: DER
+# ECDSA signatures' `high::ecdsa::der_to_fixed`; the key containers' decoders,
+# SEC 1's (`sec1::decode`, `decode_pkcs8`), SPKI's (`spki::decode`), RSA's
+# public key's (`rsa::spki_components`, `pkcs1_components`), and RSA's private
+# key's (`rsa::private_components`, `pkcs8_private_components`), with the
+# ML-DSA private and public keys' (`ml_dsa::decode_pkcs8`, `decode_spki`), the `pkcs8::Key::decode` they
+# call, the readers of `high::asn1::der` all of them call, and the OIDs of the curves and
+# ML-DSA parameter sets rind's targets prove. Each is
+# the same Rust on every target, generic over no curve, and returns only
+# slices of its input, a `bool`, and errors, which mean the same in every
+# namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
+# usize is of either width. SPKI's and RFC 8410's PKCS#8's encoders are
+# translated too, as is `asn1::der::write_uint_pair`, an RSA public key's.
+# `low::ct`, which reads a private key's INTEGERs, is opaque, and
+# `FunsExternal.lean` models what they call.
+[[translation]]
+name = "Der"
+aeneas_defaults = true
+args = [
+    "--start-from crate::high::ecdsa::der_to_fixed",
+    "--start-from crate::high::sec1::decode",
+    "--start-from crate::high::sec1::decode_pkcs8",
+    "--start-from crate::high::pkcs8::decode_curve",
+    "--start-from crate::high::pkcs8::encode_curve",
+    "--start-from crate::high::asn1::oid::id_ed25519",
+    "--start-from crate::high::asn1::oid::id_X25519",
+    "--start-from crate::high::asn1::oid::id_ecDH",
+    "--start-from crate::high::spki::decode",
+    "--start-from crate::high::spki::encode",
+    "--start-from crate::high::asn1::der::write_uint_pair",
+    "--start-from crate::high::rsa::spki_components",
+    "--start-from crate::high::rsa::pkcs1_components",
+    "--start-from crate::high::rsa::private_components",
+    "--start-from crate::high::rsa::pkcs8_private_components",
+    "--start-from crate::high::signature::ml_dsa::decode_pkcs8",
+    "--start-from crate::high::signature::ml_dsa::decode_spki",
+    "--start-from crate::high::asn1::oid::id_ml_dsa_44",
+    "--start-from crate::high::asn1::oid::id_ml_dsa_65",
+    "--start-from crate::high::asn1::oid::id_ml_dsa_87",
+    "--start-from crate::high::asn1::oid::id_prime256v1",
+    "--start-from crate::high::asn1::oid::secp384r1",
+    "--start-from crate::high::asn1::oid::secp521r1",
+    "--opaque crate::low",
+]
+
+# `ReuseCache`, in a translation of its own that every target's families call:
+# the same Rust everywhere, over no type of rind's, so one proof,
+# `proofs/Rind/ReuseCache.lean`, covers them all. Its namespace is `rind`, above
+# every target's. `ReuseCache/{Types,Funs}External.lean` state what the proofs
+# assume of the type and of the methods over its atomics and cell.
+[[translation]]
+name = "ReuseCache"
+namespace = "rind"
+args = [
+    "--opaque crate",
+    "--include crate::low::generic::reuse_cache",
+    "--opaque crate::low::generic::reuse_cache::ReuseCache",
+    "--opaque crate::low::generic::reuse_cache::_::empty",
+    "--opaque crate::low::generic::reuse_cache::_::full",
+    "--opaque crate::low::generic::reuse_cache::_::get",
+    "--opaque crate::low::generic::reuse_cache::_::first_use",
+    "--opaque crate::low::generic::reuse_cache::_::claim",
+    "--opaque crate::low::generic::reuse_cache::_::publish",
+    "--start-from crate::low::generic::reuse_cache::_::new",
+    "--start-from crate::low::generic::reuse_cache::_::get_or_build",
+    "--start-from crate::low::generic::reuse_cache::_::get_or_build_now",
+    "--start-from {impl core::clone::Clone for crate::low::generic::reuse_cache::ReuseCache<_>}",
+]

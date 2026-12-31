@@ -14,7 +14,7 @@ carry that still fits 32 bits.
 
 namespace rind.mcu.poly
 open low.generic.poly1305_32
-open rind.armv7.poly1305 (Limbs)
+open rind.poly1305 (Limbs)
 
 abbrev five (a b c d e : U32) := Std.Array.make 5#usize [a,b,c,d,e]
 abbrev four (a b c d : U32) := Std.Array.make 4#usize [a,b,c,d]

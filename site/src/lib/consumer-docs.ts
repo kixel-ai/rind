@@ -42,7 +42,7 @@ function platformsMarkdown(): string {
 	const randomnessBody = withoutDefinitions(section(randomness, randomnessHeading));
 	const randomnessText = [definitions(randomnessBody, randomness), blocks(randomnessBody)].filter(Boolean).join("\n\n");
 	const platformDoc = lex(read("docs/platforms.md"));
-	const topics = ["WebAssembly", "Builds without `std`", "Debug builds"];
+	const topics = ["WebAssembly", "Bare-metal and `no_std` targets", "Debug builds"];
 	const platformSections = topics.map((topic) => ({ topic, body: withoutDefinitions(section(platformDoc, topic)) }));
 	const platformText = [
 		definitions(platformSections.flatMap(({ body }) => body), platformDoc),
@@ -51,6 +51,7 @@ function platformsMarkdown(): string {
 
 	return [
 		"# Platforms and setup",
+		`See the [full platform guide](${platformUrl}) for tested targets and CPU requirements.`,
 		`## ${randomnessHeading}\n\n${rebase(randomnessText, (href) => href.startsWith("#") ? href : new URL(href, randomnessUrl).href)}`,
 		rebase(platformText, (href) => {
 			if (href.startsWith("#")) return href;

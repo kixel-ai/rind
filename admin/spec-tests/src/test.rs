@@ -2,7 +2,7 @@ use rind_test_support::vectors::read_vector_string;
 
 #[test]
 fn panic_replies_require_a_registered_core_model() {
-    let model = "core.num.Usize.div_ceil";
+    let model = "core.num.U64.ilog2";
     assert!(super::valid_reply(model, "panic"));
     assert!(!super::valid_reply(model, "panic 0"));
     assert!(!super::valid_reply("core.unregistered", "panic"));
@@ -37,9 +37,9 @@ fn vector_loader_reads_compressed_and_plain_files() {
         "rfc6979/rfc6979.txt",
         "xwing/spec/test-vectors.json",
         "cctv/ed25519/ed25519vectors.json",
+        "ring/tests/rsa_pss_sign_tests.txt",
         // Uncompressed files still read directly.
         "cctv/RFC6979/README.md",
-        "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt",
     ] {
         let text = read_vector_string(&vectors.join(rel));
         assert!(!text.is_empty(), "{rel} decoded empty");

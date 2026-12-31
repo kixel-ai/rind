@@ -21,7 +21,7 @@ F*'s `%` of a negative `int` is Lean's `Int.emod`. The length 32 that F*'s types
 fix is for the caller to keep. `decodeScalar` is left out: `scalarmult` does
 not call it, since its ladder reads only the bits clamping leaves alone.
 
-`scalarmult_eq` proves it HOL Light's `rfcx25519`, the X25519 that `Rind.Spec`
+`scalarmult_eq` proves it HOL Light's `rfcx25519`, the X25519 that `Rind.Spec.X25519`
 states, so the two audited specs agree on every scalar and coordinate.
 -/
 

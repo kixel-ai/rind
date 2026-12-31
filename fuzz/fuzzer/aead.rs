@@ -10,125 +10,138 @@ use aes_gcm::aead::{AeadInOut, KeyInit};
 use ghash::GHash;
 use ghash::universal_hash::UniversalHash;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
-use rind::aead::{Key, Nonce, gcm};
+use rind::aead::{Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce, gcm};
 
 use crate::aes_oracle::rustcrypto_aes;
 use crate::edit;
 
 pub(super) fn check(input: (Operation, edit::Edit)) {
     let (op, edit) = input;
-    let (ours, theirs, independent, key, nonce, aad, plain): (_, _, Independent, _, _, _, _) =
-        match &op {
-            Operation::Gcm {
-                key,
-                key_len,
-                iv,
-                tag_len,
-                aad,
-                plain,
-            } => {
-                let tag_len = TAG_LENGTHS[usize::from(*tag_len) % TAG_LENGTHS.len()];
-                return gcm_any(&key[..key_len.bytes()], iv, tag_len, aad, plain, &edit);
-            }
-            Operation::ChaCha20Poly1305 {
-                key,
-                nonce,
-                aad,
-                plain,
-            } => (
-                &rind::aead::CHACHA20_POLY1305,
-                &aws_lc_rs::aead::CHACHA20_POLY1305,
-                rustcrypto::<chacha20poly1305::ChaCha20Poly1305>,
-                &key[..],
-                nonce,
-                aad,
-                plain,
-            ),
-            Operation::Aes128Gcm {
-                key,
-                nonce,
-                aad,
-                plain,
-            } => (
-                &rind::aead::AES_128_GCM,
-                &aws_lc_rs::aead::AES_128_GCM,
-                rustcrypto::<aes_gcm::AesGcm<::aes::Aes128, U12>>,
-                &key[..],
-                nonce,
-                aad,
-                plain,
-            ),
-            Operation::Aes192Gcm {
-                key,
-                nonce,
-                aad,
-                plain,
-            } => (
-                &rind::aead::AES_192_GCM,
-                &aws_lc_rs::aead::AES_192_GCM,
-                rustcrypto::<aes_gcm::AesGcm<::aes::Aes192, U12>>,
-                &key[..],
-                nonce,
-                aad,
-                plain,
-            ),
-            Operation::Aes256Gcm {
-                key,
-                nonce,
-                aad,
-                plain,
-            } => (
-                &rind::aead::AES_256_GCM,
-                &aws_lc_rs::aead::AES_256_GCM,
-                rustcrypto::<aes_gcm::AesGcm<::aes::Aes256, U12>>,
-                &key[..],
-                nonce,
-                aad,
-                plain,
-            ),
-        };
-
-    let right = baseline_encrypt(theirs, key, nonce, aad, plain);
-    let k = Key::new(ours, key).unwrap();
-    let left = {
-        let mut cipher = plain.clone();
-        let tag = k
-            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*nonce), aad, &mut cipher)
-            .unwrap();
-
-        let mut roundtrip = cipher.clone();
-        k.open_in_place_separate_tag(
-            Nonce::assume_unique_for_key(*nonce),
+    match &op {
+        Operation::Gcm {
+            key,
+            key_len,
+            iv,
+            tag_len,
             aad,
-            tag,
-            &mut roundtrip,
-        )
-        .unwrap();
-        assert_eq!(&roundtrip, plain);
-        (cipher, tag.as_ref().try_into().unwrap())
-    };
+            plain,
+        } => {
+            let tag_len = TAG_LENGTHS[usize::from(*tag_len) % TAG_LENGTHS.len()];
+            let key = &key[..key_len.bytes()];
+            match key_len {
+                AesKeyLen::Aes128 => gcm_any::<Aes128Gcm>(key, iv, tag_len, aad, plain, &edit),
+                AesKeyLen::Aes192 => gcm_any::<Aes192Gcm>(key, iv, tag_len, aad, plain, &edit),
+                AesKeyLen::Aes256 => gcm_any::<Aes256Gcm>(key, iv, tag_len, aad, plain, &edit),
+            }
+        }
+        Operation::ChaCha20Poly1305 {
+            key,
+            nonce,
+            aad,
+            plain,
+        } => one_shot::<ChaCha20Poly1305>(
+            &aws_lc_rs::aead::CHACHA20_POLY1305,
+            rustcrypto::<chacha20poly1305::ChaCha20Poly1305>,
+            key,
+            nonce,
+            aad,
+            plain,
+            &edit,
+        ),
+        Operation::Aes128Gcm {
+            key,
+            nonce,
+            aad,
+            plain,
+        } => one_shot::<Aes128Gcm>(
+            &aws_lc_rs::aead::AES_128_GCM,
+            rustcrypto::<aes_gcm::AesGcm<::aes::Aes128, U12>>,
+            key,
+            nonce,
+            aad,
+            plain,
+            &edit,
+        ),
+        Operation::Aes192Gcm {
+            key,
+            nonce,
+            aad,
+            plain,
+        } => one_shot::<Aes192Gcm>(
+            &aws_lc_rs::aead::AES_192_GCM,
+            rustcrypto::<aes_gcm::AesGcm<::aes::Aes192, U12>>,
+            key,
+            nonce,
+            aad,
+            plain,
+            &edit,
+        ),
+        Operation::Aes256Gcm {
+            key,
+            nonce,
+            aad,
+            plain,
+        } => one_shot::<Aes256Gcm>(
+            &aws_lc_rs::aead::AES_256_GCM,
+            rustcrypto::<aes_gcm::AesGcm<::aes::Aes256, U12>>,
+            key,
+            nonce,
+            aad,
+            plain,
+            &edit,
+        ),
+    }
+}
 
-    assert_eq!(left, right);
-    let sealed = [&left.0[..], &left.1].concat();
+/// `aad` in one part, which rind's fused kernels take, then in parts of a
+/// length `seed` picks, which its other path does.
+pub(super) fn aad_parts(aad: &[u8], seed: u8) -> [Vec<&[u8]>; 2] {
+    [vec![aad], aad.chunks(1 + usize::from(seed) % 64).collect()]
+}
+
+fn one_shot<A: Algorithm>(
+    theirs: &'static aws_lc_rs::aead::Algorithm,
+    independent: Independent,
+    key: &A::KeyBytes,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    plain: &[u8],
+    edit: &edit::Edit,
+) {
+    let k = Key::<A>::new(key);
+    let key = key.as_ref();
+    let right = baseline_encrypt(theirs, key, nonce, aad, plain);
+    let mut tampered = [&right.0[..], &right.1].concat();
+    let changed = edit.apply(&mut tampered);
+    for parts in aad_parts(aad, nonce[0]) {
+        let mut cipher = plain.to_vec();
+        let tag = k
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*nonce), &parts, &mut cipher)
+            .unwrap();
+        assert_eq!((&cipher, tag.as_ref()), (&right.0, &right.1[..]));
+
+        k.open_in_place_separate_tag(nonce, &parts, tag, &mut cipher)
+            .unwrap();
+        assert_eq!(cipher, plain);
+    }
     assert_eq!(
-        Some(&sealed),
-        independent(Op::Seal, key, nonce, aad, plain).as_ref()
+        Some([&right.0[..], &right.1].concat()),
+        independent(Op::Seal, key, nonce, aad, plain)
     );
 
-    // Both open the sealed message tampered with alike, and refuse it if
+    // Each opens the sealed message tampered with alike, and refuses it if
     // it changed.
-    let (cipher, tag) = right;
-    let mut sealed = [&cipher[..], &tag].concat();
-    let changed = edit.apply(&mut sealed);
-    let mut ours_sealed = sealed.clone();
-    let ours_result = k
-        .open_in_place(Nonce::assume_unique_for_key(*nonce), aad, &mut ours_sealed)
-        .map(|plain| plain.to_vec());
-    let independent_result = independent(Op::Open, key, nonce, aad, &sealed);
-    let theirs_result = baseline_decrypt(theirs, key, nonce, aad, sealed);
-    assert_eq!(ours_result.as_ref().ok(), theirs_result.as_ref());
-    assert_eq!(ours_result.is_err(), changed);
+    let independent_result = independent(Op::Open, key, nonce, aad, &tampered);
+    let theirs_result = baseline_decrypt(theirs, key, nonce, aad, tampered.clone());
     assert_eq!(theirs_result, independent_result);
+    for parts in aad_parts(aad, nonce[0]) {
+        let mut sealed = tampered.clone();
+        let ours_result = k
+            .open_in_place(nonce, &parts, &mut sealed)
+            .map(|plain| plain.to_vec());
+        assert_eq!(ours_result.as_ref().ok(), theirs_result.as_ref());
+        assert_eq!(ours_result.is_err(), changed);
+    }
 }
 
 /// RustCrypto's sealing or opening of `input`, or `None` if it refuses it.
@@ -278,7 +291,7 @@ fn baseline_decrypt(
 /// AES-GCM through `aead::gcm` with `iv` and tags of `tag_len`, sealing and
 /// opening the sealed message tampered with as aws-lc does, and refusing it
 /// if it changed.
-fn gcm_any(
+fn gcm_any<A: gcm::AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
     key: &[u8],
     iv: &[u8],
     tag_len: gcm::TagLength,
@@ -286,26 +299,25 @@ fn gcm_any(
     plain: &[u8],
     edit: &edit::Edit,
 ) {
-    let algorithm = match key.len() {
-        16 => &rind::cipher::AES_128,
-        24 => &rind::cipher::AES_192,
-        _ => &rind::cipher::AES_256,
-    };
-    let ours = gcm::Key::new(algorithm, key, tag_len).unwrap();
-    let Ok(ours_iv) = gcm::Iv::assume_unique_for_key(iv) else {
-        assert!(iv.is_empty());
+    let ours = gcm::Key::<A>::new(&key.try_into().ok().unwrap(), tag_len);
+    if iv.is_empty() {
+        assert!(gcm::Iv::assume_unique_for_key(iv).is_err());
+        assert!(ours.open_in_place(iv, &[aad], &mut [0; 16]).is_err());
         assert_eq!(
             aws_lc_gcm(Op::Seal, key, ours.tag_len(), iv, aad, plain),
             None
         );
         return;
-    };
+    }
 
-    let mut sealed = plain.to_vec();
-    ours.seal_in_place_append_tag(ours_iv, aad, &mut sealed)
-        .unwrap();
-    let theirs = aws_lc_gcm(Op::Seal, key, ours.tag_len(), iv, aad, plain);
-    assert_eq!(Some(&sealed), theirs.as_ref());
+    let sealed = aws_lc_gcm(Op::Seal, key, ours.tag_len(), iv, aad, plain).unwrap();
+    for parts in aad_parts(aad, key[0]) {
+        let mut ours_sealed = plain.to_vec();
+        let unique = gcm::Iv::assume_unique_for_key(iv).unwrap();
+        ours.seal_in_place_append_tag(unique, &parts, &mut ours_sealed)
+            .unwrap();
+        assert_eq!(ours_sealed, sealed);
+    }
     assert_eq!(
         Some(&sealed),
         rustcrypto_gcm_any(Op::Seal, key, iv, ours.tag_len(), aad, plain).as_ref()
@@ -313,23 +325,23 @@ fn gcm_any(
 
     // The tag fixes whether an edited message opens, so RustCrypto's GCM
     // must reach aws-lc's verdict.
-    let changed = edit.apply(&mut sealed);
-    let theirs = aws_lc_gcm(Op::Open, key, ours.tag_len(), iv, aad, &sealed);
+    let mut tampered = sealed;
+    let changed = edit.apply(&mut tampered);
+    let theirs = aws_lc_gcm(Op::Open, key, ours.tag_len(), iv, aad, &tampered);
     assert_eq!(
-        rustcrypto_gcm_any(Op::Open, key, iv, ours.tag_len(), aad, &sealed),
+        rustcrypto_gcm_any(Op::Open, key, iv, ours.tag_len(), aad, &tampered),
         theirs
     );
-    let ours = ours
-        .open_in_place(
-            gcm::Iv::assume_unique_for_key(iv).unwrap(),
-            aad,
-            &mut sealed,
-        )
-        .map(|plain| plain.to_vec());
-    assert_eq!(ours.as_ref().ok(), theirs.as_ref());
-    match changed {
-        true => assert!(ours.is_err()),
-        false => assert_eq!(ours.unwrap(), plain),
+    for parts in aad_parts(aad, key[0]) {
+        let mut sealed = tampered.clone();
+        let opened = ours
+            .open_in_place(iv, &parts, &mut sealed)
+            .map(|plain| plain.to_vec());
+        assert_eq!(opened.as_ref().ok(), theirs.as_ref());
+        match changed {
+            true => assert!(opened.is_err()),
+            false => assert_eq!(opened.unwrap(), plain),
+        }
     }
 }
 

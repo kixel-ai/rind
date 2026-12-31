@@ -1,0 +1,191 @@
+module
+import Rind.X86_64.Abi.Sha256
+import Rind.X86_64.Abi.Sha256Nohw
+import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.RsaWitnesses
+import Rind.X86_64.VgRsaCt
+import Rind.X86_64.WitnessMarks
+import all Rind.FunsExternal
+import all Rind.X86_64.FunsExternal
+import all Rind.X86_64.Hash.FunsExternal
+import all Rind.X86_64.Rsa.AssemblyExternal
+
+open rind.x86_64
+
+#check_witness rind.x86_64.rsa_signature_from_pkcs1_spec using rind.x86_64.witness.rsaFromPkcs1
+#check_witness rind.x86_64.rsa_signature_from_spki_spec using rind.x86_64.witness.rsaSpki
+#check_witness rind.x86_64.rsa_signature_from_pkcs1_load_spec using rind.x86_64.witness.rsaLoad
+#check_witness rind.x86_64.rsa_signature_from_spki_load_spec using rind.x86_64.witness.rsaLoad
+#check_witness rind.x86_64.rsa_signature_from_components_spec using rind.x86_64.witness.rsaComponents
+#check_witness rind.x86_64.rsa_signature_from_components_panic_free using rind.x86_64.witness.rsaComponentsSafe
+#check_witness rind.x86_64.rsa_pkcs1_sha256_verify_spec using rind.x86_64.witness.rsaPkcs1
+  with [bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated, bignum_kmul_32_64_unchecked_spec_generated,
+    bignum_ksqr_16_32_unchecked_spec_generated, bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sha256_verify_spec using rind.x86_64.witness.rsaPss
+  with [bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated, bignum_kmul_32_64_unchecked_spec_generated,
+    bignum_ksqr_16_32_unchecked_spec_generated, bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa2048_pkcs1_sha256_verify_spec using rind.x86_64.witness.verify2048
+#check_witness rind.x86_64.rsa2048_pss_sha256_verify_spec using rind.x86_64.witness.verifyPss2048
+#check_witness rind.x86_64.rsa2048_mont_products using rind.x86_64.witness.rsa2048Mont
+#check_witness rind.x86_64.mont_products using rind.x86_64.witness.mont
+#check_witness rind.x86_64.private_op_rsaz_spec using rind.x86_64.witness.rsaPrivateRsaz
+#check_witness rind.x86_64.private_op_rsa2048_spec using rind.x86_64.witness.rsa2048Private
+#check_witness rind.x86_64.rsa_private_key_new_spec using rind.x86_64.witness.rsaPrivateNew with [
+  rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated, rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated, rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pkcs1_sign_spec using rind.x86_64.witness.signGeneric with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_pkcs1_sha256_sign_spec using rind.x86_64.witness.rsaSign with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pkcs1_sha384_sign_spec using rind.x86_64.witness.signLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pkcs1_sha512_sign_spec using rind.x86_64.witness.signLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sign_spec using rind.x86_64.witness.signGenericPss with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_pss_with_sign_spec using rind.x86_64.witness.signPssWith with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_pss_sha256_sign_spec using rind.x86_64.witness.rsaSignPss with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sha384_sign_spec using rind.x86_64.witness.signPssSha384 with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sha512_sign_spec using rind.x86_64.witness.signPssSha512 with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.encode_pss_sig_spec using rind.x86_64.witness.pssEncode with [
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.encode_oaep_spec using rind.x86_64.witness.oaepEncode with [
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.decode_oaep_spec using rind.x86_64.witness.oaepDecode with [
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_max_message_len_spec using rind.x86_64.witness.oaepMaxMessageLen
+#check_witness rind.x86_64.rsa_oaep_encrypt_spec using rind.x86_64.witness.oaepEncrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_encrypt_panic_free using rind.x86_64.witness.oaepEncrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_decrypt_spec using rind.x86_64.witness.oaepDecrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_decrypt_valid_spec using rind.x86_64.witness.oaepDecryptValid with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa_oaep_decrypt_panic_free using rind.x86_64.witness.oaepDecrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sysv_x86_64_call.sha256, sysv_x86_64_call.sha256nohw,     sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+#check_witness rind.x86_64.rsa2048_pkcs1_sha256_sign_spec using rind.x86_64.witness.sign2048
+#check_witness rind.x86_64.rsa2048_pkcs1_sha384_sign_spec using rind.x86_64.witness.signLong2048
+#check_witness rind.x86_64.rsa2048_pkcs1_sha512_sign_spec using rind.x86_64.witness.signLong2048
+#check_witness rind.x86_64.rsa2048_pss_sha256_sign_spec using rind.x86_64.witness.signPss2048
+#check_witness rind.x86_64.rsa2048_pss_sha384_sign_spec using rind.x86_64.witness.signPss2048Sha384
+#check_witness rind.x86_64.rsa2048_pss_sha512_sign_spec using rind.x86_64.witness.signPss2048Sha512
+#check_witness rind.x86_64.rsa_pkcs1_sha384_verify_spec using rind.x86_64.witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pkcs1_sha512_verify_spec using rind.x86_64.witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sha384_verify_spec using rind.x86_64.witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_pss_sha512_verify_spec using rind.x86_64.witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+#check_witness rind.x86_64.private_op_rsa3072_spec using rind.x86_64.witness.rsa3072Private
+#check_witness rind.x86_64.private_op_fallback_spec using rind.x86_64.witness.rsaFallback
+#check_witness rind.x86_64.private_op_padded_spec using rind.x86_64.witness.rsaPadded
+#check_witness rind.x86_64.private_op_rsa4096_spec using rind.x86_64.witness.rsa4096Private
+#check_witness rind.x86_64.rsa4096_pkcs1_sha256_sign_spec using rind.x86_64.witness.sign4096
+#check_witness rind.x86_64.rsa4096_pkcs1_sha384_sign_spec using rind.x86_64.witness.signLong4096
+#check_witness rind.x86_64.rsa4096_pkcs1_sha512_sign_spec using rind.x86_64.witness.signLong4096
+#check_witness rind.x86_64.rsa4096_pss_sha256_sign_spec using rind.x86_64.witness.signPss4096Sha256
+#check_witness rind.x86_64.rsa4096_pss_sha384_sign_spec using rind.x86_64.witness.signPss4096Sha384
+#check_witness rind.x86_64.rsa4096_pss_sha512_sign_spec using rind.x86_64.witness.signPss4096Sha512
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_pkcs1_spec using rind.x86_64.witness.oaepLoadPublic
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_pkcs1_panic_free using rind.x86_64.witness.oaepLoadPublic
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_spki_spec using rind.x86_64.witness.oaepLoadPublic
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_spki_panic_free using rind.x86_64.witness.oaepLoadPublic
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_components_spec using rind.x86_64.witness.oaepLoadComponents
+#check_witness rind.x86_64.rsa_oaep_encrypting_from_components_panic_free using rind.x86_64.witness.oaepLoadComponents
+#check_witness rind.x86_64.rsa_oaep_decrypting_from_pkcs1_spec using rind.x86_64.witness.oaepLoadPrivate
+#check_witness rind.x86_64.rsa_oaep_decrypting_from_pkcs1_panic_free using rind.x86_64.witness.oaepLoadPrivate
+#check_witness rind.x86_64.rsa_oaep_decrypting_from_pkcs8_spec using rind.x86_64.witness.oaepLoadPrivate
+#check_witness rind.x86_64.rsa_oaep_decrypting_from_pkcs8_panic_free using rind.x86_64.witness.oaepLoadPrivate
+#check_witness rind.x86_64.rsa_generate_spec using rind.x86_64.witness.rsaGenerate
+#check_witness rind.x86_64.rsa_key_pair_generate_spec using rind.x86_64.witness.rsaGenerate
+#check_witness rind.x86_64.rsa_oaep_generate_spec using rind.x86_64.witness.oaepGenerate
+#check_witness rind.x86_64.rsa_key_pair_from_components_spec using rind.x86_64.witness.rsaLoadComponents with [
+  rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated, rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated, rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated]
+#check_witness rind.x86_64.rsa_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa2048_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoad2048
+#check_witness rind.x86_64.rsa2048_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoad2048Pkcs8
+#check_witness rind.x86_64.vg_rsa_public_precompute_adx_ct using rind.x86_64.vg_rsa_public_precompute_adx_ct.witness
+#check_witness rind.x86_64.vg_rsa_public_precomputed_checked_ifma_ct using rind.x86_64.vg_rsa_public_precomputed_checked_ifma_ct.witness
+#check_witness rind.x86_64.vg_rsa_private_crt_precomputed_ifma_ct using rind.x86_64.vg_rsa_private_crt_precomputed_ifma_ct.witness
+#check_witness rind.x86_64.vg_rsa_private_crt_precomputed_ifma512_ct using rind.x86_64.vg_rsa_private_crt_precomputed_ifma512_ct.witness
+#check_witness rind.x86_64.rsa_signature_from_pkcs1_panic_free using rind.x86_64.witness.rsaLoad
+#check_witness rind.x86_64.rsa_signature_from_spki_panic_free using rind.x86_64.witness.rsaLoad
+#check_witness rind.x86_64.rsa_key_pair_from_pkcs8_panic_free using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_key_pair_from_pkcs1_panic_free using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.rsa_sha256_verify_panic_free using rind.x86_64.witness.rsaVerifySafe
+#check_witness rind.x86_64.rsa_sha256_any_salt_1024_verify_panic_free using rind.x86_64.witness.rsaVerifySafe
+#check_witness rind.x86_64.rsa_sha1_verify_panic_free using rind.x86_64.witness.rsaSha1VerifySafe
+#check_witness rind.x86_64.rsa_sha512_verify_panic_free using rind.x86_64.witness.rsaSha512VerifySafe
+#check_witness rind.x86_64.rsa_spki_verify_panic_free using rind.x86_64.witness.rsaLoadVerifySafe
+#check_witness rind.x86_64.rsa_pkcs1_verify_panic_free using rind.x86_64.witness.rsaLoadVerifySafe

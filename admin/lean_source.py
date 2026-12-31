@@ -1,4 +1,4 @@
-"""Lean identifiers and source masking for lean-modules and the ledger."""
+"""Lean identifiers, import headers and source masking for the proofs' tools."""
 
 import re
 
@@ -112,3 +112,34 @@ def strip(src, *, elab=False, keep_lines=False):
     if copied < n:
         out.append(src[copied:])
     return "".join(out)
+
+
+TRIVIA = re.compile(r"\s+|--[^\n]*|/-")
+BLOCK_MARKER = re.compile(r"/-|-/")
+
+
+def skip_trivia(source, pos):
+    while trivia := TRIVIA.match(source, pos):
+        pos = trivia.end()
+        if trivia[0] == "/-":
+            depth = 1
+            for marker in BLOCK_MARKER.finditer(source, pos):
+                depth += 1 if marker[0] == "/-" else -1
+                if depth == 0:
+                    pos = marker.end()
+                    break
+            else:
+                return len(source)
+    return pos
+
+
+HEADER = re.compile(r"(?:module|prelude|public|meta|import|all)\b|[A-Z][\w.]*")
+
+
+def imports(source):
+    """Read just the import header, skipping nested comments between tokens."""
+    pos = 0
+    while token := HEADER.match(source, skip_trivia(source, pos)):
+        pos = token.end()
+        if token[0][0].isupper():
+            yield token[0]

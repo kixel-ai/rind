@@ -175,16 +175,14 @@ bytes, and are wrapped as `SqueezingSponge`s. -/
 theorem keygen_row_tails_spec (M : ℕ → List Byte) (states : Std.Array (Std.Array U64 25#usize) 4#usize)
     (hs : RowStates states M 3) (a1 a2 a3 : Std.Array U64 25#usize)
     (h1 : a1 = states.val[0]!) (h2 : a2 = states.val[1]!) (h3 : a3 = states.val[2]!) :
-    core.array.Array.map (P.Insts.CoreOpsFunctionFnMutTupleArrayU6425SqueezingSponge 168#usize)
-      (Std.Array.make 3#usize [a1, a2, a3]) (mid.sha3.SqueezingSponge.new 168#usize) ⦃ t =>
-        ∀ j < 3, Squeezing (t.val[j]!) shakePad (M j) 3 ⦄ := by
-  apply WP.spec_mono (map_squeezing_new 168#usize 3#usize (Std.Array.make 3#usize [a1, a2, a3]))
-  intro t ht j hj
+    ∀ j < 3, Squeezing ((Std.Array.make 3#usize [({ s := a1 } : mid.sha3.SqueezingSponge 168#usize),
+      { s := a2 }, { s := a3 }]).val[j]!) shakePad (M j) 3 := by
+  intro j hj
   unfold Squeezing
-  rw [ht, getElem!_pos _ j (by simp; omega), List.getElem_map]
-  have : (Std.Array.make 3#usize [a1, a2, a3]).val[j] = states.val[j]! := by
+  have : ((Std.Array.make 3#usize [({ s := a1 } : mid.sha3.SqueezingSponge 168#usize), { s := a2 },
+      { s := a3 }]).val[j]!).s = states.val[j]! := by
     interval_cases j <;> simp_all
-  simp only [this]
+  rw [this]
   exact hs j hj
 
 /-- Three rows of 504 bytes that hold SHAKE128's first 504 on `M j` hold
@@ -291,11 +289,12 @@ theorem shake128_keygen_row_noise_spec (h : RunsSha3) (M : ℕ → List Byte)
     (by simp) (by simp) hst (by intro j hj; simp [squeeze]) (fun n hn => absurd hn (by simp))
     as ⟨smp, out, st1, hst1, hout1, hsmp⟩
   step with keygen_row_block_spec h M st1 2#usize (by decide) hst1 out hout1 as ⟨st2, out2, hst2, hout2, _h3⟩
+  simp only [mid.sha3.SqueezingSponge.new, bind_ok]
   step as ⟨a1, ha1⟩
   step as ⟨a2, ha2⟩
   step as ⟨a3, ha3⟩
-  step with keygen_row_tails_spec M st2 hst2 a1 a2 a3 (by rw [ha1, getElem!_pos]) (by rw [ha2, getElem!_pos])
-    (by rw [ha3, getElem!_pos]) as ⟨t, ht⟩
+  have ht := keygen_row_tails_spec M st2 hst2 a1 a2 a3 (by rw [ha1, getElem!_pos]) (by rw [ha2, getElem!_pos])
+    (by rw [ha3, getElem!_pos])
   exact ⟨ht, hsmp, rowOut_full out2 M hout2⟩
 
 /-! ## The hash lane -/
@@ -471,11 +470,12 @@ theorem shake128_keygen_row_hash_spec (h : RunsSha3) (M : ℕ → List Byte)
       rw [this, List.take_nil, List.flatMap_nil, List.append_nil]
       exact hs'⟩
     as ⟨a, out, st1, hst1, hout1, ha⟩
+  simp only [mid.sha3.SqueezingSponge.new, bind_ok]
   step as ⟨a1, ha1⟩
   step as ⟨a2, ha2⟩
   step as ⟨a3, ha3⟩
-  step with keygen_row_tails_spec M st1 hst1 a1 a2 a3 (by rw [ha1, getElem!_pos]) (by rw [ha2, getElem!_pos])
-    (by rw [ha3, getElem!_pos]) as ⟨t, ht⟩
+  have ht := keygen_row_tails_spec M st1 hst1 a1 a2 a3 (by rw [ha1, getElem!_pos]) (by rw [ha2, getElem!_pos])
+    (by rw [ha3, getElem!_pos])
   refine ⟨ht, ?_, rowOut_full out M hout1⟩
   have hfl : (blocks.val.flatMap (·.val)).length = 136 * blocks.val.length := by
     have := flatBlocks_length blocks.val blocks.val.length

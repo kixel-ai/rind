@@ -932,7 +932,7 @@ mod rsa {
                     prop_assert_eq!(ours_public.max_message_len(), max);
                     let message = &message[..message.len().min(max)];
 
-                    let ciphertext = ours_public.encrypt(message, &label).unwrap();
+                    let ciphertext = ours_public.encrypt(message, rind::rsa::OaepLabel::new(&label)).unwrap();
                     let decrypted = decrypt(&theirs, theirs_algorithm, ciphertext.as_ref(), &label);
                     prop_assert_eq!(decrypted.as_deref(), Some(message));
 
@@ -940,15 +940,15 @@ mod rsa {
                     let ciphertext = theirs_public
                         .encrypt(theirs_algorithm, message, &mut ciphertext, Some(&label))
                         .unwrap();
-                    let decrypted = ours.decrypt(ciphertext, &label).unwrap();
+                    let decrypted = ours.decrypt(ciphertext, rind::rsa::OaepLabel::new(&label)).unwrap();
                     prop_assert_eq!(decrypted.as_ref(), message);
 
                     // And with RustCrypto.
-                    let ciphertext = ours_public.encrypt(message, &label).unwrap();
+                    let ciphertext = ours_public.encrypt(message, rind::rsa::OaepLabel::new(&label)).unwrap();
                     let decrypted = (oracle.decrypt)(&oracle_key, ciphertext.as_ref(), &label);
                     prop_assert_eq!(decrypted.as_deref(), Some(message));
                     let ciphertext = (oracle.encrypt)(oracle_key.as_public_key(), message, &label);
-                    let decrypted = ours.decrypt(&ciphertext, &label).unwrap();
+                    let decrypted = ours.decrypt(&ciphertext, rind::rsa::OaepLabel::new(&label)).unwrap();
                     prop_assert_eq!(decrypted.as_ref(), message);
                 }
             }
@@ -961,12 +961,12 @@ mod rsa {
                 bytes in vec(any::<u8>(), 256..=257),
             ) {
                 for (_, theirs_algorithm, ours, theirs, _, (oracle, oracle_key)) in keys() {
-                    let ciphertext = ours.public_key().encrypt(b"message", b"").unwrap();
+                    let ciphertext = ours.public_key().encrypt(b"message", rind::rsa::OaepLabel::EMPTY).unwrap();
                     let mut tampered = ciphertext.as_ref().to_vec();
                     let i = flip.index(tampered.len());
                     tampered[i] ^= 1;
                     for ciphertext in [&tampered, &bytes] {
-                        let ours = ours.decrypt(ciphertext, b"");
+                        let ours = ours.decrypt(ciphertext, rind::rsa::OaepLabel::EMPTY);
                         let theirs = decrypt(&theirs, theirs_algorithm, ciphertext, b"");
                         let oracle = (oracle.decrypt)(&oracle_key, ciphertext, b"");
                         match (&ours, &theirs, &oracle) {

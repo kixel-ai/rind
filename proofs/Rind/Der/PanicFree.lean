@@ -14,18 +14,13 @@ The DER readers every target links, `Keys.lean`'s key containers and
 
 namespace rind.der
 
-theorem ecdsa_sig_from_bytes_panic_free (b : Slice U8) :
-    PanicFree (high.asn1.Type.from_bytes.default
-      high.asn1.pkix.EcdsaSigValue.Insts.RindHighAsn1Type b) :=
-  .of_spec (from_bytes_spec b)
+theorem read_int_pair_panic_free (input : Slice U8) :
+    PanicFree (high.asn1.der.read_int_pair input) :=
+  .of_spec (read_int_pair_spec input)
 
 theorem der_to_fixed_panic_free (sig fixed : Slice U8) (L : Nat) (hL : fixed.length = 2 * L) :
     PanicFree (high.ecdsa.der_to_fixed sig fixed) :=
   .of_spec (der_to_fixed_spec sig fixed L hL)
-
-theorem decode_rsa_public_key_panic_free (der : Slice U8) :
-    PanicFree (high.asn1.decode_key high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type der) :=
-  .of_spec (decode_rsa_public_key_spec der)
 
 theorem pkcs8_decode_panic_free (slice : Slice U8) (algorithms : Slice high.asn1.ObjectId)
     (parameters : Option high.asn1.Any) :

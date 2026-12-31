@@ -48,7 +48,7 @@ Astro.csp.insertStyleHash(`sha256-${createHash("sha256").update(css).digest("bas
 const groups = [
 	{ label: "Overview", cpus: [all] },
 	{ label: "Benchmark hosts", cpus: cpus.filter((c) => c.kind === "host") },
-	{ label: "GitHub runners, by CPU tier", cpus: cpus.filter((c) => c.kind === "tier") },
+	{ label: "CI runners, by CPU tier", cpus: cpus.filter((c) => c.kind === "tier") },
 ];
 const percent = Math.round((report.slower - 1) * 100);
 const list = new Intl.ListFormat("en");
@@ -130,7 +130,7 @@ const list = new Intl.ListFormat("en");
 						)}
 						{cpu.kind === "tier" && (
 							<>
-								<h2>{cpu.tier.name}, a GitHub runner</h2>
+								<h2>{cpu.tier.name}, a CI runner</h2>
 								<p>
 									On {cpu.tier.cpu}, from <a href={tiers.url}>run {tiers.run}</a>, {tiers.date} at{" "}
 									<a href={commitUrl(tiers.commit)}><code>{tiers.commit.slice(0, 8)}</code></a>. Here rind is timed against{" "}
@@ -211,7 +211,7 @@ const list = new Intl.ListFormat("en");
 		<section>
 			<h2>How these are measured</h2>
 			<p>
-				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.{" "}
+				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on CI runners.{" "}
 				<a href={reportUrl}>docs/benchmarks.md</a> is the full report, with the method, and this page is drawn from the same
 				data in the same commit.
 			</p>

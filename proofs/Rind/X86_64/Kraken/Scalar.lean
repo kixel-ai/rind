@@ -370,4 +370,15 @@ theorem shift0 (op : ShiftOp) (d : Gpr) : RindRefines (.shift0 op d) (shift0Ast 
       zero, BEq.rfl, ↓reduceIte, true_and] <;>
     exact ⟨rfl, rfl, h.same d⟩
 
+/-- Kraken has no ENDBR64, so its form is the NOP of the same four bytes. Upstream's
+[decoder](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/decode.ml#L473)
+reads `F3 0F 1E FA` as ENDBR64, and its
+[`x86.ml`](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/x86.ml#L1019)
+defines `x86_ENDBR64` as it does `x86_NOP_N`: the state does not change. Neither
+model has the CET tracker, the one thing the instruction can change. -/
+theorem endbr64 : RindRefines .endbr64 (.regular .W64 .W64 (.nop 4)) := by
+  intro s t k h e
+  cases e
+  exact ⟨rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, h⟩⟩
+
 end Rind.X86_64.Ground

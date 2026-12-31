@@ -1,9 +1,22 @@
 module
-public import Aeneas
-public import Rind.Mcu.DerLink
+public import Rind.Core.Basic
+public import Rind.Core.Num
+public import Rind.Core.Random
 public import Rind.Hide
+public import Rind.Mcu.Types
+public import Rind.Mcu.Hash.FunsExternal
+
+-- quote: rind/src/low/ct.rs|fn opaque_u32(mut v:
+-- quote: rind/src/low/ct.rs|fn opaque_u64(mut v:
+-- quote: rind/src/low/ct.rs|fn opaque_u64(v:
+-- quote: rind/src/low/ct.rs|fn opaque_u32(v:
+-- quote: rind/src/low/ct.rs|scope: from:fn opaque_u32(v:|fn opaque_u64(v:
+
+-- quote-all: rind/src/low/ct.rs|fn opaque_u(32|64)\(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
+
 set_option linter.dupNamespace false
 
 /-!
@@ -16,34 +29,34 @@ empty assembly on a 32-bit and a 64-bit word, the two halves a 32-bit target
 hides, and the `black_box` of each where rind has no assembly.
 
 ```rust
-        fn opaque_u32(mut v: u32) -> u32 {
-            // SAFETY: the assembly is empty, so it reads, writes, and
-            // clobbers nothing but returns `v` in the register it took it in.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
+fn opaque_u32(mut v: u32) -> u32 {
+    // SAFETY: the assembly is empty, so it reads, writes, and
+    // clobbers nothing but returns `v` in the register it took it in.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+    }
+    v
+}
 
-        fn opaque_u64(mut v: u64) -> u64 {
-            // SAFETY: as in `opaque_u32`.
-            unsafe {
-                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-            }
-            v
-        }
+fn opaque_u64(mut v: u64) -> u64 {
+    // SAFETY: as in `opaque_u32`.
+    unsafe {
+        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+    }
+    v
+}
 
-        fn opaque_u64(v: u64) -> u64 {
-            (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
-        }
+fn opaque_u64(v: u64) -> u64 {
+    (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
+}
 
-        fn opaque_u32(v: u32) -> u32 {
-            core::hint::black_box(v)
-        }
+fn opaque_u32(v: u32) -> u32 {
+    core::hint::black_box(v)
+}
 
-        fn opaque_u64(v: u64) -> u64 {
-            core::hint::black_box(v)
-        }
+fn opaque_u64(v: u64) -> u64 {
+    core::hint::black_box(v)
+}
 
 ```
 -/
@@ -78,15 +91,13 @@ opaque low.entry.Entry.assert_held : Result Unit := ok ()
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-! SHA-3, whose sponge this translation leaves out. -/
+/-- What `zeroise` leaves in `v`, as `Rind.X86_64.FunsExternal` models it: no
+proof reads a slice after its wipe. -/
+opaque low.generic.zeroise.wiped {T : Type _} (v : Slice T) : Slice T := v
 
-opaque mid.sha3.Sha3Context.new
-  (R : Std.Usize) (OUT : Std.Usize) : Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.update {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Slice Std.U8 → Result (mid.sha3.Sha3Context R OUT)
-
-opaque mid.sha3.Sha3Context.finish {R : Std.Usize} {OUT : Std.Usize}
-  : mid.sha3.Sha3Context R OUT → Result (Array Std.U8 OUT)
+/-- `zeroise`, which returns, as `Rind.X86_64.FunsExternal` models it. -/
+def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zeroise.Zeroable T)
+    (v : Slice T) : Result (Slice T) :=
+  ok (low.generic.zeroise.wiped v)
 
 end rind.mcu

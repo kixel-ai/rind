@@ -288,7 +288,8 @@ theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with h | h
     · left; exact UScalar.eq_of_val_eq h
     · right; exact UScalar.eq_of_val_eq h
-  unfold low.generic.ct_copy.ct_select_i16 core.num.I32.wrapping_neg
+  unfold low.generic.ct_copy.ct_select_i16
+  simp only [lift, bind_ok, i32_zero_sub]
   simp only [opaque_u16, opaque_i32]
   rcases hb' with rfl | rfl
   · simp [decompVal, lift]
@@ -1045,7 +1046,7 @@ from unfolding to its fields. -/
 macro "run_try" : tactic => `(tactic| simp -proj only [core.option.Option.ok_or, core.option.Option.map,
   core.option.Option.Insts.CoreOpsTry_traitTry.branch,
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
-  core.result.Result.map, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+  core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, high.kem.from_same,
   high.kem.from_key_format, error.Error.Insts.CoreConvertFromKeyFormatError.from, uncurry_apply_pair, bind_ok,
   bind_tc_ok])
@@ -1057,7 +1058,9 @@ theorem mid.mlkem.array_from_slice {T : Type} (L : Usize) (c : core.marker.Copy 
       if h : s.length = L.val then ok (some (Std.Array.make L s.val h)) else ok none := by
   show (do
     let r ← core.array.TryFromArrayCopySlice.try_from L c s
-    core.result.Result.ok r) = _
+    match r with
+    | core.result.Result.Ok a => ok (some a)
+    | core.result.Result.Err _ => ok none) = _
   unfold core.array.TryFromArrayCopySlice.try_from
   split <;> rw [bind_tc_ok] <;> rfl
 

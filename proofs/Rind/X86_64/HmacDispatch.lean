@@ -1,5 +1,44 @@
 module
 public import Rind.X86_64.Funs
+
+-- quote: rind/src/high/hmac.rs|pub struct Algorithm
+-- quote: rind/src/high/hmac.rs|impl Algorithm {
+-- quote: rind/src/high/hmac.rs|pub static HMAC_SHA1:
+-- quote: rind/src/high/hmac.rs|pub static HMAC_SHA256:
+-- quote: rind/src/high/hmac.rs|pub static HMAC_SHA384:
+-- quote: rind/src/high/hmac.rs|pub static HMAC_SHA512:
+-- quote: rind/src/high/hmac.rs|pub struct Key(
+-- quote: rind/src/high/hmac.rs|impl Key {
+-- quote: rind/src/high/hmac.rs|pub struct Context(
+-- quote: rind/src/high/hmac.rs|impl Context {
+-- quote: rind/src/high/hmac.rs|pub fn sign(
+-- quote: rind/src/high/hmac.rs|pub fn verify(
+-- quote: rind/src/high/hmac.rs|pub struct Tag(
+-- quote: rind/src/high/hmac.rs|impl AsRef<[u8]> for Tag {
+-- quote: rind/src/high/hmac.rs|enum Keyed {
+-- quote: rind/src/high/hmac.rs|impl Keyed {
+-- quote: rind/src/high/hmac.rs|pub(super) struct Streaming(
+-- quote: rind/src/high/hmac.rs|enum Tagged {
+-- quote: rind/src/high/hmac.rs|impl Streaming {
+-- quote: rind/src/high/hmac.rs|trait HmacHash:
+-- quote: rind/src/high/hmac.rs|macro_rules! hmac_hash {
+-- quote: rind/src/high/hmac.rs|hmac_hash!(LegacySha1
+-- quote: rind/src/high/hmac.rs|hmac_hash!(Sha256
+-- quote: rind/src/high/hmac.rs|hmac_hash!(Sha384
+-- quote: rind/src/high/hmac.rs|hmac_hash!(Sha512
+-- quote: rind/src/high/hmac.rs|struct Keying<
+-- quote: rind/src/high/hmac.rs|struct KeyOps<
+-- quote: rind/src/high/hmac.rs|impl<H: HmacHash> Clone for Keying<H> {
+-- quote: rind/src/high/hmac.rs|impl<H: HmacHash> Keying<H> {
+-- quote: rind/src/high/hmac.rs|struct Tagging<
+-- quote: rind/src/high/hmac.rs|struct TagOps<
+-- quote: rind/src/high/hmac.rs|impl<H: HmacHash> Clone for Tagging<H> {
+-- quote: rind/src/high/hmac.rs|impl<H: HmacHash> Tagging<H> {
+
+-- quote-all: rind/src/high/hmac.rs|\.ops\b
+-- quote-all: rind/src/high/hmac.rs|(Key|Tag)Ops \{
+-- quote-all: rind/src/high/hmac.rs|= Algorithm \{
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -26,11 +65,6 @@ impl Algorithm {
     /// The length of this algorithm's tag, in bytes.
     pub fn tag_len(&self) -> usize {
         self.tag_len
-    }
-
-    /// The hash this algorithm runs over.
-    pub(super) fn id(&self) -> Id {
-        self.id
     }
 }
 

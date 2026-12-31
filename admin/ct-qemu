@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ct-qemu [--target TARGET] [filter]
+# Usage: admin/ct-qemu --target TARGET [filter]
 #
 # The constant-time check for what valgrind cannot run (see
-# `admin/ctgrind`), as `admin/ct-sde` is for x86_64's extensions: armv7's
-# crypto extension, by default, which valgrind hides; with `--target
-# aarch64-unknown-linux-gnu` the code aarch64 runs only with SHA3, such as
-# the eight-way AES-GCM kernels; and with `--target
+# `admin/ctgrind`), as `admin/ct-sde` is for x86_64's extensions: with
+# `--target aarch64-unknown-linux-gnu` the code aarch64 runs only with SHA3,
+# such as the eight-way AES-GCM kernels; and with `--target
 # i686-unknown-linux-gnu` the portable backend on 32-bit x86. Each rind test
 # named `ct_qemu...` derives its secrets from a seed and marks the calls it
 # checks. This runs each one whose name contains `filter` twice under
@@ -20,9 +19,9 @@
 # The `ct_qemu_planted_...` tests leak their seed, and run every time. They
 # must differ, so a harness that traces nothing, or compares nothing, fails.
 #
-# Run it as `sh/subshell.sh ct-qemu -- admin/ct-qemu`, whose shell builds the
-# plugin; the aarch64 check runs on an aarch64 host, in the `ct-qemu-aarch64`
-# shell, and the i686 one in the `ct-qemu-i686` shell. qemu runs with address
+# Run it as `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target
+# i686-unknown-linux-gnu`, whose shell builds the plugin; the aarch64 check runs
+# on an aarch64 host, in the `ct-qemu-aarch64` shell. qemu runs with address
 # randomization off, so ASLR moves nothing the trace records.
 
 import json, os, platform, signal, struct, subprocess, sys, tempfile
@@ -31,12 +30,11 @@ import json, os, platform, signal, struct, subprocess, sys, tempfile
 # extreme secrets.
 SEEDS = ["0123456789abcdef", "fedcba9876543210"]
 QEMU = {
-    "armv7-unknown-linux-gnueabihf": "qemu-arm",
     "aarch64-unknown-linux-gnu": "qemu-aarch64",
     "i686-unknown-linux-gnu": "qemu-i386",
 }
 # The guests with a 32-bit address space.
-GUEST32 = ("armv7-unknown-linux-gnueabihf", "i686-unknown-linux-gnu")
+GUEST32 = ("i686-unknown-linux-gnu",)
 # The plugin's records: a kind, a size, padding, and a 64-bit address.
 RECORD = struct.Struct("<cBxxQ")
 # Records compared at a time.
@@ -167,15 +165,12 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)
     plugin = os.environ.get("RIND_CT_QEMU_PLUGIN")
     if not plugin:
-        sys.exit("ct-qemu: run it in `nix develop .#ct-qemu` (or the target's ct-qemu shell)")
+        sys.exit("ct-qemu: run it in the target's ct-qemu shell, such as `nix develop .#ct-qemu-i686`")
     args = sys.argv[1:]
-    target = "armv7-unknown-linux-gnueabihf"
-    if args[:1] == ["--target"]:
-        target = args[1]
-        args = args[2:]
-    if target not in QEMU or len(args) > 1:
-        sys.exit("usage: admin/ct-qemu [--target {}] [filter]".format("|".join(QEMU)))
-    filter = args[0] if args else ""
+    if len(args) not in (2, 3) or args[0] != "--target" or args[1] not in QEMU:
+        sys.exit("usage: admin/ct-qemu --target {} [filter]".format("|".join(QEMU)))
+    target = args[1]
+    filter = args[2] if len(args) == 3 else ""
     exe = build(target)
     names = tests(target, exe, filter)
     if all(is_planted(n) for n in names):

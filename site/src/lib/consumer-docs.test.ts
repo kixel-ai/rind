@@ -15,16 +15,21 @@ test("the API map keeps every heading before the backend survey", () => {
 	expect(headings(map)).toEqual(headings(source.slice(0, end)));
 	expect(hrefs(map)).toContain("#rind-ring");
 	expect(hrefs(map)).toContain("/platforms#supplying-randomness");
-	expect(hrefs(map)).toContain(`${repoUrl}/blob/main/quest/README.md`);
+	expect(hrefs(map)).toContain(`${repoUrl}/blob/main/rind-ring/README.md`);
 	expect(hrefs(map).some((href) => href.startsWith("../"))).toBe(false);
 });
 
 test("platforms quotes the consumer setup without the assembly inventory", () => {
 	const markdown = platforms.markdown();
 	const doc = lex(markdown);
-	for (const topic of ["Supplying randomness", "WebAssembly", "Builds without `std`", "Debug builds"]) {
+	for (const topic of ["Supplying randomness", "WebAssembly", "Bare-metal and `no_std` targets", "Debug builds"]) {
 		expect(section(doc, topic).length).toBeGreaterThan(0);
 	}
+	expect(markdown).toContain("thumbv6m-none-eabi");
+	expect(markdown).toContain("Xtensa");
+	expect(markdown).toContain("32-bit RISC-V");
+	expect(hrefs(doc)).toContain(`${repoUrl}/blob/main/docs/platforms.md#constant-time-hardware-assumptions`);
+	expect(hrefs(doc)).toContain(`${repoUrl}/blob/main/docs/platforms.md`);
 	expect(hrefs(doc)).toContain("#supplying-randomness");
 	expect(hrefs(doc)).toContain(`${repoUrl}/blob/main/admin/wasm-fixture/Cargo.toml`);
 	expect(markdown).not.toMatch(/verified-garbage|Intel MCDT/);

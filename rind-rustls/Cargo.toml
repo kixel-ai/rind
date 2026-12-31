@@ -10,6 +10,8 @@ keywords = ["rustls", "tls", "crypto", "quic", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
@@ -27,7 +29,7 @@ features = ["aws_lc_rs"]
 skip = { fips = "builds AWS-LC's FIPS module; rind has no validated FIPS module" }
 
 [dependencies]
-rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc", "ml-dsa"] }
 # 0.23.49 adds the secp384r1MLKEM1024 key exchange group.
 rustls = { version = "0.23.49", default-features = false }
 zeroize = { version = "1.9", default-features = false }
@@ -35,10 +37,6 @@ zeroize = { version = "1.9", default-features = false }
 [dev-dependencies]
 env_logger = "0.11"
 hex = "0.4"
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does. Without that feature the calls are no-ops,
-# and they compile on wasm, where the ML-KEM unit tests still name the crate.
-crabgrind = { version = "0.4", default-features = false }
 rind-test-support = { path = "../rind-test-support" }
 
 # aws-lc-rs does not build for wasm and ring needs a C compiler targeting it,

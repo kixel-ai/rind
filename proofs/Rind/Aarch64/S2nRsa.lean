@@ -15,7 +15,7 @@ theorem assumes it, and its `&mut` result keeps its length, as Rust's do.
 namespace rind.aarch64
 
 /-- `BIGNUM_NEGMODINV_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_negmodinv.ml#L103 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_negmodinv.ml#L103 -/
 @[step]
 theorem bignum_negmodinv_unchecked_spec (z x : Slice U64) (hx : x.length = z.length) :
     low.aarch64.bignum_negmodinv.bignum_negmodinv_unchecked z x ⦃ r =>

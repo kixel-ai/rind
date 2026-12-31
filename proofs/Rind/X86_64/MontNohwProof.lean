@@ -15,15 +15,14 @@ namespace rind.x86_64.montNohw
 /-- Six pushes, k + 1 accumulator words, the saved stack pointer and alignment. -/
 def frameLen (k : Nat) : Nat := 8 * k + 1088
 
-/-- `len` bytes at `p`, without wrapping, apart from the frame and the return address,
-`[sp0 - frameLen k, sp0 + 8)`. -/
+/-- `len` bytes at `p`, without wrapping, apart from the frame, `[sp0 - frameLen k, sp0)`. -/
 def OffFrame (p : Addr) (len : Nat) (sp0 : Addr) (k : Nat) : Prop :=
-  p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat + 8 ≤ p.toNat)
+  p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat ≤ p.toNat)
 
 /-- The theorem's hypotheses, `rp = rdi`, `ap = rsi`, `bp = rdx`, `np = rcx`, `n0 = r8`, and `num = r9`: `num` at
 least two, below `2^32`; the routine may read `ap`, `bp`, and `np`'s `num` words and the word at `n0`, and write `rp`'s
 and the stack's below the return address, which `lo` bounds to `frameLen num` bytes, whether or not the caller lends it
-more of the stack from there up; none of the arrays overlaps that frame or the return address, nor `rp` `np`; `n0` is
+more of the stack from there up; none of the arrays overlaps that frame, nor `rp` the return address or `np`; `n0` is
 `-np⁻¹ mod 2^64`; and `ap`'s value is below `np`'s. The arrays may overlap each other but `rp` and `np`, since the
 routine writes `rp` only after its last read of `ap` and `bp`. -/
 structure Pre (s : S) : Prop where
@@ -41,6 +40,7 @@ structure Pre (s : S) : Prop where
   oN : OffFrame (s.vg.gpr .rcx) (8 * num s) (s.vg.gpr .rsp) (num s)
   oN0 : OffFrame (s.vg.gpr .r8) 8 (s.vg.gpr .rsp) (num s)
   oP : OffFrame (s.vg.gpr .rdi) (8 * num s) (s.vg.gpr .rsp) (num s)
+  sepPR : (s.vg.gpr .rdi).toNat + 8 * num s ≤ (s.vg.gpr .rsp).toNat ∨ (s.vg.gpr .rsp).toNat + 8 ≤ (s.vg.gpr .rdi).toNat
   sepPN : (s.vg.gpr .rdi).toNat + 8 * num s ≤ (s.vg.gpr .rcx).toNat ∨
     (s.vg.gpr .rcx).toNat + 8 * num s ≤ (s.vg.gpr .rdi).toNat
   n0 : ((words s.vg.mem (s.vg.gpr .rcx) 0).toNat * (s.vg.mem.readW (s.vg.gpr .r8) 64).toNat + 1) % 2 ^ 64 = 0
@@ -80,7 +80,7 @@ def trace (s : S) : List Leak :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Post s s' := by
-  obtain ⟨k2, k32, ⟨lent, rest, hwr, hrpw⟩, rA, rB, rN, rN0, hlo, hsp, oA, oB, oN, oN0, oP, sepPN, hn0, hlt⟩ := h
+  obtain ⟨k2, k32, ⟨lent, rest, hwr, hrpw⟩, rA, rB, rN, rN0, hlo, hsp, oA, oB, oN, oN0, oP, sepPR, sepPN, hn0, hlt⟩ := h
   have hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 (num s) := by
     apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; unfold num; omega
   unfold trace
@@ -93,6 +93,8 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   generalize hrdx : s.vg.gpr .rdx = bp at *
   generalize hrcx : s.vg.gpr .rcx = np at *
   generalize hr8 : s.vg.gpr .r8 = n0p at *
+  replace oP : rp.toNat + 8 * k ≤ 2 ^ 64 ∧ (rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1088) ∨ sp0.toNat + 8 ≤ rp.toNat) :=
+    ⟨oP.1, by omega⟩
   set a := words s.vg.mem ap with ha
   set bw := words s.vg.mem bp with hb
   set n := words s.vg.mem np with hn
@@ -107,7 +109,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   have hsp48 : 48 ≤ sp0.toNat := by omega
   -- An array word apart from the frame reads as it did.
   have off2 : ∀ (p : Addr) (L i : Nat), p.toNat + 8 * L ≤ 2 ^ 64 →
-      (p.toNat + 8 * L ≤ sp0.toNat - (8 * k + 1088) ∨ sp0.toNat + 8 ≤ p.toNat) → i < L →
+      (p.toNat + 8 * L ≤ sp0.toNat - (8 * k + 1088) ∨ sp0.toNat ≤ p.toNat) → i < L →
       s₂.vg.mem.readW (wa p i) 64 = s.vg.mem.readW (wa p i) 64 := by
     intro p L i hp hoff hi
     rw [hmem2]
@@ -116,14 +118,14 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
     rw [BitVec.toNat_sub, BitVec.toNat_add, wa_toNat hp hi, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
     rcases hoff with h | h <;> omega
   have rd2 : s₂.vg.rd = s.vg.rd := others_rd h_oth
-  have sepX : ∀ (p : Addr) (L : Nat), (p.toNat + L ≤ sp0.toNat - (8 * k + 1088) ∨ sp0.toNat + 8 ≤ p.toNat) →
+  have sepX : ∀ (p : Addr) (L : Nat), (p.toNat + L ≤ sp0.toNat - (8 * k + 1088) ∨ sp0.toNat ≤ p.toNat) →
       p.toNat + L ≤ tp.toNat ∨ tp.toNat + 8 * (k + 3) ≤ p.toNat := fun p L h => by omega
   have ar2 : Arrays s₂ k ap bp np n0p tp :=
     ⟨k32, oA.1, oB.1, oN.1, oN0.1, by omega, sepX _ _ oA.2, sepX _ _ oB.2, sepX _ _ oN.2, sepX _ _ oN0.2,
       by rw [rd2]; exact List.mem_append_left _ rA, by rw [rd2]; exact List.mem_append_left _ rB,
       by rw [rd2]; exact List.mem_append_left _ rN, by rw [rd2]; exact List.mem_append_left _ rN0,
       sp0.toNat + lent - tp.toNat, by omega, by rw [h_wr]; exact List.mem_cons_self⟩
-  have out2 : Out s₂ k np tp rp := ⟨oP.1, sepX _ _ oP.2, sepPN, by rw [h_wr]; exact List.mem_cons_of_mem _ hrpw⟩
+  have out2 : Out s₂ k np tp rp := ⟨oP.1, sepX _ _ (by omega), sepPN, by rw [h_wr]; exact List.mem_cons_of_mem _ hrpw⟩
   have hA2 : ∀ i < k, s₂.vg.mem.readW (wa ap i) 64 = a i := fun i hi => off2 ap k i oA.1 oA.2 hi
   have hB2 : ∀ i < k, s₂.vg.mem.readW (wa bp i) 64 = bw i := fun i hi => off2 bp k i oB.1 oB.2 hi
   have hN2 : ∀ i < k, s₂.vg.mem.readW (wa np i) 64 = n i := fun i hi => off2 np k i oN.1 oN.2 hi
@@ -276,7 +278,7 @@ def witness : S :=
 
 theorem pre_witness : Pre witness := by
   obtain ⟨_, -, k32, -, a, b, n, inv, -, sp, -, -, -, -, -, sep, n0, lt⟩ := mul4x.pre_witness
-  refine ⟨by decide, k32, ⟨0, _, rfl, .head _⟩, a, b, n, inv, ?_, sp, ?_, ?_, ?_, ?_, ?_, sep, n0, lt⟩
+  refine ⟨by decide, k32, ⟨0, _, rfl, .head _⟩, a, b, n, inv, ?_, sp, ?_, ?_, ?_, ?_, ?_, by decide, sep, n0, lt⟩
   all_goals simp only [OffFrame, frameLen]; decide
 
 /-- The routine computes the Montgomery product of its arguments, keeping what the System V ABI and its contract

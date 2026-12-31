@@ -2,7 +2,8 @@
 #
 # This script analyses the structure of rind to ensure there are no references
 # from rind::low to rind::mid, or rind::mid to rind::high, no `target_arch`
-# outside rind::low, and no idiom that Aeneas mistranslates (admin/aeneas-lint).
+# outside rind::low, and no idiom that Aeneas mistranslates (admin/aeneas-lint),
+# and that rind and its adapters turn on Clippy's panic lints (admin/panic-lints).
 #
 # `admin/structure source` stops after the passes over the source text, which
 # build nothing: quest.toml's `structure-source`, which the merge queue runs.
@@ -87,6 +88,9 @@ fi
 
 # Rust that Aeneas cannot translate, or translates wrongly.
 "$(dirname "$0")/aeneas-lint"
+
+# Clippy enforces the panic lints only where a crate's root turns them on.
+"$(dirname "$0")/panic-lints"
 
 if [ "${1:-}" = source ]; then exit; fi
 

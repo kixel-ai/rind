@@ -16,8 +16,9 @@
 //! VG proves in Lean that its routines meet RFC 8439 and take the same
 //! branches and memory addresses whatever the key, nonce, and data, but for
 //! whether open authenticated, which its contract lets it reveal.
-//! `proofs/Rind/Aarch64/VgCallSail.lean` carries those proofs to Arm's Sail
-//! model. `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the
+//! `proofs/Rind/Aarch64/VgCallSail.lean` carries those proofs to ArmPilot,
+//! rind's unaudited AArch64 model.
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the
 //! resulting SVE2 and NEON runs to the wrapper proofs using
 //! `aapcs64_call.vgchacha20poly1305`. rind proves in Lean, and carries to the same
 //! model in `ChaCha20Poly1305Sail.lean`, that its copy of aws-lc's meets RFC 8439
@@ -25,8 +26,8 @@
 //! `ChaCha20Poly1305Open.lean`) and runs in constant time
 //! (`ChaCha20Poly1305Asm.lean`);
 //! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` uses
-//! `aapcs64_call.chacha20poly1305` for `seal_aws_lc` and `open_aws_lc`
-//! at the other lengths.
+//! `aapcs64_call.chacha20poly1305` for `seal_asm` and `open_asm`
+//! inside `seal_aws_lc` and `open_aws_lc` at the other lengths.
 //! rind tests every path against RFC 8439,
 //! Wycheproof, aws-lc-rs, and separate ChaCha20 and Poly1305 passes.
 //!
@@ -97,7 +98,7 @@ fn seal_runs_vg(len: usize) -> bool {
 /// and BINSEC the Rust around both VG opens in
 /// `ct_binsec_chacha20_poly1305_neon` and `ct_binsec_chacha20_poly1305_vg`.
 fn open_runs_vg(len: usize) -> bool {
-    !cfg!(feature = "__ctgrind") && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
+    !cfg!(rind_ctgrind) && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
 }
 
 fn seal_sve2(
@@ -163,13 +164,7 @@ fn open_neon(
 
 fn seal_aws_lc(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
     let mut data = Data::new(key, nonce);
-    let ptr = inout.as_mut_ptr();
-    // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
-    // routine allows to alias exactly, `aad` is `aad.len()` readable bytes,
-    // and `data` is the block it reads and writes. rind requires NEON.
-    unsafe {
-        asm_call!(unsafe extern "C" chacha20_poly1305_seal(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &mut data))
-    };
+    seal_asm(inout, aad, &mut data);
     data.tag()
 }
 
@@ -177,12 +172,42 @@ fn seal_aws_lc(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -
 /// ciphertext.
 fn open_aws_lc(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
     let mut data = Data::new(key, nonce);
-    let ptr = inout.as_mut_ptr();
-    // SAFETY: as in `seal_aws_lc`.
-    unsafe {
-        asm_call!(unsafe extern "C" chacha20_poly1305_open(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &mut data))
-    };
+    open_asm(inout, aad, &mut data);
     data.tag()
+}
+
+#[inline(always)]
+fn seal_asm(inout: &mut [u8], aad: &[u8], data: &mut Data) {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
+    // routine allows to alias exactly, `aad` is `aad.len()` readable bytes,
+    // and `data` is the block it reads and writes. rind requires NEON.
+    unsafe {
+        asm_call!(unsafe extern "C" chacha20_poly1305_seal(
+            ptr,
+            ptr,
+            inout.len(),
+            aad.as_ptr(),
+            aad.len(),
+            data
+        ))
+    }
+}
+
+#[inline(always)]
+fn open_asm(inout: &mut [u8], aad: &[u8], data: &mut Data) {
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: as in `seal_asm`.
+    unsafe {
+        asm_call!(unsafe extern "C" chacha20_poly1305_open(
+            ptr,
+            ptr,
+            inout.len(),
+            aad.as_ptr(),
+            aad.len(),
+            data
+        ))
+    }
 }
 
 /// The routines' argument block: the key and the nonce, after the counter

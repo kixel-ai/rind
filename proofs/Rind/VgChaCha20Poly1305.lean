@@ -1,16 +1,16 @@
 module
 public import Rind.VgChaCha20
 public import VerifiedGarbage.Spec.ChaCha20Poly1305
-@[expose] public section
+public section
 open rind.spec
 
 /-!
-# pyca/verified-garbage's ChaCha20-Poly1305 spec is `Rind.Spec`'s
+# pyca/verified-garbage's ChaCha20-Poly1305 spec is `Rind.Exec.Rfc8439`'s
 
 pyca/verified-garbage's (VG's) RFC 8439 spec of AEAD_CHACHA20_POLY1305,
 `Spec/ChaCha20Poly1305.lean` over `Spec/ChaCha20.lean` and
 `Spec/Poly1305.lean`, which `admin/import-vg-models` vendors and its theorems
-about the one-pass routines state their results against, is `Rind.Spec`'s
+about the one-pass routines state their results against, is `Rind.Exec.Rfc8439`'s
 for a 32-byte key and a 12-byte nonce. The theorems are about VG's own
 definitions, so a re-pin that changes them fails here.
 -/
@@ -19,7 +19,7 @@ namespace rind.spec.vg
 
 /-! ## ChaCha20 -/
 
-/-- VG's `chacha20_encrypt` is `Rind.Spec`'s, for a 32-byte key and a 12-byte nonce. -/
+/-- VG's `chacha20_encrypt` is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a 12-byte nonce. -/
 theorem vgEncrypt_eq (key : List (BitVec 8)) (counter : BitVec 32) (nonce msg : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
     VG.Spec.ChaCha20.encrypt key counter nonce msg = chacha20.encrypt key counter nonce msg := by
@@ -56,7 +56,7 @@ theorem leNum_append_one (b : List (BitVec 8)) :
     poly1305.leNum (b ++ [0x01]) = poly1305.leNum b + 2 ^ (8 * b.length) := by
   simp [poly1305.leNum, Nat.ofDigits_append, pow_mul]
 
-/-- VG's `poly1305_mac` is `Rind.Spec`'s, for a 32-byte key. -/
+/-- VG's `poly1305_mac` is `Rind.Exec.Rfc8439`'s, for a 32-byte key. -/
 theorem vgMac_eq (key msg : List (BitVec 8)) (hk : key.length = 32) :
     VG.Spec.Poly1305.mac key msg = poly1305.mac key msg := by
   have hc : VG.Spec.Poly1305.clamp = poly1305.clamp := rfl
@@ -80,7 +80,7 @@ theorem vgMacData_eq (aad ct : List (BitVec 8)) :
   simp [VG.Spec.ChaCha20Poly1305.macData, chacha20poly1305.macData, vgPad16_eq, vgLeBytes_eq,
     s2n.bytelistOfNum_eq]
 
-/-- VG's tag is `Rind.Spec`'s, for a 32-byte key and a 12-byte nonce. -/
+/-- VG's tag is `Rind.Exec.Rfc8439`'s, for a 32-byte key and a 12-byte nonce. -/
 theorem vgTag_eq (key nonce aad ct : List (BitVec 8)) (hk : key.length = 32) (hn : nonce.length = 12) :
     VG.Spec.Poly1305.mac (VG.Spec.ChaCha20Poly1305.polyKeyGen key nonce)
         (VG.Spec.ChaCha20Poly1305.macData aad ct) =
@@ -92,14 +92,14 @@ theorem vgTag_eq (key nonce aad ct : List (BitVec 8)) (hk : key.length = 32) (hn
     simp [chacha20poly1305.otk, s2n.length_block _ _ _ hk hn]
   rw [ho, vgMacData_eq, vgMac_eq _ _ hl]
 
-/-- VG's `chacha20_aead_encrypt` is `Rind.Spec`'s seal, for a 32-byte key and
+/-- VG's `chacha20_aead_encrypt` is `Rind.Exec.Rfc8439`'s seal, for a 32-byte key and
 a 12-byte nonce. -/
 theorem vgSeal_eq (key nonce aad msg : List (BitVec 8)) (hk : key.length = 32) (hn : nonce.length = 12) :
     VG.Spec.ChaCha20Poly1305.encrypt key nonce aad msg = chacha20poly1305.seal key nonce aad msg := by
   rw [VG.Spec.ChaCha20Poly1305.encrypt, chacha20poly1305.seal, vgEncrypt_eq _ _ _ _ hk hn,
     vgTag_eq _ _ _ _ hk hn]
 
-/-- VG's decryption is `Rind.Spec`'s open, whose plaintext it returns only
+/-- VG's decryption is `Rind.Exec.Rfc8439`'s open, whose plaintext it returns only
 where the tag matches, for a 32-byte key and a 12-byte nonce. -/
 theorem vgOpen_eq (key nonce aad ct tag : List (BitVec 8)) (hk : key.length = 32) (hn : nonce.length = 12) :
     VG.Spec.ChaCha20Poly1305.decrypt key nonce aad ct tag =

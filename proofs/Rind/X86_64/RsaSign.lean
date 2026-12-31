@@ -251,15 +251,15 @@ theorem keyRsasp1_lt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) 
 
 /-- `_sign_pkcs1`, given a buffer at least as long as the modulus, signs the
 EMSA-PKCS1-v1_5 encoding of `M`, given its hash and `DigestInfo`. -/
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
 theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
--- END x86_64
+-- COPY-END x86_64
 -- aarch64: theorem sign_pkcs1_core_spec
--- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (signature digest_info hash : Slice U8) (hT : digest_info.length + hash.length + 11 ≤ 128)
     (hroom : octetLen (keyN key) ≤ signature.length) (H : List Byte → List Byte) (M : List Byte)
@@ -300,10 +300,10 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
     step with posint_from_bytes_spec m2 (beNat_lt_8192 _ (by omega)) as ⟨r, c, hr, hcu, hcz, hcv, _⟩
     subst hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     step with private_op_spec havx adx hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
--- END x86_64
--- aarch64:     step with private_op_spec /- armv7: hc -/ key hinv hcrt c hcu as ⟨r1, hr1⟩
+-- COPY-END x86_64
+-- aarch64:     step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
     cases r1 with
     | Err e =>
       simp only [PrivateOpResult] at hr1
@@ -327,7 +327,7 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
       refine ⟨?_, by rw [hcv] at hchk; exact hchk⟩
       rw [← hcv, ← hsv, ← hsb, ← hsl, i2osp_beNat]
 
-/-- The three hashes used by both families of RSA signing statics. -/
+/-- The three hashes used by both families of RSA signing algorithms. -/
 inductive RsaHash where
   | sha256 | sha384 | sha512
 
@@ -412,15 +412,15 @@ end RsaHash
 /-- Each translated PKCS#1 v1.5 signer hashes the message and supplies
 the corresponding RFC 8017 DigestInfo. -/
 theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Pkcs1Spec)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
--- END x86_64
--- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- COPY-END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
-    (signature message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/
+    (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length) :
     a.pkcs1 key signature message ⦃ r sig' =>
       ∃ EM : List U8, emsaPkcs1v15Encode a.hash a.info (bv message.val)
@@ -429,15 +429,15 @@ theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Pkcs1Spec)
   obtain ⟨_, _, _, _, _, _, _, di, hs, hdi, hpk⟩ := hb
   rw [hpk]
   step with new_secret_spec h
-  have hh := hs.hash_spec message hm /- armv7: hm32 -/
+  have hh := hs.hash_spec message hm
   rw [hs.hash_default] at hh
   step with hh as ⟨d, hdl, hdv⟩
   step with digest_as_ref_spec d as ⟨sh, hshl, hshv⟩
   rw [← hdi.1]
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
   exact sign_pkcs1_core_spec h.2.2.2 adx hadx hifma key hinv hPn hcrt signature di sh
--- END x86_64
--- aarch64:   exact sign_pkcs1_core_spec /- armv7: hc -/ key hinv hcrt signature di sh
+-- COPY-END x86_64
+-- aarch64:   exact sign_pkcs1_core_spec key hinv hcrt signature di sh
     (by rw [hdi.2, hshl, hdl]; have := hs.out.2.1; omega) hroom _ (bv message.val) (by rw [hshv, hdv])
 
 /-- `PssSalt::len` is the salt length it names. -/
@@ -474,16 +474,16 @@ buffer the draw filled. -/
 theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) {n : Usize}
     (hd : DrawsAt mid.rng.SystemRandom.Insts.RindMidRngRandomSource n (fun _ => True))
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
--- END x86_64
--- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- COPY-END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
-    (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max) /- armv7: (hm32 : message.length < 2 ^ 32) -/
+    (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt = n.val) :
     high.rsa.SigningKey._sign_pss inst key salt signature message ⦃ r sig' =>
@@ -504,12 +504,12 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     have h2 : signature.len.val = signature.length := rfl
     unfold keyN at hroom
     omega
-  · step with hs.hash_spec message hm /- armv7: hm32 -/ as ⟨d, hdl, hdv⟩
+  · step with hs.hash_spec message hm as ⟨d, hdl, hdv⟩
     unfold mid.rsa_priv.RsaPrivateKey.modulus_len_bits mid.rsa_pub.RsaPublicKey.modulus_len_bits
     simp only [bind_ok]
     step as ⟨em_bits, hemb⟩
     have hemb' : em_bits.val = (keyN key).size - 1 := by rw [hemb, hbits]
-    unfold core.num.Usize.div_ceil
+    rw [div_ceil_eq]
     simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok]
     step as ⟨em1, _b, hem1, hem1l, _⟩
     have hemL : em1.length = ((keyN key).size - 1 + 7) / 8 := by rw [hem1l, hemb']; omega
@@ -542,10 +542,10 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
       step with posint_from_bytes_spec em2 (beNat_lt_8192 _ hem2L) as ⟨r, c, hr, hcu, hcz, hcv, _⟩
       subst hr
       simp only [bind_ok]
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
       step with private_op_spec havx adx hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
--- END x86_64
--- aarch64:       step with private_op_spec /- armv7: hc -/ key hinv hcrt c hcu as ⟨r1, hr1⟩
+-- COPY-END x86_64
+-- aarch64:       step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
       have henc' : emsaPssEncode H L (bv message.val) (bv salt') ((keyN key).size - 1) = some (bv em2.val) := by
         rw [← hemb']; exact henc
       have hsl'' : salt'.length = pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt := by rw [hsl', hslv']
@@ -588,15 +588,15 @@ end
 /-- Each translated PSS signer uses the selected hash for both the digest
 and MGF1. The salt length is checked against the encoded message length. -/
 theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.PssSpec) {n : Usize} (hfill : getrandom.Returns n)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
--- END x86_64
--- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- COPY-END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
-    (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/
+    (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) a.len.val salt = n.val) :
     a.pss key salt signature message ⦃ r sig' =>
@@ -610,10 +610,10 @@ theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.PssSpec) {n : Usize}
   rw [hpss]
   step with new_secret_spec h
   exact sign_pss_core_spec hs hnew hlen maxInput_ge (system_draws_at hfill)
--- BEGIN x86_64
+-- COPY-BEGIN x86_64
     h.2.2.2 adx hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
--- END x86_64
--- aarch64:     /- armv7: hc -/ key hinv hcrt salt signature message hm /- armv7: hm32 -/ hroom hn
+-- COPY-END x86_64
+-- aarch64:     key hinv hcrt salt signature message hm hroom hn
 
 /-- A public key meeting `PubKeyInv` is the RSA public key its modulus and
 exponent are, in exactly the modulus's words. -/

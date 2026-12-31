@@ -52,7 +52,6 @@ theorem keccak_nof4_f1600_spec (_h : RunsSha3) (N : Usize) (hN : 1 ≤ N.val ∧
       (states r).take N.val = ((states a).take N.val).map (keccak 24) ⦄ :=
   keccak_nof4_f1600_rc_spec N hN.2 a _ rc_bv
 
--- BEGIN generic keccak8
 /-- `generic::keccak8`'s `nof4`: the first `n` of four states, one to four. -/
 theorem generic_nof4_spec (h : RunsSha3) (n : Usize) (hn : 1 ≤ n.val ∧ n.val ≤ 4)
     (a : Std.Array (Std.Array U64 25#usize) 4#usize) :

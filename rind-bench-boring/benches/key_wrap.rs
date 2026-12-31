@@ -10,9 +10,8 @@ fn main() {
 mod aes;
 #[cfg(unix)]
 macro_rules! rows {
-    ($name:ident,$alg:ident,$len:literal,$mode:ident,$unwrap:literal) => {
+    ($name:ident,$rind_alg:ty,$alg:ident,$len:literal,$mode:ty,$padded:literal,$unwrap:literal) => {
         mod $name {
-            use rind::key_wrap::*;
             use rind_bench_common::Size;
 
             use super::*;
@@ -22,9 +21,8 @@ macro_rules! rows {
             fn setup(size: Size) -> Input {
                 let key = vec![0x24; size.len];
                 let mut wrapped = vec![0; size.len + 8];
-                AesKek::new(&$alg, &KEK)
-                    .unwrap()
-                    .wrap_key(Mode::$mode, &key, &mut wrapped)
+                rind::key_wrap::AesKek::<$rind_alg, $mode>::new(&KEK)
+                    .wrap_key(&key, &mut wrapped)
                     .unwrap();
                 let (input, expected) = if $unwrap {
                     (wrapped, key)
@@ -41,7 +39,7 @@ macro_rules! rows {
                 let key = aes::schedule(std::hint::black_box(&KEK), $unwrap);
                 // SAFETY: output holds the key plus maximum padding and wrap overhead.
                 unsafe {
-                    if matches!(Mode::$mode, Mode::Kwp) {
+                    if $padded {
                         let f = if $unwrap {
                             b::AES_unwrap_key_padded
                         } else {
@@ -82,18 +80,82 @@ macro_rules! rows {
     };
 }
 #[cfg(unix)]
-rows!(aes128_kw_wrap, AES_128, 16, Kw, false);
+rows!(
+    aes128_kw_wrap,
+    rind::cipher::Aes128,
+    AES_128,
+    16,
+    rind::key_wrap::Kw,
+    false,
+    false
+);
 #[cfg(unix)]
-rows!(aes128_kw_unwrap, AES_128, 16, Kw, true);
+rows!(
+    aes128_kw_unwrap,
+    rind::cipher::Aes128,
+    AES_128,
+    16,
+    rind::key_wrap::Kw,
+    false,
+    true
+);
 #[cfg(unix)]
-rows!(aes128_kwp_wrap, AES_128, 16, Kwp, false);
+rows!(
+    aes128_kwp_wrap,
+    rind::cipher::Aes128,
+    AES_128,
+    16,
+    rind::key_wrap::Kwp,
+    true,
+    false
+);
 #[cfg(unix)]
-rows!(aes128_kwp_unwrap, AES_128, 16, Kwp, true);
+rows!(
+    aes128_kwp_unwrap,
+    rind::cipher::Aes128,
+    AES_128,
+    16,
+    rind::key_wrap::Kwp,
+    true,
+    true
+);
 #[cfg(unix)]
-rows!(aes256_kw_wrap, AES_256, 32, Kw, false);
+rows!(
+    aes256_kw_wrap,
+    rind::cipher::Aes256,
+    AES_256,
+    32,
+    rind::key_wrap::Kw,
+    false,
+    false
+);
 #[cfg(unix)]
-rows!(aes256_kw_unwrap, AES_256, 32, Kw, true);
+rows!(
+    aes256_kw_unwrap,
+    rind::cipher::Aes256,
+    AES_256,
+    32,
+    rind::key_wrap::Kw,
+    false,
+    true
+);
 #[cfg(unix)]
-rows!(aes256_kwp_wrap, AES_256, 32, Kwp, false);
+rows!(
+    aes256_kwp_wrap,
+    rind::cipher::Aes256,
+    AES_256,
+    32,
+    rind::key_wrap::Kwp,
+    true,
+    false
+);
 #[cfg(unix)]
-rows!(aes256_kwp_unwrap, AES_256, 32, Kwp, true);
+rows!(
+    aes256_kwp_unwrap,
+    rind::cipher::Aes256,
+    AES_256,
+    32,
+    rind::key_wrap::Kwp,
+    true,
+    true
+);

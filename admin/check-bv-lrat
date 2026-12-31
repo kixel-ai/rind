@@ -9,7 +9,7 @@
 # its header says what stays trusted. Run from a Lake workspace after its
 # build, so `lake env` finds the modules.
 #
-# Usage: admin/check-bv-lrat [--allow-empty] [-j <jobs>] <dir> <modules>
+# Usage: admin/check-bv-lrat [--proofs] [--allow-empty] [-j <jobs>] <dir> <modules>
 #
 # `<dir>` must be new or one an earlier run made, which each run empties. `-j`
 # caps the modules extracted at once, each of which imports that module's
@@ -27,9 +27,11 @@ set -euo pipefail
 
 jobs=$(nproc)
 allow_empty=
+proofs=
 while [[ $# -gt 0 ]]; do
     case $1 in
     --allow-empty) allow_empty=1; shift ;;
+    --proofs) proofs=1; shift ;;
     -j)
         [[ $# -ge 2 ]] || break
         jobs=$2
@@ -39,7 +41,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 if [[ $# -ne 2 || ! $jobs =~ ^[1-9][0-9]*$ ]]; then
-    echo "usage: admin/check-bv-lrat [--allow-empty] [-j <jobs>] <dir> <modules>" >&2
+    echo "usage: admin/check-bv-lrat [--proofs] [--allow-empty] [-j <jobs>] <dir> <modules>" >&2
     exit 2
 fi
 extractor=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-bv-lrat.lean
@@ -91,10 +93,10 @@ run_check() {
     local work=$1 list=$2 expected found cached
     rm -rf "$work"
     mkdir -p "$work/out" || return
-    lake env lean --run "$extractor" --scan "@$list" >"$work/scan.tsv" || return
+    "${lake[@]}" env lean --run "$extractor" --scan "@$list" >"$work/scan.tsv" || return
     expected=$(awk -F'\t' '{ n += $2 } END { print n + 0 }' "$work/scan.tsv") || return
     cut -f1 "$work/scan.tsv" |
-        xargs -r -P "$jobs" -I{} lake env lean --run "$extractor" "--extract=$work/out/{}" {} || return
+        xargs -r -P "$jobs" -I{} "${lake[@]}" env lean --run "$extractor" "--extract=$work/out/{}" {} || return
     find "$work/out" -name '*.cnf' -print0 | sed -z 's/\.cnf$//' |
         xargs -0r -P "$jobs" -n 1 bash -c 'check_one "$1"' _ >"$work/results" || return
     found=$(wc -l <"$work/results") || return
@@ -275,7 +277,11 @@ rm -rf "$dir"
 mkdir -p "$dir"
 : >"$dir/.check-bv-lrat"
 # In a subshell, which keeps the fixtures' LEAN_PATH and `nocache` from the real check.
+lake=(lake)
 (fixtures)
+# Only the real certificates in proofs/ read slean's library. The fixtures
+# and standalone workspaces always run in their stock Lake environment.
+if [[ -n $proofs ]]; then lake+=(-f .lake/replay.toml); fi
 start=$SECONDS
 result=$(run_check "$dir/check" "$modules") || exit 1
 read -r found cached <<<"$result"

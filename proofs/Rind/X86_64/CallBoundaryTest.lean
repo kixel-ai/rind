@@ -1,7 +1,11 @@
 module
+import all Rind.X86_64.Boundary.ChaCha20
+import all Rind.X86_64.Boundary.ChaCha20Poly1305
 import all Rind.X86_64.Boundary.Sha512
 public import Rind.CallBoundary
 public import Rind.X86_64.Abi.Sha512
+public import Rind.X86_64.Registry
+public import RindIsa.Proven.X86_64.Keccak
 public import Rind.X86_64.Kraken.Calls
 @[expose] public section
 
@@ -37,5 +41,22 @@ def Unfolded : Prop := ∀ {α} [rind.abi.Layout α] {c : kraken.Call α}, Sha51
 /-- error: rind.x86_64.boundary.Unfolded assumes something of a call other than `Linked c → Sound c` -/
 #guard_msgs in
 #check_spec_boundary Unfolded
+
+-- A call whose jumps are not structured, and one that also returns a number, need their timing theorem too.
+/-- error: ssse3Call has no constant-time theorem -/
+#guard_msgs in
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20 using rind.x86_64.chacha20_possible
+/-- error: sealAvx2Call has no constant-time theorem -/
+#guard_msgs in
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305 using rind.x86_64.chacha20poly1305_possible
+  timed [rind.x86_64.chacha20poly1305asm.seal_sse_timed]
+
+-- A description names a program only as the registry holds it.
+/-- error: no byte-checked program registered for rind::low::nothing -/
+#guard_msgs in
+example := registered_program% "rind::low::nothing"
+/-- error: rind::low::x86_64::sha3_keccak_lanes::permute8 is not a registered function with statics -/
+#guard_msgs in
+example := registered_statics% "rind::low::x86_64::sha3_keccak_lanes::permute8"
 
 end rind.x86_64.boundary

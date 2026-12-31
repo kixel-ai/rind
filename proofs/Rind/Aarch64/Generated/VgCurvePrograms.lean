@@ -4,15 +4,12 @@ import Rind.Program
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.Impl.Ecdsa.AArch64
 public import VerifiedGarbage.Impl.Ecdsa.P384.AArch64.Cfg
-public import VerifiedGarbage.Impl.EcKey.P256.AArch64
 public import VerifiedGarbage.Impl.EcKey.P384.AArch64
-public import VerifiedGarbage.Impl.P256.EcdhJac
-public import VerifiedGarbage.Impl.Ecdsa.Verify.AArch64.Allocated
 public import VerifiedGarbage.Impl.Ecdsa.Verify.AArch64.P384Joint
 public import VerifiedGarbage.Impl.Ecdsa.Verify.P384.AArch64
 @[expose] public section
 
-/-! VG's AArch64 P-256 and P-384 programs and constant tables, with VG's
+/-! VG's AArch64 P-384 programs and constant tables, with VG's
 specifications evaluated away so that the closed call table names none.
 `Rind.Aarch64.VgCurveAudit` checks each against the printed program and VG's
 registration. -/
@@ -22,21 +19,6 @@ set_option maxRecDepth 100000
 set_option exponentiation.threshold 1024
 
 namespace rind.aarch64
-
-noncomputable def vg_p256_public_key_code : VG.Prog VG.AArch64.isa :=
-  specialize_program% whnf VG.Impl.EcKey.AArch64.Fn.publicKeyP256
-
-noncomputable def vg_p256_public_key_consts : List (String × List (BitVec 64)) :=
-  specialize_program% VG.Impl.Ecdsa.AArch64.p256.combConsts
-
-noncomputable def vg_p256_ecdh_code : VG.Prog VG.AArch64.isa :=
-  specialize_program% VG.Impl.Ecdh.AArch64.Fn.exchangeP256
-
-noncomputable def vg_p256_verify_code : VG.Prog VG.AArch64.isa :=
-  specialize_program% whnf VG.Impl.Ecdsa.Verify.AArch64.P256Allocated.Fn.verifyHash
-
-noncomputable def vg_p256_verify_consts : List (String × List (BitVec 64)) :=
-  specialize_program% VG.Impl.Ecdsa.Verify.AArch64.P256Joint.p256v.combConsts
 
 noncomputable def vg_p384_public_key_code : VG.Prog VG.AArch64.isa :=
   specialize_program% whnf VG.Impl.EcKey.AArch64.Fn.publicKeyP384

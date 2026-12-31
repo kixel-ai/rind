@@ -1,4 +1,43 @@
 module
+/- COPY-BEGIN aarch64
+public import Rind.X86_64.Poly1305Finish
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec
+namespace rind.x86_64.poly_simd
+open rind.x86_64.chacha20
+abbrev Unbounded := low.generic.poly1305.Poly1305
+namespace Unbounded
+def new (key : Std.Array U8 32#usize) : Result Unbounded := chacha20.low.generic.poly1305.Poly1305.new key
+def update (s : Unbounded) (bytes : Slice U8) : Result Unbounded := chacha20.low.generic.poly1305.Poly1305.add_bytes s bytes
+def finish (s : Unbounded) : Result (Std.Array U8 16#usize) := chacha20.low.generic.poly1305.Poly1305.finish s
+abbrev Tracks := poly_scalar.Streaming
+theorem new_spec (k : Std.Array U8 32#usize) : new k ⦃ s => Tracks (spec.bvs k.val) [] s ⦄ := poly_scalar.new_spec k
+theorem update_spec {key msg s} (hs : Tracks key msg s) (bytes : Slice U8) : update s bytes ⦃ out => Tracks key (msg ++ spec.bvs bytes.val) out ⦄ := poly_scalar.update_spec s key msg bytes hs
+theorem finish_spec {key msg s} (hs : Tracks key msg s) : finish s ⦃ t => spec.bvs t.val = poly1305.mac key msg ⦄ := rind.x86_64.poly_simd.finish_spec s key msg hs
+def updates (s : Unbounded) : List (Slice U8) → Result Unbounded
+  | [] => ok s
+  | x::xs => do let q ← update s x; updates q xs
+theorem updates_spec {key msg s} (hs : Tracks key msg s) (xs : List (Slice U8)) :
+    updates s xs ⦃ out => Tracks key (msg ++ spec.bvs (xs.flatMap (·.val))) out ⦄ := by
+  induction xs generalizing s msg with
+  | nil => simpa [updates,spec.bvs]
+  | cons x xs ih =>
+    unfold updates
+    apply WP.spec_bind (update_spec hs x)
+    intro q hq
+    simpa only [List.flatMap_cons,spec.bvs,List.map_append,List.append_assoc] using ih hq
+theorem mac_spec (k : Std.Array U8 32#usize) (xs : List (Slice U8)) :
+    (do let s ← new k; let q ← updates s xs; finish q) ⦃ t =>
+      spec.bvs t.val = poly1305.mac (spec.bvs k.val) (spec.bvs (xs.flatMap (·.val))) ⦄ := by
+  apply WP.spec_bind (new_spec k)
+  intro s hs
+  apply WP.spec_bind (updates_spec hs xs)
+  intro q hq
+  exact finish_spec hq
+end Unbounded
+end rind.x86_64.poly_simd
+COPY-END aarch64 -/
+-- COPY-BEGIN x86_64
 public import Rind.X86_64.Poly1305Blocks
 public import Rind.X86_64.Poly1305Finish
 public import Rind.X86_64.Generated.VgPoly1305
@@ -20,8 +59,8 @@ gives the accumulator over those blocks and the new ones, which
 `vgAccumulate_eq` equates to `padBlocks`, so each call keeps `Streaming`.
 
 The closed SysV rule `sysv_x86_64_call.vgpoly1305` assumes each wrapper passes the
-routine the state's 128 bytes as `poly1305_update_state` lays them out and
-the blocks' bytes, and reads back the accumulator's 24 bytes. The specs take
+routine the state's 16 words, `h` and the clamped `r` first, and
+the blocks' bytes, and reads back the accumulator's three words. The specs take
 VG's checked executions as `PolyRuns`, which `VgPoly1305Audit` supplies, and
 that the CPU checks return (`PolyChecks`).
 -/
@@ -180,7 +219,7 @@ theorem update_ifma_spec (runs : PolyRuns) (t : low.x86_64.cpu.HaveIfmaForVgPoly
     (hh : hv h = padBlocks (wv r) 0 head) (hb : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.poly1305.update_ifma t h r whole blocks ⦃ h' =>
       Acc (wv r) h' (head ++ bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  apply WP.spec_mono (vg_poly1305_update_ifma_ffi runs.update_ifma t h r whole blocks
+  apply WP.spec_mono (vg_poly1305_update_ifma_ffi runs.update_ifma t h r whole blocks hb
     (sysv_x86_64_call.vgpoly1305 (.poly1305_update_ifma t h r whole blocks hb)))
   rintro h' ⟨p, d, m, m', n, hn, hst, hd, hout, post⟩
   rw [hw] at post
@@ -193,7 +232,7 @@ theorem update_avx2_spec (runs : PolyRuns) (t : low.x86_64.cpu.HaveAvx2) (whole 
     (hh : hv h = padBlocks (wv r) 0 head) (hb : 16 * blocks.length < 2 ^ 63) :
     low.x86_64.poly1305.update_avx2 t h r whole blocks ⦃ h' =>
       Acc (wv r) h' (head ++ bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  apply WP.spec_mono (vg_poly1305_update_avx2_ffi runs.update_avx2 t h r whole blocks
+  apply WP.spec_mono (vg_poly1305_update_avx2_ffi runs.update_avx2 t h r whole blocks hb
     (sysv_x86_64_call.vgpoly1305 (.poly1305_update_avx2 t h r whole blocks hb)))
   rintro h' ⟨p, d, m, m', n, hn, hst, hd, hout, post⟩
   rw [hw] at post
@@ -322,3 +361,4 @@ theorem mac_spec_of_runs (runs : RunsPoly) (k : Std.Array U8 32#usize) (xs : Lis
 
 end Unbounded
 end rind.x86_64.poly_simd
+-- COPY-END x86_64

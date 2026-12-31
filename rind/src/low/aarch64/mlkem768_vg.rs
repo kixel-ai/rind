@@ -69,41 +69,71 @@ impl Encaps {
     ///
     /// `ek` must have passed [`Self::check_ek`].
     pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
-        use vg::*;
-        let mut key = [0u8; 32];
-        let mut ct = [0u8; 1088];
-        let mut scratch = MaybeUninit::<Scratch>::uninit();
-        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
-        // SAFETY: every pointer is to a distinct Rust object valid for its
-        // size, so none overlaps another, the stack, or the end of the
-        // address space. The caller checked `ek`. `self` proves the CPU has
-        // the SHA-3 instructions.
-        let ok = unsafe {
-            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3)(ek, m, k, c, s))
-        };
-        (ok == 1).then_some((key, ct))
+        self.run_encaps(ek, m, None)
     }
 
-    /// [`Self::encaps`], given `H(ek)` as `h`.
-    ///
-    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
     pub(crate) fn encaps_hashed(
         self,
         ek: &[u8; 1184],
         h: &[u8; 32],
         m: &[u8; 32],
     ) -> Option<([u8; 32], [u8; 1088])> {
-        use vg::*;
+        self.run_encaps(ek, m, Some(h))
+    }
+
+    fn run_encaps(
+        self,
+        ek: &[u8; 1184],
+        m: &[u8; 32],
+        h: Option<&[u8; 32]>,
+    ) -> Option<([u8; 32], [u8; 1088])> {
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = MaybeUninit::<Scratch>::uninit();
-        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
-        // SAFETY: as for `encaps`, and the caller checked that `h` is `ek`'s
-        // hash.
-        let ok = unsafe {
-            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(ek, h, m, k, c, s))
+        let ok = match h {
+            None => self.call_encaps(ek, m, &mut key, &mut ct),
+            Some(h) => self.call_encaps_h(ek, h, m, &mut key, &mut ct),
         };
-        (ok == 1).then_some((key, ct))
+        if ok == 1 { Some((key, ct)) } else { None }
+    }
+
+    /// VG's encapsulation, which hashes `ek` itself, and its return code.
+    pub(crate) fn call_encaps(
+        self,
+        ek: &[u8; 1184],
+        m: &[u8; 32],
+        key: &mut [u8; 32],
+        ct: &mut [u8; 1088],
+    ) -> u32 {
+        use vg::vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3;
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        // SAFETY: every pointer is to a distinct Rust object valid for its
+        // size, so none overlaps another, the stack, or the end of the
+        // address space. `encaps`'s caller checked `ek`, and `self` proves the
+        // CPU has the SHA-3 instructions.
+        unsafe {
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3)(
+                ek, m, key, ct, scratch.as_mut_ptr().cast()
+            ))
+        }
+    }
+
+    /// [`Self::call_encaps`], given `H(ek)` as `h`.
+    pub(crate) fn call_encaps_h(
+        self,
+        ek: &[u8; 1184],
+        h: &[u8; 32],
+        m: &[u8; 32],
+        key: &mut [u8; 32],
+        ct: &mut [u8; 1088],
+    ) -> u32 {
+        use vg::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3;
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        // SAFETY: as for `call_encaps`, whose caller also gives `ek`'s hash.
+        unsafe {
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(
+                ek, h, m, key, ct, scratch.as_mut_ptr().cast()
+            ))
+        }
     }
 }
 
@@ -163,7 +193,7 @@ mod tests {
         use crate::mid::mlkem::{DecapKey, MlKem768};
 
         let ek = *DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64])
-            .encapsulation_key()
+            .1
             .as_bytes();
         let mut h = Sha3_256Context::new();
         h.update(&ek);
