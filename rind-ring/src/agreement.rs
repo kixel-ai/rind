@@ -47,42 +47,55 @@ pub static ECDH_P384: Algorithm = Algorithm {
     curve: CurveId::P384,
 };
 
-/// One type of [`rind::agreement`], `$key`, for each [`CurveId`].
-macro_rules! per_curve {
-    ($(#[$meta:meta])* enum $name:ident of $key:ident) => {
-        $(#[$meta])*
-        enum $name {
-            Curve25519(rind::agreement::$key<rind::agreement::X25519>),
-            P256(rind::agreement::$key<rind::agreement::EcdhP256>),
-            P384(rind::agreement::$key<rind::agreement::EcdhP384>),
-        }
-    };
+type X25519Key = rind::agreement::PrivateKey<rind::agreement::X25519>;
+type P256Key = rind::agreement::PrivateKey<rind::agreement::EcdhP256>;
+type P384Key = rind::agreement::PrivateKey<rind::agreement::EcdhP384>;
+
+/// A private key, wiped on drop.
+///
+/// Moving an enum copies the bytes a shorter variant leaves unused, which may
+/// hold a stale copy of the key from the stack and which the key's own wipe
+/// does not reach. So zeros fill each variant to [`P384Key`]'s size.
+#[expect(
+    dead_code,
+    reason = "nothing reads the zeros, but moving the enum copies them"
+)]
+enum Private {
+    Curve25519(X25519Key, [u8; unused::<X25519Key>()]),
+    P256(P256Key, [u8; unused::<P256Key>()]),
+    P384(P384Key),
 }
 
-per_curve! {
-    enum Private of PrivateKey
+/// How many bytes shorter than a [`P384Key`] a `K` is.
+const fn unused<K>() -> usize {
+    size_of::<P384Key>().saturating_sub(size_of::<K>())
 }
 
-per_curve! {
-    #[derive(Clone)]
-    enum Public of PublicKey
+// Only the tag's word lies outside the keys and their fill.
+const _: () = assert!(size_of::<Private>() <= size_of::<P384Key>() + align_of::<Private>());
+
+#[derive(Clone)]
+enum Public {
+    Curve25519(rind::agreement::PublicKey<rind::agreement::X25519>),
+    P256(rind::agreement::PublicKey<rind::agreement::EcdhP256>),
+    P384(rind::agreement::PublicKey<rind::agreement::EcdhP384>),
 }
 
 impl Private {
     fn generate(curve: CurveId) -> Result<Self, rind::Error> {
         use rind::agreement::PrivateKey;
 
-        match curve {
-            CurveId::Curve25519 => PrivateKey::generate().map(Self::Curve25519),
-            CurveId::P256 => PrivateKey::generate().map(Self::P256),
-            CurveId::P384 => PrivateKey::generate().map(Self::P384),
-        }
+        Ok(match curve {
+            CurveId::Curve25519 => Self::Curve25519(PrivateKey::generate()?, [0; _]),
+            CurveId::P256 => Self::P256(PrivateKey::generate()?, [0; _]),
+            CurveId::P384 => Self::P384(PrivateKey::generate()?),
+        })
     }
 
     fn public_key(&self) -> Public {
         match self {
-            Self::Curve25519(key) => Public::Curve25519(key.public_key().clone()),
-            Self::P256(key) => Public::P256(key.public_key().clone()),
+            Self::Curve25519(key, _) => Public::Curve25519(key.public_key().clone()),
+            Self::P256(key, _) => Public::P256(key.public_key().clone()),
             Self::P384(key) => Public::P384(key.public_key().clone()),
         }
     }
@@ -104,10 +117,10 @@ impl Private {
         // compressed and hybrid ones.
         let uncompressed = peer.first() == Some(&4);
         match self {
-            Self::Curve25519(key) => agree(key, peer, kdf),
-            Self::P256(key) if uncompressed => agree(key, peer, kdf),
+            Self::Curve25519(key, _) => agree(key, peer, kdf),
+            Self::P256(key, _) if uncompressed => agree(key, peer, kdf),
             Self::P384(key) if uncompressed => agree(key, peer, kdf),
-            Self::P256(_) | Self::P384(_) => Err(error::Unspecified),
+            Self::P256(..) | Self::P384(_) => Err(error::Unspecified),
         }
     }
 }

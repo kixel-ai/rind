@@ -1,5 +1,6 @@
 //! A key agreement key, held in rind.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use rind::agreement::{EcdhP256, EcdhP384, EcdhP521, X25519};
@@ -36,25 +37,31 @@ macro_rules! with_key {
 }
 
 /// A private key, wiped on drop.
+///
+/// Boxed, since moving an enum copies the bytes a shorter variant leaves
+/// unused, which may hold a stale copy of the key from the stack and which the
+/// key's own wipe does not reach.
 pub(super) enum PrivateEngine {
-    P256(rind::agreement::PrivateKey<EcdhP256>),
-    P384(rind::agreement::PrivateKey<EcdhP384>),
-    P521(rind::agreement::PrivateKey<EcdhP521>),
-    X25519(rind::agreement::PrivateKey<X25519>),
+    P256(Box<rind::agreement::PrivateKey<EcdhP256>>),
+    P384(Box<rind::agreement::PrivateKey<EcdhP384>>),
+    P521(Box<rind::agreement::PrivateKey<EcdhP521>>),
+    X25519(Box<rind::agreement::PrivateKey<X25519>>),
 }
 
 impl PrivateEngine {
     pub(super) fn generate(alg: &Algorithm) -> Result<Self, Unspecified> {
-        for_algorithm!(alg, rind::agreement::PrivateKey::generate()).map_err(unspecified)
+        for_algorithm!(alg, rind::agreement::PrivateKey::generate().map(Box::new))
+            .map_err(unspecified)
     }
 
     /// Loads a NIST curve's PKCS#8 or SEC1, refusing X25519.
     pub(super) fn from_der(alg: &Algorithm, der: &[u8]) -> Result<Self, KeyRejected> {
         fn load<A: rind::agreement::NistCurve>(
             der: &[u8],
-        ) -> Result<rind::agreement::PrivateKey<A>, rind::Error> {
+        ) -> Result<Box<rind::agreement::PrivateKey<A>>, rind::Error> {
             rind::agreement::PrivateKey::from_pkcs8(der)
                 .or_else(|_| rind::agreement::PrivateKey::from_sec1(der))
+                .map(Box::new)
         }
 
         let Spki::Curve(curve) = alg.spki() else {
@@ -70,8 +77,11 @@ impl PrivateEngine {
     }
 
     pub(super) fn from_scalar(alg: &Algorithm, scalar: &[u8]) -> Result<Self, KeyRejected> {
-        for_algorithm!(alg, rind::agreement::PrivateKey::from_scalar(scalar))
-            .map_err(|error| KeyRejected::invalid_encoding().because(error))
+        for_algorithm!(
+            alg,
+            rind::agreement::PrivateKey::from_scalar(scalar).map(Box::new)
+        )
+        .map_err(|error| KeyRejected::invalid_encoding().because(error))
     }
 
     pub(super) fn public_key(&self) -> PublicEngine {

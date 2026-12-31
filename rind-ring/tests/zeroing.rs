@@ -139,3 +139,43 @@ fn ed25519_key_pair() {
     });
     assert_eq!(leaked, 0);
 }
+
+/// An agreement key leaves nothing on the heap: neither its key nor bytes
+/// from the stack that moving a shorter curve's key could carry along.
+#[test]
+fn agreement_key() {
+    use rind_ring::agreement;
+
+    /// Generates a key above a used stretch of stack.
+    #[inline(never)]
+    fn boxed(algorithm: &'static agreement::Algorithm) -> Box<agreement::EphemeralPrivateKey> {
+        let rng = rind_ring::rand::SystemRandom::new();
+        Box::new(agreement::EphemeralPrivateKey::generate(algorithm, &rng).unwrap())
+    }
+
+    /// Fills the stack `boxed` is about to use.
+    #[inline(never)]
+    fn dirty_stack() {
+        std::hint::black_box([0xa5u8; 16 << 10]);
+    }
+
+    for algorithm in [
+        &agreement::X25519,
+        &agreement::ECDH_P256,
+        &agreement::ECDH_P384,
+    ] {
+        dirty_stack();
+        let key = boxed(algorithm);
+        let ((), blocks) = freed::freed(|| drop(std::hint::black_box(key)));
+        let [block] = blocks.as_slice() else {
+            panic!("expected one block, got {}", blocks.len());
+        };
+        // What is left is the reference to the algorithm and the curve's tag,
+        // whose word may have padding.
+        let left = block.iter().filter(|&&byte| byte != 0).count();
+        assert!(
+            left <= 2 * size_of::<usize>(),
+            "{algorithm:?}: {left} bytes left"
+        );
+    }
+}
