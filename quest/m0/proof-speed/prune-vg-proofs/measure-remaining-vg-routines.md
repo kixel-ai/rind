@@ -16,7 +16,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan`, see [prune-vg-proofs](/quest/m0/p
      - x86_64 HMAC on AVX-512 FP16 (`azure-x64`),
      - AVX-512 prehashed ML-KEM-768 encapsulation (`vg_mlkem768_encaps_h_avx512`) jointly with keygen and decapsulation (see the Zen 5 table in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)),
      - `vg_ecdsa_p256_verify_adx` (`17.61–18.45%` in Slice 9) on a second CPU without AVX-512 and `vg_ec_p256_public_key_adx` on an Intel CPU without AVX-512 (`desktop`),
-     - lower-feature x86_64 routines: done, see Slice 11 in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md). `vg_ec_p384_public_key` stays, and `vg_mlkem768_check_ek` and `vg_mlkem768_encaps{,_avx}` are to be dropped.
+     - lower-feature x86_64 routines: done, see Slice 11 in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md). `vg_ec_p384_public_key` stays, and `vg_mlkem768_check_ek` and `vg_mlkem768_encaps{,_avx}` are dropped.
    - Confirm via breakpoints or symbol traces that each native run enters the VG routine under test.
 2. **Drop every routine missing 20% and record measurements:**
    - For each routine that misses the 20% bar on published rows, remove its `.byte` files, dispatch branches, FFI axioms, and newly unreachable `VerifiedGarbage/` modules, updating `proofs/docs/`, `ALGORITHMS.md`, and `benchmarks/verified/`.

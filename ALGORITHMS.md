@@ -50,7 +50,7 @@ routine on Intel with AVX and SSSE3, its SSSE3 routine elsewhere
 with SSSE3, and its scalar routine otherwise. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
 and decapsulation on s2n-bignum + mlkem-native + Graviola, rind's
 construction proven for ML-KEM-768, and only its encapsulation
-on [verified-garbage] (see [ML-KEM](#ml-kem)), as CPUs without AVX2 do over
+on [verified-garbage] (see [ML-KEM](#ml-kem)). CPUs without AVX2 run all three over
 mlkem-native's portable arithmetic. CPUs without AVX-512 IFMA run X25519 on s2n-bignum, and Ed25519 on s2n-bignum + Graviola + rind (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication runs the generic Straus
 loop over s2n-bignum's proven point routines.
 ChaCha20-Poly1305 runs rind's copies of aws-lc's routines for
@@ -1269,9 +1269,7 @@ aarch64 keeps it, and Keccak-f four states one at a time, chosen once per
 process. It measured 1.3x faster than libcrux's portable ML-KEM for key
 generation and encapsulation there, and 2x for decapsulation. [`proofs/`](proofs/README.md)
 proves the port against FIPS 203, and with it every operation of ML-KEM-512,
-ML-KEM-768, and ML-KEM-1024 there, as with AVX2: ML-KEM-768's encapsulation
-to a parsed key runs verified-garbage's routines there too, and the port where
-its `SampleNTT` reaches its bound.
+ML-KEM-768, and ML-KEM-1024 there, as with AVX2.
 
 The portable backend runs all three parameter sets over
 the same Rust arithmetic and rind's Keccak-f. [Its Lean proof](proofs/Rind/Portable/MlKem.lean)
@@ -1283,8 +1281,9 @@ ML-KEM-768 runs [verified-garbage]'s routines instead where they measured
 faster than rind's at every step they cover: each is a whole FIPS 203
 operation, hashing included, under rind's key types and glue. Its
 encapsulation to a parsed key, and the encapsulation key check that parsing a
-key runs, take VG's on every x86_64 CPU and on Apple's aarch64 cores, at
-0.66-0.87x rind's time. Encapsulation to a generated pair's own public key
+key runs, take VG's on x86_64 with AVX2 and on Apple's aarch64 cores, at
+0.66-0.87x rind's time. Without AVX2, VG's measured 0.90-0.92x, too little to keep
+its proofs for, so rind's runs there. Encapsulation to a generated pair's own public key
 takes VG's only on x86_64 with AVX-512 and on Apple's aarch64 cores; on other
 x86_64 CPUs that key keeps its decoded form, from which rind's measured about
 twice as fast. Key generation and decapsulation take VG's only on x86_64 with
@@ -1301,8 +1300,7 @@ which it restates as axioms, and its proof that VG's FIPS 203 spec is
 SymCrypt's at ML-KEM-768. Each successful VG call that samples the matrix
 witnesses termination of all nine `SampleNTT` calls. If any sample diverges,
 VG must report its bound and rind's fallback diverges without failing or
-panicking. The VG tiers earn `?`, including encapsulation on x86_64 without
-AVX2, where the fallback uses the portable arithmetic. [Lean checks the
+panicking. The VG tiers earn `?`. [Lean checks the
 leakage contracts](proofs/Rind/Aarch64/VgMlKem768Ct.lean) of both aarch64
 encapsulation routines directly from VG's proofs. With and without a cached
 key hash, they may reveal the public matrix seed ρ. BINSEC checks the Rust

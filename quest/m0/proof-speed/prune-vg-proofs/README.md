@@ -34,13 +34,12 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, a
 
 **Decisions on already-measured VG routines**
 - **AArch64** (from Slice 7 measurements on Neoverse V3 and Apple M5 Pro — **done in [PR #3176](https://github.com/kixel-ai/rind/pull/3176)**): dropped P-256 ECDH (`5.3–5.9%` V3, `2.8–3.5%` M5), P-256 ECDSA (`9.7–11.8%` V3, `6.6–13.0%` M5), and PBKDF2 (`6.4–16.0%` V3, `5.1–18.5%` M5), deleting `VgP256` and `VgPbkdf2` axioms/hand-models on AArch64 and routing directly onto audited `s2n-bignum` / `aws-lc`; retained `vg_rsa_public_precompute` because the published `RSA-2048 public key load, SPKI` row (`52.9–79.1%`) clears the 20% bar.
-- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): dropped AES-GCM (`1.26–5.16%` in [PR #3080](https://github.com/kixel-ai/rind/pull/3080)) and P-256 stored ECDH (`16.69%` in [PR #3183](https://github.com/kixel-ai/rind/pull/3183)). Retained `rsa_vg_precompute_ffi` because the fallback takes `131.92%` longer on the published RSA-2048 SPKI load row, despite taking only `8.17–19.55%` longer on verify.
+- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): dropped AES-GCM (`1.26–5.16%` in [PR #3080](https://github.com/kixel-ai/rind/pull/3080)), P-256 stored ECDH (`16.69%` in [PR #3183](https://github.com/kixel-ai/rind/pull/3183)), and ML-KEM-768 encapsulation without AVX2 (`8.6–10.6%`, Slice 11). Retained `rsa_vg_precompute_ffi` because the fallback takes `131.92%` longer on the published RSA-2048 SPKI load row, despite taking only `8.17–19.55%` longer on verify.
 - **Keep (`>20%` wins):** AVX-512 IFMA X25519/Ed25519/RSA/ChaCha20-Poly1305, SVE2 ChaCha20-Poly1305, AArch64 Apple M5 Pro ML-KEM-768 encapsulation (`23.8%` on the published `mini` ML-KEM-768 encapsulate row; `VgMlKem` stays on AArch64), P-384 ECDSA (`28–139%`), P-256 x86_64 IFMA verify and keygen (`35–102%`; the Ryzen 9 9950X never runs `vg_ecdsa_p256_verify_adx`), x86_64 ML-KEM-768 (`50–88%`), and AES-CTR (`40–100%`).
 
 Remaining work. The first needs x86_64 and aarch64 hosts:
 
 - Measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encapsulation on AVX-512 together with key generation and decapsulation, since only a key pair rind generates keeps the decoded form its own encapsulation needs, P-256 ECDSA verify on a second CPU without AVX-512 (`vg_ecdsa_p256_verify_adx`, `17.61–18.45%` in Slice 9), P-256 key generation on an Intel CPU without AVX-512 (`vg_ec_p256_public_key_adx`, which AMD's CPUs run only with AVX-512) against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%. The Zen 5 prehashed-key encapsulation timing below is recorded now. A second AVX-512 CPU measurement is strictly additive and can follow without blocking this record.
-- Drop `vg_mlkem768_check_ek` and `vg_mlkem768_encaps{,_avx}`, which Slice 11 measured at 8.6–10.6%.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
@@ -331,7 +330,8 @@ VG routine with it off. A second run with VG on stayed within 0.4%.
 | | | SSE2 | 8.66% (8.32–9.13%) |
 
 `vg_ec_p384_public_key` clears the 20% bar on three rows and stays. The three
-ML-KEM-768 routines miss it.
+ML-KEM-768 routines miss it, so this slice drops them, with the 10 helpers only
+they reached, and CPUs without AVX2 run rind's own encapsulation.
 
 ### Historical prehashed-key ML-KEM-768 encapsulation on Zen 5
 
