@@ -48,4 +48,3 @@ Decided 2026-12-30 (maintainer, `/quest-import` `#3221`): ✅ fold all four note
 - [Replace x86_64 AVX-512 AES-GCM, VAES wrappers, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md) - parallel sibling owning AVX-512 kernels, `aes_gcm_vaes.rs` wrappers, and `GhashModel.lean`
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
 - [Prove x86_64 AES-CBC and CTR in Lean](/quest/m2/verified/x86-aes.md) - coordinates x86_64 AES Lean ISA coverage
-- [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - owns these theorems' open assumptions
