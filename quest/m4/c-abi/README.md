@@ -76,7 +76,7 @@ All children are gated behind this epic's `## Required` prerequisites (hot-tier 
 
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - hot-tier x86_64/aarch64 `✓` prerequisite before shipping C bindings (`VISION.md`)
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - hot-tier AArch64 RSA `✓` prerequisite before wrapping RSA in `rind-c`
-- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m4/verify-pre-1-0-api.md) - frozen 1.0 monomorphic API prerequisite so `rind-c` wraps the settled 1.0 surface without churn
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - frozen 1.0 monomorphic API prerequisite so `rind-c` wraps the settled 1.0 surface without churn
 
 ## Related
 

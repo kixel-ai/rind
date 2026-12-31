@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Vale
 public import Rind.X86_64.AeadVec
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -8,7 +9,7 @@ open Aeneas Aeneas.Std Result
 
 What the generic seal and open methods make of the algorithm's own `seal` and
 `open`, whose results each theorem takes as a hypothesis. `R` is what the
-algorithm refuses. `Rind.X86_64.AesGcmApi` and
+algorithm refuses. `GcmAlgorithm` names the AES-GCM ones. `Rind.X86_64.AesGcmApi` and
 `Rind.X86_64.ChaCha20Poly1305Api` apply them to one algorithm each, so neither
 rests on the other's cipher.
 -/
@@ -435,5 +436,12 @@ theorem vec_sealed {R : Prop} [Decidable R] {out : Bytes8 → Bytes8 × Bytes8} 
     rw [hg, List.take_left' hvl] at henc
     rw [hb]
     exact ⟨rfl, hsl, henc⟩
+
+/-- An algorithm of the API whose keys are AES-GCM's under `alg`. -/
+structure GcmAlgorithm {A : Type} {n : Usize}
+    (I : aead.Algorithm A (Std.Array U8 n) aes.mid.aes_gcm.AesGcm aes.mid.gcm_sealer.State) (alg : rind.vale.Algorithm) : Prop where
+  cipher : I.sealedCipherInst = symmetric.mid.aes_gcm.AesGcm.Insts.RindAeadSealedCipherState
+  bytes : I.coreconvertAsRefSelf_KeyBytesSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 n
+  len : n.val = 4 * rind.vale.nk alg
 
 end rind.x86_64

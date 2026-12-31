@@ -3671,23 +3671,6 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
             f"Closed per-family call axioms connecting Rind's Rust wrappers to Lean-verified assembly under {abi}. "
             "Each family is audited separately for register, stack, frame, and buffer disjointness premises.",
         )
-    if "verified-garbage" in restates.lower() or "vendored assembly contracts" in restates.lower():
-        return (
-            1,
-            f"unaudited-ffi-{arch_slug}",
-            f"Unaudited assembly FFI contracts ({arch_label})",
-            "Generated FFI axioms derived from Rind's own unaudited Lean assembly proofs and LLM-authored instruction "
-            "models. Checked against compiled object bytes and ISA cosimulation, but every proof relying on them "
-            "stays at ? until refined against an audited ISA.",
-        )
-    if "BoringSSL's AVX2 and AVX-512 AES-GCM" in restates:
-        return (
-            3,
-            f"vaes-update-{arch_slug}",
-            "AES-GCM AVX2 / AVX-512 update kernel axioms (x86_64)",
-            "Axioms bridging Rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update loops, "
-            "checked against emitted object bytes but resting on unaudited instruction models.",
-        )
     if foundation == "mixed" and "HOL Light" in restates:
         if arch_slug == "x86_64":
             return (

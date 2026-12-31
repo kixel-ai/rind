@@ -18,13 +18,6 @@ open rind.x86_64.aes rind.x86_64.symmetric rind.gcm
 
 /-! ## The AEAD API -/
 
-/-- An algorithm of the API whose keys are AES-GCM's under `alg`. -/
-structure GcmAlgorithm {A : Type} {n : Usize}
-    (I : aead.Algorithm A (Std.Array U8 n) mid.aes_gcm.AesGcm mid.gcm_sealer.State) (alg : Algorithm) : Prop where
-  cipher : I.sealedCipherInst = mid.aes_gcm.AesGcm.Insts.RindAeadSealedCipherState
-  bytes : I.coreconvertAsRefSelf_KeyBytesSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 n
-  len : n.val = 4 * nk alg
-
 theorem aes_128_gcm : GcmAlgorithm aead.Aes128Gcm.Insts.RindAeadAlgorithmArrayU816AesGcmState .AES_128 :=
   ⟨rfl, rfl, rfl⟩
 
