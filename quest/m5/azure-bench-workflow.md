@@ -63,8 +63,9 @@ and runner records were consistent across both dispatches.
 | x86_64 | `public-async`, `Intel(R) Xeon(R) 6973P-C` | all completed x86_64 artifacts |
 | aarch64 | `public-async-arm64`, `Neoverse-V3` | all three aarch64 artifacts |
 
-The aarch64 identity is `Neoverse-V3`, not the expected Cobalt 200. The
-requested Cobalt 200 verification therefore remains open. The checked-in
+The aarch64 model is `Neoverse-V3`, which the repository documents as the
+Microsoft Cobalt 200 host. The requested Cobalt 200 verification therefore
+matches the observed runner. The checked-in
 `benchmarks/gaps.toml`, `benchmarks/data/tiers.json`, and `docs/benchmarks.md`
 were left unchanged. These incomplete, cross-commit dispatches do not support
 opening or closing a tier entry, and the existing AMD key-wrap entry remains
@@ -84,7 +85,7 @@ latencies were:
 
 ## Waiting
 
-- GitHub Actions: no post-merge scheduled `bench.yml` run exists yet after [PR #3063](https://github.com/kixel-ai/rind/pull/3063). The Dec 27 weekly workflow's `bench` job was skipped, and the latest completed scheduled benchmark predates the merge. On the first non-skipped post-merge run, download its `bench-*` artifacts, run the scheduled gate, and verify whether the CPU identity and any tier entries change.
+- GitHub Actions: no post-merge scheduled `bench.yml` run exists yet after [PR #3063](https://github.com/kixel-ai/rind/pull/3063). The Dec 27 weekly workflow's `bench` job was skipped, and the latest completed scheduled benchmark predates the merge. On the first non-skipped post-merge run, download its `bench-*` artifacts, run the scheduled gate, and verify the paired comparison and any tier entries.
 
 ## Related
 
