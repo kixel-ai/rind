@@ -16,7 +16,7 @@ Non-goals: keeping `&'static Algorithm` alongside the typed API (one way to do e
 
 ## Plan
 
-Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) runs immediately in parallel with monomorphic-aead and unblocks [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) directly.
+Split from `monomorphic-digest-hmac-hkdf` on 2026-12-28 (`/quest-plan` parallel-unblocking audit) so [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) runs immediately in parallel with monomorphic-aead and unblocks [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md) directly.
 
 Decided 2026-12-24 (maintainer, `/quest-plan`):
 
@@ -38,6 +38,9 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit):
 Amended 2026-12-29 (`/quest-import`, [#3157](https://github.com/kixel-ai/rind/issues/3157), culprit [PR #2659](https://github.com/kixel-ai/rind/pull/2659) `64f3ee349`):
 
 - ✅ Replace `update_parts`'s linear recursion in `rind/src/high/hkdf.rs` with halving recursion `(i, n/2)` / `(i + n/2, n - n/2)` proved via `rind.joinedRange` from `proofs/Rind/Parts.lean` (landed by monomorphic-aead / [PR #2970](https://github.com/kixel-ai/rind/pull/2970)) inside this quest, bounding stack depth to `<= 64` frames for any `usize` part count while staying Aeneas-translatable under `AeneasVerif/aeneas#1186` and avoiding double 4-target Aeneas extraction (rejected: capping `info.len()`, waiting for `AeneasVerif/aeneas#1186`, or landing a standalone pre-monomorphic fix).
+
+Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ promote from `m1/foundations/` into `m0` as a `rind` `0.6.0` release blocker (holding `0.6.0` for the remaining monomorphic/RSA breaking API wave and `#3157`, waiting on claimed [PR #3152](https://github.com/kixel-ai/rind/pull/3152) in `m1` rather than moving claimed `monomorphic-digest.md`).
+
 Implementation steps:
 
 1. **HMAC trait and wiping (`rind/src/high/hmac.rs`):**
@@ -61,9 +64,9 @@ Implementation steps:
 
 - linux - Lean proof checking and Aeneas extraction run on Linux (`azure-x64` or `azure-arm`)
 
-## Required
+## Waiting
 
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces the shared `digest::Algorithm` hash markers (`Sha256`, `Sha384`, `Sha512`, `legacy::Sha1`) that `hmac::Algorithm` extends
+- kixel-ai/rind: [PR #3152](https://github.com/kixel-ai/rind/pull/3152) ([monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)) lands on `main`, introducing the shared `digest::Algorithm` hash markers (`Sha256`, `Sha384`, `Sha512`, `legacy::Sha1`) that `hmac::Algorithm` extends. Check with `gh pr view 3152 --repo kixel-ai/rind --json state`.
 
 ## Closes
 
@@ -71,4 +74,6 @@ Implementation steps:
 
 ## Related
 
+- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces the shared `digest::Algorithm` hash markers
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - closing `0.6.0` API verification sweep waiting on this quest
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `HmacDispatch`

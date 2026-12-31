@@ -8,6 +8,8 @@ Non-goals: unpublishing (crates.io does not support deletion) or touching active
 
 ## Plan
 
+Promoted 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ move from `m4` into `m0` as a `0.6.0` release blocker so dead removed crates are yanked on crates.io before `rind 0.6.0` ships (rejected: leaving dead crates live in `m4` until after `0.6.0`).
+
 Observed 2026-12-21 (pre-announcement audit via crates.io API): exactly six removed crates have active (unyanked) versions on crates.io, while the other six removed crates (`rind-acvp`, `rind-fips`, `rind-openssl`, `rind-instant-acme`, `rind-python`, `rind-dart`) were never published:
 - `rind-aead`: `0.6.0`
 - `rind-digest`: `0.11.0`
@@ -22,3 +24,7 @@ Observed 2026-12-21 (pre-announcement audit via crates.io API): exactly six remo
 ## Waiting
 
 - Maintainer (action): yank every unyanked version of the removed `rind-*` crates on crates.io (`rind-aead`, `rind-digest`, `rind-kem`, `rind-openmls`, `rind-rand-core`, `rind-signature`, plus any other removed crate still unyanked) using a short-lived crates.io token and revoke the token afterward (agents do not hold crates.io publish/yank tokens). Check: crates.io API returns `yanked: true` for all versions of each removed crate.
+
+## Related
+
+- [Gate and ship rind 0.6.0 as the settled pre-1.0 API release](/quest/m0/unwedge-rind-0-6-0-release.md) - gated on yanking these removed crates before publishing `0.6.0`
