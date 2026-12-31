@@ -4,10 +4,7 @@
 
 Fix confirmed false-green bugs and blind spots in `rind`'s automated zeroing, panic-lint, and constant-time gates, proving every closed hole with a negative test (`AGENTS.md`):
 
-1. **Zeroing tests (`rind-tests/tests/zeroing.rs`, `rind-tests/tests/heap_scratch.rs`):**
-   - `check_span_zeroed_on_drop` (`zeroing.rs:644-682`) calls `frees_unwiped` and asserts `unwiped == 0`, which is a silent no-op whenever `HEAP` is `false` (outside `check_heap_wiped`), because `HeapCheck::dealloc` (`zeroing.rs:88-90`) only inspects freed blocks when `HEAP.get() && DROPPING.get()`. Note that `HEAP` is intentionally `false` for `ml_dsa`'s post-verification public expansion (`"Only the secret allocation requires wiping"`), so the bug is that secret-holding direct callers (`rsa::KeyPair`, `rsa::DecryptingKey`, `rsa::Plaintext`, `ecdsa::KeyPair`, `ed25519::KeyPair`, `hpke::*`, `aead::Sealer`, `cipher::*`, `key_wrap::AesKek`) sit outside `check_heap_wiped` while `check_span_zeroed_on_drop` still runs a vacuous `assert_eq!(unwiped, 0)`.
-   - `check_span_zeroed_on_drop` never asserts that non-empty secret values have non-zero bytes before drop, allowing zero-initialized structs to pass vacuously.
-   - Expand `zeroing.rs` and `heap_scratch.rs` to cover omitted constructors/paths (`AesKek<_, Kwp>`, `AesCtrStream`, `rsa::from_pkcs8`, `mlkem::DecapsulationKey::new` + tampered-ciphertext implicit rejection, `ml_dsa::Signer`, `aead::Sealer`).
+1. **Zeroing tests:** done. Every check in `rind-tests/tests/zeroing.rs` covers the heap and refuses a value that is zero before its drop.
 2. **`admin/panic-lints` bypasses (`admin/panic-lints:15-46`):**
    - Scan **every** `.rs` file in each published crate (not only `src/lib.rs`) to reject module-level `#![allow(clippy::...)]` / `#![expect(clippy::...)]` bypasses in submodules.
    - Add `clippy::expect_used` (cleaning up unguarded `.expect(...)` calls in `rind/src/mid/xwing.rs:255`, `mid/sha1.rs:55`, `mid/sha2.rs:63`, and any other published-crate sites), plus `clippy::unreachable`, `clippy::todo`, `clippy::unimplemented`, and `clippy::string_slice` (coordinating cleanly with [expect-guard](/quest/m2/tcb/panic-freedom/expect-guard.md)).
@@ -28,10 +25,7 @@ Decided 2026-12-31 (Orchestrator, `/quest-plan` bug-hunt audit): ✅ keep these 
 
 Implementation steps:
 
-1. **Fix `rind-tests/tests/zeroing.rs` and `heap_scratch.rs`:**
-   - Keep `HEAP` gating in `HeapCheck::dealloc` so `ml_dsa`'s cached public expansion (`"Only the secret allocation requires wiping"`) remains exempt, wrap every secret-holding caller (`rsa::KeyPair`, `rsa::DecryptingKey`, `rsa::Plaintext`, `ecdsa::KeyPair`, `ed25519::KeyPair`, `hpke::*`, `aead::Sealer`, `cipher::*`, `key_wrap::AesKek`) in `check_heap_wiped`, and make the distinction explicit in helper names (`check_zeroed_on_drop` requiring `HEAP.get()`, plus an explicit `check_stack_zeroed_on_drop_allowing_public_heap` for the single `ml_dsa` cached-public-expansion case) so no caller can silently skip heap-wipe checking behind a vacuous `assert_eq!(unwiped, 0)`.
-   - Assert non-zero pre-drop bytes on non-empty secret fixtures, and add a negative unit test proving an unwiped heap allocation or unwiped stack field fails the harness.
-   - Add missing coverage for `AesKek<_, Kwp>`, `AesCtrStream`, `rsa::from_pkcs8`, `mlkem::DecapsulationKey::new` (and tampered-ciphertext implicit rejection), `ml_dsa::Signer`, and `aead::Sealer`.
+1. Zeroing tests: done.
 2. **Harden `admin/panic-lints`:**
    - Walk all `src/**/*.rs` files of every published crate, add raw-string stripping to `IGNORED`, enforce `clippy::expect_used`, `clippy::unreachable`, `clippy::todo`, `clippy::unimplemented`, and `clippy::string_slice` (updating `Cargo.toml` / `lib.rs` and fixing any unguarded `.expect()` sites like `xwing.rs:255`, `sha1.rs:55`, `sha2.rs:63`), and add negative self-tests for submodule `#![allow]`, raw-string `reason`, and `.expect()`.
 3. **Close CT-gate holes and add negative tests:**
