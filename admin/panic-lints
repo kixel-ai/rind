@@ -15,9 +15,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
-ALWAYS = {"allow_attributes", "allow_attributes_without_reason", "indexing_slicing", "panic", "todo", "unimplemented", "unwrap_used"}
-# Tests may overflow and slice strings, and clippy.toml has no switch for either, as it has for the others.
-OUTSIDE_TESTS = {"arithmetic_side_effects", "string_slice"}
+ALWAYS = {"allow_attributes", "allow_attributes_without_reason", "expect_used", "indexing_slicing", "panic", "todo", "unimplemented", "unwrap_used"}
+# Tests may overflow, slice strings, and state what is unreachable, and clippy.toml has no switch for these, as it has for the others.
+OUTSIDE_TESTS = {"arithmetic_side_effects", "string_slice", "unreachable"}
 LINTS = {f"clippy::{lint}" for lint in ALWAYS | OUTSIDE_TESTS}
 # Groups that hold them all. `clippy::all` holds none of them.
 GROUPS = {"clippy::restriction", "warnings"}
@@ -99,7 +99,7 @@ def published():
 
 def self_test():
     names = [f"clippy::{lint}" for lint in sorted(ALWAYS)]
-    arithmetic = "#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]\n"
+    arithmetic = "#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice, clippy::unreachable))]\n"
     whole = f"#![no_std]\n#![warn(\n    {', '.join(names)},\n    missing_docs\n)]\n{arithmetic}"
     cases = [(whole, 0), ("", len(LINTS)), (whole.replace(arithmetic, ""), len(OUTSIDE_TESTS)), (whole + "#![allow(clippy::panic)]\n", 1)]
     cases += [(whole + '#![cfg_attr(feature = "std", allow(clippy::panic, reason = "x"))]\n', 1)]

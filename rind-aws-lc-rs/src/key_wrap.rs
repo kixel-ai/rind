@@ -141,6 +141,10 @@ impl<Cipher: BlockCipher> KeyEncryptionKey<Cipher> {
 impl<Cipher: BlockCipher> Sealed for KeyEncryptionKey<Cipher> {}
 
 impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
+    #[expect(
+        clippy::expect_used,
+        reason = "self.key is a 32-byte array, longer than either slice needs"
+    )]
     fn wrap<'output>(
         self,
         plaintext: &[u8],
@@ -163,6 +167,10 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
         Ok(output)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "self.key is a 32-byte array, longer than either slice needs"
+    )]
     fn unwrap<'output>(
         self,
         ciphertext: &[u8],
@@ -186,6 +194,10 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
 }
 
 impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
+    #[expect(
+        clippy::expect_used,
+        reason = "self.key is a 32-byte array, longer than either slice needs"
+    )]
     fn wrap_with_padding<'output>(
         self,
         plaintext: &[u8],
@@ -212,6 +224,10 @@ impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
         Ok(output)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "self.key is a 32-byte array, longer than either slice needs"
+    )]
     fn unwrap_with_padding<'output>(
         self,
         ciphertext: &[u8],
