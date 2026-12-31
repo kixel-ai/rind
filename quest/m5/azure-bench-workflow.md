@@ -83,6 +83,10 @@ latencies were:
 | second | [52958727137](https://github.com/kixel-ai/rind/actions/runs/52958727137) | 3m06s | 3m04s | 28s |
 | second | [52959275144](https://github.com/kixel-ai/rind/actions/runs/52959275144) | 2m28s | 2m26s | 25s |
 
+Orchestrator: keep this PR draft and leave the first post-#3063 scheduled
+comparison in `## Waiting`. It is an external scheduled event, and the
+dispatch pair must not be presented as a substitute for that scheduled gate.
+
 ## Waiting
 
 - GitHub Actions: no post-merge scheduled `bench.yml` run exists yet after [PR #3063](https://github.com/kixel-ai/rind/pull/3063). The Dec 27 weekly workflow's `bench` job was skipped, and the latest completed scheduled benchmark predates the merge. On the first non-skipped post-merge run, download its `bench-*` artifacts, run the scheduled gate, and verify the paired comparison and any tier entries.
