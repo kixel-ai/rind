@@ -30,15 +30,6 @@
 # first = "<40 lowercase hex digits>"
 # pr = "https://github.com/kixel-ai/rind/pull/<number>"
 
-[[gap]]
-operations = ["chacha20poly1305/*/16KB", "chacha20poly1305-open/*/16KB", "xchacha20poly1305/*/16KB"]
-on = ["no AES-NI", "SSE2"]
-reason = "Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port BoringSSL's SSE2 `poly1305_vec.c` for CPUs older than Westmere, as ALGORITHMS.md records."
-
-[[gap]]
-operations = ["sha1/*", "hmac-sha1/*"]
-on = ["portable", "no AVX2", "no AVX", "no AES-NI"]
-reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). Legacy signatures and HMAC-SHA-1 are rare on targets without assembly, so rind keeps the portable implementation. On x86_64 with neither SHA-NI nor AVX2, [the maintainer chose](https://github.com/kixel-ai/rind/pull/2992) the Kraken-proven scalar routine even where aws-lc-rs can use SSSE3 or AVX."
 
 [[gap]]
 operations = ["aes*-kw-unwrap/*/16B", "aes*-kwp-unwrap/*/16B", "aes*-kw-unwrap/*/32B"]
@@ -95,11 +86,6 @@ on = ["mini"]
 reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which on `mini`'s M5 Pro took 53.9 ns to seal 32 B with AES-128-GCM against 10.3 ns while holding it, and 195 against 131 ns with ChaCha20-Poly1305. The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone."
 
 [[gap]]
-operations = ["aes*-cbc-decrypt/*/32B"]
-on = ["x86_64", "no AVX2", "no AVX"]
-reason = "Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap."
-
-[[gap]]
 operations = ["aes128-gcm-open/1350B"]
 on = ["desktop P-cores"]
 reason = "The lead varied between two quiet collections of the same build. At 1350 B rind took 107.0 and 107.6 ns, while verified-garbage took 93.9 and 103.3 ns (1.14× and 1.04×). The gap above 10% did not repeat. Recheck at the next refresh."
@@ -113,3 +99,44 @@ reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in 
 operations = ["sha256/64B"]
 on = ["azure-arm"]
 reason = "At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. Rind trailed by 9.9% to 16.8%, with only one run over the 10% threshold. Recheck at the next refresh."
+
+
+[[gap]]
+operations = ["aes128-gcm/*/key", "aes192-gcm/*/key", "aes256-gcm/*/key"]
+on = ["x86_64", "aarch64"]
+reason = "The December 26 weekly snapshot ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)) measured AES-GCM key setup at 1.17 to 1.26× BoringSSL on x86_64 and 1.22 to 1.23× on aarch64, with matching `sample` windows including setup and teardown. The scoped post-monomorphic-aead N2 rerun ([run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812)) moved all three N2 rows below 1.10×, so the aarch64 coverage is retained only until the next full weekly refresh. The committed x86_64 snapshot predates that API change and remains recorded pending its next refresh."
+
+[[gap]]
+operations = ["chacha20poly1305/*/key"]
+on = ["aarch64"]
+reason = "The December 26 Neoverse N2 row measured 21.61 ns for rind against 15.02 ns for BoringSSL, or 1.44×, with matching `sample` windows ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The post-monomorphic-aead N2 rerun measured 3.49 ns for rind against 15.28 ns for BoringSSL, or 0.23×, with the same window ([run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812)). The committed snapshot keeps this decision until the next full weekly refresh records the closed row."
+
+[[gap]]
+operations = ["aes128-ctr/*/32B", "aes192-ctr/*/32B", "aes256-ctr/*/32B"]
+on = ["aarch64"]
+reason = "The Neoverse N2 weekly rows stayed over the gate in both [December 19](https://github.com/kixel-ai/rind/actions/runs/50515632258) (2.01 to 2.11× BoringSSL) and [December 26](https://github.com/kixel-ai/rind/actions/runs/51984721209) (1.30 to 1.42×). A scoped hosted N2 rerun after the current main merge, [run 52930959812](https://github.com/kixel-ai/rind/actions/runs/52930959812), measured 1.27×, 1.34×, and 1.37× with the same `sample` timing window for both libraries. `AesCtr::apply_keystream` and BoringSSL's `ctx.restart()` plus `EVP_EncryptUpdate` cover the operation. Rind's proven `ctr::by8` path copies a 32-byte tail into its 128-byte stack buffer and runs the eight-block kernel. A supported short-tail implementation would require a new constant-time, panic-free Lean proof for the alternate path and regression measurements at every block size. The current code is the only proven implementation available to this triage, so rind keeps it and records the measured decision."
+
+[[gap]]
+operations = ["aes192-gcm/*/16KB", "aes192-gcm-open/*/16KB"]
+on = ["no AVX2"]
+reason = "The [December 26](https://github.com/kixel-ai/rind/actions/runs/51984721209) no-AVX2 tier measured 1.15× aws-lc-rs for AES-192-GCM at 16 KB, with matching `sample` windows for seal and matching `call` windows for open. `HwKey::Aes192` is intentionally excluded from the audited Vale stitched kernels, so this tier uses the proven `by8` fallback in `rind/src/low/x86_64/aes_gcm.rs`. The gap is below the 20% threshold for an unproven fast path, and AES-192-GCM is outside TLS 1.3 and QUIC's hot path. rind keeps the proven fallback while an audited AES-192 stitched kernel remains unavailable."
+
+[[gap]]
+operations = ["ed25519-drop/*"]
+on = ["x86_64", "no ADX"]
+reason = "The December 26 snapshot measured key drop at 1.30× aws-lc-rs on x86_64 and 1.12× on no ADX ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). This is a fixed key-zeroing cost in the public API, and the rows use matching setup and teardown windows. The required whole-value wipe stays in place, so the one-run gap remains recorded for the next refresh."
+
+[[gap]]
+operations = ["p256-ecdsa-keygen/*", "p256-keygen/*", "p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*", "p256-ecdsa-sign/*", "p256-ecdsa-sign-digest/*"]
+on = ["no ADX", "no AVX2"]
+quest = "/quest/m1/foundations/monomorphic-ecdsa.md"
+
+[[gap]]
+operations = ["p256-ecdsa-load-pkcs8/*", "p256-ecdsa-load-sec1/*"]
+on = ["x86_64"]
+quest = "/quest/m1/foundations/monomorphic-ecdsa.md"
+
+[[gap]]
+operations = ["jwt-es256-sign/*/token"]
+on = ["no AVX2"]
+reason = "The December 26 no-AVX2 snapshot measured JWT ES-256 signing at 1.42× aws-lc-rs ([run 51984721209](https://github.com/kixel-ai/rind/actions/runs/51984721209)). The token row includes the same P-256 key loading and signing work tracked in the adjacent no-AVX2 P-256 decision, with matching setup and call windows. It remains recorded for the focused P-256 refresh."
