@@ -1,10 +1,12 @@
 module
+public import Rind.X86_64.Generated.AesKeyLayout
 public import Rind.X86_64.Ghash
 public import Rind.X86_64.AesNiBridge
 public import Rind.X86_64.AesNohwKey
 public import Rind.X86_64.VpaesFfi
 public import Rind.X86_64.ValeAesGcm
 public import Rind.Aes
+import Rind.CallDescProof
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -263,6 +265,21 @@ def hwRoundKeys : low.x86_64.aes.HwKey → List Quad32
   | .Aes128 k => (k.round_keys.val.map decodeKeyBlock)
   | .Aes192 k => (k.round_keys.val.map decodeKeyBlock)
   | .Aes256 k => (k.round_keys.val.map decodeKeyBlock)
+
+private theorem block_bytes (b : Std.Array U8 16#usize) : leQuad32ToBytes (decodeKeyBlock b) = abi.bytes b := by
+  refine (leQuad32ToBytes_leBytesToQuad32' _ (by simp)).trans (abi.flatMap_u8 b.val).symm
+
+/-- The record that assembly reads begins with the bytes of the round keys. -/
+theorem hwKeyBytes_schedule (k : low.x86_64.aes.HwKey) :
+    (hwKeyBytes k).take (16 * (vgCtrRounds k + 1)) = (hwRoundKeys k).flatMap leQuad32ToBytes := by
+  have first {n : Usize} (keys : Std.Array (Std.Array U8 16#usize) n) (rest : List (BitVec 8)) :
+      (abi.bytes keys ++ rest).take (16 * n.val) = (keys.val.map decodeKeyBlock).flatMap leQuad32ToBytes := by
+    rw [List.take_left' (by simp), List.flatMap_map]
+    exact List.flatMap_congr fun b _ => (block_bytes b).symm
+  cases k with
+  | Aes128 k => exact first k.round_keys _
+  | Aes192 k => exact first k.round_keys _
+  | Aes256 k => exact first k.round_keys _
 
 /-- The AES-NI key holds Vale's round keys of the AES key `kw` for `alg`. -/
 def HwKeyIs (alg : Algorithm) (kw : List (BitVec 32)) : low.x86_64.aes.HwKey → Prop

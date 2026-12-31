@@ -80,15 +80,18 @@ theorem key_of_words (s : Rind.X86_64.State) (h : BitVec 128)
   rw [key, read_halves, hh, hl, swap, lo_append, hi_append]
   exact (BitVec.eq_extractLsb'_append_extractLsb' h 64 (by decide)).symm
 
-private theorem readW_block_eq {m : Mem} {p : Addr} {b : Std.Array U8 16#usize}
-    (h : memoryBytes m p 16 = abi.bytes b) : m.readW p 128 = decodeKeyBlock b := by
-  have hb := h.trans (abi.flatMap_u8 b.val)
+/-- A vector load reads its 16 bytes in memory order. -/
+theorem readW_load (m : Mem) (p : Addr) : m.readW p 128 = leBytesToQuad32 (memoryBytes m p 16) := by
   apply eq_of_byte_eq
   intro i hi
-  rw [decodeKeyBlock, byte_leBytesToQuad32 _ hi, ← hb, getElem!_pos _ i (by simpa [memoryBytes] using hi)]
+  rw [byte_leBytesToQuad32 _ hi, getElem!_pos _ i (by simpa [memoryBytes] using hi)]
   simp only [memoryBytes, List.getElem_map, List.getElem_range]
   exact (congrArg (BitVec.extractLsb' (8 * i) 8) (BitVec.setWidth_eq (m.read p 16))).trans
     (Mem.extractLsb'_read m p hi)
+
+theorem readW_block_eq {m : Mem} {p : Addr} {b : Std.Array U8 16#usize}
+    (h : memoryBytes m p 16 = abi.bytes b) : m.readW p 128 = decodeKeyBlock b := by
+  rw [readW_load, h.trans (abi.flatMap_u8 b.val), decodeKeyBlock]
 
 private theorem htable_of_memory {m : Mem} {p : Addr} {blocks : Fin 16 → BitVec 128} {r : Htable}
     (hr : abi.bytes r = memoryBytes m p 256)

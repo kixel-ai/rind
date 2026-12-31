@@ -79,7 +79,7 @@ Rind.X86_64 MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemRoutines Ml
 Rind.X86_64 P256Decompress P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Ecdsa P384Keygen
 Rind.X86_64 P384Signature P521 P521Agreement P521Ecdsa P521Keygen P521Msm P521Signature Poly1305Unbounded Rejection
 Rind.X86_64 RsaApi RsaIfma RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign S2nBignum S2nCurve25519
-Rind.X86_64 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks Types TypesExternal VaesKey VaesPowers VaesUpdate
+Rind.X86_64 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks Types TypesExternal VaesKey VaesPowers
 Rind.X86_64 ValeAesGcm X25519Agreement XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
