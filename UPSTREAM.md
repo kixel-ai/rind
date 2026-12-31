@@ -389,14 +389,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [AeneasVerif/aeneas#1640](https://github.com/AeneasVerif/aeneas/issues/1640).
 - **Goes when:** Aeneas types such a constant as `Result`, or writes its body without `do`.
 
-### Aeneas declares a generic impl's parameter at any universe
-
-- **Breaks:** Aeneas declares the type parameter of a generic trait impl, such as `high::asn1`'s `Type` impls for `Option<T>` and `Context<T>`, as `{T : Type _}`, but the impl's `from_bytes`, a trait default whose body binds a `Parser` in `Type`, fixes the universe at 0, and Lean refuses the mismatch.
-- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `.generated/Rind/Der/Funs.lean`.
-- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation in `admin/prove_lib/normalize.py`; every type it reaches is in `Type`.
-- **Reported:** [AeneasVerif/aeneas#1637](https://github.com/AeneasVerif/aeneas/issues/1637).
-- **Goes when:** Aeneas fixes the universe a trait default's body needs.
-
 ### dmtcp_command fails a checkpoint that succeeds
 
 - **Breaks:** `dmtcp_command --kcheckpoint` sends a blocking checkpoint and then a checkpoint, which the coordinator refuses once the first has killed the computation, so DMTCP 4.1.1's command prints `Computation was checkpointed and killed.` and exits 2. It prints the same when the computation dies during the checkpoint, having written nothing.

@@ -167,7 +167,7 @@ fn parses_v1_and_v2() {
 
 #[test]
 fn encode_refuses_short_outputs() {
-    let parameters = Some(asn1::Any::Null(asn1::Null));
+    let parameters = Some(asn1::Any::Null);
     let k = || {
         Key::construct(
             &[1, 2],

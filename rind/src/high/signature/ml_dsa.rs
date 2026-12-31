@@ -8,7 +8,7 @@ use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
-use crate::high::asn1::{self, Type, pkix};
+use crate::high::asn1::{self, Tag, der};
 use crate::high::{pkcs8, spki};
 use crate::low;
 use crate::mid::mldsa::{self, MlDsa44, MlDsa65, MlDsa87, Operations};
@@ -191,13 +191,54 @@ fn decode_spki<'a>(der: &'a [u8], oid: &asn1::ObjectId) -> Result<&'a [u8], Erro
     spki::decode(der, &[oid], None)
 }
 
+/// The `[0] IMPLICIT` tag of RFC 9881's seed form.
+const SEED: u8 = Tag::CONTEXT_SPECIFIC;
+
+/// RFC 9881's private key: its seed, its expanded key, or both.
+enum PrivateKey<'a> {
+    /// `seed [0] IMPLICIT OCTET STRING`, the form rind writes.
+    Seed(&'a [u8]),
+    /// `expandedKey OCTET STRING`.
+    Expanded(&'a [u8]),
+    /// `both SEQUENCE { seed, expandedKey }`.
+    Both { seed: &'a [u8], expanded: &'a [u8] },
+}
+
 /// The RFC 9881 private key and optional RFC 5958 public key.
 fn decode_pkcs8<'a>(
     der: &'a [u8],
     oid: &asn1::ObjectId,
-) -> Result<(pkix::MlDsaPrivateKey<'a>, Option<&'a [u8]>), Error> {
+) -> Result<(PrivateKey<'a>, Option<&'a [u8]>), Error> {
     let (private, public) = pkcs8::Key::decode(der, &[oid], None)?.into_parts();
-    Ok((asn1::decode_key(private)?, public))
+    match read_private_key(private) {
+        Ok(key) => Ok((key, public)),
+        Err(e) => Err(KeyFormatError::Asn1(e).into()),
+    }
+}
+
+fn read_private_key(input: &[u8]) -> Result<PrivateKey<'_>, asn1::Error> {
+    let (&tag, _) = input.split_first().ok_or(asn1::Error::UnexpectedEof)?;
+    match tag {
+        SEED => {
+            let (seed, rest) = der::read_tlv(SEED, input)?;
+            der::end(rest)?;
+            Ok(PrivateKey::Seed(seed))
+        }
+        Tag::OCTET_STRING => {
+            let (expanded, rest) = der::read_octet_string(input)?;
+            der::end(rest)?;
+            Ok(PrivateKey::Expanded(expanded))
+        }
+        Tag::SEQUENCE => {
+            let (body, after) = der::read_seq(input)?;
+            let (seed, rest) = der::read_octet_string(body)?;
+            let (expanded, rest) = der::read_octet_string(rest)?;
+            der::end(rest)?;
+            der::end(after)?;
+            Ok(PrivateKey::Both { seed, expanded })
+        }
+        _ => Err(asn1::Error::UnexpectedTag),
+    }
 }
 
 impl<P: ParameterSet> KeyPair<P> {
@@ -252,14 +293,11 @@ impl<P: ParameterSet> KeyPair<P> {
         let _entry = low::Entry::new_secret();
         let (private_key, public_key) = decode_pkcs8(der, P::ALGORITHM.oid)?;
         let key = match private_key {
-            pkix::MlDsaPrivateKey::Seed(seed) => Self::from_pkcs8_seed(seed.as_octets())?,
-            pkix::MlDsaPrivateKey::ExpandedKey(key) => {
-                Self::from_parts(mldsa::KeyPair::from_secret_key(key.as_octets())?)
-            }
-            pkix::MlDsaPrivateKey::Both(both) => {
-                let key = Self::from_pkcs8_seed(both.seed.as_octets())?;
-                let expanded = key.pair.secret_key().as_ref();
-                if !low::ct::into_public(low::ct_equal(expanded, both.expandedKey.as_octets())) {
+            PrivateKey::Seed(seed) => Self::from_pkcs8_seed(seed)?,
+            PrivateKey::Expanded(key) => Self::from_parts(mldsa::KeyPair::from_secret_key(key)?),
+            PrivateKey::Both { seed, expanded } => {
+                let key = Self::from_pkcs8_seed(seed)?;
+                if !low::ct::into_public(low::ct_equal(key.pair.secret_key().as_ref(), expanded)) {
                     return Err(KeyFormatError::MismatchedMlDsaSeed.into());
                 }
                 key
@@ -278,15 +316,12 @@ impl<P: ParameterSet> KeyPair<P> {
     /// seed.
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        let private_key = match self.pair.seed() {
-            Some(seed) => pkix::MlDsaPrivateKey::Seed(asn1::OctetString::new(seed)),
-            None => pkix::MlDsaPrivateKey::ExpandedKey(asn1::OctetString::new(
-                self.pair.secret_key().as_ref(),
-            )),
+        let (tag, private_key) = match self.pair.seed() {
+            Some(seed) => (SEED, &seed[..]),
+            None => (Tag::OCTET_STRING, self.pair.secret_key().as_ref()),
         };
         let mut private_key_buf = [0u8; MAX_PRIVATE_KEY_LEN];
-        let len = private_key
-            .encode(&mut private_key_buf, 0)
+        let len = der::write_tlv(&mut private_key_buf, 0, tag, private_key)
             .expect("sized for the largest key");
         #[expect(
             clippy::indexing_slicing,
@@ -516,3 +551,6 @@ impl Drop for Seed {
         low::zeroise(&mut self.0);
     }
 }
+
+#[cfg(test)]
+mod test;

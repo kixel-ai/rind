@@ -158,10 +158,11 @@ the stack pointer.
 - That `Rind/EverParseDer.lean` transliterates the DER parsers of EverParse's
   [ASN1*](https://github.com/project-everest/everparse/tree/de81a0f33893b61309ee78c583f47bf35b7648e8/src/ASN1)
   and its `subjectPublicKeyInfo`, with the LowParse combinators they use.
-  `Rind/Der/X690.lean` proves rind's SPKI reader for Ed25519 and X25519 equal
-  to it, below 65536 bytes, and their PKCS#8 reader equal to RFC 5958's schema
-  over it. That schema is rind's own, since EverParse has none. No ✓ counts on
-  either yet: `Rind.Der` still awaits grounding for its other readers.
+  `Rind/Der/X690.lean` proves every DER reader of rind's equal to it for
+  documents of up to 65539 bytes, the longest they read. EverParse has only
+  `subjectPublicKeyInfo`, so the schemas of PKCS#1, PKCS#8, SEC 1, ML-DSA and
+  ECDSA values over it are rind's own. No ✓ counts on either yet: the
+  maintainer has signed neither.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),

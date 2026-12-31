@@ -153,9 +153,9 @@ theorem sat_add (x y : Usize) (h : x.val + y.val ≤ Usize.max) :
   have := Nat.two_pow_pos UScalarTy.Usize.numBits
   omega
 
-theorem write_bit_string_spec (out : Slice U8) (pos : Usize) (tag : U8) (c : Slice U8)
+theorem write_zero_led_spec (out : Slice U8) (pos : Usize) (tag : U8) (c : Slice U8)
     (hc : c.val.length + 1 < 65536) :
-    high.asn1.der.write_bit_string out pos tag c
+    high.asn1.der.write_zero_led out pos tag c
       ⦃ r o => Writes out pos (encBits tag c.val) r o ⦄ := by
   have hs : (core.num.Usize.saturating_add c.len 1#usize).val = c.val.length + 1 := by
     rw [sat_add] <;> simp; scalar_tac
@@ -164,11 +164,17 @@ theorem write_bit_string_spec (out : Slice U8) (pos : Usize) (tag : U8) (c : Sli
   have e : encBits tag c.val = (tag :: derLen (c.val.length + 1)) ++ ([0#u8] ++ c.val) := by
     simp [encBits, derTlv]
   rw [e, show ([0#u8] : List U8) = (Array.to_slice (Array.make 1#usize [0#u8])).val from rfl]
-  unfold high.asn1.der.write_bit_string
+  unfold high.asn1.der.write_zero_led
   simp only [lift, bind_ok]
   exact writes_then h fun next o hfit =>
     writes_then (append_spec o next (Array.to_slice (Array.make 1#usize [0#u8])))
       fun next o hfit => append_spec o next c
+
+theorem write_bit_string_spec (out : Slice U8) (pos : Usize) (tag : U8) (c : Slice U8)
+    (hc : c.val.length + 1 < 65536) :
+    high.asn1.der.write_bit_string out pos tag c
+      ⦃ r o => Writes out pos (encBits tag c.val) r o ⦄ :=
+  write_zero_led_spec out pos tag c hc
 
 /-! ## Lengths -/
 
@@ -206,6 +212,129 @@ theorem bit_string_len_spec (n : Usize) (tag : U8) (c : List U8) (hc : c.length 
   simp only [high.asn1.der.bit_string_len, lift, bind_ok]
   exact encoded_length_spec _ tag (0#u8 :: c) (by simp [hs, hc]) (by rw [hs]; exact hn)
 
+/-! ## Nonnegative INTEGERs
+
+`write_uint_pair` writes an RSA public key: `encRsaPub`, of the two integers'
+values. -/
+
+/-- `der::strip_zeros`: the bytes without their leading zeros. -/
+theorem strip_zeros_spec (value : Slice U8) :
+    high.asn1.der.strip_zeros value ⦃ s => s.val = beMin (beNat value.val) ⦄ := by
+  unfold high.asn1.der.strip_zeros
+  have h : high.asn1.der.strip_zeros_loop value 0#usize ⦃ i => i.val ≤ value.length ∧
+      value.val.drop i.val = beMin (beNat value.val) ⦄ := by
+    unfold high.asn1.der.strip_zeros_loop
+    apply loop.spec_decr_nat (fun i : Usize => value.length - i.val)
+      (fun i => i.val ≤ value.length ∧ beNat (value.val.drop i.val) = beNat value.val)
+    · rintro i ⟨hi, hv⟩
+      unfold high.asn1.der.strip_zeros_loop.body
+      dsimp only
+      split
+      · rename_i hlt
+        have hlt : i.val < value.val.length := by scalar_tac
+        have hd := List.drop_eq_getElem_cons hlt
+        step as ⟨x, hx⟩
+        have hx : x = value.val[i.val] := by simpa [getElem!_pos, hlt] using hx
+        by_cases h0 : x = 0#u8
+        · simp only [h0, ite_true]
+          step as ⟨j, hj⟩
+          refine ⟨by scalar_tac, ?_, by scalar_tac⟩
+          rw [hj, ← hv, hd, ← hx, h0, beNat_cons_zero]
+        · simp only [h0, ite_false, WP.spec_ok]
+          refine ⟨hi, ?_⟩
+          rw [← hv, beMin_beNat]
+          intro b t hb
+          rw [hd, List.cons.injEq, ← hx] at hb
+          rw [← hb.1]
+          exact fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
+      · rename_i hge
+        have : value.val.drop i.val = [] := List.drop_eq_nil_iff.mpr (by scalar_tac)
+        simp only [WP.spec_ok]
+        refine ⟨hi, ?_⟩
+        rw [← hv, this]
+        rfl
+    · simp
+  step with h as ⟨i, hi, hv⟩
+  simp only [core.slice.index.SliceIndexRangeFromUsizeSlice.index, hi, ite_true, WP.spec_ok]
+  simpa [Slice.drop] using hv
+
+/-- Whether bytes start with one below 128. -/
+def startsLow : List U8 → Bool
+  | [] => false
+  | b :: _ => b.val < 128
+
+theorem starts_low_eq (value : Slice U8) :
+    high.asn1.der.starts_low value = ok (startsLow value.val) := by
+  unfold high.asn1.der.starts_low startsLow
+  rcases h : value.val with _ | ⟨b, t⟩ <;> simp [core.slice.Slice.first, h, UScalar.lt_equiv]
+
+/-- What `write_uint` puts under the tag is DER's contents for the value. -/
+theorem derUInt_eq (n : Nat) : derUInt n =
+    if startsLow (beMin n) then beMin n else 0#u8 :: beMin n := by
+  unfold derUInt startsLow
+  rcases beMin n with _ | ⟨b, t⟩
+  · simp [byte_zero]
+  · by_cases h : b.val < 128 <;> simp [h, byte_zero]
+
+theorem beMin_length_beNat (l : List U8) : (beMin (beNat l)).length ≤ l.length :=
+  (beMin_length_le _ _).mpr (beNat_lt l)
+
+theorem write_uint_spec (out : Slice U8) (pos : Usize) (value : Slice U8)
+    (hc : value.length + 1 < 65536) :
+    high.asn1.der.write_uint out pos value
+      ⦃ r o => Writes out pos (derTlv 2#u8 (derUInt (beNat value.val))) r o ⦄ := by
+  have hl := beMin_length_beNat value.val
+  unfold Slice.length at hc
+  unfold high.asn1.der.write_uint
+  step with strip_zeros_spec value as ⟨v, hv⟩
+  rw [starts_low_eq, hv, derUInt_eq]
+  simp only [bind_ok, high.asn1.Tag.INTEGER]
+  split
+  · rw [← hv]; exact write_tlv_spec out pos 2#u8 v (by rw [hv]; omega)
+  · rw [← hv]; exact write_zero_led_spec out pos 2#u8 v (by rw [hv]; omega)
+
+theorem uint_len_spec (value : Slice U8) (hc : value.length + 1 < 65536) :
+    high.asn1.der.uint_len value
+      ⦃ n => n.val = (derTlv 2#u8 (derUInt (beNat value.val))).length ⦄ := by
+  have hl := beMin_length_beNat value.val
+  unfold Slice.length at hc
+  unfold high.asn1.der.uint_len
+  step with strip_zeros_spec value as ⟨v, hv⟩
+  have hvl : v.len.val = (beMin (beNat value.val)).length := by rw [← hv]; simp
+  rw [starts_low_eq, hv, derUInt_eq]
+  simp only [bind_ok]
+  split
+  · exact encoded_length_spec v.len 2#u8 _ hvl.symm (by omega)
+  · exact bit_string_len_spec v.len 2#u8 _ hvl.symm (by omega)
+
+theorem write_uint_pair_spec (out first second : Slice U8) (h1 : first.length ≤ 30000)
+    (h2 : second.length ≤ 30000) :
+    high.asn1.der.write_uint_pair out first second
+      ⦃ r o => Writes out 0#usize (encRsaPub (beNat first.val) (beNat second.val)) r o ⦄ := by
+  have bound : ∀ v : Slice U8, v.length ≤ 30000 →
+      (derTlv 2#u8 (derUInt (beNat v.val))).length ≤ 30005 := by
+    intro v hv
+    have a := derUInt_length (beNat v.val)
+    have b := beMin_length_beNat v.val
+    unfold Slice.length at hv
+    rw [derTlv_length]
+    split_ifs <;> omega
+  have b1 := bound first h1
+  have b2 := bound second h2
+  unfold high.asn1.der.write_uint_pair
+  step with uint_len_spec first (by omega) as ⟨i, hi⟩
+  step with uint_len_spec second (by omega) as ⟨j, hj⟩
+  have hs : (core.num.Usize.saturating_add i j).val =
+      (derTlv 2#u8 (derUInt (beNat first.val)) ++ derTlv 2#u8 (derUInt (beNat second.val))).length := by
+    rw [sat_add _ _ (by scalar_tac), hi, hj, List.length_append]
+  simp only [lift, bind_ok]
+  have h0 := write_seq_spec out 0#usize (core.num.Usize.saturating_add i j)
+    (by rw [hs, List.length_append]; omega)
+  rw [hs] at h0
+  rw [encRsaPub, derTlv, ← List.cons_append]
+  exact writes_then h0 fun next o _ => writes_then (write_uint_spec o next first (by omega))
+    fun next o _ => write_uint_spec o next second (by omega)
+
 /-- An OID's octets are within its buffer. -/
 def OidOk (o : high.asn1.ObjectId) : Prop := o.used.val ≤ 16
 
@@ -240,19 +369,19 @@ theorem any_len_spec (a : high.asn1.Any) (ha : ∀ o, a = .ObjectId o → OidOk 
     (hl : (encAny (anyV a)).length < 65536) :
     high.asn1.der.any_len a ⦃ a' n => a' = a ∧ n.val = (encAny (anyV a)).length ⦄ := by
   unfold high.asn1.der.any_len
-  rcases a with n | i | s | b | o
+  rcases a with _ | i | s | b | o
   · step with encoded_length_spec 0#usize 5#u8 [] rfl (by simp) as ⟨n, hn⟩
     exact hn
   · have := contents_lt _ _ hl
-    step with encoded_length_spec i.twos_complement.len 2#u8 i.twos_complement.val (by simp)
+    step with encoded_length_spec i.len 2#u8 i.val (by simp)
       (by simpa using this) as ⟨n, hn⟩
     exact hn
   · have := contents_lt _ _ hl
-    step with encoded_length_spec s.octets.len 4#u8 s.octets.val (by simp)
+    step with encoded_length_spec s.len 4#u8 s.val (by simp)
       (by simpa using this) as ⟨n, hn⟩
     exact hn
   · have := contents_lt _ _ hl
-    step with bit_string_len_spec b.octets.len 3#u8 b.octets.val (by simp)
+    step with bit_string_len_spec b.len 3#u8 b.val (by simp)
       (by simpa using this) as ⟨n, hn⟩
     exact hn
   · have := contents_lt _ _ hl
@@ -266,7 +395,7 @@ theorem write_any_spec (out : Slice U8) (pos : Usize) (a : high.asn1.Any)
   simp only [high.asn1.der.write_any, high.asn1.Tag.NULL, high.asn1.Tag.INTEGER,
     high.asn1.Tag.BIT_STRING, high.asn1.Tag.OBJECT_ID]
   have hc := hl
-  rcases a with n | i | s | b | o <;> replace hc := contents_lt _ _ hc
+  rcases a with _ | i | s | b | o <;> replace hc := contents_lt _ _ hc
   · simp only [lift, bind_ok]
     exact write_tlv_spec out pos 5#u8 _ (by simp)
   · exact write_tlv_spec out pos 2#u8 _ hc

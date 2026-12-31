@@ -381,7 +381,7 @@ mod tests {
                 KeyFormatError::MismatchedPkcs8Parameters,
             ),
             (
-                document(&oid::id_ecPublicKey, Some(asn1::Any::Null(asn1::Null))),
+                document(&oid::id_ecPublicKey, Some(asn1::Any::Null)),
                 KeyFormatError::MismatchedPkcs8Parameters,
             ),
         ] {
