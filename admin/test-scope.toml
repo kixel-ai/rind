@@ -100,7 +100,7 @@ not-primitives = [
     "Error", "KeyRejected", "Boxed", "KeyPair", '__ctgrind::\w+', "doc::inline_assembly_safety",
     'constant_time::verify', 'cpu::(Dit|has_aes_hardware)', 'encoding::(Pkcs8|Sec1|Spki)', 'rand::fill',
     'agreement::(Algorithm|PrivateKey|PublicKey|Scalar|SharedSecret)',
-    'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|MlKem|Seed|SharedSecret)',
+    'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|MlKem|Seed|SharedSecret)',
     'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
     'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|OaepLabel|Plaintext|KeyPair|KeyPairComponents|KeySize)',
     'rsa::(PssSaltLength|PublicKey|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)',
@@ -181,6 +181,7 @@ hpke = ['hpke']
 "high::hpke::tests::wycheproof_encap" = ["aes", "hash", "curve25519", "mlkem", "sha3"]
 "high::hpke::tests::wycheproof_decrypt" = ["aes", "chacha", "hash", "curve25519", "mlkem", "sha3"]
 "high::hpke::tests::wycheproof_sequence" = ["aes", "chacha", "hash", "curve25519", "mlkem", "sha3"]
+"high::kem::tests::cctv_unlucky_sample" = ["sha3"]
 "high::kem::tests::xwing_draft_vectors" = ["curve25519", "sha3"]
 "high::kem::tests::hpke_pq_kem_vectors" = ["mlkem", "curve25519", "sha3"]
 "high::kem::tests::xwing_refuses_malformed" = ["curve25519", "sha3"]
@@ -275,7 +276,6 @@ symmetric = ["aes", "chacha", "hash"]
 "unit::high::hmac::" = ["hash"]
 "unit::high::hpke::" = ["hpke"]
 "unit::high::kem::" = ["mlkem"]
-"unit::high::kem::cctv_unlucky_sample" = ["sha3"]
 "unit::high::kem::xwing_crosscheck::" = ["curve25519", "sha3"]
 "unit::high::kem::xwing_stays_secret" = ["curve25519", "sha3"]
 "unit::high::kem::xwing_decapsulates_small_order_shares" = ["curve25519", "sha3"]
@@ -368,7 +368,8 @@ fuzz = ["sign", "verify", "keys"]
 [oracles.mlkem]
 exports = ['kem::MlKem(512|768|1024)']
 wycheproof = [
-    "it::unit::high::kem::wycheproof_keygen", "it::unit::high::kem::wycheproof_encaps",
+    "it::unit::high::kem::wycheproof_keygen", "rind::high::kem::tests::wycheproof_encaps",
+    "rind::high::kem::tests::wycheproof_decaps",
     "it::unit::high::kem::wycheproof_semi_expanded_decaps",
 ]
 aws-lc = ["crosschecks_pq::mlkem::"]

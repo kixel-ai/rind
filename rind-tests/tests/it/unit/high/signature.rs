@@ -269,7 +269,7 @@ pub(crate) fn ed25519_seed_round_trips() {
     let pair = KeyPair::generate().unwrap();
     let seed = pair.to_seed();
     let public = pair.public_key();
-    let reloaded = KeyPair::from_seed_and_public_key(seed.as_ref(), public.as_ref()).unwrap();
+    let reloaded = KeyPair::from_seed_and_public_key(seed.as_bytes(), public).unwrap();
     assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
 }
 
@@ -372,7 +372,7 @@ fn post_quantum_clones_verify() {
 /// Ed25519 and RSA signatures show as their bytes.
 #[test]
 fn signatures_debug_as_bytes() {
-    let key = ed25519::KeyPair::from_seed(&[7; 32]).unwrap();
+    let key = ed25519::KeyPair::from_seed(&[7; 32]);
     let signature = key.sign(b"message");
     assert_eq!(
         format!("{signature:?}"),

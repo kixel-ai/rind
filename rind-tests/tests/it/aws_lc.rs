@@ -395,7 +395,11 @@ fn ed25519() {
     for test in tests("aws-lc/crypto/fipsmodule/curve25519/ed25519_tests.txt") {
         let (private, public) = (test.bytes("PRIV"), test.bytes("PUB"));
         let (msg, sig) = (test.bytes("MESSAGE"), test.bytes("SIG"));
-        let key = ed25519::KeyPair::from_seed_and_public_key(&private[..32], &public).unwrap();
+        let key = ed25519::KeyPair::from_seed_and_public_key(
+            &private[..32].try_into().unwrap(),
+            &ed25519::PublicKey::new(&public).unwrap(),
+        )
+        .unwrap();
         assert_eq!(key.sign(&msg).as_ref(), sig, "{test}");
         let public = ed25519::PublicKey::new(&public).unwrap();
         public.verify(&msg, &sig).unwrap();

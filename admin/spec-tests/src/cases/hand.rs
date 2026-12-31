@@ -648,7 +648,7 @@ fn curve(name: &str) -> (&'static agreement::Algorithm, usize) {
 /// A container of the key `secret` seeds, as rind writes it.
 fn container((form, name): (&str, &str), secret: &[u8]) -> Vec<u8> {
     if name == "ed25519" {
-        let key = ed25519::KeyPair::from_seed(&secret[..32]).unwrap();
+        let key = ed25519::KeyPair::from_seed(secret[..32].try_into().unwrap());
         return match form {
             "spki" => key.public_key().to_spki().as_ref().to_vec(),
             _ => key.to_pkcs8().as_ref().to_vec(),
@@ -675,19 +675,26 @@ fn sec1(algorithm: &'static ecdsa::SigningAlgorithm, pkcs8: &[u8]) -> Vec<u8> {
     key.to_sec1().as_ref().to_vec()
 }
 
-/// The public key of the secret or public key `bytes`.
-fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+/// The public key of the secret or public key `bytes`, or the [`error`] that
+/// loading a container of them gives.
+fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     match (form, name) {
         ("spki", "ed25519") => ed25519::PublicKey::new(bytes).map(|key| key.as_ref().to_vec()),
         ("spki", _) => {
             agreement::PublicKey::new(curve(name).0, bytes).map(|key| key.as_ref().to_vec())
         }
         (_, "ed25519") => {
-            ed25519::KeyPair::from_seed(bytes).map(|key| key.public_key().as_ref().to_vec())
+            // `from_seed` takes an array, so only a container's loader refuses this.
+            let seed = bytes
+                .try_into()
+                .map_err(|_| hex(b"KeyRejected/WrongLength"))?;
+            let key = ed25519::KeyPair::from_seed(seed);
+            Ok(key.public_key().as_ref().to_vec())
         }
         _ => agreement::PrivateKey::from_scalar(curve(name).0, bytes)
             .map(|key| key.public_key().as_ref().to_vec()),
     }
+    .map_err(error)
 }
 
 /// Whether `given` is the public key `ours` in any encoding a container of
@@ -719,8 +726,12 @@ fn der_case(run: &mut Run, from: crate::From, (form, name): (&str, &str), der: &
     let loaded = outcome(loaded, |key| hex(&key));
     let words = ["der-model", form, name, &hex(der)];
     let decoded = run.ask(from, &words);
+    let answer = |key: Result<Vec<u8>, String>| match key {
+        Ok(key) => format!("1 {}", hex(&key)),
+        Err(name) => format!("0 {name}"),
+    };
     let model = match decoded.split(' ').collect::<Vec<_>>()[..] {
-        ["1", key] => outcome(public_key(form, name, &bytes(key)), |key| hex(&key)),
+        ["1", key] => answer(public_key(form, name, &bytes(key))),
         ["1", secret, held, public] => match public_key(form, name, &bytes(secret)) {
             Ok(key) if held == "1" && !same_key(name, &key, &bytes(public)) => {
                 let form = if name.starts_with('p') {
@@ -733,7 +744,7 @@ fn der_case(run: &mut Run, from: crate::From, (form, name): (&str, &str), der: &
                     hex(format!("KeyRejected/Mismatched{form}PublicKey").as_bytes())
                 )
             }
-            key => outcome(key, |key| hex(&key)),
+            key => answer(key),
         },
         _ => decoded.clone(),
     };
@@ -771,6 +782,17 @@ fn ders(run: &mut Run) {
         for other in CONTAINERS {
             der_case(run, Vector, kind, &container(other, &ramp(66)));
         }
+    }
+    // Ed25519 seeds of another length, in otherwise valid containers.
+    for len in [0, 31, 33] {
+        let n = len as u8;
+        let head = [
+            &[0x30, 14 + n, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70][..],
+            &[4, 2 + n, 4, n],
+        ]
+        .concat();
+        let der = [&head[..], &ramp(len)].concat();
+        der_case(run, Vector, ("pkcs8", "ed25519"), &der);
     }
 }
 

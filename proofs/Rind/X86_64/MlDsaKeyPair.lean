@@ -10,7 +10,8 @@ public import Rind.X86_64.MlDsaKeygen
 `ML-DSA.KeyGen_internal(ξ)` (Algorithm 6): the key pair keeps `ξ` and the
 private key `sk` it returns, and its public key holds `pk` with
 `tr = H(pk, 64)`, as `PublicKey::new` makes one, so `MlDsaApi`'s `verify_44`,
-`verify_65` and `verify_87` take it. A seed of another length is refused.
+`verify_65` and `verify_87` take it. The public constructor takes a fixed
+32-byte array. The PKCS#8 loader rejects any other seed length.
 `KeyPair::generate` is `ML-DSA.KeyGen` (Algorithm 1): the same, of the 32
 bytes the system random source draws, or a refusal if the draw fails. The draw
 itself is outside the functional spec.
@@ -217,8 +218,8 @@ theorem from_parts_expanded {X Sig : Type} {n m : Usize}
   · rw [hs]; rfl
   · rw [hpk]; exact htr
 
-/-- `KeyPair::from_seed` of 32 bytes is the pair `from_seed` expands them to;
-it refuses any other length. -/
+/-- `KeyPair::from_pkcs8_seed` passes a 32-byte seed to the infallible
+`KeyPair::from_seed` and rejects any other length. -/
 theorem api_from_seed_spec {X Sig : Type} {n m : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (seed : Slice U8) (pkS skS : List Byte) (Q : Slice Coeffs → Prop)
@@ -227,10 +228,11 @@ theorem api_from_seed_spec {X Sig : Type} {n m : Usize}
         bv r.1.secret_key.val = skS ∧ bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
         MlDsaVerify.Owned P.midmldsaOperationsInst.ParamsInst r.2.key.expanded r.2.bytes.to_slice ∧
         ∃ s, r.1.expanded = some s ∧ Q s ⦄) :
-    high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed P seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded P kp (bv seed.val) pkS skS Q) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
-  unfold high.signature.ml_dsa.KeyPair.from_seed core.array.TryFromSharedArraySlice.try_from
+  unfold high.signature.ml_dsa.KeyPair.from_pkcs8_seed high.signature.ml_dsa.KeyPair.from_seed core.array.TryFromSharedArraySlice.try_from
+  simp only [Std.bind_assoc]
   by_cases hl : seed.length = 32
   · have hs : seed.len = 32#usize := by scalar_tac
     rw [dite_eq_left hs]
@@ -246,7 +248,7 @@ theorem api_from_seed_spec {X Sig : Type} {n m : Usize}
     rw [dite_eq_right hs]
     simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      high.signature.ml_dsa.KeyPair.from_seed.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
+      high.signature.ml_dsa.KeyPair.from_pkcs8_seed.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
       error.Error.Insts.CoreConvertFromKeyFormatError.from, hl]
 
 /-- `KeyPair::generate` is the pair `from_seed` expands the 32 bytes the
@@ -283,14 +285,14 @@ theorem api_generate_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X S
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
 
-/-- ML-DSA-87's `KeyPair::from_seed` is FIPS 204's `ML-DSA.KeyGen_internal(ξ)`
-(Algorithm 6) of a 32-byte seed `ξ`, for any bounds within which its `ExpandA`
-and `ExpandS` finish, and refuses a seed of another length. -/
+/-- ML-DSA-87's `KeyPair::from_pkcs8_seed` rejects lengths other than 32 bytes.
+For a 32-byte seed `ξ` it implements FIPS 204's `ML-DSA.KeyGen_internal(ξ)`
+(Algorithm 6) for any bounds within which `ExpandA` and `ExpandS` finish. -/
 theorem from_seed_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.from_seed p87 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p87 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded p87 kp (bv seed.val) pkS skS (Holds mlDsa87 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec p87 seed pkS skS _ fun a ha =>
@@ -301,7 +303,7 @@ theorem from_seed_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.from_seed p65 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p65 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded p65 kp (bv seed.val) pkS skS (Holds mlDsa65 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec p65 seed pkS skS _ fun a ha =>
@@ -312,7 +314,7 @@ theorem from_seed_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.from_seed p44 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p44 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded p44 kp (bv seed.val) pkS skS (Holds mlDsa44 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec p44 seed pkS skS _ fun a ha =>
@@ -345,10 +347,8 @@ theorem from_seed_diverges (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     polys_mut_some, uncurry_apply_pair, bind_ok, Std.bind_assoc]
   exact WP.dspec_bind (hkg _ _ s (by simp [Slice.length]) (by simp [Slice.length]) hsl) fun _ h => h.elim
 
-/-- `KeyPair::from_seed`, given what the mid layer's does when some bounds let
-`keyGenInternal p` finish on the seed, and that it does not return when none
-do: whenever it returns a key pair, some bounds make `keyGenInternal p` return
-its keys. -/
+/-- Whenever `KeyPair::from_pkcs8_seed` returns a key pair, some bounds
+make `keyGenInternal p` return its keys. The loader rejects other lengths. -/
 theorem api_from_seed_returns {X Sig : Type} {n m : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (seed : Slice U8) (p : Params) (Q : Bounds → List Byte → Slice Coeffs → Prop)
@@ -361,7 +361,7 @@ theorem api_from_seed_returns {X Sig : Type} {n m : Usize}
     (hdiv : (∀ b pkS skS, keyGenInternal p b (bv seed.val) ≠ some (pkS, skS)) →
       ∀ a : Std.Array U8 32#usize, a.val = seed.val →
       mid.mldsa.KeyPair.from_seed P.midmldsaOperationsInst a ⦃ _ => False ⦄div) :
-    high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed P seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pkS skS, keyGenInternal p b (bv seed.val) = some (pkS, skS) ∧
         Expanded P kp (bv seed.val) pkS skS (Q b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div := by
@@ -374,7 +374,8 @@ theorem api_from_seed_returns {X Sig : Type} {n m : Usize}
   have hno : ∀ b pkS skS, keyGenInternal p b (bv seed.val) ≠ some (pkS, skS) :=
     fun b pkS skS hg => hex ⟨b, pkS, skS, hg⟩
   by_cases hl : seed.length = 32
-  · unfold high.signature.ml_dsa.KeyPair.from_seed core.array.TryFromSharedArraySlice.try_from
+  · unfold high.signature.ml_dsa.KeyPair.from_pkcs8_seed high.signature.ml_dsa.KeyPair.from_seed core.array.TryFromSharedArraySlice.try_from
+    simp only [Std.bind_assoc]
     have hs : seed.len = 32#usize := by scalar_tac
     rw [dite_eq_left hs]
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
@@ -461,12 +462,12 @@ theorem pair_from_seed_44_diverges (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.
     keygen_set_diverges h hmcdt params44 _ _ _ _ _ _ _ _ set44 (by decide) (by decide) (by decide) seed pk sk ex
       hpl (by rw [hsl]; decide) (by rw [hel, hEv]; rfl) mlDsa44 rfl rfl (by decide) hno
 
-/-- Whenever ML-DSA-87's `KeyPair::from_seed` returns a key pair, FIPS 204's
-`ML-DSA.KeyGen_internal(ξ)` (Algorithm 6) returns its keys within some bounds. It
-refuses a seed of another length. -/
+/-- ML-DSA-87's PKCS#8 loader rejects seed lengths other than 32 bytes.
+Whenever it returns a key pair, FIPS 204's `ML-DSA.KeyGen_internal(ξ)`
+(Algorithm 6) returns its keys within some bounds. -/
 theorem from_seed_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (seed : Slice U8) :
-    high.signature.ml_dsa.KeyPair.from_seed p87 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p87 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pkS skS, keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS) ∧
         Expanded p87 kp (bv seed.val) pkS skS (Holds mlDsa87 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=
@@ -495,12 +496,12 @@ theorem generate_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter =
     fun hno a ha => pair_from_seed_87_diverges h hmcdt hent a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
-/-- Whenever ML-DSA-65's `KeyPair::from_seed` returns a key pair, FIPS 204's
-`ML-DSA.KeyGen_internal(ξ)` (Algorithm 6) returns its keys within some bounds. It
-refuses a seed of another length. -/
+/-- ML-DSA-65's PKCS#8 loader rejects seed lengths other than 32 bytes.
+Whenever it returns a key pair, FIPS 204's `ML-DSA.KeyGen_internal(ξ)`
+(Algorithm 6) returns its keys within some bounds. -/
 theorem from_seed_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (seed : Slice U8) :
-    high.signature.ml_dsa.KeyPair.from_seed p65 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p65 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pkS skS, keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS) ∧
         Expanded p65 kp (bv seed.val) pkS skS (Holds mlDsa65 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=
@@ -529,12 +530,12 @@ theorem generate_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter =
     fun hno a ha => pair_from_seed_65_diverges h hmcdt hent a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
-/-- Whenever ML-DSA-44's `KeyPair::from_seed` returns a key pair, FIPS 204's
-`ML-DSA.KeyGen_internal(ξ)` (Algorithm 6) returns its keys within some bounds. It
-refuses a seed of another length. -/
+/-- ML-DSA-44's PKCS#8 loader rejects seed lengths other than 32 bytes.
+Whenever it returns a key pair, FIPS 204's `ML-DSA.KeyGen_internal(ξ)`
+(Algorithm 6) returns its keys within some bounds. -/
 theorem from_seed_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (seed : Slice U8) :
-    high.signature.ml_dsa.KeyPair.from_seed p44 seed ⦃ r =>
+    high.signature.ml_dsa.KeyPair.from_pkcs8_seed p44 seed ⦃ r =>
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pkS skS, keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS) ∧
         Expanded p44 kp (bv seed.val) pkS skS (Holds mlDsa44 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=

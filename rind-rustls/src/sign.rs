@@ -929,6 +929,6 @@ mod tests {
         let ed25519 = Ed25519(signing_key.clone());
         assert_eq!(ed25519.algorithm(), rustls::SignatureAlgorithm::ED25519);
         assert!(ed25519.choose_scheme(&[]).is_none());
-        assert_redacted(|byte| Ed25519(Arc::new(Ed25519KeyPair::from_seed(&[byte; 32]).unwrap())));
+        assert_redacted(|byte| Ed25519(Arc::new(Ed25519KeyPair::from_seed(&[byte; 32]))));
     }
 }

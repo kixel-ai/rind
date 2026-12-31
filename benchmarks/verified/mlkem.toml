@@ -75,7 +75,6 @@ id = "mlkem768-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -92,7 +91,6 @@ id = "mlkem768-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -109,7 +107,6 @@ id = "mlkem768-encaps-aarch64-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -127,7 +124,6 @@ id = "mlkem768-encaps-aarch64-no-sha3-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -145,7 +141,6 @@ id = "mlkem768-encaps-aarch64-no-sha3"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -180,7 +175,6 @@ id = "mlkem512-1024-encaps-x86-64-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -197,7 +191,6 @@ id = "mlkem512-1024-encaps-x86-64-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -231,7 +224,6 @@ id = "mlkem512-1024-encaps-aarch64-legacy"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -248,7 +240,6 @@ id = "mlkem512-1024-encaps-aarch64"
 theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
-    "rind.aarch64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -282,7 +273,6 @@ id = "mlkem768-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem768-encaps"]
 arch = "x86_64"
@@ -315,7 +305,6 @@ id = "mlkem512-1024-encaps-x86-64-no-avx2-legacy"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -332,7 +321,6 @@ id = "mlkem512-1024-encaps-x86-64-no-avx2"
 theorems = [
     "rind.x86_64.MlKemApi.encapsulation_key_new_fips",
     "rind.x86_64.MlKemApi.encapsulate_fips",
-    "rind.x86_64.MlKemApi.message_encapsulate_fips",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "x86_64"
@@ -445,7 +433,6 @@ theorems = [
     "rind.portable.MlKemApi.from_seed_fips",
     "rind.portable.MlKemApi.encapsulation_key_new_fips",
     "rind.portable.MlKemApi.encapsulate_fips",
-    "rind.portable.MlKemApi.message_encapsulate_fips",
     "rind.portable.MlKemApi.new_fips",
     "rind.portable.MlKemApi.decapsulate_fips",
 ]

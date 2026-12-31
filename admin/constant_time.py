@@ -118,7 +118,7 @@ COVERED = {
     "agreement::(Algorithm|PublicKey)": (NO_SECRET,),
     "kem::MlKem(512|768|1024)": (MLKEM, "SHA-3"),
     "kem::XWing": ("X-Wing", MLKEM, "X25519", "SHA-3"),
-    "kem::(DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Message|Seed|SharedSecret)": (MLKEM, "X-Wing"),
+    "kem::(DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|Seed|SharedSecret)": (MLKEM, "X-Wing"),
     "kem::(Algorithm|Ciphertext|MlKem)": (NO_SECRET,),
     "hpke::(AES_128_GCM|AES_256_GCM)": ("HPKE", "AES-GCM"),
     "hpke::CHACHA20_POLY1305": ("HPKE", "ChaCha20-Poly1305"),

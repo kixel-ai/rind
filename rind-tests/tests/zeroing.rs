@@ -221,7 +221,7 @@ fn ed25519() {
     check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1())));
     check_zeroed_on_drop(Box::pin(ed25519.to_seed()));
     let seed = ed25519.to_seed();
-    check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
+    check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_bytes())));
     check_zeroed_on_drop(Box::pin(ed25519));
 }
 
@@ -236,7 +236,7 @@ fn ml_dsa() {
         // Check the secret expansion before verification also caches a
         // public expansion. Only the secret allocation requires wiping.
         check_heap_wiped(|| {
-            let signing_key = KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
+            let signing_key = KeyPair::<P>::from_seed(seed.as_bytes());
             check_zeroed_on_drop(Box::pin(signing_key));
         });
         // Signing keeps its secret polynomials on the heap, and wipes them.
@@ -371,7 +371,7 @@ fn mlkem() {
         let seed = key.to_seed().unwrap();
         // A key keeps its decoded public key in a block of its own.
         check_heap_wiped(|| {
-            let key = DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap();
+            let key = DecapsulationKey::<A>::from_seed(seed.as_bytes());
             check_zeroed_on_drop(Box::pin(key.public_key().clone()));
             check_zeroed_on_drop(Box::pin(key));
         });
@@ -396,9 +396,6 @@ fn mlkem() {
         )*};
     }
     expanded!(MlKem512, MlKem768, MlKem1024);
-
-    // The message an encapsulation is made from, which determines its secret.
-    check_zeroed_on_drop(Box::pin(Message::from_random_bytes(&mut [0x5a; 32])));
 }
 
 #[test]

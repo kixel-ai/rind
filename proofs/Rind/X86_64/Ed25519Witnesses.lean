@@ -57,7 +57,13 @@ theorem ed25519Parse (h : Runs) (hs : RunsSha512) (hc : NoCurveIfma) :
 
 theorem ed25519LoadIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_from_seed_and_public_key_ifma := by
   obtain ⟨t, ht⟩ := hc
-  exact ⟨h, t, ht, bytes 32#usize, bytes 32#usize, trivial⟩
+  obtain ⟨kp, _⟩ := pair
+  exact ⟨h, t, ht, seed, kp.«public», trivial⟩
+
+theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
+    hypotheses_of% ed25519_from_seed_and_public_key := by
+  obtain ⟨kp, _⟩ := pair
+  exact ⟨h, hs, hi, seed, kp.«public», trivial⟩
 
 theorem ed25519Pkcs8Ifma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_pkcs8_ifma_panic_free := by
   obtain ⟨t, ht⟩ := hc
@@ -98,6 +104,11 @@ theorem ed25519Parse (h : Runs) (hs : RunsSha512) (hc : NoCurveIfma) :
     hypotheses_of% ed25519_public_key_new :=
   ⟨h, hs, hc, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
 
+theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
+    hypotheses_of% ed25519_from_seed_and_public_key := by
+  obtain ⟨kp, _⟩ := pair
+  exact ⟨h, hs, hi, seed, kp.«public», trivial⟩
+
 theorem edVerify (h : Runs) (hs : RunsSha512) :
     hypotheses_of% ed25519_key_pair_verify := by
   obtain ⟨kp, hk⟩ := pair
@@ -114,7 +125,9 @@ theorem ed25519Generate (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 32#
 
 theorem ed25519Load (h : Runs) (hs : RunsSha512) :
     hypotheses_of% ed25519_from_seed_and_public_key :=
-  ⟨h, hs, bytes 32#usize, bytes 32#usize, trivial⟩
+  by
+    obtain ⟨kp, _⟩ := pair
+    exact ⟨h, hs, seed, kp.«public», trivial⟩
 
 theorem ed25519Parse (h : Runs) (hs : RunsSha512) : hypotheses_of% ed25519_public_key_new :=
   ⟨h, hs, bytes 32#usize, trivial⟩

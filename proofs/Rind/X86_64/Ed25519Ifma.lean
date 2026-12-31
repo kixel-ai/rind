@@ -163,18 +163,15 @@ theorem ed25519_generate_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (s
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ :=
   ed25519_generate_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) r out hfill
 
-/-- `ed25519_from_seed_and_public_key` on VG's routines: refused unless the
-seed is 32 bytes and the public key is the one derived from it, and otherwise its private
-key is the seed. -/
+/-- The IFMA path checks the supplied public key against the seed's public bytes. -/
 theorem ed25519_from_seed_and_public_key_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (some t))
-    (seed pk : Slice U8) :
+    (seed : Std.Array U8 32#usize) (pk : high.signature.ed25519.PublicKey) :
     high.signature.ed25519.KeyPair.from_seed_and_public_key seed pk ⦃ r =>
-      if seed.length = 32 then
-        if ed25519PublicKey seed.val = pk.val then ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
-        else r = .Err (.KeyRejected .MismatchedPublicKey)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ :=
+      if ed25519PublicKey seed.val = (mid.ed25519.VerifyingKey.bytes pk).val then
+        ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
+      else r = .Err (.KeyRejected .MismatchedPublicKey) ⦄ :=
   ed25519_from_seed_and_public_key_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) seed pk
-    (ed25519PublicKey seed.val = pk.val)
+    (ed25519PublicKey seed.val = (mid.ed25519.VerifyingKey.bytes pk).val)
     (fun _ hk => by rw [← hk.2.2.1])
 
 /-- `ed25519_sign` on VG's routines: RFC 8032 PureEd25519 signature of the

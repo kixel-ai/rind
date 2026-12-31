@@ -1325,17 +1325,21 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
 
     let mut signed = 0;
     for group in wycheproof_groups::<MlDsaGroup>(seed) {
-        let key = ml_dsa::KeyPair::<P>::from_seed(&group.private_seed);
+        let Ok(seed) = group.private_seed.as_slice().try_into() else {
+            for test in &group.tests {
+                assert_eq!(test.result, ExpectedResult::Invalid, "tcId {}", test.id);
+            }
+            continue;
+        };
+        let key = ml_dsa::KeyPair::<P>::from_seed(seed);
         let from_pkcs8 = match group.private_key_pkcs8.is_empty() {
             true => None,
             false => Some(ml_dsa::KeyPair::<P>::from_pkcs8(&group.private_key_pkcs8)),
         };
         let Some(public_key) = group.public_key else {
-            assert!(key.is_err());
             assert!(from_pkcs8.is_none_or(|key| key.is_err()));
             continue;
         };
-        let key = key.unwrap();
         let public_key = hex::decode(public_key).unwrap();
         assert_eq!(key.public_key().as_ref(), public_key);
         assert_eq!(key.to_seed().unwrap().as_ref(), group.private_seed);

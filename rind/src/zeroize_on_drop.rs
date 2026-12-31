@@ -70,7 +70,6 @@ impl<A: crate::aead::quic::QuicAlgorithm> ZeroizeOnDrop
     for crate::aead::quic::HeaderProtectionKey<A>
 {
 }
-impl ZeroizeOnDrop for crate::kem::Message {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::EncapsulationKey<A> {}

@@ -11,7 +11,6 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.MlKemApi.decapsulate_fips using rind.portable.witness.kem.decapsulate
 #check_witness rind.portable.MlKemApi.encapsulation_key_new_fips using rind.portable.witness.kem.newPublic
 #check_witness rind.portable.MlKemApi.encapsulate_fips using rind.portable.witness.kem.encapsulate
-#check_witness rind.portable.MlKemApi.message_encapsulate_fips using rind.portable.witness.kem.message
 #check_witness rind.portable.MlKemApi.to_bytes_spec using rind.portable.witness.kem.toBytes
 #check_witness rind.portable.MlKemApi.to_seed_spec using rind.portable.witness.kem.toSeed
 #check_witness rind.portable.MlKemApi.public_key_spec using rind.portable.witness.kem.publicKey

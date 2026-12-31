@@ -291,13 +291,18 @@ impl PqdsaKeyPair {
         algorithm: &'static PqdsaSigningAlgorithm,
         seed: &[u8],
     ) -> Result<Self, KeyRejected> {
-        match seed.len().cmp(&algorithm.seed_len()) {
-            core::cmp::Ordering::Less => return Err(KeyRejected::too_small()),
-            core::cmp::Ordering::Greater => return Err(KeyRejected::too_large()),
-            core::cmp::Ordering::Equal => {}
-        }
-        let key = new_key!(algorithm.0.id, from_seed(seed))
-            .map_err(|error| KeyRejected::unspecified().because(error))?;
+        let seed = seed.try_into().map_err(|_| {
+            if seed.len() < algorithm.seed_len() {
+                KeyRejected::too_small()
+            } else {
+                KeyRejected::too_large()
+            }
+        })?;
+        let key = match algorithm.0.id {
+            AlgorithmID::ML_DSA_44 => Key::MlDsa44(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+            AlgorithmID::ML_DSA_65 => Key::MlDsa65(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+            AlgorithmID::ML_DSA_87 => Key::MlDsa87(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+        };
         Ok(Self::new(algorithm, key))
     }
 

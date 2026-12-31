@@ -113,9 +113,6 @@ theorem encapsulate (h : Runs) (h3 : RunsSha3) (hm : Mcdt) (hf : getrandom.Retur
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨h, simd h3, h3, hm, ps, hvgProbe, ⟨ek⟩, E, has, r, out, getrandom.fill_length hr, hr, trivial⟩
 
-theorem message (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% message_encapsulate_fips :=
-  ⟨h, simd h3, h3, hm, ps, hvgProbe, bytes32, ⟨ek⟩, E, has, trivial⟩
-
 theorem decapsulate (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% decapsulate_fips :=
   ⟨h, simd h3, h3, hm, ps, sk, fun _ => hvgKey,
     D, keyHolds, ctBytes, trivial⟩

@@ -43,7 +43,7 @@ noncomputable def pq {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek
     (sk : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Decap)
     (pk : high.kem.EncapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Encap) : Table :=
   let pair := fun k : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed => ok (sk k, pk k.public)
-  let load := fun b => liftKey pair (high.kem.DecapsulationKey.from_seed A b)
+  let load := fun b => liftKey pair (high.kem.DecapsulationKey.from_hpke_seed A b)
   { generate := liftKey pair (high.kem.DecapsulationKey.generate A)
     derive := fun kem ikm =>
       if kem.private_len.val > 66 then ok (.Err .WrongLength) else do
@@ -471,7 +471,7 @@ theorem derive_pq (he : ∃ e, low.entry.Entry.new_secret = ok e) (h3 : RunsSha3
     (P : Slice U8 → core.result.Result (high.kem.DecapsulationKey S Dk Ek Ct Ss Seed) error.Error → Prop)
     (load : ∀ seed : Slice U8, seed.length = kem.private_len.val →
       bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) seed.length) seed.length →
-      high.kem.DecapsulationKey.from_seed A seed ⦃ r => P seed r ⦄) :
+      high.kem.DecapsulationKey.from_hpke_seed A seed ⦃ r => P seed r ⦄) :
     high.hpke.PrivateKey.derive kem b ⦃ r => ∃ seed : Slice U8, seed.length = kem.private_len.val ∧
       bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) seed.length) seed.length ∧
       ∃ x, P seed x ∧ r = match x with
@@ -1065,11 +1065,11 @@ variable {S Dk Ek Ct Ss Seed : Type} {A : high.kem.Algorithm S Dk Ek Ct Ss Seed}
 theorem load_pq_result (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : table kem.kind = pq A sk pk) :
     (∀ {P : core.result.Result (high.kem.DecapsulationKey S Dk Ek Ct Ss Seed) error.Error → Prop},
-      high.kem.DecapsulationKey.from_seed A b ⦃ r => P r ⦄ →
+      high.kem.DecapsulationKey.from_hpke_seed A b ⦃ r => P r ⦄ →
       high.hpke.PrivateKey.from_bytes kem b ⦃ r => ∃ x, P x ∧ r = match x with
         | .Ok k => .Ok ⟨sk k, ⟨kem, pk k.public⟩⟩
         | .Err e => .Err e ⦄) ∧
-    (high.kem.DecapsulationKey.from_seed A b ⦃ _ => False ⦄div →
+    (high.kem.DecapsulationKey.from_hpke_seed A b ⦃ _ => False ⦄div →
       high.hpke.PrivateKey.from_bytes kem b ⦃ _ => False ⦄div) := by
   constructor
   · intro P load
@@ -1087,7 +1087,7 @@ theorem load_pq_result (he : ∃ e, low.entry.Entry.new_secret = ok e)
 theorem load_pq (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : table kem.kind = pq A sk pk)
     {P : core.result.Result (high.kem.DecapsulationKey S Dk Ek Ct Ss Seed) error.Error → Prop}
-    (load : high.kem.DecapsulationKey.from_seed A b ⦃ r => P r ⦄) :
+    (load : high.kem.DecapsulationKey.from_hpke_seed A b ⦃ r => P r ⦄) :
     high.hpke.PrivateKey.from_bytes kem b ⦃ r => ∃ x, P x ∧ r = match x with
       | .Ok k => .Ok ⟨sk k, ⟨kem, pk k.public⟩⟩
       | .Err e => .Err e ⦄ :=
@@ -1095,7 +1095,7 @@ theorem load_pq (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 theorem load_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : table kem.kind = pq A sk pk)
-    (hd : high.kem.DecapsulationKey.from_seed A b ⦃ _ => False ⦄div) :
+    (hd : high.kem.DecapsulationKey.from_hpke_seed A b ⦃ _ => False ⦄div) :
     high.hpke.PrivateKey.from_bytes kem b ⦃ _ => False ⦄div :=
   (load_pq_result (b := b) he ht).2 hd
 
@@ -1135,7 +1135,7 @@ private theorem derive_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (h
     (ht : table kem.kind = pq A sk pk) (hl : kem.private_len.val ≤ 66)
     (hd : ∀ seed : Slice U8, seed.length = kem.private_len.val →
       bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) seed.length) seed.length →
-      high.kem.DecapsulationKey.from_seed A seed ⦃ _ => False ⦄div) :
+      high.kem.DecapsulationKey.from_hpke_seed A seed ⦃ _ => False ⦄div) :
     high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div := by
   obtain ⟨_, he⟩ := he
   let out := (Array.repeat kem.private_len 0#u8).to_slice

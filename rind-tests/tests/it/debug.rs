@@ -118,11 +118,7 @@ fn kem() {
     check::<MlKem768>();
     check::<MlKem1024>();
     check::<XWing>();
-    assert_redacted(|byte| {
-        DecapsulationKey::<MlKem768>::from_seed(&[byte; 64])
-            .unwrap()
-            .to_bytes()
-    });
+    assert_redacted(|byte| DecapsulationKey::<MlKem768>::from_seed(&[byte; 64]).to_bytes());
 }
 
 #[test]
@@ -181,7 +177,7 @@ fn signature() {
     });
 
     let seed: [u8; 32] = core::array::from_fn(|i| i as u8 + 0x80);
-    let pair = ed25519::KeyPair::from_seed(&seed).unwrap();
+    let pair = ed25519::KeyPair::from_seed(&seed);
     assert_hides(&pair, &seed);
     // The scalar and prefix the seed expands to.
     assert_hides(&pair, digest::digest(&digest::SHA512, &seed).as_ref());

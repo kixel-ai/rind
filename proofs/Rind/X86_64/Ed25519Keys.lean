@@ -56,9 +56,10 @@ private theorem pkcs8_of (h : Runs)
   step with rind.der.decode_curve_spec der _ as ⟨r, _⟩
   rcases r with ⟨seed, pub⟩ | e
   · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
-    step with high_seed_from_bytes_of h P hfs seed as ⟨r, hr⟩
-    split_ifs at hr
-    · obtain ⟨k, rfl, hk⟩ := hr
+    unfold core.array.TryFromSharedArraySlice.try_from
+    split
+    · simp only [bind_ok, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
+      step with high_seed_of h P hfs _ as ⟨k, hk⟩
       obtain ⟨kp, hkp⟩ : ∃ kp, high.signature.ed25519.KeyPair.new k = ok kp := by
         have hp := key_pair_new_spec h k (hc k _ hk)
         cases he : high.signature.ed25519.KeyPair.new k with
@@ -72,7 +73,9 @@ private theorem pkcs8_of (h : Runs)
         simp only [high.ed25519.Ed25519VerifyingKey.as_bytes, mid.ed25519.VerifyingKey.as_bytes, bind_ok, lift]
         step with public_bytes_ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) rfl rfl pk _ as ⟨b, _⟩
         cases b <;> simp [hkp, error.Error.Insts.CoreConvertFromKeyFormatError.from]
-    · subst r; simp
+    · simp [core.result.Result.map_err,
+        high.ed25519.Ed25519SigningKey.from_pkcs8_der.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · simp [resultOfDer]
 
 theorem ed25519_pkcs8_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (der : Slice U8) :

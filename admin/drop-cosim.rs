@@ -279,7 +279,6 @@ entries! {
     drop_rsa_decrypting_key: rind::rsa::DecryptingKey;
     drop_rsa_key_pair: rind::rsa::KeyPair;
     drop_rsa_plaintext: rind::rsa::Plaintext;
-    drop_kem_message: rind::kem::Message;
     drop_ml_dsa_seed: rind::ml_dsa::Seed;
     drop_boxed_rsa_key_pair: rind::Boxed<rind::rsa::KeyPair>;
     drop_kem_seed_512: rind::kem::Seed<rind::kem::MlKem512>;
@@ -462,7 +461,7 @@ fn signatures(r: &mut Runner) {
     entry::drop_ed25519(
         r,
         "seed",
-        rind::ed25519::KeyPair::from_seed(ed25519.to_seed().as_ref()).unwrap(),
+        rind::ed25519::KeyPair::from_seed(ed25519.to_seed().as_bytes()),
     );
     entry::drop_ed25519(r, "pkcs8", ed25519);
     entry::drop_rsa_key_pair(r, "-", rsa());
@@ -551,7 +550,7 @@ fn kem(r: &mut Runner) {
             entry::$dk(
                 r,
                 "seed",
-                DecapsulationKey::<$set>::from_seed(seed.as_ref()).unwrap(),
+                DecapsulationKey::<$set>::from_seed(seed.as_bytes()),
             );
             entry::$seed(r, "-", seed);
             entry::$dk(r, "generated", key);
@@ -612,7 +611,6 @@ fn kem(r: &mut Runner) {
         drop_kem_decapsulation_key_1024,
         drop_kem_decapsulation_key_bytes_1024
     );
-    entry::drop_kem_message(r, "-", Message::from_random_bytes(&mut [0x5a; 32]));
 }
 
 fn hpke(r: &mut Runner) {

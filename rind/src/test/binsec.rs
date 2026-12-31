@@ -436,7 +436,7 @@ fn ct_binsec_ed25519() {
     use crate::ed25519::*;
 
     checked(|| {
-        let key = KeyPair::from_seed(&[1; 32]).unwrap();
+        let key = KeyPair::from_seed(&[1; 32]);
         let signature = key.sign(&secret::<40>(2));
         black_box(signature.as_ref());
     });
@@ -587,7 +587,7 @@ fn mldsa<P: crate::ml_dsa::ParameterSet>() {
     use crate::ml_dsa::*;
 
     checked(|| {
-        let key = KeyPair::<P>::from_seed(&secret::<32>(1)).unwrap();
+        let key = KeyPair::<P>::from_seed(&secret::<32>(1));
         black_box(key.sign(Context::EMPTY, &[2; 40]).is_ok());
     });
 }

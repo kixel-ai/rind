@@ -56,8 +56,8 @@ slow=(
     high::kem::tests::cctv_modulus
     high::kem::tests::hpke_pq_kem_vectors
     high::kem::tests::wycheproof_decaps
+    high::kem::tests::wycheproof_encaps
     unit::high::kem::wycheproof_semi_expanded_decaps
-    unit::high::kem::wycheproof_encaps
     unit::high::kem::wycheproof_keygen
     unit::high::oaep::every_failure_is_the_same
     high::oaep::tests::round_trip

@@ -40,7 +40,7 @@ def leaves : List String :=
    "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20", "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
    "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "gcm_key_aes_128_gcm", "gcm_key_aes_192_gcm", "gcm_key_aes_256_gcm", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
-   "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
+   "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024",
    "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
    "pbkdf2_secret", "private", "rsa_plaintext", "sec1", "secret"]

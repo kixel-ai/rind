@@ -91,7 +91,10 @@ fuzz_target!(|data: &[u8]| {
         40 => ecdh_spki(&P384.ecdh, input),
         41 => ecdh_spki(&P521.ecdh, input),
         42 => agree_ed25519(
-            ed25519::KeyPair::from_seed(input),
+            match input.try_into() {
+                Ok(seed) => Ok(ed25519::KeyPair::from_seed(seed)),
+                Err(_) => Err(rind::Error::WrongLength),
+            },
             theirs::Ed25519KeyPair::from_seed_unchecked(input),
             Expect::Agree,
         ),
@@ -852,8 +855,14 @@ fn ed25519_seed(input: &[u8]) {
     let Some((seed, public)) = split(input) else {
         return;
     };
-    let ours = ed25519::KeyPair::from_seed_and_public_key(seed, public);
-    let theirs = theirs::Ed25519KeyPair::from_seed_and_public_key(seed, public);
+    let Ok(seed) = seed.try_into() else {
+        return;
+    };
+    let Ok(public) = rind::ed25519::PublicKey::new(public) else {
+        return;
+    };
+    let ours = ed25519::KeyPair::from_seed_and_public_key(seed, &public);
+    let theirs = theirs::Ed25519KeyPair::from_seed_and_public_key(seed, public.as_ref());
     agree_ed25519(ours, theirs, Expect::Agree);
 }
 
@@ -903,8 +912,12 @@ fn agree_ed25519(
     let again = ed25519::KeyPair::from_pkcs8(pkcs8v1.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), public.as_ref());
     let seed = ours.to_seed();
-    ed25519::KeyPair::from_seed_and_public_key(seed.as_ref(), public.as_ref()).unwrap();
-    let again = ed25519::KeyPair::from_seed(seed.as_ref()).unwrap();
+    ed25519::KeyPair::from_seed_and_public_key(
+        seed.as_bytes(),
+        &ed25519::PublicKey::new(public.as_ref()).unwrap(),
+    )
+    .unwrap();
+    let again = ed25519::KeyPair::from_seed(seed.as_bytes());
     assert_eq!(again.public_key().as_ref(), public.as_ref());
     ed25519_public(public.as_ref());
     ed25519_spki(ours.public_key().to_spki().as_ref());
@@ -1152,7 +1165,10 @@ fn ml_dsa_pkcs8<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
 }
 
 fn ml_dsa_seed<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
-    let ours = ml_dsa::KeyPair::<P>::from_seed(input);
+    let Ok(seed) = input.try_into() else {
+        return;
+    };
+    let ours = Ok(ml_dsa::KeyPair::<P>::from_seed(seed));
     let theirs = theirs::PqdsaKeyPair::from_seed(set.theirs, input);
     agree(&ours, &theirs, Expect::Agree);
     agree_ml_dsa(set, ours, theirs.ok());
@@ -1179,7 +1195,7 @@ fn agree_ml_dsa<P: ParameterSet>(
     let theirs = theirs::PqdsaKeyPair::from_pkcs8(set.theirs, pkcs8.as_ref()).unwrap();
     assert_eq!(theirs.public_key().as_ref(), public.as_ref());
     if let Some(seed) = ours.to_seed() {
-        let again = ml_dsa::KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
+        let again = ml_dsa::KeyPair::<P>::from_seed(seed.as_bytes());
         assert_eq!(again.public_key().as_ref(), public.as_ref());
     }
 
@@ -1225,7 +1241,7 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     let (context, message) = rest.split_at(usize::from(u16::from_le_bytes(*len)).min(rest.len()));
     let independent = set.independent;
 
-    let ours = ml_dsa::KeyPair::<P>::from_seed(seed).unwrap();
+    let ours = ml_dsa::KeyPair::<P>::from_seed(seed);
     let public = ours.public_key();
     let signature = Context::new(context).map_or_else(Err, |context| ours.sign(context, message));
     let theirs = independent.sign_with_seed(seed, context, message);

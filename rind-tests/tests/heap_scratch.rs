@@ -316,13 +316,13 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     });
     let seeds = [[1u8; 32], [2u8; 32]];
     assert_independent("ML-DSA seed load", seeds, |seed| {
-        MlDsaKeyPair::<P>::from_seed(seed).unwrap()
+        MlDsaKeyPair::<P>::from_seed(seed)
     });
     // A key pair's expansion is as good as its key, so its drop wipes it.
     assert_independent("ML-DSA key pair drop", seeds, |seed| {
-        drop(MlDsaKeyPair::<P>::from_seed(seed).unwrap())
+        drop(MlDsaKeyPair::<P>::from_seed(seed))
     });
-    let keys = seeds.map(|seed| MlDsaKeyPair::<P>::from_seed(&seed).unwrap());
+    let keys = seeds.map(|seed| MlDsaKeyPair::<P>::from_seed(&seed));
     assert_independent("ML-DSA export", keys.each_ref(), |key| key.to_pkcs8());
     // Signing is hedged, so even under one key its randomness varies: every
     // block it frees must be wiped.

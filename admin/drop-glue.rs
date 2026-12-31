@@ -71,7 +71,6 @@ glue!(drop_gcm_key_aes_256_gcm, SIZE_GCM_KEY_AES_256_GCM, rind::aead::gcm::Key<r
 glue!(drop_quic_header_protection_key_aes_128_gcm, SIZE_QUIC_HEADER_PROTECTION_KEY_AES_128_GCM, rind::aead::quic::HeaderProtectionKey<rind::aead::Aes128Gcm>);
 glue!(drop_quic_header_protection_key_aes_256_gcm, SIZE_QUIC_HEADER_PROTECTION_KEY_AES_256_GCM, rind::aead::quic::HeaderProtectionKey<rind::aead::Aes256Gcm>);
 glue!(drop_quic_header_protection_key_chacha20_poly1305, SIZE_QUIC_HEADER_PROTECTION_KEY_CHACHA20_POLY1305, rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>);
-glue!(drop_kem_message, SIZE_KEM_MESSAGE, rind::kem::Message);
 glue!(drop_kem_seed_1024, SIZE_KEM_SEED_1024, rind::kem::Seed<rind::kem::MlKem1024>);
 glue!(drop_kem_seed_512, SIZE_KEM_SEED_512, rind::kem::Seed<rind::kem::MlKem512>);
 glue!(drop_kem_seed_768, SIZE_KEM_SEED_768, rind::kem::Seed<rind::kem::MlKem768>);

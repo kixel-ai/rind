@@ -87,7 +87,7 @@ pub fn all() -> Vec<Case> {
         run(
             config,
             &secrets(32),
-            |seed| ed25519::KeyPair::from_seed(seed).unwrap(),
+            |seed| ed25519::KeyPair::from_seed(seed.as_slice().try_into().unwrap()),
             |key| key.sign(MESSAGE),
         )
     }));
@@ -130,7 +130,7 @@ pub fn all() -> Vec<Case> {
     cases.push(case("ml-kem-768/decapsulate-z", |config| {
         let d = random::<32>();
         let key = |z: &Vec<u8>| {
-            kem::DecapsulationKey::<MlKem768>::from_seed(&[&d[..], z].concat()).unwrap()
+            kem::DecapsulationKey::<MlKem768>::from_seed(&[&d[..], z].concat().try_into().unwrap())
         };
         let public = key(&vec![0; 32]).public_key().clone();
         let (valid, secret) = public.encapsulate().unwrap();

@@ -222,7 +222,7 @@ agreement keys refuse.
 | `encapsulation_key()?`, then `EncapsulationKey::key_bytes()?` | `public_key()`, a borrowed `EncapsulationKey` built once at load, and its bytes through `AsRef<[u8]>` |
 | `EncapsulationKey::new(&ML_KEM_768, bytes)`, `encapsulate()` | `EncapsulationKey::<MlKem768>::new(bytes)`, `encapsulate()` |
 | `decapsulate(Ciphertext::from(bytes))` | `decapsulate(&Ciphertext::<MlKem768>::new(bytes)?)`, where `new` checks the length and `decapsulate` cannot fail |
-| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | `DecapsulationKey::<MlKem768>::new(bytes)`, `to_bytes()`, FIPS 203's expanded form; or the 64-byte seed, `from_seed(seed)` and `to_seed()`, which aws-lc-rs lacks |
+| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | `DecapsulationKey::<MlKem768>::new(bytes)`, `to_bytes()`, FIPS 203's expanded form; or the 64-byte seed, `from_seed(&seed)` and `to_seed()`, which aws-lc-rs lacks. Use `seed.as_bytes()` to reload an exported seed |
 | `algorithm()`, `Algorithm::id()`, `AlgorithmId`, `AlgorithmIdentifier` | none |
 
 ring has no `kem`.
@@ -313,8 +313,8 @@ stripped.
 |---|---|
 | `Ed25519KeyPair`, `ED25519`, `EdDSAParameters` | `ed25519::KeyPair`; `ed25519::PublicKey::new` takes no algorithm |
 | `Ed25519KeyPair::from_pkcs8_maybe_unchecked` | `from_pkcs8`, which takes v1 and v2 |
-| `Ed25519KeyPair::from_seed_unchecked` | `from_seed`, or `from_seed_and_public_key`, which checks the public key |
-| `Ed25519KeyPair::seed()?.as_be_bytes()` (not in ring) | `to_seed()`, an `ed25519::Seed` wiped on drop |
+| `Ed25519KeyPair::from_seed_unchecked` | `from_seed(&seed)` takes a 32-byte array and returns the key directly. `from_seed_and_public_key(&seed, &public)` checks an `ed25519::PublicKey` |
+| `Ed25519KeyPair::seed()?.as_be_bytes()` (not in ring) | `to_seed()`, an `ed25519::Seed` wiped on drop. Borrow the array with `as_bytes()` |
 | `Ed25519KeyPair::sign(m)`, `try_sign(m)` | `sign(m)`, an `ed25519::Signature` |
 | `verify_digest` for Ed25519 | none |
 | `ED25519_PUBLIC_KEY_LEN` | none: always 32 |
@@ -333,7 +333,7 @@ one set fails to compile where another's is expected.
 | aws-lc-rs | rind |
 |---|---|
 | `PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)` | `ml_dsa::KeyPair::<MlDsa65>::generate()` |
-| `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(seed)`, `from_pkcs8(der)`, which takes the seed, expanded, and both forms |
+| `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(&seed)` takes a 32-byte array and returns the key directly. `from_pkcs8(der)` takes the seed, expanded, and both forms |
 | `PqdsaKeyPair::to_pkcs8v1()`, `to_pkcs8()` | `to_pkcs8()`, the seed form, or the expanded form for a key loaded without its seed, where aws-lc-rs fails |
 | `PqdsaKeyPair::sign(m, &mut sig)` | `sign(ml_dsa::Context::EMPTY, m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
 | `PqdsaKeyPair::from_raw_private_key`, `private_key().as_raw_bytes()` | none: load the expanded key as PKCS#8 |

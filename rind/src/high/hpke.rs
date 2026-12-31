@@ -484,7 +484,7 @@ fn derive<A: PostQuantum>(kem: &'static Kem, ikm: &[u8]) -> Result<(Decap, Encap
 }
 
 fn from_seed<A: PostQuantum>(seed: &[u8]) -> Result<(Decap, Encap), Error> {
-    Ok(pair::<A>(kem::DecapsulationKey::from_seed(seed)?))
+    Ok(pair::<A>(kem::DecapsulationKey::from_hpke_seed(seed)?))
 }
 
 fn parse<A: PostQuantum>(bytes: &[u8]) -> Result<Encap, Error> {
@@ -1697,8 +1697,8 @@ mod tests {
             key: &kem::EncapsulationKey<A>,
             m: &[u8],
         ) -> Result<(EncapsulatedKey, SharedSecret), Error> {
-            let mut m: [u8; 32] = m.try_into().map_err(|_| Error::WrongLength)?;
-            let (ciphertext, secret) = kem::Message::from_random_bytes(&mut m).encapsulate(key);
+            let m = m.try_into().map_err(|_| Error::WrongLength)?;
+            let (ciphertext, secret) = key.encapsulate_message(m);
             Ok((
                 EncapsulatedKey::new(kem, Enc::new(ciphertext.as_ref())),
                 SharedSecret::kem(kem, secret.as_ref()),

@@ -134,9 +134,9 @@ private theorem compose {α β : Type} {x : Result α} {k : α → Result β}
 private theorem seed_total
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (p : Params) (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
-      ∃ r, KeyPair.from_seed P ξ = ok r) (ξ : Slice U8)
+      ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r) (ξ : Slice U8)
     (ht : ξ.val.length = 32 → ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk)) :
-    ∃ r, KeyPair.from_seed P ξ = ok r := by
+    ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r := by
   by_cases hl : ξ.length = 32
   · obtain ⟨b, pk, sk, hg⟩ := ht hl
     exact hgen ξ b pk sk hg
@@ -185,10 +185,10 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
     (p : Params) (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid)
     (hM : mid.mldsa.secret_key_len P.midmldsaOperationsInst.ParamsInst = ok m)
     (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
-      ∃ r, KeyPair.from_seed P ξ = ok r)
+      ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r)
     (hexp : ∀ (sk : Slice U8) b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat →
       ∃ r, mid.mldsa.KeyPair.from_secret_key P.midmldsaOperationsInst sk = ok r)
-    (hseed : ∀ ξ : Slice U8, KeyPair.from_seed P ξ ⦃ r =>
+    (hseed : ∀ ξ : Slice U8, KeyPair.from_pkcs8_seed P ξ ⦃ r =>
       (ξ.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) ∧
         Expanded P kp (bv ξ.val) pk sk (Holds p b sk)) ∧
       (ξ.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div)

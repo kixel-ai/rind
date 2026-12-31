@@ -826,8 +826,8 @@ structure KeyAs (Xb : ℕ → ℕ) (key : DecapsulationKey)
   seed_held : key.seed.held = 1#u64
   seed_bytes : key.seed.bytes = seed
 
-theorem seed_inst : inst.midmlkemFixedArraySelf_SeedU8Inst =
-    Array.Insts.RindMidMlkemFixedArray 32#usize core.marker.CopyU8 core.fmt.DebugU8 := rfl
+theorem seed_inst : inst.seed_from_slice () =
+    (Array.Insts.RindMidMlkemFixedArray 32#usize core.marker.CopyU8 core.fmt.DebugU8).from_slice := rfl
 
 theorem from_parts_spec (Xb : ℕ → ℕ) (pair : mid.xwing.DecapKey × mid.xwing.EncapKey) (seed : Std.Array U8 32#usize)
     (hk : Expands Xb DkHolds pair.1 pair.2 (arr seed)) (hek : EncapsAs EkHolds pair.2 (publicKey Xb (arr seed))) :
@@ -872,17 +872,18 @@ theorem generate_api_div (h : Runs) (h3 : RunsSha3)
   exact WP.dspec_bind (show inst.generate () ⦃ _ => False ⦄div from generate_div h h3 u out hout hfill hdiv)
     fun _ h => h.elim
 
-/-- `DecapsulationKey::from_seed` accepts every 32-byte seed and holds its
+/-- The HPKE loader accepts every 32-byte seed and holds its
 expansion and cached public key. -/
 theorem from_seed_api (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
     (hp : PublicHolds DkHolds EkHolds) (input : Slice U8)
     (hkg : ∀ (seed : Std.Array U8 32#usize), seed.val = input.val →
       ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (arr seed)) 0 64 → KeygenHolds DkHolds s) :
-    high.kem.DecapsulationKey.from_seed inst input ⦃ res =>
+    high.kem.DecapsulationKey.from_hpke_seed inst input ⦃ res =>
       if input.length = 32 then ∃ key seed, res = .Ok key ∧ seed.val = input.val ∧
         KeyAs DkHolds EkHolds (cpuX25519Base o) key seed
       else res = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.kem.DecapsulationKey.from_seed
+  unfold high.kem.DecapsulationKey.from_hpke_seed high.kem.DecapsulationKey.from_seed
+  simp -proj only [Std.bind_assoc]
   by_cases hl : input.length = 32
   · rw [seed_inst, mid.mlkem.array_from_slice]
     simp -proj only [UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, ite_true, bind_ok]
@@ -901,8 +902,9 @@ theorem from_seed_api_div (h : Runs) (h3 : RunsSha3) (input : Slice U8) (hl : in
     (hdiv : ∀ (seed : Std.Array U8 32#usize), seed.val = input.val →
       ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (arr seed)) 0 64 →
         mid.mlkem.DecapKey.keygen_internal operations s ⦃ _ => False ⦄div) :
-    high.kem.DecapsulationKey.from_seed inst input ⦃ _ => False ⦄div := by
-  unfold high.kem.DecapsulationKey.from_seed
+    high.kem.DecapsulationKey.from_hpke_seed inst input ⦃ _ => False ⦄div := by
+  unfold high.kem.DecapsulationKey.from_hpke_seed high.kem.DecapsulationKey.from_seed
+  simp -proj only [Std.bind_assoc]
   rw [seed_inst, mid.mlkem.array_from_slice]
   simp -proj only [UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, bind_ok]
   let seed := Std.Array.make 32#usize input.val hl
@@ -916,10 +918,8 @@ theorem to_seed_api (h : Runs) (held : low.entry.Entry.assert_secret_held = ok (
     (hk : KeyAs DkHolds EkHolds Xb key seed) :
     high.kem.DecapsulationKey.to_seed inst key = ok (some seed) := by
   obtain ⟨e, he⟩ := h.1
-  have hc : inst.midmlkemFixedArraySelf_SeedU8Inst.corecloneCloneInst.clone seed = ok seed :=
-    mid.mlkem.array_clone _ _ _ (fun _ => rfl) seed
   unfold high.kem.DecapsulationKey.to_seed
-  rw [hk.seed_held, hk.seed_bytes, ite_eq_right (by decide), he, bind_ok, held, bind_ok, hc, bind_ok]
+  rw [hk.seed_held, hk.seed_bytes, ite_eq_right (by decide), he, bind_ok, held, bind_ok]
 
 /-- The public-key accessor returns the cached key's draft bytes. -/
 theorem public_key_api (Xb : ℕ → ℕ)

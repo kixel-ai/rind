@@ -217,9 +217,13 @@ impl<P: ParameterSet> KeyPair<P> {
     }
 
     /// Expands a 32-byte seed, FIPS 204's `xi`, into its key pair.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
-        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
-        Ok(Self::from_parts(mldsa::KeyPair::from_seed(seed)))
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        Self::from_parts(mldsa::KeyPair::from_seed(seed))
+    }
+
+    fn from_pkcs8_seed(bytes: &[u8]) -> Result<Self, Error> {
+        let seed = bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self::from_seed(seed))
     }
 
     /// Returns the private key's 32-byte seed, which [`Self::from_seed`]
@@ -248,12 +252,12 @@ impl<P: ParameterSet> KeyPair<P> {
         let _entry = low::Entry::new_secret();
         let (private_key, public_key) = decode_pkcs8(der, P::ALGORITHM.oid)?;
         let key = match private_key {
-            pkix::MlDsaPrivateKey::Seed(seed) => Self::from_seed(seed.as_octets())?,
+            pkix::MlDsaPrivateKey::Seed(seed) => Self::from_pkcs8_seed(seed.as_octets())?,
             pkix::MlDsaPrivateKey::ExpandedKey(key) => {
                 Self::from_parts(mldsa::KeyPair::from_secret_key(key.as_octets())?)
             }
             pkix::MlDsaPrivateKey::Both(both) => {
-                let key = Self::from_seed(both.seed.as_octets())?;
+                let key = Self::from_pkcs8_seed(both.seed.as_octets())?;
                 let expanded = key.pair.secret_key().as_ref();
                 if !low::ct::into_public(low::ct_equal(expanded, both.expandedKey.as_octets())) {
                     return Err(KeyFormatError::MismatchedMlDsaSeed.into());
@@ -490,6 +494,13 @@ pub struct Seed([u8; mldsa::SEED_LEN]);
 
 impl AsRef<[u8]> for Seed {
     fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Seed {
+    /// Returns the seed's fixed-size bytes.
+    pub fn as_bytes(&self) -> &[u8; mldsa::SEED_LEN] {
         &self.0
     }
 }

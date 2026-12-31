@@ -314,7 +314,7 @@ pub(crate) fn ct_qemu_ecdsa() {
 pub(crate) fn ct_qemu_ed25519() {
     let s = bytes::<600>();
     traced(|| {
-        let key = crate::ed25519::KeyPair::from_seed(&s[..32]).unwrap();
+        let key = crate::ed25519::KeyPair::from_seed(&start(&s));
         black_box(key.sign(&s[..40]).as_ref());
     });
 }
@@ -660,7 +660,7 @@ pub(crate) fn ct_qemu_ed25519_keys() {
 
     let s = bytes::<600>();
     traced(|| {
-        let key = KeyPair::from_seed(&s[..32]).unwrap();
+        let key = KeyPair::from_seed(&start(&s));
         black_box(key.to_seed());
         let (v2, v1) = (key.to_pkcs8(), key.to_pkcs8v1());
         black_box(KeyPair::from_pkcs8(v2.as_ref()).unwrap());

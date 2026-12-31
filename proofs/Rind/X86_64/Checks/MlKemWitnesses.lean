@@ -104,7 +104,6 @@ open rind.x86_64
 #check_witness rind.x86_64.MlKemApi.new_fips using rind.x86_64.witness.kem.newKey
 #check_witness rind.x86_64.MlKemApi.encapsulation_key_new_fips using rind.x86_64.witness.kem.newPublic
 #check_witness rind.x86_64.MlKemApi.encapsulate_fips using rind.x86_64.witness.kem.encapsulate
-#check_witness rind.x86_64.MlKemApi.message_encapsulate_fips using rind.x86_64.witness.kem.message
 #check_witness rind.x86_64.mlkem_ciphertext_new_panic_free using rind.x86_64.witness.kem.ciphertextNew
 #check_witness rind.x86_64.mlkem_encapsulation_key_new_panic_free using rind.x86_64.witness.kem.newPublic
 #check_witness rind.x86_64.mlkem_decapsulation_key_new_panic_free using rind.x86_64.witness.kem.newKey

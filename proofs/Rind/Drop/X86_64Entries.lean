@@ -42,7 +42,7 @@ def entries : List Entry :=
     "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20",
     "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
     "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
-    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
+    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024",
     "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
     "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
     "private", "sec1", "secret",

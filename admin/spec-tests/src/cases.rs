@@ -2533,7 +2533,7 @@ fn ed25519_random(run: &mut Run) {
     for _ in 0..run.random {
         let seed = run.rng.bytes(32);
         let m = run.rng.message(500);
-        let key = rind::ed25519::KeyPair::from_seed(&seed).unwrap();
+        let key = rind::ed25519::KeyPair::from_seed(seed.as_slice().try_into().unwrap());
         let public = hex(key.public_key().as_ref());
         let sig = key.sign(&m);
         run.check(Rind, "random", &["ed25519-public", &hex(&seed)], &public);
@@ -3246,7 +3246,7 @@ fn xwing_vector(run: &mut Run, label: &str, t: &Value, [sk, pk, eseed, ct, ss]: 
 fn xwing_random(run: &mut Run) {
     use rind::kem::{Ciphertext, DecapsulationKey, EncapsulationKey, XWing};
     let seed = run.rng.bytes(32);
-    let key = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
+    let key = DecapsulationKey::<XWing>::from_seed(seed.as_slice().try_into().unwrap());
     let pk = hex(key.public_key().as_ref());
     let sk = hex(&seed);
     run.check(Rind, "random", &["xwing-keygen", &sk], &pk);
@@ -3520,7 +3520,7 @@ fn mldsa<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, part: usize, p
 
 fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str) {
     let seed = run.rng.bytes(32);
-    let key = rind::ml_dsa::KeyPair::<P>::from_seed(&seed).unwrap();
+    let key = rind::ml_dsa::KeyPair::<P>::from_seed(seed.as_slice().try_into().unwrap());
     let pk = hex(key.public_key().as_ref());
     let got = run.ask(Rind, &["mldsa-keygen", set, &hex(&seed)]);
     let spec_pk = got.split_once(' ').map_or(got.as_str(), |(pk, _)| pk);

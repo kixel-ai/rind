@@ -81,6 +81,13 @@ impl AsRef<[u8]> for Seed {
     }
 }
 
+impl Seed {
+    /// Returns the seed's fixed-size bytes.
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
 impl fmt::Debug for Seed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Seed").finish_non_exhaustive()
@@ -119,16 +126,26 @@ impl KeyPair {
     ///
     /// Prefer [`Self::from_seed_and_public_key`] when the public key is at
     /// hand, which checks it.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
-        Ok(Self::new(Ed25519SigningKey::from_bytes(seed)?))
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        Self::new(Ed25519SigningKey::from_seed(seed))
     }
 
     /// Loads a 32-byte seed, refused unless `public_key` is its public key.
     ///
-    /// This suits a JWK's `d` and `x`.
-    pub fn from_seed_and_public_key(seed: &[u8], public_key: &[u8]) -> Result<Self, Error> {
-        let pair = Self::new(Ed25519SigningKey::from_bytes(seed)?);
-        match pair.public.as_ref() == public_key {
+    /// This suits a JWK's `d` and `x`. Swapping them is a type error.
+    ///
+    /// ```compile_fail
+    /// use rind::ed25519::KeyPair;
+    /// let seed = &[7; 32];
+    /// let key = KeyPair::from_seed(seed);
+    /// KeyPair::from_seed_and_public_key(key.public_key(), seed).unwrap();
+    /// ```
+    pub fn from_seed_and_public_key(
+        seed: &[u8; 32],
+        public_key: &PublicKey,
+    ) -> Result<Self, Error> {
+        let pair = Self::from_seed(seed);
+        match pair.public.as_ref() == public_key.as_ref() {
             true => Ok(pair),
             false => Err(KeyFormatError::MismatchedPublicKey.into()),
         }

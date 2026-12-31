@@ -101,10 +101,7 @@ macro_rules! ml_dsa {
                         .unwrap()
                         .verifying_key()
                         .as_bytes(),
-                    KeyPair::<$rind>::from_seed(&seed)
-                        .unwrap()
-                        .public_key()
-                        .as_ref()
+                    KeyPair::<$rind>::from_seed(&seed).public_key().as_ref()
                 );
                 dit()
             }
