@@ -1105,7 +1105,7 @@ def check_chacha_abi_docs(root=ROOT):
         rules = {
             rule
             for path in (root / "proofs/Rind" / target / "Abi").glob("*.lean")
-            for rule in re.findall(r"^axiom (\S+)", path.read_text(), re.M)
+            for rule in axiom_names(path, strip(path.read_text(), elab=True))
         }
         for module in ("chacha20", "chacha20poly1305"):
             path = root / "rind/src/low" / arch / f"{module}.rs"
@@ -1121,7 +1121,7 @@ def check_chacha_abi_docs(root=ROOT):
 def check_der_external(root=ROOT):
     """Fail if Rind.Der.FunsExternal declares anything but its shims, or a shim cannot be signed."""
     path = root / "proofs/Rind/Der/FunsExternal.lean"
-    named = {f"rind.der.{name}" for name in re.findall(r"^(?:axiom|def|opaque)\s+([\w.]+)", path.read_text(), re.M)}
+    named = set(declarations(path))
     if named != set(DER_SHIMS):
         sys.exit(f"error: {path.relative_to(root)} declares {sorted(named)}, not {sorted(DER_SHIMS)}")
     for name in DER_SHIMS:
@@ -1254,6 +1254,8 @@ def check_translation_boundaries():
     def one_edit(*args):
         if args[0] == "diff":
             return {"rind/src/low/x86_64/aes_gcm.rs"}
+        if args[0] == "ls-files" and "--others" in args and "--cached" not in args:
+            return set()
         return selector["paths"](*args)
 
     # Simulate one edit against identical copies, regardless of what is in

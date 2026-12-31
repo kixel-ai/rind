@@ -798,11 +798,13 @@ class SignatureTests(unittest.TestCase):
         root = scratch(self)
         der_file = root / "proofs/Rind/Der/FunsExternal.lean"
         der_file.parent.mkdir(parents=True)
-        body = "".join(f"def {name.removeprefix('rind.der.')} := 0\n" for name in DER_SHIMS)
-        der_file.write_text(body)
+        body = "namespace rind.der\n" + "".join(f"def {name.removeprefix('rind.der.')} := 0\n" for name in DER_SHIMS)
+        der_file.write_text(body + "/- axiom commented_out : False -/\n")
         LEDGER["check_der_external"](root)
+        # The last leaves out a shim.
         for bad in (body + "def high.asn1.der.read_length := 0\n", body + "opaque high.asn1.der.read_length : Unit\n",
-                    body.split("\n", 1)[1]):
+                    body + "  @[simp] private theorem read_length : True := trivial\n",
+                    body.rstrip("\n").rpartition("\n")[0] + "\n"):
             der_file.write_text(bad)
             with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, "FunsExternal.lean declares"):
                 LEDGER["check_der_external"](root)
