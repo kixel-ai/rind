@@ -181,10 +181,10 @@ pub(crate) fn force_vg_contracts() {
 const CRYPTO_EXT: u8 = 1 << 1;
 const SHA3: u8 = 1 << 2;
 const DIT: u8 = 1 << 3;
-/// `sb`, on Apple's cores alone, the only ones asked to run it (`dit::write`).
+/// `sb`, on cores where the DIT speculation barrier is required (`dit::write`).
 const SB: u8 = 1 << 4;
 const SVE2: u8 = 1 << 5;
-const APPLE_CORE: u8 = 1;
+const DIT_BARRIER: u8 = 1;
 const DETECTED: u8 = 1 << 7;
 
 /// Those the target enables at compile time, which every CPU that runs the
@@ -258,14 +258,13 @@ fn detect() -> u8 {
     let sha3 = test_toggle("sha3", detected!("sha3"));
     let sve2 = test_toggle("sve2", detected!("sve2"));
     let dit = test_toggle("dit", detected!("dit"));
-    let apple = apple_core();
-    let sb = dit && test_toggle("sb", detected!("sb")) && apple;
-    (if apple { APPLE_CORE } else { 0 })
+    let implementer = read_midr_implementer();
+    let dit_flags = pack_dit_flags(implementer, dit, test_toggle("sb", detected!("sb")));
+    dit_flags
         | (if crypto_ext { CRYPTO_EXT } else { 0 })
         | (if sha3 { SHA3 } else { 0 })
         | (if sve2 { SVE2 } else { 0 })
         | (if dit { DIT } else { 0 })
-        | (if sb { SB } else { 0 })
 }
 
 #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
@@ -273,28 +272,46 @@ unsafe extern "C" {
     safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
 }
 
-/// Whether Apple made the CPU, which Linux also runs on.
+/// Reads the CPU implementer when the kernel permits user-space MIDR access.
 #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
-fn apple_core() -> bool {
+fn read_midr_implementer() -> Option<u8> {
     const AT_HWCAP: core::ffi::c_ulong = 16;
     // The kernel answers a read of an ID register from user space.
     const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
-    const APPLE: u64 = 0x61;
     if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
-        return false;
+        return None;
     }
     let midr: u64;
     // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
     unsafe {
         core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
     }
-    midr >> 24 & 0xff == APPLE
+    Some(((midr >> 24) & 0xff) as u8)
 }
 
-/// Whether Apple made the CPU, as far as the target tells.
+/// The target vendor supplies the implementer where Linux and Android cannot.
 #[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
-fn apple_core() -> bool {
-    cfg!(target_vendor = "apple")
+fn read_midr_implementer() -> Option<u8> {
+    cfg!(target_vendor = "apple").then_some(0x61)
+}
+
+/// Whether setting DIT needs a speculation barrier on this target.
+fn needs_dit_barrier(implementer: Option<u8>) -> bool {
+    #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
+    {
+        matches!(implementer, None | Some(0x00) | Some(0x61))
+    }
+    #[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
+    {
+        let _ = implementer;
+        cfg!(target_vendor = "apple")
+    }
+}
+
+/// Packs the DIT barrier flags, keeping `sb` meaningful only when required.
+fn pack_dit_flags(implementer: Option<u8>, dit: bool, sb: bool) -> u8 {
+    let barrier = dit && needs_dit_barrier(implementer);
+    (if barrier { DIT_BARRIER } else { 0 }) | (if barrier && sb { SB } else { 0 })
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
@@ -355,14 +372,14 @@ mod dit {
             // Arm requires no barrier after a PSTATE write, but Apple asks
             // for a speculation barrier after setting DIT, so that nothing
             // after it runs speculatively without DIT. `SB` is set only on
-            // Apple's cores, since `sb` doubles the time of a short AES-GCM
-            // seal on a Neoverse V3.
+            // cores requiring the barrier, since `sb` doubles the time of a
+            // short AES-GCM seal on a Neoverse V3.
             if super::features() & super::SB != 0 {
                 // SAFETY: in this branch, we verified `sb` cpu feature is supported
                 unsafe { speculation_barrier() }
-            } else if super::features() & super::APPLE_CORE != 0 {
-                // SAFETY: Armv8.0 barriers, Apple's choice for Apple cores without `sb`,
-                // including Apple CPUs running Linux or Android.
+            } else if super::features() & super::DIT_BARRIER != 0 {
+                // SAFETY: Armv8.0 barriers, used when `sb` is unavailable, including
+                // Apple CPUs and unidentified Linux or Android CPUs.
                 unsafe { core::arch::asm!("dsb nsh", "isb sy", options(nostack, preserves_flags)) }
             }
         } else {
@@ -409,7 +426,7 @@ mod tests {
             // SAFETY: the CPU has SB.
             unsafe { call!(unsafe dit::speculation_barrier) };
         }
-        call!(apple_core);
+        call!(read_midr_implementer);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
@@ -437,18 +454,37 @@ mod tests {
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
         assert_eq!(
             features() & SB != 0,
-            available!("dit", "sb") && apple_core()
+            available!("dit", "sb") && needs_dit_barrier(read_midr_implementer())
         );
     }
 
-    /// `apple_core` agrees with the implementer the kernel lists for each
-    /// core. An emulator may show the host's list instead, which has none.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
     #[test]
-    fn names_apple_cores() {
+    fn packs_dit_barrier_flags() {
+        for implementer in [None, Some(0x00), Some(0x61), Some(0x41), Some(0x6d)] {
+            for (dit, sb) in [(false, false), (false, true), (true, false), (true, true)] {
+                let flags = pack_dit_flags(implementer, dit, sb);
+                let barrier = needs_dit_barrier(implementer) && dit;
+                assert_eq!(flags & DIT_BARRIER != 0, barrier);
+                assert_eq!(flags & SB != 0, barrier && sb);
+            }
+        }
+    }
+
+    /// The MIDR implementer agrees with the value the kernel lists for each
+    /// core. An emulator may show the host's list instead, which has none.
+    #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
+    #[test]
+    fn midr_matches_cpuinfo() {
         let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        if getauxval(16) & (1 << 11) == 0 {
+            return;
+        }
         for line in cpuinfo.lines().filter(|l| l.starts_with("CPU implementer")) {
-            assert_eq!(apple_core(), line.ends_with("0x61"), "{line}");
+            let value = line
+                .split_once(':')
+                .and_then(|(_, value)| value.trim().strip_prefix("0x"));
+            let expected = value.and_then(|value| u8::from_str_radix(value, 16).ok());
+            assert_eq!(read_midr_implementer(), expected, "{line}");
         }
     }
 
