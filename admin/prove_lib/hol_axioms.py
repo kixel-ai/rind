@@ -19,7 +19,7 @@ MLKEM_NATIVE = UPSTREAM / "mlkem-native/proofs/hol_light"
 PRINTER = ("admin/prove_lib/hol.py", "admin/prove_lib/hol_axioms.py")
 
 
-def check(cache):
+def check(cache, routine="", cached=False):
     """Check the Lean axioms `admin/hol-axioms` generates from the statements of
     the HOL Light theorems `admin/hol-axioms.toml` cites against the committed
     files, on every run.
@@ -31,6 +31,10 @@ def check(cache):
     generated file alone still fails. Each printing program's key goes on its own
     line of `.tmp/prove/keys/hol-axioms`, which the prove workflow's `bytes` job
     reads to save the entries on hosted runners, which have no artifact cache.
+
+    With `routine`, only the axioms about it, from the programs that print what
+    they cite. With `cached`, a program whose statements are not cached fails
+    the run rather than printing them.
     """
     begin = time.monotonic()
     # The generator cites upstream's proof files, and the fork's where its
@@ -41,7 +45,8 @@ def check(cache):
     generated = hol.generated(DIR)
     (generated / "s2n_bignum").symlink_to(tree)
     (generated / "mlkem_native").symlink_to(ROOT / MLKEM_NATIVE)
-    run(["admin/hol-axioms", "program", DIR])
+    scope = ["--routine", routine] if routine else []
+    run(["admin/hol-axioms", "program", DIR, *scope])
     common = shell("hol-light") + "\n" + host.files_hash([fork.FORK, *PRINTER])
     printers = {}
     for source in sorted(DIR.glob("axioms_*.ml")):
@@ -53,28 +58,44 @@ def check(cache):
             inputs += host.files_hash(["admin/import-mlkem-native", MLKEM_NATIVE])
         inputs += host.rooted_hash([DIR / name / f"{name}-inlined.ml"])
         printers[name] = f"hol-axioms-{host.sha256(inputs)}"
+    missing = []
+
+    def make(name):
+        if cached:
+            missing.append(name)
+            raise Failed(f"{name} has no cached statements")
+        print_statements(DIR / name, name)
+
     # Each printer works in its own directory, since each writes
     # `statements.json` to its working directory. A compile peaks near 4 GiB and
     # a run near 2 GiB, so each takes 4 GiB of the run's memory budget: three on
     # a hosted runner's 16 GiB.
     errors = host.together(host.jobs_fitting(4, 0, 4), [
-        lambda name=name, key=key: cache.get(key, DIR / name / "statements", lambda: print_statements(DIR / name, name))
+        lambda name=name, key=key: cache.get(key, DIR / name / "statements", lambda: make(name))
         for name, key in printers.items()], keep_going=True)
     # In the programs' order, so the comparison reads the same file whichever
     # finished first; a key only for a printer that passed, whose entry the
     # workflow saves even when another failed.
     passed = [name for name, error in zip(printers, errors, strict=True) if not error]
-    keys = OUT / "keys/hol-axioms"
-    keys.parent.mkdir(parents=True, exist_ok=True)
-    keys.write_text("".join(f"{printers[name]}\n" for name in passed))
+    if not routine:
+        keys = OUT / "keys/hol-axioms"
+        keys.parent.mkdir(parents=True, exist_ok=True)
+        keys.write_text("".join(f"{printers[name]}\n" for name in passed))
     for error in filter(None, errors):
         say(str(error))
+    if missing:
+        raise Failed("the generated axioms are unchecked, since printing those statements takes tens of minutes: run `just prove-bytes`, "
+                     "which checks everything and caches them on this host, or check the branch on a runner with "
+                     "`gh workflow run prove.yml --ref <branch> -f jobs=bytes`")
     if any(errors):
         raise Failed("a HOL Light statement printer failed")
     statements = DIR / "all-statements.json"
     statements.write_bytes(b"".join(Path(path).read_bytes() for path in [
         *expand(["proofs/hol-light/*/statements.json"]), *(DIR / name / "statements/statements.json" for name in passed)]))
     printed = time.monotonic()
+    if routine:
+        run(["admin/hol-axioms", "check", statements, *scope])
+        return
     run(["admin/hol-axioms", "check", statements, DIR / "lean"])
     run(["admin/test-hol-axioms", statements])
     say(f"HOL Light statements printed in {printed - begin:.0f} s, checked in {time.monotonic() - printed:.0f} s")

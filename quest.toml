@@ -2,7 +2,7 @@
 # commands. The pr tier is exactly the merge queue's set (queue-build.yml), so
 # a Kixel Quest merge queue's gate run adds nothing to it. `just ci` (sh/ci.sh)
 # adds the nightly tasks it names, and check.yml runs --all with cached passes,
-# skipping the two pr checks included in their nightly counterparts.
+# skipping the pr checks included in their nightly counterparts.
 # Paths and inputs list everything a task reads, as
 # Quest keys a pass on them; a task that reads more than its paths say, or
 # reads the Git base or the network sets cache = false. Tasks using a
@@ -502,6 +502,7 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/aarch64-words",
+  "admin/apple-bytes",
   "admin/assembly-wrapper-bindings",
   "admin/wrapper-abi/",
   "admin/hol-axioms",
@@ -782,7 +783,7 @@ run = "sh/dispatch.sh task msrv"
 
 # Variable-time instructions in rind's release builds.
 [tests.vartime]
-tier = "nightly"
+tier = "pr"
 paths = [
   "rind/src/",
   "rind/README.md",
@@ -804,6 +805,84 @@ paths = [
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime.sh"]
 run = "sh/dispatch.sh task vartime"
+
+# rind's build of each imported routine against the code its proof is about, on
+# Linux and Apple, and the Lean axioms generated from HOL Light theorems'
+# statements against the committed ones: all of prove.yml's `bytes` job, whose
+# key's inputs these are (sh/test_affected.py). The queue runs it on aarch64
+# alone, whose statements main's cache holds (queue-build.yml). It clones
+# upstreams, so its pass is not kept.
+[tests.prove-bytes]
+tier = "pr"
+os = ["linux"]
+paths = [
+  "rind/src/",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "rind-tests/tests/zeroing.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "ALGORITHMS.md",
+  "thirdparty/s2n-bignum/",
+  "admin/parse-asm/",
+  "admin/import-*",
+  "admin/prove",
+  "admin/prove_lib/",
+  "admin/prove-bytes",
+  "admin/prove-bytes-test",
+  "admin/apple-bytes",
+  "admin/hol-axioms*",
+  "admin/test-hol-axioms",
+]
+cache = false
+inputs = [
+  # The check's key hashes it once it exists.
+  ".cargo/config.toml",
+  ".github/actions/nix/",
+  ".github/actions/prove/",
+  "admin/aarch64-words",
+  "admin/assembly-wrapper-bindings",
+  "admin/drop-cosim",
+  "admin/drop-glue",
+  "admin/drop-glue-test",
+  "admin/drop-glue.rs",
+  "admin/drop-manifest",
+  "admin/kraken-objects",
+  "admin/lean_axioms.py",
+  "admin/lean_cache.py",
+  "admin/lean_registry.py",
+  "admin/lean_source.py",
+  "admin/linked-words",
+  "admin/memory-budget",
+  "admin/olean-audit.lean",
+  "admin/s2n_fork.py",
+  "admin/tcb-allowlist",
+  "admin/test-rust-mask",
+  "admin/upstream",
+  "admin/verified.py",
+  "admin/vg-unused.toml",
+  "admin/wrapper-abi/",
+  "benchmarks/verified/",
+  "proofs/Rind/*/*/*External.lean",
+  "proofs/Rind/*/Abi/",
+  "proofs/Rind/*/Boundary/",
+  "proofs/Rind/*/Generated/",
+  "proofs/Rind/*/Release/",
+  "proofs/allowed-axioms.jsonl",
+  "proofs/hol-light/objects.txt",
+  "proofs/hol-light/x86_64/",
+  "proofs/lean-toolchain",
+  "proofs/upstream-statements/",
+  "proofs/verified-garbage/",
+  "sh/dispatch.sh",
+  "sh/memory-cap.sh",
+  "sh/subshell.sh",
+  "sh/tasks/lib.sh",
+  "sh/tasks/prove-bytes.sh",
+]
+run = "sh/dispatch.sh task prove-bytes"
 
 # Windows has no red zone below the stack pointer, which only its own build of
 # the assembly shows. The result is not cached, since a file outside `paths` can

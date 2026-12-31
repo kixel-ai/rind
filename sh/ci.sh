@@ -7,7 +7,8 @@
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass an earlier run left on disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
-# queue the affected tasks to keep.
+# queue the affected tasks to keep. One with a leading `-` is a task to leave
+# out instead.
 # --all runs every task over the whole tree and
 # reuses no pass.
 # --query prints the tasks it would run without running them.
@@ -43,9 +44,22 @@ if [[ -n "${CHECK_QUEUE:-}" ]]; then
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then fresh=1; else args+=(--no-local-cache); fi
 fi
 
+named=()
+declare -A skip=()
+for word in ${CHECK_MODULES:-}; do
+    if [[ "$word" != -* ]]; then
+        named+=("$word")
+    elif grep -qxF "[tests.${word#-}]" quest.toml; then
+        skip[${word#-}]=1
+    else
+        echo "error: CHECK_MODULES skips '${word#-}', which is no quest.toml task" >&2
+        exit 2
+    fi
+done
+
 only=()
-if [[ -n "${CHECK_MODULES:-}" && (-z "${CHECK_QUEUE:-}" || "$base" == --all) ]]; then
-    for name in $CHECK_MODULES; do only+=("$name"); done
+if ((${#named[@]})) && [[ -z "${CHECK_QUEUE:-}" || "$base" == --all ]]; then
+    only=("${named[@]}")
 elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
     # affected task.
@@ -73,19 +87,28 @@ elif [[ "$base" != --all ]]; then
     fi
     # The queue's CHECK_MODULES keeps only the affected tasks it names, as
     # the aarch64 job's does those whose result depends on the host.
-    if [[ -n "${CHECK_QUEUE:-}" && -n "${CHECK_MODULES:-}" ]]; then
+    if ((${#named[@]})); then
         kept=()
         for name in "${only[@]}"; do
-            [[ " $CHECK_MODULES " != *" $name "* ]] || kept+=("$name")
+            [[ " ${named[*]} " != *" $name "* ]] || kept+=("$name")
         done
         only=("${kept[@]}")
     fi
-    if ((${#only[@]} == 0)); then
-        echo "ci: no task is affected" >&2
-        exit 0
-    fi
 fi
-for name in "${only[@]}"; do args+=(--only "$name"); done
+kept=()
+for name in "${only[@]}"; do
+    [[ -v "skip[$name]" ]] || kept+=("$name")
+done
+only=("${kept[@]}")
+if ((${#only[@]})); then
+    for name in "${only[@]}"; do args+=(--only "$name"); done
+elif [[ "$base" == --all ]] && ((${#named[@]} == 0)); then
+    for name in "${!skip[@]}"; do args+=(--skip "$name"); done
+else
+    # Without --only, Quest would run its default tasks.
+    echo "ci: no task to run" >&2
+    exit 0
+fi
 
 if [[ -n "$query" ]]; then
     quest test "${args[@]}" --json | jq -r '.include[] | select(.tier != null) | .task'

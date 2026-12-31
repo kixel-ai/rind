@@ -34,6 +34,6 @@ macro-heavy x86_64 s2n-bignum routines. Treat the aarch64 routines as unmeasured
 until the same flat representation is prototyped on that target. Keep the existing parser for routines
 that are not yet in the pilot, and require the same byte, ABI, Windows, Apple,
 and Lean checks for each batch. Run `just prove-bytes` in full: with `--routine`
-it returns before `admin/apple-bytes` and `admin/hol-axioms`. Do not delete `extract-rind-low.md` yet. Its
+it checks no Apple build and only that routine's axioms. Do not delete `extract-rind-low.md` yet. Its
 crate-boundary work remains independently useful until a broader migration
 repeats these measurements across all consumers.
