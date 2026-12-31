@@ -117,6 +117,7 @@ br.DATA_DIR = os.path.join(br.REPORT_DIR, "data")
 br.VERIFIED = os.path.join(br.REPORT_DIR, "verified")
 br.GAPS = os.path.join(br.REPORT_DIR, "gaps.toml")
 br.SITE_DATA = os.path.join(br.REPORT_DIR, "report.json")
+lean_dependencies.SUMMARY = pathlib.Path(br.REPORT_DIR, "lean-proofs")
 br._foundation_sources_table = lambda: {"Rind.HolX25519:rind.spec.hol.clamp": ("transliterated-spec", ["RFC 7748, section 5"])}
 br.edited = lambda foundations: lean_dependencies.edited(foundations, pathlib.Path(FIXTURE_ROOT))
 
