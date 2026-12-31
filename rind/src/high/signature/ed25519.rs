@@ -4,6 +4,7 @@
 
 use core::fmt;
 
+#[cfg(feature = "alloc")]
 use super::{MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
@@ -33,6 +34,7 @@ impl PublicKey {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
     /// `id-Ed25519`.
+    #[cfg(feature = "alloc")]
     pub fn to_spki(&self) -> Spki {
         Spki::encoded(self.0.to_spki_der(&mut [0; MAX_CURVE_SPKI_LEN]))
     }
@@ -168,12 +170,14 @@ impl KeyPair {
     }
 
     /// Encodes the key pair as PKCS#8 v2 (RFC 5958).
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         Pkcs8::encoded(self.key.to_pkcs8_der(true, &mut [0; MAX_CURVE_PKCS8_LEN]))
     }
 
     /// Encodes the private key as PKCS#8 v1 (RFC 8410), its seed without its
     /// public key, as OpenSSL and BoringSSL write it.
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8v1(&self) -> Pkcs8 {
         Pkcs8::encoded(self.key.to_pkcs8_der(false, &mut [0; MAX_CURVE_PKCS8_LEN]))
     }

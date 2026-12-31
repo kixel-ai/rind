@@ -74,7 +74,7 @@ executable model, and exempts by name those with no behaviour to compare
 `NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean` runs the other,
 `placement`, after the build. It keeps every standard-library model in
 `Rind.Core.*`, refusing one in any other hand-written module but the intrinsic
-models and the target-local `opaque`s `TARGET_LOCAL` lists. It refuses a
+models. It refuses a
 native-endian one (`_ne_bytes`, `to_be`, and the like) anywhere, since the
 portable backend runs on targets of either byte order. Neither check reads
 names under `Aeneas.Std`, so `placement` does not classify such a
@@ -137,8 +137,7 @@ Run through a spec proven equal to them rather than themselves:
 message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
-AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs,
+AES and GHASH, which its bridges prove are Vale's; and VG's specs,
 which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

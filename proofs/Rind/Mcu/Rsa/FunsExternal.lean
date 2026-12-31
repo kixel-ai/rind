@@ -46,13 +46,4 @@ namespace rind.mcu.rsa
 def U32.Insts.RindLowCtOpaque.opaque (self : Std.U32) : Result Std.U32 :=
   low.ct.opaque_u32 self
 
-/- The encoder's Type instances carry Debug, which encoding never calls. -/
-opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
-  high.asn1.Integer → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt :
-  high.asn1.pkix.RSAPublicKey → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
 end rind.mcu.rsa

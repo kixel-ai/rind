@@ -8,7 +8,7 @@ Incrementally review and sign off in `HUMAN_REVIEWED_FOUNDATIONS` (via bot-opene
 - The two collapsed audited ABI calling-convention rules (`SysV` on Kraken and `Aapcs64` on Sail, ~100 LOC each, plus their ~8-line generated `CallDesc` descriptors) once [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) and [collapse-x86-64-abi-axioms](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) collapse them.
 - Any remaining reached `api-policy` (`KeyOk`, `PrivKeyOk`), `routine-contract`, minimal retained `core-or-shim` (`Rind/Core.lean`), `transliterated-spec`, `quoted-upstream-axiom`, or `generated-hol-axiom` declarations, then refresh `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
 
-Non-goals: signing `CrtRelations` and `x962Hybrid` ([crt-and-x962-hybrid](/quest/m1/foundations/crt-and-x962-hybrid.md)) or the short HPKE definitions ([hpke-tiny-spec](/quest/m1/foundations/hpke-tiny-spec.md)), re-signing the five live `✓` entries already signed in [#3194](https://github.com/kixel-ai/rind/pull/3194), signing `*Dispatch.lean` hand-models scheduled for deletion in `m1` (monomorphic-aead, [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), [monomorphic-hmac-hkdf-pbkdf2](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md)), or reviewing `Rind.Der`'s specs or ISA models, which remain mechanically grounded.
+Non-goals: signing `CrtRelations` and `x962Hybrid` ([crt-and-x962-hybrid](/quest/m1/foundations/crt-and-x962-hybrid.md)) or the short HPKE definitions ([hpke-tiny-spec](/quest/m1/foundations/hpke-tiny-spec.md)), re-signing the five live `✓` entries already signed in [#3194](https://github.com/kixel-ai/rind/pull/3194), signing `*Dispatch.lean` hand-models scheduled for deletion in `m1` (monomorphic-aead, [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md), [monomorphic-hmac-hkdf-pbkdf2](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md)), or reviewing `Rind.Der`'s specs or ISA models, which remain mechanically grounded.
 
 ## Plan
 
@@ -17,6 +17,8 @@ Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only 
 Decided 2026-12-23 (maintainer): ✅ add an eighth category, `quoted-upstream-axiom`, for the axioms that quote fiat-crypto's, Vale's, SAW's and NSym's theorems. `proofs/allowed-axioms.jsonl` pins each one's name and `admin/proof-quotes` checks its quote, so the signature covers how rind restated it. It must link the upstream theorem (rejected: widening `generated-hol-axiom`, whose statements `admin/hol-axioms` writes; exempting them as pinned quotes, which leaves nobody signing the hand-written restatement).
 
 Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): ✅ drop `quarantine-layout.md` file-renaming churn (relying on kernel-derived `just foundations` + checkmark-audit-pages so module paths never churn) and drop hard `## Required` gates here so `@kixelated` can sign prepared tiny specs and `Rind.ReuseCache.TypesExternal` incrementally now via [PR #2702](https://github.com/kixel-ai/rind/pull/2702), signing the two collapsed generic ABI axioms once `CallDesc` + Sail/Kraken collapse lands (rejected: holding all tiny-spec and `ReuseCache` signatures behind `quarantine-layout` and `generic-abi-descriptor`).
+
+Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ pause behind [PR #3224](https://github.com/kixel-ai/rind/pull/3224) via `## Waiting` alongside [foundation-signature-gate](/quest/m0/foundation-signature-gate.md) while `#3224` retires manual `HUMAN_REVIEWED_FOUNDATIONS` signing and deletes this quest.
 
 - Review `Rind.AesSbox` before listing it in `admin/lean-reviewed`. The portable AES-GCM and QUIC header-protection statements reach `bsByte`, which reads a byte from the eight bit planes of a round key.
 - Sign in small incremental batches as items stabilize so nothing stalls on unrelated work:
@@ -28,6 +30,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 
 ## Waiting
 
+- kixel-ai/rind: [PR #3224](https://github.com/kixel-ai/rind/pull/3224) is resolved on `main` (it retires manual `HUMAN_REVIEWED_FOUNDATIONS` signing and deletes this quest; only resume manual signing batches if PR `#3224` is closed unmerged). Check with `gh pr view 3224 --repo kixel-ai/rind --json state`.
 - Maintainer (action): inspect each incremental batch (prepared tiny specs, `Rind.ReuseCache.TypesExternal`, collapsed `SysV`/`Aapcs64` audited ABI rules, and remaining reached API policies, routine contracts, retained `Core.lean`, and generated HOL / quoted upstream axioms) and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on bot-opened PRs. Check: `admin/ledger check` passes with the signed hashes.
 
 ## Related
@@ -37,4 +40,4 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 - [Collapse AArch64 per-family ABI axioms to one audited Sail axiom](/quest/m1/foundations/collapse-aarch64-abi-axioms.md) - collapses AArch64 per-family ABI axioms down to one audited Sail rule
 - [Collapse x86_64 per-family ABI axioms to one per audited ISA](/quest/m1/foundations/collapse-x86-64-abi-axioms.md) - collapses x86_64 per-family ABI axioms down to audited Kraken / ungrounded rules
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - eliminates `DigestDispatch` and `DigestAlgorithm` before signing
-- [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-hmac-hkdf-pbkdf2.md) - eliminates `HmacDispatch` before signing
+- [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md) - eliminates `HmacDispatch` before signing

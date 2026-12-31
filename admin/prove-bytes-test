@@ -894,6 +894,37 @@ class CallDescTests(unittest.TestCase):
             ("gcm_init_vpclmulqdq_avx512(htable, h)", "gcm_init_vpclmulqdq_avx2(htable, h)"),
         ])
 
+    def test_vaes_update(self):
+        """BoringSSL's VAES update kernels over the key that `HwKey` points to and a newtype of bytes."""
+        check = self.sysv("VaesUpdate", ("aes_gcm_vaes", "aes"))
+        call = ("aes_gcm_enc_update_vaes_avx2(\n            inout.as_mut_ptr(), key.key_len(), inout.len(), "
+                "key.as_aes_key(), state, htable,")
+        check("aes_gcm_vaes", "vaesUpdateEncAvx2", refused=[
+            ("unsafe fn update_enc_avx2(", "fn update_enc_avx2("),
+            (call, call.replace("_enc_", "_dec_")),
+            (call, call.replace("state, htable", "htable, state")),
+            (call, call.replace("key.as_aes_key()", "key.as_aes_key().add(16)")),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &mut State",
+             "update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &State"),
+            ("update_enc_avx2(inout: &mut [u8], key: &HwKey,", "update_enc_avx2(inout: &[u8], key: &HwKey,"),
+            ("#[repr(C)]\nstruct State(", "struct State("),
+            ("#[repr(C)]\nstruct State(", "#[repr(C, align(64))]\nstruct State("),
+            ("struct State([[u8; 16]; 2]);", "struct State([[u64; 2]; 2]);"),
+            ("#[repr(C, align(64))]\n#[derive(Clone)]\nstruct Htable(", "#[repr(C)]\n#[derive(Clone)]\nstruct Htable("),
+            ("use super::aes::HwKey;\n", ""),
+        ], changed=[
+            ("struct State([[u8; 16]; 2]);", "struct State([[u8; 16]; 3]);", "(state : Std.Array (Std.Array U8 16#usize) 3#usize)"),
+            (call, call.replace("key.key_len(), inout.len()", "inout.len(), inout.len()"), "(.rsi, .imm (BitVec.ofNat 64 inout.length))"),
+        ])
+        points = ("AES-GCM kernels.\n    pub(crate) fn as_aes_key(&self) -> *const u8 {\n        match self {\n"
+                  "            Self::Aes128(a128) => (a128 as *const AesKey128).cast(),")
+        check("aes", "vaesUpdateEncAvx2", refused=[
+            # `HwDecKey` has the same helper, so name this one's comment too.
+            (points, points.replace("(a128 as *const AesKey128).cast()", "a128.round_keys[1].as_ptr()")),
+            ("Self::Aes192(_) => 24,", "Self::Aes192(_) => 16,"),
+            ("enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey192),", "enum HwKey {\n    Aes128(AesKey128),\n    Aes192(AesKey256),"),
+        ])
+
     def test_vaes_cbc(self):
         """VAES CBC decryption over cross-module key records, prefix pointer casts, and unobservable scratch."""
         check = self.sysv("VaesCbc", ("aes_cbc", "aes", "curve25519_ifma"))
@@ -1284,6 +1315,62 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     self.assertNotEqual(x86_mut, x86_1)
                     self.assertIn("(.rcx, .refMut (bytes c)", x86_mut)
                     self.assertNotEqual(hash_mut, hash_1)
+
+
+class RoutineAxiomTests(unittest.TestCase):
+    """What `admin/hol-axioms check --routine`, which `admin/prove bytes
+    --routine` runs, refuses. `admin/test-hol-axioms` breaks an imported theorem
+    the same way, on the statements only a full run has."""
+
+    @classmethod
+    def setUpClass(cls):
+        loader = importlib.machinery.SourceFileLoader("hol_axioms_script", str(ROOT / "admin/hol-axioms"))
+        cls.script = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        sys.modules[loader.name] = cls.script
+        loader.exec_module(cls.script)
+        # Rind's own proofs commit their statements, so one stands for an import.
+        cls.statements = cls.script.statements(ROOT / "proofs/hol-light/x86_64/statements.json")
+        cls.key = cls.script.statement_key("x86_64", "theorem", "SHA256_FINISH_SHAEXT_CORRECT_WORDS")
+
+    def setUp(self):
+        # The script leaves files for its exit to close.
+        warnings.simplefilter("ignore", ResourceWarning)
+        row = ("x86_64", "block", "rind::low::x86_64::sha256::finish_padded", "sha256_finish_shaext")
+        self.enterContext(patch.object(self.script.prove_bytes, "rows", return_value=[row]))
+
+    def check(self, statements):
+        return self.script.check_routine(statements, "finish_padded")
+
+    def code_range(self, change):
+        """The statements with `change` made to the length of the routine's code."""
+        def edit(t):
+            pair = self.script.app(t, ",", 2)
+            word = pair and self.script.app(pair[0], "word", 1)
+            if word and word[0][:2] == ("V", "pc") and pair[1][0] == "N":
+                return (*t[:2], ("N", change(pair[1][1])))
+            return (t[0], edit(t[1]), edit(t[2])) if t[0] in ("A", "L") else t
+
+        edited = edit(self.statements[self.key])
+        self.assertNotEqual(edited, self.statements[self.key])
+        return self.statements | {self.key: edited}
+
+    def test_its_theorem_passes(self):
+        bad, count = self.check(self.statements)
+        self.assertEqual(bad, [])
+        self.assertGreater(count, 0)
+
+    def test_a_code_range_past_the_routine_fails(self):
+        with self.assertRaisesRegex(self.script.Untranslatable, "reaches outside the routine's"):
+            self.check(self.code_range(lambda length: length + 64))
+
+    def test_a_stale_generated_file_fails(self):
+        stale = {rel: text.replace("axiom ", "axiom edited_") for rel, text in self.script.committed().items()}
+        with patch.object(self.script, "committed", return_value=stale):
+            self.assertIn("sha256_finish_shaext_generated", "".join(self.check(self.statements)[0]))
+
+    def test_a_missing_statement_fails(self):
+        with self.assertRaisesRegex(self.script.Untranslatable, "no statement of"):
+            self.check({key: value for key, value in self.statements.items() if key != self.key})
 
 
 class BlockTests(unittest.TestCase):

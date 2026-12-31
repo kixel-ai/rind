@@ -95,7 +95,8 @@ jobs:
           set -o pipefail
           # wasm starts with wasm-fixture's browser build. drop-listings-full
           # checks the same listings as drop-listings with the full input set.
-          nix develop --command quest test --tier nightly --all --skip wasm-fixture --skip drop-listings \
+          # prove.yml's bytes job is prove-bytes, with main's statements.
+          nix develop --command quest test --tier nightly --all --skip wasm-fixture --skip drop-listings --skip prove-bytes \
             2>&1 | tee "$RUNNER_TEMP/quest.log"
 
       - name: Cache report

@@ -230,11 +230,9 @@ restated as a work list:
    update takes a byte count and the PMULL update takes a block count.
    Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
    wrappers, including the aliasing pointers, static, available stack and
-   tag in rdx:rax. Check `avx2_update_spec` and
-   `avx512_update_spec`, which restate rind's proofs of its copies of
-   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
-   and `aesgcmavx512asm.update`, that they state those theorems and that
-   `VaesKernel::cipher`'s calls meet their precondition, `Call`.
+   tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
+   AES-GCM update kernels with the wrappers in `aes_gcm_vaes.rs`, and
+   `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.
@@ -252,7 +250,7 @@ For both phases:
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
   are in scope, and `admin/prove hol-light` checks them, as it does the
   s2n-bignum proofs a ✓ rests on.
-- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`, and the optional `zeroize`) beyond how rind calls them.
+- Third-party crates rind links (`getrandom`, with what it links, and the optional `zeroize`) beyond how rind calls them.
   [docs/audit/overview.md's pins table](overview.md#provenance) lists them, but for `zeroize`, which rind links only with that feature.
 - Unpublished crates and tooling: `rind-bench`, `rind-bench-boring`,
   `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,

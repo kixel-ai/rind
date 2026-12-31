@@ -6,7 +6,7 @@ Finish the cleanup after Slice 4 ([PR #2946](https://github.com/kixel-ai/rind/pu
 
 Also resolve the post-Slice-4 review follow-ups in [#3221](https://github.com/kixel-ai/rind/issues/3221): close (via `#[unsafe(naked)] extern "sysv64"` within `AGENTS.md`'s 20% budget) or explicitly document and scope-guard the inlined-copy byte-check gap on `xor_ctr8` and `aes{128,192,256}_encrypt`, and refresh stale Vale-cutoff and `"intrinsics"` documentation. Slice 4 landed the key schedules' provenance and the calling-rule entry in `proofs/docs/trust-base.md`; closing the byte-check gap deletes that entry's note on it.
 
-Non-goals: AVX-512 AES-GCM/GHASH kernels, `aes_gcm_vaes.rs` wrappers, and `GhashModel.lean` retirement (split into [x86-aes-gcm-avx512](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md)) or the SSSE3/bitsliced `composed` loop (split into [x86-aes-gcm-composed](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md)).
+Non-goals: AVX-512 AES-GCM/GHASH kernels, `aes_gcm_vaes.rs` wrappers, and `GhashModel.lean` retirement (split into [x86-aes-gcm-avx512](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md)).
 
 ## Plan
 
@@ -16,7 +16,7 @@ Decided 2026-12-22 (maintainer, [PR #2514](https://github.com/kixel-ai/rind/pull
 
 Decided 2026-12-23 (maintainer, [PR #2601](https://github.com/kixel-ai/rind/pull/2601)): ✅ the speed budget is `AGENTS.md`'s, under 20% on the rows [docs/benchmarks.md](/docs/benchmarks.md) publishes, since formal verification comes first (replaces the 3% above).
 
-Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit): AVX-512 AES-GCM/GHASH + `aes_gcm_vaes.rs` wrappers live in [x86-aes-gcm-avx512](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md) and the SSSE3/bitsliced `composed` loop lives in [x86-aes-gcm-composed](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md). Whichever of the three `x86-aes-gcm*` siblings lands last deletes `proofs/Rind/X86_64/AesGcmModel.lean` from `admin/lean_foundations.py` once no definitions remain in it.
+Split on 2026-12-28 (`/quest-plan` parallel-unblocking audit): AVX-512 AES-GCM/GHASH + `aes_gcm_vaes.rs` wrappers live in [x86-aes-gcm-avx512](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md), and the SSSE3/bitsliced `composed` loop is done. Whichever of the two `x86-aes-gcm*` quests lands last deletes `proofs/Rind/X86_64/AesGcmModel.lean` from `admin/lean_foundations.py` once no definitions remain in it.
 
 Decided 2026-12-30 (maintainer, `/quest-import` `#3221`): ✅ fold all four notes of [#3221](https://github.com/kixel-ai/rind/issues/3221) into this quest alongside [#3038](https://github.com/kixel-ai/rind/issues/3038); for Note 1 (inlined-copy byte-check trust gap on `xor_ctr8` and `aes{128,192,256}_encrypt`), try converting those 4 kernels to `#[unsafe(naked)] extern "sysv64"` out-of-line functions first (matching AArch64's `aes{128,192,256}_block_asm` in `rind/src/low/aarch64/aes.rs:328-358`, avoiding Rust-ABI/stack overhead) within `AGENTS.md`'s 20% budget + enforce `#[inline(never)]`/naked across 100% of `RindIsa` `provenBlocks` in `admin/prove_lib/isa.py` and `admin/apple-bytes` (matching `admin/prove-bytes:897-903`) with a negative test; fall back to keeping `#[inline(always)]` + `#[used]` for those 4 kernels, documenting the inlined-copy scope gap explicitly in `proofs/docs/trust-base.md` (holding those rows at `?`), and enforcing `#[inline(never)]` on all other `provenBlocks` (explicit 4-entry allowlist + negative test) ONLY if naked `sysv64` still exceeds 20% on published `docs/benchmarks.md` rows (rejected: keeping `#[inline(always)]` + `#[used]` without trying naked `sysv64` first; building call-site inlined `#APP..#NO_APP` matcher machinery across callers; adding low-signal prose-terminology or duplicate license-checklist scripts).
 
@@ -46,7 +46,5 @@ Decided 2026-12-30 (maintainer, `/quest-import` `#3221`): ✅ fold all four note
 ## Related
 
 - [Replace x86_64 AVX-512 AES-GCM, VAES wrappers, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-avx512.md) - parallel sibling owning AVX-512 kernels, `aes_gcm_vaes.rs` wrappers, and `GhashModel.lean`
-- [Replace x86_64 SSSE3/bitsliced composed AES-GCM loop](/quest/m1/foundations/simd-to-asm/x86-aes-gcm-composed.md) - parallel sibling owning the `composed` loop in `AesGcmModel.lean`
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
 - [Prove x86_64 AES-CBC and CTR in Lean](/quest/m2/verified/x86-aes.md) - coordinates x86_64 AES Lean ISA coverage
-- [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - owns these theorems' open assumptions

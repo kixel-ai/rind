@@ -339,13 +339,13 @@ including the proof and test inputs that differ from the shipped code.
 
 - **Pin** [`f557259007db`](admin/import-hacl)
 - **License** Apache-2.0; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0
-- **Use** dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming
-  Poly1305, for 32-bit portable targets, with its final mask behind a value barrier; copied, from
-  libcrux-chacha20poly1305: the ChaCha20 rounds, for HChaCha20 and QUIC header protection and for
-  x86_64's ChaCha20 up to one block, 128 bytes without AVX2, and every length without SSSE3, and
-  every ChaCha20 length on the portable backend; copied, by `admin/import-hacl`: Vale's x86_64
-  AES-GCM assembly, as Rust naked functions; copied, by `admin/import-proof-quotes`: its Vale proof
-  excerpts quoted in `proofs/Rind/X86_64/ValeAesGcm.lean`
+- **Use** copied, from libcrux-poly1305: the streaming Poly1305, for 32-bit portable targets, with
+  its final mask behind a value barrier; copied, from libcrux-chacha20poly1305: the ChaCha20 rounds,
+  for HChaCha20 and QUIC header protection and for x86_64's ChaCha20 up to one block, 128 bytes
+  without AVX2, and every length without SSSE3, and every ChaCha20 length on the portable backend;
+  copied, by `admin/import-hacl`: Vale's x86_64 AES-GCM assembly, as Rust naked functions; copied,
+  by `admin/import-proof-quotes`: its Vale proof excerpts quoted in
+  `proofs/Rind/X86_64/ValeAesGcm.lean`
 - **Verification** [F\*
   proofs](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) of
   memory safety, functional correctness, and secret independence of the F\* source. libcrux's Rust
@@ -673,11 +673,11 @@ including the proof and test inputs that differ from the shipped code.
   it lacks a feature, under Intel SDE or qemu-aarch64, but for `jmp`/`b`, static addresses, and a
   lone `ret`, which its bytes check covers, and checks that rind's copies are VG's text. rind
   vendors VG's Lean proofs and checks them through Lean's kernel and compiled axiom audit.
-  `admin/prove lean` generates the FFI axioms from checked contracts and pins the Rust calls. The
-  [spec bridges](proofs/README.md) connect them to rind's algorithms. A mark also requires coverage
-  of the Rust wrapper. [`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems
-  and proves rind's Rust around the routines at every length they run. Both earn a ?. It uses those
-  of its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
+  `admin/prove lean` generates the bridges from checked contracts and pins the Rust calls. The [spec
+  bridges](proofs/README.md) connect them to rind's algorithms. A mark also requires coverage of the
+  Rust wrapper. [`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems and
+  proves rind's Rust around the routines at every length they run. Both earn a ?. It uses those of
+  its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
   them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest and public key
   key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA routines and proves
   verification, key loading, SHA-2 signing and OAEP around them. On CPUs with BMI2 and ADX,

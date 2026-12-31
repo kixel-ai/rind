@@ -74,8 +74,7 @@ Outside the model:
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
   audit, a trusted publisher, or an exemption. LLMs wrote rind's own audits.
-  An exemption accepts a version without one, as for getrandom, libc,
-  and libcrux-hacl-rs.
+  An exemption accepts a version without one, as for getrandom and libc.
   See [SECURITY.md](../../SECURITY.md#supply-chain).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
@@ -134,10 +133,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
-| cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
-| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
-| libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:

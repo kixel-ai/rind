@@ -93,7 +93,7 @@ For one part of the code while you edit it:
 | `just abi-check aes` | their unit tests through the assembly trampolines |
 | `just parse-asm p256` | the driver that writes those s2n-bignum routines, or every driver |
 | `just regenerate --only aws-lc` | one upstream's importers, or with no option every upstream's |
-| `just prove-bytes --routine bignum_add` | the comparison of one imported routine with its proof's code |
+| `just prove-bytes --routine bignum_add` | the comparison of one imported routine with its proof's code, and of the axioms about it with its theorems, which needs the statements a full `just prove-bytes` caches |
 | `just ctgrind unit aes` | the constant-time checks whose names match |
 
 None replaces `just check` or `just ci`.
@@ -105,12 +105,12 @@ the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
-the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
+the cross, MSRV, wasm, no-std, adapter-API, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
 nightly run covers the same checks, running the browser fixture once in
 `wasm` and the drop checks once in `drop-listings-full`. It reuses public Quest
 passes, as does the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
-diff. The
+diff, and `CHECK_MODULES=-vartime just ci` leaves one out. The
 scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
@@ -401,6 +401,9 @@ PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), a
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. `just ci` before the PR adds `rs-extended`, `semver` and `site`. The nightly and weekly suites run the rest, and alert on a break that two PRs make only together.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
+
+Two proof-side tasks gate merges when their paths change. `vartime` looks for variable-time instructions in rind's release builds. `prove-bytes`, which the queue runs on aarch64 alone, compares imported assembly with its proofs' code on Linux and Apple, and the generated Lean axioms with their HOL Light theorems. It takes two minutes with the theorems' statements cached. The queue starts from those main's last nightly saved and prints any a candidate changes, some 23 minutes for all of them. `just ci` fails instead when this host has not cached them: run `just prove-bytes` once, which does.
+
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
 

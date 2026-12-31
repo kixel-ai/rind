@@ -6,6 +6,7 @@ checks each result's key, and `admin/translation-cache-test` the cache."""
 import contextlib
 import fcntl
 from importlib.machinery import SourceFileLoader
+import io
 import os
 from pathlib import Path
 import re
@@ -16,11 +17,13 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import cli, hol_light, host, lean, manifest, normalize, replay, session, vg
+from prove_lib import (
+    bytes as prove_bytes, cache, cli, hol_axioms, hol_light, host, lean, manifest, normalize, replay, session, vg,
+)
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -145,7 +148,7 @@ class CommandLineTests(unittest.TestCase):
 
     def test_usage(self):
         for args in (["external-kernels"], ["key"], ["key", "vg"], ["key", "hol-light"], ["key", "lean", "Rind"], ["hol-light", "riscv"],
-                     ["bytes", "--routine"], ["cosim", "x"], ["vg", "--all"], ["drop-listings", "--all"], ["session"], ["session", "mips"],
+                     ["bytes", "--routine"], ["bytes", "--cached", "--routine", "x"], ["cosim", "x"], ["vg", "--all"], ["drop-listings", "--all"], ["session"], ["session", "mips"],
                      ["lean", "--changed="], ["lean", "--changed", "-x"], ["lean", "--reuse-key", "Rind"], ["lean", "--replay"], ["--verdict-dir"]):
             with self.subTest(args):
                 self.refuses(*args, message="usage: admin/prove")
@@ -157,6 +160,9 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(cli.parse(["lean", "--changed"]).changed, "origin/main")
         self.assertEqual(cli.parse(["lean", "--changed=HEAD~"]).changed, "HEAD~")
         self.assertEqual(cli.parse(["--fast", "hol-light", "x86_64", "a", "b"]).proofs, ["a", "b"])
+        for args, want in ((["--cached"], ("", True)), (["--routine", "x"], ("x", False)), ([], ("", False))):
+            options = cli.parse(["bytes", *args])
+            self.assertEqual((options.routine, options.cached), want)
         key = cli.parse(["key", "hol-light", "aarch64"])
         self.assertEqual((key.key_only, key.arch), (True, "aarch64"))
         self.assertEqual(cli.parse(["--no-verdict-cache", "lean"]).verdict_dir, "")
@@ -205,6 +211,55 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn(path.suffix, (".py", ""), path)
             self.assertTrue(path.suffix or path.name == "__pycache__", path)
         self.assertNotIn("<<", (ROOT / "admin/prove").read_text())
+
+
+class RoutineAxiomTests(unittest.TestCase):
+    """`admin/prove bytes --routine` checks the axioms about the routine, and
+    neither it nor `--cached` prints statements or passes without them.
+    `admin/prove-bytes-test` checks what the comparison refuses."""
+
+    def test_the_run_fails_with_them(self):
+        options = cli.parse(["bytes", "--routine", "bignum_add"])
+        rows = "x86_64 block rind::low::x86_64::bignum_add::bignum_add bignum_add\n"
+        self.enterContext(patch.multiple(prove_bytes, DIR=Path(self.enterContext(tempfile.TemporaryDirectory())), run=lambda *_: None,
+                                         capture=lambda *_: rows, Build=MagicMock(), extract=lambda *_: None))
+        self.enterContext(patch.multiple(prove_bytes.host, hold=lambda _: None, release=lambda _: None))
+        store = object()
+        with patch.object(hol_axioms, "check") as check, contextlib.redirect_stderr(io.StringIO()):
+            prove_bytes.main(options, store)
+            check.assert_called_once_with(store, "bignum_add", cached=True)
+            check.side_effect = Failed("the code range reaches outside")
+            with self.assertRaisesRegex(Failed, "the code range"):
+                prove_bytes.main(options, store)
+
+    def test_a_cold_cache_fails_without_printing(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("RIND_PROVE_NO_TRANSLATION_CACHE", None)
+        self.enterContext(patch.object(host, "CACHE", work / "cache"))
+        ran = []
+
+        def run(args):
+            ran.append(args)
+            if args[1] == "program":
+                (hol_axioms.DIR / "axioms_x86_64_0.ml").touch()
+
+        def inline(directory, name, dest, path):
+            (directory / dest).touch()
+
+        self.enterContext(patch.multiple(hol_axioms, OUT=work, DIR=work / "hol-axioms", run=run, fork_unchanged=lambda *_: None, shell=lambda _: "shell"))
+        self.enterContext(patch.object(hol_axioms.hol, "inline", inline))
+        with patch.object(hol_axioms, "print_statements") as printed, contextlib.redirect_stderr(io.StringIO()):
+            for routine in ("", "bignum_add"):
+                with self.subTest(routine), self.assertRaisesRegex(Failed, "just prove-bytes"):
+                    hol_axioms.check(cache.Cache(), routine, cached=True)
+            printed.assert_not_called()
+            # Without `cached`, the same miss prints them.
+            printed.side_effect = Failed("printed")
+            with self.assertRaisesRegex(Failed, "printer failed"):
+                hol_axioms.check(cache.Cache())
+            printed.assert_called_once()
+        self.assertFalse(any("check" in args for args in ran), ran)
 
 
 class LeanSchedulingTests(unittest.TestCase):

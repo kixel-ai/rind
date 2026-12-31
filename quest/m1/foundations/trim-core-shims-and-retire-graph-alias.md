@@ -7,7 +7,7 @@ Shrink Rind's `core-or-shim` signing surface and remove custom Python Lean-AST m
 1. Eliminate or translate through Aeneas every avoidable `core-or-shim` declaration outside the 17 `*DigestDispatch`/`DigestAlgorithm` entries already retiring in [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) (currently 29 other signed shims across `Rind.*.DerLink`, `Rind.Core.{Basic,Random}`, `Rind.Hide`, and `Rind.*.{FunsExternal,TypesExternal}` for just 5 live `✓` entries in [PR #3194](https://github.com/kixel-ai/rind/pull/3194)).
 2. Retire the 325-LOC custom Python Lean-AST isomorphism/matcher exemption engine (`Graph.alias()`, `_is_bridge()`, `_matcher_arm_patterns()`, `_unpack_*` in `admin/lean_dependencies.py:240-785`)—which currently lives inside the audit TCB deciding what declarations skip human signatures—by either collapsing the cross-namespace `rind.der.*` ↔ `rind.<target>.*` type duplication that created `DerLink` or replacing Python AST pattern matching with a minimal, kernel-checked Lean mechanism (and explicit handling for compiler-generated theorem matchers), without weakening any negative test from `admin/test-lean-dependencies`.
 
-Non-goals: editing, adding, or re-hashing `HUMAN_REVIEWED_FOUNDATIONS` unilaterally (`AGENTS.md` / [signed foundations](/CONTRIBUTING.md#signed-foundations)—any resulting removals or re-hashes in `HUMAN_REVIEWED_FOUNDATIONS` wait for a maintainer-signed commit), duplicating [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)'s deletion of `*DigestDispatch`, or duplicating [der](/quest/m2/tcb/spec-grounding/der.md)'s migration of the remaining DER readers off `asn1.rs`'s macro DSL.
+Non-goals: editing, adding, or re-hashing `HUMAN_REVIEWED_FOUNDATIONS` unilaterally (`AGENTS.md` / [signed foundations](/CONTRIBUTING.md#signed-foundations)—any resulting removals or re-hashes in `HUMAN_REVIEWED_FOUNDATIONS` wait for a maintainer-signed commit), duplicating [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)'s deletion of `*DigestDispatch`, or duplicating [der](/quest/m2/tcb/spec-grounding/der.md)'s deletion of `Rind.Der.FunsExternal`.
 
 ## Plan
 
@@ -31,5 +31,5 @@ Decided 2026-12-30 (maintainer, `/quest-plan` 24h PR audit): ✅ plan this `[S]`
 
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - benefits from a smaller shim set and simpler TCB before signing the next `✓` wave
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - separately deletes the 17 `*DigestDispatch`/`DigestAlgorithm` shims
-- [Move the remaining DER readers to the slice cursor and prove them equal to EverParse](/quest/m2/tcb/spec-grounding/der.md) - separately retires `Rind.Der.FunsExternal`
+- [Rule on the DER schemas rind states over EverParse](/quest/m2/tcb/spec-grounding/der.md) - separately retires `Rind.Der.FunsExternal`
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - sibling `admin/` and `site/` pruning quest

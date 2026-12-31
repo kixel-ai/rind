@@ -53,6 +53,9 @@ jobs:
       # `rs` and the slower tasks run in check.yml's nightly run, since every
       # candidate waits on this build.
       CHECK_QUEUE: 1
+      # The aarch64 job below runs it, with the HOL Light statements main's
+      # cache holds for aarch64 alone.
+      CHECK_MODULES: -prove-bytes
     steps:
       # Only `main`'s protected candidate branch may write to the persistent
       # mbx store from this runner. Actions expressions ignore case while Git
@@ -87,16 +90,18 @@ jobs:
         run: |
           has_tasks=true
           needs_mbx=true
+          prove_bytes=true
           if command -v jq >/dev/null; then
             tasks=$(CHECK_QUEUE=1 sh/ci.sh "$BASE" --query)
             [[ -n "$tasks" ]] || has_tasks=false
             # shell exercises the Cargo shim in sh/test-mbx-toolchain.sh.
             case " ${tasks//$'\n'/ } " in
-              *" rs "*|*" abi-check "*|*" drop-listings "*|*" scope "*|*" wasm-fixture "*|*" kani "*|*" shell "*) ;;
+              *" rs "*|*" abi-check "*|*" drop-listings "*|*" scope "*|*" wasm-fixture "*|*" kani "*|*" shell "*|*" vartime "*|*" prove-bytes "*) ;;
               *) needs_mbx=false ;;
             esac
+            [[ " ${tasks//$'\n'/ } " == *" prove-bytes "* ]] || prove_bytes=false
           fi
-          printf 'has_tasks=%s\nneeds_mbx=%s\n' "$has_tasks" "$needs_mbx" >> "$GITHUB_OUTPUT"
+          printf 'has_tasks=%s\nneeds_mbx=%s\nprove_bytes=%s\n' "$has_tasks" "$needs_mbx" "$prove_bytes" >> "$GITHUB_OUTPUT"
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and its
       # managed target, outside the checkout, survives the checkout's clean.
@@ -158,7 +163,7 @@ jobs:
   # The x86_64 build above runs the tests only on x86_64, so this runs them
   # natively on aarch64, where rind runs its own assembly and dispatch, which
   # two PRs can break together. Of the affected tasks it runs `rs` and `abi-check`,
-  # whose results depend on the host; the lints and other targets'
+  # whose results depend on the host, and `prove-bytes`; the lints and other targets'
   # builds do not. It reports
   # its own context, which main's ruleset requires, as it does `Build`'s. A
   # macOS-only break two PRs make together shows first in the nightly `build`.
@@ -178,7 +183,7 @@ jobs:
       # accepts them only from protected branches such as this candidate's.
       id-token: write
     env:
-      CHECK_MODULES: rs abi-check
+      CHECK_MODULES: rs abi-check prove-bytes
       # The tests alone, as the build above runs them. The rest of `rs`
       # reaches aarch64 Linux only in the nightly `build`.
       CHECK_QUEUE: 1
@@ -242,6 +247,19 @@ jobs:
             echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
             exit 1
           fi
+      # What prove.yml's `bytes` job on main printed, which this only reads: the
+      # newest entry, since no key is ever an exact hit. Each program
+      # reuses its archive only under its content key, so one a candidate
+      # changes is printed here (sh/tasks/prove-bytes.sh). Printing them all, as
+      # after a change to the HOL Light shell, made the whole check take 23
+      # minutes on this host, against 2 with every archive.
+      - name: Restore the HOL Light statements
+        if: steps.select.outputs.prove_bytes == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
+          key: hol-axioms-restore-${{ github.run_id }}
+          restore-keys: hol-axioms-
       - name: Test the queue candidate
         env:
           QUEST_GATE_PRIORITY: 1

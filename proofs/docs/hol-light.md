@@ -86,12 +86,9 @@ about 400 MB in `~/.cache/rind/hol-light/`, which every later session on
 those inputs, in any worktree, restores in under a second.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
-pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
-Poly1305, and ChaCha20-Poly1305, `common/chacha20poly1305.ml`, which no
-HOL Light proof loads now, so `admin/prove hol-light` does not run its
-known-answer tests, the SHA extensions and
-other instructions an s2n-bignum pull request adds to the x86 model, rind's
-own additions to it, which `x86/proofs/rind_cosim.ml` checks against the CPU
-with the pull request's.
+pull requests not yet merged, the SHA extensions and other instructions an
+s2n-bignum pull request adds to the x86 model, rind's own additions to it,
+which `x86/proofs/rind_cosim.ml` checks against the CPU with the pull
+request's.
 `sh/subshell.sh hol-light -- admin/prove cosim` runs that
 CPU cosimulation and the Lean-to-HOL comparison below, on an x86_64 CPU with AVX2.

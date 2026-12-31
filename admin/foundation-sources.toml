@@ -6,7 +6,7 @@
 # Each source was read against its declaration and is one of:
 #   https://github.com/<repo>/blob/<full commit>/<file>#L<line>[-L<line>]
 #   rind/src/<file>.rs::<item>, the Rust it restates or stands for, such as
-#     `Digest::zeroed`, `<Digest as AsRef>::as_ref` or `asn1_struct!::$name`
+#     `Digest::zeroed`, `<Digest as AsRef>::as_ref` or `montgomery_curve!::<$curve_type as Agree>::encode_pkcs8`
 #   RFC <n>, section <x>[, <what>], or FIPS <n>, section or appendix <x>[, <what>]
 #   own: <what it is>, where nothing upstream says it
 #   unknown: <why>, where nobody has confirmed one
@@ -452,11 +452,13 @@
 "Rind.*.Curves.FunsExternal:rind.*.high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::nist_curve!::<$curve_type as Agree>::encode_pkcs8"
 "Rind.*.Curves.FunsExternal:rind.*.high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::nist_curve!::<$curve_type as Agree>::encode_pkcs8"
 "Rind.*.DerLink:rind.*.asn1ErrOfDer" = "rind/src/high/asn1.rs::Error"
+"Rind.*.DerLink:rind.*.asn1ResultOfDer" = "rind/src/high/asn1.rs::Error"
 "Rind.*.DerLink:rind.*.decodedOfDer" = [
   "rind/src/high/sec1.rs::Decoded",
   "rind/src/error.rs::Error",
 ]
 "Rind.*.DerLink:rind.*.errOfDer" = "rind/src/error.rs::Error"
+"Rind.*.DerLink:rind.*.high.asn1.der.write_uint_pair" = "rind/src/high/asn1/der.rs::write_uint_pair"
 "Rind.*.DerLink:rind.*.high.asn1.oid.id_X25519" = "rind/src/high/asn1/oid.rs::id_X25519"
 "Rind.*.DerLink:rind.*.high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid" = [
   "rind/src/high/curve.rs::<P256 as Curve>::oid",
@@ -613,39 +615,6 @@
 "Rind.Core.Basic:core.slice.Slice.split_first" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/slice/mod.rs#L202-L204"
 "Rind.Core.Basic:core.slice.SliceArray.as_flattened_mut" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/slice/mod.rs#L5550-L5560"
 "Rind.Core.Random:getrandom.fill" = "https://github.com/rust-random/getrandom/blob/c825e843b9fc1dd4b9b678241faeb4114efc0bf3/src/lib.rs#L88"
-"Rind.Der.FunsExternal:rind.der.core.option.Option.Insts.CoreFmtDebug.fmt" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L592-L607"
-"Rind.Der.FunsExternal:rind.der.core.option.Option.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<Option as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.core.option.Option.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<Option as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Any.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::Any"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Any.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<Any as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Any.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<Any as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.BitString.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::BitString"
-"Rind.Der.FunsExternal:rind.der.high.asn1.BitString.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<BitString as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.BitString.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<BitString as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Context.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::Context"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Context.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<Context as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Context.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<Context as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Integer.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::Integer"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Integer.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<Integer as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Integer.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<Integer as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Null.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::Null"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Null.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<Null as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.Null.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<Null as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.ObjectId.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::ObjectId"
-"Rind.Der.FunsExternal:rind.der.high.asn1.ObjectId.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<ObjectId as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.ObjectId.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<ObjectId as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.OctetString.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::OctetString"
-"Rind.Der.FunsExternal:rind.der.high.asn1.OctetString.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::<OctetString as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.OctetString.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::<OctetString as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.AlgorithmIdentifier.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::asn1_struct!::$name"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.AlgorithmIdentifier.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::asn1_struct!::<$name as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.AlgorithmIdentifier.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::asn1_struct!::<$name as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKey.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::asn1_struct!::$name"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::asn1_struct!::<$name as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::asn1_struct!::<$name as Type>::encoded_len"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKeyVer.Insts.CoreFmtDebug.fmt" = "rind/src/high/asn1.rs::asn1_enum!::$name"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.encode_with_tag" = "rind/src/high/asn1.rs::asn1_enum!::<$name as Type>::encode_with_tag"
-"Rind.Der.FunsExternal:rind.der.high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.encoded_len" = "rind/src/high/asn1.rs::asn1_enum!::<$name as Type>::encoded_len"
 "Rind.Der.FunsExternal:rind.der.low.ct.into_public" = "rind/src/low/ct.rs::into_public"
 "Rind.Der.FunsExternal:rind.der.low.ct.is_zero" = "rind/src/low/ct.rs::is_zero"
 "Rind.FunsExternal:getrandom.Draw" = "https://github.com/rust-random/getrandom/blob/c825e843b9fc1dd4b9b678241faeb4114efc0bf3/src/lib.rs#L88"

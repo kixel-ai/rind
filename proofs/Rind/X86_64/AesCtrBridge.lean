@@ -4,7 +4,7 @@ import Rind.AesKw
 public import Rind.Loop
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.AesCtr
-public import Rind.X86_64.AesModesLow
+public import Rind.X86_64.AesModesBlocks
 public import Rind.X86_64.AesNiBridge
 public import Rind.X86_64.PartialBlock
 @[expose] public section

@@ -25,9 +25,9 @@ Versioning, MSRV, release checks, and what 1.0 waits on.
 
 1.0 waits on five conditions:
 
-- **One API shape.** The per-algorithm signature modules landed in [kixel-ai/rind#781](https://github.com/kixel-ai/rind/pull/781), and the remaining pre-1.0 API cleanup quests are tracked in [quest/m4/api-cleanup/](../quest/m4/api-cleanup/README.md).
-- **Consistent key types.** Every key type loads, exports, and names operations the same way ([quest/m4/api-cleanup/](../quest/m4/api-cleanup/README.md)).
-- **No planned breaking changes.** Remaining pre-1.0 breaking changes are tracked in [quest/m4/api-cleanup/](../quest/m4/api-cleanup/README.md).
+- **One API shape.** The per-algorithm signature modules landed in [kixel-ai/rind#781](https://github.com/kixel-ai/rind/pull/781), and the remaining pre-1.0 / `0.6.0` API cleanup wave is tracked in [quest/m0/verify-pre-1-0-api.md](../quest/m0/verify-pre-1-0-api.md).
+- **Consistent key types.** Every key type loads, exports, and names operations the same way ([quest/m0/verify-pre-1-0-api.md](../quest/m0/verify-pre-1-0-api.md)).
+- **No planned breaking changes.** Remaining pre-1.0 breaking changes are tracked in [quest/m0/verify-pre-1-0-api.md](../quest/m0/verify-pre-1-0-api.md).
 - **An outside audit.** Someone outside the project audits the Phase 1 scope of [docs/audit/scope.md](audit/scope.md), and the report is published. FIPS 140-3 validation is not a requirement.
 - **One full minor release without a break.** `rind` ships one full minor release with no breaking change (no change marked `!` that `sh/semver.sh` lets through). 1.0 is that line re-tagged.
 

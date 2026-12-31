@@ -162,6 +162,7 @@ pub(crate) mod mlkem_tobytes;
 pub(crate) mod mlkem_tomont;
 pub(crate) mod mlkem_unpack;
 pub(crate) mod mont;
+#[cfg(feature = "alloc")]
 pub(crate) mod mont_exp;
 pub(crate) mod p256_montjadd;
 pub(crate) mod p256_montjadd_alt;
@@ -190,8 +191,10 @@ pub(crate) mod p521_jmixadd_alt;
 pub(crate) mod p521_jscalarmul;
 pub(crate) mod p521_jscalarmul_alt;
 pub(crate) mod poly1305;
+#[cfg(feature = "alloc")]
 pub(crate) mod rsa_ifma;
 pub(crate) mod rsa_vg;
+#[cfg(feature = "alloc")]
 pub(crate) mod rsaz;
 pub(crate) mod sha1;
 pub(crate) mod sha1_mux;
