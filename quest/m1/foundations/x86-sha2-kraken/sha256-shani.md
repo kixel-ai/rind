@@ -9,7 +9,7 @@ Non-goals: porting AVX2 SHA-256 or AVX2 SHA-512 (owned by [sha256-avx2](/quest/m
 ## Plan
 
 - Port the block proof from draft [PR #2639](https://github.com/kixel-ai/rind/pull/2639), and supersede it. It proves only `sha256_compress_blocks_shaext`, and its head still binds the call over `RindIsa`, which the maintainer [declined](https://github.com/kixel-ai/rind/pull/2639#issuecomment-8034017543). [`7fb75a24f`](https://github.com/kixel-ai/rind/commit/7fb75a24fd9855fbe70a81bd123407fb3b2c5299), later than that head, moves the call to Kraken. Check tables, padding paths, relocations, and block counts against the release build.
-- State both blocks over one memory-taking `asm!` rule in `Rind.X86_64.Kraken.Call`. `main`'s `Block` takes registers alone and keeps every vector register, and `allowed` admits no SIMD. [PR #3259](https://github.com/kixel-ai/rind/pull/3259) adds a `MemoryBlock` for buffers, which still lacks vector clobbers and the SIMD forms. The maintainer [accepted](https://github.com/kixel-ai/rind/pull/2639#issuecomment-8040645968) both for the compression block as at `7fb75a24f`. Extend `MemoryBlock` rather than add a second rule; `sha256_finish_shaext` also needs `punpckl`, and its version of the rule needs a new acceptance.
+- State both blocks over `MemoryBlock` in `Rind.X86_64.Kraken.Call`, which [PR #3259](https://github.com/kixel-ai/rind/pull/3259) added for buffers. It still keeps every vector register, and `allowed` admits no SIMD. The maintainer [accepted](https://github.com/kixel-ai/rind/pull/2639#issuecomment-8040645968) both for the compression block as at `7fb75a24f`. Extend `MemoryBlock` rather than add a second rule; `sha256_finish_shaext` also needs `punpckl` if its lanes stay in registers, and its version of the rule needs a new acceptance.
 - Reuse the shared round proof across `sha256_compress_blocks_shaext` and `sha256_finish_shaext`, and prove branch and address traces for both entry points.
 - Ground every instruction against `AeneasVerif/kraken` (adding any needed instruction refinement alongside [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) and bind via `SysV` `CallDesc` with `#check_spec_boundary` satisfiability witnesses.
 - Delete `sha256_shaext_rounds.ml`, `sha256_compress_blocks_shaext.ml`, `sha256_finish_shaext.ml`, their `admin/hol-axioms-x86_64.toml` entries, and their generated axioms (removing the x86-only `#450` model extensions in `thirdparty/s2n-bignum` if the AVX2 children have already retired).
@@ -28,13 +28,38 @@ The 12 sites move `r8` (1), `r10` (4), and `r11` (7) into vector registers to bu
 
 `sha256_finish_shaext`'s one `jns` is in Kraken but not in `RindIsa`'s `Cond`. Either add the condition with its refinement, or test the block count for -1 with `cmp` and `jne`, which are covered.
 
+### Padded lanes through memory
+
+The maintainer [picked](https://github.com/kixel-ai/rind/pull/3269#issuecomment-8270100922) memory for the padded lanes on the 7.7% that `sha256.rs` records. Measured on 2026-12-31, it misses the 20% that `AGENTS.md` allows on published rows. Each cell is `swole bench` paired with `main` at `a11da538e`:
+
+| Row | Whole lanes in place, the rest through memory: Xeon 6973P-C | Same: Core Ultra 7 270K Plus | VEX `vmovq`: Xeon | VEX `vmovq`: Core Ultra |
+|---|---|---|---|---|
+| `sha256/rind/32B` | +48.5%, +48.1% | +3.5% | +0.2%, -0.1% | -0.1% |
+| `hmac-sha256/rind/reused-key/32B` | +24.6%, +25.1% | -0.6% | +0.5%, +0.2% | 0.0% |
+| `hmac-sha256/rind/32B` | +13.7%, +12.6% | +1.4% | -0.5%, +0.4% | -0.1% |
+| `hkdf-sha256/extract-expand/rind` | +7.9%, +7.0% | +2.5% | +0.5%, -0.2% | 0.0% |
+| `hkdf-sha256/expand/rind` | +5.5%, +6.1% | +1.3% | +0.2%, 0.0% | 0.0% |
+| `sha256/rind/64B` | +0.7%, -0.1% | -1.5% | +0.3%, +0.3% | -0.5% |
+
+Three other layouts through memory did no better on the Xeon's `sha256/rind/32B`:
+
+- The whole padded block in a buffer, with one loop over the message and then the buffer: +56.1%.
+- The same, with each lane ORed in: +53.5%.
+- No finish block, only `sha256_compress_padded` over the compression block: +60.3%, and +77.9% on the Core Ultra's `hkdf-sha256/expand/rind`.
+
+The likely cause is store forwarding. Rust stores a lane from general registers as two 8-byte words, and the Xeon cannot forward those to one 16-byte load, so a hash waits for the one before it to commit its stores. The pin has no legacy move from a general register to a vector one, so no layout avoids this.
+
+The VEX form is `vmovq %r64, %xmm` in place of each of the 12 `movq`, with nothing else changed. The pin has it as `vmovIn`, and `Rind.X86_64.Kraken.Vex` already refines it. It needs AVX, which a few CPUs with the SHA extensions lack, such as Goldmont and Tremont.
+
 ## Waiting
 
-- Maintainer: how should `sha256_finish_shaext` get off the missing `movq`? Until it does, every x86_64 SHA-256 row keeps a HOL Light axiom, even once the compression block is ported.
-  - Pass the padded lanes through memory (Recommended) - Rust writes them to a 16-byte-aligned buffer and the block loads them with `movdqu`, which the pin covers, so nothing waits on a toolchain. `sha256.rs` records 7.7% slower for a one-block hash through memory, inside the 20% that `AGENTS.md` allows a proven path; measure it again first.
-  - Wait for the Kraken pin to move - keeps the code and its speed, but waits for Lean, Aeneas, and Mathlib to move together, and for a new approved commit in `PINNED_UPSTREAM`.
-  - Port only the compression block now - retires one of the two axioms, but no row changes its mark.
-- AeneasVerif/kraken: only if the pin is to move, the pin reaching [`68bff87f0`](https://github.com/AeneasVerif/kraken/commit/68bff87f0fcfdd74c477ebdba977df21add6408d) ([kraken#395](https://github.com/AeneasVerif/kraken/pull/395)), which adds the form as `movToAvx`. It is 98 commits past the pin and on Lean 4.37, while `proofs/lean-toolchain` is on 4.36; check that `proofs/lakefile.toml` pins an Aeneas and a Kraken on one Lean at or past that commit.
+- Maintainer: memory costs 48% on `sha256/rind/32B` and 25% on `hmac-sha256/rind/reused-key/32B` on the Xeon 6973P-C, past the 20% allowed. How should `sha256_finish_shaext` get off the missing `movq` instead?
+  - Use VEX `vmovq` where the CPU has AVX, and `sha256_compress_padded` elsewhere (Recommended) - no measured cost, no toolchain bump, and the instruction already refines Kraken; only CPUs with the SHA extensions but no AVX get slower, and no published row measures one
+  - Keep memory with an exception past 20% - runs the same code on every CPU, but slows the shortest hashes by about half on Intel servers
+  - Wait for the Kraken pin to move - keeps the code and its speed, but needs [`68bff87f0`](https://github.com/AeneasVerif/kraken/commit/68bff87f0fcfdd74c477ebdba977df21add6408d) ([kraken#395](https://github.com/AeneasVerif/kraken/pull/395)), 98 commits past the pin and on Lean 4.37, so Lean, Aeneas, and Mathlib must move together
+- Maintainer: may `proofs/allowed-axioms.jsonl` gain one calling rule, `sysv_x86_64_call.sha256shaext`, as the two HOL Light axioms leave it? Each kind of call that runs on Kraken states its rule as an axiom, and none of today's covers a block that changes vector registers.
+  - Yes (Recommended) - two axioms about SHA-256 become one about how Rust enters an `asm!` block, stated as `sysv_x86_64_call.mixadd` is
+  - No, fold the blocks into one shared rule first - adds no name, but changes the mixed additions' rule too, and needs its own quest
 
 ## Hosts
 
