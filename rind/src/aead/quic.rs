@@ -52,6 +52,7 @@ impl<A: cipher::Algorithm> HeaderCipher for Aes<A> {
         Self::expand(key)
     }
 
+    #[inline(always)]
     fn mask(&self, sample: &[u8; SAMPLE_LEN]) -> [u8; 5] {
         self.header_protection_mask(sample)
     }
@@ -89,6 +90,7 @@ impl<A: QuicAlgorithm> HeaderProtectionKey<A> {
     /// Computes the mask for `sample`: its first byte masks the packet's first
     /// byte, and the rest mask the packet number.
     #[must_use = "the header-protection mask must be applied"]
+    #[inline(always)]
     pub fn mask(&self, sample: &[u8; SAMPLE_LEN]) -> [u8; 5] {
         self.0.mask(sample)
     }

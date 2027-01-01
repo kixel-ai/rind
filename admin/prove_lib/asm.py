@@ -4,6 +4,7 @@ code each proof is about."""
 from __future__ import annotations
 
 import functools
+import importlib.util
 import json
 import os
 import re
@@ -245,6 +246,32 @@ def relocation_data(obj, dest, directory, build=None):
             data = data[value:value + size]
             (directory / f"{target}.sized").touch()
         (directory / target).write_bytes(data)
+
+
+@functools.cache
+def rust_parser():
+    """`admin/wrapper-abi/manifest.py`, which parses Rust, as a module."""
+    spec = importlib.util.spec_from_file_location("wrapper_abi", host.ROOT / "admin/wrapper-abi/manifest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.cache
+def standalone(path):
+    """Fail unless the Rust function at `path`, whose code a proof is about, is
+    `#[inline(never)]` or naked. LLVM could otherwise copy it into its callers,
+    which run bytes that no check compares with the proof's."""
+    crate, *modules, name = path.split("::")
+    base = host.ROOT.joinpath("rind/src", *modules)
+    source = next((file for file in (base.with_suffix(".rs"), base / "mod.rs") if file.is_file()), None)
+    if crate != "rind" or modules[:1] != ["low"] or len(modules) < 2 or source is None:
+        raise Failed(f"{path} names no function of rind's assembly backends")
+    fn = rust_parser().parse(source.read_text(), modules[1])["functions"].get(name)
+    if not fn or "attrs" not in fn:
+        raise Failed(f"{path}: {source.relative_to(host.ROOT)} defines no single function {name}")
+    if not {"inline(never)", "unsafe(naked)"} & set(fn["attrs"]):
+        raise Failed(f"{path}: inlined copies escape the check of its proof; mark it #[inline(never)] or make it naked")
 
 
 # ------------------------------------------------------------ rind's own build
