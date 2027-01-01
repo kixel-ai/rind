@@ -20,7 +20,7 @@ TASKS = MANIFEST["tests"]
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
-    "admin/test-*", "admin/spec-tests/list-core-models.lean",
+    "admin/test-*", "admin/spec-tests/list-core-models.lean", "admin/panic-guard.lean", "admin/panic-guard-fixture.lean",
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
@@ -101,10 +101,15 @@ class Selection(unittest.TestCase):
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
-            "admin/lean_foundations.py", "admin/ledger", proof,
+            "admin/lean_foundations.py", "admin/ledger", "admin/panic-guard", "proofs/panic-guard.toml", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_panic_guard(self):
+        self.check("panic-guard", ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml", "admin/panic-guard", "sh/tasks/panic-guard.sh"],
+                   ["proofs/Rind/X86_64/Digest.lean", "admin/panic-guard-test", "rind-ring/src/aead.rs"])
+        self.check("panic-guard-test", ["admin/panic-guard", "admin/panic-guard-test"], ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml"])
 
     def test_artifact_cache(self):
         cache = [
@@ -257,7 +262,7 @@ class Agreement(unittest.TestCase):
 
     def test_prove(self):
         paths = workflow_paths("prove")
-        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "prove-test", "drops")]
+        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:
