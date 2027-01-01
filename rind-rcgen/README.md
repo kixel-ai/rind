@@ -44,6 +44,8 @@ it `PRIVATE KEY` all the same, as rcgen's does. Where it differs:
 
 - An ECDSA key whose curve is given by explicit parameters rather than its
   name fails to load, where AWS-LC loads it: rind reads only named curves.
+- A private key with bytes after its DER fails to load, where AWS-LC ignores
+  them.
 - No P-521 or ML-DSA keys: rcgen names their algorithms only with its
   `aws_lc_rs` feature, which builds AWS-LC, so a P-521 or ML-DSA key fails
   to load with `CouldNotParseKeyPair`.
