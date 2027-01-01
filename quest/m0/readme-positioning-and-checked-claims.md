@@ -4,7 +4,7 @@
 
 Make `README.md`'s first screen and proof/benchmark claims immediately credible and accurate without adding new generator machinery to `admin/bench-report`:
 
-- State the scope of Rind's `✓` (audited foundations + signed Rind declarations) vs `?` (unaudited foundations) vs release-ELF drop-zeroing clearly up front, replace `"LLM slop"` (`README.md:27`) with plain engineering framing, elevate zero-C/WASM/`no_std`/Arm DIT + Intel MCDT differentiators, and list all eight published adapters plus `rind-patch`.
+- Elevate zero-C/WASM/`no_std`/Arm DIT + Intel MCDT differentiators, and list all eight published adapters plus `rind-patch` (the `✓` allowlisted-axiom + footnote `¹–⁶` vs `?` explanation and plain engineering framing at the top of `README.md` are already done).
 - Fix the six proof summary bullets (`Correctness`, `Constant time`, `Memory safety`, `No panics`, `Input validation`, `Zeroing`) so they link to real overview/coverage/trust-base anchors rather than unaudited `?` files or bare `PanicFree.lean`.
 - Replace or delete the drifted hand-written AES-GCM bullets (`README.md:70-77`) with a concise pointer to the generated table and `docs/benchmarks.md` plus a one-line ThinLTO + Apple Silicon `Dit::hold()` methodology note, and update `site/src/lib/landing.ts` / `site/src/lib/readme.test.ts` so `rind.kixel.me` parses the revised `README.md` cleanly.
 
@@ -17,8 +17,7 @@ Trimmed 2026-12-26 (W8-P7 adversarial audit, narrowing the 2026-12-25 positionin
 Implementation steps:
 
 1. **Tighten `README.md`:**
-   - Replace `"LLM slop marked ✓ ..."` (`README.md:27`) with plain engineering prose distinguishing `✓` (machine-checked over audited foundations + signed declarations) from `?` (unaudited models or unsigned declarations).
-   - Surface zero-C toolchain, `no_std` + WASM, Arm `Dit::hold()` + Intel MCDT, and all eight published adapters plus `rind-patch` (keeping the concise quick-copy snippets `site/src/lib/landing.ts` quotes).
+   - Confirm the top-of-README `✓` / `?` explanation (already updated by `#3224`) stays accurate; surface zero-C toolchain, `no_std` + WASM, Arm `Dit::hold()` + Intel MCDT, and all eight published adapters plus `rind-patch` (keeping the concise quick-copy snippets `site/src/lib/landing.ts` quotes).
    - Fix the six proof summary links so none points at an unaudited `?` file or isolated `PanicFree.lean`.
    - Remove the drifted hand-written AES-GCM bullets (`README.md:70-77`), letting the existing generated comparison table and `docs/benchmarks.md` carry the numbers, and add one sentence noting `[profile.bench] lto = "thin"` and Apple Silicon's `Dit::hold()`.
 2. **Sync `site/` parser and verify:**
