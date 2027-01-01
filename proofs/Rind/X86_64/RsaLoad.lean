@@ -711,5 +711,13 @@ theorem rsa2048_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.ass
   refine rsa_key_pair_from_pkcs8_of h der (signing_key_from_pkcs8_der_spec h hheld hifma der fun k hk => ?_)
   exact load_products_1024 t hadx k (hprimes k hk).1 (hprimes k hk).2
 
+/-- `rsa_key_pair_from_pkcs8_spec` on the Linux build, which RSA-4096's
+products are proven for. Every key's factors load there, whatever their size. -/
+theorem linux_rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (der : Slice U8) :
+    high.signature.rsa.KeyPair.from_pkcs8 der ⦃ r =>
+      KeyPairLoad rind.der.pkcs8PrivateComponents der.val r ⦄ :=
+  rsa_key_pair_from_pkcs8_spec h hheld hifma (fun _ _ _ => hlinux) der
+
 -- COPY-END x86_64
 end rind.x86_64

@@ -4,6 +4,7 @@ public import Rind.X86_64.HpkeHacl
 public import Rind.X86_64.HpkePanicFree
 public import Rind.X86_64.AgreementWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
+public import Rind.X86_64.GcmWitnesses
 public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.XWingWitnesses
 @[expose] public section
@@ -352,6 +353,49 @@ theorem recipient_x25519 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurv
   obtain ⟨k, _, hk⟩ := hk
   exact ⟨.hkdfSha256, .chacha20Poly1305, _, _, none, rfl, h, hh, ⟨h.1, sha256Blocks h2⟩,
     ⟨h.1, sha256Blocks h2⟩, .chacha, hl, k, secret.val, hk, ⟨x, .Dh k.public constructors.x25519⟩, rfl,
+    basePoint, by decide, emptyBytes, by decide, trivial⟩
+
+theorem sender_x25519_aes128 (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- COPY-BEGIN x86_64
+    (ha : NoAvxIfma) (hg : RunsClmulAesGcm)
+    -- COPY-END x86_64
+    /- COPY-BEGIN aarch64
+    (hg : GcmChecks)
+    COPY-END aarch64 -/
+    (hf : getrandom.Returns 32#usize) : hypotheses_of% HpkeHacl.sender_x25519_aes128 := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  -- COPY-BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  have hg : RunsAesGcm := .inr (.inl hg)
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  have hg := hg.runs
+  COPY-END aarch64 -/
+  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
+  exact ⟨none, x, rfl, h, sha256Blocks h2, hg, hl, r, out, hr, peer, basePoint, hp, by decide, emptyBytes, by decide,
+    trivial⟩
+
+theorem recipient_x25519_aes128 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- COPY-BEGIN x86_64
+    (ha : NoAvxIfma) (hg : RunsClmulAesGcm)
+    -- COPY-END x86_64
+    /- COPY-BEGIN aarch64
+    (hg : GcmChecks)
+    COPY-END aarch64 -/
+    : hypotheses_of% HpkeHacl.recipient_x25519_aes128 := by
+  -- COPY-BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  have hg : RunsAesGcm := .inr (.inl hg)
+  -- COPY-END x86_64
+  /- COPY-BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  have hg := hg.runs
+  COPY-END aarch64 -/
+  obtain ⟨_, _, hk⟩ := constructors.returned (x25519_from_scalar h hc secret)
+  rw [ite_eq_left (by decide)] at hk
+  obtain ⟨k, _, hk⟩ := hk
+  exact ⟨none, h, hh, sha256Blocks h2, hg, hl, k, secret.val, hk, ⟨x, .Dh k.public constructors.x25519⟩, rfl,
     basePoint, by decide, emptyBytes, by decide, trivial⟩
 
 /-! ## Post-quantum KEMs

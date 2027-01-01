@@ -740,4 +740,95 @@ theorem recipient_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   recipient_of_decap ha hid (by rfl) hr hk info hi
     (decap_x25519 kdf aead h held hs hc k sk hkey pk hid b hl)
 
+/-! ## An AES-128-GCM context after setup
+
+`kdf.sender_seal_spec` and `kdf.recipient_open_spec` seal and open on any context
+whose key meets `Cipher`. These say that setup for DHKEM(X25519, HKDF-SHA256),
+HKDF-SHA256 and AES-128-GCM makes such a context, keyed as HACL*'s is. Sealing
+and opening change only the sequence number, so the key meets it after each
+message too. -/
+
+open rind.vale
+
+/-- `k` seals and opens messages of any length as AES-128-GCM does under `key`. -/
+private theorem aes128_cipher {key : List Byte} {k : high.hpke.AeadKey}
+    (hk : ∃ g, k = .Aes128Gcm g ∧ KeyReady .AES_128 key g) (len : Nat) (op : Nat → Prop) :
+    Cipher key len op k (fun n a m => gcmEncrypt .AES_128 key n m a) (fun n a c t => gcmDecrypt .AES_128 key n c a t)
+      (fun aad => 2 ^ 61 ≤ aad ∨ 2 ^ 36 - 32 < len) := by
+  obtain ⟨g, rfl, hg⟩ := hk
+  exact .aes128 g hg
+
+private theorem sender_cipher {kem : high.hpke.Kem} {k : DhKey} {own : Slice U8}
+    {expected : Option (List Byte × rind.haclHpke.EncryptionContext)} {r}
+    (h : SenderSetup .x25519 .hkdfSha256 .aes128Gcm kem
+      (fun key k => ∃ g, k = .Aes128Gcm g ∧ KeyReady .AES_128 key g) k own expected r) :
+    match (generalizing := false) expected with
+    | some (_, ctx) => ∃ enc s, r = .Ok (enc, s) ∧ ∀ (len : Nat) (op : Nat → Prop),
+        Cipher ctx.1 len op s.sealing.key (fun n a m => gcmEncrypt .AES_128 ctx.1 n m a)
+          (fun n a c t => gcmDecrypt .AES_128 ctx.1 n c a t) (fun aad => 2 ^ 61 ≤ aad ∨ 2 ^ 36 - 32 < len)
+    | none => ∃ e, r = .Err e := by
+  cases expected with
+  | none => exact h
+  | some e =>
+    obtain ⟨_, s, rfl, hk, _⟩ := h
+    exact ⟨_, s, rfl, aes128_cipher hk⟩
+
+private theorem recipient_cipher {expected : Option rind.haclHpke.EncryptionContext} {r}
+    (h : RecipientSetup .x25519 .hkdfSha256 .aes128Gcm
+      (fun key k => ∃ g, k = .Aes128Gcm g ∧ KeyReady .AES_128 key g) expected r) :
+    match (generalizing := false) expected with
+    | some ctx => ∃ s, r = .Ok s ∧ ∀ (len : Nat) (op : Nat → Prop),
+        Cipher ctx.1 len op s.sealing.key (fun n a m => gcmEncrypt .AES_128 ctx.1 n m a)
+          (fun n a c t => gcmDecrypt .AES_128 ctx.1 n c a t) (fun aad => 2 ^ 61 ≤ aad ∨ 2 ^ 36 - 32 < len)
+    | none => ∃ e, r = .Err e := by
+  cases expected with
+  | none => exact h
+  | some e =>
+    obtain ⟨s, rfl, hk, _⟩ := h
+    exact ⟨s, rfl, aes128_cipher hk⟩
+
+set_option maxRecDepth 2048 in
+/-- `Sender::new` returns a context that seals with AES-128-GCM under HACL*'s key. -/
+theorem sender_x25519_aes128 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (kem : high.hpke.Kem) (hid : kem.id.val = 32) (h : Runs) (hb : Sha256Blocks) (hg : RunsAesGcm)
+    (hc : CurveIfmaLadder o) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+    (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
+    (peer : DhPublic) (b : Slice U8) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length = 32)
+    (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
+    high.hpke.Sender.new ⟨rustKdf .hkdfSha256, ⟨1#u16, .Aes128Gcm⟩⟩ ⟨kem, .Dh peer constructors.x25519⟩ info ⦃ r =>
+      match (generalizing := false) d with
+      | .Err _ => r = core.result.Result.Err error.Error.RngFailed
+      | .Ok _ => match senderOf .x25519 .hkdfSha256 .aes128Gcm (bv out.val)
+          (deserializePublicKey (suite .x25519 .hkdfSha256 .aes128Gcm) (bv b.val)) (bv info.val) with
+        | some (_, ctx) => ∃ enc s, r = .Ok (enc, s) ∧ ∀ (len : Nat) (op : Nat → Prop),
+            Cipher ctx.1 len op s.sealing.key (fun n a m => gcmEncrypt .AES_128 ctx.1 n m a)
+              (fun n a c t => gcmDecrypt .AES_128 ctx.1 n c a t) (fun aad => 2 ^ 61 ≤ aad ∨ 2 ^ 36 - 32 < len)
+        | none => ∃ e, r = .Err e ⦄ := by
+  apply WP.spec_mono (sender_x25519 (kdf := .hkdfSha256) (aead := .aes128Gcm) rfl kem hid h ⟨h.1, hb⟩
+    ⟨h.1, hb⟩ (.aes128 hg) hc d out hf peer b hp hl info hi)
+  intro r hr
+  cases d with
+  | Err _ => exact hr
+  | Ok _ =>
+    obtain ⟨_, _, _, _, hr⟩ := hr
+    exact sender_cipher hr
+
+set_option maxRecDepth 2048 in
+/-- `Recipient::new` returns a context that opens with AES-128-GCM under HACL*'s key. -/
+theorem recipient_x25519_aes128 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (h : Runs) (held : Held) (hb : Sha256Blocks) (hg : RunsAesGcm)
+    (hc : CurveIfmaLadder o) (k : DhKey) (sk : List U8) (hkey : x25519Key o (leNat sk) k)
+    (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 32) (b : Slice U8) (hl : b.length = 32)
+    (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
+    high.hpke.Recipient.new ⟨rustKdf .hkdfSha256, ⟨1#u16, .Aes128Gcm⟩⟩ ⟨.Dh k constructors.x25519, pk⟩ ⟨pk.kem, b⟩
+        info ⦃ r =>
+      match recipientOf .x25519 .hkdfSha256 .aes128Gcm (bv b.val) (bv sk) (bv info.val) with
+      | some ctx => ∃ s, r = .Ok s ∧ ∀ (len : Nat) (op : Nat → Prop),
+          Cipher ctx.1 len op s.sealing.key (fun n a m => gcmEncrypt .AES_128 ctx.1 n m a)
+            (fun n a c t => gcmDecrypt .AES_128 ctx.1 n c a t) (fun aad => 2 ^ 61 ≤ aad ∨ 2 ^ 36 - 32 < len)
+      | none => ∃ e, r = .Err e ⦄ := by
+  apply WP.spec_mono (recipient_x25519 (kdf := .hkdfSha256) (aead := .aes128Gcm) rfl h held ⟨h.1, hb⟩
+    ⟨h.1, hb⟩ (.aes128 hg) hc k sk hkey pk hid b hl info hi)
+  exact fun r hr => recipient_cipher hr
+
 end rind.x86_64.HpkeHacl
