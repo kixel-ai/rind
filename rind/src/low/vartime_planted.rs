@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! Variable-time operations on a secret that `admin/ct-vartime` must find, so a scan that
-//! finds nothing fails, and for the x86_64 backend one under Intel's MXCSR
+//! finds nothing fails, and on x86 one under Intel's MXCSR
 //! mitigation that it must not, and two beside it that it must. Only that scan builds with `--cfg rind_vartime_planted`.
 //! One more switches through a jump table under the mitigation, which the scan must follow.
 //! One more counts leading zeros, which `thumbv6m` calls a branching routine for.
@@ -129,22 +129,26 @@ static MULTIPLY_BY_FIVE: fn(u32) -> u32 = planted_multiply_by_five;
 #[used]
 static SECRET_BRANCH: fn(&u32, u32) -> u32 = planted_secret_branch;
 
-#[cfg(rind_backend = "x86_64")]
+#[cfg(target_arch = "x86")]
+use core::arch::x86::{
+    __m128i, _mm_madd_epi16, _mm_mul_epu32, _mm_mulhi_epi16, _mm_mulhi_epu16, _mm_mullo_epi16,
+};
+#[cfg(target_arch = "x86_64")]
 use core::arch::x86_64::{
     __m128i, _mm_madd_epi16, _mm_mul_epu32, _mm_mulhi_epi16, _mm_mulhi_epu16, _mm_mullo_epi16,
 };
 
 /// A `pmuludq`, which Intel's MXCSR mitigation covers, outside it.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn planted_mcdt(secret: __m128i, by: __m128i) -> __m128i {
     // Safe from Rust 1.87 where SSE2 is enabled, `unsafe` before.
-    // SAFETY: every x86_64 target enables SSE2.
+    // SAFETY: every x86 target rind scans enables SSE2.
     unsafe { _mm_mul_epu32(secret, by) }
 }
 
 /// The same multiply under the mitigation, which the scan must not report.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn planted_mcdt_mitigated(secret: __m128i, by: __m128i) -> __m128i {
     let _mcdt = super::Mcdt::enter();
@@ -153,35 +157,35 @@ fn planted_mcdt_mitigated(secret: __m128i, by: __m128i) -> __m128i {
 
 /// The multiply in a function that enters the mitigation, but before it
 /// does, which a scan excusing all of such a function would miss.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn planted_mcdt_before(secret: __m128i, by: __m128i) -> __m128i {
-    // SAFETY: every x86_64 target enables SSE2.
+    // SAFETY: every x86 target rind scans enables SSE2.
     let early = core::hint::black_box(unsafe { _mm_mul_epu32(secret, by) });
     let _mcdt = super::Mcdt::enter();
     mitigated_mcdt(early, by)
 }
 
 /// The multiply after the mitigation ends.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn planted_mcdt_after(secret: __m128i, by: __m128i) -> __m128i {
     let mitigated = {
         let _mcdt = super::Mcdt::enter();
         mitigated_mcdt(secret, by)
     };
-    // SAFETY: every x86_64 target enables SSE2.
+    // SAFETY: every x86 target rind scans enables SSE2.
     unsafe { _mm_mul_epu32(core::hint::black_box(mitigated), by) }
 }
 
 /// A different multiply in each arm of a `match` under the mitigation, which
 /// LLVM lowers to a jump table, so the scan must follow its targets to find
 /// them mitigated.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn planted_mcdt_switch(secret: __m128i, by: __m128i, which: usize) -> __m128i {
     let _mcdt = super::Mcdt::enter();
-    // SAFETY: every x86_64 target enables SSE2.
+    // SAFETY: every x86 target rind scans enables SSE2.
     unsafe {
         match which {
             0 => _mm_mul_epu32(secret, by),
@@ -193,31 +197,31 @@ fn planted_mcdt_switch(secret: __m128i, by: __m128i, which: usize) -> __m128i {
     }
 }
 
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(never)]
 fn mitigated_mcdt(secret: __m128i, by: __m128i) -> __m128i {
-    // SAFETY: every x86_64 target enables SSE2.
+    // SAFETY: every x86 target rind scans enables SSE2.
     unsafe { _mm_mul_epu32(secret, by) }
 }
 
 // The MXCSR scan starts from the symbols rind exports, so these are.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[unsafe(no_mangle)]
 #[used]
 static RIND_PLANTED_MCDT: fn(__m128i, __m128i) -> __m128i = planted_mcdt;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[unsafe(no_mangle)]
 #[used]
 static RIND_PLANTED_MCDT_MITIGATED: fn(__m128i, __m128i) -> __m128i = planted_mcdt_mitigated;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[unsafe(no_mangle)]
 #[used]
 static RIND_PLANTED_MCDT_BEFORE: fn(__m128i, __m128i) -> __m128i = planted_mcdt_before;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[unsafe(no_mangle)]
 #[used]
 static RIND_PLANTED_MCDT_AFTER: fn(__m128i, __m128i) -> __m128i = planted_mcdt_after;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[unsafe(no_mangle)]
 #[used]
 static RIND_PLANTED_MCDT_SWITCH: fn(__m128i, __m128i, usize) -> __m128i = planted_mcdt_switch;
