@@ -220,7 +220,7 @@ class ResultKeyTests(unittest.TestCase):
             **dict.fromkeys(("hol_light", "hol_batch"), self.HOL),
             "cosim": {"cosim"},
             **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),
-            **dict.fromkeys(("isa", "cache", "lake"), {"bytes", "lean"}),
+            **dict.fromkeys(("isa", "cache", "lake", "pins"), {"bytes", "lean"}),
             **dict.fromkeys(("lean", "manifest", "extract", "normalize", "tables", "replay", "quotes"), {"lean"}),
             **dict.fromkeys(("vg", "session", "spec", "drop_listings"), set()),
         }
