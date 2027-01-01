@@ -29,6 +29,9 @@ const FILES: &[&[u8]] = &[
     include_bytes!("../../rind/src/high/asn1/testdata/spki-ec-nistp256.bin"),
     include_bytes!("../../rind/src/high/asn1/testdata/ed25519-p8v1.bin"),
     include_bytes!("../../rind/src/high/asn1/testdata/ed25519-p8v2.bin"),
+    // Keys that spell out their curve's parameters instead of naming it.
+    include_bytes!("../../rind-rcgen/tests/data/p256-explicit.pkcs8.der"),
+    include_bytes!("../../rind-aws-lc-rs/tests/data/p521-explicit-spki.der"),
 ];
 
 /// [`FILES`], then the kinds of key no file holds, each made from fixed
