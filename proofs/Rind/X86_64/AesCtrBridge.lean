@@ -4,7 +4,7 @@ import Rind.AesKw
 public import Rind.Loop
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.AesCtr
-public import Rind.X86_64.AesModesLow
+public import Rind.X86_64.AesModesBlocks
 public import Rind.X86_64.AesNiBridge
 public import Rind.X86_64.PartialBlock
 @[expose] public section
@@ -15,8 +15,7 @@ public import Rind.X86_64.PartialBlock
 The generic call rule turns `AesCtr`'s proofs of `xor_ctr3`, `xor_ctr5` and `xor_ctr8` into
 what Rust reads: each block of data XORed with FIPS 197's cipher of a counter
 block. `xor_first` runs the first or second from any counter block, and
-`apply_by8` runs the last on the 128-byte chunks and then on the rest padded with zeros, which
-together are Vale's GCTR.
+`HwKey::ctr8` runs the last on each of GCM's 128-byte chunks.
 -/
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -63,27 +62,61 @@ theorem block_flat (xs : List (Std.Array U8 16#usize)) {i : Nat} (hi : i < xs.le
 
 /-! ## The calls -/
 
-/-- What both blocks pass, for data that holds `n` blocks. -/
+/-- What `xor_ctr3` and `xor_ctr5` pass, for data that holds `n` blocks. -/
 def ctrDesc {α : Type} [Layout α] [Fixed α] {n : Nat} (size : Fixed.size α = 16 * n) (small : n ≤ 8)
     (data : α) (y : Std.Array U8 16#usize) (keys : Slice (Std.Array U8 16#usize))
     (hk : 16 * keys.length < 2 ^ 63) : CallDesc α where
-  args := [(.rdi, .refMut (bytes data)), (.rax, .imm ((BitVec.fromLEBytes (bytes y)).setWidth 64)),
+  args := [(.rdi, .refMut (bytes data)), (.r8, .imm ((BitVec.fromLEBytes (bytes y)).setWidth 64)),
     (.rdx, .imm ((BitVec.fromLEBytes (bytes y) >>> 64).setWidth 64)), (.rsi, .ref (bytes keys)),
     (.rcx, .imm (BitVec.ofNat 64 keys.length))]
-  clobbers := [.r8, .rcx, .rsi]
+  clobbers := [.rax, .rcx, .rsi]
   low := true
   fits := by simp [Arg.room, size]; scalar_tac
   onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])
 
+/-- What `xor_ctr8` passes. -/
+def ctr8Desc (data : Std.Array U8 128#usize) (y : Std.Array U8 16#usize) (keys : Slice (Std.Array U8 16#usize))
+    (hk : 16 * keys.length < 2 ^ 63) : CallDesc (Std.Array U8 128#usize) where
+  args := [(.rdi, .refMut (bytes data)), (.rsi, .ref (bytes keys)),
+    (.rdx, .imm ((BitVec.fromLEBytes (bytes y) >>> 64).setWidth 64)), (.rcx, .imm (BitVec.ofNat 64 keys.length)),
+    (.r8, .imm ((BitVec.fromLEBytes (bytes y)).setWidth 64))]
+  clobbers := volatile
+  low := true
+  high := true
+  masks := true
+  onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])
+
 /-- The cipher reads round keys 0 to `r` alone. -/
 theorem cipher_congr {r : Nat} {k k' : Nat → BitVec 128} (h : ∀ i ≤ r, k i = k' i) (v : BitVec 128) :
-    cipher r k v = cipher r k' v := by
-  have same : ∀ x j, j ≤ r → aesNi.rounds evalRound k x j = aesNi.rounds evalRound k' x j := by
-    intro x j hj
-    induction j with
-    | zero => rfl
-    | succ j ih => rw [aesNi.rounds, aesNi.rounds, ih (by omega), h _ hj]
-  rw [cipher, cipher, aesNi.cipher, aesNi.cipher, same _ _ (by omega), h 0 (by omega), h r (Nat.le_refl r)]
+    cipher r k v = cipher r k' v := aesNi.cipher_congr h v
+
+/-- What the code does to the data, however its registers came to hold what Rust passes. -/
+theorem ctr_run {α : Type} [Layout α] [Fixed α] {n r : Nat} (hn : n = 3 ∨ n = 5 ∨ n = 8) (hr : Rounds r)
+    (size : Fixed.size α = 16 * n) {data : α} {y : Std.Array U8 16#usize}
+    {keys : Slice (Std.Array U8 16#usize)} (len : keys.val.length = r + 1) {s : asm.S}
+    (rd : s.vg.rd = [⟨s.vg.gpr .rsi, (bytes keys).length⟩]) (wr : s.vg.wr = [⟨s.vg.gpr .rdi, (bytes data).length⟩])
+    (start : memoryBytes s.vg.mem (s.vg.gpr .rdi) (bytes data).length = bytes data)
+    (held : memoryBytes s.vg.mem (s.vg.gpr .rsi) (bytes keys).length = bytes keys)
+    (lo : s.vg.gpr .r8 = (BitVec.fromLEBytes (bytes y)).setWidth 64)
+    (top : s.vg.gpr .rdx = (BitVec.fromLEBytes (bytes y) >>> 64).setWidth 64)
+    (count : s.vg.gpr .rcx = BitVec.ofNat 64 keys.length) :
+    ∃ t u, Exec asm.I (Rind.X86_64.AesCtr.prog n) s t u ∧ Post n r s u ∧
+      ∀ x : α, bytes x = memoryBytes u.vg.mem (s.vg.gpr .rdi) (bytes data).length → ∀ i < n,
+        block (bytes x) i = block (bytes data) i ^^^
+          cipher r (fun j => (keys.val.map decodeKeyBlock)[j]!) (counter (loadBytes y.val) i) := by
+  have pre : Pre n r s := by
+    refine ⟨?_, ?_, count.trans (congrArg (BitVec.ofNat 64) len)⟩
+    · rw [rd]
+      simp only [slice_length, size_array, size_u8, len]; rfl
+    · rw [wr]
+      simp only [bytes_length, size]
+  obtain ⟨t, u, run, post⟩ := (ctr_correct hn hr).1 s pre
+  have key (j : Nat) (hj : j ≤ r) : row s.vg.mem (s.vg.gpr .rsi) j = (keys.val.map decodeKeyBlock)[j]! := by
+    rw [getElem!_pos _ j (by simp only [List.length_map, len]; omega), List.getElem_map]
+    exact row_of held (by rw [len]; omega)
+  refine ⟨t, u, run, post, fun x hx i hi => ?_⟩
+  rw [bytes_length, size] at hx start
+  rw [← row_block hx.symm hi, post.out i hi, row_block start hi, lo, top, aesNi.words, cipher_congr key]
 
 theorem ctr_call {α : Type} [Layout α] [Fixed α] {n r : Nat} (hn : n = 3 ∨ n = 5 ∨ n = 8) (hr : Rounds r)
     (size : Fixed.size α = 16 * n) (small : n ≤ 8) {data : α} {y : Std.Array U8 16#usize}
@@ -97,18 +130,9 @@ theorem ctr_call {α : Type} [Layout α] [Fixed α] {n r : Nat} (hn : n = 3 ∨ 
   have regs := e.args
   simp only [ctrDesc, List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨start, -⟩, lo, top, ⟨held, -⟩, count, -⟩ := regs
-  have pre : Pre n r s := by
-    refine ⟨?_, ?_, count.trans (congrArg (BitVec.ofNat 64) len)⟩
-    · rw [rd]
-      simp only [ctrDesc, refs, List.filterMap_cons, List.filterMap_nil, slice_length, size_array, size_u8, len]; rfl
-    · rw [wr]
-      simp only [ctrDesc, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size]; rfl
-  obtain ⟨t, u, run, post⟩ := (ctr_correct hn hr).1 s pre
-  have key (j : Nat) (hj : j ≤ r) : row s.vg.mem (s.vg.gpr .rsi) j = (keys.val.map decodeKeyBlock)[j]! := by
-    rw [getElem!_pos _ j (by simp only [List.length_map, len]; omega), List.getElem_map]
-    exact row_of held (by rw [len]; omega)
+  obtain ⟨t, u, run, post, out⟩ := ctr_run hn hr size len rd wr start held lo top count
   refine ⟨t, u, run, ⟨fun g hg => post.gpr g fun m => hg (by simp [ctrDesc] at m ⊢; tauto), nofun,
-    fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun x hx i hi => ?_⟩
+    fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun x hx => out x ?_⟩
   · exact congrArg (fun r => (r.1, r.2.1)) post.rest
   · exact congrArg (·.2.2.2) post.rest
   · exact congrArg (·.2.2.1) post.rest
@@ -118,11 +142,31 @@ theorem ctr_call {α : Type} [Layout α] [Fixed α] {n r : Nat} (hn : n = 3 ∨ 
       subst hw
       simp [ctrDesc, Operands.owned, refMuts, size])
   · change bytes x = memoryBytes u.vg.mem (s.vg.gpr .rdi) _ ++ [] at hx
-    rw [List.append_nil, bytes_length, size] at hx
-    rw [bytes_length, size] at start
-    rw [← row_block hx.symm hi, post.out i hi, row_block start hi, lo, top, aesNi.words, cipher_congr key]
+    simpa using hx
 
-/-! ## The two blocks under an expanded key -/
+theorem ctr8_call {r : Nat} (hr : Rounds r) {data : Std.Array U8 128#usize} {y : Std.Array U8 16#usize}
+    {keys : Slice (Std.Array U8 16#usize)} (hk : 16 * keys.length < 2 ^ 63) (len : keys.val.length = r + 1)
+    {rust : Result (Std.Array U8 128#usize)}
+    (sound : Sound (CallDesc.call rust (Rind.X86_64.AesCtr.prog 8) (ctr8Desc data y keys hk))) :
+    rust ⦃ x => ∀ i < 8, block (bytes x) i = block (bytes data) i ^^^
+      cipher r (fun j => (keys.val.map decodeKeyBlock)[j]!) (counter (loadBytes y.val) i) ⦄ := by
+  refine sound _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := Entry.plain e ⟨rfl, rfl, rfl⟩
+  have regs := e.args
+  simp only [ctr8Desc, List.forall_mem_cons, Arg.At] at regs
+  obtain ⟨⟨start, -⟩, ⟨held, -⟩, top, count, lo, -⟩ := regs
+  obtain ⟨t, u, run, post, out⟩ :=
+    ctr_run (n := 8) (.inr (.inr rfl)) hr rfl len rd wr start held lo top count
+  refine ⟨t, u, run, .of (changed := [.rax, .rcx, .rsi]) rfl ⟨rfl, rfl, rfl⟩ post.gpr
+    (congrArg (·.2.2.1) post.rest) fun a ha => ?_, fun x hx => out x ?_⟩
+  · exact post.mem a fun w hw => ha w (by
+      simp only [List.mem_singleton] at hw
+      subst hw
+      simp [ctr8Desc, Operands.owned, refMuts])
+  · change bytes x = memoryBytes u.vg.mem (s.vg.gpr .rdi) _ ++ [] at hx
+    simpa using hx
+
+/-! ## The calls under an expanded key -/
 
 theorem rounds_nr (alg : Algorithm) : Rounds (nr alg) := by
   cases alg
@@ -241,8 +285,8 @@ theorem xor_ctr8_spec (h : HwKeyIs alg kw hk) (J : Quad32) (y : Std.Array U8 16#
       x.val[m]!.bv = data.val[m]!.bv ^^^ ksByte alg kw J m ⦄ := by
   obtain ⟨keys', run', len, hrk⟩ := all_round_keys_eq h
   obtain rfl : keys' = keys := by simpa using run'.symm.trans run
-  apply WP.spec_mono (ctr_call (α := Std.Array U8 128#usize) (n := 8) (.inr (.inr rfl)) (rounds_nr alg)
-    rfl (by decide) (keys_small len) len (sysv_x86_64_call.aesni (.xorCtr8 data y keys' (keys_small len))))
+  apply WP.spec_mono (ctr8_call (rounds_nr alg) (keys_small len) len
+    (sysv_x86_64_call.aesni (.xorCtr8 data y keys' (keys_small len))))
   intro x hx m hm
   have same := congrArg (byte · (m % 16)) (hx (m / 16) (by omega))
   simp only [byte_xor, byte_block _ _ (Nat.mod_lt m (by decide : 16 > 0)), Nat.div_add_mod] at same
@@ -357,19 +401,19 @@ theorem aes_ctr_counter_block_spec (n : Std.Array U8 12#usize) (c : U32) :
   intro y hy
   rw [gcmCounter, reverseBytesQuad32_involutive, hy]
 
-/-! ## `apply_by8` -/
+/-! ## `HwKey::ctr8` -/
 
-section by8
+section ctr8
 variable {hk : low.x86_64.aes.HwKey} {alg : Algorithm} {kw : List (BitVec 32)}
 
 /-- `ctr8` XORs GCTR's keystream into each chunk, eight blocks further on in each. -/
 theorem hw_ctr8_spec (h : HwKeyIs alg kw hk) (n : Std.Array U8 12#usize) (c : U32)
     (chunks : Slice (Std.Array U8 128#usize)) :
-    low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8 hk n c chunks ⦃ r => r.val.length = chunks.val.length ∧
+    low.x86_64.aes_ctr.HwKey.ctr8 hk n c chunks ⦃ r => r.val.length = chunks.val.length ∧
       ∀ q < chunks.val.length, ∀ m < 128,
         (r.val[q]!).val[m]!.bv = (chunks.val[q]!).val[m]!.bv ^^^ ksByte alg kw (gcmCounter n c) (128 * q + m) ⦄ := by
-  unfold low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8
-    low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8_loop
+  unfold low.x86_64.aes_ctr.HwKey.ctr8
+    low.x86_64.aes_ctr.HwKey.ctr8_loop
   obtain ⟨keys, run, -, -⟩ := aesCtr.all_round_keys_eq h
   have hl : (Slice.len chunks).val = chunks.val.length := by simp
   apply loop.spec_decr_nat (fun x => chunks.val.length - x.1.start.val)
@@ -381,7 +425,7 @@ theorem hw_ctr8_spec (h : HwKeyIs alg kw hk) (n : Std.Array U8 12#usize) (c : U3
       ∀ q < chunks.val.length, x.1.start.val ≤ q → x.2.1.val[q]! = chunks.val[q]!)
   · rintro ⟨it, cs, c'⟩ ⟨he, hs, hlen, hc, hd, ht⟩
     simp only at he hs hlen hc hd ht ⊢
-    unfold low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8_loop.body
+    unfold low.x86_64.aes_ctr.HwKey.ctr8_loop.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
       subst ho
@@ -416,83 +460,6 @@ theorem hw_ctr8_spec (h : HwKeyIs alg kw hk) (n : Std.Array U8 12#usize) (c : U3
   · refine ⟨hl, by simp, rfl, ?_, by simp, fun _ _ _ => rfl⟩
     simp only [show (0#usize : Usize).val = 0 from rfl, Nat.mul_zero, inc32_zero]
 
-/-- `apply_by8` is GCTR from the counter block of the nonce and counter: `ctr8`
-runs on the 128-byte chunks, then on the rest padded with zeros. -/
-theorem apply_by8_spec (h : HwKeyIs alg kw hk) (n : Std.Array U8 12#usize) (c : U32) (inout : Slice U8) :
-    low.x86_64.aes_ctr.apply_by8 hk n c inout ⦃ r =>
-      bvs r.val = gctrEncrypt (gcmCounter n c) (bvs inout.val) alg kw ⦄ := by
-  have finish (r : Slice U8) (hr : r.val.length = inout.length ∧ ∀ j < inout.length,
-      r.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw (gcmCounter n c) j) :
-      bvs r.val = gctrEncrypt (gcmCounter n c) (bvs inout.val) alg kw := by
-    obtain ⟨hl, hr⟩ := hr
-    have hl : r.val.length = inout.val.length := hl
-    refine eq_gctr _ _ _ _ _ (by simpa using hl) fun j hj => ?_
-    have hj : j < inout.val.length := by simpa using hj
-    rw [getElem!_bvs _ (by omega), getElem!_bvs _ hj, hr j hj]
-  unfold low.x86_64.aes_ctr.apply_by8 low.generic.ctr.by8
-  step with as_chunks_mut_spec 128#usize (by decide) inout as ⟨chunks, tail, back, hcl, hci, htl, hback⟩
-  have h128 : (128#usize : Usize).val = 128 := rfl
-  have hcl' : chunks.val.length = inout.val.length / 128 := hcl
-  have htlen : tail.val.length = inout.val.length - inout.val.length / 128 * 128 := by
-    rw [htl, List.length_drop]
-  have hmax : inout.val.length ≤ Usize.max := inout.property
-  have hfit (c1 : Slice (Std.Array U8 128#usize)) (t1 : Slice U8) (h1 : c1.val.length = chunks.val.length)
-      (h2 : t1.val.length = tail.val.length) :
-      (c1.val.flatMap (·.val) ++ t1.val).length ≤ Usize.max := by
-    rw [List.length_append, length_flatMapN, h128, h1, h2, hcl', htlen]; omega
-  step with hw_ctr8_spec h n c chunks as ⟨chunks1, hl1, hd1⟩
-  simp only [core.slice.Slice.is_empty, bind_ok]
-  by_cases none : tail.length = 0
-  · rw [ite_eq_left (by simpa using none), WP.spec_ok]
-    exact finish _ (chunks_assemble (by decide) (ksByte alg kw (gcmCounter n c)) inout chunks chunks1 tail tail
-      hcl hci htl hl1 hd1 rfl (fun i hi => by omega) _ (hback _ _ (hfit _ _ hl1 rfl)))
-  · rw [ite_eq_right (by simpa using none)]
-    have short : tail.val.length < 128 := by omega
-    simp only [lift, bind_ok]
-    step as ⟨a1, bk0, ha1, hbk0⟩
-    obtain rfl : a1 = Array.repeat 128#usize 0#u8 := ha1
-    step as ⟨s, bk, hs, hsl, hbk⟩
-    step as ⟨s1, hs1⟩
-    subst hs1
-    simp only [Array.to_slice_mut]
-    have hpad : (bk s1).val.length = 128 := (bk s1).property
-    have hsl1 : (bk0 (bk s1)).to_slice.val = [bk s1] := by
-      rw [Array.to_slice, Slice.from_val, hbk0]; rfl
-    step with hw_ctr8_spec h n _ (bk0 (bk s1)).to_slice as ⟨s3, hl3, hd3⟩
-    rw [hsl1] at hl3 hd3
-    have hl3 : s3.val.length = 1 := hl3
-    have hfs : ((bk0 (bk s1)).from_slice s3).val = s3.val := Array.from_slice_val _ _ (by rw [hl3]; rfl)
-    step with Array.index_usize_spec ((bk0 (bk s1)).from_slice s3) 0#usize (by simp [Std.Array.length, hfs, hl3])
-      as ⟨a3, ha3⟩
-    have ha3 : a3 = s3.val[0]! := by rw [ha3, ← getElem!_pos]; simp only [hfs]
-    have ha3l : a3.val.length = 128 := a3.property
-    step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := s1.len } a3.to_slice
-      (by simp [Array.to_slice, Slice.from_val, ha3l]; omega) as ⟨s4, hs4, hs4l⟩
-    step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s1 s4 (by rw [hs4l]; simp)
-      as ⟨tail1, htail1⟩
-    subst htail1
-    have hs4l : tail1.val.length = s1.val.length := by
-      rw [show tail1.val.length = tail1.length from rfl, hs4l]; simp
-    refine finish _ (chunks_assemble (by decide) (ksByte alg kw (gcmCounter n c)) inout chunks chunks1 s1 tail1
-      hcl hci htl hl1 hd1 hs4l (fun i hi => ?_) _ (hback _ _ (hfit _ _ hl1 hs4l)))
-    have hi : i < s1.val.length := hi
-    have at0 := hd3 0 (by simp) i (by omega)
-    have hc : inc32 (gcmCounter n c) (8 * chunks.val.length) = gcmCounter n (core.num.U32.wrapping_add c
-        (core.num.U32.wrapping_mul (UScalar.cast UScalarTy.U32 chunks1.len) 8#u32)) := by
-      rw [gcmCounter_add, core.num.U32.wrapping_mul_val_eq, UScalar.cast_val_eq, Slice.len_val,
-        show chunks1.length = chunks.val.length from hl1, inc32_eq, inc32_eq]
-      congr 2
-      apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat, UScalar.size, UScalarTy.numBits, show (8#u32).val = 8 from rfl]
-      omega
-    rw [← hc, ksByte_inc, List.getElem!_cons_zero] at at0
-    rw [hs4, List.getElem!_slice _ _ _ _ ⟨by simp; omega, by simp; omega⟩, Nat.zero_add, Array.to_slice,
-      Slice.from_val, ha3, at0, hbk, List.getElem!_setSlice!_middle _ _ _ _ (by simp [Std.Array.repeat_val]; omega),
-      Nat.sub_zero, h128]
-    congr 2
-    change 16 * (8 * chunks.val.length) + _ = 128 * chunks.val.length + i
-    omega
-
-end by8
+end ctr8
 
 end rind.x86_64
