@@ -7,6 +7,10 @@
 # says in the `quest gate` scope they run in or else a transient
 # `background.slice` one, so one runaway proof cannot starve sibling builds on a
 # shared host.
+#
+# Outside CI, the shell's environment comes from a snapshot of an earlier run
+# where one is current, as `saved_env` says, and from `nix develop` otherwise or
+# with `RIND_SUBSHELL_NO_CACHE=1`.
 set -euo pipefail
 
 if [ $# -lt 3 ] || [ "$2" != -- ] || [[ ! $1 =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
@@ -16,7 +20,76 @@ fi
 subshell=$1
 shift 2
 
+# Every file that decides a shell: flake.nix, its lock, and what it reads, which
+# sh/test-subshell.sh holds this to.
+flake_inputs=(
+    flake.nix
+    flake.lock
+    Cargo.lock
+    Cargo.toml
+    admin/binsec-alias.patch
+    admin/ct-qemu-plugin.c
+    admin/lake-cache-sync
+    site/package.json
+)
+
+env_key() {
+    { printf '%s\n' "$subshell" "$(uname -sm)" && sha256sum -- "${flake_inputs[@]}"; } | sha256sum
+}
+
+# Sets `snapshot` to the path, less its suffix, of what `nix print-dev-env` gives
+# for the shell, taking it first if there is none for the current flake, and
+# fails where there can be none. Sourcing `.env` does all that `nix develop`
+# does, each shell's hook included. `.profile` is a garbage collector root, which
+# keeps every store path that `.env` names, so a snapshot without one is taken
+# again. One unused for 14 days goes, with its root.
+saved_env() {
+    local tool dir key lock fresh old
+    [[ ${GITHUB_ACTIONS:-} != true && ${RIND_SUBSHELL_NO_CACHE:-} != 1 && -n ${XDG_CACHE_HOME:-${HOME:-}} ]] || return 1
+    for tool in find flock mkdir mktemp mv readlink rm sha256sum touch uname; do
+        command -v "$tool" >/dev/null 2>&1 || return 1
+    done
+    dir=${XDG_CACHE_HOME:-$HOME/.cache}/rind/dev-shells
+    key=$(env_key) || return 1
+    snapshot=$dir/$subshell-${key%% *}
+    if ! [[ -s $snapshot.env && -e $snapshot.profile ]]; then
+        mkdir -p "$dir" && exec {lock}>"$snapshot.lock" && flock "$lock" || return 1
+        # Another run may have taken it during the wait.
+        if ! [[ -s $snapshot.env && -e $snapshot.profile ]]; then
+            rm -f "$snapshot.env" "$snapshot".profile*
+            fresh=$(mktemp "$snapshot.tmp.XXXXXX") || return 1
+            # Not if the flake changed under it.
+            if ! nix print-dev-env --profile "$snapshot.profile" ".#$subshell" >"$fresh" ||
+                [[ $(env_key) != "$key" ]]; then
+                rm -f "$fresh" "$snapshot".profile*
+                return 1
+            fi
+            mv "$fresh" "$snapshot.env"
+            while IFS= read -r old; do
+                rm -f "$old" "${old%.env}.lock" "${old%.env}".profile*
+            done < <(find "$dir" -maxdepth 1 -name '*.env' -mtime +14)
+            find "$dir" -maxdepth 1 -name '*.tmp.*' -mtime +1 -exec rm -f {} +
+        fi
+        # So the command does not hold it.
+        exec {lock}>&-
+    fi
+    touch "$snapshot.env"
+}
+
 cmd=(nix develop ".#$subshell" --command "$@")
+if saved_env; then
+    # The shell's own bash, as `nix develop` runs, which also sets NIX_GCROOT: the
+    # collector keeps what a running process's environment names.
+    while IFS= read -r line; do
+        if [[ $line == "BASH='"*"'" ]]; then
+            shell_bash=${line#"BASH='"}
+            # shellcheck disable=SC2016 # The shell's bash expands these.
+            cmd=("${shell_bash%\'}" --noprofile --norc -c '. "$0.env"; export NIX_GCROOT=$1; shift; exec "$@"'
+                "$snapshot" "$(readlink -f "$snapshot.profile")" "$@")
+            break
+        fi
+    done <"$snapshot.env"
+fi
 
 case $subshell in
 prove | hol-light | vg)

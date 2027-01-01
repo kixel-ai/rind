@@ -75,6 +75,18 @@ class Selection(unittest.TestCase):
             for path in reached + missed:
                 self.assertEqual(matcher([pattern])(path), path in reached, (pattern, path))
 
+    def test_check_modules(self):
+        # `just ci` covers each module of `just check`, which runs none that the
+        # diff does not reach: a Rust edit lints no shell script or flake.
+        lib = Path("sh/tasks/lib.sh").read_text(encoding="utf-8").replace("\\\n", " ")
+        modules = {name: re.sub(r"[\w-]+='[^']*'", "", options).split() for name, options in re.findall(r"^module (\S+) (.*)$", lib, re.M)}
+        self.assertEqual({option for options in modules.values() for option in options}, {"check", "fix"})
+        for name in (name for name, options in modules.items() if "check" in options):
+            self.assertEqual(TASKS[name]["tier"], "pr", name)
+        rust = ["rind/src/mid/sha3.rs", "rind-tests/tests/api.rs"]
+        self.check("shell", ["sh/ci.sh", "justfile", ".github/workflows/prove.yml"], rust)
+        self.check("nix", ["flake.nix"], rust)
+
     def test_ledger(self):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [

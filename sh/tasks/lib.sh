@@ -139,14 +139,13 @@ fi
 # its lane starts, so the slowest come first. A module is in scope when a
 # changed path reaches the quest.toml task of its name (sh/affected.py), so
 # `just ci` and the merge queue share its paths. After the name:
-#   always             A repository-wide lint, which runs on every diff.
 #   tools='...'        The commands it needs. A module missing one is skipped,
 #                      so an incomplete toolchain checks less; `just ci` runs
 #                      it regardless and fails.
 #   check-tools='...'  More commands only its check needs.
 #   check              `just check` runs it.
 #   fix                `just fix` runs it.
-declare -A always=() tools=() check_tools=()
+declare -A tools=() check_tools=()
 checks=()
 fixes=()
 module() {
@@ -156,7 +155,6 @@ module() {
     shift
     for option; do
         case "$option" in
-            always) always[$name]=1 ;;
             tools=*) tools[$name]=${option#tools=} ;;
             check-tools=*) check_tools[$name]=${option#check-tools=} ;;
             check) checks+=("$name") ;;
@@ -211,8 +209,8 @@ module bench-test \
 module quest tools='quest' check
 module gh \
     tools='actionlint yq jq' check
-module shell always tools='shellcheck' check
-module nix always tools='nixfmt' check fix
+module shell tools='shellcheck' check
+module nix tools='nixfmt' check fix
 
 case "$action" in
     check) modules=("${checks[@]}") ;;
@@ -258,7 +256,7 @@ for module in "${modules[@]}"; do
     if [[ -v "skip[$module]" ]] || { ((${#only[@]})) && [[ ! -v "only[$module]" ]]; }; then
         continue
     fi
-    if [[ -z "$all" && ! -v "always[$module]" && "$affected" != *" $module "* ]] &&
+    if [[ -z "$all" && "$affected" != *" $module "* ]] &&
         ! [[ "$module" == scope && -n "$layout" ]]; then
         continue
     fi
