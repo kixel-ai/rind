@@ -20,7 +20,8 @@ definitions included, and prints one JSON object per line:
   of the call: a postcondition is no part of it, but a premise added anywhere is,
   one inside a definition such as `VerifyPanicFree` included. `fixed` lists the
   value arguments that the theorem does not leave open, such as `4#usize` for a
-  generic length, or `gcmApi a` for a cipher. A theorem that the call diverges, whose postcondition is `False`, says
+  generic length, or `gcmApi a` for a cipher, and for one that a postcondition
+  is about, the call that returned it. A theorem that the call diverges, whose postcondition is `False`, says
   no such thing. `premises` says whether it assumes anything, and `circular` whether an
   assumption is about the function itself, so that the theorem is no evidence;
 - `{"caller", "function"}` for each use of one of `<functions>` by another
@@ -69,31 +70,37 @@ partial def mentions (target : Name) (e : Expr) : StateT NameSet MetaM Bool := d
 
 /-- The arguments of `call` that are values, neither types nor instances, and
 that the statement does not take for every value: all but the first use of a
-variable. One such as `gcmApi a` has a variable, but is only ever AES-GCM's. -/
-def fixedArgs (call : Expr) : MetaM (Array String) := do
+variable. One such as `gcmApi a` has a variable, but is only ever AES-GCM's. For
+a value that one of the calls in `returned` returned, it lists that call, which
+is all that tells two claims about such values apart. -/
+def fixedArgs (returned : Array (Expr × Expr)) (call : Expr) : MetaM (Array String) := do
   let mut seen : Array Expr := #[]
   let mut found : Array String := #[]
   for arg in call.getAppArgs do
     let type ← whnfR (← inferType arg)
     if type.isSort || type.isForall || (← isClass? type).isSome then continue
     let arg := arg.consumeMData
+    let sources := returned.filter fun (value, _) => arg.containsFVar value.fvarId!
     if arg.isFVar && !seen.contains arg then seen := seen.push arg else found := found.push (toString (← ppExpr arg))
+    for (_, source) in sources do found := found.push (toString (← ppExpr source))
   return found
 
 /-- Every no-failure claim that `type` makes for all `vars`. It walks only what
 a proof of `type` proves outright: a premise is a binder, never a claim, and
 neither is a side of an `Or`, or anything under a negation. Definitions unfold
-until one of these shapes appears. -/
-partial def claims (vars : Array Expr) (type : Expr) (fuel : Nat := 24) : MetaM (Array Claim) := do
+until one of these shapes appears. `returned` has each value that it is about
+because a postcondition is, with the call that returned it. -/
+partial def claims (vars : Array Expr) (type : Expr) (fuel : Nat := 24) (returned : Array (Expr × Expr) := #[]) :
+    MetaM (Array Claim) := do
   let type := type.consumeMData.headBeta
   if type.isForall then
-    return ← forallBoundedTelescope type (some 1) fun xs body => claims (vars ++ xs) body fuel
+    return ← forallBoundedTelescope type (some 1) fun xs body => claims (vars ++ xs) body fuel returned
   if let .letE _ _ value body _ := type then
-    return ← claims vars (body.instantiate1 value) fuel
+    return ← claims vars (body.instantiate1 value) fuel returned
   let args := type.getAppArgs
   let some name := type.getAppFn.constName? | return #[]
   if name == ``And && args.size == 2 then
-    return (← claims vars args[0]! fuel) ++ (← claims vars args[1]! fuel)
+    return (← claims vars args[0]! fuel returned) ++ (← claims vars args[1]! fuel returned)
   if let some (_, index, kind) := noFailure.find? (·.1 == name) then
     let some call := args[index]? | return #[]
     let call := call.consumeMData.headBeta
@@ -105,17 +112,17 @@ partial def claims (vars : Array Expr) (type : Expr) (fuel : Nat := 24) : MetaM 
       let statement ← mkForallFVars vars (← mkAppM `rind.PanicFree #[call])
       let premises ← (← vars.mapM inferType).filterM isProp
       let circular ← premises.anyM fun p => do (mentions function (← instantiateMVars p)).run' {}
-      found := found.push { function, kind, statement, fixed := ← fixedArgs call, premises := !premises.isEmpty, circular }
+      found := found.push { function, kind, statement, fixed := ← fixedArgs returned call, premises := !premises.isEmpty, circular }
     -- What a postcondition claims of the value returned, such as a key's methods.
     if let some post := post then
       if post.isLambda then
         found := found ++ (← lambdaBoundedTelescope post 1 fun xs body => do
-          let returned ← mkEq call (← mkAppM `Aeneas.Std.Result.ok #[xs[0]!])
-          withLocalDeclD `returned returned fun h => claims (vars ++ xs ++ #[h]) body fuel)
+          let same ← mkEq call (← mkAppM `Aeneas.Std.Result.ok #[xs[0]!])
+          withLocalDeclD `returned same fun h => claims (vars ++ xs ++ #[h]) body fuel (returned.push (xs[0]!, call)))
     return found
   if fuel == 0 then return #[]
   match ← unfoldDefinition? type with
-  | some body => claims vars body (fuel - 1)
+  | some body => claims vars body (fuel - 1) returned
   | none => return #[]
 
 def lines (file : String) : IO (Array String) :=
@@ -153,10 +160,7 @@ def report (env : Environment) (functions : NameSet) (module : Name) (names : Ar
         rows := rows.push (Json.mkObj [("unread", toJson thm.toString), ("module", toJson module.toString)])
       for c in found do
         unless c.kind == "PanicFree" || functions.contains c.function do continue
-        -- The statement is all that says what a `do` block calls, so no method
-        -- may hide its name there, as in `pk.verify`.
-        let named := if (`rind).isPrefixOf c.function then id else (·.set `pp.fieldNotation.generalized false)
-        let statement ← withOptions named (ppExpr c.statement)
+        let statement ← ppExpr c.statement
         rows := rows.push <| Json.mkObj [
           ("theorem", toJson thm.toString), ("module", toJson module.toString),
           ("function", toJson c.function.toString), ("kind", toJson c.kind),

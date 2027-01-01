@@ -260,6 +260,14 @@ class Checkout(unittest.TestCase):
         g["fix"](self.root)
         self.assertEqual(g["check"](self.root), Manifest([held()], [], []))
 
+    def test_a_do_block_is_not_to_be_listed(self):
+        block = theorem(rust="", function="Aeneas.Std.bind")
+        self.manifest.write_text(g["render"](Manifest([held()], [theorem(), block], [])))
+        with self.assertRaisesRegex(GuardError, "`do` block.*a_panic_free"):
+            g["check"](self.root)
+        # A base from before this was refused can still be read.
+        self.assertIn(block, g["committed"](self.root).theorems)
+
     def test_a_generated_module_is_there(self):
         (self.root / "proofs/copies.toml").write_text('[tables]\nmodules = ["Rind.Aarch64.A"]\n')
         self.assertEqual(g["gone"](Manifest([], [arm(theorem())], []), self.root), set())
@@ -382,27 +390,27 @@ class Ratchet(unittest.TestCase):
             unsaid = self.weaker(Manifest([], [after], []), Manifest([], [before], []), here, more=there)
             self.assertEqual("[[change]]" in unsaid, not needs)
 
-    def test_a_do_block_stands_for_no_other(self):
-        """Such as the RSA PSS verifiers', whose claims are all about `Aeneas.Std.bind`."""
-        pss, moved = (theorem(rust="", function="Aeneas.Std.bind", name=f"rind.x86_64.{name}", statement=name) for name in ("pss", "moved"))
-        portable = replace(moved, translation="portable.fam", name="rind.portable.moved")
-        reasons = [Change((pss.shared,), "why")]
-        for after, needs in ((moved, True), (portable, True), (replace(pss, statement="says more"), False)):
-            found = self.weaker(Manifest([], [after], [], reasons), Manifest([], [pss], []))
-            self.assertEqual("still there" in found, needs, after)
-        # Nor for one of its own name that calls something else that is there.
-        def calls(*names, premise=""):
-            return replace(pss, statement=f"{premise} → rind.PanicFree " + " ".join(f"rind.x86_64.fam.high.{name}" for name in names))
+    def test_a_claim_about_a_returned_value_stands_for_no_other(self):
+        """Such as the RSA verifier's with the algorithm that `pss_sha384` returns for a salt."""
+        def verify(fixed="", name="sha512"):
+            premise = f"{fixed} = Result.ok b → " if " " in fixed else ""
+            return theorem(name=f"rind.x86_64.{name}", fixed=(fixed,) if fixed else (), statement=f"{premise}rind.PanicFree (a {fixed})")
 
-        cpu = "rind.x86_64.fam.low.Cpu.a"
-        for before, after, needs in ((("a", "old"), calls("b"), True), (("a", "old"), calls("a", "b"), False), (("a", "old"), calls("new", "a"), False),
-                                     # A premise may go, and is no call.
-                                     (("old",), calls("old", "b"), False), (("a",), calls("b", premise=cpu), True),
-                                     # Nor does another type's method of the same name count.
-                                     (("rsa.Key.a", "b"), calls("b"), True), (("rsa.Key.a", "b"), calls("rsa.Other.a", "b"), True),
-                                     (("rsa.Key.a", "b"), calls("ec.Key.a", "b"), False)):
-            found = self.weaker(Manifest([], [after], [], reasons), Manifest([], [calls(*before, premise=cpu)], []))
-            self.assertEqual("still there" in found, needs, after)
+        constant, every = verify("PKCS1_SHA256"), verify()
+        sha384, sha512 = (verify(f"pss_sha{size} salt") for size in (384, 512))
+        for before, after, needs in ((constant, sha512, True), (constant, verify("pss_sha512 salt", "other"), True), (sha384, sha512, True),
+                                     (sha384, verify("pss_sha512 salt", "other"), True), (every, verify("pss_sha512 salt", "other"), True),
+                                     # Under its own name, a claim may start to fix a value, with a reason.
+                                     (every, sha512, False),
+                                     # The same returned value, or any.
+                                     (sha384, verify("pss_sha384 salt", "other"), False), (sha384, verify(name="other"), False)):
+            found = self.weaker(Manifest([], [after], [], [Change((before.shared,), "why")]), Manifest([], [before], []))
+            self.assertEqual("still there" in found, needs, (before, after))
+
+    def test_a_do_block_in_the_base_is_gone_with_a_reason(self):
+        old = theorem(rust="", function="Aeneas.Std.bind")
+        self.assertIn("[[change]]", self.weaker(Manifest([], [], []), Manifest([], [old], [])))
+        self.assertEqual(self.weaker(Manifest([], [], [], [Change((old.shared,), "why")]), Manifest([], [old], [])), "")
 
     def test_an_entry_point_can_go_with_its_rust(self):
         def gone(made, source, proofs=""):
@@ -425,8 +433,8 @@ class Ratchet(unittest.TestCase):
             (theorem(rust="", function="rind.x86_64.high.kem.Key.new"), "struct Key; impl Key { fn new() {} }", False),
             (theorem(rust="", function="rind.x86_64.high.kem.Key.new"), "struct Key; impl Key {}", True),
             # By a constant that it is about, such as an algorithm.
-            (theorem(rust="", function="Aeneas.Std.bind", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "const PSS_SHA512: u8 = 1;", False),
-            (theorem(rust="", function="Aeneas.Std.bind", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "", True),
+            (theorem(rust="", function="rind.x86_64.rsa.high.rsa.verify", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "const PSS_SHA512: u8 = 1; fn verify() {}", False),
+            (theorem(rust="", function="rind.x86_64.rsa.high.rsa.verify", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "fn verify() {}", True),
         ):
             self.assertEqual(gone(made, source), expected, (made, source))
         # A hand model is there as long as Lean has it.
@@ -537,6 +545,13 @@ class Proofs(unittest.TestCase):
         with self.assertRaisesRegex(GuardError, "no claim.*b_panic_free"):
             self.refresh([row(), {"unread": "rind.x86_64.b_panic_free", "module": "Rind.X86_64.A"}])
         self.refresh([row(), {"unread": "rind.x86_64.witness.b_panic_free", "module": "Rind.X86_64.A"}])
+
+    def test_refuses_a_do_block(self):
+        for function in ("Aeneas.Std.bind", "Bind.bind"):
+            # Even where it is no evidence, and so would be left out.
+            for circular in (False, True):
+                with self.assertRaisesRegex(GuardError, "`do` block.*a_panic_free"):
+                    self.refresh([row(), row(function=function, circular=circular)])
 
     def test_picks_a_theorem_for_every_input_or_one_for_each_it_fixes(self):
         general, two, three = (theorem(kind="spec", name=f"rind.x86_64.{name}", fixed=fixed, statement=f"{name} long")

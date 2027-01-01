@@ -2,6 +2,10 @@
 # Write only a `[[change]]` by hand, which says why a claim is not what it was on main.
 version = 2
 
+[[change]]
+theorems = ["rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free", "rind.{t}.rsa_sha256_verify_panic_free", "rind.{t}.rsa_sha512_verify_panic_free"]
+reason = "Each claim about a chosen-salt PSS verifier was of a `do` block of two calls. It is now of each call: that pss_sha256, pss_sha384 or pss_sha512 never fails for any salt, and that PublicKey::verify never does with the algorithm returned. The inputs are the same."
+
 [[site]]
 file = "rind/src/aead.rs"
 item = "fn append_tag_room"
@@ -4247,138 +4251,6 @@ item = "fn xor_keystream"
 lints = ["clippy::indexing_slicing"]
 reason = "\"the cursor splits bytes to at most the remaining keystream length\""
 functions = { "rind::mid::util::xor_keystream" = ["aarch64.aes", "aarch64.chacha20", "mcu", "portable", "x86_64.aes", "x86_64.chacha20"] }
-
-[[theorem]]
-name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["x86_64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (Option.isSome o = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["portable"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
-module = "Rind.{t}.RsaPanicFree"
-targets = ["mcu"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha256_verify_panic_free"
-module = "Rind.{t}.Rsa"
-targets = ["aarch64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["x86_64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (Option.isSome o = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["portable"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["x86_64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (Option.isSome o = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["portable"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.Rsa"
-targets = ["aarch64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.Rsa"
-targets = ["aarch64"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.RsaPanicFree"
-targets = ["mcu"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
-
-[[theorem]]
-name = "rind.{t}.rsa_sha512_verify_panic_free"
-module = "Rind.{t}.RsaPanicFree"
-targets = ["mcu"]
-translation = "{t}"
-function = "Aeneas.Std.bind"
-kind = "PanicFree"
-fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → Nat.size N ≤ 8192 → ∀ (message signature : Slice U8), Slice.length message ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree do let algorithm ← rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt rind.{t}.rsa.high.signature.rsa.PublicKey.verify pk algorithm message signature"
 
 [[theorem]]
 name = "rind.{t}.mldsa44_stream_verify_panic_free"
@@ -9414,6 +9286,30 @@ rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::ver
 translation = "{t}.rsa"
 function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
 kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256_ANY_SALT"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256_ANY_SALT message signature)"
@@ -9453,6 +9349,18 @@ kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.legacy.PKCS1_1024_SHA256"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
 
 [[theorem]]
 name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
@@ -9534,6 +9442,18 @@ rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::ver
 translation = "{t}.rsa"
 function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
 kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.PKCS1_SHA256"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.PKCS1_SHA256 message signature)"
@@ -9597,6 +9517,54 @@ kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256 message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
 
 [[theorem]]
 name = "rind.{t}.rsa_sha512_verify_panic_free"
@@ -9798,6 +9766,30 @@ rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::ver
 translation = "{t}.rsa"
 function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
 kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.PKCS1_SHA384"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.PKCS1_SHA384 message signature)"
@@ -9885,6 +9877,30 @@ kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.legacy.PKCS1_3072_SHA384"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::PublicKey}::verify"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.PublicKey.verify"
+kind = "PanicFree"
+fixed = ["rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength) (algorithm : rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm), rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt = Result.ok algorithm → rind.PanicFree (pk.verify algorithm message signature)"
 
 [[theorem]]
 name = "rind.{t}.rsa_sha512_verify_panic_free"
@@ -10053,6 +10069,138 @@ kind = "PanicFree"
 fixed = ["rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256"]
 premises = true
 statement = "rind.{t}.Runs → rind.{t}.low.entry.Entry.assert_held = Result.ok () → rind.{t}.Sha256Blocks → ∀ (der : Slice U8) (r : core.result.Result rind.{t}.rsa.high.signature.rsa.PublicKey rind.{t}.error.Error), rind.{t}.rsa.high.signature.rsa.PublicKey.from_spki der = Result.ok r → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey), r = core.result.Result.Ok pk → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → rind.PanicFree (pk.verify rind.{t}.rsa.high.signature.rsa.verify.PSS_SHA256 message signature)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha256"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha256"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_any_salt_1024_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha256"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha256_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha256"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Sha256Blocks → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha256 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha384"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha384"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha384"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha384"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha384 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha512"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (o : Option rind.{t}.low.x86_64.cpu.HaveBmi2Adx), rind.{t}.low.x86_64.cpu.HaveBmi2Adx.check = Result.ok o → (o.isSome = Bool.true → rind.{t}.LinuxBuild) → rind.{t}.IfmaCheckReturns → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha512"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.Rsa"
+targets = ["aarch64"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha512"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt)"
+
+[[theorem]]
+name = "rind.{t}.rsa_sha512_verify_panic_free"
+module = "Rind.{t}.RsaPanicFree"
+targets = ["mcu"]
+rust = "rind::high::signature::rsa::{rind::high::signature::rsa::VerificationAlgorithm}::pss_sha512"
+translation = "{t}.rsa"
+function = "rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512"
+kind = "PanicFree"
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsSha512 → ∀ (pk : rind.{t}.rsa.high.signature.rsa.PublicKey) (N E : ℕ), rind.{t}.KeyLoaded pk.key N E → N.size ≤ 8192 → ∀ (message signature : Slice U8), message.length ≤ rind.{t}.maxInput → ∀ (salt : rind.{t}.rsa.high.signature.rsa.PssSaltLength), rind.PanicFree (rind.{t}.rsa.high.signature.rsa.VerificationAlgorithm.pss_sha512 salt)"
 
 [[theorem]]
 name = "rind.{t}.spki_decode_panic_free"

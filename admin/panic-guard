@@ -19,7 +19,8 @@ those functions, and every public entry point, free of panics
 - `[[theorem]]`: that `function` never fails, as `statement` says: for every
   input, under only the premises it lists. `{t}` stands for each of `targets`,
   since most targets' proofs are copies of one another. `fixed` lists the
-  arguments that it does not take for every value, such as an algorithm.
+  arguments that it does not take for every value, such as an algorithm, and
+  the call that returned one, where that is all it says of it.
 - `[[caller]]`: a translated function that calls one whose theorem has premises
   and has no theorem itself, so nothing proves that it meets them.
 - `[[change]]`: why a pull request changed or dropped what `theorems` said on
@@ -570,6 +571,7 @@ def refresh(manifest: Manifest, sites: list[tuple[Site, int]], scope: set[str], 
 
     if unread := sorted(row["unread"] for row in rows if "unread" in row and ".witness." not in row["unread"]):
         raise GuardError("no claim of panic freedom in the statement of " + ", ".join(unread))
+    blocks((row["theorem"], row["function"]) for row in rows if "theorem" in row)
     needed = {function for found in found_sites for function in found.translated()}
     claims = collections.defaultdict(list)
     for row in rows:
@@ -626,6 +628,19 @@ def refresh(manifest: Manifest, sites: list[tuple[Site, int]], scope: set[str], 
     return Manifest(found_sites, theorems, list(dict.fromkeys(callers)), manifest.changes)
 
 
+# What a `do` block of several calls is, which no one Rust function is.
+BLOCKS = ("Aeneas.Std.bind", "Bind.bind")
+
+
+def blocks(claims):
+    """Refuse a claim about a `do` block, given each one's theorem and function.
+    Nothing would tie it to the functions called, so dropping one of them would
+    not show. A base may still have one, which its reader must take."""
+    if found := sorted({name for name, function in claims if function in BLOCKS}):
+        raise GuardError("PanicFree of a `do` block is about no one Rust function. Say that the first call is PanicFree, and the next "
+                         f"one in a postcondition of the first, as rsa_spki_verify_panic_free does: {', '.join(found)}")
+
+
 def reads(old: str | None, new: str | None, translations) -> set[str]:
     """The modules that show whether what differs between two manifests is so, or
     all that a manifest reads where there is no older one."""
@@ -663,11 +678,11 @@ FIXTURE = {
     "Dotted.named_panic_free": [("g", "PanicFree", "∀ (n : Usize), PanicFree (g n 4#usize)", "4#usize")],
     "partial_panic_free": [("f", "PanicFree", "∀ (n : Usize), PanicFree (f (even n))", "rind.x86_64.even n")],
     "twice_panic_free": [("g", "PanicFree", "∀ (n : Usize), PanicFree (g n n)", "n")],
-    "method_panic_free": [("Aeneas.Std.bind", "PanicFree", "∀ (k : Key) (n : Usize), PanicFree do let m ← f n Key.use k m", "rind.x86_64.f n")],
+    "block_panic_free": [("Aeneas.Std.bind", "PanicFree", "∀ (n : Usize), PanicFree do let m ← f n g m n", "rind.x86_64.f n")],
     "f_spec": [("f", "spec", ANY)],
     "f_dspec": [("f", "spec", ANY)],
     "nested_panic_free": [("f", "PanicFree", ANY), ("f", "spec", ANY),
-                          ("g", "PanicFree", "∀ (n r : Usize), f n = Result.ok r → ∀ (m : Usize), m = r → PanicFree (g m r)")],
+                          ("g", "PanicFree", "∀ (n r : Usize), f n = Result.ok r → ∀ (m : Usize), m = r → PanicFree (g m r)", "rind.x86_64.f n")],
     "circular_panic_free": [("f", "PanicFree", "∀ (n : Usize), PanicFree (f n) → PanicFree (f n)", "circular")],
     "hidden_panic_free": [("f", "PanicFree", "∀ (n : Usize), Returns → PanicFree (f n)", "circular")],
     "either_panic_free": [],
@@ -768,6 +783,7 @@ def state(root: Path) -> str:
 def check(root: Path = ROOT) -> Manifest:
     """Compare the manifest with the Rust, which needs no translation."""
     manifest = committed(root)
+    blocks((theorem.name, theorem.function) for theorem in manifest.theorems)
     here, listed = (collections.Counter(sites) for sites in ([site for site, _ in inventory(root)], [entry.site for entry in manifest.sites]))
     if here != listed:
         lines = [f"not listed: {site.file} ({site.item}): {site.reason}" for site in sorted((here - listed).elements(), key=astuple)]
@@ -873,8 +889,8 @@ class Rust:
             return False
         path = theorem.rust or theorem.function
         if not theorem.rust and not re.search(r"\.(?:high|mid|low)\.", path):
-            # A hand model, or a `do` block of several calls.
-            return not path.startswith("rind.") or bool(re.search(rf"\bdef\s+(?:\S+\.)?{re.escape(last(path))}\b", self.proofs))
+            # A hand model.
+            return path.startswith("rind.") and bool(re.search(rf"\bdef\s+(?:\S+\.)?{re.escape(last(path))}\b", self.proofs))
         owner, name = item_of(theorem)
         return (not owner or owner in self.words) and any(defines(found, owner, name) for found in self.files.values())
 
@@ -895,17 +911,11 @@ class Rust:
         behind."""
         if new.target != old.target:
             return False
-        if old.function.startswith("rind."):
-            named = new.name == old.name
-            same = new.function == old.function or (
-                named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
-            # Under its own name, it may start to fix some, as it may add a premise.
-            return same and (new.fixed in (old.fixed, ()) or named and not old.fixed)
-        # A `do` block's function is `Aeneas.Std.bind`, which says nothing of what
-        # it calls. What it claims does, by names that may have left the Rust. A
-        # premise may go.
-        was, now = ({split(name, ".") for name in about(theorem, theorem.statement.rpartition(".PanicFree")[2])} for theorem in (old, new))
-        return (new.name, new.function) == (old.name, old.function) and {call for call in was if call[1] in self.words} <= now
+        named = new.name == old.name
+        same = new.function == old.function or (
+            named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
+        # Under its own name, it may start to fix some, as it may add a premise.
+        return same and (new.fixed in (old.fixed, ()) or named and not old.fixed)
 
 
 def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:

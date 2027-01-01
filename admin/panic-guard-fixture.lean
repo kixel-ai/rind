@@ -43,12 +43,9 @@ def even (n : Usize) : Usize := if n.val % 2 = 0 then n else 0#usize
 theorem partial_panic_free (n : Usize) : PanicFree (f (even n)) := direct_panic_free _
 theorem twice_panic_free (n : Usize) : PanicFree (g n n) := by intro e; simp [g]
 
-/-- A `do` block's calls are named in full, a method's too. -/
-structure Key where
-  n : Usize
-def Key.use (k : Key) (m : Usize) : Result Usize := g k.n m
-theorem method_panic_free (k : Key) (n : Usize) : PanicFree (do let m ← f n; k.use m) := by
-  intro e; simp [f, g, Key.use]
+/-- A `do` block is no one function, which `admin/panic-guard` refuses. -/
+theorem block_panic_free (n : Usize) : PanicFree (do let m ← f n; g m n) := by
+  intro e; simp [f, g]
 
 theorem f_spec (n : Usize) : WP.spec (f n) fun r => r = n := by simp [f, WP.spec_ok]
 theorem f_dspec (n : Usize) : WP.dspec (f n) fun r => r = n := by simp [f]
