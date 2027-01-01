@@ -10,7 +10,7 @@ public import Rind.X86_64.Kraken.Returns
 A routine shows that its contract covers what a call passes, over the model's
 states (`Entered`), and the kernel checks that the release's lines are its text
 (`binds`). `possible` shows that a call with a description can happen.
-`Block.sound` and `Block.possible` do the same for an `asm!` block.
+`Block` and `MemoryBlock` have a `sound` and a `possible` of their own.
 -/
 
 @[expose] public section
@@ -197,14 +197,51 @@ theorem Matches.kept {s t : Cpu} {k l : MachineData} (h : Matches s k) (h' : Mat
   rw [after, before]
   exact congrArg some (UInt8.toBitVec_inj.mp ((h'.bytes _ _ after).trans (same.trans (h.bytes _ _ before).symm)))
 
+/-- What a machine that lends code `n` bytes of stack and these regions is in the model. -/
+def lending (prog : Program) [Kraken.Layout prog] (k : MachineData) (n : Nat) (rd wr : List VG.Region) : State :=
+  modelled prog k (k.regs.get64 .rsp - BitVec.ofNat 64 n) rd (⟨k.regs.get64 .rsp, 0⟩ :: wr)
+
+/-- The code may take the whole of that stack and write nothing but it and `wr`,
+all of which the machine maps. -/
+theorem lending_mapped {prog : Program} [Kraken.Layout prog] {k : MachineData} {n : Nat} {rd wr : List VG.Region}
+    (small : n < 2 ^ 64)
+    (mapped : ∀ r ∈ rd ++ ⟨k.regs.get64 .rsp - BitVec.ofNat 64 n, n⟩ :: wr,
+      r.base.toNat + r.len < 2 ^ 64 ∧ ∀ x, r.Contains x 1 → x ∈ k.dmem) :
+    (k.regs.get64 .rsp - BitVec.ofNat 64 n).toNat + n = (k.regs.get64 .rsp).toNat ∧
+      Inside (reach (lending prog k n rd wr)) (⟨k.regs.get64 .rsp - BitVec.ofNat 64 n, n⟩ :: wr) ∧
+      Mapped k.dmem (lending prog k n rd wr) := by
+  have lo : (k.regs.get64 .rsp - BitVec.ofNat 64 n).toNat + n = (k.regs.get64 .rsp).toNat :=
+    down small (mapped _ (List.mem_append_right _ (.head _))).1
+  have inside : Inside (reach (lending prog k n rd wr)) (⟨k.regs.get64 .rsp - BitVec.ofNat 64 n, n⟩ :: wr) := by
+    rintro x ⟨r, hr, c⟩
+    simp only [reach, lending, modelled, List.mem_cons] at hr
+    rcases hr with rfl | rfl | hr
+    · refine ⟨_, .head _, ?_⟩
+      simp only [VG.Region.Contains] at c ⊢
+      omega
+    · simp [VG.Region.Contains] at c
+    · exact ⟨r, .tail _ hr, c⟩
+  refine ⟨lo, inside, fun r hr x c => ?_, fun r hr => ?_⟩
+  · rcases List.mem_append.mp hr with hr | hr
+    · exact (mapped r (List.mem_append_left _ hr)).2 x c
+    · obtain ⟨w, hw, c⟩ := inside x ⟨r, hr, c⟩
+      exact (mapped w (List.mem_append_right _ hw)).2 x c
+  · simp only [reach, lending, modelled, List.mem_append, List.mem_cons] at hr
+    rcases hr with hr | rfl | rfl | hr
+    · exact (mapped r (List.mem_append_left _ hr)).1.le
+    · dsimp only
+      rw [Nat.add_sub_cancel' (by omega)]
+      exact (k.regs.get64 .rsp).isLt.le
+    · exact (k.regs.get64 .rsp).isLt.le
+    · exact (mapped r (List.mem_append_right _ (.tail _ hr))).1.le
+
 section Source
 variable (d : CallDesc α) (prog : Program) [Kraken.WellFormedLayout prog] (k : MachineData)
 
 /-- The state a call starts in. -/
 def source : State :=
   letI := prog.toExecutable.labels
-  modelled prog k (k.regs.get64 .rsp - BitVec.ofNat 64 d.stack) (refs d.args (Place.at k))
-    (⟨k.regs.get64 .rsp, 0⟩ :: refMuts d.args (Place.at k))
+  lending prog k d.stack (refs d.args (Place.at k)) (refMuts d.args (Place.at k))
 
 theorem place_source : letI := prog.toExecutable.labels; place (source d prog k) = Place.at k := by
   funext p
@@ -214,75 +251,37 @@ theorem place_source : letI := prog.toExecutable.labels; place (source d prog k)
 
 variable {d prog k} {ra : Int64}
 
+theorem Entered.lends (e : letI := prog.toExecutable.labels; Entry d k ra) : letI := prog.toExecutable.labels
+    (k.regs.get64 .rsp - BitVec.ofNat 64 d.stack).toNat + d.stack = (k.regs.get64 .rsp).toNat ∧
+      Inside (reach (source d prog k)) (d.own k) ∧ Mapped k.dmem (source d prog k) :=
+  letI := prog.toExecutable.labels
+  lending_mapped d.fits.1 fun r hr => e.mapped r (.tail _ hr)
+
 theorem Entered.of (e : letI := prog.toExecutable.labels; Entry d k ra) : Entered d (source d prog k) := by
   let _ := prog.toExecutable.labels
   have same := place_source d prog k
-  have sp : (source d prog k).vg.gpr .rsp = k.regs.get64 .rsp := rfl
-  have fits := fun r hr => (e.mapped r hr).1
-  refine ⟨same ▸ e.toPassed, ?_, same ▸ rfl, same ▸ rfl, same ▸ e.apart, same ▸ fits⟩
-  · have low := fits ⟨k.regs.get64 .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ (List.mem_append_right _ (.head _))
-    exact down d.fits.1 low
-
-/-- Every byte the call may write is its own. -/
-theorem Entered.inside {s : State} (e : Entered d s) : Inside (reach s) (d.owned (place s) (s.vg.gpr .rsp)) := by
-  rintro x ⟨r, hr, c⟩
-  have lo := e.lo
-  simp only [reach, e.wr, List.mem_cons] at hr
-  rcases hr with rfl | rfl | hr
-  · refine ⟨_, .head _, ?_⟩
-    have : s.lo = s.vg.gpr .rsp - BitVec.ofNat 64 d.stack := by
-      have := d.fits.1
-      apply BitVec.eq_of_toNat_eq
-      rw [BitVec.toNat_sub, BitVec.toNat_ofNat]
-      omega
-    simp only [VG.Region.Contains] at c ⊢
-    rw [← this]
-    omega
-  · simp [VG.Region.Contains] at c
-  · exact ⟨r, .tail _ hr, c⟩
-
-theorem Entered.mapped (e : letI := prog.toExecutable.labels; Entry d k ra) : Mapped k.dmem (source d prog k) := by
-  let _ := prog.toExecutable.labels
-  have start := Entered.of e
-  have same := place_source d prog k
-  have stack := start.fits ⟨k.regs.get64 .rsp, 8⟩ (.head _)
-  constructor
-  · intro r hr x c
-    rcases List.mem_append.mp hr with hr | hr
-    · exact (e.mapped r (List.mem_append_left _ (.tail _ hr))).2 x c
-    · obtain ⟨w, hw, c⟩ := start.inside x ⟨r, hr, c⟩
-      exact (e.mapped w (List.mem_append_right _ (by rw [same] at hw; exact hw))).2 x c
-  · intro r hr
-    simp only [reach, start.rd, start.wr, List.mem_append, List.mem_cons] at hr
-    rcases hr with hr | rfl | rfl | hr
-    · exact Nat.le_of_lt (start.fits r (List.mem_append_left _ (.tail _ hr)))
-    · have := start.lo
-      dsimp only
-      omega
-    · exact Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.zero_le _) _) stack)
-    · exact Nat.le_of_lt (start.fits r (List.mem_append_right _ (.tail _ hr)))
+  exact ⟨same ▸ e.toPassed, (lends e).1, same ▸ rfl, same ▸ rfl, same ▸ e.apart, same ▸ fun r hr => (e.mapped r hr).1⟩
 
 theorem Entered.related (e : letI := prog.toExecutable.labels; Entry d k ra) : Matches (source d prog k).vg k :=
-  modelled_matches (mapped e)
+  modelled_matches (lends e).2.2
 
 /-- The return address is where the model looks for it. -/
 theorem Entered.called (e : letI := prog.toExecutable.labels; Entry d k ra) : Called (source d prog k) k ra := by
   let _ := prog.toExecutable.labels
-  have start := Entered.of e
   obtain ⟨fit, slot⟩ := e.mapped _ (List.mem_append_left _ (.head _))
   refine ⟨?_, ⟨Nat.le_of_lt fit, fun i hi => slot _ (byte_mem hi)⟩, fun r hr x c c' => ?_⟩
   · have read := (read_bytes (kraken.memory k) (k.regs.get64 .rsp) 8).trans e.ret
     refine (BitVec.setWidth_eq _).trans (List.head_eq_of_cons_eq (t₁ := []) (le_inj (k := 8) (ys := [ra.toBitVec]) (by decide) ?_))
     simp only [le, List.flatMap_cons, List.flatMap_nil]
     exact congrArg (· ++ []) read
-  · obtain ⟨w, hw, c'⟩ := start.inside x ⟨r, hr, c'⟩
-    exact start.apart w hw x c c'
+  · obtain ⟨w, hw, c'⟩ := (lends e).2.1 x ⟨r, hr, c'⟩
+    exact e.apart w hw x c c'
 
 end Source
 
 /-! ## The calling rule -/
 
-theorem Returned.same {d : CallDesc α} {g : Place → VG.Addr} {m m' : VG.Mem} {r : α} (h : d.Returned g m r)
+theorem Returned.same {R : Type} {d : Operands R α} {g : R → VG.Addr} {m m' : VG.Mem} {r : α} (h : d.Returned g m r)
     (eq : ∀ w ∈ refMuts d.args g, ∀ x, w.Contains x 1 → m' x = m x) : d.Returned g m' r := by
   refine h.trans (List.flatMap_congr fun w hw => ?_)
   exact (memoryBytes_congr (eq w hw)).symm
@@ -306,13 +305,12 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
   have here : place s = Place.at k := place_source _ _ _
   have rel : Matches s.vg k := Entered.related entry
   have start : Entered c.desc s := .of entry
-  have own : c.desc.own k = c.desc.owned (place s) (s.vg.gpr .rsp) := by rw [here]; rfl
-  have enters : Enters S code s k := ⟨rel, .plain plain (fun _ _ => rfl) (Entered.mapped entry), leaf calls⟩
+  have enters : Enters S code s k := ⟨rel, .plain plain (fun _ _ => rfl) (Entered.lends entry).2.2, leaf calls⟩
   have back : Called s k ra := Entered.called entry
   obtain ⟨places⟩ := Text.places runs S
   obtain ⟨U, _, _, t, _, post, path⟩ := back.path routine.toGrounded routine.balanced whole enters (enter s start) places
   have post := routine.blind.post U post
-  have sub : Inside (reach (fed s U)) (c.desc.own k) := own ▸ start.inside
+  have sub : Inside (reach (fed s U)) (c.desc.own k) := (Entered.lends entry).2.1
   refine eventually_weaken _ _ _ _ ?_ (path.guarded (fun _ => id) (rel.fed U) sub)
   rintro ⟨out, _⟩ ⟨rfl, df, ext, rel'⟩
   obtain ⟨saved, result⟩ := leave s _ start post
@@ -335,45 +333,95 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
     exact Returned.same returned fun w hw x c =>
       (held x ((entry.mapped w (List.mem_append_right _ (.tail _ hw))).2 x c)).symm
 
-/-- `sound` for an `asm!` block, which ends where its text does. -/
+/-! ## `asm!` blocks -/
+
+/-- An `asm!` block ends where its text does, in a state that its contract gives,
+with everything kept that its contract keeps. -/
+private theorem block_ends {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : State → State → Prop} {ls : List Line}
+    (routine : Grounded N code Pre Post) (plain : N.statics = []) (calls : code.calls = [])
+    (bound : binds N code ls [] = true) {prog : Program} [Kraken.WellFormedLayout prog] {n : Nat} (held : Holds ls prog n)
+    {k : MachineData} {lo : VG.Addr} {rd wr own : List VG.Region} {s : State} (from_ : s = modelled prog k lo rd wr)
+    (mapped : Mapped k.dmem s) (sub : Inside (reach s) own) (pre : Pre s) {clobbers : List Reg64}
+    (kept : ∀ t, Post s t → (∀ r, reg r ∉ clobbers → t.vg.gpr r = s.vg.gpr r) ∧ t.vg.zmm = s.vg.zmm ∧
+      ∀ r, t.vg.zmmHiH r ++ t.vg.ymmH r = s.vg.zmmHiH r ++ s.vg.ymmH r) :
+    Eventually (step prog.toExecutable own) (fun out =>
+      kraken.Block.Frame clobbers own k (prog.toExecutable.addrOf (n + ls.length)) out ∧
+        ∃ t, Post s t ∧ Matches t.vg out.data ∧ Extends k.dmem out.data.dmem) ⟨k, prog.toExecutable.addrOf n⟩ := by
+  simp only [binds, Bool.and_eq_true] at bound
+  obtain ⟨⟨same, unaligned⟩, runs⟩ := bound
+  have size : ls.length = ((text code).relabel ls).length := Text.lines_length same
+  let S : Site N [] ((text code).relabel ls) := ⟨prog, inferInstance, n, Text.sits same unaligned held, fun _ h => nomatch h⟩
+  have rel : Matches s.vg k := by subst from_; exact modelled_matches mapped
+  have link : S.linkage.Holds k.dmem s := .plain plain (fun _ _ => by subst from_; rfl) mapped
+  obtain ⟨places⟩ := Text.places runs S
+  obtain ⟨U, _, _, t, run, post⟩ := places.follows (Post := fun U t => Post (fed s U) t) (leaf calls) fun U =>
+    routine.source _ (routine.blind.pre U pre)
+  have post := routine.blind.post U post
+  have path := places.path (link.fed U) run
+  refine eventually_weaken _ _ _ _ ?_ (path.guarded (fun _ => id) (rel.fed U) sub)
+  rintro ⟨out, _⟩ ⟨rfl, df, ext, rel'⟩
+  obtain ⟨saved, low, up⟩ := kept _ post
+  refine ⟨⟨by rw [size]; rfl, fun r keep => ?_, fun r => ?_, fun x hx away => ?_, df⟩, _, post, rel'.fed _, ext⟩
+  · rw [← reg_gprOf r] at keep ⊢
+    exact (rel'.gpr _).trans ((saved _ keep).trans (rel.gpr _).symm)
+  · rcases vector r with ⟨r, rfl⟩ | ⟨r, rfl⟩
+    · exact (rel'.zmm r).trans ((congrFun low r).trans (rel.zmm r).symm)
+    · exact (rel'.upper r).trans ((up r).trans (rel.upper r).symm)
+  · exact rel.kept rel' ext hx (path.keeps.mem x fun r hr c =>
+      have ⟨w, hw, c⟩ := sub x ⟨r, hr, c⟩
+      away w hw c)
+
+/-- `sound` for a block that uses registers alone. -/
 theorem _root_.rind.x86_64.kraken.Block.sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop}
     {Post : State → State → Prop} {b : kraken.Block} (called : b.Sound) (routine : Grounded N code Pre Post)
     (plain : N.statics = []) (calls : code.calls = []) (allow : b.code.all (allowed ·.directive) = true)
     (bound : binds N code b.code [] = true) {Q : Usize → Prop}
     (enter : ∀ s : State, (∀ a ∈ b.args, s.vg.gpr (gprOf a.1) = a.2) → Pre s)
     (leave : ∀ s t : State, (∀ a ∈ b.args, s.vg.gpr (gprOf a.1) = a.2) → Post s t →
-      (∀ r, reg r ∉ b.clobbers → t.vg.gpr r = s.vg.gpr r) ∧ t.vg.zmm = s.vg.zmm ∧
-        (∀ r, t.vg.zmmHiH r ++ t.vg.ymmH r = s.vg.zmmHiH r ++ s.vg.ymmH r) ∧
+      ((∀ r, reg r ∉ b.clobbers → t.vg.gpr r = s.vg.gpr r) ∧ t.vg.zmm = s.vg.zmm ∧
+        ∀ r, t.vg.zmmHiH r ++ t.vg.ymmH r = s.vg.zmmHiH r ++ s.vg.ymmH r) ∧
         ∀ r : Usize, (r.val = 0 ↔ t.vg.gpr (gprOf b.result) = 0) → Q r) : WP.spec b.rust Q := by
   refine called Q ⟨allow, fun prog _ n held k entry => ?_⟩
-  simp only [binds, Bool.and_eq_true] at bound
-  obtain ⟨⟨same, unaligned⟩, runs⟩ := bound
-  have size : b.code.length = ((text code).relabel b.code).length := Text.lines_length same
-  let S : Site N [] ((text code).relabel b.code) :=
-    ⟨prog, inferInstance, n, Text.sits same unaligned held, fun _ h => nomatch h⟩
-  let s := modelled prog k (k.regs.get64 .rsp) [] []
-  have mapped : Mapped k.dmem s := ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
-  have rel : Matches s.vg k := modelled_matches mapped
-  have start : ∀ a ∈ b.args, s.vg.gpr (gprOf a.1) = a.2 := fun a ha => by
-    rw [← rel.gpr, reg_gprOf]; exact entry a ha
-  have link : S.linkage.Holds k.dmem s := .plain plain (fun _ _ => rfl) mapped
-  obtain ⟨places⟩ := Text.places runs S
-  obtain ⟨U, _, _, t, run, post⟩ := places.follows (Post := fun U t => Post (fed s U) t) (leaf calls) fun U =>
-    routine.source _ (routine.blind.pre U (enter s start))
-  have post := routine.blind.post U post
-  have path := places.path (link.fed U) run
-  refine eventually_weaken _ _ _ _ ?_ (path.guarded (fun _ => id) (rel.fed U) (own := []) fun _ ⟨_, h, _⟩ => nomatch h)
-  rintro ⟨out, _⟩ ⟨rfl, df, ext, rel'⟩
-  obtain ⟨saved, low, up, result⟩ := leave s _ start post
-  have gpr (r) : out.regs.get64 r = t.vg.gpr (gprOf r) := by rw [← rel'.gpr, reg_gprOf]
-  refine ⟨⟨by rw [size]; rfl, fun r keep => ?_, fun r => ?_, fun x hx => ?_, df⟩, fun r returned => result r ?_⟩
-  · refine (gpr r).trans ((saved _ (by rwa [reg_gprOf])).trans ?_)
-    rw [← rel.gpr, reg_gprOf]
-  · rcases vector r with ⟨r, rfl⟩ | ⟨r, rfl⟩
-    · exact (rel'.zmm r).trans ((congrFun low r).trans (rel.zmm r).symm)
-    · exact (rel'.upper r).trans ((up r).trans (rel.upper r).symm)
-  · exact rel.kept rel' ext hx (path.keeps.mem x fun _ h => nomatch h)
-  · exact returned.trans (by rw [gpr]; rfl)
+  have mapped : Mapped k.dmem (modelled prog k 0 [] []) := ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+  have start : ∀ a ∈ b.args, (modelled prog k 0 [] []).vg.gpr (gprOf a.1) = a.2 := fun a ha => by
+    rw [← (modelled_matches mapped).gpr, reg_gprOf]; exact entry a ha
+  refine eventually_weaken _ _ _ _ ?_ (block_ends routine plain calls bound held rfl mapped (fun _ ⟨_, h, _⟩ => nomatch h)
+    (enter _ start) fun t post => (leave _ t start post).1)
+  rintro out ⟨frame, t, post, rel, -⟩
+  refine ⟨frame, fun r returned => (leave _ t start post).2 r (returned.trans ?_)⟩
+  rw [← rel.gpr, reg_gprOf]
+
+/-- `s` is an entry of the block: `rd` and `wr` hold exactly its buffers, and
+the stack pointer may move `b.stack` bytes down. -/
+structure Begun (b : MemoryBlock α) (s : State) : Prop
+    extends b.toOperands.Passed (fun r => s.vg.gpr (gprOf r)) (s.vg.gpr .rsp) s.vg.mem where
+  lo : s.lo.toNat + b.stack = (s.vg.gpr .rsp).toNat
+  rd : s.vg.rd = refs b.args fun r => s.vg.gpr (gprOf r)
+  wr : s.vg.wr = ⟨s.vg.gpr .rsp, 0⟩ :: refMuts b.args fun r => s.vg.gpr (gprOf r)
+
+/-- `sound` for a block that uses buffers and the stack. -/
+theorem _root_.rind.x86_64.kraken.MemoryBlock.sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop}
+    {Post : State → State → Prop} {b : MemoryBlock α} (called : b.Sound) (routine : Grounded N code Pre Post)
+    (plain : N.statics = []) (calls : code.calls = []) (allow : b.code.all (allowed ·.directive) = true)
+    (bound : binds N code b.code [] = true) {Q : α → Prop} (enter : ∀ s, Begun b s → Pre s)
+    (leave : ∀ s t, Begun b s → Post s t →
+      ((∀ r, reg r ∉ b.clobbers → t.vg.gpr r = s.vg.gpr r) ∧ t.vg.zmm = s.vg.zmm ∧
+        ∀ r, t.vg.zmmHiH r ++ t.vg.ymmH r = s.vg.zmmHiH r ++ s.vg.ymmH r) ∧
+        ∀ r, b.Returned (fun r => s.vg.gpr (gprOf r)) t.vg.mem r → Q r) : WP.spec b.rust Q := by
+  refine called Q ⟨allow, fun prog _ n held k entry => ?_⟩
+  let s := lending prog k b.stack (refs b.args k.regs.get64) (refMuts b.args k.regs.get64)
+  have here : (fun r => s.vg.gpr (gprOf r)) = k.regs.get64 := funext fun r => by
+    change k.regs.get64 (reg (gprOf r)) = _; rw [reg_gprOf]
+  obtain ⟨lo, inside, mapped⟩ := lending_mapped (prog := prog) b.fits.1 entry.mapped
+  have start : Begun b s := ⟨here ▸ entry.toPassed, lo, here ▸ rfl, here ▸ rfl⟩
+  refine eventually_weaken _ _ _ _ ?_ (block_ends routine plain calls bound held rfl mapped inside
+    (enter s start) fun t post => (leave s t start post).1)
+  rintro out ⟨frame, t, post, rel, ext⟩
+  refine ⟨frame, fun r returned => (leave s t start post).2 r (here ▸ Returned.same returned fun w hw x c => ?_)⟩
+  have there := Std.ExtHashMap.getElem?_eq_some_getElem
+    (ext x ((entry.mapped w (List.mem_append_right _ (.tail _ hw))).2 x c))
+  rw [kraken.memory, there, Option.map_some, Option.getD_some]
+  exact (rel.bytes _ _ there).symm
 
 /-! ## Every such call can happen -/
 
@@ -400,6 +448,16 @@ private theorem mem_everywhere (x : VG.Addr) : x ∈ everywhere :=
 private theorem image_everywhere (m : VG.Mem) : ∃ d : DataMem, (∀ x, x ∈ d) ∧ Bytes m d :=
   ⟨image m everywhere, fun x => image_mem (mem_everywhere x), image_bytes m _⟩
 
+/-- A machine that maps every address, with these registers and this memory. -/
+private theorem machine_everywhere (cpu : Cpu) : ∃ k : MachineData, (∀ r, k.regs.get64 (reg r) = cpu.gpr r) ∧
+    kraken.memory k = cpu.mem ∧ (∀ x, x ∈ k.dmem) ∧ k.df = false := by
+  obtain ⟨dmem, all, bytes⟩ := image_everywhere cpu.mem
+  refine ⟨machine cpu dmem, (machine_related cpu dmem).gpr, funext fun x => ?_, all, rfl⟩
+  have there := Std.ExtHashMap.getElem?_eq_some_getElem (all x)
+  change (dmem[x]?.map UInt8.toBitVec).getD 0 = cpu.mem x
+  rw [there]
+  exact bytes _ _ there
+
 theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ l, a.1 = .symbol l → l = sym)
     (ok : links sym c.code = true) : Possible c := by
   refine ⟨?_, fun k ra out _ _ => c.desc.returned_satisfiable _ _⟩
@@ -416,23 +474,17 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
   let sp : VG.Addr := BitVec.ofNat 64 d.stack
   let cpu : Cpu := { gpr := fun r => if r = .rsp then sp else g (.reg (reg r)), cf := none, zf := none, sf := none
                      of := none, mem := m, rd := [], wr := [] }
-  obtain ⟨dmem, all, bytes⟩ := image_everywhere m
-  let k := machine cpu dmem
+  obtain ⟨k, gpr, reads, all, df⟩ := machine_everywhere cpu
   refine ⟨prog, inferInstance, 1, k, .ofBitVec (m.read sp 8), fun i l h => ?_, ?_⟩
   · rw [Nat.add_comm]
     exact lay.here (start := start) (n := i + 1) fits (by rw [List.getElem?_cons_succ, List.getElem?_map, h]; rfl)
   let _ := prog.toExecutable.labels
-  have reads : kraken.memory k = m := funext fun x => by
-    have there := Std.ExtHashMap.getElem?_eq_some_getElem (all x)
-    change (dmem[x]?.map UInt8.toBitVec).getD 0 = m x
-    rw [there]
-    exact bytes _ _ there
   have at_ : ∀ a ∈ d.args, Place.at k a.1 = g a.1 := by
     intro a ha
     cases h : a.1 with
     | reg r =>
       have ne : gprOf r ≠ .rsp := fun e => d.rsp a ha (by rw [h, ← reg_gprOf r, e]; rfl)
-      have := (machine_related cpu dmem).gpr (gprOf r)
+      have := gpr (gprOf r)
       rw [reg_gprOf] at this
       refine this.trans ((ite_eq_right ne).trans ?_)
       rw [reg_gprOf]
@@ -447,7 +499,7 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
       simp only [span]
       rw [Kraken.Executable.addrOf_succ _ step, Kraken.Executable.addrOf_zero]
       exact (congrArg Int64.toBitVec (Int64.add_zero start)).trans (Int64.toBitVec_ofBitVec _)
-  have stack : k.regs.get64 .rsp = sp := (machine_related cpu dmem).gpr .rsp
+  have stack : k.regs.get64 .rsp = sp := gpr .rsp
   have rs : refs d.args (Place.at k) = refs d.args g := refs_congr at_
   have ws : refMuts d.args (Place.at k) = refMuts d.args g := refMuts_congr at_
   have own : d.own k = ⟨0#64, d.stack⟩ :: refMuts d.args g := by
@@ -471,7 +523,7 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
     have := near d.args [] (List.append_nil _).symm r h
     change _ ≤ d.stack + 8 + _ at this
     omega
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, rfl⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, df⟩
   · intro a ha
     rw [reads, at_ a ha]
     exact passed.args a ha
@@ -504,7 +556,22 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
 whatever the block leaves is some `usize`. -/
 def _root_.rind.x86_64.kraken.Block.Possible (b : kraken.Block) : Prop :=
   (∃ (prog : Program) (_ : Kraken.WellFormedLayout prog) (n : Nat) (k : MachineData), Holds b.code prog n ∧ b.Entry k) ∧
-    ∀ (k : MachineData) (stop : Int64) (out : MachineState), b.Entry k → b.Frame k stop out → ∃ r, b.Returned out r
+    ∀ (k : MachineData) (stop : Int64) (out : MachineState), b.Entry k → kraken.Block.Frame b.clobbers [] k stop out →
+      ∃ r, b.Returned out r
+
+/-- `Block.Possible`, with memory that holds what Rust passes too. -/
+def _root_.rind.x86_64.kraken.MemoryBlock.Possible (b : MemoryBlock α) : Prop :=
+  (∃ (prog : Program) (_ : Kraken.WellFormedLayout prog) (n : Nat) (k : MachineData), Holds b.code prog n ∧ b.Entry k) ∧
+    ∀ (k : MachineData) (stop : Int64) (out : MachineState), b.Entry k →
+      kraken.Block.Frame b.clobbers (b.own k) k stop out → ∃ r, b.Returned k.regs.get64 (kraken.memory out.data) r
+
+private theorem holds_exists {ls : List Line} (ok : links "" ls = true) :
+    ∃ (prog : Program) (_ : Kraken.WellFormedLayout prog) (n : Nat), Holds ls prog n := by
+  simp only [links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
+  obtain ⟨⟨fits, small⟩, unique⟩ := ok
+  refine ⟨_, lay.layout 0 fits small unique, 1, fun i l h => ?_⟩
+  rw [Nat.add_comm]
+  exact lay.here (start := 0) (n := i + 1) fits (by rw [List.getElem?_cons_succ, List.getElem?_map, h]; rfl)
 
 private theorem assigned : ∀ {args : List (Reg64 × BitVec 64)}, (args.map (·.1)).Nodup →
     ∃ g : Reg64 → BitVec 64, ∀ a ∈ args, g a.1 = a.2
@@ -518,21 +585,59 @@ private theorem assigned : ∀ {args : List (Reg64 × BitVec 64)}, (args.map (·
 theorem _root_.rind.x86_64.kraken.Block.possible {b : kraken.Block} (distinct : (b.args.map (·.1)).Nodup)
     (ok : links "" b.code = true) : b.Possible := by
   refine ⟨?_, fun k stop out _ _ => ?_⟩
-  · simp only [links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
-    obtain ⟨⟨fits, small⟩, unique⟩ := ok
-    let placed := lay.layout 0 fits small unique
+  · obtain ⟨prog, _, n, held⟩ := holds_exists ok
     obtain ⟨g, holds⟩ := assigned distinct
     let cpu : Cpu := { gpr := fun r => g (reg r), cf := none, zf := none, sf := none, of := none
                        mem := fun _ => 0, rd := [], wr := [] }
-    refine ⟨_, placed, 1, machine cpu ∅, fun i l h => ?_, fun a ha => ?_⟩
-    · rw [Nat.add_comm]
-      exact lay.here (start := 0) (n := i + 1) fits (by rw [List.getElem?_cons_succ, List.getElem?_map, h]; rfl)
-    · have := (machine_related cpu ∅).gpr (gprOf a.1)
-      rw [reg_gprOf] at this
-      exact this.trans ((congrArg g (reg_gprOf a.1)).trans (holds a ha))
+    refine ⟨prog, inferInstance, n, machine cpu ∅, held, fun a ha => ?_⟩
+    have := (machine_related cpu ∅).gpr (gprOf a.1)
+    rw [reg_gprOf] at this
+    exact this.trans ((congrArg g (reg_gprOf a.1)).trans (holds a ha))
   · by_cases zero : out.data.regs.get64 b.result = 0
     · exact ⟨0#usize, iff_of_true rfl zero⟩
     · exact ⟨1#usize, iff_of_false (by decide) zero⟩
+
+theorem _root_.rind.x86_64.kraken.MemoryBlock.possible {b : MemoryBlock α} (ok : links "" b.code = true) :
+    b.Possible := by
+  refine ⟨?_, fun k stop out _ _ => b.returned_satisfiable _ _⟩
+  obtain ⟨prog, _, n, held⟩ := holds_exists ok
+  -- The stack is at address 0, with the buffers above it.
+  obtain ⟨g, m, passed, near⟩ := b.passed_near
+  let sp : VG.Addr := BitVec.ofNat 64 b.stack
+  obtain ⟨k, gpr, reads, all, -⟩ := machine_everywhere
+    { gpr := fun r => if r = .rsp then sp else g (reg r), cf := none, zf := none, sf := none, of := none
+      mem := m, rd := [], wr := [] }
+  have stack : k.regs.get64 .rsp = sp := gpr .rsp
+  have at_ : ∀ a ∈ b.args, k.regs.get64 a.1 = g a.1 := fun a ha => by
+    have ne : gprOf a.1 ≠ .rsp := fun e => b.rsp a ha (by rw [← reg_gprOf a.1, e]; rfl)
+    have := gpr (gprOf a.1)
+    rw [reg_gprOf] at this
+    exact this.trans ((ite_eq_right ne).trans (by rw [reg_gprOf]))
+  have rs : refs b.args k.regs.get64 = refs b.args g := refs_congr at_
+  have own : b.owned k.regs.get64 (k.regs.get64 .rsp) = b.owned g sp := by
+    rw [Operands.owned, Operands.owned, stack, refMuts_congr at_]
+  refine ⟨prog, inferInstance, n, k, held, ⟨fun a ha => ?_, own ▸ passed.owned, rs ▸ own ▸ passed.shared⟩, ?_⟩
+  · rw [reads, at_ a ha]
+    exact passed.args a ha
+  · rw [MemoryBlock.own, own, rs]
+    refine fun r hr => ⟨?_, fun x _ => all x⟩
+    have room := b.room
+    have ends (h : r ∈ refs b.args g ++ refMuts b.args g) : r.base.toNat + r.len < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (near b.args [] (List.append_nil _).symm r h) room
+    simp only [Operands.owned, List.mem_append, List.mem_cons] at hr
+    rcases hr with hr | rfl | hr
+    · exact ends (List.mem_append_left _ hr)
+    · rw [BitVec.sub_self]
+      exact Nat.lt_of_le_of_lt (Nat.zero_add _).le b.fits.1
+    · exact ends (List.mem_append_right _ hr)
+
+/-- info: 'rind.x86_64.kraken.MemoryBlock.possible' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kraken.MemoryBlock.possible
+
+/-- info: 'rind.x86_64.kraken.MemoryBlock.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kraken.MemoryBlock.sound
 
 /-- info: 'rind.x86_64.kraken.Block.possible' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -21,9 +21,10 @@
 //! `AesGcmAvx2Asm.lean` and `AesGcmAvx512Asm.lean` that they take the same
 //! branches and addresses, and the AVX-512 ones the same masks, in fault-free
 //! runs given the same key length, data length, and pointers, whatever the
-//! key's bytes, counter, accumulator, and data. `VaesUpdate.lean` restates the
-//! update theorems about `cipher`'s calls, trusting that it passes the
-//! pointers and length they name. All of them encrypt and decrypt in place.
+//! key's bytes, counter, accumulator, and data. `VaesUpdateCall.lean` proves the
+//! result of `cipher`'s calls from the update theorems, trusting only that Rust
+//! makes the calls that `Generated/VaesUpdateLinked.lean` lists. All of them
+//! encrypt and decrypt in place.
 
 use core::arch::x86_64::*;
 

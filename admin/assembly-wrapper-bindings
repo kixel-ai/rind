@@ -38,7 +38,8 @@ class Call:
 
     `params` gives each parameter's `(element, count, row length)` for a borrow, whose
     element may be one of `records`, and `(Lean type, None, None)` otherwise. `operands` gives each register's
-    value: `("mut" | "ref", parameter, align)`, `("local", parameter, align)` for
+    value: `("mut" | "ref", parameter, align)`, `("key", parameter, align)` for the
+    record that an AES-NI key enum points to, `("local", parameter, align)` for
     the address of Rust's copy of a word, `("out", size, align)` for the
     uninitialized buffer the function gives back, `("scratch", size, align)` for
     unobservable local scratch Rust allocates and drops, `("word", parameter, i)` for 64-bit
@@ -60,6 +61,7 @@ class Call:
             "graph": ("callBy Rind.X86_64.ChaCha20Ssse3.Run",
                       "abi.Invocation asm.S (List Leak) α (Option Rind.X86_64.ChaCha20Ssse3.Label) Rind.X86_64.ChaCha20Ssse3.Run"),
             "kraken": ("kraken.Call.mk", "kraken.Call α"), "block": ("kraken.Block", "kraken.Block"),
+            "memoryBlock": ("kraken.MemoryBlock", "kraken.MemoryBlock α"),
             "release": ("call", "aapcs64.Call α"), "releaseUsize": ("callUsize", "aapcs64.Call α"),
             "releaseWith": ("callWith", "aapcs64.Call α")}
 
@@ -75,8 +77,9 @@ class Call:
         self.copies, self.returned = copies, returned
         self.operands, self.fields, self.run, self.result = operands, fields, run, result
         self.slices = [name for name, (elem, count, _) in params.items() if elem in self.SCALARS and count is None]
-        borrows = [value[1] for _, value in operands if value[0] in ("mut", "ref") or value[0] == "word" and value[2] == 0]
-        expect(lean, sorted(borrows), sorted(n for n, (elem, _, _) in params.items() if elem in self.SCALARS or elem in records))
+        borrows = [value[1] for _, value in operands if value[0] in ("mut", "ref", "key") or value[0] == "word" and value[2] == 0]
+        expect(lean, sorted(borrows), sorted(n for n, (elem, _, _) in params.items()
+                                             if elem in self.SCALARS or elem in records or elem == HW_KEY))
         outputs = [(value[0], value[1]) for _, value in operands if value[0] in ("mut", "out", "scratch")]
         kept = [o for o in outputs if o[0] != "scratch"]
         expect(lean, not outputs, result is not None)
@@ -141,7 +144,7 @@ class Call:
             return f".imm (({block}{f' >>> {64 * align[0]}' if align[0] else ''}).setWidth 64)"
         if kind == "static":
             return f".ref ({name}.flatMap BitVec.toLEBytes) {align[0]}"
-        held = {"ref": f"ref (bytes {name})", "local": f"ref (bytes {name})",
+        held = {"ref": f"ref (bytes {name})", "key": f"ref (hwKeyBytes {name})", "local": f"ref (bytes {name})",
                 "mut": f"refMut (bytes {name})", "out": f"out {name}", "scratch": f"out {name}"}[kind]
         return f".{held}" + (f" {align[0]}" if align[0] != 1 else "")
 
@@ -168,6 +171,19 @@ class Call:
 {self.fill([arg + "," for arg in args[:-1]] + [args[-1] + "]"], "    ")}
   clobbers := {self.fields["clobbers"]}
   result := .{self.result}"""
+
+        if self.run == "memoryBlock":
+            expect(self.lean, (self.onto_kind, len(self.outputs), self.copies), ("Fixed.onto", 1, ()))
+            args = [f"(.{reg}, {self.argument(value)})" for reg, value in self.operands]
+            args = [f"  args := [{args[0]}", *args[1:]]
+            fields = "\n".join(self.fill([f"  {field} :=", *value.split()], "    ") for field, value in self.fields.items())
+            out = self.type(self.outputs[0][1])
+            return f"""{self.fill([f"def {name}", *self.binders(), *self.facts.values(), f": kraken.MemoryBlock ({out}) where"], "    ")}
+  rust := {self.lean} {" ".join(self.params)}
+  code := {self.program}
+{self.fill([arg + "," for arg in args[:-1]] + [args[-1] + "]"], "    ")}
+{fields}
+  onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])"""
 
         def place(reg, value):
             if kraken:
@@ -299,8 +315,8 @@ def registers(names):
 def inline_call(block, stack=0, held=None):
     """Describe an inline block that takes the function's parameters unchanged,
     slices as their address and length, or 16-byte blocks as their words, and
-    may return a register as a `usize`. An x86_64 block that does runs on Kraken,
-    from `Rind.X86_64.Release.<held>`."""
+    may return a register as a `usize`. An x86_64 block with a `held` runs on Kraken,
+    from `Rind.X86_64.Release.<held>`, and one that returns a register must."""
     returned = rust.function(block.module, block.name)["ret"]
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
@@ -317,7 +333,10 @@ def inline_call(block, stack=0, held=None):
         expect(block.path, vectors, {f"ZMM{i}" for i in (*(range(16) if low else ()), *(range(16, 32) if high else ()))})
         # Only a block that uses no memory may return a register.
         expect(block.path, not returned or {"nomem", "nostack"} <= block.options and not vectors, True)
-        run = "block" if returned else "call"
+        expect(block.path, held is not None or not returned, True)
+        # Kraken's rule for a block with memory lets it change no vector register.
+        expect(block.path, held is None or not vectors, True)
+        run = "call" if held is None else "block" if returned else "memoryBlock"
         fields = {**({"stack": str(stack)} if stack else {}), "clobbers": registers(block.written & general),
                   **({"low": "true"} if low else {}), **({"high": "true"} if high else {})}
     else:
@@ -349,20 +368,23 @@ def inline_call(block, stack=0, held=None):
             raise ValueError(f"{block.path}: unsupported Rust wrapper binding for {name}")
     expect(block.path, inputs, {})
     expect(block.path, bool(block.prepared), any(value[0] == "word" for _, value in operands))
-    program = f"kraken.{held}.code" if run == "block" else block.path
+    program = f"kraken.{held}.code" if run in ("block", "memoryBlock") else block.path
     return Call(block.lean, program, params, operands, fields, run=run,
                 result=block.output.lower() if returned else None)
 
 
-def newtype(module, name):
-    """The array that a `#[repr(C, align(a))]` struct wraps, and its alignment."""
+def newtype(module, name, *, plain=False):
+    """The array that a `#[repr(C, align(a))]` struct wraps, and its alignment. A `plain`
+    one is `#[repr(C)]`, of bytes, so its description promises no alignment."""
     record = module["records"].get(name) or {"repr": [], "generics": "", "fields": []}
-    align = re.fullmatch(r"repr\(C,align\((\d+)\)\)", "".join(record["repr"]))
+    align = re.fullmatch(r"repr\(C()\)" if plain else r"repr\(C,align\((\d+)\)\)", "".join(record["repr"]))
     expect(name, (align is not None, record["generics"], [field for field, _ in record["fields"]]), (True, "", [None]))
     [[_, array]] = record["fields"]
+    if plain:
+        expect(name, re.match(r"\[+u8;", array) is not None, True)
     # Rust may write a length as a product.
     array = re.sub(r";(\d+)\*(\d+)\]", lambda size: f";{int(size[1]) * int(size[2])}]", array)
-    return array, int(align[1])
+    return array, int(align[1] or 1)
 
 
 def alignment(module, name, *, generic=False):
@@ -453,6 +475,30 @@ def find_record(module, path, held):
     return module, path
 
 
+HW_KEY = "low.x86_64.aes.HwKey"
+AES_KEYS = "Rind.X86_64.Generated.AesKeyLayout"
+
+
+def aes_keys():
+    """The AES-NI key records by Lean name, each with its fields and size, and the alignment that
+    all of them have, checking which one `HwKey` points a routine to and the lengths it gives."""
+    module = rust.parse((ROOT / "rind/src/low/x86_64/aes.rs").read_text(), "x86_64")
+    sizes = (128, 192, 256)
+    expect("HwKey", module["enums"].get("HwKey"), [f"Aes{bits}(AesKey{bits})" for bits in sizes])
+    arms = {"as_aes_key": ("*const u8", lambda bits: f"(a{bits})=>(a{bits} as*const AesKey{bits}).cast()"),
+            "key_len": ("usize", lambda bits: f"(_)=>{bits // 8}")}
+    for name, (ret, arm) in arms.items():
+        fn = rust.function(module, f"HwKey::{name}")
+        body = "match self{" + "".join(f"Self::Aes{bits}{arm(bits)}," for bits in sizes) + "}"
+        expect(f"HwKey::{name}", (rust.signature(fn), fn["ret"], fn["body"]), ("self:&Self", ret, [body]))
+    records, aligns = {}, set()
+    for bits in sizes:
+        fields, align = record(module, f"AesKey{bits}")
+        records[f"low.x86_64.aes.AesKey{bits}"] = fields
+        aligns.add(align)
+    return records, min(aligns)
+
+
 def scratch_align(module, path):
     """The alignment of `super::curve25519_ifma::Scratch`, checking its layout and methods."""
     expect(path, rust.imports(module, "super::curve25519_ifma", "Scratch"), True)
@@ -470,13 +516,14 @@ def scratch_align(module, path):
 
 
 def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", record_family=None, aliases=None,
-                  bound=None, lengths=None, kraken=None, run="call", tokens=(), **extra):
+                  plain=(), bound=None, lengths=None, kraken=None, run="call", tokens=(), **extra):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
     `family` is the Lean namespace of a translation with its own, which also declares
-    the CPU `tokens`, and `aliases` the types whose names the caller has checked.
+    the CPU `tokens`, and `aliases` the types whose names the caller has checked. `plain` names the
+    parameters' newtypes that set no alignment.
     `bound` gives the exponent of each power-of-two slice limit,
     `lengths` and `run` are as for `Call`, and `extra` the fields that no Rust decides,
     only what the routine's proof counts on."""
@@ -556,6 +603,12 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
             several = re.fullmatch(r"\[(\w+|\[\w+;\d+\])\]", target)
             held = several[1] if several else target
             array, align = held, 1
+            if held == "HwKey":
+                expect(name, (mut, several, rust.imports(module, "super::aes", held)), (None, None, True))
+                params[parameter] = (HW_KEY, None, None)
+                forms[f"{parameter}.as_aes_key()", "*const u8"] = ("key", parameter, aes_keys()[1])
+                forms[f"{parameter}.key_len()", "usize"] = ("imm", f"(BitVec.ofNat 64 (hwKeyLen {parameter}))")
+                continue
             rec_mod, rec_path = find_record(module, path, held)
             if [field for field, _ in (rec_mod["records"].get(held) or {}).get("fields", [])][:1] not in ([], [None]):
                 fields, align = record(rec_mod, held)
@@ -574,7 +627,7 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
                                 forms[cast, cty] = operand
                 continue
             if re.fullmatch(r"[A-Z]\w*", held):
-                array, align = newtype(module, held)
+                array, align = newtype(module, held, plain=held in plain)
             elem, sizes = re.fullmatch(r"\[*(\w+)((?:;\d+\])*)", array).groups()
             sizes = [int(size) for size in re.findall(r"\d+", sizes)]
             row = sizes[0] if len(sizes) == (1 if several else 2) else None
@@ -707,6 +760,40 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     return checks, call
 
 
+def record_layouts(records):
+    """The Lean lines that lay out each `repr(C)` struct."""
+    lines = []
+    for name, (fields, size) in records.items():
+        short = name.rsplit(".", 1)[1]
+        # Right-associate `++` so it matches right-nested `Prod` tuples definitionally.
+        joined = f"bytes x.{fields[-1]}"
+        for field in reversed(fields[:-1]):
+            joined = f"bytes x.{field} ++ ({joined})" if " ++ " in joined else f"bytes x.{field} ++ {joined}"
+        lines.extend([f"/-- `{short}` holds its fields in order. The padding after them says nothing. -/",
+                      f"instance : Layout {name} := ⟨fun x => {joined}⟩",
+                      f"instance : Fixed {name} := .fields (fun x => ({', '.join(f'x.{field}' for field in fields)}))",
+                      f"  (fun ⟨{', '.join(fields)}⟩ => ⟨{', '.join(fields)}⟩) (fun _ => rfl) (fun _ => rfl)",
+                      f"@[simp] theorem size_{short} : Fixed.size {name} = {size} := rfl", ""])
+    return lines
+
+
+def aes_key_layout():
+    """The AES-NI key records, which more than one family's calls read, and what `HwKey` passes of them."""
+    records, _ = aes_keys()
+    [size] = {size for _, size in records.values()}
+    lines = ["module", "-- Generated by admin/assembly-wrapper-bindings from Rust operands.",
+             "public import Rind.CallLayout", "public import Rind.X86_64.AesOps.Types", "@[expose] public section", "",
+             "open Aeneas Aeneas.Std", "namespace rind.x86_64", "open abi", "", *record_layouts(records)]
+    bits = [name.removeprefix("low.x86_64.aes.AesKey") for name in records]
+    lines.extend(["/-- The record that `HwKey::as_aes_key` points to. -/", f"def hwKeyBytes : {HW_KEY} → List (BitVec 8)",
+                  *(f"  | .Aes{n} key => bytes key" for n in bits), "",
+                  f"@[simp] theorem hwKeyBytes_length (key : {HW_KEY}) : (hwKeyBytes key).length = {size} := by",
+                  "  cases key <;> simp [hwKeyBytes]", "",
+                  "/-- `HwKey::key_len`. -/", f"def hwKeyLen : {HW_KEY} → Nat",
+                  *(f"  | .Aes{n} _ => {int(n) // 8}" for n in bits), "", "end rind.x86_64", ""])
+    return "\n".join(lines)
+
+
 class Linkage:
     """One family's closed relation, with a constructor for each Rust call."""
 
@@ -724,7 +811,7 @@ class Linkage:
         family = self.family
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64Result" if call.run == "releaseWith" else "Aapcs64"
         self.modules.update(["Rind.CallLayout", module])
-        if call.run in ("kraken", "block"):
+        if call.run in ("kraken", "block", "memoryBlock"):
             self.modules.add(f"Rind.X86_64.Release.{call.program.split('.')[1]}")
         else:
             self.modules.update([f"Rind.{self.arch}.{rule}", *(["Rind.X86_64.Registry"] if self.arch == "X86_64" else [])])
@@ -736,7 +823,11 @@ class Linkage:
         ty = Call.RUNS[call.run][1]
         expect(family, self.run or ty, ty)
         self.run = ty
-        self.records |= call.records
+        shared = {}
+        if any(elem.startswith(("low.x86_64.aes.AesKey", HW_KEY)) for elem, _, _ in call.params.values()):
+            shared = aes_keys()[0]
+            self.modules.add(AES_KEYS)
+        self.records |= {name: held for name, held in call.records.items() if name not in shared}
         for pair in call.shared_statics:
             if pair not in self.shared_statics:
                 self.shared_statics.append(pair)
@@ -767,6 +858,10 @@ class Linkage:
         elif self.run == "kraken.Block":
             pattern = (rf"^axiom\s+{rule}\.{family.lower()}\s+\{{c : kraken\.Block\}}\s*:\s+"
                        rf"{relation}\s+c\s+→\s+c\.Sound\s*$")
+        elif self.run == "kraken.MemoryBlock α":
+            pattern = (rf"^axiom\s+{rule}\.{family.lower()}\s+"
+                       r"\{α\}\s+\[abi\.Layout α\]\s+\{c : kraken\.MemoryBlock α\}\s*:\s+"
+                       rf"{relation}\s+c\s+→\s+c\.Sound\s*$")
         if name not in allowed or not re.search(pattern, abi, re.M):
             raise ValueError(f"{relation} needs an allowed ABI rule {'.'.join(name)} over that relation")
 
@@ -776,25 +871,15 @@ class Linkage:
         lines = ["module", "-- Generated by admin/assembly-wrapper-bindings from Rust operands."]
         lines.extend(f"public import {m}" for m in sorted(self.modules))
         lines.extend(["@[expose] public section", "", "open Aeneas Aeneas.Std VG", f"namespace rind.{ns}",
-                      "open abi" if self.run in (None, "kraken.Call α", "kraken.Block") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
-        for name, (fields, size) in self.records.items():
-            short = name.rsplit(".", 1)[1]
-            # Right-associate `++` so it matches right-nested `Prod` tuples definitionally.
-            joined = f"bytes x.{fields[-1]}"
-            for field in reversed(fields[:-1]):
-                joined = f"bytes x.{field} ++ ({joined})" if " ++ " in joined else f"bytes x.{field} ++ {joined}"
-            lines.extend([f"/-- `{short}` holds its fields in order. The padding after them says nothing. -/",
-                          f"instance : Layout {name} := ⟨fun x => {joined}⟩",
-                          f"instance : Fixed {name} := .fields (fun x => ({', '.join(f'x.{field}' for field in fields)}))",
-                          f"  (fun ⟨{', '.join(fields)}⟩ => ⟨{', '.join(fields)}⟩) (fun _ => rfl) (fun _ => rfl)",
-                          f"@[simp] theorem size_{short} : Fixed.size {name} = {size} := rfl", ""])
+                      "open abi" if self.run in (None, "kraken.Call α", "kraken.Block", "kraken.MemoryBlock α") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
+        lines.extend(record_layouts(self.records))
         lines.append("\n\n".join(self.layouts))
         if self.shared_statics:
             lines.append("")
             for other, first in self.shared_statics:
                 lines.append(f'example : (registered_statics% "{other}") = (registered_statics% "{first}") := rfl')
         family, entries = self.family, self.entries
-        call = "[Layout α] → " + self.run if self.run == "kraken.Call α" else self.run
+        call = "[Layout α] → " + self.run if self.run in ("kraken.Call α", "kraken.MemoryBlock α") else self.run
         index = ["{σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →",
                  "    abi.Invocation σ ω α Code run → Prop where"] if self.run is None else [
                      f"{{α : Type}} →{chr(10) + '    ' if len(call) > 80 else ' '}{call} → Prop where"]
@@ -1035,7 +1120,7 @@ def inline_blocks(hol, arch):
                 block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)
             except hol["Untranslatable"] as e:
                 raise ValueError(str(e)) from e
-            call = inline_call(block, stack, family)
+            call = inline_call(block, stack, spec.get("kraken", {}).get(name))
             if name in calls:
                 raise ValueError(f"{arch}: duplicate inline binding {name}")
             calls[name] = family, f"Rind.{arch.capitalize()}.{module}", call
@@ -1059,6 +1144,7 @@ def emit(folder, hol):
                     table.describe(name, module, call, spec.get("premises", {}).get(name, ()))
             if table.entries:
                 table.write(folder)
+    (folder / "X86_64" / "AesKeyLayout.lean").write_text(aes_key_layout())
 
     lean_registry.check()
 

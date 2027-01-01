@@ -8,6 +8,8 @@ Non-goals: porting SHA-NI SHA-256 or AVX2 SHA-256 (owned by [sha256-shani](/ques
 
 ## Plan
 
+Decided 2026-12-31 (maintainer, `/quest-back`): ✅ wait for `AeneasVerif/kraken` to model the instructions this routine needs. The pinned `2d43729d7` lacks three instruction families the routine uses at 64 of its 1,317 instructions: `ANDN r64` (40), `VPALIGNR ymm, ymm, ymm, imm8` (16), and `VINSERTI128 ymm, ymm, m128, imm8` (8). Kraken `main` has only `ANDN`, on Lean 4.37, so using it also means moving Rind's Lean toolchain and Aeneas pin.
+
 - Check tables, relocations, and block counts for `sha512_block_data_order_avx2` against the release build, prove functional correctness against `Rind.Sha512` and branch/address leakage traces, and ground every instruction against `AeneasVerif/kraken` (adding any missing instruction refinement alongside [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)).
 - Bind via `SysV` `CallDesc` with `#check_spec_boundary` satisfiability witnesses (never adding bespoke `*Binding.lean` files).
 - Delete `proofs/hol-light/x86_64/sha512_block_data_order_avx2.ml`, its `admin/hol-axioms-x86_64.toml` entry, and its generated axiom (deleting `x86/proofs/utils/sha512_spec.ml` once no HOL Light proof loads it, and `#450` model extensions if no x86_64 SHA-2 HOL Light proof remains).
@@ -16,6 +18,10 @@ Non-goals: porting SHA-NI SHA-256 or AVX2 SHA-256 (owned by [sha256-shani](/ques
 ## Hosts
 
 - linux - Lean proof checking runs on Linux (`azure-x64` or `azure-arm`)
+
+## Waiting
+
+- AeneasVerif/kraken: `main` models `VPALIGNR` and `VINSERTI128`. Check that `gh api repos/AeneasVerif/kraken/contents/Kraken/X64/Parser/Syntax.lean --jq .content | base64 -d | grep -oE '"(vpalignr|vinserti128)"' | sort -u` prints every name (none on 2026-12-31), then that the constructors take the operand forms above.
 
 ## Related
 

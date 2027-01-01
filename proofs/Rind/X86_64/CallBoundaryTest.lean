@@ -1,8 +1,10 @@
 module
 import all Rind.X86_64.Boundary.ChaCha20
 import all Rind.X86_64.Boundary.ChaCha20Poly1305
+import all Rind.X86_64.Boundary.MixAdd
 import all Rind.X86_64.Boundary.Sha512
 public import Rind.CallBoundary
+public import Rind.X86_64.Abi.MixAdd
 public import Rind.X86_64.Abi.Sha512
 public import Rind.X86_64.Registry
 public import RindIsa.Proven.X86_64.Keccak
@@ -41,6 +43,22 @@ def Unfolded : Prop := ∀ {α} [rind.abi.Layout α] {c : kraken.Call α}, Sha51
 /-- error: rind.x86_64.boundary.Unfolded assumes something of a call other than `Linked c → Sound c` -/
 #guard_msgs in
 #check_spec_boundary Unfolded
+
+-- A rule for a block with memory is held to all of it too.
+/-- error: rind.x86_64.sysv_x86_64_call.mixadd needs a theorem that every call it covers is `rind.abi.Possible`, named after `using` -/
+#guard_msgs in
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd
+  timed [rind.x86_64.mixAdd.p256_timed, rind.x86_64.mixAdd.p256_alt_timed,
+    rind.x86_64.mixAdd.p384_timed, rind.x86_64.mixAdd.p384_alt_timed]
+/-- error: p384_altCall has no constant-time theorem -/
+#guard_msgs in
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd using rind.x86_64.mixadd_possible
+  timed [rind.x86_64.mixAdd.p256_timed, rind.x86_64.mixAdd.p256_alt_timed, rind.x86_64.mixAdd.p384_timed]
+def UnfoldedBlock : Prop := ∀ {α} [rind.abi.Layout α] {c : kraken.MemoryBlock α}, MixAddLinked c →
+  Aeneas.Std.WP.spec c.rust fun _ => True
+/-- error: rind.x86_64.boundary.UnfoldedBlock assumes something of a call other than `Linked c → Sound c` -/
+#guard_msgs in
+#check_spec_boundary UnfoldedBlock
 
 -- A call whose jumps are not structured, and one that also returns a number, need their timing theorem too.
 /-- error: ssse3Call has no constant-time theorem -/

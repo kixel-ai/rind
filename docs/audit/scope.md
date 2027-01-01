@@ -230,11 +230,9 @@ restated as a work list:
    update takes a byte count and the PMULL update takes a block count.
    Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
    wrappers, including the aliasing pointers, static, available stack and
-   tag in rdx:rax. Check `avx2_update_spec` and
-   `avx512_update_spec`, which restate rind's proofs of its copies of
-   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
-   and `aesgcmavx512asm.update`, that they state those theorems and that
-   `VaesKernel::cipher`'s calls meet their precondition, `Call`.
+   tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
+   AES-GCM update kernels with the wrappers in `aes_gcm_vaes.rs`, and
+   `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.

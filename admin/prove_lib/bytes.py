@@ -69,7 +69,8 @@ def main(options, cache=None):
     Vale's and aws-lc's are assembled here from their upstream's text, at the
     revision of their proofs, with the GNU assembler; mlkem-native's proofs list
     their bytes. With `--routine`, only that routine's code, on each target that
-    has it.
+    has it, and the axioms generated from its theorems, from cached statements.
+    With `--cached`, a full run needs those too.
     """
     # The VG listing imports these generated P-256 tables, and the key hashes them.
     run(["admin/import-vg-models", "--tables"])
@@ -99,7 +100,7 @@ def main(options, cache=None):
             (DIR / arch).mkdir()
     # s2n-bignum's proofs list their bytes in rind's fork, so its routines alone
     # need no other upstream.
-    if not options.routine or any(row[1] not in ("block", "s2n") for row in selected):
+    if not options.routine or any(row[1] != "block" for row in selected):
         assemble_upstreams()
     (DIR / "routines").write_text("".join(f"{' '.join(row)}\n" for row in selected))
     for arch, *row in selected:
@@ -107,14 +108,17 @@ def main(options, cache=None):
     run(["admin/prove-bytes", "check", DIR, *scope])
     if options.routine:
         host.release("scratch")
-        say(f"checked only {options.routine}; `admin/prove bytes` checks every routine, the Apple build and HOL Light's axioms")
+        host.hold("hol-axioms")
+        hol_axioms.check(cache, options.routine, cached=True)
+        host.release("hol-axioms")
+        say(f"checked only {options.routine}; `admin/prove bytes` checks every routine and axiom, and the Apple build")
         return
     run(["cargo", "test", "--locked", "--manifest-path", "admin/wrapper-abi/Cargo.toml"])
     run(["admin/prove-bytes-test", "--smoke", DIR])
     run(["admin/apple-bytes", "check"])
     host.release("scratch")
     host.hold("hol-axioms")
-    hol_axioms.check(cache)
+    hol_axioms.check(cache, cached=options.cached)
     host.release("hol-axioms")
 
 

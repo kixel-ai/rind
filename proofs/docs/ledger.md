@@ -132,13 +132,13 @@ each architecture's `Boundary/<Family>.lean`, which also names a constant-time
 theorem for every described call a rule covers. The check follows
 structure fields, types and definitions visible in Lean's environment and
 rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
-use VG for checked equivalences. The replay allowlist also covers per-routine FFI assumptions whose types reference VG.
+use VG for checked equivalences. The replay allowlist also covers calling rules whose types reference VG.
 
 A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using
 theorem` (`Rind/CallBoundary.lean`) therefore requires a theorem that every call
 it covers is `rind.abi.Possible`, or for a call or `asm!` block on Kraken
-`rind.x86_64.kraken.Possible` or `Block.Possible`, which also
+`rind.x86_64.kraken.Possible`, `Block.Possible` or `MemoryBlock.Possible`, which also
 ask for a program that holds the code, resting only on Lean's axioms and
 `bv_decide`'s. Each target lists the run relations it knows and the entry states
 they describe, on the `ArmPilot` model those a machine at the loaded code represents.
