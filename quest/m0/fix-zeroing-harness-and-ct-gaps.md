@@ -13,7 +13,7 @@ Fix confirmed test-harness, leak-detection, and constant-time gaps introduced or
    - In `rind-aws-lc-rs/src/signature.rs:497-520`, check/fold `excess` without letting `PrivateKey::from_scalar` declassify scalar validity on an oversized scalar with nonzero `excess` (or check `excess == 0` under constant-time masking before declassifying), and add a `ctgrind` test for `excess != 0` in `rind-aws-lc-rs/tests/it/ctgrind.rs:255`.
    - Call `encrypt_words` (`aes{128,192,256}_encrypt_words_asm`) in `rind/src/low/x86_64/aes.rs:1933-1970`'s `hw_matches_vpaes` `ctgrind` test, and add defensive debug/internal length assertions on `xor_tail` (`tail.len() <= 128`) and `xor_first` (`n <= 5`) in `rind/src/low/x86_64/aes_ctr.rs:118, 135-149`.
 
-Non-goals: changing `rind-object-store/src/pem.rs` (`zeroize 1.9.2`'s `Vec` `Drop` impl already wipes full spare capacity, and wiping full capacity per section would be quadratic on hostile PEMs), changing `rind::aead` or `rind-ring` public APIs, or duplicating `admin/panic-lints` / CT-gate fixes in [fix-false-green-zeroing-panic-and-ct-gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md).
+Non-goals: changing `rind-object-store/src/pem.rs` (`zeroize 1.9.2`'s `Vec` `Drop` impl already wipes full spare capacity, and wiping full capacity per section would be quadratic on hostile PEMs), changing `rind::aead` or `rind-ring` public APIs, or duplicating `admin/panic-lints` / CT-gate fixes in fix-false-green-zeroing-panic-and-ct-gates.
 
 ## Plan
 
@@ -35,5 +35,4 @@ Implementation steps:
 
 ## Related
 
-- [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling zeroing/CT quest
 - [Fix aarch64 Option ABI assumption, --no-default-features docs, and audit/cleanup gaps](/quest/m0/fix-abi-option-u8-and-no-default-features-docs.md) - parallel bug-fix quest from the 2027-01-01 audit

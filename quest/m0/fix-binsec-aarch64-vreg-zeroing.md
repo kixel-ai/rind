@@ -8,7 +8,7 @@ Non-goals: stubbing every 64-bit/scalar AArch64 mnemonic in `admin/ct-binsec` `S
 
 ## Plan
 
-Decided 2026-12-31 (Orchestrator, `/quest-import` `#3297`): ✅ split [kixel-ai/rind#3297](https://github.com/kixel-ai/rind/issues/3297) into this `[S]` soundness fix patching `unisim_archisec`'s `vregsinks()` in `flake.nix` (sequenced behind [fix-false-green-zeroing-panic-and-ct-gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) / [PR #3284](https://github.com/kixel-ai/rind/pull/3284) to adopt its settled BINSEC patch packaging convention and `admin/ct-binsec`/`UPSTREAM.md` edits cleanly) plus [ci-binsec-lift-vs-cpu](/quest/m2/tcb/ci-binsec-lift-vs-cpu.md) for continuous CI cosimulation (rejected: stubbing each mnemonic in `admin/ct-binsec` `STUBS`; disabling `binsec (aarch64)`; combining the surgical `vregsinks` fix with full binary-wide CI cosimulation in one PR; folding into `fix-false-green-zeroing-panic-and-ct-gates.md` or `m1/upstream-updates.md`).
+Decided 2026-12-31 (Orchestrator, `/quest-import` `#3297`): ✅ split [kixel-ai/rind#3297](https://github.com/kixel-ai/rind/issues/3297) into this `[S]` soundness fix patching `unisim_archisec`'s `vregsinks()` in `flake.nix` (sequenced behind fix-false-green-zeroing-panic-and-ct-gates / [PR #3284](https://github.com/kixel-ai/rind/pull/3284) to adopt its settled BINSEC patch packaging convention and `admin/ct-binsec`/`UPSTREAM.md` edits cleanly) plus [ci-binsec-lift-vs-cpu](/quest/m2/tcb/ci-binsec-lift-vs-cpu.md) for continuous CI cosimulation (rejected: stubbing each mnemonic in `admin/ct-binsec` `STUBS`; disabling `binsec (aarch64)`; combining the surgical `vregsinks` fix with full binary-wide CI cosimulation in one PR; folding into `fix-false-green-zeroing-panic-and-ct-gates.md` or `m1/upstream-updates.md`).
 
 Verified root cause in pinned `unisim_archisec 0.0.14` (`flake.nix:282-288`, built into `binsec 0.11.3` at `flake.nix:270-318` for `devShells.binsec` at `flake.nix:1143`):
 - Scalar writes `SetVU8/16/32/64`, `SetVS*`, and `SetVF*` (`cpu.hh:166-182`) shrink `vector_views[reg].size` to `1`, `2`, `4`, or `8`, and 64-bit vector forms call `ClearHighV(reg, 8)` → `Truncate(8)` (`cpu.hh:184-188`).
@@ -41,10 +41,6 @@ Implementation steps:
 
 - linux - builds and runs `nix develop .#binsec` and `admin/ct-binsec`
 - aarch64 - runs native AArch64 CPU verification and all AArch64 `admin/ct-binsec` regions
-
-## Required
-
-- [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - settles the `flake.nix` BINSEC patch packaging convention and `admin/ct-binsec`/`UPSTREAM.md` changes in [PR #3284](https://github.com/kixel-ai/rind/pull/3284)
 
 ## Closes
 

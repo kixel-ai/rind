@@ -19,7 +19,7 @@ Non-goals: rewriting `admin/` parsers across unrelated scripts (owned by [prune-
 
 ## Plan
 
-Decided 2026-12-31 (Orchestrator, `/quest-plan` bug-hunt audit): ✅ split `prove-bytes`, `win64-stack`, and `apple-bytes` hardening into its own `[S]` `m0` quest parallel to [fix-false-green-zeroing-panic-and-ct-gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) so neither exceeds `[M]`, and keep `win64-stack`'s positive-indexed operand exemption + `__chkstk` allowance so valid Windows disassembly passes (rejected: combining all verification script fixes into one `[L]` quest; blanket-banning `-N(%rsp,%reg,scale)` or `__chkstk`-probed `subq %rax, %rsp`).
+Decided 2026-12-31 (Orchestrator, `/quest-plan` bug-hunt audit): ✅ split `prove-bytes`, `win64-stack`, and `apple-bytes` hardening into its own `[S]` `m0` quest parallel to fix-false-green-zeroing-panic-and-ct-gates so neither exceeds `[M]`, and keep `win64-stack`'s positive-indexed operand exemption + `__chkstk` allowance so valid Windows disassembly passes (rejected: combining all verification script fixes into one `[L]` quest; blanket-banning `-N(%rsp,%reg,scale)` or `__chkstk`-probed `subq %rax, %rsp`).
 
 Implementation steps:
 
@@ -40,5 +40,4 @@ Implementation steps:
 
 ## Related
 
-- [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling verification-gate hardening quest
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - later `admin/` consolidation
