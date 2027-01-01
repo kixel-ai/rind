@@ -92,6 +92,7 @@ import os
 import pathlib
 import platform
 import re
+import runpy
 import select
 import shlex
 import shutil
@@ -3601,15 +3602,6 @@ def proof_audit(entry, replay):
     }
 
 
-_LEAN_IDENT = (
-    r"A-Za-z0-9_'.!?"
-    r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
-    r"\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03b1-\u03ba\u03bc-\u03fb"
-    r"\u1d62-\u1d6a\u1f00-\u1ffe\u2080-\u2089\u2090-\u209c\u2100-\u214f\u2c7c"
-    r"\U0001d49c-\U0001d59f"
-)
-_AXIOM_KW = re.compile(rf"(?<![{_LEAN_IDENT}])axiom(?![{_LEAN_IDENT}])")
-
 def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
     """Website-safe metadata for one checked ledger row. Never names
     third-party LLM-generated proof projects on the website (AGENTS.md)."""
@@ -3672,60 +3664,29 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
 
 @functools.cache
 def ledger_axiom_sections():
-    """Group the checked ledger's generated pages for the foundations catalog.
+    """Group the ledger's rows of axioms for the foundations catalog.
 
-    ``admin/ledger render --site`` is the authoritative inventory. Parsing its
-    rows here keeps the benchmark report and the site on the same checked data
-    after the ledger moved from committed Markdown files to generated shards.
+    ``admin/ledger`` is the authoritative inventory. Its ``render --site``, which
+    the site's build also runs, checks the sources against admin/tcb-allowlist.
     """
     base = f"https://github.com/{REPO}/blob/main/proofs/Rind/"
-    rendered = json.loads(subprocess.check_output(
-        [sys.executable, os.path.join(ROOT, "admin/ledger"), "render", "--site"],
-        cwd=ROOT, text=True,
-    ))
+    ledger = runpy.run_path(os.path.join(ROOT, "admin/ledger"))
+    for check in ("check_listed_definitions", "check_vendored_and_translated", "check_stated_modules"):
+        ledger[check]()
+    ledger["lean_registry"].check()
+    rows = ledger["axiom_rows"](ledger["lean_files"]())
     buckets = {"unaudited": [], "mixed": [], "audited": []}
     labels = {"x86_64": "x86_64", "aarch64": "AArch64", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
-    for filename, markdown in sorted(rendered.items()):
-        page = filename.removesuffix(".md")
-        if page not in labels:
-            continue
-        lines = markdown.splitlines()
-        in_table = False
-        group_index = 0
-        for raw in lines:
-            line = raw.strip()
-            if line == "|---|---|---|---|":
-                in_table = True
-                continue
-            if not in_table:
-                continue
-            if not line.startswith("|"):
-                in_table = False
-                continue
-            cols = [c.strip() for c in line.strip("|").split("|")]
-            if len(cols) < 4 or cols[0] not in buckets:
-                continue
-            foundation, restates, listed, checked = cols[:4]
+    for page in sorted(rows):
+        for index, (foundation, restates, axioms, checked) in enumerate(rows[page]):
             by_file = {}
-            for token in re.findall(r"`([^`]+)`", listed):
-                if "::" in token:
-                    mod_path, declaration = token.split("::", 1)
-                    rel = f"{mod_path}.lean"
-                    item = by_file.setdefault(rel, {"file": rel, "href": base + rel, "axioms": 0, "declarations": []})
-                    item["axioms"] += 1
-                    item["declarations"].append(declaration)
-                else:
-                    rel = f"{token}.lean"
-                    path = pathlib.Path(ROOT, "proofs/Rind", rel)
-                    if not path.is_file():
-                        fail(f"{shown_path(path)}: ledger references a missing Lean input")
-                    count = len(_AXIOM_KW.findall(strip(path.read_text(encoding="utf-8"), elab=True)))
-                    by_file[rel] = {"file": rel, "href": base + rel, "axioms": count}
+            for file, name, count in axioms:
+                item = by_file.setdefault(file, {"file": file, "href": base + file, "axioms": 0})
+                item["axioms"] += count
+                if name:
+                    item.setdefault("declarations", []).append(name)
             items = [by_file[key] for key in sorted(by_file)]
-            if not items:
-                fail(f"admin/ledger: empty row for {restates!r} on {filename}")
             order, gid, title, summary = _describe_ledger_group(foundation, page, labels[page], restates)
-            group_index += 1
             group = {
                 "id": gid,
                 "title": title,
@@ -3737,7 +3698,7 @@ def ledger_axiom_sections():
                 "checked": checked,
                 "items": items,
             }
-            buckets[foundation].append((order, page, group_index, group))
+            buckets[foundation].append((order, page, index, group))
     meta = (
         ("unaudited", "Rind-authored & ABI axioms", "ABI calling-convention rules (footnote ³). Every one is allowlisted in proofs/allowed-axioms.jsonl."),
         ("mixed", "Generated HOL Light axioms (mixed)", "Axioms mechanically translated from HOL Light theorem statements. Unmodified upstream proofs need no footnote; Rind-authored or modified proofs carry footnote ⁵."),

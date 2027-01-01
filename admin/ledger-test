@@ -330,6 +330,23 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
+    def test_rows_hold_each_axiom(self):
+        """The site's catalog counts the axioms of a file the ledger doesn't list one by one."""
+        source = "axiom one : True\ntheorem axiom_of_choice : True := trivial\naxiom two : True"
+        files = [("proofs/Rind/X86_64/Generated/S2nA.lean", source), ("proofs/Rind/Aarch64/Abi/MlDsa.lean", "axiom aapcs64_call.mldsa : True"),
+                 ("proofs/Rind/Aarch64/Boundary/MlDsa.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
+        render = self.rendering(lean_files=lambda: files, GROUPS=[(r"X86_64/Generated/\w+\.lean", "mixed", "theorems", "a check")],
+                                ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: {("rind", "aarch64", "aapcs64_call", "mldsa")})
+        rows = LEDGER["axiom_rows"](files)
+        self.assertEqual(rows["x86_64"], [("mixed", "theorems", [("X86_64/Generated/S2nA.lean", None, 2)], "a check")])
+        self.assertEqual([row[2] for row in rows["aarch64"]], [[("Aarch64/Abi/MlDsa.lean", "aapcs64_call.mldsa", 1)]])
+        self.assertIn("| mixed | theorems | `X86_64/Generated/S2nA` | a check |", render()["x86_64.md"])
+
+    def test_render_checks_overrides(self):
+        render = self.rendering(lean_files=lambda: [("proofs/Rind/Unexpected.lean", "@[implemented_by g] def f := 1")])
+        with self.assertRaisesRegex(SystemExit, "implemented_by"):
+            render()
+
     def test_vg_axioms(self):
         """Neither a VG bridge nor a leakage contract may assume anything: the family's ABI rule is the one axiom."""
         for path in ("VgAesCtr.lean", "Generated/VgAesCtr.lean", "Generated/VgAesCtrLinked.lean", "VgAesCtrCt.lean",

@@ -24,6 +24,7 @@ spec = importlib.util.spec_from_loader("apple_bytes", loader)
 ab = importlib.util.module_from_spec(spec)
 loader.exec_module(ab)
 RELOCATIONS = ab.relocations  # the masking tests replace it
+UNCHECKED = ab.UNCHECKED  # and the policy tests this
 
 
 def row(arch, op, proof, **extra):
@@ -52,6 +53,30 @@ class Inventory(unittest.TestCase):
         blocks = {path for _, kind, path, _ in self.routines("rind::low::aarch64::cpu::zero_bytes") if kind == "block"}
         self.assertEqual(blocks, {"rind::low::aarch64::cpu::ct_compare_16", "rind::low::aarch64::cpu::zero_bytes"})
 
+    def test_each_exempt_routine_has_a_family(self):
+        for arch, name in UNCHECKED:
+            self.assertTrue(ab.families(arch, name), (arch, name))
+
+    def test_each_family_names_a_routine_and_a_row(self):
+        names = {(arch, name) for arch, _, _, name in ab.routines()}
+        for family in ab.FAMILIES:
+            with self.subTest(family):
+                self.assertTrue(any(family in ab.families(*key) for key in names))
+                self.assertTrue(any(family.runs(row) for row in ab.all_rows()))
+
+    def test_a_row_that_runs_an_exempt_routine_unnamed_must_keep_its_mark(self):
+        """The RSA-4096 row's proof names no `bn_mulx4x_mont`, which it runs."""
+        [marked] = [r for r in ab.all_rows() if r["arch"] == "x86_64" and "rsa4096-pkcs1-sha256-sign" in r["operations"]]
+        self.assertEqual(marked["os"], "linux")
+        self.assertNotIn("bn_mulx4x_mont", marked["proof"])
+        results = {("x86_64", "bn_mulx4x_mont", "rind::low::x86_64::mont::bn_mulx4x_mont"): ("differs", "detail")}
+        unmarked = {k: v for k, v in marked.items() if k != "os"}
+        with patch.object(ab, "UNCHECKED", {("x86_64", "bn_mulx4x_mont"): "why"}):
+            for rows, want in [([marked], []), ([unmarked], [("x86_64", "bn_mulx4x_mont")])]:
+                with patch.object(ab, "rows", lambda: rows):
+                    failures, _, _ = ab.judge(results)
+                self.assertEqual(failures, want)
+
     def test_a_proven_routine_llvm_may_inline_fails(self):
         proven = ("rind::low::x86_64::aes::aes128_decrypt", "rind::low::x86_64::aes::aes128_encrypt_asm")
         for named in (*proven, "rind::low::aarch64::cpu::ct_compare_16"):
@@ -66,6 +91,9 @@ class Inventory(unittest.TestCase):
 class Policy(unittest.TestCase):
     def setUp(self):
         ab.UNCHECKED = {}
+        # The routines these tests exempt, which no row runs without naming.
+        exempt = ab.Family("x86_64", r"^(sha512_block_data_order_avx|sha256_block_data_order_avx2|bignum_lt)$", r"^(?!)", ())
+        self.enterContext(patch.object(ab, "FAMILIES", [*ab.FAMILIES, exempt]))
 
     def judge(self, rows, state, name="sha512_block_data_order_avx", arch="x86_64", listed=True):
         ab.rows = lambda: rows
@@ -118,6 +146,28 @@ class Policy(unittest.TestCase):
         without_avx = row("x86_64", "aes128-gcm/*", "rind's Lean proof of AES-GCM", cpu=["aes", "!avx"])
         failures, _, _ = self.judge([without_avx], "differs", name="gcm128_encrypt_opt")
         self.assertEqual(failures, [])
+        # A row for any CPU covers those with AVX.
+        any_cpu = row("x86_64", "hpke-x25519-aes128-gcm-seal/1350B", "rind's Lean proof of HPKE")
+        failures, _, _ = self.judge([any_cpu], "differs", name="gcm128_encrypt_opt")
+        self.assertEqual(len(failures), 1)
+
+    def test_an_exempt_routine_of_no_family_fails(self):
+        failures, report, _ = self.judge([], "differs", name="sha1_block_data_order_avx2")
+        self.assertEqual(failures, [("x86_64", "sha1_block_data_order_avx2")])
+        self.assertIn("no family", report[0])
+
+    def test_a_fallback_apple_never_runs_covers_only_linux_rows(self):
+        """Apple's aarch64 target has the crypto extension, so a row for any
+        CPU runs the fallbacks on Linux only."""
+        any_cpu = row("aarch64", "hpke-x25519-aes128-gcm-seal/1350B", "rind's Lean proof of HPKE")
+        self.assertTrue(ab.covers(any_cpu, "aarch64", "vpaes_encrypt_core"))
+        failures, _, _ = self.judge([any_cpu], "differs", name="vpaes_encrypt_core", arch="aarch64")
+        self.assertEqual(failures, [])
+        with patch.dict(ab.APPLE_FEATURES, aarch64=frozenset()):
+            failures, _, _ = self.judge([any_cpu], "differs", name="vpaes_encrypt_core", arch="aarch64")
+        self.assertEqual(failures, [("aarch64", "vpaes_encrypt_core")])
+        with_aes = row("aarch64", "aes128-gcm/*", "rind's Lean proof", cpu=["aes", "pmull", "sha2"])
+        self.assertFalse(ab.covers(with_aes, "aarch64", "vpaes_encrypt_core"))
 
     def test_a_routine_matching_only_in_this_layout_is_held_as_one_that_differs(self):
         failures, _, _ = self.judge([], "fragile", listed=False)
@@ -223,18 +273,26 @@ class Masking(unittest.TestCase):
 
     def test_trailing_padding_is_trimmed_and_a_final_nop_of_the_code_is_not_the_only_one(self):
         insns = [[0, b"\x90", "nop"], [1, b"\xc3", "ret"], [2, b"\x0f\x1f\x00", "nopl (%rax)"], [5, b"\x00\x00\x00\x00", "udf"]]
-        self.assertEqual([i[2] for i in ab.trim(insns)], ["nop", "ret"])
+        self.assertEqual([i[2] for i in ab.trim("aarch64", insns)], ["nop", "ret"])
+
+    def test_zero_bytes_are_code_on_x86_64(self):
+        """`00 00` stores a byte there, and pads nothing. On aarch64 it traps."""
+        add = [2, b"\x00\x00", "addb %al, (%rax)"]
+        insns = [[0, b"\x31\xc0", "xorl %eax, %eax"], add]
+        self.assertEqual(ab.trim("x86_64", list(insns)), insns)
+        self.assertFalse(ab.same_instructions("x86_64", insns, insns[:1]))
+        self.assertTrue(ab.same_instructions("aarch64", insns, insns[:1]))
 
     def test_trailing_data_that_is_not_zero_is_kept(self):
         insns = [[0, b"\xc3", "ret"], [1, b"\x12", ".byte 0x12"], [2, b"\x01\x00\x00\x00", "<unknown>"]]
-        self.assertEqual(len(ab.trim(insns)), 3)
+        self.assertEqual(len(ab.trim("x86_64", insns)), 3)
 
     def test_alignment_padding_is_told_from_changed_instructions(self):
         a = [[0, b"\x90", "nop"], [1, b"\x01", "movq %rax, %rbx"], [4, b"\x01", "jne 0x20"], [6, b"\x01", "ret"]]
         b = [[0, b"\x01", "movq %rax, %rbx"], [3, b"\x01", "nopw (%rax)"], [4, b"\x01", "jne 0x30"], [6, b"\x01", "ret"]]
-        self.assertTrue(ab.same_instructions(a, b))
+        self.assertTrue(ab.same_instructions("x86_64", a, b))
         b[0][2] = "movq %rax, %rcx"
-        self.assertFalse(ab.same_instructions(a, b))
+        self.assertFalse(ab.same_instructions("x86_64", a, b))
 
 
 MACHO = """t.o:\tfile format mach-o arm64
