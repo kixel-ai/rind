@@ -553,9 +553,13 @@ def smoke():
         if failed:
             sys.exit(f"admin/apple-bytes-test: {path} fails before its defect: {state}")
         triple = ab.APPLE[arch]
-        obj, _ = ab.index(triple)[path][0]
         app = ab.extract(arch, triple, kind, path, ab.index(triple))
-        held = b"".join(raw for _, raw, _ in app["insns"]) if part == "code" else next(iter(app["statics"].values()))
+        if part == "code":
+            obj, held = ab.index(triple)[path][0][0], b"".join(raw for _, raw, _ in app["insns"])
+        else:
+            # rustc may put a static in another object than the function that reads it.
+            table, held = next(iter(app["statics"].items()))
+            obj = ab.defs(triple)[table][0][0]
         with tempfile.TemporaryDirectory() as work:
             for build in (ab.LINUX[arch], triple):
                 shutil.copytree(Path(ab.ASM) / f"{build}-units", Path(work) / f"{build}-units")

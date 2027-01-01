@@ -421,7 +421,7 @@ def main():
         Planted.clean = Checkout.copy(Planted.scratch / "clean")
         tests = [test for name in names for test in unittest.defaultTestLoader.loadTestsFromTestCase(classes[name])]
         # Each test waits on commands in a checkout of its own.
-        with ThreadPoolExecutor(min(4, os.process_cpu_count())) as pool:
+        with ThreadPoolExecutor(min(4, getattr(os, "process_cpu_count", os.cpu_count)() or 1)) as pool:
             results = list(pool.map(run, tests))
     failures = [f for r in results for f in (*r.failures, *r.errors)]
     for test, trace in failures:

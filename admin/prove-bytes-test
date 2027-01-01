@@ -1403,7 +1403,7 @@ def changed_table(directory):
 # change, how, and what the check must say of it.
 DEFECTS = [
     ("x86_64/compute_iv_stdcall.bin", lambda p: flipped(p, 0), "compute_iv_stdcall: instruction 0:"),
-    # The last instruction is the return.
+    # The last instruction the routine holds.
     ("x86_64/sha3_keccak_f1600.bin", lambda p: flipped(p, -1), "sha3_keccak_f1600.*: instruction "),
     ("aarch64/curve25519_x25519_byte_alt.bin", lambda p: flipped(p, 4096), "curve25519_x25519.*: instruction 1024:"),
     ("x86_64/curve25519_x25519base.bin.relocs", moved_table, "curve25519_x25519base.*: addend 4, proven"),
