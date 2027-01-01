@@ -7,7 +7,7 @@ import { routes } from "./routes";
 test("each proof property links to a page, not to one proof", () => {
 	const links = hrefs(guarantees);
 	expect(links.length).toBeGreaterThanOrEqual(6);
-	for (const link of links) expect(link).not.toEndWith(".lean");
+	for (const link of links) expect(link).not.toMatch(/\.lean(#|$)/);
 });
 
 test("the intro line is plain text, since page descriptions quote it", () => {
