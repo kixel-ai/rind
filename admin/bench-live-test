@@ -249,7 +249,7 @@ class LiveVerified(unittest.TestCase):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_avx2_ed25519_verify_uses_generic_straus_row(self):
-        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1"], 1) | {"avx512ifma": 0, "avxifma": 0}
         table = self.table
         for cpu in [
             {"adx": 1, "zen3": 0},

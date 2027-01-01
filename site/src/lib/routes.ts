@@ -20,3 +20,6 @@ export const routes: Route[] = [
 	{ slug: "str0m", upstream: "str0m", title: "Run str0m on rind", crate: "rind-str0m" },
 	{ slug: "object_store", upstream: "object_store", title: "Run object_store on rind", crate: "rind-object-store" },
 ];
+
+// The Markdown twin's path. The home page has no name of its own.
+export const twinPath = (page: { path: string }) => (page.path === "/" ? "/index.md" : `${page.path}.md`);
