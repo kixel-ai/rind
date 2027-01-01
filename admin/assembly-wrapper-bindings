@@ -61,6 +61,7 @@ class Call:
             "graph": ("callBy Rind.X86_64.ChaCha20Ssse3.Run",
                       "abi.Invocation asm.S (List Leak) α (Option Rind.X86_64.ChaCha20Ssse3.Label) Rind.X86_64.ChaCha20Ssse3.Run"),
             "kraken": ("kraken.Call.mk", "kraken.Call α"), "block": ("kraken.Block", "kraken.Block"),
+            "memoryBlock": ("kraken.MemoryBlock", "kraken.MemoryBlock α"),
             "release": ("call", "aapcs64.Call α"), "releaseUsize": ("callUsize", "aapcs64.Call α"),
             "releaseWith": ("callWith", "aapcs64.Call α")}
 
@@ -170,6 +171,19 @@ class Call:
 {self.fill([arg + "," for arg in args[:-1]] + [args[-1] + "]"], "    ")}
   clobbers := {self.fields["clobbers"]}
   result := .{self.result}"""
+
+        if self.run == "memoryBlock":
+            expect(self.lean, (self.onto_kind, len(self.outputs), self.copies), ("Fixed.onto", 1, ()))
+            args = [f"(.{reg}, {self.argument(value)})" for reg, value in self.operands]
+            args = [f"  args := [{args[0]}", *args[1:]]
+            fields = "\n".join(self.fill([f"  {field} :=", *value.split()], "    ") for field, value in self.fields.items())
+            out = self.type(self.outputs[0][1])
+            return f"""{self.fill([f"def {name}", *self.binders(), *self.facts.values(), f": kraken.MemoryBlock ({out}) where"], "    ")}
+  rust := {self.lean} {" ".join(self.params)}
+  code := {self.program}
+{self.fill([arg + "," for arg in args[:-1]] + [args[-1] + "]"], "    ")}
+{fields}
+  onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])"""
 
         def place(reg, value):
             if kraken:
@@ -301,8 +315,8 @@ def registers(names):
 def inline_call(block, stack=0, held=None):
     """Describe an inline block that takes the function's parameters unchanged,
     slices as their address and length, or 16-byte blocks as their words, and
-    may return a register as a `usize`. An x86_64 block that does runs on Kraken,
-    from `Rind.X86_64.Release.<held>`."""
+    may return a register as a `usize`. An x86_64 block with a `held` runs on Kraken,
+    from `Rind.X86_64.Release.<held>`, and one that returns a register must."""
     returned = rust.function(block.module, block.name)["ret"]
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
@@ -319,7 +333,10 @@ def inline_call(block, stack=0, held=None):
         expect(block.path, vectors, {f"ZMM{i}" for i in (*(range(16) if low else ()), *(range(16, 32) if high else ()))})
         # Only a block that uses no memory may return a register.
         expect(block.path, not returned or {"nomem", "nostack"} <= block.options and not vectors, True)
-        run = "block" if returned else "call"
+        expect(block.path, held is not None or not returned, True)
+        # Kraken's rule for a block with memory lets it change no vector register.
+        expect(block.path, held is None or not vectors, True)
+        run = "call" if held is None else "block" if returned else "memoryBlock"
         fields = {**({"stack": str(stack)} if stack else {}), "clobbers": registers(block.written & general),
                   **({"low": "true"} if low else {}), **({"high": "true"} if high else {})}
     else:
@@ -351,7 +368,7 @@ def inline_call(block, stack=0, held=None):
             raise ValueError(f"{block.path}: unsupported Rust wrapper binding for {name}")
     expect(block.path, inputs, {})
     expect(block.path, bool(block.prepared), any(value[0] == "word" for _, value in operands))
-    program = f"kraken.{held}.code" if run == "block" else block.path
+    program = f"kraken.{held}.code" if run in ("block", "memoryBlock") else block.path
     return Call(block.lean, program, params, operands, fields, run=run,
                 result=block.output.lower() if returned else None)
 
@@ -580,6 +597,14 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     tys = [resolve(p["ty"]) for p in callee["params"]]
     for p in fn["params"]:
         parameter, ty = p["name"], resolve(p["ty"])
+        words = f"let {parameter}=u128::from_ne_bytes(*{parameter});"
+        if x86 and ty == "&[u8;16]" and words in checks:
+            # Rust reads the block, and passes its two words in place of its address.
+            checks.remove(words)
+            params[parameter] = ("u8", 16, None)
+            forms[f"{parameter} as u64", "u64"] = ("word", parameter, 0)
+            forms[f"({parameter}>>64)as u64", "u64"] = ("word", parameter, 1)
+            continue
         if ty.startswith("&"):
             mut, target = re.fullmatch(r"&(mut\b)? ?(.+)", ty).groups()
             # The routine takes a pointer to a slice's elements, or to the whole of anything else.
@@ -794,7 +819,7 @@ class Linkage:
         family = self.family
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64Result" if call.run == "releaseWith" else "Aapcs64"
         self.modules.update(["Rind.CallLayout", module])
-        if call.run in ("kraken", "block"):
+        if call.run in ("kraken", "block", "memoryBlock"):
             self.modules.add(f"Rind.X86_64.Release.{call.program.split('.')[1]}")
         else:
             self.modules.update([f"Rind.{self.arch}.{rule}", *(["Rind.X86_64.Registry"] if self.arch == "X86_64" else [])])
@@ -841,6 +866,10 @@ class Linkage:
         elif self.run == "kraken.Block":
             pattern = (rf"^axiom\s+{rule}\.{family.lower()}\s+\{{c : kraken\.Block\}}\s*:\s+"
                        rf"{relation}\s+c\s+→\s+c\.Sound\s*$")
+        elif self.run == "kraken.MemoryBlock α":
+            pattern = (rf"^axiom\s+{rule}\.{family.lower()}\s+"
+                       r"\{α\}\s+\[abi\.Layout α\]\s+\{c : kraken\.MemoryBlock α\}\s*:\s+"
+                       rf"{relation}\s+c\s+→\s+c\.Sound\s*$")
         if name not in allowed or not re.search(pattern, abi, re.M):
             raise ValueError(f"{relation} needs an allowed ABI rule {'.'.join(name)} over that relation")
 
@@ -850,7 +879,7 @@ class Linkage:
         lines = ["module", "-- Generated by admin/assembly-wrapper-bindings from Rust operands."]
         lines.extend(f"public import {m}" for m in sorted(self.modules))
         lines.extend(["@[expose] public section", "", "open Aeneas Aeneas.Std VG", f"namespace rind.{ns}",
-                      "open abi" if self.run in (None, "kraken.Call α", "kraken.Block") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
+                      "open abi" if self.run in (None, "kraken.Call α", "kraken.Block", "kraken.MemoryBlock α") else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
         lines.extend(record_layouts(self.records))
         lines.append("\n\n".join(self.layouts))
         if self.shared_statics:
@@ -858,7 +887,7 @@ class Linkage:
             for other, first in self.shared_statics:
                 lines.append(f'example : (registered_statics% "{other}") = (registered_statics% "{first}") := rfl')
         family, entries = self.family, self.entries
-        call = "[Layout α] → " + self.run if self.run == "kraken.Call α" else self.run
+        call = "[Layout α] → " + self.run if self.run in ("kraken.Call α", "kraken.MemoryBlock α") else self.run
         index = ["{σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →",
                  "    abi.Invocation σ ω α Code run → Prop where"] if self.run is None else [
                      f"{{α : Type}} →{chr(10) + '    ' if len(call) > 80 else ' '}{call} → Prop where"]
@@ -1099,7 +1128,7 @@ def inline_blocks(hol, arch):
                 block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)
             except hol["Untranslatable"] as e:
                 raise ValueError(str(e)) from e
-            call = inline_call(block, stack, family)
+            call = inline_call(block, stack, spec.get("kraken", {}).get(name))
             if name in calls:
                 raise ValueError(f"{arch}: duplicate inline binding {name}")
             calls[name] = family, f"Rind.{arch.capitalize()}.{module}", call

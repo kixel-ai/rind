@@ -2,10 +2,11 @@
 """Generates the Lean axioms that restate HOL Light theorems about rind's
 assembly, from the theorems' own statements.
 
-Usage: admin/hol-axioms program <dir>
+Usage: admin/hol-axioms program <dir> [--routine <name>]
        admin/hol-axioms rind-program <dir> <arch>
        admin/hol-axioms rind-snapshot <dir> <arch> [<passed-unit>...]
        admin/hol-axioms check <statements.json> <out>
+       admin/hol-axioms check <statements.json> --routine <name>
        admin/hol-axioms fix <statements.json>
 
 `admin/prove bytes` runs it. `program` writes HOL Light programs that
@@ -17,7 +18,11 @@ sources.
 `check` translates those statements into
 `<out>/<Arch>/Generated/<Source>.lean` and fails unless each is the committed
 file under `proofs/Rind/`, and no committed file with this generator's header
-is left over. `fix` writes the translation over the committed files.
+is left over. `fix` writes the translation over the committed files. With
+`--routine`, `program` writes only the programs that print what the axioms about
+that routine of `admin/prove-bytes list` cite, each whole, so its cache key is a
+full run's, and `check` translates those axioms alone and looks for each in the
+committed files.
 
 A theorem `!vars. A1 /\\ ... ==> ensures x86 pre post frame` about a routine
 rind inlines as an `asm!` block becomes one axiom over the wrapper's
@@ -352,13 +357,6 @@ def operand(expr):
     return re.sub(r"(?<=[\w)])([*/])(?=\w)", r" \1 ", expr)
 
 
-def check_flat_forward(path, callee, args, order, callee_signature, wrapper_signature):
-    """Require a flat wrapper to preserve its fixed-array SysV ABI exactly."""
-    if (callee["calling_conv"] != "sysv64" or not callee["unsafe"] or callee["vis"] or callee["ret"]
-            or args != order or callee_signature != wrapper_signature):
-        raise Untranslatable(f"{path} must forward its fixed arrays unchanged to the naked callee")
-
-
 class Wrapper:
     """A Rust function whose body is one `asm!` block: its arguments, the
     block's register operands, and its options."""
@@ -381,10 +379,6 @@ class Wrapper:
             if re.search(r'^proof x86_64 ' + re.escape(symbol) + r'\.o ',
                          Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M):
                 sysv_symbol = symbol
-        flat = (arch == "x86_64" and entry and not local and entry["file"].startswith("x86/proofs/")
-                and '#[unsafe(naked)]' in Path(self.file).read_text())
-        if flat:
-            sysv_symbol = name + "_asm"
         naked = sysv_symbol is not None
         inline = inline or (local and not naked and "fold" not in entry)
         self.local = None
@@ -505,12 +499,6 @@ class Wrapper:
             if ret:
                 raise Untranslatable(f"{path} returns a value outside its mutable borrows")
             self.sysv(fn, body, sysv_symbol)
-            if flat:
-                callee = rust.function(self.module, sysv_symbol)
-                check_flat_forward(path, callee, self.single_call(fn, body, "sysv64")["args"], self.order,
-                                   rust.signature(callee), rust.signature(fn).replace("&mut", "*mut").replace("&", "*const"))
-                self.local_ret = True
-                self.syms = dict(re.findall(r"(\w+)=sym ([\w:]+)", "".join(callee["body"])))
             return
         if inline:
             if "core::arch::asm" in self.module["items"]:
@@ -1179,6 +1167,7 @@ class Axiom:
         # A code range may also reach into the wrapper's code after the block:
         # it must restore each callee-saved register the block writes, in
         # at least 2 bytes, before its own `ret`.
+        # See UPSTREAM.md, "s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length".
         self.restores = 2 * len(self.wrapper.written & {"RBX", "RBP", "R12", "R13", "R14", "R15"})
         self.linux = (arch, self.routine) in unchecked
         th = stmts.get(statement_key(arch, "theorem", entry["theorem"]))
@@ -3948,13 +3937,42 @@ def definition_lines(m, arch):
     return [f'rind_axiom_definition "{name}";;' for name in quoted]
 
 
-def program(dir):
+def routine_axioms(m, routine):
+    """The manifest's axioms about the code `--routine` selects: those whose
+    wrapper is in the module of one of its rows on that target, or that cite the
+    proof file named for it."""
+    modules, files = set(), set()
+    for arch, _, path, name, *_ in prove_bytes.rows(routine):
+        modules.add(path.rsplit("::", 1)[0])
+        files.add((arch, name))
+    return [e for e in m["axiom"]
+            if e["wrapper"].rsplit("::", 1)[0] in modules or (entry_arch(e), Path(e["file"]).stem) in files]
+
+
+def check_routine(stmts, routine, m=None):
+    """What the committed files lack of the axioms about `routine` that `stmts`
+    generate, and how many axioms that is. Only a full `check` covers the rest of
+    those files."""
+    m = m or manifest()
+    m = m | {"axiom": routine_axioms(m, routine)}
+    old, bad = committed(), []
+    for rel, text in generate(stmts, m).items():
+        # Past the imports, which cover the file's other axioms too.
+        body = text[text.index("\nnamespace ") :].removesuffix(f"end rind.{rel.split('/')[0].lower()}\n")
+        have = old.get(rel, "").split("\n\n")
+        missing = [block.strip("\n") for block in body.split("\n\n")[1:] if block.strip("\n") and block.strip("\n") not in have]
+        bad += [f"proofs/Rind/{rel} does not hold what the theorems generate for {routine}:\n{block}" for block in missing]
+    return bad, len(m["axiom"])
+
+
+def program(dir, routine=None):
     """Writes the programs `admin/prove bytes` runs in parallel. Targets, and
     files whose definitions conflict, need separate HOL Light sessions; the
     default session's files split across `SHARDS` programs. Each program
     prints each cited theorem right after loading its file, before a later
     binding can shadow it, and loads its files in the manifest's order."""
     m = manifest()
+    wanted = {(entry_arch(e), e["file"]) for e in (routine_axioms(m, routine) if routine else m["axiom"])}
     sessions = {}
     for e in m["axiom"]:
         if not e.get("rind"):
@@ -3979,6 +3997,8 @@ def program(dir):
                 loaded[i] |= closures[f]
                 shards[i].append(f)
         for shard, paths in shards.items():
+            if not any((arch, path) in wanted for path in paths):
+                continue
             lines = [f'needs "{base}";;', 'loadt "hol-axioms.ml";;']
             if arch == "x86_64":
                 lines.append('loadt "hol-axioms-x86.ml";;')
@@ -4125,6 +4145,8 @@ def main():
     match sys.argv[1:]:
         case ["program", dir]:
             program(dir)
+        case ["program", dir, "--routine", routine]:
+            program(dir, routine)
         case ["rind-program", dir, arch]:
             rind_program(dir, arch)
         case ["rind-snapshot", dir, arch, *passed]:
@@ -4132,6 +4154,14 @@ def main():
                 rind_snapshot(dir, arch, passed)
             except (OSError, ValueError, Untranslatable) as e:
                 sys.exit(f"admin/hol-axioms: {e}")
+        case ["check", stmts, "--routine", routine]:
+            try:
+                bad, count = check_routine(statements(stmts), routine)
+            except Untranslatable as e:
+                sys.exit(f"admin/hol-axioms: {e}")
+            if bad:
+                sys.exit("\n".join(f"admin/hol-axioms: {msg}" for msg in bad))
+            print(f"{routine}: {count} generated axioms match" if count else f"{routine}: no generated axiom is about it")
         case ["check", stmts, out]:
             try:
                 files = generate(statements(stmts))

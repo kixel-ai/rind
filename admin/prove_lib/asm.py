@@ -4,6 +4,7 @@ code each proof is about."""
 from __future__ import annotations
 
 import functools
+import importlib.util
 import json
 import os
 import re
@@ -20,6 +21,11 @@ def tools():
     """rustc's own LLVM tools."""
     machine = re.search(r"^host: (.*)$", capture(["rustc", "-vV"]), re.M)[1]
     return Path(capture(["rustc", "--print", "sysroot"])) / "lib/rustlib" / machine / "bin"
+
+
+# The output format `llvm-objcopy` writes a target's objects in, whose header names
+# no OS's ABI.
+FORMATS = {"aarch64": "elf64-littleaarch64", "x86_64": "elf64-x86-64"}
 
 
 def triple(arch):
@@ -242,6 +248,32 @@ def relocation_data(obj, dest, directory, build=None):
         (directory / target).write_bytes(data)
 
 
+@functools.cache
+def rust_parser():
+    """`admin/wrapper-abi/manifest.py`, which parses Rust, as a module."""
+    spec = importlib.util.spec_from_file_location("wrapper_abi", host.ROOT / "admin/wrapper-abi/manifest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.cache
+def standalone(path):
+    """Fail unless the Rust function at `path`, whose code a proof is about, is
+    `#[inline(never)]` or naked. LLVM could otherwise copy it into its callers,
+    which run bytes that no check compares with the proof's."""
+    crate, *modules, name = path.split("::")
+    base = host.ROOT.joinpath("rind/src", *modules)
+    source = next((file for file in (base.with_suffix(".rs"), base / "mod.rs") if file.is_file()), None)
+    if crate != "rind" or modules[:1] != ["low"] or len(modules) < 2 or source is None:
+        raise Failed(f"{path} names no function of rind's assembly backends")
+    fn = rust_parser().parse(source.read_text(), modules[1])["functions"].get(name)
+    if not fn or "attrs" not in fn:
+        raise Failed(f"{path}: {source.relative_to(host.ROOT)} defines no single function {name}")
+    if not {"inline(never)", "unsafe(naked)"} & set(fn["attrs"]):
+        raise Failed(f"{path}: inlined copies escape the check of its proof; mark it #[inline(never)] or make it naked")
+
+
 # ------------------------------------------------------------ rind's own build
 
 class Build:
@@ -373,13 +405,16 @@ class Build:
         s2n-bignum's `define_assert_relocs_from_elf` reads one with relocations,
         failing unless its instructions and relocations are the ones the proof
         lists, and gives the proof that section's bytes; `define_assert_from_elf`
-        reads one without. Anything else fails: a function that is not its whole
+        reads one without. Both refuse a header that names an OS's ABI, as the
+        codegen unit's names GNU's if any `#[used]` static is in it, so the copy's
+        names none. Anything else fails: a function that is not its whole
         section, or relocations to other sections.
         """
         obj, name = self.symbol(path)
         section, _ = own_section(obj, name, path)
         targets = sorted({re.sub(r"[-+].*", "", reloc.target) for reloc in relocations(obj, section)})
-        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text"]
+        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text",
+                f"--output-target={FORMATS[self.arch]}"]
         if targets:
             if len(targets) != 1 or not targets[0].startswith(".rodata."):
                 raise Failed(f"{path}'s relocations refer to other than one .rodata section: {' '.join(targets)}")

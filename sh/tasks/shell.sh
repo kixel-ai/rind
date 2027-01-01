@@ -8,6 +8,7 @@ task() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             run bash sh/test-doctest.sh
+            run nix develop .#prove --command bash sh/test-guards.sh
             run bash sh/test-subshell.sh
             run bash sh/test-mbx-toolchain.sh
             run python3 sh/test_nightly.py
