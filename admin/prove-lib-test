@@ -612,7 +612,7 @@ class PassedTests(unittest.TestCase):
                 self.assertEqual(list(self.verdicts.iterdir()), [])
 
     def test_a_source_that_reads_files_or_an_unusable_import_has_no_marker(self):
-        for text in ("open IO in\nrun_cmd FS.readFile", 'include_str "x"'):
+        for text in ("open IO in\nrun_cmd FS.readFile", '("x" : System.FilePath).pathExists', 'include_str "x"'):
             self.source.write_text(text)
             self.assertEqual(self.passed().markers, {})
         self.source.write_text("good")

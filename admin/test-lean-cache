@@ -309,6 +309,7 @@ import Rind.Proof
     git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-C", str(upstream)]
     (upstream / "Ext").mkdir(parents=True)
     (upstream / "lakefile.toml").write_text('name = "ext"\n[[lean_lib]]\nname = "Ext"\n')
+    (upstream / ".gitignore").write_text(".lake\nlake-manifest.json\n")
     (upstream / "Ext.lean").write_text("module\npublic import Ext.Value\n")
     (project / "Rind").mkdir(parents=True)
     shutil.copy(wrapper.parents[1] / "proofs/lean-toolchain", project)
@@ -346,7 +347,13 @@ name = "Rind"
         (project / "Check.lean").write_text(f"import Rind.Uses\nexample : sum = {value + 1} := rfl\n")
         pinned_run(sys.executable, wrapper, "proof-env", "lean", "Check.lean")
     assert hashes[0] != hashes[1]
-    # Nor does an edit without a commit: slean then hashes the package's files.
+    # Nor does a new file or an edit without a commit: slean then hashes the
+    # package's files.
+    new = project / ".lake/packages/ext/New.lean"
+    new.touch()
+    pinned_run(sys.executable, wrapper, "proofs", *modules, "--", "Rind.Uses")
+    assert (slean / "stock" / lean_cache.LIB / "Ext/Value.olean").is_symlink()
+    new.unlink()
     (project / ".lake/packages/ext/Ext/Value.lean").write_text("module\npublic abbrev outside := 3\n")
     pinned_run("lake", "build", *(f"+{module}" for module in modules))
     pinned_run(sys.executable, wrapper, "proofs", *modules, "--", "Rind.Uses")

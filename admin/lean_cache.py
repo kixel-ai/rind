@@ -190,7 +190,7 @@ def pinned():
         pins.append([name, package["url"], package["rev"], package["subDir"] or ""])
         git = ["git", "-C", Path(manifest["packagesDir"]) / name]
         found = [subprocess.run([*git, *args], capture_output=True, text=True)
-                 for args in (["rev-parse", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])]
+                 for args in (["rev-parse", "HEAD"], ["status", "--porcelain"])]
         if not any(run.returncode for run in found) and [run.stdout.strip() for run in found] == [package["rev"], ""]:
             names.add(name)
         else:

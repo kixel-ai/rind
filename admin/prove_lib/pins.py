@@ -22,7 +22,7 @@ MARKER = re.compile(r".+\.(?:pin|lrat)\.[0-9a-f]{64}\.key")
 UNUSED_SECONDS = 14 * 24 * 60 * 60
 # A source that may read what no key covers is checked every time. This sees the
 # module's own text only, not what a command it imports reads.
-READS = re.compile(rb"\bIO\b|\bFS\b|\binclude_(?:str|bytes)\b")
+READS = re.compile(rb"\bIO\b|\bFS\b|\bFilePath\b|\binclude_(?:str|bytes)\b")
 
 
 @cache
