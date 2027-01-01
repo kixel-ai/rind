@@ -11,6 +11,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import lean_cache
 from prove_lib import lake
 
 wrapper = Path(__file__).resolve().with_name("lean_cache.py")
@@ -301,3 +302,50 @@ import Rind.Proof
             log = errors.read().decode()
         assert str(record) in log and str(obj) in log and log.count("retrying") == 1, log
         assert link.stat().st_size and not obj.stat().st_size and record.read_bytes() == original
+
+    # slean takes a package at a pinned commit as part of its toolchain. Another
+    # commit, or another scope, must not leave it reading the old files.
+    project, upstream = Path(directory) / "pinned", Path(directory) / "ext"
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-C", str(upstream)]
+    (upstream / "Ext").mkdir(parents=True)
+    (upstream / "lakefile.toml").write_text('name = "ext"\n[[lean_lib]]\nname = "Ext"\n')
+    (upstream / "Ext.lean").write_text("module\npublic import Ext.Value\n")
+    (project / "Rind").mkdir(parents=True)
+    shutil.copy(wrapper.parents[1] / "proofs/lean-toolchain", project)
+    (project / "Rind/Local.lean").write_text("module\npublic abbrev here := 1\n")
+    (project / "Rind/Uses.lean").write_text("module\npublic import Ext\npublic import Rind.Local\npublic theorem uses : outside = outside := rfl\npublic abbrev sum := outside + here\n")
+    subprocess.run([*git[:-2], "init", "-q", "-b", "main", upstream], check=True)
+    modules, uses = ["Ext", "Ext.Value", "Rind.Local"], project / ".lake/slean/.lake/build/lib/lean/Rind/Uses.trace"
+
+    def pinned_run(*args):
+        result = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result
+
+    hashes = []
+    for value in (1, 2):
+        (upstream / "Ext/Value.lean").write_text(f"module\npublic abbrev outside := {value}\n")
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", str(value)], check=True)
+        commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        (project / "lakefile.toml").write_text(f"""
+name = "rind"
+[[require]]
+name = "ext"
+git = "{upstream}"
+rev = "{commit}"
+[[lean_lib]]
+name = "Rind"
+""")
+        pinned_run("lake", "update", "ext")
+        pinned_run("lake", "build", *(f"+{module}" for module in modules))
+        pinned_run(sys.executable, wrapper, "proofs", *modules, "--", "Rind.Uses")
+        slean = project / ".lake/slean"
+        assert (slean / "toolchain/lib/lean/Ext/Value.olean").is_symlink() and not (slean / "stock" / lean_cache.LIB / "Ext").exists()
+        assert (slean / "stock" / lean_cache.LIB / "Rind/Local.olean").is_symlink()
+        hashes.append(json.loads(uses.read_text())["depHash"])
+        (project / "Check.lean").write_text(f"import Rind.Uses\nexample : sum = {value + 1} := rfl\n")
+        pinned_run(sys.executable, wrapper, "proof-env", "lean", "Check.lean")
+    assert hashes[0] != hashes[1]
+    (project / "Rind/Uses.lean").write_text("module\npublic import Rind.Local\npublic abbrev sum := here\n")
+    pinned_run(sys.executable, wrapper, "proofs", "Rind.Local", "--", "Rind.Uses")
+    assert not (project / ".lake/slean/toolchain/lib/lean/Ext").exists()

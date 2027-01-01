@@ -4,6 +4,7 @@ and run the isolated proof build under admin/prove's checkout lock.
 See "Lake restores empty artifacts" in UPSTREAM.md.
 """
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,6 @@ import tomllib
 LIB = Path(".lake/build/lib/lean")
 OLEANS = (".olean", ".olean.server", ".olean.private")
 STOCK_PARTS = (*OLEANS, ".ir", ".ir.sig")
-
-
 # The workspace that reads the proof build, which `proofs` writes.
 REPLAY = Path(".lake/replay.toml")
 
@@ -143,10 +142,52 @@ def link_modules(modules, libraries, dest, parts=OLEANS):
     return True
 
 
-def proof_config(config, targets):
+def toolchain(binary):
+    """A copy of slean's toolchain in the checkout, which takes the modules in
+    its library directory for Lean's own. Its programs are copies, since a
+    program finds that directory from where its own file is."""
+    source, copy = binary.parent.resolve(), SLEAN / "toolchain"
+    origin, lib = copy / "origin", copy / "lib/lean"
+    if not (origin.is_symlink() and origin.readlink() == source):
+        if copy.exists():
+            shutil.rmtree(copy)
+        lib.mkdir(parents=True)
+        for path in source.iterdir():
+            if path.name == "bin":
+                shutil.copytree(path, copy / "bin", symlinks=True)
+                (copy / "bin").chmod(0o755)
+            elif path.name != "lib":
+                (copy / path.name).symlink_to(path)
+        for path in (source / "lib").iterdir():
+            if path.name != "lean":
+                (copy / "lib" / path.name).symlink_to(path)
+        for path in (source / "lib/lean").iterdir():
+            (lib / path.name).symlink_to(path)
+        origin.symlink_to(source)
+    for path in lib.iterdir():  # Another scope's packages.
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        elif path.readlink().parent != source / "lib/lean":
+            path.unlink()
+    return (copy / "bin").absolute(), lib
+
+
+def pinned():
+    """The library directories of the packages that the manifest pins to a
+    commit, and a digest of those pins."""
+    packages = [package for package in json.loads(Path("lake-manifest.json").read_text())["packages"] if package["type"] == "git"]
+    names = {package["name"].strip("«»") for package in packages}
+    pins = sorted([package["name"], package["url"], package["rev"], package["subDir"] or ""] for package in packages)
+    return [path for name, path in libraries() if name in names], hashlib.sha256(json.dumps(pins).encode()).hexdigest()
+
+
+def proof_config(config, targets, pins):
     """Preserve the libraries' Lean options but give slean explicit globs.
     A stock checker import must have no slean target, even transitively."""
     header = 'name = "rind"\nenableArtifactCache = true\nrestoreAllArtifacts = true\n'
+    # Every module's trace holds the arguments. Lean ignores a `weak` option it
+    # does not know.
+    header += f'moreLeanArgs = ["-Dweak.rind.packages={pins}"]\n'
     header += '[[require]]\nname = "stock"\npath = "stock"\n'
     generated = {glob for lib in tomllib.loads(config)["lean_lib"] if lib["name"] == "RindGenerated"
                  for glob in lib["globs"]}
@@ -172,16 +213,28 @@ def proofs(modules):
         sys.exit("only Rind proof modules may be built by slean")
     config = Path("lakefile.toml").read_text()
     if targets:
-        # Lake hashes these installed files, including transitive imports,
-        # into the importing modules' traces.
+        # For each import, slean's Lake hashes every installed file it reaches,
+        # 8 GB with Mathlib, into the importer's trace, and keeps none of it for
+        # the next import. It takes those beside Lean's own library as part of
+        # the toolchain, so the packages at pinned commits go there, with the
+        # pins in every trace instead. Only the modules that change stay here.
+        # Replay reads stock's files, whatever slean read.
         stock = SLEAN / "stock"
         if stock.exists():
             shutil.rmtree(stock)
         stock.mkdir(parents=True)
         (stock / "lakefile.toml").write_text('name = "stock"\n')
-        if not link_modules(dependencies, [path for _, path in libraries()], stock / LIB, STOCK_PARTS):
+        outside, pins = pinned()
+        # slean tells its library's modules by the first part of their names, so
+        # a name that both hold keeps all of its modules here.
+        fixed = {m for m in dependencies if any((lib / f"{m.replace('.', '/')}.olean").is_file() for lib in outside)}
+        mixed = {m.split(".", 1)[0] for m in (*dependencies, *targets) if m not in fixed}
+        fixed = [m for m in sorted(fixed) if m.split(".", 1)[0] not in mixed]
+        binary, lib = toolchain(binary)
+        if not link_modules(fixed, outside, lib, STOCK_PARTS) or not link_modules(
+                sorted(set(dependencies) - set(fixed)), [path for _, path in libraries()], stock / LIB, STOCK_PARTS):
             return 1
-        (SLEAN / "lakefile.toml").write_text(proof_config(config, targets))
+        (SLEAN / "lakefile.toml").write_text(proof_config(config, targets, pins))
         for name in ("Rind", ".generated"):
             link = SLEAN / name
             link.unlink(missing_ok=True)
