@@ -71,7 +71,8 @@ writes it. So are its x86_64 structured copies of aws-lc's
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
 changes. So are rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM update
-kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
+kernels, and the GHASH cut from the AVX-512 ones
+(`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind-tests/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
@@ -231,7 +232,8 @@ restated as a work list:
    Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
    wrappers, including the aliasing pointers, static, available stack and
    tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
-   AES-GCM update kernels with the wrappers in `aes_gcm_vaes.rs`, and
+   AES-GCM update kernels, and `GhashClmulLinked`'s call of the AVX-512 GHASH,
+   with the wrappers in `aes_gcm_vaes.rs`, and
    `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs

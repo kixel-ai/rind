@@ -187,10 +187,10 @@ the stack pointer.
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
-  For the carry-less product, `Rind/X86_64/Lanes512.lean` proves each lane of
-  VPCLMULQDQ's result, for every immediate, SymCrypt's `clmul64` at
-  `c2e575ac`. Only the pure definition is imported. The lane selectors
-  agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
+  No kernel rind runs is stated over them any more.
+  For the carry-less product the kernels' proofs use, `Rind/X86_64/Lanes512.lean`
+  proves it SymCrypt's `clmul64` at `c2e575ac`. Only the pure definition is
+  imported. The lane selectors agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
   The vector and fuzz drivers compare PSHUFB at 128 and 512 bits against
   Rust byte indexing. These comparisons check memory order, not instruction

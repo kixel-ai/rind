@@ -8,6 +8,7 @@ import all Rind.X86_64.AesCtr
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
 import all Rind.X86_64.AesGcmAvx512Asm
+import all Rind.X86_64.AesGcmAvx512Hash
 import all Rind.X86_64.AesGcmAvx512Update
 import Rind.X86_64.Boundary
 import all Rind.X86_64.GcmInitAvx2
@@ -15,6 +16,7 @@ import all Rind.X86_64.GcmInitAvx512
 import all Rind.X86_64.HashBlocks
 import all Rind.X86_64.KeyPowers
 import all Rind.X86_64.Ssse3Ct
+import all Rind.X86_64.StoreBlock
 import Rind.X86_64.SysVProof
 import all Rind.X86_64.VaesApi
 
@@ -141,8 +143,20 @@ theorem rind.x86_64.hashBlocks.hash_blocks_constant_time : VG.ConstantTime asm.I
 theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I Pre Public
     (registered_program% "rind::low::x86_64::ghash::key_powers") := key_powers_correct.2.1
 
+-- The AVX-512 kernel's too, of the key's powers' pointer.
+theorem rind.x86_64.aesgcmavx512asm.hash_update_constant_time_registered :
+    VG.ConstantTime rind.x86_64.asm.I (fun _ => True) HashPublic
+      (registered_program% "rind::low::x86_64::aes_gcm_vaes::gcm_hash_update_avx512") :=
+  hash_update_constant_time
+
+-- Storing a block's timing depends on the pointer alone, not on the two words.
+theorem rind.x86_64.storeBlock.store_block_constant_time_registered : VG.ConstantTime asm.I Pre Pub
+    (registered_program% "rind::low::x86_64::ghash::store_block_asm") := store_block_correct.2
+
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghashclmul using rind.x86_64.ghashclmul_possible
-  timed [rind.x86_64.hashBlocks.hash_blocks_constant_time, rind.x86_64.keyPowers.key_powers_constant_time]
+  timed [rind.x86_64.aesgcmavx512asm.hash_update_constant_time_registered,
+    rind.x86_64.storeBlock.store_block_constant_time_registered,
+    rind.x86_64.hashBlocks.hash_blocks_constant_time, rind.x86_64.keyPowers.key_powers_constant_time]
 
 theorem rind.x86_64.vaesinit_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.VaesInitLinked c → rind.abi.Possible c := by
@@ -197,6 +211,8 @@ theorem rind.x86_64.aesgcmavx512asm.dec_update_constant_time_registered :
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.update
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.hash_update_constant_time
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.hash_update_run
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.main_passes
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.rest
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct

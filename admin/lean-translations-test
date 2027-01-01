@@ -35,7 +35,7 @@ assert not leaves("TypesExternal")
 assert set(leaves("DerLink")) == {"Rind.X86_64.Types", "Rind.Der.Funs"}
 assert set(leaves("MlKem.TypesExternal")) == {"Rind.X86_64.Types"}
 
-for model in ("AesGcmModel", "GhashNohw"):
+for model in ("AesGcmBy8", "GhashNohw"):
     assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
 controls = leaves("P256", "ChaCha20Cipher")
 assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls

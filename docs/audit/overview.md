@@ -222,8 +222,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   checks the routine. On aarch64 and x86_64 rind runs its own structured
   copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
   On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
-  kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
-  from 2 KB with it, or from 256 bytes on Zen 5.
+  kernels from 256 bytes, the AVX-512 ones where the CPU has it and the AVX2
+  ones elsewhere.
   aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.

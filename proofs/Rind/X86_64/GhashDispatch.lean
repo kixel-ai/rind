@@ -50,17 +50,6 @@ theorem padBlocks_append (a b : List U8) (ha : a.length % 16 = 0) :
   rw [padBlocks, padBlocks, padBlocks, chunksOf_append (by omega) _ _ _ hj, chunksRest_append (by omega) _ _ _ hj,
     hr, ite_eq_left rfl, List.append_nil, List.map_append, List.append_assoc]
 
-/-- Whole blocks need no padding. -/
-theorem padBlocks_flat (bs : List (Std.Array U8 16#usize)) :
-    padBlocks (bs.flatMap (·.val)) = bs.map fun b => blockBE b.val := by
-  induction bs with
-  | nil => exact padBlocks_nil
-  | cons b bs ih =>
-    have hb : b.val.length = 16 := by simp
-    rw [List.flatMap_cons, padBlocks_append _ _ (by omega), ih, padBlocks, chunksOf_16 _ hb,
-      ite_eq_left (List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hb]))]
-    rfl
-
 /-- `as_chunks` splits off the whole blocks. -/
 theorem as_chunks16_spec (s : Slice U8) :
     core.slice.Slice.as_chunks 16#usize s ⦃ p =>

@@ -149,8 +149,6 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # COMPUTING_HAND_MODELS lists the ones that share a reviewed module with others.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/X86_64/AesGcmModel.lean",
-        "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/SimdTypes.lean",
     }
@@ -422,7 +420,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx2.check_ed25519_verify",
     "low.x86_64.cpu.HaveAvx2.check_edwards25519",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
-    "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",

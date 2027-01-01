@@ -75,8 +75,8 @@ validate_reviewed_sources()
 
 
 # A hand model blocks in every target it is copied to, and nowhere else.
-assert unaudited_reason("proofs/Rind/X86_64/GhashModel.lean") and unaudited_reason("proofs/Rind/Portable/GhashModel.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/GhashModel.lean") and not unaudited_reason("proofs/Rind/Der/GhashModel.lean")
+assert unaudited_reason("proofs/Rind/X86_64/Simd.lean") and unaudited_reason("proofs/Rind/Portable/Simd.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/Simd.lean") and not unaudited_reason("proofs/Rind/Der/Simd.lean")
 
 
 # Kraken's definitions count as audited at the approved commit and no other.

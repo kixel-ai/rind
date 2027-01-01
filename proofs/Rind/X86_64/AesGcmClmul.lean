@@ -657,30 +657,6 @@ theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Alg
     simp only [low.x86_64.aes_gcm.cipher,
       low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN, bind_ok, ite_eq_right h]
 
-/-- The AVX2 tier's short-message path through `tagged_from` is Vale's GCTR
-and GHASH, using the PCLMULQDQ table derived from the VAES key table. -/
-theorem tagged_from_avx2_short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
-    (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.Clmul)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (vaes : low.x86_64.aes_gcm_vaes.VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
-    (hl : vaes.lowPowers = t)
-    (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
-    (aad inout : Slice U8) (haad : aad.length < 2 ^ 61) (hshort : inout.len < 256#usize) :
-    low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) (.VaesAvx2 vaes vale) y0 aad inout ⦃ r =>
-      r.2.length = inout.length ∧
-      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
-      bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
-        (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  have hin : inout.length < 2 ^ 61 := by
-    have h : inout.len.val < 256 := hshort
-    rw [Slice.len_val] at h
-    omega
-  have hc : ClmulOf (.VaesAvx2 vaes vale) t := .inr (.inr ⟨vaes, vale, rfl, hl⟩)
-  have hw := hc.hw (small_toPoly _) ht
-  apply tagged_from_of_cipher ENC hk alg kw hkey hw j0 y0 hy aad inout hin
-  exact cipher_avx2_dispatch ENC hk alg kw hkey vaes vale hw.hashes j0 y0 hy aad inout haad hin
-    (fun h => (not_le_of_gt hshort h).elim)
-
 /-! ## `tagged`, `seal`, and `open` -/
 
 /-- The output of the selected GCTR and GHASH implementation at the nonce's counter. -/

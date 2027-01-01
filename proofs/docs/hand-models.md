@@ -5,8 +5,7 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `DigestDispatch`, `DigestAlgorithm`, `HmacDispatch`, and `EcdsaDispatch`, on
 function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
-`X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
-`FunsExternal`'s `zeroise`
+and `X86_64`'s `FunsExternal`'s `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
@@ -95,6 +94,3 @@ Nothing runs these, for the reason given:
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
-- **[Their epic](/quest/m1/foundations/simd-to-asm/README.md) or its splits
-  replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
-  `GhashModel`.
