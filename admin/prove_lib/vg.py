@@ -46,7 +46,7 @@ def main(options):
         raise Failed("vg --update-inventory requires an x86_64 host")
     if arch not in EMULATORS:
         raise Failed("vg needs an x86_64 or aarch64 CPU")
-    certificates = Certificates() if arch == "aarch64" else None
+    certificates = Certificates(options.verdict_dir) if arch == "aarch64" else None
     run(["admin/import-vg-models", "--tables"])
     host.hold("vg")
     host.fresh(DIR)

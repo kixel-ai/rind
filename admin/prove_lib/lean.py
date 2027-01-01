@@ -160,7 +160,7 @@ class Lean:
             if self.skipped:
                 raise Failed(f"no key for a host that cannot run {' '.join(self.skipped)}")
         elif not self.modules or self.options.replay or self.changed or self.modules == ["ArmPilot"]:
-            self.certificates = replay.Certificates()
+            self.certificates = replay.Certificates(self.options.verdict_dir)
 
     # ------------------------------------------------------------------- proving
 

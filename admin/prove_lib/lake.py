@@ -145,15 +145,20 @@ def graph(roots, cwd):
     return modules, set().union(*transitive_imports(modules, cwd).values())
 
 
+IMPORTS = {}
+
+
 def transitive_imports(modules, cwd=PROOFS):
-    """Each of `modules` with every module it reaches."""
-    names, found = sorted(modules), {}
+    """Each of `modules` with every module it reaches, which Lake reads once
+    until `build_proofs` starts over."""
+    known = IMPORTS.setdefault(Path(cwd).resolve(), {})
+    names = sorted(set(modules) - known.keys())
     # Keep the query batches bounded.
     for at in range(0, len(names), 256):
         batch = names[at:at + 256]
         lines = query([f"+{module}:transImports" for module in batch], "--json", cwd=cwd)
-        found.update(zip(batch, map(json.loads, lines), strict=True))
-    return found
+        known.update(zip(batch, map(json.loads, lines), strict=True))
+    return {module: known[module] for module in modules}
 
 
 # These commands can reject a proof even though they add no declaration
@@ -188,6 +193,7 @@ def build_proofs(roots, drivers=(), verdicts=""):
     """Build each module once. Where a checker and a proof share a definition
     the stock file the checker executes is also the one the kernel replays.
     With a directory of `verdicts`, skip a stock recheck that passed before."""
+    IMPORTS.clear()
     modules, imported = graph(roots, PROOFS)
     closure = modules | imported
     checkers, pins = stock_checks(closure)
@@ -210,8 +216,9 @@ def recheck(pinned, verdicts):
     options = ["-j1", "-DmaxRecDepth=1024"]
     passed = None
     if verdicts and pinned and (env := variables(proofs=True)):
-        passed = pins.Passed(verdicts, env, options, {name: PROOFS / source for name, (_, source) in pinned.items()},
-                             transitive_imports(pinned))
+        # Not the module's own build, which the recheck does not read.
+        loads = {name: set(names) - {name} for name, names in transitive_imports(pinned).items()}
+        passed = pins.Passed(verdicts, env, "pin", options, loads, {name: PROOFS / source for name, (_, source) in pinned.items()})
     due = [name for name in pinned if not (passed and passed.has(name))]
     say(f"rechecking {len(due)} of {len(pinned)} modules with stock Lean")
 
