@@ -53,18 +53,6 @@ fn read_curve_private_key(private: &[u8]) -> Result<&[u8], asn1::Error> {
     Ok(key)
 }
 
-/// Reads the version, returning whether it is v2.
-fn read_version(input: &[u8]) -> Result<(bool, &[u8]), asn1::Error> {
-    let (version, rest) = der::read_int(input)?;
-    let (&first, more) = version
-        .split_first()
-        .ok_or(asn1::Error::UnhandledEnumValue)?;
-    if first > 1 || !more.is_empty() {
-        return Err(asn1::Error::UnhandledEnumValue);
-    }
-    Ok((first == 1, rest))
-}
-
 /// Skips any `attributes`.
 fn skip_attributes(input: &[u8]) -> Result<&[u8], asn1::Error> {
     if let Some(&tag) = input.first()
@@ -93,7 +81,7 @@ fn read_public_key(input: &[u8]) -> Result<Option<&[u8]>, asn1::Error> {
 
 fn read(der: &[u8]) -> Result<Key<'_>, asn1::Error> {
     let (body, after) = der::read_seq(der)?;
-    let (v2, rest) = read_version(body)?;
+    let (v2, rest) = der::read_version(body)?;
     let (algorithm, rest) = der::read_algorithm(rest)?;
     let (private_key, rest) = der::read_octet_string(rest)?;
     let rest = skip_attributes(rest)?;

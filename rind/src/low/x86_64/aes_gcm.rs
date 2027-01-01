@@ -259,9 +259,13 @@ fn cipher<const ENC: bool>(
 /// take turns over 3 KB at a time, as aws-lc's `GHASH_CHUNK`, which stays in
 /// L1 and spreads each routine's setup.
 #[expect(
-    clippy::arithmetic_side_effects,
+    clippy::needless_range_loop,
+    reason = "Aeneas translates no loop that writes through an iterator"
+)]
+#[expect(
     clippy::unwrap_used,
-    reason = "the 16-byte counter splits into 12 and 4 bytes, and a group holds at most 24 chunks, so 8 * 24 fits in u32"
+    clippy::indexing_slicing,
+    reason = "the 16-byte counter splits into 12 and 4 bytes, and i < groups.len()"
 )]
 fn composed<const ENC: bool>(
     key: &AesKey,
@@ -277,16 +281,17 @@ fn composed<const ENC: bool>(
     // The first counter block encrypts the tag.
     let mut ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
 
-    let (chunks, remainder) = cipher_inout.as_chunks_mut::<128>();
-    for group in chunks.chunks_mut(24) {
+    let (groups, remainder) = cipher_inout.as_chunks_mut::<3072>();
+    for i in 0..groups.len() {
         if !ENC {
-            ghash.add(group.as_flattened());
+            ghash.add(&groups[i]);
         }
-        aes_ctr::apply(key, nonce, ctr, group.as_flattened_mut());
+        aes_ctr::apply(key, nonce, ctr, &mut groups[i]);
         if ENC {
-            ghash.add(group.as_flattened());
+            ghash.add(&groups[i]);
         }
-        ctr = ctr.wrapping_add(8 * group.len() as u32);
+        // The blocks in a group.
+        ctr = ctr.wrapping_add(192);
     }
 
     if !ENC {
@@ -325,7 +330,7 @@ fn by8<const ENC: bool>(
     // The first counter block encrypts the tag.
     let ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
     let (chunks, tail) = cipher_inout.as_chunks_mut::<128>();
-    aes_ctr::apply_by8(key, nonce, ctr, chunks.as_flattened_mut());
+    key.ctr8(nonce, ctr, chunks);
     if !tail.is_empty() {
         // The counter advances by eight blocks for each full chunk above.
         let ctr = ctr.wrapping_add((chunks.len() as u32).wrapping_mul(8));
@@ -513,6 +518,10 @@ fn use_avx512_kernel(zen5: bool, len: usize) -> bool {
 /// 0.95-1.44x the by-8 path's time on Zen 5 (median 1.03x), 0.96-1.37x on
 /// Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median 1.00x),
 /// and its seals lost on all three.
+///
+/// These ratios to the by-8 path predate its AES-NI assembly
+/// ([rind#2946](https://github.com/kixel-ai/rind/pull/2946)), and timed the
+/// intrinsics it replaced.
 const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 256;
 
 /// The message length from which Vale's AES-GCM seals on the AVX tier, which
@@ -520,7 +529,8 @@ const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 256;
 /// i7-8700Bs), under AADs of 5 to 32 bytes, its seals measured 0.94-1.19x
 /// the by-8 path's time from 1 to 128 bytes (medians 1.04-1.06x), 0.93-0.98x
 /// at 0, and 0.75-1.08x from 129 to 512 bytes (medians 0.90-0.91x), and its
-/// opens 0.72-1.02x at every length.
+/// opens 0.72-1.02x at every length. They predate the by-8 path's AES-NI
+/// assembly ([rind#2946](https://github.com/kixel-ai/rind/pull/2946)) too.
 const AVX_VALE_SEAL_FROM: usize = 129;
 
 /// This stores the current four counter values, in big endian.

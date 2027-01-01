@@ -35,4 +35,28 @@ opaque low.x86_64.aes_gcm_vaes.init_avx512
   : low.x86_64.aes_gcm_vaes.Htable → Std.Array Std.U64 2#usize →
     Result low.x86_64.aes_gcm_vaes.Htable
 
+/-- The two blocks that rind's VAES update kernels take, the counter block and
+then the GHASH accumulator. -/
+abbrev low.x86_64.aes_gcm_vaes.State := Std.Array (Std.Array Std.U8 16#usize) 2#usize
+
+/-- Rind's AVX2 AES-GCM encryption kernel, in place. -/
+opaque low.x86_64.aes_gcm_vaes.update_enc_avx2
+  : Slice Std.U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State →
+    low.x86_64.aes_gcm_vaes.Htable → Result (Slice Std.U8 × low.x86_64.aes_gcm_vaes.State)
+
+/-- Rind's AVX2 AES-GCM decryption kernel, in place. -/
+opaque low.x86_64.aes_gcm_vaes.update_dec_avx2
+  : Slice Std.U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State →
+    low.x86_64.aes_gcm_vaes.Htable → Result (Slice Std.U8 × low.x86_64.aes_gcm_vaes.State)
+
+/-- Rind's AVX-512 AES-GCM encryption kernel, in place. -/
+opaque low.x86_64.aes_gcm_vaes.update_enc_avx512
+  : Slice Std.U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State →
+    low.x86_64.aes_gcm_vaes.Htable → Result (Slice Std.U8 × low.x86_64.aes_gcm_vaes.State)
+
+/-- Rind's AVX-512 AES-GCM decryption kernel, in place. -/
+opaque low.x86_64.aes_gcm_vaes.update_dec_avx512
+  : Slice Std.U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State →
+    low.x86_64.aes_gcm_vaes.Htable → Result (Slice Std.U8 × low.x86_64.aes_gcm_vaes.State)
+
 end rind.x86_64.aes

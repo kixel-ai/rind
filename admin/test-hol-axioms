@@ -728,6 +728,21 @@ def keeps_nonoverlap(stmts, base):
         and failed("dropped nonoverlap between scalar and point")
 
 
+def routine_scoped(stmts, base):
+    """`check --routine` refuses what a full check would of that routine alone,
+    as when #3147 moved the end of the code its theorem is about."""
+    routine, name = "curve25519_x25519base_alt", "CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT"
+    bad, count = ha.check_routine(stmts, routine, base)
+    if bad or not count:
+        return failed(f"--routine {routine} compared {count} axioms: {bad}")
+    s = stmts.copy()
+    edited(theorem(name), code_range, lambda t, th: replace(t, ha.app(t, ",", 2)[1], ("N", 1 << 20)))(s)
+    if refuses("--routine with a code range past its routine", partial(ha.check_routine, s, routine, base), "reaches outside the routine's"):
+        return True
+    # Another routine's theorem is not this one's to check.
+    return bool(ha.check_routine(s, "bignum_mux", base)[0]) and failed("--routine bignum_mux checked another routine")
+
+
 def generator_checks(stmts, base):
     """The checks that run the generator, each independent of the others and
     returning whether it failed."""
@@ -742,6 +757,7 @@ def generator_checks(stmts, base):
         partial(arm_mismatched_restore, stmts, base),
         partial(arm_constant_span, stmts.copy()),
         partial(keeps_nonoverlap, stmts, base),
+        partial(routine_scoped, stmts, base),
     ]
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
@@ -859,16 +875,4 @@ def main():
         sys.exit(1)
 
 
-def flat_forward_tests():
-    callee = {"calling_conv": "sysv64", "unsafe": True, "vis": "", "ret": None}
-    ha.check_flat_forward("pilot", callee, ["res", "scalar"], ["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;4]", "res:*mut[u64;8],scalar:*const[u64;4]")
-    for args, signature in ((["scalar", "res"], "res:*mut[u64;8],scalar:*const[u64;4]"), (["res", "scalar"], "res:*mut[u64;8],scalar:*const[u64;8]")):
-        try:
-            ha.check_flat_forward("pilot", callee, args, ["res", "scalar"], signature, "res:*mut[u64;8],scalar:*const[u64;4]")
-        except ha.Untranslatable:
-            continue
-        raise SystemExit("flat wrapper negative test passed invalid forwarding")
-
-
-flat_forward_tests()
 main()

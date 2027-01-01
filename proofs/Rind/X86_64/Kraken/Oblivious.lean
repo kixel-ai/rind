@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Kraken.Compare
 public import Rind.X86_64.Kraken.Leakage
+public import Rind.X86_64.Kraken.MixAdd
 public import Rind.X86_64.Kraken.Rsa
 public import Rind.X86_64.Kraken.Sha1
 public import Rind.X86_64.Kraken.Sha2
@@ -93,6 +94,22 @@ theorem zero_bytes_oblivious (avx : Bool) :
 
 theorem ct_compare_16_oblivious : Oblivious {} Compare.fixed compare.FixedPre fun _ _ => True :=
   oblivious ct_compare_16 (by decide +kernel) compare.ct_compare_16_correct.2.1 fun _ _ h => h
+
+theorem p256_montjmixadd_oblivious :
+    Oblivious { stack := true } (MixAdd.block256 MixAdd.p256) (mixAdd.Pre false) mixAdd.pub :=
+  oblivious p256_montjmixadd (by decide +kernel) mixAdd.p256_correct.2.1 fun _ _ h => h
+
+theorem p256_montjmixadd_alt_oblivious :
+    Oblivious { stack := true } (MixAdd.block256 MixAdd.p256Alt) (mixAdd.Pre false) mixAdd.pub :=
+  oblivious p256_montjmixadd_alt (by decide +kernel) mixAdd.p256_alt_correct.2.1 fun _ _ h => h
+
+theorem p384_montjmixadd_oblivious :
+    Oblivious { stack := true } (MixAdd.block384 MixAdd.p384) (mixAdd.Pre true) mixAdd.pub :=
+  oblivious p384_montjmixadd (by decide +kernel) mixAdd.p384_correct.2.1 fun _ _ h => h
+
+theorem p384_montjmixadd_alt_oblivious :
+    Oblivious { stack := true } (MixAdd.block384 MixAdd.p384Alt) (mixAdd.Pre true) mixAdd.pub :=
+  oblivious p384_montjmixadd_alt (by decide +kernel) mixAdd.p384_alt_correct.2.1 fun _ _ h => h
 
 theorem bn_mul_mont_nohw_oblivious : ObliviousCall { stack := true } MontNohw.prog montNohw.Pre mul4x.Pub :=
   obliviousCall bn_mul_mont_nohw (by decide +kernel) montNohw.bn_mul_mont_nohw_correct.2.1 fun _ _ h => h

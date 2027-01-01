@@ -33,15 +33,6 @@ def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
     Result (low.generic.wait_once.WaitOnce T) :=
   ok ⟨placeholder⟩
 
-/- The encoder's Type instances carry Debug, which encoding never calls. -/
-opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
-  high.asn1.Integer → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt :
-  high.asn1.pkix.RSAPublicKey → core.fmt.Formatter →
-    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
 /-- `is_prime`, Miller-Rabin over the witness source. No theorem assumes
 anything of it: `RsaGenerate`'s say what holds of a returned key whichever
 candidates it accepts. -/

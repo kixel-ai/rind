@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plant defects behind Rind's published ✓s, and check that each is refused.
 
-Usage: admin/red-team-test [Marks | Signatures | Snapshots | Sources]
+Usage: admin/red-team-test [Marks | Snapshots | Sources]
 
 Every other self-test exercises one check on a fixture. These plant one defect
 at a time in a throwaway copy of this checkout, run the command CI runs, and
@@ -10,10 +10,9 @@ and that no check in between accepts what the one before it would not. Where a
 defect takes a kernel replay to find, the copy's evidence is changed to say what
 an honest replay would.
 
-They do not show that forged evidence is refused. Each record in it has a digest,
-which the maintainer signs and only a replay can compute, and a source, which the
-offline checks compare with the checkout. Evidence that gives an edited
-declaration its new source and its old digest passes them all.
+They do not show that forged evidence is refused. Only a replay can tell what a
+theorem rests on, so evidence that leaves an axiom or an assumption out, with its
+checksum right, passes them all.
 
 A control in each class runs the same command without a defect. Otherwise a copy
 that is broken some other way would pass for a refusal.
@@ -105,35 +104,6 @@ class Checkout:
         inputs = change(evidence) or inputs
         lean_dependencies.save_summary(path, inputs, evidence)
 
-    def report_change(self, declaration, old, new):
-        """Record what an honest replay would of `declaration`, changed from
-        `old` to `new`: its new source and a new digest, everywhere it is
-        recorded. Only Lean can compute the digest, which covers all that the
-        declaration rests on, so this one stands for any that is not signed."""
-        def change(evidence):
-            keys = set()
-            for row in evidence.values():
-                for key, record in row.get("foundations", {}).items():
-                    if key.partition(":")[2] == declaration:
-                        assert old in record["source"]
-                        source = record["source"].replace(old, new)
-                        row["foundations"][key] = record | {"source": source, "sha256": lean_dependencies.checksum(source)}
-                        keys.add(key)
-            if not keys:
-                raise AssertionError(f"no ✓ rests on {declaration} now, so choose another")
-
-        self.forge_evidence(change)
-
-    def forge_hol_replays(self):
-        """Forge HOL Light runs that proved whatever this copy now says."""
-        self.python("""
-import hol_replays as hr
-records = {name: hr.record(hr.generated_axioms()[name]) for name in hr.json.loads(hr.RECORDS.read_text())}
-hr.RECORDS.unlink()
-hr.RECORDS.write_text(hr.dump(records))
-""")
-
-
 class Planted(unittest.TestCase):
     scratch: Path
     clean: Checkout
@@ -167,37 +137,16 @@ def marked(site):
 
 
 class Marks(Planted):
-    """`admin/bench-report`, which decides each ✓, whoever has signed what."""
+    """`admin/bench-report`, which decides each ✓."""
 
     def test_control(self):
         self.accepts(self.checkout(), *CHECK)
 
-    def test_an_axiom_that_is_not_its_theorem(self):
-        for defect, (path, name, old, new) in AXIOMS.items():
-            with self.subTest(defect):
-                checkout = self.checkout()
-                checkout.write(path, planted((checkout.root / path).read_text(), name, old, new))
-                self.refuses(checkout, rf"{re.escape(name)}, which has a stale replay record \(its statement changed\)", *CHECK)
-
-    def test_an_upstream_proof_that_no_run_checked(self):
+    def test_an_axiom_nobody_allowed(self):
         checkout = self.checkout()
-        checkout.replace("thirdparty/s2n-bignum/x86/proofs/sha3_keccak_f1600.ml", "let SHA3_KECCAK_F1600_CORRECT = ",
-                         "let SHA3_KECCAK_F1600_CORRECT  = ")
-        self.refuses(checkout, r"sha3_keccak_f1600_spec_generated, which has a stale replay record \(its inputs changed\)", *CHECK)
-
-    def test_assembly_upstream_did_not_prove(self):
-        checkout = self.checkout()
-        path = "thirdparty/s2n-bignum/x86/sha3/sha3_keccak_f1600.S"
-        text = (checkout.root / path).read_text()
-        checkout.write(path, re.sub(r"\bxor\b", "or", text, count=1))
-        self.refuses(checkout, r"sha3_keccak_f1600_spec_generated, which has a stale replay record \(its inputs changed\)", *CHECK)
-
-    def test_an_axiom_no_theorem_generates(self):
-        def change(evidence):
-            evidence["rind.x86_64.sha3_family_digest"]["hol_axioms"].append("rind.x86_64.sha3_planted_spec_generated")
-        checkout = self.checkout()
-        checkout.forge_evidence(change)
-        self.refuses(checkout, "reaches unknown HOL Light axiom rind.x86_64.sha3_planted_spec_generated", *CHECK)
+        checkout.forge_evidence(lambda evidence: evidence["rind.x86_64.sha3_family_digest"]["blockers"].append(
+            "rind.x86_64.sha3_planted_spec_generated"))
+        self.refuses(checkout, "sha3_family_digest reaches unpermitted axiom rind.x86_64.sha3_planted_spec_generated, mark it assumed", *CHECK)
 
     def test_a_theorem_resting_on_an_unaudited_calling_rule(self):
         # As a replay says of a proof that comes to use a new `*Linked` constructor.
@@ -205,7 +154,7 @@ class Marks(Planted):
             evidence["rind.x86_64.sha3_family_digest"]["blockers"].append("Rind.X86_64.Generated.PlantedLinked")
         checkout = self.checkout()
         checkout.forge_evidence(change)
-        self.refuses(checkout, "sha3_family_digest reaches Rind.X86_64.Generated.PlantedLinked, mark it assumed", *CHECK)
+        self.refuses(checkout, "sha3_family_digest reaches unpermitted axiom Rind.X86_64.Generated.PlantedLinked, mark it assumed", *CHECK)
 
     def test_an_open_assumption(self):
         def change(evidence):
@@ -215,12 +164,12 @@ class Marks(Planted):
         self.refuses(checkout, "sha3_family_digest assumes rind.x86_64.RunsPlanted, which no theorem of the entry proves", *CHECK)
 
     def test_a_mark_its_evidence_does_not_support(self):
-        path = "benchmarks/verified/chacha.toml"
+        path = "benchmarks/verified/mlkem.toml"
         entries = (self.clean.root / path).read_text().split("[[verified]]")
-        entry, = (e for e in entries if 'id = "chacha20-quic-x86-64"' in e)
+        entry, = (e for e in entries if 'id = "xwing-decaps-x86-64"' in e)
         checkout = self.checkout()
         checkout.replace(path, entry, entry.replace('status = "assumed"\n', ""))
-        self.refuses(checkout, "chacha20_mask reaches .*, mark it assumed with a note", *CHECK)
+        self.refuses(checkout, r"XWingApi\.decapsulate assumes .*, which no theorem of the entry proves, mark it assumed with a note", *CHECK)
 
     def test_a_theorem_no_replay_saw(self):
         checkout = self.checkout()
@@ -231,7 +180,7 @@ class Marks(Planted):
         checkout = self.checkout()
         path = "benchmarks/lean-proofs/x86_64/chacha.json"
         text = (checkout.root / path).read_text()
-        checkout.write(path, re.sub(r'"blockers": \[[^]]+\]', '"blockers": []', text, count=1))
+        checkout.write(path, re.sub(r'"trust": \[[^]]+\]', '"trust": []', text, count=1))
         self.assertNotEqual((checkout.root / path).read_text(), text)
         self.refuses(checkout, "invalid Lean evidence", *CHECK)
 
@@ -243,9 +192,15 @@ class Marks(Planted):
         checkout.forge_evidence(lambda _: digest)
         strict = (*SITE, "--strict-lean")
         self.assertTrue(marked(self.accepts(checkout, *strict)))
-        path = "proofs/Rind/HolX25519.lean"
-        checkout.write(path, (checkout.root / path).read_text() + "\n-- planted\n")
-        self.refuses(checkout, "stale Lean evidence", *strict)
+        for defect, (path, name, old, new) in {**DEFINITIONS, **AXIOMS}.items():
+            with self.subTest(defect):
+                text = (checkout.root / path).read_text()
+                changed = planted(text, name, old, new) if defect in AXIOMS else text.replace(old, new)
+                self.assertNotEqual(changed, text)
+                checkout.write(path, changed)
+                self.refuses(checkout, "stale Lean evidence", *strict)
+                checkout.write(path, text)
+        self.accepts(checkout, *strict)
 
     def test_proofs_that_keep_failing_their_schedule(self):
         checkout = self.checkout()
@@ -270,63 +225,6 @@ print(json.dumps(fetch(get)))
                 replay = checkout.root.parent / "replay.json"
                 replay.write_text(status(*conclusions))
                 self.assertEqual(marked(self.accepts(checkout, *SITE, "--replay", str(replay))), expected)
-
-
-class Signatures(Planted):
-    """The rule that a ✓ rests only on declarations the maintainer has signed.
-    All that depends on how that rule is written is in this class."""
-
-    UNREPLAYED = "changed since the last replay"
-    UNSIGNED = "changed since its review of"
-
-    def test_control(self):
-        # Rewriting the records is accepted when nothing in them changes. A new
-        # digest is refused on its own, whatever the defect, so the tests below
-        # show what becomes of a digest that a replay reports, not of a defect.
-        checkout = self.checkout()
-        checkout.forge_evidence(lambda _: None)
-        checkout.forge_hol_replays()
-        self.accepts(checkout, *CHECK)
-
-    def test_an_edited_definition(self):
-        for defect, (path, name, old, new) in DEFINITIONS.items():
-            with self.subTest(defect):
-                checkout = self.checkout()
-                checkout.replace(path, old, new)
-                self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
-                # An honest replay gives it a digest that nobody has signed.
-                checkout.report_change(name, old, new)
-                self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
-
-    def test_an_edited_axiom(self):
-        for defect, (path, name, old, new) in AXIOMS.items():
-            with self.subTest(defect):
-                checkout = self.checkout()
-                checkout.write(path, planted((checkout.root / path).read_text(), name, old, new))
-                checkout.forge_hol_replays()
-                self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
-                checkout.report_change(name, old, new)
-                self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
-
-    def test_an_unsigned_definition(self):
-        def change(evidence):
-            row = evidence["rind.x86_64.sha3_family_digest"]["foundations"]
-            row["Rind.Core.Basic:core.planted"] = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": source}
-        source = "def core.planted : Nat := 0"
-        checkout = self.checkout()
-        path = "proofs/Rind/Core/Basic.lean"
-        checkout.write(path, f"{(checkout.root / path).read_text()}\n{source}\n")
-        checkout.forge_evidence(change)
-        self.refuses(checkout, "Rind.Core.Basic:core.planted has no review", *CHECK)
-
-    def test_rust_a_signed_axiom_no_longer_describes(self):
-        checkout = self.checkout()
-        path = "rind/src/low/x86_64/sha3_keccak_f1600.rs"
-        text = (checkout.root / path).read_text()
-        changed = text.replace('Q!("    not ', 'Q!("    neg ', 1)
-        self.assertNotEqual(changed, text)
-        checkout.write(path, changed)
-        self.refuses(checkout, "sha3_keccak_f1600_spec_generated speaks for Rust that changed since the last replay", *CHECK)
 
 
 class Snapshots(Planted):

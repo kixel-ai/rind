@@ -5,7 +5,6 @@ public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
 public import Rind.GhashSpec
 
--- quote: rind/src/low/x86_64/aes_gcm.rs|fn composed<
 -- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP:
 -- quote: rind/src/low/x86_64/aes_gcm.rs|const BYTESWAP_EPI64:
 -- quote: rind/src/low/x86_64/aes.rs|pub(super) fn load_stored(
@@ -31,53 +30,17 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's by-16 and composed AES-GCM
+# rind's by-16 AES-GCM
 
 These load and store through raw pointers, `transmute` constants, split
 slices with `as_chunks`, and zip iterators, which Aeneas cannot translate, so
 the translation leaves them opaque and this file models them over
 `Rind.X86_64.Simd`'s intrinsics. Their GHASH is the translated `Ghash` and
-`Clmul`, and `Rind.X86_64.GhashModel`'s 512-bit steps. The composed path's
-mutable chunk iterator uses translated CTR.
+`Clmul`, and `Rind.X86_64.GhashModel`'s 512-bit steps.
 `admin/prove` fails unless these quotes are
 still that Rust, so a change to it is a change to this model:
 
 ```rust
-fn composed<const ENC: bool>(
-    key: &AesKey,
-    ghash: &mut Ghash<'_>,
-    initial_counter: &[u8; 16],
-    aad: &[u8],
-    cipher_inout: &mut [u8],
-) {
-    ghash.add(aad);
-
-    let (nonce, ctr) = initial_counter.split_at(12);
-    let nonce = nonce.try_into().unwrap();
-    // The first counter block encrypts the tag.
-    let mut ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
-
-    let (chunks, remainder) = cipher_inout.as_chunks_mut::<128>();
-    for group in chunks.chunks_mut(24) {
-        if !ENC {
-            ghash.add(group.as_flattened());
-        }
-        aes_ctr::apply(key, nonce, ctr, group.as_flattened_mut());
-        if ENC {
-            ghash.add(group.as_flattened());
-        }
-        ctr = ctr.wrapping_add(8 * group.len() as u32);
-    }
-
-    if !ENC {
-        ghash.add(remainder);
-    }
-    aes_ctr::apply(key, nonce, ctr, remainder);
-    if ENC {
-        ghash.add(remainder);
-    }
-}
-
 const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
 
 const BYTESWAP_EPI64: __m128i =
@@ -484,11 +447,11 @@ The model departs from the Rust in these ways, and adds no axiom:
   their outputs to the translated constructor, including the four blocks
   AVX2 leaves untouched, and `decoded_powers_eq` relates the generated table
   accessor to `GhashModel`'s view.
-- In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
-  takes and returns the counter and accumulator as memory-order values and
-  `State` as a tuple; `add_to_counter` is `addToCounter` (reverse
-  the bytes, `inc32`, reverse back); and `key.encrypt_block` is
-  `aes_gcm.encrypt` over the key's round keys.
+- In `VaesKernel::cipher`, the four `asm_call!`s are opaque functions of the
+  wrappers' own arguments. `update` picks one, makes its `State` from the
+  counter and accumulator as memory-order values, and reads both back;
+  `add_to_counter` is `addToCounter` (reverse the bytes, `inc32`, reverse
+  back); and `key.encrypt_block` is Aeneas's translation.
 -/
 
 namespace rind.x86_64.aes
@@ -523,56 +486,8 @@ def low.x86_64.aes_gcm.BYTESWAP : Result core.core_arch.x86.__m128i :=
 def low.x86_64.aes_gcm.BYTESWAP_EPI64 : Result core.core_arch.x86.__m128i :=
   ok 0x08090a0b_0c0d0e0f_00010203_04050607#128
 
-/-- AES of one block: the first round key XORed, `AESENC` with each of
-`rks`, and `AESENCLAST` with the last. -/
-def low.x86_64.aes_gcm.encrypt (c rk_first : core.core_arch.x86.__m128i)
-    (rks : List core.core_arch.x86.__m128i) (rk_last : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i := do
-  let c ← core.core_arch.x86.sse2._mm_xor_si128 c rk_first
-  let c ← rks.foldlM core.core_arch.x86.aes._mm_aesenc_si128 c
-  core.core_arch.x86.aes._mm_aesenclast_si128 c rk_last
-
 /-- A vector's bytes, as `_mm_storeu_si128` writes them. -/
 def low.x86_64.aes_gcm.bytes (v : core.core_arch.x86.__m128i) : List U8 := (storeBytes v).val
-
-/-- Each group and the final remainder hash the ciphertext. The leaf
-is the translated CTR dispatch, including its partial-block handling. -/
-def low.x86_64.aes_gcm.composed_run (ENC : Bool) (key : low.x86_64.aes.AesKey)
-    (nonce : Std.Array U8 12#usize) (ctr : U32) (ghash : low.x86_64.ghash.Ghash)
-    (bytes : List U8) : Result (low.x86_64.ghash.Ghash × List U8) := do
-  if h : bytes.length ≤ Usize.max then
-    let ghash ← if ENC then ok ghash else ghash.addBytes bytes
-    let out ← low.x86_64.aes_ctr.apply key nonce ctr (Slice.from bytes h)
-    let ghash ← if ENC then ghash.add out else ok ghash
-    ok (ghash, out.val)
-  else fail .panic
-
-/-- The iterator groups up to 24 whole 128-byte chunks. Its last
-group can be shorter. Each chunk consumes eight counter values. -/
-def low.x86_64.aes_gcm.composed_groups (ENC : Bool) (key : low.x86_64.aes.AesKey)
-    (nonce : Std.Array U8 12#usize) (rest : List U8) :
-    List (List (List U8)) → U32 → low.x86_64.ghash.Ghash → Result (low.x86_64.ghash.Ghash × List U8)
-  | [], ctr, ghash => low.x86_64.aes_gcm.composed_run ENC key nonce ctr ghash rest
-  | group :: groups, ctr, ghash => do
-    let (ghash, out) ← low.x86_64.aes_gcm.composed_run ENC key nonce ctr ghash group.flatten
-    let step : U32 ← 8#u32 * (@UScalar.mk .U32 (BitVec.ofNat 32 group.length))
-    let ctr := core.num.U32.wrapping_add ctr step
-    let (ghash, tail) ← low.x86_64.aes_gcm.composed_groups ENC key nonce rest groups ctr ghash
-    ok (ghash, out ++ tail)
-
-/-- `composed` reserves the initial counter for the tag, and hashes AAD
-separately from the groups and the final sub-128-byte remainder. -/
-def low.x86_64.aes_gcm.composed (ENC : Bool) (key : low.x86_64.aes.AesKey)
-    (ghash : low.x86_64.ghash.Ghash) (initial_counter : Std.Array U8 16#usize)
-    (aad cipher_inout : Slice U8) : Result (low.x86_64.ghash.Ghash × Slice U8) := do
-  let ghash ← ghash.add aad
-  let nonce : Std.Array U8 12#usize := Std.Array.from (initial_counter.val.take 12) (by simp)
-  let word : Std.Array U8 4#usize := Std.Array.from (initial_counter.val.drop 12) (by simp)
-  let ctr := core.num.U32.wrapping_add (core.num.U32.from_be_bytes word) 1#u32
-  let groups := chunksUpTo 24 (chunksOf 128 cipher_inout.val)
-  let rest := chunksRest 128 cipher_inout.val
-  let (ghash, out) ← low.x86_64.aes_gcm.composed_groups ENC key nonce rest groups ctr ghash
-  if h : out.length ≤ Usize.max then ok (ghash, Slice.from out h) else fail .panic
 
 /-- `HwKey::round_keys_512` split by `RoundKeys512::split`: the round keys,
 each broadcast to every lane. -/
@@ -711,12 +626,23 @@ def low.x86_64.aes_gcm._cipher_avx512 (ENC : Bool) (key : low.x86_64.aes.HwKey)
 
 /-! The VAES wrapper and its assembly boundary. -/
 
-/-- The four naked calls selected by width and direction. Both counter and
-accumulator are passed in memory byte order. The results include the counter
+/-- The naked call that `VaesKernel::cipher` selects by width and direction. Both
+counter and accumulator are in memory byte order. The results are the counter
 read back from the same state, the new accumulator, and the in-place data. -/
-opaque _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.update
+def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.update
     (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
-    (counter xi : BitVec 128) (bulk : List U8) : Result (BitVec 128 × BitVec 128 × List U8)
+    (counter xi : BitVec 128) (bulk : List U8) : Result (BitVec 128 × BitVec 128 × List U8) :=
+  if h : bulk.length ≤ Usize.max then do
+    let state : low.x86_64.aes_gcm_vaes.State := Std.Array.make 2#usize [storeBytes counter, storeBytes xi]
+    let call : Slice U8 → low.x86_64.aes.HwKey → low.x86_64.aes_gcm_vaes.State → low.x86_64.aes_gcm_vaes.Htable →
+        Result (Slice U8 × low.x86_64.aes_gcm_vaes.State) := match kernel.width, ENC with
+      | .Avx2 _, true => low.x86_64.aes_gcm_vaes.update_enc_avx2
+      | .Avx2 _, false => low.x86_64.aes_gcm_vaes.update_dec_avx2
+      | .Avx512 _, true => low.x86_64.aes_gcm_vaes.update_enc_avx512
+      | .Avx512 _, false => low.x86_64.aes_gcm_vaes.update_dec_avx512
+    let (out, state) ← call (.from bulk h) key state kernel.htable
+    ok (loadBytes state.val[0]!.val, loadBytes state.val[1]!.val, out.val)
+  else fail .panic
 
 /-- The first twelve bytes are unchanged and `n` is added modulo 2³² to the
 last four bytes, interpreted as a big-endian word. The Rust cast to `u32`
@@ -727,8 +653,8 @@ def low.x86_64.aes_gcm_vaes.addToCounter (block : BitVec 128) (n : Nat) : BitVec
 /-- The AES-CTR continuation for the bytes left by the AVX2 update. -/
 def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.tail (key : low.x86_64.aes.HwKey) (counter : BitVec 128)
     (restBytes : List U8) : Result (List U8) := do
-  let mask ← low.x86_64.aes_gcm.encrypt counter key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2
-  ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) (low.x86_64.aes_gcm.bytes mask))
+  let mask ← low.x86_64.aes.HwKey.encrypt_block key (storeBytes counter)
+  ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) mask.val)
 
 /-- The AVX2 kernel consumes only whole blocks, and the AVX-512 kernel
 also consumes the remaining bytes. -/
@@ -737,7 +663,7 @@ def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.bulkLen (kernel : low.
   | .Avx2 _ => 16 * (len / 16)
   | .Avx512 _ => len
 
-/-- `VaesKernel::cipher`, leaving only the naked update opaque. -/
+/-- `VaesKernel::cipher`, leaving only the naked calls opaque. -/
 def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.cipher
     (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
     (y0 : Std.Array U8 16#usize) (ghash : low.x86_64.ghash.Ghash) (inout : Slice U8) :

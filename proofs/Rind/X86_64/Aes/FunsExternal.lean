@@ -24,13 +24,13 @@ opaque low.x86_64.aes_gcm_avx.aead
     low.x86_64.aes_gcm_avx.Buffers → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
     Result (Std.U64 × low.x86_64.aes_gcm_avx.Buffers)
 
-/-- aws-lc's AES-NI CBC routine, encrypting; `Rind.X86_64.AesModesLow` restates
+/-- aws-lc's AES-NI CBC routine, encrypting; `Rind.X86_64.AesModesBlocks` restates
 its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_encrypt
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- aws-lc's AES-NI CBC routine, decrypting; `Rind.X86_64.AesModesLow` restates
+/-- aws-lc's AES-NI CBC routine, decrypting; `Rind.X86_64.AesModesBlocks` restates
 its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
@@ -55,8 +55,5 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
-
-opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe
-  : low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
 
 end rind.x86_64.aes

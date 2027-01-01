@@ -8,7 +8,7 @@ links the document with the detail.
 
 Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
 or pull request. See what the formal proofs trust in the [TCB & Axiom
-Ledger](https://rind.kixel.me/rigor/ledger) and [signed foundations](https://rind.kixel.me/rigor/reviews).
+Ledger](https://rind.kixel.me/rigor/ledger) and [Foundations & Axioms](https://rind.kixel.me/foundations).
 
 ## Scope
 
@@ -66,16 +66,16 @@ Outside the model:
 - Speculative execution beyond what the constant-time rule gives: only
   secret-independent control flow and addresses stand against it. The one
   speculation barrier rind adds follows setting DIT, so no instruction after
-  it runs speculatively without DIT. Only Apple asks for one, so only its
-  cores run it: `sb`, under Linux and Android too, where `MIDR_EL1` names
-  them, and `dsb nsh; isb sy` on Apple's platforms without `sb`. rind sets
-  DIT on other aarch64 cores too, where Arm asks for no barrier.
+  it runs speculatively without DIT. Apple asks for one, so Apple cores run
+  it as `sb`, under Linux and Android too. Linux and Android fail closed when
+  `MIDR_EL1` cannot identify a non-Apple core (`0x00` or no `HWCAP_CPUID`),
+  using `dsb nsh; isb sy` where `sb` is unavailable. Identified non-Apple
+  aarch64 cores skip the barrier, while rind still sets DIT where Arm asks.
 - A compromised toolchain, build machine, or dependency. `cargo deny`
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
   audit, a trusted publisher, or an exemption. LLMs wrote rind's own audits.
-  An exemption accepts a version without one, as for getrandom, libc,
-  and libcrux-hacl-rs.
+  An exemption accepts a version without one, as for getrandom and libc.
   See [SECURITY.md](../../SECURITY.md#supply-chain).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
@@ -134,10 +134,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
-| cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
-| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
-| libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
@@ -187,19 +184,20 @@ flowchart TD
     bytes --> apple["Compare Mach-O with ELF via admin/apple-bytes"]
     bytes --> audit
     translation --> kernel["Replay theorems in the Lean kernel"]
-    hol["Replay upstream HOL Light proofs where used"] --> restate(["HOL theorems restated as Lean axioms and call bindings"])
+    hol["HOL Light proofs (Rind's and forked ones replayed in CI, upstream's not rerun)"] --> restate(["HOL theorems restated as Lean axioms and call bindings"])
     restate --> kernel
-    kernel --> audit["Check theorem dependencies and replay records in admin/bench-report"]
-    upstream(["Audited upstream foundations"]) --> audit
-    signed(["Maintainer signatures in HUMAN_REVIEWED_FOUNDATIONS"]) --> audit
-    audit --> mark["✓"]
+    kernel --> audit["Check theorem dependencies, allowlist and open hypotheses in admin/bench-report"]
+    upstream(["Audited upstream foundations + footnotes ¹–⁶"]) --> audit
+    axioms(["Allowlisted Lean axioms in proofs/allowed-axioms.jsonl"]) --> audit
+    audit --> mark["✓ / ✓¹–⁶"]
     apple -->|macOS coverage| mark
     build -. separate zeroing proof .-> drop["Check release ELF drop glue in admin/prove lean"]
 ```
 
 - [Upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
   lists each foundation's pin and the file that records it. `admin/lean_foundations.py`
-  records the signatures and the older ✓s in `AWAITING_HUMAN_REVIEW` that predate the signature rule.
+  defines the mechanical trust-base footnotes (`¹–⁶`), and every reached Lean
+  axiom is published verbatim on [Foundations & Axioms](https://rind.kixel.me/foundations).
 - Source proofs trust rustc to compile the translated Rust correctly.
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
   selected compiled routines directly. The weekly rechecks and drop-glue

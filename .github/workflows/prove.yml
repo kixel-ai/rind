@@ -30,7 +30,7 @@ name: prove
 # `just prove lean --changed` locally. A push to main that lands a release PR
 # runs in `push` mode. Any other push runs only `select`: checking each one
 # queued the async runners for hours, so the nightly batch checks main instead,
-# after PRs checked only what they affect (CONTRIBUTING.md, "Scheduled
+# after PRs checked only what they affect (docs/ci.md, "Scheduled
 # workflows"). Branch dispatches of the same jobs cancel their older run, while
 # main pushes, calls, and refused dispatches get unique groups. A release
 # publishes only once a push or a dispatched run on its inputs, Lean included,
@@ -74,6 +74,9 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/panic-guard
+      - admin/panic-guard.lean
+      - admin/panic-guard-fixture.lean
       - admin/x86-inventory
       - admin/lean-modules
       - admin/test-scope.toml
@@ -90,7 +93,6 @@ on:
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
       - admin/lean_foundations.py
-      - admin/lean-reviewed
       - admin/test-lean-dependencies
       - admin/git_env.py
       - admin/lean_cache.py
@@ -139,7 +141,6 @@ on:
       - admin/hol-axioms.ml
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
-      - admin/hol_replays.py
       - admin/s2n_fork.py
       - admin/test-hol-axioms
       - benchmarks/verified/**
@@ -561,10 +562,13 @@ jobs:
   # A run that reads the cache translates to compute the key, then
   # reuses main's verdict or checks the miss, on those translations. `full`
   # always checks the proofs and replays the kernel.
-  # On public-async a miss took 3h49m–4h18m with a
-  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS.
-  # A hosted branch dispatch ran over 4h30m,
-  # so allow the full six hours on both runner classes.
+  # Before slean, a miss on public-async took 3h49m–4h18m with a
+  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS,
+  # and a hosted branch dispatch ran over 4h30m.
+  # With slean, a full local run on azure-x64 that built 201 of its 1,757
+  # modules took 4h11m on a busy host: 1h49m in slean and 1h58m in the kernel
+  # replay, which set the 22.2 GiB peak process RSS. No CI run has timed slean
+  # yet, so allow the full six hours on both runner classes.
   lean:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
@@ -590,15 +594,17 @@ jobs:
         if: ${{ !inputs.mode && github.ref != 'refs/heads/main' }}
         run: ELAN_TOOLCHAIN=$(<proofs/lean-toolchain) timeout --foreground 10m nix develop .#prove --command lake -d proofs env lean --version
 
-      # The two kx-async runners share 64 GiB with mq-async. Budget at most
-      # 18 GiB per Lean job (6 + 3 per build thread, 8 + 3 per replay
-      # worker, 1 + 1 per translation). Hosted jobs size to their own memory.
+      # Five async runners share 128 GiB. Stock Lean is budgeted at most
+      # 18 GiB per job (6 + 3 per build thread, 8 + 3 per replay worker, 1 + 1
+      # per translation). slean's whole build peaked at 22.5 GiB with eight
+      # threads (admin/prove_lib/lake.py). Hosted jobs size to their own memory.
       - name: Limit concurrent Lean work
         if: runner.environment == 'self-hosted'
         run: |
           {
             echo "LEAN_NUM_THREADS=3"
             echo "RIND_PROVE_BUILD_THREADS=4"
+            echo "RIND_PROVE_SLEAN_THREADS=8"
             echo "RIND_PROVE_TRANSLATIONS=12"
           } >>"$GITHUB_ENV"
 
@@ -627,6 +633,15 @@ jobs:
               exit 1
             fi
           done
+          # slean built the rest of rind's proofs, in a cache and scope of its
+          # own. Stock Lake only copies the mappings there; slean's fetches
+          # the artifacts.
+          slean=$(nix develop .#prove --command env -C proofs python3 ../admin/lean_cache.py proof-cache)
+          if ! timeout --foreground 60m nix develop .#prove --command env LAKE_CACHE_DIR="$slean" lake -d proofs cache get \
+            --mappings-only --service=kixel --scope="${slean##*/}/rind" --package=rind; then
+            echo "::error::Lake cache unavailable for slean's rind; refusing an unbounded cold hosted Lean build"
+            exit 1
+          fi
 
       # No key means no lookup, so `full` checks everything.
       - name: Key

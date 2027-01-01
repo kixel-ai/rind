@@ -42,14 +42,6 @@ Each bullet names one file.
 - `x86/proofs/utils/sha512_spec.ml`: SHA-512's FIPS 180-4 spec, from
   [awslabs/s2n-bignum#420](https://github.com/awslabs/s2n-bignum/pull/420) at
   `7ef7ba7c2d830d9c713512035ae6eb4aa8fe0a2b`, unchanged.
-- `common/chacha20poly1305.ml`: rind's. RFC 8439's ChaCha20, Poly1305, and
-  AEAD_CHACHA20_POLY1305 on byte lists, which no HOL Light proof loads now
-  that rind's of aws-lc's AArch32 ChaCha20 routines are gone, with
-  `CHACHA20_POLY1305_CONV`, which evaluates them on literals, and known-answer
-  tests from the RFC's sections 2.4.2, 2.5.2, and 2.8.2, which run as it
-  loads. Like `common/bignum.ml`, it loads after an architecture's
-  `proofs/base.ml`. `proofs/Rind/S2nChaCha20Poly1305.lean` proves it is
-  `proofs/Rind/Exec/Rfc8439.lean`'s.
 - `x86/proofs/rind_cosim.ml`: rind's. It cosimulates both sets of
   instructions below against the CPU, as s2n-bignum checks its own, the SHA
   extensions only where the CPU has them, and upstream's `VPSHUFD`, `PSLLDQ`,

@@ -69,16 +69,9 @@ def split_agreement(funs):
 # ---------------------------------------------------- DER and the key schedule
 
 def der(types, funs):
-    """Aeneas declares `Option<T>`'s and `Context<T>`'s `Type` impls over a `T` of
-    any universe, which their `from_bytes`, a trait default whose body binds a
-    `Parser`, cannot take; every type here is in `Type`. See UPSTREAM.md, "Aeneas
-    declares a generic impl's parameter at any universe". Only binders,
-    `{T : Type _}` and `(T : Type _)`, change."""
-    types, funs = (re.sub(r"([({][A-Za-z_]* : Type) _([)}])", r"\1\2", text) for text in (types, funs))
     # Aeneas's anonymous Discriminant instances collide at import with each
-    # target's copies of these four enums. DER never reads their tags. Keep the
-    # other instances, including EcPrivateKeyVer's explicit tag.
-    types = re.sub(r"^@\[discriminant isize\]\n(inductive (?:high\.asn1\.(?:Error|pkix\.MlDsaPrivateKey)"
+    # target's copies of these four enums. DER never reads their tags.
+    types = re.sub(r"^@\[discriminant isize\]\n(inductive (?:high\.(?:asn1\.Error|signature\.ml_dsa\.PrivateKey)"
                    r"|error\.(?:KeyFormatError|Error)) where)$", r"\1", types, flags=re.M)
     return {"Types": types, "Funs": funs}
 

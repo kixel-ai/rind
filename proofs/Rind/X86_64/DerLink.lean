@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std Result
 
 namespace rind.x86_64
 
-/-! DER key containers' decoding, which every target runs as the same Rust
+/-! DER key containers' decoding, and an RSA public key's encoding, which every target runs as the same Rust
 and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
 `der_to_fixed` is. Its types are that translation's of the same Rust:
 an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
@@ -112,6 +112,17 @@ def high.pkcs8.decode_curve (der : Slice Std.U8) (id : high.asn1.ObjectId) :
     Result (core.result.Result (Slice Std.U8 × Option (Slice Std.U8)) error.Error) := do
   let r ← rind.der.high.pkcs8.decode_curve der (oidToDer id)
   ok (resultOfDer r)
+
+def asn1ResultOfDer {α : Type} :
+    core.result.Result α rind.der.high.asn1.Error → core.result.Result α high.asn1.Error
+  | .Ok a => .Ok a
+  | .Err e => .Err (asn1ErrOfDer e)
+
+/-- `der::write_uint_pair`, `Rind.Der`'s, which writes an RSA public key. -/
+def high.asn1.der.write_uint_pair (out first second : Slice Std.U8) :
+    Result (core.result.Result Std.Usize high.asn1.Error × Slice Std.U8) := do
+  let (r, o) ← rind.der.high.asn1.der.write_uint_pair out first second
+  ok (asn1ResultOfDer r, o)
 
 /-- All the wrappers compare the embedded public key by slice equality. -/
 theorem public_bytes_ne (inst : core.cmp.PartialEq (Slice U8) (Slice U8))

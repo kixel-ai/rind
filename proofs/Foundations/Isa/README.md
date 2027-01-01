@@ -97,14 +97,19 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Every x86_64 function and block rind proves over RindIsa whose forms Kraken all
-has is bound: the 16-byte constant-time comparison, both zeroing loops, the
-scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
-blocks, the scalar SHA-256 and SHA-512 blocks and ten vpaes routines. The ten are
+Every x86_64 function and block that has a functional proof over RindIsa and only
+forms with a witness is bound: the 16-byte constant-time comparison, both zeroing
+loops, the scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
+blocks, the scalar SHA-256 and SHA-512 blocks, s2n-bignum's four P-256 and P-384 mixed
+additions and ten vpaes routines. The ten are
 the table preheat, the schedule's transform and mangle, the three round cores,
 and the one-block, CTR and CBC entries, which call the others. Every proof goes
-through the routine's return but that of the comparison, an `asm!` block, which
-has none. `Enters` at each
+through the routine's return but those of the comparison and the mixed additions,
+`asm!` blocks, which have none. A mixed addition's contract is that it runs safely, keeps
+its frame and leaves the z its core computes from those inputs. That it adds points is
+HOL Light's theorem. Every form of s2n-bignum's scalar Keccak permutation has a witness
+too, but its functional proof is in HOL Light and Lean has only its constant time, so
+it is not bound. `Enters` at each
 caller, the wrapper and the specification each contract states are separate
 obligations. The vpaes specifications also rest on the `bv_decide` certificates
 `admin/check-bv-lrat` rechecks
@@ -150,6 +155,17 @@ memory either, because the machine it enters may have none mapped.
 ends with the block, and `Block.possible` shows that such a block can run.
 [CtEqualBindings](../../Rind/X86_64/CtEqualBindings.lean) uses both.
 
+`MemoryBlock` is an `asm!` block that also takes buffers and uses the stack, as the
+P-256 and P-384 mixed additions do. Its arguments, buffers and stack are described
+as a `Call`'s are, and its registers and exit as a `Block`'s. So every run may
+write only the mutable buffers and the listed bytes below `rsp`, and must leave
+the vector registers and unlisted general registers, `rsp` among them, as they
+were. Rust learns what the run left in the mutable buffers.
+`MemoryBlock.sound` and `MemoryBlock.possible` prove for it what `Block`'s do, and
+[MixAddBridge](../../Rind/X86_64/MixAddBridge.lean) uses them. Those blocks start
+with ENDBR64, which Kraken lacks and the listing gives as the NOP of its length,
+on the grounds [Scalar](../../Rind/X86_64/Kraken/Scalar.lean) gives.
+
 ## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
@@ -180,6 +196,14 @@ general-purpose register. It also covers SHL, SHR and SAR by CL, whose count
 may be zero, and an immediate shift by zero, which changes nothing. OF after a shift by more than one is undefined in both models, so
 the proofs hold for each value Kraken may choose. MUL and IMUL of a memory
 quadword have access witnesses for every choice of their undefined flags.
+
+Kraken has no ENDBR64, so its witness is Kraken's NOP of the same length, four bytes.
+What makes that the instruction is upstream s2n-bignum, whose decoder reads
+`F3 0F 1E FA` as ENDBR64 and whose `x86.ml` leaves the state as it was, as for a NOP.
+`admin/prove cosim` replays RindIsa's ENDBR64 on that model. No model here has CET's
+indirect branch tracker, which is all the instruction can change. The encoding and link
+checks give Kraken's parser `nop 4` where objdump prints `endbr64`, and refuse padding
+in its place or it in the place of padding.
 
 Kraken witnesses also cover unmasked VMOVDQA64 register copies and VMOVDQU64
 loads and stores on `ymm0`–`ymm31` (EVEX.256) and `zmm0`–`zmm31` (EVEX.512).

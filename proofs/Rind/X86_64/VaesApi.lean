@@ -1,6 +1,8 @@
 module
 public import Rind.X86_64.VaesUpdate
-public import Rind.X86_64.AesGcmApi
+public import Rind.X86_64.AeadApi
+public import Rind.X86_64.AesGcmAead
+import Rind.Parts
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -229,9 +231,9 @@ theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret
 info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- avx2_update_spec,
  sysv_x86_64_call.aesni,
- sysv_x86_64_call.ghashclmul]
+ sysv_x86_64_call.ghashclmul,
+ sysv_x86_64_call.vaesupdate]
 -/
 #guard_msgs in
 #print axioms aes_gcm_seal_avx2
@@ -240,9 +242,9 @@ info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext,
 info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- avx512_update_spec,
  sysv_x86_64_call.aesni,
- sysv_x86_64_call.ghashclmul]
+ sysv_x86_64_call.ghashclmul,
+ sysv_x86_64_call.vaesupdate]
 -/
 #guard_msgs in
 #print axioms aes_gcm_seal_avx512
@@ -251,10 +253,10 @@ info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
 info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- avx512_update_spec,
  sysv_x86_64_call.aesni,
  rind.x86_64.sysv_x86_64_call.compare,
- sysv_x86_64_call.ghashclmul]
+ sysv_x86_64_call.ghashclmul,
+ sysv_x86_64_call.vaesupdate]
 -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_avx512

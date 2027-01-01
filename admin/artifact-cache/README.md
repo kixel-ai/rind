@@ -51,7 +51,15 @@ Keep the URL private and omit the Worker authorization header from this PUT.
 ## Sync client
 
 `nix run .#lake-cache-sync` runs one sync for the toolchains installed under
-`ELAN_HOME`. Configure the service in `~/.lake/config.toml` or `LAKE_CONFIG`.
+`ELAN_HOME`, and for each `vjeux--slean---<tag>` cache that `admin/prove` built
+the proof libraries in beside theirs. Each is a scope of its own under one local
+budget. slean versions unused for 14 days are deleted.
+
+Lake keys a module by the native plugins it loads, so stock modules that load
+Aeneas's, and all those above them, slean's included, have one key per
+architecture. An x86_64 host's build of those does not save an aarch64 host any.
+
+Configure the service in `~/.lake/config.toml` or `LAKE_CONFIG`.
 
 ```toml
 [[cache.service]]
@@ -71,6 +79,8 @@ To pin one account, set `ARTIFACT_CACHE_R2_HOST` or put the exact hostname in
 Use `--prepare-scratch` only before builds start. It links each installed
 toolchain's cache into an existing `LAKE_CACHE_SCRATCH_DIR`, moving old cache
 directories to `LAKE_CACHE_TRASH_DIR` if set and **deleting them otherwise**.
+It also restores the slean caches that the last sync recorded and a lost scratch
+disk held, for the next sync to refill.
 
 ## Manual deployment
 

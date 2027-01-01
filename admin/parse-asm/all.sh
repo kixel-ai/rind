@@ -49,7 +49,4 @@ for name in "${names[@]}"; do
         echo "admin/parse-asm/all.sh: driver.$name.py failed" >&2
     fi
 done
-if ((status == 0)); then
-    python3 flat.py "${names[@]}"
-fi
 exit "$status"

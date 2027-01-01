@@ -44,7 +44,7 @@ omitted = [
 # paths, or tests rind lacks.
 [features]
 default = ["alloc", "dev_urandom_fallback"]
-alloc = []
+alloc = ["rind/alloc"]
 dev_urandom_fallback = []
 less-safe-getrandom-custom-or-rdrand = []
 less-safe-getrandom-espidf = []
@@ -53,11 +53,9 @@ std = ["alloc"]
 test_logging = []
 unstable-testing-arm-no-hw = []
 unstable-testing-arm-no-neon = []
-wasm32_unknown_unknown_js = ["dep:getrandom", "getrandom/wasm_js"]
+wasm32_unknown_unknown_js = ["rind/wasm_js"]
 
 [dependencies]
-# rind's own, named here only to turn on its JavaScript source.
-getrandom = { version = "0.4", optional = true }
 rind = { version = "0.5.0", path = "../rind", default-features = false }
 untrusted = "0.9"
 zeroize = { version = "1.9", default-features = false }

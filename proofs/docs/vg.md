@@ -44,9 +44,8 @@ contracts instead use explicit register and stack bindings. The driver
 checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
-renders `Rind/<Arch>/Generated/Vg*.lean`. Some VG calls still use
-routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream, on
-AArch64, SHA-512 and the two P-384 curve calls and, on x86_64, Poly1305, the
+renders `Rind/<Arch>/Generated/Vg*.lean`. ChaCha20-Poly1305, the ChaCha20 stream, on
+AArch64, SHA-512 and the two P-384 curve calls and, on x86_64, AES-CTR, Poly1305, the
 HMAC-SHA-384 and HMAC-SHA-512 key setups, the P-256 and P-384 calls and
 ML-KEM-768, and x86_64's Curve25519 and RSA, each use a family ABI rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
@@ -70,7 +69,7 @@ x86_64's P-256, P-384, ML-KEM-768 and RSA tables have a constructor per dispatch
 which holds the arm's CPU token or the checks that found none, and for RSA's CRT the
 choice that `IfmaCrt::takes_512` made. The curves'
 and Curve25519's descriptions also pass VG's constant tables as statics aligned to 64 bytes.
-`VgP256Audit.lean`, `VgP384Audit.lean`, `VgMlKemAudit.lean`, `VgCurve25519Audit.lean`
+`VgAesCtrAudit.lean`, `VgP256Audit.lean`, `VgP384Audit.lean`, `VgMlKemAudit.lean`, `VgCurve25519Audit.lean`
 and `VgRsaAudit.lean` prove each `VgRuns`
 premise from the program's registration.
 
@@ -500,4 +499,4 @@ theorem about its own code.
   trusted, and the cosimulation checks their VEX forms on the CPU.
 
 `Rind/X86_64/AvxIfmaCurve25519.lean` restates the theorem for the wrapper. The
-result rests on VG's unaudited models, so it earns a ?.
+result rests on VG's unaudited models, so its ✓ carries footnote `²`.

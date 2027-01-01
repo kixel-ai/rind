@@ -23,7 +23,12 @@ for crate in "${crates[@]}"; do
     while read -r feature; do
         grep -rqE "feature *= *\"$feature\"" "$dir/src" "$dir"/build.rs 2>/dev/null || noops+=("$feature")
     done < <(features 'select(.value == [])')
+    # One that only turns on getrandom's JavaScript source changes no build
+    # but wasm32-unknown-unknown's, which `just ci` lints with it.
     args=()
+    while read -r feature; do
+        args+=(--exclude-features "$feature")
+    done < <(features 'select(.value != [] and all(.value[]; endswith("/wasm_js")))')
     if ((${#noops[@]} > 1)); then
         args+=(--group-features "$(IFS=,; echo "${noops[*]}")")
     fi

@@ -5,10 +5,13 @@ which YAML cannot import, to quest.toml's map."""
 import json
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
+sys.path += ["sh", "admin"]
 from affected import glob, load, matcher, selector
+from prove_lib import bytes as prove_bytes, keys
 
 MANIFEST = load()
 TASKS = MANIFEST["tests"]
@@ -17,13 +20,11 @@ TASKS = MANIFEST["tests"]
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
-    "admin/test-*", "admin/spec-tests/list-core-models.lean",
+    "admin/test-*", "admin/spec-tests/list-core-models.lean", "admin/panic-guard.lean", "admin/panic-guard-fixture.lean",
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
     "admin/*-test", "admin/audit-scope", "admin/bench-report", "admin/constant_time.py", "admin/replay_status.py",
-    # What the maintainer compares each foundation with, which no proof reads.
-    "admin/foundation-sources.toml", "admin/foundation_sources.py",
     # Where the ledger reads the audited foundations' pins from.
     "admin/audit",
     # Importers of code whose output prove.yml checks instead.
@@ -98,10 +99,14 @@ class Selection(unittest.TestCase):
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
-            "admin/lean_foundations.py", "admin/ledger", proof,
-            "admin/lean-modules", "admin/lean-heartbeats-allowlist",
-        ], [rust])
+            "admin/panic-guard", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
+        ], [rust, "admin/lean_foundations.py"])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_panic_guard(self):
+        self.check("panic-guard", ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml", "admin/panic-guard", "sh/tasks/panic-guard.sh"],
+                   ["proofs/Rind/X86_64/Digest.lean", "admin/panic-guard-test", "rind-ring/src/aead.rs"])
+        self.check("panic-guard-test", ["admin/panic-guard", "admin/panic-guard-test"], ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml"])
 
     def test_artifact_cache(self):
         cache = [
@@ -137,6 +142,39 @@ class Selection(unittest.TestCase):
                 "rind/src/cipher.rs", "rind/src/test/binsec.rs", "admin/ct-binsec"]
         self.check("vg-traces", [*code, "rind/src/lib.rs", "admin/constant_time.py", "benchmarks/constant-time.toml"], ["docs/architecture.md"])
         self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
+
+    def test_vartime(self):
+        self.check("vartime", ["admin/ct-vartime.toml", "rind/src/low/x86_64/aes_gcm.rs", "rind/src/high/rsa.rs"],
+                   ["docs/architecture.md", "quest/README.md", "site/build.py"])
+        self.assertEqual(TASKS["vartime"]["tier"], "pr")
+
+    def test_prove_bytes(self):
+        self.check("prove-bytes", [
+            "rind/src/low/x86_64/bignum_mux.rs", "admin/parse-asm/src/main.rs", "ALGORITHMS.md", "thirdparty/s2n-bignum/arm/proofs/base.ml",
+            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
+            # What the key takes only parts of: admin/apple-bytes reads the rows.
+            "benchmarks/verified/aes.toml", "Cargo.lock",
+            # What the key takes only where it exists.
+            ".cargo/config.toml",
+        ], ["docs/architecture.md", "quest/README.md", "site/build.py", "proofs/Rind/X86_64/Digest.lean", "rind-ring/src/aead.rs"])
+        self.assertEqual(TASKS["prove-bytes"]["tier"], "pr")
+        self.assertFalse(TASKS["prove-bytes"]["cache"])
+        # Every whole file that the key of prove.yml's `bytes` job hashes but the
+        # workflow itself, which the check does not read.
+        read = output("git", "ls-files", "--", *keys.expand([*prove_bytes.INPUTS, *keys.COMMON, *keys.closure("bytes")])).splitlines()
+        self.check("prove-bytes", read, [])
+
+    def test_queue_jobs(self):
+        # aarch64 alone runs prove-bytes, so each job's selection names it.
+        jobs = json.loads(output("yq", "-o=json", ".jobs", ".github/workflows/queue-build.yml"))
+        self.assertEqual(jobs["build"]["env"]["CHECK_MODULES"], "-prove-bytes")
+        self.assertIn("prove-bytes", jobs["linux-aarch64"]["env"]["CHECK_MODULES"].split())
+        # An entry is only found under the very path prove.yml saved it from.
+        bytes_job = json.loads(output("yq", "-o=json", ".jobs.bytes", ".github/workflows/prove.yml"))
+        restored, saved = ({step["with"]["path"] for step in job["steps"] if "the HOL Light statements" in step.get("name", "")}
+                           for job in (jobs["linux-aarch64"], bytes_job))
+        self.assertEqual(len(restored), 1)
+        self.assertEqual(restored, saved)
 
     def test_structure_source(self):
         # Every source file the passes read, in any layer or none, and their script.
@@ -221,7 +259,7 @@ class Agreement(unittest.TestCase):
 
     def test_prove(self):
         paths = workflow_paths("prove")
-        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "prove-test", "drops")]
+        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:

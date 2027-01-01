@@ -59,6 +59,9 @@ after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
 def exemptions : List Exemption := []
 
+/-- What Rust may run on Kraken's machine: a function, or an `asm!` block without memory or with it. -/
+def krakenCalls : List Name := [`rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block, `rind.x86_64.kraken.MemoryBlock]
+
 /-- Refuse a call of the closed relation `family` that a `CallModel` builds and
 no constant-time theorem covers.
 One of `theorems` must make the model's claim about the call's own program, as
@@ -72,7 +75,7 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
       let mut body := call
       repeat
         let build := body.getAppFn
-        if [`rind.x86_64.kraken.Call.mk, `rind.x86_64.kraken.Block.mk].any build.isConstOf ||
+        if krakenCalls.any (build.isConstOf <| ·.str "mk") ||
             build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
           let type ← inferType build
           let level ← mkFreshLevelMVar
@@ -114,11 +117,12 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   forallTelescope rule fun args result => do
     -- Each of Kraken's rules, and what a witness shows in its place.
     let kraken := [(`rind.x86_64.kraken.Sound, 3, `rind.x86_64.kraken.Possible),
-      (`rind.x86_64.kraken.Block.Sound, 1, `rind.x86_64.kraken.Block.Possible)].findSome? fun (sound, arity, possible) =>
+      (`rind.x86_64.kraken.Block.Sound, 1, `rind.x86_64.kraken.Block.Possible),
+      (`rind.x86_64.kraken.MemoryBlock.Sound, 3, `rind.x86_64.kraken.MemoryBlock.Possible)].findSome? fun (sound, arity, possible) =>
         if result.isAppOfArity sound arity then some possible else none
     unless kraken.isSome || result.isAppOfArity ``rind.abi.Sound 6 do
       if witness.isSome || !timed.isEmpty then throwError "{root} is not a calling rule, so it takes no witness"
-      if [``rind.abi.Invocation, `rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block].any seen.contains &&
+      if (``rind.abi.Invocation :: krakenCalls).any seen.contains &&
           (info.type.isProp || (← rind.witness.isAxiom root)) then
         throwError "{root} assumes something of a call other than `Linked c → Sound c`"
       return

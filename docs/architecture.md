@@ -120,7 +120,9 @@ The public modules wrap three private layers:
 `admin/structure` checks the layering, and its comments give the rules and
 their exceptions.
 
-rind is `no_std` with `alloc`. It uses `std` only where build.rs's `rind_std`
+rind is `no_std`, and its `alloc` feature, on by default, gates what needs a
+global allocator: RSA, ML-DSA, the KEMs, HPKE, `rind::KeyPair`, and owned
+PKCS#8 and SPKI encodings. It uses `std` only where build.rs's `rind_std`
 says the target has an OS, and only for what needs one: aarch64's run-time CPU
 detection, the `RIND_CPU_DISABLE_*` switches (read by debug builds and by
 release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,

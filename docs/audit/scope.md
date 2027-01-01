@@ -174,7 +174,7 @@ by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about | That each proof's specification is the standard's, and that its preconditions hold at every call. Of upstream's theorems, only the s2n-bignum ones [under a ✓](../../proofs/docs/hol-light.md#replayed-upstream-proofs) are proven again here. |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about | That each proof's specification is the standard's, and that its preconditions hold at every call. Upstream's own CI runs its proofs. `admin/prove hol-light` runs only rind's own and forked ones. |
 | Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/docs/hol-light.md`](../../proofs/docs/hol-light.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/docs/trust-base.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
@@ -230,11 +230,9 @@ restated as a work list:
    update takes a byte count and the PMULL update takes a block count.
    Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
    wrappers, including the aliasing pointers, static, available stack and
-   tag in rdx:rax. Check `avx2_update_spec` and
-   `avx512_update_spec`, which restate rind's proofs of its copies of
-   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
-   and `aesgcmavx512asm.update`, that they state those theorems and that
-   `VaesKernel::cipher`'s calls meet their precondition, `Call`.
+   tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
+   AES-GCM update kernels with the wrappers in `aes_gcm_vaes.rs`, and
+   `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.
@@ -250,9 +248,8 @@ For both phases:
   taken as theorems, as the Lean proofs take them as axioms. The auditor
   checks that rind restates them faithfully and runs the object code they are
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
-  are in scope, and `admin/prove hol-light` checks them, as it does the
-  s2n-bignum proofs a ✓ rests on.
-- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`, and the optional `zeroize`) beyond how rind calls them.
+  are in scope, and `admin/prove hol-light` checks them.
+- Third-party crates rind links (`getrandom`, with what it links, and the optional `zeroize`) beyond how rind calls them.
   [docs/audit/overview.md's pins table](overview.md#provenance) lists them, but for `zeroize`, which rind links only with that feature.
 - Unpublished crates and tooling: `rind-bench`, `rind-bench-boring`,
   `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,

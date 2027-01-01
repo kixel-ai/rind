@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::*;
+use crate::high::asn1::test::{for_changes, int_pair, rsa_private, tlv};
 
 const RSA_2048: &[u8] = include_bytes!("rsa2048.der");
 
@@ -44,21 +45,14 @@ fn spki_takes_only_null_or_absent_parameters() {
     let mut pkcs1 = [0; MAX_PUBLIC_KEY_LEN];
     let pkcs1 = key.to_pkcs1_der(&mut pkcs1).unwrap();
     let load = |parameters| {
-        let spki = pkix::SubjectPublicKeyInfo {
-            algorithm: pkix::AlgorithmIdentifier {
-                algorithm: asn1::oid::rsaEncryption.clone(),
-                parameters,
-            },
-            subjectPublicKey: asn1::BitString::new(pkcs1),
-        };
-        let mut der = vec![0; spki.encoded_len()];
-        spki.encode(&mut der, 0).unwrap();
-        VerifyingKey::from_spki_der(&der).err()
+        let mut der = [0; MAX_SPKI_LEN];
+        let der = spki::encode(pkcs1, &asn1::oid::rsaEncryption, parameters, &mut der).unwrap();
+        VerifyingKey::from_spki_der(der).err()
     };
     assert_eq!(load(None), None);
-    assert_eq!(load(Some(asn1::Any::Null(asn1::Null))), None);
+    assert_eq!(load(Some(asn1::Any::Null)), None);
     assert_eq!(
-        load(Some(asn1::Any::OctetString(asn1::OctetString::new(&[])))),
+        load(Some(asn1::Any::OctetString(&[]))),
         Some(KeyFormatError::MismatchedSpkiAlgorithm.into())
     );
 }
@@ -82,4 +76,75 @@ fn oversized_private_integers_are_refused() {
     assert_eq!(load(|c, x| c.dp = x), mismatched);
     assert_eq!(load(|c, x| c.dq = x), mismatched);
     assert_eq!(load(|c, x| c.qi = x), mismatched);
+}
+
+/// `private_components` takes exactly the two-prime keys of nonnegative
+/// integers that the reference reads.
+#[test]
+fn private_keys_match_the_reference_on_every_byte_change() {
+    let check = |der: &[u8]| {
+        let reference = rsa_private(der);
+        let parsed = read_private(der);
+        let ints =
+            |c: &Components<'_>| [c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi].map(<[u8]>::to_vec);
+        let ours = parsed
+            .as_ref()
+            .ok()
+            .map(|(multi, c)| (u8::from(*multi), ints(c)));
+        let want = reference.map(|(version, ints)| (version, ints.map(<[u8]>::to_vec)));
+        assert_eq!(ours, want, "{der:02x?}");
+
+        let nonnegative = |x: &Vec<u8>| x[0] < 0x80;
+        let want = want.filter(|(version, ints)| *version == 0 && ints.iter().all(nonnegative));
+        let ours = private_components(der);
+        assert_eq!(ours.as_ref().ok().map(ints), want.map(|(_, ints)| ints));
+        if let Ok(c) = &ours {
+            let mut out = vec![0; der.len()];
+            assert_eq!(write_private(c, &mut out), Ok(der.len()));
+            assert_eq!(out, der);
+        }
+    };
+    let small = [
+        &[1][..],
+        &[3],
+        &[0, 0x80],
+        &[5, 0],
+        &[0x7f],
+        &[0],
+        &[2],
+        &[9],
+    ]
+    .map(|x| tlv(2, &[x]))
+    .concat();
+    for version in 0..=1 {
+        for_changes(&tlv(0x30, &[&[2, 1, version], &small]), check);
+    }
+    for_changes(
+        include_bytes!("../asn1/testdata/rsaprivatekey-1k.bin"),
+        check,
+    );
+    check(RSA_2048);
+}
+
+#[test]
+fn private_keys_do_not_write_past_the_output() {
+    let key = private_components(RSA_2048).unwrap();
+    let mut out = vec![0; RSA_2048.len()];
+    for len in 0..RSA_2048.len() {
+        let written = write_private(&key, &mut out[..len]);
+        assert_eq!(written, Err(asn1::Error::UnexpectedEof));
+        let read = read_private(&RSA_2048[..len]).err();
+        assert_eq!(read, Some(asn1::Error::UnexpectedEof));
+    }
+}
+
+#[test]
+fn public_keys_match_the_reference_on_every_byte_change() {
+    for_changes(
+        include_bytes!("../asn1/testdata/rsapublickey-1k.bin"),
+        |der| {
+            let want = int_pair(der).filter(|(n, e)| n[0] < 0x80 && e[0] < 0x80);
+            assert_eq!(pkcs1_components(der).ok(), want, "{der:02x?}");
+        },
+    );
 }
