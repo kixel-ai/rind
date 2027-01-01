@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check that Lean's cache key, its evidence fingerprint and prove.yml's push
-paths leave out the same proof prose, and that no Lean script reads it."""
+"""Check that Lean's cache key, its evidence fingerprint and the prove
+workflow's inputs leave out the same proof prose, and that no Lean script reads it."""
 
 import ast
 import contextlib
@@ -13,7 +13,7 @@ from prove_lib import lean
 
 # What `PROOF_DOCS` may cover, stated apart from the globs under test.
 PROSE = re.compile(r"proofs/(README|docs/[^/]+)\.md")
-WORKFLOW = ".github/workflows/prove.yml"
+INPUTS = ROOT / "sh/prove-inputs.txt"
 
 
 def run(script):
@@ -50,13 +50,13 @@ class ProofDocsTest(unittest.TestCase):
     def test_fingerprint(self):
         self.assertEqual(self.proofs - set(input_paths()), self.prose)
 
-    def test_push_paths(self):
-        paths = run(f"yq -r '.on.push.paths[]' {WORKFLOW}").splitlines()
-        # GitHub lets a later inclusion override an exclusion; Git does not.
+    def test_workflow_inputs(self):
+        paths = [line for line in INPUTS.read_text().splitlines() if line and not line.startswith("#")]
+        # As in GitHub's filters, a later inclusion overrides an exclusion; Git's do not.
         first = next(i for i, path in enumerate(paths) if path.startswith("!"))
         self.assertTrue(all(path.startswith("!") for path in paths[first:]))
         specs = run("source <(sed -n '/^pathspecs() {/,/^}/p' sh/release-proved.sh); "
-                    f"yq -r '.on.push.paths[]' {WORKFLOW} | pathspecs").splitlines()
+                    "pathspecs <sh/prove-inputs.txt").splitlines()
         self.assertEqual(self.proofs - tracked(*specs), self.prose)
 
     def test_no_lean_script_reads_prose(self):

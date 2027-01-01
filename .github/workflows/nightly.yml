@@ -72,6 +72,8 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       ref: ${{ needs.batch.outputs.head }}
+      # A dispatch may run this suite alone.
+      nightly: ${{ github.event_name == 'schedule' }}
 
   ctgrind:
     needs: batch

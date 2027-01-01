@@ -21,6 +21,10 @@ on:
         description: Runner class of the jobs that can take a self-hosted one, async or hosted; empty takes async on main.
         type: string
         default: ""
+      nightly:
+        description: Skip what the nightly batch's other suites run at the same commit.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 concurrency:
@@ -96,8 +100,13 @@ jobs:
           # wasm starts with wasm-fixture's browser build. drop-listings-full
           # checks the same listings as drop-listings with the full input set.
           # prove.yml's bytes job is prove-bytes, with main's statements.
-          nix develop --command quest test --tier nightly --all --skip wasm-fixture --skip drop-listings --skip prove-bytes \
+          # In the nightly batch, lints.yml's clippy-aarch64 covers cross-tests.
+          skip=(--skip wasm-fixture --skip drop-listings --skip prove-bytes)
+          [[ $NIGHTLY != true ]] || skip+=(--skip cross-tests)
+          nix develop --command quest test --tier nightly --all "${skip[@]}" \
             2>&1 | tee "$RUNNER_TEMP/quest.log"
+        env:
+          NIGHTLY: ${{ inputs.nightly }}
 
       - name: Cache report
         if: always()
