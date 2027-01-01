@@ -2031,6 +2031,11 @@ mod tests {
                     into_public(hw.encrypt_block(&block)),
                     "{key_len}-byte key, block {block_seed}"
                 );
+                assert_eq!(
+                    into_public(vpaes.encrypt_words(&block)),
+                    into_public(hw.encrypt_words(&block)),
+                    "{key_len}-byte key, block {block_seed} in words"
+                );
                 let first = into_public(vpaes.encrypt_block(&block))[..8].to_vec();
                 for key in [&vpaes, &hw] {
                     let low = into_public(key.encrypt_low(&block).to_le_bytes());

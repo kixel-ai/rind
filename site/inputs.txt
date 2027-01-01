@@ -4,6 +4,7 @@
 # and its push filter those to deploy at once.
 README.md
 docs/benchmarks.md
+docs/cookbook.md
 benchmarks/tiers-intro.md
 CONTRIBUTING.md
 admin/ledger
@@ -21,6 +22,8 @@ proofs/Rind/
 proofs/Foundations/
 proofs/verified-garbage/
 docs/migrating/guide.md
+docs/platforms.md
+docs/randomness.md
 admin/bench-report
 admin/constant_time.py
 admin/replay_status.py

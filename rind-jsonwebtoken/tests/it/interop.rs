@@ -255,9 +255,9 @@ fn ec_spki_is_strict_where_aws_lc_is_not() {
     }
 }
 
-/// rind refuses bytes after an RSA or Ed25519 `SubjectPublicKeyInfo`, and an
-/// `id-RSASSA-PSS` one, where jsonwebtoken's aws-lc-rs provider verifies under
-/// them, as the README says.
+/// rind refuses bytes after an RSA or Ed25519 `SubjectPublicKeyInfo`, an RSA
+/// one with parameters other than `NULL`, and an `id-RSASSA-PSS` one, where
+/// jsonwebtoken's aws-lc-rs provider verifies under them, as the README says.
 #[test]
 fn rsa_and_ed25519_spki_are_strict_where_aws_lc_is_not() {
     let verifies =
@@ -271,7 +271,14 @@ fn rsa_and_ed25519_spki_are_strict_where_aws_lc_is_not() {
     let trailing = [spki.as_ref(), &[0]].concat();
     let id_rsassa_pss = der(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 10]);
     let bits = der(0x03, &[&[0], public].concat());
-    let pss = der(0x30, &[der(0x30, &id_rsassa_pss), bits].concat());
+    let pss = der(0x30, &[der(0x30, &id_rsassa_pss), bits.clone()].concat());
+    let rsa_encryption = der(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1]);
+    let with_parameters = |parameters: &[u8]| {
+        let identifier = der(0x30, &[&rsa_encryption, parameters].concat());
+        der(0x30, &[identifier, bits.clone()].concat())
+    };
+    let absent = with_parameters(&[]);
+    let sequence = with_parameters(&[0x30, 0]);
     let signature = (AWS_LC.signer_factory)(&Algorithm::PS256, &EncodingKey::from_rsa_der(private))
         .unwrap()
         .try_sign(MESSAGE)
@@ -280,6 +287,8 @@ fn rsa_and_ed25519_spki_are_strict_where_aws_lc_is_not() {
         ("as written", spki.as_ref(), true),
         ("bytes after", &trailing, false),
         ("id-RSASSA-PSS", &pss, false),
+        ("no parameters", &absent, true),
+        ("parameters other than NULL", &sequence, false),
     ] {
         let key = DecodingKey::from_rsa_der(spki);
         assert!(
@@ -322,6 +331,37 @@ fn rsa_and_ed25519_spki_are_strict_where_aws_lc_is_not() {
                 rind_takes
             );
         }
+    }
+}
+
+/// Under an Ed25519 public key of small order, here the identity, rind
+/// verifies nothing, where jsonwebtoken's aws-lc-rs provider verifies a
+/// signature made without a private key, as the README says.
+#[test]
+fn small_order_ed25519_keys_verify_nothing() {
+    let mut identity = [0; 32];
+    identity[0] = 1;
+    // `R` the identity and `S` zero.
+    let signature = [identity, [0; 32]].concat();
+    let key = DecodingKey::from_ed_der(&identity);
+    for (provider, takes) in [(AWS_LC, true), (rind(), false)] {
+        let verifies = (provider.verifier_factory)(&Algorithm::EdDSA, &key)
+            .is_ok_and(|verifier| verifier.verify(MESSAGE, &signature).is_ok());
+        assert_eq!(verifies, takes);
+    }
+}
+
+/// rind refuses an ECDSA private key whose curve is written out as domain
+/// parameters, which jsonwebtoken's aws-lc-rs provider signs with, as the
+/// README says.
+#[test]
+fn private_keys_with_explicit_curves_are_refused() {
+    let explicit = include_bytes!("../../../rind-rcgen/tests/data/p256-explicit.pkcs8.der");
+    let key = EncodingKey::from_ec_der(explicit);
+    for (provider, takes) in [(AWS_LC, true), (rind(), false)] {
+        let signs = (provider.signer_factory)(&Algorithm::ES256, &key)
+            .is_ok_and(|signer| signer.try_sign(MESSAGE).is_ok());
+        assert_eq!(signs, takes);
     }
 }
 
