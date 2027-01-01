@@ -74,6 +74,9 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/panic-guard
+      - admin/panic-guard.lean
+      - admin/panic-guard-fixture.lean
       - admin/x86-inventory
       - admin/lean-modules
       - admin/test-scope.toml

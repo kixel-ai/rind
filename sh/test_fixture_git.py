@@ -24,6 +24,7 @@ RUN = {
     "admin/check-upstream-license-test": "LicenseTests.test_refuses_a_lost_attribution",
     "admin/lean-verdicts-test": "Shards.test_disjoint_refreshes_merge",
     "admin/ledger-test": "RenderTests.test_audit_scope",
+    "admin/panic-guard-test": "Checkout.test_ratchet_reads_the_base",
     "sh/test_nightly.py": "Preview",
     "sh/test_prove_nightly.py": "Gate",
 }
