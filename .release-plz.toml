@@ -19,7 +19,7 @@ git_release_latest = true
 # commit of its own, so each refresh would drop them. Everything below
 # is generated input it reads on every run. An entry is dead once its release
 # ships (rewrites match commits already released, intros name a version), so
-# delete it then (CONTRIBUTING.md's Releases section).
+# delete it then (docs/releases.md).
 [changelog]
 # Setting these replaces release-plz's defaults, so the commit parsers and the
 # PR link are release-plz's own, restated.

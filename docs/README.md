@@ -50,6 +50,8 @@ Map of the repository's documentation.
 
 ## Contributing
 
-- [Contributing guide](../CONTRIBUTING.md) — building, testing, local checks, proof workflows, scheduled CI, merge queue, and releases.
+- [Contributing guide](../CONTRIBUTING.md) — daily building, testing, local checks, proof workflows, and repository rules.
+- [CI and merge queue](ci.md) — scheduled workflows and merge-queue operations.
+- [Releases](releases.md) — release checks, versioning, and publishing.
 - [Vision](../VISION.md) — long-term direction and explicit non-goals.
 - [Review rules](../REVIEW.md) — repository-specific code and Dependabot review checks.

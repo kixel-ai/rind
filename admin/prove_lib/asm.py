@@ -22,6 +22,11 @@ def tools():
     return Path(capture(["rustc", "--print", "sysroot"])) / "lib/rustlib" / machine / "bin"
 
 
+# The output format `llvm-objcopy` writes a target's objects in, whose header names
+# no OS's ABI.
+FORMATS = {"aarch64": "elf64-littleaarch64", "x86_64": "elf64-x86-64"}
+
+
 def triple(arch):
     """The target triple of `arch` Linux. A whole triple, such as
     `armv7a-none-eabi`, is itself."""
@@ -373,13 +378,16 @@ class Build:
         s2n-bignum's `define_assert_relocs_from_elf` reads one with relocations,
         failing unless its instructions and relocations are the ones the proof
         lists, and gives the proof that section's bytes; `define_assert_from_elf`
-        reads one without. Anything else fails: a function that is not its whole
+        reads one without. Both refuse a header that names an OS's ABI, as the
+        codegen unit's names GNU's if any `#[used]` static is in it, so the copy's
+        names none. Anything else fails: a function that is not its whole
         section, or relocations to other sections.
         """
         obj, name = self.symbol(path)
         section, _ = own_section(obj, name, path)
         targets = sorted({re.sub(r"[-+].*", "", reloc.target) for reloc in relocations(obj, section)})
-        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text"]
+        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text",
+                f"--output-target={FORMATS[self.arch]}"]
         if targets:
             if len(targets) != 1 or not targets[0].startswith(".rodata."):
                 raise Failed(f"{path}'s relocations refer to other than one .rodata section: {' '.join(targets)}")

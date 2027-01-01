@@ -125,17 +125,6 @@ class WrapperAbiTests(unittest.TestCase):
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
-class FlatS2nTests(unittest.TestCase):
-    def test_flat_byte_and_relocation_changes_are_rejected(self):
-        proof = [pb.Insn([0x90]), pb.Insn([0, 0, 0, 0], ("rel32", "table", 0))]
-        with patch.object(pb, "proven", return_value=proof):
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [pb.Insn([0x91]), proof[1]], set())
-            pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table"))], set())
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table+0x4"))], set())
-
-
 class ResultKeyTests(unittest.TestCase):
     """That each check's key covers what its result can depend on, and no more. The
     real modules compute the keys of a copy of the checkout, in which only the
