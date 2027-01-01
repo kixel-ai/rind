@@ -139,16 +139,16 @@ jobs:
   # CPUs without ADX run: their `_alt` twins, and aws-lc's Montgomery
   # multiplication for RSA. The `no-adx` row keeps AVX2, as Haswell does, for
   # aws-lc's RSAZ exponentiation of RSA-2048. The `no-avx2` row denies AVX2
-  # and MOVBE, for what Sandy Bridge runs: the `no-avx` row's code, but
-  # rind's AES-GCM and GHASH intrinsics VEX-encoded. GitHub's runners are
+  # and MOVBE, for what Sandy Bridge runs: the `no-avx` row's code.
+  # GitHub's runners are
   # AMD's, so Intel's AVX SHA-1, SHA-256, and SHA-512 run only in their
   # `paths_match` tests, which each row with AVX runs on secret blocks.
   # The `no-avx` row denies AVX and
   # the vendor too, for what CPUs such as Westmere run: rind's copies of
   # aws-lc's SSE4.1 ChaCha20-Poly1305, aws-lc's SSSE3 ChaCha20, SHA-1, and
   # SHA-256, the portable
-  # ML-KEM arithmetic, the SSE2 selects, rind's AES-GCM and GHASH intrinsics
-  # without VEX encoding, and aws-lc's AES-NI CTR. The `no-aes` row also
+  # ML-KEM arithmetic, the SSE2 selects, rind's AES-GCM and GHASH assembly,
+  # which no CPU runs VEX-encoded, and aws-lc's AES-NI CTR. The `no-aes` row also
   # denies AES-NI, PCLMULQDQ, and SSE4.1, for aws-lc's vpaes and SSSE3 GHASH,
   # and ChaCha20 and Poly1305 in separate passes, as the first Core 2s run,
   # and the `no-ssse3` row SSSE3, for rind's bitsliced AES, integer GHASH,

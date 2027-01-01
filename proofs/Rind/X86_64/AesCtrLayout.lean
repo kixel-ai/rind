@@ -4,10 +4,10 @@ public import Rind.X86_64.AesNiLayout
 @[expose] public section
 
 /-!
-# What Rust hands `xor_ctr3`, `xor_ctr5` and `xor_ctr8`
+# What Rust hands `xor_ctr3`, `xor_ctr5` and `xor_ctr8_asm`
 
 Each takes `n` blocks of data at RDI, `r + 1` round keys at RSI, their number
-in RCX, and the first counter block in RAX and RDX. `AesCtr` proves the blocks
+in RCX, and the first counter block in R8 and RDX. `AesCtr` proves the blocks
 against these terms, and `AesCtrBridge` finds them in the buffers Rust passes.
 -/
 
@@ -36,10 +36,10 @@ def Public (s t : S) : Prop :=
 
 /-- Each block of data has its keystream added, and no other memory changed. -/
 structure Post (n r : Nat) (s u : S) : Prop where
-  gpr : ∀ g, g ∉ [Reg.rcx, .rsi, .r8] → u.vg.gpr g = s.vg.gpr g
+  gpr : ∀ g, g ∉ [Reg.rax, .rcx, .rsi] → u.vg.gpr g = s.vg.gpr g
   rest : hashBlocks.rest u = hashBlocks.rest s
   mem : abi.Outside [⟨s.vg.gpr .rdi, 16 * n⟩] s.vg.mem u.vg.mem
   out : ∀ i < n, row u.vg.mem (s.vg.gpr .rdi) i = row s.vg.mem (s.vg.gpr .rdi) i ^^^
-    cipher r (row s.vg.mem (s.vg.gpr .rsi)) (counter (s.vg.gpr .rdx ++ s.vg.gpr .rax) i)
+    cipher r (row s.vg.mem (s.vg.gpr .rsi)) (counter (s.vg.gpr .rdx ++ s.vg.gpr .r8) i)
 
 end rind.x86_64.aesCtr

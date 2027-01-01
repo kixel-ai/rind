@@ -597,6 +597,14 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     tys = [resolve(p["ty"]) for p in callee["params"]]
     for p in fn["params"]:
         parameter, ty = p["name"], resolve(p["ty"])
+        words = f"let {parameter}=u128::from_ne_bytes(*{parameter});"
+        if x86 and ty == "&[u8;16]" and words in checks:
+            # Rust reads the block, and passes its two words in place of its address.
+            checks.remove(words)
+            params[parameter] = ("u8", 16, None)
+            forms[f"{parameter} as u64", "u64"] = ("word", parameter, 0)
+            forms[f"({parameter}>>64)as u64", "u64"] = ("word", parameter, 1)
+            continue
         if ty.startswith("&"):
             mut, target = re.fullmatch(r"&(mut\b)? ?(.+)", ty).groups()
             # The routine takes a pointer to a slice's elements, or to the whole of anything else.
