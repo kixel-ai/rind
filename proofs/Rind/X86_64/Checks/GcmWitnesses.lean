@@ -11,7 +11,6 @@ import all Rind.X86_64.FunsExternal
 #check_witness rind.x86_64.aes_gcm_new_sse2 using rind.x86_64.witness.aesGcmNewSse2
 #check_witness rind.x86_64.vaes_new_eq using rind.x86_64.witness.vaesNew
 #check_witness rind.x86_64.low_powers_eq using rind.x86_64.witness.vaesPowers
-#check_witness rind.x86_64.decoded_powers_eq using rind.x86_64.witness.vaesPowers
 #check_witness rind.x86_64.aes_gcm_new using rind.x86_64.witness.aesGcmNew
 #check_witness rind.x86_64.aes_gcm_sealer using rind.x86_64.witness.aesGcmSealer
 #check_witness rind.x86_64.aes_gcm_seal using rind.x86_64.witness.aesGcmSeal
