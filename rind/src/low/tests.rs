@@ -266,6 +266,17 @@ fn wrappers_refuse_mismatched_slices() {
                 );
             }),
         ]);
+        if let Some(v) = sha3_keccak8_f1600::Interleaved::new(&[[0; 25]; 8], 8) {
+            for (j, len) in [(8, 8), (0, 208), (0, 12)] {
+                let refused = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+                    v.store(j, &mut [0; 208][..len]);
+                }));
+                assert!(refused.is_err(), "stored {len} bytes of state {j}");
+            }
+            for len in [0, 136, 200] {
+                v.store(7, &mut [0; 208][..len]);
+            }
+        }
     }
 
     #[cfg(rind_backend = "aarch64")]
@@ -344,6 +355,13 @@ fn wrappers_refuse_mismatched_slices() {
             }),
             ("coprime", || {
                 bignum_coprime::bignum_coprime(&[1; 4], &[1; 4], &mut [0; 7]);
+            }),
+            ("mlkem_rej_uniform", || {
+                mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
+                    &mut crate::low::MlkemPoly([0; 256]),
+                    &[0; 36],
+                    &[0; 4096],
+                );
             }),
         ]);
         #[cfg(feature = "ml-dsa")]
