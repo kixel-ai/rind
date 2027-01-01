@@ -225,7 +225,9 @@ laptop, each the ratio of new to old time of the public call. aws-lc-rs took
 
 On that laptop rind#2946 had made the AES-128 mask faster, and rind#3263 took
 back most of that. What is left of rind#3263's cost is one cycle of twelve.
-Zen 3 and Intel were not timed.
+On a Ryzen 5 7535HS (Zen 3+) the
+change takes 0.79 to 0.81 of the time with AES-128 and 0.74 to 0.80 with AES-256.
+Intel was not timed.
 
 ## VAES from 65 through 255 bytes
 
