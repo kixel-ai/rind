@@ -212,7 +212,7 @@ theorem encrypt_low_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.v
   have pre : LowPre n s := by
     refine ⟨?_, ?_⟩
     · rw [rd]
-      simp only [lowDesc, refs, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8, hN] <;> rfl
+      simp only [lowDesc, refs, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8, hN]; rfl
     · rw [wr]
       rfl
   have block : row s.vg.mem (s.vg.gpr .rdi) 0 = loadBytes b.val :=
