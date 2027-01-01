@@ -55,13 +55,30 @@ export const statusLabels = {
 	partial: "Partial",
 	unproven: "No proof",
 } as const;
-// What each status means, in a few words.
-export const statusNotes = {
-	full: "end-to-end Lean proof (footnotes ¹–⁶)",
+// What a cell counts as in the totals: a ✓ splits by whether it has a footnote.
+export type Coverage = "plain" | "footnoted" | Exclude<Status, "full"> | "unproven";
+export const coverageLabels: Record<Coverage, string> = {
+	plain: "Proven, plain",
+	footnoted: "Proven, footnoted",
+	assumed: statusLabels.assumed,
+	partial: statusLabels.partial,
+	unproven: statusLabels.unproven,
+};
+// What each one means, in a few words.
+const coverageNotes: Record<Coverage, string> = {
+	plain: "end-to-end Lean proof on audited upstream foundations only",
+	footnoted: "end-to-end Lean proof that also rests on an item in footnotes ¹–⁶",
 	assumed: demoted ? "open hypothesis, caveat, or no recent recheck" : "open hypothesis or historical caveat",
 	partial: "part of the operation",
 	unproven: "tested, not yet proven",
-} as const;
+};
+const coverageGlyphs: Record<Coverage, string> = {
+	plain: marks.full.glyph,
+	footnoted: `${marks.full.glyph}¹–⁶`,
+	assumed: marks.assumed.glyph,
+	partial: marks.partial.glyph,
+	unproven: "",
+};
 
 const measured: ReportHost[] = report.hosts;
 export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, arch: h.arch, os: h.os_kind }));
@@ -156,6 +173,11 @@ export function show(cell: Cell, host: Host, checked = replay): Shown {
 	return { text: "no proof", kind: "unproven", title: `runs on ${host.name}, with no proof` };
 }
 
+export function coverage({ kind, proof }: Shown): Exclude<Shown["kind"], "full"> | Coverage {
+	if (kind !== "full") return kind;
+	return proofAt(proof!).footnotes?.length ? "footnoted" : "plain";
+}
+
 const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) => show(c, hosts[i]))));
 
 // Overall proof progress across every timed primitive × CPU cell. rustls's
@@ -163,48 +185,42 @@ const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) =
 // DIT guard repeat rows already counted.
 const primitives = sections.flatMap((s) => s.rows.flatMap((r) => (r.primitive ? r.cells.map((c, i) => show(c, hosts[i])) : [])));
 export const progress = (() => {
-	const counts = { full: 0, assumed: 0, partial: 0, unproven: 0 };
+	const counts: Record<Coverage, number> = { plain: 0, footnoted: 0, assumed: 0, partial: 0, unproven: 0 };
 	let total = 0;
 	for (const cell of primitives) {
-		if (cell.kind === "untimed" || cell.kind === "refused") continue;
+		const kind = coverage(cell);
+		if (kind === "untimed" || kind === "refused") continue;
 		total++;
-		if (cell.kind === "full") counts.full++;
-		else if (cell.kind === "assumed") counts.assumed++;
-		else if (cell.kind === "partial") counts.partial++;
-		else if (cell.kind === "unproven" || cell.kind === "other-os") counts.unproven++;
+		counts[kind === "other-os" ? "unproven" : kind]++;
 	}
 	const percentage = (count: number) => (total ? `${((count / total) * 100).toFixed(1)}%` : "0.0%");
-	const rows = (Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map((kind) => ({
+	const rows = (Object.keys(coverageLabels) as Coverage[]).map((kind) => ({
 		kind,
-		glyph: kind === "unproven" ? "" : marks[kind].glyph,
-		label: statusLabels[kind],
-		note: statusNotes[kind],
+		glyph: coverageGlyphs[kind],
+		label: coverageLabels[kind],
+		note: coverageNotes[kind],
 		count: counts[kind],
 		percentage: percentage(counts[kind]),
 	}));
 	return {
 		total,
 		hosts: hosts.length,
+		proven: counts.plain + counts.footnoted,
 		rows,
 	};
 })();
 
 // How many operations each kind of cell covers on a host.
-export function counts(host: number): Record<Shown["kind"], number> {
-	const out: Record<Shown["kind"], number> = { full: 0, assumed: 0, partial: 0, "other-os": 0, unproven: 0, untimed: 0, refused: 0 };
-	for (const r of sections.flatMap((s) => s.rows)) out[show(r.cells[host], hosts[host]).kind]++;
+export function counts(host: number): Record<ReturnType<typeof coverage>, number> {
+	const out: ReturnType<typeof counts> = { plain: 0, footnoted: 0, assumed: 0, partial: 0, "other-os": 0, unproven: 0, untimed: 0, refused: 0 };
+	for (const r of sections.flatMap((s) => s.rows)) out[coverage(show(r.cells[host], hosts[host]))]++;
 	return out;
 }
 
 // The summary's columns: each kind of cell, where some host has one.
-export const summaryColumns = (
-	[
-		["full", `${marks.full.glyph} ${statusLabels.full}`],
-		["assumed", `${marks.assumed.glyph} ${statusLabels.assumed}`],
-		["partial", `${marks.partial.glyph} ${statusLabels.partial}`],
-		["unproven", statusLabels.unproven],
-	] as const
-).filter(([kind]) => shown.some((c) => c.kind === kind));
+export const summaryColumns = (Object.keys(coverageLabels) as Coverage[])
+	.filter((kind) => shown.some((c) => coverage(c) === kind))
+	.map((kind): [Coverage, string] => [kind, `${coverageGlyphs[kind]} ${coverageLabels[kind]}`.trim()]);
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 

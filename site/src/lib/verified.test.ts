@@ -10,7 +10,7 @@ import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
 import { badge, badgeFor } from "./constant-time";
 import { freshness, type Replay, type Run, warning } from "./replay";
 import { read, root } from "./repo";
-import { audits, auditFor, markdown, hosts, marks, progress, proofHref, proofs, sections, show } from "./verified";
+import { audits, auditFor, counts, coverage, markdown, hosts, marks, progress, proofHref, proofs, sections, show, summaryColumns } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -188,18 +188,43 @@ test("progress counts every timed primitive cell across benchmark hosts", () => 
 	const counted = (id: string) => !id.startsWith("rustls-") && !id.startsWith("dit-per-call/");
 	const cells = report.sections
 		.flatMap((s) => s.operations.filter((op) => counted(op.id)))
-		.flatMap((op) => report.hosts.map((h, i) => show(h.grid[op.id].rind, hosts[i]).kind));
-	expect(progress.total).toBe(cells.filter((kind) => kind !== "untimed" && kind !== "refused").length);
-	expect(progress.rows.find((row) => row.kind === "full")!.count).toBe(cells.filter((kind) => kind === "full").length);
+		.flatMap((op) => report.hosts.map((h, i) => show(h.grid[op.id].rind, hosts[i])));
+	const kinds = cells.map((cell) => cell.kind);
+	const row = (kind: string) => progress.rows.find((row) => row.kind === kind)!;
+	expect(progress.total).toBe(kinds.filter((kind) => kind !== "untimed" && kind !== "refused").length);
+	// A ✓ with a footnote never counts as a plain one.
+	const full = cells.filter((cell) => cell.kind === "full");
+	const plain = full.filter((cell) => !report.verified[cell.proof!].footnotes?.length);
+	expect(row("plain").count).toBe(plain.length);
+	expect(row("footnoted").count).toBe(full.length - plain.length);
+	expect(progress.proven).toBe(full.length);
+	expect(row("plain").glyph).not.toBe(row("footnoted").glyph);
 	expect(progress.hosts).toBe(hosts.length);
 	expect(progress.rows.reduce((sum, row) => sum + row.count, 0)).toBe(progress.total);
-	expect(progress.rows).toHaveLength(4);
+	expect(progress.rows).toHaveLength(5);
 	for (const row of progress.rows) expect(row.percentage).toMatch(/^\d+\.\d%$/);
 	// QUIC header protection is a primitive, and the tables keep every row.
 	const operations = report.sections.flatMap((s) => s.operations);
 	expect(operations.filter((op) => op.id.startsWith("quic-header-protection/")).every((op) => op.primitive)).toBe(true);
 	expect(sections.flatMap((s) => s.rows)).toHaveLength(operations.length);
 	expect(operations.some((op) => !op.primitive)).toBe(true);
+});
+
+test("the summary splits each CPU's ✓s by whether they have a footnote", () => {
+	for (const [i, host] of hosts.entries()) {
+		const shown = sections.flatMap((s) => s.rows).map((r) => show(r.cells[i], host));
+		const full = shown.filter((cell) => cell.kind === "full");
+		for (const cell of full) {
+			const footnoted = (report.verified[cell.proof!].footnotes ?? []).length > 0;
+			expect(coverage(cell)).toBe(footnoted ? "footnoted" : "plain");
+		}
+		expect(counts(i).plain + counts(i).footnoted).toBe(full.length);
+	}
+	const heading = markdown().split("\n").find((line) => line.startsWith("| CPU |"))!;
+	for (const [kind, label] of summaryColumns) {
+		expect(heading).toContain(label);
+		expect(hosts.some((_, i) => counts(i)[kind] > 0)).toBe(true);
+	}
 });
 
 const run = (n: number): Run => ({ commit: `${n}`.repeat(40), date: `2026-12-0${n}`, url: `https://example.com/${n}` });

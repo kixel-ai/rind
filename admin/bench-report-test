@@ -881,6 +881,7 @@ HOL_AXIOM = {
 }
 EVIDENCE = {
     "rind.ok": evidence(),
+    "rind.unclassified": evidence("unclassified module Rind.Exec.New"),
     "rind.bad": evidence("unpermitted axiom Rind.X:bad", "unpermitted axiom Rind.Y:worse"),
     "rind.open": evidence(assumes=[RUNS]),
     "rind.proof": evidence(),
@@ -1032,6 +1033,8 @@ class Verified(unittest.TestCase):
         entry = self.entry(theorems='["rind.ok", "rind.bad"]')
         with self.assertRaisesRegex(SystemExit, "rind.bad.*unpermitted axiom"):
             self.load(entry)
+        with self.assertRaisesRegex(SystemExit, "rind.unclassified rests on unclassified module Rind.Exec.New, mark"):
+            self.load(self.entry(theorems='["rind.ok", "rind.unclassified"]'))
         table = self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"unpermitted"'))
         self.assertEqual(table[0]["blockers"], ["unpermitted axiom Rind.X:bad", "unpermitted axiom Rind.Y:worse"])
 

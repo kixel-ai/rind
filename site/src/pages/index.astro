@@ -16,9 +16,8 @@ import { progress, replay } from "../lib/verified";
 const [first, second] = landing.headline.split(/(?<=\.) /);
 const progressLabel = progress.rows.map((row) => `${row.count} of ${progress.total} ${row.label} (${row.percentage})`).join(", ");
 const progressRows = progress.rows.filter((row) => row.count > 0);
-const proven = progress.rows.find((row) => row.kind === "full")!.count;
 const highlights = [
-	{ value: `${proven}/${progress.total}`, label: "operations proven in Lean", href: "#proofs" },
+	{ value: `${progress.proven}/${progress.total}`, label: "operations proven in Lean", href: "#proofs" },
 	{ value: landing.awsLcSpeedup, label: "faster than aws-lc-rs", href: "#benchmarks" },
 	{ value: "Drop-in", label: "adapter crates", href: "#start" },
 ];
@@ -215,7 +214,8 @@ const highlights = [
 		background: var(--part);
 	}
 	.recheck { font-size: 0.9rem; }
-	.progress .full { --part: var(--accent); }
+	.progress .plain { --part: var(--accent); }
+	.progress .footnoted { --part: color-mix(in srgb, var(--accent) 75%, var(--border)); }
 	.progress .assumed { --part: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 	.progress .partial { --part: color-mix(in srgb, var(--accent) 25%, var(--border)); }
 	.progress .unproven { --part: var(--border); }
