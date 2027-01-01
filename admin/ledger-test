@@ -546,7 +546,7 @@ class RenderTests(unittest.TestCase):
         each has tests of its own."""
         main = LEDGER["main"]
         checks = {n for n, f in main.__globals__.items()
-                  if n.startswith("check_") and f.__globals__ is main.__globals__}
+                  if n.startswith("check_") and f.__globals__ is main.__globals__} | {"check_stated_modules"}
         self.assertIn("check_translation_boundaries", checks)
         ran = []
 
@@ -554,7 +554,7 @@ class RenderTests(unittest.TestCase):
             raise SystemExit("past the checks")
 
         stubs = {name: functools.partial(ran.append, name) for name in checks}
-        with patch.dict(main.__globals__, stubs, check_stated_modules=lambda: None, render=lambda: {}, lean_registry=SimpleNamespace(check=lambda: None)), \
+        with patch.dict(main.__globals__, stubs, render=lambda: {}, lean_registry=SimpleNamespace(check=lambda: None)), \
                 patch("subprocess.run", stop), patch("sys.argv", ["ledger", "check"]), \
                 self.assertRaisesRegex(SystemExit, "past the checks"):
             main()
