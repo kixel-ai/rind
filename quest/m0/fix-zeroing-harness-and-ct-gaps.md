@@ -17,7 +17,7 @@ Non-goals: changing `rind-object-store/src/pem.rs` (`zeroize 1.9.2`'s `Vec` `Dro
 
 ## Plan
 
-Decided 2027-01-01 (Orchestrator, `/quest-plan` 35h PR audit): ✅ group the `zeroing.rs` RAII/leak-detection/ML-DSA fixes (`#3283`) and minor CT/guard gaps (`#3287`, `#3263`) into one `[S]` `m0` quest parallel to [fix-abi-option-u8-and-no-default-features-docs](/quest/m0/fix-abi-option-u8-and-no-default-features-docs.md) (rejected: filing three `[XS]` quests; adding per-section `zeroize()` in `rind-object-store/src/pem.rs`, which is unnecessary under `zeroize 1.9.2` and quadratic on hostile input).
+Decided 2027-01-01 (Orchestrator, `/quest-plan` 35h PR audit): ✅ group the `zeroing.rs` RAII/leak-detection/ML-DSA fixes (`#3283`) and minor CT/guard gaps (`#3287`, `#3263`) into one `[S]` `m0` quest parallel to fix-abi-option-u8-and-no-default-features-docs (rejected: filing three `[XS]` quests; adding per-section `zeroize()` in `rind-object-store/src/pem.rs`, which is unnecessary under `zeroize 1.9.2` and quadratic on hostile input).
 
 Implementation steps:
 
@@ -36,4 +36,3 @@ Implementation steps:
 ## Related
 
 - [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling zeroing/CT quest
-- [Fix aarch64 Option ABI assumption, --no-default-features docs, and audit/cleanup gaps](/quest/m0/fix-abi-option-u8-and-no-default-features-docs.md) - parallel bug-fix quest from the 2027-01-01 audit

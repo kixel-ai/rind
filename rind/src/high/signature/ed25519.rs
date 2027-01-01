@@ -186,6 +186,11 @@ impl KeyPair {
     ///
     /// This is what [`Self::from_seed_and_public_key`] loads; prefer
     /// [`Self::to_pkcs8`] for stored keys.
+    #[cfg_attr(
+        not(feature = "alloc"),
+        doc = "",
+        doc = "[`Self::to_pkcs8`]: https://docs.rs/rind/latest/rind/ed25519/struct.KeyPair.html#method.to_pkcs8"
+    )]
     pub fn to_seed(&self) -> Seed {
         let _entry = low::Entry::new_secret();
         low::Entry::assert_secret_held();

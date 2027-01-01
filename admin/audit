@@ -186,14 +186,23 @@ def docs_rs_errors(manifest, lib, readme):
     return errors
 
 
-def packaged_tests_errors(manifest, workspace_dependencies, has_tests):
-    """Whether a published crate ships tests that cannot compile from crates.io.
+# The published crates whose unit tests, in src/, need the unpublished
+# rind-test-support, and with it the workspace's vectors and keys, so that they
+# run only from a checkout. Cargo builds no unit test of a dependency, and no
+# `exclude` can take a `mod tests` out of the file it tests.
+CHECKOUT_UNIT_TESTS = frozenset({"rind", "rind-rustls"})
+
+
+def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=()):
+    """Whether a published crate ships tests that cannot compile from crates.io:
+    those in tests/, if it `has_tests`, and the unit tests in `sources`, the text
+    of each file under src/.
 
     `cargo package` strips each dev-dependency that names no version, whether or
     not its target is published, but keeps the tests that import it.
     """
     package = manifest["package"]
-    if package.get("publish", True) in (False, []) or not has_tests:
+    if package.get("publish", True) in (False, []):
         return []
     stripped = set()
     for table in [manifest, *manifest.get("target", {}).values()]:
@@ -202,14 +211,35 @@ def packaged_tests_errors(manifest, workspace_dependencies, has_tests):
                 spec = workspace_dependencies[name]
             if isinstance(spec, dict) and "version" not in spec:
                 stripped.add(name)
+    # A versioned dependency stays, whatever a dev-dependency adds to its features.
+    stripped -= manifest.get("dependencies", {}).keys()
+    errors = []
     # Cargo ignores `exclude` beside `include`, and a `!` pattern adds files back.
     exclude = package.get("exclude", [])
-    if not stripped or ("tests/**" in exclude and "include" not in package and not any(e.startswith("!") for e in exclude)):
-        return []
-    return [
-        f"{package['name']}/Cargo.toml packages tests/, but `cargo package` strips its versionless dev-dependencies "
-        f'({", ".join(sorted(stripped))}); set exclude = ["tests/**"], with no `include` or `!` pattern'
-    ]
+    if has_tests and stripped and not (
+        "tests/**" in exclude and "include" not in package and not any(e.startswith("!") for e in exclude)
+    ):
+        errors.append(
+            f"{package['name']}/Cargo.toml packages tests/, but `cargo package` strips its versionless dev-dependencies "
+            f'({", ".join(sorted(stripped))}); set exclude = ["tests/**"], with no `include` or `!` pattern'
+        )
+    # A crate's own name, as a dev-dependency on itself with more features, is
+    # no import of a stripped crate.
+    named = {ident for text in sources for ident in idents(text)}
+    used = sorted(name for name in stripped - {package["name"]} if name.replace("-", "_") in named)
+    if used and package["name"] not in CHECKOUT_UNIT_TESTS:
+        errors.append(
+            f"{package['name']}/src has unit tests that use {', '.join(used)}, which `cargo package` strips as a "
+            "versionless dev-dependency; move them to tests/"
+        )
+    if not used and package["name"] in CHECKOUT_UNIT_TESTS:
+        errors.append(f"{package['name']}'s unit tests use no stripped dev-dependency; take it out of CHECKOUT_UNIT_TESTS")
+    return errors
+
+
+def sources(path):
+    """The text of each Rust file under a crate's src/."""
+    return [p.read_text(encoding="utf-8") for p in sorted((path / "src").rglob("*.rs"))]
 
 
 def workspace():
@@ -743,7 +773,7 @@ def main():
             if errors := [
                 e
                 for path, manifest in members()
-                for e in packaged_tests_errors(manifest, dependencies, (path / "tests").is_dir())
+                for e in packaged_tests_errors(manifest, dependencies, (path / "tests").is_dir(), sources(path))
             ]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["unsafe"]:

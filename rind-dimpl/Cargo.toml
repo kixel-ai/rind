@@ -48,6 +48,6 @@ aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "
 dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_crypto-common"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
-getrandom = { version = "0.4", features = ["wasm_js"] }
+rind = { path = "../rind", default-features = false, features = ["wasm_js"] }
 wasm-bindgen-test = "0.3"
 

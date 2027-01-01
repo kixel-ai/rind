@@ -76,6 +76,18 @@
 //!   handles a secret. Hold [`cpu::Dit::hold`]'s guard around a
 //!   batch of calls to pay that once. It is not `Send`, so never hold it across
 //!   an `.await` on a multi-threaded runtime.
+// What the `alloc` feature adds, which a build without it cannot link above.
+#![cfg_attr(
+    not(feature = "alloc"),
+    doc = "",
+    doc = "[`hpke`]: https://docs.rs/rind/latest/rind/hpke/index.html",
+    doc = "[`kem`]: https://docs.rs/rind/latest/rind/kem/index.html",
+    doc = "[`rsa`]: https://docs.rs/rind/latest/rind/rsa/index.html",
+    doc = "[`KeyPair`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html",
+    doc = "[`KeyPair::from_pkcs8`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html#method.from_pkcs8",
+    doc = "[`encoding::Pkcs8`]: https://docs.rs/rind/latest/rind/encoding/struct.Pkcs8.html",
+    doc = "[`encoding::Spki`]: https://docs.rs/rind/latest/rind/encoding/struct.Spki.html"
+)]
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"

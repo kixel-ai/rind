@@ -302,8 +302,37 @@ class DocsRsTests(unittest.TestCase):
 
 
 class PackagedTestsTests(unittest.TestCase):
-    def errors(self, manifest, workspace_dependencies=None, has_tests=True):
-        return audit.packaged_tests_errors(manifest, workspace_dependencies or {}, has_tests)
+    def errors(self, manifest, workspace_dependencies=None, has_tests=True, sources=()):
+        return audit.packaged_tests_errors(manifest, workspace_dependencies or {}, has_tests, sources)
+
+    def test_unit_tests_may_not_use_a_stripped_dev_dependency(self):
+        dev = {"dev-dependencies": {"rind-x": {"path": "../rind-x"}, "y": {"version": "1", "path": "../y"}}}
+        package = {"name": "k", "exclude": ["tests/**"]}
+        uses = "#[cfg(test)]\nmod tests {\n    use rind_x::z;\n}\n"
+        for has_tests in (False, True):
+            with self.subTest(has_tests=has_tests):
+                (error,) = self.errors({"package": package, **dev}, None, has_tests, ["fn f() {}", uses])
+                self.assertIn("k/src has unit tests that use rind-x,", error)
+        for source in ["use y::z;", "// rind_x", 'const S: &str = "rind_x";', "use rind_xy::z;"]:
+            with self.subTest(source=source):
+                self.assertEqual(self.errors({"package": package, **dev}, sources=[source]), [])
+        self.assertEqual(self.errors({"package": package | {"publish": False}, **dev}, sources=[uses]), [])
+        # A dev-dependency that only adds features, to a dependency or to the
+        # crate itself, leaves the import standing.
+        again = {**dev, "dependencies": {"rind-x": {"version": "1", "path": "../rind-x"}}}
+        self.assertEqual(self.errors({"package": package, **again}, sources=[uses]), [])
+        itself = {"dev-dependencies": {"k": {"path": "."}}}
+        self.assertEqual(self.errors({"package": package, **itself}, sources=["use k::z;"]), [])
+
+    def test_the_crates_tested_only_from_a_checkout(self):
+        manifests = {manifest["package"]["name"]: (path, manifest) for path, manifest in audit.members()}
+        self.assertLessEqual(audit.CHECKOUT_UNIT_TESTS, manifests.keys())
+        for name in audit.CHECKOUT_UNIT_TESTS:
+            with self.subTest(name=name):
+                path, manifest = manifests[name]
+                self.assertEqual(self.errors(manifest, {}, (path / "tests").is_dir(), audit.sources(path)), [])
+                (error,) = self.errors(manifest, {}, (path / "tests").is_dir(), ["fn f() {}"])
+                self.assertIn("take it out of CHECKOUT_UNIT_TESTS", error)
 
     def test_a_published_crate_must_keep_its_exclude(self):
         manifests = {m["package"]["name"]: m for _, m in audit.members()}
