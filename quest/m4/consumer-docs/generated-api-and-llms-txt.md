@@ -24,7 +24,3 @@ Implementation steps:
    - Emit a concise version/MSRV/Cargo-features header (read from `Cargo.toml` and `rind/Cargo.toml`, plus published adapter versions from `registry.ts`) and three grouped sections (`## Integrate rind directly` linking `https://docs.rs/rind` and `/cookbook.md` once landed, `## Drop-in migration` linking `docs/migrating/agent-playbook.md` and `/from/api-map.md`, and `## Verification and benchmarks`).
    - Update `site/inputs.txt`, `quest.toml` (`[tests.site].paths`), `.github/workflows/site-deploy.yml` (`push.paths`), and `sh/test_affected.py`'s `test_site` `prose` set for `docs/platforms.md`, `docs/randomness.md`, `rind/Cargo.toml`, and `Cargo.toml`.
 3. **Verify:** run `just ci` (`site`, `shell`, `audit`) and confirm `sh/test_affected.py` and `site/scripts/check.ts` pass cleanly with zero broken links or anchors.
-
-## Related
-
-- [Ship doctested docs/cookbook.md and publish /cookbook on the site](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md) - adds `/cookbook.md` to `site/src/lib/pages.ts` and `/llms.txt`

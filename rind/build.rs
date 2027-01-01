@@ -75,6 +75,19 @@ pub fn main() {
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
 
+    // The cookbook's doctests run only in a source checkout: the published
+    // package has no docs directory. Its `Cargo.toml.orig` marks it, so an
+    // unrelated docs directory beside an unpacked crate is never read.
+    if env!("CARGO_PKG_NAME") == "rind" {
+        println!("cargo::rustc-check-cfg=cfg(rind_cookbook_doctests)");
+        let cookbook = "../docs/cookbook.md";
+        let is_file = |path| std::path::Path::new(path).is_file();
+        if is_file(cookbook) && !is_file("Cargo.toml.orig") {
+            println!("cargo::rerun-if-changed={cookbook}");
+            println!("cargo::rustc-cfg=rind_cookbook_doctests");
+        }
+    }
+
     let os = env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target os");
     let libc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| !e.is_empty());
     let has_std = !(os == "none" || os == "uefi" || (os == "linux" && !libc));
