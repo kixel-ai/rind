@@ -27,7 +27,7 @@
 # fails first unless each test in the binary is in exactly one shard, and
 # `admin/check-vg-traces` checks the same of each test in the source.
 
-import collections, itertools, json, os, re, shutil, subprocess, sys, tempfile
+import collections, itertools, json, os, re, shutil, signal, subprocess, sys, tempfile
 
 # Their low bits differ, which `ct_sde::extreme` reads to give one run the
 # extreme secrets.
@@ -194,17 +194,32 @@ def compare(exe, name, tmp):
         files.append(open(r))
 
     diff, lines, counts = compare_traces(files)
-    for proc, log in procs:
-        if diff:
-            proc.kill()
-        elif proc.wait() != 0:
-            log.seek(0)
-            sys.exit("ct-sde: {} failed under SDE:\n{}".format(name, log.read()))
-    for f in files:
-        f.close()
-    for proc, _ in procs:
-        proc.wait()
+    finish(name, procs, files, diff)
     return diff, lines, counts
+
+
+def finish(name, procs, files, diff):
+    """Ends the processes, each with its log, whose traces `files` are, and
+    exits if one failed: a crash on one seed is no difference between two
+    traces, and must not pass for a planted leak."""
+    stop = diff and not is_planted(name)
+    if stop:
+        # The test fails already, and its traces can be long.
+        for proc, _ in procs:
+            proc.kill()
+    else:
+        for f in files:
+            collections.deque(f, maxlen=0)
+    errors = []
+    for (proc, log), f in zip(procs, files, strict=True):
+        status = proc.wait()
+        f.close()
+        if status and not (stop and status == -signal.SIGKILL):
+            log.seek(0)
+            errors.append("exit {}\n{}".format(status, log.read()))
+        log.close()
+    if errors:
+        sys.exit("ct-sde: {} failed under SDE:\n{}".format(name, "\n".join(errors)))
 
 
 def compare_traces(files):
