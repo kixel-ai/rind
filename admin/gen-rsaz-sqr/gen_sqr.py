@@ -1,10 +1,9 @@
 """Generate `rsaz_1024_sqr_avx2`'s block lemmas from its model's text."""
 
-import sys
 from pathlib import Path
 
 from leanbv import bv, lane_fact, mem_chain, theorem, trace_def
-from sqrsym import ZERO, St, block, fits, step, ub
+from sqrsym import St, block, fits, step
 
 BA = 2**29 + 63  # an input limb's bound, either product's output
 BN = 2**29 - 1  # a modulus limb's bound
