@@ -396,6 +396,7 @@ if __name__ == "__main__":
                 ("inout", "input.len() => _"),
                 ("inout", "table.as_ptr() => _"),
             ],
+            assertions=["input.len().is_multiple_of(24)"],
             rust_decl="fn mlkem_rej_uniform_vartime(r: &mut %s, input: &[u8], table: &[i8; 4096]) -> u64"
             % POLY,
             abi_args=REJ_ARGS,
