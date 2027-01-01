@@ -35,7 +35,9 @@ which checks that code alone. `--replay` also replays those modules, and
 `--changed` checks what a diff can change. A whole or `--changed` run that is due
 checks this host cannot run, such as Kraken's on anything but x86_64 Linux, names
 them and exits 2 before it translates or builds anything. `--allow-partial` runs
-the rest there, on Linux or aarch64 macOS. The other checks run on Linux.
+the rest there, on Linux or aarch64 macOS. The other checks run on Linux. Only the
+replay finds some `bv_decide` certificates, so a `--changed` run on macOS, which
+cannot check those, may exit 69 after it instead.
 
 A `lean` run exits 1 where a proof or check fails, 69 where all it ran passed but
 some check due could not run on this host, and 65 where every proof passed but
