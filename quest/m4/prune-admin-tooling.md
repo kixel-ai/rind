@@ -4,7 +4,7 @@
 
 Audit and ruthlessly prune `admin/` (~118,000 LOC on 2026-12-30 after [#3160](https://github.com/kixel-ai/rind/pull/3160) and [#3194](https://github.com/kixel-ai/rind/pull/3194)—larger than `rind/src/mid` + `rind/src/high` combined at 81,518 LOC) after `armv7` and VG pruning settle which backends remain: delete dead scripts, importers, and fixtures, collapse duplicated manifest/ELF/Lean/subprocess helpers across `admin/`, eliminate `admin/bench-report`'s `admin/ledger render --site` subprocess, and trim self-test bloat while keeping every verification invariant and negative test intact (`AGENTS.md`).
 
-Non-goals: loosening any verification check, deleting negative tests, duplicating `admin/lake-cache-sync` retirement in [lake-on-demand-cache](/quest/m0/proof-speed/lake-on-demand-cache.md), or duplicating shim trimming in [trim-core-shims-and-retire-graph-alias](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md).
+Non-goals: loosening any verification check, deleting negative tests, duplicating `admin/lake-cache-sync` retirement in [lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md), duplicating shim trimming in [trim-core-shims-and-retire-graph-alias](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md), or duplicating fixture isolation in [right-size-pr-tasks-and-test-scope](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md).
 
 ## Plan
 
@@ -20,7 +20,7 @@ Implementation steps:
 1. **Re-inventory after `armv7`/VG cuts land:**
    - Measure per-file LOC across `admin/` after [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md) lands; identify every script, generator, or fixture no longer referenced by `quest.toml`, `justfile`, `.github/workflows/`, or `admin/prove`.
 2. **Delete dead tooling and collapse shared helpers:**
-   - Delete orphaned scripts, unused importers/generators, and dead code paths (e.g., retired `armv7`/VG/dispatch branches left behind in `admin/bench-report`, `admin/ledger`, `admin/vg-bridges`, `admin/lean_dependencies.py`, and `admin/prove_lib/`).
+   - Delete orphaned scripts, unused importers/generators, and dead code paths (e.g., retired `armv7`/VG/dispatch branches left behind in `admin/bench-report`, `admin/ledger`, `admin/vg-bridges`, `admin/lean_dependencies.py`, and `admin/prove_lib/`, plus dead `rind-low/` triggers and fixtures in `quest.toml:102, 118, 276, 371`, `admin/drop-glue:114`, `admin/drop-glue-test:62-76`, and `sh/test-dispatch.sh:79-87` left after dropping `extract-rind-low`).
    - Extract genuinely shared Python helpers (ELF/Mach-O symbol reading, Lean module/replay manifest loading, git/subprocess runners) so `bench-report`, `ledger`, `audit`, and `prove_lib` stop duplicating parsers—deleting redundant copies rather than adding a new abstraction layer.
    - Replace `admin/bench-report:3746`'s `ledger_axiom_sections()` subprocess (`admin/ledger render --site` + Markdown re-parsing) with a direct in-process Python data helper shared with `admin/ledger`.
    - Tighten duplicated boilerplate in `admin/*-test` suites without weakening a single negative test or security assertion.
@@ -35,4 +35,5 @@ Implementation steps:
 ## Related
 
 - [Spike proving a kept VG kernel directly on ArmPilot without VerifiedGarbage/](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) - if successful, enables retiring `admin/vg-bridges` and `admin/import-vg*`
+- [Run the ledger and bench self-tests on fixtures alone](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - sibling `admin/*-test` cleanup
 - [Trim Core/FunsExternal shims and DerLink](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md) - shrinks the hand models behind footnote ⁶
