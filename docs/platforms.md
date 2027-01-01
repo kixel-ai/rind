@@ -34,10 +34,13 @@ simulator are untested.
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
   [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
-  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
-  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
-  runs without DIT wherever the OS doesn't report it: Rust's detection finds
-  it only on Linux, Android, and Apple's platforms, not on Windows or the
+  Linux and Android run an `sb` speculation barrier after setting DIT when
+  `MIDR_EL1` identifies Apple (`0x61`) or cannot identify a non-Apple core
+  (`0x00` or no `HWCAP_CPUID`), with `dsb nsh; isb sy` where `sb` is unavailable.
+  Identified non-Apple cores skip the barrier. Apple's platforms use the same
+  barrier policy based on the target vendor. It runs without DIT wherever the
+  OS doesn't report it. Rust's detection finds it only on Linux, Android, and
+  Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
   runners does.
 - `x86_64` runs on every x86_64 CPU. It needs a target that enables SSE2,
@@ -394,13 +397,13 @@ Intel guarantees the timing of the instructions it lists as data-independent
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
-  restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
+  restores the caller's MXCSR. `admin/ct-vartime`
   checks that nothing rind exports reaches one unless the mitigation is held
   on every path to it: in a function that enters it, it follows the control
   flow from the function's start, so a multiply before the mitigation is
-  entered or after it ends still fails. On
-  32-bit `x86` and the portable backend, coverage rests on every call's
-  `Entry`, which the scan does not check. aws-lc and BoringSSL do not
+  entered or after it ends still fails. On 32-bit `x86`, the two
+  functions that `MCDT_CALLER` there lists hold one and rely on their
+  callers to hold the mitigation, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU

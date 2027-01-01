@@ -66,13 +66,6 @@ theorem aes256_new_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveA
 
 /-! ## The block cipher -/
 
-theorem aesenc_eq (s k : BitVec 128) : core.core_arch.x86.aes._mm_aesenc_si128 s k = ok (evalRound s k) := by
-  simp only [core.core_arch.x86.aes._mm_aesenc_si128, evalRound, subBytes_shiftRows]
-
-theorem aesenclast_eq (s k : BitVec 128) :
-    core.core_arch.x86.aes._mm_aesenclast_si128 s k = ok (shiftRows (subBytes s) ^^^ k) := by
-  simp only [core.core_arch.x86.aes._mm_aesenclast_si128, subBytes_shiftRows]
-
 theorem load_zero : loadBytes (Std.Array.repeat 16#usize 0#u8).val = mkfour 0 0 0 0 := by
   simp only [loadBytes, Std.Array.repeat_val]
   apply BitVec.eq_of_getLsbD_eq; intro k hk
@@ -287,20 +280,41 @@ def HwKeyIs (alg : Algorithm) (kw : List (BitVec 32)) : low.x86_64.aes.HwKey →
   | .Aes192 k => alg = .AES_192 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_192 kw
   | .Aes256 k => alg = .AES_256 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 kw
 
+theorem hwkey_encrypt_block (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (h : HwKeyIs alg kw hk) (b : Std.Array U8 16#usize) :
+    low.x86_64.aes.HwKey.encrypt_block hk b = ok (storeBytes (aesEncrypt alg kw (loadBytes b.val))) := by
+  cases hk with
+  | Aes128 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey128.encrypt_block, aesNi.aes128_encrypt_eq,
+      hrk, aesEncrypt]
+  | Aes192 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey192.encrypt_block, aesNi.aes192_encrypt_eq,
+      hrk, aesEncrypt]
+  | Aes256 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey256.encrypt_block, aesNi.aes256_encrypt_eq,
+      hrk, aesEncrypt]
+
+/-- `AesKey::encrypt_block` calls the same routines itself. -/
 theorem hw_encrypt_block (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block (.Hw hk) b =
       ok (storeBytes (aesEncrypt alg kw (loadBytes b.val))) := by
-  cases hk with
-  | Aes128 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes128_encrypt_eq, hrk, aesEncrypt]
-  | Aes192 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes192_encrypt_eq, hrk, aesEncrypt]
-  | Aes256 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes256_encrypt_eq, hrk, aesEncrypt]
+  rw [← hwkey_encrypt_block hk alg kw h b]
+  cases hk <;> rfl
+
+/-- `AesKey::encrypt_words` differs only in how it passes AES-NI the block. -/
+theorem encrypt_words_eq (k : low.x86_64.aes.AesKey) (b : Std.Array U8 16#usize) :
+    low.x86_64.aes.AesKey.encrypt_words k b = low.x86_64.aes.AesKey.encrypt_block k b := by
+  cases k with
+  | Hw k =>
+    cases k <;> simp only [low.x86_64.aes.AesKey.encrypt_words, low.x86_64.aes.AesKey.encrypt_block,
+      aesNi.aes128_encrypt_words_eq, aesNi.aes128_encrypt_eq, aesNi.aes192_encrypt_words_eq,
+      aesNi.aes192_encrypt_eq, aesNi.aes256_encrypt_words_eq, aesNi.aes256_encrypt_eq]
+  | Vpaes k => rfl
+  | Nohw k => rfl
 
 /-- The AES-NI decryption key holds `KeyExpansionEIC`'s round keys for the AES
 key `kw` and `alg`, in reverse. -/

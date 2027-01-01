@@ -7,7 +7,8 @@
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass an earlier run left on disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
-# queue the affected tasks to keep.
+# queue the affected tasks to keep. One with a leading `-` is a task to leave
+# out instead.
 # --all runs every task over the whole tree and
 # reuses no pass.
 # --query prints the tasks it would run without running them.
@@ -19,6 +20,12 @@ query=${2:-}
 if [[ $# -gt 2 || (-n "$query" && "$query" != --query) ]]; then
     echo "$usage" >&2
     exit 2
+fi
+
+if [[ -z "$query" && -z "${CHECK_QUEUE:-}" && "${GITHUB_ACTIONS:-}" != true &&
+    -z "${QUEST_GATE_ADMITTED:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    command -v quest >/dev/null 2>&1; then
+    exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
 fi
 
 cd "$(git rev-parse --show-toplevel)"
@@ -43,9 +50,22 @@ if [[ -n "${CHECK_QUEUE:-}" ]]; then
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then fresh=1; else args+=(--no-local-cache); fi
 fi
 
+named=()
+skip=()
+for word in ${CHECK_MODULES:-}; do
+    if [[ "$word" != -* ]]; then
+        named+=("$word")
+    elif grep -qxF "[tests.${word#-}]" quest.toml; then
+        skip+=("${word#-}")
+    else
+        echo "error: CHECK_MODULES skips '${word#-}', which is no quest.toml task" >&2
+        exit 2
+    fi
+done
+
 only=()
-if [[ -n "${CHECK_MODULES:-}" && (-z "${CHECK_QUEUE:-}" || "$base" == --all) ]]; then
-    for name in $CHECK_MODULES; do only+=("$name"); done
+if ((${#named[@]})) && [[ -z "${CHECK_QUEUE:-}" || "$base" == --all ]]; then
+    only=("${named[@]}")
 elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
     # affected task.
@@ -64,28 +84,52 @@ elif [[ "$base" != --all ]]; then
         git diff --name-only --no-renames --diff-filter=AD "$merge_base"
         git ls-files --others --exclude-standard
     } | grep -E '^rind/src/(low|mid|high)/' || true)
-    if [[ -n "$layout" && " ${only[*]} " != *" scope "* ]]; then
+    if [[ -n "$layout" && " ${only[*]+"${only[*]}"} " != *" scope "* ]]; then
         only+=(scope)
     fi
-    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]} " != *" site "* ]] &&
+    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]+"${only[*]}"} " != *" site "* ]] &&
         [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
         only+=(site)
     fi
     # The queue's CHECK_MODULES keeps only the affected tasks it names, as
     # the aarch64 job's does those whose result depends on the host.
-    if [[ -n "${CHECK_QUEUE:-}" && -n "${CHECK_MODULES:-}" ]]; then
+    if ((${#named[@]})); then
         kept=()
-        for name in "${only[@]}"; do
-            [[ " $CHECK_MODULES " != *" $name "* ]] || kept+=("$name")
-        done
-        only=("${kept[@]}")
-    fi
-    if ((${#only[@]} == 0)); then
-        echo "ci: no task is affected" >&2
-        exit 0
+        if ((${#only[@]})); then
+            for name in "${only[@]}"; do
+                [[ " ${named[*]} " != *" $name "* ]] || kept+=("$name")
+            done
+        fi
+        if ((${#kept[@]})); then only=("${kept[@]}"); else only=(); fi
     fi
 fi
-for name in "${only[@]}"; do args+=(--only "$name"); done
+kept=()
+if ((${#only[@]})); then
+    for name in "${only[@]}"; do
+        skipped=
+        if ((${#skip[@]})); then
+            for skip_name in "${skip[@]}"; do
+                if [[ "$skip_name" == "$name" ]]; then
+                    skipped=1
+                    break
+                fi
+            done
+        fi
+        [[ -n "$skipped" ]] || kept+=("$name")
+    done
+fi
+if ((${#kept[@]})); then only=("${kept[@]}"); else only=(); fi
+if ((${#only[@]})); then
+    for name in "${only[@]}"; do args+=(--only "$name"); done
+elif [[ "$base" == --all ]] && ((${#named[@]} == 0)); then
+    if ((${#skip[@]})); then
+        for name in "${skip[@]}"; do args+=(--skip "$name"); done
+    fi
+else
+    # Without --only, Quest would run its default tasks.
+    echo "ci: no task to run" >&2
+    exit 0
+fi
 
 if [[ -n "$query" ]]; then
     quest test "${args[@]}" --json | jq -r '.include[] | select(.tier != null) | .task'

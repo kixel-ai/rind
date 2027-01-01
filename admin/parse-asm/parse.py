@@ -1,8 +1,6 @@
 import enum
-import glob
 import io
 import re
-import string
 import subprocess
 import tempfile
 from collections import namedtuple
@@ -337,20 +335,6 @@ def tokenise(s):
 
     x = list(tokenise_gen(s))
     return x
-
-
-def extract_header_comment(file, ignore="#!", prefix="#"):
-    comment_lines = []
-
-    for line in file.readlines():
-        if line.startswith(ignore):
-            continue
-        elif line.startswith(prefix):
-            comment_lines.append(line.rstrip().lstrip(prefix + " "))
-        else:
-            break
-
-    return comment_lines
 
 
 def assemble_and_disassemble(file, tool_prefix, defines=[]):

@@ -376,8 +376,8 @@ impl HaveSha256 {
     }
 }
 
-/// Proof that the CPU has AVX2, and the BMI1, BMI2, POPCNT, and SSSE3 that
-/// rind's AVX2 kernels also use: ChaCha20, SHA-1, SHA-2, ML-KEM, the 4-way
+/// Proof that the CPU has AVX2, and the BMI1, BMI2, POPCNT, SSSE3, and SSE4.1
+/// that rind's AVX2 kernels also use: ChaCha20, SHA-1, SHA-2, ML-KEM, the 4-way
 /// Keccak-f, and the constant-time table selects.
 ///
 /// Without it, aws-lc's SSSE3, AVX, or scalar routines, a portable port of
@@ -461,8 +461,7 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
     if features & IFMA != IFMA {
         return false;
     }
-    const ONE_PASS_AVX2: u32 = AVX2_KERNELS | SSE41;
-    if features & ONE_PASS_AVX2 != ONE_PASS_AVX2 {
+    if features & AVX2_KERNELS != AVX2_KERNELS {
         return true;
     }
     let (seal_from, open_from) = match features & (INTEL | FAMILY_19H | FAMILY_1AH) {
@@ -475,7 +474,7 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
-/// their kernels also use: rind's AES-GCM and GHASH intrinsics, and aws-lc's
+/// their kernels also use: rind's AES-GCM and GHASH assembly, and aws-lc's
 /// AES-CTR.
 ///
 /// Without it, aws-lc's vpaes and SSSE3 GHASH, or rind's bitsliced AES and a
@@ -609,7 +608,7 @@ pub(crate) fn is_intel() -> bool {
 /// desktops, Fire Range laptops, and EPYC 4005), by CPUID leaf 1 and vendor.
 const DESKTOP_ZEN5: u32 = 1 << 26;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
-const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
+const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3 | SSE41;
 const DETECTED: u32 = 1 << 31;
 
 /// Whether the CPU has every feature in `wanted`.
@@ -728,7 +727,7 @@ mod tests {
 
     #[test]
     fn chacha20poly1305_dispatch_cutoffs() {
-        let both = HaveIfmaForVgChaCha20Poly1305::IFMA | AVX2_KERNELS | SSE41;
+        let both = HaveIfmaForVgChaCha20Poly1305::IFMA | AVX2_KERNELS;
         for (family, seal_from, open_from) in [
             (INTEL, 705, 449),
             (FAMILY_19H, 865, 577),
@@ -986,6 +985,17 @@ mod tests {
             is_intel(),
             vendor.as_flattened() == b"GenuineIntel" && !crate::low::cpu_denied("intel")
         );
+    }
+
+    /// ML-KEM's rejection sampler runs `pinsrq` and `pblendw`, so denying
+    /// SSE4.1 alone must deny `HaveAvx2`.
+    #[test]
+    fn avx2_kernels_need_sse41() {
+        assert_ne!(!SSE41 & AVX2_KERNELS, AVX2_KERNELS);
+        if crate::low::cpu_denied("sse41") {
+            assert!(HaveAvx2::check().is_none());
+            assert!(HaveAvx512Vl::check().is_none());
+        }
     }
 
     // CI runs the suite again with features denied, and names the path each

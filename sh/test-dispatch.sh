@@ -55,6 +55,7 @@ mkdir "$fixture/sh" "$fixture/bin"
 cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cp -r sh/tasks "$fixture/sh/"
 cd "$fixture"
+export RIND_NO_GATE=1
 while IFS= read -r variable; do
     unset "$variable"
 done < <(git rev-parse --local-env-vars)
@@ -167,6 +168,28 @@ test $q --only wasm-fixture --only rs"
 PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --json"
 
+# A leading `-` leaves a task out, as the x86_64 job does the one aarch64 runs.
+PICKED='{"include":[{"task":"prove-bytes","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES=-prove-bytes bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --json
+test $q --only rs"
+PICKED='{"include":[{"task":"prove-bytes","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES=-prove-bytes bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --json"
+CHECK_MODULES=-prove-bytes bash sh/ci.sh --all >/dev/null 2>&1
+expect "test --tier nightly --all --no-cache --skip prove-bytes"
+# It leaves out a named task too, and leaving out every one runs nothing.
+for base in "$parent" --all; do
+    CHECK_MODULES='rs prove-bytes -prove-bytes' bash sh/ci.sh "$base" >/dev/null 2>&1
+    if [[ "$base" == --all ]]; then
+        expect "test --tier nightly --all --no-cache --only rs"
+    else
+        expect "test --tier nightly --base $parent --only rs"
+    fi
+    CHECK_MODULES='prove-bytes -prove-bytes' bash sh/ci.sh "$base" >/dev/null 2>&1
+    [[ ! -e quest.calls ]]
+done
+out=$(CHECK_MODULES=-prove-byte bash sh/ci.sh "$parent" 2>&1) && exit 1
+[[ "$out" == *"'prove-byte', which is no quest.toml task"* && ! -e quest.calls ]]
+
 # Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
 # in the queue too.
 mkdir -p rind/src/mid
@@ -192,16 +215,17 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     exit 1
 }
 
-# The ledger's ratchet compares with the diff's base, or with the one
-# quest changed finds where a run over every task has none.
-echo 'import sys; print("ledger", *sys.argv[1:])' >admin/ledger
-echo 'import sys' >admin/lean-modules
+# The heartbeat and panic-guard ratchets compare with the diff's base, or
+# with the one quest changed finds where a run over every task has none.
+for script in lean-modules panic-guard; do
+    echo "import sys; print('$script', *sys.argv[1:])" >"admin/$script"
+done
 for run in "task ledger-ratchet" "check --all"; do
     for base in "" "$(git rev-parse HEAD)"; do
         [[ "$run" == task* || -z "$base" ]] || continue
         # shellcheck disable=SC2086 # An action and its argument.
         out=$(QUEST_BASE=$base CHECK_MODULES=ledger-ratchet ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh $run 2>&1)
-        [[ "$out" == *"ledger ratchet ${base:-$parent}"* ]] || {
+        [[ "$out" == *"lean-modules --heartbeat-base ${base:-$parent}"* && "$out" == *"panic-guard ratchet ${base:-$parent}"* ]] || {
             printf 'expected a ratchet against %s, got:\n%s\n' "${base:-$parent}" "$out" >&2
             exit 1
         }

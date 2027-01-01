@@ -777,11 +777,6 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP256.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP384.lean",
-  "rind/src/low/x86_64/p256_scalarmul*.s",
-  "rind/src/low/x86_64/p384_montjscalarmul*.s",
-  "rind/src/low/x86_64/p521_jscalarmul*.s",
-  "rind/src/low/x86_64/curve25519_x25519base.s",
-  "rind/src/low/x86_64/edwards25519_scalarmulbase*.s",
 ]
 
 [[source]]

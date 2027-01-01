@@ -30,5 +30,4 @@ Implementation steps:
 
 ## Related
 
-- [Replace x86_64 Rust AES, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - touches x86_64 AES-GCM wrappers and proofs
 - [rind-rustls supports rustls 0.24](/quest/m4/rind-rustls-0.24.md) - owns out-of-place TLS record sealing once `rustls` 0.24 ships

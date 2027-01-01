@@ -11,6 +11,7 @@ on:
       - site/**
       - .github/workflows/site-deploy.yml
       - README.md
+      - docs/cookbook.md
       - docs/migrating/guide.md
       - docs/platforms.md
       - docs/randomness.md
