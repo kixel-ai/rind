@@ -281,10 +281,10 @@ fn later(
     }
 }
 
-/// Whether `point` is a NIST KEM's point in compressed form, which RFC 9180
-/// does not define a key in.
+/// Whether `point` is a NIST KEM's point in compressed form, or SEC1's compact
+/// one without a sign, neither of which RFC 9180 defines a key in.
 fn compressed(kem: &Kem, point: &[u8]) -> bool {
-    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3))
+    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3 | 5))
 }
 
 /// `kem` against hpke-rs alone, in the suite `input` picks. Its libcrux

@@ -205,6 +205,11 @@ fn loaders_load() {
             "no fixture loads with loader {loader}"
         );
     }
+    // A modulus of 11, which aws-lc-rs loads and rind refuses by design.
+    let tiny = [0x30, 6, 2, 1, 11, 2, 1, 3];
+    for loader in [3, RSA_PUBLIC] {
+        check(loader, &tiny, load_ours(loader, &tiny), load_theirs(loader, &tiny));
+    }
 }
 
 /// Checks what loader `loader` made of `key` on each side: the same public
@@ -234,17 +239,35 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
 
 /// Whether loader `loader` refuses `key` by design where aws-lc-rs loads it: for
 /// the bytes after its DER, how a private key gives its curve, an RSA public
-/// key's algorithm parameters, or an Ed25519 public key that is no point. An
+/// key's algorithm parameters or size, or an Ed25519 public key that is no point. An
 /// ECDSA or agreement public key has no such difference, nor a raw seed.
 fn by_design(loader: u8, key: &[u8]) -> bool {
     match loader {
         0..=2 | 5 | 6 | 8..=20 => der::refused_private(key),
         // An RSA public key is DER in both its forms.
-        3 | 4 | 25 => der::trailing(key) || der::rsa_spki_parameters(key),
+        3 | 4 | RSA_PUBLIC => {
+            der::trailing(key)
+                || der::rsa_spki_parameters(key)
+                || loader != 4 && modulus_out_of_range(key)
+        }
         ED25519_PUBLIC => der::trailing_spki(key) || no_ed25519_key(key),
         30..=32 => der::trailing_spki(key),
         _ => false,
     }
+}
+
+/// The loader of RSA public keys to verify with.
+const RSA_PUBLIC: u8 = 25;
+
+/// Whether aws-lc-rs loads the RSA public key `key` with a modulus outside
+/// rind's range, 1017 to 8192 bits.
+fn modulus_out_of_range(key: &[u8]) -> bool {
+    theirs::rsa::PublicKey::from_der(key).is_ok_and(|key| {
+        let modulus = key.modulus();
+        let modulus = modulus.big_endian_without_leading_zero();
+        let zeros = modulus.first().map_or(8, |b| b.leading_zeros() as usize);
+        !(1017..=8192).contains(&(modulus.len() * 8 - zeros))
+    })
 }
 
 /// The loader of Ed25519 public keys.
