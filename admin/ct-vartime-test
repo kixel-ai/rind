@@ -85,6 +85,19 @@ class Dispatch(unittest.TestCase):
         self.assertIn("cannot follow", str(e.exception))
 
 
+class Release(unittest.TestCase):
+    def test_dropping_an_entry_out_of_line_ends_the_mitigation(self):
+        for drop in ("drop_glue", "drop_in_place"):
+            for held in ("entry::Entry", "mcdt::Mcdt"):
+                o = objects([(0x00, "call", "0x5 <f+0x5>"), (0x05, "pmuludq", "xmm0, xmm1"),
+                             (0x09, "call", "0xe <f+0xe>"), (0x0e, "pmuludq", "xmm0, xmm1"), (0x12, "ret", "")], 0x05, [])
+                o.pcrel.clear()
+                o.relocs[TEXT].append((0x0a, "core::ptr::{}::<rind::low::{}>".format(drop, held)))
+                covered, _ = cv.mitigated(o, TEXT)
+                self.assertTrue(covered(0x05))
+                self.assertFalse(covered(0x0e), (drop, held))
+
+
 def fixture_insns(text):
     """Instructions as [(offset, mnemonic, operands)], from lines that may
     start with their offset; the rest are four bytes apart."""

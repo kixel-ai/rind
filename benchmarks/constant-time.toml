@@ -141,12 +141,14 @@ status = "tested"
 primitives = ["AES-GCM"]
 arch = "x86_64"
 
-# The eight-way kernels, and Lean's for short messages, GHASH, and key setup.
+# The eight-way kernels, and Lean's for short messages, GHASH, and key setup,
+# all of which need the crypto extension.
 [[constant_time]]
 operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
 status = "unaudited"
 primitives = ["AES-GCM", "AES block"]
 arch = "aarch64"
+cpu = ["aes", "pmull", "sha2"]
 routines = [
   "aes128_gcm_enc", "aes128_gcm_enc_alt", "aes128_gcm_dec", "aes128_gcm_dec_alt",
   "aes256_gcm_enc", "aes256_gcm_enc_alt", "aes256_gcm_dec", "aes256_gcm_dec_alt",
@@ -168,7 +170,20 @@ operations = ["quic-header-protection/aes*"]
 status = "unaudited"
 primitives = ["QUIC header protection", "AES block"]
 arch = "aarch64"
+cpu = ["aes", "pmull", "sha2"]
 proofs = ["proofs/Rind/Aarch64/AesBlock.lean"]
+
+# Without the crypto extension both run vpaes, and AES-GCM hashes with NEON,
+# which ctgrind checks.
+[[constant_time]]
+operations = [
+  "aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*",
+  "quic-header-protection/aes*",
+]
+status = "tested"
+primitives = ["AES-GCM", "QUIC header protection", "AES block"]
+arch = "aarch64"
+cpu = ["!aes"]
 
 [[constant_time]]
 operations = ["quic-header-protection/chacha20"]
