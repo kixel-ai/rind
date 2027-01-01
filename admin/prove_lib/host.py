@@ -237,7 +237,7 @@ def each(slots, items, call):
 
 # --------------------------------------------------------------------- memory
 
-COUNTS = ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THREADS",
+COUNTS = ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "RIND_PROVE_SLEAN_THREADS", "LEAN_NUM_THREADS",
           "RIND_PROVE_MAX_MEMORY_GIB", "RIND_PROVE_HOL_JOBS", "RIND_PROVE_BUDGET_MINUTES")
 
 

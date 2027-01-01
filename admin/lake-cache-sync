@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Share this host's Lake artifact cache through artifacts.kixel.quest.
 
-For each elan toolchain's Lake cache it:
+For the Lake cache of each elan toolchain, and of each slean version the
+proofs were built with (slean_caches()), it:
 
 - pulls: downloads the artifacts of each mapping the cache holds in reverse
   `sync.jsonl` order (newest first per package), then writes the mapping into
@@ -13,7 +14,8 @@ For each elan toolchain's Lake cache it:
   rebuilds it. A mapping this host built for the same input is replaced, with
   the artifacts no other mapping names: the cache keeps the first host's, and
   every host must take that one to reuse the others' importers
-  (admin/artifact-cache/worker.mjs).
+  (admin/artifact-cache/worker.mjs). See "slean's builds of one input differ" in
+  UPSTREAM.md.
   Pulls stop while the disk has under FREE_FLOOR free, failing the run once
   every toolchain has pushed.
 - pushes: uploads the artifacts and mappings the cache lacks that this host built
@@ -94,6 +96,16 @@ PUSH_DAYS = 14
 NAME = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._-]{0,127}\Z')
 OUTPUT = re.compile(r'([0-9a-f]{16})\.json\Z')
 ARTIFACT = re.compile(r'([0-9a-f]{16})(?:\.([A-Za-z0-9._-]+))?\Z')
+# The caches admin/lean_cache.py builds the proof libraries in, one per slean
+# release, each beside the stock toolchain's cache.
+SLEAN = re.compile(r'vjeux--slean---v[0-9.]+-slean\.[0-9.]+\Z')
+# slean records what it built beside Lake's name for it, under its build's ID,
+# which differs per platform though the outputs match. Of an input's files it
+# reads the one written last, whichever the name, and writes none under Lake's.
+SLEAN_OUTPUT = re.compile(r'([0-9a-f]{16})(?:\.(slean-[0-9a-f]{16}))?\.json\Z')
+# How long after a build last used one it goes, as in admin/lean_cache.py, which
+# only runs where a proof does.
+SLEAN_DAYS = 14
 # Pulls stop short of this much free disk, which this host's builds need more.
 FREE_FLOOR = 20 << 30
 # What the artifacts every toolchain's cache alone holds may weigh after a run.
@@ -122,6 +134,9 @@ UNREACHABLE = {502, 503, 504}
 # Outlasts a resent SYN or two, so a host with no forwarder skips a run while the
 # cache is away instead of waiting out the read timeout.
 CONNECT_TIMEOUT = 3
+# A connection idle this many seconds is reopened. The proxy drops one after 75,
+# which hashing AUDIT_BYTES (100 s) and a cold pull over others (10 min) exceed.
+IDLE = 15
 # Concurrent downloads, each over its own connection: one connection pulled a
 # cold cache at under 20 MB/s.
 DOWNLOADS = 8
@@ -164,6 +179,10 @@ class Room:
     def __init__(self, size, budget=None):
         self.size = size
         self.budget = BUDGET if budget is None else budget
+        # Too little to finish a mapping or two, so no pull starts. Judged once,
+        # or one byte pulled for a toolchain would stop every later one's pulls
+        # in each run at the budget.
+        self.closed = size < PULL_ROOM
         self.lock = threading.Lock()
 
     def take(self, size):
@@ -339,6 +358,8 @@ class Remote:
         connection = http.client.HTTPSConnection if url.scheme == 'https' else http.client.HTTPConnection
         self.connection = connection(url.hostname, url.port, timeout=60)
         self.connection._create_connection = connect
+        # When it last finished a request.
+        self.last = time.monotonic()
 
     def copy(self):
         """Another connection to the same cache."""
@@ -452,6 +473,8 @@ class Remote:
         headers['User-Agent'] = 'rind-lake-cache-sync'
         if method in ('PUT', 'POST'):
             headers['Authorization'] = f'Bearer {self.token()}'
+        if time.monotonic() - self.last > IDLE:
+            self.connection.close()
         with self.transport():
             self.connection.request(method, self.prefix + path, body=body, headers=headers)
             response = self.connection.getresponse()
@@ -468,6 +491,8 @@ class Remote:
                 # The response may be half read, which spoils the connection.
                 self.connection.close()
                 raise
+            finally:
+                self.last = time.monotonic()
 
     @contextmanager
     def transport(self):
@@ -497,11 +522,14 @@ def digest(data):
 
 
 class Toolchain:
-    """One elan toolchain's Lake cache, and this host's record of it and of
-    the cache's maps."""
+    """The Lake cache of one elan toolchain or slean version, which names its scope
+    in the shared cache, and this host's record of it and of the cache's maps."""
 
     def __init__(self, name, cache, state):
         self.name = name
+        self.slean = SLEAN.match(name) is not None
+        # The slean build IDs this host's mappings name.
+        self.builds = set()
         self.outputs = cache / 'outputs'
         self.artifacts = cache / 'artifacts'
         self.state = state / name
@@ -511,6 +539,8 @@ class Toolchain:
         self.maps = {}
         # Mappings not pushed since the cache holds other bytes for an artifact.
         self.conflicts = []
+        # Artifacts to delete unless a mapping names them (reclaim()).
+        self.unused = set()
         # Whether local.json no longer matches this host's mappings.
         self.changed = False
         self.lock = threading.Lock()
@@ -520,13 +550,19 @@ class Toolchain:
         self.min_pos = None
         self._evicted = self._remote = self._corrupt = None
 
+    def path(self, package, key, build=None):
+        """The file of a mapping, by Lake's name or slean's own."""
+        return self.outputs / package / (f'{key}.{build}.json' if build else f'{key}.json')
+
+    def remove(self, package, key, record):
+        self.path(package, key, record.get('build')).unlink(missing_ok=True)
+
     def sync(self, remote, now):
         """Pulls, prunes and pushes; returns the DiskFull that stopped pulls, if
         any, for the caller to fail on once every toolchain has pushed."""
         self.state.mkdir(parents=True, exist_ok=True)
         known_file = self.state / 'local.json'
         local = self.read_local(json.loads(known_file.read_text()) if known_file.exists() else {})
-        self.unused = set()
         # Before the cache answers, so an unreachable one leaves no host poisoned.
         self.present = self.heal(local, now)
         current = self.fetch_maps(remote)
@@ -558,7 +594,7 @@ class Toolchain:
             for key in [key for key, record in records.items()
                         if record['service'] == SERVICE and key not in current.get(package, {})
                         and self.used(record) < cutoff]:
-                (self.outputs / package / f'{key}.json').unlink(missing_ok=True)
+                self.remove(package, key, records[key])
                 self.unused.update(records.pop(key)['names'])
                 self.stats['dropped'] += 1
                 self.changed = True
@@ -567,6 +603,8 @@ class Toolchain:
             theirs = current.get(package, {})
             ours = {key: record for key, record in records.items()
                     if key not in theirs and record['service'] in (None, SERVICE) and record['names'] is not None
+                    # Under Lake's name, what stock Lean built: not slean's.
+                    and not (self.slean and record['service'] is None and not record.get('build'))
                     and cutoff <= (used := self.used(record)) and used > record.get('pushed', -1)}
             if ours:
                 self.push(remote, package, ours, self.map(package) if package in current else {})
@@ -657,7 +695,7 @@ class Toolchain:
         for package, records in local.items():
             for key in [key for key, record in records.items()
                         if record['service'] is None and corrupt.intersection(record['names'] or ())]:
-                (self.outputs / package / f'{key}.json').unlink(missing_ok=True)
+                self.remove(package, key, records[key])
                 self.unused.update(records.pop(key)['names'])
                 self.stats['dropped'] += 1
                 self.changed = True
@@ -666,9 +704,8 @@ class Toolchain:
     def pull(self, remote, current, local, evicted):
         """Writes the cache's mappings, each once its artifacts are here (above),
         but those evicted here; returns the DiskFull that stopped it, if any."""
-        # Too little room to finish a mapping or two, so none is started; a
-        # broken one is still deleted (below).
-        stopped = self.room is not None and self.room.size < PULL_ROOM
+        # A broken mapping is still deleted (below).
+        stopped = self.room is not None and self.room.closed
         work = []
         for package, digests in sorted(current.items()):
             records = local.get(package, {})
@@ -680,7 +717,7 @@ class Toolchain:
                 if record is None and (stopped or theirs in (evicted.get(package, {}).get(key),
                                                              self.corrupt.get(package, {}).get(key))):
                     continue
-                if record is None and (self.outputs / package / f'{key}.json').exists():
+                if record is None and any(self.path(package, key, build).exists() for build in (None, *self.builds)):
                     # Lake is still writing it; the next run reads it.
                     continue
                 same = record is not None and record['digest'] == theirs
@@ -754,14 +791,14 @@ class Toolchain:
                     continue
                 if fetched is None:
                     continue
-                path = self.outputs / package / f'{key}.json'
+                path = self.path(package, key)
                 records = local.get(package, {})
                 if key not in records and path.exists():
                     # Lake started writing it during the download.
                     continue
                 if not fetched:
                     if broken:
-                        path.unlink(missing_ok=True)
+                        self.remove(package, key, records[key])
                         self.unused.update(local[package].pop(key)['names'])
                         self.stats['dropped'] += 1
                         self.changed = True
@@ -778,6 +815,9 @@ class Toolchain:
                 write_output(path, self.name, package, data)
                 records = local.setdefault(package, {})
                 displaced = records.get(key)
+                if displaced and displaced.get('build'):
+                    # slean already reads the newer file instead.
+                    self.remove(package, key, displaced)
                 self.stats['replaced' if displaced else 'pulled'] += 1
                 if displaced and displaced['names']:
                     # Nothing names its artifacts now unless another mapping
@@ -854,38 +894,65 @@ class Toolchain:
 
     def read_package(self, directory, known):
         records = {}
-        with os.scandir(directory.path) as entries:
-            for entry in entries:
-                match = OUTPUT.match(entry.name)
-                if not match:
-                    continue
-                key = match.group(1)
-                try:
-                    mtime = entry.stat().st_mtime_ns
-                    record = known.get(key)
-                    if record is None or record['mtime'] != mtime or record['service'] == 'fedora':
-                        output = read_output(Path(entry.path))
-                        if output is None:
-                            continue
-                        service, data = output
-                        if service == 'fedora':
-                            path = Path(entry.path)
-                            write_output(path, self.name, directory.name, data)
-                            service, mtime = SERVICE, path.stat().st_mtime_ns
-                        try:
-                            names = artifacts(data)
-                        except ValueError as error:
-                            print(f'{self.name}/{directory.name}/{key}: not shared, {error}', file=sys.stderr)
-                            names = None
-                        record = dict(mtime=mtime, service=service, names=names, digest=digest(data))
-                        self.changed = True
-                except FileNotFoundError:
-                    # Removed since the listing.
-                    continue
-                records[key] = record
+        for key, (mtime, build, path) in self.files(directory).items():
+            try:
+                record = known.get(key)
+                if (record is None or record['mtime'] != mtime or record.get('build') != build
+                        or record['service'] == 'fedora'):
+                    output = read_output(path)
+                    if output is None:
+                        continue
+                    service, data = output
+                    if service == 'fedora':
+                        write_output(path, self.name, directory.name, data)
+                        service, mtime = SERVICE, path.stat().st_mtime_ns
+                    try:
+                        names = artifacts(data)
+                    except ValueError as error:
+                        print(f'{self.name}/{directory.name}/{key}: not shared, {error}', file=sys.stderr)
+                        names = None
+                    record = dict(mtime=mtime, service=service, names=names, digest=digest(data))
+                    if build:
+                        record['build'] = build
+                    self.changed = True
+            except FileNotFoundError:
+                # Removed since the listing.
+                continue
+            records[key] = record
         if records.keys() != known.keys():
             self.changed = True
         return records
+
+    def files(self, directory):
+        """The mappings Lake reads in a package's directory, {input hash: (mtime,
+        slean build, path)}. Of two for one input it deletes the one slean passes
+        over, as when it rebuilt what a pull gave it."""
+        pattern = SLEAN_OUTPUT if self.slean else OUTPUT
+        files = {}
+        with os.scandir(directory.path) as entries:
+            for entry in entries:
+                match = pattern.match(entry.name)
+                if not match:
+                    continue
+                key, build = match.group(1), match.group(2) if self.slean else None
+                try:
+                    found = entry.stat().st_mtime_ns, build, Path(entry.path)
+                except FileNotFoundError:
+                    # Removed since the listing.
+                    continue
+                if build:
+                    self.builds.add(build)
+                if key in files:
+                    # Lake's name wins only when strictly newer, as in slean.
+                    stale, found = sorted((files[key], found), key=lambda file: (file[0], file[1] is not None))
+                    try:
+                        output = read_output(stale[2])
+                        self.unused.update(artifacts(output[1]) if output else ())
+                    except (FileNotFoundError, ValueError):
+                        pass
+                    stale[2].unlink(missing_ok=True)
+                files[key] = found
+        return files
 
     def used(self, record, files=None):
         """When this host last built or read the mapping's outputs, or -1 if it
@@ -1047,7 +1114,7 @@ class Toolchain:
         stored = set(mapped)
         lines, sent, fresh, known = [], [], set(), set()
         for key, record in sorted(records.items()):
-            output = read_output(self.outputs / package / f'{key}.json')
+            output = read_output(self.path(package, key, record.get('build')))
             if output is None or digest(output[1]) != record['digest']:
                 # Rewritten since it was read; the next run pushes it.
                 continue
@@ -1096,7 +1163,7 @@ class Toolchain:
             print(f'{self.name}/{package}/{key}: {name} is corrupt; deleted with the mapping', file=sys.stderr)
             (self.artifacts / name).unlink(missing_ok=True)
             self.present.discard(name)
-            (self.outputs / package / f'{key}.json').unlink(missing_ok=True)
+            self.remove(package, key, records[key])
             self.unused.update(record['names'])
             self.stats['corrupt'] += 1
             self.changed = True
@@ -1271,7 +1338,7 @@ def trim(toolchains, budget, room, now):
     orphans = {}
     for _, _, _, package, key, toolchain, record in victims:
         del toolchain.local[package][key]
-        (toolchain.outputs / package / f'{key}.json').unlink(missing_ok=True)
+        toolchain.remove(package, key, record)
         # The shared copy, which a build here may have made too, is not pulled
         # back while it is unchanged.
         theirs = toolchain.remote_digests().get(package, {}).get(key)
@@ -1366,6 +1433,70 @@ def run(caches, state, remote, now, budget=None):
     return failures
 
 
+def slean_caches(installed, state, now):
+    """The slean versions' caches beside the installed toolchains', {name: path},
+    once those no build used for SLEAN_DAYS are gone, with this host's record of
+    them. A build sets its cache's modification time, which `used` keeps for
+    prepare_slean()."""
+    found = {}
+    for parent in sorted({(directory / 'lake' / 'cache').resolve().parent for directory in installed}):
+        for path in sorted(parent.glob('vjeux--slean---*')):
+            if not SLEAN.match(path.name) or path.is_symlink() or not path.is_dir():
+                continue
+            if path.name in found:
+                raise SystemExit(f'lake-cache-sync: {found[path.name]} and {path} are both the cache of one slean version')
+            try:
+                used = path.stat().st_mtime_ns
+                if used < now - SLEAN_DAYS * 86400 * 10**9:
+                    shutil.rmtree(path)
+                    print(f'{path.name}: deleted, unused for {SLEAN_DAYS} days')
+                    continue
+            except FileNotFoundError:
+                # admin/lean_cache.py is deleting it.
+                continue
+            found[path.name] = path
+            stamp = state / path.name / 'used'
+            if not stamp.exists() or stamp.stat().st_mtime_ns != used:
+                stamp.parent.mkdir(exist_ok=True)
+                stamp.touch()
+                os.utime(stamp, ns=(used, used))
+    for record in state.glob('vjeux--slean---*'):
+        if SLEAN.match(record.name) and record.name not in found:
+            shutil.rmtree(record)
+    return found
+
+
+def discard(path, name):
+    """Moves a cache no build uses to LAKE_CACHE_TRASH_DIR, or deletes it."""
+    trash = os.environ.get('LAKE_CACHE_TRASH_DIR')
+    if trash:
+        Path(trash).mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(Path(trash) / name))
+    else:
+        shutil.rmtree(path)
+
+
+def prepare_slean(installed, scratch, state):
+    """At boot, once prepare_cache() has linked the toolchains: discard the slean
+    caches left beside the old directories, where no build looks now, and restore
+    those a lost scratch disk held, so the next sync refills them before a
+    build. Each keeps the time a build last used it."""
+    for directory in installed:
+        parent = directory / 'lake'
+        if directory.is_symlink() or parent.is_symlink() or not (parent / 'cache').is_symlink():
+            continue
+        for path in sorted(parent.glob('vjeux--slean---*')):
+            if SLEAN.match(path.name) and not path.is_symlink():
+                discard(path, path.name)
+    for stamp in sorted(state.glob('vjeux--slean---*/used')):
+        cache = scratch / stamp.parent.name
+        if SLEAN.match(cache.name) and not cache.exists():
+            for name in ('artifacts', 'outputs'):
+                (cache / name).mkdir(parents=True)
+            used = stamp.stat().st_mtime_ns
+            os.utime(cache, ns=(used, used))
+
+
 def prepare_cache(directory, scratch, *, boot):
     """Link installed Lake caches before sessions start and new ones before first use."""
     cache = directory / 'lake' / 'cache'
@@ -1384,13 +1515,7 @@ def prepare_cache(directory, scratch, *, boot):
         # remove a directory under an active build; migrate it next boot.
         if not boot:
             return
-        trash = os.environ.get('LAKE_CACHE_TRASH_DIR') if boot else None
-        if trash:
-            trash_path = Path(trash)
-            trash_path.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(cache), str(trash_path / directory.name))
-        else:
-            shutil.rmtree(cache)
+        discard(cache, directory.name)
     cache.symlink_to(target, target_is_directory=True)
 
 
@@ -1401,20 +1526,21 @@ def main():
     toolchains = Path(os.environ.get('ELAN_HOME') or home / '.elan') / 'toolchains'
     installed = [directory for directory in (sorted(toolchains.iterdir()) if toolchains.is_dir() else [])
                  if (directory / 'bin' / 'lake').exists() and NAME.match(directory.name)]
+    state = Path(os.environ.get('XDG_STATE_HOME') or home / '.local' / 'state') / 'lake-cache-sync'
     boot = sys.argv[1:] == ['--prepare-scratch']
     if boot or 'LAKE_CACHE_SCRATCH_DIR' in os.environ:
         scratch = Path(os.environ['LAKE_CACHE_SCRATCH_DIR'])
         for directory in installed:
             prepare_cache(directory, scratch, boot=boot)
         if boot:
+            prepare_slean(installed, scratch, state)
             return 0
     if os.environ.get('LAKE_CACHE_DIR') is not None:
-        raise SystemExit('lake-cache-sync: LAKE_CACHE_DIR is set, and only the per-toolchain caches elan sets up are synced')
+        raise SystemExit('lake-cache-sync: LAKE_CACHE_DIR is set, and only the caches elan sets up and the slean ones beside them are synced')
     budget = budget_bytes()
     base = endpoint(Path(os.environ.get('LAKE_CONFIG') or home / '.lake' / 'config.toml'))
     config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') / 'artifact-cache'
     pinned_host = r2_host(config)
-    state = Path(os.environ.get('XDG_STATE_HOME') or home / '.local' / 'state') / 'lake-cache-sync'
     state.mkdir(parents=True, exist_ok=True)
     with open(state / 'lock', 'a') as lock:
         # A manual run waits for the timer's.
@@ -1423,6 +1549,7 @@ def main():
         now = time.time_ns()
         caches = [Toolchain(directory.name, directory / 'lake' / 'cache', state)
                   for directory in installed]
+        caches += [Toolchain(name, cache, state) for name, cache in slean_caches(installed, state, now).items()]
         try:
             failures = run(caches, state, remote, now, budget=budget)
         finally:

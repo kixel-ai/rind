@@ -35,5 +35,4 @@ Implementation steps:
 
 ## Related
 
-- [Promote vartime and prove-bytes to PR/queue gates and tighten --routine](/quest/m0/ci-speed/gate-vartime-and-prove-bytes-on-pr.md) - shares `prove-bytes` upstream-cache handling on queue runners
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - complementary repository and tooling diet

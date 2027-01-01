@@ -17,3 +17,4 @@ def rind.x86_64.kraken.Block.Timed (code : List kraken.Line) (Pre : Rind.X86_64.
 
 instance : rind.abi.CallModel @rind.x86_64.kraken.Call.mk @rind.x86_64.kraken.Timed 0 := ⟨⟩
 instance : rind.abi.CallModel @rind.x86_64.kraken.Block.mk @rind.x86_64.kraken.Block.Timed 0 := ⟨⟩
+instance : rind.abi.CallModel @rind.x86_64.kraken.MemoryBlock.mk @rind.x86_64.kraken.Block.Timed 0 := ⟨⟩
