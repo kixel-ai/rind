@@ -34,10 +34,13 @@ simulator are untested.
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
   [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
-  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
-  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
-  runs without DIT wherever the OS doesn't report it: Rust's detection finds
-  it only on Linux, Android, and Apple's platforms, not on Windows or the
+  Linux and Android run an `sb` speculation barrier after setting DIT when
+  `MIDR_EL1` identifies Apple (`0x61`) or cannot identify a non-Apple core
+  (`0x00` or no `HWCAP_CPUID`), with `dsb nsh; isb sy` where `sb` is unavailable.
+  Identified non-Apple cores skip the barrier. Apple's platforms use the same
+  barrier policy based on the target vendor. It runs without DIT wherever the
+  OS doesn't report it. Rust's detection finds it only on Linux, Android, and
+  Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
   runners does.
 - `x86_64` runs on every x86_64 CPU. It needs a target that enables SSE2,
@@ -108,9 +111,11 @@ simulator are untested.
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
   rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
-  does so over a branch's diff. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
-  for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
-  for a ring caller; the WASI target uses its system random source. There the
+  does so over a branch's diff. `wasm32-unknown-unknown` takes JavaScript randomness from
+  rind's `wasm_js` feature, which turns on `getrandom/wasm_js`, as rind-ring's `wasm32_unknown_unknown_js` does
+  for a ring caller. A caller of another adapter turns it on with a direct
+  `rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`,
+  of the rind version the adapter depends on; the WASI target uses its system random source. There the
   adapters' upstreams need what they need with any backend, which
   [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
   (`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
@@ -155,8 +160,13 @@ simulator are untested.
 
 ## Bare-metal and `no_std` targets
 
-rind is `no_std` with `alloc`, so a target without `std` builds it, given a
-global allocator. CI builds it for `x86_64-unknown-none`,
+rind is `no_std`, so a target without `std` builds it. Its `alloc` feature,
+on by default, needs a global allocator, for RSA, ML-DSA, the KEMs, HPKE,
+`rind::KeyPair`, and owned PKCS#8 and SPKI encodings. With
+`default-features = false`, rind needs none for its AEADs, ciphers, key
+wrapping, hashes, MACs, and KDFs, or for X25519, ECDH, ECDSA, and Ed25519,
+which still load PKCS#8 and SPKI keys; nor does rind-ring without its own
+`alloc`, as ring does not. CI builds it for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
 Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs only
 `thumbv6m`'s, under qemu-arm for the check below. Where the target has

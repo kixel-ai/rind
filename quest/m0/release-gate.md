@@ -28,12 +28,12 @@ Decided 2026-12-04 (maintainer, recorded in the [shared contract](https://github
 - ✅ Push every bump, breaking ones included, directly to `stable` through the release App's bypass. The manual promotion merge already chose it.
 - ✅ The Promotion PR previews each crate's next version with breaking bumps marked.
 
-The same day the maintainer [retired](https://github.com/kixel-ai/quest/blob/main/quest/README.md) `quest check --release` ([kixel-ai/quest#1391](https://github.com/kixel-ai/quest/issues/1391)), so an open `m0` quest never holds a release.
+The same day the maintainer [retired](https://github.com/kixel-ai/quest/blob/main/quest/README.md) `quest check --release` ([kixel-ai/quest#1391](https://github.com/kixel-ai/quest/issues/1391)), so milestones themselves gate no release (an unrelated open `m0` quest never holds one); a release still waits on the explicit blockers its release quest lists under `## Required` (for `0.6.0`, [unwedge-rind-0-6-0-release](/quest/m0/unwedge-rind-0-6-0-release.md)'s `## Required`, including [bench-report-refresh](/quest/m0/bench-report-refresh.md)).
 
 Still standing (maintainer, 2026-11-09, 2026-11-29 and 2026-12-02):
 
 - ✅ Releases gate on CI alone, and a pass means every job passed, with no tolerated failures.
-- ✅ A release raising `rind`'s minor version needs the benchmark refresh `CONTRIBUTING.md` describes.
+- ✅ A release raising `rind`'s minor version needs the benchmark refresh `docs/releases.md` describes.
 - ✅ Weekly suites are signal-only.
 
 The plan:
@@ -41,7 +41,7 @@ The plan:
 - **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls each of [`nightly.yml`](/.github/workflows/nightly.yml)'s gating suite workflows directly (`build.yml`, `check.yml`, `lints.yml`, `prove.yml`, `regenerate.yml`, `sanitizers.yml` — not through `nightly.yml`), passing each its `ref` and `runner` inputs plus `tier: full` (their `workflow_call` default) on `build.yml` and `sanitizers.yml` so release checks run every leg, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
 - **Extra checks by candidate**:
   - A promotion fails when its preview names another `stable` tip or latest release.
-  - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m5/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.
+  - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m0/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.
   - It fails while a crate it would publish has no version on crates.io, since trusted publishing cannot create one.
   - A backport fails `cargo-semver-checks` on any breaking change.
 - **Landing**: Quest's queue already lands both sync PRs as two-parent merges ([kixel-ai/quest#2343](https://github.com/kixel-ai/quest/pull/2343)), so this needs no landing route of its own. The new watcher treats `release-gate` as [candidate-only](https://github.com/kixel-ai/quest/blob/main/docs/merge-queue.md#the-watchers-own-queue).
@@ -52,9 +52,9 @@ The plan:
   4. Pushes only that commit. A push rejected because `stable` moved publishes nothing, and the next run retries.
   5. Runs `release-plz release`, without `release_always = false`, copying any migration notes from the Promotion PR into the release notes.
 - **Provenance**: keep `sh/cargo-publish.sh`'s verified archives, the attestation steps, the failure on a missing attestation, and `crate-attest.yml`, which must accept commits on `stable`. Move `sh/release-check.sh --check`'s attestation fixtures into their own check before deleting that script.
-- **First versions** published by hand: `CONTRIBUTING.md` requires a passing `release-checks.yml` dispatch for the exact source commit on `main`, before the promotion that carries the crate.
-- **Back-sync**: on every push to `stable`, bump pushes included, open or update the PR when merging `stable` changes `main`'s tree or conflicts, else close a stale one. Repair it by the [2026-12-13 decision](https://github.com/kixel-ai/quest/pull/1978#issuecomment-7677219460). Apply the [signed foundations](/CONTRIBUTING.md#signed-foundations) rule to back-syncs that change signatures or extend `AWAITING_HUMAN_REVIEW`.
-- **Cutover**: close any open release PR from `main`, and rewrite the release section of `CONTRIBUTING.md`, moving the maintainer's version review from the release PR to the Promotion PR's preview.
+- **First versions** published by hand: `docs/releases.md` requires a passing `release-checks.yml` dispatch for the exact source commit on `main`, before the promotion that carries the crate.
+- **Back-sync**: on every push to `stable`, bump pushes included, open or update the PR when merging `stable` changes `main`'s tree or conflicts, else close a stale one. Repair it by the [2026-12-13 decision](https://github.com/kixel-ai/quest/pull/1978#issuecomment-7677219460).
+- **Cutover**: close any open release PR from `main`, and rewrite the release guide in `docs/releases.md`, moving the maintainer's version review from the release PR to the Promotion PR's preview.
 
 Tests: the publish does nothing when `stable` has nothing new or its push is rejected, resumes its own unpublished bump after `stable` moved, publishes a hand-set version only from a gated tip, and refuses a bump with any other change, an unproven parent, or an adapter that fails to package against its core crate's new version; a promotion with a stale preview, a benchmark refresh still due, or a crate new to crates.io fails; a failed attestation still fails the job. The live promotion, publish, backport and back-sync belong to Quest's pilot, which needs this landed first.
 

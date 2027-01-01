@@ -8,7 +8,7 @@ Make `README.md`'s first screen and proof/benchmark claims immediately credible 
 - Fix the six proof summary bullets (`Correctness`, `Constant time`, `Memory safety`, `No panics`, `Input validation`, `Zeroing`) so they link to real overview/coverage/trust-base anchors rather than unaudited `?` files or bare `PanicFree.lean`.
 - Replace or delete the drifted hand-written AES-GCM bullets (`README.md:70-77`) with a concise pointer to the generated table and `docs/benchmarks.md` plus a one-line ThinLTO + Apple Silicon `Dit::hold()` methodology note, and update `site/src/lib/landing.ts` / `site/src/lib/readme.test.ts` so `rind.kixel.me` parses the revised `README.md` cleanly.
 
-Non-goals: adding 5 new auto-generated marker blocks or conditional BoringSSL/build-cost generators to `admin/bench-report` (trimmed in W8-P7 — keep only the existing generated README table and avoid new generator churn), running hardware benchmarks ([bench-report-refresh](/quest/m5/bench-report-refresh.md)), or creating marketing/social-media launch copy. Never name LLM-generated proof projects in `README.md` or `site/`.
+Non-goals: adding 5 new auto-generated marker blocks or conditional BoringSSL/build-cost generators to `admin/bench-report` (trimmed in W8-P7 — keep only the existing generated README table and avoid new generator churn), running hardware benchmarks ([bench-report-refresh](/quest/m0/bench-report-refresh.md)), or creating marketing/social-media launch copy. Never name LLM-generated proof projects in `README.md` or `site/`.
 
 ## Plan
 
@@ -27,4 +27,4 @@ Implementation steps:
 
 ## Related
 
-- [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - refreshes `benchmarks/data/*.json` and the existing generated README table
+- [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - refreshes `benchmarks/data/*.json` and the existing generated README table

@@ -7,9 +7,9 @@ public import RindIsa.X86_64.Vpaes
 /-!
 # The AES-NI counter mode of `aes_ctr.rs`
 
-`prog n` is `xor_ctr3`, `xor_ctr5` and `xor_ctr8` for `n` 3, 5 and 8. The `n` blocks of
-data are at RDI, the RCX round keys at RSI, and the counter block in RAX and
-RDX, its first eight bytes in RAX. Block `i` of the keystream is in XMM`i`.
+`prog n` is `xor_ctr3`, `xor_ctr5` and `xor_ctr8_asm` for `n` 3, 5 and 8. The `n` blocks of
+data are at RDI, the RCX round keys at RSI, and the counter block in R8 and
+RDX, its first eight bytes in R8. Block `i` of the keystream is in XMM`i`.
 
 XMM9 reverses the bytes of each half of a register, which puts the counter's
 last four bytes in a doubleword that `paddd` adds XMM10's one to. XMM8 holds
@@ -30,10 +30,10 @@ def lane : Nat → XReg
 block, in XMM0 as it is and in XMM8 with its halves reversed. -/
 def enter : List Instr :=
   [alu .sub .rcx (.imm 2),
-   .vg (.movImm64 .r8 0x0001020304050607), .vg (.xop (.movq .xmm9 .r8)),
-   .vg (.movImm64 .r8 0x08090a0b0c0d0e0f), .vg (.xop (.movq .xmm8 .r8)), x .punpcklqdq .xmm9 .xmm8,
-   .vg (.mov32 .r8 (.imm 1)), .vg (.xop (.movq .xmm8 .r8)), x .pxor .xmm10 .xmm10, x .punpcklqdq .xmm10 .xmm8,
-   .vg (.xop (.movq .xmm0 .rax)), .vg (.xop (.movq .xmm8 .rdx)), x .punpcklqdq .xmm0 .xmm8,
+   .vg (.movImm64 .rax 0x0001020304050607), .vg (.xop (.movq .xmm9 .rax)),
+   .vg (.movImm64 .rax 0x08090a0b0c0d0e0f), .vg (.xop (.movq .xmm8 .rax)), x .punpcklqdq .xmm9 .xmm8,
+   .vg (.mov32 .rax (.imm 1)), .vg (.xop (.movq .xmm8 .rax)), x .pxor .xmm10 .xmm10, x .punpcklqdq .xmm10 .xmm8,
+   .vg (.xop (.movq .xmm0 .r8)), .vg (.xop (.movq .xmm8 .rdx)), x .punpcklqdq .xmm0 .xmm8,
    x .movdqa .xmm8 .xmm0, x .pshufb .xmm8 .xmm9]
 
 /-- Counter blocks 1 to `n`. -/

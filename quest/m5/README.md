@@ -2,8 +2,11 @@
 
 ## Goal
 
-Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)),
-weekly Azure benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)), and the [pre-0.6.0 benchmark refresh](/quest/m5/bench-report-refresh.md).
+Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)) and
+weekly Azure benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)).
+The [pre-0.6.0 benchmark refresh](/quest/m0/bench-report-refresh.md) is promoted
+to `m0` as a `0.6.0` release blocker and rolls back here for `0.7.0` in the PR
+that lands the `0.6.0` refresh.
 
 ## Plan
 

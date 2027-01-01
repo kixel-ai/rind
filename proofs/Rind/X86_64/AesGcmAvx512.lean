@@ -120,13 +120,6 @@ theorem counter512_new (j0 : Quad32) (y0 : Std.Array U8 16#usize)
 /-- `AESENC`'s round, as both widths run it on a lane. -/
 def encRound (c k : BitVec 128) : BitVec 128 := mixColumns (subBytes (shiftRows c)) ^^^ k
 
-theorem foldlM_aesenc : ∀ (rks : List (BitVec 128)) (c : BitVec 128),
-    rks.foldlM core.core_arch.x86.aes._mm_aesenc_si128 c = ok (rks.foldl encRound c)
-  | [], _ => rfl
-  | k :: rks, c => by
-    simp only [List.foldlM_cons, core.core_arch.x86.aes._mm_aesenc_si128, foldlM_aesenc rks, bind_tc_ok,
-      List.foldl_cons, encRound]
-
 theorem foldlM_aesenc512 : ∀ (rks : List (BitVec 128)) (f : Nat → BitVec 128),
     (rks.map fun k => ofLanes128 fun _ => k).foldlM core.core_arch.x86.vaes._mm512_aesenc_epi128 (ofLanes128 f) =
       ok (ofLanes128 fun j => rks.foldl encRound (f j))
@@ -154,10 +147,24 @@ theorem aesEncrypt_rounds (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : Li
     (h : HwKeyIs alg kw hk) (c : BitVec 128) :
     aesEncrypt alg kw c =
       subBytes (shiftRows (hk.splitKeys.2.1.foldl encRound (c ^^^ hk.splitKeys.1))) ^^^ hk.splitKeys.2.2 := by
-  have := encrypt_eq hk alg kw h c
-  simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128, bind_ok, foldlM_aesenc,
-    core.core_arch.x86.aes._mm_aesenclast_si128, Result.ok.injEq] at this
-  exact this.symm
+  have split (l : List Quad32) (hl : l.length = nr alg + 1) : evalCipher alg c l =
+      subBytes (shiftRows (((l.drop 1).take (nr alg - 1)).foldl encRound (c ^^^ l[0]!))) ^^^ l[nr alg]! := by
+    have round : evalRound = encRound := by funext s k; rw [evalRound, encRound, subBytes_shiftRows]
+    simp only [evalCipher]
+    rw [evalRounds_foldl _ _ (by omega), round, subBytes_shiftRows]
+  cases hk with
+  | Aes128 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
+  | Aes192 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
+  | Aes256 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
 
 theorem rounds512_eq (f : Nat → BitVec 128) (rf : BitVec 128) (rks : List (BitVec 128)) :
     low.x86_64.aes_gcm.rounds512 (ofLanes128 f) (ofLanes128 fun _ => rf) (rks.map fun k => ofLanes128 fun _ => k) =

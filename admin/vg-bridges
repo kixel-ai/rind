@@ -2167,35 +2167,101 @@ end rind.x86_64
 """
 
 
-def ctr(rows):
+def aes_ctr(rows):
+    """AES-CTR on x86_64. The wrapper lends the first 240 bytes of the key's
+    record and a copy of the counter block, whose last value it drops."""
+    name, sig = "vg_aes_ctr_vaes", "VG.Spec.Ctr.aesSig"
+    row = rows["x86_64", name]
+    require(row["sig"] == sig, f"wrong contract for {name}")
+    binders = """(k : low.x86_64.aes.HwKey) (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize))"""
+    bound = "(hb : 16 * blocks.length < 2 ^ 63)"
+    args = "k token ctr blocks"
+    linkage = f"""
+def {name}_code : VG.Prog VG.X86_64.isa :=
+  VG.Impl.AesCtr.X86_64.Fn.ctr .avx .vaes
+""" + described(
+        name, name, f"{binders} {bound}", "(Slice (Std.Array U8 16#usize))", f"low.x86_64.aes_ctr.vg_ctr128 {args}",
+        "Std.Array U8 16#usize × Slice (Std.Array U8 16#usize) × Vector (BitVec 8) 2176",
+        """(.rdi, .ref ((hwKeyBytes k).take 240)), (.rsi, .imm (BitVec.ofNat 64 (vgCtrRounds k))),
+        (.rdx, .refMut (bytes ctr)), (.rcx, .refMut (bytes blocks)), (.r8, .imm (BitVec.ofNat 64 blocks.length)),
+        (.r9, .out 2176)""", "fixed_slice_fixed_onto blocks", "fun out _ => out.2.1", stack=8)
+    constructors = [f"""  | {name} {binders} {bound} :
+      VgAesCtrLinked ({name}_call {args} hb)"""]
+    words = "(s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) (s.gpr .r8) (s.gpr .r9)"
     text = f"""module
 {HEADER}
-public import Rind.X86_64.AesOps.Funs
+public import Rind.X86_64.Generated.VgAesCtrLinked
+public import Rind.X86_64.VgCall
 public import VerifiedGarbage.Spec.Ctr.Contract
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64
-
 """
-    text += common(rows, "x86_64", ["vg_aes_ctr_vaes"], "vg_aes_ctr_vaes", True)
-    return text + """
-axiom vg_aes_ctr_vaes_ffi (k : low.x86_64.aes.HwKey)
-    (token : low.x86_64.cpu.HaveVaesForAes) (ctr : Std.Array U8 16#usize)
-    (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 64)
-    (pre : ∀ p (r : BitVec 64) c d n s m, r.toNat = vgCtrRounds k → vg_aes_ctr_vaes_pre p r c d n s m) :
-    low.x86_64.aes_ctr.vgRun (vgSchedule k) (vgCtrRounds k) token ctr blocks ⦃ result =>
+    text += common(rows, "x86_64", [name], name, True)
+    text += f"""
+example : {name}_pre = fun _ r _ _ _ _ _ => r.toNat = 10 ∨ r.toNat = 12 ∨ r.toNat = 14 := rfl
+{runs(name, 8, "(leakage.aesContract VG.X86_64.abi 8).pre", f"""fun s u =>
+      {name}_post {words} s.mem u.mem 0""")}
+/-- Memory that holds a run of blocks holds each. -/
+private theorem blocks_at {{m : VG.Mem}} {{p : VG.Addr}} {{xs : List (Std.Array U8 16#usize)}}
+    (h : memoryBytes m p (16 * xs.length) = xs.flatMap abi.bytes) :
+    VG.Spec.Cbc.blocksAt m p xs.length = xs.map fun b => b.val.map (·.bv) := by
+  refine List.ext_getElem (by simp [VG.Spec.Cbc.blocksAt]) fun i _ hi => ?_
+  have hi : i < xs.length := by simpa using hi
+  have held : memoryBytes m (p + BitVec.ofNat 64 (16 * i)) 16 = abi.bytes xs[i]! :=
+    abi.part_held (k := 16) (fun _ => by simp) h hi
+  simp only [VG.Spec.Cbc.blocksAt, List.getElem_map, List.getElem_range]
+  rw [getElem!_pos xs i hi] at held
+  exact held.trans (abi.flatMap_u8 _)
+
+theorem {name}_ffi (run : {name}_exec) {binders}
+    {bound} (call : abi.Sound ({name}_call {args} hb)) :
+    low.x86_64.aes_ctr.vg_ctr128 {args} ⦃ result =>
       ∃ (p c d s : VG.Addr) (m m' : VG.Mem) (r n : BitVec 64),
         r.toNat = vgCtrRounds k ∧ n.toNat = blocks.length ∧
-        VG.Spec.Aes.bytesAt m p (16 * (r.toNat + 1)) =
-          (vgSchedule k).flatMap (fun q => (List.range 16).map fun i => q.extractLsb' (8 * i) 8) ∧
+        VG.Spec.Aes.bytesAt m p 240 = (hwKeyBytes k).take 240 ∧
         VG.Spec.Aes.bytesAt m c 16 = ctr.val.map (·.bv) ∧
         VG.Spec.Cbc.blocksAt m d n.toNat = (blocks.val.map fun b => b.val.map (·.bv)) ∧
         VG.Spec.Cbc.blocksAt m' d n.toNat = (result.val.map fun b => b.val.map (·.bv)) ∧
-        vg_aes_ctr_vaes_post p r c d n s m m' 0 ⦄
+        {name}_post p r c d n s m m' 0 ⦄ := by
+  have rounds : vgCtrRounds k = 10 ∨ vgCtrRounds k = 12 ∨ vgCtrRounds k = 14 := by cases k <;> simp [vgCtrRounds]
+  have few : vgCtrRounds k < 2 ^ 64 := by omega
+  refine WP.spec_mono (sysv.CallDesc.vg_spec call run fun s e => ?_) ?_
+  · refine e.inputs .same rfl rfl rfl rfl rfl ?_ ?_
+    · change [((⟨s.gpr .rdi, 240 * 1⟩ : VG.Region), false), (⟨s.gpr .rdx, 16 * 1⟩, true),
+        (⟨s.gpr .rcx, (s.gpr .r8).toNat * 16⟩, true), (⟨s.gpr .r9, 272 * 8⟩, true)] =
+        [(⟨s.gpr .rdi, _⟩, false), (⟨s.gpr .rdx, _⟩, true), (⟨s.gpr .rcx, _⟩, true), (⟨s.gpr .r9, _⟩, true)]
+      simpa [Nat.mul_comm] using e.size ({member(4)}) (by omega)
+    · change (s.gpr .rsi).toNat = 10 ∨ (s.gpr .rsi).toNat = 12 ∨ (s.gpr .rsi).toNat = 14
+      rwa [e.size ({member(1)}) few]
+  rintro _ ⟨s, u, out, e, post, ret, rfl⟩
+  have hr := e.size ({member(1)}) few
+  have hn := e.size ({member(4)}) (by omega)
+  have hk := e.shares ({member(0)})
+  have hc := e.lends ({member(2)})
+  have hd := e.lends ({member(3)})
+  obtain ⟨-, ret⟩ := abi.contents_pair ret (.inl (by simp))
+  obtain ⟨ho, -⟩ := abi.contents_pair ret (.inr (by simp))
+  have len : out.2.1.val.length = blocks.val.length := by
+    simpa [abi.memoryBytes_length] using congrArg List.length ho
+  rw [show ((hwKeyBytes k).take 240).length = 240 by simp] at hk
+  rw [abi.slice_length] at hd ho
+  rw [abi.bytes_length] at hc
+  refine ⟨s.gpr .rdi, s.gpr .rdx, s.gpr .rcx, s.gpr .r9, s.mem, u.mem, s.gpr .rsi, s.gpr .r8, hr, hn, hk,
+    hc.trans (abi.flatMap_u8 _), ?_, ?_, post⟩
+  · rw [hn]
+    exact blocks_at hd
+  · rw [hn, show blocks.length = _ from len.symm]
+    refine blocks_at ?_
+    rw [len]
+    exact ho.symm
 
 end rind.x86_64
 """
+    audit = x86_audit_module("VgAesCtr", ["VgAudit.Artifacts.AesCtr.X86_64"], [(name, row["source"])])
+    return text, audit, linkage, constructors
 
 
 # The x86_64 RSA calls: VG symbol, the function of `rsa_ifma.rs` that jumps to it
@@ -2705,7 +2771,28 @@ def check_arguments(model, arch, rust, calls):
                  f"{sym}(ptr::from_mut(inner).cast(), ptr::from_mut(outer).cast(), key.as_ptr(), key.len());}}}}")
         once("type State = [[u64; 8]; 3];")
     elif model == "VgAesCtr":
-        once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
+        # The call names the key's record and rounds through two helpers of like
+        # arms, so pin each one's whole signature and body.
+        once("""pub(crate) fn vg_schedule(&self) -> (*const [u8; 240], usize) {
+            let rounds = match self { Self::Aes128(_) => 10, Self::Aes192(_) => 12, Self::Aes256(_) => 14, };
+            (self.as_aes_key().cast(), rounds)
+        }""")
+        once("""pub(crate) fn as_aes_key(&self) -> *const u8 {
+            match self {
+                Self::Aes128(a128) => (a128 as *const AesKey128).cast(),
+                Self::Aes192(a192) => (a192 as *const AesKey192).cast(),
+                Self::Aes256(a256) => (a256 as *const AesKey256).cast(),
+            }
+        }""")
+        once("""fn vg_ctr128(key: &HwKey, _: HaveVaesForAes, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
+            let (schedule, rounds) = key.vg_schedule();
+            let mut scratch = Scratch::<272>::new();
+            unsafe {
+                asm_call!(unsafe extern "sysv64" vg_aes_ctr_vaes(
+                    schedule, rounds, &mut ctr, run.as_mut_ptr(), run.len(), scratch.as_mut_ptr(),
+                ))
+            }
+        }""")
     elif model == "VgRsa" and not x86:
         once("const MAX_WORDS: usize = 128;")
         once("""
@@ -2850,8 +2937,6 @@ if __name__ == "__main__":
         if arch == "aarch64":
             (out / "VgCurvePrograms.lean").write_text(curve_programs())
             audits.append(("VgCurveAudit", curve_audit()))
-        else:
-            (out / "VgAesCtr.lean").write_text(ctr(rows))
         for family, spec in descriptors(arch).items():
             bridge, audit, layout, constructors = spec["build"](SimpleNamespace(**globals()), rows, arch)
             (out / f"{family}.lean").write_text(bridge)

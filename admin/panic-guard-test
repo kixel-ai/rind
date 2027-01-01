@@ -1,0 +1,598 @@
+#!/usr/bin/env python3
+"""Self-tests of admin/panic-guard on small Rust, translations and reports of
+the kind admin/panic-guard.lean prints. `admin/prove lean` tests that file's own
+reading of compiled theorems on admin/panic-guard-fixture.lean."""
+
+from __future__ import annotations
+
+import itertools
+import json
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env
+
+git_env.clear()
+
+g = runpy.run_path(__file__.removesuffix("-test"))
+GuardError, Site, Entry, Theorem, Manifest = (g[name] for name in ("GuardError", "Site", "Entry", "Theorem", "Manifest"))
+INDEX, ARITHMETIC = "clippy::indexing_slicing", "clippy::arithmetic_side_effects"
+
+
+def parse(source, file="rind/src/mid/a.rs"):
+    return g["parse"](source, file)
+
+
+def expect(reason, lints=INDEX):
+    return f'#[expect({lints}, reason = "{reason}")]'
+
+
+class Rust(unittest.TestCase):
+    def one(self, source):
+        found = parse(source)
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def test_multiline_multi_lint_and_nested_reason(self):
+        site, line = self.one('''/* #[expect(clippy::indexing_slicing, reason = "ignored text")] */
+fn parse() {
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        dead_code,
+        reason = "the comma, bracket ] stay in evidence"
+    )]
+    let _ = [1usize][0];
+}
+''')
+        self.assertEqual(site.lints, (ARITHMETIC, INDEX))
+        self.assertEqual(site.reason, '"the comma, bracket ] stay in evidence"')
+        self.assertEqual((site.item, line), ("fn parse", 9))
+
+    def test_raw_identifiers_are_the_names_they_escape(self):
+        for attribute in ('r#expect(clippy::indexing_slicing, r#reason = "x")', 'r#cfg_attr(all(), expect(clippy::r#indexing_slicing, reason = "x"))'):
+            self.assertEqual(self.one(f"#[{attribute}] fn r#a() {{}}")[0], replace(SITE, reason='"x"'))
+
+    def test_a_const_argument_is_not_the_body(self):
+        body = f"{{ {expect('x')} let _ = 1; }}"
+        for signature in ("fn a() -> &B<{ 1 + 2 }>", "fn a(f: fn() -> u8) -> B<C<{ N }>, 4>", "fn a<F: Fn(u8) -> u8>() -> B<{ N }>", "fn a() where T: Copy,",
+                          "fn a<const N: usize>(x: [u8; { N }]) -> B<{ N }>"):
+            self.assertEqual(self.one(f"{signature} {body}")[0].item, "fn a", signature)
+        self.assertEqual(self.one(f"fn a() -> B<{{ N }}> {{ fn b() -> B<{{ N }}> {{ 0 }} {expect('x')} let _ = 1; }}")[0].item, "fn a")
+
+    def test_strings_and_comments_hold_no_attributes(self):
+        for source in ('// #[expect(clippy::indexing_slicing, reason = "x")]\n', '/* /* */ #[expect(clippy::indexing_slicing)] */',
+                       'const A: &str = "#[expect(clippy::indexing_slicing)]";', 'const A: &str = r##"#[expect(clippy::indexing_slicing)]"#"##;',
+                       '#[doc = "#[expect(clippy::indexing_slicing)]"] fn a() {}', '#[expect(dead_code)] fn a() {}'):
+            self.assertEqual(parse(source), [], source)
+
+    def test_raw_reasons(self):
+        for literal in ('r#"a ) and , are evidence"#', 'r###"a ] ) ,"## "###'):
+            self.assertEqual(self.one(f"fn a() {{ #[expect({INDEX}, reason = {literal})] let _ = 1; }}")[0].reason, literal)
+
+    def test_quotes_that_are_not_strings(self):
+        site, _ = self.one(f"fn a<'a>(x: &'a u8) {{ let _ = ('\"', '\\'', b'\"', '\\u{{1F600}}'); {expect('x')} let _ = 1; }}")
+        self.assertEqual(site.item, "fn a")
+
+    def test_every_spelling_clippy_accepts(self):
+        for source in ('#[cfg_attr(not(test), expect(clippy::indexing_slicing, reason = "x"))] fn a() {}',
+                       '#[cfg_attr(all(a, b), inline, cfg_attr(c, expect(clippy::indexing_slicing, reason = "x")))] fn a() {}',
+                       '# /* why */ [ expect ( /* the , lint */ clippy :: indexing_slicing , reason = "x" , ) ] fn a() {}',
+                       '#\n[\nexpect(\nclippy::\nindexing_slicing,\nreason\n=\n"x")] fn a() {}'):
+            site, _ = self.one(source)
+            self.assertEqual((site.item, site.lints, site.reason), ("fn a", (INDEX,), '"x"'), source)
+
+    def test_the_item_is_what_the_expect_is_on(self):
+        x = expect("x")
+        for source, item in ((f"fn above() {{}}\n{x}\n#[inline]\n/// Doc.\n#[expect(clippy::unwrap_used, reason = \"[\")]\npub(crate) const unsafe fn b() {{}}", "fn b"),
+                             (f"{x}\n#[inline]\nextern \"C\" fn first() {{}}", "fn first"),
+                             (f"{x} pub const TABLE: u8 = 1;", "const TABLE"), (f"{x} static mut S: u8 = 1;", "static S"),
+                             (f"trait T {{ fn declared(&self) -> [u8; 3]; {x} fn b(&self); }}", "fn b"),
+                             (f"fn a() {{ fn inner() {{}} {x} let _ = 1; }}", "fn a"), (f"fn a() {{ fn inner() {{ {x} f(1) }} }}", "fn inner"),
+                             (f"fn a(f: fn(u8) -> u8) {{ let _ = |x| {{ {x} f(x) }}; }}", "fn a"), (f"fn a() {{ {x} const {{ 1 }} }}", "fn a"),
+                             (f"fn a() {{ {x} unsafe {{ 1 }} }}", "fn a"), (f"macro_rules! m {{ () => {{ fn $name() {{ {x} f(1) }} }} }}", "fn $name")):
+            self.assertEqual(self.one(source)[0].item, item, source)
+
+    def test_moving_code_changes_only_the_line(self):
+        source = f"fn a() {{ {expect('x')} let _ = 1; }}"
+        (before, at), (after, now) = self.one(source), self.one("\n\nuse core::fmt;\n" + source)
+        self.assertEqual((before, at + 3), (after, now))
+
+    def test_refused(self):
+        x = expect("x")
+        for source, why in ((f"#[expect({INDEX})] fn a() {{}}", "needs one reason"),
+                            (f'#[expect({INDEX}, reason = "a", reason = "b")] fn a() {{}}', "needs one reason"),
+                            ('#[expect(clippy::restriction, reason = "x")] fn a() {}', "name the lints"),
+                            (f'#[allow({INDEX}, reason = "x")] fn a() {{}}', "only a module may allow one"),
+                            (f"{x} impl A {{ fn a() {{}} }}", "function or statement"), (f"{x} mod a {{}}", "function or statement"),
+                            (f'#![expect({INDEX}, reason = "x")]', "function or statement"),
+                            (f"fn a() {{ #[expect({INDEX}, reason = \"x\") }}", "do not match"), ("/* /* */", "never ends"),
+                            ('fn a() { "x', "never ends"), ('fn a() { r#"x" }', "never ends")):
+            with self.assertRaisesRegex(GuardError, why, msg=source):
+                parse(source)
+
+    def test_a_module_allow_is_a_site(self):
+        for source, item in ((f'#[allow({INDEX}, reason = "x")] mod a {{}}', "mod a"), (f'#![allow({INDEX}, reason = "x")]', "mod self")):
+            self.assertEqual(self.one(source)[0].item, item)
+
+
+SITE = Site("rind/src/mid/a.rs", "fn a", (INDEX,), '"i < 4"')
+LOW = replace(SITE, file="rind/src/low/x86_64/a.rs")
+RUST = "rind::mid::a::a"
+
+
+def theorem(**fields):
+    return replace(Theorem(RUST, "x86_64.fam", "rind.x86_64.fam.mid.a.a", "rind.x86_64.a_panic_free", "Rind.X86_64.A", "PanicFree", (), True,
+                           "∀ (n : Usize), n < 4 → rind.PanicFree (rind.x86_64.fam.mid.a.a n)"), **fields)
+
+
+def arm(made):
+    return replace(made, **{key: getattr(made, key).replace("x86_64", "aarch64").replace("X86_64", "Aarch64")
+                            for key in ("translation", "function", "name", "module", "statement")})
+
+
+def held(site=SITE, *translations):
+    return Entry(site, ((RUST, translations or ("x86_64.fam",)),))
+
+
+PROVEN = Manifest([held()], [theorem()], [])
+Change = g["Change"]
+
+
+class File(unittest.TestCase):
+    def test_round_trip_shares_what_copies_say(self):
+        manifest = Manifest([held(SITE, "aarch64.fam", "x86_64.fam"), Entry(LOW)], [theorem(), arm(theorem())],
+                            [g["Caller"]("x86_64.fam", "rind.x86_64.fam.mid.a.a", "rind.x86_64.fam.mid.a.b")])
+        text = g["render"](manifest)
+        self.assertEqual(text.count("[[theorem]]"), 1)
+        self.assertIn('targets = ["aarch64", "x86_64"]', text)
+        self.assertNotIn("open =", text)
+        self.assertEqual(g["read"](text), manifest)
+        self.assertEqual(g["render"](g["read"](text)), text)
+
+    def test_open_names_each_translation_without_a_theorem(self):
+        self.assertIn('open = ["aarch64.fam"]', g["render"](Manifest([held(SITE, "aarch64.fam", "x86_64.fam")], [theorem()], [])))
+
+    def test_every_function_a_macro_makes_needs_a_theorem(self):
+        both = Entry(SITE, ((RUST, ("x86_64.fam",)), ("rind::mid::a::b", ("x86_64.fam",))))
+        self.assertEqual(Manifest([both], [theorem()], []).open(both), ["x86_64.fam"])
+
+    def test_hand_edits_are_refused(self):
+        text = g["render"](Manifest([held(SITE, "aarch64.fam", "x86_64.fam")], [theorem()], []))
+        for edited, why in ((text.replace('open = ["aarch64.fam"]\n', ""), "not as"), (text.replace("version = 2", "version = 1"), "version"),
+                            ("\n".join(line for line in text.splitlines() if not line.startswith("statement =")), "malformed"),
+                            (text + "\n[[site]]\n", "malformed"), (text + "x", "malformed"), (text.replace("premises = true\n", ""), "")):
+            if why:
+                with self.assertRaisesRegex(GuardError, why):
+                    g["read"](edited)
+
+    def test_fix_takes_a_reason_and_any_order(self):
+        text = g["render"](Manifest([held(), Entry(LOW)], [theorem()], []))
+        header, *blocks = text.strip().split("\n\n")
+        change = '\n[[change]]\ntheorems = ["b", "a"]\nreason = "why"\n'
+        for edited in (text + change, "\n\n".join([header, *reversed(blocks)]) + change):
+            with self.assertRaisesRegex(GuardError, "not as"):
+                g["read"](edited)
+            read = g["read"](edited, edited=True)
+            self.assertEqual(read.changes, [Change(("a", "b"), "why")])
+            self.assertEqual(g["read"](g["render"](read)), read)
+        for wrong in (text + change.replace("why", " "), text + change.replace('"b", "a"', ""), text.replace("premises = true", "premises = 1") + "open = 1"):
+            with self.assertRaises(GuardError):
+                g["read"](wrong, edited=True)
+
+
+class Checkout(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.rust = self.root / SITE.file
+        self.manifest = self.root / g["MANIFEST"]
+        self.rust.parent.mkdir(parents=True)
+        self.proof = self.root / "proofs/Rind/X86_64/A.lean"
+        self.proof.parent.mkdir(parents=True)
+        self.proof.write_text("")
+        (self.root / "proofs/copies.toml").write_text("")
+        self.write()
+        self.manifest.write_text(g["render"](PROVEN))
+
+    def write(self, before="", reason="i < 4", after=""):
+        self.rust.write_text(f"{before}fn a() {{ {expect(reason)} let _ = [1][0]; }}{after}")
+
+    def test_the_rust_must_be_what_is_listed(self):
+        g["check"](self.root)
+        self.write(before="use core::fmt;\n\n")
+        g["check"](self.root)
+        for change, why in (({"reason": "a weaker claim"}, "not listed.*weaker claim"), ({"reason": "a weaker claim"}, "gone from the Rust.*i < 4"),
+                            ({"after": f"\n{expect('i < 4')} fn b() {{}}"}, "not listed.*fn b"),
+                            ({"after": f"\nfn c() {{ }} fn a() {{ {expect('i < 4')} f(1) }}"}, "not listed.*fn a")):
+            self.write(**change)
+            with self.assertRaisesRegex(GuardError, f"(?s)out of date.*{why}"):
+                g["check"](self.root)
+
+    def test_fix_keeps_the_evidence_of_what_moved(self):
+        self.write(reason="n < 4")
+        g["fix"](self.root)
+        manifest = g["check"](self.root)
+        self.assertEqual(manifest.sites, [held(replace(SITE, reason='"n < 4"'))])
+        self.assertEqual(manifest.theorems, PROVEN.theorems)
+
+    def test_a_new_or_moved_site_waits_for_a_proof_run(self):
+        self.write(after=f"\n{expect('j < 4')} fn b() {{}}")
+        with self.assertRaisesRegex(GuardError, "(?s)only a proof run.*fn b"):
+            g["fix"](self.root)
+        with self.assertRaisesRegex(GuardError, "only a proof run"):
+            g["ratchet"]("HEAD", self.root)
+        self.assertIn(Entry(Site(SITE.file, "fn b", (INDEX,), '"j < 4"'), unchecked=True), g["committed"](self.root).sites)
+        self.rust.write_text(f"fn b() {{ {expect('i < 4')} let _ = [1][0]; }}")
+        with self.assertRaisesRegex(GuardError, "only a proof run"):
+            g["fix"](self.root)
+        self.assertEqual(g["committed"](self.root).sites, [replace(held(replace(SITE, item="fn b")), unchecked=True)])
+
+    def test_fix_writes_only_what_the_proofs_here_say(self):
+        found = self.root / g["FOUND"]
+        found.parent.mkdir(parents=True)
+        other = g["render"](Manifest([held()], [theorem(statement="other")], []))
+        found.write_text(json.dumps({"read": g["state"](self.root), "found": other}))
+        self.proof.write_text("theorem a")
+        g["fix"](self.root)
+        self.assertEqual(g["check"](self.root), PROVEN)
+        self.proof.write_text("")
+        g["fix"](self.root)
+        self.assertEqual(self.manifest.read_text(), other)
+
+    def test_a_module_that_is_gone_proves_nothing(self):
+        caller = g["Caller"]("x86_64.fam", theorem().function, "rind.x86_64.fam.mid.a.b")
+        manifest = Manifest([held()], [theorem()], [caller])
+        self.assertEqual(g["standing"](manifest, self.root), manifest)
+        self.proof.unlink()
+        with self.assertRaisesRegex(GuardError, "are gone.*Rind.X86_64.A"):
+            g["ratchet"]("HEAD", self.root)
+        self.assertEqual(g["standing"](manifest, self.root), Manifest([held()], [], []))
+        g["fix"](self.root)
+        self.assertEqual(g["check"](self.root), Manifest([held()], [], []))
+
+    def test_a_generated_module_is_there(self):
+        (self.root / "proofs/copies.toml").write_text('[tables]\nmodules = ["Rind.Aarch64.A"]\n')
+        self.assertEqual(g["gone"](Manifest([], [arm(theorem())], []), self.root), set())
+        self.assertEqual(g["gone"](Manifest([], [theorem(module="Rind.X86_64.B")], []), self.root), {"Rind.X86_64.B"})
+
+    def test_ratchet_reads_the_base(self):
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false", *args], cwd=self.root, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "before")
+        git("add", ".")
+        git("commit", "-q", "-m", "listed")
+        g["ratchet"]("HEAD~1", self.root)
+        g["ratchet"]("HEAD", self.root)
+        self.manifest.write_text(g["render"](Manifest([held()], [], [])))
+        with self.assertRaisesRegex(GuardError, "got weaker"):
+            g["ratchet"]("HEAD", self.root)
+        with self.assertRaisesRegex(GuardError, "cannot resolve"):
+            g["ratchet"]("nothing", self.root)
+
+
+class Ratchet(unittest.TestCase):
+    def weaker(self, now, base=PROVEN, source="fn a() {}", proofs="", more=""):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, text in ((SITE.file, source), ("rind/src/mid/b.rs", more), ("proofs/Rind/A.lean", proofs)):
+                (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(directory) / name).write_text(text)
+            return "\n".join(g["weaker"](base, now, Path(directory)))
+
+    def test_what_may_change(self):
+        renamed = replace(SITE, item="fn b", file="rind/src/mid/b.rs")
+        reworded = replace(SITE, reason='"n < 4"')
+        helper = theorem(kind="spec")
+        for base, now in ((PROVEN, PROVEN), (PROVEN, Manifest([held(renamed)], [theorem()], [])), (PROVEN, Manifest([held(reworded)], [theorem()], [])),
+                          (PROVEN, Manifest([held(), held(renamed)], [theorem()], [])), (PROVEN, Manifest([held(), Entry(LOW)], [theorem()], [])),
+                          (PROVEN, Manifest([], [theorem()], [])), (PROVEN, Manifest([held()], [theorem(name="rind.x86_64.b_panic_free")], [])),
+                          (Manifest([Entry(LOW)], [], []), Manifest([Entry(replace(LOW, reason='"j"'))], [], [])),
+                          # A new translation of an old site.
+                          (PROVEN, Manifest([held(SITE, "aarch64.fam", "x86_64.fam")], [theorem()], [])),
+                          (Manifest([Entry(SITE)], [], []), Manifest([held()], [], [])),
+                          # A helper that no site is in any more.
+                          (Manifest([held()], [helper], []), Manifest([], [], []))):
+            self.assertEqual(self.weaker(now, base), "")
+
+    def test_a_new_site_needs_a_theorem(self):
+        other = replace(SITE, item="fn b", reason='"j < 4"')
+        for site, why in ((Entry(other, (("rind::mid::a::b", ("x86_64.fam",)),)), "no theorem covers in x86_64.fam"), (Entry(other), "does not translate"),
+                          (Entry(replace(LOW, item="mod a")), "whole module"),
+                          (Entry(LOW, (("rind::low::a", ("x86_64.fam",)),)), "no theorem covers")):
+            self.assertIn(why, self.weaker(Manifest([held(), site], [theorem()], [])))
+
+    def test_a_copy_of_a_site_without_a_theorem_is_new(self):
+        base = Manifest([held()], [], [])
+        self.assertIn("new expect", self.weaker(Manifest([held(), held()], [], []), base))
+        self.assertIn("new expect", self.weaker(Manifest([held(), held(replace(SITE, item="fn b"))], [], []), base))
+
+    def test_a_removed_site_lends_its_reason_to_no_other(self):
+        other = replace(SITE, item="fn b")
+        for before, after, why in (([Entry(LOW)], [held(other)], "no theorem covers in x86_64.fam"), ([Entry(LOW)], [Entry(other)], "does not translate"),
+                                   ([held()], [Entry(other, (("rind::mid::a::b", ("aarch64.fam",)),))], "no theorem covers in aarch64.fam"),
+                                   # Where it was, or already open, it is the same one.
+                                   ([Entry(SITE)], [held()], ""), ([held(SITE, "aarch64.fam")], [held(other, "aarch64.fam")], "")):
+            found = self.weaker(Manifest(after, [], []), Manifest(before, [], []))
+            self.assertIn(why, found)
+            self.assertEqual(bool(why), bool(found), (before, after))
+
+    def test_a_site_keeps_its_evidence(self):
+        self.assertIn("covers this expect any more in x86_64.fam", self.weaker(Manifest([held()], [theorem(function="rind.x86_64.fam.b", rust="b")], [])))
+        self.assertIn("no longer translates", self.weaker(Manifest([Entry(SITE)], [theorem()], [])))
+
+    def test_the_reason_stands_where_no_theorem_does(self):
+        base = Manifest([held()], [], [])
+        for change in ({"reason": '"trust me"'}, {"lints": (ARITHMETIC, INDEX)}):
+            self.assertIn("changed what an expect", self.weaker(Manifest([held(replace(SITE, **change))], [], []), base))
+        self.assertEqual(self.weaker(Manifest([held(replace(SITE, item="fn b"))], [], []), base), "")
+
+    def test_a_claim_needs_a_reason_to_change(self):
+        for kind in ("PanicFree", "spec"):
+            old, two = (theorem(kind=kind, fixed=fixed) for fixed in ((), ("2#usize",)))
+            for before, after in ((old, replace(old, statement="∀ (n : Usize), n < 2 → …")), (old, two), (two, old)):
+                sites = [held()]
+                base = Manifest(sites, [before], [])
+                self.assertIn(f'theorems = ["{old.shared}"]', self.weaker(Manifest(sites, [after], []), base))
+                excuse = Change((old.shared,), "The Rust now returns for n > 2.")
+                self.assertNotIn("[[change]]", self.weaker(Manifest(sites, [after], [], [excuse]), base))
+                # A reason serves once, and for the theorem that it names.
+                self.assertIn("[[change]]", self.weaker(Manifest(sites, [after], [], [excuse]), replace(base, changes=[excuse])))
+                self.assertIn("[[change]]", self.weaker(Manifest(sites, [after], [], [replace(excuse, theorems=("rind.{t}.b",))]), base))
+
+    def test_an_entry_point_that_is_there_needs_a_theorem(self):
+        """Such as the caller with IFMA, whose theorem says no less than the one without it."""
+        ifma, two, three, general = (theorem(name=f"rind.x86_64.{name}", statement=name, fixed=fixed)
+                                     for name, fixed in (("ifma", ()), ("two", ("2#usize",)), ("three", ("3#usize",)), ("general", ())))
+        for before, after, needs in (([ifma, general], [general], True), ([two, three], [three], True), ([ifma], [], True),
+                                     # Not one that was there all along, whatever it covers, nor a correctness theorem.
+                                     ([two, general], [general], True), ([two, replace(general, kind="spec")], [replace(general, kind="spec")], True),
+                                     ([two], [replace(general, kind="spec")], True), ([two], [three], True),
+                                     # Nor one of the same name for other input, or about something else.
+                                     ([two], [replace(three, name=two.name)], True),
+                                     ([ifma], [replace(ifma, function="rind.x86_64.fam.mid.a.b", rust="rind::mid::a::b", statement="b")], True),
+                                     # A new one for every input, or for the same, or where the function moved.
+                                     ([two], [general], False), ([two], [replace(two, name="rind.x86_64.b", statement="b")], False),
+                                     # A helper's has its sites to answer for.
+                                     ([replace(two, kind="spec"), three], [three], False)):
+            reasons = [Change((made.shared,), "why") for made in before]
+            found = self.weaker(Manifest([held()], after, [], reasons), Manifest([held()], before, []))
+            self.assertEqual("still there" in found, needs, (before, after))
+
+    def test_a_function_that_moved_takes_its_theorem_along(self):
+        old = theorem(rust="rind::mid::a::{rind::mid::a::Key<A>}::new", statement="old")
+        new = replace(old, function="rind.x86_64.fam.mid.b.Key.new", rust="rind::mid::b::{rind::mid::b::Key<A>}::new", statement="new")
+        free, inner = theorem(statement="old"), theorem(rust="rind::mid::a::inner::a", statement="old")
+        other = theorem(function="rind.x86_64.fam.mid.b.a", rust="rind::mid::b::a", statement="new")
+        key = "struct Key; impl Key { fn new() {} }"
+        for before, after, here, there, needs in ((old, new, "", key, False), (old, new, key, key, True), (free, other, "", "fn a() {}", False),
+                                                  (free, other, "fn a() {}", "fn a() {}", True), (inner, other, "mod inner { fn a() {} }", "fn a() {}", True)):
+            found = self.weaker(Manifest([], [after], [], [Change((before.shared,), "It moved.")]), Manifest([], [before], []), here, more=there)
+            self.assertEqual("still there" in found, needs, (before, after, here))
+            unsaid = self.weaker(Manifest([], [after], []), Manifest([], [before], []), here, more=there)
+            self.assertEqual("[[change]]" in unsaid, not needs)
+
+    def test_a_do_block_stands_for_no_other(self):
+        """Such as the RSA PSS verifiers', whose claims are all about `Aeneas.Std.bind`."""
+        pss, moved = (theorem(rust="", function="Aeneas.Std.bind", name=f"rind.x86_64.{name}", statement=name) for name in ("pss", "moved"))
+        portable = replace(moved, translation="portable.fam", name="rind.portable.moved")
+        reasons = [Change((pss.shared,), "why")]
+        for after, needs in ((moved, True), (portable, True), (replace(pss, statement="says more"), False)):
+            found = self.weaker(Manifest([], [after], [], reasons), Manifest([], [pss], []))
+            self.assertEqual("still there" in found, needs, after)
+        # Nor for one of its own name that calls something else that is there.
+        def calls(*names, premise=""):
+            return replace(pss, statement=f"{premise} → rind.PanicFree " + " ".join(f"rind.x86_64.fam.high.{name}" for name in names))
+
+        cpu = "rind.x86_64.fam.low.Cpu.a"
+        for before, after, needs in ((("a", "old"), calls("b"), True), (("a", "old"), calls("a", "b"), False), (("a", "old"), calls("new", "a"), False),
+                                     # A premise may go, and is no call.
+                                     (("old",), calls("old", "b"), False), (("a",), calls("b", premise=cpu), True),
+                                     # Nor does another type's method of the same name count.
+                                     (("rsa.Key.a", "b"), calls("b"), True), (("rsa.Key.a", "b"), calls("rsa.Other.a", "b"), True),
+                                     (("rsa.Key.a", "b"), calls("ec.Key.a", "b"), False)):
+            found = self.weaker(Manifest([], [after], [], reasons), Manifest([], [calls(*before, premise=cpu)], []))
+            self.assertEqual("still there" in found, needs, after)
+
+    def test_an_entry_point_can_go_with_its_rust(self):
+        def gone(made, source, proofs=""):
+            left = [self.weaker(Manifest([], [], [], reasons), Manifest([], [made], []), source, proofs)
+                    for reasons in ([], [Change((made.shared,), "No one called it.")])]
+            self.assertTrue(left[0])
+            return not left[1]
+
+        method = theorem(rust="rind::mid::a::{impl core::convert::AsRef<[u8]> for rind::mid::a::Key<A, 'a>}::new")
+        for made, source, expected in (
+            (theorem(), "fn a() {}", False), (theorem(), "fn b() {} struct K; impl K { fn a() {} }", True),
+            (theorem(), "trait T { fn a(); }", True), (method, "struct Key; impl<A> Key<A> { pub fn new() -> impl Fn() { || {} } }", False),
+            (method, "struct Key; impl Key { fn old() {} } impl Other { fn new() {} } fn new() {}", True),
+            # A const argument's braces are not the body.
+            (method, "struct Key; impl Key<{ 2 }> { fn new() {} }", False), (method, "struct Key; impl Key<{ 1 > 2 }> { fn old() {} fn new() {} }", False),
+            (method, "struct Key; impl<F: Fn() -> u8> Key<F> { fn new() {} }", False), (method, "struct Key; impl Key<{ 2 }> {} fn new() {}", True),
+            (method, "struct Key; macro_rules! m { ($t:ty) => { impl $t { fn new() {} } } }", False),
+            (method, "macro_rules! m { ($t:ty) => { impl $t { fn new() {} } } }", True),
+            # Without its Rust path, by its Lean name.
+            (theorem(rust="", function="rind.x86_64.high.kem.Key.new"), "struct Key; impl Key { fn new() {} }", False),
+            (theorem(rust="", function="rind.x86_64.high.kem.Key.new"), "struct Key; impl Key {}", True),
+            # By a constant that it is about, such as an algorithm.
+            (theorem(rust="", function="Aeneas.Std.bind", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "const PSS_SHA512: u8 = 1;", False),
+            (theorem(rust="", function="Aeneas.Std.bind", statement="f rind.x86_64.rsa.high.rsa.PSS_SHA512"), "", True),
+        ):
+            self.assertEqual(gone(made, source), expected, (made, source))
+        # A hand model is there as long as Lean has it.
+        model = theorem(rust="", function="rind.x86_64.anyKey.load")
+        self.assertFalse(gone(model, "", "def anyKey.load := 1"))
+        self.assertTrue(gone(model, "", "theorem load := 1"))
+
+
+TRANSLATION = """namespace rind.x86_64.fam
+
+/-- [rind::mid::a::{impl core::convert::AsRef<[u8]> for rind::mid::a::A}::a]: loop body 0:
+    Source: 'rind/src/mid/a.rs', lines 3:4-5:5 -/
+@[rust_loop_body]
+def mid.a.a_loop.body
+  (n : Std.Usize) := n
+
+/-- [rind::mid::a::{impl core::convert::AsRef<[u8]> for rind::mid::a::A}::a]:
+    Source: 'rind/src/mid/a.rs', lines 1:0-9:1
+    Visibility: public -/
+def mid.a.a
+  (n : Std.Usize) := n
+
+/-- [rind::mid::a::a::{closure}::call]:
+    Source: 'rind/src/mid/a.rs', lines 6:0-7:1; this code is generated from a macro invocation at: 'rind/src/mid/a.rs', lines 1:0-1:1 -/
+@[reducible]
+def mid.a.a.closure (n : Std.Usize) := n
+
+/-- [rind::mid::a::TABLE]
+    Source: 'rind/src/mid/a.rs', lines 20:0-20:9 -/
+@[global_simps, irreducible]
+noncomputable def mid.a.TABLE : Std.Usize := 1#usize
+"""
+
+
+class Translation(unittest.TestCase):
+    def definitions(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "proofs/.generated/Rind/X86_64/Fam/Funs.lean"
+            path.parent.mkdir(parents=True)
+            path.write_text(text)
+            return g["definitions"]("Rind.X86_64.Fam.Funs", Path(directory))
+
+    def test_reads_where_each_definition_is_from(self):
+        found = self.definitions(TRANSLATION)
+        self.assertEqual([(d.name, d.loop, d.first, d.last) for d in found], [
+            ("rind.x86_64.fam.mid.a.a_loop.body", True, 3, 5), ("rind.x86_64.fam.mid.a.a", False, 1, 9),
+            ("rind.x86_64.fam.mid.a.a.closure", False, 6, 7), ("rind.x86_64.fam.mid.a.TABLE", False, 20, 20)])
+        by_file = {SITE.file: found}
+        for line, rust in ((4, found[1].rust), (6, found[2].rust), (20, found[3].rust)):
+            self.assertEqual(g["holders"](SITE, line, by_file), {(rust, "x86_64.fam")})
+        self.assertEqual(g["holders"](SITE, 10, by_file), set())
+
+    def test_a_translation_is_a_module(self):
+        """`Rind.Portable.Curves.Funs` declares into the namespace of `Rind.Portable.Funs`, which a delta run may leave out."""
+        found = self.definitions(TRANSLATION.replace("namespace rind.x86_64.fam", "namespace rind.x86_64"))
+        self.assertEqual({(d.translation, d.name) for d in found if d.last == 9}, {("x86_64.fam", "rind.x86_64.mid.a.a")})
+
+    def test_refuses_an_origin_it_cannot_read(self):
+        for text in (TRANSLATION.replace("lines 20:0-20:9", "line 20"), "namespace rind.x86_64.fam\n", TRANSLATION.replace("namespace", "section")):
+            with self.assertRaises(GuardError):
+                self.definitions(text)
+
+    def test_functions_that_share_one_span(self):
+        a, b = (g["Definition"]("M", "x86_64.fam", name, name, False, SITE.file, 1, 9) for name in "ab")
+        self.assertEqual(g["holders"](SITE, 4, {SITE.file: [a, b]}), {("a", "x86_64.fam"), ("b", "x86_64.fam")})
+
+
+FUNS = "Rind.X86_64.Fam.Funs"
+MADE = [g["Definition"](FUNS, "x86_64.fam", f"rind.x86_64.fam.mid.a.{name}", f"rind::mid::a::{rust}", loop, SITE.file, first, last)
+        for name, rust, loop, first, last in (("a", "a", False, 1, 9), ("b", "b", False, 11, 19), ("b_loop", "b", True, 12, 13))]
+
+
+def row(made=None, **fields):
+    made = made or theorem()
+    return {"theorem": made.name, "module": made.module, "function": made.function, "kind": made.kind, "statement": made.statement,
+            "fixed": list(made.fixed), "premises": made.premises, "circular": False} | fields
+
+
+def claimed(*names):
+    return {"claimed": [f"rind.x86_64.fam.mid.a.{name}" for name in names]}
+
+
+class Proofs(unittest.TestCase):
+    def refresh(self, rows, manifest=PROVEN, scope=("Rind.X86_64.A", FUNS), affected=None, sites=((SITE, 4),)):
+        return g["refresh"](manifest, list(sites), set(scope), affected, MADE, rows)
+
+    def test_agrees(self):
+        self.assertEqual(self.refresh([row(), claimed("a")]), PROVEN)
+        self.assertEqual(self.refresh([row(statement=theorem().statement.replace(" → ", " →\n    ")), claimed("a")]), PROVEN)
+
+    def test_a_lost_or_weaker_theorem_shows(self):
+        self.assertEqual(self.refresh([]).open(held()), ["x86_64.fam"])
+        self.assertEqual(self.refresh([row(circular=True)]).open(held()), ["x86_64.fam"])
+        for change in ({"statement": "∀ (n : Usize), n < 2 → …"}, {"module": "Rind.X86_64.B"}, {"theorem": "rind.x86_64.b_panic_free"}):
+            self.assertNotEqual(self.refresh([row(**change)], scope=("Rind.X86_64.A", "Rind.X86_64.B", FUNS)), PROVEN)
+
+    def test_the_reasons_stay(self):
+        base = Manifest([held()], [theorem()], [], [Change(("a",), "why")])
+        self.assertEqual(self.refresh([row()], base), base)
+
+    def test_every_entry_point_is_pinned(self):
+        other = theorem(function="rind.x86_64.fam.mid.a.b", rust="rind::mid::a::b", name="rind.x86_64.b_panic_free")
+        self.assertIn(other, self.refresh([row(), row(other)]).theorems)
+        # But of another function's correctness theorem, nothing.
+        self.assertEqual(self.refresh([row(), row(other, kind="spec")]), PROVEN)
+
+    def test_a_name_that_promises_what_its_statement_does_not(self):
+        with self.assertRaisesRegex(GuardError, "no claim.*b_panic_free"):
+            self.refresh([row(), {"unread": "rind.x86_64.b_panic_free", "module": "Rind.X86_64.A"}])
+        self.refresh([row(), {"unread": "rind.x86_64.witness.b_panic_free", "module": "Rind.X86_64.A"}])
+
+    def test_picks_a_theorem_for_every_input_or_one_for_each_it_fixes(self):
+        general, two, three = (theorem(kind="spec", name=f"rind.x86_64.{name}", fixed=fixed, statement=f"{name} long")
+                               for name, fixed in (("general", ()), ("two", ("2#usize",)), ("three", ("3#usize",))))
+        empty = Manifest([], [], [])
+        self.assertEqual(self.refresh([row(two), row(general), row(three)], empty).theorems, [general])
+        self.assertEqual(self.refresh([row(two), row(three), row(replace(two, name="rind.x86_64.z", statement="much longer than two"))], empty).theorems, [three, two])
+        # The pinned one stays, though another is shorter.
+        pinned = Manifest([held()], [general], [])
+        self.assertEqual(self.refresh([row(general), row(replace(general, name="rind.x86_64.b", statement="x"))], pinned), pinned)
+        # So does one for some input, beside a new one for every input.
+        self.assertEqual(self.refresh([row(two), row(general)], Manifest([held()], [two], [])).theorems, [general, two])
+
+    def test_a_partial_run_agrees_wherever_a_functions_theorems_are(self):
+        """As for `PosInt.from_bytes`, whose three theorems are in three modules."""
+        made = [theorem(kind="spec", name=f"rind.x86_64.{name}", module=f"Rind.X86_64.{name.upper()}", fixed=fixed, statement=name * size)
+                for name, fixed, size in (("a", (), 3), ("b", ("2#usize",), 2), ("c", ("3#usize",), 1), ("d", (), 1))]
+        for count in range(1, len(made) + 1):
+            for pinned in itertools.combinations(made, count):
+                full = self.refresh([row(found) for found in made], Manifest([held()], list(pinned), []))
+                self.assertEqual(self.refresh([row(found) for found in made], full), full)
+                for size in range(len(made) + 1):
+                    for scope in itertools.combinations(made, size):
+                        got = self.refresh([row(found) for found in scope], full, scope=(FUNS, *(found.module for found in scope)), affected=set())
+                        self.assertEqual(got, full)
+
+    def test_a_partial_run_leaves_the_rest(self):
+        manifest = Manifest([held(SITE, "aarch64.fam", "x86_64.fam")], [theorem(), arm(theorem())], [])
+        self.assertEqual(self.refresh([row()], manifest, affected=set()), manifest)
+        self.assertEqual(self.refresh([], manifest, scope=(FUNS,), affected=set()), manifest)
+        self.assertEqual(self.refresh([row()], manifest).theorems, [theorem()])
+        # But a site that is new or moved takes nothing from what was.
+        for old in (replace(manifest, sites=[replace(manifest.sites[0], unchecked=True)]),
+                    replace(manifest, sites=[held(replace(SITE, item="fn b"), "aarch64.fam", "x86_64.fam")])):
+            self.assertEqual(self.refresh([row()], old, affected=set()).sites, [held()])
+
+    def test_callers_that_nothing_proves(self):
+        calls = [{"caller": f"rind.x86_64.fam.mid.a.{name}", "function": theorem().function} for name in ("b", "b_loop", "a")]
+        caller = g["Caller"]("x86_64.fam", theorem().function, "rind.x86_64.fam.mid.a.b")
+        self.assertEqual(self.refresh([row(), *calls, claimed("a")]).callers, [caller])
+        self.assertEqual(self.refresh([row(), *calls, claimed("a", "b")]).callers, [])
+        self.assertEqual(self.refresh([row(premises=False), *calls]).callers, [])
+        listed = Manifest([held()], [theorem()], [caller])
+        # A partial run knows of a proof in its scope, and of a theorem that is new.
+        self.assertEqual(self.refresh([row(), *calls, claimed("a", "b")], listed, affected=set()).callers, [])
+        self.assertEqual(self.refresh([row(premises=False), *calls], listed, affected=set()).callers, [])
+        self.assertEqual(self.refresh([row(), *calls, claimed("a")], Manifest([held()], [], []), affected=set()).callers, [caller])
+        self.assertEqual(self.refresh([row()], listed, affected=set()), listed)
+        self.assertEqual(self.refresh([row()], listed, affected={FUNS}).callers, [])
+
+    def test_reads_what_an_edit_of_the_file_needs(self):
+        render, funs = g["render"], [FUNS, "Rind.X86_64.Fam.Types", "Rind.Aarch64.Fam.Funs"]
+        self.assertEqual(g["reads"](render(PROVEN), render(PROVEN), funs), set())
+        self.assertEqual(g["reads"](None, render(PROVEN), funs), {"Rind.X86_64.A", FUNS})
+        self.assertEqual(g["reads"](render(PROVEN), render(Manifest([held()], [theorem(statement="x")], [])), funs), {"Rind.X86_64.A"})
+
+
+if __name__ == "__main__":
+    unittest.main()

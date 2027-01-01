@@ -272,6 +272,20 @@ end A
         with self.assertRaisesRegex(SystemExit, "changed binding"):
             check("VgHmac", "x86_64", rust.replace("vg_hmac_sha512_init_avx512(\n", "vg_hmac_sha384_init_avx512(\n"), calls)
 
+    def test_aes_ctr_helpers(self):
+        """The key's record and rounds reach VG's CTR through two helpers of like arms."""
+        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
+        fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]
+        source = (ROOT / "proofs/Rind/X86_64/VgAesCtr.lean").read_text()
+        rust = "".join(code for lang, code in fences(source) if lang == "rust")
+        check("VgAesCtr", "x86_64", rust, {"vg_aes_ctr_vaes"})
+        for old, new in (("Self::Aes192(_) => 12", "Self::Aes192(_) => 10"), ("a192 as *const AesKey192", "a192 as *const AesKey128"),
+                         ("Scratch::<272>", "Scratch::<256>"), ("run.len(),", "run.len() + 1,"), ("mut ctr: [u8; 16]", "ctr: &mut [u8; 16]"),
+                         ("            schedule,\n            rounds,", "            rounds,\n            schedule,")):
+            self.assertIn(old, rust)
+            with self.subTest(new=new), self.assertRaisesRegex(SystemExit, "changed binding"):
+                check("VgAesCtr", "x86_64", rust.replace(old, new), {"vg_aes_ctr_vaes"})
+
     def test_rsa_precompute_layout(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         rust = (ROOT / "rind/src/low/aarch64/rsa_vg.rs").read_text()

@@ -475,7 +475,7 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
-/// their kernels also use: rind's AES-GCM and GHASH intrinsics, and aws-lc's
+/// their kernels also use: rind's AES-GCM and GHASH assembly, and aws-lc's
 /// AES-CTR.
 ///
 /// Without it, aws-lc's vpaes and SSSE3 GHASH, or rind's bitsliced AES and a

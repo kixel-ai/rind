@@ -180,6 +180,17 @@ impl InRegister for () {
     fn from_word(_: Word) -> Self {}
 }
 
+// The AArch64 Rust ABI returns `Option<u8>` as a scalar pair, with its
+// discriminant in x0 and payload in x1. The MIDR probe uses this in its ABI
+// harness call.
+#[cfg(target_arch = "aarch64")]
+impl Ret for Option<u8> {
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self {
+        let returned = call(&words);
+        ((returned as Word & 0xff) == 1).then_some((returned >> 64) as u8)
+    }
+}
+
 impl InRegister for bool {
     fn from_word(word: Word) -> Self {
         word as u8 != 0

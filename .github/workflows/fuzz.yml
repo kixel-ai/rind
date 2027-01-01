@@ -7,7 +7,7 @@ name: fuzz
 # get three minutes each of portable fuzzing. A crash, timeout or out-of-memory
 # fails the run. alert.yml reports it and we upload the input as an artifact.
 
-# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
+# weekly.yml calls it: see docs/ci.md, "Scheduled workflows".
 on:
   workflow_call:
     inputs:
