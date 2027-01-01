@@ -149,6 +149,8 @@ def toolchain(binary):
     source, copy = binary.parent.resolve(), SLEAN / "toolchain"
     origin, lib = copy / "origin", copy / "lib/lean"
     if not (origin.is_symlink() and origin.readlink() == source):
+        # First, so that an interrupted removal leaves no copy that looks whole.
+        origin.unlink(missing_ok=True)
         if copy.exists():
             shutil.rmtree(copy)
         lib.mkdir(parents=True)
@@ -174,11 +176,26 @@ def toolchain(binary):
 
 def pinned():
     """The library directories of the packages that the manifest pins to a
-    commit, and a digest of those pins."""
-    packages = [package for package in json.loads(Path("lake-manifest.json").read_text())["packages"] if package["type"] == "git"]
-    names = {package["name"].strip("«»") for package in packages}
-    pins = sorted([package["name"], package["url"], package["rev"], package["subDir"] or ""] for package in packages)
-    return [path for name, path in libraries() if name in names], hashlib.sha256(json.dumps(pins).encode()).hexdigest()
+    commit, and a digest of those pins. One whose checkout is edited, or at
+    another commit, is not pinned."""
+    import git_env  # Only a proof build needs it.
+
+    git_env.clear()
+    manifest = json.loads(Path("lake-manifest.json").read_text())
+    names, pins = set(), []
+    for package in manifest["packages"]:
+        name = package["name"].strip("«»")
+        if package["type"] != "git":
+            continue
+        pins.append([name, package["url"], package["rev"], package["subDir"] or ""])
+        git = ["git", "-C", Path(manifest["packagesDir"]) / name]
+        found = [subprocess.run([*git, *args], capture_output=True, text=True)
+                 for args in (["rev-parse", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])]
+        if not any(run.returncode for run in found) and [run.stdout.strip() for run in found] == [package["rev"], ""]:
+            names.add(name)
+        else:
+            pins[-1].append("edited")
+    return [path for name, path in libraries() if name in names], hashlib.sha256(json.dumps(sorted(pins)).encode()).hexdigest()
 
 
 def proof_config(config, targets, pins):
@@ -226,9 +243,11 @@ def proofs(modules):
         (stock / "lakefile.toml").write_text('name = "stock"\n')
         outside, pins = pinned()
         # slean tells its library's modules by the first part of their names, so
-        # a name that both hold keeps all of its modules here.
+        # a name that both hold keeps all of its modules here, and so does one of
+        # Lean's own, whose directory the copy only links.
         fixed = {m for m in dependencies if any((lib / f"{m.replace('.', '/')}.olean").is_file() for lib in outside)}
-        mixed = {m.split(".", 1)[0] for m in (*dependencies, *targets) if m not in fixed}
+        mixed = {"Init", "Lake", "Lean", "Std", *(path.name for path in (binary.parent / "lib/lean").iterdir())}
+        mixed |= {m.split(".", 1)[0] for m in (*dependencies, *targets) if m not in fixed}
         fixed = [m for m in sorted(fixed) if m.split(".", 1)[0] not in mixed]
         binary, lib = toolchain(binary)
         if not link_modules(fixed, outside, lib, STOCK_PARTS) or not link_modules(

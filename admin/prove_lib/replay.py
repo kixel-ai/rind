@@ -260,7 +260,8 @@ class Certificates:
         `admin/check-bv-lrat` limits to 3 GiB together. With `allow_empty`, as for
         a scoped replay, the modules may have no certificates. With a verdict
         directory, skip a module whose certificates passed before, with the same
-        extractor, checker and compiled imports.
+        extractor, checker and compiled imports. A module without any gets no
+        marker, so a marker always stands for a certificate.
         """
         if self.absent:
             # A scoped run misses nothing where its modules hold no certificate.
@@ -279,7 +280,7 @@ class Certificates:
             say(f"checking the bv_decide certificates of {len(due)} of {len(modules)} modules")
             if not due:
                 return
-            # What is left may hold none.
+            # A skipped module holds one, so what is left may hold none.
             allow_empty = allow_empty or len(due) < len(modules)
             modules, manifest = due, manifest.with_name(f"{manifest.name}.due")
             write_lines(manifest, modules)
@@ -287,8 +288,8 @@ class Certificates:
              *(["--allow-empty"] if allow_empty else []), *(["--verdict-dir", self.verdicts] if self.verdicts else []),
              "-j", host.jobs_fitting(3, 3, 4), directory, manifest], cwd=cwd)
         if passed:
-            for name in modules:
-                passed.add(name)
+            scan = (directory / "check/scan.tsv").read_text().splitlines()
+            passed.save([line.split("\t")[0] for line in scan])
             pins.evict(self.verdicts)
 
 

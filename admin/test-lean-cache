@@ -346,6 +346,12 @@ name = "Rind"
         (project / "Check.lean").write_text(f"import Rind.Uses\nexample : sum = {value + 1} := rfl\n")
         pinned_run(sys.executable, wrapper, "proof-env", "lean", "Check.lean")
     assert hashes[0] != hashes[1]
+    # Nor does an edit without a commit: slean then hashes the package's files.
+    (project / ".lake/packages/ext/Ext/Value.lean").write_text("module\npublic abbrev outside := 3\n")
+    pinned_run("lake", "build", *(f"+{module}" for module in modules))
+    pinned_run(sys.executable, wrapper, "proofs", *modules, "--", "Rind.Uses")
+    assert (slean / "stock" / lean_cache.LIB / "Ext/Value.olean").is_symlink()
+    assert json.loads(uses.read_text())["depHash"] not in hashes
     (project / "Rind/Uses.lean").write_text("module\npublic import Rind.Local\npublic abbrev sum := here\n")
     pinned_run(sys.executable, wrapper, "proofs", "Rind.Local", "--", "Rind.Uses")
     assert not (project / ".lake/slean/toolchain/lib/lean/Ext").exists()

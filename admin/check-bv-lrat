@@ -59,14 +59,15 @@ if ! checker=$(command -v cake_lpr); then
     exit 1
 fi
 checker=$(realpath -e "$checker")
-cache=
-nocache=1
-if [[ -n $verdicts ]]; then
-    cache=$(realpath -m "$verdicts")/bv-lrat
-    nocache=
+# Keeps passes in the verdict directory `$1`, or none where it is empty.
+use_cache() {
+    cache='' nocache=1
+    [[ -n $1 ]] || return 0
+    cache=$(realpath -m "$1")/bv-lrat nocache=''
     mkdir -p "$cache"
     find "$cache" -type f -mtime +14 -delete
-fi
+}
+use_cache "$verdicts"
 checker_hash=$(sha256sum "$checker" | cut -d' ' -f1)
 export checker checker_hash cache nocache
 
@@ -146,19 +147,23 @@ expect_failure() {
     fi
 }
 
-# Sets `lean` to run stock Lean in the workspace's environment, as `lake env`
-# does, which Lake, loading each dependency's configuration, need say only once.
+# Sets `lean` to stock Lean and exports the workspace's environment for it, as
+# `lake env` does, which Lake, loading each dependency's configuration, need say
+# only once.
 resolve() {
-    local pair binary='' pairs=()
+    local pair name
+    lean=()
     while IFS= read -r -d '' pair; do
-        pairs+=("$pair")
-        [[ $pair != LEAN=* ]] || binary=${pair#LEAN=}
+        name=${pair%%=*}
+        # Not what the shell keeps itself, nor an exported function.
+        [[ $name =~ ^[A-Za-z_][A-Za-z_0-9]*$ && ! $name =~ ^(_|SHLVL|PWD|OLDPWD)$ ]] || continue
+        [[ $name != LEAN ]] || lean=("${pair#*=}")
+        [[ ${!name-} == "${pair#*=}" ]] || export "$pair"
     done < <("${lake[@]}" env env -0)
-    if [[ -z $binary ]]; then
+    if [[ ${#lean[@]} -eq 0 ]]; then
         echo "check-bv-lrat: lake env names no Lean" >&2
         exit 1
     fi
-    lean=(env "${pairs[@]}" "$binary")
 }
 
 fixtures() {
@@ -288,17 +293,19 @@ LEAN
     echo "a certificate against another CNF" >"$fx/tampered/swapped.name"
     expect_failure "cake_lpr rejected the certificate of an emptied certificate" check_one "$fx/tampered/empty"
     expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" check_one "$fx/tampered/swapped"
-    # Without a verdict directory no planted pass counts. With one it does, so
-    # this plants it under the right name.
-    mkdir "$fx/planted"
+    # A planted pass counts with its verdict directory, which shows that this
+    # plants it under the right name, and not without one.
+    mkdir -p "$fx/planted/bv-lrat"
     key=$(printf '%s %s %s\n' "$checker_hash" "$(sha256sum <"$fx/tampered/swapped.cnf")" "$(sha256sum <"$fx/tampered/swapped.lrat")" |
         sha256sum | cut -d' ' -f1)
-    : >"$fx/planted/$key"
-    if [[ $(cache=$fx/planted nocache='' check_one "$fx/tampered/swapped") != "$fx/tampered/swapped cached" ]]; then
+    : >"$fx/planted/bv-lrat/$key"
+    use_cache "$fx/planted"
+    if [[ $(check_one "$fx/tampered/swapped") != "$fx/tampered/swapped cached" ]]; then
         echo "check-bv-lrat: the planted pass has another name" >&2
         exit 1
     fi
-    cache=$fx/planted expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" \
+    use_cache ''
+    expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" \
         check_one "$fx/tampered/swapped"
     expect_failure "Lean's checker rejects the certificate of mismatch._native.bv_decide.ax_1" \
         run_check "$fx/forged" "$fx/BvLratForged.modules"

@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, lean, manifest, normalize, replay, session, vg
+from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, lake, lean, manifest, normalize, pins, replay, session, vg
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -568,6 +568,94 @@ end rind.portable
         ]:
             with self.subTest(copy=copy):
                 self.assertIs(bool(normalize.trait_subset(copy, original)), same)
+
+
+class PassedTests(unittest.TestCase):
+    """What stands between a marker and a check that never passed."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.work = Path(work.name)
+        self.verdicts, self.source, self.olean = self.work / "verdicts", self.work / "A.lean", self.work / "lib/B.olean"
+        self.olean.parent.mkdir()
+        self.olean.write_bytes(b"build")
+        self.source.write_text("good")
+        self.env = {"LEAN_PATH": str(self.olean.parent), "LEAN_SYSROOT": "/v4"}
+
+    def passed(self):
+        return pins.Passed(self.verdicts, self.env, "pin", [], {"A": {"B"}}, {"A": self.source})
+
+    def test_an_unchanged_pass_is_kept(self):
+        self.assertFalse(self.passed().has("A"))
+        self.passed().save(["A"])
+        self.assertTrue(self.passed().has("A"))
+
+    def test_an_edit_during_the_run_leaves_no_marker(self):
+        def mended():
+            self.source.write_text("good")
+
+        def mended_and_restored():
+            self.source.write_text("good")
+            self.source.write_text("evil")
+
+        def rebuilt():
+            self.olean.write_bytes(b"other")
+
+        for edit in (mended, mended_and_restored, rebuilt):
+            with self.subTest(edit=edit.__name__):
+                self.source.write_text("evil")
+                self.olean.write_bytes(b"build")
+                passed = self.passed()
+                edit()
+                passed.save(["A"])
+                self.assertEqual(list(self.verdicts.iterdir()), [])
+
+    def test_a_source_that_reads_files_or_an_unusable_import_has_no_marker(self):
+        for text in ("open IO in\nrun_cmd FS.readFile", 'include_str "x"'):
+            self.source.write_text(text)
+            self.assertEqual(self.passed().markers, {})
+        self.source.write_text("good")
+        self.olean.write_bytes(b"")
+        self.assertEqual(self.passed().markers, {})
+        self.olean.unlink()
+        self.assertEqual(self.passed().markers, {})
+
+
+class CertificateTests(unittest.TestCase):
+    """Which modules `admin/check-bv-lrat` is handed, and whether none may hold
+    a certificate."""
+
+    def check(self, holders, verdicts, allow_empty=False):
+        calls = []
+
+        def run(command, **_):
+            due = Path(command[-1]).read_text().split()
+            calls.append((due, "--allow-empty" in command))
+            out = Path(command[-2]) / "check"
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "scan.tsv").write_text("".join(f"{name}\t1\n" for name in due if name in holders))
+
+        with tempfile.TemporaryDirectory() as work, patch.object(replay, "run", run), patch.object(replay, "say", MagicMock()), \
+                patch.object(replay.shutil, "which", lambda _: __file__), \
+                patch.object(lake, "variables", lambda *_, **__: {"LEAN_PATH": str(Path(verdicts) / "lib"), "LEAN_SYSROOT": "/v4"}), \
+                patch.object(lake, "transitive_imports", lambda modules, _: {name: set() for name in modules}):
+            listed = Path(work) / "modules"
+            listed.write_text("A\nB\n")
+            replay.Certificates(verdicts).check(Path(work) / "out", listed, allow_empty=allow_empty)
+        return calls
+
+    def test_a_module_without_certificates_gets_no_marker(self):
+        with tempfile.TemporaryDirectory() as verdicts:
+            (Path(verdicts) / "lib").mkdir()
+            for name in "AB":
+                (Path(verdicts) / f"lib/{name}.olean").write_text(name)
+            # A scoped run that finds none must not let a full one find none.
+            self.assertEqual(self.check("", verdicts, allow_empty=True), [(["A", "B"], True)])
+            self.assertEqual(self.check("A", verdicts), [(["A", "B"], False)])
+            self.assertEqual(self.check("A", verdicts), [(["B"], True)])
+            self.assertEqual(self.check("AB", verdicts), [(["B"], True)])
+            self.assertEqual(self.check("AB", verdicts), [])
 
 
 if __name__ == "__main__":

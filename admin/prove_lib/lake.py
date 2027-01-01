@@ -225,12 +225,16 @@ def recheck(pinned, verdicts):
     def check(name):
         base, source = pinned[name]
         lean([*options, f"--root={base}", source], proofs=True)
-        if passed:
-            passed.add(name)
+        done.append(name)
 
-    check_each(due, check)
-    if passed:
-        pins.evict(verdicts)
+    done = []
+    try:
+        check_each(due, check)
+    finally:
+        # Another module's failure takes nothing from those that passed.
+        if passed:
+            passed.save(done)
+            pins.evict(verdicts)
 
 
 def local_modules(modules, imported, cwd):
