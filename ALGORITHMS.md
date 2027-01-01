@@ -165,10 +165,11 @@ it, except on macOS, since no Intel Mac has AVX-IFMA.
   Neoverse V3 NEON), while one-shot stitched assembly still beats separate
   AVX2/NEON passes on standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only)
   and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, the AES-128-GCM
-  sealer took 1.05× one-shot on a Core Ultra 9 275HX (VAES with AVX2).
-  Against the separate passes, 16 KiB pieces took 39–43% less time there and
-  26–30% less on a Cortex-A76. No AVX-512 CPU was timed for the AES-GCM sealer; that
-  path is proven in Lean and tested under Intel SDE.
+  sealer took 1.05× one-shot on a Ryzen AI 9 HX 470 (Zen 5, VAES with AVX-512).
+  Against the separate passes, 16 KiB pieces took about 30% less time there,
+  39–43% less on a Core Ultra 9 275HX (VAES with AVX2), and 26–30% less on a
+  Cortex-A76. The later start on AVX-512 CPUs before Zen 5 was not timed. The
+  AVX-512 path is also proven in Lean and tested under Intel SDE.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
   It inherits the unaudited VG models and proofs of the ChaCha20 routines and,
