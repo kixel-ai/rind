@@ -829,8 +829,9 @@ tier = "pr"
 os = ["linux"]
 # Of rind's source, what holds the routines, the tables they name, the types whose
 # layout their axioms state, and the copies compared with upstream's. The nightly
-# run (prove.yml) also covers the rest, which reaches the drop glue, and a pull
-# request checks that in `drop-listings`.
+# run (prove.yml) also covers the rest, which reaches the drop glue, as
+# rind-tests/tests/zeroing.rs does. A pull request checks that in `drop-listings`
+# and `drops`.
 paths = [
   "rind/src/low/aarch64/",
   "rind/src/low/x86_64/",
@@ -843,7 +844,6 @@ paths = [
   "rind/src/mid/p256/precomp.rs",
   "rind/Cargo.toml",
   "rind/build.rs",
-  "rind-tests/tests/zeroing.rs",
   "Cargo.toml",
   "Cargo.lock",
   "flake.nix",

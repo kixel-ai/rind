@@ -157,15 +157,18 @@ class Selection(unittest.TestCase):
             # What the key takes only where it exists.
             ".cargo/config.toml",
         ], ["docs/architecture.md", "quest/README.md", "site/build.py", "proofs/Rind/X86_64/Digest.lean", "rind-ring/src/aead.rs",
-            "rind/src/mid/sha3.rs", "rind/src/high/signature/rsa.rs", "rind/src/low/portable/keccak.rs", "rind/src/low/generic/md5.rs"])
+            "rind-tests/tests/zeroing.rs", "rind/src/mid/sha3.rs", "rind/src/high/signature/rsa.rs", "rind/src/low/portable/keccak.rs", "rind/src/low/generic/md5.rs"])
         self.assertEqual(TASKS["prove-bytes"]["tier"], "pr")
         self.assertFalse(TASKS["prove-bytes"]["cache"])
         # Every whole file that the key of prove.yml's `bytes` job hashes but the
-        # workflow itself, which the check does not read, and rind's source, which
-        # `test_prove_bytes_source` covers.
+        # workflow itself, which the check does not read, rind's source, which
+        # `test_prove_bytes_source` covers, and the zeroing tests, which
+        # admin/drop-manifest reads in `drops` too.
         read = output("git", "ls-files", "--", *keys.expand([*prove_bytes.INPUTS, *keys.COMMON, *keys.closure("bytes")])).splitlines()
         self.assertTrue(any(path.startswith("rind/src/mid/") for path in read))
-        self.check("prove-bytes", [path for path in read if not path.startswith("rind/src/")], [])
+        zeroing = "rind-tests/tests/zeroing.rs"
+        self.check("drops", [zeroing], [])
+        self.check("prove-bytes", [path for path in read if not path.startswith("rind/src/") and path != zeroing], [])
 
     def test_prove_bytes_source(self):
         """A file of rind's that holds code, a table or a layout that the check
