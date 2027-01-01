@@ -267,6 +267,7 @@ rind xop.aesdec cpu
 rind xop.aesdeclast cpu
 rind xop.aesenc cpu
 rind xop.aesenclast cpu
+rind xop.aesimc cpu
 rind xop.movdqa cpu
 rind xop.movq cpu
 rind xop.paddd cpu
