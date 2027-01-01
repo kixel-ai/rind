@@ -405,10 +405,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider. Those for rind-ring, rind-aws-lc-rs,
   rind-rcgen, rind-object-store, and rind-jsonwebtoken load the same keys
-  through each adapter and its upstream, in the forms each takes, compare what
-  they refuse, and check signatures under what loads. rind-aws-lc-rs's also
-  compares its TLS record keys, nonce sequences, and AES modes, but none of
-  its signing.
+  through each adapter and its upstream, in the forms each takes, and compare
+  what they refuse. All but rind-aws-lc-rs's check signatures under what loads.
+  Its target instead verifies edited RSA signatures under edited keys, and compares
+  its TLS record keys, nonce sequences, and AES modes, but none of its signing.
 
 ## Where the checks are thinnest
 

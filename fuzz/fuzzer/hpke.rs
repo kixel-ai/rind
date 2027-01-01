@@ -385,7 +385,7 @@ fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
         // no hybrid point, which rind takes as aws-lc-rs does. RustCrypto
         // also takes a compressed one, which RFC 9180 does not.
         let policy = match (&ours, &theirs_out) {
-            (Some(_), None) => non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc),
+            (Some((_, Some(_))), None) => non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc),
             (None, Some(_)) => dhkem && compressed(kem, &enc),
             _ => false,
         };

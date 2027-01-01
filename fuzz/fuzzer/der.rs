@@ -49,6 +49,12 @@ pub fn spki(input: &[u8]) -> bool {
     sequence(input).is_some_and(|contents| contents.first() == Some(&0x30))
 }
 
+/// As [`trailing`], of a public key that may be raw bytes instead, whose first
+/// two can pass for a tag and a length: only a `SubjectPublicKeyInfo` counts.
+pub fn trailing_spki(input: &[u8]) -> bool {
+    spki(input) && trailing(input)
+}
+
 /// Whether `input` is a `SubjectPublicKeyInfo` whose algorithm identifier
 /// holds more after its object identifier than the `NULL` parameters or
 /// none. aws-lc ignores whatever follows it, and rind refuses it.
@@ -59,14 +65,17 @@ pub fn spki_parameters(input: &[u8]) -> bool {
         .is_some_and(|(_, _, parameters)| !matches!(parameters, [] | [0x05, 0x00]))
 }
 
-/// As [`spki_parameters`], of an `rsaEncryption` key alone.
+/// As [`spki_parameters`], of an RSA key alone, which may also name OAEP: an
+/// `rsaEncryption` or `id-RSAES-OAEP` one.
 pub fn rsa_spki_parameters(input: &[u8]) -> bool {
-    const RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+    const PKCS1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01];
     spki_parameters(input)
         && sequence(input)
             .and_then(sequence)
             .and_then(element)
-            .is_some_and(|(tag, oid, _)| (tag, oid) == (0x06, RSA))
+            .is_some_and(|(tag, oid, _)| {
+                tag == 0x06 && matches!(oid.strip_prefix(PKCS1), Some([0x01 | 0x07]))
+            })
 }
 
 /// An ECDSA signature as `r || s`, each `len` bytes, from its algorithm's

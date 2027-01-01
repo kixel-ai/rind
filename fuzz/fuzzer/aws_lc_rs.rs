@@ -201,7 +201,7 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
         (Ok(_), Ok(_)) => assert_eq!(ours, theirs, "loader {loader}"),
         (Ok(_), Err(why)) => panic!("loader {loader} takes a key that is {why}"),
         (Err(why), Ok(_)) => assert!(
-            der::refused_private(key)
+            by_design(loader, key)
                 || der::rsa_spki_parameters(key)
                 || der::explicit_spki(key)
                 || loader == ED25519_PUBLIC && no_ed25519_key(key),
@@ -221,6 +221,21 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
         ),
     }
 }
+
+/// Whether rind refuses, by design, the bytes after `key`'s DER or how it gives
+/// its curve. A raw seed has neither.
+fn by_design(loader: u8, key: &[u8]) -> bool {
+    match loader {
+        0..=2 | 5 | 6 | 8..=20 => der::refused_private(key),
+        // An RSA public key is DER in both its forms.
+        3 | 4 | 25 => der::trailing(key),
+        SEED => false,
+        _ => der::trailing_spki(key),
+    }
+}
+
+/// The loader of raw Ed25519 seeds.
+const SEED: u8 = 7;
 
 /// The loader of Ed25519 public keys.
 const ED25519_PUBLIC: u8 = 29;

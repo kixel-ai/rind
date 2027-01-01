@@ -91,7 +91,12 @@ fuzz_target!(|input: Input| {
         (Ok(Some(ours)), Ok(Some(theirs))) => (ours, theirs),
         (Ok(None), Ok(None)) => return,
         (Err(ours), Err(theirs)) => return assert_eq!(ours, theirs),
-        (Ok(None) | Err(_), Ok(Some(_))) if der::refused_private(&key) => return,
+        // An HMAC secret is no DER, whatever its first bytes.
+        (Ok(None) | Err(_), Ok(Some(_)))
+            if family != AlgorithmFamily::Hmac && der::refused_private(&key) =>
+        {
+            return;
+        }
         (ours, theirs) => panic!("rind: {ours:?}, aws-lc-rs: {theirs:?}"),
     };
     // ECDSA and PSS signatures are randomized.
@@ -231,13 +236,13 @@ fn public_key(
 fn refused_public(algorithm: Algorithm, key: &[u8]) -> bool {
     match algorithm.family() {
         AlgorithmFamily::Ed => {
-            der::trailing(key)
+            der::trailing_spki(key)
                 || key
                     .last_chunk::<32>()
                     .is_some_and(oracle::ed25519_small_order)
         }
         AlgorithmFamily::Rsa => refused_rsa(key),
-        _ => der::trailing(key),
+        _ => der::trailing_spki(key),
     }
 }
 
