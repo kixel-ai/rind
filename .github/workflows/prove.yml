@@ -135,6 +135,7 @@ on:
       - admin/prove-bytes
       - admin/prove-bytes-test
       - admin/apple-bytes
+      - admin/pe-bytes
       - admin/hol-axioms
       - admin/hol-axioms.ml
       - admin/hol-axioms-*

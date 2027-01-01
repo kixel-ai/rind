@@ -70,9 +70,11 @@ states.
 
 No entry covers Windows, not even one without an `os`. `admin/prove-bytes` reads
 rind's object code in Linux ELF builds, `admin/apple-bytes` in Mach-O ones, and
-the drop-glue proofs in Linux ELF alone. Nothing compares a PE/COFF build with
-the proofs, and its AVX2 SHA-256 and SHA-512 are OpenSSL's Win64 flavor rather
-than the one proven.
+the drop-glue proofs in Linux ELF alone. `admin/pe-bytes` checks that the
+PE/COFF builds hold the Linux build's bytes for each proven routine but AVX2
+SHA-256 and SHA-512, which are OpenSSL's Win64 flavor rather than the one
+proven, and that their callers save the registers Windows expects kept. The
+proofs of rind's Rust are still of its Linux builds.
 
 ## Entry schema
 

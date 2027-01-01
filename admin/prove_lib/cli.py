@@ -7,7 +7,7 @@ Light proofs, the Lean proofs and the specs they trust.
 covered by its proof, declares each register they let it change, and that rind's
 Apple build holds the same bytes as its Linux build for each proven routine,
 whatever its layout, or its row says `os = "linux"`, which `admin/apple-bytes`
-describes, that the axioms `admin/hol-axioms` generates from HOL Light theorems'
+describes, that so does its Windows build but for what `admin/pe-bytes` lists, that the axioms `admin/hol-axioms` generates from HOL Light theorems'
 statements are the committed ones, and that the vendored Vale, SAW, and NSym
 excerpts are their upstream Git objects' lines. With `--routine`, it compares only
 that routine's code and the axioms about it. That and `--cached`, which checks

@@ -177,9 +177,10 @@ class Lean:
         run(["admin/import-vg-models", "--tables"])
         # Before the proofs, which take far longer. `bytes` checks it for a full run.
         if self.changed and self.due("apple"):
-            say("comparing the Apple build's proven routines with the Linux build's")
+            say("comparing the Apple and Windows builds' proven routines with the Linux build's")
             host.hold("scratch")
             run(["admin/apple-bytes", "check"])
+            run(["admin/pe-bytes"])
             host.release("scratch")
         # Parallel workers inherit this lock. If only the parent receives a hard
         # kill, a retry in this checkout still waits for their last writes.

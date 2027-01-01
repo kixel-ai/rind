@@ -1,12 +1,11 @@
-# [M] Verify emitted Windows PE/COFF bytes and Win64/ARM64 assembly wrappers
+# [M] Prove the AVX2 SHA-2 routines that only Windows runs
 
 ## Goal
 
-Extend emitted-bytes verification beyond Linux ELF (`admin/prove-bytes`) and macOS Mach-O (`admin/apple-bytes`) to **Windows PE/COFF** (`x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`, `VISION.md` North Star #1) so `benchmarks/verified/` and `ALGORITHMS.md` can honestly cover Windows release builds instead of excluding Windows across the board (`benchmarks/verified/README.md:69-74`):
+`admin/pe-bytes` holds rind's Windows PE/COFF builds (`x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`) to the proven bytes of its Linux one, and their callers to the registers Windows expects kept. Its `UNCHECKED` lists the two routines that differ: AVX2 SHA-256 and SHA-512, where Windows runs OpenSSL's Win64 flavor. Close that, so `benchmarks/verified/` and `ALGORITHMS.md` can cover Windows' assembly:
 
-1. **PE/COFF object-byte checker (`admin/pe-bytes`, mirroring `admin/apple-bytes`):** Parse Windows release PE/COFF objects (`.rlib`/`.obj`), verify every proven assembly routine's emitted bytes, relocations, and constant-table references against the proven routine image, and verify Win64/ARM64 calling-convention wrapper clobbers and stack-probe safety (`admin/win64-stack` integration).
-2. **Close the Win64 AVX2 SHA-2 divergence (`benchmarks/verified/README.md:72`):** Either verify the Win64 flavor of AVX2 SHA-256 and SHA-512 in Lean (on Kraken, sharing the core round proof with SysV) or unify the Windows wrapper cleanly over the proven core body without reintroducing the `-8(%rsp)` red-zone bug fixed in [PR #3098](https://github.com/kixel-ai/rind/pull/3098).
-3. **Fail-closed CI & negative tests:** Wire `admin/pe-bytes` into Windows CI (`build.yml` / `prove.yml`) with negative tests proving a single mutated instruction byte, wrong Win64 callee-saved register clobber (`rsi`/`rdi`/`xmm6..xmm15`), or unverified Win64 symbol fails closed, and update `benchmarks/verified/README.md` and `ALGORITHMS.md` once Windows coverage is active.
+1. **Close the Win64 AVX2 SHA-2 divergence:** Either verify the Win64 flavor of AVX2 SHA-256 and SHA-512 in Lean (on Kraken, sharing the core round proof with SysV) or unify the Windows wrapper cleanly over the proven core body without reintroducing the `-8(%rsp)` red-zone bug fixed in [PR #3098](https://github.com/kixel-ai/rind/pull/3098). Then `UNCHECKED` and `WIN64` are empty.
+2. **Decide what a Windows mark needs:** the Rust proofs are of the code Charon reads for Linux, so name each `cfg(windows)` path that a marked operation takes before any row covers Windows.
 
 Non-goals: reviving native Windows Charon/Aeneas forks (`kixel-ai/charon`, `kixel-ai/aeneas` — permanently cut in `scope-diet`; Lean proofs continue running on Linux and check emitted Windows PE/COFF bytes), or proving Windows drop glue here (tracked in [expand-binary-level-verification](/quest/m4/expand-binary-level-verification.md)).
 
@@ -14,14 +13,12 @@ Non-goals: reviving native Windows Charon/Aeneas forks (`kixel-ai/charon`, `kixe
 
 Decided 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ add this dedicated `[M]` quest in `m2/tcb/` to fulfill `VISION.md`'s explicit Linux ELF + macOS Mach-O + Windows PE/COFF emitted-bytes commitment without reviving Windows Charon/Aeneas forks.
 
-1. Reuse the `FAMILIES` routine metadata of `admin/apple-bytes` ([PR #3280](https://github.com/kixel-ai/rind/pull/3280)) rather than prose regexes so `admin/pe-bytes` shares one common routine manifest with ELF and Mach-O.
-2. Inventory every assembly routine whose Win64/ARM64 Windows bytes differ from Linux ELF (starting with Win64 AVX2 SHA-256/SHA-512 and any `sysv64` vs Win64 ABI wrappers) and verify that `#[cfg(windows)]` wrappers preserve `rsi`, `rdi`, and `xmm6..xmm15` and respect `admin/win64-stack`.
-3. Add negative unit tests (`admin/pe-bytes-test`) mutating emitted bytes, relocations, and Win64 clobbers, wire into CI, and update `benchmarks/verified/README.md` and `ALGORITHMS.md`.
+1. Compare the two flavors' bytes between their prologues and epilogues. If the rounds match, prove one body and each frame apart.
+2. Empty `UNCHECKED` and `WIN64`, and update `benchmarks/verified/README.md`, `docs/audit/overview.md`, and `ALGORITHMS.md`.
 
 ## Hosts
 
-- windows - builds `x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc` release PE/COFF objects and runs `admin/pe-bytes`
-- linux - runs Lean proof checks and `admin/pe-bytes-test` fixtures
+- linux - runs the Lean proofs, `admin/pe-bytes`, and `admin/pe-bytes-test`
 
 ## Related
 

@@ -151,7 +151,7 @@ class Selection(unittest.TestCase):
     def test_prove_bytes(self):
         self.check("prove-bytes", [
             "rind/src/low/x86_64/bignum_mux.rs", "admin/parse-asm/src/main.rs", "ALGORITHMS.md", "thirdparty/s2n-bignum/arm/proofs/base.ml",
-            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
+            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/pe-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
             # What the key takes only parts of: admin/apple-bytes reads the rows.
             "benchmarks/verified/aes.toml", "Cargo.lock",
             # What the key takes only where it exists.
