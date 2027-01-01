@@ -4,11 +4,11 @@
 
 Continuously cosimulate every unique unstubbed instruction encoding that BINSEC decodes from `rind`'s release `ct-binsec` test binary—plus every stub rendered by `admin/ct-binsec`'s `STUBS` (`ext`, `tbl`, `cnt`, `umaxp`, etc.)—against real CPU execution in `.github/workflows/ctgrind.yml`'s `binsec` job so any future `unisim_archisec` / BINSEC semantic mislift or buggy `admin/ct-binsec` stub fails closed in CI instead of silently exploring wrong paths.
 
-Non-goals: writing a custom DBA IR parser/interpreter (use BINSEC's own concrete `-sse` execution instead, aligning with [prune-admin-tooling](/quest/m4/prune-admin-tooling.md)), delaying the surgical `vregsinks` fix in [fix-binsec-aarch64-vreg-zeroing](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md), cosimulating instructions BINSEC intentionally denies in `UNDECODED` or replaces via `CONTRACTS`/`LIBC`, or posting new upstream BINSEC bugs without maintainer approval (`AGENTS.md`).
+Non-goals: writing a custom DBA IR parser/interpreter (use BINSEC's own concrete `-sse` execution instead, aligning with [prune-admin-tooling](/quest/m4/prune-admin-tooling.md)), delaying the surgical `vregsinks` fix in `fix-binsec-aarch64-vreg-zeroing`, cosimulating instructions BINSEC intentionally denies in `UNDECODED` or replaces via `CONTRACTS`/`LIBC`, or posting new upstream BINSEC bugs without maintainer approval (`AGENTS.md`).
 
 ## Plan
 
-Decided 2026-12-31 (Orchestrator, `/quest-import` `#3297`): ✅ split continuous CI cosimulation out of [fix-binsec-aarch64-vreg-zeroing](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md) into this `[M]` quest using BINSEC `-sse` concrete execution against a small `mmap(PROT_RWX)` CPU harness modeled on `admin/vg-cosim-runner.rs:1-120` rather than a custom DBA parser (rejected: combining binary-wide cosimulation with the `vregsinks` patch in one PR, which risks stalling the soundness fix on unrelated newly discovered decoder bugs; writing a custom DBA parser that inflates `admin/` LOC).
+Decided 2026-12-31 (Orchestrator, `/quest-import` `#3297`): ✅ split continuous CI cosimulation out of `fix-binsec-aarch64-vreg-zeroing` into this `[M]` quest using BINSEC `-sse` concrete execution against a small `mmap(PROT_RWX)` CPU harness modeled on `admin/vg-cosim-runner.rs:1-120` rather than a custom DBA parser (rejected: combining binary-wide cosimulation with the `vregsinks` patch in one PR, which risks stalling the soundness fix on unrelated newly discovered decoder bugs; writing a custom DBA parser that inflates `admin/` LOC).
 
 Verified integration points in current `main`:
 - `.github/workflows/ctgrind.yml:429-458` runs the `binsec (${{ matrix.backend }})` matrix job (`x86_64`, `portable`, `aarch64`) on `ubuntu-24.04-arm` (`aarch64`) and `ubuntu-latest` (`x86_64`/`portable`) inside `nix develop .#binsec` with a 60-minute timeout (`nightly.yml:76-82` runs `x86_64` and `aarch64` nightly; weekly runs `portable`).
@@ -23,6 +23,7 @@ Implementation steps:
      - Every stubbed encoding produced by `admin/ct-binsec`'s `STUBS` (`ext`, `tbl`, `cnt`, `umaxp`, etc.), tested with its rendered `replace opcode` / `replace <addr>` script so hand-written stubs are continuously verified against hardware too.
 2. **Cosimulate BINSEC `-sse` concrete execution against real CPU execution (zero custom DBA parser):**
    - For each unique encoding across deterministic seeded register states (choosing non-zero upper halves in `q0..q31`, non-zero GPRs, and varied NZCV flags so stale-bit and flag bugs surface immediately), run BINSEC `-sse` concretely on a minimal harness/core and extract all architectural destination bits (`q0..q31`, GPRs, NZCV; plus touched scratch memory for load/store encodings if covered).
+   - `admin/ct-binsec`'s `check_lifts` already does this for a fixed list of aarch64 vector instructions, with a planted stale register; extend it or replace it.
    - Execute the exact same encoding on the runner's real CPU from the identical initial state using a small native `mmap(PROT_RWX)` runner modeled on `admin/vg-cosim-runner.rs:1-120` (reusing shared runner logic where clean rather than duplicating large boilerplate), and fail loud on any bit mismatch, printing the encoding, disassembly, initial state, CPU post-state, and BINSEC post-state.
    - Keep runtime comfortably inside `.github/workflows/ctgrind.yml:444`'s 60-minute job budget alongside `admin/ct-binsec --timeout 480` (batching or parallelizing encodings across cores).
 3. **Add a fail-closed negative self-test (`AGENTS.md`):**
@@ -37,10 +38,6 @@ Implementation steps:
 
 - linux - runs `nix develop .#binsec`, `binsec -sse`, and the `mmap(PROT_RWX)` CPU runner
 - aarch64 - executes AArch64 encodings natively against `unisim_archisec` / BINSEC lifts
-
-## Required
-
-- [Patch unisim_archisec AArch64 vregsinks to zero upper bits on scalar and 64-bit vector writes](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md) - fixes the known AArch64 64-bit/scalar upper-half bug first so the CI gate starts green
 
 ## Related
 

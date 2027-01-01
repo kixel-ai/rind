@@ -204,6 +204,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; waits for the maintainer's approval to post.
 - **Goes when:** a BINSEC release assigns all 128 bits for that encoding.
 
+### BINSEC keeps a vector register's upper bits
+
+- **Breaks:** an aarch64 instruction that writes a SIMD&FP register as a scalar or a 64-bit vector, such as `addv b0, v1.16b` or `rev64 v0.8b, v0.8b`, zeroes the rest of it. BINSEC 0.11.3, with unisim_archisec 0.0.14's decoders, keeps the old bits, so it explores the code after one with values the CPU never holds.
+- **Reproduce:** in the `binsec` shell without the patch, `binsec -isa aarch64 -disasm-decode 0008200e` assigns bits 0 to 63 of `q0` alone, and `admin/ct-binsec` on aarch64 stops at its first check.
+- **Workaround:** `admin/binsec-vreg-zero.patch`, which `flake.nix` applies to unisim_archisec, zeroes the rest. `admin/ct-binsec` compares BINSEC with the CPU on such instructions, and on ones that keep the upper bits.
+- **Reported:** [binsec/binsec#76](https://github.com/binsec/binsec/issues/76).
+- **Goes when:** a BINSEC release passes that comparison without the patch.
+
 ### BINSEC cannot decode glibc's string functions
 
 - **Breaks:** glibc picks `memcpy` and friends for the CPU, and BINSEC 0.11.3 cannot decode the `xtest` in its TSX `_rtm` variants, the EVEX encodings of its AVX-512 ones, or aarch64's SVE `memcpy`.
