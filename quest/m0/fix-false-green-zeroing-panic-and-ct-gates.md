@@ -4,7 +4,7 @@
 
 Fix confirmed false-green bugs and blind spots in `rind`'s automated zeroing, panic-lint, and constant-time gates, proving every closed hole with a negative test (`AGENTS.md`):
 
-1. **Zeroing tests:** done. Every check in `rind-tests/tests/zeroing.rs` covers the heap and refuses a value that is zero before its drop.
+1. **Zeroing tests:** done. Every check in `rind-tests/tests/zeroing.rs` covers the heap, and refuses an inline value that is zero before its drop.
 2. **`admin/panic-lints` bypasses (`admin/panic-lints:15-46`):**
    - Scan **every** `.rs` file in each published crate (not only `src/lib.rs`) to reject module-level `#![allow(clippy::...)]` / `#![expect(clippy::...)]` bypasses in submodules.
    - Add `clippy::expect_used` (cleaning up unguarded `.expect(...)` calls in `rind/src/mid/xwing.rs:255`, `mid/sha1.rs:55`, `mid/sha2.rs:63`, and any other published-crate sites), plus `clippy::unreachable`, `clippy::todo`, `clippy::unimplemented`, and `clippy::string_slice` (coordinating cleanly with [expect-guard](/quest/m2/tcb/panic-freedom/expect-guard.md)).

@@ -226,7 +226,8 @@ fn detects_an_unwiped_heap_block() {
 fn detects_a_leaked_heap_block() {
     check_zeroed_on_drop(|| {
         let mut value = planted([1, 1]);
-        std::mem::forget(value.heap.take());
+        // Without `black_box`, the optimizer can drop the unused allocation.
+        std::mem::forget(std::hint::black_box(value.heap.take()));
         value
     });
 }
@@ -344,14 +345,10 @@ fn ml_dsa() {
         assert_ne!(ALLOCATIONS.get(), before, "signing scratch left the heap");
         // The first (uncached) verification allocates nothing.
         let before = ALLOCATIONS.get();
-        let verify = || {
-            key.public_key()
-                .verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref())
-                .unwrap()
-        };
-        verify();
+        key.public_key()
+            .verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+            .unwrap();
         assert_eq!(ALLOCATIONS.get(), before, "uncached verification allocated");
-        verify();
 
         // The second verification keeps the public expansion, the one block
         // that drop may free unwiped.
