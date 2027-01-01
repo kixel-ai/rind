@@ -264,7 +264,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   last touch or whose size it cannot tell, which can skip a guard page. It cannot
   judge an indexed address, one through another register, or a loop that grows
   the stack.
-- **`admin/pe-bytes`**, in `admin/prove bytes`, builds the release library for
+- **`admin/pe-bytes`**, for a change to the library, builds the release library for
   each Windows target. It compares each proven routine, its relocations, and the
   tables it reads with Linux's. On x86_64, it checks that each compiled function
   that calls one saves rdi, rsi, and xmm6 to xmm15, which the routine may

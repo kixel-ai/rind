@@ -532,9 +532,8 @@
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
           # Light, the OCaml it compiles the proofs with, as s2n-bignum's
           # `tools/build-proof.sh` does, the Rust whose build emits the object
-          # code they are of, for Apple's and Windows' targets too, which
-          # `admin/apple-bytes` and `admin/pe-bytes` compare with Linux's, with
-          # llvm-objdump to read it, the Python that
+          # code they are of, for Apple's targets too, which `admin/apple-bytes`
+          # compares with Linux's, with llvm-objdump to read it, the Python that
           # compares that code with the code upstream's proofs check, the
           # cross tools that assemble Vale's and aws-lc's. On Linux,
           # `admin/prove session` checkpoints and restores HOL Light with
@@ -548,8 +547,6 @@
                   "aarch64-unknown-linux-gnu"
                   "x86_64-apple-darwin"
                   "aarch64-apple-darwin"
-                  "x86_64-pc-windows-msvc"
-                  "aarch64-pc-windows-msvc"
                 ];
               })
               hol-light-pkg
@@ -987,7 +984,8 @@
               guardShellHook = lake-guard-path;
             };
 
-            # `just ci` runs `admin/ct-vartime` and `admin/win64-stack` in it:
+            # `just ci` runs `admin/ct-vartime`, `admin/win64-stack`, and
+            # `admin/pe-bytes` in it:
             # llvm-objdump, and the standard library of each target they build
             # rind's rlib for.
             ct-vartime = mkDevShell {
@@ -1009,6 +1007,7 @@
                     "powerpc64le-unknown-linux-gnu"
                     "riscv64gc-unknown-linux-gnu"
                     "x86_64-pc-windows-msvc"
+                    "aarch64-pc-windows-msvc"
                     "s390x-unknown-linux-gnu"
                   ];
                 })

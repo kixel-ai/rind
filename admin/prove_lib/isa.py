@@ -19,7 +19,7 @@ SHA1 = "rind::low::aarch64::sha1::sha1_block_data_order"
 # What the release ELF check reads beyond the modules this one imports, for the
 # keys of the checks that run it.
 INPUTS = (
-    "admin/upstream", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/prove-bytes", "admin/apple-bytes", "admin/pe-bytes", "admin/verified.py",
+    "admin/upstream", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/prove-bytes", "admin/apple-bytes", "admin/verified.py",
     "admin/import-mlkem-native", "admin/lean_registry.py", "admin/lean_source.py",
     # Not all of the directory, since a build fills its `target`.
     "admin/wrapper-abi/Cargo.toml", "admin/wrapper-abi/Cargo.lock", "admin/wrapper-abi/src",

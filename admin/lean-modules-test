@@ -467,7 +467,7 @@ if __name__ == "__main__":
 
     # The Apple bytes run for the diffs that reach them, and stop the run.
     for changed, modules, checks, want in (
-        ("main", ["Rind.Keccak"], ["apple"], [["admin/import-vg-models", "--tables"], ["admin/apple-bytes", "check"], ["admin/pe-bytes"]]),
+        ("main", ["Rind.Keccak"], ["apple"], [["admin/import-vg-models", "--tables"], ["admin/apple-bytes", "check"]]),
         ("main", ["Rind.Keccak"], ["isa"], [["admin/import-vg-models", "--tables"]]),
         ("", [], [], [["admin/import-vg-models", "--tables"]]),
     ):

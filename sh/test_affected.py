@@ -148,10 +148,17 @@ class Selection(unittest.TestCase):
                    ["docs/architecture.md", "quest/README.md", "site/build.py"])
         self.assertEqual(TASKS["vartime"]["tier"], "pr")
 
+    def test_pe_bytes(self):
+        # A module outside the backends can hold an inlined call of a routine.
+        self.check("pe-bytes", ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/aes_gcm.rs", "rind/src/high/rsa.rs", "admin/apple-bytes", "proofs/hol-light/objects.txt"],
+                   ["docs/architecture.md", "quest/README.md", "site/build.py"])
+        self.assertEqual(TASKS["pe-bytes"]["tier"], "pr")
+        self.assertFalse(TASKS["pe-bytes"]["cache"])
+
     def test_prove_bytes(self):
         self.check("prove-bytes", [
             "rind/src/low/x86_64/bignum_mux.rs", "admin/parse-asm/src/main.rs", "ALGORITHMS.md", "thirdparty/s2n-bignum/arm/proofs/base.ml",
-            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/pe-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
+            "admin/prove_lib/hol_axioms.py", "admin/test-hol-axioms", "admin/apple-bytes", "admin/hol-axioms-aarch64.toml", "flake.lock",
             # What the key takes only parts of: admin/apple-bytes reads the rows.
             "benchmarks/verified/aes.toml", "Cargo.lock",
             # What the key takes only where it exists.

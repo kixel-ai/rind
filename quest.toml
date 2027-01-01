@@ -447,7 +447,7 @@ paths = [
   "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
   "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
-  "admin/bench-report", "admin/ledger", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/s2n_fork.py", "admin/apple-bytes", "admin/apple-bytes-test", "admin/pe-bytes", "admin/pe-bytes-test",
+  "admin/bench-report", "admin/ledger", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/s2n_fork.py", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",
 ]
@@ -845,7 +845,6 @@ paths = [
   "admin/prove-bytes",
   "admin/prove-bytes-test",
   "admin/apple-bytes",
-  "admin/pe-bytes",
   "admin/hol-axioms*",
   "admin/test-hol-axioms",
 ]
@@ -921,6 +920,35 @@ paths = [
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack.sh"]
 run = "sh/dispatch.sh task win64-stack"
+
+# Windows runs the assembly the proofs are of only if its own build holds the
+# same bytes, and its callers keep what Windows expects kept. LLVM can put such a
+# call in any module, so this takes all of the library. Not cached, as above.
+[tests.pe-bytes]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/build.rs",
+  "rind/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/apple-bytes",
+  "admin/pe-bytes",
+  "admin/pe-bytes-test",
+  "admin/prove-bytes",
+  "admin/prove_lib/asm.py",
+  "admin/prove_lib/cargo.py",
+  "admin/wrapper-abi/",
+  "proofs/hol-light/objects.txt",
+  "proofs/verified-garbage/RindIsa/Proven.lean",
+  "proofs/verified-garbage/RindIsa/Proven/",
+  "sh/subshell.sh",
+]
+cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/pe-bytes.sh"]
+run = "sh/dispatch.sh task pe-bytes"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]

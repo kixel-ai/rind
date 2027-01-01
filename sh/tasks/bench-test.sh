@@ -7,7 +7,6 @@ task() {
             run python3 admin/bench-report-test
             run python3 admin/verified-test
             run python3 admin/apple-bytes-test
-            run python3 admin/pe-bytes-test
             ;;
         *)
             echo "error: $1 has no step for $2" >&2

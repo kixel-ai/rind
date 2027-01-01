@@ -116,7 +116,6 @@ def main(options, cache=None):
     run(["cargo", "test", "--locked", "--manifest-path", "admin/wrapper-abi/Cargo.toml"])
     run(["admin/prove-bytes-test", "--smoke", DIR])
     run(["admin/apple-bytes", "check"])
-    run(["admin/pe-bytes"])
     host.release("scratch")
     host.hold("hol-axioms")
     hol_axioms.check(cache, cached=options.cached)
