@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 from contextlib import contextmanager
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import lean_cache
 from lean_source import imports
-from prove_lib import host
+from prove_lib import host, pins
 from prove_lib.host import CACHE, OUT, ROOT, Failed, run, say, status_of
 
 PROOFS = Path("proofs")
@@ -48,7 +49,38 @@ def build(targets, status=False, cwd=PROOFS, **options):
 
 def lean(args, cwd=PROOFS, capture=False, proofs=False, **options):
     """Run stock Lean. Only replay and the audits read the proof build."""
-    return (host.capture if capture else run)([*environment(cwd, proofs), "lean", *args], cwd=cwd, **options)
+    return inside(["lean", *args], cwd, capture, proofs, **options)
+
+
+def inside(command, cwd=PROOFS, capture=False, proofs=False, recover=True, **options):
+    """Run `command` in the Lake environment of the workspace `cwd`. Where
+    `recover`, a failure over an empty artifact of proofs/ or standalone VG
+    restores it and tries again. The spec workspace and deliberately failing
+    fixtures never do."""
+    wrapper = environment(cwd, proofs) if recover else ["lake", "env"]
+    # A caller's own variables can change what Lake answers.
+    if "env" not in options and (env := variables(cwd, proofs)):
+        options["env"] = env
+        command = [env["LEAN"] if command[0] == "lean" else command[0], *command[1:]]
+        wrapper = [*wrapper[:-1], f"in-{wrapper[-1]}"] if len(wrapper) > 2 else []
+    return (host.capture if capture else run)([*wrapper, *command], cwd=cwd, **options)
+
+
+VARIABLES, ASKING = {}, threading.Lock()
+
+
+def variables(cwd=PROOFS, proofs=False):
+    """What `lake env` sets in the workspace `cwd`, asked once for as long as the
+    files that configure it stay the same, or None where Lake fails."""
+    workspace = Path(cwd).resolve()
+    proofs = proofs and workspace == PROOFS.resolve()
+    files = ["lakefile.toml", "lake-manifest.json", "lean-toolchain", *([lean_cache.REPLAY] if proofs else [])]
+    key = (workspace, *((workspace / name).read_bytes() if (workspace / name).is_file() else None for name in files))
+    with ASKING:
+        if key not in VARIABLES:
+            found = lean_cache.environment(workspace, proofs)
+            VARIABLES[key] = found and {name: value for name, value in found.items() if os.environ.get(name) != value}
+        return VARIABLES[key] and {**os.environ, **VARIABLES[key]}
 
 
 def check_each(items, check):
@@ -110,12 +142,18 @@ def graph(roots, cwd):
     modules.discard("")
     if not modules:
         raise Failed("no modules to audit")
+    return modules, set().union(*transitive_imports(modules, cwd).values())
+
+
+def transitive_imports(modules, cwd=PROOFS):
+    """Each of `modules` with every module it reaches."""
+    names, found = sorted(modules), {}
     # Keep the query batches bounded.
-    facets, imported = [f"+{module}:transImports" for module in sorted(modules)], set()
-    for at in range(0, len(facets), 256):
-        for line in query(facets[at:at + 256], "--json", cwd=cwd):
-            imported.update(json.loads(line))
-    return modules, imported
+    for at in range(0, len(names), 256):
+        batch = names[at:at + 256]
+        lines = query([f"+{module}:transImports" for module in batch], "--json", cwd=cwd)
+        found.update(zip(batch, map(json.loads, lines), strict=True))
+    return found
 
 
 # These commands can reject a proof even though they add no declaration
@@ -146,9 +184,10 @@ def stock_checks(modules):
     return roots, pins
 
 
-def build_proofs(roots, drivers=()):
+def build_proofs(roots, drivers=(), verdicts=""):
     """Build each module once. Where a checker and a proof share a definition
-    the stock file the checker executes is also the one the kernel replays."""
+    the stock file the checker executes is also the one the kernel replays.
+    With a directory of `verdicts`, skip a stock recheck that passed before."""
     modules, imported = graph(roots, PROOFS)
     closure = modules | imported
     checkers, pins = stock_checks(closure)
@@ -162,9 +201,29 @@ def build_proofs(roots, drivers=()):
     # No output files: the declarations under audit remain those of the
     # build above. The view includes executable IR only from stock Lean.
     # Each took up to 2.5 GiB in a full x86_64 run.
-    check_each([pins[name] for name in sorted(pins.keys() - stock)],
-               lambda pin: lean(["-j1", "-DmaxRecDepth=1024", f"--root={pin[0]}", pin[1]], proofs=True))
+    recheck({name: pins[name] for name in sorted(pins.keys() - stock)}, verdicts)
     return local_modules(modules, imported, PROOFS)
+
+
+def recheck(pinned, verdicts):
+    """Elaborate each of `pinned` again with stock Lean, or trust its marker."""
+    options = ["-j1", "-DmaxRecDepth=1024"]
+    passed = None
+    if verdicts and pinned and (env := variables(proofs=True)):
+        passed = pins.Passed(verdicts, env, options, {name: PROOFS / source for name, (_, source) in pinned.items()},
+                             transitive_imports(pinned))
+    due = [name for name in pinned if not (passed and passed.has(name))]
+    say(f"rechecking {len(due)} of {len(pinned)} modules with stock Lean")
+
+    def check(name):
+        base, source = pinned[name]
+        lean([*options, f"--root={base}", source], proofs=True)
+        if passed:
+            passed.add(name)
+
+    check_each(due, check)
+    if passed:
+        pins.evict(verdicts)
 
 
 def local_modules(modules, imported, cwd):

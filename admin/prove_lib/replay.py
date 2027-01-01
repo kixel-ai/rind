@@ -48,7 +48,7 @@ def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS
     hits, keys = directory / "hits", directory / "newkeys"
     hits.write_text("")
     if options.verdict_dir:
-        run([*lake.environment(cwd, proofs=True), "python3", CACHE, options.verdict_dir, keys, manifest, hits, mode], cwd=cwd)
+        lake.inside(["python3", CACHE, options.verdict_dir, keys, manifest, hits, mode], cwd=cwd, proofs=True)
     lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"],
               cwd=cwd, proofs=True)
     if options.verdict_dir:
@@ -93,7 +93,7 @@ def replay_graphs(directory, modules, options, delta=False):
     extra.append("--required-witnesses=required-witnesses.txt")
     replay_modules(directory, modules, "replay", extra, options, jobs=workers())
     templates = [f"--modules={directory / 'modules'}"] if delta else []
-    run(["lake", "env", "python3", DEPENDENCIES, "--templates", pending, *templates], cwd=PROOFS)
+    lake.inside(["python3", DEPENDENCIES, "--templates", pending, *templates], recover=False)
     pending.rename(directory / "dependencies")
 
 
@@ -155,8 +155,11 @@ def fixture_wave(directory, names, check):
 
 
 def fixture_lean(directory, args, log, **options):
-    return host.status_of(["lake", "env", "lean", *args], cwd=PROOFS, env=dict(os.environ, LEAN_PATH=str(directory)),
-                          **{"stdout": log, "stderr": log, **options})
+    command, env = ["lake", "env", "lean"], dict(os.environ, LEAN_PATH=str(directory))
+    if found := lake.variables():
+        # As Lake does, search the caller's path after the workspace's.
+        command, env = [found["LEAN"]], dict(found, LEAN_PATH=os.pathsep.join([found["LEAN_PATH"], str(directory)]))
+    return host.status_of([*command, *args], cwd=PROOFS, env=env, **{"stdout": log, "stderr": log, **options})
 
 
 def compile_fixture(directory, name, log):
@@ -204,10 +207,8 @@ def olean_audit_fixtures():
     source, library = ROOT / "admin/olean-audit-fixtures", "OleanAuditFixture"
     (directory / library).mkdir()
     for name in ("Pinned", "ImplementedBy", "TrustCompiler", "Module"):
-        run(["lake", "env", "lean", f"--root={source}", "-o", directory / library / f"{name}.olean",
-             source / library / f"{name}.lean"], cwd=PROOFS)
-    run(["lake", "env", "lean", f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean",
-         FIXTURES / "LocalWitness.lean"], cwd=PROOFS)
+        lake.lean([f"--root={source}", "-o", directory / library / f"{name}.olean", source / library / f"{name}.lean"], recover=False)
+    lake.lean([f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean", FIXTURES / "LocalWitness.lean"], recover=False)
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
     witnesses = directory / "witnesses"
     write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", f"{library}.Absent")])

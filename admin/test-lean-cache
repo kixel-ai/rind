@@ -211,6 +211,47 @@ example : warm = 42 := by
     assert not (proof / "Rind/Guard.olean").exists()
     run(*replay[:-1], *closure, check=True)
 
+    # A stock recheck that passed is skipped over the same bytes only: not
+    # without a verdict directory, nor once the source or an import changes.
+    # `record` writes the marker, since a source that names IO is never skipped.
+    verdicts = root / "verdicts"
+    (root / "Rind/Record.lean").write_text(f"""module
+public meta import Lean
+open Lean Elab Command
+elab "record" : command => do
+  IO.FS.writeFile "{marker}" ((← IO.getEnv "SLEAN_PACK").getD "stock")
+#guard true
+""")
+    pinned = root / "Rind/Pinned.lean"
+    pinned.write_text("module\nimport Rind.Record\nimport Rind.Warm\nrecord\nexample : warm = 42 := rfl\n")
+
+    def rechecked(directory=verdicts, root_module="Rind.Pinned"):
+        marker.unlink(missing_ok=True)
+        code = f"from prove_lib import lake; lake.build_proofs([{root_module!r}], verdicts={str(directory)!r})"
+        result = subprocess.run([sys.executable, "-c", code], cwd=root.parent, env=dict(env, PYTHONPATH=str(wrapper.parent)),
+                                capture_output=True, text=True)
+        assert not result.returncode, result
+        return marker.exists() and marker.read_text() == "stock"
+
+    def passed():
+        return sorted(path.name.split(".pin.")[0] for path in verdicts.glob("*.pin.*.key"))
+
+    assert rechecked() and passed() == ["Rind.Pinned"]
+    assert not rechecked() and rechecked("")
+    source = pinned.read_text()
+    pinned.write_text(source + "-- a comment\n")
+    assert rechecked() and not rechecked()
+    pinned.write_text(source)
+    assert not rechecked()
+    (root / "Rind/Warm.lean").write_text("module\npublic abbrev warm := 42\npublic abbrev warmer := 43\n")
+    assert rechecked() and not rechecked() and passed() == ["Rind.Pinned"] * 3
+    # An unused marker goes after two weeks, and no other file does.
+    for name in (f"Rind.Pinned.pin.{'0' * 64}.key", "private.key"):
+        (verdicts / name).touch()
+        os.utime(verdicts / name, (0, 0))
+    assert not rechecked() and passed() == ["Rind.Pinned"] * 3 and (verdicts / "private.key").exists()
+    assert rechecked(root_module="Rind.Proof") and rechecked(root_module="Rind.Proof") and "Rind.Proof" not in passed()
+
     # Model a boundary check that slean accepts but stock refuses. The
     # command leaves no declaration for kernel replay to reject.
     (root / "Rind/CallBoundary.lean").write_text("""module
@@ -224,9 +265,12 @@ import Rind.CallBoundary
 import Rind.Proof
 #check_spec_boundary
 """)
-    result = subprocess.run([sys.executable, "-c", "from prove_lib import lake; lake.build_proofs(['Rind.Boundary'])"],
-                            cwd=directory, env=dict(env, PYTHONPATH=str(wrapper.parent)), capture_output=True, text=True)
-    assert result.returncode and "stock rejected boundary" in result.stdout + result.stderr, result
+    # Twice, since a rejection leaves no marker.
+    for _ in range(2):
+        result = subprocess.run([sys.executable, "-c", f"from prove_lib import lake; lake.build_proofs(['Rind.Boundary'], verdicts={str(verdicts)!r})"],
+                                cwd=directory, env=dict(env, PYTHONPATH=str(wrapper.parent)), capture_output=True, text=True)
+        assert result.returncode and "stock rejected boundary" in result.stdout + result.stderr, result
+        assert not list(verdicts.glob("Rind.Boundary.*"))
     assert (view / "CallBoundary.ir").samefile(lib / "CallBoundary.ir")
     assert not (view / "Proof.ir").exists()
 

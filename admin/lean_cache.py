@@ -20,6 +20,20 @@ OLEANS = (".olean", ".olean.server", ".olean.private")
 STOCK_PARTS = (*OLEANS, ".ir", ".ir.sig")
 
 
+# The workspace that reads the proof build, which `proofs` writes.
+REPLAY = Path(".lake/replay.toml")
+
+
+def environment(workspace, proofs=False):
+    """The variables that `lake env` sets in `workspace`, or None where Lake
+    fails, whose own run then says why. Lake loads every dependency's
+    configuration to answer, so callers ask once for many runs of Lean."""
+    dump = [sys.executable, "-c", "import json, os; print(json.dumps(dict(os.environ)))"]
+    result = subprocess.run(["lake", *(["-f", REPLAY] if proofs else []), "env", *dump], cwd=workspace,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return None if result.returncode else json.loads(result.stdout)
+
+
 def libraries(workspace=Path(".")):
     manifest = json.loads((workspace / "lake-manifest.json").read_text(encoding="utf-8"))
     # Lake quotes «verified-garbage» in manifests, but its cache records
@@ -188,7 +202,7 @@ def proofs(modules):
     root = [m for m in dependencies if m.startswith(("Rind.", "Foundations."))]
     if not link_modules(root, [LIB], replay, STOCK_PARTS) or not link_modules(targets, [SLEAN / LIB], replay):
         return 1
-    Path(".lake/replay.toml").write_text('buildDir = ".lake/replay"\n' + config)
+    REPLAY.write_text('buildDir = ".lake/replay"\n' + config)
     return 0
 
 
@@ -220,8 +234,12 @@ def run(args):
         # For CI to restore the shared mappings of slean's own scope into.
         print(proof_cache(slean()))
         return 0
+    # The caller runs this in `environment`'s variables already, so the first
+    # attempt needs no Lake. A retry has another cache, and asks Lake again.
+    direct = args[1:] if args[0].startswith("in-") else None
+    args = [args[0].removeprefix("in-"), *args[1:]]
     if args[0] == "proof-env":
-        args = ["-f", ".lake/replay.toml", "env", *args[1:]]
+        args = ["-f", str(REPLAY), "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's
     # partial output on recovery and keep rebuild progress off that stream.
     build = args[0] == "build"
@@ -229,6 +247,8 @@ def run(args):
     def attempt(env, stdout=None):
         if args[0] == "proofs":
             return proofs(args[1:])
+        if direct and env is os.environ:
+            return subprocess.run(direct, env=env, stdout=stdout).returncode
         return lake(args, env, stdout=stdout).returncode
 
     with tempfile.TemporaryFile() as output:
