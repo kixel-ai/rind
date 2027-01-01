@@ -26,11 +26,9 @@
 //! makes the calls that `Generated/VaesUpdateLinked.lean` lists. All of them
 //! encrypt and decrypt in place.
 
-use core::arch::x86_64::*;
-
 use super::aes::HwKey;
 use super::cpu::{HaveAvx512ForAesGcm, HaveVaesAvx2ForAesGcm};
-use super::ghash::{Clmul, Ghash};
+use super::ghash::{Clmul, Ghash, one_store};
 
 /// Which kernel runs, decided once from the CPU's features.
 #[derive(Clone, Copy)]
@@ -245,23 +243,12 @@ pub(super) unsafe fn hash_avx512(
 struct State([[u8; 16]; 2]);
 
 /// `block` with `n` added to the big-endian 32-bit counter in its last four
-/// bytes.
+/// bytes, in one store, so the kernel's 16-byte load of it is forwarded.
 fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
     let [.., a, b, c, d] = *block;
     let ctr = u32::from_be_bytes([a, b, c, d]).wrapping_add(n);
-    let mut out = [0u8; 16];
-    // SAFETY: every x86_64 CPU has SSE2, and `block` and `out` are 16
-    // readable and writable bytes. One vector store, so the kernel's 16-byte
-    // load of it is forwarded.
-    unsafe {
-        let v = _mm_and_si128(
-            _mm_loadu_si128(block.as_ptr().cast()),
-            _mm_set_epi32(0, -1, -1, -1),
-        );
-        let ctr = _mm_slli_si128(_mm_cvtsi32_si128(i32::from_le_bytes(ctr.to_be_bytes())), 12);
-        _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_or_si128(v, ctr));
-    }
-    out
+    let rest = u128::from_be_bytes(*block) >> 32 << 32;
+    one_store((rest | u128::from(ctr)).to_be_bytes())
 }
 
 /// A table the kernels load, aligned so no load splits a cache line.

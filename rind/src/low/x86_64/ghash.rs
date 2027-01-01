@@ -9,8 +9,6 @@
 //!
 //! The latter two especially, as we're using the arithmetic from those.
 
-use core::arch::x86_64::*;
-
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vaes::{VaesKernel, hash_avx512};
 use super::cpu::{
@@ -571,8 +569,7 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
         }
         0 => (0, 0),
     };
-    // SAFETY: every x86_64 CPU has SSE2
-    store_vector(unsafe { _mm_set_epi64x(hi as i64, lo as i64) })
+    store_words(lo, hi)
 }
 
 /// `block`, written by one full-width store where the compiler would write its
@@ -580,17 +577,29 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
 #[inline]
 pub(super) fn one_store(block: [u8; 16]) -> [u8; 16] {
     let block = u128::from_le_bytes(block);
-    // SAFETY: every x86_64 CPU has SSE2
-    store_vector(unsafe { _mm_set_epi64x((block >> 64) as i64, block as i64) })
+    store_words(block as u64, (block >> 64) as u64)
 }
 
-/// One full-width store, so the 16-byte loads that read it are forwarded.
+/// The block of words `lo` and `hi`, little-endian, written by one full-width
+/// store, so the 16-byte loads that read it are forwarded.
 #[inline]
-fn store_vector(block: __m128i) -> [u8; 16] {
+fn store_words(lo: u64, hi: u64) -> [u8; 16] {
     let mut out = [0; 16];
-    // SAFETY: SSE2 is baseline and the array contains 16 writable bytes.
-    unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), block) };
+    // SAFETY: every x86_64 CPU has SSE2, and `out` is 16 writable bytes.
+    unsafe { asm_call!(unsafe extern "sysv64" store_block(&mut out, lo, hi)) };
     out
+}
+
+/// Writes `lo` and then `hi` to `out` by one store.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn store_block(out: *mut [u8; 16], lo: u64, hi: u64) {
+    core::arch::naked_asm!(
+        "movq xmm0, rsi",
+        "movq xmm1, rdx",
+        "punpcklqdq xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    );
 }
 
 /// Stores the first `out.len()` bytes, fewer than 16, of `block`, without
