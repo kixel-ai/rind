@@ -68,7 +68,8 @@ def text_rows(code):
 
 def rind_listing(program, builds, offsets):
     """rind's build of each function, block and static that the text `program`
-    lists, as `rind-asm` prints its programs. Each AArch64 block's offset in its
+    lists, as `rind-asm` prints its programs. It fails if LLVM may inline one,
+    since the copies would go unchecked. Each AArch64 block's offset in its
     function goes to the file `offsets`."""
     statics, targets, direct = {}, {}, {}
     # x86_64 ELF relocations can name a section shared by multiple statics. Look
@@ -91,6 +92,7 @@ def rind_listing(program, builds, offsets):
     lines = []
     for kind, a, b, c in rows(program):
         if kind in ("function", "block", "part"):
+            asm.standalone(a)
             arch = arch_of(a)
             build = builds[arch]
             lines.append(f"part {a} {b} {c}" if kind == "part" else f"{kind} {a}")

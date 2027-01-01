@@ -22,6 +22,12 @@ if [[ $# -gt 2 || (-n "$query" && "$query" != --query) ]]; then
     exit 2
 fi
 
+if [[ -z "$query" && -z "${CHECK_QUEUE:-}" && "${GITHUB_ACTIONS:-}" != true &&
+    -z "${QUEST_GATE_ADMITTED:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    command -v quest >/dev/null 2>&1; then
+    exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
+fi
+
 cd "$(git rev-parse --show-toplevel)"
 
 tier=nightly
@@ -45,12 +51,12 @@ if [[ -n "${CHECK_QUEUE:-}" ]]; then
 fi
 
 named=()
-declare -A skip=()
+skip=()
 for word in ${CHECK_MODULES:-}; do
     if [[ "$word" != -* ]]; then
         named+=("$word")
     elif grep -qxF "[tests.${word#-}]" quest.toml; then
-        skip[${word#-}]=1
+        skip+=("${word#-}")
     else
         echo "error: CHECK_MODULES skips '${word#-}', which is no quest.toml task" >&2
         exit 2
@@ -78,10 +84,10 @@ elif [[ "$base" != --all ]]; then
         git diff --name-only --no-renames --diff-filter=AD "$merge_base"
         git ls-files --others --exclude-standard
     } | grep -E '^rind/src/(low|mid|high)/' || true)
-    if [[ -n "$layout" && " ${only[*]} " != *" scope "* ]]; then
+    if [[ -n "$layout" && " ${only[*]+"${only[*]}"} " != *" scope "* ]]; then
         only+=(scope)
     fi
-    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]} " != *" site "* ]] &&
+    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]+"${only[*]}"} " != *" site "* ]] &&
         [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
         only+=(site)
     fi
@@ -89,21 +95,36 @@ elif [[ "$base" != --all ]]; then
     # the aarch64 job's does those whose result depends on the host.
     if ((${#named[@]})); then
         kept=()
-        for name in "${only[@]}"; do
-            [[ " ${named[*]} " != *" $name "* ]] || kept+=("$name")
-        done
-        only=("${kept[@]}")
+        if ((${#only[@]})); then
+            for name in "${only[@]}"; do
+                [[ " ${named[*]} " != *" $name "* ]] || kept+=("$name")
+            done
+        fi
+        if ((${#kept[@]})); then only=("${kept[@]}"); else only=(); fi
     fi
 fi
 kept=()
-for name in "${only[@]}"; do
-    [[ -v "skip[$name]" ]] || kept+=("$name")
-done
-only=("${kept[@]}")
+if ((${#only[@]})); then
+    for name in "${only[@]}"; do
+        skipped=
+        if ((${#skip[@]})); then
+            for skip_name in "${skip[@]}"; do
+                if [[ "$skip_name" == "$name" ]]; then
+                    skipped=1
+                    break
+                fi
+            done
+        fi
+        [[ -n "$skipped" ]] || kept+=("$name")
+    done
+fi
+if ((${#kept[@]})); then only=("${kept[@]}"); else only=(); fi
 if ((${#only[@]})); then
     for name in "${only[@]}"; do args+=(--only "$name"); done
 elif [[ "$base" == --all ]] && ((${#named[@]} == 0)); then
-    for name in "${!skip[@]}"; do args+=(--skip "$name"); done
+    if ((${#skip[@]})); then
+        for name in "${skip[@]}"; do args+=(--skip "$name"); done
+    fi
 else
     # Without --only, Quest would run its default tasks.
     echo "ci: no task to run" >&2

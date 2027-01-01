@@ -31,7 +31,7 @@ theorem lane_ne (i : Nat) : lane i ≠ .xmm8 ∧ lane i ≠ .xmm9 ∧ lane i ≠
 /-- Outside memory and the three general registers it uses, the block changes
 only vector registers and flags. -/
 structure Keep (e s : S) : Prop where
-  gpr : ∀ g, g ∉ [Reg.rcx, .rsi, .r8] → s.vg.gpr g = e.vg.gpr g
+  gpr : ∀ g, g ∉ [Reg.rax, .rcx, .rsi] → s.vg.gpr g = e.vg.gpr g
   rest : rest s = rest e
   rd : s.vg.rd = e.vg.rd
   wr : s.vg.wr = e.vg.wr
@@ -87,9 +87,9 @@ theorem run_alu_sub (r : Reg) (n : BitVec 32) (is : List Ins) (s : S) (g : VG.X8
 
 theorem enter_run (e : S) : WP I (.block Rind.X86_64.AesCtr.enter) e fun s =>
     Keep e s ∧ s.vg.mem = e.vg.mem ∧ s.vg.gpr .rsi = e.vg.gpr .rsi ∧ s.vg.gpr .rcx = e.vg.gpr .rcx - 2#64 ∧
-      Counted (e.vg.gpr .rdx ++ e.vg.gpr .rax) 0 s := by
-  have mov32 (is : List Ins) (g : VG.X86_64.State) : runBlock I (.vg (.mov32 .r8 (.imm 1)) :: is) (on e g) =
-      runBlock I is (on e (g.setReg .r8 1#64)) := by rw [runBlock]; rfl
+      Counted (e.vg.gpr .rdx ++ e.vg.gpr .r8) 0 s := by
+  have mov32 (is : List Ins) (g : VG.X86_64.State) : runBlock I (.vg (.mov32 .rax (.imm 1)) :: is) (on e g) =
+      runBlock I is (on e (g.setReg .rax 1#64)) := by rw [runBlock]; rfl
   have pair (u v : BitVec 64) : XBinOp.eval .punpcklqdq (0#64 ++ u) (0#64 ++ v) = v ++ u := joined u v
   have block (y : BitVec 128) : counter y 0 = y := by rw [counter, inc32_zero, reverseBytesQuad32_involutive]
   apply start
@@ -139,7 +139,7 @@ variable {n r : Nat} {e : S} (he : Pre n r e)
 /-- FIPS 197's rounds as the instructions compute them. -/
 abbrev state (e : S) (t i : Nat) : BitVec 128 :=
   rounds (XBinOp.eval .aesenc) (row e.vg.mem (e.vg.gpr .rsi))
-    (counter (e.vg.gpr .rdx ++ e.vg.gpr .rax) i ^^^ row e.vg.mem (e.vg.gpr .rsi) 0) t
+    (counter (e.vg.gpr .rdx ++ e.vg.gpr .r8) i ^^^ row e.vg.mem (e.vg.gpr .rsi) 0) t
 
 /-- After `t` rounds of the loop. -/
 structure Rounded (n r : Nat) (e : S) (t : Nat) (s : S) : Prop extends Keep e s where
@@ -235,7 +235,7 @@ theorem round_run (hn : n ≤ 8) (hr : r < 2 ^ 60) {t : Nat} (ht : t + 1 < r) {s
 /-- The cipher of counter block `i`, as the instructions compute it. -/
 abbrev stream (r : Nat) (e : S) (i : Nat) : BitVec 128 :=
   aesNi.cipher (XBinOp.eval .aesenc) (XBinOp.eval .aesenclast) r (row e.vg.mem (e.vg.gpr .rsi))
-    (counter (e.vg.gpr .rdx ++ e.vg.gpr .rax) i)
+    (counter (e.vg.gpr .rdx ++ e.vg.gpr .r8) i)
 
 /-- The first `k` lanes hold the output, and the others the keystream. -/
 structure Added (n r : Nat) (e : S) (k : Nat) (s : S) : Prop extends Keep e s where

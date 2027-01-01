@@ -357,13 +357,6 @@ def operand(expr):
     return re.sub(r"(?<=[\w)])([*/])(?=\w)", r" \1 ", expr)
 
 
-def check_flat_forward(path, callee, args, order, callee_signature, wrapper_signature):
-    """Require a flat wrapper to preserve its fixed-array SysV ABI exactly."""
-    if (callee["calling_conv"] != "sysv64" or not callee["unsafe"] or callee["vis"] or callee["ret"]
-            or args != order or callee_signature != wrapper_signature):
-        raise Untranslatable(f"{path} must forward its fixed arrays unchanged to the naked callee")
-
-
 class Wrapper:
     """A Rust function whose body is one `asm!` block: its arguments, the
     block's register operands, and its options."""
@@ -386,10 +379,6 @@ class Wrapper:
             if re.search(r'^proof x86_64 ' + re.escape(symbol) + r'\.o ',
                          Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M):
                 sysv_symbol = symbol
-        flat = (arch == "x86_64" and entry and not local and entry["file"].startswith("x86/proofs/")
-                and '#[unsafe(naked)]' in Path(self.file).read_text())
-        if flat:
-            sysv_symbol = name + "_asm"
         naked = sysv_symbol is not None
         inline = inline or (local and not naked and "fold" not in entry)
         self.local = None
@@ -510,12 +499,6 @@ class Wrapper:
             if ret:
                 raise Untranslatable(f"{path} returns a value outside its mutable borrows")
             self.sysv(fn, body, sysv_symbol)
-            if flat:
-                callee = rust.function(self.module, sysv_symbol)
-                check_flat_forward(path, callee, self.single_call(fn, body, "sysv64")["args"], self.order,
-                                   rust.signature(callee), rust.signature(fn).replace("&mut", "*mut").replace("&", "*const"))
-                self.local_ret = True
-                self.syms = dict(re.findall(r"(\w+)=sym ([\w:]+)", "".join(callee["body"])))
             return
         if inline:
             if "core::arch::asm" in self.module["items"]:
@@ -1184,6 +1167,7 @@ class Axiom:
         # A code range may also reach into the wrapper's code after the block:
         # it must restore each callee-saved register the block writes, in
         # at least 2 bytes, before its own `ret`.
+        # See UPSTREAM.md, "s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length".
         self.restores = 2 * len(self.wrapper.written & {"RBX", "RBP", "R12", "R13", "R14", "R15"})
         self.linux = (arch, self.routine) in unchecked
         th = stmts.get(statement_key(arch, "theorem", entry["theorem"]))

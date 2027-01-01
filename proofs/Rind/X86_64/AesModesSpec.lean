@@ -9,8 +9,8 @@ open rind.x86_64.aes
 
 /-- HOL Light's `aes_hw_encrypt`: the block XORed with the first round key,
 `AESENC` with each round key but the first and last, then `AESENCLAST` with
-the last. `evalRound` is `_mm_aesenc_si128` (`aesenc_eq`), and
-`shiftRows (subBytes s) ^^^ k` is `_mm_aesenclast_si128` (`aesenclast_eq`). -/
+the last. `evalRound` is `AESENC` (`vaes.aesenc_eq`), and
+`shiftRows (subBytes s) ^^^ k` is `AESENCLAST` (`vaes.aesenclast_eq`). -/
 def aesHwEncrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
   shiftRows (subBytes (ks.tail.dropLast.foldl evalRound (b ^^^ ks.head!))) ^^^ ks.getLast!
 
