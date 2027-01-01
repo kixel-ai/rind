@@ -8,7 +8,7 @@ Tighten three presentation and soundness edges left by [PR #3224](https://github
 2. **Guard against unflagged Rind-authored specs added inside existing `STATED_MODULES` (`admin/lean_foundations.py:829-845`, `admin/lean_dependencies.py`):** Because `#3224` replaced per-declaration SHA-256 tracking (`admin/lean-reviewed`) with module-level `STATED_MODULES` + `unclassified()`, adding a new spec definition inside an already-listed module (or under `Generated`/`Release`/`Abi` at line `839`) silently skips footnote `⁴` (`SPECS_AWAITING_GROUNDING`). Add a mechanical check (with a negative test in `admin/test-lean-dependencies` / `admin/lean-verdicts-test`) that fails closed when a new non-theorem definition appears in a `STATED_MODULES` / `Generated` / `Release` / `Abi` module's statement closure without explicit classification.
 3. **Fix mislabeled `unclassified module` blocker text (`admin/bench-report:2047`):** Stop printing `"reaches unpermitted axiom unclassified module <Mod>"` when `why` is an unclassified module blocker from `admin/lean_dependencies.py:259`; emit an accurate message and cover it in `admin/bench-report-test`.
 
-Non-goals: reverting `#3224`, reviving manual human-signing gates (`admin/lean-reviewed` / `foundation-sources.toml`), adding a footnote to `upstream-hol` (`s2n-bignum`/`mlkem-native` HOL Light axioms), or duplicating direct non-audited proof source links in [link-non-audited-proofs](/quest/m1/foundations/link-non-audited-proofs.md).
+Non-goals: reverting `#3224`, reviving manual human-signing gates (`admin/lean-reviewed` / `foundation-sources.toml`), adding a footnote to `upstream-hol` (`s2n-bignum`/`mlkem-native` HOL Light axioms), or duplicating direct non-audited proof source links in [link-non-audited-proofs](/quest/m0/link-non-audited-proofs.md).
 
 ## Plan
 
@@ -28,4 +28,4 @@ Implementation steps:
 
 ## Related
 
-- [Link every non-audited proof, model, and spec directly on rind.kixel.me](/quest/m1/foundations/link-non-audited-proofs.md) - complementary `/verified` and `/foundations` transparency work
+- [Link every non-audited proof, model, and spec directly on rind.kixel.me](/quest/m0/link-non-audited-proofs.md) - complementary `/verified` and `/foundations` transparency work
