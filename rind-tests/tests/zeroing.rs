@@ -271,17 +271,21 @@ fn refuses_a_drop_outside_the_heap_check() {
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn a_failed_check_leaves_no_state() {
-    // A failure's first report allocates what later ones use again.
-    let fail = || {
-        let check = || check_zeroed_on_drop(|| planted([0, 1]));
-        // Dropped here, outside the count.
-        std::panic::catch_unwind(check).unwrap_err();
-    };
-    fail();
-    let live = LIVE.get();
-    fail();
-    assert_eq!(LIVE.get(), live, "the failed check kept a heap block");
-    assert!(!HEAP.get() && !DROPPING.get());
+    // An unwiped field fails once the value's box is freed, and an unwiped heap
+    // block before that.
+    for wipes in [[0, 1], [1, 0]] {
+        // A failure's first report allocates what later ones use again.
+        let fail = || {
+            let check = || check_zeroed_on_drop(|| planted(wipes));
+            // Dropped here, outside the count.
+            std::panic::catch_unwind(check).unwrap_err();
+        };
+        fail();
+        let live = LIVE.get();
+        fail();
+        assert_eq!(LIVE.get(), live, "the failed check kept a heap block");
+        assert!(!HEAP.get() && !DROPPING.get());
+    }
 }
 
 #[test]
