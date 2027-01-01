@@ -28,5 +28,5 @@ Non-goals: ChaCha20-Poly1305, x86_64 without VAES, and messages below the crosso
   | 16 KiB | -8% | -5% | -12% | -9% |
 
   With a 300-byte `extra_in`, 8 KiB is even on the 275HX (+1%). No AVX-512 CPU was timed.
-- Seal through `Sealer` only where it is no slower: from about 12 KiB on both, so mostly for full TLS records. First give the adapter a way to ask whether the CPU has a stitched kernel, since without one the join stays faster at every length.
+- Seal through `Sealer` only where it is no slower: from about 4 KiB on the Pi 5 and 12 KiB on the 275HX, where 8 KiB is close to even. First give the adapter a way to ask whether the CPU has a stitched kernel, since without one the join stays faster at every length.
 - Keep the length check that runs before anything is written. The differential, ctgrind and TLS record tests already cover the call.

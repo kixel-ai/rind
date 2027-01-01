@@ -166,8 +166,8 @@ it, except on macOS, since no Intel Mac has AVX-IFMA.
   AVX2/NEON passes on standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only)
   and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, the AES-128-GCM
   sealer took 1.05× one-shot on a Core Ultra 9 275HX (VAES with AVX2).
-  Against the separate passes, 16 KiB pieces took 42% less time there and 30%
-  less on a Cortex-A76. No AVX-512 CPU was timed for the AES-GCM sealer; that
+  Against the separate passes, 16 KiB pieces took 39–43% less time there and
+  26–30% less on a Cortex-A76. No AVX-512 CPU was timed for the AES-GCM sealer; that
   path is proven in Lean and tested under Intel SDE.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
