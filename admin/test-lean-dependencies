@@ -154,7 +154,24 @@ with stated(Exec__Sha2=("rind.spec.sha256",), X86_64__P256Signature=("rind.x86_6
                     "never declares: ['Rind.Exec.Sha2:rind.spec.sha256']")
         assert "Rind.X86_64.P256Signature:rind.x86_64.new" in said.getvalue()
 
-for text, message in [("Rind.Exec.Sha2:b\nRind.Exec.Sha2:a\n", "sort the lines"), ("Rind.Exec.Unknown:a\n", "names no definition"), ("Rind.Exec.Sha2\n", "names no definition")]:
+# A module that a tool writes from the build is listed whole, and no other module is.
+listing_of = "Rind.X86_64.Release.Compare"
+assert lean_foundations.written_from_build(listing_of) and not lean_foundations.written_from_build("Rind.X86_64.Generated.S2nBignum")
+found, declared = {(listing_of, "rind.x86_64.new")}, {(tuple(listing_of.split(".")), ("rind", "x86_64", "new"))}
+with stated():
+    assert unlisted_by(listing_of, "rind.x86_64.new") == [f"unlisted definition {listing_of}:rind.x86_64.new"]
+    assert lean_foundations.stated_lines(found, declared) == ({f"{listing_of}:*"}, set())
+with stated(X86_64__Release__Compare=("*",)):
+    assert unlisted_by(listing_of, "rind.x86_64.new") == []
+    assert unlisted_by("Rind.X86_64.Release.New", "rind.x86_64.new") != []
+    assert lean_foundations.stated_lines(set(), declared) == (set(), set())
+    assert lean_foundations.stated_lines(set(), set()) == (set(), {f"{listing_of}:*"})
+
+for text, message in [
+    ("Rind.Exec.Sha2:b\nRind.Exec.Sha2:a\n", "sort the lines"), ("Rind.Exec.Unknown:a\n", "names no definition"),
+    ("Rind.Exec.Sha2\n", "names no definition"), ("Rind.Exec.Sha2:*\n", "one of BUILD_WRITERS"),
+    (f"{listing_of}:rind.x86_64.new\n", "one of BUILD_WRITERS"), ("Rind.X86_64.Generated.S2nBignum:*\n", "one of BUILD_WRITERS"),
+]:
     with tempfile.TemporaryDirectory() as directory:
         (Path(directory) / "lean-stated").write_text(text)
         with patch.object(lean_foundations, "STATED_DEFINITIONS", Path(directory) / "lean-stated"):
