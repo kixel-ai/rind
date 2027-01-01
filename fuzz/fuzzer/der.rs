@@ -177,10 +177,9 @@ pub fn encode(tag: u8, contents: &[u8]) -> Vec<u8> {
 }
 
 /// Whether rind refuses a private key by design that aws-lc loads: one with
-/// bytes after it, a curve given by explicit parameters, or a PKCS#8 version
-/// 2 Ed25519 key whose public key is another's.
+/// bytes after it, or a curve given by explicit parameters.
 pub fn refused_private(key: &[u8]) -> bool {
-    trailing(key) || explicit_curve(key) || ed25519_mismatch(key)
+    trailing(key) || explicit_curve(key)
 }
 
 /// Whether a PKCS#8 or SEC1 `key` gives its curve's parameters, a sequence,
@@ -208,20 +207,4 @@ fn explicit_curve(key: &[u8]) -> bool {
             .find(|(tag, _)| *tag == 0xa0)
             .is_some_and(sequence_first),
     }
-}
-
-/// Whether an Ed25519 PKCS#8 document carries a public key that is not its
-/// seed's.
-fn ed25519_mismatch(key: &[u8]) -> bool {
-    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
-    let mut fields = sequence(key).into_iter().flat_map(elements);
-    if fields.nth(1) != Some((0x30, &[0x06, 0x03, 0x2b, 0x65, 0x70])) {
-        return false;
-    }
-    let seed = fields.next().and_then(|(_, key)| element(key));
-    let public = fields.find(|(tag, _)| *tag == 0x81).map(|(_, bits)| bits);
-    let (Some((0x04, seed, _)), Some([0, public @ ..])) = (seed, public) else {
-        return false;
-    };
-    Ed25519KeyPair::from_seed_unchecked(seed).is_ok_and(|pair| pair.public_key().as_ref() != public)
 }
