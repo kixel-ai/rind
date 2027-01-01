@@ -43,6 +43,10 @@ opaque low.x86_64.aes.aes128_invert : Std.Array (Std.Array U8 16#usize) 11#usize
 opaque low.x86_64.aes.aes128_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
 
+/-- The cipher of the second argument, over whatever the first holds, passed in registers. -/
+opaque low.x86_64.aes.aes128_encrypt_words : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
+
 /-- The inverse cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes128_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
@@ -55,6 +59,10 @@ opaque low.x86_64.aes.aes192_invert : Std.Array (Std.Array U8 16#usize) 13#usize
 opaque low.x86_64.aes.aes192_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 13#usize → Result (Std.Array U8 16#usize)
 
+/-- The cipher of the second argument, over whatever the first holds, passed in registers. -/
+opaque low.x86_64.aes.aes192_encrypt_words : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 13#usize → Result (Std.Array U8 16#usize)
+
 /-- The inverse cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes192_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 13#usize → Result (Std.Array U8 16#usize)
@@ -65,6 +73,10 @@ opaque low.x86_64.aes.aes256_invert : Std.Array (Std.Array U8 16#usize) 15#usize
 
 /-- The cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes256_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
+
+/-- The cipher of the second argument, over whatever the first holds, passed in registers. -/
+opaque low.x86_64.aes.aes256_encrypt_words : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
 
 /-- The inverse cipher of the second argument, over whatever the first holds. -/

@@ -22,7 +22,7 @@ private theorem tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : Li
   have hl : out.length = rest.length := by simp [out, hbytes, Nat.min_eq_left hr]
   refine ⟨out, ?_, ?_⟩
   · unfold VaesKernel.tail
-    simp only [encrypt_eq hk alg kw hkey, bind_ok]
+    simp only [hwkey_encrypt_block hk alg kw hkey, load_store, bind_ok]
     rfl
   · apply eq_gctr
     · simpa [bvs] using hl

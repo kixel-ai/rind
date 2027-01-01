@@ -44,5 +44,5 @@ Implementation steps:
 ## Related
 
 - [Harden prove-bytes clobber checks, win64-stack tracking, and apple-bytes coverage](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md) - sibling verification-gate hardening quest
-- [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - downstream Lean panic-freedom guard over `#[expect]` sites
+- [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom) - `admin/panic-guard`, which checks `#[expect]` sites against the Lean proofs
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - later consolidation of duplicated `admin/` Rust parsers

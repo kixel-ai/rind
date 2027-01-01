@@ -35,7 +35,7 @@ VG = [ROOT / "admin/test-vg-programs.lean", ROOT / "admin/vg-contracts.lean"]
 INPUTS = (
     "admin/lean-copies", "admin/lean_copies.py", "admin/lean-modules", "admin/spec-tests/check-core-models",
     "admin/spec-tests/list-core-models.lean", "admin/kernel-replay.lean", "admin/kernel-replay-cache.py",
-    "admin/kernel-replay-cache-test", "admin/kernel-replay-fixtures", "admin/check-bv-lrat", "admin/check-bv-lrat.lean",
+    "admin/kernel-replay-cache-test", "admin/kernel-replay-fixtures", "admin/panic-guard", "admin/panic-guard.lean", "admin/panic-guard-fixture.lean", "admin/check-bv-lrat", "admin/check-bv-lrat.lean",
     "admin/test-lean-dependencies", "admin/git_env.py", "admin/test-lean-cache", "admin/lean_cache.py", "admin/lean-reviewed",
     DEPENDENCIES, "admin/lean_foundations.py", "admin/lean_axioms.py", "admin/lean_source.py",
     "admin/olean-audit-fixtures", "admin/simd-vectors.rs", "admin/avx512-vectors.rs",
@@ -256,7 +256,12 @@ class Lean:
             drivers.append(replay.FIXTURES / "LocalWitness.lean")
         if self.vectors:
             drivers.append(ROOT / OUT / "SimdVectors.lean")
-        closure = lake.build_proofs([*(f"{library}:modules" for library in libraries), *self.modules], drivers)
+        roots = [*(f"{library}:modules" for library in libraries), *self.modules]
+        if self.changed:
+            # What the panic guard's fixture imports and, where the guard or its
+            # manifest changed, every module whose theorems it must read again.
+            roots += ["Rind.PanicFree", *(self.builds if self.due("panic") else [])]
+        closure = lake.build_proofs(roots, drivers)
         for routine in sha1:
             words = ROOT / OUT / f"sha1-{routine}.bin"
             read = [words, f"{words}.relocs", f"{words}.data"] if routine == "hw" else [words]
@@ -302,6 +307,10 @@ class Lean:
         directory = host.fresh(ROOT / OUT / ("changed-replay" if self.changed else "kernel-replay"))
         replayed = directory / "modules"
         replay.write_lines(replayed, closure)
+        if self.changed:
+            # Attribute verdict changes only to the original diff, even though
+            # every imported proof must pass replay, LRAT and the compiled audit.
+            replay.write_lines(directory / "affected", sorted(self.modules))
         if self.due("isa"):
             isa.drop_code()
         if self.due("kraken"):
@@ -310,14 +319,14 @@ class Lean:
         if self.due("axioms"):
             assembly_axioms()
         self.post_build_checks()
+        # Before the replay, which is slow and must pass too, since a manifest that
+        # is out of date fails the run either way.
+        self.panic_guard(replayed, directory / "affected" if self.changed else "--all")
         say("replaying Lean declarations")
         if self.changed:
             if self.due("fixtures"):
                 replay.replay_fixtures()
             replay.replay_graphs(directory, closure, self.options, delta=not self.due("verdicts-full"))
-            # Attribute verdict changes only to the original diff, even though
-            # every imported proof must pass replay, LRAT and the compiled audit.
-            replay.write_lines(directory / "affected", sorted(self.modules))
         else:
             replay.kernel_replay(directory, closure, self.options)
         say("checking bv_decide's LRAT certificates with cake_lpr")
@@ -340,6 +349,12 @@ class Lean:
                 again.prove(then)
             return
         self.finish(then)
+
+    def panic_guard(self, replayed, affected):
+        """Compare `proofs/panic-guard.toml` with what the `replayed` proofs say of
+        the Rust that may panic, and drop a claim that `affected` no longer makes."""
+        say("checking the proofs behind each expect of a panic lint")
+        python("admin/panic-guard", "proofs", replayed, affected)
 
     def post_build_checks(self):
         checks = []

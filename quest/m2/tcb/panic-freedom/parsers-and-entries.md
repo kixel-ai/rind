@@ -44,4 +44,3 @@ Amended 2026-12-29 (maintainer, `/quest-plan` 24h PR audit): ✅ gate this remai
 ## Related
 
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - already landed all AArch64 RSA entry-point and `rsa_key_pair_from_pkcs8_panic_free` theorems; only macOS rows and strict `✓` foundation audits remain there
-- [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - runs in parallel over already-landed entry points and baseline ratchet

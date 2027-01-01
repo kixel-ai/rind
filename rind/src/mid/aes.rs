@@ -44,6 +44,9 @@ impl<A: Algorithm> Aes<A> {
         low::ct::public_slice(block);
     }
 
+    // Inlined up through `HeaderProtectionKey::mask`: the AES-NI kernel is a call,
+    // and a second around it cost AES-128's mask up to 1.6 times on a Xeon 6973P-C.
+    #[inline(always)]
     pub(crate) fn header_protection_mask(&self, sample: &[u8; 16]) -> [u8; 5] {
         let _entry = Entry::new_secret();
         let block = self.key.encrypt_block(sample);

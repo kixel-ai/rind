@@ -18,6 +18,7 @@ from collections import defaultdict
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,7 @@ OWNERS = {
     "hpke": BASES | {"Curves", "Kdf", "Setup"},
 }
 SNAPSHOT = "benchmarks/lean-proofs"
+PANIC_GUARD = "proofs/panic-guard.toml"
 PROOF_TREES = (
     "proofs/Rind",
     lean_copies.OVERLAY,
@@ -287,6 +289,9 @@ CHECKS = {
         r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean",
         drivers=("admin/kernel-replay-fixtures/LocalWitness.lean",),
     ),
+    # Which functions the proofs say never panic, which every run compares for the
+    # modules it builds. A change to what compares them needs them all.
+    "panic": Check(rf"admin/panic-guard(-fixture)?(\.lean)?|{re.escape(PANIC_GUARD)}"),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
@@ -791,6 +796,10 @@ def affected(base):
             checks.add(name)
         if name in checks:
             builds |= reads
+    if "panic" in checks and (guards := {p for p in changes if re.fullmatch(CHECKS["panic"].paths, p)}):
+        guard = runpy.run_path(str(ROOT / "admin/panic-guard"))
+        old, new = versions(PANIC_GUARD)
+        builds |= guard["reads"](old if guards == {PANIC_GUARD} else None, new, made.translations) & (sources.keys() | made.generated)
     if modules and "verdicts-full" not in checks:
         checks.add("verdicts-delta")
     if "verdicts-full" in checks:

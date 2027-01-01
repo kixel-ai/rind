@@ -55,6 +55,7 @@ mkdir "$fixture/sh" "$fixture/bin"
 cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cp -r sh/tasks "$fixture/sh/"
 cd "$fixture"
+export RIND_NO_GATE=1
 while IFS= read -r variable; do
     unset "$variable"
 done < <(git rev-parse --local-env-vars)
@@ -214,16 +215,18 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     exit 1
 }
 
-# The ledger's ratchet compares with the diff's base, or with the one
-# quest changed finds where a run over every task has none.
-echo 'import sys; print("ledger", *sys.argv[1:])' >admin/ledger
+# The ledger's and the panic guard's ratchets compare with the diff's base, or
+# with the one quest changed finds where a run over every task has none.
+for script in ledger panic-guard; do
+    echo "import sys; print('$script', *sys.argv[1:])" >"admin/$script"
+done
 echo 'import sys' >admin/lean-modules
 for run in "task ledger-ratchet" "check --all"; do
     for base in "" "$(git rev-parse HEAD)"; do
         [[ "$run" == task* || -z "$base" ]] || continue
         # shellcheck disable=SC2086 # An action and its argument.
         out=$(QUEST_BASE=$base CHECK_MODULES=ledger-ratchet ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh $run 2>&1)
-        [[ "$out" == *"ledger ratchet ${base:-$parent}"* ]] || {
+        [[ "$out" == *"ledger ratchet ${base:-$parent}"* && "$out" == *"panic-guard ratchet ${base:-$parent}"* ]] || {
             printf 'expected a ratchet against %s, got:\n%s\n' "${base:-$parent}" "$out" >&2
             exit 1
         }
