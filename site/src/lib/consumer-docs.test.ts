@@ -25,6 +25,7 @@ test("platforms quotes the consumer setup without the assembly inventory", () =>
 	for (const topic of ["Supplying randomness", "WebAssembly", "Bare-metal and `no_std` targets", "Debug builds"]) {
 		expect(section(doc, topic).length).toBeGreaterThan(0);
 	}
+	expect(markdown).toContain("This page describes `main`");
 	expect(markdown).toContain("thumbv6m-none-eabi");
 	expect(markdown).toContain("Xtensa");
 	expect(markdown).toContain("32-bit RISC-V");
@@ -39,7 +40,8 @@ test("llms.txt groups page twins and lists published versions and Cargo metadata
 	const bench = { path: "/benchmarks", title: "Benchmarks", answers: "Performance.", markdown: () => "" };
 	const cookbook = { path: "/cookbook", title: "Cookbook", answers: "Recipes.", markdown: () => "" };
 	const render = await llmsText([apiMap, platforms, bench, cookbook], async (name) =>
-		name === "rind" ? "0.5.0" : name === "rind-ring" ? "0.17.5" : null,
+		name === "rind" ? { version: "0.5.0", features: { default: ["ml-dsa"], "ml-dsa": [], zeroize: [], __ctgrind: [] }, msrv: "1.90" }
+			: name === "rind-ring" ? { version: "0.17.5", features: {} } : null,
 	);
 	const doc = lex(render);
 	const direct = hrefs(section(doc, "Integrate rind directly"));
@@ -49,8 +51,9 @@ test("llms.txt groups page twins and lists published versions and Cargo metadata
 	expect(migration).toEqual([`${repoUrl}/blob/main/docs/migrating/agent-playbook.md`, `${origin}/from/api-map.md`]);
 	expect(verification).toEqual([`${origin}/benchmarks.md`]);
 	expect(render).toContain("Published crates `rind@0.5.0`, `rind-ring@0.17.5`");
-	expect(render).toMatch(/Minimum Rust version `\d+\.\d+`/);
-	expect(render).toContain("Public Cargo features");
+	expect(render).toContain("Minimum Rust version `1.90`");
+	// The release's, not `main`'s, which has others.
+	expect(render).toContain("Public Cargo features of `rind@0.5.0`: `ml-dsa`, `zeroize` (default: `ml-dsa`)");
 	expect(render).not.toContain("__ctgrind");
 	expect(render).not.toContain("rind-aws-lc-rs@");
 });

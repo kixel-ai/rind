@@ -41,7 +41,15 @@ async function get(url: string): Promise<{ status: number; body: Uint8Array }> {
 }
 
 const cache = new Map<string, Promise<Release | null>>();
-type Entry = { vers: string; cksum: string; yanked: boolean };
+type Features = Record<string, string[]>;
+type Entry = { vers: string; cksum: string; yanked: boolean; features?: Features; features2?: Features; rust_version?: string };
+
+export interface Published {
+	version: string;
+	// Its Cargo features, `default` among them, and what each enables.
+	features: Features;
+	msrv?: string;
+}
 const indexCache = new Map<string, Promise<Entry | null>>();
 
 // The newest version of `name` that is neither yanked nor a pre-release, with
@@ -64,9 +72,11 @@ function latestEntry(name: string): Promise<Entry | null> {
 	return found;
 }
 
-// The latest published stable version, without downloading its archive.
-export async function publishedVersion(name: string): Promise<string | null> {
-	return (await latestEntry(name))?.vers ?? null;
+// What the index says of the latest published stable version, without downloading its archive.
+export async function published(name: string): Promise<Published | null> {
+	const entry = await latestEntry(name);
+	// The index keeps features with newer syntax, as `dep:`, apart.
+	return entry && { version: entry.vers, features: { ...entry.features, ...entry.features2 }, msrv: entry.rust_version };
 }
 
 async function fetchLatestEntry(name: string): Promise<Entry | null> {

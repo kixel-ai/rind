@@ -51,7 +51,7 @@ function platformsMarkdown(): string {
 
 	return [
 		"# Platforms and setup",
-		`See the [full platform guide](${platformUrl}) for tested targets and CPU requirements.`,
+		`See the [full platform guide](${platformUrl}) for tested targets and CPU requirements. This page describes \`main\`, whose version and features the newest release may lack; [docs.rs](https://docs.rs/rind/) describes that release.`,
 		`## ${randomnessHeading}\n\n${rebase(randomnessText, (href) => href.startsWith("#") ? href : new URL(href, randomnessUrl).href)}`,
 		rebase(platformText, (href) => {
 			if (href.startsWith("#")) return href;

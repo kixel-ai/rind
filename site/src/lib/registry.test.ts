@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { publishedVersion, untar } from "./registry";
+import { published, untar } from "./registry";
 
 // One ustar entry: a 512-byte header, then the body padded to 512.
 function entry(name: string, body: string, size = body.length.toString(8).padStart(11, "0")): Uint8Array {
@@ -29,16 +29,17 @@ test("untar calls a size that is not octal a corrupt archive", () => {
 	);
 });
 
-test("publishedVersion uses the newest non-yanked stable release without fetching an archive", async () => {
+test("published describes the newest non-yanked stable release without fetching an archive", async () => {
 	const fetch = spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response([
-		{ vers: "1.4.0", yanked: false },
+		{ vers: "1.4.0", yanked: false, features: { default: ["a"], a: [] }, features2: { b: ["dep:b"] }, rust_version: "1.90" },
 		{ vers: "1.5.0", yanked: true },
 		{ vers: "1.6.0-rc.1", yanked: false },
 		{ vers: "1.2.0", yanked: false },
 	].map((entry) => JSON.stringify(entry)).join("\n")));
 	try {
-		expect(await publishedVersion("fixture-rind")).toBe("1.4.0");
-		expect(await publishedVersion("fixture-rind")).toBe("1.4.0");
+		const want = { version: "1.4.0", features: { default: ["a"], a: [], b: ["dep:b"] }, msrv: "1.90" };
+		expect(await published("fixture-rind")).toEqual(want);
+		expect(await published("fixture-rind")).toEqual(want);
 		expect(fetch).toHaveBeenCalledTimes(1);
 		expect(fetch.mock.calls[0]?.[0]).toBe("https://index.crates.io/fi/xt/fixture-rind");
 	} finally {
