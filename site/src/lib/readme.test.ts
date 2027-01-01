@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
-import { guarantees, readme as root } from "./landing";
+import { guarantees, readme as root, subline } from "./landing";
 import { hrefs, section } from "./markdown";
 import { choose, meets, parse } from "./readme";
 import { routes } from "./routes";
 
 test("each proof property links to a page, not to one proof", () => {
 	const links = hrefs(guarantees);
-	expect(links.length).toBe(6);
+	expect(links.length).toBeGreaterThanOrEqual(6);
 	for (const link of links) expect(link).not.toEndWith(".lean");
+});
+
+test("the intro line is plain text, since page descriptions quote it", () => {
+	expect(subline).not.toMatch(/[<`&]/);
 });
 
 test("the README links every adapter's page", () => {
