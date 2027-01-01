@@ -93,3 +93,42 @@ The following proofs also cover the outer key encodings and dispatch.
   success, rejection or divergence from the concrete decapsulator.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
+
+## The Rust's own bounds arguments
+
+`rind` turns on Clippy's `indexing_slicing` and `arithmetic_side_effects`, so
+each place that may panic carries an `#[expect(..., reason = "...")]` that says
+why it cannot. [`panic-guard.toml`](../panic-guard.toml) ties each of them to
+the theorem that proves it, and [`admin/panic-guard`](../../admin/panic-guard)
+fails where the two part. For each `expect` the file names the Rust functions
+that hold it and every translation of theirs, by the source spans Aeneas writes
+beside each definition, and the translations where no theorem says yet that the
+function never fails. Such a theorem may assume something, such as a slice's
+length. The file then states it in full, and lists the translated callers that
+have no theorem of their own, so that nothing shows they meet it.
+
+It also states what each theorem above says of its entry point. A definition such
+as `VerifyPanicFree` is written out, so weakening one shows as well as weakening
+the theorem does. What the predicates that remain, such as `KeyLoaded`, mean is
+not written out: the constructor's theorem proves them.
+
+- `just check` compares the `expect`s with the file, without Lean. It refuses an
+  `expect` that is new, or in another function or file, until a proof run has
+  looked at it.
+- `admin/prove lean` compares the file with the translation and the compiled
+  theorems, copies included, for the modules it builds. A theorem that assumes
+  what it claims, even through a definition, does not count, and neither does
+  one that says when a call runs forever. `--changed` compares the callers only
+  as far as the proofs that the diff reaches. Main's nightly compares them all.
+- Against main, a new `expect` needs a theorem in every translation. One outside
+  `rind::low` also needs a translation. Where the reason is all the evidence, it
+  may not change. Where a theorem in the file says something else than on main, or
+  is gone, a `[[change]]` has to say why. That holds for each entry point, for
+  each helper while it still has an `expect`, and for each parameter set. No
+  reason is enough to leave an entry point that is still in the Rust without a
+  theorem about it in place of the one that it lost. A theorem in a module that
+  is gone does not count.
+
+After a change, run `just prove lean --changed` and then `admin/panic-guard fix`,
+which writes what that run found. Moving code inside a function, or rewording a
+reason that a theorem backs, needs only the `fix`.
