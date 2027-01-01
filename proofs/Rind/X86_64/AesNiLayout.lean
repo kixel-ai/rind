@@ -9,9 +9,9 @@ public import Rind.X86_64.HashBlocksLayout
 /-!
 # What Rust hands `aes*_encrypt`, `aes*_decrypt`, `aes*_invert` and `aes*_expand`
 
-The single blocks take the block in RAX and RCX, and `n + 1` round keys at
-RDX, and write 16 bytes at RDI. The inverse schedules take the round keys at
-RSI, and write as many at RDI. The key schedules take the key at RDI, and
+The single blocks take `n + 1` round keys at RDX, and write 16 bytes at RDI.
+Encryption takes its block at RSI, or in RSI and RCX, and decryption in RAX and
+RCX. The inverse schedules take the round keys at RSI, and write as many at RDI. The key schedules take the key at RDI, and
 write its round keys at RDX. `AesNi` proves the blocks against these terms,
 and `AesNiBridge` finds them in the buffers Rust passes.
 -/
@@ -30,21 +30,35 @@ def rounds (step : BitVec 128 → BitVec 128 → BitVec 128) (k : Nat → BitVec
 def cipher (step last : BitVec 128 → BitVec 128 → BitVec 128) (n : Nat) (k : Nat → BitVec 128) (x : BitVec 128) :
     BitVec 128 := last (rounds step k (x ^^^ k 0) (n - 1)) (k n)
 
-/-- Rust's entry: the round keys shared at RDX, and 16 exclusive bytes at RDI. -/
+/-- What both ciphers read and write: the round keys at RDX, and 16 bytes at RDI. -/
+structure Buffers (n : Nat) (s : S) : Prop where
+  rd : ⟨s.vg.gpr .rdx, 16 * (n + 1)⟩ ∈ s.vg.rd
+  wr : s.vg.wr = [⟨s.vg.gpr .rdi, 16⟩]
+
+/-- Rust's entry to an encryption: the block and the round keys shared at RSI
+and RDX, and 16 exclusive bytes at RDI. -/
+structure EncryptPre (n : Nat) (s : S) : Prop where
+  rd : s.vg.rd = [⟨s.vg.gpr .rsi, 16⟩, ⟨s.vg.gpr .rdx, 16 * (n + 1)⟩]
+  wr : s.vg.wr = [⟨s.vg.gpr .rdi, 16⟩]
+
+/-- The pointers are public. The block and the round keys are not. -/
+def EncryptPublic (s t : S) : Prop :=
+  s.vg.gpr .rdi = t.vg.gpr .rdi ∧ s.vg.gpr .rsi = t.vg.gpr .rsi ∧ s.vg.gpr .rdx = t.vg.gpr .rdx
+
+/-- Rust's entry to a cipher of a block in registers: the round keys shared at RDX, and 16 exclusive bytes at RDI. -/
 structure Pre (n : Nat) (s : S) : Prop where
   rd : s.vg.rd = [⟨s.vg.gpr .rdx, 16 * (n + 1)⟩]
   wr : s.vg.wr = [⟨s.vg.gpr .rdi, 16⟩]
 
-/-- The pointers are public. The block, in RAX and RCX, and the round keys are not. -/
+/-- The pointers are public. The block, in registers, and the round keys are not. -/
 def Public (s t : S) : Prop := s.vg.gpr .rdi = t.vg.gpr .rdi ∧ s.vg.gpr .rdx = t.vg.gpr .rdx
 
-/-- The 16 bytes at RDI are the cipher's output, and nothing else changed but XMM0 and XMM1. -/
-structure Post (step last : BitVec 128 → BitVec 128 → BitVec 128) (n : Nat) (s u : S) : Prop where
+/-- The 16 bytes at RDI are the cipher's output for `x`, and nothing else changed but XMM0 and XMM1. -/
+structure Post (step last : BitVec 128 → BitVec 128 → BitVec 128) (n : Nat) (x : BitVec 128) (s u : S) : Prop where
   gpr : u.vg.gpr = s.vg.gpr
   rest : hashBlocks.rest u = hashBlocks.rest s
   mem : abi.Outside [⟨s.vg.gpr .rdi, 16⟩] s.vg.mem u.vg.mem
-  out : u.vg.mem.readW (s.vg.gpr .rdi) 128 =
-    cipher step last n (row s.vg.mem (s.vg.gpr .rdx)) (s.vg.gpr .rcx ++ s.vg.gpr .rax)
+  out : u.vg.mem.readW (s.vg.gpr .rdi) 128 = cipher step last n (row s.vg.mem (s.vg.gpr .rdx)) x
 
 /-- Rust's entry to an inverse schedule: the round keys shared at RSI, and as
 many exclusive bytes at RDI. -/
