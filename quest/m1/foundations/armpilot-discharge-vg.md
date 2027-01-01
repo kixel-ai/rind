@@ -79,7 +79,10 @@ classifier in `admin/lean_dependencies.py` can count Arm ASL via Sail, meet
 [all three conditions](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot).
 
 1. Write Rind's own library for Sail's Lean output in place of lean-sail and
-   have the maintainer read and sign it.
+   have it reviewed per [proofs/docs/aarch64-sail.md](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot)
+   before dropping footnote ¹ (per-declaration hash signing for `✓¹` was retired
+   by [#3224](https://github.com/kixel-ai/rind/pull/3224), but dropping footnote ¹
+   still requires satisfying all three conditions in `aarch64-sail.md`).
 2. Prove `ArmPilot`, including `ArmPilot.EL0` and `Generated.{Decode,Execute}`,
    equivalent to Sail's output on that library for every form in the inventory
    ([trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151)).

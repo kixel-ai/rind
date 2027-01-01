@@ -2,7 +2,7 @@
 
 ## Goal
 
-Collapse the per-family x86_64 ABI axioms (`sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi/<Family>.lean`) into **one** audited Kraken axiom (`sysv_x86_64_call.kraken`) plus **one** quarantined ungrounded x86_64 axiom (`sysv_x86_64_call.ungrounded`) for AVX-512/VAES/IFMA families until grounded, shrinking the maintainer's x86_64 ABI axiom signing surface to 1–2 axioms.
+Collapse the per-family x86_64 ABI axioms (`sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi/<Family>.lean`) into **one** audited Kraken axiom (`sysv_x86_64_call.kraken`) plus **one** quarantined ungrounded x86_64 axiom (`sysv_x86_64_call.ungrounded`) for AVX-512/VAES/IFMA families until grounded, shrinking the x86_64 ABI axiom surface published on `/foundations` to 1–2 axioms.
 
 Non-goals: collapsing AArch64 `aapcs64_call.*` axioms (split into [collapse-aarch64-abi-axioms](/quest/m1/foundations/collapse-aarch64-abi-axioms.md)), changing 16-byte `ct_compare_16` assembly, weakening `#check_spec_boundary` satisfiability checks, or merging ungrounded `RindIsa`/VG x86_64 routines into the audited Kraken axiom.
 

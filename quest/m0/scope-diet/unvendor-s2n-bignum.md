@@ -34,4 +34,4 @@ Implementation steps:
 
 ## Related
 
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - complementary repository and tooling diet
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - complementary repository and tooling diet
