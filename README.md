@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Optimized crypto. Proven in Lean.</strong><br>
-  Rind pairs fast Rust cryptography with machine-checked proofs, from the API down to assembly.
+  Rind pairs fast Rust cryptography with machine-checked proofs, from the API down to assembly. It needs no C compiler and supports WebAssembly and no_std.
 </p>
 
 <p align="center">
@@ -26,13 +26,13 @@ Rind proves its cryptography in [Lean][lean], from the Rust API down to the asse
 
 Every ✓ is kernel-replayed in Lean with zero `sorry` and zero open hypotheses. Every reached Lean axiom is allowlisted in `proofs/allowed-axioms.jsonl` and published verbatim on [Foundations & Axioms][foundations], with superscript footnotes (**¹–⁶**) flagging any non-upstream trust-base dependency (plain ✓ uses audited upstream [foundations][trust] only).
 
-Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys: [coverage][coverage] shows what checks each operation’s constant time beside its proof.
+Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys. [Coverage][coverage] shows what checks each operation’s constant time beside its proof, and [separate proofs][wipe-proof] check that the compiled Linux code wipes keys.
 
-- **[Correctness][theorem]** For every valid input, the result matches the specification.
-- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead.
-- **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
+- **[Correctness][coverage]** For every valid input, the result matches the specification.
+- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Rind also turns on Arm’s data-independent timing (DIT) and works around Intel multiplies whose time can depend on their operands (MCDT).
+- **[Memory safety][coverage]** Proven assembly reads and writes only its own buffers, and restores the registers its caller relies on. Guard-page tests also check accesses to a caller’s buffers.
 - **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
-- **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
+- **[Input validation][threat-model]** Rind returns an error for invalid parameters, such as a key of the wrong length.
 - **[Zeroing][wipe-proof]** Dropping a key wipes all of it. Copies on the stack and in registers generally remain.
 
 [Browse proofs by operation and CPU][coverage] · [Browse axioms & footnotes][foundations] · [Check the foundations][trust] · [Run the proofs][proofs]
@@ -69,14 +69,9 @@ aws-lc-rs has no public HPKE API.
 Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
 
-This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes.
+Formal proofs let LLMs optimize for specific architectures, CPU features and input sizes. The [full report][benchmarks] shows where that helps and where it doesn’t.
 
-For example, AES-GCM on x86-64 matches ring and BoringSSL except when:
-
-- Records are ≤ 64 bytes: ~3× faster seals and ~1.8× faster opens.
-- The CPU has AVX-512: ~1.7× faster.
-
-These niche optimizations are only feasible with LLMs to write them and proofs to check them.
+Benchmarks build with ThinLTO, and on Arm they hold a `rind::cpu::Dit::hold()` guard across calls, except in rows that say otherwise.
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
 
@@ -100,6 +95,8 @@ These niche optimizations are only feasible with LLMs to write them and proofs t
 
 Rind needs only Rust. To switch, find your library
 below and edit `Cargo.toml`. Or use the [Rust API][docs] directly.
+
+There are adapters for [ring](https://rind.kixel.me/from/ring), [aws-lc-rs](https://rind.kixel.me/from/aws-lc-rs), [rustls](https://rind.kixel.me/from/rustls), [rcgen](https://rind.kixel.me/from/rcgen), [jsonwebtoken](https://rind.kixel.me/from/jsonwebtoken), [dimpl](https://rind.kixel.me/from/dimpl), [str0m](https://rind.kixel.me/from/str0m) and [object_store](https://rind.kixel.me/from/object_store). To replace a ring or aws-lc-rs that another dependency pulls in, use [rind-patch](https://github.com/kixel-ai/rind-patch).
 
 ### ring
 
@@ -240,12 +237,12 @@ code retains its original licenses, listed in [LICENSE].
 [s2n]: https://github.com/awslabs/s2n-bignum
 [kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
-[theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
-[ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
-[bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
+[ct-proof]: https://rind.kixel.me/side-channels
+[threat-model]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
-[panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/PanicFree.lean
+[panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/panic-freedom.md
 [coverage]: https://rind.kixel.me/verified
+[benchmarks]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md
 [foundations]: https://rind.kixel.me/foundations
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://rind.kixel.me/rigor#foundations
