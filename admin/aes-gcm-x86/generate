@@ -299,7 +299,7 @@ def hash512():
                  'vmovdqu8\t128(%rdx),%zmm6',
                  'vmovdqu8\t192(%rdx),%zmm7'], 'hash_load'),
             r.blk('ghash_last_ciphertext_4x'),
-            Ins(['addq\t$256,%rdx', 'subq\t$256,%rcx'], 'hash_next')), 'ne'),
+            Ins(['addq\t$256,%rdx', 'subq\t$16,%rcx'], 'hash_next')), 'ne'),
         Ins(['vpshufb\t%xmm8,%xmm10,%xmm10',
              'vmovdqu\t%xmm10,(%rdi)',
              'vzeroupper'], 'hash_store'))

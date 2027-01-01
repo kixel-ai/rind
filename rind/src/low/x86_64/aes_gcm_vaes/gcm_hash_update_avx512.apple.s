@@ -67,7 +67,7 @@ L$gcm_hash_update_avx512_1:
 	vpternlogd	$0x96,%xmm5,%xmm6,%xmm10
 # rind's step to the next 256 bytes
 	addq	$256,%rdx
-	subq	$256,%rcx
+	subq	$16,%rcx
 	jne	L$gcm_hash_update_avx512_1
 # rind's store of the accumulator
 	vpshufb	%xmm8,%xmm10,%xmm10

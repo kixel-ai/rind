@@ -7,7 +7,6 @@ args = [
     "--include crate::low::x86_64::aes",
     "--opaque crate::low::x86_64::aes::HwKey::as_aes_key",
     "--opaque crate::low::x86_64::aes::HwDecKey::as_aes_key",
-    "--opaque crate::low::x86_64::aes::load_stored",
     "--opaque crate::low::x86_64::aes::aes128_expand",
     "--opaque crate::low::x86_64::aes::aes128_encrypt",
     "--opaque crate::low::x86_64::aes::aes128_encrypt_words",
@@ -49,23 +48,24 @@ args = [
     "--opaque crate::low::x86_64::aes_ctr::xor_ctr8",
 ]
 
-# GHASH over every x86_64 table, which that model also calls. Its assembly
-# and its 512-bit loops stay opaque.
+# GHASH over every x86_64 table. Its assembly stays opaque.
 [groups.x86_ghash]
 args = [
     "--include crate::low::x86_64::ghash",
     "--opaque crate::low::x86_64::ghash::hash_blocks",
     "--opaque crate::low::x86_64::ghash::key_powers",
-    "--opaque crate::low::x86_64::ghash::store_vector",
-    "--opaque {crate::low::x86_64::ghash::GhashTableAvx512}::new",
-    "--opaque crate::low::x86_64::ghash::_::by16",
+    "--opaque crate::low::x86_64::ghash::store_block",
     "--include crate::low::x86_64::ghash_nohw",
     "--include crate::low::x86_64::ghash_ssse3_x86_64",
     "--opaque crate::low::x86_64::ghash_ssse3_x86_64::ghash_call",
     "--include crate::low::x86_64::aes_gcm_vaes",
-    "--opaque crate::low::x86_64::aes_gcm_vaes::_::cipher",
     "--opaque crate::low::x86_64::aes_gcm_vaes::init_avx2",
     "--opaque crate::low::x86_64::aes_gcm_vaes::init_avx512",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::update_enc_avx2",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::update_dec_avx2",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::update_enc_avx512",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::update_dec_avx512",
+    "--opaque crate::low::x86_64::aes_gcm_vaes::hash_update_avx512",
     "--include crate::low::x86_64::aes_gcm_avx",
     "--opaque crate::low::x86_64::aes_gcm_avx::counter_block",
     "--opaque crate::low::x86_64::aes_gcm_avx::aead",
@@ -96,7 +96,6 @@ args = [
     "--start-from crate::low::x86_64::ghash::Ghash::add_lengths",
     "--start-from crate::low::x86_64::ghash::Ghash::tag",
     "--start-from crate::low::x86_64::ghash::store_partial",
-    "--start-from crate::low::x86_64::aes_gcm_vaes::_::powers",
     "x86_aes",
     "--start-from crate::low::x86_64::aes::HwKey::encrypt_block",
     "--include crate::low::generic::ctr",
@@ -278,12 +277,8 @@ args = [
     "--opaque crate::low::x86_64::aes_cbc::vaes_decrypt_256",
     "--opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes",
     "--opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt",
-    "--opaque crate::low::x86_64::aes::HwKey::round_keys_512",
-    "--opaque crate::low::x86_64::aes::RoundKeys512",
     "x86_ghash",
     "--include crate::low::x86_64::aes_gcm",
-    "--opaque crate::low::x86_64::aes_gcm::_cipher_avx512",
-    "--opaque crate::low::x86_64::aes_gcm::Counter512",
 ]
 
 [[translation]]

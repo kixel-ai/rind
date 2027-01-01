@@ -10,7 +10,7 @@
 //! The latter two especially, as we're using the arithmetic from those.
 
 use super::aes_gcm_avx::AvxKernel;
-use super::aes_gcm_vaes::{VaesKernel, hash_avx512};
+use super::aes_gcm_vaes::VaesKernel;
 use super::cpu::{
     HaveAesHardware, HaveAvx512ForAesGcm, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
 };
@@ -525,11 +525,11 @@ impl<'a> Ghash<'a> {
             GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
             GhashTable::VaesAvx2(vaes, _) => vaes.low_powers(),
             GhashTable::Avx512(avx512) => {
-                let (groups, rest) = blocks.as_chunks::<16>();
-                if !groups.is_empty() {
-                    // SAFETY: `avx512` holds a 512-bit kernel, and `groups`
-                    // is not empty.
-                    unsafe { hash_avx512(&mut self.current, &avx512.vaes, groups) };
+                let (bulk, rest) = blocks.split_at(blocks.len() & !15);
+                if !bulk.is_empty() {
+                    // SAFETY: `avx512` holds a 512-bit kernel, and `bulk`
+                    // is a nonzero multiple of 16 blocks.
+                    unsafe { avx512.vaes.hash_avx512(&mut self.current, bulk) };
                 }
                 return avx512.vaes.low_powers().ghash(&mut self.current, rest);
             }
@@ -585,14 +585,21 @@ pub(super) fn one_store(block: [u8; 16]) -> [u8; 16] {
 #[inline]
 fn store_words(lo: u64, hi: u64) -> [u8; 16] {
     let mut out = [0; 16];
-    // SAFETY: every x86_64 CPU has SSE2, and `out` is 16 writable bytes.
-    unsafe { asm_call!(unsafe extern "sysv64" store_block(&mut out, lo, hi)) };
+    store_block(&mut out, lo, hi);
     out
 }
 
 /// Writes `lo` and then `hi` to `out` by one store.
+#[inline(always)]
+fn store_block(out: &mut [u8; 16], lo: u64, hi: u64) {
+    // SAFETY: every x86_64 CPU has SSE2, and the routine writes only the 16
+    // bytes of `out`.
+    unsafe { asm_call!(unsafe extern "sysv64" store_block_asm(out, lo, hi)) }
+}
+
+/// The code of [`store_block`].
 #[unsafe(naked)]
-unsafe extern "sysv64" fn store_block(out: *mut [u8; 16], lo: u64, hi: u64) {
+unsafe extern "sysv64" fn store_block_asm(out: *mut [u8; 16], lo: u64, hi: u64) {
     core::arch::naked_asm!(
         "movq xmm0, rsi",
         "movq xmm1, rdx",

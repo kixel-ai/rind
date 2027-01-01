@@ -97,6 +97,18 @@ impl VaesKernel {
         [&chunks[0], &chunks[1]]
     }
 
+    /// Folds `blocks` into the state `xi`, in GCM's byte order.
+    ///
+    /// # Safety
+    ///
+    /// The kernel must be a 512-bit one, and `blocks.len()` a nonzero multiple
+    /// of 16: the routine loads 16 blocks before it tests the count.
+    pub(super) unsafe fn hash_avx512(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
+        // SAFETY: the kernel's token proves the CPU has the routine's
+        // features, and the caller guarantees the block count.
+        unsafe { hash_update_avx512(xi, &self.htable, blocks) }
+    }
+
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
     /// block after `y0`, folding the ciphertext into `ghash`.
     pub(crate) fn cipher<const ENC: bool>(
@@ -214,25 +226,13 @@ unsafe fn update_dec_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, ht
     }
 }
 
-/// Folds `groups` of 16 blocks into the state `xi`, in GCM's byte order.
-///
-/// # Safety
-///
-/// `kernel` must be a 512-bit one, which only a token for its CPU features
-/// makes, and `groups` must be nonempty: the routine loads a group before it
-/// tests the count.
 #[inline(always)]
-pub(super) unsafe fn hash_avx512(
-    xi: &mut [u8; 16],
-    kernel: &VaesKernel,
-    groups: &[[[u8; 16]; 16]],
-) {
-    let blocks = groups.as_flattened().as_flattened();
-    // SAFETY: The caller guarantees the routine's CPU features and a nonzero
-    // multiple of 256 bytes, which the routine only reads.
+unsafe fn hash_update_avx512(xi: &mut [u8; 16], htable: &Htable, blocks: &[[u8; 16]]) {
+    // SAFETY: The caller guarantees the routine's CPU features and block
+    // count. It only reads the table and the blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" gcm_hash_update_avx512(
-            xi, &kernel.htable, blocks.as_ptr(), blocks.len(),
+            xi, htable, blocks.as_ptr(), blocks.len(),
         ))
     }
 }
@@ -372,7 +372,7 @@ kernel! {
     fn gcm_hash_update_avx512(
         xi: *mut [u8; 16],
         htable: *const Htable,
-        blocks: *const u8,
+        blocks: *const [u8; 16],
         len: usize,
     ) in "aes_gcm_vaes";
     bswap_mask = AVX512_BSWAP_MASK,

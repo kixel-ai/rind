@@ -947,7 +947,7 @@ def ghashLastCiphertext4x : List Instr :=
 /-- rind's step to the next 256 bytes. -/
 def hashNext : List Instr :=
   [.vg (.alu .add .rdx (.imm 256)),
-   .vg (.alu .sub .rcx (.imm 256))]
+   .vg (.alu .sub .rcx (.imm 16))]
 
 /-- rind's store of the accumulator. -/
 def hashStore : List Instr :=
