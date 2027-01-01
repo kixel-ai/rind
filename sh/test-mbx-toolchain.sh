@@ -10,18 +10,7 @@ set -euo pipefail
 
 # The shim on `setup --status`'s first line is what sends Cargo through mbx.
 shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
-resolved=$(command -v cargo || true)
-if [[ -n $resolved && $resolved != "$shim" ]]; then
-    guard_dir=${resolved%/*}
-    PATH=":$PATH:"
-    PATH=${PATH//":$guard_dir:"/:}
-    PATH=${PATH#:}
-    PATH=${PATH%:}
-    export PATH
-    hash -r 2>/dev/null || true
-    resolved=$(command -v cargo || true)
-fi
-if [[ $(uname -s) != Linux || -z $shim || $resolved != "$shim" ]]; then
+if [[ $(uname -s) != Linux || -z $shim || $(command -v cargo) != "$shim" ]]; then
     echo "test-mbx-toolchain: needs Linux, for the ctgrind shell, and mbx's Cargo shim; skipped" >&2
     exit 0
 fi
