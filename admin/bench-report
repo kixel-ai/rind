@@ -1368,7 +1368,7 @@ def collect_host(host, commit, out_dir, match):
 def collect(args):
     # A gate nested in a gated command runs at once, so this host's run would
     # skip its own gate.
-    if os.environ.get("QUEST_GATE_ADMITTED") == "1":
+    if os.environ.get("QUEST_GATE_ADMITTED") == "1" or os.environ.get("QUEST_GATE_LEASE"):
         fail("run collect outside quest gate: it gates each host's run itself")
     commit = output(["git", "-C", ROOT, "rev-parse", f"{args.commit}^{{commit}}"])
     hosts = args.host or list(HOSTS)

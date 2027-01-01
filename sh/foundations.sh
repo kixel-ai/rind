@@ -11,6 +11,7 @@ if [[ -n $modules ]]; then
     # Before the build, so that one an edit overtakes is not kept as current.
     state=$(python3 admin/foundation_sources.py state)
     sh/prove.sh lean "${modules[@]}"
-    quest gate sh/subshell.sh prove -- python3 admin/foundation_sources.py graphs "$state"
+    # It can rebuild a module Lake's cache restored empty.
+    RIND_IN_PROVE=1 quest gate sh/subshell.sh prove -- python3 admin/foundation_sources.py graphs "$state"
 fi
 exec quest gate python3 admin/foundation_sources.py list

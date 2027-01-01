@@ -560,6 +560,9 @@
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.dmtcp
             ];
+            # The HOL Light caches are keyed on this shell's derivation, so an
+            # edit to the guard would rebuild them all.
+            cargoGuardHook = "";
           };
 
           # Cargo runs an external subcommand from $CARGO_HOME/bin before
@@ -635,7 +638,7 @@
                   (($#)) && shift
                   ;;
                 --color=* | --config=* | -Z*) shift ;;
-                test) subcommand=test; break ;;
+                test | t) subcommand=test; break ;;
                 *) break ;;
               esac
             done
@@ -734,15 +737,19 @@
           mkDevShell =
             args:
             let
+              cargoGuardHook = args.cargoGuardHook or cargo-guard-path;
               guardShellHook = args.guardShellHook or "";
             in
             pkgs.mkShell (
-              (builtins.removeAttrs args [ "guardShellHook" ])
+              (builtins.removeAttrs args [
+                "cargoGuardHook"
+                "guardShellHook"
+              ])
               // {
                 # `nix develop` sets $out inside the checkout, where these shells install nothing.
                 NIX_NO_SELF_RPATH = "1";
                 # The shim runs before the guards, which then sit first on PATH.
-                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim + cargo-guard-path + guardShellHook;
+                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim + cargoGuardHook + guardShellHook;
               }
             );
 

@@ -49,8 +49,11 @@ rejected=$(run_rejected "$cargo_guard" test -p rind)
     echo "cargo-guard guidance was incomplete: $rejected" >&2
     exit 1
 }
+run_rejected "$cargo_guard" t -p rind >/dev/null
+run_rejected "$cargo_guard" --locked t -p rind >/dev/null
 : >"$tmp/cargo.calls"
 run_cargo test --doc -p rind
+run_cargo tree
 run_cargo --locked test --no-run -p rind
 # A release wrapper can be ahead of the guard while invoking the guard by
 # absolute path. The guard must skip that earlier wrapper when it delegates.
@@ -145,7 +148,7 @@ fi
 
 # A gate stub records admission and stops before the real command. Querying and
 # task dispatch must bypass it, while a normal local CI run must enter it.
-unset QUEST_GATE_ADMITTED RIND_NO_GATE GITHUB_ACTIONS CHECK_QUEUE
+unset QUEST_GATE_ADMITTED QUEST_GATE_LEASE RIND_NO_GATE GITHUB_ACTIONS CHECK_QUEUE
 mkdir "$tmp/quest"
 cat >"$tmp/quest/quest" <<'EOF'
 #!/usr/bin/env bash
@@ -174,12 +177,14 @@ if [[ -e "$tmp/quest.calls" ]] && [[ "$(head -n 1 "$tmp/quest.calls")" == gate* 
     echo "sh/ci.sh --query unexpectedly auto-gated" >&2
     exit 1
 fi
-QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" QUEST_GATE_ADMITTED=1 "$root/sh/ci.sh" --all
-[[ "$(cat "$tmp/quest.calls")" != gate* ]] || {
-    echo "QUEST_GATE_ADMITTED did not suppress the CI gate" >&2
-    exit 1
-}
-rm "$tmp/quest.calls"
+for admitted in QUEST_GATE_ADMITTED QUEST_GATE_LEASE; do
+    env "$admitted=1" QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$root/sh/ci.sh" --all
+    [[ "$(cat "$tmp/quest.calls")" != gate* ]] || {
+        echo "$admitted did not suppress the CI gate" >&2
+        exit 1
+    }
+    rm "$tmp/quest.calls"
+done
 set +e
 QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
     "$root/sh/dispatch.sh" task no-such >/dev/null 2>&1
@@ -190,15 +195,17 @@ assert_status 2 "$status" 'dispatch task no-such'
     echo "dispatch task unexpectedly auto-gated" >&2
     exit 1
 }
-set +e
-CHECK_MODULES=bogus ALLOW_HOST_TOOLCHAIN=1 QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" QUEST_GATE_ADMITTED=1 \
-    "$root/sh/dispatch.sh" check --all >/dev/null 2>&1
-status=$?
-set -e
-assert_status 2 "$status" 'dispatch check with an invalid module'
-if [[ -e "$tmp/quest.calls" ]] && [[ "$(head -n 1 "$tmp/quest.calls")" == gate* ]]; then
-    echo "QUEST_GATE_ADMITTED did not suppress the dispatch gate" >&2
-    exit 1
-fi
+for admitted in QUEST_GATE_ADMITTED QUEST_GATE_LEASE; do
+    set +e
+    env "$admitted=1" CHECK_MODULES=bogus ALLOW_HOST_TOOLCHAIN=1 QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" \
+        "$root/sh/dispatch.sh" check --all >/dev/null 2>&1
+    status=$?
+    set -e
+    assert_status 2 "$status" 'dispatch check with an invalid module'
+    if [[ -e "$tmp/quest.calls" ]] && [[ "$(head -n 1 "$tmp/quest.calls")" == gate* ]]; then
+        echo "$admitted did not suppress the dispatch gate" >&2
+        exit 1
+    fi
+done
 
 echo 'test-guards: passed'
