@@ -663,7 +663,7 @@ rind-loom = ["rind/src/low/generic/"]
 
 # What `rs-extended` leaves to the nightly run, for the same crates: the fuzz
 # targets, the benches, and the constant-time instrumentation. `just ci` also
-# runs it on a diff that touches fuzz/ or rind-bench/ (sh/ci.sh).
+# runs it on a diff that touches fuzz/ or a rind-bench crate (sh/ci.sh).
 [tests.rs-extended-full]
 tier = "nightly"
 workspace = "cargo"

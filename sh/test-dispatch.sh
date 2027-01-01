@@ -146,7 +146,7 @@ PICKED='{"include":[{"task":"site","tier":"nightly"},{"task":"rs-extended","tier
 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs-extended"
-for owed in site:site/page.ts site:sh/site.sh rs-extended-full:fuzz/a.rs rs-extended-full:rind-bench/a.rs; do
+for owed in site:site/page.ts site:sh/site.sh rs-extended-full:fuzz/a.rs rs-extended-full:rind-bench/a.rs rs-extended-full:rind-bench-common/a.rs; do
     mkdir -p "$(dirname "${owed#*:}")"
     touch "${owed#*:}"
     bash sh/ci.sh "$parent" >/dev/null 2>&1

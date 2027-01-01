@@ -98,7 +98,7 @@ elif [[ "$base" != --all ]]; then
         })
         deleted=$(git diff --name-only --no-renames --diff-filter=D "$merge_base")
         if [[ -n "$deleted" ]] || grep -qE '^(site/|sh/site\.sh$)' <<<"$edited"; then only+=(site); fi
-        if grep -qE '^(fuzz|rind-bench)/' <<<"$edited"; then only+=(rs-extended-full); fi
+        if grep -qE '^(fuzz|rind-bench[^/]*)/' <<<"$edited"; then only+=(rs-extended-full); fi
     fi
     # The queue's CHECK_MODULES keeps only the affected tasks it names, as
     # the aarch64 job's does those whose result depends on the host.

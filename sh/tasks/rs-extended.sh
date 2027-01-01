@@ -7,14 +7,25 @@ task() {
             # What `rs` leaves to `just ci` and the nightly run, for the same
             # crates: the other targets' builds, rind's feature sets, the doc
             # tests, and the docs.
-            local units=" ${QUEST_UNITS:?} " out
-            # The fuzz targets and the benches build in `rs-extended-full`.
-            extended_packages rest
-            ((${#packages[@]})) || return 0
+            local units=" ${QUEST_UNITS:?} " out unit targets
+            # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
+            packages=(${QUEST_CARGO_PACKAGES:?})
+            # The fuzz targets and the benches build in `rs-extended-full`, and
+            # these crates hold nothing else.
+            out=$units
+            for unit in rind-fuzz rind-bench rind-bench-boring; do out=${out/ $unit / }; done
+            [[ -n "${out// /}" ]] || return 0
             clippy_wrapper
-            # What --tests leaves unbuilt, and so unlinted: benches, examples,
+            # What --tests leaves unbuilt, and so unlinted: examples,
             # binaries that set `test = false`, and a library no test links.
-            run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
+            # Every package is named, so Cargo unifies the features `rs` built with.
+            out=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -r --arg units "$units" '.packages[] | .name as $name
+                    | select(($units | contains(" \($name) ")) and $name != "rind-fuzz")
+                    | .targets[] | select(.kind[0] == "bin") | "--bin", .name') || return 1
+            mapfile -t targets <<<"$out"
+            [[ -n "$out" ]] || targets=()
+            run cargo build "${packages[@]}" --lib --tests --examples ${targets[@]+"${targets[@]}"} --locked --profile test-fast
             if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # rind's `zeroize` feature, whose impls the zeroing test holds
                 # to their claim: it requires `ZeroizeOnDrop` of every type it

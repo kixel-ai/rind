@@ -7,10 +7,9 @@ task() {
             # What `rs-extended` leaves to the nightly run, for the same crates.
             local units=" ${QUEST_UNITS:?} "
             clippy_wrapper
-            extended_packages full
-            if ((${#packages[@]})); then
-                run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
-            fi
+            # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
+            packages=(${QUEST_CARGO_PACKAGES:?})
+            run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
             if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # Compile the instrumentation on the host without starting Valgrind.
                 (
