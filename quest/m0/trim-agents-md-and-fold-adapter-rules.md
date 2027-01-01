@@ -9,13 +9,13 @@ Shrink always-loaded `AGENTS.md` from ~6.1 KB to ~2.7–3.0 KB (>50% reduction) 
 - Replace stateful table/script/footnote/fork inventories (`HUMAN_REVIEWED_FOUNDATIONS`, `AUDITED_FOUNDATIONS`, `VENDORED_UPSTREAM`, `PINNED_UPSTREAM`, `TRUST_FOOTNOTES`, `thirdparty/s2n-bignum`, `admin/lean_foundations.py`, `admin/kernel-replay.lean`, `admin/olean-audit.lean`, and per-bullet test/script file lists) with durable invariants linking `proofs/docs/trust-base.md` and `CONTRIBUTING.md`, including trimming any inline footnote/script lists introduced by [PR #3224](https://github.com/kixel-ai/rind/pull/3224).
 - Clarify the LLM-generated project rule so it bars audited-foundation claims and external/marketing copy (`README.md`, landing pages) without falsely flagging technical audit/ledger references on `site/`.
 - Fold `.claude/rules/adapters.md` (6 lines, 440 B; 0/184 auto-loads in recent Codex sessions on `azure-arm`) into a single self-contained bullet under `# Required` in `AGENTS.md`, delete `.claude/rules/adapters.md` and `.agents/rules`, and update every reference (`REVIEW.md`, `admin/audit`, and any live quests).
-- Keep operational command rules (`quest gate`, `cargo nextest`, `just prove lean <Module>`, non-`x86_64` Kraken host checks, merge-queue proof-shard freshness) **out** of `AGENTS.md`—those are covered by `just check` and `just ci` gating themselves, the harness's hooks and `quest context`, [PR #3255](https://github.com/kixel-ai/rind/pull/3255), and [PR #3267](https://github.com/kixel-ai/rind/pull/3267). Keep `#required` and `#development` anchors intact.
+- Keep operational command rules (`quest gate`, `cargo nextest`, `just prove lean <Module>`, non-`x86_64` Kraken host checks, merge-queue proof-shard freshness) **out** of `AGENTS.md`—those are handled outside `AGENTS.md` by harness hooks / `quest context`, `sh/ci.sh` auto-gating, [PR #3255](https://github.com/kixel-ai/rind/pull/3255), and [PR #3267](https://github.com/kixel-ai/rind/pull/3267). Keep `#required` and `#development` anchors intact.
 
 Non-goals: loosening any security, constant-time, zeroing, panic-freedom, or formal-verification invariant; adding prose for behaviors that belong in mechanical guards; editing `VISION.md` or `quest`-managed `.claude/skills/quest-*/SKILL.md` stubs; or restructuring `CONTRIBUTING.md` (handled in parallel by split-contributing-docs).
 
 ## Plan
 
-Decided 2026-12-31 (maintainer, `/quest-plan` context audit): ✅ plan the `AGENTS.md` trim as an `[S]` `m0` quest waiting on [PR #3224](https://github.com/kixel-ai/rind/pull/3224) (avoiding `AGENTS.md:20-25` merge conflicts and trimming `#3224`'s inline footnote/script lists in one pass), fold `.claude/rules/adapters.md` into 1 sentence in `AGENTS.md` while deleting `.claude/rules/adapters.md` + `.agents/rules` to fix Codex's auto-load blind spot, and prefer mechanical guards (such as the `admin/audit` private-repo check) over keeping or adding operational prose in `AGENTS.md` (rejected: editing `AGENTS.md` inline before `#3224`; keeping `.claude/rules/adapters.md` separate; adding operational command prose to `AGENTS.md`; leaving `AGENTS.md` unchanged).
+Decided 2026-12-31 (maintainer, `/quest-plan` context audit), amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ trim `AGENTS.md` now that [PR #3224](https://github.com/kixel-ai/rind/pull/3224) has merged (`7562c263a5`), fold `.claude/rules/adapters.md` into 1 sentence in `AGENTS.md` while deleting `.claude/rules/adapters.md` + `.agents/rules` to fix Codex's auto-load blind spot, add the `admin/audit` private-repo check, and keep operational command prose out of `AGENTS.md` (relying on harness hooks, `quest context`, and `sh/ci.sh` auto-gating per `revert-nix-dev-command-guards` rather than `#3293`'s reverted Nix `PATH` shims) (rejected: keeping `.claude/rules/adapters.md` separate; adding operational command prose to `AGENTS.md`; leaving `AGENTS.md` unchanged).
 
 Implementation steps:
 
@@ -33,10 +33,6 @@ Implementation steps:
    - Confirm `AGENTS.md` is ~2.7–3.0 KB and `rg -n 'adapters\.md|\.agents/rules|\.claude/rules|kixel\.ai|moq\.pro' --glob '!target' --glob '!thirdparty'` finds only the `admin/audit` guard and its negative test.
    - Run `quest check`, `admin/audit`, `admin/audit-test`, and `just ci` (`audit`, `audit-test`, `hygiene`, `quest`, `site`, `shell`).
    - Note: because this PR edits `AGENTS.md` (agent rules), its review will trigger `askFirst: agent_rules` and require maintainer approval before landing.
-
-## Waiting
-
-- kixel-ai/rind: [PR #3224](https://github.com/kixel-ai/rind/pull/3224) is resolved on `main` (it edits `AGENTS.md:20-25` and `CONTRIBUTING.md`; landing after `#3224` avoids merge conflicts and trims `#3224`'s inline footnote/script lists in one pass). Check with `gh pr view 3224 --repo kixel-ai/rind --json state`.
 
 ## Related
 
