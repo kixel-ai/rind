@@ -82,7 +82,8 @@ class Call:
                                              if elem in self.SCALARS or elem in records or elem == HW_KEY))
         outputs = [(value[0], value[1]) for _, value in operands if value[0] in ("mut", "out", "scratch")]
         kept = [o for o in outputs if o[0] != "scratch"]
-        expect(lean, not outputs, result is not None or (run == "callWith" and not outputs))
+        # A call that writes no buffer must give back a result or an integer.
+        expect(lean, not outputs, result is not None or (run == "callWith" and not outputs and returned is not None))
         expect(lean, bool(outputs), bool(kept))
         # Rust's mutable buffers stay in parameter order. The ABI may leave
         # holes for copied pointers and scratch outputs, but it must not

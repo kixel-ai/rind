@@ -430,6 +430,13 @@ class CallDescTests(unittest.TestCase):
             (signature, signature.replace("block: &[", "block: &mut [")),
             (signature, signature.replace("&[u8; 16], r", "&[u8; 32], r")),
         ])
+        # A call that writes nothing says nothing unless it returns something.
+        def reads(**returned):
+            return self.bindings["Call"]("low.x86_64.aes.read", "aes.read", {"block": ("u8", 16, None)},
+                                         [("rdi", ("ref", "block", 1))], {}, run="callWith", **returned)
+        self.assertIn("fun (_ : Unit) (r : U64) => r", reads(returned="U64").definition("readCall"))
+        with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+            reads()
 
     def test_affine(self):
         """Mixed additions that take the point twice, count on the stack's alignment and share a static."""
