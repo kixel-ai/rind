@@ -920,6 +920,28 @@ class CallDescTests(unittest.TestCase):
 
     def test_vaes_update(self):
         """BoringSSL's VAES update kernels over the key that `HwKey` points to and a newtype of bytes."""
+        check = self.sysv("GhashClmul", ("aes_gcm_vaes", "ghash"))
+        passed = "xi, htable, blocks.as_ptr(), blocks.len(),"
+        check("aes_gcm_vaes", "hashUpdateAvx512", refused=[
+            ("fn hash_update_avx512(xi: &mut [u8; 16]", "fn hash_update_avx512(xi: &[u8; 16]"),
+            ("unsafe fn hash_update_avx512(", "fn hash_update_avx512("),
+            (passed, passed.replace("xi, htable", "htable, xi")),
+            # A slice's length goes with its address.
+            (passed, passed.replace("blocks.len()", "htable.len()")),
+            (passed, passed.replace("blocks.len()", "blocks.len() - 1")),
+        ], changed=[
+            (passed, passed.replace("blocks.len()", "size_of_val(blocks)"),
+             "(.rcx, .imm (BitVec.ofNat 64 (16 * blocks.length)))"),
+        ])
+        passed = "store_block_asm(out, lo, hi))"
+        check("ghash", "storeBlock", refused=[
+            ("fn store_block(out: &mut [u8; 16]", "fn store_block(out: &[u8; 16]"),
+            ("out: *mut [u8; 16], lo: u64", "out: *const [u8; 16], lo: u64"),
+            (passed, passed.replace("lo", "out")),
+        ], changed=[
+            (passed, passed.replace("lo, hi", "hi, lo"), "(.rsi, .imm hi.bv), (.rdx, .imm lo.bv)"),
+        ])
+
         check = self.sysv("VaesUpdate", ("aes_gcm_vaes", "aes"))
         call = ("aes_gcm_enc_update_vaes_avx2(\n            inout.as_mut_ptr(), key.key_len(), inout.len(), "
                 "key.as_aes_key(), state, htable,")

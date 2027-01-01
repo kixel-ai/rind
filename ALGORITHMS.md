@@ -1574,12 +1574,14 @@ opening of truncated tags, whose tag check Vale's routine does not take.
 `proofs/` proves the by-8 code against Vale's AES-GCM spec without that
 bound, for 96-bit IVs and full tags, with AES-128 and AES-256. Every 256- and 512-bit kernel rind runs ends with
 `vzeroupper`, so SSE code after one pays no AVX-SSE transition or false
-dependency. There is also an optional AVX-512 by-16 AES-CTR
-and GHASH.  It uses dynamic CPU feature detection, so AVX-512 is not required at runtime.
+dependency. CPU features are detected at runtime, so none of these is required.
 On cores with VAES, BoringSSL's kernels, which interleave AES-CTR and GHASH, take
-long messages, as rind's structured copies of them. The 512-bit kernel runs
-from 2 KB, and on Zen 5 from 256 bytes, where a Ryzen 9 9950X's by-16 code
-took 0.97-1.41x its time below 2 KB ([#3080]). The 256-bit kernel runs from 256 bytes on VAES cores without AVX-512.
+long messages, as rind's structured copies of them: the 512-bit kernel from
+256 bytes on AVX-512 cores, and the 256-bit one from 256 bytes on the others.
+The by-16 AVX-512 code that rind once ran below 2 KB took 0.97-1.41x the
+512-bit kernel's time there on a Ryzen 9 9950X ([#3080]). That kernel's GHASH, cut out by
+itself, hashes 16 blocks or more at a time of what no kernel ciphers, such as
+long AAD.
 [verified-garbage]'s AVX-512 seal and open took 0.85-0.94x the 512-bit
 kernel's time from 9 to 16 KB on that CPU, too little to keep them ([#3080]).
 Below 256 bytes, Vale's AES-GCM opens on VAES cores without AVX-512, where it
@@ -1618,8 +1620,8 @@ lost up to 24% on Arrow Lake P-cores.
 
 [`proofs/`](proofs/README.md) proves the AEAD API on VAES cores down to
 every path above: BoringSSL's update kernels and key setups, as rind's
-copies hold them on Linux and macOS, Vale's short opens, the by-16, by-8
-and single-reduction paths, and the choice among them.
+copies hold them on Linux and macOS, Vale's short opens, the 512-bit GHASH,
+the by-8 and single-reduction paths, and the choice among them.
 The key records its CPU tier at setup.
 
 aarch64 decides once per process whether the CPU has the crypto extension.

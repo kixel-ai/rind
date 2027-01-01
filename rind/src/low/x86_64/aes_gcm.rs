@@ -332,6 +332,10 @@ fn by8<const ENC: bool>(
 }
 
 /// How many message bytes the 512-bit VAES kernels need to beat the by-8 path.
+///
+/// From here to 2 KB, the by-16 path that once ran below them took 0.97 to
+/// 1.41 times their time on a Ryzen 9 9950X
+/// ([rind#3080](https://github.com/kixel-ai/rind/pull/3080)).
 const VAES_AVX512_MINIMUM_CIPHER_LEN: usize = 256;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX

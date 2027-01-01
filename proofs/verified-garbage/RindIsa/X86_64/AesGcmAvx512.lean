@@ -30,8 +30,13 @@ counter block's, and the key's length, from the round count in the key, is
 `rsi`, which the output's pointer no longer needs as it is the input's.
 ALGORITHMS.md lists them as deliberate changes.
 
-`admin/prove lean` checks that `function encUpdate plainRet` and `function
-decUpdate plainRet` are the functions' bytes and relocations as rind's build
+`hashUpdate` is `gcm_hash_update_avx512`, those kernels' GHASH without the
+cipher: `(xi = rdi, Htable = rsi, blocks = rdx, count = rcx)`. It hashes the
+`count` blocks, a nonzero multiple of 16, into the accumulator `xi`, 256 bytes
+a loop.
+
+`admin/prove lean` checks that `function encUpdate plainRet`, `function
+decUpdate plainRet` and `function hashUpdate plainRet` are the functions' bytes and relocations as rind's build
 emits them, and that the statics each reads begin with the words below.
 -/
 

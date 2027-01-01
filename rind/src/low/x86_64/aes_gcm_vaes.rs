@@ -10,7 +10,8 @@
 //! registers what BoringSSL's read from memory, so no branch depends on
 //! memory: the GHASH accumulator 16 bytes past the counter block (`State`),
 //! and the key's length as an argument, in place of the output's pointer,
-//! which is the input's.
+//! which is the input's. The generator also cuts `gcm_hash_update_avx512`, a
+//! GHASH without a cipher, from the AVX-512 kernels.
 //!
 //! As rind's Linux build emits them, the key setups,
 //! `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally verified

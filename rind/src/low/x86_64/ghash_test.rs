@@ -63,6 +63,38 @@ fn hash_blocks_matches_model() {
     }
 }
 
+// Every path the CPU can take, through the whole dispatch, from a state other
+// than zero and at block counts around the 512-bit GHASH's groups of 16, with
+// and without a partial block after them.
+#[test]
+fn long_inputs_match_model() {
+    let mut rng = Rng(3);
+    for n in [1, 15, 16, 17, 31, 32, 33, 48, 255, 256, 257] {
+        let h = u128::from_be_bytes(block(&mut rng));
+        let first = block(&mut rng);
+        let message: Vec<_> = (0..n).map(|_| block(&mut rng)).collect();
+        for cut in [0, 1, 15] {
+            let message = &message.as_flattened()[..16 * n - cut];
+            let table = model::GhashTable::new(h);
+            let mut want = model::Ghash::new(&table);
+            want.add(&first);
+            want.add(message);
+            let want = want.into_bytes();
+
+            let mut tables = vec![GhashTable::new(h)];
+            if let Some(hw) = HaveAesHardware::check() {
+                tables.push(GhashTable::Clmul(ClmulTable::new(h, hw)));
+            }
+            for table in &tables {
+                let mut got = Ghash::new(table);
+                got.add(&first);
+                got.add(message);
+                assert_eq!(got.current, want, "{n} blocks less {cut} bytes");
+            }
+        }
+    }
+}
+
 // The powers `key_powers` makes are those a VAES kernel's setup writes,
 // which the PCLMULQDQ path reads in their place.
 #[test]

@@ -107,7 +107,7 @@ fn paths_match(key_len: usize) {
     .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
     let mut msg_lens = vec![
         0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 255, 256, 257, 287, 288, 289, 304,
-        320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240, 5000,
+        320, 336, 368, 511, 512, 513, 1000, 2047, 2048, 2049, 2112, 2120, 2176, 2240, 5000,
     ];
     // A TLS record's 16 KB, and a partial block.
     msg_lens.push(16384 + 17);
@@ -127,9 +127,15 @@ fn paths_match(key_len: usize) {
         } else {
             &[]
         };
+        // AAD around the 512-bit GHASH's 16 blocks, and long enough for its loop.
+        let long = if [0, 17, 257].contains(&msg_len) {
+            &[240, 255, 256, 257, 272, 513, 4080, 4096][..]
+        } else {
+            &[]
+        };
         for aad_len in [0, 1, 13, 16, 17, 32]
             .into_iter()
-            .chain(short.iter().copied())
+            .chain(short.iter().chain(long).copied())
         {
             let nonce = bytes(12, msg_len as u32).try_into().unwrap();
             let aad = bytes(aad_len, 2);

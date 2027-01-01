@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM
-update kernels, `aes_gcm_{enc,dec}_update_vaes_avx2` and `_avx512`, from
+update kernels, `aes_gcm_{enc,dec}_update_vaes_avx2` and `_avx512`, and
+`gcm_hash_update_avx512`, the AVX-512 ones' GHASH without the cipher, from
 BoringSSL's text as `admin/import-boringssl` writes it: their `.s` files,
 `rind/src/low/x86_64/aes_gcm_vaes/`, and the Lean programs `admin/prove lean`
 checks they assemble to, `proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean`
