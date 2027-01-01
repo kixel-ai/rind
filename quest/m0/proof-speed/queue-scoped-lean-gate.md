@@ -29,4 +29,4 @@ Implementation steps:
 
 ## Related
 
-- [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - replaces custom cache sync once Lean 4.38 lands
+- [Share Lake builds with on-demand lake cache get/put](/quest/m4/lake-on-demand-cache.md) - replaces custom cache sync once Lean 4.38 lands

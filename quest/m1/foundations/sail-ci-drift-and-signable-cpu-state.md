@@ -39,7 +39,7 @@ Decided 2026-12-25 (maintainer, `/quest-import` of [#2689](https://github.com/ki
 ### Verify
 
 - Change one function in `Armv9/` and see the task fail naming it, then restore it and see it pass. Run `trial controls` once.
-- `just prove lean --changed`, since the move rebuilds what imports `EL0.lean`, then `admin/ledger check`, `admin/ledger-test` and `just ci`. No mark in `benchmarks/verified.toml` changes.
+- `just prove lean --changed`, since the move rebuilds what imports `EL0.lean`, then `admin/ledger check`, `admin/ledger-test` and `just ci`. No mark in `benchmarks/verified/` changes.
 
 ## Hosts
 
@@ -55,5 +55,5 @@ Decided 2026-12-25 (maintainer, `/quest-import` of [#2689](https://github.com/ki
 
 ## Related
 
-- [Name the CPU extensions each aarch64 calling rule may use](/quest/m1/foundations/aarch64-calling-rule-extensions.md) - changes `Trial/Relation.lean`, so it should land before the maintainer signs that file
+- [Name the CPU extensions each aarch64 calling rule may use](/quest/m1/foundations/aarch64-calling-rule-extensions.md) - sibling `#2689` follow-up modifying `Trial/Relation.lean`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - the refinement this guards

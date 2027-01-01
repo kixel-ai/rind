@@ -86,7 +86,7 @@
    rind-rcgen-pem-whitespace-strip
    Memcheck:Cond
    ...
-   fun:*strip_whitespace*
+   fun:*10rind_rcgen3pem*strip_whitespace*
 }
 {
    rind-rcgen-pem-char-boundary
