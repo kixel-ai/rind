@@ -42,8 +42,8 @@ class Refused(ValueError):
     """An entry the evidence does not support."""
 
 
-# Independent of the report table. Each name identifies a live test in the
-# BINSEC suite unless it names another test file and the marker to look for.
+# Independent of the report table. Each name identifies live tests in the
+# BINSEC suite, which run on every architecture the table names.
 BINSEC = "rind/src/test/binsec.rs"
 CHECKS = {
     "SHA-3": "digest",
@@ -52,25 +52,25 @@ CHECKS = {
     "HKDF": "hkdf",
     "X25519": "x25519",
     "ML-KEM-512, ML-KEM-768, ML-KEM-1024": "mlkem512 mlkem768 mlkem1024",
-    "X-Wing": ("rind/src/mid/xwing.rs", "fn ct_qemu_xwing("),
+    "X-Wing": "xwing",
     "ML-DSA signing": "mldsa_44 mldsa_65 mldsa_87",
     "ChaCha20-Poly1305": "chacha20_poly1305",
     "XChaCha20-Poly1305": "xchacha20_poly1305",
     "ChaCha20": "chacha20",
-    "AES-GCM": "aes_gcm",
+    "AES-GCM": "aes_gcm aes_gcm_sealer",
     "AES block": "aes",
     "QUIC header protection": "quic_header_protection",
     "ECDH P-256, P-384, P-521": "ecdh_p256 ecdh_p384 ecdh_p521",
     "ECDSA signing": "ecdsa_p256 ecdsa_p384 ecdsa_p521",
     "Ed25519 signing": "ed25519",
     "RSA signing and key generation": "rsa2048_sign rsa2048_pss",
-    "Key encodings": ("rind/src/high/signature/any.rs", "low::ct::secret_slice("),
+    "Key encodings": "key_encodings",
     "HPKE": "hpke",
     "AES-CBC": "aes_cbc",
     "AES key wrap": "aes_kw",
-    "HMAC-DRBG": ("rind/src/high/hmac_drbg.rs", "fn ct_qemu_hmac_drbg("),
+    "HMAC-DRBG": "hmac_drbg",
     "PBKDF2": "pbkdf2",
-    "RSA-OAEP decryption": "rsa2048_oaep",
+    "RSA-OAEP decryption": "rsa2048_oaep rsa2048_oaep_refused",
     "Constant-time comparison": "constant_time_verify",
 }
 
@@ -208,11 +208,20 @@ def strip_literals(text):
 
 
 def harness(name, checks=CHECKS):
-    check = checks[name]
-    if isinstance(check, str):
-        return BINSEC, [f"fn ct_binsec_{test}(" for test in check.split()]
-    path, marker = check
-    return path, [marker]
+    """The tests that check `name`."""
+    return [f"ct_binsec_{test}" for test in checks[name].split()]
+
+
+def harness_error(test, text):
+    """Why `text`, BINSEC's source without its literals, holds no `test` that
+    every backend compiles, or None."""
+    found = re.search(rf"((?:#\[[^\]]*\]\s*)*)fn {test}\(", text)
+    if not found:
+        return f"has no live `fn {test}`"
+    # A feature is not what tells one architecture's evidence from another's.
+    if re.search(r'#\[\s*cfg\b(?!\(feature = ""\)\])', found[1]):
+        return f"compiles `fn {test}` only under a `#[cfg]`, so it checks nothing elsewhere"
+    return None
 
 
 def exports(source, read, path=()):
@@ -328,17 +337,18 @@ def coverage_errors(items, tests, cited, source, covered=COVERED, checks=CHECKS,
         elif len(patterns) > 1:
             errors.append(f"COVERED names {item} {len(patterns)} times")
     errors += [f"COVERED uses no {name}" for name in sorted((checks.keys() | PUBLIC.keys()) - used)]
+    try:
+        text = strip_literals(source(BINSEC))
+    except FileNotFoundError:
+        text = ""
     for name in checks:
-        file, markers = harness(name, checks)
-        try:
-            text = strip_literals(source(file))
-        except FileNotFoundError:
-            text = ""
-        for marker in markers:
+        for test in harness(name, checks):
             # A harness commented out, or that its runner does not list, checks nothing.
-            test = re.fullmatch(r"fn (\w+)\(", marker)
-            if marker not in text or test and not any(t.split("::")[-1] == test[1] for t in tests):
-                errors.append(f"{file} has no live `{marker.removesuffix('(')}` to check {name} (admin/ct-* run only tests marked #[ignore])")
+            why = harness_error(test, text)
+            if not why and not any(t.split("::")[-1] == test for t in tests):
+                why = f"has no live `fn {test}`"
+            if why:
+                errors.append(f"{BINSEC} {why}, to check {name} (admin/ct-* run only tests marked #[ignore])")
         if (name in cited) == (name in unbenchmarked):
             errors.append(
                 f"{TABLE} cites {name}, so UNBENCHMARKED must not list it" if name in cited else
@@ -424,9 +434,9 @@ def load(rows, features, root=ROOT, path=None):
                 need(all(op in PUBLIC[name] for op in e["operations"]), f"{name} does not cover these public operations")
             else:
                 need(name in CHECKS, f"no constant-time check of {name}")
-                file, markers = harness(name)
-                for marker in markers:
-                    need(marker in source(file), f"{file} has no {marker} for {name}")
+                for test in harness(name):
+                    why = harness_error(test, strip_literals(source(BINSEC)))
+                    need(not why, f"{BINSEC} {why}, for {name}")
         need(status == "unaudited" or not e.get("proofs"), "only an unaudited status cites Lean proofs")
         need(status in ("proven", "unaudited") or not e.get("routines"), "only a proven or unaudited status cites routines")
         need(status != "proven" or e.get("routines"), "a proven status names the routines its audited theorems cover")
@@ -470,7 +480,7 @@ def evidence(entry):
     if entry.get("routines"):
         return "ALGORITHMS.md#s2n-bignums-constant-time-theorems"
     if entry["status"] != "public":
-        return harness(entry["primitives"][0])[0]
+        return BINSEC
     return TABLE
 
 

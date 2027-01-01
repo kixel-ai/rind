@@ -4,7 +4,7 @@
 
 Continuously cosimulate every unique unstubbed instruction encoding that BINSEC decodes from `rind`'s release `ct-binsec` test binary—plus every stub rendered by `admin/ct-binsec`'s `STUBS` (`ext`, `tbl`, `cnt`, `umaxp`, etc.)—against real CPU execution in `.github/workflows/ctgrind.yml`'s `binsec` job so any future `unisim_archisec` / BINSEC semantic mislift or buggy `admin/ct-binsec` stub fails closed in CI instead of silently exploring wrong paths.
 
-Non-goals: writing a custom DBA IR parser/interpreter (use BINSEC's own concrete `-sse` execution instead, aligning with [prune-admin-tooling](/quest/m0/scope-diet/prune-admin-tooling.md)), delaying the surgical `vregsinks` fix in [fix-binsec-aarch64-vreg-zeroing](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md), cosimulating instructions BINSEC intentionally denies in `UNDECODED` or replaces via `CONTRACTS`/`LIBC`, or posting new upstream BINSEC bugs without maintainer approval (`AGENTS.md`).
+Non-goals: writing a custom DBA IR parser/interpreter (use BINSEC's own concrete `-sse` execution instead, aligning with [prune-admin-tooling](/quest/m4/prune-admin-tooling.md)), delaying the surgical `vregsinks` fix in [fix-binsec-aarch64-vreg-zeroing](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md), cosimulating instructions BINSEC intentionally denies in `UNDECODED` or replaces via `CONTRACTS`/`LIBC`, or posting new upstream BINSEC bugs without maintainer approval (`AGENTS.md`).
 
 ## Plan
 
@@ -45,4 +45,4 @@ Implementation steps:
 ## Related
 
 - [#3297](https://github.com/kixel-ai/rind/issues/3297) - source issue; closed by `fix-binsec-aarch64-vreg-zeroing.md`
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - motivates reusing `binsec -sse` concrete execution instead of adding a custom DBA parser
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - motivates reusing `binsec -sse` concrete execution instead of adding a custom DBA parser

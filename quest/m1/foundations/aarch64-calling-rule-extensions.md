@@ -39,12 +39,12 @@ The old model gave every CPU SHA-3, SHA-512, SVE2 and the rest. #2779 narrowed t
 - Entry-state witnesses (`Aapcs64Possible.lean`, `VgWitness.lean`) choose a process with every extension.
 - The bound sits inside the calling rules, so no published theorem gains a hypothesis. Add no axiom and no unaudited module.
 
-The maintainer accepted the current text of the calling rules and asks for a new answer on any change (`LANDING.md`, step 4). Show the changed trusted text under the PR's `## Waiting`. Land before the maintainer signs `Trial/Relation.lean` if possible, since a signature covers its hash.
+The maintainer accepted the current text of the calling rules and asks for a new answer on any change (`LANDING.md`, step 4). Show the changed trusted text under the PR's `## Waiting`.
 
 ### Verify
 
 - Drop one row from a generated description, such as `sha1HwCall`'s, and see its proof fail.
-- `just prove lean --changed`, `admin/ledger check` and `just ci`. No mark in `benchmarks/verified.toml` changes.
+- `just prove lean --changed`, `admin/ledger check` and `just ci`. No mark in `benchmarks/verified/` changes.
 - Update `TRUST.md`'s and `LANDING.md`'s text on extensions.
 
 ## Hosts
@@ -57,4 +57,4 @@ The maintainer accepted the current text of the calling rules and asks for a new
 
 ## Related
 
-- [Check Sail's output in CI and let exactly seven CPU-state definitions be signed](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - the other leftover of [#2689](https://github.com/kixel-ai/rind/issues/2689), which it closes
+- [Check Sail's output in CI and keep its seven CPU-state definitions apart](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - the other leftover of [#2689](https://github.com/kixel-ai/rind/issues/2689), which it closes

@@ -10,11 +10,12 @@ yanking the six removed `rind-*` crates
 ([yank-removed-crates](/quest/m0/yank-removed-crates.md)), and clean scheduled
 nightly/weekly prove runs with a fresh `admin/replay_status.py` on
 `rind.kixel.me` all pass—so `0.6.0` ships the settled API surface, compatible
-work after `0.6.0` ships on `0.6.x` per `docs/stability.md`, and `0.7.0`
-remains the next minor release line (no `1.0.0` planned yet).
+work after `0.6.0` ships on `0.6.x` per `docs/stability.md`, and the post-`0.6.0`
+zero-break `0.7.0` → Phase 1 audit → `1.0.0` path is tracked in `m4`
+([audit-prep-and-0-7-0](/quest/m4/audit-prep-and-0-7-0.md),
+[one-dot-zero-and-audit](/quest/m4/one-dot-zero-and-audit.md)).
 
-Non-goals: planning or tagging `1.0.0` (keep `0.6.x` for compatible releases
-after `0.6.0` and `0.7.0` as the next minor release), backporting `#3098` to
+Non-goals: coupling `0.6.0` to `0.7.0`, the Phase 1 audit, or `1.0.0` (tracked separately in `m4`), backporting `#3098` to
 `0.5.1`, or publishing crates by hand outside the release workflow.
 
 ## Plan
@@ -32,7 +33,8 @@ AVX2 SHA-2 `-8(%rsp)` red-zone fix ([PR #3098](https://github.com/kixel-ai/rind/
 until `0.6.0` ships rather than backporting a `0.5.1` exception to `SECURITY.md`
 (rejected: shipping `0.6.0` early as a checkpoint and taking a second breaking
 wave in `0.7.0`; backporting `#3098` as `0.5.1`; planning a `1.0.0` readiness
-epic now).
+epic now—superseded on 2027-01-01 by [audit-prep-and-0-7-0](/quest/m4/audit-prep-and-0-7-0.md)
+and [one-dot-zero-and-audit](/quest/m4/one-dot-zero-and-audit.md) in `m4`, keeping `0.6.0` uncoupled).
 
 After all `## Required` quests land:
 
