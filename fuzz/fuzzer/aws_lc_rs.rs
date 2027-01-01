@@ -208,7 +208,12 @@ fn loaders_load() {
     // A modulus of 11, which aws-lc-rs loads and rind refuses by design.
     let tiny = [0x30, 6, 2, 1, 11, 2, 1, 3];
     for loader in [3, RSA_PUBLIC] {
-        check(loader, &tiny, load_ours(loader, &tiny), load_theirs(loader, &tiny));
+        check(
+            loader,
+            &tiny,
+            load_ours(loader, &tiny),
+            load_theirs(loader, &tiny),
+        );
     }
 }
 
