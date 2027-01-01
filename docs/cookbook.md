@@ -37,7 +37,9 @@ For a protocol that specifies a base IV and a record counter, derive each
 nonce with `Nonce::from_sequence`. Keep a separate traffic key per direction.
 Advance the counter after each seal and rekey before it can wrap or the
 algorithm's usage limit is reached. If the protocol keeps no counter of its
-own, `NonceCounter` counts for the sealer.
+own, `NonceCounter` counts for the sealer. It starts at 0, and a repeated nonce
+breaks AES-GCM and ChaCha20-Poly1305, so make one per key, and a new key after a
+restart.
 
 ```rust
 use rind::{aead, rand};
