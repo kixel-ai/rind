@@ -38,5 +38,5 @@ Implementation steps:
 
 - [Restate chosen-salt RSA PSS PanicFree claims via WP.spec and remove panic-guard do-block special cases](/quest/m0/fix-panic-guard-do-block-claims.md) - sibling `panic-guard` fix removing `Aeneas.Std.bind` special cases
 - [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling `admin/panic-lints` hardening ([PR #3281](https://github.com/kixel-ai/rind/pull/3281), [PR #3286](https://github.com/kixel-ai/rind/pull/3286))
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - shares the goal of retiring duplicate `admin/` Rust parsers
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - shares the goal of retiring duplicate `admin/` Rust parsers
 - [Total hostile-input panic-freedom is machine-checked in Lean](/quest/m2/tcb/panic-freedom/README.md) - parent panic-freedom epic
