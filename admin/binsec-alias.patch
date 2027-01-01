@@ -1,0 +1,95 @@
+BINSEC saves a copy by renaming a value to the variable it is copied to. Do
+so only while that variable holds it: not where it is redefined before the
+copy, or before the value's last use. See UPSTREAM.md, "BINSEC renames a
+value past its copy's life".
+
+--- a/src/sse/compiler.ml
++++ b/src/sse/compiler.ml
+@@ -358,6 +358,7 @@
+     mutable uses : IntSet.t;
+     mutable alias : int option;
+     mutable decay : IntSet.t;
++    mutable overwritten : int;
+   }
+ 
+   type 'a t = {
+@@ -385,6 +386,7 @@
+         decay = IntSet.empty;
+         uses = IntSet.empty;
+         alias = None;
++        overwritten = max_int;
+       };
+     n
+ 
+@@ -417,7 +419,7 @@
+     node.decay <- IntSet.add last node.decay
+ 
+   let havoc : 'a t -> int -> Var.t -> unit =
+-   fun state n var ->
++   fun state n' var ->
+     let uses =
+       match Var.Map.find var state.definitions with
+       | exception Not_found -> (
+@@ -425,9 +427,10 @@
+       | n ->
+           let node = IntTbl.find state.nodes n in
+           forget node;
++          node.overwritten <- n';
+           node.uses
+     in
+-    IntSet.iter (decay state ~last:n) uses
++    IntSet.iter (decay state ~last:n') uses
+ 
+   let use : 'a t -> int -> Var.Set.t -> unit =
+    fun state n set -> Var.Set.iter (fun var -> add_use state n var) set
+@@ -459,7 +462,7 @@
+                     with Not_found -> IntSet.empty)
+                 | j ->
+                     let node = IntTbl.find state.nodes j in
+-                    node.uses
++                    IntSet.add j node.uses
+               in
+               let n = assign state var rval in
+               if
+@@ -553,6 +556,7 @@
+         Var.Map.iter
+           (fun _ i ->
+             let node = IntTbl.find state.nodes i in
++            node.overwritten <- n;
+             IntSet.iter (decay state ~last:n) node.uses)
+           state.definitions;
+         state.definitions <- Var.Map.empty;
+@@ -569,6 +573,7 @@
+                   | None -> None
+                   | Some i ->
+                       let node = IntTbl.find state.nodes i in
++                      node.overwritten <- n;
+                       IntSet.iter (decay state ~last:n) node.uses;
+                       None)
+                 state.definitions;
+@@ -653,7 +658,9 @@
+     match alias.fiber with
+     | Assign { var; rval = Var var'; _ } ->
+         IntSet.iter
+-          (fun j -> replace nodes j var' (Dba.Expr.v var) ~decay:IntSet.empty)
++          (fun j ->
++            replace nodes j var' (Dba.Expr.v var)
++              ~decay:(IntSet.singleton alias.overwritten))
+           node.uses;
+         node.fiber <-
+           (match node.fiber with
+@@ -722,7 +729,13 @@
+       | Assign { var; rval = Var var'; _ } when Var.equal var var' ->
+           IntTbl.remove nodes i
+       | (Assign _ | Load _)
+-        when node.liveness = Dead && Option.is_some node.alias ->
++        when node.liveness = Dead
++             &&
++             match node.alias with
++             | None -> false
++             | Some a ->
++                 let { overwritten; _ } = IntTbl.find nodes a in
++                 IntSet.for_all (( >= ) overwritten) node.uses ->
+           backward nodes node
+       | Assign { var; rval; _ }
+         when node.liveness = Dead
