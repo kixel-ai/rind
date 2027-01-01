@@ -57,6 +57,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "rind/src"
 MANIFEST = "proofs/panic-guard.toml"
 OVERLAY = "proofs/.generated"
+# What a theorem about a `do` block of several calls has for its function.
+BLOCK = "Aeneas.Std.bind"
 # What the last `proofs` run found, for `fix`.
 FOUND = ".tmp/prove/panic-guard.json"
 LINTS = ("clippy::arithmetic_side_effects", "clippy::indexing_slicing")
@@ -844,7 +846,11 @@ def weaker(base: Manifest, now: Manifest, root: Path = ROOT) -> list[str]:
     fresh = [theorem for theorem in now.theorems if theorem.kind == "PanicFree" and said(theorem) not in before]
     bare = [theorem for theorem in lost if theorem.kind == "PanicFree"]
     rust = Rust(root) if bare else None
-    if bare := sorted({theorem.shared for theorem in bare if not any(rust.replaces(new, theorem) for new in fresh) and rust.has(theorem)}):
+    # A `do` block's theorem that now says something else has not gone with what
+    # it called.
+    rewritten = {theorem.name for theorem in fresh if theorem.function == BLOCK}
+    if bare := sorted({theorem.shared for theorem in bare if not any(rust.replaces(new, theorem) for new in fresh)
+                       and (theorem.function == BLOCK and theorem.name in rewritten or rust.has(theorem, base))}):
         errors.append(f"these theorems are gone, and nothing says of the entry points, which are still there, what they did: {', '.join(bare)}")
     excused = {name for change in now.changes if change not in base.changes for name in change.theorems}
     if left := sorted({theorem.shared for theorem in lost} - excused - set(bare)):
@@ -865,29 +871,46 @@ class Rust:
             self.files[parts[:-1] if parts[-1] in ("mod", "lib") else parts] = functions(toks)
         self.proofs = "\n".join(path.read_text(encoding="utf-8") for path in (root / "proofs/Rind").rglob("*.lean"))
 
-    def has(self, theorem: Theorem) -> bool:
-        """Whether what a theorem is about may still be there. Where it cannot
-        tell, such as for an `impl` that a macro writes, it says yes."""
+    def has(self, theorem: Theorem, base: Manifest) -> bool:
+        """Whether what a theorem of `base` is about may still be there. Where it
+        cannot tell, such as for an `impl` that a macro writes, it says yes."""
         constants = {name for name in map(last, about(theorem, theorem.statement)) if re.fullmatch(r"[A-Z][A-Z0-9_]+", name)}
         if constants - self.words:
             return False
         path = theorem.rust or theorem.function
+        if path == BLOCK:
+            # It is there while all that it calls is. Names of types, which are
+            # not calls, say nothing.
+            return all(self.calls(name, base) for name in about(theorem, conclusion(theorem)) if not last(name)[:1].isupper())
         if not theorem.rust and not re.search(r"\.(?:high|mid|low)\.", path):
-            # A hand model, or a `do` block of several calls.
+            # A hand model.
             return not path.startswith("rind.") or bool(re.search(rf"\bdef\s+(?:\S+\.)?{re.escape(last(path))}\b", self.proofs))
         owner, name = item_of(theorem)
         return (not owner or owner in self.words) and any(defines(found, owner, name) for found in self.files.values())
 
+    def calls(self, name: str, base: Manifest) -> bool:
+        """Whether a function that a `do` block calls may still be there: where
+        it was, or in any module of its layer but those where `base` has another
+        of its type and name, such as another algorithm's `PublicKey.verify`."""
+        item, here = split(name, "."), self.module(name) or ()
+        others = {self.module(theorem.rust or theorem.function) for theorem in base.theorems if theorem.function != BLOCK and item_of(theorem) == item}
+        return any(defines(found, *item) for module, found in self.files.items() if module == here or module[:1] == here[:1] and module not in others)
+
     def stays(self, theorem: Theorem) -> bool:
         """Whether the module that a theorem's function was in still has one of
         its type and name."""
-        path = re.split(r"::|\.", (theorem.rust or theorem.function).partition("{")[0])
+        module = self.module(theorem.rust or theorem.function)
+        return module is not None and defines(self.files[module], *item_of(theorem))
+
+    def module(self, path: str) -> tuple[str, ...] | None:
+        """The module, of those that are still there, that a function's path is in."""
+        path = re.split(r"::|\.", path.partition("{")[0])
         start = next((i for i, part in enumerate(path) if part in ("high", "mid", "low")), 1)
         # A module inside a file is in the nearest file above it.
         for end in range(len(path), start - 1, -1):
-            if (found := self.files.get(tuple(path[start:end]))) is not None:
-                return defines(found, *item_of(theorem))
-        return False
+            if tuple(path[start:end]) in self.files:
+                return tuple(path[start:end])
+        return None
 
     def replaces(self, new: Theorem, old: Theorem) -> bool:
         """Whether `new` is about the entry point that `old` was: the same one, or
@@ -901,10 +924,9 @@ class Rust:
                 named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
             # Under its own name, it may start to fix some, as it may add a premise.
             return same and (new.fixed in (old.fixed, ()) or named and not old.fixed)
-        # A `do` block's function is `Aeneas.Std.bind`, which says nothing of what
-        # it calls. What it claims does, by names that may have left the Rust. A
-        # premise may go.
-        was, now = ({split(name, ".") for name in about(theorem, theorem.statement.rpartition(".PanicFree")[2])} for theorem in (old, new))
+        # A `do` block's function says nothing of what it calls. What it claims
+        # does, by names that may have left the Rust. A premise may go.
+        was, now = ({split(name, ".") for name in about(theorem, conclusion(theorem))} for theorem in (old, new))
         return (new.name, new.function) == (old.name, old.function) and {call for call in was if call[1] in self.words} <= now
 
 
@@ -917,6 +939,11 @@ def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bo
 def about(theorem: Theorem, text: str) -> list[str]:
     """The translated Rust that part of a theorem's statement names."""
     return re.findall(rf"rind\.{theorem.target}\.[\w.]*\b(?:high|mid|low)\.[\w.]+", text)
+
+
+def conclusion(theorem: Theorem) -> str:
+    """What a theorem says is free of panics, without its premises."""
+    return theorem.statement.rpartition(".PanicFree")[2]
 
 
 def item_of(theorem: Theorem) -> tuple[str, str]:

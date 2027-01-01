@@ -404,6 +404,24 @@ class Ratchet(unittest.TestCase):
             found = self.weaker(Manifest([], [after], [], reasons), Manifest([], [calls(*before, premise=cpu)], []))
             self.assertEqual("still there" in found, needs, after)
 
+    def test_a_do_block_goes_with_what_it_calls(self):
+        calls = "rind.x86_64.fam.mid.a.PublicKey.verify pk rind.x86_64.fam.mid.a.Algorithm.pss"
+        # A premise's function and a type are no calls.
+        block = theorem(rust="", function="Aeneas.Std.bind", name="rind.x86_64.pss",
+                        statement=f"rind.x86_64.fam.mid.a.Cpu.check → rind.PanicFree do {calls} rind.x86_64.fam.mid.a.Salt")
+        other = theorem(rust="rind::mid::b::{rind::mid::b::PublicKey}::verify", function="rind.x86_64.fam.mid.b.PublicKey.verify", name="rind.x86_64.b")
+        key, algorithm = "impl PublicKey { fn verify() {} }", "impl Algorithm { fn pss() {} }"
+        for here, there, known, needs in ((key + algorithm, "", [], True), (key, "", [], False), (algorithm, "", [], False), ("", "", [], False),
+                                          # One that moved is still there, but another algorithm's is not it.
+                                          (algorithm, key, [], True), (algorithm, key, [other], False), (key + algorithm, key, [other], True),
+                                          (key, "impl Other { fn pss() {} } fn pss() {}", [], False)):
+            base = Manifest([], [block, *known], [])
+            found = self.weaker(Manifest([], known, [], [Change((block.shared,), "No one called it.")]), base, here, more=there)
+            self.assertEqual("still there" in found, needs, (here, there, known))
+            self.assertEqual(bool(found), needs)
+            # It takes a reason all the same.
+            self.assertIn("theorems", self.weaker(Manifest([], known, []), base, here, more=there))
+
     def test_an_entry_point_can_go_with_its_rust(self):
         def gone(made, source, proofs=""):
             left = [self.weaker(Manifest([], [], [], reasons), Manifest([], [made], []), source, proofs)
