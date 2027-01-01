@@ -68,7 +68,10 @@ fn main() -> Result<(), rind::Error> {
 
 X25519 produces a shared secret. Authenticate the peer keys in your protocol.
 Run HKDF with the protocol's salt and a distinct label for each key purpose and
-traffic direction. Use `expand` for a typed Rind key and `fill` for output bytes.
+traffic direction. After the label, add both public keys or
+your protocol's transcript to `info`: several encodings of an X25519 public key give the same
+secret, so the secret alone doesn't show that both peers saw the same keys.
+Use `expand` for a typed Rind key and `fill` for output bytes.
 
 ```rust
 use core::marker::PhantomData;
@@ -77,8 +80,11 @@ use rind::{aead, agreement, constant_time, hkdf, rand};
 fn main() -> Result<(), rind::Error> {
     let alice = agreement::PrivateKey::generate(&agreement::X25519)?;
     let bob = agreement::PrivateKey::generate(&agreement::X25519)?;
-    let alice_secret = alice.agree(bob.public_key().as_ref())?;
-    let bob_secret = bob.agree(alice.public_key().as_ref())?;
+    let (alice_public, bob_public) = (alice.public_key(), bob.public_key());
+    let alice_secret = alice.agree(bob_public.as_ref())?;
+    let bob_secret = bob.agree(alice_public.as_ref())?;
+    // Both peers name the keys in the same order. Each is 32 bytes.
+    let keys = [alice_public.as_ref(), bob_public.as_ref()].concat();
 
     // Both peers use the same public salt.
     let mut salt_bytes = [0; 32];
@@ -88,13 +94,13 @@ fn main() -> Result<(), rind::Error> {
     let bob_prk = salt.extract(bob_secret.as_ref());
 
     let _traffic_key = alice_prk.expand(
-        &[b"example/v1 alice to bob"],
+        &[b"example/v1 alice to bob", &keys],
         PhantomData::<aead::Key<aead::Aes256Gcm>>,
     );
     let mut alice_export = [0; 32];
     let mut bob_export = [0; 32];
-    alice_prk.fill(&[b"example/v1 exporter"], &mut alice_export)?;
-    bob_prk.fill(&[b"example/v1 exporter"], &mut bob_export)?;
+    alice_prk.fill(&[b"example/v1 exporter", &keys], &mut alice_export)?;
+    bob_prk.fill(&[b"example/v1 exporter", &keys], &mut bob_export)?;
     constant_time::verify(&alice_export, &bob_export)?;
     Ok(())
 }
