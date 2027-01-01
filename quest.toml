@@ -522,6 +522,7 @@ inputs = [
   "admin/foundation_sources.py",
   "admin/git_env.py",
   "admin/hol-axioms*.toml",
+  "admin/kernel-replay-fixtures/LocalWitness.lean",
   "admin/lean-modules",
   "admin/lean-translations",
   "admin/lean-heartbeats-allowlist",

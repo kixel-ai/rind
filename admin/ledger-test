@@ -6,6 +6,8 @@ instead, for the `ledger` task."""
 from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
+import functools
 import hashlib
 import io
 import json
@@ -585,6 +587,25 @@ class RenderTests(unittest.TestCase):
                 with self.subTest(list=name), patch.dict(getattr(lean_foundations, name), {module: entry}), \
                         self.assertRaisesRegex(SystemExit, "their sources lack: Rind.X86_64.SyntheticKey:rind.x86_64.Retired$"):
                     check(root, tracked=tracked)
+
+    def test_check_runs_every_check(self):
+        """A check `main` stops calling would otherwise pass unnoticed, since
+        each has tests of its own. The ratchet alone is another command's."""
+        main = LEDGER["main"]
+        checks = {n for n, f in main.__globals__.items()
+                  if n.startswith("check_") and f.__globals__ is main.__globals__} - {"check_ratchet"}
+        self.assertIn("check_translation_boundaries", checks)
+        ran = []
+
+        def stop(*args, **kwargs):
+            raise SystemExit("past the checks")
+
+        stubs = {name: functools.partial(ran.append, name) for name in checks}
+        with patch.dict(main.__globals__, stubs, render=lambda: {}, lean_registry=SimpleNamespace(check=lambda: None)), \
+                patch("subprocess.run", stop), patch("sys.argv", ["ledger", "check"]), \
+                self.assertRaisesRegex(SystemExit, "past the checks"):
+            main()
+        self.assertEqual(sorted(ran), sorted(checks))
 
     def test_check_runs_the_listed_definition_checks(self):
         key, policy = next(iter(lean_foundations.TRUSTED_API_POLICIES.items()))

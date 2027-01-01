@@ -2581,7 +2581,8 @@ class Replay(unittest.TestCase):
             self.assertEqual(render(files[::-1]), alone[::-1])
 
     def test_only_the_site_takes_a_recheck(self):
-        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.multiple(br, load_verified=lambda **_: [], load_hosts=lambda _: hosts()), \
+                self.assertRaisesRegex(SystemExit, "--replay needs --site"):
             br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay=["replay.json"]))
 
 
