@@ -1,5 +1,31 @@
 import { expect, test } from "bun:test";
+import type { Tokens } from "marked";
+import { guarantees, readme as root, subline } from "./landing";
+import { hrefs, section } from "./markdown";
 import { choose, meets, parse } from "./readme";
+import { routes } from "./routes";
+
+test("each proof property links to a page, not to one proof", () => {
+	const links = hrefs(guarantees);
+	expect(links.length).toBeGreaterThanOrEqual(6);
+	for (const link of links) expect(link).not.toMatch(/\.lean(#|$)/);
+});
+
+// The homepage lays out each property as a grid, where a second link would get a cell of its own.
+test("each proof property links only its name", () => {
+	const { items } = guarantees[0] as Tokens.List;
+	expect(items.length).toBeGreaterThanOrEqual(6);
+	for (const item of items) expect(hrefs([item])).toHaveLength(1);
+});
+
+test("the intro line is plain text, since page descriptions quote it", () => {
+	expect(subline).not.toMatch(/[<`&]/);
+});
+
+test("the README links every adapter's page", () => {
+	const links = hrefs(section(root, "Use Rind"));
+	for (const { slug } of routes) expect(links).toContain(`https://rind.kixel.me/from/${slug}`);
+});
 
 const head = `<h1 align="center">rind-x</h1>\n\n[![Latest release](https://img.shields.io/crates/v/rind-x)](https://crates.io/crates/rind-x)\n\n`;
 const readme = (dep: string, extra = "") =>
