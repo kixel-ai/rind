@@ -309,6 +309,8 @@ impl AesKey128 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 16], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -364,6 +366,8 @@ impl AesKey192 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 24], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 12 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -423,6 +427,8 @@ impl AesKey256 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 32], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
