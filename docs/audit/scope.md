@@ -233,7 +233,8 @@ restated as a work list:
    wrappers, including the aliasing pointers, static, available stack and
    tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
    AES-GCM update kernels, and `GhashClmulLinked`'s call of the AVX-512 GHASH,
-   with the wrappers in `aes_gcm_vaes.rs`, and
+   with the wrappers in `aes_gcm_vaes.rs`, its call of `store_block_asm` with
+   `store_block` in `ghash.rs`, and
    `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs

@@ -252,8 +252,9 @@ by-8 on P- and E-cores respectively with the update candidate, and
 1.16 (1.01–1.60) and 1.24 (1.17–1.41) times with fusion.
 
 For the AVX-512 control, lower only the `_cipher_avx512` guard in
-`cipher` to 65. This isolates the masked tail from the separate VAES
-thresholds. On desktop Zen 5, update and fused seals took 1.17
+`cipher` to 65 (both since removed). This isolates the masked tail from
+the separate VAES thresholds.
+On desktop Zen 5, update and fused seals took 1.17
 (0.96–1.60) and 1.35 (0.80–2.45) times the masked tail, and opens
 1.05 (0.83–1.26) and 1.20 (0.94–1.71) times. On Granite Rapids, update and fused seals
 took 1.00 (0.77–1.42) and 1.46 (1.02–2.82) times the masked tail,
@@ -268,8 +269,9 @@ and 32, and 105 rows. Build native binaries without the CPU-disable
 flag. Pin to CPU 4 on each machine and 14 for Arrow Lake E-cores.
 For the update candidate set both VAES-AVX2 cutoffs (Vale open and
 VAES minimum) to 65 and return `len >= 65` from the first branch of
-`use_avx512_kernel`. For fusion bypass Vale from 65 and use the packed
-path described above before `cipher` for these lengths with AAD through
+`use_avx512_kernel`, since removed. For fusion bypass Vale from 65 and
+use the packed path described above before `cipher` for these lengths
+with AAD through
 32 bytes. Use the exploratory trial counts below, adding the masked
 control to the AVX-512 comparison.
 

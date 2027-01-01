@@ -264,8 +264,9 @@ fn counter_wraps() {
 // The AVX-512 key setup and rind's copies of BoringSSL's 512-bit kernels, both
 // ways, with a secret key, nonce, AAD, and message, for `admin/ct-sde`. After
 // short records with short and long AAD, the long message takes the kernels'
-// 256-byte loop and a masked tail of 12 blocks and 8 bytes, and the AAD the
-// 512-bit GHASH and then a partial block.
+// first 256 bytes, their 256-byte loop twice, and a masked tail of 12 blocks
+// and 8 bytes. The AAD takes the 512-bit GHASH's loop twice, then two blocks
+// and a partial one.
 #[test]
 #[ignore = "admin/ct-sde runs it under Intel SDE"]
 fn ct_sde_aes128_gcm() {
@@ -289,8 +290,8 @@ fn trace_avx512(key_len: usize) {
     let (key, table) = traced_key(&mut rng, key_len);
     assert!(matches!(table, GhashTable::Avx512(_)), "AVX-512 VAES");
     trace_short(&mut rng, &key, &table);
-    let len = VAES_AVX512_MINIMUM_CIPHER_LEN + 200;
-    traced_seal_open(&mut rng, &key, &table, len, 300);
+    let len = 3 * 256 + 200;
+    traced_seal_open(&mut rng, &key, &table, len, 2 * 256 + 44);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for

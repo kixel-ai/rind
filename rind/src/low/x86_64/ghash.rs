@@ -470,9 +470,9 @@ unsafe fn hash_blocks(xi: &mut [u8; 16], powers: &[[u8; 16]; 8], blocks: &[[u8; 
 
 #[derive(Clone)]
 pub(crate) struct GhashTableAvx512 {
-    /// rind's copies of BoringSSL's 512-bit kernels, for long messages, whose
-    /// table also holds the powers the 512-bit multiplies here take, and the
-    /// PCLMULQDQ path's, for inputs too short to fill the 512-bit vectors.
+    /// rind's copies of BoringSSL's 512-bit kernels and GHASH, for long
+    /// inputs, whose table also holds the PCLMULQDQ path's powers, for short
+    /// ones.
     pub(crate) vaes: VaesKernel,
 }
 

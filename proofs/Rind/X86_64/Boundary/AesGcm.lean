@@ -143,7 +143,7 @@ theorem rind.x86_64.hashBlocks.hash_blocks_constant_time : VG.ConstantTime asm.I
 theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I Pre Public
     (registered_program% "rind::low::x86_64::ghash::key_powers") := key_powers_correct.2.1
 
--- The AVX-512 kernel's too, of the key's powers' pointer.
+-- The AVX-512 GHASH's timing depends on its three pointers and the block count alone.
 theorem rind.x86_64.aesgcmavx512asm.hash_update_constant_time_registered :
     VG.ConstantTime rind.x86_64.asm.I (fun _ => True) HashPublic
       (registered_program% "rind::low::x86_64::aes_gcm_vaes::gcm_hash_update_avx512") :=

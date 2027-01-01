@@ -10,7 +10,6 @@ use core::mem::size_of;
 
 use super::aes_nohw::NohwKey;
 use super::cpu::{HaveAesHardware, HaveSsse3};
-use super::ghash::one_store;
 use super::vpaes_x86_64::{VpaesDecKey, VpaesKey};
 use crate::low;
 
@@ -260,13 +259,14 @@ impl HwKey {
     }
 }
 
-/// Copies the round keys at the indices listed, each by its own 16-byte move.
+/// Copies the round keys at the indices listed into a key, one at a time.
 ///
-/// LLVM makes `memcpy` of a loop or an array's move, whose wider loads stall
-/// until the stores of the schedule just written reach the cache. That took up
-/// to twice the time to set up a key.
+/// LLVM makes `memcpy` of a loop, an array's move or an array built from them,
+/// whose wider loads stall until the stores of the schedule just written reach
+/// the cache. That took up to twice the time to set up a key. It copies each of
+/// these assignments by a 16-byte load and store.
 macro_rules! round_keys {
-    ($schedule:ident: $($i:literal)*) => { [$(one_store($schedule[$i])),*] };
+    ($key:ident = $schedule:ident: $($i:literal)*) => { $($key.round_keys[$i] = $schedule[$i];)* };
 }
 
 /// An AES-128 key for AES-NI, which only a `HaveAesHardware` token builds.
@@ -290,11 +290,13 @@ impl AesKey128 {
         let mut schedule = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes128_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10),
+        let mut this = Self {
+            round_keys: [[0; 16]; 10 + 1],
             unused: [0; 64],
             rounds: 9,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10);
+        this
     }
 
     #[must_use]
@@ -314,11 +316,13 @@ impl AesKey128 {
         let mut inverse = [[0; 16]; 10 + 1];
         // SAFETY: as above.
         unsafe { aes128_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10),
+        let mut this = Self {
+            round_keys: [[0; 16]; 10 + 1],
             unused: [0; 64],
             rounds: 9,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10);
+        this
     }
 }
 
@@ -341,11 +345,13 @@ impl AesKey192 {
         let mut schedule = [[0; 16]; 12 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes192_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12),
+        let mut this = Self {
+            round_keys: [[0; 16]; 12 + 1],
             unused: [0; 32],
             rounds: 11,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12);
+        this
     }
 
     #[must_use]
@@ -365,11 +371,13 @@ impl AesKey192 {
         let mut inverse = [[0; 16]; 12 + 1];
         // SAFETY: as above.
         unsafe { aes192_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12),
+        let mut this = Self {
+            round_keys: [[0; 16]; 12 + 1],
             unused: [0; 32],
             rounds: 11,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12);
+        this
     }
 }
 
@@ -397,10 +405,12 @@ impl AesKey256 {
         let mut schedule = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes256_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14),
+        let mut this = Self {
+            round_keys: [[0; 16]; 14 + 1],
             rounds: 13,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14);
+        this
     }
 
     #[must_use]
@@ -420,10 +430,12 @@ impl AesKey256 {
         let mut inverse = [[0; 16]; 14 + 1];
         // SAFETY: as above.
         unsafe { aes256_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14),
+        let mut this = Self {
+            round_keys: [[0; 16]; 14 + 1],
             rounds: 13,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14);
+        this
     }
 }
 
