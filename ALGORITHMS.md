@@ -387,8 +387,8 @@ including the proof and test inputs that differ from the shipped code.
   FIPS 203's result exactly when `SampleNTT` finishes on every matrix input (diverging otherwise),
   which earns `?` for all three operations at every rank on portable. On x86_64 without AVX2 it
   earns `?` for key generation and decapsulation at all three sizes and for ML-KEM-768
-  encapsulation, including VG's fallback. ML-KEM-512 and ML-KEM-1024 encapsulation retain `?` for
-  results timed before the parser checked the modulus ahead of sampling. [HOL Light
+  encapsulation. ML-KEM-512 and ML-KEM-1024 encapsulation retain `?` for results timed before the
+  parser checked the modulus ahead of sampling. [HOL Light
   proofs](https://github.com/pq-code-package/mlkem-native/tree/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613/proofs/hol_light/x86_64)
   that its AVX2 compression's object code computes its specified result for every polynomial whose
   coefficients are below q = 3329, as its routines require, and
@@ -686,23 +686,23 @@ including the proof and test inputs that differ from the shipped code.
   nothing about their randomness, their factors' primality or whether it returns. It uses
   ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key generation, and
   decapsulation around them, fallback included, which earns `?` on the tiers where VG's routines run
-  (encapsulation on x86_64 with and without AVX2 and on Apple's aarch64 cores with the SHA-3
-  instructions, and key generation and decapsulation on x86_64 with AVX-512), and uses its aarch64
-  SVE2 and NEON and its x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around
-  them, HChaCha20 over HACL*'s rounds included, which earns a ?, on aarch64 at every length with
-  SVE2 and without it at the lengths the NEON routines run, and on x86_64 at the lengths that run
-  the IFMA routines. It uses those of its x86_64 P-256 routines and proves rind's x86_64 P-256
-  public key derivation and ECDSA around them, which earns a ?, and those of its P-384 routines and
-  proves rind's P-384 key generation and ECDSA around them, which earns a ?. It uses that of its
-  aarch64 SHA-384/512 block function, which is internal to VG, so its contract is in its proofs, and
-  proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it, around it, which earns a ?. It
-  uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup, which earns a ?, and proves rind's
-  HMAC, HKDF, and PBKDF2 key setup over them to be the one `HmacKey::new` computes. It uses those of
-  its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16 blocks,
-  with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted AES-CBC
-  decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust call to that
-  contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around
-  it from sixteen blocks on Linux and macOS.
+  (encapsulation on x86_64 with AVX2 and on Apple's aarch64 cores with the SHA-3 instructions, and
+  key generation and decapsulation on x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and
+  its x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over
+  HACL*'s rounds included, which earns a ?, on aarch64 at every length with SVE2 and without it at
+  the lengths the NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It
+  uses those of its x86_64 P-256 routines and proves rind's x86_64 P-256 public key derivation and
+  ECDSA around them, which earns a ?, and those of its P-384 routines and proves rind's P-384 key
+  generation and ECDSA around them, which earns a ?. It uses that of its aarch64 SHA-384/512 block
+  function, which is internal to VG, so its contract is in its proofs, and proves rind's
+  SHA-384/512, and the HMAC, HKDF, and Ed25519 over it, around it, which earns a ?. It uses those of
+  its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup, which earns a ?, and proves rind's HMAC, HKDF,
+  and PBKDF2 key setup over them to be the one `HmacKey::new` computes. It uses those of its x86_64
+  AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16 blocks, with VG's AES
+  spec proven the one rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets
+  VG's CBC contract over the equivalent inverse cipher, binds its Rust call to that contract by an
+  axiom `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen
+  blocks on Linux and macOS.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 

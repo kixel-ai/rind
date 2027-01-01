@@ -91,7 +91,8 @@ pub(crate) fn cctv_tier() -> &'static str {
         // can use AVX-512 F and VL even if VG lacks AVX-512 BW.
         Some(Width::Avx2(_)) if HaveAvx512Vl::check().is_some() => "avx2-vl",
         Some(Width::Avx2(_)) => "avx2",
-        // Rind does all three.
+        // Rind does all three, unless an AVX-512 CPU lacks a feature that only
+        // [`Encaps`] asks for, such as SSSE3: VG then keeps the other two.
         None => "base",
     }
 }
