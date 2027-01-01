@@ -208,6 +208,25 @@ These layouts were rejected:
   P-cores, so only key wrap does. Neither aligning the kernels nor AESENC with
   a memory operand helped.
 
+### The header mask in a register
+
+A header mask needs five bytes of the block. Its AES-128 and AES-256 kernels now
+take the sample by pointer as before, but return the block's first eight bytes
+in RAX instead of writing all 16 to the stack for Rust to load again. Nothing
+else calls them. The cells are ranges over five `swole bench` runs on a Zen 5
+laptop, each the ratio of new to old time of the public call. aws-lc-rs took
+4.5 ns and 6.2 ns there.
+
+| Compared with | AES-128 | AES-256 |
+| --- | --- | --- |
+| Before the change, 2.8 ns and 2.8 ns | 0.85–0.86 | 0.91–0.93 |
+| Before rind#3263 | 1.09 | 0.90–0.92 |
+| Before rind#2946 | 0.80–0.81 | 0.80–0.82 |
+
+On that laptop rind#2946 had made the AES-128 mask faster, and rind#3263 took
+back most of that. What is left of rind#3263's cost is one cycle of twelve.
+Zen 3 and Intel were not timed.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the

@@ -50,7 +50,7 @@ class Call:
     definition that says how `program` runs. `lengths` bounds slices by name.
     `copies` pairs each register that
     takes a buffer again with the one that took it first. `returned` is the Lean type
-    of an integer that the code returns and Rust gives back before its buffer. `records` gives
+    of an integer that the code returns and Rust gives back, before its buffer if it has one. `records` gives
     the fields of each `repr(C)` struct that a parameter borrows, and their size, by its Lean name."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
@@ -82,7 +82,7 @@ class Call:
                                              if elem in self.SCALARS or elem in records or elem == HW_KEY))
         outputs = [(value[0], value[1]) for _, value in operands if value[0] in ("mut", "out", "scratch")]
         kept = [o for o in outputs if o[0] != "scratch"]
-        expect(lean, not outputs, result is not None)
+        expect(lean, not outputs, result is not None or (run == "callWith" and not outputs))
         expect(lean, bool(outputs), bool(kept))
         # Rust's mutable buffers stay in parameter order. The ABI may leave
         # holes for copied pointers and scratch outputs, but it must not
@@ -199,7 +199,7 @@ class Call:
         onto = f"{self.onto_kind} {self.slice_output}" if self.slice_output else "Fixed.onto"
         # A tactic block's proof becomes a lemma of its own, so the rule names only its statement.
         by = "by exact " if release else ""
-        onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [{'held, writable' if release else 'contents, refMuts'}, memoryBytes])"
+        onto = "⟨(), rfl⟩" if not self.outputs else f"{onto} _ (by simp [{'held, writable' if release else 'contents, refMuts'}, memoryBytes])"
         builder = self.RUNS[self.run][0]
         code = self.program if kraken else release_code(self.program) if release else f'(registered_program% "{self.program}")'
         copies = ", ".join(f"({name_of(reg)}, {name_of(first)})" for reg, first in self.copies)
@@ -213,7 +213,7 @@ class Call:
             beta_types = [f"Vector (BitVec 8) {val}" if kind == "scratch" else self.type(val)
                           for kind, val in self.outputs]
             beta = f" (β := {' × '.join(beta_types)})\n   "
-        value = f"fun out (r : {self.returned}) => (r, {out_expr})" if self.returned else f"fun out (_ : Unit) => {out_expr}"
+        value = f"fun (_ : Unit) (r : {self.returned}) => r" if not self.outputs else f"fun out (r : {self.returned}) => (r, {out_expr})" if self.returned else f"fun out (_ : Unit) => {out_expr}"
         value = f"\n    ({value})" + (f" [{copies}]" if copies and self.run == "releaseWith" else "") if self.run in ("callWith", "releaseWith") else ""
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
   {builder if kraken else "CallDesc." + builder}{beta} ({self.lean} {" ".join(self.params)})
@@ -541,7 +541,7 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     # Its own section keeps a routine's padding the same in every Apple build.
     section = r'cfg_attr\(target_vendor="apple",unsafe\(link_section="[\w,]+"\)\)'
     # An integer that Rust returns as it is, in x0 and x1, or in rax and rdx.
-    returned = callee["ret"] if callee["ret"] == fn["ret"] in ("i32", "u128") else None
+    returned = callee["ret"] if callee["ret"] == fn["ret"] in ("i32", "u64", "u128") else None
     # One that Rust drops says nothing: it is in a register that any function may change.
     status = callee["ret"] in ("i32", "usize") and not returned
     expect(symbol, (callee["unsafe"], callee["calling_conv"], callee["ret"],
@@ -759,7 +759,7 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
         if copies:
             fields["same"] = "[" + ", ".join(f"(.{reg}, .{first})" for reg, first in copies) + "]"
         x86_run = "u128" if returned == "u128" else run
-        x86_ret = "I32" if returned == "i32" else None
+        x86_ret = returned.upper() if returned in ("i32", "u64") else None
         return checks, Call(lean, program, params, operands, fields | extra, lengths=lengths, records=records,
                             run=x86_run, returned=x86_ret, shared_statics=shared_statics)
     call = Call(lean, program, params, operands, fields, copies=copies, lengths=lengths, run="release",

@@ -112,15 +112,21 @@ theorem aes_header_mask (he : ∃ e, low.entry.Entry.new_secret = ok e) (long : 
   simp only [mid.aes.Aes.Insts.RindAeadQuicSealedHeaderCipher.mask]
   unfold mid.aes.Aes.header_protection_mask low.ct.public_slice
   simp only [he, Array.to_slice_mut,
-    uncurry_apply_pair, Array.from_slice_self, lift, bind_ok, aes_encrypt alg key k hk]
-  have hl : (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key)
-      (leBytesToQuad32 (bvs sample.val)))).val.length = 16 := (storeBytes _).property
+    uncurry_apply_pair, Array.from_slice_self, lift, bind_ok, aes_encrypt_low alg key k hk]
+  generalize hq : aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs sample.val)) = q
+  have byte (j : Nat) (hj : j < (q.setWidth 64).toLEBytes.length) :
+      (q.setWidth 64).toLEBytes[j] = q.extractLsb' (8 * j) 8 := by
+    have hj8 : j < 8 := by simpa using hj
+    apply BitVec.eq_of_getElem_eq
+    intro i hi
+    rw [BitVec.getElem_toLEBytes_eq_getElem _ _ _ hj hi (by omega)]
+    simp [BitVec.getLsbD_eq_getElem, show 8 * j + i < 128 by omega]
   step*
-  rw [aesHeaderMask, aesBlock, ← store_bytes]
-  apply List.ext_getElem (by simp [Std.Array.make, bvs, hl])
+  rw [aesHeaderMask, aesBlock, hq]
+  apply List.ext_getElem (by simp [Std.Array.make, bvs, leQuad32ToBytes])
   intro j hj _
   have hj5 : j < 5 := by simpa [Std.Array.make, bvs] using hj
   obtain rfl | rfl | rfl | rfl | rfl : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 := by omega
-  all_goals simp [Std.Array.make, bvs, i_post, i1_post, i2_post, i3_post, i4_post]
+  all_goals simp [Std.Array.make, bvs, i1_post, i2_post, i3_post, i4_post, i5_post, core.num.U64.to_le_bytes, byte, leQuad32ToBytes]
 
 end rind.x86_64

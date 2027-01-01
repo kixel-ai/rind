@@ -13,6 +13,8 @@ def functions.AesNi : List Proven :=
    { path := "rind::low::x86_64::aes::aes128_encrypt_words_asm", prog := AesNi.encryptWords 10, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::aes::aes192_encrypt_words_asm", prog := AesNi.encryptWords 12, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::aes::aes256_encrypt_words_asm", prog := AesNi.encryptWords 14, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::aes::aes128_encrypt_low_asm", prog := AesNi.encryptLow 10, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::aes::aes256_encrypt_low_asm", prog := AesNi.encryptLow 14, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::aes_ctr::xor_ctr8_asm", prog := AesCtr.prog 8, ret := plainRet, statics := [] }]
 
 def blocks.AesNi : List (String × VG.Prog isa) :=

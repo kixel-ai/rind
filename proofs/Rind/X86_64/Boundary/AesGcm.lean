@@ -20,7 +20,10 @@ import all Rind.X86_64.VaesApi
 
 theorem rind.x86_64.aesni_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.AesNiLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+  rintro ⟨⟩
+  case aes128EncryptLow | aes256EncryptLow =>
+    exact rind.x86_64.sysv.callWith_possible.imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+  all_goals exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
 -- Key expansion, block ciphers and inverse schedules expose only the two pointers.
 namespace rind.x86_64.aesNi
@@ -34,6 +37,9 @@ theorem aes128_encrypt_constant_time : ConstantTime asm.I (EncryptPre 10) Encryp
 theorem aes128_encrypt_words_constant_time : ConstantTime asm.I (Pre 10) Public
     (registered_program% "rind::low::x86_64::aes::aes128_encrypt_words_asm") :=
   (encrypt_words_correct (n := 10) (.inl rfl)).2.1
+theorem aes128_encrypt_low_constant_time : ConstantTime asm.I (LowPre 10) InvertPublic
+    (registered_program% "rind::low::x86_64::aes::aes128_encrypt_low_asm") :=
+  (encrypt_low_correct (n := 10) (.inl rfl)).2.1
 theorem aes128_decrypt_constant_time : ConstantTime asm.I (Pre 10) Public
     (registered_program% "rind::low::x86_64::aes::aes128_decrypt") :=
   (decrypt_correct (n := 10) (.inl rfl)).2.1
@@ -64,6 +70,9 @@ theorem aes256_encrypt_constant_time : ConstantTime asm.I (EncryptPre 14) Encryp
 theorem aes256_encrypt_words_constant_time : ConstantTime asm.I (Pre 14) Public
     (registered_program% "rind::low::x86_64::aes::aes256_encrypt_words_asm") :=
   (encrypt_words_correct (n := 14) (.inr (.inr rfl))).2.1
+theorem aes256_encrypt_low_constant_time : ConstantTime asm.I (LowPre 14) InvertPublic
+    (registered_program% "rind::low::x86_64::aes::aes256_encrypt_low_asm") :=
+  (encrypt_low_correct (n := 14) (.inr (.inr rfl))).2.1
 theorem aes256_decrypt_constant_time : ConstantTime asm.I (Pre 14) Public
     (registered_program% "rind::low::x86_64::aes::aes256_decrypt") :=
   (decrypt_correct (n := 14) (.inr (.inr rfl))).2.1
@@ -98,13 +107,13 @@ end rind.x86_64.aesCtr
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.aesni using rind.x86_64.aesni_possible
   timed [rind.x86_64.aesNi.aes128_expand_constant_time, rind.x86_64.aesNi.aes128_encrypt_constant_time,
-    rind.x86_64.aesNi.aes128_encrypt_words_constant_time,
+    rind.x86_64.aesNi.aes128_encrypt_words_constant_time, rind.x86_64.aesNi.aes128_encrypt_low_constant_time,
     rind.x86_64.aesNi.aes128_decrypt_constant_time, rind.x86_64.aesNi.aes128_invert_constant_time,
     rind.x86_64.aesNi.aes192_expand_constant_time, rind.x86_64.aesNi.aes192_encrypt_constant_time,
     rind.x86_64.aesNi.aes192_encrypt_words_constant_time,
     rind.x86_64.aesNi.aes192_decrypt_constant_time, rind.x86_64.aesNi.aes192_invert_constant_time,
     rind.x86_64.aesNi.aes256_expand_constant_time, rind.x86_64.aesNi.aes256_encrypt_constant_time,
-    rind.x86_64.aesNi.aes256_encrypt_words_constant_time,
+    rind.x86_64.aesNi.aes256_encrypt_words_constant_time, rind.x86_64.aesNi.aes256_encrypt_low_constant_time,
     rind.x86_64.aesNi.aes256_decrypt_constant_time, rind.x86_64.aesNi.aes256_invert_constant_time,
     rind.x86_64.aesCtr.xor_ctr3_constant_time, rind.x86_64.aesCtr.xor_ctr5_constant_time,
     rind.x86_64.aesCtr.xor_ctr8_constant_time]

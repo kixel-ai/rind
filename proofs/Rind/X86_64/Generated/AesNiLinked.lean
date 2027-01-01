@@ -80,6 +80,30 @@ def aes256EncryptWordsCall (out block : Std.Array U8 16#usize)
     masks := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
+def aes128EncryptLowCall (block : Std.Array U8 16#usize)
+    (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize) :=
+  CallDesc.callWith (low.x86_64.aes.aes128_encrypt_low block round_keys)
+    (registered_program% "rind::low::x86_64::aes::aes128_encrypt_low_asm") {
+    args := [(.rdi, .ref (bytes block)), (.rsi, .ref (bytes round_keys))]
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    onto := fun _ _ => ⟨(), rfl⟩ }
+    (fun (_ : Unit) (r : U64) => r)
+
+def aes256EncryptLowCall (block : Std.Array U8 16#usize)
+    (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize) :=
+  CallDesc.callWith (low.x86_64.aes.aes256_encrypt_low block round_keys)
+    (registered_program% "rind::low::x86_64::aes::aes256_encrypt_low_asm") {
+    args := [(.rdi, .ref (bytes block)), (.rsi, .ref (bytes round_keys))]
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    onto := fun _ _ => ⟨(), rfl⟩ }
+    (fun (_ : Unit) (r : U64) => r)
+
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def xorCtr8Call (data : Std.Array U8 128#usize) (counter : Std.Array U8 16#usize)
     (round_keys : Slice (Std.Array U8 16#usize)) (hround_keys : 16 * round_keys.length < 2 ^ 63) :=
@@ -204,6 +228,8 @@ inductive AesNiLinked : {α : Type} → abi.Call asm.I α → Prop where
   | aes128EncryptWords (out block round_keys) : AesNiLinked (aes128EncryptWordsCall out block round_keys)
   | aes192EncryptWords (out block round_keys) : AesNiLinked (aes192EncryptWordsCall out block round_keys)
   | aes256EncryptWords (out block round_keys) : AesNiLinked (aes256EncryptWordsCall out block round_keys)
+  | aes128EncryptLow (block round_keys) : AesNiLinked (aes128EncryptLowCall block round_keys)
+  | aes256EncryptLow (block round_keys) : AesNiLinked (aes256EncryptLowCall block round_keys)
   | xorCtr8 (data counter round_keys) (hround_keys : 16 * round_keys.length < 2 ^ 63) :
       AesNiLinked (xorCtr8Call data counter round_keys hround_keys)
   | aes128Expand (out key) : AesNiLinked (aes128ExpandCall out key)

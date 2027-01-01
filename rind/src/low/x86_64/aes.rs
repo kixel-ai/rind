@@ -60,7 +60,7 @@ impl AesKey {
     #[inline]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // Every key writes this one block. Returning a block from each arm costs a
-        // copy, whose reload adds over a tenth to QUIC's header protection.
+        // copy.
         let mut out = [0; 16];
         match self {
             // SAFETY: only a `HaveAesHardware` token builds the round keys.
@@ -79,6 +79,21 @@ impl AesKey {
             Self::Nohw(key) => out = key.encrypt_block(block),
         }
         out
+    }
+
+    /// The first eight bytes of [`Self::encrypt_block`]'s block, as a little-endian
+    /// word. QUIC's header protection needs only five, and takes a key of 16 or 32
+    /// bytes, so AES-NI has no routine for 24.
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn encrypt_low(&self, block: &[u8; 16]) -> u64 {
+        match self {
+            // SAFETY: only a `HaveAesHardware` token builds the round keys.
+            Self::Hw(HwKey::Aes128(key)) => unsafe { aes128_encrypt_low(block, &key.round_keys) },
+            // SAFETY: as above.
+            Self::Hw(HwKey::Aes256(key)) => unsafe { aes256_encrypt_low(block, &key.round_keys) },
+            _ => u128::from_le_bytes(self.encrypt_block(block)) as u64,
+        }
     }
 
     /// As [`Self::encrypt_block`], for a block the caller just put together from
@@ -1615,6 +1630,100 @@ unsafe extern "sysv64" fn aes256_encrypt_words_asm(
     )
 }
 
+/// The first eight bytes of [`aes128_encrypt`]'s block, as a word.
+#[inline(always)]
+unsafe fn aes128_encrypt_low(block: &[u8; 16], round_keys: &[[u8; 16]; 11]) -> u64 {
+    // SAFETY: the caller checked AES-NI. The routine reads the 16 bytes of
+    // `block` and the 176 of `round_keys`.
+    unsafe { asm_call!(unsafe extern "sysv64" aes128_encrypt_low_asm(block, round_keys)) }
+}
+
+/// The code of [`aes128_encrypt_low`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes128_encrypt_low_asm(
+    block: *const [u8; 16],
+    round_keys: *const [[u8; 16]; 11],
+) -> u64 {
+    core::arch::naked_asm!(
+        "movdqu xmm0, [rdi]",
+        "movdqu xmm1, [rsi]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rsi + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 160]",
+        "aesenclast xmm0, xmm1",
+        "movq rax, xmm0",
+        "ret",
+    )
+}
+
+/// The first eight bytes of [`aes256_encrypt`]'s block, as a word.
+#[inline(always)]
+unsafe fn aes256_encrypt_low(block: &[u8; 16], round_keys: &[[u8; 16]; 15]) -> u64 {
+    // SAFETY: the caller checked AES-NI. The routine reads the 16 bytes of
+    // `block` and the 240 of `round_keys`.
+    unsafe { asm_call!(unsafe extern "sysv64" aes256_encrypt_low_asm(block, round_keys)) }
+}
+
+/// The code of [`aes256_encrypt_low`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes256_encrypt_low_asm(
+    block: *const [u8; 16],
+    round_keys: *const [[u8; 16]; 15],
+) -> u64 {
+    core::arch::naked_asm!(
+        "movdqu xmm0, [rdi]",
+        "movdqu xmm1, [rsi]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rsi + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 160]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 176]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 192]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 208]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rsi + 224]",
+        "aesenclast xmm0, xmm1",
+        "movq rax, xmm0",
+        "ret",
+    )
+}
+
 /// Decrypts one block with AES-128.
 #[target_feature(enable = "aes")]
 #[inline(never)]
@@ -1922,6 +2031,11 @@ mod tests {
                     into_public(hw.encrypt_block(&block)),
                     "{key_len}-byte key, block {block_seed}"
                 );
+                let first = into_public(vpaes.encrypt_block(&block))[..8].to_vec();
+                for key in [&vpaes, &hw] {
+                    let low = into_public(key.encrypt_low(&block).to_le_bytes());
+                    assert_eq!(first, low, "{key_len}-byte key, block {block_seed}");
+                }
                 let (mut by_vpaes, mut by_hw) = (block, block);
                 vpaes_dec.decrypt_block(&mut by_vpaes);
                 hw_dec.decrypt_block(&mut by_hw);

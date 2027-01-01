@@ -413,6 +413,23 @@ class CallDescTests(unittest.TestCase):
             (passed, "aes128_encrypt_words_asm(out, (block >> 64) as u64, round_keys, block as u64)",
              "(.rcx, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
         ])
+        # A call that writes no buffer, and returns a word.
+        passed = "aes128_encrypt_low_asm(block, round_keys)"
+        signature = "fn aes128_encrypt_low(block: &[u8; 16], round_keys: &[[u8; 16]; 11])"
+        ends = "    round_keys: *const [[u8; 16]; 11],\n) -> u64"
+        check("aes", "aes128EncryptLow", refused=[
+            (passed, "aes128_encrypt_low_asm(round_keys, block)"),
+            # Rust must return the routine's own type: dropping, widening or narrowing the word hides what it is.
+            (signature + " -> u64", signature),
+            (signature + " -> u64", signature + " -> u128"),
+            (signature + " -> u64", signature + " -> u32"),
+            (ends, ends.replace(" -> u64", "")),
+            (ends, ends.replace("u64", "u128")),
+            (ends, ends.replace("u64", "u32")),
+            # A buffer that the routine could write, or of another length.
+            (signature, signature.replace("block: &[", "block: &mut [")),
+            (signature, signature.replace("&[u8; 16], r", "&[u8; 32], r")),
+        ])
 
     def test_affine(self):
         """Mixed additions that take the point twice, count on the stack's alignment and share a static."""

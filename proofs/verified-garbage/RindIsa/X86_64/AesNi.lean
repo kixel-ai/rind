@@ -12,7 +12,9 @@ public import RindIsa.X86_64.Vpaes
 schedule of `n + 1` round keys at RDX. The block to encrypt is at RSI. The one
 to decrypt is in RAX and RCX, its first eight bytes in RAX. `encryptWords n` is
 `aes*_encrypt_words_asm`, which takes its block in RSI and RCX. The result goes to
-RDI. XMM0 holds the state and XMM1 each round key.
+RDI. XMM0 holds the state and XMM1 each round key. `encryptLow n` is
+`aes*_encrypt_low_asm`, which takes its block at RDI and its round keys at RSI,
+and returns the first eight bytes of the result in RAX.
 
 `invert n` is `aes*_invert`. It writes the `n + 1` round keys at RSI to RDI in
 reverse, all but the first and last through InvMixColumns.
@@ -38,13 +40,15 @@ def loaded : List Instr := [.vg (.movdquLoad .xmm0 (m .rsi 0))]
 def joined (first : Reg) : List Instr :=
   [.vg (.xop (.movq .xmm0 first)), .vg (.xop (.movq .xmm1 .rcx)), x .punpcklqdq .xmm0 .xmm1]
 
-/-- `op` on the state and round key `i`. -/
-def round (op : XBinOp) (i : Nat) : List Instr := [.vg (.movdquLoad .xmm1 (m .rdx (16 * i))), x op .xmm0 .xmm1]
+/-- `op` on the state and round key `i`, of those at `keys`. -/
+def round (op : XBinOp) (i : Nat) (keys : Reg := .rdx) : List Instr :=
+  [.vg (.movdquLoad .xmm1 (m keys (16 * i))), x op .xmm0 .xmm1]
 
 /-- `op` on the state and each of round keys 1 to `n`. -/
-def rounds (op : XBinOp) : Nat → List Instr
+def rounds (op : XBinOp) (n : Nat) (keys : Reg := .rdx) : List Instr :=
+  match n with
   | 0 => []
-  | n + 1 => rounds op n ++ round op (n + 1)
+  | n + 1 => rounds op n keys ++ round op (n + 1) keys
 
 /-- `n` rounds, the last with `last`, after round key 0 is added to the block that `enter` puts in XMM0. -/
 def block (enter : List Instr) (op last : XBinOp) (n : Nat) : Prog isa :=
@@ -53,6 +57,10 @@ def block (enter : List Instr) (op last : XBinOp) (n : Nat) : Prog isa :=
 def encrypt : Nat → Prog isa := block loaded .aesenc .aesenclast
 def encryptWords : Nat → Prog isa := block (joined .rsi) .aesenc .aesenclast
 def decrypt : Nat → Prog isa := block (joined .rax) .aesdec .aesdeclast
+
+def encryptLow (n : Nat) : Prog isa :=
+  .block <| .vg (.movdquLoad .xmm0 (m .rdi 0)) :: (round .pxor 0 .rsi ++ (rounds .aesenc (n - 1) .rsi ++
+    (round .aesenclast n .rsi ++ [.vg (.movqR .rax .xmm0)])))
 
 /-- Round key `i` of the inverse schedule. -/
 def key (n i : Nat) : List Instr :=

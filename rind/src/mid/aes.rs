@@ -49,6 +49,10 @@ impl<A: Algorithm> Aes<A> {
     #[inline(always)]
     pub(crate) fn header_protection_mask(&self, sample: &[u8; 16]) -> [u8; 5] {
         let _entry = Entry::new_secret();
+        // AES-NI hands a word back in a register, where a block goes through memory.
+        #[cfg(rind_backend = "x86_64")]
+        let block = self.key.encrypt_low(sample).to_le_bytes();
+        #[cfg(not(rind_backend = "x86_64"))]
         let block = self.key.encrypt_block(sample);
         let mut mask = [block[0], block[1], block[2], block[3], block[4]];
         low::ct::public_slice(&mut mask);

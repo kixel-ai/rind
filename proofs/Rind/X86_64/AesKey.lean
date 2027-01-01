@@ -496,6 +496,28 @@ theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.ae
   · exact result_eq (h.encrypt b)
   · exact hw_encrypt_block hwk alg _ hwk_is b
 
+/-- `AesKey::encrypt_low` returns the first word of `encrypt_block`'s block. -/
+theorem aes_encrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
+    (hk : AesIs alg key k) (b : Std.Array U8 16#usize) :
+    low.x86_64.aes.AesKey.encrypt_low k b =
+      ok ⟨(aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val))).setWidth 64⟩ := by
+  have whole := aes_encrypt alg key k hk b
+  have first (q : BitVec 128) : UScalar.cast .U64 (core.num.U128.from_le_bytes (storeBytes q)) = ⟨q.setWidth 64⟩ := by
+    have read : (core.num.U128.from_le_bytes (storeBytes q)).bv = q := by
+      rw [from_le_bytes_bv, load_store]
+    simp [UScalar.cast, read]
+  rcases hk.2 with ⟨nk, rfl, -⟩ | ⟨vk, rfl, -⟩ | ⟨hwk, rfl, hwk_is, -⟩
+  · simp only [low.x86_64.aes.AesKey.encrypt_low, whole, bind_ok, lift, first]
+  · simp only [low.x86_64.aes.AesKey.encrypt_low, whole, bind_ok, lift, first]
+  · cases hwk with
+    | Aes128 k =>
+      obtain ⟨rfl, hrk⟩ := hwk_is
+      simp only [low.x86_64.aes.AesKey.encrypt_low, aesNi.aes128_encrypt_low_eq, hrk, aesEncrypt]; rfl
+    | Aes192 k => simp only [low.x86_64.aes.AesKey.encrypt_low, whole, bind_ok, lift, first]
+    | Aes256 k =>
+      obtain ⟨rfl, hrk⟩ := hwk_is
+      simp only [low.x86_64.aes.AesKey.encrypt_low, aesNi.aes256_encrypt_low_eq, hrk, aesEncrypt]; rfl
+
 /-- Decryption under a key returned by this backend agrees with FIPS 197. -/
 theorem aes_decrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey)
     (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
