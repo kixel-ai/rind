@@ -48,11 +48,13 @@ def check(cache, routine="", cached=False):
 
     The statements are cached under a key that hashes the printing program with
     every file it loads inlined, rind's fork of s2n-bignum, whose sources the
-    objects it reads assemble from, and the dev shell, which holds HOL Light and
-    the assembler; the comparison runs on a cache hit too, so an edit to a
-    generated file alone still fails. Each printing program's key goes on its own
-    line of `.tmp/prove/keys/hol-axioms`, which the prove workflow's `bytes` job
-    reads to save the entries on hosted runners, which have no artifact cache.
+    objects it reads assemble from, and the derivations of the dev shell's tools
+    that print them: HOL Light, its OCaml, and the assemblers, `statementTools`
+    in flake.nix. An edit to the rest of the shell keeps them. The comparison
+    runs on a cache hit too, so an edit to a generated file alone still fails.
+    Each printing program's key goes on its own line of
+    `.tmp/prove/keys/hol-axioms`, which the prove workflow's `bytes` job reads to
+    save the entries on hosted runners, which have no artifact cache.
 
     With `routine`, only the axioms about it, from the programs that print what
     they cite. With `cached`, a program whose statements are not cached fails
@@ -69,7 +71,7 @@ def check(cache, routine="", cached=False):
     (generated / "mlkem_native").symlink_to(ROOT / MLKEM_NATIVE)
     scope = ["--routine", routine] if routine else []
     run(["admin/hol-axioms", "program", DIR, *scope])
-    common = shell("hol-light") + "\n" + host.files_hash([hol.FORK, *PRINTER])
+    common = shell("hol-light", "statementTools") + "\n" + host.files_hash([hol.FORK, *PRINTER])
     printers = {}
     for source in sorted(DIR.glob("axioms_*.ml")):
         name = source.stem

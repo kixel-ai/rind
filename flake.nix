@@ -529,6 +529,17 @@
             '';
           });
 
+          # What prints HOL Light theorems' statements: HOL Light with the OCaml
+          # that compiles and links the printers, whose derivation names the C
+          # compiler it links with, and the assemblers of the objects they read.
+          hol-statement-tools = [
+            hol-light-pkg
+            pkgs.ocamlPackages.ocaml
+            pkgs.ocamlPackages.findlib
+            pkgs.ocamlPackages.camlp5
+            debian-cross-tools
+          ];
+
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
           # Light, the OCaml it compiles the proofs with, as s2n-bignum's
           # `tools/build-proof.sh` does, the Rust whose build emits the object
@@ -539,6 +550,13 @@
           # `admin/prove session` checkpoints and restores HOL Light with
           # DMTCP.
           hol-light = mkDevShell {
+            # The derivations of what `admin/prove_lib/hol_axioms.py` prints the
+            # theorems' statements with, for its cache key: a tool the printers
+            # run belongs in `hol-statement-tools`. `passthru` leaves the
+            # shell's own derivation alone.
+            passthru.statementTools = pkgs.lib.concatMapStringsSep "\n" (
+              tool: tool.drvPath
+            ) hol-statement-tools;
             packages = [
               (rust-stable.minimal.override {
                 extensions = [ "llvm-tools" ];
@@ -549,16 +567,12 @@
                   "aarch64-apple-darwin"
                 ];
               })
-              hol-light-pkg
-              pkgs.ocamlPackages.ocaml
-              pkgs.ocamlPackages.findlib
-              pkgs.ocamlPackages.camlp5
               pkgs.elan
               pkgs.git
               pkgs.python3
               pkgs.flock
-              debian-cross-tools
             ]
+            ++ hol-statement-tools
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.dmtcp
             ];
