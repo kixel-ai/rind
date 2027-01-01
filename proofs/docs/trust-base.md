@@ -226,8 +226,8 @@ the stack pointer.
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
-  mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
+  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and aarch64's
+  mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` (including `CallDesc.callWith` for a returned integer
@@ -241,12 +241,11 @@ the stack pointer.
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
 - For x86_64's AES-NI key schedules, single blocks and three-, five- and eight-block
-  CTR, the same rule as `sysv_x86_64_call.aesni`, for the 15 calls
-  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. Four of these kernels,
-  `xor_ctr8` and `aes{128,192,256}_encrypt`, are `#[inline(always)]`. The byte check reads
-  the out-of-line copy a `#[used]` static keeps, and nothing compares the inlined copies
-  callers run, so trust that the compiler assembles both from the one template alike.
-  [A quest](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) plans to close this gap.
+  CTR, the same rule as `sysv_x86_64_call.aesni`, for the calls
+  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. As for every
+  function and block `rind_isa` compares, `standalone` in `admin/prove_lib/asm.py`
+  fails unless each is naked or `#[inline(never)]`, so LLVM copies none into its
+  callers, past the comparison.
 - The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
   set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
   virtual address layout. For every read and write range in the entry state,
@@ -257,8 +256,8 @@ the stack pointer.
   with the release build through `admin/aarch64-words`. The rule covers a link whose
   calls between these routines use no veneer, which `admin/linked-words` checks of
   rind's own link.
-- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product and
-  the 16-byte comparison (an `asm!` block),
+- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product, and
+  two kinds of `asm!` block, the 16-byte comparison and the P-256 and P-384 mixed additions,
   `Rind/X86_64/Kraken/Call.lean` states how Rust calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in

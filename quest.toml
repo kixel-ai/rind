@@ -470,7 +470,7 @@ paths = [
   "admin/audit-test", "admin/check-upstream-license-test",
   "admin/git_env.py", "admin/upstream", "admin/lean-verdicts-test", "admin/ledger-test",
 ]
-inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/shell.sh"]
+inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/shell.sh", "sh/test-guards.sh"]
 run = "sh/dispatch.sh task shell"
 
 [tests.nix]

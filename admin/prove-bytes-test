@@ -379,6 +379,41 @@ class CallDescTests(unittest.TestCase):
             ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
         ])
 
+    def test_a_block_passed_as_two_words_or_by_address(self):
+        check = self.sysv("AesNi", ("aes", "aes_ctr"))
+        words = "let counter = u128::from_ne_bytes(*counter);"
+        routine = "\n    // SAFETY: the caller checked AES-NI and SSSE3. The routine"
+        passed = "(counter >> 64) as u64,\n            round_keys.len(),\n            counter as u64,"
+        check("aes_ctr", "xorCtr8", refused=[
+            ("fn xor_ctr8(data: &mut [u8; 128]", "fn xor_ctr8(data: &[u8; 128]"),
+            ("fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16]", "fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 32]"),
+            ("data: *mut [u8; 128],", "data: *const [u8; 128],"),
+            # Rust must read the block it passes as words, and as it lies in memory.
+            (words + routine, routine.lstrip("\n ")),
+            (words + routine, words.replace("ne", "be") + routine),
+            (words + routine, words.replace("*counter", "*data") + routine),
+            (passed, passed.replace("64", "32")),
+            (passed, passed.replace("round_keys", "data")),
+        ], changed=[
+            (passed, "counter as u64,\n            round_keys.len(),\n            (counter >> 64) as u64,",
+             "(.r8, .imm ((BitVec.fromLEBytes (bytes counter) >>> 64).setWidth 64))"),
+        ])
+
+        check("aes", "aes128Encrypt", refused=[
+            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            ("aes128_encrypt_asm(out, block, round_keys)", "aes128_encrypt_asm(out, round_keys, block)"),
+        ])
+        passed = "aes128_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64)"
+        check("aes", "aes128EncryptWords", refused=[
+            (passed, passed.replace("block as u64, round_keys", "round_keys, block as u64")),
+            (passed, passed.replace("64) as", "32) as")),
+            ("u128::from_ne_bytes(*block)", "u128::from_be_bytes(*block)"),
+            ("u128::from_ne_bytes(*block)", "u128::from_ne_bytes(*out)"),
+        ], changed=[
+            (passed, "aes128_encrypt_words_asm(out, (block >> 64) as u64, round_keys, block as u64)",
+             "(.rcx, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
+        ])
+
     def test_affine(self):
         """Mixed additions that take the point twice, count on the stack's alignment and share a static."""
         check = self.sysv("Affine", ("ecp_nistz256",))
@@ -1145,15 +1180,15 @@ class CallDescTests(unittest.TestCase):
             (jacobian, jacobian + '\n        in("rbx") p1.as_ptr(),'),
             # The stack that the description lends must be the code's to use.
             ('out("rax") _,', 'out("rax") _,\n        options(nostack),'),
-            # Part of the vector registers is not something a description says.
+            # Kraken's rule lets a block with memory change no vector register.
             ('out("rax") _,', 'out("rax") _,\n        out("xmm0") _,'),
+            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16))),
         ], changed=[
             (f"{jacobian}\n        {affine}", 'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr() => _,',
              "(.rdx, .ref (bytes p1) 8), (.rsi, .ref (bytes p2) 8)"),
             ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
-            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
         ])
 
         check("ghash.rs", "hashBlocks", refused=[
@@ -1170,6 +1205,8 @@ class CallDescTests(unittest.TestCase):
              'inout("rcx") blocks.as_ptr() => _,\n            inout("rdx") blocks.len() => _,',
              "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
             ('            out("r9") _,\n', "", "clobbers := [.r8, .rax, .rcx, .rdx]"),
+            ('            out("r9") _,\n', '            out("r9") _,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16, 32)),
+             "high := true"),
         ])
 
         check("ghash.rs", "keyPowers", refused=[
@@ -1188,15 +1225,16 @@ class CallDescTests(unittest.TestCase):
             ("inout(\"rcx\") round_keys.len() => _,", "inout(\"rcx\") round_keys.len().wrapping_sub(2) => _,"),
             ("(counter >> 64) as u64", "(counter >> 32) as u64"),
         ], changed=[
-            ('in("rax") counter as u64', 'in("r9") counter as u64',
+            ('in("r8") counter as u64', 'in("r9") counter as u64',
              "(.r9, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64))"),
         ])
 
-        check("aes.rs", "aes128Encrypt", refused=[
-            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_be_bytes(*block);"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_ne_bytes(*out);"),
-            ("(block >> 64) as u64", "(block >> 32) as u64"),
+        words, enabled = "let block = u128::from_ne_bytes(*block);", "\n    // SAFETY: the target features are enabled."
+        check("aes.rs", "aes128Decrypt", refused=[
+            ("fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            (words + enabled, words.replace("ne", "be") + enabled),
+            (words + enabled, words.replace("*block", "*out") + enabled),
+            ('in("rcx") (block >> 64) as u64', 'in("rcx") (block >> 32) as u64'),
         ], changed=[
             ('in("rax") block as u64', 'in("r8") block as u64',
              "(.r8, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),

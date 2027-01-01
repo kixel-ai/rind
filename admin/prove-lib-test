@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import bytes as prove_bytes, cache, cli, hol_axioms, host, lean, manifest, normalize, replay, session, vg
+from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, lean, manifest, normalize, replay, session, vg
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -451,6 +451,63 @@ class LeanSchedulingTests(unittest.TestCase):
                 vg.assert_called_once()
                 self.assertCountEqual([call.args[0][-1].name for call in checks.call_args_list],
                                       ["test-hol-axioms.lean", "test-hol-axioms-aarch64.lean", "SimdVectors.lean"])
+
+
+class StandaloneTests(unittest.TestCase):
+    """A proof covers one copy of a routine's code, so LLVM must not make more."""
+
+    SOURCE = """
+#[inline(never)]
+fn kept() { unsafe { core::arch::asm!("nop") } }
+/// A naked function has no other body to inline.
+#[unsafe(naked)]
+extern "sysv64" fn naked() { core::arch::naked_asm!("ret") }
+fn plain() { unsafe { core::arch::asm!("nop") } }
+#[inline]
+fn hinted() { unsafe { core::arch::asm!("nop") } }
+#[inline(always)]
+fn forced() { unsafe { core::arch::asm!("nop") } }
+#[cfg_attr(target_vendor = "apple", inline(never))]
+fn sometimes() { unsafe { core::arch::asm!("nop") } }
+#[inline(never)]
+#[cfg(a)]
+fn twice() {}
+#[inline(never)]
+#[cfg(not(a))]
+fn twice() {}
+"""
+
+    def setUp(self):
+        asm.rust_parser()
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        low = Path(root.name, "rind/src/low/x86_64")
+        low.mkdir(parents=True)
+        (low / "kernel.rs").write_text(self.SOURCE)
+        patched = patch.object(host, "ROOT", Path(root.name))
+        patched.start()
+        self.addCleanup(patched.stop)
+        asm.standalone.cache_clear()
+        self.addCleanup(asm.standalone.cache_clear)
+
+    def test_only_one_copy_passes(self):
+        for name in ("kept", "naked"):
+            asm.standalone(f"rind::low::x86_64::kernel::{name}")
+        for name in ("plain", "hinted", "forced", "sometimes"):
+            with self.subTest(name), self.assertRaisesRegex(Failed, f"kernel::{name}: inlined copies escape"):
+                asm.standalone(f"rind::low::x86_64::kernel::{name}")
+        for name in ("twice", "missing"):
+            with self.subTest(name), self.assertRaisesRegex(Failed, f"defines no single function {name}"):
+                asm.standalone(f"rind::low::x86_64::kernel::{name}")
+        for path in ("rind::low::x86_64::absent::kept", "rind::mid::x86_64::kernel::kept", "other::low::x86_64::kernel::kept"):
+            with self.subTest(path), self.assertRaisesRegex(Failed, "names no function"):
+                asm.standalone(path)
+
+    def test_the_listing_refuses_a_block_or_function_llvm_may_inline(self):
+        # It refuses before it reads the build, which here is none.
+        for row in ("block {}", "function {}", "part {} 0 4"):
+            with self.subTest(row), self.assertRaisesRegex(Failed, "inlined copies escape"):
+                isa.rind_listing(row.format("rind::low::x86_64::kernel::forced") + "\n", {"x86_64": None}, None)
 
 
 class LeanTextTests(unittest.TestCase):

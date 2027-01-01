@@ -67,7 +67,8 @@ from typing import NamedTuple
 sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
 from verified import load as load_verified_inventory
-from prove_lib import cargo
+from prove_lib import asm, cargo
+from prove_lib.host import Failed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = cargo.assembly(Path(ROOT))
@@ -186,6 +187,14 @@ def routines():
     # Lean's inline block proofs can also be the only registration of a block.
     for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
+        paths.append((path, arch))
+    # An Apple build may inline differently from the Linux one, whose copy alone
+    # `admin/prove` compares with the proof.
+    for path, _ in paths:
+        try:
+            asm.standalone(path)
+        except Failed as e:
+            sys.exit(f"admin/apple-bytes: {e}")
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
     inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if len(inline) != proven.count("staticPath :="):

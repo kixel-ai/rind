@@ -41,7 +41,7 @@ case "${host%%-*}" in
             # Bulldozer and Jaguar; x86-cpu's Sandy Bridge run covers aws-lc's
             # AVX SHA routines, which Intel's cores run there
             "RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_SSE41=1"
-            # rind's AES-GCM and GHASH assembly without VEX encoding, and
+            # rind's AES-GCM and GHASH assembly, SSE-encoded on every CPU, and
             # aws-lc's AES-NI CTR, for CPUs with AES-NI but without AVX, such
             # as Westmere and the Goldmont and Tremont Atoms
             "RIND_CPU_DISABLE_avx=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AES_HARDWARE=1"

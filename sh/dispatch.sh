@@ -32,6 +32,12 @@ case "$action" in
         ;;
 esac
 
+if [[ "$action" != task && "${GITHUB_ACTIONS:-}" != true &&
+    -z "${QUEST_GATE_ADMITTED:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    command -v quest >/dev/null 2>&1; then
+    exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
+fi
+
 # A host toolchain may differ from CI's pinned one. This flake's dev shell sets
 # IN_RIND_DEV_SHELL.
 if [[ -z "${IN_RIND_DEV_SHELL:-}" && -z "${ALLOW_HOST_TOOLCHAIN:-}" ]]; then

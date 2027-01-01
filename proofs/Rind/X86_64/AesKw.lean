@@ -216,7 +216,10 @@ theorem wrap_pass_loop_spec {alg : Algorithm} {key : List (BitVec 8)}
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
       subst ho
       step*
-      step with enc_bytes hk a2 as ⟨out, hout⟩
+      -- COPY-BEGIN x86_64
+      simp only [encrypt_words_eq]
+      -- COPY-END x86_64
+      step with enc_bytes hk block as ⟨out, hout⟩
       rw [rind.Loop.take_array (by simp)]
       simp only [rind.Loop.drop_array (show (8#usize : Usize).val + (8#usize : Usize).val = (16#usize : Usize).val from rfl)]
       step*
@@ -232,8 +235,8 @@ theorem wrap_pass_loop_spec {alg : Algorithm} {key : List (BitVec 8)}
         rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi]
       have hri : (chunks r)[it.start.val]! = bvs a1.val := by
         rw [a1_post]; simp [chunks, getElem!_pos, hn, hi]
-      simp only [wStep, hmod, hri, ← a2_post, ← hout]
-      rw [a4_post, t1_post, ht]
+      simp only [wStep, hmod, hri, ← block_post, ← hout]
+      rw [a3_post, t1_post, ht]
       congr 1
       · simp [bvs, List.map_take]
       · simp [s2_post, chunks, List.map_set, bvs, List.map_drop]
