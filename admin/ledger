@@ -539,9 +539,9 @@ def axiom_rows(files):
 def render():
     """The ledger pages as Markdown, by name."""
     files = lean_files()
+    rows = axiom_rows(files)
     allow = tcb_allowlist()
     tcb_check(files, allow)
-    rows = axiom_rows(files)
 
     def label(file, name, _count):
         return f"`{file.removesuffix('.lean')}{f'::{name}' if name else ''}`"
