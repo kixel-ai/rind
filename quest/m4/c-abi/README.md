@@ -75,10 +75,11 @@ All children are gated behind this epic's `## Required` prerequisites (hot-tier 
 ## Required
 
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - hot-tier x86_64/aarch64 `✓` prerequisite before shipping C bindings (`VISION.md`)
-- [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - hot-tier AArch64 RSA `✓` prerequisite before wrapping RSA in `rind-c`
-- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - frozen 1.0 monomorphic API prerequisite so `rind-c` wraps the settled 1.0 surface without churn
+- [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - frozen pre-1.0 monomorphic API prerequisite so `rind-c` wraps the settled surface without churn
+- [Complete Phase 1 outside security audit and cut rind 1.0.0](/quest/m4/one-dot-zero-and-audit.md) - completes the Phase 1 security audit and freezes `rind 1.0.0` before shipping C bindings (`VISION.md`)
 
 ## Related
 
+- [Finish macOS AArch64 RSA-4096 and OAEP apple-bytes proof coverage](/quest/m1/rsa-aarch64-end-to-end.md) - Linux AArch64 RSA is already `✓¹³⁴⁶`; remaining macOS Mach-O rows track independently
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - pre-1.0 API cleanup epic whose audit confirmed zero breaking C-ABI blockers
 - [Route GcmSealer through the existing stitched VAES and AArch64 PMULL kernels](/quest/m5/speed/gcm-sealer-stitched-kernels.md) - improves streaming AES-GCM throughput inherited by `rind-c` and `rind-openssl-provider`

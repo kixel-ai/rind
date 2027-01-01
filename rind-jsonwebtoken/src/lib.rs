@@ -6,10 +6,12 @@
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
     clippy::unwrap_used,
     missing_docs
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]
 use jsonwebtoken::crypto::{CryptoProvider, JwtSigner, JwtVerifier, KeyUtils};
 use jsonwebtoken::errors::{Error, ErrorKind, Result};
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
