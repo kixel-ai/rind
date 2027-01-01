@@ -186,11 +186,16 @@ def docs_rs_errors(manifest, lib, readme):
     return errors
 
 
-# The published crates whose unit tests, in src/, need the unpublished
+# The published crates whose unit tests, in src/, need an unpublished crate,
 # rind-test-support, and with it the workspace's vectors and keys, so that they
 # run only from a checkout. Cargo builds no unit test of a dependency, and no
 # `exclude` can take a `mod tests` out of the file it tests.
-CHECKOUT_UNIT_TESTS = frozenset({"rind", "rind-rustls"})
+CHECKOUT_UNIT_TESTS = {"rind": {"rind-test-support"}, "rind-rustls": {"rind-test-support"}}
+
+
+def features_of(spec):
+    """The features a dependency's `spec` names."""
+    return set(spec.get("features", [])) if isinstance(spec, dict) else set()
 
 
 def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=()):
@@ -204,15 +209,19 @@ def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=(
     package = manifest["package"]
     if package.get("publish", True) in (False, []):
         return []
+    dependencies = manifest.get("dependencies", {})
     stripped = set()
     for table in [manifest, *manifest.get("target", {}).values()]:
         for name, spec in table.get("dev-dependencies", {}).items():
+            features = features_of(spec)
             if isinstance(spec, dict) and spec.get("workspace"):
                 spec = workspace_dependencies[name]
-            if isinstance(spec, dict) and "version" not in spec:
+                features |= features_of(spec)
+            # A dependency of the same name stays, but without the features
+            # that only the dev-dependency asks for.
+            stays = name in dependencies and features <= features_of(dependencies[name])
+            if isinstance(spec, dict) and "version" not in spec and not stays:
                 stripped.add(name)
-    # A versioned dependency stays, whatever a dev-dependency adds to its features.
-    stripped -= manifest.get("dependencies", {}).keys()
     errors = []
     # Cargo ignores `exclude` beside `include`, and a `!` pattern adds files back.
     exclude = package.get("exclude", [])
@@ -226,14 +235,17 @@ def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=(
     # A crate's own name, as a dev-dependency on itself with more features, is
     # no import of a stripped crate.
     named = {ident for text in sources for ident in idents(text)}
-    used = sorted(name for name in stripped - {package["name"]} if name.replace("-", "_") in named)
-    if used and package["name"] not in CHECKOUT_UNIT_TESTS:
+    used = {name for name in stripped - {package["name"]} if name.replace("-", "_") in named}
+    allowed = CHECKOUT_UNIT_TESTS.get(package["name"], set())
+    if refused := sorted(used - allowed):
         errors.append(
-            f"{package['name']}/src has unit tests that use {', '.join(used)}, which `cargo package` strips as a "
-            "versionless dev-dependency; move them to tests/"
+            f"{package['name']}/src has unit tests that use {', '.join(refused)}, which `cargo package` strips as a "
+            "versionless dev-dependency; give it a version, or move them to tests/"
         )
-    if not used and package["name"] in CHECKOUT_UNIT_TESTS:
-        errors.append(f"{package['name']}'s unit tests use no stripped dev-dependency; take it out of CHECKOUT_UNIT_TESTS")
+    if unused := sorted(allowed - used):
+        errors.append(
+            f"{package['name']}'s unit tests use no stripped {', '.join(unused)}; take it out of CHECKOUT_UNIT_TESTS"
+        )
     return errors
 
 

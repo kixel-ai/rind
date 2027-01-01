@@ -39,7 +39,7 @@ x509-cert = { version = "0.3", default-features = false }
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 str0m-aws-lc-rs = "0.7"
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
-rind = { path = "../rind", default-features = false, features = ["wasm_js"] }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["wasm_js"] }
 getrandom-03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 time = { version = "0.3", features = ["wasm-bindgen"] }
 wasm-bindgen-test = "0.3"

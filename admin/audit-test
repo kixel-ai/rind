@@ -317,22 +317,38 @@ class PackagedTestsTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self.errors({"package": package, **dev}, sources=[source]), [])
         self.assertEqual(self.errors({"package": package | {"publish": False}, **dev}, sources=[uses]), [])
-        # A dev-dependency that only adds features, to a dependency or to the
-        # crate itself, leaves the import standing.
-        again = {**dev, "dependencies": {"rind-x": {"version": "1", "path": "../rind-x"}}}
-        self.assertEqual(self.errors({"package": package, **again}, sources=[uses]), [])
+        # A dependency of the same name leaves the import standing, unless only
+        # the dev-dependency asks for a feature.
+        again = {"dependencies": {"rind-x": {"version": "1", "path": "../rind-x", "features": ["f"]}}}
+        for extra, count in [({}, 0), ({"features": ["f"]}, 0), ({"features": ["f", "g"]}, 1)]:
+            for spec, workspace in [
+                ({"path": "../rind-x", **extra}, {}),
+                ({"workspace": True, **extra}, {"rind-x": {"path": "../rind-x"}}),
+                ({"workspace": True}, {"rind-x": {"path": "../rind-x", **extra}}),
+            ]:
+                with self.subTest(spec=spec, workspace=workspace):
+                    target = {"target": {"cfg(unix)": {"dev-dependencies": {"rind-x": spec}}}}
+                    found = self.errors({"package": package, **again, **target}, workspace, sources=[uses])
+                    self.assertEqual(len(found), count)
+        kept = {"dev-dependencies": {"rind-x": {"version": "1", "path": "../rind-x", "features": ["g"]}}}
+        self.assertEqual(self.errors({"package": package, **again, **kept}, sources=[uses]), [])
         itself = {"dev-dependencies": {"k": {"path": "."}}}
         self.assertEqual(self.errors({"package": package, **itself}, sources=["use k::z;"]), [])
 
     def test_the_crates_tested_only_from_a_checkout(self):
         manifests = {manifest["package"]["name"]: (path, manifest) for path, manifest in audit.members()}
-        self.assertLessEqual(audit.CHECKOUT_UNIT_TESTS, manifests.keys())
+        self.assertLessEqual(audit.CHECKOUT_UNIT_TESTS.keys(), manifests.keys())
         for name in audit.CHECKOUT_UNIT_TESTS:
             with self.subTest(name=name):
                 path, manifest = manifests[name]
                 self.assertEqual(self.errors(manifest, {}, (path / "tests").is_dir(), audit.sources(path)), [])
                 (error,) = self.errors(manifest, {}, (path / "tests").is_dir(), ["fn f() {}"])
                 self.assertIn("take it out of CHECKOUT_UNIT_TESTS", error)
+                # The exception names one crate, not any other that is stripped.
+                more = {**manifest, "target": {}, "dev-dependencies": {"x": {"path": "../x"}, **manifest["dev-dependencies"]}}
+                uses = [*audit.sources(path), "use x::y;"]
+                (error,) = self.errors(more, {}, (path / "tests").is_dir(), uses)
+                self.assertIn("unit tests that use x,", error)
 
     def test_a_published_crate_must_keep_its_exclude(self):
         manifests = {m["package"]["name"]: m for _, m in audit.members()}
