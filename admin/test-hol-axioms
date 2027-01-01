@@ -820,6 +820,15 @@ def main():
     # It would otherwise hide the next.
     bad |= refuses("a RIND.md bullet missing its closing backtick", partial(
         ha.changed_files, "Base: `%s`\n\n## Changed files\n\n- `a.ml: one.\n- `b.ml`: two.\n" % ("0" * 40)))
+    # A proof rind's fork adds or patches is read there, not in upstream's tree.
+    rev = "0" * 40
+    for file, want in (
+        ("x86/proofs/utils/sha256_spec.ml", ("thirdparty/s2n-bignum/x86/proofs/utils/sha256_spec.ml", False)),
+        ("x86/proofs/decode.ml", ("thirdparty/s2n-bignum/x86/proofs/decode.ml.patch", True)),
+        ("x86/proofs/bignum_add.ml", (f"https://github.com/awslabs/s2n-bignum/blob/{rev}/x86/proofs/bignum_add.ml", False)),
+    ):
+        if ha.s2n_link(file, rev) != want:
+            bad = failed(f"{file} links {ha.s2n_link(file, rev)[0]}")
     # `add rsp, -8` moves the stack pointer up 8 bytes, not 248.
     def imm(op, n):
         return ha.immediate(("A", ("C", op, None), ("A", ("C", "word", None), ("N", n))))

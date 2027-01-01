@@ -1121,6 +1121,7 @@ class Axiom:
         self.cross = []
         self.cross.extend(entry.get("assertions", []))
         self.fork = False
+        self.patched = False
         file = entry["file"]
         self.inline = False
         self.table = None
@@ -1144,7 +1145,7 @@ class Axiom:
                 self.fail(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
             # The fork's proofs and routines changed in RIND.md are checked by hol_light_fork.
             self.fork = file in changed or self.asm in changed
-            self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
+            self.url, self.patched = s2n_link(file, base)
             proof_path = os.path.join(S2N, file)
             insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
             self.arm_mc = f"{symbol(self.routine)}_mc"
@@ -3568,9 +3569,11 @@ class Axiom:
         if w.gcm:
             binders.extend([(["tag0"], "BitVec 128"), (["nonce"], "BitVec 96"), (["c"], "Nat"),
                             (["rk"], "List (BitVec 128)"), (["inblock"], "Nat → BitVec 128")])
-        cites = [f"`{self.citations[0][0]}`,\n{self.url}#L{self.citations[0][1]}"]
+        # A patch has no line of the file it makes.
+        at = (lambda line: self.url) if self.patched else (lambda line: f"{self.url}#L{line}")
+        cites = [f"`{self.citations[0][0]}`,\n{at(self.citations[0][1])}"]
         for thm, line in self.citations[1:]:
-            cites.append(f"whose registers `{thm}` bounds,\n{self.url}#L{line}")
+            cites.append(f"whose registers `{thm}` bounds,\n{at(line)}")
         target = f"{self.arch}-unknown-linux-gnu"
         builds = f"{target}, which `admin/prove bytes` checks, so the axiom takes `LinuxBuild`" if self.linux else \
             f"{target}, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes"
@@ -3700,6 +3703,15 @@ def line_of(file, name):
         if re.match(r"let %s\s*=\s" % re.escape(name), line):
             return i
     raise Untranslatable(f"{file} defines no theorem {name}")
+
+
+def s2n_link(file, base, overlay=os.path.dirname(FORK_LEDGER)):
+    """Where to read an s2n-bignum proof, and whether that is a patch: rind's
+    own file or its patch to upstream's, or upstream's at the base."""
+    for name in (file, f"{file}.patch"):
+        if os.path.isfile(os.path.join(overlay, name)):
+            return f"thirdparty/s2n-bignum/{name}", name != file
+    return f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}", False
 
 
 def changed_files(text=None):
