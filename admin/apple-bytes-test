@@ -35,6 +35,15 @@ class Inventory(unittest.TestCase):
         blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
         self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
 
+    def test_a_proven_routine_llvm_may_inline_fails(self):
+        for named in ("rind::low::x86_64::aes::aes128_decrypt", "rind::low::x86_64::aes::aes128_encrypt_asm"):
+            def standalone(path, named=named):
+                if path == named:
+                    raise ab.Failed(f"{path}: inlined copies escape")
+
+            with self.subTest(named), patch.object(ab.asm, "standalone", standalone), self.assertRaisesRegex(SystemExit, named):
+                ab.routines()
+
 
 class Policy(unittest.TestCase):
     def setUp(self):

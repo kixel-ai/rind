@@ -55,6 +55,7 @@ mkdir "$fixture/sh" "$fixture/bin"
 cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cp -r sh/tasks "$fixture/sh/"
 cd "$fixture"
+export RIND_NO_GATE=1
 while IFS= read -r variable; do
     unset "$variable"
 done < <(git rev-parse --local-env-vars)
