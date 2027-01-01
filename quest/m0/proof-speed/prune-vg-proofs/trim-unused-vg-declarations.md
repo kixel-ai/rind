@@ -8,6 +8,8 @@ Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR
 
 ## Plan
 
+Amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ gate this quest on [direct-armpilot-vg-pilot](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) so we do not invest `[M]` effort scaling `admin/vg-unused.toml` or `VgOwned/` pruning inside `VerifiedGarbage/` if the pilot proves we can retire `VerifiedGarbage/` outright (if the pilot recommends retiring `VerifiedGarbage/`, delete this quest via `quest rm` instead of executing it).
+
 1. **Identify unreachable declarations across kept `VerifiedGarbage/` modules:**
    - Walk compiled term references from every kept proof root (following Slice 8's methodology in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)) to list declarations no kept proof mentions.
 2. **Choose the lower-maintenance pruning representation:**
@@ -23,3 +25,4 @@ Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR
 ## Required
 
 - [Measure remaining unmeasured VG routines and drop any under 20%](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) - settle which VG modules stay before pruning declarations inside them
+- [Spike proving a kept VG kernel directly on ArmPilot without VerifiedGarbage/](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) - settle whether `VerifiedGarbage/` stays worth pruning or is retired via direct proofs first
