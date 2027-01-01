@@ -2253,12 +2253,6 @@ functions = { "rind::low::x86_64::aes_ctr::xor_first" = ["x86_64.aes"] }
 
 [[site]]
 file = "rind/src/low/x86_64/aes_gcm.rs"
-item = "fn _cipher_avx512"
-lints = ["clippy::arithmetic_side_effects"]
-reason = "\"a tail chunk holds 1 to 64 bytes, so 64 - chunk.len() is a shift below 64\""
-
-[[site]]
-file = "rind/src/low/x86_64/aes_gcm.rs"
 item = "fn composed"
 lints = ["clippy::indexing_slicing"]
 reason = "\"the 16-byte counter splits into 12 and 4 bytes, and i < groups.len()\""
@@ -2346,12 +2340,6 @@ item = "fn words"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"B == 4 * W, asserted at compile time, so 4 * i + 3 < B for i < W\""
 functions = { "rind::low::x86_64::chacha20::words" = ["x86_64.chacha20"] }
-
-[[site]]
-file = "rind/src/low/x86_64/ghash.rs"
-item = "fn _mul_tail"
-lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
-reason = "\"len <= 256, so n <= 16 = powers.len(), 4 * j < n, and 1 <= h.len() <= 4\""
 
 [[site]]
 file = "rind/src/low/x86_64/ghash.rs"
