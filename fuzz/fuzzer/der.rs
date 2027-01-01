@@ -68,14 +68,26 @@ pub fn spki_parameters(input: &[u8]) -> bool {
 /// As [`spki_parameters`], of an RSA key alone, which may also name OAEP: an
 /// `rsaEncryption` or `id-RSAES-OAEP` one.
 pub fn rsa_spki_parameters(input: &[u8]) -> bool {
+    spki_parameters(input) && matches!(pkcs1_spki(input), Some(0x01 | 0x07))
+}
+
+/// Whether `input` is a `SubjectPublicKeyInfo` that restricts its RSA key to
+/// PSS, an `id-RSASSA-PSS` one, whatever its parameters.
+pub fn pss_spki(input: &[u8]) -> bool {
+    pkcs1_spki(input) == Some(0x0a)
+}
+
+/// The last arc of the PKCS#1 object identifier that names a
+/// `SubjectPublicKeyInfo`'s algorithm.
+fn pkcs1_spki(input: &[u8]) -> Option<u8> {
     const PKCS1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01];
-    spki_parameters(input)
-        && sequence(input)
-            .and_then(sequence)
-            .and_then(element)
-            .is_some_and(|(tag, oid, _)| {
-                tag == 0x06 && matches!(oid.strip_prefix(PKCS1), Some([0x01 | 0x07]))
-            })
+    let (0x06, oid, _) = element(sequence(sequence(input)?)?)? else {
+        return None;
+    };
+    match oid.strip_prefix(PKCS1)? {
+        &[arc] => Some(arc),
+        _ => None,
+    }
 }
 
 /// An ECDSA signature as `r || s`, each `len` bytes, from its algorithm's
@@ -212,13 +224,4 @@ fn ed25519_mismatch(key: &[u8]) -> bool {
         return false;
     };
     Ed25519KeyPair::from_seed_unchecked(seed).is_ok_and(|pair| pair.public_key().as_ref() != public)
-}
-
-/// Whether a `SubjectPublicKeyInfo` gives its curve's parameters rather than
-/// its name.
-pub fn explicit_spki(key: &[u8]) -> bool {
-    sequence(key)
-        .and_then(sequence)
-        .and_then(|algorithm| elements(algorithm).nth(1))
-        .is_some_and(|(tag, _)| tag == 0x30)
 }

@@ -2,7 +2,7 @@
 
 //! rind-rcgen's key loaders against rcgen's own, over aws-lc-rs and the `pem`
 //! crate: the same documents must load, to the same public key and DER, and
-//! what each key signs must verify under the other's.
+//! what rind's key signs must verify under rcgen's.
 
 use aws_lc_rs::signature as verify;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};

@@ -248,5 +248,5 @@ fn refused_public(algorithm: Algorithm, key: &[u8]) -> bool {
 
 /// As [`refused_public`], of an RSA key.
 fn refused_rsa(key: &[u8]) -> bool {
-    der::trailing(key) || der::rsa_spki_parameters(key)
+    der::trailing(key) || der::rsa_spki_parameters(key) || der::pss_spki(key)
 }

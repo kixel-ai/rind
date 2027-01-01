@@ -42,7 +42,7 @@ enum Input {
     Cipher(Cipher),
 }
 
-fuzz_target!(|input: Input| {
+fuzz_target!(init: loaders_load(), |input: Input| {
     match input {
         Input::Der(input) => {
             let ours = io_der::read_der!(ours, untrusted_07, &input);
@@ -194,6 +194,19 @@ macro_rules! loaders {
 loaders!(load_ours, ours);
 loaders!(load_theirs, theirs);
 
+/// Checks that every loader takes some fixture, or a mutation would only ever
+/// see it refuse. aws-lc-rs loads no X25519 private key from DER.
+fn loaders_load() {
+    const X25519_PRIVATE: u8 = 17;
+    for loader in (0..LOADERS).filter(|&loader| loader != X25519_PRIVATE) {
+        let loads = |key: &Vec<u8>| load_ours(loader, key).is_ok();
+        assert!(
+            fixtures::KEYS.iter().any(loads),
+            "no fixture loads with loader {loader}"
+        );
+    }
+}
+
 /// Checks what loader `loader` made of `key` on each side: the same public
 /// key, or the same reason to refuse it.
 fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
@@ -201,10 +214,7 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
         (Ok(_), Ok(_)) => assert_eq!(ours, theirs, "loader {loader}"),
         (Ok(_), Err(why)) => panic!("loader {loader} takes a key that is {why}"),
         (Err(why), Ok(_)) => assert!(
-            by_design(loader, key)
-                || der::rsa_spki_parameters(key)
-                || der::explicit_spki(key)
-                || loader == ED25519_PUBLIC && no_ed25519_key(key),
+            by_design(loader, key),
             "loader {loader} refuses a sound key as {why}"
         ),
         // A malformed key may be named for its algorithm or size instead, and
@@ -222,20 +232,20 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
     }
 }
 
-/// Whether rind refuses, by design, the bytes after `key`'s DER or how it gives
-/// its curve. A raw seed has neither.
+/// Whether loader `loader` refuses `key` by design where aws-lc-rs loads it: for
+/// the bytes after its DER, how a private key gives its curve, an RSA public
+/// key's algorithm parameters, or an Ed25519 public key that is no point. An
+/// ECDSA or agreement public key has no such difference, nor a raw seed.
 fn by_design(loader: u8, key: &[u8]) -> bool {
     match loader {
         0..=2 | 5 | 6 | 8..=20 => der::refused_private(key),
         // An RSA public key is DER in both its forms.
-        3 | 4 | 25 => der::trailing(key),
-        SEED => false,
-        _ => der::trailing_spki(key),
+        3 | 4 | 25 => der::trailing(key) || der::rsa_spki_parameters(key),
+        ED25519_PUBLIC => der::trailing_spki(key) || no_ed25519_key(key),
+        30..=32 => der::trailing_spki(key),
+        _ => false,
     }
 }
-
-/// The loader of raw Ed25519 seeds.
-const SEED: u8 = 7;
 
 /// The loader of Ed25519 public keys.
 const ED25519_PUBLIC: u8 = 29;
