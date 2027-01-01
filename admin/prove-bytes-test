@@ -1525,6 +1525,8 @@ pub(crate) fn load() {{
         for code, operands in [
             ("adrp x0, {table}", 'out("x0") _'),
             ("adrp x0, {table}", 'clobber_abi("C")'),
+            ("fmov d3, x0", 'out("x0") _, out("d3") _'),
+            ("movi v3.16b, #0", 'out("s3") _'),
             ("adrp x0, {table} // from x5", 'inout("x0") p => _'),
             ('", load!("x1"), "', 'out("x0") _, lateout("x1") _, out("w9") _'),
             # The routine restores a callee-saved register, which the ABI
@@ -1576,6 +1578,7 @@ class ClobberAbiTests(unittest.TestCase):
             ("rep movsq", "RCX RDI RSI"), ("rep stosq", "RCX RDI"), ("repne scasb", "RCX RDI"),
             ("stosd", "RDI"), ("movsd", "RDI RSI"), ("lodsq", "RAX RSI"),
             ("cpuid", "RAX RCX RDX"), ("rdtscp", "RAX RCX RDX"), ("rdtsc", "RAX RDX"), ("xgetbv", "RAX RDX"),
+            ("vzeroupper", " ".join(f"ZMM{i}" for i in range(16))), ("vzeroall", " ".join(f"ZMM{i}" for i in range(16))),
             ("imul rcx, r8", "RCX R8"), ("movsd xmm0, qword ptr [rcx]", "RCX ZMM0"),
         ]:
             # Each register it writes is needed, and together they suffice.
