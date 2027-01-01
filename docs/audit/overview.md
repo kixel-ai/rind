@@ -258,8 +258,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   checked by ctgrind's `Public!` marks rather than BINSEC.
 - **`admin/win64-stack`**, for a change to the x86_64 assembly, disassembles
   the release build for Windows, which has no red zone, and fails on an access
-  below the stack pointer or a fixed frame that skips a guard page. It cannot
-  judge an indexed address or one through another register.
+  below the stack pointer, or on moves that add up to more than a page since the
+  last touch or whose size it cannot tell, which can skip a guard page. It cannot
+  judge an indexed address, one through another register, or a loop that grows
+  the stack.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
@@ -394,7 +396,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   trampoline that fails when a register its ABI preserves, the stack
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
-  its proof says it may change.
+  its proof says it may change or, where the proof allows all the ABI does,
+  the registers its code names.
 - **Miri** runs the portable backend's unit tests weekly on x86_64,
   big-endian s390x, and 32-bit i686. On x86_64 it also runs the `OnceBox`
   tests in `rind-aws-lc-rs`. Miri fails on undefined behavior, runs no

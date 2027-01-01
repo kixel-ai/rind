@@ -50,7 +50,12 @@ ABOVE = re.compile(r"(?<![\w)-])((?:0x)?[0-9a-f]+)?\(%rsp\)")
 # An instruction that names an address without touching it.
 UNTOUCHED = re.compile(r"lea|nop|prefetch|clflush|clwb")
 # One that changes the stack pointer: its operation and its source.
-MOVE = re.compile(r"(lea|sub|add|and|mov|xchg|or|xor)\w*\s+(.*),\s*%[er]?sp$")
+MOVE = re.compile(r"(lea|sub|add|and|mov)\w*\s+(.*),\s*%[er]?sp$")
+# Any other that may: one whose last operand it is, unless it only reads that,
+# or an exchange with it.
+OTHER = re.compile(r"(?!cmp|test|bt[lqw]?\s|push|call|jmp)\w+\s+(?:.*,\s*)?%[er]?sp$|(?:xchg|xadd|cmpxchg)\w*\s.*%[er]?sp\b(?!\))")
+PUSH = re.compile(r"(?:push|call)")
+POP = re.compile(r"pop(?!cnt)")
 OFFSET = re.compile(r"(-?\w+)?\(%rsp\)$")
 BRANCH = re.compile(r"j\w+\s+0x([0-9a-f]+)")
 END = re.compile(r"ret|jmp|ud2|int3")
@@ -64,7 +69,11 @@ def move(insn, untouched, aligned):
     """The state after the AT&T instruction `insn` moves the stack pointer: the
     most bytes from it up to the last address the code touched, and the power of
     two it is a multiple of."""
+    if insn.startswith("leave"):
+        return 0, 1
     if not (m := MOVE.match(insn)):
+        if OTHER.match(insn):
+            raise Unsized
         return untouched, aligned
     op, source = m.groups()
     if op in ("lea", "mov") and "%rsp" not in source:
@@ -107,7 +116,9 @@ def check(disassembly):
         def fail(why):
             failures.append(f"{functions[-1]}+0x{at:x}: `{text}` {why}")
 
-        # Code no branch above reaches starts afresh.
+        # Code no branch above reaches starts afresh. A path that branches
+        # here has not run the probe just above.
+        probed = probed and at not in ahead
         states = states | ahead.pop(at, set()) or {(0, 1)}
         insn = PREFIX.sub("", text, count=1)
         if BELOW.search(insn) and not insn.startswith("lea"):
@@ -120,13 +131,15 @@ def check(disassembly):
         except Unsized:
             fail("moves the stack pointer by an amount this cannot tell")
             states = {(0, 1)}
-        if (most := max(untouched for untouched, _ in states)) > PAGE:
+        # A push or a call moves down itself before it touches the stack.
+        pushes = PUSH.match(insn)
+        if (most := max(untouched for untouched, _ in states) + (8 if pushes else 0)) > PAGE:
             fail(f"skips the guard page, moving the stack pointer by {most}")
             states = {(0, aligned) for _, aligned in states}
-        if re.match(r"push|pop", insn):
-            states = {(0, min(aligned, 8)) for _, aligned in states}
-        elif insn.startswith("call"):
+        if insn.startswith("call"):
             states = {(0, aligned) for _, aligned in states}
+        elif pushes or POP.match(insn):
+            states = {(0, min(aligned, 8)) for _, aligned in states}
         elif not UNTOUCHED.match(insn) and (m := ABOVE.search(insn)):
             states = {(min(untouched, int(m[1] or "0", 0)), aligned) for untouched, aligned in states}
         if (m := BRANCH.match(insn)) and (target := int(m[1], 16)) > at:

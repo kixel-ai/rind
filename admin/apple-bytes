@@ -47,7 +47,9 @@ A routine that differs or matches only in this layout passes only if
 covers it: a row's proof may describe a routine without naming it, so each
 routine in `UNCHECKED` needs a family that says which rows run it. A routine in neither build passes, as
 `admin/prove` lets it. A row with `os = "linux"` whose every routine matches
-in any layout is listed, since it could drop the mark.
+in any layout is listed, since it could drop the mark. That sees only the
+routines the row's proof names or a family gives it, so check what else it
+runs before dropping one.
 """
 
 import argparse

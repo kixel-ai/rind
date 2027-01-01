@@ -685,9 +685,16 @@ IMPLICIT = {
         (r'\bi?(?:mul|div)\b[\s"]+[^,"\\;]+["\\;]', {"RAX", "RDX"}),
         (r"\b(?:cwd|cdq|cqo)\b", {"RDX"}),
         (r"\brep\w*\b", {"RCX", "RSI", "RDI"}),
+        (r"\b(?:movs|cmps|lods)[bwq]\b", {"RSI"}),
+        (r"\b(?:movs|cmps|stos|scas)[bwq]\b", {"RDI"}),
+        (r"\blods[bwq]\b", {"RAX"}),
+        (r"\b(?:cpuid|xgetbv|rdtscp?)\b", {"RAX", "RCX", "RDX"}),
     ],
     "aarch64": [(r'\bblr?\b[\s"]', {"X30"})],
 }
+# Macros from outside a block's file, which name no register of their own.
+SHARED = {"asm", "concat", "Q", "Label", "Public", "PageRef", "PageOffRef"}
+STRING = r'"(?:[^"\\]|\\.)*"'
 OPERAND = re.compile(r'\b(?:out|inout|lateout|inlateout)\("(\w+)"\)')
 
 # Registers a proof lets its routine change that the code never writes, so
@@ -742,35 +749,52 @@ def maychange(arch, source):
 
 
 def uncommented(text):
-    """Rust source without its comments, or the assembly's in its strings."""
+    """Rust source without its comments, or the assembly's in its strings, and
+    with its raw strings as plain ones."""
     def token(m):
-        if not m[0].startswith('"'):
+        string = m[0]
+        if m["raw"] is not None:
+            string = '"' + m["raw"].replace("\\", r"\\").replace('"', r"\"") + '"'
+        elif not string.startswith('"'):
             return " "
-        return re.sub(r"//.*?(?=\\n|\n|\"$)", "", m[0], flags=re.S)
-    return re.sub(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', token, text, flags=re.S)
+        return re.sub(r"//.*?(?=\\n|\n|\"$)", "", string, flags=re.S)
+    return re.sub(r'\br(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)|' + STRING + r'|//[^\n]*|/\*.*?\*/', token, text, flags=re.S)
+
+
+def operands(body):
+    """`body` without its strings but for those that hold one word, as an
+    operand's register or ABI does, so that no assembly reads as an operand."""
+    return re.sub(STRING, lambda m: m[0] if re.fullmatch(r'"\w+"', m[0]) else '""', body, flags=re.S)
 
 
 def macros(text):
     """The body of each macro `text` defines, by name."""
     found = {}
-    for m in re.finditer(r"^macro_rules! (\w+) \{\n(.*?)^\}", text, re.M | re.S):
-        found[m[1]] = found.get(m[1], "") + m[2]
+    for m in re.finditer(r"^macro_rules! (\w+) \{(?:[ \t]*\n(.*?)^\}|([^\n]+)\}[ \t]*$)", text, re.M | re.S):
+        found[m[1]] = found.get(m[1], "") + (m[2] or m[3] or "")
     return found
 
 
 def changed(arch, text, body):
     """The registers the ABI lets the block `body` of the file `text` change
     that its code names, itself or in its file's macros, or writes unnamed."""
-    known, todo, code = macros(text), [body], ""
+    known, seen, todo, code = macros(text), set(SHARED), [body], ""
     while todo:
         part = todo.pop()
         code += part + "\n"
-        todo += [known.pop(m) for m in re.findall(r"\b(\w+)!", part) if m in known]
+        for m in sorted(set(re.findall(r"\b(\w+)!", part)) - seen):
+            if m not in known:
+                raise Check(f"its block uses {m}!, which its file does not define, so this cannot tell what it changes")
+            seen.add(m)
+            todo.append(known[m])
     regs = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*[a-z]?\b", code)}
     if arch == "aarch64":
         # A write of a vector register's low bytes zeroes the rest. A routine
         # saves and restores d8 to d15 by those names.
         regs |= {f"Q{n}" for kind, n in re.findall(r"\b([bhsd])(\d+)\b", code) if kind != "d" or f"D{n}" not in UNDECLARED[arch]}
+        for first, last in re.findall(r"\bv(\d+)\.\w+\s*-\s*v(\d+)\b", code):
+            # A list of registers wraps from v31 to v0.
+            regs |= {f"Q{(int(first) + i) % 32}" for i in range((int(last) - int(first)) % 32 + 1)}
     for insn, writes in IMPLICIT[arch]:
         if re.search(insn, code):
             regs |= writes
@@ -788,9 +812,9 @@ def clobbers(arch, path, source):
     body = text[start : text.index("\n}\n", start)]
     # LOOSE names a checking wrapper's routine by the wrapper.
     name = name.removesuffix("_unchecked")
-    declared = {register(arch, r) for r in OPERAND.findall(body)}
+    declared = {register(arch, r) for r in OPERAND.findall(operands(body))}
     named = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*\b", body)}
-    for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', body))):
+    for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', operands(body)))):
         if abi != CLOBBER_ABI[arch]:
             raise Check(f'its block has clobber_abi("{abi}"), where only "{CLOBBER_ABI[arch]}" declares what the routine changes on every OS')
         declared |= VOLATILE[arch]

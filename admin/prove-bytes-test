@@ -1507,6 +1507,7 @@ S2N_BN_SYMBOL(load_constant):
 macro_rules! load {{
     ($reg:literal) => {{ concat!("ldr ", $reg, ", [x0]\\n", "mov w9, wzr") }};
 }}
+macro_rules! short {{ () => {{ "mov w10, wzr" }} }}
 #[inline(never)]
 pub(crate) fn load() {{
     asm!("{code}", table = sym TABLE, {operands});
@@ -1523,10 +1524,16 @@ pub(crate) fn load() {{
             # The macro's own register, and the one it is given.
             ('", load!("x1"), "', 'out("x0") _, out("x1") _', "X9"),
             ('", load!("x1"), "', 'out("x0") _, out("x9") _', "X1"),
+            ('", short!(), "', 'out("x0") _', "X10"),
+            ("ld1 {{v0.16b-v3.16b}}, [x0]", 'out("x0") _, out("v0") _, out("v3") _', "Q1"),
         ]:
             with self.subTest(code=code, operands=operands):
                 self.block(operands, code)
                 self.reject(f"names {missing}, which it does not declare")
+
+    def test_an_abi_bounded_block_s_macros_are_all_read(self):
+        self.block('out("x0") _', '", elsewhere!("x0"), "')
+        self.reject("uses elsewhere!, which its file does not define")
 
     def test_an_abi_bounded_block_that_declares_them_passes(self):
         for code, operands in [
@@ -1568,7 +1575,7 @@ class ClobberAbiTests(unittest.TestCase):
                     self.clobbers(f'"mov rax, rsi", {abi}', proof)
 
     def test_only_code_counts(self):
-        for body in ['"mov rax, rsi", // clobber_abi("C")', '"mov rax, rsi", /* clobber_abi("sysv64") */', r'"mov rax, rsi # clobber_abi(\"sysv64\")"']:
+        for body in ['"mov rax, rsi", // clobber_abi("C")', '"mov rax, rsi", /* clobber_abi("sysv64") */', r'"mov rax, rsi # clobber_abi(\"sysv64\")"', 'r#"mov rax, rsi # clobber_abi("sysv64")"#', 'r#"mov rax, rsi # out("rax") out("rsi") out("xmm6")"#']:
             with self.subTest(body), self.assertRaisesRegex(pb.Check, "RAX, which its block does not declare"):
                 self.clobbers(body)
 
@@ -1577,7 +1584,7 @@ class ClobberAbiTests(unittest.TestCase):
 
     def test_implicit_operands(self):
         proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
-        for code, reg in [("mul rcx", "RAX"), ("cqo", "RDX"), ("rep movsq", "RDI")]:
+        for code, reg in [("mul rcx", "RAX"), ("cqo", "RDX"), ("rep movsq", "RDI"), ("stosq", "RDI"), ("lodsq", "RAX"), ("cpuid", "RAX")]:
             with self.subTest(code), self.assertRaisesRegex(pb.Check, f"names {reg}"):
                 self.clobbers(f'"{code}", out("rcx") _', proof)
 

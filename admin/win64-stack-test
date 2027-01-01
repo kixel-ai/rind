@@ -60,6 +60,7 @@ class Check(unittest.TestCase):
             # Neither of these reads the stack.
             (["subq\t$0x1000, %rsp", "nopl\t(%rsp)", "subq\t$0x8, %rsp"], 4104),
             (["subq\t$0x1000, %rsp", "leaq\t(%rsp), %rdi", "subq\t$0x8, %rsp"], 4104),
+            (["subq\t$0x1000, %rsp", "popcntl\t%r8d, %r9d", "subq\t$0x8, %rsp"], 4104),
         ]:
             with self.subTest(insns):
                 [failed] = failures(*insns)
@@ -91,6 +92,11 @@ class Check(unittest.TestCase):
             "addq\t%rcx, %rsp",
             "leaq\t-0x8(%rsp,%rcx,8), %rsp",
             "andq\t%rcx, %rsp",
+            "cmovbq\t%rax, %rsp",
+            "sbbq\t%rcx, %rsp",
+            "decq\t%rsp",
+            "popq\t%rsp",
+            "xchgq\t%rsp, %rax",
         ]:
             with self.subTest(insn):
                 [failed] = failures(insn)
@@ -106,6 +112,15 @@ class Check(unittest.TestCase):
             with self.subTest(insns):
                 self.assertEqual(1, len(failures(*insns)))
 
+    def test_a_branch_around_chkstk_probes_nothing(self):
+        [failed] = failures("je\t0x8 <f+0x8>", "callq\t0x9 <f+0x9> -> __chkstk", "subq\t%rax, %rsp")
+        self.assertIn("f+0x8: ", failed)
+
+    def test_allows_reads_of_the_stack_pointer(self):
+        for insn in ["cmpq\t%rax, %rsp", "testq\t%rsp, %rsp", "pushq\t%rsp", "xchgq\t%rax, (%rsp)"]:
+            with self.subTest(insn):
+                self.assertEqual([], failures(insn))
+
     def test_reads_past_prefixes(self):
         [failed] = failures("rex64\t\tsubq\t$0x1008, %rsp")
         self.assertIn("by 4104", failed)
@@ -113,9 +128,15 @@ class Check(unittest.TestCase):
         self.assertIn("cannot tell", failed)
 
     def test_allows_probed_pages(self):
-        for probe in ["movq\t%rax, (%rsp)", "pushq\t%rax", "callq\t0x8 <f+0x8>", "orq\t$0x0, (%rsp)"]:
+        for probe in ["movq\t%rax, (%rsp)", "orq\t$0x0, (%rsp)", "popq\t%rax"]:
             with self.subTest(probe):
                 self.assertEqual([], failures("subq\t$0x1000, %rsp", probe, "subq\t$0x1000, %rsp"))
+        # These touch the eight bytes below.
+        for probe in ["pushq\t%rax", "callq\t0x8 <f+0x8>"]:
+            with self.subTest(probe):
+                self.assertEqual([], failures("subq\t$0xff8, %rsp", probe, "subq\t$0x1000, %rsp"))
+                [failed] = failures("subq\t$0x1000, %rsp", probe)
+                self.assertIn("by 4104", failed)
         self.assertEqual([], failures("subq\t$0x1000, %rsp", "leaq\t0x10(%rbp), %rsp", "subq\t$0x1000, %rsp"))
 
     def test_allows_the_rest(self):
