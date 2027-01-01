@@ -152,9 +152,10 @@ depends on:
 rind = { version = "0.6", default-features = false, features = ["wasm_js"] }
 ```
 
-The WASI target uses its system random source. The adapters' upstreams need
-the same setup they do with any backend, which
-[admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
+The WASI target uses its system random source.
+
+On `wasm32-unknown-unknown`, the adapters' upstreams need the same setup they do
+with any backend, which [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
 (`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
 `time/wasm-bindgen` for str0m's browser certificate clock.
 

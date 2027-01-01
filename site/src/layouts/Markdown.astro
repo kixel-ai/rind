@@ -45,6 +45,13 @@ const parts = segments(lex(page.markdown()));
 		text-align: left;
 		vertical-align: top;
 	}
+	/* One inside a list, which CodeBlock does not render. */
+	main :global(li pre) {
+		overflow-x: auto;
+		padding: 1rem;
+		background: var(--surface);
+		border-radius: 0.75rem;
+	}
 	main :global(blockquote) {
 		margin: 0;
 		padding: 0.25rem 1.25rem;

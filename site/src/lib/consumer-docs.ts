@@ -23,7 +23,7 @@ function apiMapMarkdown(): string {
 	return rebase(markdown, (href) => {
 		if (href.startsWith("#")) return anchors.has(href.slice(1)) ? href : `${guideUrl}${href}`;
 		const target = new URL(href, guideUrl).href;
-		if (target === platformUrl) return "/platforms";
+		if (target === `${platformUrl}#webassembly`) return "/platforms#webassembly";
 		if (target === readmeRandomness) return "/platforms#supplying-randomness";
 		return target;
 	}) + "\n";

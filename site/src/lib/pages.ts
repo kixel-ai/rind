@@ -137,9 +137,12 @@ export const cookbook: Page = {
 	path: "/cookbook",
 	title: "Rind cookbook",
 	answers: "Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.",
-	markdown: () => rebase(read("docs/cookbook.md"), (href) =>
-		href.startsWith("#") ? href : new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href,
-	),
+	markdown: () => rebase(read("docs/cookbook.md"), (href) => {
+		if (href.startsWith("#")) return href;
+		if (href === "platforms.md") return platforms.path;
+		if (href === "randomness.md") return `${platforms.path}#supplying-randomness`;
+		return new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href;
+	}),
 };
 
 export const pages: Page[] = [home, benchmarks, verifiedPage, foundationsPage, ...auditPages, rigor, ...ledgerPages, sideChannels, ...fromPages, cookbook, platforms];
