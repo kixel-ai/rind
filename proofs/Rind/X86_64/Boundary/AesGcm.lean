@@ -28,9 +28,12 @@ open VG
 theorem aes128_expand_constant_time : ConstantTime asm.I (ExpandPre .AES_128) Public
     (registered_program% "rind::low::x86_64::aes::aes128_expand") :=
   (expand_correct .AES_128).2.1
-theorem aes128_encrypt_constant_time : ConstantTime asm.I (Pre 10) Public
-    (registered_program% "rind::low::x86_64::aes::aes128_encrypt") :=
+theorem aes128_encrypt_constant_time : ConstantTime asm.I (EncryptPre 10) EncryptPublic
+    (registered_program% "rind::low::x86_64::aes::aes128_encrypt_asm") :=
   (encrypt_correct (n := 10) (.inl rfl)).2.1
+theorem aes128_encrypt_words_constant_time : ConstantTime asm.I (Pre 10) Public
+    (registered_program% "rind::low::x86_64::aes::aes128_encrypt_words_asm") :=
+  (encrypt_words_correct (n := 10) (.inl rfl)).2.1
 theorem aes128_decrypt_constant_time : ConstantTime asm.I (Pre 10) Public
     (registered_program% "rind::low::x86_64::aes::aes128_decrypt") :=
   (decrypt_correct (n := 10) (.inl rfl)).2.1
@@ -40,9 +43,12 @@ theorem aes128_invert_constant_time : ConstantTime asm.I (InvertPre 10) InvertPu
 theorem aes192_expand_constant_time : ConstantTime asm.I (ExpandPre .AES_192) Public
     (registered_program% "rind::low::x86_64::aes::aes192_expand") :=
   (expand_correct .AES_192).2.1
-theorem aes192_encrypt_constant_time : ConstantTime asm.I (Pre 12) Public
-    (registered_program% "rind::low::x86_64::aes::aes192_encrypt") :=
+theorem aes192_encrypt_constant_time : ConstantTime asm.I (EncryptPre 12) EncryptPublic
+    (registered_program% "rind::low::x86_64::aes::aes192_encrypt_asm") :=
   (encrypt_correct (n := 12) (.inr (.inl rfl))).2.1
+theorem aes192_encrypt_words_constant_time : ConstantTime asm.I (Pre 12) Public
+    (registered_program% "rind::low::x86_64::aes::aes192_encrypt_words_asm") :=
+  (encrypt_words_correct (n := 12) (.inr (.inl rfl))).2.1
 theorem aes192_decrypt_constant_time : ConstantTime asm.I (Pre 12) Public
     (registered_program% "rind::low::x86_64::aes::aes192_decrypt") :=
   (decrypt_correct (n := 12) (.inr (.inl rfl))).2.1
@@ -52,9 +58,12 @@ theorem aes192_invert_constant_time : ConstantTime asm.I (InvertPre 12) InvertPu
 theorem aes256_expand_constant_time : ConstantTime asm.I (ExpandPre .AES_256) Public
     (registered_program% "rind::low::x86_64::aes::aes256_expand") :=
   (expand_correct .AES_256).2.1
-theorem aes256_encrypt_constant_time : ConstantTime asm.I (Pre 14) Public
-    (registered_program% "rind::low::x86_64::aes::aes256_encrypt") :=
+theorem aes256_encrypt_constant_time : ConstantTime asm.I (EncryptPre 14) EncryptPublic
+    (registered_program% "rind::low::x86_64::aes::aes256_encrypt_asm") :=
   (encrypt_correct (n := 14) (.inr (.inr rfl))).2.1
+theorem aes256_encrypt_words_constant_time : ConstantTime asm.I (Pre 14) Public
+    (registered_program% "rind::low::x86_64::aes::aes256_encrypt_words_asm") :=
+  (encrypt_words_correct (n := 14) (.inr (.inr rfl))).2.1
 theorem aes256_decrypt_constant_time : ConstantTime asm.I (Pre 14) Public
     (registered_program% "rind::low::x86_64::aes::aes256_decrypt") :=
   (decrypt_correct (n := 14) (.inr (.inr rfl))).2.1
@@ -83,16 +92,19 @@ theorem xor_ctr5_constant_time : ConstantTime asm.I (fun s => ∃ r, aesNi.Round
     (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr5") :=
   ctr_constant_time (n := 5) (by decide)
 theorem xor_ctr8_constant_time : ConstantTime asm.I (fun s => ∃ r, aesNi.Rounds r ∧ Pre 8 r s) Public
-    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr8") :=
+    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr8_asm") :=
   ctr_constant_time (n := 8) (by decide)
 end rind.x86_64.aesCtr
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.aesni using rind.x86_64.aesni_possible
   timed [rind.x86_64.aesNi.aes128_expand_constant_time, rind.x86_64.aesNi.aes128_encrypt_constant_time,
+    rind.x86_64.aesNi.aes128_encrypt_words_constant_time,
     rind.x86_64.aesNi.aes128_decrypt_constant_time, rind.x86_64.aesNi.aes128_invert_constant_time,
     rind.x86_64.aesNi.aes192_expand_constant_time, rind.x86_64.aesNi.aes192_encrypt_constant_time,
+    rind.x86_64.aesNi.aes192_encrypt_words_constant_time,
     rind.x86_64.aesNi.aes192_decrypt_constant_time, rind.x86_64.aesNi.aes192_invert_constant_time,
     rind.x86_64.aesNi.aes256_expand_constant_time, rind.x86_64.aesNi.aes256_encrypt_constant_time,
+    rind.x86_64.aesNi.aes256_encrypt_words_constant_time,
     rind.x86_64.aesNi.aes256_decrypt_constant_time, rind.x86_64.aesNi.aes256_invert_constant_time,
     rind.x86_64.aesCtr.xor_ctr3_constant_time, rind.x86_64.aesCtr.xor_ctr5_constant_time,
     rind.x86_64.aesCtr.xor_ctr8_constant_time]
