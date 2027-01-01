@@ -2,7 +2,7 @@
 
 | Task | Command |
 | --- | --- |
-| Gate a command | `quest gate <command>` except `just prove` and `just prove-bytes` |
+| Gate a command | `quest gate <command>`, but not for `just check`, `just fix`, `just ci`, `just prove`, or `just prove-bytes`, which gate themselves |
 | Local checks | `just check` |
 | Pre-PR gate | `just ci` |
 | Test a family | `just test <family>` |

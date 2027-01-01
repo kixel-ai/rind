@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Checks rind's proofs, as admin/prove_lib/cli.py describes.
 set -euo pipefail
-export RIND_IN_PROVE=1
-export RIND_ALLOW_CARGO_TEST=1
 case $(uname -s) in
 MINGW* | MSYS* | CYGWIN*)
     echo "admin/prove: Windows is unsupported; run on Linux or macOS" >&2
