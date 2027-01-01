@@ -19,7 +19,6 @@ import importlib.util
 import json
 import multiprocessing
 import os
-import runpy
 import subprocess
 import sys
 import tempfile
@@ -30,6 +29,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+
+import red_team_axioms
 
 # A worker's own memory peaks near 446 MiB, past the statements it shares.
 WORKER_BYTES = 512 << 20
@@ -847,10 +848,9 @@ def main():
         if renamed_axiom == text or found == []:
             bad = failed(f"an edited {rel} passed the comparison")
     # So does each defect that `admin/red-team-test` plants under a ✓.
-    red_team = runpy.run_path(os.path.join(ROOT, "admin", "red-team-test"))
-    for defect, (path, name, old, new) in red_team["AXIOMS"].items():
+    for defect, (path, name, old, new) in red_team_axioms.AXIOMS.items():
         rel = path.removeprefix("proofs/Rind/")
-        edited_file = red_team["planted"](files[rel], name, old, new)
+        edited_file = red_team_axioms.planted(files[rel], name, old, new)
         if not ha.differences(files, ha.committed() | {rel: edited_file}):
             bad = failed(f"{name} with {defect} passed the comparison")
     if ha.differences(files, ha.committed()):

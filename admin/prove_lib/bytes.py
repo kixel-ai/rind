@@ -19,7 +19,7 @@ UPSTREAM = Path(".tmp/upstream")
 INPUTS = (
     *isa.INPUTS,
     "admin/assembly-wrapper-bindings", "admin/lean_axioms.py", "proofs/allowed-axioms.jsonl",
-    "admin/prove-bytes-test", "admin/apple-bytes-test", "admin/test-hol-axioms", "admin/red-team-test", "admin/import-hacl", "admin/import-vg",
+    "admin/prove-bytes-test", "admin/apple-bytes-test", "admin/test-hol-axioms", "admin/red_team_axioms.py", "admin/import-hacl", "admin/import-vg",
     "admin/import-vg-models", "admin/vg-unused.toml",
     "Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src",
     "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64",

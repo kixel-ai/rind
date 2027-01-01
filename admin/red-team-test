@@ -7,9 +7,13 @@ Every other self-test exercises one check on a fixture. These plant one defect
 at a time in a throwaway copy of this checkout, run the command CI runs, and
 require it to fail for that defect. So they show that a refusal reaches the ✓,
 and that no check in between accepts what the one before it would not. Where a
-defect takes a kernel replay to find, the copy's evidence is forged to say what
-an honest replay would, or, to show that the next check does not lean on the
-last, what a dishonest one could.
+defect takes a kernel replay to find, the copy's evidence is changed to say what
+an honest replay would.
+
+They do not show that forged evidence is refused. Each record in it has a digest,
+which the maintainer signs and only a replay can compute, and a source, which the
+offline checks compare with the checkout. Evidence that gives an edited
+declaration its new source and its old digest passes them all.
 
 A control in each class runs the same command without a defect. Otherwise a copy
 that is broken some other way would pass for a refusal.
@@ -17,7 +21,7 @@ that is broken some other way would pass for a refusal.
 The `bench` task runs all of these. Defects in compiled code need the builds, so
 `admin/prove bytes` plants them, with `--smoke` of `admin/prove-bytes-test` and
 `admin/apple-bytes-test`. It also runs `admin/test-hol-axioms`, which plants the
-axioms below before the generator and changes the theorems they come from.
+axioms of `admin/red_team_axioms.py` before the generator and changes the theorems they come from.
 `proofs/Rind/CallBoundaryTest.lean` has the calling rules that nothing can
 satisfy, which only Lean can tell.
 """
@@ -28,6 +32,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -35,41 +40,17 @@ import unittest
 
 import git_env
 import lean_dependencies
+from red_team_axioms import AXIOMS, planted
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 
-X25519 = "proofs/Rind/Aarch64/Generated/S2nCurve25519.lean"
-KECCAK = "proofs/Rind/X86_64/Generated/S2nSha3.lean"
-# Ways a generated HOL Light axiom could claim what its theorem does not. Each
-# axiom is one a ✓ rests on.
-AXIOMS = {
-    "a dropped premise": (
-        KECCAK, "rind.x86_64.sha3_keccak_f1600_spec_generated",
-        "    (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →\n", ""),
-    "swapped operands": (
-        X25519, "rind.aarch64.curve25519_x25519_spec_generated",
-        "rfcx25519 (rind.spec.wordsNat scalar.val) (rind.spec.wordsNat point.val)",
-        "rfcx25519 (rind.spec.wordsNat point.val) (rind.spec.wordsNat scalar.val)"),
-    "a widened postcondition": (
-        X25519, "rind.aarch64.curve25519_x25519base_spec_generated",
-        "(rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ⦄",
-        "(rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ∨ True ⦄"),
-}
 # Definitions the ✓s' statements rest on, each with a change of its meaning.
 DEFINITIONS = {
     "a transliterated spec": ("proofs/Rind/HolX25519.lean", "rind.spec.hol.A_25519", "Nat := 486662", "Nat := 486664"),
     "a spec of Rind's own": ("proofs/Rind/Spec/Bytes.lean", "rind.spec.leNat", "Nat.ofDigits 256 (bytes", "Nat.ofDigits 255 (bytes"),
     "a model of Rust's core": ("proofs/Rind/Core/Basic.lean", "core.slice.Slice.first", "ok s.val.head?", "ok s.val.getLast?"),
 }
-
-
-def planted(text, name, old, new):
-    """Lean's `text` with `old` made `new` in the axiom `name` alone."""
-    axiom = re.search(rf"^axiom {name.rpartition('.')[2]} .*?(?=\n\n)", text, re.M | re.S)
-    if not axiom or axiom[0].count(old) != 1:
-        raise AssertionError(f"{name} no longer holds {old!r} once, so update the defect that changes it")
-    return text.replace(axiom[0], axiom[0].replace(old, new))
 
 
 class Checkout:
@@ -124,9 +105,11 @@ class Checkout:
         inputs = change(evidence) or inputs
         lean_dependencies.save_summary(path, inputs, evidence)
 
-    def forge_foundation(self, declaration, old, new):
-        """Forge a replay that found `declaration` changed from `old` to `new`,
-        everywhere it is recorded."""
+    def report_change(self, declaration, old, new):
+        """Record what an honest replay would of `declaration`, changed from
+        `old` to `new`: its new source and a new digest, everywhere it is
+        recorded. Only Lean can compute the digest, which covers all that the
+        declaration rests on, so this one stands for any that is not signed."""
         def change(evidence):
             keys = set()
             for row in evidence.values():
@@ -297,7 +280,9 @@ class Signatures(Planted):
     UNSIGNED = "changed since its review of"
 
     def test_control(self):
-        # The forgeries below change nothing on their own.
+        # Rewriting the records is accepted when nothing in them changes. A new
+        # digest is refused on its own, whatever the defect, so the tests below
+        # show what becomes of a digest that a replay reports, not of a defect.
         checkout = self.checkout()
         checkout.forge_evidence(lambda _: None)
         checkout.forge_hol_replays()
@@ -309,18 +294,18 @@ class Signatures(Planted):
                 checkout = self.checkout()
                 checkout.replace(path, old, new)
                 self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
-                # A replay of it leaves only the signature to refuse it.
-                checkout.forge_foundation(name, old, new)
+                # An honest replay gives it a digest that nobody has signed.
+                checkout.report_change(name, old, new)
                 self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
 
-    def test_an_axiom_whose_every_record_agrees(self):
+    def test_an_edited_axiom(self):
         for defect, (path, name, old, new) in AXIOMS.items():
             with self.subTest(defect):
                 checkout = self.checkout()
                 checkout.write(path, planted((checkout.root / path).read_text(), name, old, new))
                 checkout.forge_hol_replays()
                 self.refuses(checkout, rf"{re.escape(name)} {self.UNREPLAYED}", *CHECK)
-                checkout.forge_foundation(name, old, new)
+                checkout.report_change(name, old, new)
                 self.refuses(checkout, rf"{re.escape(name)} {self.UNSIGNED}", *CHECK)
 
     def test_an_unsigned_definition(self):
@@ -387,7 +372,9 @@ class Sources(Planted):
     def test_control(self):
         self.accepts(self.checkout(), *self.CHECK)
 
-    def test_an_axiom_of_no_group(self):
+    def test_an_axiom_in_a_file_no_group_describes(self):
+        # The ledger counts a new axiom in a file that one does describe, listed
+        # in allowed-axioms.jsonl or not, so this shows no more than its name.
         self.plant("axiom planted : A_25519 = 0", "HolX25519")
 
     def test_an_unfinished_proof(self):
@@ -396,7 +383,7 @@ class Sources(Planted):
     def test_a_proof_by_the_compiler(self):
         self.plant("theorem planted : A_25519 = 486662 := by native_decide", "native_decide")
 
-    def test_an_axiom_the_kernel_replay_would_not_expect(self):
+    def test_a_repeated_allowed_axiom(self):
         checkout = self.checkout()
         path = "proofs/allowed-axioms.jsonl"
         lines = (checkout.root / path).read_text().splitlines()
@@ -410,6 +397,8 @@ def main():
     if not set(names) <= classes.keys():
         sys.exit(__doc__.split("\n\n")[1])
     git_env.clear()
+    # Leave through the `with` below, which removes the copies.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 
     def run(test):
         result = unittest.TestResult()
