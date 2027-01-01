@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0](https://github.com/kixel-ai/rind/compare/rind-aws-lc-rs-v1.0.4...rind-aws-lc-rs-v1.1.0) - 2027-01-01
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- *(rind)* [**breaking**] make seed constructors infallible and remove public kem::Message ([#3153](https://github.com/kixel-ai/rind/pull/3153))
+- [**breaking**] type RSA-OAEP labels and warn on discarded cryptographic outputs ([#3161](https://github.com/kixel-ai/rind/pull/3161))
+- [**breaking**] monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces ([#3164](https://github.com/kixel-ai/rind/pull/3164))
+- *(aead)* [**breaking**] monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey ([#2970](https://github.com/kixel-ai/rind/pull/2970))
+- *(rind)* [**breaking**] Type ML-DSA context strings ([#3165](https://github.com/kixel-ai/rind/pull/3165))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+- *(rind-aws-lc-rs)* match aws-lc-rs 1.20.0's API ([#2933](https://github.com/kixel-ai/rind/pull/2933))
+- [**breaking**] consume digest and HMAC contexts on finalization ([#2041](https://github.com/kixel-ai/rind/pull/2041))
+- [**breaking**] name RSA public key DER loaders from_pkcs1 ([#1976](https://github.com/kixel-ai/rind/pull/1976))
+- [**breaking**] pin ECDSA digest hashes to the key’s algorithm ([#1972](https://github.com/kixel-ai/rind/pull/1972))
+- *(ecdsa)* PublicKey::new takes compressed and hybrid SEC 1 points ([#1638](https://github.com/kixel-ai/rind/pull/1638))
+
+### Fixed
+
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- *(rind-aws-lc-rs)* clear AEAD outputs on failure after buffer checks ([#3048](https://github.com/kixel-ai/rind/pull/3048))
+- complete adapter key zeroing ([#3043](https://github.com/kixel-ai/rind/pull/3043))
+- *(adapters)* wipe a raw ML-DSA key copy and name refused keys as aws-lc-rs does ([#2926](https://github.com/kixel-ai/rind/pull/2926))
+- *(aws-lc-rs)* clear over-long TLS records and verify with PSS-only RSA keys ([#2911](https://github.com/kixel-ai/rind/pull/2911))
+- *(adapters)* wipe owned private-key encodings in rustls, dimpl, object_store, and rcgen adapters ([#1793](https://github.com/kixel-ai/rind/pull/1793))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- Audit and fix adapter parity candidates, PEM upfront allocation bounds, and README notes ([#3287](https://github.com/kixel-ai/rind/pull/3287))
+- Fix rind-str0m wasm32 clock panic and unblock adapter wasm32 tests ([#3051](https://github.com/kixel-ai/rind/pull/3051))
+- Replace the vendored adapter suites with differential parity tests ([#3234](https://github.com/kixel-ai/rind/pull/3234))
+- Add EncryptingKey components, parse OAEP keys once, and slim X-Wing keys ([#3197](https://github.com/kixel-ai/rind/pull/3197))
+- Expose rsa::PublicKey component accessors and retire duplicate adapter DER parsers ([#3163](https://github.com/kixel-ai/rind/pull/3163))
+- *(aws-lc-rs)* cover TLS append failure ordering ([#3072](https://github.com/kixel-ai/rind/pull/3072))
+- cut redundant primitive tests and Debug wording checks ([#3077](https://github.com/kixel-ai/rind/pull/3077))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- Fix rind-aws-lc-rs KeyRejected PartialEq comparing internal rind reason ([#3049](https://github.com/kixel-ai/rind/pull/3049))
+- *(migrating)* update aws-lc-rs fips patch behavior ([#3035](https://github.com/kixel-ai/rind/pull/3035))
+- wipe copied KeyPair public keys on drop and sync CT/platform docs ([#3002](https://github.com/kixel-ai/rind/pull/3002))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- move the slow build and sanitizer legs to weekly ([#3001](https://github.com/kixel-ai/rind/pull/3001))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- *(deps)* trim duplicate and unused test, bench and fuzz dependencies ([#2930](https://github.com/kixel-ai/rind/pull/2930))
+- *(adapters)* drop once_cell from rind-aws-lc-rs and a duplicate dev-dependency from rind-ring ([#2934](https://github.com/kixel-ai/rind/pull/2934))
+- slim the root agent prose and fix stale claims ([#2929](https://github.com/kixel-ai/rind/pull/2929))
+- delete the coverage, Kani, spec-fuzz and scheduled timing workflows ([#2818](https://github.com/kixel-ai/rind/pull/2818))
+- *(rind-aws-lc-rs)* generate RSA keys one at a time so the portable coverage run finishes ([#2703](https://github.com/kixel-ai/rind/pull/2703))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- Extract integration tests and differential oracles into rind-tests ([#2045](https://github.com/kixel-ai/rind/pull/2045))
+- compress committed JSON/RSP/TXT test vectors with zstd ([#2082](https://github.com/kixel-ai/rind/pull/2082))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1779](https://github.com/kixel-ai/rind/pull/1779))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+- state rind's goal, simplify the README, and correct stale claims ([#1585](https://github.com/kixel-ai/rind/pull/1585))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1168](https://github.com/kixel-ai/rind/pull/1168))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [1.0.4](https://github.com/kixel-ai/rind/compare/rind-aws-lc-rs-v1.0.3...rind-aws-lc-rs-v1.0.4) - 2026-12-04
 
 ### Added

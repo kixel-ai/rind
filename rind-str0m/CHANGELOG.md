@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1](https://github.com/kixel-ai/rind/compare/rind-str0m-v0.26.0...rind-str0m-v0.26.1) - 2027-01-01
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- [**breaking**] monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces ([#3164](https://github.com/kixel-ai/rind/pull/3164))
+- *(aead)* [**breaking**] monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey ([#2970](https://github.com/kixel-ai/rind/pull/2970))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+
+### Fixed
+
+- *(adapters)* keep uncompilable tests out of published crates ([#3243](https://github.com/kixel-ai/rind/pull/3243))
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- black_box zeroing leak canaries and drop stale ML-DSA ct-vartime entries ([#3016](https://github.com/kixel-ai/rind/pull/3016))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- Fix rind-str0m wasm32 clock panic and unblock adapter wasm32 tests ([#3051](https://github.com/kixel-ai/rind/pull/3051))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- wipe copied KeyPair public keys on drop and sync CT/platform docs ([#3002](https://github.com/kixel-ai/rind/pull/3002))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- *(deps)* trim duplicate and unused test, bench and fuzz dependencies ([#2930](https://github.com/kixel-ai/rind/pull/2930))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- *(deps)* bump the crates group across 1 directory with 6 updates ([#1794](https://github.com/kixel-ai/rind/pull/1794))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [0.26.0](https://github.com/kixel-ai/rind/compare/rind-str0m-v0.25.3...rind-str0m-v0.26.0) - 2026-12-04
 
 ### Added

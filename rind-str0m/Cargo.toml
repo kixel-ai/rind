@@ -24,7 +24,7 @@ module = ""
 [dependencies]
 dimpl = { version = "0.9", default-features = false }
 rcgen = { version = "0.14", default-features = false }
-rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc"] }
+rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["alloc"] }
 rind-dimpl = { version = "0.9.6", path = "../rind-dimpl" }
 rind-rcgen = { version = "0.14.6", path = "../rind-rcgen" }
 # Its default features compile aws-lc-rs.
