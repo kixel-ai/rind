@@ -8,7 +8,8 @@
 
 use aws_lc_rs::agreement as theirs;
 use der::spki;
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::arbitrary::{self, Arbitrary, Unstructured};
+use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
 use rind::agreement as ours;
 
@@ -16,10 +17,17 @@ mod der;
 mod edit;
 mod oracle;
 
-// The operation comes first, so corpora from before the peer's encodings
-// still decode alike: with no bytes left, the peer is as given.
-fuzz_target!(|input: Input| {
-    let Input { operation, peer } = input;
+// The operation comes first and takes all the bytes, as it did when it was the
+// whole input, so corpora from before the peer's encodings still decode alike:
+// its last byte is the one after it, and with none left the peer is as given.
+fuzz_target!(|data: &[u8]| {
+    let Ok(operation) = Operation::arbitrary_take_rest(Unstructured::new(data)) else {
+        return;
+    };
+    let mut rest = Unstructured::new(data);
+    let Ok((_, _, peer)) = <(Operation, u8, Peer)>::arbitrary(&mut rest) else {
+        return;
+    };
     match operation {
         Operation::X25519 {
             scalar,
@@ -72,12 +80,6 @@ fuzz_target!(|input: Input| {
         }
     }
 });
-
-#[derive(Arbitrary, Debug)]
-struct Input {
-    operation: Operation,
-    peer: Peer,
-}
 
 /// How the peer key is encoded.
 #[derive(Arbitrary, Debug)]

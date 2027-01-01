@@ -11,7 +11,8 @@
 use std::sync::LazyLock;
 
 use aws_lc_rs::rsa::{self as theirs, OaepPrivateDecryptingKey, OaepPublicEncryptingKey};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::arbitrary::{self, Arbitrary, Unstructured};
+use libfuzzer_sys::fuzz_target;
 use rind::rsa as ours;
 use rsa::pkcs8::DecodePrivateKey;
 use sha2::digest::{Digest, FixedOutputReset};
@@ -93,14 +94,17 @@ struct Input {
     message: Vec<u8>,
     label: Vec<u8>,
     edit: edit::Edit,
-    // Last, after the fields the saved corpus decodes.
-    key: u8,
 }
 
-fuzz_target!(|input: Input| {
+// The key comes last, so corpora from before there was a choice still decode
+// alike: with no bytes left, it is the first.
+fuzz_target!(|data: &[u8]| {
+    let Ok((input, key)) = <(Input, u8)>::arbitrary(&mut Unstructured::new(data)) else {
+        return;
+    };
     let index = usize::from(input.algorithm % 4);
     let (_, theirs_algorithm, independent) = ALGORITHMS[index];
-    let (ours, theirs, public, independent_key) = &KEYS[usize::from(input.key) % PKCS8.len()];
+    let (ours, theirs, public, independent_key) = &KEYS[usize::from(key) % PKCS8.len()];
     let ours = &ours[index];
 
     let message = &input.message[..input

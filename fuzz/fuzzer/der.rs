@@ -65,10 +65,12 @@ pub fn spki_parameters(input: &[u8]) -> bool {
         .is_some_and(|(_, _, parameters)| !matches!(parameters, [] | [0x05, 0x00]))
 }
 
-/// As [`spki_parameters`], of an RSA key alone, which may also name OAEP: an
-/// `rsaEncryption` or `id-RSAES-OAEP` one.
+/// As [`spki_parameters`], of an RSA key alone, by any of its names: an
+/// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` one.
 pub fn rsa_spki_parameters(input: &[u8]) -> bool {
-    spki_parameters(input) && matches!(pkcs1_spki(input), Some(0x01 | 0x07))
+    const ID_EA_RSA: &[u8] = &[0x55, 0x08, 0x01, 0x01];
+    spki_parameters(input)
+        && (matches!(pkcs1_spki(input), Some(0x01 | 0x07)) || spki_oid(input) == Some(ID_EA_RSA))
 }
 
 /// Whether `input` is a `SubjectPublicKeyInfo` that restricts its RSA key to
@@ -81,11 +83,16 @@ pub fn pss_spki(input: &[u8]) -> bool {
 /// `SubjectPublicKeyInfo`'s algorithm.
 fn pkcs1_spki(input: &[u8]) -> Option<u8> {
     const PKCS1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01];
-    let (0x06, oid, _) = element(sequence(sequence(input)?)?)? else {
-        return None;
-    };
-    match oid.strip_prefix(PKCS1)? {
+    match spki_oid(input)?.strip_prefix(PKCS1)? {
         &[arc] => Some(arc),
+        _ => None,
+    }
+}
+
+/// The object identifier of a `SubjectPublicKeyInfo`'s algorithm.
+fn spki_oid(input: &[u8]) -> Option<&[u8]> {
+    match element(sequence(sequence(input)?)?)? {
+        (0x06, oid, _) => Some(oid),
         _ => None,
     }
 }

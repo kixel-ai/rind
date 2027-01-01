@@ -224,7 +224,12 @@ fn public_key(
             };
             let (ours, theirs) = (components(ours), components(THEIRS));
             if ours != theirs {
-                assert!(ours.is_none() && refused_rsa(&public));
+                // rind reads only the sizes it loads, 1017 to 8192 bits.
+                let sized = theirs.as_ref().is_none_or(|(n, _)| {
+                    let zeros = n.first().map_or(0, |b| b.leading_zeros() as usize);
+                    (1017..=8192).contains(&(n.len() * 8 - zeros))
+                });
+                assert!(ours.is_none() && (refused_rsa(&public) || !sized));
             }
             DecodingKey::from_rsa_der(&public)
         }

@@ -197,6 +197,8 @@ loaders!(load_theirs, theirs);
 /// Checks that every loader takes some fixture, or a mutation would only ever
 /// see it refuse. aws-lc-rs loads no X25519 private key from DER.
 fn loaders_load() {
+    use theirs::signature::KeyPair;
+
     const X25519_PRIVATE: u8 = 17;
     for loader in (0..LOADERS).filter(|&loader| loader != X25519_PRIVATE) {
         let loads = |key: &Vec<u8>| load_ours(loader, key).is_ok();
@@ -214,6 +216,20 @@ fn loaders_load() {
             load_ours(loader, &tiny),
             load_theirs(loader, &tiny),
         );
+    }
+    // X.509's `id-ea-rsa` with the key size it asks for, which aws-lc ignores
+    // and rind refuses by design.
+    let pair = theirs::rsa::KeyPair::from_pkcs8(include_bytes!(
+        "../../rind/src/high/rsa/rsa2048.pkcs8.der"
+    ));
+    let bits = [&[0], pair.unwrap().public_key().as_ref()].concat();
+    let algorithm = [0x30, 10, 6, 4, 0x55, 8, 1, 1, 2, 2, 8, 0];
+    let sized = [&algorithm[..], &der::encode(0x03, &bits)].concat();
+    let sized = der::encode(0x30, &sized);
+    for loader in [3, 4, RSA_PUBLIC] {
+        let theirs = load_theirs(loader, &sized);
+        assert!(theirs.is_ok());
+        check(loader, &sized, load_ours(loader, &sized), theirs);
     }
 }
 
@@ -313,11 +329,7 @@ fn check_scalar(curve: u8, scalar: &[u8], edit: &edit::Edit) {
                 .map_err(|e| e.description_())
         }};
     }
-    let (ours, theirs) = (load!(ours), load!(theirs));
-    // rind takes a scalar only at the curve's width.
-    if scalar.len() == len || ours.is_ok() {
-        assert_eq!(ours, theirs);
-    }
+    assert_eq!(load!(ours), load!(theirs));
 }
 
 /// A signature by the test key, under a `SubjectPublicKeyInfo` that names
