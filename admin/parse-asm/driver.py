@@ -2,9 +2,7 @@ import contextlib
 import copy
 import os
 import re
-import string
 import subprocess
-from functools import reduce
 from io import StringIO
 
 from parse import Type, is_comment, register_from_token, tokenise
