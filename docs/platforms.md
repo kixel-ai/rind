@@ -34,10 +34,13 @@ simulator are untested.
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
   [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
-  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
-  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
-  runs without DIT wherever the OS doesn't report it: Rust's detection finds
-  it only on Linux, Android, and Apple's platforms, not on Windows or the
+  Linux and Android run an `sb` speculation barrier after setting DIT when
+  `MIDR_EL1` identifies Apple (`0x61`) or cannot identify a non-Apple core
+  (`0x00` or no `HWCAP_CPUID`), with `dsb nsh; isb sy` where `sb` is unavailable.
+  Identified non-Apple cores skip the barrier. Apple's platforms use the same
+  barrier policy based on the target vendor. It runs without DIT wherever the
+  OS doesn't report it. Rust's detection finds it only on Linux, Android, and
+  Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
   runners does.
 - `x86_64` runs on every x86_64 CPU. It needs a target that enables SSE2,

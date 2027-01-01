@@ -1,6 +1,6 @@
 name: ctgrind
 
-# nightly.yml and weekly.yml call it: see CONTRIBUTING.md, "Scheduled
+# nightly.yml and weekly.yml call it: see docs/ci.md, "Scheduled
 # workflows". Nightly runs valgrind and BINSEC on what native Linux x86_64 and
 # aarch64 ship; weekly runs the rest, such as the denied CPU tiers, the
 # emulated targets, and the other build profiles.

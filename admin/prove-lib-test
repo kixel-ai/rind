@@ -347,7 +347,7 @@ class LeanSchedulingTests(unittest.TestCase):
                 self.assertEqual(each.call_args.args[0], want)
 
     def test_workers_fit_the_memory_a_run_may_use(self):
-        """Four of each under `sh/memory-cap.sh`'s throttle, less the eighth that
+        """Four of each, and eight slean threads, under `sh/memory-cap.sh`'s throttle, less the eighth that
         `memory-budget --live` reserves and a GiB in use, and one on a hosted runner."""
         script = 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; numfmt --from=iec --to-unit=Gi "$mem_high"'
         high = int(subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
@@ -358,17 +358,21 @@ class LeanSchedulingTests(unittest.TestCase):
                 lean.lake.lean_cache.lake(["build"], {})
                 return int(lake.call_args.kwargs["env"]["LEAN_NUM_THREADS"])
 
+        def slean_threads(gib):
+            with patch.object(lean.lake.lean_cache.subprocess, "check_output", side_effect=lambda args: gib << 30 if "--live" in args else 64):
+                return lean.lake.lean_cache.fitting({}, *lean.lake.lean_cache.SLEAN_THREADS)
+
         def check_slots(gib):
             with patch.object(host, "each") as each, patch.object(lean.lake.lean_cache, "libraries", return_value=[]):
                 lean.Lean(cli.parse(["lean"])).post_build_checks()
                 return each.call_args.args[0]
 
-        for gib, builds, replays in [(high * 7 // 8 - 1, 4, 4), (13, 2, 1), (4, 1, 1), (0, 1, 1), (512, 4, 4)]:
+        for gib, builds, sleans, replays in [(high * 7 // 8 - 1, 4, 8, 4), (13, 2, 4, 1), (4, 1, 1, 1), (0, 1, 1, 1), (512, 4, 8, 4)]:
             with self.subTest(gib), patch.dict(os.environ), patch.object(host, "cpus", return_value=64), \
                     patch.object(host, "memory_gib", return_value=gib):
                 for name in ("LEAN_NUM_THREADS", "RIND_PROVE_BUILD_THREADS", "RIND_PROVE_MAX_MEMORY_GIB"):
                     os.environ.pop(name, None)
-                self.assertEqual((lake_threads(gib), check_slots(gib), replay.workers()), (builds, builds, replays))
+                self.assertEqual((lake_threads(gib), check_slots(gib), slean_threads(gib), replay.workers()), (builds, builds, sleans, replays))
 
     def test_the_replay_warns_only_below_what_one_worker_takes(self):
         for gib, warned in [(replay.ONE_WORKER - 1, True), (replay.ONE_WORKER, False)]:

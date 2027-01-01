@@ -66,10 +66,11 @@ Outside the model:
 - Speculative execution beyond what the constant-time rule gives: only
   secret-independent control flow and addresses stand against it. The one
   speculation barrier rind adds follows setting DIT, so no instruction after
-  it runs speculatively without DIT. Only Apple asks for one, so only its
-  cores run it: `sb`, under Linux and Android too, where `MIDR_EL1` names
-  them, and `dsb nsh; isb sy` on Apple's platforms without `sb`. rind sets
-  DIT on other aarch64 cores too, where Arm asks for no barrier.
+  it runs speculatively without DIT. Apple asks for one, so Apple cores run
+  it as `sb`, under Linux and Android too. Linux and Android fail closed when
+  `MIDR_EL1` cannot identify a non-Apple core (`0x00` or no `HWCAP_CPUID`),
+  using `dsb nsh; isb sy` where `sb` is unavailable. Identified non-Apple
+  aarch64 cores skip the barrier, while rind still sets DIT where Arm asks.
 - A compromised toolchain, build machine, or dependency. `cargo deny`
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
