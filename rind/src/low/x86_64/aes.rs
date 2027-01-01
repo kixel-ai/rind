@@ -6,7 +6,6 @@
 // - https://iacr.org/archive/fse2009/56650054/56650054.pdf (or)
 // - https://www.intel.com/content/dam/doc/white-paper/advanced-encryption-standard-new-instructions-set-paper.pdf
 
-use core::arch::x86_64::*;
 use core::mem::size_of;
 
 use super::aes_nohw::NohwKey;
@@ -259,71 +258,6 @@ impl HwKey {
             Self::Aes256(a256) => (a256 as *const AesKey256).cast(),
         }
     }
-
-    #[target_feature(enable = "avx512f")]
-    pub(crate) fn round_keys_512(&self) -> RoundKeys512 {
-        match self {
-            Self::Aes128(AesKey128 {
-                round_keys: [a, b, c, d, e, f, g, h, i, j, k],
-                ..
-            }) => RoundKeys512::Aes128([
-                broadcast_block(a),
-                broadcast_block(b),
-                broadcast_block(c),
-                broadcast_block(d),
-                broadcast_block(e),
-                broadcast_block(f),
-                broadcast_block(g),
-                broadcast_block(h),
-                broadcast_block(i),
-                broadcast_block(j),
-                broadcast_block(k),
-            ]),
-            Self::Aes192(a192) => {
-                let mut rks = [_mm512_setzero_si512(); 13];
-                for (out, rk) in rks.iter_mut().zip(&a192.round_keys) {
-                    *out = broadcast_block(rk);
-                }
-                RoundKeys512::Aes192(rks)
-            }
-            Self::Aes256(AesKey256 {
-                round_keys: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o],
-                ..
-            }) => RoundKeys512::Aes256([
-                broadcast_block(a),
-                broadcast_block(b),
-                broadcast_block(c),
-                broadcast_block(d),
-                broadcast_block(e),
-                broadcast_block(f),
-                broadcast_block(g),
-                broadcast_block(h),
-                broadcast_block(i),
-                broadcast_block(j),
-                broadcast_block(k),
-                broadcast_block(l),
-                broadcast_block(m),
-                broadcast_block(n),
-                broadcast_block(o),
-            ]),
-        }
-    }
-}
-
-pub(crate) enum RoundKeys512 {
-    Aes128([__m512i; 11]),
-    Aes192([__m512i; 13]),
-    Aes256([__m512i; 15]),
-}
-
-impl RoundKeys512 {
-    pub(crate) fn split(&self) -> (__m512i, &[__m512i], __m512i) {
-        match self {
-            Self::Aes128(rks) => (rks[0], &rks[1..10], rks[10]),
-            Self::Aes192(rks) => (rks[0], &rks[1..12], rks[12]),
-            Self::Aes256(rks) => (rks[0], &rks[1..14], rks[14]),
-        }
-    }
 }
 
 /// Copies the round keys at the indices listed, each by its own 16-byte move.
@@ -437,13 +371,6 @@ impl AesKey192 {
             rounds: 11,
         }
     }
-}
-
-#[target_feature(enable = "avx512f")]
-fn broadcast_block(block: &[u8; 16]) -> __m512i {
-    // SAFETY: the caller's feature token enables AVX-512 and `block` is a
-    // complete round key.
-    unsafe { _mm512_broadcast_i32x4(_mm_loadu_si128(block.as_ptr().cast())) }
 }
 
 /// An AES-256 key for AES-NI, which only a `HaveAesHardware` token builds.
@@ -1808,26 +1735,6 @@ fn aes256_decrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 
             options(nostack),
         );
     }
-}
-
-/// Read one round key without requiring an aligned reference.
-#[inline]
-pub(super) fn load_stored(block: &[u8; 16]) -> __m128i {
-    // SAFETY: SSE2 is baseline and the array contains all 16 readable bytes.
-    unsafe { _mm_loadu_si128(block.as_ptr().cast()) }
-}
-
-/// `v`'s bytes, the lowest first, as `_mm_storeu_si128` stores them.
-#[inline]
-pub(super) fn store(v: __m128i) -> [u8; 16] {
-    // SAFETY: every x86_64 CPU has SSE2
-    let (lo, hi) = unsafe {
-        (
-            _mm_cvtsi128_si64(v) as u64,
-            _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64,
-        )
-    };
-    (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]

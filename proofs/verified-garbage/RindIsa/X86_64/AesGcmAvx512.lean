@@ -881,4 +881,94 @@ def decUpdate : Prog isa :=
            .block reduction]),
       .block store]]
 
+namespace HashUpdate
+
+/-- rind's entry, which loads what BoringSSL's fold of 256 bytes reads. -/
+def hashEntry : List Instr :=
+  [.rip (.vbroadcasti32x4 .xmm8) bswapMaskName bswapMask,
+   .rip (.vbroadcasti32x4H .xmm31) gfpolyName gfpoly,
+   .vg (.vmovdquLoad .l128 .xmm10 (m .rdi 0)),
+   v (.vbin .vpshufb .l128 .xmm10 .xmm10 .xmm8),
+   .vmovdqu8Load (.hi .xmm27) (m .rsi 0),
+   .vmovdqu8Load (.hi .xmm28) (m .rsi 64),
+   .vmovdqu8Load (.hi .xmm29) (m .rsi 128),
+   .vmovdqu8Load (.hi .xmm30) (m .rsi 192)]
+
+/-- rind's load of the next 256 bytes. -/
+def hashLoad : List Instr :=
+  [.vmovdqu8Load (.lo .xmm4) (m .rdx 0),
+   .vmovdqu8Load (.lo .xmm5) (m .rdx 64),
+   .vmovdqu8Load (.lo .xmm6) (m .rdx 128),
+   .vmovdqu8Load (.lo .xmm7) (m .rdx 192)]
+
+/-- BoringSSL's `ghash_last_ciphertext_4x`. -/
+def ghashLastCiphertext4x : List Instr :=
+  [.zv (.bin .vpshufb (.lo .xmm4) (.lo .xmm4) (.lo .xmm8)),
+   .zv (.bin .vpxord (.lo .xmm4) (.lo .xmm4) (.lo .xmm10)),
+   .zv (.bin .vpshufb (.lo .xmm5) (.lo .xmm5) (.lo .xmm8)),
+   .zv (.bin .vpshufb (.lo .xmm6) (.lo .xmm6) (.lo .xmm8)),
+   .zv (.bin .vpshufb (.lo .xmm7) (.lo .xmm7) (.lo .xmm8)),
+   .zv (.vpclmulqdq (.lo .xmm10) (.lo .xmm4) (.hi .xmm27) 0),
+   .zv (.vpclmulqdq (.hi .xmm24) (.lo .xmm5) (.hi .xmm28) 0),
+   .zv (.vpclmulqdq (.hi .xmm25) (.lo .xmm6) (.hi .xmm29) 0),
+   .zv (.bin .vpxord (.lo .xmm10) (.lo .xmm10) (.hi .xmm24)),
+   .zv (.vpclmulqdq (.hi .xmm26) (.lo .xmm7) (.hi .xmm30) 0),
+   .zv (.vpternlogd (.lo .xmm10) (.hi .xmm25) (.hi .xmm26) 150),
+   .zv (.vpclmulqdq (.hi .xmm24) (.lo .xmm4) (.hi .xmm27) 1),
+   .zv (.vpclmulqdq (.hi .xmm25) (.lo .xmm5) (.hi .xmm28) 1),
+   .zv (.vpclmulqdq (.hi .xmm26) (.lo .xmm6) (.hi .xmm29) 1),
+   .zv (.vpternlogd (.hi .xmm24) (.hi .xmm25) (.hi .xmm26) 150),
+   .zv (.vpclmulqdq (.hi .xmm25) (.lo .xmm7) (.hi .xmm30) 1),
+   .zv (.vpclmulqdq (.hi .xmm26) (.lo .xmm4) (.hi .xmm27) 16),
+   .zv (.vpternlogd (.hi .xmm24) (.hi .xmm25) (.hi .xmm26) 150),
+   .zv (.vpclmulqdq (.hi .xmm25) (.lo .xmm5) (.hi .xmm28) 16),
+   .zv (.vpclmulqdq (.hi .xmm26) (.lo .xmm6) (.hi .xmm29) 16),
+   .zv (.vpternlogd (.hi .xmm24) (.hi .xmm25) (.hi .xmm26) 150),
+   .zv (.vpclmulqdq (.hi .xmm26) (.hi .xmm31) (.lo .xmm10) 1),
+   .zv (.vpclmulqdq (.hi .xmm25) (.lo .xmm7) (.hi .xmm30) 16),
+   .zv (.bin .vpxord (.hi .xmm24) (.hi .xmm24) (.hi .xmm25)),
+   .zv (.vpshufd (.lo .xmm10) (.lo .xmm10) 78),
+   .zv (.vpclmulqdq (.lo .xmm4) (.lo .xmm4) (.hi .xmm27) 17),
+   .zv (.vpclmulqdq (.lo .xmm5) (.lo .xmm5) (.hi .xmm28) 17),
+   .zv (.vpclmulqdq (.lo .xmm6) (.lo .xmm6) (.hi .xmm29) 17),
+   .zv (.vpternlogd (.hi .xmm24) (.lo .xmm10) (.hi .xmm26) 150),
+   .zv (.vpclmulqdq (.lo .xmm7) (.lo .xmm7) (.hi .xmm30) 17),
+   .zv (.vpternlogd (.lo .xmm4) (.lo .xmm5) (.lo .xmm6) 150),
+   .zv (.vpclmulqdq (.hi .xmm25) (.hi .xmm31) (.hi .xmm24) 1),
+   .zv (.bin .vpxord (.lo .xmm10) (.lo .xmm4) (.lo .xmm7)),
+   .zv (.vpshufd (.hi .xmm24) (.hi .xmm24) 78),
+   .zv (.vpternlogd (.lo .xmm10) (.hi .xmm24) (.hi .xmm25) 150),
+   .vg (.zop (.vextracti32x4 .xmm4 .xmm10 1)),
+   .vg (.zop (.vextracti32x4 .xmm5 .xmm10 2)),
+   .vg (.zop (.vextracti32x4 .xmm6 .xmm10 3)),
+   .vpxordX .xmm10 .xmm10 .xmm4,
+   v (.vpternlogd .l128 .xmm10 .xmm6 .xmm5 150)]
+
+/-- rind's step to the next 256 bytes. -/
+def hashNext : List Instr :=
+  [.vg (.alu .add .rdx (.imm 256)),
+   .vg (.alu .sub .rcx (.imm 256))]
+
+/-- rind's store of the accumulator. -/
+def hashStore : List Instr :=
+  [v (.vbin .vpshufb .l128 .xmm10 .xmm10 .xmm8),
+   .vg (.vmovdquStore .l128 (m .rdi 0) .xmm10),
+   v .vzeroupper]
+
+end HashUpdate
+
+/-- rind's copy of the GHASH in BoringSSL's `aes_gcm_enc_update_vaes_avx512`, but for its `ret`. -/
+def hashUpdate : Prog isa :=
+  open HashUpdate in
+  seqs
+    [.block hashEntry,
+    .loop
+      (seqs
+         [.block [.align 16],
+         .block hashLoad,
+         .block ghashLastCiphertext4x,
+         .block hashNext])
+      (.vg .ne),
+    .block hashStore]
+
 end Rind.X86_64.AesGcmAvx512

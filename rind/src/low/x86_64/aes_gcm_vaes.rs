@@ -79,12 +79,6 @@ impl VaesKernel {
         Self { htable, width }
     }
 
-    /// The 512-bit kernel's table, H^16 down to H^1, which only
-    /// `GhashTableAvx512`, the one holder of a 512-bit kernel, reads.
-    pub(crate) fn powers(&self) -> &[[u8; 16]; 16] {
-        &self.htable.0
-    }
-
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
     /// kernel's first eight blocks, and the 512-bit kernel's last eight.
     pub(crate) fn low_powers(&self) -> Clmul<'_> {
@@ -218,6 +212,29 @@ unsafe fn update_dec_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, ht
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
             inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+/// Folds `groups` of 16 blocks into the state `xi`, in GCM's byte order.
+///
+/// # Safety
+///
+/// `kernel` must be a 512-bit one, which only a token for its CPU features
+/// makes, and `groups` must be nonempty: the routine loads a group before it
+/// tests the count.
+#[inline(always)]
+pub(super) unsafe fn hash_avx512(
+    xi: &mut [u8; 16],
+    kernel: &VaesKernel,
+    groups: &[[[u8; 16]; 16]],
+) {
+    let blocks = groups.as_flattened().as_flattened();
+    // SAFETY: The caller guarantees the routine's CPU features and a nonzero
+    // multiple of 256 bytes, which the routine only reads.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" gcm_hash_update_avx512(
+            xi, &kernel.htable, blocks.as_ptr(), blocks.len(),
         ))
     }
 }
@@ -363,4 +380,14 @@ kernel! {
     ctr_pattern = AVX512_CTR_PATTERN,
     gfpoly = AVX512_GFPOLY,
     inc_4blocks = AVX512_INC_4BLOCKS,
+}
+kernel! {
+    fn gcm_hash_update_avx512(
+        xi: *mut [u8; 16],
+        htable: *const Htable,
+        blocks: *const u8,
+        len: usize,
+    ) in "aes_gcm_vaes";
+    bswap_mask = AVX512_BSWAP_MASK,
+    gfpoly = AVX512_GFPOLY,
 }

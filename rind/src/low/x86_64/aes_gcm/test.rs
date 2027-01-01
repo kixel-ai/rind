@@ -7,7 +7,7 @@ use crate::low::x86_64::adx_mux::tests::Rng;
 use crate::low::x86_64::aes_gcm_vaes::VaesKernel;
 use crate::low::x86_64::aes_nohw::NohwKey;
 use crate::low::x86_64::cpu::{
-    HaveAesHardware, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
+    HaveAesHardware, HaveAvx512ForAesGcm, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
 };
 use crate::low::x86_64::ct_sde;
 use crate::low::x86_64::ghash::ClmulTable;
@@ -45,15 +45,15 @@ fn vaes_avx2(h: [u8; 16]) -> Option<GhashTable> {
 // checked against it here, under a key `admin/ctgrind` keeps secret: the
 // by-8 PCLMULQDQ kernel, which a CPU with AVX and MOVBE runs only for short
 // messages, Vale's AES-GCM, vpaes with SSSE3 GHASH, SSE2 AES with integer
-// GHASH, and on an AVX-512 CPU, VAES-AVX2, the by-16 path, and rind's copies
-// of BoringSSL's 512-bit kernels from both lengths they start at.
+// GHASH, and on an AVX-512 CPU, VAES-AVX2 and rind's copies of BoringSSL's
+// 512-bit kernels.
 // Each key size, and AAD and message lengths around the block, six-,
 // eight-, and sixteen-block boundaries, the minimums of Vale's six-block
 // loop, and where the AVX and VAES-AVX2 tiers hand over between Vale and
 // by-8, both ways, with a tag wrong in either half, and one long enough to
 // carry out of the counter's low byte. From 256 bytes, each count of the 1
 // to 7 blocks the VAES-AVX2 kernels' tail takes after their 128-byte loop,
-// or none, and from 2 KB, each count of the 0 to 3 whole vectors the
+// or none, and each count of the 0 to 3 whole vectors the
 // AVX-512 kernels' tail takes after their 256-byte loop, with a partial
 // vector and without.
 fn paths_match(key_len: usize) {
@@ -90,22 +90,18 @@ fn paths_match(key_len: usize) {
             if let Some(table) = vaes_avx2(h) {
                 slow.push((AesKey::new(&key), table));
             }
-            for zen5 in [false, true] {
-                let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
-                table.zen5 = zen5;
-                slow.push((AesKey::new(&key), GhashTable::Avx512(table)));
-            }
+            let table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
+            slow.push((AesKey::new(&key), GhashTable::Avx512(table)));
         }
     }
 
     // Around where the AVX and VAES-AVX2 tiers hand over between
     // Vale's AES-GCM and their own paths, and the AVX-512 tier
-    // between by-8, by-16, and rind's copies of BoringSSL's 512-bit kernels.
+    // between by-8 and rind's copies of BoringSSL's 512-bit kernels.
     let crossovers = [
         AVX_VALE_SEAL_FROM,
         VAES_AVX2_MINIMUM_CIPHER_LEN,
-        AVX512_MINIMUM_CIPHER_LEN,
-        AVX512_KERNEL_MINIMUM_CIPHER_LEN,
+        VAES_AVX512_MINIMUM_CIPHER_LEN,
     ]
     .into_iter()
     .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
@@ -259,12 +255,11 @@ fn counter_wraps() {
     }
 }
 
-// The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
-// kernels, both ways, with a secret key,
-// nonce, AAD, and message, for `admin/ct-sde`. After short records
-// with short and long AAD, each long message takes its
-// path's 16-block loop and a masked tail of 12 blocks and 8 bytes, and the
-// AAD the 512-bit GHASH and then a partial block.
+// The AVX-512 key setup and rind's copies of BoringSSL's 512-bit kernels, both
+// ways, with a secret key, nonce, AAD, and message, for `admin/ct-sde`. After
+// short records with short and long AAD, the long message takes the kernels'
+// 256-byte loop and a masked tail of 12 blocks and 8 bytes, and the AAD the
+// 512-bit GHASH and then a partial block.
 #[test]
 #[ignore = "admin/ct-sde runs it under Intel SDE"]
 fn ct_sde_aes128_gcm() {
@@ -285,27 +280,11 @@ fn ct_sde_aes256_gcm() {
 
 fn trace_avx512(key_len: usize) {
     let mut rng = Rng(ct_sde::seed());
-    let (key, mut table) = traced_key(&mut rng, key_len);
-    let GhashTable::Avx512(avx512) = &mut table else {
-        panic!("AVX-512 VAES");
-    };
-    // Trace by-16 and the long VAES path before switching to Zen 5's
-    // earlier VAES crossover, independently of the emulated CPU.
-    avx512.zen5 = false;
+    let (key, table) = traced_key(&mut rng, key_len);
+    assert!(matches!(table, GhashTable::Avx512(_)), "AVX-512 VAES");
     trace_short(&mut rng, &key, &table);
-    traced_seal_open(&mut rng, &key, &table, AVX512_MINIMUM_CIPHER_LEN + 200, 300);
-    traced_seal_open(
-        &mut rng,
-        &key,
-        &table,
-        AVX512_KERNEL_MINIMUM_CIPHER_LEN + 200,
-        300,
-    );
-    let GhashTable::Avx512(avx512) = &mut table else {
-        panic!("AVX-512 VAES");
-    };
-    avx512.zen5 = true;
-    traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
+    let len = VAES_AVX512_MINIMUM_CIPHER_LEN + 200;
+    traced_seal_open(&mut rng, &key, &table, len, 300);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
