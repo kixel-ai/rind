@@ -2,6 +2,10 @@
 # Write only a `[[change]]` by hand, which says why a claim is not what it was on main.
 version = 2
 
+[[change]]
+theorems = ["rind.{t}.aes.mid.gcm_sealer.crypt_blocks_spec", "rind.{t}.aes.mid.gcm_sealer.finish_spec", "rind.{t}.aes.mid.gcm_sealer.hash_part_spec", "rind.{t}.aes.mid.gcm_sealer.hash_parts_spec", "rind.{t}.aes.mid.gcm_sealer.open_parts_spec", "rind.{t}.aes.mid.gcm_sealer.seal_parts_spec", "rind.{t}.aes.mid.gcm_sealer.update_spec"]
+reason = "The sealer now calls the key's `seal_blocks`, which encrypts and hashes whole blocks in one pass or declines, so `gcm.Correct` and `gcm.Whole` also say what it does. `open_parts`, `seal_parts`, `hash_part` and `hash_parts` never call it: they take any `fused` that meets that condition. One that always declines does, so they cover every case they did. `crypt_blocks`, `update` and `finish` now assume it of `seal_blocks`. Each backend's `sealer_methods` in `GcmBackend.lean` proves that for every key `sealer_new_spec` says `AesGcm::new` returns, given `RunsAesGcm`, which the one-shot seal assumes too. `crypt_blocks` also assumes at most `gcm.limit` bytes, 2^36 - 32. Its one caller, `update`, refuses a message past that first, and `update`'s theorem proves the bound."
+
 [[site]]
 file = "rind/src/aead.rs"
 item = "fn append_tag_room"
@@ -13026,7 +13030,7 @@ function = "rind.{t}.aes.mid.gcm_sealer.crypt_blocks"
 kind = "spec"
 fixed = ["d.nonce"]
 premises = true
-statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash → ∀ (counter : U32) (xi : rind.gcm.Block) (blocks : Slice U8) (b : rind.gcm.Bytes) {c : rind.gcm.Bytes}, rind.gcm.Boundary d { counter := ↑counter, xi := xi, block := b } c → blocks.length % 16 = 0 → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks)"
+statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash (g.seal_blocks d.nonce) → ∀ (counter : U32) (xi : rind.gcm.Block) (blocks : Slice U8) (b : rind.gcm.Bytes) {c : rind.gcm.Bytes}, rind.gcm.Boundary d { counter := ↑counter, xi := xi, block := b } c → blocks.length % 16 = 0 → blocks.length ≤ rind.gcm.limit → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.hash_part_spec"
@@ -13037,7 +13041,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.hash_part"
 kind = "spec"
 premises = true
-statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm) {ctr : U32 → Slice U8 → Result (Slice U8)}, rind.gcm.Correct d cap ctr g.ghash → ∀ {b : rind.gcm.Bytes} (xi block : rind.gcm.Block) (used : Usize) (part : Slice U8), part.length < cap → rind.gcm.Hashing d b xi ↑block ↑used → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.hash_part g xi block used part)"
+statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm) {ctr : U32 → Slice U8 → Result (Slice U8)} {fused : U32 → rind.gcm.Block → Slice U8 → Result (Bool × rind.gcm.Block × Slice U8)}, rind.gcm.Correct d cap ctr g.ghash fused → ∀ {b : rind.gcm.Bytes} (xi block : rind.gcm.Block) (used : Usize) (part : Slice U8), part.length < cap → rind.gcm.Hashing d b xi ↑block ↑used → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.hash_part g xi block used part)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.hash_parts_spec"
@@ -13048,7 +13052,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.hash_parts"
 kind = "spec"
 premises = true
-statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm) {ctr : U32 → Slice U8 → Result (Slice U8)}, rind.gcm.Correct d cap ctr g.ghash → ∀ (parts : Slice (Slice U8)) (k : ℕ) {b : rind.gcm.Bytes} (xi block : rind.gcm.Block) (used i n : Usize), ↑n = k → ↑i + ↑n ≤ (↑parts).length → (rind.joinedRange parts ↑i ↑n).length < cap → rind.gcm.Hashing d b xi ↑block ↑used → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.hash_parts g xi block used parts i n)"
+statement = "∀ {cap : ℕ} {d : rind.gcm.Spec} (g : rind.{t}.aes.mid.aes_gcm.AesGcm) {ctr : U32 → Slice U8 → Result (Slice U8)} {fused : U32 → rind.gcm.Block → Slice U8 → Result (Bool × rind.gcm.Block × Slice U8)}, rind.gcm.Correct d cap ctr g.ghash fused → ∀ (parts : Slice (Slice U8)) (k : ℕ) {b : rind.gcm.Bytes} (xi block : rind.gcm.Block) (used i n : Usize), ↑n = k → ↑i + ↑n ≤ (↑parts).length → (rind.joinedRange parts ↑i ↑n).length < cap → rind.gcm.Hashing d b xi ↑block ↑used → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.hash_parts g xi block used parts i n)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.open_parts_spec"
@@ -13059,7 +13063,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.open_parts"
 kind = "spec"
 premises = true
-statement = "∀ {alg : rind.vale.Algorithm} {key : List (BitVec 8)} {cap : ℕ} {g : rind.{t}.aes.mid.aes_gcm.AesGcm}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → rind.{t}.low.entry.Entry.assert_held = Result.ok () → rind.gcm.Whole alg key cap g.ctr g.ctr_from_secret g.ghash → ∀ (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag : Slice U8), tag.length ≤ 16 → (iv.length < 2 ^ 61 → iv.length < cap) → ((rind.joined aad).length < 2 ^ 61 → (rind.joined aad).length < cap) → (inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.open_parts g iv aad inout tag)"
+statement = "∀ {alg : rind.vale.Algorithm} {key : List (BitVec 8)} {cap : ℕ} {g : rind.{t}.aes.mid.aes_gcm.AesGcm}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → rind.{t}.low.entry.Entry.assert_held = Result.ok () → ∀ {fused : Array U8 12#usize → U32 → rind.gcm.Block → Slice U8 → Result (Bool × rind.gcm.Block × Slice U8)}, rind.gcm.Whole alg key cap g.ctr g.ctr_from_secret g.ghash fused → ∀ (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag : Slice U8), tag.length ≤ 16 → (iv.length < 2 ^ 61 → iv.length < cap) → ((rind.joined aad).length < 2 ^ 61 → (rind.joined aad).length < cap) → (inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.open_parts g iv aad inout tag)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.padded_spec"
@@ -13081,7 +13085,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.seal_parts"
 kind = "spec"
 premises = true
-statement = "∀ {alg : rind.vale.Algorithm} {key : List (BitVec 8)} {cap : ℕ} {g : rind.{t}.aes.mid.aes_gcm.AesGcm}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → rind.gcm.Whole alg key cap g.ctr g.ctr_from_secret g.ghash → ∀ (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag_out : Slice U8), tag_out.length ≤ 16 → (iv.length < 2 ^ 61 → iv.length < cap) → ((rind.joined aad).length < 2 ^ 61 → (rind.joined aad).length < cap) → (inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.seal_parts g iv aad inout tag_out)"
+statement = "∀ {alg : rind.vale.Algorithm} {key : List (BitVec 8)} {cap : ℕ} {g : rind.{t}.aes.mid.aes_gcm.AesGcm}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → ∀ {fused : Array U8 12#usize → U32 → rind.gcm.Block → Slice U8 → Result (Bool × rind.gcm.Block × Slice U8)}, rind.gcm.Whole alg key cap g.ctr g.ctr_from_secret g.ghash fused → ∀ (iv : Slice U8) (aad : Slice (Slice U8)) (inout tag_out : Slice U8), tag_out.length ≤ 16 → (iv.length < 2 ^ 61 → iv.length < cap) → ((rind.joined aad).length < 2 ^ 61 → (rind.joined aad).length < cap) → (inout.length ≤ 2 ^ 36 - 32 → inout.length < cap) → rind.PanicFree (rind.{t}.aes.mid.gcm_sealer.seal_parts g iv aad inout tag_out)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.xor_saved_block_spec"
@@ -13103,7 +13107,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.State.finish"
 kind = "spec"
 premises = true
-statement = "∀ {cap : ℕ} {d : rind.gcm.Spec}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → ∀ (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash → ∀ {st : rind.{t}.aes.mid.gcm_sealer.State} {c : rind.gcm.Bytes}, rind.{t}.aes.mid.gcm_sealer.Sealing d st c → rind.PanicFree (st.finish g)"
+statement = "∀ {cap : ℕ} {d : rind.gcm.Spec}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → ∀ (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash (g.seal_blocks d.nonce) → ∀ {st : rind.{t}.aes.mid.gcm_sealer.State} {c : rind.gcm.Bytes}, rind.{t}.aes.mid.gcm_sealer.Sealing d st c → rind.PanicFree (st.finish g)"
 
 [[theorem]]
 name = "rind.{t}.aes.mid.gcm_sealer.update_spec"
@@ -13114,7 +13118,7 @@ translation = "{t}.aes"
 function = "rind.{t}.aes.mid.gcm_sealer.State.update"
 kind = "spec"
 premises = true
-statement = "∀ {cap : ℕ} {d : rind.gcm.Spec}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → ∀ (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash → ∀ {st : rind.{t}.aes.mid.gcm_sealer.State} {c : rind.gcm.Bytes}, rind.{t}.aes.mid.gcm_sealer.Sealing d st c → ∀ (input : Slice U8), rind.PanicFree (st.update g input)"
+statement = "∀ {cap : ℕ} {d : rind.gcm.Spec}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → ∀ (g : rind.{t}.aes.mid.aes_gcm.AesGcm), rind.gcm.Correct d cap (g.ctr d.nonce) g.ghash (g.seal_blocks d.nonce) → ∀ {st : rind.{t}.aes.mid.gcm_sealer.State} {c : rind.gcm.Bytes}, rind.{t}.aes.mid.gcm_sealer.Sealing d st c → ∀ (input : Slice U8), rind.PanicFree (st.update g input)"
 
 [[theorem]]
 name = "rind.{t}.HalfSize.bits_spec"
