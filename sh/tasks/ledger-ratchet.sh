@@ -10,6 +10,7 @@ task() {
             fi
             run python3 admin/lean-modules --heartbeat-base "$ratchet_base"
             run python3 admin/ledger ratchet "$ratchet_base"
+            run python3 admin/panic-guard ratchet "$ratchet_base"
             ;;
         *)
             echo "error: $1 has no step for $2" >&2

@@ -468,7 +468,7 @@ paths = [
   "sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".github/actions/prove/", ".shellcheckrc", "Cargo.toml", "flake.nix",
   # What sh/test_fixture_git.py runs.
   "admin/audit-test", "admin/check-upstream-license-test",
-  "admin/git_env.py", "admin/upstream", "admin/lean-verdicts-test", "admin/ledger-test",
+  "admin/git_env.py", "admin/upstream", "admin/lean-verdicts-test", "admin/ledger-test", "admin/panic-guard-test",
 ]
 inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/shell.sh", "sh/test-guards.sh"]
 run = "sh/dispatch.sh task shell"
@@ -545,12 +545,27 @@ inputs = [
 ]
 run = "sh/dispatch.sh task ledger"
 
-# AWAITING_HUMAN_REVIEW against the diff's base, which it may only shrink from.
+# Each expect of a panic lint against proofs/panic-guard.toml, which names the
+# theorems behind it. `admin/prove lean` compares those with the compiled proofs.
+[tests.panic-guard]
+tier = "pr"
+paths = ["rind/src/", "proofs/panic-guard.toml", "admin/panic-guard"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/panic-guard.sh"]
+run = "sh/dispatch.sh task panic-guard"
+
+[tests.panic-guard-test]
+tier = "pr"
+paths = ["admin/panic-guard", "admin/panic-guard-test"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/panic-guard-test.sh", "admin/git_env.py", "admin/lean_copies.py", "admin/lean_source.py"]
+run = "sh/dispatch.sh task panic-guard-test"
+
+# AWAITING_HUMAN_REVIEW and proofs/panic-guard.toml against the diff's base: the
+# first may only shrink, and what the second says is proven must stay proven.
 [tests.ledger-ratchet]
 tier = "pr"
-paths = ["admin/lean_foundations.py", "admin/ledger", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
+paths = ["admin/lean_foundations.py", "admin/ledger", "admin/panic-guard", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
 cache = false
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean_copies.py", "admin/lean_source.py", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
 # The self-tests that read every Lean file, as `ledger` does, but run beside it.
