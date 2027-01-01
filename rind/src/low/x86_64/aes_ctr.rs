@@ -8,7 +8,7 @@ use super::curve25519_ifma::Scratch;
 use super::ghash;
 use super::vg::vg_aes_ctr_vaes::vg_aes_ctr_vaes;
 use super::vpaes_x86_64::VpaesKey;
-use crate::low::generic::ctr::{self, Ctr8, Ctr32};
+use crate::low::generic::ctr::{self, Ctr32};
 
 /// XORs AES-CTR keystream into `inout`.
 ///
@@ -73,20 +73,19 @@ impl Ctr32 for NohwKey {
     }
 }
 
-/// XORs AES-CTR keystream into `inout` as [`apply`] does, but on 128-bit
-/// vectors alone, eight blocks at a time. It costs less to set up than
-/// aws-lc's routine, which made a 128-byte seal a tenth slower on Zen 3.
-pub(super) fn apply_by8(key: &HwKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
-    ctr::by8(key, nonce, counter, inout)
-}
-
-impl Ctr8 for HwKey {
+impl HwKey {
+    /// XORs keystream into every block of `chunks` from the counter blocks
+    /// `nonce` followed by the big-endian `counter`, `counter + 1`, and so
+    /// on, wrapping within 32 bits.
+    ///
+    /// It costs less to set up than aws-lc's routine, which made a 128-byte
+    /// seal a tenth slower on Zen 3.
     #[expect(clippy::indexing_slicing, reason = "i < chunks.len()")]
     #[expect(
         clippy::needless_range_loop,
         reason = "by index, as the proofs' other loops are, for Aeneas"
     )]
-    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]) {
+    pub(super) fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]) {
         let mut counter = counter;
         for i in 0..chunks.len() {
             let block = counter_block(nonce, counter);
@@ -194,16 +193,16 @@ unsafe fn xor_ctr3(data: &mut [[u8; 16]; 3], counter: &[u8; 16], round_keys: &[[
             "sub rcx, 2",
             // xmm9 reverses the bytes of each half, and xmm10 adds one to the
             // counter while they are reversed.
-            "movabs r8, 0x0001020304050607",
-            "movq xmm9, r8",
-            "movabs r8, 0x08090a0b0c0d0e0f",
-            "movq xmm8, r8",
+            "movabs rax, 0x0001020304050607",
+            "movq xmm9, rax",
+            "movabs rax, 0x08090a0b0c0d0e0f",
+            "movq xmm8, rax",
             "punpcklqdq xmm9, xmm8",
-            "mov r8d, 1",
-            "movq xmm8, r8",
+            "mov eax, 1",
+            "movq xmm8, rax",
             "pxor xmm10, xmm10",
             "punpcklqdq xmm10, xmm8",
-            "movq xmm0, rax",
+            "movq xmm0, r8",
             "movq xmm8, rdx",
             "punpcklqdq xmm0, xmm8",
             "movdqa xmm8, xmm0",
@@ -242,9 +241,9 @@ unsafe fn xor_ctr3(data: &mut [[u8; 16]; 3], counter: &[u8; 16], round_keys: &[[
             in("rdi") data.as_mut_ptr(),
             inout("rsi") round_keys.as_ptr() => _,
             inout("rcx") round_keys.len() => _,
-            in("rax") counter as u64,
+            in("r8") counter as u64,
             in("rdx") (counter >> 64) as u64,
-            out("r8") _,
+            out("rax") _,
             out("xmm0") _,
             out("xmm1") _,
             out("xmm2") _,
@@ -287,16 +286,16 @@ unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[
             "sub rcx, 2",
             // xmm9 reverses the bytes of each half, and xmm10 adds one to the
             // counter while they are reversed.
-            "movabs r8, 0x0001020304050607",
-            "movq xmm9, r8",
-            "movabs r8, 0x08090a0b0c0d0e0f",
-            "movq xmm8, r8",
+            "movabs rax, 0x0001020304050607",
+            "movq xmm9, rax",
+            "movabs rax, 0x08090a0b0c0d0e0f",
+            "movq xmm8, rax",
             "punpcklqdq xmm9, xmm8",
-            "mov r8d, 1",
-            "movq xmm8, r8",
+            "mov eax, 1",
+            "movq xmm8, rax",
             "pxor xmm10, xmm10",
             "punpcklqdq xmm10, xmm8",
-            "movq xmm0, rax",
+            "movq xmm0, r8",
             "movq xmm8, rdx",
             "punpcklqdq xmm0, xmm8",
             "movdqa xmm8, xmm0",
@@ -353,9 +352,9 @@ unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[
             in("rdi") data.as_mut_ptr(),
             inout("rsi") round_keys.as_ptr() => _,
             inout("rcx") round_keys.len() => _,
-            in("rax") counter as u64,
+            in("r8") counter as u64,
             in("rdx") (counter >> 64) as u64,
-            out("r8") _,
+            out("rax") _,
             out("xmm0") _,
             out("xmm1") _,
             out("xmm2") _,
@@ -377,11 +376,6 @@ unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[
     }
 }
 
-/// A copy of [`xor_ctr8`] with a symbol, under which `admin/prove` finds the
-/// instructions it checks.
-#[used]
-static XOR_CTR8: unsafe fn(&mut [u8; 128], &[u8; 16], &[[u8; 16]]) = xor_ctr8;
-
 /// XORs AES-CTR keystream into eight blocks: the encryption of `counter`, then
 /// of `counter` with its last four bytes, a big-endian counter, incremented with
 /// 32-bit wrapping.
@@ -390,135 +384,131 @@ static XOR_CTR8: unsafe fn(&mut [u8; 128], &[u8; 16], &[[u8; 16]]) = xor_ctr8;
 ///
 /// The CPU must have AES-NI and SSSE3, and `round_keys` must be all of a key's,
 /// so 11, 13, or 15.
-// Inlined, since a call adds up to 20% to sealing 128 bytes on Intel's E cores.
 #[inline(always)]
 unsafe fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16], round_keys: &[[u8; 16]]) {
     let counter = u128::from_ne_bytes(*counter);
-    // SAFETY: the caller checked AES-NI and SSSE3. The block reads and writes the
-    // 128 bytes of `data`, and reads the `16 * round_keys.len()` bytes of
-    // `round_keys`, at least 11 blocks. It leaves some of xmm0 to xmm15
-    // alone, but its proof's calling rule allows it all sixteen.
+    // SAFETY: the caller checked AES-NI and SSSE3. The routine reads and writes
+    // the 128 bytes of `data`, and reads the `16 * round_keys.len()` bytes of
+    // `round_keys`, at least 11 blocks.
     unsafe {
-        core::arch::asm!(
-            // The rounds between the first and the last.
-            "sub rcx, 2",
-            // xmm9 reverses the bytes of each half, and xmm10 adds one to the
-            // counter while they are reversed.
-            "movabs r8, 0x0001020304050607",
-            "movq xmm9, r8",
-            "movabs r8, 0x08090a0b0c0d0e0f",
-            "movq xmm8, r8",
-            "punpcklqdq xmm9, xmm8",
-            "mov r8d, 1",
-            "movq xmm8, r8",
-            "pxor xmm10, xmm10",
-            "punpcklqdq xmm10, xmm8",
-            "movq xmm0, rax",
-            "movq xmm8, rdx",
-            "punpcklqdq xmm0, xmm8",
-            "movdqa xmm8, xmm0",
-            "pshufb xmm8, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm1, xmm8",
-            "pshufb xmm1, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm2, xmm8",
-            "pshufb xmm2, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm3, xmm8",
-            "pshufb xmm3, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm4, xmm8",
-            "pshufb xmm4, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm5, xmm8",
-            "pshufb xmm5, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm6, xmm8",
-            "pshufb xmm6, xmm9",
-            "paddd xmm8, xmm10",
-            "movdqa xmm7, xmm8",
-            "pshufb xmm7, xmm9",
-            "movdqu xmm8, [rsi]",
-            "pxor xmm0, xmm8",
-            "pxor xmm1, xmm8",
-            "pxor xmm2, xmm8",
-            "pxor xmm3, xmm8",
-            "pxor xmm4, xmm8",
-            "pxor xmm5, xmm8",
-            "pxor xmm6, xmm8",
-            "pxor xmm7, xmm8",
-            "2:",
-            "add rsi, 16",
-            "movdqu xmm8, [rsi]",
-            "aesenc xmm0, xmm8",
-            "aesenc xmm1, xmm8",
-            "aesenc xmm2, xmm8",
-            "aesenc xmm3, xmm8",
-            "aesenc xmm4, xmm8",
-            "aesenc xmm5, xmm8",
-            "aesenc xmm6, xmm8",
-            "aesenc xmm7, xmm8",
-            "sub rcx, 1",
-            "jnz 2b",
-            "movdqu xmm8, [rsi + 16]",
-            "aesenclast xmm0, xmm8",
-            "aesenclast xmm1, xmm8",
-            "aesenclast xmm2, xmm8",
-            "aesenclast xmm3, xmm8",
-            "aesenclast xmm4, xmm8",
-            "aesenclast xmm5, xmm8",
-            "aesenclast xmm6, xmm8",
-            "aesenclast xmm7, xmm8",
-            "movdqu xmm8, [rdi]",
-            "pxor xmm0, xmm8",
-            "movdqu xmm8, [rdi + 16]",
-            "pxor xmm1, xmm8",
-            "movdqu xmm8, [rdi + 32]",
-            "pxor xmm2, xmm8",
-            "movdqu xmm8, [rdi + 48]",
-            "pxor xmm3, xmm8",
-            "movdqu xmm8, [rdi + 64]",
-            "pxor xmm4, xmm8",
-            "movdqu xmm8, [rdi + 80]",
-            "pxor xmm5, xmm8",
-            "movdqu xmm8, [rdi + 96]",
-            "pxor xmm6, xmm8",
-            "movdqu xmm8, [rdi + 112]",
-            "pxor xmm7, xmm8",
-            "movdqu [rdi], xmm0",
-            "movdqu [rdi + 16], xmm1",
-            "movdqu [rdi + 32], xmm2",
-            "movdqu [rdi + 48], xmm3",
-            "movdqu [rdi + 64], xmm4",
-            "movdqu [rdi + 80], xmm5",
-            "movdqu [rdi + 96], xmm6",
-            "movdqu [rdi + 112], xmm7",
-            in("rdi") data.as_mut_ptr(),
-            inout("rsi") round_keys.as_ptr() => _,
-            inout("rcx") round_keys.len() => _,
-            in("rax") counter as u64,
-            in("rdx") (counter >> 64) as u64,
-            out("r8") _,
-            out("xmm0") _,
-            out("xmm1") _,
-            out("xmm2") _,
-            out("xmm3") _,
-            out("xmm4") _,
-            out("xmm5") _,
-            out("xmm6") _,
-            out("xmm7") _,
-            out("xmm8") _,
-            out("xmm9") _,
-            out("xmm10") _,
-            out("xmm11") _,
-            out("xmm12") _,
-            out("xmm13") _,
-            out("xmm14") _,
-            out("xmm15") _,
-            options(nostack),
-        );
+        asm_call!(unsafe extern "sysv64" xor_ctr8_asm(
+            data,
+            round_keys.as_ptr(),
+            (counter >> 64) as u64,
+            round_keys.len(),
+            counter as u64,
+        ))
     }
+}
+
+/// [`xor_ctr8`] from the counter block whose little-endian words are `lo` and
+/// `hi`, in registers since the block's bytes may still be on their way to the
+/// cache.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn xor_ctr8_asm(
+    data: *mut [u8; 128],
+    round_keys: *const [u8; 16],
+    hi: u64,
+    len: usize,
+    lo: u64,
+) {
+    core::arch::naked_asm!(
+        // The rounds between the first and the last.
+        "sub rcx, 2",
+        // xmm9 reverses the bytes of each half, and xmm10 adds one to the
+        // counter while they are reversed.
+        "movabs rax, 0x0001020304050607",
+        "movq xmm9, rax",
+        "movabs rax, 0x08090a0b0c0d0e0f",
+        "movq xmm8, rax",
+        "punpcklqdq xmm9, xmm8",
+        "mov eax, 1",
+        "movq xmm8, rax",
+        "pxor xmm10, xmm10",
+        "punpcklqdq xmm10, xmm8",
+        "movq xmm0, r8",
+        "movq xmm8, rdx",
+        "punpcklqdq xmm0, xmm8",
+        "movdqa xmm8, xmm0",
+        "pshufb xmm8, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm1, xmm8",
+        "pshufb xmm1, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm2, xmm8",
+        "pshufb xmm2, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm3, xmm8",
+        "pshufb xmm3, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm4, xmm8",
+        "pshufb xmm4, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm5, xmm8",
+        "pshufb xmm5, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm6, xmm8",
+        "pshufb xmm6, xmm9",
+        "paddd xmm8, xmm10",
+        "movdqa xmm7, xmm8",
+        "pshufb xmm7, xmm9",
+        "movdqu xmm8, [rsi]",
+        "pxor xmm0, xmm8",
+        "pxor xmm1, xmm8",
+        "pxor xmm2, xmm8",
+        "pxor xmm3, xmm8",
+        "pxor xmm4, xmm8",
+        "pxor xmm5, xmm8",
+        "pxor xmm6, xmm8",
+        "pxor xmm7, xmm8",
+        "2:",
+        "add rsi, 16",
+        "movdqu xmm8, [rsi]",
+        "aesenc xmm0, xmm8",
+        "aesenc xmm1, xmm8",
+        "aesenc xmm2, xmm8",
+        "aesenc xmm3, xmm8",
+        "aesenc xmm4, xmm8",
+        "aesenc xmm5, xmm8",
+        "aesenc xmm6, xmm8",
+        "aesenc xmm7, xmm8",
+        "sub rcx, 1",
+        "jnz 2b",
+        "movdqu xmm8, [rsi + 16]",
+        "aesenclast xmm0, xmm8",
+        "aesenclast xmm1, xmm8",
+        "aesenclast xmm2, xmm8",
+        "aesenclast xmm3, xmm8",
+        "aesenclast xmm4, xmm8",
+        "aesenclast xmm5, xmm8",
+        "aesenclast xmm6, xmm8",
+        "aesenclast xmm7, xmm8",
+        "movdqu xmm8, [rdi]",
+        "pxor xmm0, xmm8",
+        "movdqu xmm8, [rdi + 16]",
+        "pxor xmm1, xmm8",
+        "movdqu xmm8, [rdi + 32]",
+        "pxor xmm2, xmm8",
+        "movdqu xmm8, [rdi + 48]",
+        "pxor xmm3, xmm8",
+        "movdqu xmm8, [rdi + 64]",
+        "pxor xmm4, xmm8",
+        "movdqu xmm8, [rdi + 80]",
+        "pxor xmm5, xmm8",
+        "movdqu xmm8, [rdi + 96]",
+        "pxor xmm6, xmm8",
+        "movdqu xmm8, [rdi + 112]",
+        "pxor xmm7, xmm8",
+        "movdqu [rdi], xmm0",
+        "movdqu [rdi + 16], xmm1",
+        "movdqu [rdi + 32], xmm2",
+        "movdqu [rdi + 48], xmm3",
+        "movdqu [rdi + 64], xmm4",
+        "movdqu [rdi + 80], xmm5",
+        "movdqu [rdi + 96], xmm6",
+        "movdqu [rdi + 112], xmm7",
+        "ret",
+    )
 }
 
 /// XORs counter-mode keystream into whole blocks with aws-lc's AES-NI
@@ -640,7 +630,7 @@ mod tests {
         }
     }
 
-    // The ABI check of the three-, five- and eight-block functions, which hold
+    // The ABI check of the three- and five-block functions, which hold
     // their assembly themselves.
     #[cfg(all(rind_abi_check, rind_std))]
     #[test]
@@ -652,7 +642,6 @@ mod tests {
         unsafe {
             crate::low::abi::call!(unsafe xor_ctr3, &mut [[0; 16]; 3], &[1; 16], [[1; 16]; 11].as_slice());
             crate::low::abi::call!(unsafe xor_ctr5, &mut [[0; 16]; 5], &[1; 16], [[1; 16]; 11].as_slice());
-            crate::low::abi::call!(unsafe xor_ctr8, &mut [0; 128], &[1; 16], [[1; 16]; 11].as_slice());
         }
     }
 
@@ -706,7 +695,7 @@ mod tests {
     // The second starting counter wraps at the start of the second chunk.
     // Check the unused suffix too, to catch writes past the tail.
     #[test]
-    fn by8_tails() {
+    fn chunks_and_tails() {
         let (Some(_), Some(ssse3)) = (HaveAesHardware::check(), HaveSsse3::check()) else {
             return;
         };
@@ -723,15 +712,10 @@ mod tests {
                 let mut expected = input;
                 ctr::blocks(&vpaes, &nonce, counter, &mut expected);
                 for len in 0..=input.len() {
-                    let mut got = input;
-                    apply_by8(hw, &nonce, counter, &mut got[..len]);
-                    assert_eq!(got[..len], expected[..len], "{key_len} {counter} {len}");
-                    assert_eq!(got[len..], input[len..], "{key_len} {counter} {len}");
-
-                    // GCM splits off the tail before calling apply_by8.
+                    // As GCM splits them.
                     let mut got = input;
                     let (chunks, tail) = got[..len].as_chunks_mut::<128>();
-                    apply_by8(hw, &nonce, counter, chunks.as_flattened_mut());
+                    hw.ctr8(&nonce, counter, chunks);
                     if !tail.is_empty() {
                         let next = counter.wrapping_add(8 * chunks.len() as u32);
                         xor_tail(hw, &nonce, next, tail);
