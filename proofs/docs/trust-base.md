@@ -226,8 +226,8 @@ the stack pointer.
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
-  mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
+  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and aarch64's
+  mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` (including `CallDesc.callWith` for a returned integer
@@ -257,8 +257,8 @@ the stack pointer.
   with the release build through `admin/aarch64-words`. The rule covers a link whose
   calls between these routines use no veneer, which `admin/linked-words` checks of
   rind's own link.
-- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product and
-  the 16-byte comparison (an `asm!` block),
+- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product, and
+  two kinds of `asm!` block, the 16-byte comparison and the P-256 and P-384 mixed additions,
   `Rind/X86_64/Kraken/Call.lean` states how Rust calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in

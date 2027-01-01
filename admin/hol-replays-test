@@ -86,6 +86,13 @@ class Refusals(unittest.TestCase):
         with self.with_file(hr.FORK / "RIND.md", "- `x86/proofs/x86.ml`", "- `x86/proofs/gone.ml`"):
             self.refused("cannot be checked: .*gone.ml.patch")
 
+    def test_a_change_the_ledger_does_not_list(self):
+        extra = hr.FORK / "arm/proofs/unlisted.ml.patch"
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(extra.unlink)
+        extra.write_text("")
+        self.refused("cannot be checked: .*unlisted.ml.patch")
+
     def test_mismatched_statement(self):
         lean = hr.ROOT / "proofs/Rind" / hr.generated_file(hr.generated_axioms()[AXIOM])
         with self.with_file(lean, "axiom bignum_eq_spec_generated ", "axiom bignum_eq_spec_generated (_ : False) "):

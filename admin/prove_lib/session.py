@@ -114,7 +114,7 @@ def image(arch):
     dmtcp = shutil.which("dmtcp_restart")
     if not dmtcp:
         raise Failed("no dmtcp_restart on PATH; run in the flake's hol-light shell")
-    key = host.sha256("\n".join([str(hol.home()), dmtcp, platform.release(), init, host.files_hash([fork.FORK])]))
+    key = host.sha256("\n".join([str(hol.home()), dmtcp, platform.release(), init, host.files_hash([fork.FORK, "admin/upstream"])]))
     found = IMAGES / f"{arch}-{key[:16]}"
     lock = host.open_lock(IMAGES / f"{found.name}.lock", inherited=False)
     try:

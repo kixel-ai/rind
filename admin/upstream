@@ -56,12 +56,16 @@ mkdir -p "$cache"
 cache=$(realpath "$cache")
 key=$1@$rev
 overlay=
+# The digest of the fork's files, and of this script, since it decides what they make.
+overlay_digest() {
+    find "$overlay" admin/upstream ! -type d | LC_ALL=C sort | while IFS= read -r file; do
+        echo "$(git hash-object --no-filters -- "$file") $file"
+    done | git hash-object --stdin
+}
 if [[ $1 == s2n-bignum-fork ]]; then
     overlay=thirdparty/s2n-bignum
-    # This script too, since it decides what the files make.
-    key+=-$(find "$overlay" admin/upstream ! -type d | LC_ALL=C sort | while IFS= read -r file; do
-        echo "$(git hash-object --no-filters -- "$file") $file"
-    done | git hash-object --stdin)
+    digest=$(overlay_digest)
+    key+=-$digest
 fi
 entry=$cache/$key
 
@@ -103,9 +107,12 @@ commit_overlay() {
     while IFS= read -r file; do
         path=${file#"$overlay/"}
         if [[ $path == *.patch ]]; then
+            path=${path%.patch}
+            # Together, two patches could each hide a change to the other's file.
+            [[ $(git -C "$1" apply --numstat - <"$file" | cut -f3-) == "$path" ]] ||
+                { echo "admin/upstream: $file must change $path alone" >&2; return 1; }
             git -C "$1" apply --index --whitespace=nowarn - <"$file" ||
                 { echo "admin/upstream: $file does not apply to upstream's $rev" >&2; return 1; }
-            path=${path%.patch}
             expected+=("M"$'\t'"$path")
         else
             mkdir -p "$(dirname "$1/$path")"
@@ -141,7 +148,12 @@ if ! clean "$entry"; then
     git -C "$partial" config gc.auto 0
     git -C "$partial" fetch -q --no-auto-maintenance --depth 1 "$url" "$rev"
     git -C "$partial" -c advice.detachedHead=false checkout -q FETCH_HEAD
-    if [[ -n $overlay ]]; then commit_overlay "$partial"; fi
+    if [[ -n $overlay ]]; then
+        commit_overlay "$partial"
+        # An edit or a branch switch since would leave other files' tree under this key.
+        [[ $(overlay_digest) == "$digest" ]] ||
+            { echo "admin/upstream: $overlay changed during the run; run it again" >&2; exit 1; }
+    fi
     clean "$partial" || { echo "admin/upstream: expected a clean $key" >&2; exit 1; }
     # Leave directories writable so a runner can clean its workspace cache.
     find "$partial" -type f -exec chmod a-w {} +

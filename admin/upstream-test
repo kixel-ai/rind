@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "".join(f"line {i}\n" for i in range(20))
@@ -143,11 +144,32 @@ class ForkTests(unittest.TestCase):
 
     def test_a_patch_of_another_file(self):
         self.write("x86/model.ml.patch", self.patch("x86/other.ml", "other\n", "changed\n"))
-        self.refused(r"(?s)\+M\tx86/other.ml.*must change the file it is named for alone")
+        self.refused(r"model.ml.patch must change x86/model.ml alone")
+
+    def test_a_patch_that_also_changes_another_ones_file(self):
+        other = self.patch("x86/other.ml", "other\n", "changed\n")
+        self.write("x86/other.ml.patch", other)
+        with open(self.overlay / "x86/model.ml.patch", "a") as file:
+            file.write(other)
+        self.write("RIND.md", LEDGER.format(base=self.base).replace("\n## More", "- `x86/other.ml`: too.\n\n## More"))
+        self.refused("model.ml.patch must change x86/model.ml alone")
+
+    def test_files_that_change_during_the_run(self):
+        """As when it waits for the lock or the network while a branch is switched."""
+        tools = self.work / "tools"
+        tools.mkdir()
+        (tools / "git").write_text(f"""#!/bin/sh
+case "$*" in *" checkout -q FETCH_HEAD") echo "another spec" >'{self.overlay}/x86/spec.ml' ;; esac
+exec '{shutil.which("git")}' "$@"
+""")
+        (tools / "git").chmod(0o755)
+        with patch.dict(self.environment, PATH=f"{tools}:{self.environment['PATH']}"):
+            self.refused("changed during the run")
+        self.assertEqual((self.made() / "x86/spec.ml").read_text(), "another spec\n")
 
     def test_an_empty_patch(self):
         self.write("x86/model.ml.patch", "")
-        self.refused("model.ml.patch does not apply")
+        self.refused("model.ml.patch must change x86/model.ml alone")
 
     def test_a_patch_the_base_already_has_or_conflicts_with(self):
         for line in ("line nine\n", "line IX\n"):

@@ -110,6 +110,9 @@ def fork_files():
         if not path.is_file():
             path = FORK / f"{file}.patch"
         files.append((path.relative_to(FORK).as_posix(), sha256(path.read_bytes())))
+    there = {path.relative_to(FORK).as_posix() for path in FORK.rglob("*") if not path.is_dir()} - {"RIND.md"}
+    if unlisted := there - {file for file, _ in files}:
+        raise Mismatch(f"{FORK.relative_to(ROOT)}/RIND.md does not list {sorted(unlisted)}")
     return [base, *files]
 
 

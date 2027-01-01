@@ -47,7 +47,7 @@ def check(cache, routine="", cached=False):
     (generated / "mlkem_native").symlink_to(ROOT / MLKEM_NATIVE)
     scope = ["--routine", routine] if routine else []
     run(["admin/hol-axioms", "program", DIR, *scope])
-    common = shell("hol-light") + "\n" + host.files_hash([fork.FORK, *PRINTER])
+    common = shell("hol-light") + "\n" + host.files_hash([fork.FORK, "admin/upstream", *PRINTER])
     printers = {}
     for source in sorted(DIR.glob("axioms_*.ml")):
         name = source.stem
