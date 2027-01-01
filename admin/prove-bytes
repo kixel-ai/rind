@@ -761,7 +761,7 @@ def uncommented(text):
     return re.sub(r'\br(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)|' + STRING + r'|//[^\n]*|/\*.*?\*/', token, text, flags=re.S)
 
 
-def operands(body):
+def operand_source(body):
     """`body` without its strings but for those that hold one word, as an
     operand's register or ABI does, so that no assembly reads as an operand."""
     return re.sub(STRING, lambda m: m[0] if re.fullmatch(r'"\w+"', m[0]) else '""', body, flags=re.S)
@@ -812,9 +812,9 @@ def clobbers(arch, path, source):
     body = text[start : text.index("\n}\n", start)]
     # LOOSE names a checking wrapper's routine by the wrapper.
     name = name.removesuffix("_unchecked")
-    declared = {register(arch, r) for r in OPERAND.findall(operands(body))}
+    declared = {register(arch, r) for r in OPERAND.findall(operand_source(body))}
     named = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*\b", body)}
-    for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', operands(body)))):
+    for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', operand_source(body)))):
         if abi != CLOBBER_ABI[arch]:
             raise Check(f'its block has clobber_abi("{abi}"), where only "{CLOBBER_ABI[arch]}" declares what the routine changes on every OS')
         declared |= VOLATILE[arch]
