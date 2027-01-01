@@ -723,12 +723,7 @@ impl KeyPair {
     /// length, as a JWK's `d` and SEC1's `privateKey` hold it.
     ///
     /// This is what [`Self::from_scalar_and_public_key`] loads; prefer
-    /// [`Self::to_pkcs8`] for stored keys.
-    #[cfg_attr(
-        not(feature = "alloc"),
-        doc = "",
-        doc = "[`Self::to_pkcs8`]: https://docs.rs/rind/latest/rind/ecdsa/struct.KeyPair.html#method.to_pkcs8"
-    )]
+    /// `to_pkcs8` for stored keys.
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
         let mut output = [0; MAX_SCALAR_LEN];
@@ -744,13 +739,8 @@ impl KeyPair {
     /// Encodes the private key as a SEC1 (RFC 5915) `ECPrivateKey` naming
     /// its curve and holding its public key, as OpenSSL writes it.
     ///
-    /// This is what [`Self::from_sec1`] loads; [`Self::to_pkcs8`] holds the
+    /// This is what [`Self::from_sec1`] loads; `to_pkcs8` holds the
     /// same `ECPrivateKey` without its curve, which PKCS#8 names instead.
-    #[cfg_attr(
-        not(feature = "alloc"),
-        doc = "",
-        doc = "[`Self::to_pkcs8`]: https://docs.rs/rind/latest/rind/ecdsa/struct.KeyPair.html#method.to_pkcs8"
-    )]
     pub fn to_sec1(&self) -> Sec1 {
         let _entry = low::Entry::new_secret();
         let mut output = [0; MAX_SCALAR_LEN];

@@ -501,7 +501,7 @@ mod tests {
         if getauxval(16) & (1 << 11) == 0 {
             return;
         }
-        let listed: std::vec::Vec<u8> = cpuinfo
+        let listed: Vec<u8> = cpuinfo
             .lines()
             .filter(|line| line.starts_with("CPU implementer"))
             .map(|line| {
