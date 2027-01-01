@@ -188,6 +188,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [binsec/binsec#72](https://github.com/binsec/binsec/issues/72) for `cnt`, which BINSEC decodes but lifts to an operator its own parser rejects; the rest are feature requests, which rind does not file (AGENTS.md).
 - **Goes when:** a BINSEC release decodes them, or `replace opcode` matches an encoding by mask, so one stub covers every encoding of an instruction. `binsec -isa amd64 -disasm-decode <hex>` (`-isa aarch64` with the bytes in memory order) shows whether a release decodes an encoding without a harness.
 
+### BINSEC renames a value past its copy's life
+
+- **Breaks:** BINSEC 0.11.3 optimizes each straight run of code by renaming a value to the variable it is copied to, such as `r14` to the temporary `mov %r14,%rax` copies it through, and renames every use, including those after the temporary holds something else. The portable backend's P-256 `fe_from_mont` on x86_64 then computes a wrong result, so BINSEC refuses a P-256 key the CPU loads, and explores nothing after that.
+- **Reproduce:** without the patch, `ct_binsec_ecdsa_p256`, `ct_binsec_hpke`, and `ct_binsec_key_encodings` panic on x86_64 under `RUSTFLAGS=$(<sh/portable.rustflags)`.
+- **Workaround:** `admin/binsec-alias.patch`, which `flake.nix` applies, renames only while the copy lives.
+- **Reported:** no; waits for the maintainer's approval to post.
+- **Goes when:** a BINSEC release fixes `Default.commit` in `src/sse/compiler.ml`.
+
 ### BINSEC rotates a vector register wrong
 
 - **Breaks:** BINSEC 0.11.3 leaves half of the destination stale for aarch64's 16-byte `ext` when its second source is also its destination, as in `ext v0.16b, v0.16b, v0.16b, #8`, which LLVM ends a big-endian store with. The encoded P-256 and P-521 public keys then come out wrong, so BINSEC refuses a key the CPU loads, and explores nothing after that.

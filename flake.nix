@@ -295,6 +295,8 @@
                 url = "https://github.com/binsec/binsec/releases/download/${version}/binsec-${version}.tbz";
                 hash = "sha256-k/b+Q51IaxZgYu9t2SxM46oJR7Xhixw6p94vwwA6ptk=";
               };
+              # See UPSTREAM.md, "BINSEC renames a value past its copy's life".
+              patches = [ ./admin/binsec-alias.patch ];
               nativeBuildInputs = [
                 ocaml.menhir
                 ocaml.dypgen
