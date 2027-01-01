@@ -749,7 +749,7 @@ def proven(arch, path, app):
         return "differs", "only in the Apple build, and it has relocations, which this compares only with Linux's"
     pb = prove_bytes()
     try:
-        pb.compare_s2n(arch, path, outlined()[arch, path], [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
+        pb.compare(arch, pb.proven(arch, outlined()[arch, path]), [pb.Insn(list(raw)) for _, raw, _ in app["insns"]], set())
     except pb.Check as e:
         return "differs", f"only in the Apple build, and not its proof's bytes: {e}"
     if app["fragile"]:

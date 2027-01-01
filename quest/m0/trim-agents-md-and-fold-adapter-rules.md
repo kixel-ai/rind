@@ -11,7 +11,7 @@ Shrink always-loaded `AGENTS.md` from ~6.1 KB to ~2.7–3.0 KB (>50% reduction) 
 - Fold `.claude/rules/adapters.md` (6 lines, 440 B; 0/184 auto-loads in recent Codex sessions on `azure-arm`) into a single self-contained bullet under `# Required` in `AGENTS.md`, delete `.claude/rules/adapters.md` and `.agents/rules`, and update every reference (`REVIEW.md`, `admin/audit`, and any live quests).
 - Keep operational command rules (`quest gate`, `cargo nextest`, `just prove lean <Module>`, non-`x86_64` Kraken host checks, merge-queue proof-shard freshness) **out** of `AGENTS.md`—those are enforced mechanically by [guard-dev-commands](/quest/m0/guard-dev-commands.md), [PR #3255](https://github.com/kixel-ai/rind/pull/3255), and [PR #3267](https://github.com/kixel-ai/rind/pull/3267). Keep `#required` and `#development` anchors intact.
 
-Non-goals: loosening any security, constant-time, zeroing, panic-freedom, or formal-verification invariant; adding prose for behaviors that belong in mechanical guards; editing `VISION.md` or `quest`-managed `.claude/skills/quest-*/SKILL.md` stubs; or restructuring `CONTRIBUTING.md` (handled in parallel by [split-contributing-docs](/quest/m0/split-contributing-docs.md)).
+Non-goals: loosening any security, constant-time, zeroing, panic-freedom, or formal-verification invariant; adding prose for behaviors that belong in mechanical guards; editing `VISION.md` or `quest`-managed `.claude/skills/quest-*/SKILL.md` stubs; or restructuring `CONTRIBUTING.md` (handled in parallel by split-contributing-docs).
 
 ## Plan
 
@@ -28,7 +28,7 @@ Implementation steps:
    - Remove `.claude/rules/adapters.md`, the empty `.claude/rules/` directory, and the `.agents/rules` symlink.
    - Update `REVIEW.md:5` so it references `[AGENTS.md's Required rules](AGENTS.md#required)` alone (no broken `.claude/rules/adapters.md` link).
    - In `admin/audit`: remove `".claude/rules/*.md"` from `DOCS` (`admin/audit:652`), add a `PRIVATE_REPO` regex guard in `hygiene_errors` rejecting `kixel-ai/kixel.ai` and `moq-dev/moq.pro` in tracked public files (excluding `admin/audit` / `admin/audit-test`), and add a negative test in `admin/audit-test` proving a tracked file naming a private repo fails `admin/audit hygiene`.
-   - Update `CONTRIBUTING.md:420` and `UPSTREAM.md:477` so neither dangles on the removed `Posting:` bullet in `AGENTS.md#development`, and update any still-open quests referencing `.claude/rules/adapters.md` (`quest/m4/c-abi/openssl-3-provider.md`, `quest/m4/c-abi/boringssl-libcrypto-dropin.md`, `quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md`, `quest/m0/fix-rsa-prime-floor-and-multiprime-der.md`) to cite `AGENTS.md`.
+   - Update `CONTRIBUTING.md#upstream` and `UPSTREAM.md:477` so neither dangles on the removed `Posting:` bullet in `AGENTS.md#development`, and update any still-open quests referencing `.claude/rules/adapters.md` (`quest/m4/c-abi/openssl-3-provider.md`, `quest/m4/c-abi/boringssl-libcrypto-dropin.md`, `quest/m4/api-cleanup/rsa-key-floors-and-oid-separation.md`, `quest/m0/fix-rsa-prime-floor-and-multiprime-der.md`) to cite `AGENTS.md`.
 3. **Verify:**
    - Confirm `AGENTS.md` is ~2.7–3.0 KB and `rg -n 'adapters\.md|\.agents/rules|\.claude/rules|kixel\.ai|moq\.pro' --glob '!target' --glob '!thirdparty'` finds only the `admin/audit` guard and its negative test.
    - Run `quest check`, `admin/audit`, `admin/audit-test`, and `quest gate just ci` (`audit`, `audit-test`, `hygiene`, `quest`, `site`, `shell`).
@@ -41,5 +41,4 @@ Implementation steps:
 ## Related
 
 - [Enforce dev-command best practices with mechanical guards instead of AGENTS.md prose](/quest/m0/guard-dev-commands.md) - mechanical guards that let `AGENTS.md` omit operational command prose
-- [Split CONTRIBUTING.md into a concise dev guide, docs/ci.md, and docs/releases.md](/quest/m0/split-contributing-docs.md) - parallel doc restructuring receiving trimmed path/tool details
 - [Un-vendor thirdparty/s2n-bignum into admin/upstream plus a minimal patch overlay](/quest/m0/scope-diet/unvendor-s2n-bignum.md) - retires the vendored `thirdparty/s2n-bignum` path referenced in the current `AGENTS.md`

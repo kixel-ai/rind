@@ -97,7 +97,7 @@ for name, cgroup, files, available, want, *options in [
 
 # admin/prove sizes its Lean phases by the budget unless a count overrides it,
 # and refuses a count that is not a positive integer.
-for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THREADS", "RIND_PROVE_MAX_MEMORY_GIB", "RIND_PROVE_HOL_JOBS"):
+for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "RIND_PROVE_SLEAN_THREADS", "LEAN_NUM_THREADS", "RIND_PROVE_MAX_MEMORY_GIB", "RIND_PROVE_HOL_JOBS"):
     for value in ("0", "two", "-1"):
         expect_refused(var, value, f"a positive integer, not '{value}'", ROOT / "admin/prove", "lean")
 

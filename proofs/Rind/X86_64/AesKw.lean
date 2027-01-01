@@ -93,6 +93,44 @@ def KekIs {A M KeyBytes : Type} (alg : Algorithm) (kek : List (BitVec 8))
     (self : mid.aes_kw.AesKek A M KeyBytes) : Prop :=
   bvs (self.key.val.take (4 * nk alg)) = kek
 
+/-- The concrete cipher API used by the typed AES key-wrap API. -/
+def CipherName : Algorithm → Type
+  | .AES_128 => cipher.Aes128
+  | .AES_192 => cipher.Aes192
+  | .AES_256 => cipher.Aes256
+
+/-- The key bytes of the concrete cipher named by `a`. -/
+def cipherKeyLen : Algorithm → Usize
+  | .AES_128 => 16#usize
+  | .AES_192 => 24#usize
+  | .AES_256 => 32#usize
+
+/-- The extracted `cipher::Algorithm` implementation for the named AES. -/
+def cipherApi : (a : Algorithm) →
+    cipher.Algorithm (CipherName a) (Std.Array U8 (cipherKeyLen a))
+  | .AES_128 => cipher.Aes128.Insts.RindCipherAlgorithmArrayU816
+  | .AES_192 => cipher.Aes192.Insts.RindCipherAlgorithmArrayU824
+  | .AES_256 => cipher.Aes256.Insts.RindCipherAlgorithmArrayU832
+
+theorem cipher_api : (a : Algorithm) →
+    (cipherApi a).KEY_LEN = Result.ok (cipherKeyLen a) ∧
+      (cipherKeyLen a).val = 4 * nk a
+  | .AES_128 => by
+      constructor
+      · simp only [cipherApi, cipherKeyLen]
+        rw [cipher.Aes128.Insts.RindCipherAlgorithmArrayU816.KEY_LEN]
+      · decide
+  | .AES_192 => by
+      constructor
+      · simp only [cipherApi, cipherKeyLen]
+        rw [cipher.Aes192.Insts.RindCipherAlgorithmArrayU824.KEY_LEN]
+      · decide
+  | .AES_256 => by
+      constructor
+      · simp only [cipherApi, cipherKeyLen]
+        rw [cipher.Aes256.Insts.RindCipherAlgorithmArrayU832.KEY_LEN]
+      · decide
+
 private theorem take_setSlice_front {α : Type} (l s : List α) (h : s.length ≤ l.length) :
     (l.setSlice! 0 s).take s.length = s := by
   simp [List.setSlice!, Nat.min_eq_left h]
@@ -112,7 +150,7 @@ theorem kek_key_spec {A M KeyBytes : Type} {alg : Algorithm} {kek : List (BitVec
   rw [s_post, ← hk, Std.Array.val_to_slice]
   simp [List.slice, hn]
 
-theorem kek_new_spec (h : RunsAes) (alg : Algorithm) {A M KeyBytes : Type}
+private theorem kek_new_spec_of (h : RunsAes) (alg : Algorithm) {A M KeyBytes : Type}
     (algorithm : cipher.Algorithm A KeyBytes) (mode : mid.aes_kw.Mode M)
     (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
     (key : KeyBytes) (hkey : ∃ s : Slice U8,
@@ -140,6 +178,18 @@ theorem kek_new_spec (h : RunsAes) (alg : Algorithm) {A M KeyBytes : Type}
     exact take_setSlice_front _ _ (by simp [hsl, hnk])
   rw [hbase]
   exact congrArg bvs (take_setSlice_front _ _ (by simp [Slice.length, hsl, hnk]))
+
+theorem kek_new_spec (h : RunsAes) (alg : Algorithm) {M : Type}
+    (mode : mid.aes_kw.Mode M) (key : Std.Array U8 (cipherKeyLen alg)) :
+    mid.aes_kw.AesKek.new (cipherApi alg) mode key ⦃ r =>
+      ∃ (s : Slice U8) (k : mid.aes_kw.AesKek (CipherName alg) M (Std.Array U8 (cipherKeyLen alg))),
+        (cipherApi alg).coreconvertAsRefSelf_KeyBytesSliceU8Inst.as_ref key = Result.ok s ∧
+        r = k ∧ KekIs alg (bvs s.val) k ⦄ := by
+  apply kek_new_spec_of h alg (cipherApi alg) mode ⟨_, cipher_api alg⟩ key
+  refine ⟨key.to_slice, ?_, ?_⟩
+  · cases alg <;> rfl
+  · rw [Slice.length, Std.Array.val_to_slice]
+    exact key.property.trans (cipher_api alg).2
 
 /-- The blocks of `r`, as bytes. -/
 abbrev chunks (r : Slice (Std.Array U8 8#usize)) : List (List (BitVec 8)) := r.val.map fun x => bvs x.val
@@ -1090,43 +1140,41 @@ theorem kek_unwrap_padded_spec (h : RunsAes) (hheld : low.entry.Entry.assert_hel
       rw [hkey2v, hL]
 
 /-- `Kw::wrap_key` is the typed RFC 3394 wrapper. -/
-theorem kek_wrap_key_spec (h : RunsAes) {A KeyBytes : Type} {alg : Algorithm}
-    {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek A mid.aes_kw.Kw KeyBytes}
-    (algorithm : cipher.Algorithm A KeyBytes)
-    (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
+theorem kek_wrap_key_spec (h : RunsAes) {alg : Algorithm}
+    {kek : List (BitVec 8)}
+    {self : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kw (Std.Array U8 (cipherKeyLen alg))}
     (hk : KekIs alg kek self) (key wrapped : Slice U8)
     (hroom : key.length + 8 ≤ Usize.max) :
-    mid.aes_kw.AesKekAKwClause0_KeyBytes.wrap_key algorithm self key wrapped ⦃ res =>
+    mid.aes_kw.AesKekAKwClause0_KeyBytes.wrap_key (cipherApi alg) self key wrapped ⦃ res =>
       if 16 ≤ key.length ∧ key.length % 8 = 0 ∧ wrapped.length = key.length + 8 then
         res.1 = .Ok () ∧ bvs res.2.val = kwAE alg kek (bvs key.val)
       else res = (.Err .WrongLength, wrapped) ⦄ := by
   unfold mid.aes_kw.AesKekAKwClause0_KeyBytes.wrap_key
   simpa only [mid.aes_kw.AesKek.wrap_kw] using
-    (kek_wrap_spec h algorithm mid.aes_kw.Kw.Insts.RindMidAes_kwMode hlen hk key wrapped hroom)
+    (kek_wrap_spec h (cipherApi alg) mid.aes_kw.Kw.Insts.RindMidAes_kwMode
+      ⟨_, cipher_api alg⟩ hk key wrapped hroom)
 
 /-- `Kwp::wrap_key` is the typed RFC 5649 wrapper. -/
-theorem kek_wrap_padded_key_spec (h : RunsAes) {A KeyBytes : Type} {alg : Algorithm}
-    {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek A mid.aes_kw.Kwp KeyBytes}
-    (algorithm : cipher.Algorithm A KeyBytes)
-    (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
+theorem kek_wrap_padded_key_spec (h : RunsAes) {alg : Algorithm}
+    {kek : List (BitVec 8)}
+    {self : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kwp (Std.Array U8 (cipherKeyLen alg))}
     (hk : KekIs alg kek self) (key wrapped : Slice U8)
     (hroom : key.length + 15 ≤ Usize.max) :
-    mid.aes_kw.AesKekAKwpClause0_KeyBytes.wrap_key algorithm self key wrapped ⦃ res =>
+    mid.aes_kw.AesKekAKwpClause0_KeyBytes.wrap_key (cipherApi alg) self key wrapped ⦃ res =>
       if 0 < key.length ∧ key.length < 2 ^ 32 ∧ wrapped.length = (key.length + 7) / 8 * 8 + 8 then
         res.1 = .Ok () ∧ bvs res.2.val = kwpAE alg kek (bvs key.val)
       else res = (.Err .WrongLength, wrapped) ⦄ := by
   unfold mid.aes_kw.AesKekAKwpClause0_KeyBytes.wrap_key
   simpa only [mid.aes_kw.AesKek.wrap_padded] using
-    (kek_wrap_padded_spec h algorithm mid.aes_kw.Kwp.Insts.RindMidAes_kwMode hlen hk key wrapped hroom)
+    (kek_wrap_padded_spec h (cipherApi alg) mid.aes_kw.Kwp.Insts.RindMidAes_kwMode
+      ⟨_, cipher_api alg⟩ hk key wrapped hroom)
 
 /-- `Kw::unwrap_key` returns the RFC 3394 plaintext. -/
 theorem kek_unwrap_key_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
-    {A KeyBytes : Type} {alg : Algorithm} {kek : List (BitVec 8)}
-    {self : mid.aes_kw.AesKek A mid.aes_kw.Kw KeyBytes}
-    (algorithm : cipher.Algorithm A KeyBytes)
-    (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
+    {alg : Algorithm} {kek : List (BitVec 8)}
+    {self : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kw (Std.Array U8 (cipherKeyLen alg))}
     (hk : KekIs alg kek self) (wrapped key : Slice U8) :
-    mid.aes_kw.AesKekAKwClause0_KeyBytes.unwrap_key algorithm self wrapped key ⦃ res =>
+    mid.aes_kw.AesKekAKwClause0_KeyBytes.unwrap_key (cipherApi alg) self wrapped key ⦃ res =>
       if wrapped.length < 24 ∨ wrapped.length % 8 ≠ 0 then res.1 = .Err .DecryptFailed ∧ res.2 res.1 = key
       else if key.length ≠ wrapped.length - 8 then res.1 = .Err .WrongLength ∧ res.2 res.1 = key
       else match kwAD alg kek (bvs wrapped.val) with
@@ -1134,7 +1182,8 @@ theorem kek_unwrap_key_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held =
         | none => res.1 = .Err .DecryptFailed ∧ (res.2 res.1).val = List.replicate key.length 0#u8 ⦄ := by
   unfold mid.aes_kw.AesKekAKwClause0_KeyBytes.unwrap_key
   simp only [mid.aes_kw.AesKek.unwrap_kw]
-  apply WP.spec_bind (kek_unwrap_spec h hheld algorithm mid.aes_kw.Kw.Insts.RindMidAes_kwMode hlen hk wrapped key)
+  apply WP.spec_bind (kek_unwrap_spec h hheld (cipherApi alg) mid.aes_kw.Kw.Insts.RindMidAes_kwMode
+    ⟨_, cipher_api alg⟩ hk wrapped key)
   rintro ⟨r, key1⟩ hpost
   split_ifs at hpost ⊢ with h24 hl
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpost
@@ -1149,35 +1198,34 @@ theorem kek_unwrap_key_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held =
 
 /-- `Kwp::unwrap_key` returns the RFC 5649 plaintext. -/
 theorem kek_unwrap_padded_key_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
-    {A KeyBytes : Type} {alg : Algorithm} {kek : List (BitVec 8)}
-    {self : mid.aes_kw.AesKek A mid.aes_kw.Kwp KeyBytes}
-    (algorithm : cipher.Algorithm A KeyBytes)
-    (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
+    {alg : Algorithm} {kek : List (BitVec 8)}
+    {self : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kwp (Std.Array U8 (cipherKeyLen alg))}
     (hk : KekIs alg kek self) (wrapped key : Slice U8) :
-    mid.aes_kw.AesKekAKwpClause0_KeyBytes.unwrap_key algorithm self wrapped key ⦃ res =>
+    mid.aes_kw.AesKekAKwpClause0_KeyBytes.unwrap_key (cipherApi alg) self wrapped key ⦃ res =>
       if wrapped.length < 16 ∨ wrapped.length % 8 ≠ 0 then res.1 = .Err .DecryptFailed ∧ res.2 res.1 = key
       else if key.length ≠ wrapped.length - 8 then res.1 = .Err .WrongLength ∧ res.2 res.1 = key
       else match kwpAD alg kek (bvs wrapped.val) with
         | some p => ∃ s, res.1 = .Ok s ∧ bvs s.val = p
         | none => res.1 = .Err .DecryptFailed ∧ (res.2 res.1).val = List.replicate key.length 0#u8 ⦄ := by
   unfold mid.aes_kw.AesKekAKwpClause0_KeyBytes.unwrap_key
-  exact kek_unwrap_padded_spec h hheld algorithm mid.aes_kw.Kwp.Insts.RindMidAes_kwMode hlen hk wrapped key
+  exact kek_unwrap_padded_spec h hheld (cipherApi alg) mid.aes_kw.Kwp.Insts.RindMidAes_kwMode
+    ⟨_, cipher_api alg⟩ hk wrapped key
 
 /-- Unwrapping either typed key-wrap mode never panics. -/
 theorem kek_unwrap_panic_free (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
-    {A KeyBytes : Type} {alg : Algorithm} {kek : List (BitVec 8)}
-    {kw : mid.aes_kw.AesKek A mid.aes_kw.Kw KeyBytes}
-    {kwp : mid.aes_kw.AesKek A mid.aes_kw.Kwp KeyBytes}
-    (algorithm : cipher.Algorithm A KeyBytes)
-    (hlen : ∃ n : Usize, algorithm.KEY_LEN = Result.ok n ∧ n.val = 4 * nk alg)
+    {alg : Algorithm} {kek : List (BitVec 8)}
+    {kw : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kw (Std.Array U8 (cipherKeyLen alg))}
+    {kwp : mid.aes_kw.AesKek (CipherName alg) mid.aes_kw.Kwp (Std.Array U8 (cipherKeyLen alg))}
     (hkw : KekIs alg kek kw) (hkwp : KekIs alg kek kwp) (wrapped key : Slice U8) :
-    PanicFree (mid.aes_kw.AesKek.unwrap algorithm mid.aes_kw.Kw.Insts.RindMidAes_kwMode kw wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKekAKwClause0_KeyBytes.unwrap_key algorithm kw wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKek.unwrap_padded algorithm mid.aes_kw.Kwp.Insts.RindMidAes_kwMode kwp wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKekAKwpClause0_KeyBytes.unwrap_key algorithm kwp wrapped key) :=
-  ⟨.of_spec (kek_unwrap_spec h hheld algorithm mid.aes_kw.Kw.Insts.RindMidAes_kwMode hlen hkw wrapped key),
-    .of_spec (kek_unwrap_key_spec h hheld algorithm hlen hkw wrapped key),
-    .of_spec (kek_unwrap_padded_spec h hheld algorithm mid.aes_kw.Kwp.Insts.RindMidAes_kwMode hlen hkwp wrapped key),
-    .of_spec (kek_unwrap_padded_key_spec h hheld algorithm hlen hkwp wrapped key)⟩
+    PanicFree (mid.aes_kw.AesKek.unwrap (cipherApi alg) mid.aes_kw.Kw.Insts.RindMidAes_kwMode kw wrapped key) ∧
+    PanicFree (mid.aes_kw.AesKekAKwClause0_KeyBytes.unwrap_key (cipherApi alg) kw wrapped key) ∧
+    PanicFree (mid.aes_kw.AesKek.unwrap_padded (cipherApi alg) mid.aes_kw.Kwp.Insts.RindMidAes_kwMode kwp wrapped key) ∧
+    PanicFree (mid.aes_kw.AesKekAKwpClause0_KeyBytes.unwrap_key (cipherApi alg) kwp wrapped key) :=
+  ⟨.of_spec (kek_unwrap_spec h hheld (cipherApi alg) mid.aes_kw.Kw.Insts.RindMidAes_kwMode
+      ⟨_, cipher_api alg⟩ hkw wrapped key),
+    .of_spec (kek_unwrap_key_spec h hheld hkw wrapped key),
+    .of_spec (kek_unwrap_padded_spec h hheld (cipherApi alg) mid.aes_kw.Kwp.Insts.RindMidAes_kwMode
+      ⟨_, cipher_api alg⟩ hkwp wrapped key),
+    .of_spec (kek_unwrap_padded_key_spec h hheld hkwp wrapped key)⟩
 
 end rind.x86_64
