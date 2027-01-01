@@ -631,13 +631,11 @@
             subcommand=
             while (($#)); do
               case "$1" in
-                +*) shift ;;
-                --locked | --offline | -q | -v | --quiet | --verbose) shift ;;
-                --color | --config | -Z)
+                --color | --config | -C | -Z)
                   shift
                   (($#)) && shift
                   ;;
-                --color=* | --config=* | -Z*) shift ;;
+                +* | -*) shift ;;
                 test | t) subcommand=test; break ;;
                 *) break ;;
               esac

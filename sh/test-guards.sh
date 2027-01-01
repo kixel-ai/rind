@@ -51,6 +51,8 @@ rejected=$(run_rejected "$cargo_guard" test -p rind)
 }
 run_rejected "$cargo_guard" t -p rind >/dev/null
 run_rejected "$cargo_guard" --locked t -p rind >/dev/null
+run_rejected "$cargo_guard" --frozen -vv test -p rind >/dev/null
+run_rejected "$cargo_guard" -C . --color never test -p rind >/dev/null
 : >"$tmp/cargo.calls"
 run_cargo test --doc -p rind
 run_cargo tree
