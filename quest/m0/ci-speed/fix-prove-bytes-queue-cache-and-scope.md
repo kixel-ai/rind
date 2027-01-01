@@ -37,4 +37,3 @@ Implementation steps:
 ## Related
 
 - [Revert Nix PATH dev-command shims and keep minimal shell/gate fixes](/quest/m0/revert-nix-dev-command-guards.md) - reverts `#3293`'s `flake.nix` edit that triggered today's miss
-- [Split vartime by backend and trim just ci](/quest/m0/ci-speed/split-vartime-and-cache-pr-tasks.md) - companion PR/queue CPU reduction
