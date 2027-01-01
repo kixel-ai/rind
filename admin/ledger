@@ -424,9 +424,13 @@ def page_of(path):
     return directory.lower() if directory in ARCHES else "shared"
 
 
-def render():
-    """The ledger pages as Markdown, by name."""
-    files = list(lean_files())
+def axiom_rows(files):
+    """The axioms in `files` by page, as `(foundation, what, axioms, checked)` rows.
+
+    `axioms` holds `(file, name, count)`, with the path under `proofs/Rind/`. The
+    name is None where the ledger lists the file and not each axiom in it.
+    `admin/bench-report` reads these rows for the site's foundations catalog.
+    """
     # Few files hold a word these patterns need, and finding none is far
     # quicker than running the pattern.
     sorries = [f for f, t in files if ("sorry" in t or "admit" in t) and SORRY.search(t)]
@@ -435,8 +439,6 @@ def render():
     natives = [f for f, t in files if "native" in t and NATIVE.search(t)]
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
-    allow = tcb_allowlist()
-    tcb_check(files, allow)
 
     axioms = collections.Counter(
         (file.removeprefix("proofs/Rind/"), name)
@@ -453,12 +455,12 @@ def render():
     rows = collections.defaultdict(list)
 
     def row(foundation, what, listed, checked):
-        """Give each page the row with the axioms, `(path, label)`, it holds."""
+        """Give each page the row with the axioms it holds."""
         by_page = collections.defaultdict(list)
-        for path, label in listed:
-            by_page[page_of(path)].append(label)
-        for page, labels in by_page.items():
-            rows[page].append(f"| {foundation} | {what} | {', '.join(labels)} | {checked} |")
+        for item in listed:
+            by_page[page_of(item[0])].append(item)
+        for page, items in by_page.items():
+            rows[page].append((foundation, what, items, checked))
 
     quoted = subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
@@ -468,7 +470,7 @@ def render():
             sys.exit(f"error: the ledger has no group for quoted axioms from `{source}`")
         if not named(file, name):
             sys.exit(f"error: the ledger expects a quoted axiom `{file}:{name}`")
-        by_source[source].append((file, f"`{file.removesuffix('.lean')}::{name}`"))
+        by_source[source].append((file, name, 1))
     for source, what in QUOTED.items():
         if not by_source[source]:
             sys.exit(f"error: the ledger expects quoted axioms for {what}")
@@ -502,7 +504,7 @@ def render():
             file = matches[0]
             if f"rind.{arch.lower()}.{name}" not in checks:
                 sys.exit(f"error: missing #check_spec_boundary for {arch}.{name}")
-            listed.append((file, f"`{file.removesuffix('.lean')}::{name}`"))
+            listed.append((file, name, 1))
         row("unaudited", "Rust calls to Lean-verified assembly", listed,
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
@@ -515,21 +517,34 @@ def render():
                     "and argument placement. Rust quotes pin the quoted source only. The Lean job checks release "
                     "bytes for Rind assembly, while a separate byte checker validates the other assembly bytes. Lean proves execution, frame "
                     "and result under the stated bounds.")
-    unplaced = {f for f, _ in axioms}
+    unplaced = collections.Counter()
+    for (file, _), count in axioms.items():
+        unplaced[file] += count
     for pattern, foundation, what, status in GROUPS:
         if foundation not in ("audited", "mixed", "unaudited"):
             sys.exit(f"error: admin/ledger's group for {what!r} has unknown foundation {foundation!r}")
-        mine = {f for f in unplaced if re.fullmatch(pattern, f)}
+        mine = sorted(f for f in unplaced if re.fullmatch(pattern, f))
         if not mine:
             sys.exit(f"error: admin/ledger's group for {what!r} matches no file with an axiom; remove it")
-        unplaced -= mine
-        row(foundation, what, [(f, f"`{f.removesuffix('.lean')}`") for f in sorted(mine)], status)
+        row(foundation, what, [(f, None, unplaced.pop(f)) for f in mine], status)
     if unplaced:
         sys.exit(
             "error: axioms in a file no group of admin/ledger describes: "
             + ", ".join(sorted(unplaced))
             + "; add the source each restates"
         )
+    return rows
+
+
+def render():
+    """The ledger pages as Markdown, by name."""
+    files = lean_files()
+    allow = tcb_allowlist()
+    tcb_check(files, allow)
+    rows = axiom_rows(files)
+
+    def label(file, name, _count):
+        return f"`{file.removesuffix('.lean')}{f'::{name}' if name else ''}`"
 
     models = collections.defaultdict(list)
     for d, names in sorted(hand_models().items()):
@@ -548,7 +563,8 @@ def render():
                 "",
                 "| Foundation | Restates | Under `proofs/Rind/` unless linked | Checked |",
                 "|---|---|---|---|",
-                *rows[page],
+                *(f"| {foundation} | {what} | {', '.join(label(*a) for a in axioms)} | {checked} |"
+                  for foundation, what, axioms, checked in rows[page]),
             ]
         if page in notes:
             lines += ["", notes[page]]
