@@ -315,6 +315,7 @@ symmetric = ["aes", "chacha", "hash"]
 "wycheproof::test_xchacha20poly1305" = ["chacha"]
 
 [tests.zeroing]
+a_failed_check_leaves_no_state = ["shared"]
 aead = ["aes", "chacha"]
 aead_gcm = ["aes"]
 aead_quic = ["aes", "chacha"]

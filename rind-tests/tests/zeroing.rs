@@ -363,13 +363,15 @@ fn ed25519() {
 #[test]
 fn ml_dsa() {
     use rind::ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
-    fn check<P: ParameterSet>(expanded: &[u8]) {
-        check_zeroed_on_drop(|| KeyPair::<P>::generate().unwrap());
+    fn check_expanded<P: ParameterSet>(pkcs8: &[u8]) {
         check_zeroed_on_drop(|| {
-            let key = KeyPair::<P>::from_pkcs8(expanded).unwrap();
+            let key = KeyPair::<P>::from_pkcs8(pkcs8).unwrap();
             assert!(!key.has_seed());
             key
         });
+    }
+    fn check<P: ParameterSet>() {
+        check_zeroed_on_drop(|| KeyPair::<P>::generate().unwrap());
         let key = KeyPair::<P>::generate().unwrap();
         check_zeroed_on_drop(|| key.to_pkcs8());
         check_zeroed_on_drop(|| key.to_seed().unwrap());
@@ -406,10 +408,13 @@ fn ml_dsa() {
             check_drop(Box::pin(key), 0, size_of::<KeyPair<P>>(), 1);
         });
     }
+    check::<MlDsa44>();
+    check::<MlDsa65>();
+    check::<MlDsa87>();
     // `tests/heap_scratch.rs` says where these are from.
-    check::<MlDsa44>(include_bytes!("heap_scratch/ml-dsa-44-1.pkcs8"));
-    check::<MlDsa65>(include_bytes!("heap_scratch/ml-dsa-65-1.pkcs8"));
-    check::<MlDsa87>(include_bytes!("heap_scratch/ml-dsa-87-1.pkcs8"));
+    check_expanded::<MlDsa44>(include_bytes!("heap_scratch/ml-dsa-44-1.pkcs8"));
+    check_expanded::<MlDsa65>(include_bytes!("heap_scratch/ml-dsa-65-1.pkcs8"));
+    check_expanded::<MlDsa87>(include_bytes!("heap_scratch/ml-dsa-87-1.pkcs8"));
 }
 
 #[test]
