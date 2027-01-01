@@ -268,8 +268,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   values (see [the scan rules](../../admin/ct-vartime.toml)). On x86 it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it, but
-  for two 32-bit functions its `MCDT_PUBLIC` lists, which take no secret. It
-  takes the integer multiplier to
+  for two 32-bit functions its `MCDT_CALLER` lists, whose callers must hold
+  the mitigation, which is unchecked. It takes the integer multiplier to
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists

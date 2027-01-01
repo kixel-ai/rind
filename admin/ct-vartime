@@ -41,8 +41,8 @@
 # multiplies its 32-bit limbs compile to. That row runs only this check, on a
 # build without jump tables, whose i686 form the scan does not follow. What
 # rind exports there for its generic functions, which enter the mitigation in
-# their caller, has none of its own: MCDT_PUBLIC lists each, with why its
-# operands are public.
+# their caller, has none of its own: MCDT_CALLER lists each, with what calls
+# it. The scan does not check that those callers hold one.
 #
 # The build sets `--cfg rind_vartime_planted`, which adds the divisions of a
 # secret in `rind/src/low/vartime_planted.rs`, and on x86 a
@@ -307,12 +307,11 @@ RELEASE = re.compile(
 )
 
 # What the portable backend exports, unmitigated, for rind's generic functions,
-# each of which holds an `Entry` where it calls one.
-MCDT_PUBLIC = {
-    # `raw_ecdsa_verify`, on a signature, a public key, and a message's hash.
-    "rind::low::generic::limb32::p256::bignum_demont": "ECDSA verification takes no secret",
-    # `from_bytes_reduced`, which ECDSA gives the message's hash.
-    "rind::low::generic::limb32::p521::bignum_mod_n521": "ECDSA reduces only the message's hash",
+# each of which must hold an `Entry` where it calls one, as the scan cannot
+# check: signing and loading a key pass these a secret.
+MCDT_CALLER = {
+    "rind::low::generic::limb32::p256::bignum_demont": "P-256's callers hold an Entry",
+    "rind::low::generic::limb32::p521::bignum_mod_n521": "P-521's callers hold an Entry",
 }
 
 # x86 control flow, for following a function that enters the mitigation: a
@@ -2303,15 +2302,15 @@ def check_mcdt(objects, target, roots):
     if not target.endswith("+mcdt") and SWITCHED not in switched:
         fail("{}: followed no jump table".format(SWITCHED))
     planted = {function: found.pop(function) for function in PLANTED if function in found}
-    allowed = MCDT_PUBLIC if target.endswith("+mcdt") else {}
+    allowed = MCDT_CALLER if target.endswith("+mcdt") else {}
     for function, counts in sorted(found.items()):
         if function in allowed:
-            lines.append("ok   public {}: {}, as {}".format(function, describe(counts), allowed[function]))
+            lines.append("ok   left to its callers {}: {}, as {}".format(function, describe(counts), allowed[function]))
             continue
         fail("{}: {} outside the MXCSR mitigation".format(function, describe(counts)))
         lines += ["       from " + caller for caller in paths[function][:12]]
     for function in sorted(set(allowed) - set(found)):
-        fail("{}: in MCDT_PUBLIC, but holds nothing outside the MXCSR mitigation".format(function))
+        fail("{}: in MCDT_CALLER, but holds nothing outside the MXCSR mitigation".format(function))
     return lines, failed, planted
 
 

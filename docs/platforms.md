@@ -382,9 +382,9 @@ Intel guarantees the timing of the instructions it lists as data-independent
   checks that nothing rind exports reaches one unless the mitigation is held
   on every path to it: in a function that enters it, it follows the control
   flow from the function's start, so a multiply before the mitigation is
-  entered or after it ends still fails. On 32-bit `x86`, two functions of
-  public values that rind exports for its generic ECDSA hold one, and the
-  scan lists them. aws-lc and BoringSSL do not
+  entered or after it ends still fails. On 32-bit `x86`, the two
+  functions that `MCDT_CALLER` there lists hold one and rely on their
+  callers to hold the mitigation, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU

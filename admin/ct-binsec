@@ -327,7 +327,7 @@ end
 # See UPSTREAM.md, "BINSEC cannot decode glibc's string functions".
 LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 
-# Instructions BINSEC cannot decode, but whose effect on its state is short
+# Instructions BINSEC cannot decode, or for `ext` decodes wrong, but whose effect on its state is short
 # enough to give it, by mnemonic: each takes objdump's operands and returns
 # the statement for that encoding, or None for a form it does not know,
 # where BINSEC still stops. Position-independent encodings use `replace opcode`
@@ -487,6 +487,24 @@ def umaxp(ops, _, _next_addr=None):
     return f"q{dst} := " + " :: ".join(reversed(out))
 
 
+def ext(ops, _, _next_addr=None):
+    """The bytes of `left`, then `right`, from the one the immediate names.
+    BINSEC decodes it, but leaves half of a 16-byte `dst` stale when `dst` is
+    also `right`, so a rotation such as LLVM's byte reversal comes out wrong.
+    See UPSTREAM.md, "BINSEC rotates a vector register wrong"."""
+    m = re.fullmatch(r"v(\d+)\.(8|16)b, v(\d+)\.\2b, v(\d+)\.\2b, #(\d+|0x[0-9a-f]+)", ", ".join(ops))
+    if not m:
+        return None
+    dst, size, left, right = map(int, m.groups()[:4])
+    bit = 8 * int(m[5], 0)
+    out = [f"q{left}{{{8 * size - 1}..{bit}}}"]
+    if bit:
+        out.insert(0, f"q{right}{{{bit - 1}..0}}")
+    if size == 8:
+        out.insert(0, "0<64>")
+    return f"q{dst} := " + " :: ".join(out)
+
+
 def aesni(ops, _, next_addr=None):
     """A fresh secret for the result, which a round or key schedule step
     computes from a key: more than it can depend on, so nothing missed."""
@@ -520,7 +538,7 @@ STUBS = {
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
     | {"vextractf128": vextractf128}
     | {"aesenc": aesni, "aesenclast": aesni, "aeskeygenassist": aesni},
-    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
+    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp, "ext": ext},
 }
 
 
@@ -536,6 +554,16 @@ def test_umaxp():
         " :: (q2{95..64} <u q2{127..96} ? q2{127..96} : q2{95..64})"
         " :: (q2{31..0} <u q2{63..32} ? q2{63..32} : q2{31..0})"
     )
+
+
+def test_ext():
+    stub = STUBS["aarch64"]["ext"]
+    assert stub(["v0.16b", "v0.16b", "v0.16b", "#8"], None) == "q0 := q0{63..0} :: q0{127..64}"
+    assert stub(["v3.16b", "v4.16b", "v5.16b", "#1"], None) == "q3 := q5{7..0} :: q4{127..8}"
+    assert stub(["v3.16b", "v4.16b", "v5.16b", "#0"], None) == "q3 := q4{127..0}"
+    assert stub(["v3.8b", "v4.8b", "v5.8b", "#7"], None) == "q3 := 0<64> :: q5{55..0} :: q4{63..56}"
+    # SVE's has other operands.
+    assert stub(["z0.b", "z0.b", "z1.b", "#8"], None) is None
 
 
 def parse_disassembly(target, out):
@@ -1158,6 +1186,7 @@ def main():
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     test_umaxp()
+    test_ext()
     test_rip_relative_stubs()
     check_contracts()
     if args.check:
