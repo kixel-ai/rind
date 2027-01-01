@@ -25,4 +25,4 @@ Decided 2026-12-30 (maintainer, `/quest-plan` 24h PR audit): ✅ plan this `[S]`
 
 - [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - separately deletes the 17 `*DigestDispatch`/`DigestAlgorithm` shims
 - [Rule on the DER schemas rind states over EverParse](/quest/m2/tcb/spec-grounding/der.md) - separately retires `Rind.Der.FunsExternal`
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - sibling `admin/` and `site/` pruning quest
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - sibling `admin/` and `site/` pruning quest
