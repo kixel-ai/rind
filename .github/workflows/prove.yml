@@ -30,7 +30,7 @@ name: prove
 # `just prove lean --changed` locally. A push to main that lands a release PR
 # runs in `push` mode. Any other push runs only `select`: checking each one
 # queued the async runners for hours, so the nightly batch checks main instead,
-# after PRs checked only what they affect (CONTRIBUTING.md, "Scheduled
+# after PRs checked only what they affect (docs/ci.md, "Scheduled
 # workflows"). Branch dispatches of the same jobs cancel their older run, while
 # main pushes, calls, and refused dispatches get unique groups. A release
 # publishes only once a push or a dispatched run on its inputs, Lean included,
