@@ -170,7 +170,7 @@ fn candidate(bytes: &mut [u8]) -> Result<MaxPosInt, Error> {
 
 #[expect(
     clippy::expect_used,
-    reason = "the product of small primes is 1024 bits, within a MaxPosInt"
+    reason = "the product of small primes is 128 bytes, within a MaxPosInt"
 )]
 fn is_prime(
     candidate: &MaxPosInt,
