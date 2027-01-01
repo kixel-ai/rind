@@ -40,6 +40,5 @@ Implementation steps:
 
 ## Related
 
-- [Fix prove-bytes merge-queue HOL Light rebuilds and scope PR triggers](/quest/m0/ci-speed/fix-prove-bytes-queue-cache-and-scope.md) - companion PR/queue CPU fix
 - [Run the ledger and bench self-tests on fixtures alone](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - complementary PR task scoping (PR `#3275`)
 - [Cache subshell dev environments, add measured light Lean slots, and deduplicate just check](/quest/m0/ci-speed/cache-subshell-env-and-dedup-local-check.md) - companion local dev-loop CPU reduction
