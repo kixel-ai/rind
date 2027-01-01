@@ -4,9 +4,7 @@ public import Rind.X86_64.Generated.MixAddLinked
 
 namespace rind.x86_64
 
-open rind.x86_64.asm
-
-axiom sysv_x86_64_call.mixadd {α} {c : abi.Call I α} :
-    MixAddLinked c → abi.Sound c
+axiom sysv_x86_64_call.mixadd {α} [abi.Layout α] {c : kraken.MemoryBlock α} :
+    MixAddLinked c → c.Sound
 
 end rind.x86_64

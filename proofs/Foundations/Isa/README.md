@@ -155,6 +155,17 @@ memory either, because the machine it enters may have none mapped.
 ends with the block, and `Block.possible` shows that such a block can run.
 [CtEqualBindings](../../Rind/X86_64/CtEqualBindings.lean) uses both.
 
+`MemoryBlock` is an `asm!` block that also takes buffers and uses the stack, as the
+P-256 and P-384 mixed additions do. Its arguments, buffers and stack are described
+as a `Call`'s are, and its registers and exit as a `Block`'s. So every run may
+write only the mutable buffers and the listed bytes below `rsp`, and must leave
+the vector registers and unlisted general registers, `rsp` among them, as they
+were. Rust learns what the run left in the mutable buffers.
+`MemoryBlock.sound` and `MemoryBlock.possible` prove for it what `Block`'s do, and
+[MixAddBridge](../../Rind/X86_64/MixAddBridge.lean) uses them. Those blocks start
+with ENDBR64, which Kraken lacks and the listing gives as the NOP of its length,
+on the grounds [Scalar](../../Rind/X86_64/Kraken/Scalar.lean) gives.
+
 ## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
