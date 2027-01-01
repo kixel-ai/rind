@@ -44,7 +44,7 @@ ROUTINES = ["sha256_block_data_order_avx2", "sha512_block_data_order_avx2"]
 FUNCTION = re.compile(r"[0-9a-f]+ <(.*)>:$")
 INSN = re.compile(r"\s*([0-9a-f]+):\s+(.*?)\s*(?:#.*)?$")
 RELOCATION = re.compile(r"\s*[0-9a-f]+:\s+IMAGE_REL_\w+\s+(\S+)")
-PREFIX = re.compile(r"(?:(?:rex(?:64|\.\w+)?|data16|addr32|lock|rep\w*|bnd|notrack|[c-gs]s)\s+)+")
+PREFIX = re.compile(r"^(?:(?:rex(?:64|\.\w+)?|data16|addr32|lock|rep\w*|bnd|notrack|[c-gs]s)\s+)+")
 BELOW = re.compile(r"(?<![\w)])-(?:0x)?[0-9a-f]+\(%[er]sp\)")
 ABOVE = re.compile(r"(?<![\w)-])((?:0x)?[0-9a-f]+)?\(%rsp\)")
 # An instruction that names an address without touching it.
@@ -52,8 +52,8 @@ UNTOUCHED = re.compile(r"lea|nop|prefetch|clflush|clwb")
 # One that changes the stack pointer: its operation and its source.
 MOVE = re.compile(r"(lea|sub|add|and|mov)\w*\s+(.*),\s*%[er]?sp$")
 # Any other that may: one whose last operand it is, unless it only reads that,
-# or an exchange with it.
-OTHER = re.compile(r"(?!cmp|test|bt[lqw]?\s|push|call|jmp)\w+\s+(?:.*,\s*)?%[er]?sp$|(?:xchg|xadd|cmpxchg)\w*\s.*%[er]?sp\b(?!\))")
+# as a multiplication or division of one operand does, or an exchange with it.
+OTHER = re.compile(r"(?!cmp|test|bt[lqw]?\s|push|call|jmp|i?(?:mul|div)[lq]?\s+%[er]?sp$)\w+\s+(?:.*,\s*)?%[er]?sp$|(?:xchg|xadd|cmpxchg)\w*\s.*%[er]?sp\b(?!\))")
 PUSH = re.compile(r"(?:push|call)")
 POP = re.compile(r"pop(?!cnt)")
 OFFSET = re.compile(r"(-?\w+)?\(%rsp\)$")

@@ -1509,6 +1509,8 @@ pub(crate) fn load() {{
             ('", load!("x1"), "', 'out("x0") _, out("x1") _', "X9"),
             ('", load!("x1"), "', 'out("x0") _, out("x9") _', "X1"),
             ('", short!(), "', 'out("x0") _', "X10"),
+            # `#` starts no comment.
+            ("add x0, x0, #8; mov x9, x0", 'out("x0") _', "X9"),
             ("ld1 {{v0.16b-v3.16b}}, [x0]", 'out("x0") _, out("v0") _, out("v3") _', "Q1"),
         ]:
             with self.subTest(code=code, operands=operands):
@@ -1568,9 +1570,53 @@ class ClobberAbiTests(unittest.TestCase):
 
     def test_implicit_operands(self):
         proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
-        for code, reg in [("mul rcx", "RAX"), ("cqo", "RDX"), ("rep movsq", "RDI"), ("stosq", "RDI"), ("lodsq", "RAX"), ("cpuid", "RAX")]:
-            with self.subTest(code), self.assertRaisesRegex(pb.Check, f"names {reg}"):
-                self.clobbers(f'"{code}", out("rcx") _', proof)
+        for code, regs in [
+            ("mul rcx", "RAX RDX"), ("imul rcx", "RAX RDX"), ("imul rcx; mov rcx, rcx", "RAX RDX"),
+            ("imul qword ptr [rcx]\\n mov rcx, rcx", "RAX RDX"), ("div rcx", "RAX RDX"), ("cqo", "RDX"),
+            ("rep movsq", "RCX RDI RSI"), ("rep stosq", "RCX RDI"), ("repne scasb", "RCX RDI"),
+            ("stosd", "RDI"), ("movsd", "RDI RSI"), ("lodsq", "RAX RSI"),
+            ("cpuid", "RAX RCX RDX"), ("rdtscp", "RAX RCX RDX"), ("rdtsc", "RAX RDX"), ("xgetbv", "RAX RDX"),
+            ("imul rcx, r8", "RCX R8"), ("movsd xmm0, qword ptr [rcx]", "RCX ZMM0"),
+        ]:
+            # Each register it writes is needed, and together they suffice.
+            regs = {"RCX", *regs.split()} if "rcx" in code else set(regs.split())
+            for missing in regs:
+                declared = "".join(f', out("{r.replace("Z", "x").lower()}") _' for r in regs - {missing})
+                with self.subTest(code, missing=missing), self.assertRaisesRegex(pb.Check, f"names {missing}"):
+                    self.clobbers(f'"{code}"{declared}', proof)
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f'"{code}"' + "".join(f', out("{r.replace("Z", "x").lower()}") _' for r in regs), proof))
+
+    def test_instructions_split_over_strings(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        for code in ['Q!("imul " "r8" ", " "r9")', 'concat!("imul ", "r8", ", ", "r9")', 'Q!("imul " "r8" ", "\n    "r9")']:
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f'{code}, out("r8") _, out("r9") _', proof))
+                with self.assertRaisesRegex(pb.Check, "names R9"):
+                    self.clobbers(f'{code}, out("r8") _', proof)
+        for code in [
+            'Q!("imul " "r8")', 'Q!("imul " "r8" "\\n" "mov r8, r9")', '"imul r8", "mov r8, r9"',
+            'Q!("imul " "r" "8")', 'Q!("im" "ul r8")', 'concat!("imul ", "r8")',
+        ]:
+            with self.subTest(code), self.assertRaisesRegex(pb.Check, "names RAX"):
+                self.clobbers(f'{code}, out("r8") _, out("r9") _', proof)
+
+    def test_an_assembly_comment_names_nothing(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        declared = 'out("rax") _, out("rsi") _'
+        for code in ['"mov rax, rsi # r9"', '"mov rax, rsi // r9"', 'Q!("mov rax, rsi # " "r9")', '"# mul r9\\n mov rax, rsi"']:
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f"{code}, {declared}", proof))
+        # It ends with its line.
+        for code in ['"mov rax, rsi # r9\\n mov r9, rax"', '"mov rax, rsi # r9", "mov r9, rax"', '"mov rax, rsi # r9\n mov r9, rax"']:
+            with self.subTest(code), self.assertRaisesRegex(pb.Check, "names R9"):
+                self.clobbers(f"{code}, {declared}", proof)
+
+    def test_rust_s_names_are_no_instructions(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        for name in ["representation", "rep", "mul", "cpuid", "r9"]:
+            with self.subTest(name):
+                self.assertFalse(self.clobbers(f'"mov rax, {{{name}}}", "mov eax, {{{name}:e}}", {name} = in(reg) {name}(value), out("rax") _', proof))
 
 
 class EmptyProofTests(unittest.TestCase):

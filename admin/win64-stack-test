@@ -39,6 +39,12 @@ class Check(unittest.TestCase):
             "movl\t%eax, -0x4(%esp)",
             "movq\t%rdi, -0x8(%rsp)          # imm = 0x8",
             "jmpq\t*-0x8(%rsp)",
+            # An `ss` that ends a name is no prefix.
+            "movss\t-0x8(%rsp), %xmm0",
+            "addss\t-0x8(%rsp), %xmm0",
+            "vmovss\t-0x8(%rsp), %xmm0",
+            "vmovss\t%xmm0, -0x8(%rsp)",
+            "ss\t\tmovss\t-0x8(%rsp), %xmm0",
         ]:
             [failed] = failures("retq", insn)
             self.assertIn("f+0x4: ", failed)
@@ -97,6 +103,10 @@ class Check(unittest.TestCase):
             "decq\t%rsp",
             "popq\t%rsp",
             "xchgq\t%rsp, %rax",
+            "imulq\t%rax, %rsp",
+            "imulq\t$0x8, %rax, %rsp",
+            "mulxq\t%rax, %rcx, %rsp",
+            "negq\t%rsp",
         ]:
             with self.subTest(insn):
                 [failed] = failures(insn)
@@ -117,7 +127,7 @@ class Check(unittest.TestCase):
         self.assertIn("f+0x8: ", failed)
 
     def test_allows_reads_of_the_stack_pointer(self):
-        for insn in ["cmpq\t%rax, %rsp", "testq\t%rsp, %rsp", "pushq\t%rsp", "xchgq\t%rax, (%rsp)"]:
+        for insn in ["cmpq\t%rax, %rsp", "testq\t%rsp, %rsp", "pushq\t%rsp", "xchgq\t%rax, (%rsp)", "mulq\t%rsp", "imulq\t%rsp", "divq\t%rsp", "idivq\t%rsp", "mull\t%esp"]:
             with self.subTest(insn):
                 self.assertEqual([], failures(insn))
 

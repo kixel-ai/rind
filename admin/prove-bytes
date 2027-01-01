@@ -678,19 +678,22 @@ VOLATILE = {
 # The `clobber_abi` that declares them on every OS rind builds for. On x86_64,
 # "C" is Windows' own ABI there, which keeps RSI, RDI, and XMM6 to XMM15.
 CLOBBER_ABI = {"x86_64": "sysv64", "aarch64": "C"}
-# Instructions that write a register they do not name. A block's macros can
-# split one over several string literals.
+# Instructions that write a register they do not name, as `assembly` has them.
+# Only a comma tells an `imul` of two or three operands, which names all it
+# writes, from that of one.
 IMPLICIT = {
     "x86_64": [
-        (r'\bi?(?:mul|div)\b[\s"]+[^,"\\;]+["\\;]', {"RAX", "RDX"}),
+        (r"\b(?:mul|i?div)\b|\bimul\b[^,;\n]*(?:;|$)", {"RAX", "RDX"}),
         (r"\b(?:cwd|cdq|cqo)\b", {"RDX"}),
-        (r"\brep\w*\b", {"RCX", "RSI", "RDI"}),
-        (r"\b(?:movs|cmps|lods)[bwq]\b", {"RSI"}),
-        (r"\b(?:movs|cmps|stos|scas)[bwq]\b", {"RDI"}),
-        (r"\blods[bwq]\b", {"RAX"}),
-        (r"\b(?:cpuid|xgetbv|rdtscp?)\b", {"RAX", "RCX", "RDX"}),
+        (r"\brep(?:n?[ez])?\b", {"RCX"}),
+        # SSE's `movsd` and `cmpsd` have operands, and the string ones none.
+        (r"\b(?:(?:movs|cmps)[bwq]|lods[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RSI"}),
+        (r"\b(?:(?:movs|cmps)[bwq]|(?:stos|scas)[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RDI"}),
+        (r"\blods[bwdq]\b", {"RAX"}),
+        (r"\b(?:xgetbv|rdtsc)\b", {"RAX", "RDX"}),
+        (r"\b(?:cpuid|rdtscp)\b", {"RAX", "RCX", "RDX"}),
     ],
-    "aarch64": [(r'\bblr?\b[\s"]', {"X30"})],
+    "aarch64": [(r"\bblr?\b", {"X30"})],
 }
 # Macros from outside a block's file, which name no register of their own.
 SHARED = {"asm", "concat", "Q", "Label", "Public", "PageRef", "PageOffRef"}
@@ -775,13 +778,58 @@ def macros(text):
     return found
 
 
+# What `assembly` tells apart in Rust code: a string, a macro or function call,
+# a bracket, a comma, and any other word.
+RUST_TOKEN = re.compile(rf"(?P<string>{STRING})|(?P<macro>\w+)!\s*[(\[{{]|(?P<call>\w+)\s*\(|(?P<open>[(\[{{])|(?P<close>[)\]}}])|(?P<comma>,)|(?P<word>\$?\w+)", re.S)
+
+
+def assembly(arch, source):
+    """The assembly in the strings of the Rust code `source`, without comments.
+    It joins the pieces `Q!` and `concat!` do, with `{}` for one they take from
+    a macro or its parameter, and gives any other macro's arguments lines of
+    their own. It leaves out Rust's names, and the strings of an operand such as
+    `out("rax")` or a label."""
+    lines = []
+
+    def read(tokens, joined):
+        text = ""
+        for m in tokens:
+            if m["string"]:
+                string = re.sub(r"\\\n\s*", "", m["string"][1:-1])
+                text += re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t", "r": "\n"}.get(e[1], e[1]), string, flags=re.S)
+            elif m["macro"] in ("Q", "concat"):
+                text += read(tokens, True)
+            elif m["macro"]:
+                inner = read(tokens, False)
+                if m["macro"] not in SHARED or m["macro"] == "asm":
+                    lines.append(inner)
+                text += "{}" if joined else "\n"
+            elif m["call"]:
+                read(tokens, False)
+            elif m["open"]:
+                text += read(tokens, joined)
+            elif m["close"]:
+                break
+            elif not joined:
+                text += "\n"
+            elif m["word"]:
+                text += "{}"
+        return text
+
+    lines.append(read(RUST_TOKEN.finditer(source), False))
+    # A template's `{name}` or `{name:e}`, whose name is Rust's. `{{` is a brace.
+    text = re.sub(r"(?<!\{)\{\w*(?::\w*)?\}(?!\})", "{}", "\n".join(lines))
+    # On aarch64, `#` starts an immediate.
+    return re.sub(r"#.*", "", text) if arch == "x86_64" else text
+
+
 def changed(arch, text, body):
     """The registers the ABI lets the block `body` of the file `text` change
     that its code names, itself or in its file's macros, or writes unnamed."""
     known, seen, todo, code = macros(text), set(SHARED), [body], ""
     while todo:
         part = todo.pop()
-        code += part + "\n"
+        code += assembly(arch, part) + "\n"
         for m in sorted(set(re.findall(r"\b(\w+)!", part)) - seen):
             if m not in known:
                 raise Check(f"its block uses {m}!, which its file does not define, so this cannot tell what it changes")
@@ -796,7 +844,7 @@ def changed(arch, text, body):
             # A list of registers wraps from v31 to v0.
             regs |= {f"Q{(int(first) + i) % 32}" for i in range((int(last) - int(first)) % 32 + 1)}
     for insn, writes in IMPLICIT[arch]:
-        if re.search(insn, code):
+        if re.search(insn, code, re.M):
             regs |= writes
     return regs & VOLATILE[arch]
 
